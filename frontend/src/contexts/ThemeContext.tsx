@@ -4,10 +4,8 @@ import { isAuthenticated } from '../services/auth.service';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-function resolveLogoUrl(logoUrl: string | null, _slug: string): string | null {
-  // Sin logo cargado no se inventa un archivo: antes se armaba `/resources/logo-<slug>.png`, que solo
-  // existe para GEMESEG, así que una empresa nueva mostraba una imagen rota en el login y en el menú.
-  if (!logoUrl) return null;
+function resolveLogoUrl(logoUrl: string | null, slug: string): string | null {
+  if (!logoUrl) return `/resources/logo-${slug}.png`;
   if (logoUrl.startsWith('/uploads/')) return `${API_URL}${logoUrl}`;
   return logoUrl;
 }
