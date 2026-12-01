@@ -147,6 +147,10 @@ const MarketingPage = lazy(() => import('./pages/marketing/MarketingPage'));
 const MarketingCampaniaPage = lazy(() => import('./pages/marketing/MarketingCampaniaPage'));
 const MarketingBibliotecaPage = lazy(() => import('./pages/marketing/MarketingBibliotecaPage'));
 const MarketingConfiguracionPage = lazy(() => import('./pages/marketing/MarketingConfiguracionPage'));
+const MarketingInicioPage = lazy(() => import('./pages/marketing/MarketingInicioPage'));
+const MarketingCalendarioPage = lazy(() => import('./pages/marketing/MarketingCalendarioPage'));
+const MarketingRadarPage = lazy(() => import('./pages/marketing/MarketingRadarPage'));
+const MarketingIntegracionesPage = lazy(() => import('./pages/marketing/MarketingIntegracionesPage'));
 
 // Redirección que conserva los parámetros de la ruta (":id" del destino se
 // llena con el ":id" de la URL vieja).
@@ -425,7 +429,7 @@ function AppInner() {
           path="/admin/user-permissions"
           element={
             <ProtectedLayout>
-              <CompanyAdminPermissions />
+              <SectionRoute section="ADMIN"><CompanyAdminPermissions /></SectionRoute>
             </ProtectedLayout>
           }
         />
@@ -588,11 +592,11 @@ function AppInner() {
             puede enviar una queja, tenga o no acceso al módulo de RRHH. Solo
             es un formulario de envío — la gestión vive aparte, gateada por
             RRHH, en /rrhh/quejas/gestion. */}
-        <Route path="/rrhh/quejas" element={<ProtectedLayout><ComplaintsPage /></ProtectedLayout>} />
+        <Route path="/rrhh/quejas" element={<ProtectedLayout><SectionRoute section="QUEJAS"><ComplaintsPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/quejas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><ComplaintsManagementPage /></SectionRoute></ProtectedLayout>} />
         {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Buzón de Quejas:
             cualquier empleado con cuenta puede tener encuestas pendientes. */}
-        <Route path="/rrhh/encuestas" element={<ProtectedLayout><SurveysPage /></ProtectedLayout>} />
+        <Route path="/rrhh/encuestas" element={<ProtectedLayout><SectionRoute section="ENCUESTAS"><SurveysPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/encuestas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><SurveyManagementPage /></SectionRoute></ProtectedLayout>} />
         {/* Asignaciones y Movimientos se unieron en /rrhh/historial — se conservan como redirect por si hay enlaces guardados. */}
         <Route path="/rrhh/asignaciones" element={<Navigate to="/rrhh/historial" replace />} />
@@ -639,7 +643,11 @@ function AppInner() {
         <Route path="/sistemas/base-conocimiento" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><KnowledgeBasePage /></SectionRoute></ProtectedLayout>} />
         <Route path="/sistemas/soporte" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><SoporteTecnicoPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/sistemas/novedades" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><NovedadesPage /></SectionRoute></ProtectedLayout>} />
-        <Route path="/marketing" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/marketing" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingInicioPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/marketing/campanias" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/marketing/calendario" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCalendarioPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/marketing/radar" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingRadarPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/marketing/integraciones" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingIntegracionesPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/campanias/:id" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCampaniaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/biblioteca" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingBibliotecaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/configuracion" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingConfiguracionPage /></SectionRoute></ProtectedLayout>} />
