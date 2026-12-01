@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getUser } from '../../services/auth.service';
 import {
-  getCompanyBySlug,
+  getMyCompany,
   updateCompany,
   uploadCompanyLogo,
   type Company,
@@ -14,7 +13,6 @@ import { usePerm } from '../../contexts/PermissionsContext';
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
   const { applyTheme } = useCompany();
-  const user = getUser();
   // Quien solo tiene «Ver» en Mi Empresa (p. ej. el Gerente) la ve en SOLO LECTURA; guardar lo decide la
   // casilla «Escribir» (2026-11-26), no el rol. El administrador de empresa siempre puede.
   const { canWrite } = usePerm();
@@ -48,8 +46,14 @@ export default function CompanySettingsPage() {
 
   const loadCompany = async () => {
     try {
-      const slug = user?.email?.split('@')[1]?.split('.')[0] || 'gemeseg';
-      const data = await getCompanyBySlug(slug);
+      // La empresa es la de la sesión. Antes se adivinaba por el dominio del correo
+      // (admin@cafeteria.com → «cafeteria»), así que una empresa cuyo slug no coincide con
+      // su dominio de correo no podía abrir esta pantalla: la mandaba al inicio sin avisar.
+      const data = await getMyCompany();
+      if (!data) {
+        setError('No se pudo identificar tu empresa. Cierra sesión y vuelve a entrar.');
+        return;
+      }
       setCompany(data);
       setForm({
         primaryColor: data.primaryColor,
@@ -60,7 +64,7 @@ export default function CompanySettingsPage() {
       });
       setLogoPreview(data.logoUrl ? resolveLogoUrl(data.logoUrl, data.slug) : null);
     } catch {
-      navigate('/dashboard');
+      setError('No se pudo cargar la información de tu empresa. Intenta de nuevo en unos segundos.');
     } finally {
       setLoading(false);
     }
@@ -104,7 +108,23 @@ export default function CompanySettingsPage() {
   };
 
   if (loading) return <div className="loading-state">Cargando configuración...</div>;
-  if (!company) return null;
+  if (!company) {
+    return (
+      <div className="page-container">
+        <div className="page-card">
+          <div className="page-header">
+            <div>
+              <p className="page-eyebrow">CONFIGURACIÓN</p>
+              <h1 className="page-title">Mi Empresa</h1>
+            </div>
+          </div>
+          <div className="auth-error-banner">
+            {error || 'No se pudo cargar la información de tu empresa.'}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">

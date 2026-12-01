@@ -36,6 +36,22 @@ export async function getCompanyByDomain(domain: string): Promise<Company> {
   return res.data;
 }
 
+/** La empresa de quien tiene la sesión abierta (`GET /companies/mine`). */
+export async function getMyCompany(): Promise<Company> {
+  const res = await api.get<Company>('/companies/mine');
+  return res.data;
+}
+
+/**
+ * La marca (logo y colores) de la empresa de quien tiene la sesión abierta, o `null` si es super
+ * administrador (no pertenece a ninguna). La puede pedir cualquier persona de la empresa, a
+ * diferencia de `getMyCompany`, que exige poder abrir «Mi Empresa».
+ */
+export async function getMyTheme(): Promise<Company | null> {
+  const res = await api.get<Company | null>('/companies/mine/theme');
+  return res.data || null;
+}
+
 export interface CreateCompanyPayload extends Partial<Company> {
   adminFullName: string;
   adminEmail: string;

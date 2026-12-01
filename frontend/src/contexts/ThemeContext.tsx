@@ -1,10 +1,13 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { getCompanyBySlug, getCompanyByDomain, type Company } from '../services/company.service';
+import { getCompanyBySlug, getCompanyByDomain, getMyTheme, type Company } from '../services/company.service';
+import { isAuthenticated } from '../services/auth.service';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
-function resolveLogoUrl(logoUrl: string | null, slug: string): string | null {
-  if (!logoUrl) return `/resources/logo-${slug}.png`;
+function resolveLogoUrl(logoUrl: string | null, _slug: string): string | null {
+  // Sin logo cargado no se inventa un archivo: antes se armaba `/resources/logo-<slug>.png`, que solo
+  // existe para GEMESEG, así que una empresa nueva mostraba una imagen rota en el login y en el menú.
+  if (!logoUrl) return null;
   if (logoUrl.startsWith('/uploads/')) return `${API_URL}${logoUrl}`;
   return logoUrl;
 }
@@ -32,6 +35,8 @@ interface ThemeContextType {
   applyTheme: (theme: CompanyTheme) => void;
   loadThemeBySlug: (slug: string) => Promise<void>;
   loadThemeByDomain: (domain: string) => Promise<boolean>;
+  /** Marca de la empresa a la que PERTENECE quien tiene la sesión (no la del dominio de su correo). */
+  loadThemeForSession: () => Promise<void>;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
@@ -40,6 +45,7 @@ const ThemeContext = createContext<ThemeContextType>({
   applyTheme: () => {},
   loadThemeBySlug: async () => {},
   loadThemeByDomain: async () => false,
+  loadThemeForSession: async () => {},
 });
 
 const THEME_CACHE_KEY = 'company_theme_by_domain';
@@ -123,12 +129,33 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
     }
   }, [applyTheme]);
 
+  // La marca de una persona con sesión sale de SU empresa (`companyId`), nunca del dominio de su correo:
+  // una empresa puede no tener dominio y sus cuentas ser gmail, hotmail, outlook o cualquier otro. El
+  // dominio solo sirve en la pantalla de acceso, antes de saber quién es (ver LoginPage).
+  const loadThemeForSession = useCallback(async () => {
+    // Una consulta por dominio que siga en vuelo no debe pisar la marca real al llegar tarde.
+    domainRequest.current = '';
+    try {
+      const company = await getMyTheme();
+      if (!company) {
+        // Super administrador: no pertenece a ninguna empresa, va con la marca por defecto.
+        applyTheme(DEFAULT_THEME);
+        return;
+      }
+      applyTheme({ ...company, logoUrl: resolveLogoUrl(company.logoUrl, company.slug) });
+    } catch {
+      // Sin red o sesión caída: se queda la marca que ya estaba, no se inventa otra.
+    }
+  }, [applyTheme]);
+
   useEffect(() => {
     applyTheme(theme);
+    // Al recargar la página, la marca guardada puede estar vieja (otro usuario la cambió, o es de otra sesión).
+    if (isAuthenticated()) void loadThemeForSession();
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, loading, applyTheme, loadThemeBySlug, loadThemeByDomain }}>
+    <ThemeContext.Provider value={{ theme, loading, applyTheme, loadThemeBySlug, loadThemeByDomain, loadThemeForSession }}>
       {children}
     </ThemeContext.Provider>
   );
