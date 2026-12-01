@@ -77,6 +77,23 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
   estimatedHours: (t) => t.estimatedHours ?? null,
 };
 
+/**
+ * Cómo se llaman las dos direcciones de cada columna. En estado, prioridad y complejidad el «A → Z» no
+ * significa nada: se nombran por su orden real (Urgente antes que Baja, etc.).
+ */
+const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
+  title: ['A → Z', 'Z → A'],
+  status: ['Por hacer primero', 'Cancelado primero'],
+  priority: ['Urgente primero', 'Baja primero'],
+  complexity: ['Menos compleja primero', 'Más compleja primero'],
+  project: ['A → Z', 'Z → A'],
+  assignees: ['A → Z', 'Z → A'],
+  createdAt: ['Antigua primero', 'Reciente primero'],
+  startDate: ['Antigua primero', 'Reciente primero'],
+  endDate: ['Próxima primero', 'Lejana primero'],
+  estimatedHours: ['Menor a mayor', 'Mayor a menor'],
+};
+
 /** Días que faltan para la fecha fin (negativo = ya venció), contando por día calendario. */
 function diasParaVencer(fin: string): number {
   const f = new Date(fin);
@@ -214,34 +231,61 @@ export default function DashboardPage() {
   })();
   const tablaRef = useResizableColumns('mis-tareas', ['title', ...columnasVisibles]);
 
-  // El orden se recuerda por persona en su cuenta (`orden:mis-tareas`).
-  const { orden, setOrden } = useOrdenRecordado('mis-tareas', { campo: 'status', dir: 'asc' });
+  // El orden se recuerda por persona en su cuenta (`orden:mis-tareas`). Es una lista: la primera columna manda
+  // y las siguientes ordenan dentro de ella («prioridad y luego estado»).
+  const { ordenes, setOrdenes } = useOrdenRecordado('mis-tareas', []);
 
-  const controlOrden = (campo: string): ControlOrden => ({
-    campo,
-    activo: orden?.campo === campo ? orden.dir : null,
-    fijar: (dir) => setOrden(dir ? { campo, dir } : orden?.campo === campo ? null : orden),
-  });
+  // El botón de la cabecera: pulsar una dirección AÑADE la columna al final del orden (así el orden de los clics
+  // es el orden de prioridad); pulsarla otra vez la quita, y pulsar la contraria le cambia la dirección sin
+  // moverla de puesto.
+  const controlOrden = (campo: string): ControlOrden => {
+    const puesto = ordenes.findIndex((o) => o.campo === campo);
+    const actual = puesto >= 0 ? ordenes[puesto] : null;
+    return {
+      campo,
+      activo: actual ? actual.dir : null,
+      posicion: puesto >= 0 ? puesto + 1 : undefined,
+      total: ordenes.length,
+      etiquetas: ETIQUETAS_ORDEN[campo],
+      ponerPrimero: actual && puesto > 0
+        ? () => setOrdenes([actual, ...ordenes.filter((o) => o.campo !== campo)])
+        : undefined,
+      fijar: (dir) => {
+        if (dir === null) {
+          setOrdenes(ordenes.filter((o) => o.campo !== campo));
+        } else if (!actual) {
+          setOrdenes([...ordenes, { campo, dir }]);
+        } else if (actual.dir === dir) {
+          setOrdenes(ordenes.filter((o) => o.campo !== campo));
+        } else {
+          setOrdenes(ordenes.map((o) => (o.campo === campo ? { campo, dir } : o)));
+        }
+      },
+    };
+  };
 
   const filasOrdenadas = useMemo(() => {
-    if (!orden) return cf.filas;
-    const obtener = CAMPOS_ORDEN[orden.campo];
-    if (!obtener) return cf.filas;
-    const signo = orden.dir === 'asc' ? 1 : -1;
+    const activos = ordenes.filter((o) => CAMPOS_ORDEN[o.campo]);
+    if (activos.length === 0) return cf.filas;
     const vacio = (v: unknown) => v === null || v === undefined || v === '';
     return [...cf.filas].sort((a, b) => {
-      const va = obtener(a);
-      const vb = obtener(b);
-      if (vacio(va) && vacio(vb)) return 0;
-      if (vacio(va)) return 1;
-      if (vacio(vb)) return -1;
-      const cmp =
-        typeof va === 'number' && typeof vb === 'number'
-          ? va - vb
-          : String(va).localeCompare(String(vb), 'es', { sensitivity: 'base' });
-      return cmp * signo;
+      for (const o of activos) {
+        const obtener = CAMPOS_ORDEN[o.campo];
+        const va = obtener(a);
+        const vb = obtener(b);
+        // Los vacíos van siempre al final, sin importar la dirección; si ambos están vacíos, decide la siguiente.
+        if (vacio(va) && vacio(vb)) continue;
+        if (vacio(va)) return 1;
+        if (vacio(vb)) return -1;
+        const cmp =
+          typeof va === 'number' && typeof vb === 'number'
+            ? va - vb
+            : String(va).localeCompare(String(vb), 'es', { sensitivity: 'base' });
+        if (cmp !== 0) return cmp * (o.dir === 'asc' ? 1 : -1);
+      }
+      return 0;
     });
-  }, [cf.filas, orden]);
+  }, [cf.filas, ordenes]);
 
   const elegirEstado = (valor: string) => {
     setStatusFilter(valor);
