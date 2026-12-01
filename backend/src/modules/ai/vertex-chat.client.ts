@@ -47,7 +47,7 @@ export class VertexChatClient {
     systemPrompt: string,
     history: ChatTurn[],
     newMessage: string,
-    opciones?: { maxOutputTokens?: number; nivel?: NivelModelo },
+    opciones?: { maxOutputTokens?: number; nivel?: NivelModelo; busquedaWeb?: boolean },
   ): Promise<{ reply: string; tokensUsed: number }> {
     const token = await this.googleAuth.getAccessToken();
     const url = vertexUrl(
@@ -73,6 +73,8 @@ export class VertexChatClient {
       body: JSON.stringify({
         contents,
         systemInstruction: { parts: [{ text: systemPrompt }] },
+        // Búsqueda de Google dentro de Gemini (solo si quien llama la pide): la respuesta se apoya en páginas reales.
+        ...(opciones?.busquedaWeb ? { tools: [{ googleSearch: {} }] } : {}),
         generationConfig: {
           temperature: 0.5,
           // 1024 se quedaba corto de forma consistente (~1 de cada 3
@@ -96,8 +98,11 @@ export class VertexChatClient {
     }
 
     const data: any = await response.json();
-    const text: string | undefined =
-      data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+    // Con búsqueda web la respuesta puede venir en varias partes: se unen todas.
+    const partes: { text?: string }[] = data?.candidates?.[0]?.content?.parts ?? [];
+    const text: string | undefined = opciones?.busquedaWeb
+      ? partes.map((p) => p.text ?? '').join('').trim()
+      : partes[0]?.text?.trim();
     const tokensUsed: number = data?.usageMetadata?.totalTokenCount || 0;
 
     return { reply: text || 'No pude generar una respuesta.', tokensUsed };

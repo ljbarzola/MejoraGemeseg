@@ -19,12 +19,16 @@ export const SCOPE_BITACORA_RESUMEN = 'BITACORA_RESUMEN';
 export const SCOPE_MARKETING_ESTRATEGA = 'MARKETING_ESTRATEGA';
 export const SCOPE_MARKETING_REVISOR = 'MARKETING_REVISOR';
 
+// Ventas: el planificador propone la semana de visitas de cada vendedor; la persona aprueba o rechaza.
+export const SCOPE_VENTAS_PLANIFICADOR = 'VENTAS_PLANIFICADOR';
+
 export const SCOPES_SIN_CHAT: readonly string[] = [
   SCOPE_BITACORAS,
   SCOPE_ENTREGAS,
   SCOPE_BITACORA_RESUMEN,
   SCOPE_MARKETING_ESTRATEGA,
   SCOPE_MARKETING_REVISOR,
+  SCOPE_VENTAS_PLANIFICADOR,
 ];
 
 export const esAgenteSinChat = (scope: string | null | undefined): boolean =>
@@ -83,6 +87,18 @@ export const INSTRUCCIONES_MARKETING_REVISOR_POR_DEFECTO = [
   '- Avisar cuando algo necesite revisión legal.',
   '',
   '(Mientras no cambies este texto, el revisor usa solo sus reglas fijas.)',
+].join('\n');
+
+export const NOMBRE_AGENTE_VENTAS_PLANIFICADOR = 'Agente Planificador de Visitas';
+
+export const INSTRUCCIONES_VENTAS_PLANIFICADOR_POR_DEFECTO = [
+  'Describe aquí cómo quieres que se planifiquen las visitas de tu equipo de ventas. Ejemplos:',
+  '- Prioriza a los clientes con cotización enviada sin respuesta.',
+  '- Máximo 2 visitas por día y agrupadas por ciudad.',
+  '- Los viernes solo seguimiento de clientes actuales, no prospección.',
+  '- Al visitar a un cliente actual, pregunta siempre por la satisfacción del servicio.',
+  '',
+  '(Mientras no cambies este texto, el planificador usa solo sus reglas fijas.)',
 ].join('\n');
 
 export interface DocumentacionAgente {
@@ -238,6 +254,45 @@ export const DOCUMENTACION_AGENTES: DocumentacionAgente[] = [
     noHace: ['No modifica el contenido ni lo envía.'],
     datos: ['Cada revisión queda registrada en AgentRun con el modelo y los tokens.'],
     limites: ['Es una sugerencia: la persona que aprueba sigue siendo responsable de lo que se publique.'],
+  },
+  {
+    scope: SCOPE_VENTAS_PLANIFICADOR,
+    nombre: NOMBRE_AGENTE_VENTAS_PLANIFICADOR,
+    resumen:
+      'Propone a cada vendedor qué clientes visitar esta semana, qué ofrecerles y qué preguntarles, para que la persona solo apruebe o rechace.',
+    dondeSeUsa: 'Ventas → Planificación y campo → «Semana propuesta». Cada vendedor ve y decide las suyas.',
+    recibe: [
+      'Solo los clientes y oportunidades abiertas asignadas a esa persona, con su etapa, monto cotizado, próxima acción, última visita y lugar.',
+      'La meta del mes de esa persona y su avance, si están definidas.',
+      'Las ventas ganadas recientes de la empresa y la sección VENTAS de la Base de Conocimiento, para inferir qué perfil de cliente conviene repetir.',
+      'El texto de «Instrucciones» de este agente y los nombres ya registrados en el Directorio.',
+      'Un resumen de las propuestas que esa persona rechazó (con su motivo) y de cómo terminaron las visitas anteriores.',
+    ],
+    hace: [
+      'Elige hasta 8 visitas para la semana (lunes a viernes), con el motivo de ir ahora, qué ofrecer y qué preguntar.',
+      'Propone clientes NUEVOS con el perfil de las ventas ganadas (por ejemplo, otro banco si ganó con un banco) y los pone primero en la semana; el servidor verifica cada nombre en el mapa antes de mostrarlo.',
+      'Reparte las visitas por día agrupando por ciudad cuando puede.',
+    ],
+    decide: [
+      'NO agenda nada por su cuenta: toda idea queda «pendiente» hasta que la persona la acepta (se crea la visita) o la rechaza con un motivo.',
+      'El lugar, el cliente y la oportunidad los toma el sistema de los datos reales: para los clientes actuales el modelo elige de una lista cerrada; para los clientes nuevos propone un nombre real que el sistema confirma en OpenStreetMap y descarta si no existe o ya está en el Directorio.',
+      'Aceptar una prospección nueva crea solo la visita, con el nombre verificado, sin dar de alta un cliente en el Directorio.',
+      'Si la persona pide «solo nuevos», «solo clientes actuales», «hasta 30 km» o «4 nuevos» al volver a proponer, ese pedido manda: por defecto los nuevos tienen prioridad y los actuales rellenan los cupos que queden.',
+    ],
+    noHace: [
+      'No promete precios ni descuentos.',
+      'No envía correos ni mensajes a clientes.',
+      'No toca clientes de otro vendedor.',
+    ],
+    datos: [
+      'Se envían a Google Vertex AI (Gemini) los nombres de los clientes candidatos, etapas, montos y ciudades de esa persona, no teléfonos ni correos.',
+      'Cada corrida queda en el registro de actividad con el modelo y los tokens; cada propuesta guarda quién la decidió y por qué.',
+    ],
+    limites: [
+      'Si el modelo no responde o devuelve un formato inesperado, el sistema arma la semana con reglas fijas (próximas acciones vencidas, cotizaciones sin respuesta, oportunidades estancadas) y lo indica; en ese caso no hay prospecciones nuevas.',
+      'Un cliente nuevo solo se muestra si OpenStreetMap confirma que existe en Ecuador; sin ventas ganadas ni Base de Conocimiento no se propone prospección nueva.',
+      'Todavía no ordena por distancia exacta: agrupa por ciudad.',
+    ],
   },
 ];
 

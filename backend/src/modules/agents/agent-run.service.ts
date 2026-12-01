@@ -8,16 +8,19 @@ import {
   INSTRUCCIONES_ENTREGAS_POR_DEFECTO,
   INSTRUCCIONES_MARKETING_ESTRATEGA_POR_DEFECTO,
   INSTRUCCIONES_MARKETING_REVISOR_POR_DEFECTO,
+  INSTRUCCIONES_VENTAS_PLANIFICADOR_POR_DEFECTO,
   NOMBRE_AGENTE_BITACORA_RESUMEN,
   NOMBRE_AGENTE_BITACORAS,
   NOMBRE_AGENTE_ENTREGAS,
   NOMBRE_AGENTE_MARKETING_ESTRATEGA,
   NOMBRE_AGENTE_MARKETING_REVISOR,
+  NOMBRE_AGENTE_VENTAS_PLANIFICADOR,
   SCOPE_BITACORA_RESUMEN,
   SCOPE_BITACORAS,
   SCOPE_ENTREGAS,
   SCOPE_MARKETING_ESTRATEGA,
   SCOPE_MARKETING_REVISOR,
+  SCOPE_VENTAS_PLANIFICADOR,
 } from './agent-trabajadores.const';
 
 export interface RegistroDeAgente {
@@ -95,6 +98,29 @@ export class AgentRunService implements OnModuleInit {
         `No se pudieron sembrar los agentes de Marketing: ${(err as Error).message}`,
       );
     }
+    try {
+      await this.sembrarPlanificadorDeVentas();
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo sembrar el Agente Planificador de Visitas: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  private async sembrarPlanificadorDeVentas() {
+    const existe = await this.prisma.agent.findFirst({
+      where: { createdBy: null, scope: SCOPE_VENTAS_PLANIFICADOR },
+      select: { id: true },
+    });
+    if (existe) return;
+    await this.prisma.agent.create({
+      data: {
+        name: NOMBRE_AGENTE_VENTAS_PLANIFICADOR,
+        instructions: INSTRUCCIONES_VENTAS_PLANIFICADOR_POR_DEFECTO,
+        scope: SCOPE_VENTAS_PLANIFICADOR,
+        isDefault: false,
+      },
+    });
   }
 
   private async sembrarAgenteMarketing() {
