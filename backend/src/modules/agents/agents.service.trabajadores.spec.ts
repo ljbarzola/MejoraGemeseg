@@ -67,6 +67,7 @@ describe('agentes que trabajan solos', () => {
             'BITACORA_RESUMEN',
             'MARKETING_ESTRATEGA',
             'MARKETING_REVISOR',
+            'VENTAS_PLANIFICADOR',
           ],
         },
       });
@@ -84,6 +85,7 @@ describe('agentes que trabajan solos', () => {
               'BITACORA_RESUMEN',
               'MARKETING_ESTRATEGA',
               'MARKETING_REVISOR',
+              'VENTAS_PLANIFICADOR',
             ],
           },
         },

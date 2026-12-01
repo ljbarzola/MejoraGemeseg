@@ -342,6 +342,82 @@ export const cancelVisit = (id: number, motivo: string, detalle?: string) =>
   api.post(`/ventas/visits/${id}/cancel`, { motivo, notes: detalle }).then(r => r.data);
 export const deleteVisit = (id: number) => api.delete(`/ventas/visits/${id}`).then(r => r.data);
 
+// ── Agente Planificador de Visitas (semana propuesta) ──
+export interface PropuestaVisita {
+  id: number;
+  userId: number;
+  semanaInicio: string;
+  visitaDia: string;
+  salesClientId: number | null;
+  opportunityId: number | null;
+  clienteNombre: string;
+  /** NUEVO = negocio verificado en el mapa, aún sin ficha en el Directorio de Clientes. */
+  tipo?: 'CLIENTE' | 'NUEVO';
+  perfil?: string | null;
+  /** Lo que la IA encontró en internet de un negocio nuevo (información generada: hay que verificarla). */
+  datosWeb?: { direccion: string | null; telefono: string | null; sitioWeb: string | null; detalle: string | null; fuente: string | null; confirmado: boolean } | null;
+  motivo: string;
+  ofrecer: string | null;
+  preguntar: string | null;
+  ubicacion: { name: string | null; address: string | null; lat: number; lng: number; city: string | null; province: string | null } | null;
+  direccion: string | null;
+  ciudad: string | null;
+  origen: 'IA' | 'REGLAS' | 'MANUAL';
+  estado: 'PENDIENTE' | 'ACEPTADA' | 'RECHAZADA' | 'VENCIDA';
+  motivoRechazo: string | null;
+  visitId: number | null;
+}
+export interface SemanaPropuesta {
+  semanaInicio: string;
+  semanaFin: string;
+  propuestas: PropuestaVisita[];
+  creadas?: number;
+  yaExistia?: boolean;
+  sinCandidatos?: boolean;
+  /** Había clientes asignados pero todos quedaron lejos de la ubicación de la persona. */
+  todosLejos?: boolean;
+  /** Quién armó la semana en esta corrida: la IA o las reglas fijas (la lista puede traer ideas viejas de otro origen). */
+  origenGeneracion?: 'IA' | 'REGLAS' | null;
+  /** Cuántos clientes se dejaron fuera por estar lejos de la ubicación de la persona. */
+  fuera?: number;
+  /** Cuántos clientes no se incluyeron porque no tienen dirección ni punto en el mapa que permita ubicarlos. */
+  sinUbicacion?: number;
+  /** Desde dónde se planificó (null = no se pudo ubicar a la persona). */
+  base?: { ciudad: string | null; provincia: string | null; fuente: 'PERFIL' | 'ULTIMA_VISITA' } | null;
+}
+export const getSemanaPropuesta = (semana?: string): Promise<SemanaPropuesta> =>
+  api.get('/ventas/planificador', { params: { semana } }).then(r => r.data);
+/** Lo que quedó fuera de la semana por la zona de la persona (lejos de su Ubicación o sin forma de ubicarlo). */
+export interface FueraDeZonaItem {
+  salesClientId: number;
+  opportunityId: number | null;
+  tipoOrigen: 'OPORTUNIDAD' | 'CLIENTE';
+  clienteNombre: string;
+  titulo: string | null;
+  etapa: string | null;
+  montoCotizado: number | null;
+  ciudad: string | null;
+  provincia: string | null;
+  direccion: string | null;
+  distanciaKm: number | null;
+}
+export interface FueraDeZona {
+  base: { ciudad: string | null; provincia: string | null } | null;
+  lejos: FueraDeZonaItem[];
+  sinUbicacion: FueraDeZonaItem[];
+}
+export const getFueraDeZona = (): Promise<FueraDeZona> => api.get('/ventas/planificador/fuera').then(r => r.data);
+export const incluirEnSemana = (salesClientId: number): Promise<SemanaPropuesta> =>
+  api.post('/ventas/planificador/incluir', { salesClientId }).then(r => r.data);
+export const generarSemanaPropuesta = (
+  data: { regenerar?: boolean; ajuste?: string },
+): Promise<SemanaPropuesta> =>
+  api.post('/ventas/planificador/generar', data).then(r => r.data);
+export const aceptarPropuestaVisita = (id: number, dia?: string) =>
+  api.post(`/ventas/planificador/${id}/aceptar`, { dia }).then(r => r.data);
+export const rechazarPropuestaVisita = (id: number, motivo: string) =>
+  api.post(`/ventas/planificador/${id}/rechazar`, { motivo }).then(r => r.data);
+
 // ==================== LEGACY: LEADS ====================
 export interface Lead {
   id: number; name: string; fullName?: string; email?: string; phone?: string;

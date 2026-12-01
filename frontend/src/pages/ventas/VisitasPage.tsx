@@ -14,6 +14,7 @@ import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { getVisits, checkInVisit, deleteVisit, getSalesClient, getSalesClientFields, ClientVisit, type CheckInPorConfirmar, type SalesClient, type SalesClientField } from '../../services/ventas.service';
 import VisitaModal from '../../components/ventas/VisitaModal';
+import PlanSemanaPropuesta from '../../components/ventas/PlanSemanaPropuesta';
 import VisitaOfertaModal from '../../components/ventas/VisitaOfertaModal';
 import ClienteFichaPanel from '../../components/ventas/ClienteFichaPanel';
 import ClienteFormModal from '../../components/ventas/ClienteFormModal';
@@ -135,7 +136,7 @@ export default function VisitasPage() {
   const { showToast } = useToast();
   const [visits, setVisits] = useState<ClientVisit[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pestana, setPestana] = useState<'visitas' | 'resultados'>('visitas');
+  const [pestana, setPestana] = useState<'visitas' | 'semana' | 'resultados'>('visitas');
   // Cuadro de «Nueva visita» / «Editar visita» (VisitaModal): null = cerrado.
   const [visitaModal, setVisitaModal] = useState<{ visita: ClientVisit | null } | null>(null);
   const [showOfferModal, setShowOfferModal] = useState<ClientVisit | null>(null);
@@ -398,11 +399,13 @@ export default function VisitasPage() {
 
       <PageTabs
         label="Vista de visitas" value={pestana} onChange={setPestana}
-        tabs={[{ key: 'visitas', label: 'Visitas' }, { key: 'resultados', label: 'Resultados' }]}
+        tabs={[{ key: 'visitas', label: 'Visitas' }, { key: 'semana', label: 'Semana propuesta' }, { key: 'resultados', label: 'Resultados' }]}
       />
 
       {pestana === 'resultados' ? (
         <ResultadosVisitas />
+      ) : pestana === 'semana' ? (
+        <PlanSemanaPropuesta onVisitaCreada={loadVisits} />
       ) : (
         <>
       {checkInInfo && (

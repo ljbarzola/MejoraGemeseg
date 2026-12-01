@@ -61,6 +61,12 @@ import { VentasUbicacionesController } from './ventas-ubicaciones.controller';
 import { VentasExportarController } from './ventas-exportar.controller';
 import { VentasHistorialExportService } from './ventas-historial-export.service';
 import { VentasUbicacionesService } from './ventas-ubicaciones.service';
+import { VentasPlanificadorService } from './ventas-planificador.service';
+import { VentasPlanificadorController } from './ventas-planificador.controller';
+import { VentasPlanificadorCronController } from './ventas-planificador-cron.controller';
+import { AgentsModule } from '../agents/agents.module';
+import { VertexChatClient } from '../ai/vertex-chat.client';
+import { GoogleAuthService } from '../../common/services/google-auth.service';
 
 @Module({
   imports: [
@@ -69,6 +75,8 @@ import { VentasUbicacionesService } from './ventas-ubicaciones.service';
     PermissionsModule,
     NotificationsModule,
     MailModule,
+    // El Agente Planificador de Visitas se registra en AgentRun y lee sus instrucciones del catálogo.
+    AgentsModule,
     // Solo por JwtService: la página pública de la cotización reconoce al propio equipo (no cuenta como vista del cliente).
     AuthModule,
   ],
@@ -90,6 +98,8 @@ import { VentasUbicacionesService } from './ventas-ubicaciones.service';
     VentasRenovacionesCronController,
     VentasConfigController,
     VentasUbicacionesController,
+    VentasPlanificadorController,
+    VentasPlanificadorCronController,
     VentasExportarController,
     VentasWhatsappClicPublicoController,
     VentasWhatsappClicsController,
@@ -120,6 +130,9 @@ import { VentasUbicacionesService } from './ventas-ubicaciones.service';
     GoogleAdsConversionesService,
     VentasConfigService,
     VentasUbicacionesService,
+    VentasPlanificadorService,
+    VertexChatClient,
+    GoogleAuthService,
     VentasHistorialExportService,
     VentasWhatsappClicsService,
     CotizadorCatalogoService,
