@@ -1,3 +1,4 @@
+import type { SalesClient } from './ventas.service';
 import { api } from './auth.service';
 
 // Contabilidad (2026-11-16): el dinero de las custodias (tarifas, nómina, ganancias por cédula).
@@ -19,8 +20,8 @@ export interface TarifasRespuesta {
   historial: TarifaHistorial[];
 }
 
-export const getContabilidadDashboard = (mes?: string) =>
-  api.get('/contabilidad/dashboard', { params: { mes } }).then((r) => r.data);
+export const getContabilidadDashboard = (params?: { mes?: string; desde?: string; hasta?: string; tipo?: string; cliente?: string; sector?: string; tipoNegocio?: string }) =>
+  api.get('/contabilidad/dashboard', { params }).then((r) => r.data);
 
 export const getTarifas = (): Promise<TarifasRespuesta> =>
   api.get('/contabilidad/tarifas').then((r) => r.data);
@@ -110,3 +111,409 @@ export const getNominaArchivo = (
   params: { fechaInicio: string; fechaFin: string; cedula?: string; documento?: 'resumen' | 'persona' | 'detalle' | 'cronologica' },
 ): Promise<Blob> =>
   api.get(`/contabilidad/nomina/${formato}`, { params, responseType: 'blob' }).then((r) => r.data);
+
+// ── Facturación propia (Fase 1: facturas INTERNAS, sin validez tributaria) ──────────────────────────────────
+export type FacturaEstado = 'BORRADOR' | 'EMITIDA' | 'ANULADA';
+export type FacturaEstadoCobro = 'PENDIENTE' | 'PARCIAL' | 'COBRADA' | 'ACREDITADA' | 'VENCIDA';
+export type FacturaTipoId = 'CEDULA' | 'RUC' | 'PASAPORTE' | 'EXTERIOR' | 'CONSUMIDOR_FINAL';
+export type CobroForma = 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'RETENCION' | 'TARJETA' | 'OTRO';
+export type DescuentoTipo = 'none' | 'percent' | 'fixed';
+
+export interface FacturacionConfig {
+  establecimiento: string;
+  puntoEmision: string;
+  siguienteSecuencial: number;
+  diasCredito: number;
+}
+
+export interface Factura {
+  id: number;
+  numero: string | null;
+  estado: FacturaEstado;
+  origen: 'OPORTUNIDAD' | 'MANUAL' | 'CONTRATO' | 'VIAJES';
+  fechaEmision: string;
+  fechaVencimiento: string | null;
+  salesClientId: number | null;
+  opportunityId: number | null;
+  agreementId?: number | null;
+  periodo?: string | null;
+  /** Resultado del último envío por correo: ENVIADO, ERROR o null si nunca se envió. */
+  ultimoEnvio?: 'ENVIADO' | 'ERROR' | null;
+  quoteId: number | null;
+  clienteTipoId: FacturaTipoId;
+  clienteIdentificacion: string;
+  clienteNombre: string;
+  clienteEmail: string | null;
+  subtotalBruto: number;
+  descuento: number;
+  baseImponible: number;
+  iva: number;
+  total: number;
+  cobrado: number;
+  /** Suma de las notas de crédito emitidas sobre la factura. */
+  acreditado?: number;
+  saldo: number;
+  estadoCobro: FacturaEstadoCobro | null;
+  diasVencida: number | null;
+  createdAt: string;
+  emitidaAt: string | null;
+  anuladaMotivo: string | null;
+}
+
+export interface FacturaLinea {
+  id?: number;
+  orden?: number;
+  codigo: string | null;
+  descripcion: string;
+  cantidad: number;
+  precioUnitario: number;
+  ivaPct: number;
+  total?: number;
+}
+
+export interface FacturaCobro {
+  id: number;
+  fecha: string;
+  monto: number;
+  forma: CobroForma;
+  referencia: string | null;
+  banco: string | null;
+  observaciones: string | null;
+  createdAt: string;
+}
+
+export interface FacturaDetalle extends Factura {
+  clienteDireccion: string | null;
+  clienteTelefono: string | null;
+  observaciones: string | null;
+  descuentoTipo: DescuentoTipo;
+  descuentoValor: number;
+  lineas: (FacturaLinea & { id: number; orden: number; total: number })[];
+  cobros: FacturaCobro[];
+  notasCredito?: FacturaNotaCredito[];
+  retenciones?: FacturaRetencion[];
+}
+
+export interface FacturaNotaCredito {
+  id: number;
+  numero: string;
+  fecha: string;
+  motivo: string;
+  baseImponible: number;
+  iva: number;
+  total: number;
+}
+export interface FacturaRetencion {
+  cobroId: number;
+  numeroComprobante: string;
+  ivaValor: number;
+  rentaValor: number;
+  total: number;
+}
+
+export interface FacturaForm {
+  salesClientId?: number | null;
+  /** Oportunidad ganada de la que sale esta factura (la que se crea a mano porque no tiene cotización). */
+  opportunityId?: number | null;
+  clienteTipoId: FacturaTipoId;
+  clienteIdentificacion: string;
+  clienteNombre: string;
+  clienteDireccion?: string;
+  clienteEmail?: string;
+  clienteTelefono?: string;
+  fechaEmision?: string;
+  fechaVencimiento?: string | null;
+  observaciones?: string;
+  descuentoTipo: DescuentoTipo;
+  descuentoValor: number;
+  lineas: { codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
+}
+
+export interface CobroForm {
+  fecha: string;
+  monto: number;
+  forma: CobroForma;
+  referencia?: string;
+  banco?: string;
+  observaciones?: string;
+}
+
+export interface Cobro {
+  id: number;
+  facturaId: number;
+  facturaNumero: string | null;
+  clienteNombre: string;
+  fecha: string;
+  monto: number;
+  forma: CobroForma;
+  referencia: string | null;
+  banco: string | null;
+  observaciones: string | null;
+  createdAt: string;
+}
+
+export interface PorFacturar {
+  opportunityId: number;
+  nombre: string;
+  salesClientId: number | null;
+  clienteNombre: string;
+  monto: number;
+  ganadaEn: string;
+  tieneCotizacion: boolean;
+  facturaBorradorId: number | null;
+}
+
+export interface FacturacionDashboard {
+  mes: string;
+  periodo: { desde: string; hasta: string };
+  /** Lo facturado en el periodo, por característica del cliente (clave SIN_DEFINIR si no se eligió). */
+  porSector: { clave: string; monto: number; cantidad: number }[];
+  porTipoNegocio: { clave: string; monto: number; cantidad: number }[];
+  porOrigen: { clave: string; monto: number; cantidad: number }[];
+  clientes: { id: number; nombre: string }[];
+  facturadoMes: number;
+  cobradoMes: number;
+  notasCreditoMes?: number;
+  porCobrar: number;
+  vencido: number;
+  nFacturasMes: number;
+  nBorradores: number;
+  nPorFacturar: number;
+  serie: { mes: string; facturado: number; cobrado: number }[];
+  porEstadoCobro: { estado: string; cantidad: number; monto: number }[];
+  topSaldos: { clienteNombre: string; saldo: number; nFacturas: number }[];
+  antiguedad: { rango: string; monto: number; cantidad: number }[];
+}
+
+export const getFacturacionConfig = (): Promise<FacturacionConfig> =>
+  api.get('/contabilidad/facturacion/config').then((r) => r.data);
+export const guardarFacturacionConfig = (data: Partial<Omit<FacturacionConfig, 'siguienteSecuencial'>>): Promise<FacturacionConfig> =>
+  api.put('/contabilidad/facturacion/config', data).then((r) => r.data);
+
+export const getFacturacionDashboard = (params?: { mes?: string; desde?: string; hasta?: string; sector?: string; tipoNegocio?: string; origen?: string; clienteId?: number }): Promise<FacturacionDashboard> =>
+  api.get('/contabilidad/facturacion/dashboard', { params }).then((r) => r.data);
+
+export const getFacturas = (params?: { desde?: string; hasta?: string; estado?: string }): Promise<Factura[]> =>
+  api.get('/contabilidad/facturas', { params }).then((r) => r.data);
+export const getFactura = (id: number): Promise<FacturaDetalle> =>
+  api.get(`/contabilidad/facturas/${id}`).then((r) => r.data);
+export const crearFactura = (data: FacturaForm): Promise<FacturaDetalle> =>
+  api.post('/contabilidad/facturas', data).then((r) => r.data);
+export const actualizarFactura = (id: number, data: FacturaForm): Promise<FacturaDetalle> =>
+  api.patch(`/contabilidad/facturas/${id}`, data).then((r) => r.data);
+export const eliminarFactura = (id: number) =>
+  api.delete(`/contabilidad/facturas/${id}`).then((r) => r.data);
+export const emitirFactura = (id: number): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${id}/emitir`).then((r) => r.data);
+export const anularFactura = (id: number, motivo: string): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${id}/anular`, { motivo }).then((r) => r.data);
+export const getFacturaPdf = (id: number): Promise<Blob> =>
+  api.get(`/contabilidad/facturas/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data);
+export const getPorFacturar = (): Promise<PorFacturar[]> =>
+  api.get('/contabilidad/facturas/por-facturar').then((r) => r.data);
+export const crearFacturaDesdeOportunidad = (opportunityId: number): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/desde-oportunidad/${opportunityId}`).then((r) => r.data);
+
+export const registrarCobro = (facturaId: number, data: CobroForm): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${facturaId}/cobros`, data).then((r) => r.data);
+export const deshacerCobro = (cobroId: number): Promise<FacturaDetalle> =>
+  api.delete(`/contabilidad/cobros/${cobroId}`).then((r) => r.data);
+export const getCobros = (params?: { desde?: string; hasta?: string }): Promise<Cobro[]> =>
+  api.get('/contabilidad/cobros', { params }).then((r) => r.data);
+
+// ───────────── Fase 2: contratos del mes, viajes de custodia y correo ─────────────
+
+export interface ContratoDelMes {
+  agreementId: number;
+  titulo: string;
+  salesClientId: number;
+  clienteNombre: string;
+  servicios: string[];
+  valorMensual: number | null;
+  inicio: string;
+  fin: string | null;
+  factura: { id: number; numero: string | null; estado: FacturaEstado } | null;
+}
+export interface GenerarContratosResultado {
+  mes: string;
+  creadas: { agreementId: number; facturaId: number }[];
+  omitidas: { agreementId: number; clienteNombre: string; motivo: string }[];
+}
+export const getContratosDelMes = (mes: string): Promise<{ mes: string; contratos: ContratoDelMes[] }> =>
+  api.get('/contabilidad/facturas/contratos', { params: { mes } }).then((r) => r.data);
+export const generarFacturasContratos = (mes: string, agreementIds: number[]): Promise<GenerarContratosResultado> =>
+  api.post('/contabilidad/facturas/contratos/generar', { mes, agreementIds }).then((r) => r.data);
+
+export interface ViajePorFacturar {
+  id: number;
+  numeroGuia: string;
+  tipo: string;
+  cliente: string;
+  origen: string;
+  destino: string;
+  fecha: string;
+}
+export const getViajesPorFacturar = (params: { desde?: string; hasta?: string; cliente?: string }): Promise<ViajePorFacturar[]> =>
+  api.get('/contabilidad/facturas/viajes', { params }).then((r) => r.data);
+export const facturarViajes = (data: { cliente: string; custodiaIds: number[]; precios: Record<string, number> }): Promise<FacturaDetalle> =>
+  api.post('/contabilidad/facturas/viajes', data).then((r) => r.data);
+
+export interface EnvioFactura {
+  id: number;
+  destinatario: string;
+  estado: 'ENVIADO' | 'ERROR';
+  error: string;
+  createdAt: string;
+  enviadoPor: string | null;
+}
+export const getEnviosFactura = (id: number): Promise<EnvioFactura[]> =>
+  api.get(`/contabilidad/facturas/${id}/envios`).then((r) => r.data);
+export const enviarFactura = (id: number, destinatario?: string): Promise<{ ok: boolean; destinatario: string }> =>
+  api.post(`/contabilidad/facturas/${id}/enviar`, { destinatario }).then((r) => r.data);
+
+// ───────────── Datos del cliente del Directorio, editables desde Contabilidad ─────────────
+export const getClienteContab = (id: number): Promise<SalesClient> =>
+  api.get(`/contabilidad/clientes/${id}`).then((r) => r.data);
+export const actualizarClienteContab = (id: number, data: any): Promise<SalesClient> =>
+  api.patch(`/contabilidad/clientes/${id}`, data).then((r) => r.data);
+
+// ───────────── Fase 4: facturación electrónica (SRI), solo ambiente de pruebas ─────────────
+export interface SriConfig {
+  ambiente: number;
+  razonSocial: string;
+  nombreComercial: string;
+  ruc: string;
+  dirMatriz: string;
+  dirEstablecimiento: string;
+  obligadoContabilidad: boolean;
+  contribuyenteEspecial: string;
+  contribuyenteRimpe: string;
+  agenteRetencion: string;
+  completa: boolean;
+  faltan: string[];
+  certificado: { configurado: boolean; error?: string; info?: { titular: string; emisor: string; vigenteDesde: string; venceEl: string; vencido: boolean } };
+}
+export type SriConfigForm = Partial<Omit<SriConfig, 'completa' | 'faltan' | 'certificado'>>;
+export const getSriConfig = (): Promise<SriConfig> => api.get('/contabilidad/facturacion/sri/config').then((r) => r.data);
+export const guardarSriConfig = (data: SriConfigForm): Promise<SriConfig> => api.put('/contabilidad/facturacion/sri/config', data).then((r) => r.data);
+export const getFacturaXmlSri = (id: number, firmar: boolean): Promise<Blob> =>
+  api.get(`/contabilidad/facturas/${id}/sri/xml`, { params: { firmar: firmar ? 1 : 0 }, responseType: 'blob' }).then((r) => r.data);
+
+// ───────────── Fase 3: notas de crédito, retenciones recibidas, reportes y anexo ─────────────
+
+export interface NotaCreditoForm {
+  fecha?: string;
+  motivo: string;
+  descuentoTipo: DescuentoTipo;
+  descuentoValor: number;
+  lineas: { codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
+}
+export interface NotaCreditoFila {
+  id: number;
+  facturaId: number;
+  numero: string;
+  fecha: string;
+  motivo: string;
+  facturaNumero: string | null;
+  clienteNombre: string;
+  clienteIdentificacion: string;
+  baseImponible: number;
+  iva: number;
+  total: number;
+}
+export const getNotasCredito = (params?: { desde?: string; hasta?: string }): Promise<NotaCreditoFila[]> =>
+  api.get('/contabilidad/notas-credito', { params }).then((r) => r.data);
+export const crearNotaCredito = (facturaId: number, data: NotaCreditoForm): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${facturaId}/notas-credito`, data).then((r) => r.data);
+export const getNotaCreditoPdf = (id: number): Promise<Blob> =>
+  api.get(`/contabilidad/notas-credito/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data);
+
+export interface RetencionForm {
+  fecha?: string;
+  numeroComprobante: string;
+  autorizacion?: string;
+  ivaPct: number;
+  rentaPct: number;
+}
+export interface RetencionFila {
+  id: number;
+  cobroId: number;
+  facturaId: number;
+  facturaNumero: string | null;
+  clienteNombre: string;
+  clienteIdentificacion: string;
+  fecha: string;
+  numeroComprobante: string;
+  autorizacion: string;
+  ivaPct: number;
+  ivaBase: number;
+  ivaValor: number;
+  rentaPct: number;
+  rentaBase: number;
+  rentaValor: number;
+  total: number;
+}
+export const getBasesRetencion = (facturaId: number): Promise<{ ivaBase: number; rentaBase: number }> =>
+  api.get(`/contabilidad/facturas/${facturaId}/bases-retencion`).then((r) => r.data);
+export const registrarRetencion = (facturaId: number, data: RetencionForm): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${facturaId}/retenciones`, data).then((r) => r.data);
+export const getRetenciones = (params?: { desde?: string; hasta?: string }): Promise<RetencionFila[]> =>
+  api.get('/contabilidad/retenciones', { params }).then((r) => r.data);
+
+export interface ReporteVentas {
+  periodo: { desde: string; hasta: string };
+  totales: { facturas: number; base: number; iva: number; total: number; notasCredito: number; neto: number };
+  meses: { mes: string; facturas: number; base: number; iva: number; total: number; notasCredito: number; neto: number }[];
+  clientes: { clienteNombre: string; identificacion: string; facturas: number; base: number; iva: number; total: number; notasCredito: number; neto: number }[];
+}
+export interface FilaCartera {
+  clienteNombre: string;
+  identificacion: string;
+  facturas: number;
+  alDia: number;
+  d1a30: number;
+  d31a60: number;
+  d61a90: number;
+  masDe90: number;
+  total: number;
+}
+export interface ReporteCartera {
+  hoy: string;
+  clientes: FilaCartera[];
+  totales: FilaCartera;
+  facturas: { id: number; numero: string | null; clienteNombre: string; fechaEmision: string; fechaVencimiento: string | null; total: number; saldo: number; diasVencida: number | null }[];
+}
+export interface EstadoCuenta {
+  cliente: string;
+  identificacion: string;
+  movimientos: { fecha: string; tipo: string; documento: string; detalle: string; cargo: number; abono: number; saldo: number }[];
+  cargos: number;
+  abonos: number;
+  saldo: number;
+}
+export interface AnexoMensual {
+  mes: string;
+  periodo: { desde: string; hasta: string };
+  ventas: { tipoComprobante: string; fecha: string; numero: string; tipoId: string; identificacion: string; cliente: string; base0: number; baseGravada: number; iva: number; total: number }[];
+  notasCredito: { tipoComprobante: string; fecha: string; numero: string; tipoId: string; identificacion: string; cliente: string; facturaModificada: string; base0: number; baseGravada: number; iva: number; total: number }[];
+  retenciones: RetencionFila[];
+  resumen: {
+    ventasBase0: number; ventasBaseGravada: number; ventasIva: number; ventasTotal: number;
+    notasCreditoBase0: number; notasCreditoBaseGravada: number; notasCreditoIva: number; notasCreditoTotal: number;
+    retencionesIva: number; retencionesRenta: number;
+  };
+}
+export const getReporteVentas = (params: { desde?: string; hasta?: string }): Promise<ReporteVentas> =>
+  api.get('/contabilidad/reportes/ventas', { params }).then((r) => r.data);
+export const getReporteCartera = (): Promise<ReporteCartera> =>
+  api.get('/contabilidad/reportes/cartera').then((r) => r.data);
+export const getClientesConFacturas = (): Promise<{ clienteNombre: string; identificacion: string; facturas: number }[]> =>
+  api.get('/contabilidad/reportes/clientes').then((r) => r.data);
+export const getEstadoCuenta = (cliente: string, identificacion: string): Promise<EstadoCuenta> =>
+  api.get('/contabilidad/reportes/estado-cuenta', { params: { cliente, identificacion } }).then((r) => r.data);
+export const getAnexoMensual = (mes: string): Promise<AnexoMensual> =>
+  api.get('/contabilidad/reportes/anexo', { params: { mes } }).then((r) => r.data);
+export const getReporteExcel = (
+  tipo: 'ventas' | 'cartera' | 'estado-cuenta' | 'retenciones' | 'anexo',
+  params?: Record<string, string | undefined>,
+): Promise<Blob> => api.get(`/contabilidad/reportes/${tipo}/excel`, { params, responseType: 'blob' }).then((r) => r.data);

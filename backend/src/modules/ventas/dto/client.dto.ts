@@ -5,11 +5,15 @@ import {
   IsInt,
   IsBoolean,
   IsArray,
+  IsIn,
   Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MotivoInputDto } from './opportunity.dto';
+
+/** Tipos de identificación del comprador (facturación propia, Contabilidad). Vacío = sin definir. */
+export const TIPOS_IDENTIFICACION_FISCAL = ['', 'CEDULA', 'RUC', 'PASAPORTE', 'EXTERIOR', 'CONSUMIDOR_FINAL'];
 
 export class CreateSalesClientDto {
   @IsString()
@@ -30,6 +34,19 @@ export class CreateSalesClientDto {
   @IsString()
   @IsOptional()
   address?: string;
+
+  @IsString()
+  @IsOptional()
+  @IsIn(TIPOS_IDENTIFICACION_FISCAL)
+  tipoIdentificacion?: string;
+
+  @IsString()
+  @IsOptional()
+  razonSocial?: string;
+
+  @IsString()
+  @IsOptional()
+  emailFacturacion?: string;
 
   @IsString()
   @IsOptional()
@@ -79,6 +96,19 @@ export class UpdateSalesClientDto {
   @IsString()
   @IsOptional()
   address?: string;
+
+  @IsString()
+  @IsOptional()
+  @IsIn(TIPOS_IDENTIFICACION_FISCAL)
+  tipoIdentificacion?: string;
+
+  @IsString()
+  @IsOptional()
+  razonSocial?: string;
+
+  @IsString()
+  @IsOptional()
+  emailFacturacion?: string;
 
   @IsString()
   @IsOptional()

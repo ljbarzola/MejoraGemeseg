@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { getContabilidadDashboard } from '../../services/contabilidad.service';
+import { AreaGrafico, Dona } from '../ventas/dashboard/DashboardGraficos';
+import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
+import ClearFiltersButton from '../common/ClearFiltersButton';
+import { SelectFiltro, type Segmento } from './dashboardComun';
+
+const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const TIPO_COLOR: Record<string, string> = { HACIENDA: '#2f855a', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
+
+/**
+ * Lo que se paga a chofer y custodios por los viajes que llegaron a su destino, en el periodo elegido en el Dashboard.
+ * Filtros: los del cliente (público/privado, tipo de negocio; se enlazan por el nombre del cliente del viaje) y los suyos:
+ * tipo de custodia y cliente. Con un filtro de viajes activo no se cuentan los extras y descuentos (son de las personas).
+ */
+export default function ResumenCustodias({ desde, hasta, segmento }: { desde: string; hasta: string; segmento: Segmento }) {
+  const navigate = useNavigate();
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState(false);
+  const [tipo, setTipo] = useState('');
+  const [cliente, setCliente] = useState('');
+
+  const cargar = useCallback(async () => {
+    setError(false);
+    try {
+      setData(await getContabilidadDashboard({
+        desde, hasta, tipo: tipo || undefined, cliente: cliente || undefined,
+        sector: segmento.sector || undefined, tipoNegocio: segmento.tipoNegocio || undefined,
+      }));
+    } catch {
+      setError(true);
+    }
+  }, [desde, hasta, tipo, cliente, segmento.sector, segmento.tipoNegocio]);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  const barra = (
+    <div className="dash-barra dash-barra--filtros">
+      <SelectFiltro etiqueta="Tipo de custodia" valor={tipo} onChange={setTipo} todos="Todos"
+        opciones={Object.entries(TIPO_LABEL).map(([valor, etiqueta]) => ({ valor, etiqueta }))} />
+      <SelectFiltro etiqueta="Cliente" valor={cliente} onChange={setCliente} todos="Todos los clientes"
+        opciones={(data?.clientes_opciones ?? []).map((c: string) => ({ valor: c, etiqueta: c }))} ayuda="Clientes con viajes que llegaron en estas fechas" />
+      <ClearFiltersButton onClear={() => { setTipo(''); setCliente(''); }} disabled={!tipo && !cliente} />
+    </div>
+  );
+
+  if (!data) return <div className="dash-pila">{barra}<Cargando error={error} onReintentar={cargar} /></div>;
+
+  const k = data.kpis;
+  const maxCliente = Math.max(1, ...(data.por_cliente ?? []).map((c: any) => c.total_usd));
+  const maxPersona = Math.max(1, ...(data.por_persona ?? []).map((p: any) => p.total_usd));
+
+  return (
+    <div className="dash-pila">
+      {barra}
+      {k.viajes_sin_tarifa > 0 && (
+        <div className="dash-aviso" role="status">
+          <span>
+            <strong>{k.viajes_sin_tarifa} viaje(s) de este periodo no tienen tarifa definida</strong> y se cuentan como $0.
+          </span>
+          <button type="button" className="btn-secondary" onClick={() => navigate('/contabilidad/configuracion?pestana=tarifas')}>Definir tarifas</button>
+        </div>
+      )}
+
+      <KpiFila>
+        <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
+        <Contador
+          titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del periodo"
+          valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}
+        />
+        <Contador titulo="Viajes pagados" valor={k.viajes_finalizados} color="#2b6cb0" detalle="Estado «Llegó»" />
+        <Contador titulo="Personas a pagar" valor={k.personas_pagadas} color="#d97706" detalle="Choferes y custodios" />
+        <Contador titulo="Promedio por viaje" valor={k.promedio_por_viaje === null ? '—' : dinero(k.promedio_por_viaje)} color="#6b46c1" detalle="Costo de las 3 personas, sin ajustes" />
+      </KpiFila>
+
+      <div className="dash-grid">
+        <Tarjeta titulo="Total pagado por mes" hint="Los 6 meses hasta el final del periodo, en dólares" className="dash-span2">
+          <AreaGrafico
+            puntos={data.por_mes.map((m: any) => ({ etiqueta: m.etiqueta, valor: Math.round(m.total_usd) }))}
+            aria="Total pagado por mes en dólares"
+          />
+        </Tarjeta>
+
+        <Tarjeta titulo="Costo por tipo de custodia" hint="En el periodo">
+          <Dona
+            aria="Costo por tipo de custodia"
+            centroValor={`$${Math.round(k.total_viajes_usd)}`}
+            centroTitulo="total"
+            vacio="No hay viajes pagados en este periodo"
+            segmentos={data.por_tipo.map((t: any) => ({
+              key: t.tipo, etiqueta: `${TIPO_LABEL[t.tipo] ?? t.tipo} (${t.cantidad})`, valor: Math.round(t.total_costo), color: TIPO_COLOR[t.tipo] ?? '#94a3b8',
+            }))}
+          />
+        </Tarjeta>
+
+        <Tarjeta titulo="Clientes que más cuestan" hint="Costo de los viajes en el periodo">
+          {data.por_cliente.length === 0 ? (
+            <SinDatos texto="No hay viajes pagados en este periodo." />
+          ) : (
+            data.por_cliente.map((c: any) => (
+              <BarraH key={c.cliente} etiqueta={`${c.cliente} (${c.viajes})`} valor={c.total_usd} max={maxCliente} color="#6b46c1" detalle={dinero(c.total_usd)} />
+            ))
+          )}
+        </Tarjeta>
+
+        <Tarjeta titulo="A quién se le paga más" hint="Total de cada persona en el periodo">
+          {data.por_persona.length === 0 ? (
+            <SinDatos texto="No hay viajes pagados en este periodo." />
+          ) : (
+            data.por_persona.map((p: any) => (
+              <BarraH key={p.cedula || p.nombre} etiqueta={`${p.nombre} (${p.viajes})`} valor={p.total_usd} max={maxPersona} color="#d97706" detalle={dinero(p.total_usd)} />
+            ))
+          )}
+        </Tarjeta>
+      </div>
+    </div>
+  );
+}

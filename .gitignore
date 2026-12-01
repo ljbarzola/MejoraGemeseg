@@ -55,3 +55,8 @@ test-template.docx
 
 # Old migrations
 backend/prisma/migrations/20260720_cacao_unit_conversion/
+
+# Firma electronica del SRI (certificado .p12/.pfx): NUNCA commitear
+backend/secrets/
+*.p12
+*.pfx

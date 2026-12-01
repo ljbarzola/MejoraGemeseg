@@ -57,6 +57,7 @@ import { PersonalModule } from '../personal/personal.module';
 import { PermissionsModule } from '../permissions/permissions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { MailModule } from '../mail/mail.module';
+import { ContabilidadModule } from '../contabilidad/contabilidad.module';
 import { VentasUbicacionesController } from './ventas-ubicaciones.controller';
 import { VentasExportarController } from './ventas-exportar.controller';
 import { VentasHistorialExportService } from './ventas-historial-export.service';
@@ -71,6 +72,8 @@ import { VentasUbicacionesService } from './ventas-ubicaciones.service';
     MailModule,
     // Solo por JwtService: la página pública de la cotización reconoce al propio equipo (no cuenta como vista del cliente).
     AuthModule,
+    // Borrador de factura al ganar una oportunidad (Facturación propia de Contabilidad).
+    ContabilidadModule,
   ],
   controllers: [
     VentasController,

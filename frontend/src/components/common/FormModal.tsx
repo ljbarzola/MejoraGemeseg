@@ -14,6 +14,8 @@ interface FormModalProps {
   error?: string;
   /** Ancho máximo del cuadro en px (por defecto 520). */
   ancho?: number;
+  /** Tamaño de UX §30 (`modal-ventas-sm|md|lg`); si se indica, manda sobre `ancho`. */
+  tamano?: 'sm' | 'md' | 'lg';
   children: ReactNode;
 }
 
@@ -24,7 +26,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -47,7 +49,7 @@ export default function FormModal({
 
   return (
     <div className="modal-overlay" onClick={() => { if (!saving) onClose(); }}>
-      <div className="modal" style={{ maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+      <div className={tamano ? `modal modal-ventas-${tamano}` : 'modal'} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <form onSubmit={alEnviar} noValidate>
           <div className="modal-header">
             <h3 id={titleId}>{title}</h3>

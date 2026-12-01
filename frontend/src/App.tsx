@@ -60,7 +60,9 @@ const ReportesCacao = lazy(() => import('./pages/cacao/reportes/ReportesCacao'))
 const CustodiasList = lazy(() => import('./pages/custodias/CustodiasList'));
 const PagosPage = lazy(() => import('./pages/contabilidad/PagosPage'));
 const ContabilidadDashboard = lazy(() => import('./pages/contabilidad/ContabilidadDashboard'));
-const TarifasPage = lazy(() => import('./pages/contabilidad/TarifasPage'));
+const ContabilidadConfiguracionPage = lazy(() => import('./pages/contabilidad/ContabilidadConfiguracionPage'));
+const FacturasPage = lazy(() => import('./pages/contabilidad/FacturasPage'));
+const CobrosPage = lazy(() => import('./pages/contabilidad/CobrosPage'));
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
@@ -528,7 +530,11 @@ function AppInner() {
         <Route path="/contabilidad/ajustes" element={<Navigate to="/contabilidad/pagos" replace />} />
         <Route path="/contabilidad/nomina" element={<Navigate to="/contabilidad/pagos" replace />} />
         <Route path="/contabilidad/trabajador" element={<Navigate to="/contabilidad/pagos" replace />} />
-        <Route path="/contabilidad/tarifas" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><TarifasPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/facturas" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><FacturasPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/cobros" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CobrosPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/reportes" element={<Navigate to="/contabilidad?pestana=reportes" replace />} />
+        <Route path="/contabilidad/configuracion" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ContabilidadConfiguracionPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/tarifas" element={<RedirigirConParametros a="/contabilidad/configuracion" />} />
         {/* Dashboard (2026-11-18): primero del submenú; el encabezado del módulo abre aquí. */}
         <Route path="/contratacion-publica" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPDashboard /></SectionRoute></ProtectedLayout>} />
         <Route path="/contratacion-publica/entidades" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadesPublicasList /></SectionRoute></ProtectedLayout>} />

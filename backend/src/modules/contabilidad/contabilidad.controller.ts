@@ -42,8 +42,13 @@ export class ContabilidadController {
 
   @Get('dashboard')
   @Section('CONTABILIDAD', 'view')
-  dashboard(@Req() req: any, @Query('mes') mes?: string) {
-    return this.service.getDashboard(this.empresa(req), mes);
+  dashboard(
+    @Req() req: any, @Query('mes') mes?: string, @Query('desde') desde?: string, @Query('hasta') hasta?: string,
+    @Query('tipo') tipo?: string, @Query('cliente') cliente?: string, @Query('sector') sector?: string, @Query('tipoNegocio') tipoNegocio?: string,
+  ) {
+    return this.service.getDashboard(this.empresa(req), mes, desde, hasta, {
+      tipo: tipo || undefined, cliente: cliente || undefined, sector: sector || undefined, tipoNegocio: tipoNegocio || undefined,
+    });
   }
 
   @Get('tarifas')

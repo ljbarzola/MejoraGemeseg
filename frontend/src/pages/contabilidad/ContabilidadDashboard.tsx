@@ -1,126 +1,101 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { FileText, Landmark, Receipt, Truck } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
-import FilterField from '../../components/common/FilterField';
-import { getContabilidadDashboard } from '../../services/contabilidad.service';
-import { AreaGrafico, Dona } from '../../components/ventas/dashboard/DashboardGraficos';
-import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../../components/ventas/dashboard/DashboardBits';
+import PageTabs, { type PageTab } from '../../components/common/PageTabs';
+import FiltroFecha from '../../components/common/FiltroFecha';
+import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import { SEGMENTO_VACIO, SelectFiltro, type OpcionesSegmento, type Segmento } from '../../components/contabilidad/dashboardComun';
+import { getSalesClientFields } from '../../services/ventas.service';
+import ResumenGeneral from '../../components/contabilidad/ResumenGeneral';
+import ResumenFacturacion, { type FiltrosLista } from '../../components/contabilidad/ResumenFacturacion';
+import ResumenCustodias from '../../components/contabilidad/ResumenCustodias';
+import ReportesPage from './ReportesPage';
+import { formatoDia } from '../../components/ventas/dashboard/DashboardBits';
+import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 
-const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
-const TIPO_COLOR: Record<string, string> = { HACIENDA: '#2f855a', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
+type Pestana = 'resumen' | 'facturacion' | 'custodias' | 'reportes';
+const PESTANAS: PageTab<Pestana>[] = [
+  { key: 'resumen', label: 'Resumen', icon: Landmark, title: 'Todo Contabilidad en un vistazo' },
+  { key: 'facturacion', label: 'Facturación', icon: Receipt, title: 'Lo que se factura a los clientes y cuánto han pagado' },
+  { key: 'custodias', label: 'Pagos de custodia', icon: Truck, title: 'Lo que se paga a chofer y custodios por los viajes' },
+  { key: 'reportes', label: 'Reportes', icon: FileText, title: 'Ventas, cartera, estado de cuenta, notas de crédito, retenciones y anexo para el SRI, con Excel' },
+];
 
-const mesActual = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+// Mismo periodo que el Dashboard comercial (components/common/FiltroFecha + utils/rangoFechas.ts): un solo periodo para las tres pestañas.
+const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes') };
 
+/** Dashboard de Contabilidad: resumen general y el detalle de facturación y de pagos de custodia, con un solo periodo. */
 export default function ContabilidadDashboard() {
   const navigate = useNavigate();
-  const [mes, setMes] = useState(mesActual());
-  const [data, setData] = useState<any>(null);
-  const [error, setError] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const p = params.get('pestana');
+  const pestana: Pestana = p === 'facturacion' || p === 'custodias' || p === 'reportes' ? p : 'resumen';
+  const irA = (t: Pestana) => setParams(t === 'resumen' ? {} : { pestana: t }, { replace: true });
 
-  const cargar = useCallback(async () => {
-    setError(false);
-    try {
-      setData(await getContabilidadDashboard(mes));
-    } catch {
-      setError(true);
-    }
-  }, [mes]);
-  useEffect(() => { setData(null); cargar(); }, [cargar]);
+  // Público/privado y tipo de negocio: datos del cliente del Directorio (configurados en Ventas). Valen para las tres pestañas.
+  const [segmento, setSegmento] = useState<Segmento>(SEGMENTO_VACIO);
+  const [opciones, setOpciones] = useState<OpcionesSegmento>({ sector: [], tipoNegocio: [] });
+  useEffect(() => {
+    getSalesClientFields()
+      .then((fs) => setOpciones({
+        sector: fs.find((f) => f.key === 'sector')?.options ?? [],
+        tipoNegocio: fs.find((f) => f.key === 'tipo_negocio')?.options ?? [],
+      }))
+      .catch(() => undefined);
+  }, []);
 
-  const k = data?.kpis;
-  const maxCliente = Math.max(1, ...(data?.por_cliente ?? []).map((c: any) => c.total_usd));
-  const maxPersona = Math.max(1, ...(data?.por_persona ?? []).map((p: any) => p.total_usd));
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  // Mientras se escribe un rango incompleto se sigue midiendo el último periodo completo.
+  const [valido, setValido] = useState({ desde: PERIODO_INICIAL.desde, hasta: PERIODO_INICIAL.hasta });
+  const cambiar = (v: FiltroFechaValor) => {
+    setPeriodo(v);
+    if (v.desde && v.hasta && v.desde <= v.hasta) setValido({ desde: v.desde, hasta: v.hasta });
+  };
+
+  const verFacturas = (filtros: FiltrosLista) => {
+    const q = new URLSearchParams({ pestana: 'facturas', todas: '1' });
+    if (filtros.cobro) q.set('cobro', filtros.cobro.join(','));
+    if (filtros.estado) q.set('estado', filtros.estado.join(','));
+    navigate(`/contabilidad/facturas?${q.toString()}`);
+  };
+  const porFacturar = () => navigate('/contabilidad/facturas?pestana=por-facturar');
 
   return (
     <div className="page-container">
       <PageHeader
         eyebrow="Contabilidad"
         title="Dashboard"
-        description="Cuánto cuesta pagar a chofer y custodios por los viajes que llegaron a su destino."
+        description="Lo que se factura y se cobra a los clientes, y lo que se paga al personal de custodia."
       />
 
+      <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones del dashboard" />
+
+      {pestana !== 'reportes' && (
       <div className="dash-barra">
-        <FilterField label="Mes">
-          <input
-            type="month" className="filter-select" value={mes}
-            onChange={(e) => e.target.value && setMes(e.target.value)}
-          />
-        </FilterField>
-        <p className="dash-barra-rango"><strong>{nombreMes(mes)}</strong></p>
-        <p className="dash-barra-nota">Cada viaje se cuenta con la tarifa vigente el día en que se hizo. La tendencia muestra los 6 meses hasta el mes elegido.</p>
+        <FiltroFecha
+          label="Periodo" valor={periodo} onChange={cambiar} sinVacio etiquetaPersonalizado="Personalizado"
+          atajos={['semana', 'mes', 'mes_pasado', '90', 'anio']}
+          title="Un solo periodo para todas las pestañas. Lo que se debe y lo vencido son de hoy y no lo usan"
+        />
+        <SelectFiltro etiqueta="Público / Privado" valor={segmento.sector} onChange={(v) => setSegmento((s) => ({ ...s, sector: v }))}
+          opciones={opciones.sector.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente en Ventas: se corrige en la ficha del cliente" />
+        <SelectFiltro etiqueta="Tipo de negocio" valor={segmento.tipoNegocio} onChange={(v) => setSegmento((s) => ({ ...s, tipoNegocio: v }))}
+          opciones={opciones.tipoNegocio.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente en Ventas: se corrige en la ficha del cliente" />
+        <ClearFiltersButton onClear={() => setSegmento(SEGMENTO_VACIO)} disabled={!segmento.sector && !segmento.tipoNegocio} />
+        <p className="dash-barra-rango" title="Periodo que están usando todas las pestañas">
+          <strong>{formatoDia(valido.desde)} – {formatoDia(valido.hasta)}</strong>
+        </p>
+        <p className="dash-barra-nota">Los viajes se cuentan con la tarifa vigente el día en que se hicieron. Las facturas son internas: el SRI sigue emitiéndose en Isyplus.</p>
       </div>
-
-      {!data ? (
-        <Cargando error={error} onReintentar={cargar} />
-      ) : (
-        <div className="dash-pila">
-          {k.viajes_sin_tarifa > 0 && (
-            <div className="dash-aviso" role="status">
-              <span>
-                <strong>{k.viajes_sin_tarifa} viaje(s) de este mes no tienen tarifa definida</strong> y se cuentan como $0.
-              </span>
-              <button type="button" className="btn-secondary" onClick={() => navigate('/contabilidad/tarifas')}>Definir tarifas</button>
-            </div>
-          )}
-
-          <KpiFila>
-            <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
-            <Contador
-              titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del mes"
-              valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}
-            />
-            <Contador titulo="Viajes pagados" valor={k.viajes_finalizados} color="#2b6cb0" detalle="Estado «Llegó»" />
-            <Contador titulo="Personas a pagar" valor={k.personas_pagadas} color="#d97706" detalle="Choferes y custodios" />
-            <Contador titulo="Promedio por viaje" valor={k.promedio_por_viaje === null ? '—' : dinero(k.promedio_por_viaje)} color="#6b46c1" detalle="Costo de las 3 personas, sin ajustes" />
-          </KpiFila>
-
-          <div className="dash-grid">
-            <Tarjeta titulo="Total pagado por mes" hint="Los últimos 6 meses, en dólares" className="dash-span2">
-              <AreaGrafico
-                puntos={data.por_mes.map((m: any) => ({ etiqueta: m.etiqueta, valor: Math.round(m.total_usd) }))}
-                aria="Total pagado por mes en dólares"
-              />
-            </Tarjeta>
-
-            <Tarjeta titulo="Costo por tipo de custodia" hint={`En ${nombreMes(mes)}`}>
-              <Dona
-                aria="Costo por tipo de custodia"
-                centroValor={`$${Math.round(k.total_viajes_usd)}`}
-                centroTitulo="total"
-                vacio="No hay viajes pagados en este mes"
-                segmentos={data.por_tipo.map((t: any) => ({
-                  key: t.tipo, etiqueta: `${TIPO_LABEL[t.tipo] ?? t.tipo} (${t.cantidad})`, valor: Math.round(t.total_costo), color: TIPO_COLOR[t.tipo] ?? '#94a3b8',
-                }))}
-              />
-            </Tarjeta>
-
-            <Tarjeta titulo="Clientes que más cuestan" hint={`Costo de los viajes en ${nombreMes(mes)}`}>
-              {data.por_cliente.length === 0 ? (
-                <SinDatos texto="No hay viajes pagados en este mes." />
-              ) : (
-                data.por_cliente.map((c: any) => (
-                  <BarraH key={c.cliente} etiqueta={`${c.cliente} (${c.viajes})`} valor={c.total_usd} max={maxCliente} color="#6b46c1" detalle={dinero(c.total_usd)} />
-                ))
-              )}
-            </Tarjeta>
-
-            <Tarjeta titulo="A quién se le paga más" hint={`Total de cada persona en ${nombreMes(mes)}`}>
-              {data.por_persona.length === 0 ? (
-                <SinDatos texto="No hay viajes pagados en este mes." />
-              ) : (
-                data.por_persona.map((p: any) => (
-                  <BarraH key={p.cedula || p.nombre} etiqueta={`${p.nombre} (${p.viajes})`} valor={p.total_usd} max={maxPersona} color="#d97706" detalle={dinero(p.total_usd)} />
-                ))
-              )}
-            </Tarjeta>
-          </div>
-        </div>
       )}
+
+      {pestana === 'resumen' && (
+        <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} onDetalle={irA} />
+      )}
+      {pestana === 'facturacion' && <ResumenFacturacion {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} />}
+      {pestana === 'custodias' && <ResumenCustodias {...valido} segmento={segmento} />}
+      {pestana === 'reportes' && <ReportesPage />}
     </div>
   );
 }

@@ -58,6 +58,8 @@ const ACTIVITY_ICON: Record<SalesActivityType, typeof StickyNote> = {
   OTRO: Tag,
 };
 
+const TIPOS_ID_LABEL: Record<string, string> = { CEDULA: 'Cédula', RUC: 'RUC', PASAPORTE: 'Pasaporte', EXTERIOR: 'Identificación del exterior', CONSUMIDOR_FINAL: 'Consumidor final' };
+
 const formatCuando = (iso: string) =>
   new Date(iso).toLocaleString('es-EC', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -448,6 +450,9 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
                 {dato('Correo principal', client.email)}
                 {dato('RUC / Cédula', client.ruc)}
                 {dato('Dirección', client.address)}
+                {dato('Tipo de identificación', client.tipoIdentificacion ? TIPOS_ID_LABEL[client.tipoIdentificacion] ?? client.tipoIdentificacion : null)}
+                {dato('Razón social', client.razonSocial)}
+                {dato('Correo de facturación', client.emailFacturacion)}
                 {tipoNegocioField && dato(tipoNegocioField.label, salesClientSelectLabel(client, tipoNegocioField))}
                 {sectorField && dato(sectorField.label, salesClientSelectLabel(client, sectorField))}
                 {servicioField && dato(servicioField.label, salesClientListaSubopcionesLabel(client, servicioField))}

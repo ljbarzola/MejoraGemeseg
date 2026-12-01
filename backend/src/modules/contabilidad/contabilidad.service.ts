@@ -25,6 +25,7 @@ import {
   fechaDeViaje,
   mesActualEcuador,
   mesDeViaje,
+  resolverPeriodo,
   rangoDiasEcuador,
   ultimosMeses,
 } from '../../common/utils/viaje-fechas.util';
@@ -698,19 +699,45 @@ export class ContabilidadService implements OnModuleInit {
    * Cifras del mes elegido (lo que se paga) y de los últimos 6 meses (tendencia), más quiénes y qué clientes
    * concentran el gasto. Todo con la tarifa vigente el día de cada viaje.
    */
-  async getDashboard(companyId: number, mes?: string) {
-    const mesObjetivo = esMesValido(mes) ? mes : mesActualEcuador();
+  async getDashboard(
+    companyId: number, mes?: string, desdeIn?: string, hastaIn?: string,
+    filtros: { tipo?: string; cliente?: string; sector?: string; tipoNegocio?: string } = {},
+  ) {
+    // Periodo medido: un rango de días (como en los demás dashboards) o, sin rango, el mes. La tendencia son los 6 meses hasta el último.
+    const periodo = resolverPeriodo(mes, desdeIn, hastaIn);
+    const mesObjetivo = periodo.hasta.slice(0, 7);
     const meses = ultimosMeses(mesObjetivo, 6);
-    const [tarifas, viajes, ajustes, pagados] = await Promise.all([
+    const cargaDesde = diasDelMes(meses[0]).desde < periodo.desde ? diasDelMes(meses[0]).desde : periodo.desde;
+    const [tarifas, viajesTodos, ajustesTodos, pagados] = await Promise.all([
       this.cargarTarifas(companyId),
-      this.viajesLlego(companyId, diasDelMes(meses[0]).desde, diasDelMes(mesObjetivo).hasta),
-      this.cargarAjustes(companyId, diasDelMes(meses[0]).desde, diasDelMes(mesObjetivo).hasta),
+      this.viajesLlego(companyId, cargaDesde, periodo.hasta),
+      this.cargarAjustes(companyId, cargaDesde, periodo.hasta),
       this.cargarPagados(companyId),
     ]);
+    // Filtros: tipo de custodia, cliente y las caracteristicas del cliente del Directorio (publico/privado, tipo de negocio),
+    // que se enlazan por el nombre del cliente del viaje. Con un filtro de viajes activo, los ajustes (de personas) no se cuentan.
+    const norm = (s: string) => s.trim().toLowerCase();
+    let nombresPermitidos: Set<string> | null = null;
+    if (filtros.sector || filtros.tipoNegocio) {
+      const filas = await this.prisma.$queryRaw<{ name: string; razon: string | null }[]>`
+        SELECT "name", "razonSocial" AS "razon" FROM "SalesClient"
+        WHERE "companyId" = ${companyId}
+          AND (${filtros.sector ?? null}::text IS NULL OR "extra"->>'sector' = ${filtros.sector ?? null})
+          AND (${filtros.tipoNegocio ?? null}::text IS NULL OR "extra"->>'tipo_negocio' = ${filtros.tipoNegocio ?? null})`;
+      nombresPermitidos = new Set(filas.flatMap((c) => [norm(c.name), ...(c.razon ? [norm(c.razon)] : [])]));
+    }
+    const hayFiltroViajes = !!(filtros.tipo || filtros.cliente || nombresPermitidos);
+    const clientesOpciones = [...new Set(viajesTodos.map((c) => (c.cliente ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    const viajes = viajesTodos.filter((c) =>
+      (!filtros.tipo || c.tipoCustodia === filtros.tipo)
+      && (!filtros.cliente || norm(c.cliente ?? '') === norm(filtros.cliente))
+      && (!nombresPermitidos || nombresPermitidos.has(norm(c.cliente ?? ''))));
+    const ajustes = hayFiltroViajes ? [] : ajustesTodos;
+    const enPeriodo = (dia: string) => dia >= periodo.desde && dia <= periodo.hasta;
     const hoy = diaEcuador(new Date());
 
     const porMesMap = new Map(meses.map((m) => [m, { mes: m, etiqueta: etiquetaMes(m), total_usd: 0, viajes: 0 }]));
-    const delMes = viajes.filter((c) => mesDeViaje(c) === mesObjetivo);
+    const delMes = viajes.filter((c) => enPeriodo(diaEcuador(fechaDeViaje(c))));
     for (const c of viajes) {
       const fila = porMesMap.get(mesDeViaje(c));
       if (!fila) continue;
@@ -763,7 +790,7 @@ export class ContabilidadService implements OnModuleInit {
     // Extras y descuentos del mes: suman al total y a lo que gana cada persona (aunque no haya viajado ese mes).
     let ajustes_usd = 0;
     for (const a of ajustes) {
-      if (a.fecha.slice(0, 7) !== mesObjetivo) continue;
+      if (!enPeriodo(a.fecha.slice(0, 10))) continue;
       ajustes_usd = redondear(ajustes_usd + firmado(a));
       const clave = clavePersona(a.cedula, a.persona);
       const pe = personas.get(clave) ?? { nombre: a.persona, cedula: a.cedula, viajes: 0, total_usd: 0 };
@@ -776,7 +803,7 @@ export class ContabilidadService implements OnModuleInit {
       [...m.values()].sort((a, b) => b.total_usd - a.total_usd).slice(0, 6);
 
     return {
-      periodo: { mes: mesObjetivo, ...diasDelMes(mesObjetivo) },
+      periodo: { mes: mesObjetivo, ...periodo },
       kpis: {
         viajes_finalizados: delMes.length,
         total_nomina_usd,
@@ -791,6 +818,7 @@ export class ContabilidadService implements OnModuleInit {
       por_mes: [...porMesMap.values()],
       por_cliente: top(clientes),
       por_persona: top(personas),
+      clientes_opciones: clientesOpciones,
     };
   }
 

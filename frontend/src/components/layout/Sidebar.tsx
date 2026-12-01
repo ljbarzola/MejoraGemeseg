@@ -222,7 +222,9 @@ export default function Sidebar() {
   const contabilidadSubItems = [
     { label: 'Dashboard', path: '/contabilidad', icon: '📊' },
     { label: 'Pagos', path: '/contabilidad/pagos', icon: '💰' },
-    { label: 'Tarifas', path: '/contabilidad/tarifas', icon: '🏷️', separadorAntes: true },
+    { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾' },
+    { label: 'Cobros', path: '/contabilidad/cobros', icon: '🏦' },
+    { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
   // Contratación Pública: Entidades Públicas con sus entregas de documentos y su Configuración (campos de la

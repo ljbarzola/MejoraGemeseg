@@ -31,6 +31,9 @@ interface Props {
   soloDatos?: boolean;
   // Nombre con el que arranca el formulario (por ejemplo, lo que se estaba buscando al decidir crearlo).
   nombreInicial?: string;
+  // Cómo guardar los cambios de un cliente que ya existe. Por defecto, la API de Ventas; Contabilidad pasa la suya
+  // (así quien solo tiene Contabilidad puede completar los datos para facturar).
+  guardar?: (id: number, data: any) => Promise<unknown>;
   onClose: () => void;
   // Al CREAR devuelve la empresa o persona recién guardada (para quien necesita elegirla enseguida,
   // como Planificación y Campo); al editar no devuelve nada.
@@ -49,10 +52,19 @@ const CAMPOS_VISIBLES = ['tipo_negocio', 'sector'];
 // campo que Ventas agregue) se guarda en `extra`.
 const NATIVE_KEYS = ['email', 'phone', 'ruc', 'address', 'observaciones'];
 
+// Datos fiscales para facturar (2026-11-27): columnas propias de SalesClient, no campos configurables.
+const TIPOS_IDENTIFICACION = [
+  { key: 'CEDULA', label: 'Cédula' },
+  { key: 'RUC', label: 'RUC' },
+  { key: 'PASAPORTE', label: 'Pasaporte' },
+  { key: 'EXTERIOR', label: 'Identificación del exterior' },
+  { key: 'CONSUMIDOR_FINAL', label: 'Consumidor final' },
+];
+
 // 'YYYY-MM-DD' en hora local (el usuario está en Ecuador), no en UTC.
 const aDiaLocal = (d: Date) => d.toLocaleDateString('en-CA');
 
-export default function ClienteFormModal({ client, fields, yaEsCliente = false, soloDatos = false, nombreInicial = '', onClose, onSaved }: Props) {
+export default function ClienteFormModal({ client, fields, yaEsCliente = false, soloDatos = false, nombreInicial = '', guardar, onClose, onSaved }: Props) {
   const { showToast } = useToast();
   // Alta de solo datos: sin «Servicio requerido» (ni sus subopciones). Al editar una ficha que ya lo
   // tiene sí se muestra, para no dejar un dato guardado sin poder corregirlo.
@@ -78,6 +90,11 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
       initial[subServicio] = initial[SUBSERVICIOS_KEY];
     }
     return initial;
+  });
+  const [fiscal, setFiscal] = useState({
+    tipoIdentificacion: client?.tipoIdentificacion || '',
+    razonSocial: client?.razonSocial || '',
+    emailFacturacion: client?.emailFacturacion || '',
   });
   const [saving, setSaving] = useState(false);
   // Mismo aviso que Nueva oportunidad: dentro de la ventana y traído a la vista (ErrorBanner).
@@ -111,9 +128,12 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
         const opciones = subserviciosDe(field.options, values[field.key] || '');
         extra[subKey] = opciones.length === 0 ? '' : (values[subKey] || '');
       }
+      payload.tipoIdentificacion = fiscal.tipoIdentificacion || undefined;
+      payload.razonSocial = client ? fiscal.razonSocial.trim() : fiscal.razonSocial.trim() || undefined;
+      payload.emailFacturacion = client ? fiscal.emailFacturacion.trim() : fiscal.emailFacturacion.trim() || undefined;
       payload.extra = extra;
       let creado: (SalesClient & { posiblesDuplicados?: { id: number; name: string }[] }) | undefined;
-      if (client) await updateSalesClient(client.id, payload);
+      if (client) await (guardar ?? updateSalesClient)(client.id, payload);
       else if (soloDatos) creado = await createSalesClient({ ...payload, soloDatos: true });
       else creado = await createSalesClient(yaEsCliente ? { ...payload, yaEsCliente: true } : payload);
       // Una persona nueva en negociación la avisa quien abrió el formulario
@@ -169,6 +189,32 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
     );
   };
 
+  // Los datos para facturar van en su propio bloque (con título y borde), no mezclados con el resto de los campos.
+  const camposFiscales = (
+    <div className="ficha-seccion" style={{ gridColumn: '1 / -1' }}>
+      <div className="ficha-seccion-titulo">Datos para facturar</div>
+      <div className="ficha-grid">
+      <div className="form-group">
+        <label>Tipo de identificación</label>
+        <select value={fiscal.tipoIdentificacion} onChange={(e) => setFiscal({ ...fiscal, tipoIdentificacion: e.target.value })}>
+          <option value="">Elegir...</option>
+          {TIPOS_IDENTIFICACION.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+        </select>
+      </div>
+      <div className="form-group">
+        <label>Razón social (para facturar)</label>
+        <input type="text" value={fiscal.razonSocial} maxLength={200} onChange={(e) => setFiscal({ ...fiscal, razonSocial: e.target.value })}
+          placeholder="Si es distinta del nombre" />
+      </div>
+      <div className="form-group">
+        <label>Correo de facturación</label>
+        <input type="email" value={fiscal.emailFacturacion} maxLength={200} onChange={(e) => setFiscal({ ...fiscal, emailFacturacion: e.target.value })}
+          placeholder="Donde se envían las facturas" />
+      </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className={`modal ${soloDatos && !client ? 'modal-ventas-sm' : 'modal-ventas-md'}`} onClick={(e) => e.stopPropagation()}>
@@ -209,11 +255,13 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
               <DateInput value={fechaIngreso} onChange={setFechaIngreso} max={hoy} />
             </div>
             {camposVisibles.map(renderCampo)}
+            {camposOpcionales.length === 0 && camposFiscales}
             {camposOpcionales.length > 0 && (
               <details className="form-mas" style={{ gridColumn: '1 / -1' }}>
-                <summary>Más datos (opcional): correo, teléfono, cédula / RUC, dirección…</summary>
+                <summary>Más datos (opcional): correo, teléfono, cédula / RUC, datos para facturar, dirección…</summary>
                 <div className="ficha-grid">
                   {camposOpcionales.map(renderCampo)}
+                  {camposFiscales}
                 </div>
               </details>
             )}
