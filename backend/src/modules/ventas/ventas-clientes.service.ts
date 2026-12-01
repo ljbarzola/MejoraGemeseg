@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Logger,
 } from '@nestjs/common';
+import { TIPOS_IDENTIFICACION_FISCAL } from './dto/client.dto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DEFAULT_SUBSERVICIOS } from './ventas-subservicios.const';
@@ -1051,6 +1052,9 @@ export class VentasClientesService {
         phone: dto.phone?.trim() || null,
         ruc: dto.ruc?.trim() || null,
         address: dto.address?.trim() || null,
+        tipoIdentificacion: this.tipoIdFiscal(dto.tipoIdentificacion),
+        razonSocial: dto.razonSocial?.trim() || null,
+        emailFacturacion: dto.emailFacturacion?.trim() || null,
         observaciones: dto.observaciones?.trim() || null,
         extra,
         status: initialStage?.key ?? null,
@@ -1108,6 +1112,16 @@ export class VentasClientesService {
     });
   }
 
+  /** Tipo de identificación fiscal: vacío = null; fuera de la lista = error corto. */
+  private tipoIdFiscal(v: unknown): string | null {
+    const t = typeof v === 'string' ? v.trim() : '';
+    if (!t) return null;
+    if (!TIPOS_IDENTIFICACION_FISCAL.includes(t)) {
+      throw new BadRequestException('El tipo de identificación no es válido.');
+    }
+    return t;
+  }
+
   async updateClient(companyId: number | null, id: number, dto: any) {
     const actual = await this.getClient(companyId, id);
     const data: any = {};
@@ -1122,6 +1136,12 @@ export class VentasClientesService {
       data.ruc = dto.ruc ? String(dto.ruc).trim() : null;
     if (dto.address !== undefined)
       data.address = dto.address ? String(dto.address).trim() : null;
+    if (dto.tipoIdentificacion !== undefined)
+      data.tipoIdentificacion = this.tipoIdFiscal(dto.tipoIdentificacion);
+    if (dto.razonSocial !== undefined)
+      data.razonSocial = dto.razonSocial ? String(dto.razonSocial).trim() : null;
+    if (dto.emailFacturacion !== undefined)
+      data.emailFacturacion = dto.emailFacturacion ? String(dto.emailFacturacion).trim() : null;
     if (dto.observaciones !== undefined)
       data.observaciones = dto.observaciones
         ? String(dto.observaciones).trim()

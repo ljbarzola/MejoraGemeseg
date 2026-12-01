@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { VentasMotivosService } from './ventas-motivos.service';
 import { hoyEcuador, parseDiaContrato } from './agreement-status.util';
 import { resultadoDeEtapa } from './stage-outcome.util';
+import { FacturacionService } from '../contabilidad/facturacion.service';
 import { validarCambioDeEtapa } from './etapas-sentido.util';
 import { KINDS_MOTIVO_PERDIDA, MOTIVO_SIN_INFORMACION, ultimoMotivoPorOportunidad } from './motivo-perdida.util';
 import { VentasConversionesService } from './ventas-conversiones.service';
@@ -153,6 +154,7 @@ export class VentasOportunidadesService {
     private readonly motivos: VentasMotivosService,
     private readonly conversiones: VentasConversionesService,
     private readonly acuerdos: VentasAcuerdosService,
+    private readonly facturacion?: FacturacionService,
   ) {}
 
   // Opciones del campo «Servicio requerido» de la empresa (para nombrar el servicio guardado en una ficha).
@@ -885,6 +887,17 @@ export class VentasOportunidadesService {
       outcome,
       quotedAmount: montoFinal === null || montoFinal === undefined ? null : Number(montoFinal),
     });
+
+    // Oportunidad ganada: se deja listo el borrador de factura con su cotización aceptada. Nunca falla el cambio de etapa.
+    if (outcome === 'GANADA') {
+      try {
+        await this.facturacion?.crearBorradorDesdeOportunidad(cid, id, userId);
+      } catch (err) {
+        if (!(err instanceof BadRequestException)) {
+          this.logger.warn(`No se pudo crear el borrador de factura de la oportunidad ${id}: ${(err as Error).message}`);
+        }
+      }
+    }
 
     if (renueva && estadoRenovacion === 'OK' && dto.contrato) {
       try {

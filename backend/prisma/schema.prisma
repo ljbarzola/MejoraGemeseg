@@ -2392,6 +2392,10 @@ model SalesClient {
   phone            String?
   ruc              String?
   address          String?
+  // Datos fiscales (2026-11-27) para la facturación propia de Contabilidad; todos opcionales.
+  tipoIdentificacion String?
+  razonSocial      String?
+  emailFacturacion String?
   observaciones    String?
   extra            Json                     @default("{}")
   // Quién refirió a este cliente (lo fuerza el servidor en POST

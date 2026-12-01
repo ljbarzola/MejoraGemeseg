@@ -513,6 +513,10 @@ export interface SalesClient {
   phone?: string | null;
   ruc?: string | null;
   address?: string | null;
+  // Datos fiscales para facturar (2026-11-27).
+  tipoIdentificacion?: string | null;
+  razonSocial?: string | null;
+  emailFacturacion?: string | null;
   observaciones?: string | null;
   extra?: Record<string, string>;
   // A quién se le da crédito/se notifica si vino de un referido — nunca

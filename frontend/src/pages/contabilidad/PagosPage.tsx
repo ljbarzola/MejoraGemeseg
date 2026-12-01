@@ -163,7 +163,7 @@ export default function PagosPage() {
     return Array.from(m.values());
   }, [pagos]);
   const definirTarifa = (tipo: string, desde: string) =>
-    navigate(`/contabilidad/tarifas?nueva=1&tipo=${encodeURIComponent(tipo)}&desde=${encodeURIComponent(desde)}`);
+    navigate(`/contabilidad/configuracion?pestana=tarifas&nueva=1&tipo=${encodeURIComponent(tipo)}&desde=${encodeURIComponent(desde)}`);
 
   async function confirmarDeshacer() {
     if (!deshaciendo?.pagoId) return;

@@ -31,7 +31,8 @@ function mensaje(err: any, porDefecto: string): string {
   return typeof m === 'string' ? m : Array.isArray(m) ? m.join(' ') : porDefecto;
 }
 
-export default function TarifasPage() {
+/** `embebida`: dentro de Configuración (que ya pone el título y las pestañas), solo con su botón y su explicación. */
+export default function TarifasPage({ embebida = false }: { embebida?: boolean } = {}) {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
   const [data, setData] = useState<TarifasRespuesta | null>(null);
@@ -133,13 +134,22 @@ export default function TarifasPage() {
   const afectaPendientes = !!editando && (editando.rige || retroactiva);
 
   return (
-    <div className="page-container">
-      <PageHeader
-        eyebrow="Contabilidad"
-        title="Tarifas de custodia"
-        description="Lo que se paga por persona en cada viaje según su tipo. Cada viaje se paga con la tarifa vigente el día en que se hizo."
-        actions={puedeEscribir ? <button className="auth-btn" onClick={() => abrirNueva()}>+ Nueva tarifa</button> : undefined}
-      />
+    <div className={embebida ? undefined : 'page-container'}>
+      {embebida ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, margin: '16px 0', flexWrap: 'wrap' }}>
+          <p style={{ margin: 0, color: '#718096', fontSize: 14, maxWidth: 640 }}>
+            Lo que se paga por persona en cada viaje según su tipo. Cada viaje se paga con la tarifa vigente el día en que se hizo.
+          </p>
+          {puedeEscribir && <button className="auth-btn" onClick={() => abrirNueva()}>+ Nueva tarifa</button>}
+        </div>
+      ) : (
+        <PageHeader
+          eyebrow="Contabilidad"
+          title="Tarifas de custodia"
+          description="Lo que se paga por persona en cada viaje según su tipo. Cada viaje se paga con la tarifa vigente el día en que se hizo."
+          actions={puedeEscribir ? <button className="auth-btn" onClick={() => abrirNueva()}>+ Nueva tarifa</button> : undefined}
+        />
+      )}
 
       <ErrorBanner mensaje={error} />
 

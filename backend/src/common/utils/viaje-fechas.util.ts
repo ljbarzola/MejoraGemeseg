@@ -51,6 +51,18 @@ export function diasDelMes(mes: string): { desde: string; hasta: string } {
   return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, '0')}` };
 }
 
+const esDiaValido = (s: unknown): s is string =>
+  typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00.000Z`));
+
+/**
+ * Periodo de un dashboard: el rango `desde`–`hasta` si vienen los dos y son días válidos (con desde ≤ hasta);
+ * si no, el mes `mes` (o el actual). Los dashboards de Contabilidad lo usan para que todos midan el mismo periodo.
+ */
+export function resolverPeriodo(mes?: unknown, desde?: unknown, hasta?: unknown): { desde: string; hasta: string } {
+  if (esDiaValido(desde) && esDiaValido(hasta) && desde <= hasta) return { desde, hasta };
+  return diasDelMes(esMesValido(mes) ? mes : mesActualEcuador());
+}
+
 /** Los `n` meses que terminan en `mes` (incluido), del más viejo al más nuevo. */
 export function ultimosMeses(mes: string, n: number): string[] {
   const [y, m] = mes.split('-').map(Number);

@@ -1,0 +1,222 @@
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service';
+import { GmailMailService } from '../mail/gmail-mail.service';
+import { FacturacionService, inferirTipoId, type FacturaDto } from './facturacion.service';
+import { FacturaPdfService } from './factura-pdf.service';
+import { diasDelMes, dondeFechaViaje, esMesValido, fechaDeViaje, diaEcuador, rangoDiasEcuador } from '../../common/utils/viaje-fechas.util';
+
+const IVA_PCT = 15;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
+const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const esDia = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const esCorreo = (s: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s);
+
+/**
+ * Fase 2 de la facturación: facturas de contratos (un borrador por contrato y mes), facturas desde los viajes de
+ * custodia de un cliente y envío de la factura por correo con registro de cada intento (para ver cuáles fallaron).
+ */
+@Injectable()
+export class FacturacionFase2Service {
+  private readonly logger = new Logger(FacturacionFase2Service.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly facturas: FacturacionService,
+    private readonly pdf: FacturaPdfService,
+    private readonly mail: GmailMailService,
+  ) {}
+
+  // ───────────── Contratos del mes ─────────────
+
+  /** Contratos de servicio vigentes en el mes, con la factura de ese mes si ya existe. */
+  async contratosDelMes(companyId: number, mesIn?: string) {
+    const mes = esMesValido(mesIn) ? mesIn : diaEcuador(new Date()).slice(0, 7);
+    const { desde, hasta } = diasDelMes(mes);
+    const contratos = await this.prisma.salesAgreement.findMany({
+      where: {
+        companyId, kind: 'SERVICIO', status: 'ACTIVO',
+        startDate: { lte: new Date(`${hasta}T00:00:00Z`) },
+        OR: [{ endDate: null }, { endDate: { gte: new Date(`${desde}T00:00:00Z`) } }],
+      },
+      include: { salesClient: { select: { id: true, name: true, razonSocial: true } }, services: { include: { service: { select: { name: true } } } } },
+      orderBy: { id: 'asc' },
+    });
+    const hechas = await this.prisma.$queryRaw<{ agreementId: number; id: number; numero: string | null; estado: string }[]>`
+      SELECT "agreementId", "id", "numero", "estado" FROM "ContabFactura"
+      WHERE "companyId" = ${companyId} AND "periodo" = ${mes} AND "agreementId" IS NOT NULL AND "estado" <> 'ANULADA'`;
+    const porContrato = new Map(hechas.map((h) => [h.agreementId, h]));
+    return {
+      mes,
+      contratos: contratos.map((c) => {
+        const f = porContrato.get(c.id);
+        return {
+          agreementId: c.id,
+          titulo: c.title ?? '',
+          salesClientId: c.salesClientId,
+          clienteNombre: c.salesClient.razonSocial || c.salesClient.name,
+          servicios: c.services.map((s) => s.service.name),
+          valorMensual: c.monthlyValue === null ? null : Number(c.monthlyValue),
+          inicio: c.startDate.toISOString().slice(0, 10),
+          fin: c.endDate ? c.endDate.toISOString().slice(0, 10) : null,
+          factura: f ? { id: f.id, numero: f.numero, estado: f.estado } : null,
+        };
+      }),
+    };
+  }
+
+  /** Crea el borrador del mes de cada contrato pedido. Nada se emite: el borrador se revisa y se emite aparte. */
+  async generarDeContratos(companyId: number, userId: number, mesIn: string, ids: number[]) {
+    if (!esMesValido(mesIn)) throw new BadRequestException('El mes no es válido.');
+    const lista = [...new Set((ids ?? []).filter((n) => Number.isInteger(n)))];
+    if (!lista.length) throw new BadRequestException('Elige al menos un contrato.');
+    const { contratos } = await this.contratosDelMes(companyId, mesIn);
+    const creadas: { agreementId: number; facturaId: number }[] = [];
+    const omitidas: { agreementId: number; clienteNombre: string; motivo: string }[] = [];
+    for (const id of lista) {
+      const c = contratos.find((x) => x.agreementId === id);
+      if (!c) { omitidas.push({ agreementId: id, clienteNombre: '', motivo: 'No está vigente en ese mes.' }); continue; }
+      const omitir = (motivo: string) => omitidas.push({ agreementId: id, clienteNombre: c.clienteNombre, motivo });
+      if (c.factura) { omitir('Ya tiene factura de este mes.'); continue; }
+      if (!c.valorMensual || c.valorMensual <= 0) { omitir('No tiene valor mensual: complétalo en Contratos.'); continue; }
+      const sc = await this.prisma.salesClient.findFirst({ where: { id: c.salesClientId, companyId } });
+      if (!sc) { omitir('El cliente ya no existe.'); continue; }
+      const identificacion = (sc.ruc || '').trim();
+      const dto: FacturaDto = {
+        salesClientId: sc.id,
+        clienteTipoId: sc.tipoIdentificacion || inferirTipoId(identificacion),
+        clienteIdentificacion: identificacion,
+        clienteNombre: sc.razonSocial || sc.name,
+        clienteDireccion: sc.address || '',
+        clienteEmail: sc.emailFacturacion || sc.email || '',
+        clienteTelefono: sc.phone || '',
+        observaciones: `Contrato #${id}${c.titulo ? ` «${c.titulo}»` : ''} · ${nombreMes(mesIn)}`,
+        lineas: [{
+          descripcion: `${c.titulo || c.servicios.join(', ') || 'Servicio'} — ${nombreMes(mesIn)}`,
+          cantidad: 1, precioUnitario: c.valorMensual, ivaPct: IVA_PCT,
+        }],
+      };
+      try {
+        const f = await this.facturas.crear(companyId, userId, dto, { origen: 'CONTRATO', agreementId: id, periodo: mesIn });
+        creadas.push({ agreementId: id, facturaId: f.id });
+      } catch (e) {
+        if (e instanceof BadRequestException) { omitir(String(e.message)); continue; }
+        this.logger.error(`No se pudo crear la factura del contrato ${id}: ${(e as Error).message}`);
+        omitir('No se pudo crear. Inténtalo de nuevo.');
+      }
+    }
+    return { mes: mesIn, creadas, omitidas };
+  }
+
+  // ───────────── Viajes de custodia ─────────────
+
+  /** Viajes que llegaron en el rango, sin facturar. Con `cliente` solo los de ese cliente; sin él, agrupa por cliente. */
+  async viajesPorFacturar(companyId: number, desdeIn?: string, hastaIn?: string, cliente?: string) {
+    if (desdeIn && !esDia(desdeIn)) throw new BadRequestException('La fecha «desde» no es válida.');
+    if (hastaIn && !esDia(hastaIn)) throw new BadRequestException('La fecha «hasta» no es válida.');
+    const viajes = await this.prisma.custodia.findMany({
+      where: {
+        companyId, estado: 'LLEGO',
+        ...(cliente ? { cliente: { equals: cliente, mode: 'insensitive' as const } } : {}),
+        ...dondeFechaViaje(rangoDiasEcuador(desdeIn, hastaIn)),
+      },
+      select: { id: true, numeroGuia: true, tipoCustodia: true, cliente: true, direccionSalida: true, direccionLlegada: true, fechaHoraSalida: true, createdAt: true },
+      orderBy: { id: 'asc' },
+    });
+    const ya = new Set(
+      (await this.prisma.$queryRaw<{ custodiaId: number }[]>`SELECT "custodiaId" FROM "ContabFacturaViaje" WHERE "companyId" = ${companyId}`)
+        .map((r) => r.custodiaId),
+    );
+    return viajes
+      .filter((v) => !ya.has(v.id))
+      .map((v) => ({
+        id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
+        origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
+      }));
+  }
+
+  /** Un borrador con los viajes elegidos de UN cliente: una línea por tipo de custodia, con el precio que se escriba. */
+  async facturarViajes(
+    companyId: number, userId: number,
+    body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number> },
+  ) {
+    const cliente = (body?.cliente ?? '').trim();
+    const ids = [...new Set((body?.custodiaIds ?? []).filter((n) => Number.isInteger(n)))];
+    if (!cliente || !ids.length) throw new BadRequestException('Elige el cliente y al menos un viaje.');
+    const sc = await this.prisma.salesClient.findFirst({
+      where: { companyId, OR: [{ name: { equals: cliente, mode: 'insensitive' } }, { razonSocial: { equals: cliente, mode: 'insensitive' } }] },
+    });
+    if (!sc) throw new BadRequestException(`«${cliente}» no está en el Directorio de Ventas. Créalo allí o factura a mano con «Nueva factura».`);
+    const disponibles = await this.viajesPorFacturar(companyId, undefined, undefined, cliente);
+    const elegidos = disponibles.filter((v) => ids.includes(v.id));
+    if (elegidos.length !== ids.length) throw new BadRequestException('Algún viaje ya se facturó o no es de ese cliente. Actualiza la lista.');
+
+    const porTipo = new Map<string, typeof elegidos>();
+    for (const v of elegidos) porTipo.set(v.tipo, [...(porTipo.get(v.tipo) ?? []), v]);
+    const lineas = [];
+    for (const [tipo, vs] of porTipo) {
+      const precio = Number(body?.precios?.[tipo]);
+      if (!Number.isFinite(precio) || precio < 0) throw new BadRequestException(`Indica el precio por viaje de ${TIPO_LABEL[tipo] ?? tipo}.`);
+      lineas.push({ descripcion: `Custodia ${TIPO_LABEL[tipo] ?? tipo} (${vs.length} viaje${vs.length === 1 ? '' : 's'})`, cantidad: vs.length, precioUnitario: precio, ivaPct: IVA_PCT });
+    }
+    const identificacion = (sc.ruc || '').trim();
+    const guias = elegidos.map((v) => `${v.numeroGuia} (${v.fecha.split('-').reverse().join('/')})`).join(', ');
+    const f = await this.facturas.crear(companyId, userId, {
+      salesClientId: sc.id,
+      clienteTipoId: sc.tipoIdentificacion || inferirTipoId(identificacion),
+      clienteIdentificacion: identificacion,
+      clienteNombre: sc.razonSocial || sc.name,
+      clienteDireccion: sc.address || '',
+      clienteEmail: sc.emailFacturacion || sc.email || '',
+      clienteTelefono: sc.phone || '',
+      observaciones: `Guías: ${guias}`.slice(0, 1900),
+      lineas,
+    }, { origen: 'VIAJES' });
+    try {
+      for (const v of elegidos) {
+        await this.prisma.$executeRaw`INSERT INTO "ContabFacturaViaje" ("facturaId", "custodiaId", "companyId") VALUES (${f.id}, ${v.id}, ${companyId})`;
+      }
+    } catch {
+      await this.prisma.$executeRaw`DELETE FROM "ContabFactura" WHERE "id" = ${f.id} AND "companyId" = ${companyId}`;
+      throw new BadRequestException('Alguien más acaba de facturar uno de esos viajes. Actualiza la lista.');
+    }
+    return f;
+  }
+
+  // ───────────── Envío por correo ─────────────
+
+  async envios(companyId: number, facturaId: number) {
+    return this.prisma.$queryRaw<unknown[]>`
+      SELECT e."id", e."destinatario", e."estado", e."error", e."createdAt"::text AS "createdAt", u."fullName" AS "enviadoPor"
+      FROM "ContabFacturaEnvio" e LEFT JOIN "User" u ON u."id" = e."enviadoPor"
+      WHERE e."companyId" = ${companyId} AND e."facturaId" = ${facturaId} ORDER BY e."id" DESC`;
+  }
+
+  /** Envía el PDF de una factura emitida. Cada intento queda registrado; si falla, se guarda un motivo corto y se avisa. */
+  async enviar(companyId: number, userId: number, facturaId: number, destinatarioIn?: string) {
+    const factura = await this.facturas.detalle(companyId, facturaId);
+    if (factura.estado !== 'EMITIDA') throw new BadRequestException('Solo se envían facturas emitidas.');
+    const para = (destinatarioIn ?? factura.clienteEmail ?? '').trim();
+    if (!esCorreo(para)) throw new BadRequestException('Escribe un correo válido del cliente.');
+    const { empresa } = await this.facturas.datosParaPdf(companyId, facturaId);
+    const pdf = await this.pdf.generar(factura, empresa);
+    const registrar = (estado: string, error = '') => this.prisma.$executeRaw`
+      INSERT INTO "ContabFacturaEnvio" ("companyId", "facturaId", "destinatario", "estado", "error", "enviadoPor")
+      VALUES (${companyId}, ${facturaId}, ${para}, ${estado}, ${error.slice(0, 300)}, ${userId})`;
+    try {
+      await this.mail.sendMail({
+        to: para,
+        subject: `Factura ${factura.numero} — ${empresa.name}`,
+        bodyText: `Estimados ${factura.clienteNombre},\n\nAdjuntamos la factura ${factura.numero} por ${factura.total.toFixed(2)} USD.\n\nSaludos,\n${empresa.name}`,
+        fromName: empresa.name,
+        attachments: [{ filename: `factura_${factura.numero}.pdf`, contentType: 'application/pdf', content: pdf }],
+      });
+      await registrar('ENVIADO');
+      return { ok: true, destinatario: para };
+    } catch (e) {
+      this.logger.warn(`No se pudo enviar la factura ${factura.numero} a ${para}: ${(e as Error).message}`);
+      await registrar('ERROR', (e as Error).message ?? 'Error desconocido');
+      throw new BadRequestException('No se pudo enviar el correo. Queda registrado el intento; revisa el correo del cliente e inténtalo de nuevo.');
+    }
+  }
+}
