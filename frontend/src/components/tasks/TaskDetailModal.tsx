@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { getTask, updateTask, getProjectMembers, getAssignableUsers, deleteTask } from '../../services/task.service';
 import { getUser } from '../../services/auth.service';
 import type { Task, ProjectMember } from '../../types/task';
-import { STATUS_LABELS, STATUS_COLORS } from '../../types/task';
+import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX } from '../../types/task';
 import ConfirmDialog from '../common/ConfirmDialog';
 import DateInput from '../common/DateInput';
 import ReminderPicker, { RECORDATORIOS_POR_DEFECTO } from './ReminderPicker';
@@ -20,6 +20,7 @@ const FORM_VACIO = {
   title: '',
   description: '',
   priority: 'MEDIUM',
+  complexity: null as number | null,
   startDate: '',
   endDate: '',
   estimatedHours: 0,
@@ -58,6 +59,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
           title: t.title,
           description: t.description || '',
           priority: t.priority,
+          complexity: t.complexity ?? null,
           startDate: t.startDate ? t.startDate.split('T')[0] : '',
           endDate: t.endDate ? t.endDate.split('T')[0] : '',
           estimatedHours: t.estimatedHours ?? 0,
@@ -127,6 +129,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
         title: form.title,
         description: form.description || undefined,
         priority: form.priority,
+        complexity: form.complexity,
         startDate: form.startDate || undefined,
         endDate: form.endDate || undefined,
         estimatedHours: form.estimatedHours,
@@ -162,7 +165,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
   return (
     <>
     <div className="modal-overlay" onClick={intentarCerrar}>
-      <div className="modal modal-lg modal-tarea" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-tarea" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{task ? `Tarea #${task.id}` : 'Tarea'}</h3>
           <button className="modal-close" onClick={intentarCerrar} aria-label="Cerrar">
@@ -182,6 +185,15 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
               {error && (
                 <div ref={errorRef} className="auth-error-banner">{error}</div>
               )}
+
+              <p className="tarea-meta">
+                Creada el{' '}
+                {new Date(task.createdAt).toLocaleDateString('es-EC', {
+                  day: '2-digit',
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </p>
 
               <div className="form-group">
                 <label htmlFor="tm-title">Título *</label>
@@ -223,6 +235,23 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
                 </div>
 
                 <div className="form-group">
+                  <label htmlFor="tm-complexity">Complejidad</label>
+                  <select
+                    id="tm-complexity"
+                    value={form.complexity ?? ''}
+                    onChange={(e) => handleChange('complexity', e.target.value === '' ? null : Number(e.target.value))}
+                    disabled={isViewer}
+                  >
+                    <option value="">Sin definir</option>
+                    {Array.from({ length: COMPLEJIDAD_MAX }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n} · {COMPLEJIDAD_LABELS[n]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
                   <label htmlFor="tm-hours">Horas estimadas</label>
                   <input
                     id="tm-hours"
@@ -252,7 +281,22 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
                 </div>
               </div>
 
-              <ReminderPicker value={reminderDays} onChange={setReminderDays} hasDate={!!form.endDate} disabled={isViewer} />
+              {form.endDate ? (
+                <ReminderPicker
+                  value={reminderDays}
+                  onChange={setReminderDays}
+                  hasDate
+                  disabled={isViewer}
+                  compacto
+                />
+              ) : (
+                <div className="form-group reminder-picker">
+                  <label>Recordatorios</label>
+                  <p className="tarea-recordatorios-aviso">
+                    Pon una fecha fin para poder elegir recordatorios de aviso a los asignados.
+                  </p>
+                </div>
+              )}
 
               <div className="form-group">
                 <label>Asignar a</label>

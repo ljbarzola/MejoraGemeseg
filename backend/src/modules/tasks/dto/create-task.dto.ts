@@ -22,6 +22,13 @@ export class CreateTaskDto {
   @IsEnum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
   priority?: string;
 
+  /** Complejidad de 1 (simple) a 5 (muy compleja); nulo = sin definir. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  complexity?: number;
+
   @IsOptional()
   @IsDateString()
   startDate?: string;

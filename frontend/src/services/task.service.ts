@@ -33,6 +33,7 @@ export async function createTask(
     title: string;
     description?: string;
     priority?: string;
+    complexity?: number | null;
     dueDate?: string;
     startDate?: string;
     endDate?: string;
@@ -55,6 +56,7 @@ export async function updateTask(
     description?: string;
     status?: string;
     priority?: string;
+    complexity?: number | null;
     dueDate?: string;
     startDate?: string;
     endDate?: string;

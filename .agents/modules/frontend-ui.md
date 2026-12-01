@@ -11,7 +11,7 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - **Marco:** en escritorio (≥769px) `.main-content` tiene un marco claro (`--marco`) alrededor del panel gris `.page-container` (1480px); los botones flotantes quedan dentro del marco y el panel deja 64px abajo. Inicio es la unica excepcion de layout (bloque azul de bienvenida dentro de su propio panel gris); las demas pantallas usan `<PageHeader>`.
 - **«Volver» solo en pantallas de detalle, formularios o de segundo nivel**; las que se abren desde el menu no lo llevan.
 - Los controles que aparecen/desaparecen no van a media fila: se renderizan siempre (deshabilitados) o van en `RowActionsMenu`.
-- Tareas: `TaskDetailModal` / `CreateTaskModal` abren como modal; el estado se cambia desde la lista con `TaskStatusMenu` (optimista, revierte si falla). `/tasks/:id` solo redirige a `/projects/:id?tarea=<id>`.
+- Tareas: `TaskDetailModal` / `CreateTaskModal` abren como modal; el estado se cambia desde la lista con `TaskStatusMenu` y la prioridad con `TaskPriorityMenu` (optimistas, revierten si falla). `/tasks/:id` solo redirige a `/projects/:id?tarea=<id>`. El tablero global de Inicio vive en `/kanban` y se abre con «Ver tablero», sin entrada en el menú.
 - Cotizador: el catalogo (izquierda) es un panel de alto fijo (`position: sticky`, `height: calc(100vh - 24px)`, solo `.cot-prod-list` hace scroll); la cotizacion (derecha) scrollea con la pagina. Sin `max-height` con numeros magicos.
 
 ## Acciones de fila

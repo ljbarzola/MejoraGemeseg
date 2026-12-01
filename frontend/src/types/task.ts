@@ -10,6 +10,8 @@ export interface Task {
   description: string | null;
   status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE' | 'CANCELLED';
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  /** Complejidad de 1 (muy simple) a 5 (muy compleja); null = sin definir. */
+  complexity: number | null;
   dueDate: string | null;
   startDate: string | null;
   endDate: string | null;
@@ -20,6 +22,8 @@ export interface Task {
   reminderDays?: number[];
   /** Nulo = tarea «Sin proyecto». */
   projectId: number | null;
+  /** El backend lo incluye en los listados y en la ficha. */
+  project?: { id: number; name: string } | null;
 }
 
 export interface TaskGrouped {
@@ -80,4 +84,16 @@ export const PRIORITY_ORDER: Record<string, number> = {
   HIGH: 1,
   MEDIUM: 2,
   LOW: 3,
+};
+
+/** Valores válidos de complejidad (1 = muy simple, 5 = muy compleja). */
+export const COMPLEJIDAD_MAX = 5;
+
+/** Nombre de cada nivel, para los selectores y los filtros. */
+export const COMPLEJIDAD_LABELS: Record<number, string> = {
+  1: 'Muy simple',
+  2: 'Simple',
+  3: 'Media',
+  4: 'Compleja',
+  5: 'Muy compleja',
 };

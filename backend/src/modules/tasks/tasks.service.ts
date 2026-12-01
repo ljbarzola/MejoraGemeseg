@@ -284,6 +284,7 @@ export class TasksService implements OnModuleInit {
         title: dto.title,
         description: dto.description,
         priority: (dto.priority as any) || 'MEDIUM',
+        complexity: dto.complexity ?? null,
         status: (dto.status as any) || 'TODO',
         startDate: dto.startDate
           ? new Date(dto.startDate + 'T12:00:00.000Z')
@@ -389,6 +390,7 @@ export class TasksService implements OnModuleInit {
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.status !== undefined) data.status = dto.status;
     if (dto.priority !== undefined) data.priority = dto.priority;
+    if (dto.complexity !== undefined) data.complexity = dto.complexity;
     if (dto.startDate !== undefined)
       data.startDate = dto.startDate
         ? new Date(dto.startDate + 'T12:00:00.000Z')
@@ -458,6 +460,7 @@ export class TasksService implements OnModuleInit {
       dto.title !== undefined ||
       dto.description !== undefined ||
       dto.priority !== undefined ||
+      dto.complexity !== undefined ||
       dto.startDate !== undefined ||
       dto.endDate !== undefined
     ) {

@@ -153,6 +153,8 @@ const MarketingInicioPage = lazy(() => import('./pages/marketing/MarketingInicio
 const MarketingCalendarioPage = lazy(() => import('./pages/marketing/MarketingCalendarioPage'));
 const MarketingRadarPage = lazy(() => import('./pages/marketing/MarketingRadarPage'));
 const MarketingIntegracionesPage = lazy(() => import('./pages/marketing/MarketingIntegracionesPage'));
+// Tablero global de las tareas de Inicio: se abre con el botón «Ver tablero», sin entrada en el menú.
+const MiTableroPage = lazy(() => import('./pages/tasks/MiTableroPage'));
 
 // Redirección que conserva los parámetros de la ruta (":id" del destino se
 // llena con el ":id" de la URL vieja).
@@ -336,6 +338,16 @@ function AppInner() {
           element={
             <ProtectedLayout>
               <SectionRoute section="DASHBOARD"><DashboardPage /></SectionRoute>
+            </ProtectedLayout>
+          }
+        />
+        {/* Tablero global de las tareas de Inicio. Se gobierna por DASHBOARD porque muestra lo
+            mismo que Inicio (no es el Kanban de un proyecto, que vive en /projects/:id/tasks). */}
+        <Route
+          path="/kanban"
+          element={
+            <ProtectedLayout>
+              <SectionRoute section="DASHBOARD"><MiTableroPage /></SectionRoute>
             </ProtectedLayout>
           }
         />
