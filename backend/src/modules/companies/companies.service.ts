@@ -42,6 +42,29 @@ export class CompaniesService {
     return company;
   }
 
+  /** Solo lo que hace falta para pintar la aplicación: nada de conteos ni datos internos. */
+  async findBranding(id: number) {
+    const company = await this.prisma.company.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logoUrl: true,
+        primaryColor: true,
+        secondaryColor: true,
+        accentColor: true,
+        bgColor: true,
+        textColor: true,
+        domain: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
+    if (!company) throw new NotFoundException('Empresa no encontrada');
+    return company;
+  }
+
   async findBySlug(slug: string) {
     const company = await this.prisma.company.findUnique({
       where: { slug },

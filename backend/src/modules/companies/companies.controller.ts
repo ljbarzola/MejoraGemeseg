@@ -72,6 +72,18 @@ export class CompaniesController {
     return this.companiesService.findOne(req.user.companyId);
   }
 
+  // Marca (logo y colores) de la empresa de quien tiene la sesión. Sin guard de sección a propósito:
+  // la ven todas las personas de la empresa, también las que no pueden abrir «Mi Empresa» (a un
+  // empleado nuevo se le niega esa sección). Es lo mismo que ya expone sin sesión `GET slug/:slug`.
+  @Get('mine/theme')
+  @UseGuards(AuthGuard('jwt'))
+  findMyTheme(@Req() req: any) {
+    if (!req.user.companyId) {
+      return null;
+    }
+    return this.companiesService.findBranding(req.user.companyId);
+  }
+
   @Get('slug/:slug')
   findBySlug(@Param('slug') slug: string) {
     return this.companiesService.findBySlug(slug);
