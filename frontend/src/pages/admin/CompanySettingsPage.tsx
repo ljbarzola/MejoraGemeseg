@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getUser } from '../../services/auth.service';
 import {
-  getCompanyBySlug,
+  getMyCompany,
   updateCompany,
   uploadCompanyLogo,
   type Company,
@@ -14,7 +13,6 @@ import { usePerm } from '../../contexts/PermissionsContext';
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
   const { applyTheme } = useCompany();
-  const user = getUser();
   // Quien solo tiene «Ver» en Mi Empresa (p. ej. el Gerente) la ve en SOLO LECTURA; guardar lo decide la
   // casilla «Escribir» (2026-11-26), no el rol. El administrador de empresa siempre puede.
   const { canWrite } = usePerm();
@@ -30,6 +28,9 @@ export default function CompanySettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Quien no pertenece a ninguna empresa (super administrador) no tiene una identidad que configurar:
+  // no es un fallo, y cerrar sesión o reintentar no lo cambia.
+  const [sinEmpresa, setSinEmpresa] = useState(false);
   const [success, setSuccess] = useState('');
   const [form, setForm] = useState({
     primaryColor: '#100F31',
@@ -48,8 +49,15 @@ export default function CompanySettingsPage() {
 
   const loadCompany = async () => {
     try {
-      const slug = user?.email?.split('@')[1]?.split('.')[0] || 'gemeseg';
-      const data = await getCompanyBySlug(slug);
+      // La empresa es la de la sesión. Antes se adivinaba por el dominio del correo
+      // (admin@cafeteria.com → «cafeteria»), así que una empresa cuyo slug no coincide con
+      // su dominio de correo no podía abrir esta pantalla: la mandaba al inicio sin avisar.
+      const data = await getMyCompany();
+      if (!data) {
+        setSinEmpresa(true);
+        return;
+      }
+      setError('');
       setCompany(data);
       setForm({
         primaryColor: data.primaryColor,
@@ -60,10 +68,16 @@ export default function CompanySettingsPage() {
       });
       setLogoPreview(data.logoUrl ? resolveLogoUrl(data.logoUrl, data.slug) : null);
     } catch {
-      navigate('/dashboard');
+      setError('No se pudo cargar la información de tu empresa.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const reintentar = () => {
+    setError('');
+    setLoading(true);
+    void loadCompany();
   };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -104,7 +118,35 @@ export default function CompanySettingsPage() {
   };
 
   if (loading) return <div className="loading-state">Cargando configuración...</div>;
-  if (!company) return null;
+  if (!company) {
+    return (
+      <div className="page-container">
+        <div className="page-card">
+          <div className="page-header">
+            <div>
+              <p className="page-eyebrow">CONFIGURACIÓN</p>
+              <h1 className="page-title">Mi Empresa</h1>
+            </div>
+          </div>
+          {sinEmpresa ? (
+            <p className="page-subtitle">
+              Tu usuario no pertenece a ninguna empresa, así que no tiene una identidad (logo y colores) que configurar.
+              Cada empresa la configura su administrador.
+            </p>
+          ) : (
+            <>
+              <div className="auth-error-banner">
+                {error || 'No se pudo cargar la información de tu empresa.'}
+              </div>
+              <div style={{ marginTop: 16 }}>
+                <button className="auth-btn" onClick={reintentar}>Reintentar</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="page-container">
