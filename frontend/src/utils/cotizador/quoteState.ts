@@ -71,6 +71,19 @@ export function addOrReplaceCustodia(items: CotLine[], linea: CotCustodiaLine): 
   return items.map((l, k) => (k === i ? linea : l));
 }
 
+/**
+ * Cambia el orden de las líneas: la que está en `from` pasa a quedar en la posición `to`. Fuera de rango o
+ * sin cambio devuelve la misma lista. La hoja agrupa kits, productos y custodias, así que moverlas solo
+ * cambia el orden DENTRO de su grupo.
+ */
+export function moveLine(items: CotLine[], from: number, to: number): CotLine[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
+  const next = [...items];
+  const [movida] = next.splice(from, 1);
+  next.splice(to, 0, movida);
+  return next;
+}
+
 export function removeLine(items: CotLine[], index: number): CotLine[] {
   return items.filter((_, k) => k !== index);
 }

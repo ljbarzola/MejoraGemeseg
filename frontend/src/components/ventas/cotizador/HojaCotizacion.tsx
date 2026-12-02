@@ -19,6 +19,8 @@ export interface HojaFilaProducto {
   /** Modelo del equipo (vacío en materiales y servicios): se imprime en lugar del código. */
   modelo: string;
   nombre: string;
+  /** Descripción del catálogo; si viene vacía no se imprime nada. */
+  descripcion?: string;
   /** Unidad de venta («—» si no tiene). */
   unidad: string;
   /** Precio de venta unitario sin IVA. */
@@ -77,6 +79,7 @@ export default function HojaCotizacion({ d }: { d: HojaDatos }) {
         <td>
           <span className="desc">{f.nombre}</span>
           {f.modelo && <small>{f.modelo}</small>}
+          {f.descripcion && <small className="desc-larga">{f.descripcion}</small>}
         </td>
         <td className="center und">{f.unidad || '—'}</td>
         <td className="right">{money(f.precioUnitario)}</td>

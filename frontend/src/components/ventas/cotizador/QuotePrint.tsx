@@ -24,6 +24,7 @@ export default function QuotePrint({ draft, comp, companyName, logoUrl, issuerNa
       : {
           modelo: c.item.model || '',
           nombre: c.item.name,
+          descripcion: c.item.description || '',
           unidad: c.item.unit || '',
           precioUnitario: c.price.priceBeforeIva,
           cantidad: c.line.qty,

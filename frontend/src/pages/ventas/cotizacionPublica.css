@@ -707,3 +707,6 @@
     print-color-adjust: exact;
   }
 }
+
+/* Descripción del producto bajo su nombre (la del catálogo). */
+.cp-desc .cp-desc-larga { display: block; margin: 2px 0; white-space: pre-line; line-height: 1.35; }

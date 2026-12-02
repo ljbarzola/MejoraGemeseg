@@ -40,6 +40,8 @@ export interface PriceItem {
   unit?: string;
   /** Modelo del equipo (ej. DS-X). Los materiales y servicios no llevan. */
   model?: string;
+  /** Descripción del catálogo: se imprime bajo el nombre en la cotización. */
+  description?: string;
   supplier: string;
   /** Copia con el precio guardado en la cotización (distinto al actual del catálogo). */
   frozen?: boolean;
@@ -65,6 +67,7 @@ export function toPriceItem(p: CotProduct): PriceItem {
     unit: p.unit || '',
     // Solo los equipos llevan modelo y proveedor (igual que el original)
     model: p.kind === 'EQUIPO' ? p.model || '' : '',
+    description: p.description || '',
     supplier: p.kind === 'EQUIPO' ? p.supplier || '' : '',
   };
 }
