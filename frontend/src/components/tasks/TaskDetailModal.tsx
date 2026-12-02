@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { getTask, updateTask, getProjectMembers, getAssignableUsers, deleteTask } from '../../services/task.service';
 import { getUser } from '../../services/auth.service';
 import type { Task, ProjectMember } from '../../types/task';
-import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX } from '../../types/task';
+import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../common/ConfirmDialog';
 import DateInput from '../common/DateInput';
 import ReminderPicker, { RECORDATORIOS_POR_DEFECTO } from './ReminderPicker';
 import { errorFechasTarea } from '../../utils/fechasTarea';
+
+/** Altura máxima (px) de la descripción antes de que empiece a desplazarse por dentro (~15 líneas). */
+const DESCRIPCION_ALTURA_MAX = 360;
 
 interface Props {
   taskId: number;
@@ -41,7 +44,21 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null);
+  const descripcionRef = useRef<HTMLTextAreaElement>(null);
   const [form, setForm] = useState(FORM_VACIO);
+
+  // La descripción se ajusta a su texto: una corta ocupa lo mínimo (3 líneas) y una larga crece hasta
+  // DESCRIPCION_ALTURA_MAX, a partir de ahí se desplaza dentro del campo. Se recalcula al cargar la
+  // tarea y con cada cambio (el campo no existe mientras la ventana carga).
+  useLayoutEffect(() => {
+    const el = descripcionRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    // El borde cuenta dentro de la altura del campo: sin sumarlo, el texto queda 4 px justo.
+    const deseada = el.scrollHeight + (el.offsetHeight - el.clientHeight);
+    el.style.height = `${Math.min(deseada, DESCRIPCION_ALTURA_MAX)}px`;
+    el.style.overflowY = deseada > DESCRIPCION_ALTURA_MAX ? 'auto' : 'hidden';
+  }, [form.description, loading]);
   const [selectedAssignees, setSelectedAssignees] = useState<number[]>([]);
   const [reminderDays, setReminderDays] = useState<number[]>([]);
   const [hoursFocused, setHoursFocused] = useState(false);
@@ -134,7 +151,10 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
         endDate: form.endDate || undefined,
         estimatedHours: form.estimatedHours,
         assigneeIds: selectedAssignees,
-        status: form.status,
+        // Una tarea vieja con un estado retirado («Cancelado») no lo reenvía: el servidor ya no lo
+        // acepta y, si se mandara, no se podría ni corregir su título. Se queda como está hasta que
+        // alguien le elija uno de los cuatro estados.
+        status: esEstadoRetirado(form.status) ? undefined : form.status,
         reminderDays: form.endDate ? reminderDays : undefined,
       });
       onChanged?.();
@@ -213,7 +233,9 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
                   value={form.description}
                   onChange={(e) => handleChange('description', e.target.value)}
                   className="form-textarea"
+                  ref={descripcionRef}
                   rows={3}
+                  style={{ resize: 'none' }}
                   disabled={isViewer}
                 />
               </div>

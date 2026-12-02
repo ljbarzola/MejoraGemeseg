@@ -6260,3 +6260,9 @@ textarea.chat-input {
 .fotos-fila input[type='text']:disabled { background: #f7fafc; color: #4a5568; }
 .fotos-opcion { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #4a5568; white-space: nowrap; cursor: pointer; }
 .fotos-agregar { display: flex; align-items: center; gap: 10px; }
+
+/* Inicio: la tabla de tareas crece con sus filas (la página se desplaza), pero nunca pasa del alto de la
+   pantalla: si hay más filas, se desplaza dentro de la tabla con el encabezado fijo. */
+.dashboard-tabla-seccion .tasks-table-wrapper.tabla-viva { max-height: calc(100vh - 48px); }
+.dashboard-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.dashboard-accion { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }

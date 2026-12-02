@@ -20,7 +20,8 @@ export class UpdateTaskDto {
   description?: string;
 
   @IsOptional()
-  @IsEnum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'])
+  // «CANCELLED» se retiró: ya no se acepta (ver create-task.dto.ts).
+  @IsEnum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'])
   status?: string;
 
   @IsOptional()

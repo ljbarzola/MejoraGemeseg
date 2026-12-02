@@ -9,7 +9,7 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
-import { LayoutGrid, Search } from 'lucide-react';
+import { LayoutGrid, Plus, Search } from 'lucide-react';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -22,7 +22,7 @@ import type { ControlOrden } from '../../hooks/useSortableTable';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
-import { STATUS_LABELS, PRIORITY_LABELS, STATUS_COLORS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS } from '../../types/task';
+import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
 const STATUS_OPTIONS = [
   { value: '', label: 'Todos' },
@@ -83,7 +83,7 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
  */
 const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
   title: ['A → Z', 'Z → A'],
-  status: ['Por hacer primero', 'Cancelado primero'],
+  status: ['Por hacer primero', 'Completado primero'],
   priority: ['Urgente primero', 'Baja primero'],
   complexity: ['Menos compleja primero', 'Más compleja primero'],
   project: ['A → Z', 'Z → A'],
@@ -325,12 +325,12 @@ export default function DashboardPage() {
           )
         );
       case 'status':
-        return task.status === 'CANCELLED' ? (
+        return esEstadoRetirado(task.status) ? (
           <span
             className="status-badge"
-            style={{ backgroundColor: STATUS_COLORS[task.status] + '22', color: STATUS_COLORS[task.status] }}
+            style={{ backgroundColor: colorEstado(task.status) + '22', color: colorEstado(task.status) }}
           >
-            {STATUS_LABELS[task.status]}
+            {etiquetaEstado(task.status)}
           </span>
         ) : (
           <TaskStatusMenu status={task.status} onChange={(nuevo) => cambiarEstado(task, nuevo)} />
@@ -368,8 +368,8 @@ export default function DashboardPage() {
       case 'endDate': {
         if (!task.endDate) return '—';
         // Solo las tareas abiertas avisan de su vencimiento; una completada o
-        // cancelada ya no corre.
-        const abierta = task.status !== 'DONE' && task.status !== 'CANCELLED';
+        // cancelada (estado retirado, en tareas viejas) ya no corre.
+        const abierta = task.status !== 'DONE' && !esEstadoRetirado(task.status);
         const dias = diasParaVencer(task.endDate);
         const aviso = !abierta ? null : dias < 0 ? 'Vencida' : dias === 0 ? 'Vence hoy' : dias === 1 ? 'Vence mañana' : null;
         return (
@@ -400,7 +400,7 @@ export default function DashboardPage() {
       <main className="page-container">
         <PendingSurveysBanner />
 
-        <div className="admin-section" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        <div className="admin-section dashboard-referir" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <div>
             <h3 style={{ margin: '0 0 4px', color: 'var(--azul-oscuro)' }}>¿Conoces a alguien interesado en Gemeseg?</h3>
             <p style={{ margin: 0, fontSize: '0.85rem', color: '#718096' }}>Refiere un cliente potencial y Ventas se pondrá en contacto.</p>
@@ -422,16 +422,12 @@ export default function DashboardPage() {
             <p className="page-eyebrow">TAREAS</p>
             <h1>Mis tareas</h1>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              className="btn-secondary"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
-              onClick={() => navigate('/kanban')}
-            >
+          <div className="dashboard-acciones">
+            <button type="button" className="btn-secondary dashboard-accion" onClick={() => navigate('/kanban')}>
               <LayoutGrid size={16} aria-hidden /> Ver tablero
             </button>
-            <button className="auth-btn" onClick={() => setShowCreateTask(true)}>
-              + Nueva tarea
+            <button type="button" className="auth-btn dashboard-accion" onClick={() => setShowCreateTask(true)}>
+              <Plus size={16} aria-hidden /> Nueva tarea
             </button>
           </div>
         </div>
@@ -497,11 +493,13 @@ export default function DashboardPage() {
           />
         )}
 
-        <div className="admin-section">
+        <div className="admin-section dashboard-tabla-seccion">
           {loading ? (
-            <div className="loading-state">Cargando tareas...</div>
+            <div key="cargando" className="loading-state">Cargando tareas...</div>
           ) : (
-            <div className="tasks-table-wrapper">
+            // `key`: sin él React reutiliza el mismo <div> del aviso de carga y le borra la clase
+            // `tabla-viva` que utils/tablasVivas.ts le puso (encabezado y primera columna fijos).
+            <div key="tabla" className="tasks-table-wrapper">
               <table className="tasks-table resizable-table dashboard-tasks-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>

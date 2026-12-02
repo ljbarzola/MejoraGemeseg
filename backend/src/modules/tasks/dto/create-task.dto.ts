@@ -47,7 +47,8 @@ export class CreateTaskDto {
   assigneeIds?: number[];
 
   @IsOptional()
-  @IsEnum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'])
+  // «CANCELLED» se retiró: ya no se ofrece ni se acepta. Sigue en el enum de la base solo para las tareas viejas.
+  @IsEnum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'])
   status?: string;
 
   /** Días respecto a la fecha fin en que se avisa a los asignados (0 = el mismo día; positivo = antes; negativo = avisar una vez, esos días después, si sigue sin terminar). */

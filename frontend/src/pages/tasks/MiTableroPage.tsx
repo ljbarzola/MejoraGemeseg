@@ -12,7 +12,7 @@ import { UserCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 
-const COLUMNAS = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED'] as const;
+const COLUMNAS = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'] as const;
 type Estado = (typeof COLUMNAS)[number];
 
 const NEXT_STATUS: Record<string, string> = {
@@ -87,7 +87,7 @@ export default function MiTableroPage() {
   }, [tasks, busqueda, proyecto, prioridad, soloMias, currentUser?.id]);
 
   const grupos = useMemo(() => {
-    const g: Record<Estado, Task[]> = { TODO: [], IN_PROGRESS: [], IN_REVIEW: [], DONE: [], CANCELLED: [] };
+    const g: Record<Estado, Task[]> = { TODO: [], IN_PROGRESS: [], IN_REVIEW: [], DONE: [] };
     for (const t of filtradas) {
       g[t.status as Estado]?.push(t);
     }
