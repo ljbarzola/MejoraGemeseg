@@ -28,6 +28,9 @@ export default function CompanySettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // Quien no pertenece a ninguna empresa (super administrador) no tiene una identidad que configurar:
+  // no es un fallo, y cerrar sesión o reintentar no lo cambia.
+  const [sinEmpresa, setSinEmpresa] = useState(false);
   const [success, setSuccess] = useState('');
   const [form, setForm] = useState({
     primaryColor: '#100F31',
@@ -51,9 +54,10 @@ export default function CompanySettingsPage() {
       // su dominio de correo no podía abrir esta pantalla: la mandaba al inicio sin avisar.
       const data = await getMyCompany();
       if (!data) {
-        setError('No se pudo identificar tu empresa. Cierra sesión y vuelve a entrar.');
+        setSinEmpresa(true);
         return;
       }
+      setError('');
       setCompany(data);
       setForm({
         primaryColor: data.primaryColor,
@@ -64,10 +68,16 @@ export default function CompanySettingsPage() {
       });
       setLogoPreview(data.logoUrl ? resolveLogoUrl(data.logoUrl, data.slug) : null);
     } catch {
-      setError('No se pudo cargar la información de tu empresa. Intenta de nuevo en unos segundos.');
+      setError('No se pudo cargar la información de tu empresa.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const reintentar = () => {
+    setError('');
+    setLoading(true);
+    void loadCompany();
   };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -118,9 +128,21 @@ export default function CompanySettingsPage() {
               <h1 className="page-title">Mi Empresa</h1>
             </div>
           </div>
-          <div className="auth-error-banner">
-            {error || 'No se pudo cargar la información de tu empresa.'}
-          </div>
+          {sinEmpresa ? (
+            <p className="page-subtitle">
+              Tu usuario no pertenece a ninguna empresa, así que no tiene una identidad (logo y colores) que configurar.
+              Cada empresa la configura su administrador.
+            </p>
+          ) : (
+            <>
+              <div className="auth-error-banner">
+                {error || 'No se pudo cargar la información de tu empresa.'}
+              </div>
+              <div style={{ marginTop: 16 }}>
+                <button className="auth-btn" onClick={reintentar}>Reintentar</button>
+              </div>
+            </>
+          )}
         </div>
       </div>
     );
