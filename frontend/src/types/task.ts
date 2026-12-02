@@ -8,8 +8,10 @@ export interface Task {
   id: number;
   title: string;
   description: string | null;
-  status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE' | 'CANCELLED';
+  status: 'TODO' | 'IN_PROGRESS' | 'IN_REVIEW' | 'DONE';
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  /** Complejidad de 1 (muy simple) a 5 (muy compleja); null = sin definir. */
+  complexity: number | null;
   dueDate: string | null;
   startDate: string | null;
   endDate: string | null;
@@ -20,6 +22,8 @@ export interface Task {
   reminderDays?: number[];
   /** Nulo = tarea «Sin proyecto». */
   projectId: number | null;
+  /** El backend lo incluye en los listados y en la ficha. */
+  project?: { id: number; name: string } | null;
 }
 
 export interface TaskGrouped {
@@ -40,8 +44,30 @@ export const STATUS_LABELS: Record<string, string> = {
   IN_PROGRESS: 'En progreso',
   IN_REVIEW: 'En revisión',
   DONE: 'Completado',
+};
+
+/**
+ * Estados retirados: ya no se ofrecen, no se aceptan en la API y no tienen columna en el tablero. Se
+ * conservan aquí solo para que una tarea vieja con ese valor se pinte con su nombre y color en lugar de
+ * quedar en blanco. No añadir estados nuevos aquí: los válidos van en `STATUS_LABELS`.
+ */
+export const STATUS_LABELS_RETIRADOS: Record<string, string> = {
   CANCELLED: 'Cancelado',
 };
+
+export const STATUS_COLORS_RETIRADOS: Record<string, string> = {
+  CANCELLED: '#ef4444',
+};
+
+/** Nombre y color de un estado, incluidos los retirados (para filas antiguas). */
+export const etiquetaEstado = (status: string): string =>
+  STATUS_LABELS[status] ?? STATUS_LABELS_RETIRADOS[status] ?? status;
+
+export const colorEstado = (status: string): string =>
+  STATUS_COLORS[status] ?? STATUS_COLORS_RETIRADOS[status] ?? '#6b7280';
+
+/** ¿Es un estado retirado? Esas tareas se ven pero ya no se les cambia el estado desde una fila. */
+export const esEstadoRetirado = (status: string): boolean => status in STATUS_LABELS_RETIRADOS;
 
 export const PRIORITY_LABELS: Record<string, string> = {
   LOW: 'Baja',
@@ -62,7 +88,6 @@ export const STATUS_COLORS: Record<string, string> = {
   IN_PROGRESS: '#3b82f6',
   IN_REVIEW: '#f59e0b',
   DONE: '#22c55e',
-  CANCELLED: '#ef4444',
 };
 
 /** Orden lógico para ordenar tablas por Estado (no alfabético). */
@@ -71,7 +96,6 @@ export const STATUS_ORDER: Record<string, number> = {
   IN_PROGRESS: 1,
   IN_REVIEW: 2,
   DONE: 3,
-  CANCELLED: 4,
 };
 
 /** Orden lógico para ordenar tablas por Prioridad: la más urgente primero. */
@@ -80,4 +104,16 @@ export const PRIORITY_ORDER: Record<string, number> = {
   HIGH: 1,
   MEDIUM: 2,
   LOW: 3,
+};
+
+/** Valores válidos de complejidad (1 = muy simple, 5 = muy compleja). */
+export const COMPLEJIDAD_MAX = 5;
+
+/** Nombre de cada nivel, para los selectores y los filtros. */
+export const COMPLEJIDAD_LABELS: Record<number, string> = {
+  1: 'Muy simple',
+  2: 'Simple',
+  3: 'Media',
+  4: 'Compleja',
+  5: 'Muy compleja',
 };

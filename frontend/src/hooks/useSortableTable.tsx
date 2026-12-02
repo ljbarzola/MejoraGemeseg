@@ -12,6 +12,15 @@ export interface ControlOrden {
   activo: SortDirection | null;
   fijar: (dir: SortDirection | null) => void;
   etiquetas?: [string, string];
+  /**
+   * Puesto que ocupa esta columna cuando la tabla ordena por varias a la vez (1 = la que manda).
+   * Solo lo pasan las tablas con orden múltiple; sin él, el botón se comporta como siempre.
+   */
+  posicion?: number;
+  /** Cuántas columnas ordenan ahora (para avisar «1 de 2»). */
+  total?: number;
+  /** Si la tabla ordena por varias columnas: mover esta al primer puesto. */
+  ponerPrimero?: () => void;
 }
 
 /**
