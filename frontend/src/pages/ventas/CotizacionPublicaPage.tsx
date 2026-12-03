@@ -256,6 +256,7 @@ export default function CotizacionPublicaPage() {
         <td className="cp-num" data-label="#">{n}</td>
         <td className="cp-desc" data-label="Producto">
           <span>{f.nombre}</span>
+          {f.descripcion && <small className="cp-desc-larga">{f.descripcion}</small>}
           <small>
             {f.modelo}
             {f.admiteInstalacion && (

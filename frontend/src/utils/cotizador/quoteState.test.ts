@@ -6,6 +6,7 @@ import {
   defaultMesesFor,
   defaultQtyFor,
   marginRefs,
+  moveLine,
   removeKitComp,
   removeLine,
   setCustomMargin,
@@ -21,6 +22,30 @@ const prod = (extra: Partial<CotProduct> = {}): CotProduct => ({
   id: 1, kind: 'EQUIPO', code: 'EQ-0001', category: '', subcategory: '', model: '', name: 'Cámara', description: '',
   unit: 'u', defaultQty: 1, unitCost: 100, monthlyCost: 0, annualCost: 0, hasProfit: true, hasInstall: false,
   supplier: '', lastUpdate: null, notes: '', minPrice: null, isActive: true, ...extra,
+});
+
+describe('moveLine()', () => {
+  const l = (code: string): CotProductLine => ({ code, qty: 1, installActive: false, techCost: 0, customMargin: null });
+  const codes = (xs: ReturnType<typeof moveLine>) => xs.map((x) => (x as CotProductLine).code);
+
+  it('mueve una línea hacia abajo y hacia arriba sin perder ninguna', () => {
+    const base = [l('A'), l('B'), l('C'), l('D')];
+    expect(codes(moveLine(base, 0, 2))).toEqual(['B', 'C', 'A', 'D']);
+    expect(codes(moveLine(base, 3, 1))).toEqual(['A', 'D', 'B', 'C']);
+  });
+
+  it('no modifica la lista original', () => {
+    const base = [l('A'), l('B')];
+    moveLine(base, 0, 1);
+    expect(codes(base)).toEqual(['A', 'B']);
+  });
+
+  it('con el mismo lugar o un índice fuera de rango devuelve la misma lista', () => {
+    const base = [l('A'), l('B')];
+    expect(moveLine(base, 1, 1)).toBe(base);
+    expect(moveLine(base, 0, 5)).toBe(base);
+    expect(moveLine(base, -1, 0)).toBe(base);
+  });
 });
 
 describe('addProduct()', () => {

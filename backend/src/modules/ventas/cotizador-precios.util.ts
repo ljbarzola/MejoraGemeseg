@@ -27,6 +27,8 @@ export interface ProductoCatalogo {
   unit: string;
   /** Solo equipos: modelo (ej. DS-X). La hoja impresa lo muestra en lugar del código. */
   model?: string;
+  /** Descripción del catálogo (opcional: quien no la pase, imprime sin descripción). */
+  description?: string;
   unitCost: unknown;
   monthlyCost: unknown;
   annualCost: unknown;
@@ -40,6 +42,7 @@ interface PriceItem {
   name: string;
   unit: string;
   model: string;
+  description: string;
   cost: number;
   hasGanancia: boolean;
   hasInstalacion: boolean;
@@ -63,6 +66,7 @@ function toPriceItem(p: ProductoCatalogo): PriceItem {
     name: p.name,
     unit: p.unit || '',
     model: p.kind === 'EQUIPO' ? p.model || '' : '',
+    description: p.description || '',
     cost: isService ? serviceCost(p) : toNum(p.unitCost),
     hasGanancia: isService ? false : p.hasProfit,
     hasInstalacion: isService ? false : p.hasInstall,
@@ -103,6 +107,8 @@ export interface FilaProductoVenta {
   nombre: string;
   /** Modelo del equipo (vacío en materiales y servicios): se imprime en lugar del código. */
   modelo: string;
+  /** Descripción del catálogo (puede venir vacía). */
+  descripcion: string;
   unidad: string;
   /** Precio de venta unitario sin IVA. */
   precioUnitario: number;
@@ -222,6 +228,7 @@ function filaProducto(
       ? `${item.name} · ${meses} ${meses === 1 ? 'mes' : 'meses'}`
       : item.name,
     modelo: item.model,
+    descripcion: item.description,
     unidad: item.unit,
     precioUnitario: precioPlazo,
     cantidad,

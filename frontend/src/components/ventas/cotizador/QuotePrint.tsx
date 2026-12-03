@@ -26,6 +26,7 @@ export default function QuotePrint({ draft, comp, companyName, logoUrl, issuerNa
       : {
           modelo: c.item.model || '',
           nombre: c.item.isService && c.line.meses !== undefined ? `${c.item.name} · ${c.meses} ${c.meses === 1 ? 'mes' : 'meses'}` : c.item.name,
+          descripcion: c.item.description || '',
           unidad: c.item.unit || '',
           // Precio de UN equipo por todo el plazo; sale del total para que precio × cantidad = total aunque el mes se redondee.
           precioUnitario: c.qty > 0 ? c.pvpTotal / c.qty : c.price.priceBeforeIva * c.meses,

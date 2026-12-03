@@ -24,14 +24,6 @@ import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
 import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
-const STATUS_OPTIONS = [
-  { value: '', label: 'Todos' },
-  { value: 'TODO', label: 'Por hacer' },
-  { value: 'IN_PROGRESS', label: 'En progreso' },
-  { value: 'IN_REVIEW', label: 'En revisión' },
-  { value: 'DONE', label: 'Completado' },
-];
-
 // Columnas elegibles de «Mis tareas» (además de «Tarea», que va siempre).
 const COLUMNAS_TAREAS = [
   { key: 'status', label: 'Estado' },
@@ -113,11 +105,6 @@ export default function DashboardPage() {
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
-  // «Todos» se guarda como cadena vacía: con `|| 'IN_PROGRESS'` esa elección se
-  // perdía al recargar y volvía a «En progreso», ocultando las tareas por hacer.
-  const [statusFilter, setStatusFilter] = useState(
-    () => localStorage.getItem('dashboard_status_filter') ?? 'IN_PROGRESS'
-  );
   const [busqueda, setBusqueda] = useState('');
   // Si la persona salió con el formulario abierto (p. ej. al Perfil a configurar sus avisos), al volver se reabre con su borrador.
   const [showCreateTask, setShowCreateTask] = useState(() => formularioEstabaAbierto());
@@ -138,10 +125,10 @@ export default function DashboardPage() {
 
   useEffect(() => {
     setLoading(true);
-    getMyTasks({ status: statusFilter || undefined })
+    getMyTasks()
       .then(setTasks)
       .finally(() => setLoading(false));
-  }, [statusFilter, location.key, reloadKey]);
+  }, [location.key, reloadKey]);
 
   // Mueve la tarea de estado sin abrirla: se pinta al instante y, si el servidor la rechaza
   // (p. ej. la persona es observadora de ese proyecto), vuelve al estado anterior.
@@ -180,9 +167,16 @@ export default function DashboardPage() {
     );
   }, [tasks, busqueda]);
 
-  // Filtros en la cabecera de cada columna. Estado no va aquí: lo manda el selector de arriba.
+  // Filtros en la cabecera de cada columna (también Estado: se pueden marcar varios).
   const cf = useColumnFilters<Task>(tareasBuscadas, [
     { key: 'title', etiqueta: 'Tarea', tipo: 'texto', getValue: (t) => t.title },
+    {
+      key: 'status',
+      etiqueta: 'Estado',
+      tipo: 'valores',
+      orden: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'],
+      getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }),
+    },
     {
       key: 'priority',
       etiqueta: 'Prioridad',
@@ -287,23 +281,13 @@ export default function DashboardPage() {
     });
   }, [cf.filas, ordenes]);
 
-  const elegirEstado = (valor: string) => {
-    setStatusFilter(valor);
-    localStorage.setItem('dashboard_status_filter', valor);
-  };
-
-  // «Limpiar filtros» deja la tabla mostrando todo: buscador, filtros de columna y estado.
+  // «Limpiar filtros» deja la tabla mostrando todo: buscador y filtros de columna.
   const limpiarTodo = () => {
     setBusqueda('');
     cf.limpiar();
-    elegirEstado('');
   };
 
   const chipsExtra: ChipExtra[] = [];
-  if (statusFilter) {
-    const etiqueta = STATUS_OPTIONS.find((o) => o.value === statusFilter)?.label ?? statusFilter;
-    chipsExtra.push({ id: 'estado', etiqueta: 'Estado', texto: etiqueta, onQuitar: () => elegirEstado('') });
-  }
   if (busqueda.trim()) {
     chipsExtra.push({ id: 'busqueda', etiqueta: 'Búsqueda', texto: busqueda.trim(), onQuitar: () => setBusqueda('') });
   }
@@ -447,20 +431,6 @@ export default function DashboardPage() {
           </div>
 
           <div className="filter-bar-actions">
-            <div className="dashboard-status-filters" role="group" aria-label="Filtrar por estado">
-              {STATUS_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`filter-btn ${statusFilter === opt.value ? 'active' : ''}`}
-                  aria-pressed={statusFilter === opt.value}
-                  onClick={() => elegirEstado(opt.value)}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-
             <ColumnPickerMenu
               columns={COLUMNAS_TAREAS}
               visible={columnPrefs.visible}
