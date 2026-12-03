@@ -23,6 +23,7 @@ import {
   type AjustesCotizacionBot,
   type ClienteActual,
   type ContextoCotizacion,
+  type FichaParaBot,
   type Correccion,
   type GuionBot,
   type HorarioBot,
@@ -57,6 +58,9 @@ const LOCK_ID = 7_190_208;
 const CLAVE_AJUSTES = 'whatsapp-bot';
 const HISTORIAL_AL_MODELO = 12;
 const MAX_TEXTO = 4000;
+
+// Mensaje al cliente cuando el modelo no está disponible (cuota agotada, caída…). No promete nada concreto.
+export const MENSAJE_EXCUSA_BOT = 'Gracias por escribirnos. En este momento no puedo atenderte por aquí, pero ya avisé a nuestro equipo y un asesor te responderá en cuanto pueda. Disculpa la demora.';
 
 export type EstadoConversacion = 'BOT' | 'NECESITA_PERSONA' | 'PERSONA' | 'CERRADA';
 
@@ -465,6 +469,7 @@ export class WhatsappBotService implements OnModuleInit {
     let acuse = '';
     // Resumen que dejó el bot al dar por entendido el pedido: se muestra en Posibles clientes.
     let resumenListo: string | null = null;
+    let excusa = false;
     try {
       if (!this.vertex.estaConfigurado()) {
         throw new Error('La IA no está configurada en este entorno');
@@ -472,11 +477,12 @@ export class WhatsappBotService implements OnModuleInit {
       const historial = await this.historialParaModelo(conversationId, mensajeClienteId);
       const ultimo = await this.textoDe(mensajeClienteId);
       const telefono = await this.telefonoDe(conversationId);
-      const [empresa, correcciones, contexto, cliente] = await Promise.all([
+      const [empresa, correcciones, contexto, cliente, servicios] = await Promise.all([
         this.nombreEmpresa(companyId),
         this.correcciones(companyId),
         this.contextoCotizacion(companyId, ajustes.guion),
         this.clienteActual(companyId, telefono),
+        this.serviciosActivos(companyId),
       ]);
 
       // Hasta dos vueltas: si la cotización pedida no se puede calcular (falta un dato), el bot vuelve a
@@ -488,6 +494,7 @@ export class WhatsappBotService implements OnModuleInit {
         const system = construirPrompt({
           empresa,
           conocimiento: ajustes.conocimiento,
+          servicios,
           dentroDeHorario: dentroDeHorario(new Date(), ajustes.horario),
           primerMensaje,
           correcciones,
@@ -565,7 +572,10 @@ export class WhatsappBotService implements OnModuleInit {
       // Sin IA o con la IA caída, la conversación igual llega al equipo: una persona responde.
       this.logger.error(`El bot no pudo preparar respuesta: ${(err as Error).message}`);
       motivo = 'El bot no pudo preparar una respuesta';
-      propuesta = '';
+      // El cliente no se queda en silencio: sale un mensaje fijo de excusa (sin precios ni promesas) y el equipo
+      // recibe el aviso de que debe responder personalmente.
+      propuesta = MENSAJE_EXCUSA_BOT;
+      excusa = true;
     }
 
     if (motivo) {
@@ -588,7 +598,8 @@ export class WhatsappBotService implements OnModuleInit {
     // Modo AUTO: los mensajes básicos, las preguntas para entender qué quiere el cliente y el aviso de «te
     // pondré en contacto con un asesor» salen solos. Lo único que siempre revisa una persona antes de salir es
     // una respuesta con precios (cotización), aunque el bot esté en automático.
-    const autoEnvio = ajustes.modo === 'AUTO' && !cotizacionGuardada;
+    // La excusa sale sola aunque el bot esté en copiloto: no hay respuesta que revisar y el cliente espera.
+    const autoEnvio = (ajustes.modo === 'AUTO' || excusa) && !cotizacionGuardada;
     if (acuse) {
       const aviso = await this.insertarMensaje({
         conversationId,
@@ -661,6 +672,21 @@ export class WhatsappBotService implements OnModuleInit {
     return f[0]?.phone ?? '';
   }
 
+  // Servicios activos de Configuración → Servicios: se le dan al bot para que no niegue lo que la empresa sí ofrece.
+  private async serviciosActivos(companyId: number): Promise<{ nombre: string; descripcion: string | null }[]> {
+    try {
+      const filas = await this.prisma.salesService.findMany({
+        where: { companyId, isActive: true },
+        orderBy: [{ order: 'asc' }, { name: 'asc' }],
+        select: { name: true, description: true },
+      });
+      return filas.map((f) => ({ nombre: f.name, descripcion: f.description }));
+    } catch (err) {
+      this.logger.warn(`No se pudieron leer los servicios para el bot: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
   private async nombreEmpresa(companyId: number): Promise<string> {
     const c = await this.prisma.company.findUnique({ where: { id: companyId }, select: { name: true } });
     return c?.name ?? '';
@@ -705,6 +731,36 @@ export class WhatsappBotService implements OnModuleInit {
 
   // Lo que el modelo necesita para poder pedir una cotización: códigos y nombres de productos, regiones y
   // extras de custodia (sin precios). null si ningún área del guion cotiza.
+  // Fichas comerciales aprobadas (sin precios). Las de familia van primero: orientan más que las de un producto.
+  // Si la consulta falla, el bot sigue sin fichas (no se rompe la conversación).
+  private async fichasAprobadas(companyId: number): Promise<FichaParaBot[]> {
+    try {
+      const filas = await this.prisma.$queryRawUnsafe<any[]>(
+        `SELECT f."alcance", f."productCode", f."familia", p."name" AS "productoNombre",
+                f."queEs", f."paraQuien", f."cuandoConviene", f."ofrecerJunto", f."preguntarAlCliente", f."noPrometer"
+           FROM "CotFicha" f
+           LEFT JOIN "CotProduct" p ON p."companyId" = f."companyId" AND p."code" = f."productCode"
+          WHERE f."companyId" = $1 AND f."estado" = 'APROBADA'
+          ORDER BY (f."alcance" = 'FAMILIA') DESC, f."updatedAt" DESC
+          LIMIT 40`,
+        companyId,
+      );
+      return filas.map((f) => ({
+        tipo: f.alcance,
+        titulo: f.alcance === 'PRODUCTO' ? (f.productoNombre ?? f.productCode ?? '') : (f.familia ?? ''),
+        codigo: f.productCode ?? undefined,
+        queEs: f.queEs,
+        paraQuien: f.paraQuien,
+        cuandoConviene: f.cuandoConviene,
+        ofrecerJunto: f.ofrecerJunto,
+        preguntarAlCliente: f.preguntarAlCliente,
+        noPrometer: f.noPrometer,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
   private async contextoCotizacion(companyId: number, guion: GuionBot): Promise<ContextoCotizacion | null> {
     const activos = guion.pilares.filter((p) => p.activo);
     const catalogo = activos.some((p) => p.cotiza.includes('CATALOGO'));
@@ -714,11 +770,17 @@ export class WhatsappBotService implements OnModuleInit {
     if (catalogo) {
       const productos = await this.prisma.cotProduct.findMany({
         where: { companyId, isActive: true },
-        select: { code: true, name: true, unit: true },
+        select: { code: true, name: true, unit: true, kind: true, monthlyCost: true, annualCost: true },
         orderBy: { name: 'asc' },
         take: MAX_PRODUCTOS_AL_MODELO,
       });
-      ctx.catalogo = productos.map((p) => ({ codigo: p.code, nombre: p.name, unidad: p.unit }));
+      ctx.catalogo = productos.map((p) => ({
+        codigo: p.code,
+        nombre: p.name,
+        unidad: p.unit,
+        porMes: p.kind === 'SERVICIO' && (Number(p.monthlyCost) > 0 || Number(p.annualCost) > 0),
+      }));
+      ctx.fichas = await this.fichasAprobadas(companyId);
     }
     if (custodia) {
       const t = await this.tarifasCustodia(companyId);
@@ -812,13 +874,22 @@ export class WhatsappBotService implements OnModuleInit {
       if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 100_000) {
         return { ok: false, faltantes: [`la cantidad de «${porCodigo.get(codigo)!.name}»`] };
       }
-      lineas.push({
+      const linea: CotProductLine = {
         code: codigo,
         qty: cantidad,
         installActive: false,
         techCost: 0,
         customMargin: ajustes.cotizacion.margenProductosPct,
-      });
+      };
+      // Servicio que se cobra por mes: el plazo va aparte de la cantidad (2 GPS × 12 meses). Si el modelo no lo
+      // trae, un servicio solo anual entra por 12 meses y uno mensual por 1 (como se calculaba antes).
+      const prod = porCodigo.get(codigo)!;
+      const mensual = Number(prod.monthlyCost) > 0;
+      if (prod.kind === 'SERVICIO' && (mensual || Number(prod.annualCost) > 0)) {
+        const m = Math.trunc(Number(i?.meses));
+        linea.meses = Number.isFinite(m) && m >= 1 && m <= 600 ? m : mensual ? 1 : 12;
+      }
+      lineas.push(linea);
     }
     if (desconocidos.length) {
       return { ok: false, faltantes: [`no encontré en el catálogo: ${desconocidos.join(', ')}; confirma cuál producto es`] };
@@ -846,7 +917,7 @@ export class WhatsappBotService implements OnModuleInit {
         tipo: 'PRODUCTOS',
         lineas: filas,
         totales: c.totales,
-        items: lineas.map((l) => ({ codigo: l.code, cantidad: l.qty })),
+        items: lineas.map((l) => ({ codigo: l.code, cantidad: l.qty, ...(l.meses ? { meses: l.meses } : {}) })),
       },
     };
   }

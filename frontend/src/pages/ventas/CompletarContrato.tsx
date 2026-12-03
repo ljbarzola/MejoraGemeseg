@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { useParams } from 'react-router-dom';
 import { getPublicContractFill, submitPublicContractFill, PublicContractFill } from '../../services/ventas.service';
 import DateInput from '../../components/common/DateInput';
@@ -100,32 +100,42 @@ export default function CompletarContrato() {
           return (
             <div key={field.variableName} style={{ marginBottom: 24 }}>
               <h3 className="form-seccion-titulo" style={{ marginBottom: 12 }}>{field.label}</h3>
-              {rows.map((row, i) => (
-                <div key={i} style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr)) auto`, gap: 10, marginBottom: 10, alignItems: 'end' }}>
+              {rows.length > 0 && (
+                // Los nombres de columna salen una sola vez arriba; cada fila nueva solo trae sus campos.
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr)) 40px`, gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
                   {columns.map((col) => (
-                    <div key={col.key} className="form-group" style={{ minWidth: 0 }}>
-                      <label>{col.label}</label>
-                      {col.type === 'DATE' ? (
-                        <DateInput
-                          value={row[col.key] || ''}
-                          onChange={(v) => updateCell(field.variableName, i, col.key, v)}
-                        />
-                      ) : (
-                        <input
-                          type={col.type === 'NUMBER' ? 'number' : 'text'}
-                          value={row[col.key] || ''}
-                          onChange={(e) => updateCell(field.variableName, i, col.key, e.target.value)}
-                          style={{ width: '100%', boxSizing: 'border-box' }}
-                        />
-                      )}
-                    </div>
+                    <span key={col.key} style={{ fontSize: 13, fontWeight: 600 }}>{col.label}</span>
                   ))}
-                  <button type="button" className="btn-secondary icon-btn" onClick={() => removeRow(field.variableName, i)}
-                    style={{ color: '#c53030' }} title="Quitar" aria-label="Quitar">
-                      <Trash2 size={14} />
-                    </button>
+                  <span />
+                  {rows.map((row, i) => (
+                    <Fragment key={i}>
+                      {columns.map((col) => (
+                        <div key={col.key} className="form-group" style={{ minWidth: 0, margin: 0 }}>
+                          {col.type === 'DATE' ? (
+                            <DateInput
+                              value={row[col.key] || ''}
+                              onChange={(v) => updateCell(field.variableName, i, col.key, v)}
+                            />
+                          ) : (
+                            <input
+                              type={col.type === 'NUMBER' ? 'number' : 'text'}
+                              {...(col.type === 'NUMBER' ? { step: 'any', inputMode: 'decimal' as const } : {})}
+                              aria-label={`${col.label} (fila ${i + 1})`}
+                              value={row[col.key] || ''}
+                              onChange={(e) => updateCell(field.variableName, i, col.key, e.target.value)}
+                              style={{ width: '100%', boxSizing: 'border-box' }}
+                            />
+                          )}
+                        </div>
+                      ))}
+                      <button type="button" className="btn-secondary icon-btn" onClick={() => removeRow(field.variableName, i)}
+                        style={{ color: '#c53030' }} title="Quitar fila" aria-label={`Quitar fila ${i + 1}`}>
+                        <Trash2 size={14} />
+                      </button>
+                    </Fragment>
+                  ))}
                 </div>
-              ))}
+              )}
               <button type="button" className="btn-secondary" onClick={() => addRow(field.variableName, columns, maxRows)}>
                 + Agregar fila
               </button>

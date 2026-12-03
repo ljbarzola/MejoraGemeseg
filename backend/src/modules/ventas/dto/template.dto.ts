@@ -13,6 +13,10 @@ export class CreateTemplateDto {
   @IsString()
   @IsOptional()
   description?: string;
+
+  @IsString()
+  @IsOptional()
+  documentType?: string;
 }
 
 export class UpdateFieldDto {

@@ -198,15 +198,35 @@ function filaProducto(
     !item.isService && item.hasGanancia ? r2(item.cost * (margen / 100)) : 0;
   const precio = item.cost + ganancia;
   const cantidad = (line.qty ?? 1) * multiplicador;
+  // Plazo: solo cuenta en servicios (igual que la pantalla). Se imprime como «NOMBRE · 12 meses», con el
+  // precio de UN equipo por todo el plazo (mensual × meses): así precio × cantidad = total.
+  const conPlazo = p.kind === 'SERVICIO' && line.meses !== undefined;
+  const meses = p.kind === 'SERVICIO' && line.meses && line.meses > 0 ? line.meses : 1;
+  // Servicio con solo costo anual: total con el mes exacto (anual / 12) redondeado al final (igual que la
+  // pantalla): $200 anual × 12 meses = $200,00 y no $200,04. Con precio guardado distinto se usa ese.
+  const congelado = !!line.snap && priceDiffers(toPriceItem(p), line.snap);
+  const exacto =
+    item.isService &&
+    p.kind === 'SERVICIO' &&
+    !(toNum(p.monthlyCost) > 0) &&
+    toNum(p.annualCost) > 0 &&
+    !congelado
+      ? toNum(p.annualCost) / 12
+      : null;
+  const totalExacto = exacto !== null ? r2(exacto * cantidad * meses) : null;
+  const precioPlazo =
+    totalExacto !== null && cantidad > 0 ? totalExacto / cantidad : precio * meses;
   return {
     codigo: item.code,
-    nombre: item.name,
+    nombre: conPlazo
+      ? `${item.name} · ${meses} ${meses === 1 ? 'mes' : 'meses'}`
+      : item.name,
     modelo: item.model,
     unidad: item.unit,
-    precioUnitario: precio,
+    precioUnitario: precioPlazo,
     cantidad,
     cantidadEnKit: line.qty ?? 1,
-    total: precio * cantidad,
+    total: totalExacto ?? precioPlazo * cantidad,
     admiteInstalacion: item.hasInstalacion,
     instalacionIncluida: item.hasInstalacion && !!line.installActive,
   };

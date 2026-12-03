@@ -26,6 +26,8 @@ export interface CotProduct {
   /** Precio mínimo de venta antes de IVA; null = sin mínimo. Solo genera un aviso. */
   minPrice: number | null;
   isActive: boolean;
+  /** Última vez que se editó el producto en el catálogo (ISO). */
+  updatedAt?: string | null;
 }
 
 export interface CotInstall {
@@ -37,6 +39,7 @@ export interface CotInstall {
   unitCost: number;
   notes: string;
   isActive: boolean;
+  updatedAt?: string | null;
 }
 
 /** Precio con el que se cotizó un producto: la cotización lo conserva aunque el catálogo cambie. */
@@ -55,6 +58,12 @@ export interface CotProductLine {
   techCost: number;
   customMargin: number | null;
   snap?: CotSnap;
+  /**
+   * Plazo en meses de un servicio que se cobra por mes (GPS ×12, ×24, ×36…). `qty` son los equipos o unidades
+   * y el total de la línea es precio mensual × qty × meses. Sin plazo (cotizaciones viejas, equipos, materiales)
+   * cuenta como 1, así que el total de lo ya guardado no cambia.
+   */
+  meses?: number;
   /** Solo líneas importadas del cotizador antiguo que se guardaron por posición y no por código. */
   legacyPosition?: number;
 }
@@ -209,4 +218,41 @@ export interface CotUserOption {
   id: number;
   fullName: string;
   position: string | null;
+}
+
+// ---------- Fichas comerciales (2026-12-02) ----------
+
+export type CotFichaEstado = 'BORRADOR' | 'REVISION' | 'APROBADA';
+export type CotFichaAlcance = 'PRODUCTO' | 'FAMILIA';
+
+/** Textos de una ficha: orientación comercial SIN precios (los precios salen del catálogo). */
+export interface CotFichaTextos {
+  queEs: string;
+  paraQuien: string;
+  cuandoConviene: string;
+  ofrecerJunto: string;
+  preguntarAlCliente: string;
+  noPrometer: string;
+}
+
+export interface CotFicha extends CotFichaTextos {
+  id: number;
+  alcance: CotFichaAlcance;
+  productCode: string | null;
+  familia: string | null;
+  /** Nombre del producto o de la familia que describe. */
+  titulo: string;
+  subcategoria: string;
+  estado: CotFichaEstado;
+  origen: 'MANUAL' | 'AGENTE' | string;
+  aprobadaPorNombre: string | null;
+  aprobadaEn: string | null;
+  creadaPorNombre: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CotFichasPendientes {
+  familias: { familia: string; productos: number; cotizado: number }[];
+  productos: { code: string; name: string; subcategoria: string; cotizado: number }[];
 }

@@ -45,7 +45,8 @@ import {
   repartirBorradores,
   sumarDias,
   validarProspecciones,
-  MAX_NUEVOS_MIXTO,
+  topeDeNuevos,
+  variantesDeNombre,
   leerDatosWeb,
   type DatosWeb,
   validarSalidaIA,
@@ -105,6 +106,19 @@ type LugarPropuesta = {
   provincia: string | null;
   osmId: string | null;
 };
+
+/**
+ * Por qué la semana no salió (o salió incompleta) del agente: no respondió / respondió mal, o respondió pero
+ * ninguno de los negocios nuevos que propuso se encontró en el mapa.
+ */
+type PlanB = 'SIN_RESPUESTA' | 'NUEVOS_NO_CONFIRMADOS' | null;
+
+interface ResultadoAgente {
+  borradores: PropuestaBorrador[];
+  planB: PlanB;
+  /** Negocios nuevos que propuso el agente y no se pudieron confirmar en el mapa. */
+  nuevosDescartados: string[];
+}
 
 /** Lo que se le entrega a la IA para que infiera el perfil de cliente a prospeccionar. */
 interface ContextoProspeccion {
@@ -246,7 +260,7 @@ export class VentasPlanificadorService implements OnModuleInit {
       };
     }
 
-    const borradores = await this.pedirAlAgente(companyId, userId, candidatos, lunes, hoy, {
+    const { borradores, planB, nuevosDescartados } = await this.pedirAlAgente(companyId, userId, candidatos, lunes, hoy, {
       ...opciones,
       base,
       prospeccion,
@@ -302,6 +316,9 @@ export class VentasPlanificadorService implements OnModuleInit {
       base: infoBase,
       // De dónde salió ESTA corrida (la lista puede traer ideas viejas ya agendadas de otro origen).
       origenGeneracion: borradores[0]?.origen ?? null,
+      // Por qué faltan ideas: el agente no respondió, o propuso negocios nuevos que no se pudieron confirmar.
+      planB,
+      nuevosDescartados,
     };
   }
 
@@ -655,8 +672,13 @@ export class VentasPlanificadorService implements OnModuleInit {
       prospeccion: ContextoProspeccion;
       ajusteInterpretado: AjustePlanificador;
     },
-  ): Promise<PropuestaBorrador[]> {
-    const fijas = () => propuestasPorReglas(candidatos, lunes, hoy);
+  ): Promise<ResultadoAgente> {
+    // Plan B. Si la persona pidió SOLO clientes nuevos no se rellena con clientes actuales: sería lo contrario de lo pedido.
+    const fijas = (planB: PlanB, nuevosDescartados: string[] = []): ResultadoAgente => ({
+      borradores: opciones.ajusteInterpretado.modo === 'SOLO_NUEVOS' ? [] : propuestasPorReglas(candidatos, lunes, hoy),
+      planB,
+      nuevosDescartados,
+    });
     const agente = await this.agentes.obtenerTrabajador(SCOPE_VENTAS_PLANIFICADOR);
     const registro = {
       agentId: agente?.id ?? null,
@@ -676,28 +698,34 @@ export class VentasPlanificadorService implements OnModuleInit {
         exito: false,
         error: 'IA no disponible',
       });
-      return fijas();
+      return fijas('SIN_RESPUESTA');
     }
 
     const propias = (agente?.instructions ?? '').trim();
     const ajusteI = opciones.ajusteInterpretado;
     // Por defecto se mezcla: pocos clientes nuevos y el resto de la cartera. «Solo nuevos» o «N nuevos» lo cambian.
-    const topeNuevos = MAX_NUEVOS_MIXTO;
+    // Sin clientes actuales cerca, toda la semana puede ser de clientes nuevos.
+    const topeNuevos = candidatos.length || ajusteI.maxNuevos != null ? topeDeNuevos(ajusteI) : MAX_PROPUESTAS_SEMANA;
     const ajusteEf = { ...ajusteI, maxNuevos: topeNuevos };
+    // Se piden más nombres de los que caben: algunos no se encuentran en el mapa y se descartan.
+    const nombresAPedir = Math.min(topeNuevos + 4, MAX_PROPUESTAS_SEMANA + 4);
     const modoTexto =
       ajusteI.modo === 'SOLO_NUEVOS'
-        ? `La persona pidió SOLO clientes nuevos: no elijas clientes de la lista. Propón hasta ${topeNuevos} clientes nuevos (aún no registrados) y deja «propuestas» vacío.`
+        ? `La persona pidió SOLO clientes nuevos: no elijas clientes de la lista. Deja «propuestas» vacío y da ${nombresAPedir} opciones en «prospecciones» (el servidor se queda con hasta ${topeNuevos} que confirme en el mapa).`
         : ajusteI.modo === 'SOLO_CLIENTES'
           ? 'La persona pidió SOLO clientes actuales: elige de la lista y deja «prospecciones» vacío.'
-          : `Mezcla las dos cosas: como máximo ${topeNuevos} clientes NUEVOS en «prospecciones» y completa el resto (al menos ${Math.max(0, MAX_PROPUESTAS_SEMANA - topeNuevos)}) con CLIENTES ACTUALES de la lista, priorizando cotizaciones sin respuesta y próximas acciones vencidas.`;
+          : !candidatos.length
+            ? `No hay clientes actuales cerca: deja «propuestas» vacío y da ${nombresAPedir} opciones de clientes NUEVOS en «prospecciones» (el servidor se queda con hasta ${topeNuevos} que confirme en el mapa).`
+            : `Mezcla las dos cosas: da ${nombresAPedir} opciones de clientes NUEVOS en «prospecciones» (el servidor se queda con hasta ${topeNuevos} que confirme en el mapa) y elige al menos ${Math.max(0, MAX_PROPUESTAS_SEMANA - topeNuevos)} CLIENTES ACTUALES de la lista, priorizando cotizaciones sin respuesta y próximas acciones vencidas.`;
     const sistema = [
       'Eres el planificador de visitas comerciales de un vendedor en Ecuador. Devuelve SOLO un objeto JSON válido, sin texto adicional ni markdown.',
-      `Formato: {"propuestas":[{"salesClientId":number,"dia":"YYYY-MM-DD","motivo":"...","ofrecer":"...","preguntar":"..."}],"prospecciones":[{"nombre":"...","perfil":"...","dia":"YYYY-MM-DD","motivo":"...","ofrecer":"...","preguntar":"..."}]}`,
+      `Formato: {"propuestas":[{"salesClientId":number,"dia":"YYYY-MM-DD","motivo":"...","ofrecer":"...","preguntar":"..."}],"prospecciones":[{"nombre":"...","nombreCorto":"...","perfil":"...","dia":"YYYY-MM-DD","motivo":"...","ofrecer":"...","preguntar":"..."}]}`,
+      '«nombreCorto» es la marca tal como aparece en Google Maps o en el letrero, sin razón social, sin «S.A.», sin sucursal ni ciudad (ej.: nombre «Almacenes De Prati Luque» → nombreCorto «De Prati»; «Agripac S.A. Pascuales» → «Agripac»). Con ese nombre se busca en el mapa.',
       `Elige como máximo ${MAX_PROPUESTAS_SEMANA} clientes SOLO de la lista que se te da (usa su salesClientId exacto), uno por cliente, y reparte los días de lunes a viernes de la semana indicada con máximo 2 visitas por día, agrupando la misma ciudad el mismo día cuando puedas.`,
       'En «motivo» explica en una frase concreta por qué visitarlo ahora (usa los datos: próxima acción vencida, cotización sin respuesta, días sin movimiento, última visita). En «ofrecer» di qué conviene ofrecerle y en «preguntar» qué preguntarle. Frases cortas, en español.',
       'La ubicación base del vendedor manda: planifica SOLO alrededor de ella, nunca mezcles ciudades lejanas en la misma semana y cada día debe quedarse en una sola ciudad o zona (prefiere los clientes más cercanos).',
       modoTexto,
-      `Los clientes nuevos salen del perfil de las ventas ganadas y del contexto de la empresa (si cerraste con un banco, busca otro banco parecido). En «prospecciones» da el nombre REAL de un posible cliente de Ecuador, cerca de la zona del vendedor, que NO aparezca entre los nombres ya conocidos; el servidor lo verificará en el mapa y descartará los que no existan. El total de propuestas más prospecciones no supera ${MAX_PROPUESTAS_SEMANA}.`,
+      `Los clientes nuevos salen del perfil de las ventas ganadas y del contexto de la empresa (si cerraste con un banco, busca otro banco parecido). En «prospecciones» da el nombre REAL de un posible cliente de Ecuador, cerca de la zona del vendedor, que NO aparezca entre los nombres ya conocidos; el servidor lo verificará en el mapa y descartará los que no existan. Prefiere negocios conocidos con local físico visible (cadenas, plantas, hospitales, colegios, bodegas grandes): son los que se pueden confirmar. Los días se reparten en el servidor.`,
       ajusteI.radioKm != null ? `Distancia máxima pedida: ${ajusteI.radioKm} km desde la ubicación del vendedor.` : '',
       'Respeta las propuestas que la persona rechazó antes (con su motivo) y aprende de cómo terminaron las visitas anteriores. No inventes datos, precios, descuentos ni direcciones: los nombres que propongas deben ser clientes reales y serán verificados.',
       'Distribuye las visitas entre TODOS los días de lunes a viernes: no pongas la mayoría en lunes y martes. Como máximo 2 por día y, si puedes, una por día antes de repetir día, agrupando la misma ciudad.',
@@ -763,9 +791,16 @@ export class VentasPlanificadorService implements OnModuleInit {
       const modelo = this.vertex.modeloPara('fuerte');
       const respuesta = await this.vertex.sendChat(sistema, [], mensaje, { nivel: 'fuerte', maxOutputTokens: 3000 });
       const parsed = parsearJson(respuesta.reply);
-      const verificados =
+      const pedidosNuevos = (parsed as { prospecciones?: unknown } | null)?.prospecciones;
+      const nombresPedidos = Array.isArray(pedidosNuevos)
+        ? pedidosNuevos
+            .map((x) => (x as Record<string, unknown>)?.nombre)
+            .filter((n): n is string => typeof n === 'string' && !!n.trim())
+            .map((n) => n.trim().slice(0, 120))
+        : [];
+      const { verificados, descartados } =
         ajusteI.modo === 'SOLO_CLIENTES'
-          ? []
+          ? { verificados: [] as ProspectoVerificado[], descartados: [] as string[] }
           : await this.verificarProspectos(
               (parsed as { prospecciones?: unknown } | null)?.prospecciones,
               opciones.prospeccion,
@@ -794,29 +829,39 @@ export class VentasPlanificadorService implements OnModuleInit {
         lunes,
         hoy,
       );
+      // Respondió con el formato pedido (aunque luego nada pasara la verificación del mapa).
+      const respondio = !!parsed && typeof parsed === 'object';
+      const noConfirmados = respondio && !validas.length && nombresPedidos.length > 0;
       await this.agentes.registrar({
         ...registro,
         resumen: validas.length
-          ? `Semana propuesta con IA (${validas.length} visitas${nuevos.length ? `, ${nuevos.length} prospección(es) nueva(s) verificadas` : ''}).`
-          : 'Formato inesperado: se armó la semana con reglas fijas.',
+          ? `Semana propuesta con IA (${validas.length} visitas${nuevos.length ? `, ${nuevos.length} prospección(es) nueva(s) verificadas` : ''}${descartados.length ? `; ${descartados.length} no encontrada(s) en el mapa` : ''}).`
+          : noConfirmados
+            ? `Ninguno de los ${nombresPedidos.length} negocios nuevos propuestos se encontró en el mapa${ajusteI.modo === 'SOLO_NUEVOS' ? '' : ': se armó la semana con reglas fijas'}.`
+            : 'Formato inesperado: se armó la semana con reglas fijas.',
         modelo,
         tokensEntrada: respuesta.tokensUsed,
         duracionMs: Date.now() - t0,
         exito: validas.length > 0,
-        error: validas.length ? null : 'Formato inesperado',
+        error: validas.length ? null : noConfirmados ? 'Negocios nuevos no confirmados en el mapa' : 'Formato inesperado',
         detalle: {
           ajuste: opciones.ajuste ?? null,
           base: opciones.base
             ? { ciudad: opciones.base.ciudad, provincia: opciones.base.provincia, fuente: opciones.base.fuente }
             : null,
           candidatos: candidatos.length,
+          prospeccionesPedidas: nombresPedidos.length,
           prospeccionesVerificadas: verificados.length,
           prospeccionesAceptadas: nuevos.length,
+          noEncontradasEnMapa: descartados.length ? descartados : undefined,
           // Si el formato no sirvió, se guarda lo que contestó el modelo para poder ver por qué.
           respuesta: validas.length ? undefined : respuesta.reply.slice(0, 1500),
         },
       });
-      return validas.length ? validas : fijas();
+      if (validas.length) {
+        return { borradores: validas, planB: null, nuevosDescartados: descartados };
+      }
+      return fijas(noConfirmados ? 'NUEVOS_NO_CONFIRMADOS' : 'SIN_RESPUESTA', descartados);
     } catch (err) {
       this.logger.warn(`Planificador de visitas con IA: ${(err as Error).message}`);
       await this.agentes.registrar({
@@ -826,7 +871,7 @@ export class VentasPlanificadorService implements OnModuleInit {
         exito: false,
         error: (err as Error).message,
       });
-      return fijas();
+      return fijas('SIN_RESPUESTA');
     }
   }
 
@@ -903,9 +948,12 @@ export class VentasPlanificadorService implements OnModuleInit {
     prospeccion: ContextoProspeccion,
     base: BaseVendedor | null,
     ajuste: AjustePlanificador,
-  ): Promise<ProspectoVerificado[]> {
-    if (!Array.isArray(propuestos)) return [];
+  ): Promise<{ verificados: ProspectoVerificado[]; descartados: string[] }> {
+    if (!Array.isArray(propuestos)) return { verificados: [], descartados: [] };
     const tope = Math.min(ajuste.maxNuevos ?? MAX_PROPUESTAS_SEMANA, MAX_PROPUESTAS_SEMANA);
+    // Cada búsqueda en el mapa va a 1 por segundo: se corta a los ~30 s para que la pantalla no espere de más.
+    const limiteMs = Date.now() + 30_000;
+    const descartados: string[] = [];
     const normalizar = (s: string | null | undefined) =>
       (s ?? '')
         .normalize('NFD')
@@ -927,24 +975,47 @@ export class VentasPlanificadorService implements OnModuleInit {
     const conocidos = prospeccion.nombresConocidos.map(normalizar);
     const verificados: ProspectoVerificado[] = [];
     const vistos = new Set<string>();
-    for (const raw of propuestos.slice(0, MAX_PROPUESTAS_SEMANA + 4)) {
+    const yaConocido = (clave: string) =>
+      conocidos.some((n) => n === clave || (n.length > 5 && clave.includes(n)) || (clave.length > 5 && n.includes(clave)));
+    for (const raw of propuestos.slice(0, MAX_PROPUESTAS_SEMANA + 6)) {
       if (verificados.length >= tope) break;
       const item = raw as Record<string, unknown>;
       const nombre = typeof item?.nombre === 'string' ? item.nombre.trim().replace(/\s+/g, ' ').slice(0, 120) : '';
+      const corto = typeof item?.nombreCorto === 'string' ? item.nombreCorto.trim().replace(/\s+/g, ' ').slice(0, 80) : '';
       const clave = normalizar(nombre);
       if (clave.length < 4 || vistos.has(clave)) continue;
-      if (conocidos.some((n) => n === clave || (n.length > 5 && clave.includes(n)) || (clave.length > 5 && n.includes(clave)))) continue;
+      if (yaConocido(clave) || (normalizar(corto).length > 3 && yaConocido(normalizar(corto)))) continue;
       vistos.add(clave);
+      if (Date.now() > limiteMs) {
+        descartados.push(nombre);
+        continue;
+      }
       try {
-        const consulta = base?.ciudad ? `${nombre}, ${base.ciudad}, Ecuador` : `${nombre}, Ecuador`;
-        const lugares = await this.ubicaciones.buscar(consulta);
-        const lugar = lugares.find((u) => u.name && pareceElMismo(u.name, nombre)) ?? lugares[0];
-        if (!lugar || !pareceElMismo(nombre, lugar.name ?? lugar.address ?? '')) continue;
+        // Se prueba el nombre corto, el completo y versiones sin razón social; vale el primero que aparezca en el mapa.
+        const variantes = variantesDeNombre(nombre, corto, base?.ciudad);
+        let lugar: Awaited<ReturnType<VentasUbicacionesService['buscar']>>[number] | null = null;
+        for (const v of variantes) {
+          if (Date.now() > limiteMs) break;
+          const consulta = base?.ciudad ? `${v}, ${base.ciudad}, Ecuador` : `${v}, Ecuador`;
+          const lugares = await this.ubicaciones.buscar(consulta).catch(() => []);
+          // Se compara contra lo que dijo el agente (nombre o nombre corto), no contra las variantes recortadas.
+          const parecido = (u: (typeof lugares)[number]) =>
+            [nombre, corto].filter(Boolean).some((x) => pareceElMismo(x, u.name ?? '') || (!u.name && pareceElMismo(x, u.address ?? '')));
+          lugar = lugares.find(parecido) ?? null;
+          if (lugar) break;
+        }
+        if (!lugar) {
+          descartados.push(nombre);
+          continue;
+        }
         const distancia =
           base?.lat != null && base.lng != null
             ? distanciaKm({ lat: base.lat, lng: base.lng }, { lat: lugar.lat, lng: lugar.lng })
             : null;
-        if (ajuste.radioKm != null && distancia != null && distancia > ajuste.radioKm) continue;
+        if (ajuste.radioKm != null && distancia != null && distancia > ajuste.radioKm) {
+          descartados.push(nombre);
+          continue;
+        }
         verificados.push({
           nombre,
           perfil: typeof item.perfil === 'string' ? item.perfil.trim().slice(0, 80) : null,
@@ -963,9 +1034,10 @@ export class VentasPlanificadorService implements OnModuleInit {
         });
       } catch {
         // Sin verificación no se muestra: nunca se propone un cliente que no se pudo confirmar.
+        descartados.push(nombre);
       }
     }
-    return verificados;
+    return { verificados, descartados };
   }
 
   /**

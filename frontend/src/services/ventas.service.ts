@@ -43,6 +43,7 @@ export interface SalesTemplate {
   numberingDigits: number;
   numberingNext: number;
   driveFolderId?: string | null;
+  documentType?: string | null;
   companyId: number;
   createdBy: number;
   createdAt: string;
@@ -378,6 +379,10 @@ export interface SemanaPropuesta {
   todosLejos?: boolean;
   /** Quién armó la semana en esta corrida: la IA o las reglas fijas (la lista puede traer ideas viejas de otro origen). */
   origenGeneracion?: 'IA' | 'REGLAS' | null;
+  /** Por qué faltan ideas: el agente no respondió, o sus negocios nuevos no se encontraron en el mapa. */
+  planB?: 'SIN_RESPUESTA' | 'NUEVOS_NO_CONFIRMADOS' | null;
+  /** Negocios nuevos que propuso el agente y no se encontraron en el mapa. */
+  nuevosDescartados?: string[];
   /** Cuántos clientes se dejaron fuera por estar lejos de la ubicación de la persona. */
   fuera?: number;
   /** Cuántos clientes no se incluyeron porque no tienen dirección ni punto en el mapa que permita ubicarlos. */

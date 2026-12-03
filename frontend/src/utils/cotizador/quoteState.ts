@@ -12,26 +12,44 @@ import type {
   CotProductLine,
 } from './types';
 import { isCustodiaLine, isInstallLine, isKitLine, isProductLine } from './types';
-import { DEFAULT_INSTALL_MARGIN } from './pricing';
+import { DEFAULT_INSTALL_MARGIN, admitePlazo } from './pricing';
 
-/** Cantidad con la que entra un producto: los servicios que solo tienen costo anual entran por 12 meses. */
+/** Cantidad con la que entra un producto (equipos o unidades; los meses van aparte, en el plazo). */
 export function defaultQtyFor(p: CotProduct): number {
-  const anual = p.kind === 'SERVICIO' && !(p.monthlyCost > 0) && p.annualCost > 0;
-  if (anual) return 12;
   return p.defaultQty > 0 ? p.defaultQty : 1;
 }
 
-export function newProductLine(code: string, qty = 1): CotProductLine {
-  return { code, qty, installActive: false, techCost: 0, customMargin: null };
+/** Plazo con el que entra un servicio por mes: 12 si solo tiene costo anual, 1 si es mensual; null si no lleva plazo. */
+export function defaultMesesFor(p: CotProduct): number | null {
+  if (!admitePlazo(p)) return null;
+  return !(p.monthlyCost > 0) && p.annualCost > 0 ? 12 : 1;
 }
 
-/** Agrega un producto; si ya está en la cotización suma 1 a su cantidad. */
+export function newProductLine(code: string, qty = 1, meses?: number | null): CotProductLine {
+  const line: CotProductLine = { code, qty, installActive: false, techCost: 0, customMargin: null };
+  if (meses && meses > 0) line.meses = meses;
+  return line;
+}
+
+/**
+ * Agrega un producto. Un servicio SIEMPRE entra como línea nueva (así 2 GPS a 12 meses y 1 a 24 son líneas
+ * distintas, cada una con su cantidad y su plazo). Un equipo o material que ya está suma 1 a su cantidad.
+ */
 export function addProduct(items: CotLine[], p: CotProduct): CotLine[] {
+  if (p.kind === 'SERVICIO') {
+    return [...items, newProductLine(p.code, defaultQtyFor(p), defaultMesesFor(p))];
+  }
   const i = items.findIndex((l) => isProductLine(l) && l.code === p.code && l.legacyPosition === undefined);
   if (i >= 0) {
     return items.map((l, k) => (k === i && isProductLine(l) ? { ...l, qty: l.qty + 1 } : l));
   }
   return [...items, newProductLine(p.code, defaultQtyFor(p))];
+}
+
+/** Cambia el plazo (meses) de una línea de servicio. Vacío o cero lo deja en 1 mes. */
+export function setLineMeses(items: CotLine[], index: number, meses: number): CotLine[] {
+  const m = meses > 0 ? meses : 1;
+  return items.map((l, k) => (k === index && isProductLine(l) ? { ...l, meses: m } : l));
 }
 
 /** Agrega un kit (sus componentes incluidos) como una línea de kit. */

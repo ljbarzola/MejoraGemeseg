@@ -473,6 +473,22 @@
   color: #c53030;
 }
 
+/* Plazo de un servicio por mes: el campo y su unidad (mes / meses) juntos y sin partirse. */
+.cot-plazo {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.cot-plazo small {
+  font-size: 10px;
+  color: #718096;
+}
+/* Con la columna Plazo la tabla del detalle no cabia a 1530 px: los campos de numero van mas angostos. */
+.cot-table .cot-qty {
+  width: 50px;
+}
 .cot-qty {
   width: 64px;
   padding: 4px 6px;

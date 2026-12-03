@@ -6,6 +6,7 @@ import {
   removeKitComp,
   removeLine,
   setKitCompQty,
+  setLineMeses,
   setLineQty,
   toggleInstallActive,
 } from '../../../utils/cotizador/quoteState';
@@ -49,6 +50,7 @@ function ProductRow({
   num,
   readOnly,
   onQty,
+  onMeses,
   onToggleInstall,
   onRemove,
   onOpen,
@@ -58,6 +60,7 @@ function ProductRow({
   num: number;
   readOnly: boolean;
   onQty: (qty: number) => void;
+  onMeses?: (meses: number) => void;
   onToggleInstall: () => void;
   onRemove: () => void;
   onOpen: () => void;
@@ -67,7 +70,7 @@ function ProductRow({
     return (
       <tr className="missing">
         <td className="num">{num}</td>
-        <td colSpan={8}>
+        <td colSpan={9}>
           <strong>Producto no encontrado</strong> · {c.line.code || 'sin código'}
           <br />
           <small style={{ color: '#c53030' }}>
@@ -112,6 +115,23 @@ function ProductRow({
           className="cot-qty"
           onCommit={(n) => onQty(n ?? 0)}
         />
+      </td>
+      <td className="center">
+        {c.line.meses !== undefined && onMeses ? (
+          <span className="cot-plazo">
+            <NumInput
+              value={c.line.meses}
+              min={1}
+              disabled={readOnly}
+              ariaLabel="Plazo del servicio en meses"
+              className="cot-qty"
+              onCommit={(n) => onMeses(n ?? 1)}
+            />
+            <small>{c.line.meses === 1 ? 'mes' : 'meses'}</small>
+          </span>
+        ) : (
+          <span style={{ color: '#a0aec0' }}>—</span>
+        )}
       </td>
       <td className="right">
         <strong>{money(c.costTotal)}</strong>
@@ -172,6 +192,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
             <th className="center">Und</th>
             <th className="right">Costo unit.</th>
             <th className="center">Cant</th>
+            <th className="center">Plazo</th>
             <th className="right">Costo total</th>
             <th className="right">Ganancia</th>
             <th className="right">PVP</th>
@@ -186,7 +207,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
               <Fragment key={`k${index}`}>
                 <tr className="kit-row">
                   <td className="num">📦</td>
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     {l.line.kitName}{' '}
                     <span className="cot-muted" style={{ fontWeight: 400 }}>
                       {l.comps.length} componente(s) ·
@@ -229,7 +250,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
           })}
           {kits.length > 0 && prods.length > 0 && (
             <tr className="sep">
-              <td colSpan={10}>
+              <td colSpan={11}>
                 <div style={{ borderTop: '2px dashed #cbd5e0' }} />
               </td>
             </tr>
@@ -242,6 +263,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
                 num={++n}
                 readOnly={readOnly}
                 onQty={(v) => onItems(setLineQty(items, index, v))}
+                onMeses={(v) => onItems(setLineMeses(items, index, v))}
                 onToggleInstall={() => onItems(toggleInstallActive(items, index))}
                 onRemove={() => onItems(removeLine(items, index))}
                 onOpen={() => onOpenProduct(l.line.code)}
@@ -250,7 +272,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
           )}
           {kits.length + prods.length > 0 && custodias.length > 0 && (
             <tr className="sep">
-              <td colSpan={10}>
+              <td colSpan={11}>
                 <div style={{ borderTop: '2px dashed #cbd5e0' }} />
               </td>
             </tr>
@@ -275,6 +297,7 @@ export default function QuoteDetail({ items, comp, readOnly, onItems, onOpenProd
                 <td className="center" style={{ fontSize: 11, fontWeight: 600 }}>servicio</td>
                 <td className="right">{money(l.line.resultado.costoTotal)}</td>
                 <td className="center">{l.line.qty}</td>
+                <td className="center"><span style={{ color: '#a0aec0' }}>—</span></td>
                 <td className="right"><strong>{money(l.costTotal)}</strong></td>
                 <td className="right">{money(l.gananciaTotal)}</td>
                 <td className="right">{money(l.pvpTotal)}</td>

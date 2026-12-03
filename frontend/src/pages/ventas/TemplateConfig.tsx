@@ -7,6 +7,8 @@ import { getTemplate, createTemplate, updateTemplate, downloadFromDrive, uploadT
 import { PRIMARY } from './contratoStyles';
 import { useToast } from '../../contexts/ToastContext';
 import TemplateHelpModal from '../../components/ventas/TemplateHelpModal';
+import { TIPOS_DOCUMENTO } from '../../utils/documentoTipos';
+import { CAMPOS_CONTRATO } from '../../utils/contratoPlantilla';
 
 export default function TemplateConfig() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +18,7 @@ export default function TemplateConfig() {
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [documentType, setDocumentType] = useState('');
   const [driveUrl, setDriveUrl] = useState('');
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
@@ -51,6 +54,7 @@ export default function TemplateConfig() {
       const t = await getTemplate(tid);
       setName(t.name);
       setDescription(t.description || '');
+      setDocumentType(t.documentType || '');
       setDriveUrl(t.driveUrl || '');
       setEmailSubject(t.emailSubject || '');
       setEmailBody(t.emailBody || '');
@@ -229,7 +233,7 @@ export default function TemplateConfig() {
     setSaving(true);
     try {
       await updateTemplate(+id, {
-        name, description, emailSubject, emailBody,
+        name, description, documentType, emailSubject, emailBody,
         numberingPrefix: numberingPrefix.trim() || null,
         numberingDigits, numberingNext,
       });
@@ -302,6 +306,14 @@ export default function TemplateConfig() {
           <div className="form-group">
             <label>Descripción</label>
             <input value={description} onChange={e => setDescription(e.target.value)} placeholder="Descripción opcional" />
+          </div>
+          <div className="form-group">
+            <label>Tipo de documento</label>
+            <select value={documentType} onChange={e => setDocumentType(e.target.value)}>
+              <option value="">Sin clasificar</option>
+              {TIPOS_DOCUMENTO.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+            </select>
+            <small>Los documentos que se generen con esta plantilla quedan de este tipo. Si no es «Otro», al generarlos se pide elegir el contrato.</small>
           </div>
         </div>
         <div className="form-group">
@@ -470,13 +482,22 @@ export default function TemplateConfig() {
                                 </div>
                               )}
                               <div className="form-group">
-                                <label>Mapear a campo de Cliente</label>
+                                <label>Se llena automáticamente desde</label>
                                 <select value={f.clientFieldKey || ''} onChange={e => updateField(i, { clientFieldKey: e.target.value || null })}
                                   style={{ maxWidth: 360 }}>
                                   <option value="">{f.isClientField ? 'No mapear (el firmante lo llena)' : 'Sin mapear'}</option>
-                                  {clientFields.map(cf => (
-                                    <option key={cf.key} value={cf.key}>{cf.label}</option>
-                                  ))}
+                                  <optgroup label="Datos del cliente">
+                                    {clientFields.map(cf => (
+                                      <option key={cf.key} value={cf.key}>{cf.label}</option>
+                                    ))}
+                                  </optgroup>
+                                  {!f.isClientField && f.fieldType !== 'TABLE' && (
+                                    <optgroup label="Datos del contrato (al elegir un contrato en el documento)">
+                                      {CAMPOS_CONTRATO.map(cc => (
+                                        <option key={cc.key} value={cc.key}>{cc.label}</option>
+                                      ))}
+                                    </optgroup>
+                                  )}
                                 </select>
                               </div>
                               {f.fieldType === 'TABLE' && f.tableConfig && (

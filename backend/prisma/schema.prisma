@@ -2265,6 +2265,7 @@ model SalesTemplate {
   numberingDigits  Int      @default(5) // Cantidad de dígitos del número, ej. 5 -> 00001
   numberingNext    Int      @default(1) // Próximo número a asignar (se incrementa al crear un contrato)
   driveFolderId    String? // Subcarpeta de Drive de esta plantilla (creada la primera vez que hace falta)
+  documentType     String? // CONTRATO, GARANTIA, ANEXO, ACTA u OTRO (vacío = sin clasificar)
   companyId        Int
   createdBy        Int
   createdAt        DateTime @default(now())

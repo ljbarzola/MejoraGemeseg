@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { TIPOS_DOCUMENTO } from './ventas-documento-tipos.const';
 import * as path from 'path';
 import * as fs from 'fs';
 import axios from 'axios';
@@ -47,6 +48,16 @@ export class VentasTemplatesService {
     return template;
   }
 
+  /** Tipo de documento de la plantilla: una clave de la lista o vacío (sin clasificar). */
+  private tipoPlantilla(tipo: unknown): string | null {
+    const t = typeof tipo === 'string' ? tipo.trim() : '';
+    if (!t) return null;
+    if (!TIPOS_DOCUMENTO.some((x) => x.key === t)) {
+      throw new BadRequestException('El tipo de documento no es válido.');
+    }
+    return t;
+  }
+
   async createTemplate(companyId: number | null, createdBy: number, dto: any) {
     if (!companyId) throw new BadRequestException('Se requiere una empresa');
     return this.prisma.salesTemplate.create({
@@ -54,6 +65,7 @@ export class VentasTemplatesService {
         name: dto.name,
         description: dto.description || null,
         driveUrl: dto.driveUrl || null,
+        documentType: this.tipoPlantilla(dto.documentType),
         emailSubject: dto.emailSubject || null,
         emailBody: dto.emailBody || null,
         companyId,
@@ -72,6 +84,7 @@ export class VentasTemplatesService {
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.description !== undefined) data.description = dto.description;
     if (dto.driveUrl !== undefined) data.driveUrl = dto.driveUrl;
+    if (dto.documentType !== undefined) data.documentType = this.tipoPlantilla(dto.documentType);
     if (dto.emailSubject !== undefined) data.emailSubject = dto.emailSubject;
     if (dto.emailBody !== undefined) data.emailBody = dto.emailBody;
     if (dto.numberingPrefix !== undefined) data.numberingPrefix = dto.numberingPrefix;

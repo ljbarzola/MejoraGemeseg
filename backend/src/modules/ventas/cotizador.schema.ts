@@ -289,4 +289,48 @@ export const COTIZADOR_DDL: string[] = [
   fk('CotQuoteOportunidad', 'companyId', 'Company', 'CASCADE'),
   fk('CotQuoteOportunidad', 'opportunityId', 'SalesOpportunity', 'CASCADE'),
   fk('CotQuoteOportunidad', 'unidaPor', 'User', 'SET NULL'),
+
+  // Fichas comerciales (2026-12-02). Tabla NUEVA, sin modelo Prisma (cotizador-fichas.service.ts).
+  // Una ficha explica un producto o una familia (subcategoría) SIN precios: qué es, para quién, cuándo conviene,
+  // qué ofrecer junto, qué preguntar y qué NO prometer. El Bot de WhatsApp solo usa las APROBADAS.
+  `CREATE TABLE IF NOT EXISTS "CotFicha" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "alcance" TEXT NOT NULL,
+    "productCode" TEXT,
+    "familia" TEXT,
+    "queEs" TEXT NOT NULL DEFAULT '',
+    "paraQuien" TEXT NOT NULL DEFAULT '',
+    "cuandoConviene" TEXT NOT NULL DEFAULT '',
+    "ofrecerJunto" TEXT NOT NULL DEFAULT '',
+    "preguntarAlCliente" TEXT NOT NULL DEFAULT '',
+    "noPrometer" TEXT NOT NULL DEFAULT '',
+    "estado" TEXT NOT NULL DEFAULT 'BORRADOR',
+    "origen" TEXT NOT NULL DEFAULT 'MANUAL',
+    "creadaPor" INTEGER,
+    "aprobadaPor" INTEGER,
+    "aprobadaEn" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CotFicha_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CotFicha_producto_key" ON "CotFicha"("companyId", "productCode") WHERE "productCode" IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "CotFicha_familia_key" ON "CotFicha"("companyId", "familia") WHERE "productCode" IS NULL`,
+  `CREATE INDEX IF NOT EXISTS "CotFicha_companyId_estado_idx" ON "CotFicha"("companyId", "estado")`,
+  fk('CotFicha', 'companyId', 'Company', 'CASCADE'),
+  fk('CotFicha', 'creadaPor', 'User', 'SET NULL'),
+  fk('CotFicha', 'aprobadaPor', 'User', 'SET NULL'),
+  // Cotización que un asesor armó a partir de lo que calculó el Bot de WhatsApp: une la cotización del Cotizador con la
+  // conversación (y el mensaje con la cotización del bot) para poder volver de una a la otra con un clic.
+  `CREATE TABLE IF NOT EXISTS "CotQuoteConversacion" (
+    "quoteId" INTEGER NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "conversationId" INTEGER NOT NULL,
+    "messageId" INTEGER,
+    "linkedBy" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CotQuoteConversacion_pkey" PRIMARY KEY ("quoteId")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "CotQuoteConversacion_conv_idx" ON "CotQuoteConversacion"("companyId", "conversationId")`,
+  fk('CotQuoteConversacion', 'quoteId', 'CotQuote', 'CASCADE'),
 ];

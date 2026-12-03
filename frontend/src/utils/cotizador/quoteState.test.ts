@@ -3,6 +3,7 @@ import {
   addInstall,
   addKit,
   addProduct,
+  defaultMesesFor,
   defaultQtyFor,
   marginRefs,
   removeKitComp,
@@ -10,6 +11,7 @@ import {
   setCustomMargin,
   setInstallFields,
   setKitCompQty,
+  setLineMeses,
   setLineQty,
   toggleInstallActive,
 } from './quoteState';
@@ -34,10 +36,32 @@ describe('addProduct()', () => {
     expect((dos[0] as CotProductLine).qty).toBe(2);
   });
 
-  it('un servicio con solo costo anual entra por 12 meses', () => {
-    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(12);
-    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 100, annualCost: 1200 }))).toBe(1);
+  it('la cantidad por defecto es de equipos; los meses van aparte (12 si solo tiene costo anual)', () => {
+    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(1);
     expect(defaultQtyFor(prod({ defaultQty: 0 }))).toBe(1);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(12);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 100, annualCost: 1200 }))).toBe(1);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 0, unitCost: 50 }))).toBeNull();
+    expect(defaultMesesFor(prod())).toBeNull();
+  });
+
+  it('un servicio por mes SIEMPRE entra como línea nueva, cada una con su cantidad y su plazo', () => {
+    const gps = prod({ kind: 'SERVICIO', code: 'SV-0009', monthlyCost: 0, annualCost: 230 });
+    let items = addProduct([], gps);
+    items = addProduct(items, gps);
+    items = addProduct(items, gps);
+    expect(items).toHaveLength(3);
+    expect(items.map((l) => (l as CotProductLine).meses)).toEqual([12, 12, 12]);
+    items = setLineMeses(setLineMeses(items, 1, 24), 2, 36);
+    expect(items.map((l) => (l as CotProductLine).meses)).toEqual([12, 24, 36]);
+    expect((setLineMeses(items, 0, 0)[0] as CotProductLine).meses).toBe(1);
+  });
+
+  it('un servicio de pago único no lleva plazo, pero tampoco se junta con otro igual', () => {
+    const visita = prod({ kind: 'SERVICIO', code: 'SV-0031', unitCost: 35, monthlyCost: 0, annualCost: 0 });
+    const items = addProduct(addProduct([], visita), visita);
+    expect(items).toHaveLength(2);
+    expect((items[0] as CotProductLine).meses).toBeUndefined();
   });
 
   it('no modifica la lista original', () => {

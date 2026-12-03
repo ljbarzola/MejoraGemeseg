@@ -159,6 +159,7 @@ export function mapProduct(p: CotProduct) {
     notes: p.notes,
     minPrice: p.minPrice === null ? null : toNum(p.minPrice),
     isActive: p.isActive,
+    updatedAt: p.updatedAt ? p.updatedAt.toISOString() : null,
   };
 }
 
@@ -172,6 +173,7 @@ export function mapInstall(i: CotInstallService) {
     unitCost: toNum(i.unitCost),
     notes: i.notes,
     isActive: i.isActive,
+    updatedAt: i.updatedAt ? i.updatedAt.toISOString() : null,
   };
 }
 
@@ -350,6 +352,8 @@ export interface CotProductLine {
   techCost: number;
   customMargin: number | null;
   snap?: CotSnap;
+  /** Plazo en meses de un servicio por mes (qty = equipos). Sin plazo cuenta como 1: lo ya guardado no cambia. */
+  meses?: number;
   /** Solo líneas importadas del cotizador antiguo que guardaron una posición y no un código. */
   legacyPosition?: number;
 }
@@ -436,6 +440,12 @@ function cleanProductLine(raw: unknown): CotProductLine {
   };
   const snap = cleanSnap(raw.snap);
   if (snap) line.snap = snap;
+  if (raw.meses !== undefined && raw.meses !== null && raw.meses !== '') {
+    // Entero de 1 a 600 meses (50 años): más que eso es un error de tipeo.
+    line.meses = Math.trunc(
+      numIn(raw.meses, { min: 1, max: 600, def: 1, label: 'plazo en meses' }),
+    );
+  }
   if (legacy !== undefined) line.legacyPosition = legacy;
   return line;
 }

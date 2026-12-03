@@ -82,4 +82,4 @@ Cada uno es un modulo NestJS autocontenido en `app.module.ts`. Que hace y que re
 - Vocabulario y nombres de pantalla de Ventas (Posibles clientes, Directorio, Oportunidades, Contratos, Documentacion): `ventas-contratos.md`, seccion 17. Las claves de etapa (`RECIBIDO`…`RECHAZADO`) estan hardcodeadas en analitica e IA: solo se cambian etiquetas, nunca claves.
 
 ### Frontend
-Reglas de layout, cabeceras, tablas, filtros y modales: `.agents/modules/frontend-ui.md`. Cada ruta de modulo va dentro de `<SectionRoute section="...">` en `App.tsx`.
+**Todo cambio de pantalla se verifica a ojo en el navegador (1530×740, sin scroll horizontal, formato de la app en cada botón y campo) antes de entregarlo: UX §31.** Reglas de layout, cabeceras, tablas, filtros y modales: `.agents/modules/frontend-ui.md`. Cada ruta de modulo va dentro de `<SectionRoute section="...">` en `App.tsx`.
