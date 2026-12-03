@@ -36,6 +36,7 @@ import {
   changeCotQuoteStatus,
   checkCotQuoteNumber,
   createCotQuote,
+  vincularCotizacionConversacion,
   createCotTemplate,
   deleteCotQuote,
   deleteCotTemplate,
@@ -101,11 +102,10 @@ const SPLIT_MIN = 25;
 const SPLIT_MAX = 65;
 
 type ClientField = 'name' | 'ruc' | 'phone' | 'email';
+// Para guardar solo hace falta el cliente: RUC/cédula, teléfono y email se completan cuando se tengan (2026-12-03:
+// una cotización recién armada desde una conversación aún no los tiene).
 const REQUERIDOS: { key: ClientField; label: string }[] = [
   { key: 'name', label: 'Cliente' },
-  { key: 'ruc', label: 'RUC/Cédula' },
-  { key: 'phone', label: 'Teléfono' },
-  { key: 'email', label: 'Email' },
 ];
 
 export default function CotizadorPage() {
@@ -556,6 +556,8 @@ export default function CotizadorPage() {
   // y deja UN botón para volver a esa conversación. Si hay una cotización sin guardar en pantalla, se pregunta.
   const navigate = useNavigate();
   const [volverA, setVolverA] = useState<number | null>(null);
+  // Conversación y mensaje del bot de los que sale esta cotización: al guardarla se une a la conversación.
+  const origenChat = useRef<{ conversacion: number; mensaje: number } | null>(null);
   const [cotizarDesdeChat, setCotizarDesdeChat] = useState<{ conversacion: number; mensaje: number } | null>(null);
   const empezarDesdeConversacion = async (conversacion: number, mensaje: number) => {
     setCotizarDesdeChat(null);
@@ -568,9 +570,9 @@ export default function CotizadorPage() {
         const r = await calcularCustodia(cot.entrada);
         items = [lineaDesdeResultado(r.entrada, r.resultado)];
       } else {
-        items = ((cot.items ?? []) as { codigo: string; cantidad: number }[])
+        items = ((cot.items ?? []) as { codigo: string; cantidad: number; meses?: number }[])
           .filter((i) => byCode.has(i.codigo))
-          .map((i) => newProductLine(i.codigo, Number(i.cantidad) || 1));
+          .map((i) => newProductLine(i.codigo, Number(i.cantidad) || 1, i.meses));
         if (!items.length) throw new Error('No se pudieron cargar los productos de esa cotización.');
       }
       const base = emptyDraft();
@@ -587,6 +589,7 @@ export default function CotizadorPage() {
       oportunidadLeidaDe.current = null;
       oportunidadGuardada.current = null;
       setVolverA(conversacion);
+      origenChat.current = { conversacion, mensaje };
       showToast('Cotización del bot abierta: edítala, guárdala y vuelve a la conversación.', 'success');
     } catch (e) {
       showToast(apiError(e, 'No se pudo abrir la cotización de la conversación.'), 'error');
@@ -773,6 +776,14 @@ export default function CotizadorPage() {
         }
       }
       if (saved) {
+        // Si la cotización viene de una conversación del bot, queda unida a ella (la conversación mostrará «Ir a la cotización»).
+        if (origenChat.current) {
+          try {
+            await vincularCotizacionConversacion(saved.id, origenChat.current.conversacion, origenChat.current.mensaje);
+          } catch {
+            showToast('La cotización se guardó, pero no se pudo unir a la conversación.', 'error');
+          }
+        }
         // Unión con la oportunidad: se manda la elegida; «sin oportunidad» solo se manda si es la misma
         // cotización y ya se sabía cuál tenía (si no, no se quitaría nada que no se vio).
         const elegida = draft.oportunidad;
@@ -1104,7 +1115,7 @@ export default function CotizadorPage() {
                 </div>
                 <div className="cot-field">
                   <label htmlFor="cot-c-ruc">
-                    RUC / Cédula <span className="req">*</span>
+                    RUC / Cédula
                   </label>
                   <input
                     id="cot-c-ruc"
@@ -1124,7 +1135,7 @@ export default function CotizadorPage() {
                 </div>
                 <div className="cot-field">
                   <label htmlFor="cot-c-phone">
-                    Teléfono <span className="req">*</span>
+                    Teléfono
                   </label>
                   <input
                     id="cot-c-phone"
@@ -1164,7 +1175,7 @@ export default function CotizadorPage() {
                 </div>
                 <div className="cot-field">
                   <label htmlFor="cot-c-email">
-                    Email <span className="req">*</span>
+                    Email
                   </label>
                   <input
                     id="cot-c-email"

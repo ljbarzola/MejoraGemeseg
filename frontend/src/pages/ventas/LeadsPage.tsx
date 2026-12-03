@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, UserPlus, UserMinus, XCircle, ClipboardList, ArrowRightCircle, MessageCircle, Link2 } from 'lucide-react';
+import { Plus, UserPlus, UserMinus, XCircle, ClipboardList, ArrowRightCircle, MessageCircle, Link2, Copy, Maximize2 } from 'lucide-react';
 import ClicsWhatsappModal from '../../components/ventas/ClicsWhatsappModal';
 import LlegoWhatsappModal from '../../components/ventas/LlegoWhatsappModal';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -168,6 +168,8 @@ export default function LeadsPage() {
   const [enlazando, setEnlazando] = useState<LeadEntrante | null>(null);
   const [llegoWhatsapp, setLlegoWhatsapp] = useState(false);
   const [verClics, setVerClics] = useState(false);
+  // Posible cliente abierto en la ventana de detalle (mensaje completo y todos sus datos).
+  const [detalle, setDetalle] = useState<LeadEntrante | null>(null);
   // Columnas que cada persona elige ver (preferencia en su cuenta).
   const columnPrefs = useColumnPreferences('ventas-leads', COLUMNAS_LEAD_POR_DEFECTO);
   // Al filtrar por una fuente se suman las columnas con los datos propios de
@@ -239,10 +241,26 @@ export default function LeadsPage() {
   const celdaLead = (key: string, l: LeadEntrante): ReactNode => {
     switch (key) {
       case 'mensaje':
+        // El mensaje se recorta a 3 líneas: con un clic se abre completo en una ventana.
         return (
-          <div style={{ fontSize: 12, color: '#4a5568', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' }} title={l.message || ''}>
-            {l.message || <span style={{ color: '#a0aec0' }}>Sin mensaje</span>}
-          </div>
+          <>
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() => setDetalle(l)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetalle(l); } }}
+              style={{ fontSize: 12, color: '#4a5568', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', cursor: 'pointer' }}
+              title="Clic para ver el mensaje completo"
+            >
+              {l.message || <span style={{ color: '#a0aec0' }}>Sin mensaje</span>}
+            </div>
+            {mensajeLargo(l.message) && (
+              <button type="button" className="btn-secondary" onClick={() => setDetalle(l)}
+                style={{ marginTop: 4, padding: '2px 8px', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <Maximize2 size={11} /> Ver completo
+              </button>
+            )}
+          </>
         );
       case 'canal':
         return (
@@ -370,7 +388,9 @@ export default function LeadsPage() {
   const abiertos = (l: LeadEntrante) => l.status === 'NUEVO' || l.status === 'EN_SEGUIMIENTO';
 
   const acciones = (l: LeadEntrante): RowAction[] => {
-    const lista: RowAction[] = [];
+    const lista: RowAction[] = [
+      { label: 'Ver detalle y mensaje completo', icon: <Maximize2 size={14} />, onClick: () => setDetalle(l) },
+    ];
     if (l.status === 'CONVERTIDO' && (l.convertedOpportunityId || l.convertedClientId)) {
       lista.push({ label: 'Ver la oportunidad', icon: <ClipboardList size={14} />, onClick: () => navigate('/ventas/oportunidades') });
     }
@@ -485,7 +505,10 @@ export default function LeadsPage() {
                 {filas.map((l) => (
                   <tr key={l.id}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{l.name}</div>
+                      <button type="button" onClick={() => setDetalle(l)} title="Ver todos los datos y el mensaje completo"
+                        style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                        {l.name}
+                      </button>
                       {l.companyName && <div style={{ fontSize: 11, color: '#888' }}>{l.companyName}</div>}
                       <div style={{ fontSize: 11, color: '#888' }}>{[l.email, l.phone].filter(Boolean).join(' · ')}</div>
                       {abiertos(l) && l.clienteExistente && (
@@ -550,6 +573,15 @@ export default function LeadsPage() {
           }}
         />
       )}
+      {detalle && (
+        <LeadDetalleModal
+          lead={detalle}
+          etiquetaCanal={etiquetaCanal}
+          onClose={() => setDetalle(null)}
+          onConvertir={abiertos(detalle) && (!detalle.contactReason || detalle.contactReason === 'SERVICIO') ? () => { setConvirtiendo(detalle); setDetalle(null); } : undefined}
+          onDescartar={abiertos(detalle) ? () => { setDescartando(detalle); setDetalle(null); } : undefined}
+        />
+      )}
       {verClics && <ClicsWhatsappModal onClose={() => setVerClics(false)} />}
       {llegoWhatsapp && (
         <LlegoWhatsappModal
@@ -581,6 +613,106 @@ export default function LeadsPage() {
           onCancel={() => setDescartando(null)}
         />
       )}
+    </div>
+  );
+}
+
+// ¿El mensaje no cabe en las 3 líneas de la tabla? (más de ~100 caracteres o con saltos de línea)
+const mensajeLargo = (m?: string | null) => !!m && (m.length > 100 || m.includes('\n'));
+
+const fechaHoraEc = (iso: string) =>
+  new Date(iso).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+// Ventana de solo lectura con todo lo que se sabe del posible cliente. Existe porque el mensaje, en la tabla, se
+// recorta y los mensajes largos no se alcanzaban a leer: se abre con un clic en el mensaje, el nombre o «Ver completo».
+function LeadDetalleModal({ lead, etiquetaCanal, onClose, onConvertir, onDescartar }: {
+  lead: LeadEntrante;
+  etiquetaCanal: (c: string) => string;
+  onClose: () => void;
+  onConvertir?: () => void;
+  onDescartar?: () => void;
+}) {
+  const { showToast } = useToast();
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  }, [onClose]);
+
+  const copiar = async (texto: string, que: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      showToast(`${que} copiado`, 'success');
+    } catch {
+      showToast('No se pudo copiar. Selecciona el texto y cópialo a mano.', 'error');
+    }
+  };
+  const consent = extraTexto(lead, 'consentimiento');
+  const origen = origenLanding(lead);
+  // Cada dato solo aparece si lo tiene: una ficha con filas vacías cansa y no dice nada.
+  const datos: { k: string; v: ReactNode }[] = [
+    { k: 'Empresa', v: lead.companyName },
+    { k: 'Correo', v: lead.email ? <a className="enlace-tabla" href={`mailto:${lead.email}`}>{lead.email}</a> : null },
+    { k: 'Teléfono', v: lead.phone ? <a className="enlace-tabla" href={`tel:${lead.phone}`}>{lead.phone}</a> : null },
+    { k: 'Llegó', v: fechaHoraEc(lead.createdAt) },
+    { k: 'Fuente', v: etiquetaCanal(lead.channel) },
+    { k: 'Campaña', v: lead.campaign },
+    { k: 'Landing y servicio', v: origen || null },
+    { k: 'Código WhatsApp', v: extraTexto(lead, 'trackingId') },
+    { k: 'Referido por', v: extraTexto(lead, 'referidoPor') },
+    { k: 'Responsable', v: lead.assignedUserName ?? 'Sin asignar' },
+    { k: 'Consentimiento de datos', v: consent ? (consent === 'SI' ? (extraTexto(lead, 'politica') ? `Sí (${extraTexto(lead, 'politica')})` : 'Sí') : 'No consta') : null },
+    { k: 'Motivo del descarte', v: lead.motivoDescarte },
+  ].filter((d) => d.v);
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" aria-labelledby="lead-detalle-title" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3 id="lead-detalle-title">{lead.name}</h3>
+          <button className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
+        </div>
+        <div className="modal-body" style={{ maxHeight: '68vh', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span className="status-badge" style={{ backgroundColor: ESTADO_COLOR[lead.status] + '22', color: ESTADO_COLOR[lead.status] }}>{ESTADO_LABEL[lead.status]}</span>
+            {lead.contactReason && <span className="status-badge" style={{ backgroundColor: '#edf2f7', color: '#4a5568' }}>{MOTIVO_CONTACTO_LABEL[lead.contactReason]}</span>}
+            {lead.clienteExistente && <span style={{ fontSize: 12, color: '#b45309' }}>Ya está en el directorio: {lead.clienteExistente.name}</span>}
+          </div>
+
+          <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <h4 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--azul-oscuro)' }}>Mensaje</h4>
+              {lead.message && (
+                <button type="button" className="btn-secondary" onClick={() => copiar(lead.message!, 'Mensaje')} style={{ padding: '3px 10px', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Copy size={13} /> Copiar
+                </button>
+              )}
+            </div>
+            {lead.message ? (
+              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 14, lineHeight: 1.55, maxHeight: '34vh', overflowY: 'auto' }}>{lead.message}</div>
+            ) : (
+              <span style={{ color: '#a0aec0' }}>Este contacto no dejó mensaje.</span>
+            )}
+          </div>
+
+          <div style={{ padding: 14, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+            <h4 style={{ margin: '0 0 10px', fontSize: '0.95rem', color: 'var(--azul-oscuro)' }}>Datos del contacto</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 16px' }}>
+              {datos.map((d) => (
+                <div key={d.k} style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 11, color: '#718096', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{d.k}</div>
+                  <div style={{ fontSize: 14, overflowWrap: 'anywhere' }}>{d.v}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="modal-actions">
+          {onDescartar && <button className="btn-secondary" onClick={onDescartar} style={{ marginRight: 'auto', color: '#c53030' }}>Descartar</button>}
+          <button className="btn-secondary" onClick={onClose}>Cerrar</button>
+          {onConvertir && <button className="auth-btn" onClick={onConvertir}><ArrowRightCircle size={15} /> Pasar a oportunidad</button>}
+        </div>
+      </div>
     </div>
   );
 }

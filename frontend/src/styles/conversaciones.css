@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: minmax(280px, 340px) 1fr;
   gap: 16px;
-  height: calc(100vh - 290px);
+  height: calc(100vh - 210px);
   min-height: 460px;
 }
 
@@ -107,3 +107,7 @@
 .cfg-bot-meta { font-size: 13px; color: #4a5568; }
 .cfg-bot-meta summary { cursor: pointer; font-weight: 600; color: var(--azul-oscuro, #12355b); }
 .cfg-bot-meta code { word-break: break-all; }
+
+/* Botones compactos dentro del chat (2026-12-03): no deben comerse el espacio de la conversación */
+.conv-btn-chico { width: auto; padding: 4px 12px; font-size: 13px; line-height: 1.3; min-height: 0; white-space: nowrap; }
+.conv-cotizacion-tira { margin: 0; border-radius: 0; padding: 6px 16px; }

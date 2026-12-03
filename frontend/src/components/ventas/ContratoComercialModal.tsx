@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import ErrorBanner from '../common/ErrorBanner';
 import DateInput from '../common/DateInput';
+import BuscadorSelect from '../common/BuscadorSelect';
 import MotivoCierreModal from './MotivoCierreModal';
 import ServiciosPorCategoria from './ServiciosPorCategoria';
 import {
@@ -10,6 +11,8 @@ import {
   cancelarContratoComercial,
   registrarCierreContrato,
   getContratoComercial,
+  getOportunidades,
+  type Oportunidad,
   type ContratoComercial,
   type ContratoComercialInput,
   type MotivoInput,
@@ -77,6 +80,9 @@ export default function ContratoComercialModal({
   onCapturar, introRenovar, textoBoton,
 }: Props) {
   const [clienteId, setClienteId] = useState<number | ''>(contrato?.salesClientId ?? clienteIdInicial ?? '');
+  // Oportunidad de la que sale el contrato (opcional, solo al crear): deja puesto el cliente, los servicios y el título.
+  const [oportunidades, setOportunidades] = useState<Oportunidad[]>([]);
+  const [oportunidadId, setOportunidadId] = useState<number | ''>('');
   // Servicio recurrente o venta única. Se elige al crear y se puede corregir al editar (no al renovar).
   const [tipo, setTipo] = useState<TipoContrato>(contrato?.kind ?? 'SERVICIO');
   const producto = tipo === 'PRODUCTO';
@@ -124,6 +130,14 @@ export default function ContratoComercialModal({
     }
   }, [modo, contrato?.renewedFromId, contrato?.kind]);
 
+  useEffect(() => {
+    if (modo !== 'crear') return;
+    // Las perdidas no se vuelven contrato; las ganadas sí (es lo normal). Más recientes primero.
+    getOportunidades()
+      .then((os) => setOportunidades(os.filter((o) => o.outcome !== 'PERDIDA').sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))))
+      .catch(() => setOportunidades([]));
+  }, [modo]);
+
   const hoy = hoyEcuador();
   const registrandoPasado = modo === 'crear' && !producto;
   const yaEmpezo = registrandoPasado && !!inicio && inicio <= hoy;
@@ -139,6 +153,32 @@ export default function ContratoComercialModal({
   // Un servicio desactivado solo se ofrece si el contrato ya lo tenía.
   const yaAsignados = new Set(contrato?.services.map((s) => s.id) ?? []);
   const disponibles = servicios.filter((s) => s.isActive || yaAsignados.has(s.id));
+
+  // Con un cliente elegido solo se ofrecen sus oportunidades.
+  const opcionesOportunidad = useMemo(
+    () =>
+      oportunidades
+        .filter((o) => !clienteId || oportunidadId === o.id || o.salesClientId === clienteId)
+        .map((o) => ({
+          value: o.id,
+          label: `${o.salesClient.name} · ${o.title || (o.services.length ? o.services.map((s) => s.name).join(', ') : 'Sin servicio')}`,
+          detalle: `${o.stage?.label ?? 'Sin etapa'} · llegó el ${diaCorto(o.receivedAt.slice(0, 10))}`,
+        })),
+    [oportunidades, clienteId, oportunidadId],
+  );
+
+  const elegirOportunidad = (v: number | string | '') => {
+    const id = v === '' ? '' : Number(v);
+    setOportunidadId(id);
+    const o = oportunidades.find((x) => x.id === id);
+    if (!o) return;
+    setClienteId(o.salesClientId);
+    if (!titulo.trim() && o.title) setTitulo(o.title);
+    // Se marcan los servicios de la oportunidad que sigan activos en el catálogo.
+    const activos = new Set(servicios.filter((s) => s.isActive).map((s) => s.id));
+    const ids = o.services.map((s) => s.id).filter((i) => activos.has(i));
+    if (ids.length > 0) setServiceIds(ids);
+  };
 
   const alternar = (id: number) =>
     setServiceIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -206,7 +246,7 @@ export default function ContratoComercialModal({
       };
     let guardado: ContratoComercial;
     if (modo === 'crear') {
-      guardado = creado ?? await createContratoComercial({ ...base, kind: tipo, salesClientId: Number(clienteId) });
+      guardado = creado ?? await createContratoComercial({ ...base, kind: tipo, salesClientId: Number(clienteId), ...(oportunidadId ? { opportunityId: oportunidadId } : {}) });
       if (cierre && motivo) {
         setCreado(guardado);
         try {
@@ -328,8 +368,25 @@ export default function ContratoComercialModal({
 
             {modo === 'crear' && (
               <div className="form-group">
+                <label>Oportunidad (opcional)</label>
+                <BuscadorSelect
+                  value={oportunidadId}
+                  options={opcionesOportunidad}
+                  onChange={elegirOportunidad}
+                  placeholder="Busca por cliente, servicio o título…"
+                  vacio="Sin oportunidad"
+                  sinOpciones="No hay oportunidades para elegir"
+                />
+                <p style={{ fontSize: 11, color: '#888', margin: '4px 0 0' }}>
+                  Si el contrato sale de una oportunidad, elígela y se llenan el cliente, los servicios y el título. Las más recientes salen primero.
+                </p>
+              </div>
+            )}
+
+            {modo === 'crear' && (
+              <div className="form-group">
                 <label>Cliente *</label>
-                <select value={clienteId} onChange={(e) => setClienteId(e.target.value ? Number(e.target.value) : '')}>
+                <select value={clienteId} onChange={(e) => { const v = e.target.value ? Number(e.target.value) : ''; setClienteId(v); if (v !== clienteId) setOportunidadId(''); }}>
                   <option value="">Seleccionar cliente...</option>
                   {clientes.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>

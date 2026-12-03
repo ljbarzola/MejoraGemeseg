@@ -118,12 +118,31 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
             : 'No encontré clientes u oportunidades asignadas a ti para proponer esta semana. Pide que te asignen clientes o agenda una visita a mano.',
         );
       } else {
-        // Solo cuenta lo que se generó ahora; una idea vieja ya agendada con otro origen no debe disparar el aviso.
-        const huboReglas = r.origenGeneracion
-          ? r.origenGeneracion === 'REGLAS'
-          : r.propuestas.some((p) => p.estado === 'PENDIENTE' && p.origen === 'REGLAS');
-        if (huboReglas) {
-          avisos.push('La semana se armó con reglas fijas (el Agente Planificador de Visitas no respondió)' + (ajuste?.trim() ? ' y por eso no pudo aplicar tu ajuste' : '') + '. Puedes aprobar o rechazar igual.');
+        const descartados = r.nuevosDescartados ?? [];
+        const listaDescartados = descartados.length
+          ? ` (${descartados.slice(0, 5).join(', ')}${descartados.length > 5 ? '…' : ''})`
+          : '';
+        if (r.planB === 'NUEVOS_NO_CONFIRMADOS') {
+          // El agente sí respondió: lo que falló es que sus negocios nuevos no aparecen en el mapa.
+          avisos.push(
+            `El agente propuso ${descartados.length || 'varios'} negocios nuevos${listaDescartados}, pero ninguno se encontró en el mapa, así que no se muestran (solo se proponen negocios que se pueden ubicar).` +
+              (r.propuestas.some((p) => p.estado === 'PENDIENTE' && p.origen === 'REGLAS')
+                ? ' Te dejo tus clientes actuales con más urgencia.'
+                : ' Vuelve a proponer para que intente con otros.'),
+          );
+        } else {
+          // Solo cuenta lo que se generó ahora; una idea vieja ya agendada con otro origen no debe disparar el aviso.
+          const huboReglas = r.origenGeneracion
+            ? r.origenGeneracion === 'REGLAS'
+            : r.propuestas.some((p) => p.estado === 'PENDIENTE' && p.origen === 'REGLAS');
+          if (huboReglas) {
+            avisos.push('La semana se armó con reglas fijas porque el agente no respondió' + (ajuste?.trim() ? ', y por eso no pudo aplicar tu ajuste' : '') + '. Puedes aprobar o rechazar igual.');
+          } else if (descartados.length) {
+            avisos.push(`${descartados.length} negocio(s) nuevo(s) que propuso el agente no se encontraron en el mapa y se dejaron fuera${listaDescartados}.`);
+          }
+        }
+        if (r.creadas === 0 && !r.yaExistia && !r.planB) {
+          avisos.push('No quedó ninguna visita para proponer esta semana.');
         }
         if (!r.base) {
           avisos.push('Tu usuario no tiene una Ubicación definida (se asigna en tu perfil de usuario), así que la semana no se filtró por zona.');
@@ -284,7 +303,7 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
                         <div style={{ fontWeight: 700, color: '#2d3748' }}>{p.clienteNombre}</div>
                         {p.estado === 'PENDIENTE' && (
                           <span title={p.origen === 'IA' ? 'La armó el Agente Planificador de Visitas' : p.origen === 'MANUAL' ? 'La agregaste tú desde lo que quedó fuera de tu zona' : 'El agente no respondió: la armaron las reglas fijas'} style={{ fontSize: 11.5, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: p.origen === 'IA' ? '#e9d8fd' : p.origen === 'MANUAL' ? '#fefcbf' : '#e2e8f0', color: p.origen === 'IA' ? '#44337a' : p.origen === 'MANUAL' ? '#744210' : '#4a5568' }}>
-                            {p.origen === 'IA' ? 'Sugerida por el Agente Planificador de Visitas' : p.origen === 'MANUAL' ? 'Agregada por ti' : 'Reglas fijas'}
+                            {p.origen === 'IA' ? 'Sugerida por el agente' : p.origen === 'MANUAL' ? 'Agregada por ti' : 'Reglas fijas'}
                           </span>
                         )}
                         {p.estado !== 'PENDIENTE' && (
@@ -372,8 +391,9 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
                     <h4 style={{ margin: '0 0 8px', color: '#2d3748' }}>{titulo} ({lista.length})</h4>
                     <div style={{ display: 'grid', gap: 8 }}>
                       {lista.map((it) => (
-                        <div key={it.salesClientId} style={{ ...caja, padding: 10, display: 'flex', gap: 10, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
-                          <div style={{ minWidth: 0 }}>
+                        <div key={it.salesClientId} style={{ ...caja, padding: 10, display: 'flex', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
+                          {/* El texto se ajusta en varias líneas; el botón queda siempre a la derecha, centrado. */}
+                          <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                             <div style={{ fontWeight: 700, color: '#2d3748' }}>{it.clienteNombre}</div>
                             <div className="cot-muted" style={{ fontSize: 12.5 }}>
                               {it.tipoOrigen === 'OPORTUNIDAD' ? `Oportunidad${it.titulo ? ` «${it.titulo}»` : ''}${it.etapa ? ` · ${it.etapa}` : ''}` : 'Cliente con acción pendiente'}
@@ -388,7 +408,7 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
                                   : it.direccion || 'Sin dirección'}
                             </div>
                           </div>
-                          <button className="auth-btn" onClick={() => agregarFuera(it)} disabled={incluyendo === it.salesClientId}>
+                          <button className="auth-btn" style={{ flexShrink: 0, whiteSpace: 'nowrap' }} onClick={() => agregarFuera(it)} disabled={incluyendo === it.salesClientId}>
                             {incluyendo === it.salesClientId ? 'Agregando...' : 'Agregar a la semana'}
                           </button>
                         </div>

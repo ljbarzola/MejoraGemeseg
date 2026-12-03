@@ -3,13 +3,16 @@ import {
   addInstall,
   addKit,
   addProduct,
+  defaultMesesFor,
   defaultQtyFor,
   marginRefs,
+  moveLine,
   removeKitComp,
   removeLine,
   setCustomMargin,
   setInstallFields,
   setKitCompQty,
+  setLineMeses,
   setLineQty,
   toggleInstallActive,
 } from './quoteState';
@@ -19,6 +22,30 @@ const prod = (extra: Partial<CotProduct> = {}): CotProduct => ({
   id: 1, kind: 'EQUIPO', code: 'EQ-0001', category: '', subcategory: '', model: '', name: 'Cámara', description: '',
   unit: 'u', defaultQty: 1, unitCost: 100, monthlyCost: 0, annualCost: 0, hasProfit: true, hasInstall: false,
   supplier: '', lastUpdate: null, notes: '', minPrice: null, isActive: true, ...extra,
+});
+
+describe('moveLine()', () => {
+  const l = (code: string): CotProductLine => ({ code, qty: 1, installActive: false, techCost: 0, customMargin: null });
+  const codes = (xs: ReturnType<typeof moveLine>) => xs.map((x) => (x as CotProductLine).code);
+
+  it('mueve una línea hacia abajo y hacia arriba sin perder ninguna', () => {
+    const base = [l('A'), l('B'), l('C'), l('D')];
+    expect(codes(moveLine(base, 0, 2))).toEqual(['B', 'C', 'A', 'D']);
+    expect(codes(moveLine(base, 3, 1))).toEqual(['A', 'D', 'B', 'C']);
+  });
+
+  it('no modifica la lista original', () => {
+    const base = [l('A'), l('B')];
+    moveLine(base, 0, 1);
+    expect(codes(base)).toEqual(['A', 'B']);
+  });
+
+  it('con el mismo lugar o un índice fuera de rango devuelve la misma lista', () => {
+    const base = [l('A'), l('B')];
+    expect(moveLine(base, 1, 1)).toBe(base);
+    expect(moveLine(base, 0, 5)).toBe(base);
+    expect(moveLine(base, -1, 0)).toBe(base);
+  });
 });
 
 describe('addProduct()', () => {
@@ -34,10 +61,32 @@ describe('addProduct()', () => {
     expect((dos[0] as CotProductLine).qty).toBe(2);
   });
 
-  it('un servicio con solo costo anual entra por 12 meses', () => {
-    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(12);
-    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 100, annualCost: 1200 }))).toBe(1);
+  it('la cantidad por defecto es de equipos; los meses van aparte (12 si solo tiene costo anual)', () => {
+    expect(defaultQtyFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(1);
     expect(defaultQtyFor(prod({ defaultQty: 0 }))).toBe(1);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 1200 }))).toBe(12);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 100, annualCost: 1200 }))).toBe(1);
+    expect(defaultMesesFor(prod({ kind: 'SERVICIO', monthlyCost: 0, annualCost: 0, unitCost: 50 }))).toBeNull();
+    expect(defaultMesesFor(prod())).toBeNull();
+  });
+
+  it('un servicio por mes SIEMPRE entra como línea nueva, cada una con su cantidad y su plazo', () => {
+    const gps = prod({ kind: 'SERVICIO', code: 'SV-0009', monthlyCost: 0, annualCost: 230 });
+    let items = addProduct([], gps);
+    items = addProduct(items, gps);
+    items = addProduct(items, gps);
+    expect(items).toHaveLength(3);
+    expect(items.map((l) => (l as CotProductLine).meses)).toEqual([12, 12, 12]);
+    items = setLineMeses(setLineMeses(items, 1, 24), 2, 36);
+    expect(items.map((l) => (l as CotProductLine).meses)).toEqual([12, 24, 36]);
+    expect((setLineMeses(items, 0, 0)[0] as CotProductLine).meses).toBe(1);
+  });
+
+  it('un servicio de pago único no lleva plazo, pero tampoco se junta con otro igual', () => {
+    const visita = prod({ kind: 'SERVICIO', code: 'SV-0031', unitCost: 35, monthlyCost: 0, annualCost: 0 });
+    const items = addProduct(addProduct([], visita), visita);
+    expect(items).toHaveLength(2);
+    expect((items[0] as CotProductLine).meses).toBeUndefined();
   });
 
   it('no modifica la lista original', () => {

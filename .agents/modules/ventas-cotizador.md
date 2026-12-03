@@ -176,7 +176,27 @@ Una oportunidad puede tener varias cotizaciones. Funciona en los dos sentidos: �
 
 **Verificado en local:** compilan frontend y backend; pasan los tests de `utils/cotizador` y del Cotizador en backend; probado en navegador (configuración, preselección desde oportunidad, diálogo al cambiar de pilar, PDF/enlace) y round-trip de `pilar` por API.
 
+## 18. Servicios por plazo: líneas separadas con su cantidad y sus meses (2026-12-02)
+
+- **Cada servicio que se agrega desde el catálogo entra como línea NUEVA** (no se junta con otra del mismo código): así «GPS ×12», «GPS ×24» y «GPS ×36», o «servicio X 1 mes» y «servicio X 2 meses», salen separados. Equipos y materiales siguen sumando 1 a la cantidad si ya están.
+- La línea de producto tiene un campo opcional `meses` (plazo). `qty` = equipos o unidades; el importe de la línea es **precio mensual × qty × meses**. Solo cuenta en servicios con costo mensual o anual (`admitePlazo`); entra por defecto con 12 meses si solo tiene costo anual y 1 si es mensual. Un servicio de pago único no lleva plazo.
+- **Compatibilidad:** sin `meses` el plazo es 1, así que una cotización vieja con un anual guardado como «cantidad 12» da exactamente el mismo total (en pantalla muestra «—» en Plazo). No hay migración.
+- Pantalla: columna «Plazo» en el detalle (`QuoteDetail.tsx`). Hoja impresa y enlace del cliente: el nombre lleva « · 12 meses», el precio unitario es el de UN equipo por todo el plazo y la cantidad son los equipos (precio × cantidad = total, sin columna nueva).
+- La regla está en **dos** sitios que deben cambiar juntos: `frontend/src/utils/cotizador/pricing.ts` (`computeProduct`) y `backend/.../cotizador-precios.util.ts` (`filaProducto`); `sanitizeLines` acepta `meses` (entero 1–600). El cotizador independiente (repo COTIZADOR) NO se tocó.
+- Bot de WhatsApp: `[COTIZAR_PRODUCTOS]` acepta `meses` por ítem (ver `whatsapp-bot.md`). **Redondeo del anual:** en un servicio con solo costo anual el mes (anual/12) se muestra redondeado pero el total usa el mes exacto y se redondea al final ($200 anual × 12 meses = $200,00, no $200,04). Si la línea quedó con un precio guardado distinto al del catálogo se usa ese precio guardado.
+
+## 19. Fichas comerciales (2026-12-02)
+
+- **Para qué:** el catálogo solo tiene nombre y precio y las características son muy variables, así que en vez de describir cada producto se escribe una **ficha** (sin precios) por **familia** (subcategoría) y solo por producto en los más importantes: qué es, para quién, cuándo conviene, qué ofrecer junto, qué preguntar y **qué no prometer**. Los precios salen siempre del catálogo y del cálculo del Cotizador.
+- Pestaña **«Fichas»** del Catálogo (`FichasTab.tsx`, ventana `FichaFormModal.tsx`; API `/ventas/cotizador/fichas`, `cotizador-fichas.service.ts`; ver = `VENTAS` ver, escribir/aprobar/borradores = `VENTAS` escribir). Tabla nueva `CotFicha` (creada al arrancar, sin modelo Prisma; única por producto o por familia).
+- **Estados:** Borrador → En revisión → Aprobada. **El bot de WhatsApp solo usa las aprobadas.** Editar una ficha aprobada la devuelve a «En revisión» (el bot la deja de usar hasta aprobarla otra vez). Aprobar pide al menos «Qué es». Una aprobada hace más de 6 meses muestra «revisar». Quien tiene «Escribir» en Ventas puede aprobar (decisión provisional: falta definir quién aprueba por área).
+- **Dos vistas (UX §29):** «Mis fichas» y «Por completar»; abre en la segunda si aún no hay fichas. Cada fila trae su siguiente paso como botón (Revisar / Aprobar / Editar).
+- **Por completar:** familias sin ficha ordenadas por cuánto se cotizan (cuenta líneas de cotizaciones, kits incluidos) y los productos más cotizados sin ficha propia. Cada una trae «Borrador con IA» y «Escribirla yo».
+- **Borrador con IA** (`generarBorrador`): el modelo recibe solo nombres, modelos, unidades y descripciones (nunca costos), devuelve los seis campos y queda en **Borrador** con origen «Agente»; no pisa una ficha en revisión o aprobada. Se registra en la actividad de agentes con el scope `VENTAS_FICHAS` (no es un agente configurable en Sistemas todavía). «Borradores con IA de las 5 primeras» las pide una a una.
+- **Bot:** `contextoCotizacion` agrega las aprobadas (máx. 40, ~7.000 caracteres, familias primero) al prompt de las áreas que cotizan del catálogo (`textoFichasBot` en `whatsapp-bot.util.ts`). Pendiente: «Guardar esto como ficha» desde Conversaciones, aviso al equipo cuando el bot no tuvo información, y elegir solo las fichas relevantes a la conversación.
+
 ## Rutas frontend
 
 - `/ventas/cotizador` (`SectionRoute section="VENTAS"`): `pages/ventas/CotizadorPage.tsx`, `components/ventas/cotizador/`, `utils/cotizador/` (`types`, `pricing`, `quoteState`, `alertas`, `format`, `draft`), `services/cotizador.service.ts`. Acepta `?cotizacion=<id>&seguimiento=1` y `?oportunidad=<id>`.
 - `/cotizacion/:token` (pública): `pages/ventas/CotizacionPublicaPage.tsx` + `cotizacionPublica.css`, `services/cotizacionPublica.service.ts`.
+- **Guardar sin RUC/teléfono/email (2026-12-03):** para guardar una cotización solo se exige el cliente (`REQUERIDOS` en `CotizadorPage.tsx`); RUC/cédula, teléfono y email se completan cuando se tengan (una cotización recién armada desde una conversación del bot aún no los trae).

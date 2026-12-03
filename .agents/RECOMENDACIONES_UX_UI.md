@@ -339,6 +339,34 @@ Agregado el 2026-10-23 con Cacao (las tres pautas fijas de la usuaria; ver `.age
 - **Regla:** se agrupa en bloques con título, borde y esquinas redondeadas (`Bloque` en `CustodiaFormModal.tsx`). **Decisión de la usuaria: solo llevan fondo tintado los bloques que existen porque se eligió un tipo** (Contenedores en azul para Puerto; Furgón y Haciendas en amarillo para Hacienda); los demás bloques van con borde y SIN fondo. Así el color dice «esto depende del tipo de servicio» y no decora.
 - **No hacer:** pintar todos los bloques de color, ni usar fondos distintos solo por variar.
 
+## 28. Texto largo recortado en una tabla: un clic lo abre completo en una ventana
+
+### Regla: Si una celda recorta un texto (mensaje, notas, descripción), el texto y un botón «Ver completo» abren una ventana de solo lectura con todo (Leidy, 2026-12-02)
+- **Contexto:** en «Posibles clientes» el mensaje se recorta a 3 líneas y los mensajes largos no se alcanzaban a leer sin entrar a otra pantalla.
+- **Regla:** la celda recortada es clicable (con `title` «Clic para ver el mensaje completo») y, solo cuando el texto de verdad no cabe, muestra un botón «Ver completo». La ventana (`LeadDetalleModal` en `LeadsPage.tsx`) pone el texto completo primero, con «Copiar», y debajo los datos de esa fila en bloques con borde (§27), mostrando solo los datos que existen. Las acciones de la fila (pasar a oportunidad, descartar) se pueden hacer desde ahí. También abre con un clic en el nombre y desde «⋯ Ver detalle». Escape cierra.
+- **No hacer:** ensanchar la columna hasta romper la tabla, ni mostrar el texto completo solo como `title` (no se puede seleccionar ni copiar).
+
+## 29. Pantalla con dos tareas distintas: vista de lista y vista «Por completar»
+
+### Regla: Si una pestaña mezcla «lo ya hecho» y «lo que falta», se separan en dos vistas con un selector y contador, y cada fila lleva a la vista su acción principal con texto (Leidy, 2026-12-02)
+- **Contexto:** en Fichas del Cotizador, lo pendiente ocupaba la mitad de la ventana y la tabla quedaba aplastada; la acción principal estaba escondida en el menú «⋯».
+- **Regla:** selector de dos opciones con contador («Mis fichas (3)» / «Por completar (37)»); si aún no hay nada hecho, abre directo en lo pendiente. Una línea de pasos («1 Pide un borrador → 2 Corrígelo → 3 Apruébalo»). Cada fila trae su siguiente paso como botón visible (Revisar / Aprobar / Editar) y deja las acciones raras en «⋯».
+- **No hacer:** apilar un bloque de pendientes encima de la tabla, ni esconder en el menú la acción que casi siempre se hará.
+
+## 30. Listas largas con buscador y filas repetibles con un solo encabezado
+
+### Regla: Una lista de más de ~15 opciones se elige con `BuscadorSelect` (ordenada y con búsqueda); las filas que se agregan van con los nombres de columna una sola vez
+- **Contexto:** al elegir la oportunidad de un contrato, un `<select>` nativo mostraba 50+ opciones sin orden y no se encontraba la buscada; en Documentación cada fila nueva de una tabla repetía los nombres de las columnas.
+- **Regla:** `components/common/BuscadorSelect.tsx` (escribe para filtrar, flechas y Enter, «sin selección» opcional, segunda línea con contexto: etapa y fecha). Quien lo usa entrega las opciones ya ordenadas (lo más reciente primero, o por cliente). Las tablas de filas variables muestran los nombres de columna UNA vez arriba, y cada fila solo trae sus campos (con `aria-label` por campo).
+- **No hacer:** `<select>` nativo con decenas de opciones; repetir el encabezado de la tabla en cada fila.
+
+## 31. Verificar el front en pantalla antes de entregar (2026-12-03)
+
+### Regla: ninguna pantalla se entrega sin haberla visto funcionando y con el formato de la app
+- **Contexto:** en Documentación se entregaron un botón con el estilo por defecto del navegador («Créalo primero en Contratos») y un campo «Servicios contratados» que listaba decenas de casillas sueltas; se vieron mal al primer vistazo de Leidy.
+- **Regla:** antes de decir «listo», abrir la pantalla real a 1530×740 y revisar con ojos: (1) ningún botón, campo o lista con el estilo por defecto (todo usa las clases de la app: `btn-secondary`, `auth-btn`, `form-group`, `form-seccion-*`); (2) sin scroll horizontal (`scrollWidth` del documento); (3) el flujo completo con datos «EJEMPLO», incluido el caso vacío y el caso con muchas opciones; (4) el mensaje de error y el `scrollIntoView` de los banners. Las listas largas de elección múltiple van como etiquetas con «×» y buscador (`components/common/SelectorEtiquetas.tsx`), no como casillas; los controles de una sola elección con buscador usan `BuscadorSelect`.
+- **No hacer:** entregar tras «compila sin errores»; poner un `<button>` o `<input>` suelto sin la clase de la app; dejar un paso del flujo sin decir qué va antes y qué va después.
+
 ## Versión
 - v2.4 - Noviembre 2026 (formularios largos en bloques con borde; fondo solo para lo que depende del tipo)
 - v2.3 - Noviembre 2026 (nada se sale de su cuadro: calendario en portal, abre con clic)

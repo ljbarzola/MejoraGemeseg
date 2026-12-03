@@ -50,7 +50,48 @@ export function interpretarAjuste(ajuste?: string | null): AjustePlanificador {
     const n = Number(km[1]);
     if (n >= 1 && n <= 300) r.radioKm = n;
   }
+  // «4 nuevos», «2 negocios nuevos», «3 clientes nuevos».
+  const nuevos = plano.match(/(\d{1,2})\s*(?:negocios |clientes |posibles clientes |prospectos )?nuevos/);
+  if (nuevos) {
+    const n = Number(nuevos[1]);
+    if (n >= 0 && n <= MAX_PROPUESTAS_SEMANA) r.maxNuevos = n;
+  }
   return r;
+}
+
+/** Cuántos clientes nuevos caben esta semana según lo que pidió la persona. */
+export function topeDeNuevos(ajuste: AjustePlanificador): number {
+  if (ajuste.modo === 'SOLO_CLIENTES') return 0;
+  if (ajuste.maxNuevos != null) return Math.min(ajuste.maxNuevos, MAX_PROPUESTAS_SEMANA);
+  return ajuste.modo === 'SOLO_NUEVOS' ? MAX_PROPUESTAS_SEMANA : MAX_NUEVOS_MIXTO;
+}
+
+const SUFIJOS_LEGALES =
+  /\b(s\.?\s?a\.?|c\.?\s?a\.?|cia\.?|compania|ltda\.?|limitada|s\.?a\.?s\.?|e\.?p\.?|corp\.?|corporacion|grupo|almacenes|empresa|sucursal|matriz|sede|agencia|oficina|bodega central)\b/g;
+
+/**
+ * Variantes de un nombre para buscarlo en el mapa. El modelo suele dar el nombre largo («Almacenes De Prati
+ * Luque», «Agripac S.A. General Elizalde») y en OpenStreetMap el negocio está con el corto («De Prati»,
+ * «Agripac»): se prueba el nombre corto que dio el modelo, el completo y el completo sin sufijos legales ni
+ * la ciudad.
+ */
+export function variantesDeNombre(nombre: string, nombreCorto?: string | null, ciudad?: string | null): string[] {
+  const limpiar = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const sinSufijos = (s: string) => {
+    let t = ` ${s} `;
+    t = t.replace(/[(),.]/g, ' ');
+    t = sinTildes(t).replace(SUFIJOS_LEGALES, ' ');
+    if (ciudad) t = t.replace(new RegExp(`\\b${sinTildes(ciudad).replace(/[^a-z0-9 ]/g, '')}\\b`, 'g'), ' ');
+    return limpiar(t);
+  };
+  const lista = [nombreCorto ?? '', nombre, sinSufijos(nombre)].map(limpiar).filter((s) => s.length >= 3);
+  const vistos = new Set<string>();
+  return lista.filter((s) => {
+    const k = sinTildes(s);
+    if (vistos.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
 }
 
 export interface Candidato {

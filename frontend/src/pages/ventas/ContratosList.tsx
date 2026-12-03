@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, Plus, FolderOpen, HelpCircle, Link2, Trash2, Upload } from 'lucide-react';
 import { getContracts, deleteContract, getVentasDriveConfig, vincularDocumentosSinCliente, SalesContract } from '../../services/ventas.service';
 import { buildDriveFolderLink } from '../../utils/driveLink';
@@ -49,7 +49,14 @@ export default function ContratosList() {
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);
-  const [subiendoDoc, setSubiendoDoc] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Llegar con ?subir=1 (desde «Nuevo documento») abre directo la ventana de subir un documento ya hecho.
+  const [subiendoDoc, setSubiendoDoc] = useState(searchParams.get('subir') === '1');
+  useEffect(() => {
+    if (searchParams.get('subir') !== '1') return;
+    searchParams.delete('subir');
+    setSearchParams(searchParams, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Columnas que cada persona elige ver (preferencia en su cuenta). «Número» y
   // las acciones van siempre.
   const columnPrefs = useColumnPreferences('ventas-documentacion', COLUMNAS_DOCS_POR_DEFECTO);

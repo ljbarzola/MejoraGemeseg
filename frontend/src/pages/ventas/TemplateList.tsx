@@ -5,6 +5,7 @@ import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import { getTemplates, deleteTemplate, SalesTemplate } from '../../services/ventas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../contexts/ToastContext';
+import { etiquetaTipoDocumento } from '../../utils/documentoTipos';
 
 export default function TemplateList() {
   const navigate = useNavigate();
@@ -79,6 +80,9 @@ export default function TemplateList() {
                 <div style={{ padding: '20px' }}>
                   <div>
                     <h3 style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b', margin: 0 }}>{t.name}</h3>
+                    <span style={{ display: 'inline-block', marginTop: 6, padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: t.documentType ? '#ede9fe' : '#edf2f7', color: t.documentType ? '#5b21b6' : '#718096' }}>
+                      {etiquetaTipoDocumento(t.documentType) || 'Sin clasificar'}
+                    </span>
                     <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '4px 0 0' }}>{t.description || 'Sin descripción'}</p>
                   </div>
                   <div style={{ display: 'flex', gap: '12px', marginTop: '12px', fontSize: '0.8rem', color: '#64748b' }}>

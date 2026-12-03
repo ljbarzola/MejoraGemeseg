@@ -9,6 +9,8 @@ export interface FilaProductoPublica {
   nombre: string;
   /** Modelo del equipo (vacío en materiales y servicios). */
   modelo: string;
+  /** Descripción del catálogo (puede venir vacía en enlaces con respuesta anterior). */
+  descripcion?: string;
   unidad: string;
   precioUnitario: number;
   cantidad: number;
