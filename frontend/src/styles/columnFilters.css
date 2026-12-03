@@ -72,6 +72,27 @@ th:hover > .cf-btn,
 .cf-btn--doble.cf-btn--activo { color: var(--naranja); }
 .tasks-table th:has(> .cf-btn--doble) { padding-right: 52px; }
 
+/* Puesto dentro de un orden de VARIAS columnas (1 = la que manda). Va abajo a la derecha para no chocar con
+   el contador de filtros, que va arriba. */
+.cf-pos {
+  position: absolute;
+  bottom: -5px;
+  right: -5px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--azul-claro);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+
 /* ---- Panel ---- */
 .cf-panel {
   position: fixed;
@@ -111,9 +132,12 @@ th:hover > .cf-btn,
 
 /* ---- Sección «Ordenar» del panel ---- */
 /* Las dos direcciones lado a lado, en UNA línea: ordenar no debe empujar el filtro hacia abajo. */
-.cf-orden { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #edf2f7; }
+.cf-orden { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #edf2f7; }
+/* Aviso del puesto cuando la tabla ordena por varias columnas: va en su propia línea, bajo los dos botones. */
+.cf-orden-puesto { flex-basis: 100%; }
+.cf-orden-primero { align-self: flex-start; padding: 0; font-size: 0.76rem; }
 .cf-orden-op {
-  display: flex; flex: 1; align-items: center; justify-content: center; gap: 5px; min-width: 0; padding: 5px 6px;
+  display: flex; align-items: center; justify-content: flex-start; gap: 6px; min-width: 0; padding: 5px 8px;
   border: 1px solid #e2e8f0; border-radius: 8px;
   background: #fff; color: #2d3748; font: inherit; font-size: 0.78rem; white-space: nowrap; cursor: pointer;
 }

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { X } from 'lucide-react';
 import { createTask, getProjectMembers, getAssignableUsers } from '../../services/task.service';
 import { getAllProjects, createProject, addMember } from '../../services/project.service';
-import { STATUS_LABELS, STATUS_COLORS } from '../../types/task';
+import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX } from '../../types/task';
 import type { ProjectMember } from '../../types/task';
 import DateInput from '../common/DateInput';
 import ReminderPicker, { RECORDATORIOS_POR_DEFECTO } from './ReminderPicker';
@@ -21,6 +21,10 @@ const taskSchema = z.object({
   title: z.string().min(1, 'El título es requerido'),
   description: z.string().optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']),
+  complexity: z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : Number(v)),
+    z.union([z.number().int().min(1).max(5), z.null()]),
+  ),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
   estimatedHours: z.coerce.number().min(0),
@@ -31,6 +35,7 @@ type TaskForm = {
   title: string;
   description?: string;
   priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  complexity: number | null;
   startDate?: string;
   endDate?: string;
   estimatedHours: number;
@@ -96,7 +101,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
     formState: { errors },
   } = useForm<TaskForm>({
     resolver: zodResolver(taskSchema) as any,
-    defaultValues: (borrador?.form as TaskForm | undefined) ?? { priority: 'MEDIUM', estimatedHours: 0, status: 'TODO' },
+    defaultValues: (borrador?.form as TaskForm | undefined) ?? { priority: 'MEDIUM', complexity: null, estimatedHours: 0, status: 'TODO' },
   });
 
   useEffect(() => {
@@ -146,7 +151,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
   };
   const descartarBorrador = () => {
     borrarBorrador();
-    reset({ priority: 'MEDIUM', estimatedHours: 0, status: 'TODO', title: '', description: '', startDate: '', endDate: '' });
+    reset({ priority: 'MEDIUM', complexity: null, estimatedHours: 0, status: 'TODO', title: '', description: '', startDate: '', endDate: '' });
     setSelectedAssignees([]);
     setReminderDays(RECORDATORIOS_POR_DEFECTO);
     setSelectedProjectId(projectId ? String(projectId) : 'none');
@@ -261,7 +266,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
 
   return (
     <div className="modal-overlay" onClick={cerrar}>
-      <div className="modal modal-ventas-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-tarea" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <h3 style={{ margin: 0 }}>Tarea nueva</h3>
@@ -294,7 +299,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="auth-form">
+        <form onSubmit={handleSubmit(onSubmit)} className="auth-form auth-form--modal">
           <div className="modal-body">
             {serverError && (
               <div className="auth-error-banner" ref={errorRef}>{serverError}</div>
@@ -405,6 +410,18 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
               </div>
 
               <div className="form-group">
+                <label htmlFor="complexity">Complejidad</label>
+                <select id="complexity" {...register('complexity')}>
+                  <option value="">Sin definir</option>
+                  {Array.from({ length: COMPLEJIDAD_MAX }, (_, i) => i + 1).map((n) => (
+                    <option key={n} value={n}>
+                      {n} · {COMPLEJIDAD_LABELS[n]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-group">
                 <label htmlFor="estimatedHours">Horas estimadas</label>
                 <input
                   id="estimatedHours"
@@ -437,7 +454,16 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
               </div>
             </div>
 
-            <ReminderPicker value={reminderDays} onChange={setReminderDays} hasDate={!!watch('endDate')} mismaPestana={!projectId} />
+            {watch('endDate') ? (
+              <ReminderPicker value={reminderDays} onChange={setReminderDays} hasDate mismaPestana={!projectId} compacto />
+            ) : (
+              <div className="form-group reminder-picker">
+                <label>Recordatorios</label>
+                <p className="tarea-recordatorios-aviso">
+                  Pon una fecha fin para poder elegir recordatorios de aviso a los asignados.
+                </p>
+              </div>
+            )}
 
             <div className="form-group">
               <label>Asignar a</label>

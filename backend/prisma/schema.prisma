@@ -215,6 +215,8 @@ model Task {
   description    String?
   status         TaskStatus     @default(TODO)
   priority       Priority       @default(MEDIUM)
+  /// Complejidad de 1 a 5 (nulo = sin definir). Ver task-complejidad.schema.ts.
+  complexity     Int?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   projectId      Int?

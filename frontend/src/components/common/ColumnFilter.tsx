@@ -193,7 +193,9 @@ export default function ColumnFilter({
       : tipo === 'fecha' ? ['Antiguo primero', 'Reciente primero']
         : ['A → Z', 'Z → A']);
   const partesEstado = [
-    direccion ? `ordenada: ${direccion === 'asc' ? nombresOrden[0] : nombresOrden[1]}` : '',
+    direccion
+      ? `ordenada${(orden?.total ?? 1) > 1 ? ` en el puesto ${orden?.posicion} de ${orden?.total}` : ''}: ${direccion === 'asc' ? nombresOrden[0] : nombresOrden[1]}`
+      : '',
     activo ? `filtrada: ${resumen}` : '',
   ].filter(Boolean);
   const textoBoton = partesEstado.length > 0
@@ -224,6 +226,9 @@ export default function ColumnFilter({
       >
         {direccion === 'asc' && <ArrowUp size={13} aria-hidden />}
         {direccion === 'desc' && <ArrowDown size={13} aria-hidden />}
+        {direccion && (orden?.total ?? 1) > 1 && (
+          <span className="cf-pos" aria-hidden>{orden?.posicion ?? 1}</span>
+        )}
         {(activo || (!orden && !direccion)) && <ListFilter size={13} aria-hidden />}
         {orden && !direccion && !activo && <ChevronDown size={14} aria-hidden />}
         {activo && <span className={contador ? 'cf-insignia' : 'cf-punto'} aria-hidden>{contador}</span>}
@@ -267,6 +272,20 @@ export default function ColumnFilter({
                   <span>{nombresOrden[i]}</span>
                 </button>
               ))}
+              {(orden.total ?? 1) > 1 && (
+                <p className="cf-ayuda cf-orden-puesto">
+                  {!direccion
+                    ? 'Al ordenar, se aplica después de las columnas que ya ordenan.'
+                    : orden.posicion === 1
+                      ? `Puesto 1 de ${orden.total}: manda sobre las demás.`
+                      : `Puesto ${orden.posicion} de ${orden.total}: ordena dentro de las anteriores.`}
+                </p>
+              )}
+              {direccion && (orden.posicion ?? 1) > 1 && orden.ponerPrimero && (
+                <button type="button" className="cf-link cf-orden-primero" onClick={() => orden.ponerPrimero?.()}>
+                  Poner primero
+                </button>
+              )}
             </div>
           )}
 

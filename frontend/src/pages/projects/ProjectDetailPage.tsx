@@ -9,7 +9,7 @@ import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
 import type { AdminUser } from '../../services/user.service';
-import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_COLORS, STATUS_ORDER, PRIORITY_ORDER } from '../../types/task';
+import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import DateInput from '../../components/common/DateInput';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
@@ -127,7 +127,7 @@ export default function ProjectDetailPage() {
   // Filtros en la cabecera de cada columna (las tareas del proyecto ya vienen todas del servidor).
   const cf = useColumnFilters<Task>(tasks, [
     { key: 'title', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.title },
-    { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: STATUS_LABELS[t.status] || t.status }) },
+    { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
     {
       key: 'assignee', etiqueta: 'Asignado', tipo: 'valores', vacio: 'Sin asignar',
@@ -301,15 +301,15 @@ export default function ProjectDetailPage() {
   const celdaTarea = (key: string, task: Task): ReactNode => {
     switch (key) {
       case 'status':
-        return task.status === 'CANCELLED' || isViewer ? (
+        return esEstadoRetirado(task.status) || isViewer ? (
           <span
             className="status-badge"
             style={{
-              backgroundColor: STATUS_COLORS[task.status] + '20',
-              color: STATUS_COLORS[task.status],
+              backgroundColor: colorEstado(task.status) + '20',
+              color: colorEstado(task.status),
             }}
           >
-            {STATUS_LABELS[task.status]}
+            {etiquetaEstado(task.status)}
           </span>
         ) : (
           <TaskStatusMenu status={task.status} onChange={(nuevo) => cambiarEstado(task, nuevo)} />

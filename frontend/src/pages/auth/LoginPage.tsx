@@ -20,7 +20,7 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { theme, loadThemeByDomain, applyTheme } = useCompany();
+  const { theme, loadThemeByDomain, loadThemeForSession, applyTheme } = useCompany();
   const [serverError, setServerError] = useState('');
   // Aviso de una sola vez cuando se llegó aquí porque la sesión venció.
   // La marca se borra en un efecto, no en el inicializador: en desarrollo
@@ -98,12 +98,10 @@ export default function LoginPage() {
       localStorage.removeItem('company_theme');
       const res = await loginService(data);
       saveAuth(res);
-      const domain = data.email.split('@')[1];
-      if (domain) {
-        // No bloquear la navegacion por esto: es solo cosmetico (colores/logo)
-        // y no debe demorar el ingreso al dashboard si la API tarda en responder.
-        loadThemeByDomain(domain).then((found) => { if (found) setDetectedCompany(true); });
-      }
+      // La marca sale de la EMPRESA a la que pertenece esta persona, no del dominio de su correo (puede
+      // ser gmail, outlook, o la empresa no tener dominio). No bloquear la navegación: es cosmético y no
+      // debe demorar el ingreso.
+      void loadThemeForSession();
       // A la raiz, no a /dashboard: RootRedirect decide la primera seccion
       // que este usuario puede ver (ver App.tsx).
       navigate('/');

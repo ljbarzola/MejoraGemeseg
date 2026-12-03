@@ -25,6 +25,13 @@ const RAPIDOS: { dias: number; etiqueta: string }[] = [
   { dias: 0, etiqueta: 'El mismo día' },
 ];
 
+/** En la ventana de tarea se muestran solo las opciones de uso diario, para no ocupar tanto. */
+const RAPIDOS_COMPACTOS: { dias: number; etiqueta: string }[] = [
+  { dias: 3, etiqueta: '3 días antes' },
+  { dias: 1, etiqueta: '1 día antes' },
+  { dias: 0, etiqueta: 'El mismo día' },
+];
+
 const UNIDADES = [
   { clave: 'dias', dias: 1, plural: 'días', singular: 'día' },
   { clave: 'semanas', dias: 7, plural: 'semanas', singular: 'semana' },
@@ -69,11 +76,14 @@ interface Props {
    * borrador y Inicio lo reabre al volver); si no, en otra pestaña para no perder lo escrito.
    */
   mismaPestana?: boolean;
+  /** Versión reducida para la ventana de tarea: menos sugerencias y controles más pequeños. */
+  compacto?: boolean;
 }
 
-export default function ReminderPicker({ value, onChange, hasDate, disabled, mismaPestana }: Props) {
+export default function ReminderPicker({ value, onChange, hasDate, disabled, mismaPestana, compacto }: Props) {
   const bloqueado = disabled || !hasDate;
-  const rapidos = RAPIDOS.map((o) => o.dias);
+  const sugerencias = compacto ? RAPIDOS_COMPACTOS : RAPIDOS;
+  const rapidos = sugerencias.map((o) => o.dias);
   const personalizados = value.filter((d) => d > 0 && !rapidos.includes(d)).sort((a, b) => b - a);
   const despues = value.find((d) => d < 0);
 
@@ -153,10 +163,10 @@ export default function ReminderPicker({ value, onChange, hasDate, disabled, mis
   };
 
   return (
-    <div className="form-group">
+    <div className={`form-group reminder-picker${compacto ? ' reminder-picker--compacto' : ''}`}>
       <label>Recordatorios</label>
       <div className="assignee-chips">
-        {RAPIDOS.map((o) => (
+        {sugerencias.map((o) => (
           <button
             key={o.dias}
             type="button"

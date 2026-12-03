@@ -1111,10 +1111,72 @@ a.enlace-tabla:hover {
   color: white;
 }
 
+/* Selector de estado de «Mis tareas»: un solo control segmentado (no una fila de
+   píldoras sueltas), con la opción activa en blanco sobre fondo gris. */
 .dashboard-status-filters {
-  display: flex;
-  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: #edf2f7;
+  border-radius: 999px;
+  flex: 0 0 auto;
   flex-wrap: wrap;
+}
+
+.dashboard-status-filters .filter-btn {
+  height: auto;
+  padding: 7px 14px;
+  border: none;
+  background: transparent;
+  color: #4a5568;
+  font-size: 0.82rem;
+  border-radius: 999px;
+}
+
+.dashboard-status-filters .filter-btn:hover {
+  background: #e2e8f0;
+  color: var(--azul-oscuro);
+}
+
+.dashboard-status-filters .filter-btn.active {
+  background: white;
+  color: var(--azul-oscuro);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+/* Buscador de la tabla de Inicio (mismo aspecto que el resto de buscadores). */
+.tabla-buscador {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.tabla-buscador-icono {
+  position: absolute;
+  left: 12px;
+  color: #a0aec0;
+  pointer-events: none;
+}
+
+.tabla-buscador input {
+  width: 100%;
+  padding: 8px 14px 8px 34px;
+  border: 2px solid #e2e8f0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--azul-oscuro);
+  background: white;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.tabla-buscador input:focus {
+  border-color: var(--azul-claro);
 }
 
 /* «Mis tareas» (Inicio): a la izquierda el estado, a la derecha las
@@ -1149,23 +1211,57 @@ a.enlace-tabla:hover {
    aplastar las columnas. Un doble clic en el borde de una columna vuelve a
    estos anchos. */
 .dashboard-tasks-table {
-  min-width: 900px;
+  min-width: 980px;
 }
-/* Menos relleno lateral que en el resto de tablas: con ocho columnas posibles
-   cada píxel cuenta y los encabezados no deben cortarse. */
+/* Menos relleno lateral que en el resto de tablas: con varias columnas cada
+   píxel cuenta y los encabezados no deben cortarse. */
 .dashboard-tasks-table th,
 .dashboard-tasks-table td {
-  padding-left: 12px;
-  padding-right: 12px;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 /* «Tarea» no lleva ancho: en `table-layout: fixed` se queda con lo que sobra,
    que es lo que más necesita (los títulos son largos). */
-.resizable-table.dashboard-tasks-table th.col-estado { width: 160px; }
-.resizable-table.dashboard-tasks-table th.col-prioridad { width: 140px; }
-.resizable-table.dashboard-tasks-table th.col-proyecto { width: 150px; }
-.resizable-table.dashboard-tasks-table th.col-asignados { width: 145px; }
-.resizable-table.dashboard-tasks-table th.col-fecha { width: 125px; }
-.resizable-table.dashboard-tasks-table th.col-horas { width: 120px; }
+.resizable-table.dashboard-tasks-table th.col-estado { width: 140px; }
+.resizable-table.dashboard-tasks-table th.col-prioridad { width: 122px; }
+.resizable-table.dashboard-tasks-table th.col-complejidad { width: 112px; }
+.resizable-table.dashboard-tasks-table th.col-proyecto { width: 140px; }
+.resizable-table.dashboard-tasks-table th.col-asignados { width: 118px; }
+.resizable-table.dashboard-tasks-table th.col-creada { width: 112px; }
+.resizable-table.dashboard-tasks-table th.col-fecha { width: 116px; }
+.resizable-table.dashboard-tasks-table th.col-horas { width: 100px; }
+
+/* Complejidad: barra de 1 a 5, para leerla de un vistazo sin ocupar más ancho. */
+.complejidad-celda {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--azul-oscuro);
+}
+.complejidad-barra {
+  width: 54px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.complejidad-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--azul-claro);
+}
+.complejidad-numero { font-size: 0.8rem; }
+.complejidad-sin { color: #a0aec0; }
+
+/* Fecha de creación dentro de la ventana de tarea. */
+.tarea-meta {
+  margin: -4px 0 12px;
+  font-size: 0.8rem;
+  color: #718096;
+}
 
 /* El botón «Columnas» (btn-secondary) es más alto que los demás controles de la
    barra; se iguala para que la fila se vea pareja. */
@@ -1723,6 +1819,21 @@ a.enlace-tabla:hover {
   margin-top: 24px;
 }
 
+/* Tablero global de Inicio: cinco columnas (incluye Cancelado). Si no caben,
+   se desplaza en horizontal en vez de aplastar las tarjetas. */
+.kanban-board.kanban-board--global {
+  grid-template-columns: repeat(5, minmax(230px, 1fr));
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+@media (max-width: 768px) {
+  .kanban-board.kanban-board--global {
+    grid-template-columns: 1fr;
+    overflow-x: visible;
+    padding-bottom: 0;
+  }
+}
+
 .kanban-column {
   background: var(--gris-claro);
   border-radius: 16px;
@@ -1854,6 +1965,36 @@ a.enlace-tabla:hover {
   font-style: italic;
 }
 
+/* Tablero global: proyecto bajo el título y complejidad junto a las personas. */
+.kanban-card-proyecto {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--azul-claro);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kanban-card-personas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.kanban-asignados-mas {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #718096;
+}
+.kanban-complejidad {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #4a5568;
+  background: #edf2f7;
+  border-radius: 999px;
+  padding: 2px 7px;
+}
+
 .kanban-advance-btn {
   width: 28px;
   height: 28px;
@@ -1874,6 +2015,22 @@ a.enlace-tabla:hover {
   background: var(--azul-claro);
   color: white;
   border-color: var(--azul-claro);
+}
+
+/* Las dos flechas (atrás / adelante) del pie de una tarjeta. */
+.kanban-card-acciones {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kanban-back-btn {
+  color: #718096;
+}
+
+.kanban-back-btn:hover {
+  background: #718096;
+  border-color: #718096;
 }
 
 .kanban-empty {
@@ -1990,6 +2147,59 @@ a.enlace-tabla:hover {
   gap: 8px;
   font-weight: 500;
   cursor: pointer;
+}
+
+/* Versión reducida de la ventana de tarea: menos sugerencias y controles más
+   pequeños, para que no empuje el resto del formulario. */
+.reminder-picker--compacto > label {
+  font-size: 0.85rem;
+}
+
+.reminder-picker--compacto .assignee-chips {
+  gap: 6px;
+}
+
+.reminder-picker--compacto .assignee-chip {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.reminder-picker--compacto .reminder-custom {
+  margin-top: 6px;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.reminder-picker--compacto .reminder-custom input[type='number'] {
+  width: 64px;
+  padding: 6px 8px;
+}
+
+.reminder-picker--compacto .reminder-custom select {
+  padding: 6px 8px;
+}
+
+.reminder-picker--compacto .reminder-custom .btn-secondary {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+.reminder-picker--compacto .reminder-late {
+  margin-top: 8px;
+  gap: 2px;
+}
+
+.reminder-picker--compacto .assignee-empty {
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.tarea-recordatorios-aviso {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--azul-claro);
+  line-height: 1.45;
 }
 
 .kanban-assignees {
@@ -5595,6 +5805,23 @@ textarea.chat-input {
   overflow-y: auto;
 }
 
+/* «Tarea nueva» y el detalle comparten la misma ventana: cabecera y botones
+   fijos, cuerpo con scroll. En «Tarea nueva» el formulario envuelve el cuerpo y
+   las acciones; se estira para que el scroll quede dentro del cuerpo. */
+.modal.modal-tarea > form.auth-form--modal {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 0;
+}
+
+.modal.modal-tarea > form.auth-form--modal > .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* ══════════════════════════════════════════════════════════════════
    Filtros en una sola línea (2026-10-21)
    Con etiqueta encima, cada select se encogía solo hasta su texto más largo y el último («Origen») saltaba
@@ -6033,3 +6260,9 @@ textarea.chat-input {
 .fotos-fila input[type='text']:disabled { background: #f7fafc; color: #4a5568; }
 .fotos-opcion { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: #4a5568; white-space: nowrap; cursor: pointer; }
 .fotos-agregar { display: flex; align-items: center; gap: 10px; }
+
+/* Inicio: la tabla de tareas crece con sus filas (la página se desplaza), pero nunca pasa del alto de la
+   pantalla: si hay más filas, se desplaza dentro de la tabla con el encabezado fijo. */
+.dashboard-tabla-seccion .tasks-table-wrapper.tabla-viva { max-height: calc(100vh - 48px); }
+.dashboard-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+.dashboard-accion { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }

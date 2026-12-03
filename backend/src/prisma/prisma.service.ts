@@ -14,6 +14,7 @@ import { COT_QUOTE_PILAR_DDL } from './cot-quote-pilar.schema';
 import { SALES_SERVICE_PILAR_DDL } from './sales-service-pilar.schema';
 import { SALES_TEMPLATE_TIPO_DDL } from './sales-template-tipo.schema';
 import { TASK_SIN_PROYECTO_DDL } from './task-sin-proyecto.schema';
+import { TASK_COMPLEJIDAD_DDL } from './task-complejidad.schema';
 import { INV_ARMA_CAMPOS_DDL } from './inv-arma-campos.schema';
 import { CUSTODIA_CAMPO_DDL } from './custodia-campo.schema';
 
@@ -107,6 +108,7 @@ export class PrismaService
       ...SALES_SERVICE_PILAR_DDL,
       ...SALES_TEMPLATE_TIPO_DDL,
       ...TASK_SIN_PROYECTO_DDL,
+      ...TASK_COMPLEJIDAD_DDL,
       ...INV_ARMA_CAMPOS_DDL,
       ...CUSTODIA_CAMPO_DDL,
     ]) {

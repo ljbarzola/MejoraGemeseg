@@ -6,6 +6,7 @@ import type { Task, TaskGrouped } from '../../types/task';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_COLORS } from '../../types/task';
 import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import CreateTaskModal from '../../components/tasks/CreateTaskModal';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const COLUMNS: (keyof TaskGrouped)[] = ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE'];
 
@@ -13,6 +14,12 @@ const NEXT_STATUS: Record<string, string> = {
   TODO: 'IN_PROGRESS',
   IN_PROGRESS: 'IN_REVIEW',
   IN_REVIEW: 'DONE',
+};
+
+const PREV_STATUS: Record<string, string> = {
+  IN_PROGRESS: 'TODO',
+  IN_REVIEW: 'IN_PROGRESS',
+  DONE: 'IN_REVIEW',
 };
 
 export default function KanbanPage() {
@@ -64,8 +71,7 @@ export default function KanbanPage() {
     }
   });
 
-  const handleAdvance = async (taskId: number, currentStatus: string) => {
-    const next = NEXT_STATUS[currentStatus];
+  const handleMove = async (taskId: number, next: string) => {
     if (!next) return;
     try {
       await updateTask(taskId, { status: next });
@@ -152,16 +158,35 @@ export default function KanbanPage() {
                     ) : (
                       <span className="kanban-unassigned">Sin asignar</span>
                     )}
-                    {NEXT_STATUS[task.status] && !isViewer && (
-                      <button
-                        className="kanban-advance-btn"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleAdvance(task.id, task.status);
-                        }}
-                      >
-                        ▶
-                      </button>
+                    {(PREV_STATUS[task.status] || NEXT_STATUS[task.status]) && !isViewer && (
+                      <span className="kanban-card-acciones">
+                        {PREV_STATUS[task.status] && (
+                          <button
+                            className="kanban-advance-btn kanban-back-btn"
+                            title={`Mover a ${STATUS_LABELS[PREV_STATUS[task.status]]}`}
+                            aria-label={`Mover «${task.title}» a ${STATUS_LABELS[PREV_STATUS[task.status]]}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMove(task.id, PREV_STATUS[task.status]);
+                            }}
+                          >
+                            <ChevronLeft size={16} aria-hidden />
+                          </button>
+                        )}
+                        {NEXT_STATUS[task.status] && (
+                          <button
+                            className="kanban-advance-btn"
+                            title={`Mover a ${STATUS_LABELS[NEXT_STATUS[task.status]]}`}
+                            aria-label={`Mover «${task.title}» a ${STATUS_LABELS[NEXT_STATUS[task.status]]}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleMove(task.id, NEXT_STATUS[task.status]);
+                            }}
+                          >
+                            <ChevronRight size={16} aria-hidden />
+                          </button>
+                        )}
+                      </span>
                     )}
                   </div>
                 </div>
