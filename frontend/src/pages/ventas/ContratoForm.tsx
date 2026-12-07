@@ -1,10 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, Fragment } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Plus, FileText, Upload, Check } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
-import { getTemplates, getTemplate, getContract, createContract, updateContract, getSalesClients, getContratosComerciales, getOportunidades, Oportunidad, salesClientValue, ContratoComercial, SalesTemplate, SalesTemplateField, TableColumn, SalesClient } from '../../services/ventas.service';
+import { getTemplates, getTemplate, getContract, createContract, updateContract, getSalesClients, getContratosComerciales, getContratoComercial, ContratoComercialDocumento, getServicios, SalesServicio, salesClientValue, ContratoComercial, SalesTemplate, SalesTemplateField, TableColumn, SalesClient } from '../../services/ventas.service';
 import { useToast } from '../../contexts/ToastContext';
 import DateInput from '../../components/common/DateInput';
+import BuscadorSelect from '../../components/common/BuscadorSelect';
+import { esCampoContrato, valorDeContrato } from '../../utils/contratoPlantilla';
+import SelectorEtiquetas from '../../components/common/SelectorEtiquetas';
+import { TIPOS_DOCUMENTO, etiquetaTipoDocumento } from '../../utils/documentoTipos';
+import { dineroEnLetras } from '../../utils/numeroEnLetras';
+import { diaCorto } from '../../utils/contratoComercial';
 
 export default function ContratoForm() {
   const navigate = useNavigate();
@@ -23,15 +29,19 @@ export default function ContratoForm() {
   const [clientEmail, setClientEmail] = useState('');
   const [clients, setClients] = useState<SalesClient[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<number | ''>('');
-  // Oportunidad (opcional, solo al crear): elegirla deja puesto su cliente y los datos de envío. No se guarda en el
-  // documento: es solo un atajo para no buscar el cliente a mano (2026-11-19).
-  const [oportunidades, setOportunidades] = useState<Oportunidad[]>([]);
-  const [oportunidadId, setOportunidadId] = useState<number | ''>('');
+  // Catálogo de servicios de la empresa: es la lista que se ofrece cuando un campo de la plantilla es «Servicios contratados».
+  const [servicios, setServicios] = useState<SalesServicio[]>([]);
   // Contrato comercial (pantalla "Contratos") del que colgará este documento.
   // Opcional; solo al crear. Llega preseleccionado desde el detalle del contrato.
   const [searchParams] = useSearchParams();
   const [contratosCliente, setContratosCliente] = useState<ContratoComercial[]>([]);
   const [agreementId, setAgreementId] = useState<number | ''>(Number(searchParams.get('contratoId')) || '');
+  // Papeles que ya tiene el contrato elegido (contrato, garantía, adenda…), para ver qué falta.
+  const [docsContrato, setDocsContrato] = useState<ContratoComercialDocumento[]>([]);
+  useEffect(() => {
+    if (!agreementId) { setDocsContrato([]); return; }
+    getContratoComercial(Number(agreementId)).then((c) => setDocsContrato(c.documents ?? [])).catch(() => setDocsContrato([]));
+  }, [agreementId]);
 
   // Field values (from template fields where isClientField = false). Un
   // DROPDOWN de selección múltiple guarda un arreglo de opciones marcadas
@@ -51,9 +61,8 @@ export default function ContratoForm() {
   }, []);
 
   useEffect(() => {
-    if (isEditMode) return;
-    getOportunidades({ estado: 'abiertas' }).then(setOportunidades).catch(() => setOportunidades([]));
-  }, [isEditMode]);
+    getServicios().then(setServicios).catch(() => setServicios([]));
+  }, []);
 
   // Llegar con ?clienteId= (desde un contrato o la ficha del cliente) deja el
   // cliente elegido; los datos de envío se autocompletan igual que al elegirlo.
@@ -67,21 +76,20 @@ export default function ContratoForm() {
     setClientEmail(c.email || '');
   }, [clients, clienteIdUrl, isEditMode, selectedClientId]);
 
-  // Contratos del cliente elegido, para poder colgar el documento de uno.
+  // Contratos para colgar el documento de uno: elegirlo deja puesto el cliente, el envío y los campos de la plantilla que
+  // vienen del contrato. Se cargan todos los vigentes (no solo los de un cliente) para poder empezar por el contrato.
   useEffect(() => {
-    if (isEditMode || !selectedClientId) { setContratosCliente([]); return; }
-    getContratosComerciales({ clienteId: Number(selectedClientId) })
+    if (isEditMode) return;
+    getContratosComerciales()
       .then((cs) => setContratosCliente(cs.filter((c) => c.estado !== 'CANCELADO' && c.estado !== 'RENOVADO')))
       .catch(() => setContratosCliente([]));
-  }, [selectedClientId, isEditMode]);
+  }, [isEditMode]);
 
   useEffect(() => {
     if (isEditMode && contractId) {
       loadContractForEdit(+contractId);
     } else if (templateId) {
       loadTemplate(+templateId);
-    } else if (templates.length === 1) {
-      loadTemplate(templates[0].id);
     }
   }, [templateId, contractId, isEditMode, templates]);
 
@@ -156,30 +164,61 @@ export default function ContratoForm() {
 
   const handleSelectClient = (id: number | '') => {
     setSelectedClientId(id);
-    setAgreementId('');
-    // Una oportunidad de otro cliente ya no aplica.
-    if (oportunidadId && oportunidades.find((o) => o.id === oportunidadId)?.salesClientId !== id) setOportunidadId('');
+    // Un contrato de otro cliente ya no aplica.
+    if (agreementId && contratosCliente.find((c) => c.id === agreementId)?.salesClientId !== id) setAgreementId('');
     if (!id) return;
     const client = clients.find((c) => c.id === id);
     applyClientContactInfo(client);
   };
 
-  const handleSelectOportunidad = (id: number | '') => {
-    setOportunidadId(id);
-    if (!id) return;
-    const o = oportunidades.find((x) => x.id === id);
-    if (!o) return;
-    if (o.salesClientId !== selectedClientId) setAgreementId('');
-    setSelectedClientId(o.salesClientId);
-    const client = clients.find((c) => c.id === o.salesClientId);
-    if (client) applyClientContactInfo(client);
-    else { setClientName(o.salesClient.name); setClientEmail(o.salesClient.email || ''); }
+  // Contrato elegido: cliente, datos de envío y campos de la plantilla que vienen del contrato.
+  const contratoElegido = contratosCliente.find((c) => c.id === agreementId) ?? null;
+  const aplicarContrato = (c: ContratoComercial) => {
+    const camposDeContrato = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType !== 'TABLE' && esCampoContrato(f.clientFieldKey));
+    setFieldValues((prev) => {
+      const next: Record<string, any> = { ...prev };
+      camposDeContrato.forEach((f) => {
+        const v = valorDeContrato(f.clientFieldKey!, c);
+        if (Array.isArray(v)) next[f.variableName] = f.fieldType === 'DROPDOWN' && f.allowMultiple ? v : v.join(', ');
+        else if (v !== '') next[f.variableName] = v;
+      });
+      return next;
+    });
   };
+  const handleSelectContrato = (v: number | string | '') => {
+    const id = v === '' ? '' : Number(v);
+    setAgreementId(id);
+    const c = contratosCliente.find((x) => x.id === id);
+    if (!c) return;
+    setSelectedClientId(c.salesClientId);
+    const client = clients.find((x) => x.id === c.salesClientId);
+    if (client) applyClientContactInfo(client);
+    else setClientName(c.salesClient.name);
+    aplicarContrato(c);
+  };
+  // Llegar con ?contratoId= (desde el detalle del contrato): se llena todo apenas estén cargados contratos y plantilla.
+  const ultimoAplicado = useRef('');
+  useEffect(() => {
+    if (isEditMode || !agreementId || !contratoElegido || !selectedTemplate) return;
+    const clave = `${agreementId}-${selectedTemplate.id}`;
+    if (ultimoAplicado.current === clave) return;
+    ultimoAplicado.current = clave;
+    if (!clientName && clients.length) {
+      const client = clients.find((x) => x.id === contratoElegido.salesClientId);
+      if (client) applyClientContactInfo(client);
+    }
+    setSelectedClientId(contratoElegido.salesClientId);
+    aplicarContrato(contratoElegido);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- se aplica una vez por contrato y plantilla.
+  }, [agreementId, contratoElegido, selectedTemplate, clients]);
 
-  // Con un cliente elegido solo se ofrecen sus oportunidades; sin cliente, todas las abiertas.
-  const oportunidadesVisibles = selectedClientId && !oportunidadId
-    ? oportunidades.filter((o) => o.salesClientId === selectedClientId)
-    : oportunidades;
+  const opcionesContrato = [...contratosCliente]
+    .sort((a, b) => a.salesClient.name.localeCompare(b.salesClient.name, 'es') || b.startDate.localeCompare(a.startDate))
+    .map((c) => ({
+      value: c.id,
+      label: `${c.salesClient.name} · ${c.title || c.services.map((s) => s.name).join(', ') || `Contrato #${c.id}`}`,
+      detalle: `${c.kind === 'PRODUCTO' ? 'Venta única' : 'Servicio'} · desde el ${diaCorto(c.startDate.slice(0, 10))}${c.endDate ? ` hasta el ${diaCorto(c.endDate.slice(0, 10))}` : ' · sin fecha de fin'}`,
+    }));
 
   const handleAutocompleteClientFields = (fields: SalesTemplateField[]) => {
     if (!selectedClientId) {
@@ -201,7 +240,26 @@ export default function ContratoForm() {
   };
 
   const handleFieldChange = (varName: string, value: string) => {
-    setFieldValues(prev => ({ ...prev, [varName]: value }));
+    setFieldValues((prev) => {
+      const next = { ...prev, [varName]: value };
+      // Si este campo es el valor mensual, los campos «valor mensual en letras» se reescriben solos.
+      if (allFields.find((f) => f.variableName === varName)?.clientFieldKey === 'contrato:valorMensual') {
+        allFields.filter((f) => f.clientFieldKey === 'contrato:valorMensualLetras').forEach((f) => { next[f.variableName] = dineroEnLetras(value); });
+      }
+      return next;
+    });
+  };
+
+  // «Servicios contratados»: lista del catálogo de la empresa, marcada con los del contrato (se puede cambiar).
+  const valorServicios = (f: SalesTemplateField): string[] => {
+    const v = fieldValues[f.variableName];
+    return Array.isArray(v) ? v : String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  };
+  const opcionesServicios = (f: SalesTemplateField): string[] => [...new Set([...servicios.map((x) => x.name), ...valorServicios(f)])];
+  const alternarServicio = (f: SalesTemplateField, opcion: string, marcado: boolean) => {
+    const actual = valorServicios(f);
+    const next = marcado ? [...actual, opcion] : actual.filter((o) => o !== opcion);
+    setFieldValues((prev) => ({ ...prev, [f.variableName]: f.fieldType === 'DROPDOWN' && f.allowMultiple ? next : next.join(', ') }));
   };
 
   const handleMultiFieldToggle = (varName: string, option: string, checked: boolean) => {
@@ -265,6 +323,7 @@ export default function ContratoForm() {
 
   const handleGenerate = async () => {
     if (!selectedTemplate) { showToast('Selecciona una plantilla', 'error'); return; }
+    if (!isEditMode && requiereContrato && !agreementId) { showToast(`Un documento tipo «${etiquetaTipoDocumento(selectedTemplate.documentType)}» pertenece a un contrato: elige cuál arriba.`, 'error'); document.getElementById('paso-contrato')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!selectedClientId) { showToast('Elige el cliente de este documento', 'error'); return; }
     if (!clientName.trim()) { showToast('El nombre es requerido', 'error'); return; }
     if (!clientEmail.trim()) { showToast('El email es requerido', 'error'); return; }
@@ -312,6 +371,8 @@ export default function ContratoForm() {
   };
 
   const allFields = selectedTemplate?.fields || [];
+  // Una plantilla clasificada (Contrato, Garantía…) siempre cuelga de un contrato; solo «Otro» y sin clasificar lo dejan opcional.
+  const requiereContrato = !!selectedTemplate?.documentType && selectedTemplate.documentType !== 'OTRO';
   const companyTableFields = allFields.filter((f) => !f.isClientField && f.fieldType === 'TABLE');
   const clientTableFields = allFields.filter((f) => f.isClientField && f.fieldType === 'TABLE');
   const hasContractNumber = allFields.some((f) => f.fieldType === 'CONTRACT_NUMBER');
@@ -350,47 +411,114 @@ export default function ContratoForm() {
         ayuda={null}
       />
 
-      {/* Template selector */}
-      {!templateId && !isEditMode && (
-        <div className="admin-section" style={{ marginBottom: 16 }}>
-          <div className="form-group">
-            <label>Plantilla *</label>
-            <select value={selectedTemplate?.id || ''} onChange={e => loadTemplate(+e.target.value)}>
-              <option value="">Elegir plantilla...</option>
-              {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-          </div>
-        </div>
+      {/* Paso 1: la plantilla. Es obligatoria: sin plantilla no hay campos que llenar. */}
+      {!isEditMode && (
+        <Section title="1. ¿Qué documento vas a generar?">
+          {templateId && selectedTemplate ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <strong>{selectedTemplate.name}</strong>
+              {etiquetaTipoDocumento(selectedTemplate.documentType) && <span style={estiloTipo}>{etiquetaTipoDocumento(selectedTemplate.documentType)}</span>}
+              <button type="button" className="btn-secondary" onClick={() => navigate('/ventas/documentacion/nuevo')}>Cambiar plantilla</button>
+            </div>
+          ) : (
+            <>
+              <p className="form-seccion-ayuda">
+                Elige la plantilla: define los campos que se llenan y el documento que se genera. Si es un tipo de documento que aún no tiene plantilla, créala primero; si ya está hecho y firmado, súbelo tal cual.
+              </p>
+              {templates.length > 0 && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10, marginBottom: 12 }} role="radiogroup" aria-label="Plantilla">
+                  {templates.map((t) => {
+                    const elegida = selectedTemplate?.id === t.id;
+                    return (
+                      <button key={t.id} type="button" role="radio" aria-checked={elegida} onClick={() => loadTemplate(t.id)}
+                        style={{ textAlign: 'left', padding: '12px 14px', borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit', background: elegida ? '#ebf4ff' : '#fff', border: elegida ? '2px solid #3182ce' : '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, color: '#1e293b', fontSize: 14 }}>
+                          {elegida && <Check size={14} color="#3182ce" />}{t.name}
+                        </span>
+                        <span><span style={t.documentType ? estiloTipo : { ...estiloTipo, background: '#edf2f7', color: '#718096' }}>{etiquetaTipoDocumento(t.documentType) || 'Sin clasificar'}</span></span>
+                        {t.description && <span style={{ fontSize: 12, color: '#64748b' }}>{t.description}</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {templates.length === 0 && <p className="campo-nota">Todavía no hay plantillas creadas.</p>}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 12 }}>
+                {[
+                  { icono: <FileText size={18} color="#3182ce" />, titulo: '¿No existe la plantilla que buscas?',
+                    texto: 'Créala aquí con sus campos y su tipo. Elígelo cuando el documento se va a repetir con otros clientes o hay que llenarlo con datos del contrato y mandarlo a firmar.',
+                    boton: 'Crear una plantilla nueva', ir: '/ventas/documentacion/configuracion', icono2: <FileText size={14} /> },
+                  { icono: <Upload size={18} color="#3182ce" />, titulo: '¿Ya tienes el documento hecho?',
+                    texto: 'Súbelo tal cual (Word o PDF). Elígelo cuando es un papel único que no necesita plantilla, o ya viene firmado: no se llenan campos, solo queda guardado en el contrato.',
+                    boton: 'Subir un documento ya hecho', ir: '/ventas/documentacion?subir=1', icono2: <Upload size={14} /> },
+                ].map((o) => (
+                  <div key={o.boton} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: 14, color: '#1e293b' }}>{o.icono}{o.titulo}</div>
+                    <div style={{ fontSize: 13, color: '#64748b', flex: 1 }}>{o.texto}</div>
+                    <div><button type="button" className="btn-secondary" onClick={() => navigate(o.ir)}>{o.icono2} {o.boton}</button></div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </Section>
       )}
 
       {selectedTemplate && (
         <>
-          <Section title="Datos de envío">
+          {!isEditMode && (
+            <div id="paso-contrato">
+              <Section title={requiereContrato ? '2. ¿De qué contrato es? *' : '2. ¿De qué contrato es? (opcional)'}>
+                <p className="form-seccion-ayuda">
+                  La documentación de un contrato se arma con varios papeles: el contrato, la garantía (si aplica), adendas, acta de entrega, orden de compra… Primero se crea el contrato en «Contratos» y aquí eliges de cuál es este papel; el cliente, el envío y los datos del contrato se llenan solos.
+                  {!requiereContrato && ' Esta plantilla permite generar documentos sin contrato.'}
+                </p>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <BuscadorSelect
+                      value={agreementId}
+                      options={opcionesContrato}
+                      onChange={handleSelectContrato}
+                      placeholder="Busca por cliente, servicio o título…"
+                      vacio={requiereContrato ? undefined : 'Sin contrato (otro tipo de documento)'}
+                      sinOpciones="Aún no hay contratos vigentes."
+                    />
+                  </div>
+                  <button type="button" className="btn-secondary" style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    onClick={() => navigate('/ventas/contratos?nuevo=1')}>
+                    <Plus size={14} /> Crear contrato nuevo
+                  </button>
+                </div>
+                {!!agreementId && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Papeles de este contrato</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {TIPOS_DOCUMENTO.filter((t) => t.key !== 'OTRO').map((t) => {
+                        const hechos = docsContrato.filter((d) => d.contract.documentType === t.key).length;
+                        const esteDocumento = selectedTemplate.documentType === t.key;
+                        return (
+                          <span key={t.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+                            background: hechos ? '#e6fffa' : '#f7fafc', color: hechos ? '#276749' : '#718096', border: esteDocumento ? '2px solid #3182ce' : '1px solid #e2e8f0' }}>
+                            {hechos > 0 && <Check size={12} />}{t.label}{hechos > 1 ? ` ×${hechos}` : ''}{esteDocumento ? ' · el de ahora' : hechos ? '' : ' · pendiente'}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </Section>
+            </div>
+          )}
+          <Section title="3. Datos de envío">
             <p className="form-seccion-ayuda">
-              A quién se le envía el link para firmar. Elige una oportunidad o un cliente y el nombre y el email se llenan solos (igual editables).
+              A quién se le envía el link para firmar. Con el contrato elegido (o el cliente) el nombre y el email se llenan solos (igual editables).
             </p>
             <div className="form-grid-2">
-              {!isEditMode && (
-                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label>Oportunidad (opcional)</label>
-                  <select value={oportunidadId} onChange={(e) => handleSelectOportunidad(e.target.value ? +e.target.value : '')}>
-                    <option value="">
-                      {oportunidadesVisibles.length === 0 ? 'No hay oportunidades abiertas' : 'Sin oportunidad'}
-                    </option>
-                    {oportunidadesVisibles.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.salesClient.name}{o.title ? ` · ${o.title}` : o.services.length ? ` · ${o.services.map((s) => s.name).join(', ')}` : ''}{o.stage ? ` (${o.stage.label})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <small>Rellena el cliente, el nombre y el email con los de la oportunidad.</small>
-                </div>
-              )}
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <label>Cliente *</label>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <select value={selectedClientId} onChange={(e) => handleSelectClient(e.target.value ? +e.target.value : '')}
-                    style={{ flex: 1, minWidth: 0 }}>
+                    disabled={!isEditMode && !!agreementId} style={{ flex: 1, minWidth: 0 }}>
                     <option value="">Elegir cliente...</option>
                     {clients.map((c) => (
                       <option key={c.id} value={c.id}>{c.name}{c.email ? ` (${c.email})` : ''}</option>
@@ -399,22 +527,8 @@ export default function ContratoForm() {
                   <button type="button" className="btn-secondary" onClick={() => navigate('/ventas/clientes?nuevo=1')}
                     style={{ flex: '0 0 auto' }}>Ir al Directorio</button>
                 </div>
+                {!isEditMode && !!agreementId && <small>Viene del contrato elegido.</small>}
               </div>
-              {!isEditMode && selectedClientId !== '' && (
-                <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-                  <label>Contrato del cliente (opcional)</label>
-                  <select value={agreementId} onChange={(e) => setAgreementId(e.target.value ? +e.target.value : '')}>
-                    <option value="">
-                      {contratosCliente.length === 0 ? 'Este cliente aún no tiene contratos vigentes' : 'Sin contrato'}
-                    </option>
-                    {contratosCliente.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {(c.title || `Contrato #${c.id}`)} · {c.services.map((s) => s.name).join(', ')}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
               <Input label="Nombre para el envío *" value={clientName} onChange={setClientName} />
               <Input label="Email para el envío *" value={clientEmail} onChange={setClientEmail} type="email" />
             </div>
@@ -445,6 +559,13 @@ export default function ContratoForm() {
                     <div key={f.variableName} id={`field-${f.variableName}`}>
                       {f.isClientField ? (
                         <ClientField field={f} value={fieldValues[f.variableName]} />
+                      ) : f.clientFieldKey === 'contrato:servicios' ? (
+                        <div className="form-group">
+                          <label>{f.label} {f.isRequired ? '*' : ''}</label>
+                          <SelectorEtiquetas value={valorServicios(f)} options={opcionesServicios(f)}
+                            onAdd={(opt) => alternarServicio(f, opt, true)} onRemove={(opt) => alternarServicio(f, opt, false)}
+                            placeholder="Busca un servicio para agregarlo…" vacio="Sin servicios: elige un contrato o agrégalos aquí." />
+                        </div>
                       ) : f.fieldType === 'DROPDOWN' && f.allowMultiple ? (
                         <MultiSelect label={`${f.label} ${f.isRequired ? '*' : ''}`} value={Array.isArray(fieldValues[f.variableName]) ? fieldValues[f.variableName] : []}
                           onChange={(opt, checked) => handleMultiFieldToggle(f.variableName, opt, checked)}
@@ -478,19 +599,28 @@ export default function ContratoForm() {
             const rows = tableValues[field.variableName] || [];
             return (
               <Section key={field.variableName} title={field.label}>
-                {rows.map((row, i) => (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: `repeat(${config.columns.length}, minmax(0, 1fr)) auto`, gap: 10, marginBottom: 10, alignItems: 'end' }}>
+                {rows.length > 0 && (
+                  // Los nombres de columna salen una sola vez arriba; cada fila nueva solo trae sus campos.
+                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${config.columns.length}, minmax(0, 1fr)) 40px`, gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
                     {config.columns.map((col) => (
-                      <Input key={col.key} label={col.label} value={row[col.key] || ''}
-                        onChange={v => updateTableCell(field.variableName, i, col.key, v)}
-                        type={col.type === 'DATE' ? 'date' : col.type === 'NUMBER' ? 'number' : 'text'} />
+                      <span key={col.key} style={{ fontSize: 13, fontWeight: 600 }}>{col.label}</span>
                     ))}
-                    <button type="button" className="btn-secondary icon-btn" onClick={() => removeTableRow(field.variableName, i)}
-                      style={{ color: '#c53030' }} title="Quitar" aria-label="Quitar">
-                        <Trash2 size={14} />
-                      </button>
+                    <span />
+                    {rows.map((row, i) => (
+                      <Fragment key={i}>
+                        {config.columns.map((col) => (
+                          <Input key={col.key} sinEtiqueta label={`${col.label} (fila ${i + 1})`} value={row[col.key] || ''}
+                            onChange={v => updateTableCell(field.variableName, i, col.key, v)}
+                            type={col.type === 'DATE' ? 'date' : col.type === 'NUMBER' ? 'number' : 'text'} />
+                        ))}
+                        <button type="button" className="btn-secondary icon-btn" onClick={() => removeTableRow(field.variableName, i)}
+                          style={{ color: '#c53030' }} title="Quitar fila" aria-label={`Quitar fila ${i + 1}`}>
+                          <Trash2 size={14} />
+                        </button>
+                      </Fragment>
+                    ))}
                   </div>
-                ))}
+                )}
                 <button type="button" className="btn-secondary" onClick={() => addTableRow(field.variableName, config.columns, config.maxRows)}>
                   + Agregar fila
                 </button>
@@ -522,6 +652,8 @@ export default function ContratoForm() {
   );
 }
 
+const estiloTipo: React.CSSProperties = { display: 'inline-block', padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: '#ede9fe', color: '#5b21b6' };
+
 function Section({ title, headerExtra, children }: { title: string; headerExtra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="admin-section" style={{ marginBottom: 16 }}>
@@ -535,14 +667,17 @@ function Section({ title, headerExtra, children }: { title: string; headerExtra?
 }
 
 // Campos con el formato de los formularios de la app (`form-group`), no con estilos sueltos (2026-11-19).
-function Input({ label, value, onChange, type = 'text' }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
+function Input({ label, value, onChange, type = 'text', sinEtiqueta }: { label: string; value: string; onChange: (v: string) => void; type?: string; sinEtiqueta?: boolean }) {
+  const ariaLabel = sinEtiqueta ? label : undefined;
   return (
-    <div className="form-group">
-      <label>{label}</label>
+    <div className="form-group" style={sinEtiqueta ? { margin: 0 } : undefined}>
+      {!sinEtiqueta && <label>{label}</label>}
       {type === 'date' ? (
         <DateInput value={value} onChange={onChange} />
       ) : (
-        <input type={type} value={value} onChange={e => onChange(e.target.value)} />
+        <input type={type} value={value} onChange={e => onChange(e.target.value)}
+          {...(type === 'number' ? { step: 'any', inputMode: 'decimal' as const } : {})}
+          aria-label={ariaLabel} />
       )}
     </div>
   );

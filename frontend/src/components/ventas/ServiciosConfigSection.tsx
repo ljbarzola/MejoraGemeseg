@@ -196,7 +196,9 @@ export default function ServiciosConfigSection({ puedeEditar, onChanged }: { pue
       <ErrorBanner mensaje={error} />
 
       {puedeEditar && (
-        <div className="cfg-herramientas" style={{ alignItems: 'flex-end' }}>
+        // La nota «Pilar de servicio» va debajo de «Empresa» sin ocupar alto en la fila: así los tres campos y el
+        // botón quedan alineados. El espacio de abajo (y entre filas si se parte) es para esa nota.
+        <div className="cfg-herramientas" style={{ alignItems: 'flex-end', rowGap: 26, paddingBottom: 18 }}>
           <div className="form-group" style={{ flex: '1 1 220px', minWidth: 0 }}>
             <label htmlFor="servicio-nuevo-nombre">Servicio nuevo</label>
             <input
@@ -212,13 +214,15 @@ export default function ServiciosConfigSection({ puedeEditar, onChanged }: { pue
               {[...CATEGORIAS_ORDEN, SIN_CATEGORIA].map((c) => <option key={c} value={c}>{c === SIN_CATEGORIA ? 'Otros (sin categoría)' : c}</option>)}
             </select>
           </div>
-          <div className="form-group" style={{ flex: '0 1 200px', minWidth: 0 }}>
+          <div className="form-group" style={{ flex: '0 1 200px', minWidth: 0, position: 'relative' }}>
             <label htmlFor="servicio-nuevo-pilar">Empresa</label>
-            <select id="servicio-nuevo-pilar" value={nuevoPilar} title="Empresa a la que pertenece el servicio. El pilar de servicio se muestra debajo." onChange={(e) => setNuevoPilar(e.target.value)}>
+            <select id="servicio-nuevo-pilar" value={nuevoPilar} aria-describedby="servicio-nuevo-pilar-nota" title="Empresa a la que pertenece el servicio. El pilar de servicio se muestra debajo." onChange={(e) => setNuevoPilar(e.target.value)}>
               {PILARES.map((p) => <option key={p.key} value={p.key}>{p.nombre}</option>)}
               <option value="">{SIN_PILAR}</option>
             </select>
-            <span style={{ fontSize: 12, color: '#4a5568' }}>Pilar de servicio: {nombrePilarServicio(nuevoPilar)}</span>
+            <span id="servicio-nuevo-pilar-nota" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 3, fontSize: 12, color: '#4a5568', whiteSpace: 'nowrap' }}>
+              Pilar de servicio: {nombrePilarServicio(nuevoPilar) || SIN_PILAR_SERVICIO}
+            </span>
           </div>
           <button className="auth-btn" onClick={agregar}>Agregar servicio</button>
         </div>

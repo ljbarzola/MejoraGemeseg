@@ -2,6 +2,11 @@ import { api } from './auth.service';
 import type { CotLimites } from '../utils/cotizador/alertas';
 import type {
   CotClientData,
+  CotFicha,
+  CotFichaAlcance,
+  CotFichaEstado,
+  CotFichasPendientes,
+  CotFichaTextos,
   CotInstall,
   CotKind,
   CotKit,
@@ -363,3 +368,45 @@ export const getCotizacionesDeOportunidad = (oppId: number): Promise<Cotizacione
 
 export const marcarCotizacionPrincipal = (oppId: number, quoteId: number): Promise<CotizacionesDeOportunidad> =>
   api.post(`/ventas/oportunidades/${oppId}/cotizaciones/${quoteId}/principal`).then(r => r.data);
+
+// ---------- Fichas comerciales ----------
+
+export const getCotFichas = (): Promise<CotFicha[]> => api.get('/ventas/cotizador/fichas').then(r => r.data);
+
+export const getCotFichasPendientes = (): Promise<CotFichasPendientes> =>
+  api.get('/ventas/cotizador/fichas/pendientes').then(r => r.data);
+
+export const createCotFicha = (
+  data: Partial<CotFichaTextos> & { alcance: CotFichaAlcance; productCode?: string; familia?: string },
+): Promise<CotFicha> => api.post('/ventas/cotizador/fichas', data).then(r => r.data);
+
+export const updateCotFicha = (id: number, data: Partial<CotFichaTextos>): Promise<CotFicha> =>
+  api.put(`/ventas/cotizador/fichas/${id}`, data).then(r => r.data);
+
+export const setCotFichaEstado = (id: number, estado: CotFichaEstado): Promise<CotFicha> =>
+  api.patch(`/ventas/cotizador/fichas/${id}/estado`, { estado }).then(r => r.data);
+
+export const deleteCotFicha = (id: number): Promise<{ ok: true }> =>
+  api.delete(`/ventas/cotizador/fichas/${id}`).then(r => r.data);
+
+/** Pide un BORRADOR a la IA (nada se publica: queda en «Borrador» para que una persona lo revise). */
+export const generarCotFicha = (data: { alcance: CotFichaAlcance; productCode?: string; familia?: string }): Promise<CotFicha> =>
+  api.post('/ventas/cotizador/fichas/generar', data, { timeout: 120000 }).then(r => r.data);
+
+export const generarCotFichasPendientes = (limite = 5): Promise<{ creadas: number; fallidas: string[] }> =>
+  api.post('/ventas/cotizador/fichas/generar-pendientes', { limite }, { timeout: 600000 }).then(r => r.data);
+
+// ---- Cotización ↔ conversación de WhatsApp ----
+export interface CotizacionDeConversacion {
+  quoteId: number;
+  quoteNumber: string;
+  status: string;
+  messageId: number | null;
+  // Total con IVA de la cotización guardada, tal como está hoy.
+  total: number;
+  updatedAt: string;
+}
+export const vincularCotizacionConversacion = (quoteId: number, conversationId: number, messageId?: number | null) =>
+  api.put('/ventas/cotizador/conversacion', { quoteId, conversationId, ...(messageId ? { messageId } : {}) }).then((r) => r.data);
+export const getCotizacionesDeConversacion = (conversationId: number): Promise<CotizacionDeConversacion[]> =>
+  api.get(`/ventas/cotizador/conversacion/${conversationId}`).then((r) => r.data);

@@ -18,9 +18,10 @@ import { compareCodes, serviceCost } from '../../../utils/cotizador/pricing';
 import type { CotInstall, CotKit, CotProduct } from '../../../utils/cotizador/types';
 import { InstallFormModal, ProductFormModal } from './CatalogForms';
 import HistorialCatalogoModal from './HistorialCatalogoModal';
+import FichasTab from './FichasTab';
 import KitEditorModal from './KitEditorModal';
 
-type Tab = 'productos' | 'instalaciones' | 'kits';
+type Tab = 'productos' | 'instalaciones' | 'kits' | 'fichas';
 
 const KIND_LABEL: Record<CotProduct['kind'], string> = { EQUIPO: 'Equipos', MATERIAL: 'Materiales', SERVICIO: 'Servicios' };
 
@@ -34,11 +35,21 @@ const COLS_PROD = [
   { key: 'margenes', label: 'Márgenes' },
   { key: 'proveedor', label: 'Proveedor' },
   { key: 'minimo', label: 'Precio mínimo' },
+  { key: 'descripcion', label: 'Descripción' },
+  { key: 'notas', label: 'Notas' },
+  { key: 'actualizado', label: 'Actualizado' },
 ];
 const DEF_PROD = ['tipo', 'nombre', 'subcategoria', 'costo', 'unidad', 'proveedor'];
 const ANCHO_PROD: Record<string, number> = {
-  codigo: 108, tipo: 96, nombre: 290, modelo: 140, subcategoria: 160, unidad: 90, costo: 104, margenes: 168, proveedor: 140, minimo: 118, acciones: 64,
+  codigo: 108, tipo: 96, nombre: 290, modelo: 140, subcategoria: 160, unidad: 90, costo: 104, margenes: 168, proveedor: 140, minimo: 118,
+  descripcion: 260, notas: 220, actualizado: 120, acciones: 64,
 };
+
+/** Fecha de una edición (ISO) en día de Ecuador; vacío si el registro no la trae. */
+const fechaEc = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+/** Día de Ecuador (AAAA-MM-DD) para el filtro de fecha de la cabecera. */
+const diaEc = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Guayaquil' }) : null);
 
 interface Props {
   products: CotProduct[];
@@ -123,6 +134,9 @@ export default function CatalogManager({ products, installs, kits, byCode, canWr
             <button type="button" className={`cot-tab ${tab === 'kits' ? 'active' : ''}`} onClick={() => setTab('kits')}>
               Kits ({kits.length})
             </button>
+            <button type="button" className={`cot-tab ${tab === 'fichas' ? 'active' : ''}`} onClick={() => setTab('fichas')} title="Explican cada producto o familia, sin precios, para el equipo y el bot de WhatsApp">
+              Fichas
+            </button>
             <button
               type="button"
               className="cot-tab cot-tab-extra"
@@ -157,6 +171,7 @@ export default function CatalogManager({ products, installs, kits, byCode, canWr
               }
             />
           )}
+          {tab === 'fichas' && <FichasTab products={products} pedir={pedir} />}
           {tab === 'kits' && (
             <KitsTab
               kits={kits}
@@ -272,6 +287,9 @@ function ProductsTab({
     },
     { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', vacio: 'Sin proveedor', getValues: (p) => p.supplier },
     { key: 'minimo', etiqueta: 'Precio mínimo', tipo: 'numero', getValue: (p) => p.minPrice, formato: money },
+    { key: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', getValue: (p) => p.description },
+    { key: 'notas', etiqueta: 'Notas', tipo: 'texto', getValue: (p) => p.notes },
+    { key: 'actualizado', etiqueta: 'Actualizado', tipo: 'fecha', soloDia: true, getValue: (p) => diaEc(p.updatedAt) },
   ]);
   const prefs = useColumnPreferences('cotizador-catalogo', DEF_PROD);
   // Una columna oculta con filtro activo se muestra igual, para que se vea qué está filtrando.
@@ -307,6 +325,9 @@ function ProductsTab({
       margenes: (p: CotProduct) => (p.hasProfit ? 1 : 0) + (p.hasInstall ? 2 : 0),
       proveedor: (p: CotProduct) => p.supplier,
       minimo: (p: CotProduct) => p.minPrice ?? 0,
+      descripcion: (p: CotProduct) => p.description,
+      notas: (p: CotProduct) => p.notes,
+      actualizado: (p: CotProduct) => p.updatedAt ?? '',
     }),
     [],
   );
@@ -425,6 +446,12 @@ function ProductsTab({
                             {p.minPrice != null ? money(p.minPrice) : '—'}
                           </td>
                         );
+                      case 'descripcion':
+                        return <td key={k} className="truncate" title={p.description}>{p.description || '—'}</td>;
+                      case 'notas':
+                        return <td key={k} className="truncate" title={p.notes}>{p.notes || '—'}</td>;
+                      case 'actualizado':
+                        return <td key={k}>{fechaEc(p.updatedAt) || '—'}</td>;
                       default:
                         return <td key={k} className="truncate">{p.supplier}</td>;
                     }
@@ -456,8 +483,14 @@ const COLS_INST = [
   { key: 'categoria', label: 'Categoría' },
   { key: 'subcategoria', label: 'Subcategoría' },
   { key: 'costo', label: 'Costo' },
+  { key: 'notas', label: 'Notas' },
+  { key: 'actualizado', label: 'Actualizado' },
 ];
-const ANCHO_INST: Record<string, number> = { codigo: 108, nombre: 360, categoria: 170, subcategoria: 190, costo: 104, acciones: 64 };
+// Por defecto se ven las de siempre; Notas y Actualizado se agregan desde «Columnas».
+const DEF_INST = ['nombre', 'categoria', 'subcategoria', 'costo'];
+const ANCHO_INST: Record<string, number> = {
+  codigo: 108, nombre: 360, categoria: 170, subcategoria: 190, costo: 104, notas: 240, actualizado: 120, acciones: 64,
+};
 const NUMERICAS = new Set(['costo', 'minimo']);
 // Suma de los anchos declarados: la tabla nunca se encoge por debajo (así cabecera y contenido siguen alineados).
 const sumaAnchos = (anchos: Record<string, number>, keys: string[]) => keys.reduce((t, k) => t + (anchos[k] ?? 120), 0);
@@ -480,8 +513,10 @@ function InstallsTab({
     { key: 'categoria', etiqueta: 'Categoría', tipo: 'valores', vacio: 'Sin categoría', getValues: (i) => i.category },
     { key: 'subcategoria', etiqueta: 'Subcategoría', tipo: 'valores', vacio: 'Sin subcategoría', getValues: (i) => i.subcategory },
     { key: 'costo', etiqueta: 'Costo', tipo: 'numero', getValue: (i) => i.unitCost, formato: money },
+    { key: 'notas', etiqueta: 'Notas', tipo: 'texto', getValue: (i) => i.notes },
+    { key: 'actualizado', etiqueta: 'Actualizado', tipo: 'fecha', soloDia: true, getValue: (i) => diaEc(i.updatedAt) },
   ]);
-  const prefs = useColumnPreferences('cotizador-instalaciones', COLS_INST.map((c) => c.key));
+  const prefs = useColumnPreferences('cotizador-instalaciones', DEF_INST);
   const visibles = useMemo(() => {
     const elegidas = prefs.visible.filter((k) => COLS_INST.some((c) => c.key === k));
     return [...elegidas, ...COLS_INST.map((c) => c.key).filter((k) => !elegidas.includes(k) && cf.filtro(k))];
@@ -506,6 +541,8 @@ function InstallsTab({
       categoria: (i: CotInstall) => i.category,
       subcategoria: (i: CotInstall) => i.subcategory,
       costo: (i: CotInstall) => i.unitCost,
+      notas: (i: CotInstall) => i.notes,
+      actualizado: (i: CotInstall) => i.updatedAt ?? '',
     }),
     [],
   );
@@ -584,6 +621,8 @@ function InstallsTab({
                     if (k === 'nombre') return <td key={k} className="truncate" title={i.name}>{i.name}</td>;
                     if (k === 'categoria') return <td key={k} className="truncate">{i.category}</td>;
                     if (k === 'subcategoria') return <td key={k} className="truncate">{i.subcategory}</td>;
+                    if (k === 'notas') return <td key={k} className="truncate" title={i.notes}>{i.notes || '—'}</td>;
+                    if (k === 'actualizado') return <td key={k}>{fechaEc(i.updatedAt) || '—'}</td>;
                     return <td key={k} className="cot-num">{money(i.unitCost)}</td>;
                   })}
                   <td className="col-acciones">

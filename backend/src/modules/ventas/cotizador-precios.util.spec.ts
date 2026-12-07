@@ -54,3 +54,27 @@ describe('calcularCotizacionVenta() - modelo en la fila pública', () => {
     expect(modeloDe(producto({ model: '' }))).toBe('');
   });
 });
+
+describe('calcularCotizacionVenta() - descripción en la fila pública', () => {
+  const descripcionDe = (p: ProductoCatalogo): string | null => {
+    const r = calcularCotizacionVenta({
+      items: [linea(p.code)],
+      catalogo: new Map([[p.code, p]]),
+      supplierMargins: {},
+      installMargin: 35,
+      discountType: 'none',
+      discountValue: 0,
+    });
+    const bloque = r.bloques[0];
+    return bloque?.tipo === 'producto' ? bloque.fila.descripcion : null;
+  };
+
+  it('manda la descripción del catálogo, también en servicios', () => {
+    expect(descripcionDe(producto({ description: 'Incluye fuente y soporte' }))).toBe('Incluye fuente y soporte');
+    expect(descripcionDe(producto({ kind: 'SERVICIO', code: 'SV-0001', monthlyCost: 30, description: 'Plan básico' }))).toBe('Plan básico');
+  });
+
+  it('sin descripción manda la cadena vacía (la hoja no imprime nada)', () => {
+    expect(descripcionDe(producto({}))).toBe('');
+  });
+});

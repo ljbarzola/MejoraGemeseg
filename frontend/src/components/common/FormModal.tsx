@@ -20,13 +20,13 @@ interface FormModalProps {
   /** Tamaño de UX §30 (`modal-ventas-sm|md|lg`); si se indica, manda sobre `ancho`. */
   tamano?: 'sm' | 'md' | 'lg';
   /**
-   * Lo que todavía impide guardar (UX §29): mientras haya algo, el botón principal queda desactivado y al lado
+   * Lo que todavía impide guardar (UX §33): mientras haya algo, el botón principal queda desactivado y al lado
    * se lista «Falta: Cliente, Fecha de salida», cada nombre es un botón que lleva hasta ese campo.
    */
   faltan?: FaltaFormulario[];
   /** Se llama al pulsar un nombre de «Falta: …», justo antes de llevar a la persona al campo (p. ej. para marcarlos en rojo). */
   onIrACampo?: (id: string) => void;
-  /** Alinea los campos de una misma fila: etiquetas de una sola línea y filas con `align-items: start` (UX §29). */
+  /** Alinea los campos de una misma fila: etiquetas de una sola línea y filas con `align-items: start` (UX §33). */
   alineado?: boolean;
   children: ReactNode;
 }

@@ -1111,40 +1111,6 @@ a.enlace-tabla:hover {
   color: white;
 }
 
-/* Selector de estado de «Mis tareas»: un solo control segmentado (no una fila de
-   píldoras sueltas), con la opción activa en blanco sobre fondo gris. */
-.dashboard-status-filters {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  background: #edf2f7;
-  border-radius: 999px;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-}
-
-.dashboard-status-filters .filter-btn {
-  height: auto;
-  padding: 7px 14px;
-  border: none;
-  background: transparent;
-  color: #4a5568;
-  font-size: 0.82rem;
-  border-radius: 999px;
-}
-
-.dashboard-status-filters .filter-btn:hover {
-  background: #e2e8f0;
-  color: var(--azul-oscuro);
-}
-
-.dashboard-status-filters .filter-btn.active {
-  background: white;
-  color: var(--azul-oscuro);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
-}
-
 /* Buscador de la tabla de Inicio (mismo aspecto que el resto de buscadores). */
 .tabla-buscador {
   position: relative;

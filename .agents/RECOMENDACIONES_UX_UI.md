@@ -340,14 +340,41 @@ Agregado el 2026-10-23 con Cacao (las tres pautas fijas de la usuaria; ver `.age
 - **Regla:** se agrupa en bloques con título, borde y esquinas redondeadas (`Bloque` en `CustodiaFormModal.tsx`). **Decisión de la usuaria: solo llevan fondo tintado los bloques que existen porque se eligió un tipo** (Contenedores en azul para Puerto; Furgón y Haciendas en amarillo para Hacienda); los demás bloques van con borde y SIN fondo. Así el color dice «esto depende del tipo de servicio» y no decora.
 - **No hacer:** pintar todos los bloques de color, ni usar fondos distintos solo por variar.
 
-## 28. Formularios largos: avisos en vivo que no bloquean y borrador automático
+## 28. Texto largo recortado en una tabla: un clic lo abre completo en una ventana
+
+### Regla: Si una celda recorta un texto (mensaje, notas, descripción), el texto y un botón «Ver completo» abren una ventana de solo lectura con todo (Leidy, 2026-12-02)
+- **Contexto:** en «Posibles clientes» el mensaje se recorta a 3 líneas y los mensajes largos no se alcanzaban a leer sin entrar a otra pantalla.
+- **Regla:** la celda recortada es clicable (con `title` «Clic para ver el mensaje completo») y, solo cuando el texto de verdad no cabe, muestra un botón «Ver completo». La ventana (`LeadDetalleModal` en `LeadsPage.tsx`) pone el texto completo primero, con «Copiar», y debajo los datos de esa fila en bloques con borde (§27), mostrando solo los datos que existen. Las acciones de la fila (pasar a oportunidad, descartar) se pueden hacer desde ahí. También abre con un clic en el nombre y desde «⋯ Ver detalle». Escape cierra.
+- **No hacer:** ensanchar la columna hasta romper la tabla, ni mostrar el texto completo solo como `title` (no se puede seleccionar ni copiar).
+
+## 29. Pantalla con dos tareas distintas: vista de lista y vista «Por completar»
+
+### Regla: Si una pestaña mezcla «lo ya hecho» y «lo que falta», se separan en dos vistas con un selector y contador, y cada fila lleva a la vista su acción principal con texto (Leidy, 2026-12-02)
+- **Contexto:** en Fichas del Cotizador, lo pendiente ocupaba la mitad de la ventana y la tabla quedaba aplastada; la acción principal estaba escondida en el menú «⋯».
+- **Regla:** selector de dos opciones con contador («Mis fichas (3)» / «Por completar (37)»); si aún no hay nada hecho, abre directo en lo pendiente. Una línea de pasos («1 Pide un borrador → 2 Corrígelo → 3 Apruébalo»). Cada fila trae su siguiente paso como botón visible (Revisar / Aprobar / Editar) y deja las acciones raras en «⋯».
+- **No hacer:** apilar un bloque de pendientes encima de la tabla, ni esconder en el menú la acción que casi siempre se hará.
+
+## 30. Listas largas con buscador y filas repetibles con un solo encabezado
+
+### Regla: Una lista de más de ~15 opciones se elige con `BuscadorSelect` (ordenada y con búsqueda); las filas que se agregan van con los nombres de columna una sola vez
+- **Contexto:** al elegir la oportunidad de un contrato, un `<select>` nativo mostraba 50+ opciones sin orden y no se encontraba la buscada; en Documentación cada fila nueva de una tabla repetía los nombres de las columnas.
+- **Regla:** `components/common/BuscadorSelect.tsx` (escribe para filtrar, flechas y Enter, «sin selección» opcional, segunda línea con contexto: etapa y fecha). Quien lo usa entrega las opciones ya ordenadas (lo más reciente primero, o por cliente). Las tablas de filas variables muestran los nombres de columna UNA vez arriba, y cada fila solo trae sus campos (con `aria-label` por campo).
+- **No hacer:** `<select>` nativo con decenas de opciones; repetir el encabezado de la tabla en cada fila.
+
+## 31. Verificar el front en pantalla antes de entregar (2026-12-03)
+
+### Regla: ninguna pantalla se entrega sin haberla visto funcionando y con el formato de la app
+- **Contexto:** en Documentación se entregaron un botón con el estilo por defecto del navegador («Créalo primero en Contratos») y un campo «Servicios contratados» que listaba decenas de casillas sueltas; se vieron mal al primer vistazo de Leidy.
+- **Regla:** antes de decir «listo», abrir la pantalla real a 1530×740 y revisar con ojos: (1) ningún botón, campo o lista con el estilo por defecto (todo usa las clases de la app: `btn-secondary`, `auth-btn`, `form-group`, `form-seccion-*`); (2) sin scroll horizontal (`scrollWidth` del documento); (3) el flujo completo con datos «EJEMPLO», incluido el caso vacío y el caso con muchas opciones; (4) el mensaje de error y el `scrollIntoView` de los banners. Las listas largas de elección múltiple van como etiquetas con «×» y buscador (`components/common/SelectorEtiquetas.tsx`), no como casillas; los controles de una sola elección con buscador usan `BuscadorSelect`.
+- **No hacer:** entregar tras «compila sin errores»; poner un `<button>` o `<input>` suelto sin la clase de la app; dejar un paso del flujo sin decir qué va antes y qué va después.
+## 32. Formularios largos: avisos en vivo que no bloquean y borrador automático
 
 ### Regla: Avisar de un dato dudoso sin impedir guardar, y No Perder lo Escrito (Leidy, 2026-12-02)
-- **Avisos en vivo (ámbar):** un dato que puede estar mal escrito (placa, contenedor, cédula, teléfono, correo) muestra debajo del campo un aviso en ámbar mientras se escribe (`frontend/src/utils/validacionDatos.ts`, con pruebas). Es un AVISO, nunca un bloqueo: puede haber placas extranjeras, pasaportes o teléfonos de otro país. El rojo queda para lo obligatorio que falta o lo que el servidor rechaza. Las demás reglas de formularios (asterisco, ejemplos en gris, «Falta: …», ojito, alineación) están en §29.
+- **Avisos en vivo (ámbar):** un dato que puede estar mal escrito (placa, contenedor, cédula, teléfono, correo) muestra debajo del campo un aviso en ámbar mientras se escribe (`frontend/src/utils/validacionDatos.ts`, con pruebas). Es un AVISO, nunca un bloqueo: puede haber placas extranjeras, pasaportes o teléfonos de otro país. El rojo queda para lo obligatorio que falta o lo que el servidor rechaza. Las demás reglas de formularios (asterisco, ejemplos en gris, «Falta: …», ojito, alineación) están en §33.
 - **Borrador automático:** en una ventana de formulario largo lo que se escribe se guarda solo en el navegador (`utils/borradorFormulario.ts`: por empresa, usuario y registro, solo textos y opciones —nunca fotos ni archivos—, vigencia de 7 días; en el celular de campo, 12 horas). Al reabrir se avisa «Recuperamos lo que estabas escribiendo» con la opción de descartarlo, y al cerrar con cambios se pregunta (guardar como borrador, descartar o seguir) en un diálogo propio de la app. Todo acceso al almacenamiento va protegido: en una ventana privada simplemente no hay borrador.
 - **No hacer:** bloquear el guardado por un aviso en ámbar, ni guardar borradores con archivos o sin separarlos por usuario.
 
-## 29. Todos los formularios: obligatorios, ejemplos, «Falta: …», avisos, contraseñas y alineación
+## 33. Todos los formularios: obligatorios, ejemplos, «Falta: …», avisos, contraseñas y alineación
 
 ### Regla: Cada Formulario de la App (Operaciones y Custodias los primeros) Cumple Estos Seis Detalles (Leidy, 2026-12-03)
 1. **Obligatorios con asterisco.** La etiqueta del campo obligatorio termina en `*` («Cliente *»). Al opcional no se le pone nada; «(opcional)» solo se escribe si cabe en la misma línea de la etiqueta, y si no, se quita (el asterisco ya dice qué es obligatorio).
@@ -359,7 +386,7 @@ Agregado el 2026-10-23 con Cacao (las tres pautas fijas de la usuaria; ver `.age
 - **Contexto:** en «Nueva custodia» las etiquetas «N.º de guía del cliente (opcional)» y «Placa Gemeseg (vehículo)» ocupaban dos líneas y sus cuadros quedaban más abajo que los de «Tipo de servicio» o «Patrulla».
 - **No hacer:** un botón de guardar activo que luego responde con un error genérico arriba; un placeholder que repite la etiqueta; bloquear el guardado por un aviso ámbar; una etiqueta de dos líneas en una fila de campos.
 
-## 30. Alarma de la oficina: aviso grande solo para lo nuevo, franja delgada al minimizar, nunca encima del contenido
+## 34. Alarma de la oficina: aviso grande solo para lo nuevo, franja delgada al minimizar, nunca encima del contenido
 
 ### Regla: una Alarma que Debe Atenderse (Monitoreo de Custodias) Interrumpe Una Vez y Después se Hace a un Lado (Leidy, 2026-12-07)
 Aplica a cualquier aviso que la oficina debe atender mientras trabaja en otra pantalla (hoy `MonitoreoGlobal` + `AlertaOverlay` en `components/custodias/`, montado una vez en el marco de la app y alimentado por UNA sola lectura compartida, `services/monitoreo.store.ts`).
@@ -370,19 +397,19 @@ Aplica a cualquier aviso que la oficina debe atender mientras trabaja en otra pa
 - **Quien solo puede ver** recibe el aviso de «solo administradores» (§21) al intentar atender.
 - **No hacer:** un modal que se reabre por cada reaviso, una franja que flota sobre el contenido, mostrar la alarma encima de la pantalla que ya lista lo mismo, o un número de avisos por cada intervalo en vez de uno por hecho.
 
-## 31. Pantallas de configuración: pocas pestañas con bloques apilados y un índice «Ir a»
+## 35. Pantallas de configuración: pocas pestañas con bloques apilados y un índice «Ir a»
 
 ### Regla: Una Configuración con Muchas Secciones se Agrupa en Pocas Pestañas; Cada Sección es un Bloque con Borde y la Pestaña Trae un Índice (Leidy, 2026-12-07)
 Referencia: Custodias › Configuración (`CustodiasConfiguracionPage.tsx`, `components/custodias/config/BloqueConfig.tsx`, `styles/custodiaConfig.css`). Amplía §25 («lo configurable vive en UNA pantalla Configuración»).
 - **Pocas pestañas (cinco, no ocho o más)** que reúnen lo que se usa junto. Dentro de cada una, cada sección es un **bloque**: tarjeta con borde y esquinas redondeadas, título con icono, una frase que dice para qué sirve y su botón principal a la derecha. El bloque lleva un ancla (`#cfg-<id>`).
 - **Índice «Ir a»** arriba de la pestaña cuando tiene varios bloques (botones que llevan a cada uno con desplazamiento suave); la pestaña de un solo bloque no lo lleva. `?sub=<pestaña>&seccion=<bloque>` abre desplazada hasta el bloque; como los de arriba crecen cuando llegan sus tablas, el desplazamiento se repite hasta que la posición deja de cambiar.
 - **Los enlaces viejos no se rompen:** cuando una sección que era pestaña pasa a ser bloque, un mapa de valores antiguos (`ANTIGUAS`) reescribe `?sub=` a la pestaña y bloque nuevos sin añadir un paso al historial.
-- **El «?» de ayuda** lista cada bloque con el nombre «Pestaña › Bloque», igual que está en pantalla. Quien solo puede ver lo ve todo en solo lectura (§21). Las tablas dentro de un bloque siguen §29.
+- **El «?» de ayuda** lista cada bloque con el nombre «Pestaña › Bloque», igual que está en pantalla. Quien solo puede ver lo ve todo en solo lectura (§21). Las tablas dentro de un bloque siguen §33.
 - **No hacer:** una pestaña por cada sección pequeña, bloques sin borde ni descripción, o cambiar a bloques sin mapear los `?sub=` viejos.
 
 ## Versión
-- v2.7 - Diciembre 2026 (§30: alarma de la oficina, aviso grande solo para lo nuevo y franja al minimizar; §31: configuración en pocas pestañas con bloques e índice «Ir a»)
-- v2.6 - Diciembre 2026 (§29: reglas de todos los formularios: asterisco, ejemplo en gris, «Falta: …» clicable con botón desactivado, avisos, ojito, alineación)
+- v2.7 - Diciembre 2026 (§34: alarma de la oficina, aviso grande solo para lo nuevo y franja al minimizar; §35: configuración en pocas pestañas con bloques e índice «Ir a»)
+- v2.6 - Diciembre 2026 (§33: reglas de todos los formularios: asterisco, ejemplo en gris, «Falta: …» clicable con botón desactivado, avisos, ojito, alineación)
 - v2.5 - Diciembre 2026 (validación que marca todo lo que falta; avisos ámbar que no bloquean; borrador automático)
 - v2.4 - Noviembre 2026 (formularios largos en bloques con borde; fondo solo para lo que depende del tipo)
 - v2.3 - Noviembre 2026 (nada se sale de su cuadro: calendario en portal, abre con clic)

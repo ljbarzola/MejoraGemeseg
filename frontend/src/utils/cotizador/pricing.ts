@@ -40,6 +40,8 @@ export interface PriceItem {
   unit?: string;
   /** Modelo del equipo (ej. DS-X). Los materiales y servicios no llevan. */
   model?: string;
+  /** Descripción del catálogo: se imprime bajo el nombre en la cotización. */
+  description?: string;
   supplier: string;
   /** Copia con el precio guardado en la cotización (distinto al actual del catálogo). */
   frozen?: boolean;
@@ -51,6 +53,16 @@ export function serviceCost(p: Pick<CotProduct, 'monthlyCost' | 'annualCost' | '
   if (p.monthlyCost > 0) return p.monthlyCost;
   if (p.annualCost > 0) return r2(p.annualCost / 12);
   return p.unitCost > 0 ? p.unitCost : 0;
+}
+
+/** ¿El producto es un servicio que se cobra por mes (y por eso su línea lleva «Plazo»)? */
+export function admitePlazo(p: Pick<CotProduct, 'kind' | 'monthlyCost' | 'annualCost'>): boolean {
+  return p.kind === 'SERVICIO' && (p.monthlyCost > 0 || p.annualCost > 0);
+}
+
+/** Meses de una línea: el plazo guardado, o 1 si no tiene (líneas viejas, equipos, materiales). */
+export function mesesDe(line: Pick<CotProductLine, 'meses'>): number {
+  return line.meses && line.meses > 0 ? line.meses : 1;
 }
 
 export function toPriceItem(p: CotProduct): PriceItem {
@@ -65,6 +77,7 @@ export function toPriceItem(p: CotProduct): PriceItem {
     unit: p.unit || '',
     // Solo los equipos llevan modelo y proveedor (igual que el original)
     model: p.kind === 'EQUIPO' ? p.model || '' : '',
+    description: p.description || '',
     supplier: p.kind === 'EQUIPO' ? p.supplier || '' : '',
   };
 }
@@ -233,8 +246,11 @@ export interface ProductComputation {
   item: PriceItem | null;
   price: ItemPrice | null;
   margin: number;
+  /** Equipos o unidades (ya multiplicada por la del kit si es componente de uno). */
   qty: number;
-  /** Costo del proveedor por la cantidad. */
+  /** Plazo en meses (1 si la línea no lo tiene). Los importes de abajo ya lo incluyen. */
+  meses: number;
+  /** Costo del proveedor por la cantidad y el plazo. */
   costTotal: number;
   gananciaTotal: number;
   /** Precio de venta sin IVA por la cantidad (la columna PVP). */
@@ -317,10 +333,12 @@ function computeProduct(
 ): ProductComputation {
   const qty = (line.qty ?? 1) * qtyMultiplier;
   const product = catalog.get(line.code);
+  // El plazo solo cuenta en servicios: en un equipo o material se ignora aunque la línea lo traiga.
+  const meses = product?.kind === 'SERVICIO' ? mesesDe(line) : 1;
   const legacy = line.legacyPosition !== undefined;
   if (!product) {
     return {
-      line, item: null, price: null, margin: 0, qty,
+      line, item: null, price: null, margin: 0, qty, meses,
       costTotal: 0, gananciaTotal: 0, pvpTotal: 0, change: null, missing: true, legacy,
     };
   }
@@ -338,15 +356,24 @@ function computeProduct(
     techCost: line.techCost,
     installActive: line.installActive,
   });
+  // Servicio con solo costo anual: el mes (anual / 12) se muestra redondeado, pero el total se calcula con el
+  // mes exacto y se redondea al final. Así $200 anual × 12 meses da $200,00 y no $200,04. Si la cotización
+  // quedó con un precio guardado distinto al del catálogo, se usa ese precio guardado tal cual.
+  const mesExacto =
+    item.isService && product.kind === 'SERVICIO' && !(product.monthlyCost > 0) && product.annualCost > 0 && !change
+      ? product.annualCost / 12
+      : null;
+  const totalServicio = mesExacto !== null ? r2(mesExacto * qty * meses) : null;
   return {
     line,
     item,
     price,
     margin,
     qty,
-    costTotal: price.baseCost * qty,
-    gananciaTotal: price.gananciaProveedor * qty,
-    pvpTotal: price.priceBeforeIva * qty,
+    meses,
+    costTotal: totalServicio ?? price.baseCost * qty * meses,
+    gananciaTotal: price.gananciaProveedor * qty * meses,
+    pvpTotal: totalServicio ?? price.priceBeforeIva * qty * meses,
     change,
     missing: false,
     legacy,

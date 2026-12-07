@@ -237,6 +237,32 @@ describe('computeQuote() - totales (misma fórmula que pantalla y PDF)', () => {
     expect(r.totals.total).toBe(0);
   });
 
+  it('servicio con plazo: precio mensual × equipos × meses, y líneas distintas no se mezclan', () => {
+    const r = computeQuote({
+      ...base,
+      items: [line('SV-0001', 2, { meses: 12 }), line('SV-0001', 1, { meses: 24 }), line('SV-0001', 1, { meses: 36 })],
+    });
+    expect(r.totals.base).toBe(30 * 2 * 12 + 30 * 24 + 30 * 36); // 720 + 720 + 1080
+    expect(r.lines).toHaveLength(3);
+  });
+
+  it('sin plazo (cotizaciones viejas) el total es el de siempre: 12 de cantidad = 12 meses', () => {
+    const vieja = computeQuote({ ...base, items: [line('SV-0001', 12)] });
+    const nueva = computeQuote({ ...base, items: [line('SV-0001', 1, { meses: 12 })] });
+    expect(vieja.totals.total).toBe(nueva.totals.total);
+  });
+
+  it('servicio solo anual: $200 anual × 12 meses da $200,00 (el mes exacto, no el redondeado)', () => {
+    const cat = buildCatalogMap([product({ id: 9, kind: 'SERVICIO', code: 'SV-0002', monthlyCost: 0, annualCost: 200, hasProfit: false })]);
+    const r = computeQuote({ ...base, catalog: cat, items: [line('SV-0002', 1, { meses: 12 }), line('SV-0002', 12)] });
+    expect(r.totals.base).toBe(400);
+  });
+
+  it('el plazo se ignora en equipos y materiales', () => {
+    const r = computeQuote({ ...base, items: [line('EQ-0001', 8, { meses: 12 })] });
+    expect(r.totals.base).toBe(1000);
+  });
+
   it('margen propio de la línea gana al del proveedor', () => {
     const r = computeQuote({ ...base, items: [line('EQ-0001', 1, { customMargin: 50 })] });
     expect(r.totals.base).toBe(150);

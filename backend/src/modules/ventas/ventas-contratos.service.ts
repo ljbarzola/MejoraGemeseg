@@ -164,6 +164,8 @@ export class VentasContratosService {
       annexB: dto.annexB || null,
       annexC: dto.annexC || null,
       clientFillToken,
+      // El documento hereda el tipo de su plantilla (Contrato, Garantía…).
+      documentType: template.documentType ?? null,
       salesClientId: dto.salesClientId || null,
       companyId,
       createdBy,

@@ -40,6 +40,10 @@ import { VentasOportunidadesController } from './ventas-oportunidades.controller
 import { VentasAcuerdosController } from './ventas-acuerdos.controller';
 import { CotizadorCatalogoService } from './cotizador-catalogo.service';
 import { CotizadorCatalogoController } from './cotizador-catalogo.controller';
+import { CotizadorFichasService } from './cotizador-fichas.service';
+import { CotizadorFichasController } from './cotizador-fichas.controller';
+import { CotizadorConversacionService } from './cotizador-conversacion.service';
+import { CotizadorConversacionController } from './cotizador-conversacion.controller';
 import { CotizadorCotizacionesService } from './cotizador-cotizaciones.service';
 import { CotizadorCotizacionesController } from './cotizador-cotizaciones.controller';
 import { CotizadorCustodiaService } from './cotizador-custodia.service';
@@ -110,6 +114,8 @@ import { GoogleAuthService } from '../../common/services/google-auth.service';
     VentasWhatsappClicPublicoController,
     VentasWhatsappClicsController,
     CotizadorCatalogoController,
+    CotizadorFichasController,
+    CotizadorConversacionController,
     CotizadorCotizacionesController,
     CotizadorCustodiaController,
     CotizadorEnlacesController,
@@ -142,6 +148,8 @@ import { GoogleAuthService } from '../../common/services/google-auth.service';
     VentasHistorialExportService,
     VentasWhatsappClicsService,
     CotizadorCatalogoService,
+    CotizadorFichasService,
+    CotizadorConversacionService,
     CotizadorCotizacionesService,
     CotizadorCustodiaService,
     CotizadorEnlacesService,

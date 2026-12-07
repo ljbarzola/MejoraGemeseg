@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bot, Calculator, Check, FlaskConical, Hand, RotateCcw, Send, UserRound, X } from 'lucide-react';
+import { Bot, Calculator, Check, ExternalLink, FlaskConical, Hand, RotateCcw, Send, UserRound, X } from 'lucide-react';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import CotizacionBotModal from '../../components/ventas/CotizacionBotModal';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
@@ -20,6 +20,7 @@ import {
   type EstadoConversacion,
   type MensajeWa,
 } from '../../services/whatsappBot.service';
+import { getCotizacionesDeConversacion, type CotizacionDeConversacion } from '../../services/cotizador.service';
 import '../../styles/conversaciones.css';
 
 type Filtro = 'todas' | 'necesita' | 'sinleer';
@@ -70,6 +71,8 @@ export default function ConversacionesPage() {
   const [enviando, setEnviando] = useState(false);
   // Mensaje del bot cuya cotización se está viendo en la vista previa.
   const [verCot, setVerCot] = useState<MensajeWa | null>(null);
+  // Cotizaciones que un asesor armó en el Cotizador a partir de esta conversación (para «Ir a la cotización»).
+  const [cotsVinculadas, setCotsVinculadas] = useState<CotizacionDeConversacion[]>([]);
   // Borradores editados de las respuestas propuestas, por id de mensaje.
   const [borradores, setBorradores] = useState<Record<number, string>>({});
   const finRef = useRef<HTMLDivElement>(null);
@@ -87,6 +90,7 @@ export default function ConversacionesPage() {
   const cargarDetalle = useCallback(async (id: number) => {
     try {
       setDetalle(await getConversacion(id));
+      getCotizacionesDeConversacion(id).then(setCotsVinculadas).catch(() => setCotsVinculadas([]));
     } catch (err) {
       setError(mensajeDe(err, 'No se pudo abrir la conversación. Intenta de nuevo.'));
     }
@@ -243,6 +247,18 @@ export default function ConversacionesPage() {
                 </div>
               </header>
 
+              {cotsVinculadas.length > 0 && (
+                <div className="conv-cotizacion-tarjeta conv-cotizacion-tira">
+                  <span>
+                    Cotización de esta conversación: <strong>{cotsVinculadas[0].quoteNumber}</strong> · {usdConv(cotsVinculadas[0].total)} con IVA
+                    {cotsVinculadas.length > 1 ? ` (y ${cotsVinculadas.length - 1} más)` : ''}
+                  </span>
+                  <button type="button" className="auth-btn conv-btn-chico" onClick={() => navigate(`/ventas/cotizador?cotizacion=${cotsVinculadas[0].quoteId}`)}>
+                    <ExternalLink size={14} aria-hidden /> Ir a la cotización
+                  </button>
+                </div>
+              )}
+
               <div className="conv-mensajes" aria-live="polite">
                 {detalle.mensajes.filter((m) => m.estado !== 'DESCARTADO').map((m) => (
                   <Burbuja
@@ -253,6 +269,7 @@ export default function ConversacionesPage() {
                     puedeEscribir={puedeEscribir}
                     enviando={enviando}
                     onVerCotizacion={() => setVerCot(m)}
+                    cotizacionVinculada={cotsVinculadas.find((c) => c.messageId === m.id)}
                     onAprobar={() => aprobar(m)}
                     onDescartar={() => accion(() => descartarRespuesta(conv.id, m.id), 'Respuesta descartada.')}
                   />
@@ -302,7 +319,7 @@ export default function ConversacionesPage() {
 }
 
 function Burbuja({
-  m, borrador, onBorrador, puedeEscribir, enviando, onVerCotizacion, onAprobar, onDescartar,
+  m, borrador, onBorrador, puedeEscribir, enviando, onVerCotizacion, cotizacionVinculada, onAprobar, onDescartar,
 }: {
   m: MensajeWa;
   borrador: string | undefined;
@@ -310,6 +327,7 @@ function Burbuja({
   puedeEscribir: boolean;
   enviando: boolean;
   onVerCotizacion: () => void;
+  cotizacionVinculada?: CotizacionDeConversacion;
   onAprobar: () => void;
   onDescartar: () => void;
 }) {
@@ -331,20 +349,31 @@ function Burbuja({
           />
           {m.cotizacion && (
             <div className="conv-cotizacion-tarjeta">
-              <span>{resumenCotizacion(m.cotizacion)}</span>
-              <button type="button" className="btn-secondary" onClick={onVerCotizacion}>
-                <Calculator size={15} aria-hidden /> Ver cotización
-              </button>
+              {cotizacionVinculada ? (
+                <span>
+                  Cotización {cotizacionVinculada.quoteNumber} guardada: <strong>{usdConv(cotizacionVinculada.total)}</strong> con IVA.
+                  {Math.abs(cotizacionVinculada.total - totalDelBot(m.cotizacion)) > 0.005 && (
+                    <> Cambió respecto a lo que calculó el bot ({usdConv(totalDelBot(m.cotizacion))}): revisa que el texto de abajo diga lo mismo antes de enviarlo.</>
+                  )}
+                </span>
+              ) : (
+                <>
+                  <span>{resumenCotizacion(m.cotizacion)}</span>
+                  <button type="button" className="btn-secondary conv-btn-chico" onClick={onVerCotizacion}>
+                    <Calculator size={14} aria-hidden /> Ver cotización
+                  </button>
+                </>
+              )}
             </div>
           )}
           {m.error && <p className="conv-error-envio">{m.error}</p>}
           <span className="conv-borrador-acciones">
-            <button type="button" className="auth-btn" disabled={enviando || !valor.trim()} onClick={onAprobar}>
-              <Check size={16} aria-hidden /> {valor !== m.texto ? 'Enviar con mis cambios' : 'Aprobar y enviar'}
+            <button type="button" className="auth-btn conv-btn-chico" disabled={enviando || !valor.trim()} onClick={onAprobar}>
+              <Check size={14} aria-hidden /> {valor !== m.texto ? 'Enviar con mis cambios' : 'Aprobar y enviar'}
             </button>
             {m.estado === 'PROPUESTO' && (
-              <button type="button" className="btn-secondary" disabled={enviando} onClick={onDescartar}>
-                <X size={16} aria-hidden /> Descartar
+              <button type="button" className="btn-secondary conv-btn-chico" disabled={enviando} onClick={onDescartar}>
+                <X size={14} aria-hidden /> Descartar
               </button>
             )}
           </span>
@@ -363,10 +392,10 @@ function Burbuja({
 
 // Lo que ve la persona que revisa una cotización del bot: los números los calculó el sistema con las
 // tarifas del Cotizador (el bot no escribe precios); aquí se muestra con qué margen, para que la apruebe o la corrija.
+const usdConv = (n: unknown) => `$${Number(n ?? 0).toFixed(2)}`;
+const totalDelBot = (c: any): number => Number(c?.tipo === 'CUSTODIA' ? c.total : c?.totales?.total) || 0;
 function resumenCotizacion(c: any): string {
-  const usd = (n: unknown) => `$${Number(n ?? 0).toFixed(2)}`;
-  const total = c?.tipo === 'CUSTODIA' ? c.total : c?.totales?.total;
-  return `Cotización del sistema (${c?.tipo === 'CUSTODIA' ? 'custodia móvil' : 'productos'}): ${usd(total)} con IVA. Revísala antes de enviarla.`;
+  return `Cotización del sistema (${c?.tipo === 'CUSTODIA' ? 'custodia móvil' : 'productos'}): ${usdConv(totalDelBot(c))} con IVA. Revísala antes de enviarla.`;
 }
 
 // Solo en local (npm run dev): permite probar el bot sin una cuenta de Meta ni un número real.

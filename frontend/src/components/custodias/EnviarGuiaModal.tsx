@@ -142,7 +142,7 @@ export default function EnviarGuiaModal({ custodia, observaciones = 0, onClose }
   const alternarDocumento = (tipo: TipoDocumentoCustodia) =>
     setDocumentos((d) => DOCUMENTOS_CUSTODIA.map((x) => x.tipo).filter((t) => (t === tipo ? !d.includes(t) : d.includes(t))));
 
-  // Aviso en vivo del correo que se está escribiendo (ámbar, UX §29); un correo que no sirve se rechaza al agregarlo.
+  // Aviso en vivo del correo que se está escribiendo (ámbar, UX §33); un correo que no sirve se rechaza al agregarlo.
   const correoEscrito = nuevoCorreo.trim().toLowerCase();
   const avisoVivo = avisoCorreo(nuevoCorreo);
 

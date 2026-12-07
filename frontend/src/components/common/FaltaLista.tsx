@@ -10,7 +10,7 @@ export interface FaltaFormulario {
 }
 
 /**
- * «Falta: Cliente, Fecha de salida» junto al botón principal (UX §29). Cada nombre es un botón que lleva hasta ese
+ * «Falta: Cliente, Fecha de salida» junto al botón principal (UX §33). Cada nombre es un botón que lleva hasta ese
  * campo. Lo escrito pero inválido va aparte, como «Revisar: …». Sin nada pendiente no pinta nada.
  * `FormModal` lo pone solo; los formularios que no son ventana (pestañas de Configuración) lo usan al lado de su «Guardar».
  */
