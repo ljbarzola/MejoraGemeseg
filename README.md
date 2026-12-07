@@ -32,7 +32,7 @@ Ademas del rol, cada modulo es una "seccion" con su propio control de acceso:
 - Dentro de una seccion habilitada, el administrador de la empresa decide por usuario quien puede ver y quien puede editar, y puede dejar modulos fijos para todo su personal.
 - Inicio y Proyectos no se pueden negar a nadie; Buzon de Quejas y Encuestas estan abiertos a todo empleado.
 - El backend aplica las mismas reglas que el menu, no solo el frontend.
-- Secciones: Inicio, Proyectos, Administracion, Cacao, Custodias, Recursos Humanos, Ventas y CRM, Contratacion Publica, Sistemas, Mi Empresa y Empresas.
+- Secciones: Inicio, Proyectos, Administracion, Cacao, Recursos Humanos, Ventas y CRM, Contratacion Publica, Operaciones, Contabilidad, Marketing, Bitacora, Sistemas, Mi Empresa y Empresas (mas Buzon de Quejas y Encuestas). Custodias no es una seccion aparte: tiene su propio menu pero se gobierna con el permiso de Operaciones.
 
 ### Inicio, Proyectos y Tareas
 - **Inicio**: bienvenida, mis tareas (filtros que se recuerdan, fecha de vencimiento resaltada, columnas elegibles y orden por encabezado) y la tarjeta "¿Conoces a alguien interesado en Gemeseg?" para referir clientes.
@@ -53,7 +53,14 @@ Back-office de comercio de cacao que replica el proceso fisico: proveedores y cl
 ### Custodias
 Rutas y traslados de escoltas de seguridad. Estados `LISTO_PARA_CUSTODIAR → EN_CAMINO → LLEGO`, tipos hacienda, puerto y VIP, PDF de orden de custodia, consulta de viajes por cedula y el Agente de Custodia en el chat (reemplaza a GEME-BOT).
 
-**Custodias en campo (fases 1 y 2, en desarrollo local, sin desplegar):** la guia digital reemplaza la hoja de papel (numero de guia automatico, cliente del Directorio, hasta 4 custodios, contenedores o furgon y haciendas, campos configurables), se configura en Operaciones → Configuracion → Custodias (firmas, rutas, campos de la guia, fotos, correo, celulares, PIN y espacio) y se envia al cliente por correo con el PDF adjunto. El custodio usa una pagina web en el celular de la empresa (`/campo`, con cedula y PIN, sin senal incluida) para marcar salida, puntos y llegada, y subir fotos, novedades y firma. El seguimiento en vivo con mapa (fase 3) no esta construido.
+**Custodias como modulo propio (en desarrollo local, sin desplegar):** el menu «Custodias» (Resumen, Viajes, Monitoreo, Clientes, Procedimientos, Guardias y Configuracion) esta separado de Operaciones y usa el mismo permiso.
+- **Viajes y guia digital:** la guia reemplaza la hoja de papel (numero de guia automatico, cliente del Directorio y numero de guia del cliente, hasta 4 custodios, contenedores o furgon y haciendas, campos configurables). El formulario marca todo lo que falta, avisa de placas, contenedores o cedulas dudosas, guarda borradores y permite duplicar un viaje o dejar la llegada por definir; «Poner cedula» corrige a quien aparece sin ella.
+- **Celular del custodio (`/campo`) y app de Android:** con cedula y PIN (sin PINs faciles), sin senal incluida. Marca salida, puntos y una sola hoja de llegada; toma fotos, novedades, firma y sellos; dicta por voz y comparte por WhatsApp. La app «Gemeseg Custodio» (`app-custodio-android/`) abre esa misma pagina y suma la alarma con el celular bloqueado y la ubicacion en segundo plano.
+- **Seguimiento y Monitoreo:** el custodio marca cada cierto tiempo (por empresa o por viaje), el celular guarda su ubicacion cada pocos minutos y detecta paradas; la oficina ve los viajes en camino en un mapa con colores y una alarma que suena si una marcacion se atrasa. Las alertas se calculan mientras la oficina tiene Monitoreo (o cualquier pantalla) abierto.
+- **Documentos para el cliente:** guia en PDF y reporte de trazabilidad (modelo FOR-SC-119) con codigo de documento BASC/ISO, enviados por correo con las casillas de que documentos y a quien, o solos al llegar el viaje (encendido por defecto).
+- **Clientes y portal:** «Clientes» lista a quienes se presta custodia (los de Ventas llegan solos al ganar una custodia) y desde ahi se da acceso al **portal de clientes** (`/portal`): cada cliente, con su correo y contrasena, ve solo sus viajes en curso, el historial con PDF y fotos y los procedimientos que se le compartan; nunca ve alertas.
+- **Procedimientos:** biblioteca de permisos, procedimientos e instructivos con versiones y fecha de vencimiento; avisa antes de que venzan, el custodio los lee en el celular y el cliente en su portal.
+- **Configuracion** en cinco pestanas: Viaje (firmas, campos, fotos, rutas), Seguimiento, Envio al cliente (correo y documentos), Celulares y PIN, y Espacio.
 
 ### Recursos Humanos
 - **Reclutamiento**: postulantes sincronizados desde Google Drive, revision de documentos con apoyo de IA (la persona de RRHH siempre confirma) y contratacion que mueve la carpeta a su destino.
@@ -221,6 +228,7 @@ MejoraGemeseg/
 │           ├── ai/ agents/ knowledge-base/         # Agente Gemeseg, agentes y base de conocimiento
 │           ├── notifications/ mail/                # Notificaciones en la app y correo saliente
 │           ├── cacao/ custodias/                   # Modulos operativos
+│           ├── custodias-clientes/ custodias-portal/ # Clientes de Custodias y portal de clientes (/portal)
 │           ├── personal/                           # Recursos Humanos (Drive, cumplimiento, encuestas...)
 │           ├── ventas/                             # CRM y contratos con firma electronica
 │           ├── contratacion-publica/               # Contratos con el sector publico
@@ -228,6 +236,7 @@ MejoraGemeseg/
 │           ├── bitacora/                           # Bitácora del equipo (actividad en la app, en Google y en el navegador)
 │           └── cache/ queue/                       # Redis (opcional) y colas
 ├── extension-bitacora/                         # Extensión de Chrome y Edge de la Bitácora (ver su README)
+├── app-custodio-android/                       # App de Android del custodio (Capacitor, abre /campo; ver su README)
 ├── frontend/
 │   ├── vite.config.ts
 │   └── src/
@@ -253,7 +262,9 @@ La API completa se explora en Swagger (`/docs`). El detalle por modulo, con sus 
 | `/chat`, `/admin/agents`, `/agents`, `/company-knowledge-base` | Agente Gemeseg, agentes y base de conocimiento |
 | `/notifications` | Bandeja de notificaciones |
 | `/cacao/...` | Proveedores, recepciones, lotes, liquidaciones, embarques, cuentas, kardex |
-| `/custodias` | Custodias (viajes, guia digital y orden en PDF, configuracion, envio al cliente; sin dinero) |
+| `/custodias` | Custodias (viajes, guia digital, orden y reporte de trazabilidad en PDF, monitoreo y mapa, configuracion, procedimientos, envio al cliente; sin dinero) |
+| `/custodias-clientes/...` | Clientes de Custodias y los accesos de cada cliente al portal |
+| `/portal-custodias/...` | Portal de clientes de Custodias (token propio del cliente, sin sesion de usuario) |
 | `/custodias/campo/...`, `/public/custodias/fotos/:token` | Celular del custodio (token del celular + cedula y PIN, sin sesion de usuario) y enlace publico de fotos para el cliente |
 | `/contabilidad` | Contabilidad: pagos (con registro de pagado y extras/descuentos), tarifas y dashboard |
 | `/personal/...`, `/public/surveys/:token` | Recursos Humanos (reclutamiento, cumplimiento, capacitaciones, quejas, encuestas) |
@@ -302,4 +313,4 @@ Siempre se crea la rama desde un `main` recien actualizado (`git pull origin mai
 - [x] COMP-01: Gestion de empresas (CRUD, branding, logo)
 - [x] COMP-02: Datos por empresa (asociacion usuario-empresa, super admin)
 
-Desde entonces se sumaron, sin codigo de historia asignado: permisos por seccion, Cacao, Custodias, Recursos Humanos, Ventas y CRM, Contratacion Publica, Sistemas, notificaciones y la base de conocimiento del agente.
+Desde entonces se sumaron, sin codigo de historia asignado: permisos por seccion, Cacao, Custodias, Recursos Humanos, Ventas y CRM, Contratacion Publica, Sistemas, notificaciones y la base de conocimiento del agente; en Custodias, ademas: seguimiento con Monitoreo, portal de clientes y app de Android del custodio.

@@ -1,7 +1,10 @@
 import axios from 'axios';
 import type {
-  CambioGuia, EstadoCelular, GuiaFotosPublica, ResultadoEvento, SesionCampo, Ubicacion, ViajeCampo,
+  CambioGuia, EstadoCelular, GuiaFotosPublica, OperacionCarga, ResultadoEvento, SesionCampo, Ubicacion, ViajeCampo,
 } from '../types/custodiaCampo';
+import type { DatosMarcacion, DatosParada, UbicacionesEnvio, UbicacionesRespuesta } from '../types/custodiaSeguimiento';
+import type { ProcedimientoCampo } from '../types/procedimientos';
+import { esNativo, postJsonNativo } from '../utils/nativoCampo';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
@@ -115,11 +118,16 @@ export const getViajeCampo = () =>
 
 export interface EventoEnvio {
   clientUuid: string;
-  tipo: 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'OBSERVACION';
+  tipo: 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'OBSERVACION' | 'MARCACION';
   ocurridoEn: string;
   puntoId?: number;
   texto?: string;
   novedadTipo?: string;
+  /** Solo en la LLEGADA: dónde llegaron, escrito por el custodio (el servidor lo guarda solo si la oficina no lo tenía). */
+  direccionLlegada?: string;
+  ciudadLlegada?: string;
+  /** Solo en la MARCACION (`{ intacta }`) y en la NOVEDAD de tipo PARADA (`{ motivo, autorizada }`). */
+  datos?: DatosMarcacion | DatosParada;
   lat?: number;
   lng?: number;
   precisionM?: number;
@@ -155,8 +163,10 @@ export function enviarFoto(foto: Blob, miniatura: Blob, datos: DatosFoto) {
 export interface DatosFirma {
   clientUuid: string;
   momento: 'SALIDA' | 'LLEGADA';
+  /** Quien firma (recibe o entrega): nombre, y si los dio, su cédula y su cargo. */
   nombre: string;
   cedula?: string;
+  cargo?: string;
   imagenPng: string;
   firmadaEn: string;
   lat?: number;
@@ -168,6 +178,25 @@ export const enviarFirma = (datos: DatosFirma) =>
 
 export const enviarCambiosGuia = (cambios: CambioGuia[]) =>
   campoApi.patch('/custodias/campo/guia', { cambios }, { headers: cabeceras(true) }).then((r) => r.data);
+
+/** Contenedores, haciendas y sellos que llena el custodio (2026-12-03). */
+export const enviarCarga = (operaciones: OperacionCarga[]) =>
+  campoApi.patch('/custodias/campo/carga', { operaciones }, { headers: cabeceras(true) }).then((r) => r.data);
+
+/** Puntos de ubicación automáticos (y latido con `items: []`). Responde con el seguimiento al día. */
+export async function enviarUbicaciones(cuerpo: UbicacionesEnvio): Promise<UbicacionesRespuesta> {
+  // App de Android: con la pantalla apagada el WebView no saca peticiones a la red; la red de Android sí. Mismo
+  // endpoint, mismas cabeceras y mismo cuerpo (cada punto trae su clientUuid, reenviarlo no lo duplica).
+  if (esNativo()) {
+    const r = await postJsonNativo(`${API_URL}/custodias/campo/ubicaciones`, cabeceras(true), cuerpo, 30_000);
+    if (r) {
+      if (r.status >= 200 && r.status < 300) return r.data as UbicacionesRespuesta;
+      // Misma forma que un error de axios, para que `clasificarError` lo trate igual (401, 5xx, rechazado...).
+      throw Object.assign(new Error(`HTTP ${r.status}`), { response: { status: r.status, data: r.data } });
+    }
+  }
+  return campoApi.post('/custodias/campo/ubicaciones', cuerpo, { headers: cabeceras(true) }).then((res) => res.data as UbicacionesRespuesta);
+}
 
 // ---- Ubicación: UNA vez por evento, foto o firma; si falla o tarda, se sigue sin ella ----
 
@@ -199,3 +228,46 @@ export const getGuiaFotosPublica = (token: string) =>
 /** Dirección de la foto grande del enlace público (se abre con <img>, no necesita sesión). */
 export const urlFotoPublica = (token: string, fotoId: number) =>
   `${API_URL}/public/custodias/fotos/${encodeURIComponent(token)}/${fotoId}`;
+
+// ---- Procedimientos: documentos para consultar en el celular, también sin señal (2026-12-02) ----
+
+const K_PROCS = 'campo:procedimientos';
+const K_PROCS_GUARDADOS = 'campo:procedimientos-guardados';
+
+export const getProcedimientosCampo = () =>
+  campoApi.get('/custodias/campo/procedimientos', { headers: cabeceras(true) }).then((r) => r.data as ProcedimientoCampo[]);
+
+/**
+ * Dirección del archivo de un documento. Lleva la versión (`?v=`): cada versión tiene su propia dirección, así que lo
+ * que el service worker de /campo guarda para verlo sin señal nunca queda viejo.
+ */
+export const urlArchivoProcedimiento = (p: Pick<ProcedimientoCampo, 'id' | 'version'>) =>
+  `${API_URL}/custodias/campo/procedimientos/${p.id}/archivo?v=${p.version}`;
+
+/** Baja el archivo con el token del celular y de la persona. Sin señal lo responde el service worker si ya lo guardó. */
+export const bajarArchivoProcedimientoCampo = (p: Pick<ProcedimientoCampo, 'id' | 'version'>) =>
+  campoApi
+    .get(`/custodias/campo/procedimientos/${p.id}/archivo`, { headers: cabeceras(true), params: { v: p.version }, responseType: 'blob', timeout: 60_000 })
+    .then((r) => r.data as Blob);
+
+/** Última lista que se vio con señal, para poder abrirla sin ella. */
+export function leerProcedimientosGuardados(): ProcedimientoCampo[] | null {
+  const bruto = leer(K_PROCS);
+  if (!bruto) return null;
+  try {
+    const l = JSON.parse(bruto);
+    return Array.isArray(l) ? (l as ProcedimientoCampo[]) : null;
+  } catch { return null; }
+}
+export const guardarProcedimientos = (l: ProcedimientoCampo[]) => escribir(K_PROCS, JSON.stringify(l));
+
+/** Qué documentos (id:versión) ya se bajaron con el service worker activo, o sea, se pueden abrir sin señal. */
+export function leerArchivosGuardados(): Set<string> {
+  const bruto = leer(K_PROCS_GUARDADOS);
+  if (!bruto) return new Set();
+  try {
+    const l = JSON.parse(bruto);
+    return new Set(Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : []);
+  } catch { return new Set(); }
+}
+export const guardarArchivosGuardados = (s: Set<string>) => escribir(K_PROCS_GUARDADOS, JSON.stringify(Array.from(s)));

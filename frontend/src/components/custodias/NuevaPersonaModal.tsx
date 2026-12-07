@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { crearPersonaCustodia } from '../../services/custodia.service';
-import FormModal from '../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../common/FormModal';
+import AvisoCampo from './AvisoCampo';
+import { avisoCedula, avisoCorreo, avisoTelefono } from '../../utils/validacionDatos';
 
 const subtitulo: React.CSSProperties = {
   fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', textTransform: 'uppercase', margin: '14px 0 8px',
@@ -51,13 +53,19 @@ export default function NuevaPersonaModal({
     setForm((f) => ({ ...f, [name]: name === 'cedula' ? value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase() : value }));
   }
 
+  // La cédula es opcional; si se escribe, debe ser un documento posible. Lo que impide guardar se lista junto al botón.
+  const cedulaCorta = !!form.cedula && form.cedula.length < 5;
+  const cedulaInterna = /^(ID|TEMP)-/i.test(form.cedula);
+  const correoInvalido = !!form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim());
+  const faltan: FaltaFormulario[] = [
+    ...(form.nombre.trim().length < 3 ? [{ id: 'nueva-persona-nombre', etiqueta: 'Apellidos y nombres' }] : []),
+    ...(cedulaCorta || cedulaInterna ? [{ id: 'nueva-persona-cedula', etiqueta: 'Documento', tipo: 'revisar' as const }] : []),
+    ...(correoInvalido ? [{ id: 'nueva-persona-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
+  ];
+
   async function guardar() {
     setError('');
-    if (form.nombre.trim().length < 3) { setError('Escribe los apellidos y nombres.'); return; }
-    // La cédula es opcional; si se escribe, debe ser un documento posible.
-    if (form.cedula && form.cedula.length < 5) { setError('El documento debe tener al menos 5 caracteres, o déjalo vacío.'); return; }
-    if (/^(ID|TEMP)-/i.test(form.cedula)) { setError('El documento no puede empezar con «ID-» ni «TEMP-»: son claves internas.'); return; }
-    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) { setError('El correo no parece válido.'); return; }
+    if (faltan.length) return;
     setSaving(true);
     try {
       // Solo se mandan los datos opcionales que se llenaron.
@@ -85,40 +93,51 @@ export default function NuevaPersonaModal({
       saving={saving}
       error={error}
       ancho={560}
+      faltan={faltan}
+      alineado
     >
       <div className="form-group">
-        <label>Apellidos y nombres *</label>
-        <input name="nombre" value={form.nombre} onChange={cambiar} placeholder="Ej: Pérez Gómez Juan Carlos" maxLength={120} />
+        <label htmlFor="nueva-persona-nombre">Apellidos y nombres *</label>
+        <input id="nueva-persona-nombre" name="nombre" value={form.nombre} onChange={cambiar} placeholder="Ej: Pérez Gómez Juan Carlos" maxLength={120} />
       </div>
       <div className="form-group">
-        <label>Cédula o documento de identidad</label>
-        <input name="cedula" value={form.cedula} onChange={cambiar} placeholder="Cédula, pasaporte u otro documento (opcional)" maxLength={20} />
+        <label htmlFor="nueva-persona-cedula">Cédula o documento de identidad</label>
+        <input
+          id="nueva-persona-cedula" name="cedula" value={form.cedula} onChange={cambiar} placeholder="Ej: 0912345678" maxLength={20}
+          className={cedulaCorta || cedulaInterna ? 'input-error' : undefined}
+        />
+        {cedulaCorta && <span className="field-error" role="alert">El documento debe tener al menos 5 caracteres, o déjalo vacío.</span>}
+        {cedulaInterna && <span className="field-error" role="alert">No puede empezar con «ID-» ni «TEMP-»: son claves internas.</span>}
+        {!cedulaCorta && !cedulaInterna && <AvisoCampo aviso={avisoCedula(form.cedula)} />}
         <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>Si no la tienes a la mano, déjala vacía: RRHH la completa después en su ficha.</span>
       </div>
 
       <h3 style={subtitulo}>Datos opcionales</h3>
       <div className="form-row">
         <div className="form-group">
-          <label>Teléfono</label>
-          <input name="telefono" value={form.telefono} onChange={cambiar} maxLength={30} />
+          <label htmlFor="nueva-persona-telefono">Teléfono</label>
+          <input id="nueva-persona-telefono" name="telefono" value={form.telefono} onChange={cambiar} maxLength={30} placeholder="Ej: 0991234567" />
+          <AvisoCampo aviso={avisoTelefono(form.telefono)} />
         </div>
         <div className="form-group">
-          <label>Correo</label>
-          <input name="email" value={form.email} onChange={cambiar} maxLength={120} />
+          <label htmlFor="nueva-persona-correo">Correo</label>
+          <input id="nueva-persona-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} placeholder="Ej: juan@empresa.com" className={correoInvalido ? 'input-error' : undefined} />
+          {correoInvalido ? <span className="field-error" role="alert">El correo no parece válido.</span> : <AvisoCampo aviso={avisoCorreo(form.email)} />}
         </div>
       </div>
       <div className="form-group">
-        <label>Dirección</label>
-        <input name="direccion" value={form.direccion} onChange={cambiar} maxLength={200} />
+        <label htmlFor="nueva-persona-direccion">Dirección</label>
+        <input id="nueva-persona-direccion" name="direccion" value={form.direccion} onChange={cambiar} maxLength={200} placeholder="Ej: Cdla. Kennedy, calle 5 y la 3.ª" />
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>Contacto de emergencia</label>
-          <input name="contactoEmergenciaNombre" value={form.contactoEmergenciaNombre} onChange={cambiar} placeholder="Nombre" maxLength={120} />
+          <label htmlFor="nueva-persona-emergencia">Contacto de emergencia</label>
+          <input id="nueva-persona-emergencia" name="contactoEmergenciaNombre" value={form.contactoEmergenciaNombre} onChange={cambiar} placeholder="Ej: María Gómez" maxLength={120} />
         </div>
         <div className="form-group">
-          <label>Teléfono del contacto</label>
-          <input name="contactoEmergenciaTelefono" value={form.contactoEmergenciaTelefono} onChange={cambiar} maxLength={30} />
+          <label htmlFor="nueva-persona-emergencia-tel">Teléfono del contacto</label>
+          <input id="nueva-persona-emergencia-tel" name="contactoEmergenciaTelefono" value={form.contactoEmergenciaTelefono} onChange={cambiar} maxLength={30} placeholder="Ej: 0987654321" />
+          <AvisoCampo aviso={avisoTelefono(form.contactoEmergenciaTelefono)} />
         </div>
       </div>
     </FormModal>

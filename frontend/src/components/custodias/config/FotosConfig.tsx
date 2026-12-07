@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Plus, Trash2 } from 'lucide-react';
 import { updateConfigCustodias } from '../../../services/custodia.service';
 import {
   MAX_FOTOS_PEDIDAS, MAX_NOMBRE_FOTO_PEDIDA,
   type ConfigCustodias, type FotoPedidaConfig, type FotosPedidasConfig, type MomentoFotosPedidas, type TipoServicioFotos,
 } from '../../../types/custodiaGuia';
 import ErrorBanner from '../../common/ErrorBanner';
+import BloqueConfig from './BloqueConfig';
+import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
 
 const TIPOS: { key: TipoServicioFotos; label: string }[] = [
@@ -44,21 +46,22 @@ function limpio(e: Estado): FotosPedidasConfig {
   return r;
 }
 
-/** Devuelve el primer problema que encuentre (con el lugar donde está), o '' si todo está bien. */
-function revisar(c: FotosPedidasConfig): string {
+/** Todo lo que impide guardar, con el lugar donde está: un nombre vacío falta, uno repetido hay que revisarlo. */
+function pendientes(e: Estado): FaltaFormulario[] {
+  const lista: FaltaFormulario[] = [];
   for (const t of TIPOS) {
     for (const m of MOMENTOS) {
-      const lista = c[t.key][m.key];
       const donde = `${t.label}, ${m.titulo.toLowerCase()}`;
       const vistos = new Set<string>();
-      for (const f of lista) {
-        if (!f.nombre) return `Escribe el nombre de cada foto (${donde}).`;
-        if (vistos.has(f.nombre.toLowerCase())) return `«${f.nombre}» está repetida (${donde}).`;
-        vistos.add(f.nombre.toLowerCase());
+      for (const f of e[t.key][m.key]) {
+        const nombre = f.nombre.trim();
+        if (!nombre) lista.push({ id: `foto-pedida-${f.k}`, etiqueta: `Nombre de la foto (${donde})` });
+        else if (vistos.has(nombre.toLowerCase())) lista.push({ id: `foto-pedida-${f.k}`, etiqueta: `«${nombre}» repetida (${donde})`, tipo: 'revisar' });
+        vistos.add(nombre.toLowerCase());
       }
     }
   }
-  return '';
+  return lista;
 }
 
 /**
@@ -67,10 +70,8 @@ function revisar(c: FotosPedidasConfig): string {
  * varias fotos. Quien no puede escribir en Operaciones lo ve en solo lectura.
  */
 export default function FotosConfig({
-  config, soloLectura, onConfig, ayuda,
+  config, soloLectura, onConfig,
 }: {
-  /** Botón «?» de la página: va arriba a la derecha, junto al título. */
-  ayuda?: ReactNode;
   config: ConfigCustodias;
   soloLectura: boolean;
   onConfig: (c: ConfigCustodias) => void;
@@ -87,6 +88,9 @@ export default function FotosConfig({
 
   const cambio = JSON.stringify(limpio(estado)) !== JSON.stringify(config.fotosPedidas ? limpio(aEstado(config.fotosPedidas)) : limpio(aEstado(undefined)));
 
+  // El botón «Guardar» queda desactivado mientras algo falte; lo que falta se lista al lado.
+  const faltan = pendientes(estado);
+
   const poner = (t: TipoServicioFotos, m: MomentoFotosPedidas, f: (l: Fila[]) => Fila[]) => {
     setAviso('');
     setEstado((e) => ({ ...e, [t]: { ...e[t], [m]: f(e[t][m]) } }));
@@ -97,9 +101,8 @@ export default function FotosConfig({
   async function guardar() {
     setError('');
     setAviso('');
+    if (faltan.length) return;
     const datos = limpio(estado);
-    const problema = revisar(datos);
-    if (problema) { setError(problema); return; }
     setGuardando(true);
     try {
       onConfig(await updateConfigCustodias({ fotosPedidas: datos }));
@@ -112,15 +115,10 @@ export default function FotosConfig({
   }
 
   return (
-    <div className="admin-section">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-        <h3 style={{ margin: 0, fontSize: '1rem' }}>Fotos que se piden al custodio</h3>
-        {ayuda}
-      </div>
-      <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#718096' }}>
-        Para cada tipo de servicio, las fotos que el celular pide al salir y al llegar. Si una es obligatoria y falta, el custodio tiene que escribir por qué antes de continuar.
-        El custodio siempre puede agregar fotos sueltas durante el recorrido.
-      </p>
+    <BloqueConfig
+      id="fotos" titulo="Fotos que se piden al custodio" icono={Camera}
+      descripcion="Para cada tipo de servicio, las fotos que el celular pide al salir y al llegar. Si una es obligatoria y falta, el custodio tiene que escribir por qué antes de continuar. El custodio siempre puede agregar fotos sueltas durante el recorrido."
+    >
       <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
 
       {TIPOS.map((t) => (
@@ -140,7 +138,7 @@ export default function FotosConfig({
                   {lista.map((f) => (
                     <div key={f.k} className="fotos-fila">
                       <input
-                        type="text" value={f.nombre} disabled={soloLectura} maxLength={MAX_NOMBRE_FOTO_PEDIDA} placeholder="Ej: Carga"
+                        id={`foto-pedida-${f.k}`} type="text" value={f.nombre} disabled={soloLectura} maxLength={MAX_NOMBRE_FOTO_PEDIDA} placeholder="Ej: Carga"
                         aria-label={`Nombre de la foto (${t.label}, ${m.titulo.toLowerCase()})`}
                         onChange={(e) => cambiarFila(t.key, m.key, f.k, { nombre: e.target.value })}
                       />
@@ -189,10 +187,11 @@ export default function FotosConfig({
 
       {!soloLectura && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
-          <button type="button" className="auth-btn" disabled={!cambio || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" className="auth-btn" disabled={!cambio || guardando || faltan.length > 0} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <FaltaLista faltan={faltan} />
           {aviso && !cambio && <span style={{ fontSize: '0.82rem', color: '#276749' }}>{aviso}</span>}
         </div>
       )}
-    </div>
+    </BloqueConfig>
   );
 }

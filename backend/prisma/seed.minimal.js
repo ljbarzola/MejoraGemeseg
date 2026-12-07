@@ -128,14 +128,14 @@ async function main() {
   }
 
   const guardiasData = [
-    { nombre: 'Carlos Andrés Mendoza', cedula: '1712345678', entidad: 'Banco Pichincha - Matriz', telefono: '0991112222', email: 'carlos.mendoza@example.com', fechaNacimiento: '1988-03-15' },
-    { nombre: 'María José Salazar', cedula: '0923456789', entidad: 'Banco Pichincha - Matriz', telefono: '0992223333', email: 'maria.salazar@example.com', fechaNacimiento: '1992-07-22' },
-    { nombre: 'Luis Fernando Vera', cedula: '1734567890', entidad: 'Municipio de Quito', telefono: '0993334444', email: 'luis.vera@example.com', fechaNacimiento: '1985-11-05' },
-    { nombre: 'Diana Carolina Torres', cedula: '1745678901', entidad: 'Municipio de Quito', telefono: '0994445555', email: 'diana.torres@example.com', fechaNacimiento: '1990-01-30' },
-    { nombre: 'Jorge Eduardo Ramírez', cedula: '0956789012', entidad: 'Municipio de Quito', telefono: '0995556666', email: 'jorge.ramirez@example.com', fechaNacimiento: '1983-09-12' },
-    { nombre: 'Sandra Patricia Chávez', cedula: '1767890123', entidad: 'Corporación Favorita', telefono: '0996667777', email: 'sandra.chavez@example.com', fechaNacimiento: '1995-05-18' },
-    { nombre: 'Roberto Carlos Díaz', cedula: '1778901234', entidad: 'Corporación Favorita', telefono: '0997778888', email: 'roberto.diaz@example.com', fechaNacimiento: '1987-12-01' },
-    { nombre: 'Ana Lucía Herrera', cedula: '0989012345', entidad: null, telefono: '0998889999', email: 'ana.herrera@example.com', fechaNacimiento: '1991-04-08' },
+    { nombre: 'Mendoza López Carlos Andrés', cedula: '1712345678', entidad: 'Banco Pichincha - Matriz', telefono: '0991112222', email: 'carlos.mendoza@example.com', fechaNacimiento: '1988-03-15' },
+    { nombre: 'Salazar Ortiz María José', cedula: '0923456789', entidad: 'Banco Pichincha - Matriz', telefono: '0992223333', email: 'maria.salazar@example.com', fechaNacimiento: '1992-07-22' },
+    { nombre: 'Vera Castro Luis Fernando', cedula: '1734567890', entidad: 'Municipio de Quito', telefono: '0993334444', email: 'luis.vera@example.com', fechaNacimiento: '1985-11-05' },
+    { nombre: 'Torres Molina Diana Carolina', cedula: '1745678901', entidad: 'Municipio de Quito', telefono: '0994445555', email: 'diana.torres@example.com', fechaNacimiento: '1990-01-30' },
+    { nombre: 'Ramírez Suárez Jorge Eduardo', cedula: '0956789012', entidad: 'Municipio de Quito', telefono: '0995556666', email: 'jorge.ramirez@example.com', fechaNacimiento: '1983-09-12' },
+    { nombre: 'Chávez Rivas Sandra Patricia', cedula: '1767890123', entidad: 'Corporación Favorita', telefono: '0996667777', email: 'sandra.chavez@example.com', fechaNacimiento: '1995-05-18' },
+    { nombre: 'Díaz Andrade Roberto Carlos', cedula: '1778901234', entidad: 'Corporación Favorita', telefono: '0997778888', email: 'roberto.diaz@example.com', fechaNacimiento: '1987-12-01' },
+    { nombre: 'Herrera Paz Ana Lucía', cedula: '0989012345', entidad: null, telefono: '0998889999', email: 'ana.herrera@example.com', fechaNacimiento: '1991-04-08' },
   ];
 
   for (const g of guardiasData) {

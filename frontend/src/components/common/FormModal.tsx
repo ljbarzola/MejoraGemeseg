@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
 import ErrorBanner from './ErrorBanner';
+import FaltaLista, { type FaltaFormulario } from './FaltaLista';
+
+export type { FaltaFormulario };
 
 interface FormModalProps {
   title: string;
@@ -16,6 +19,15 @@ interface FormModalProps {
   ancho?: number;
   /** Tamaño de UX §30 (`modal-ventas-sm|md|lg`); si se indica, manda sobre `ancho`. */
   tamano?: 'sm' | 'md' | 'lg';
+  /**
+   * Lo que todavía impide guardar (UX §33): mientras haya algo, el botón principal queda desactivado y al lado
+   * se lista «Falta: Cliente, Fecha de salida», cada nombre es un botón que lleva hasta ese campo.
+   */
+  faltan?: FaltaFormulario[];
+  /** Se llama al pulsar un nombre de «Falta: …», justo antes de llevar a la persona al campo (p. ej. para marcarlos en rojo). */
+  onIrACampo?: (id: string) => void;
+  /** Alinea los campos de una misma fila: etiquetas de una sola línea y filas con `align-items: start` (UX §33). */
+  alineado?: boolean;
   children: ReactNode;
 }
 
@@ -26,7 +38,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -44,7 +56,7 @@ export default function FormModal({
 
   const alEnviar = (e: FormEvent) => {
     e.preventDefault();
-    if (!saving) onSubmit();
+    if (!saving && faltan.length === 0) onSubmit();
   };
 
   return (
@@ -55,14 +67,15 @@ export default function FormModal({
             <h3 id={titleId}>{title}</h3>
             <button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Cerrar">✕</button>
           </div>
-          <div className="modal-body" ref={cuerpoRef}>
+          <div className={alineado ? 'modal-body form-alineado' : 'modal-body'} ref={cuerpoRef}>
             {descripcion && <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>{descripcion}</p>}
             <ErrorBanner mensaje={error} />
             {children}
           </div>
           <div className="modal-actions">
+            <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
             <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando…' : submitLabel}</button>
+            <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>
           </div>
         </form>
       </div>

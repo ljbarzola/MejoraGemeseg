@@ -2,8 +2,11 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CustodiasConfigService, type CampoGuia } from './custodias-config.service';
 import { esMomentoFirma } from './custodias-campo.util';
+import { lineaControlDocumento } from './custodias-documentos.util';
+import { conservarSellos } from './custodias-sellos.util';
 import {
   MAX_CONTENEDORES,
+  MAX_GUIA_CLIENTE,
   MAX_HACIENDAS,
   type GuiaContenedor,
   type GuiaCustodia,
@@ -86,18 +89,30 @@ export class CustodiasGuiaService {
     return this.config.obtenerRuta(companyId, rutaId);
   }
 
-  async firmaEfectiva(companyId: number, guia: unknown, clienteId: number | null | undefined) {
-    return this.config.firmaMomentoEfectivo(companyId, esObjeto(guia) ? (guia as GuiaCustodia) : null, clienteId);
+  /** Cuándo firma el cliente: viaje, cliente, tipo de servicio o general (en ese orden). `tipo` = PUERTO, HACIENDA o VIP. */
+  async firmaEfectiva(
+    companyId: number,
+    guia: unknown,
+    clienteId: number | null | undefined,
+    tipo?: string | null,
+  ) {
+    return this.config.firmaMomentoEfectivo(companyId, esObjeto(guia) ? (guia as GuiaCustodia) : null, clienteId, tipo);
   }
 
   /** Todo lo que el PDF necesita además del viaje. */
-  async contextoPdf(companyId: number, custodia: { guia?: unknown; clienteId?: number | null; rutaId?: number | null }) {
-    const [campos, ruta, firmaMomento] = await Promise.all([
+  async contextoPdf(
+    companyId: number,
+    custodia: { guia?: unknown; clienteId?: number | null; rutaId?: number | null; tipoCustodia?: string | null },
+  ) {
+    const [campos, ruta, firmaMomento, config] = await Promise.all([
       this.config.listarCampos(companyId, true),
       this.rutaDeViaje(companyId, custodia.rutaId),
-      this.firmaEfectiva(companyId, custodia.guia, custodia.clienteId),
+      this.firmaEfectiva(companyId, custodia.guia, custodia.clienteId, custodia.tipoCustodia),
+      this.config.leerConfig(companyId),
     ]);
-    return { campos, ruta, firmaMomento };
+    // Código, versión y vigencia del documento (BASC/ISO) para la cabecera del PDF.
+    const control = lineaControlDocumento(config.controlDocumentos.GUIA);
+    return { campos, ruta, firmaMomento, control };
   }
 
   // ───────────────────────────── Preparar el viaje a guardar ─────────────────────────────
@@ -148,6 +163,9 @@ export class CustodiasGuiaService {
     if (!esObjeto(p.guia)) throw new BadRequestException('La guía del viaje no es válida.');
     const campos = await this.config.listarCampos(companyId, true);
     const { guia, columnas } = this.normalizarGuia(p.guia, p.tipo, campos, p.custodios);
+    // Los sellos los registra el custodio en el celular y el formulario de la oficina no los trae: se llevan de la guía anterior.
+    const sellos = conservarSellos(esObjeto(p.actual?.guia) ? (p.actual!.guia as GuiaCustodia) : null, guia.contenedores?.length ?? 0);
+    if (sellos.length) guia.sellos = sellos;
     return { clienteId, cliente, rutaId, guia, columnas };
   }
 
@@ -207,6 +225,13 @@ export class CustodiasGuiaService {
   ) {
     const usados = new Set<number>();
     const guia: GuiaCustodia = {};
+
+    // Número de guía o pedido del cliente: texto libre y opcional, hasta 40 caracteres.
+    const guiaCliente = texto(entrada.numeroGuiaCliente, 1000);
+    if (guiaCliente.length > MAX_GUIA_CLIENTE) {
+      throw new BadRequestException(`El número de guía del cliente puede tener hasta ${MAX_GUIA_CLIENTE} caracteres.`);
+    }
+    if (guiaCliente) guia.numeroGuiaCliente = guiaCliente;
 
     // Contacto en sitio
     if (esObjeto(entrada.contactoSitio)) {
@@ -297,10 +322,7 @@ export class CustodiasGuiaService {
             throw new BadRequestException(`Los sacos de la hacienda ${i + 1} deben ser un número entero mayor a 0.`);
           }
         }
-        // Misma regla de siempre, aplicada a la primera hacienda: nombre y sacos mayores a 0.
-        if (i === 0 && sacos === null) {
-          throw new BadRequestException('Indica la cantidad de sacos de la hacienda.');
-        }
+        // Los sacos no se exigen aquí: la carga la completa el custodio en el celular (se exige antes de llegar).
         const hacienda: GuiaHacienda = {
           nombre,
           guia: texto(h.guia, 60),
@@ -338,7 +360,8 @@ export class CustodiasGuiaService {
 
   /**
    * Los campos obligatorios que llena la oficina (activos y de este tipo de servicio) deben tener valor. Los que
-   * llena el custodio en ruta no se exigen todavía (Fase 1). `nombrado`: cómo se dice dónde falta.
+   * llena el custodio en ruta no se exigen al guardar desde la oficina, y los sellos tampoco: se anotan en el celular
+   * (2026-12-03). `nombrado`: cómo se dice dónde falta.
    */
   private exigirObligatorios(
     campos: CampoGuia[],
@@ -349,7 +372,7 @@ export class CustodiasGuiaService {
     conNombre = false,
   ) {
     for (const c of campos) {
-      if (!c.activo || !c.obligatorio || c.llenaQuien !== 'OFICINA' || !this.aplica(c, tipo, bloque)) continue;
+      if (!c.activo || !c.obligatorio || c.esSello || c.llenaQuien !== 'OFICINA' || !this.aplica(c, tipo, bloque)) continue;
       if (!tieneValor(valores[String(c.id)])) {
         const mensaje = conNombre ? donde(`"${c.nombre}"`) : `"${c.nombre}"`;
         throw new BadRequestException(`Falta ${mensaje}.`);

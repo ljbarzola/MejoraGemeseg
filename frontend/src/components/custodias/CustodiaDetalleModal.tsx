@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Mail } from 'lucide-react';
+import { FileText, Mail } from 'lucide-react';
 import { descargarOrdenCustodia, getCustodia } from '../../services/custodia.service';
 import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo } from '../../types/custodiaGuia';
 import type { ObservacionCustodio } from '../../types/custodiaCampo';
 import ErrorBanner from '../common/ErrorBanner';
 import EnviarGuiaModal from './EnviarGuiaModal';
 import RecorridoCampo from './RecorridoCampo';
+import TrazabilidadModal from './TrazabilidadModal';
 
 const ESTADO_LABELS: Record<string, string> = {
   LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
@@ -55,12 +56,12 @@ function Dato({ etiqueta, valor, mono = false }: { etiqueta: string; valor?: str
 
 const valorLegible = (v: ValorCampo | undefined) => (v === true ? 'Sí' : v === false ? 'No' : v === null || v === undefined || v === '' ? '—' : String(v));
 
-/** Los campos configurados de un bloque, con el nombre con que se guardaron (sellos primero). */
+/** Los campos configurados de un bloque, con el nombre con que se guardaron (sellos primero). Los campos-sello ya salen en la sección «Sellos» del recorrido, junto con los del custodio. */
 function listarCampos(campos: Record<string, ValorCampo> | undefined, etiquetas: Record<string, EtiquetaCampo> | undefined) {
   return Object.entries(campos ?? {})
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([id, v]) => ({ id, nombre: etiquetas?.[id]?.nombre ?? 'Campo', valor: valorLegible(v), esSello: !!etiquetas?.[id]?.esSello, orden: etiquetas?.[id]?.orden ?? 999 }))
-    .sort((a, b) => Number(b.esSello) - Number(a.esSello) || a.orden - b.orden);
+    .filter(([id, v]) => v !== null && v !== undefined && v !== '' && !etiquetas?.[id]?.esSello)
+    .map(([id, v]) => ({ id, nombre: etiquetas?.[id]?.nombre ?? 'Campo', valor: valorLegible(v), orden: etiquetas?.[id]?.orden ?? 999 }))
+    .sort((a, b) => a.orden - b.orden);
 }
 
 function Campos({ lista }: { lista: ReturnType<typeof listarCampos> }) {
@@ -84,6 +85,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
   const [bajando, setBajando] = useState(false);
   const [completa, setCompleta] = useState<any>(null);
   const [enviando, setEnviando] = useState(false);
+  const [verTrazabilidad, setVerTrazabilidad] = useState(false);
   // Lo que el custodio avisó desde el celular sobre los datos del viaje (las lee RecorridoCampo).
   const [observaciones, setObservaciones] = useState<ObservacionCustodio[]>([]);
 
@@ -166,6 +168,9 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
                 <Mail size={15} /> Enviar al cliente
               </button>
             )}
+            <button type="button" className="btn-secondary" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <FileText size={15} /> Reporte de trazabilidad
+            </button>
             <button type="button" className="auth-btn" onClick={bajarPdf} disabled={bajando}>
               {bajando ? 'Generando...' : 'PDF'}
             </button>
@@ -208,6 +213,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
               </span>
             </div>
             <Dato etiqueta="Cliente" valor={custodia.cliente} />
+            <Dato etiqueta="Guía del cliente" valor={guia.numeroGuiaCliente} mono />
             <Dato etiqueta="Placa Gemeseg" valor={custodia.placa} mono />
             <Dato etiqueta="Patrulla" valor={custodia.patrulla} />
             <Dato etiqueta="Firma del cliente" valor={momento ? etiquetaMomento(momento) : '—'} />
@@ -232,7 +238,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             </div>
             <div style={caja}>
               <div style={titulo}>Llegada</div>
-              <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>{[custodia.ciudadLlegada, custodia.direccionLlegada].filter(Boolean).join(' · ') || '—'}</div>
+              <div style={{ fontSize: '0.86rem', fontWeight: 600 }}>{[custodia.ciudadLlegada, custodia.direccionLlegada].filter(Boolean).join(' · ') || 'Por definir'}</div>
               <div style={{ fontSize: '0.78rem', color: '#718096' }}>{formatFechaHora(custodia.fechaHoraLlegada)}</div>
             </div>
           </div>
@@ -342,7 +348,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             </div>
           )}
 
-          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} conCelular={!!(custodia.dispositivo || custodia.dispositivoId)} onObservaciones={setObservaciones} />
+          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} conCelular={!!(custodia.dispositivo || custodia.dispositivoId)} contenedores={contenedores} onObservaciones={setObservaciones} />
 
           <div style={{ fontSize: '0.72rem', color: '#718096', textAlign: 'right' }}>
             Registrado: {formatFecha(custodia.createdAt)}
@@ -350,6 +356,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
         </div>
       </div>
 
+      {verTrazabilidad && <TrazabilidadModal custodiaId={custodia.id} numeroGuia={custodia.numeroGuia} onClose={() => setVerTrazabilidad(false)} />}
       {enviando && <EnviarGuiaModal custodia={custodia} observaciones={observaciones.length} onClose={() => setEnviando(false)} />}
     </div>
   );

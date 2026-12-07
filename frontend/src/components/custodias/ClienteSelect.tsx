@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { Plus, X } from 'lucide-react';
 import { buscarClientesCustodia, crearClienteCustodia } from '../../services/custodia.service';
 import type { ClienteDirectorio } from '../../types/custodiaGuia';
-import FormModal from '../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../common/FormModal';
+import AvisoCampo from './AvisoCampo';
+import { avisoCorreo, avisoTelefono } from '../../utils/validacionDatos';
 
 /** Mensaje corto para la persona: el servidor manda uno en español; si no, uno general. */
 export function mensajeDeError(err: any, general: string): string {
@@ -40,10 +42,16 @@ function NuevoClienteModal({
 
   const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
+  // Lo que impide guardar (el botón queda desactivado y se lista al lado, «Falta: …»).
+  const correoInvalido = !!form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim());
+  const faltan: FaltaFormulario[] = [
+    ...(form.name.trim().length < 2 ? [{ id: 'nuevo-cliente-nombre', etiqueta: 'Nombre o razón social' }] : []),
+    ...(correoInvalido ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
+  ];
+
   async function guardar() {
     setError('');
-    if (form.name.trim().length < 2) { setError('Escribe el nombre del cliente.'); return; }
-    if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) { setError('El correo no parece válido.'); return; }
+    if (faltan.length) return;
     setSaving(true);
     try {
       const datos: { name: string; ruc?: string; email?: string; phone?: string } = { name: form.name.trim() };
@@ -69,24 +77,28 @@ function NuevoClienteModal({
       saving={saving}
       error={error}
       ancho={520}
+      faltan={faltan}
+      alineado
     >
       <div className="form-group">
-        <label>Nombre o razón social *</label>
-        <input name="name" value={form.name} onChange={cambiar} maxLength={160} />
+        <label htmlFor="nuevo-cliente-nombre">Nombre o razón social *</label>
+        <input id="nuevo-cliente-nombre" name="name" value={form.name} onChange={cambiar} maxLength={160} placeholder="Ej: Exportadora Andina S.A." />
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>RUC</label>
-          <input name="ruc" value={form.ruc} onChange={cambiar} maxLength={20} placeholder="Opcional" />
+          <label htmlFor="nuevo-cliente-ruc">RUC</label>
+          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} maxLength={20} placeholder="Ej: 0991234567001" />
         </div>
         <div className="form-group">
-          <label>Teléfono</label>
-          <input name="phone" value={form.phone} onChange={cambiar} maxLength={30} placeholder="Opcional" />
+          <label htmlFor="nuevo-cliente-telefono">Teléfono</label>
+          <input id="nuevo-cliente-telefono" name="phone" value={form.phone} onChange={cambiar} maxLength={30} placeholder="Ej: 0991234567" />
+          <AvisoCampo aviso={avisoTelefono(form.phone)} />
         </div>
       </div>
       <div className="form-group">
-        <label>Correo</label>
-        <input name="email" value={form.email} onChange={cambiar} maxLength={120} placeholder="Opcional" />
+        <label htmlFor="nuevo-cliente-correo">Correo</label>
+        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} placeholder="Ej: compras@empresa.com" className={correoInvalido ? 'input-error' : undefined} />
+        {correoInvalido ? <span className="field-error" role="alert">El correo no parece válido.</span> : <AvisoCampo aviso={avisoCorreo(form.email)} />}
       </div>
     </FormModal>
   );
@@ -155,7 +167,7 @@ export default function ClienteSelect({
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="truncate" style={{ fontWeight: 600, fontSize: '0.9rem' }}>{value.nombre}</div>
           {value.id == null && (
-            <div style={{ fontSize: '0.72rem', color: '#b7791f' }}>Escrito a mano en un viaje anterior: no está vinculado al Directorio.</div>
+            <div style={{ fontSize: '0.72rem', color: '#b7791f' }}>Escrito a mano en un viaje anterior: no está vinculado a un cliente de Custodias › Clientes.</div>
           )}
         </div>
         {!soloLectura && (
@@ -176,7 +188,7 @@ export default function ClienteSelect({
     <div ref={ref} style={{ position: 'relative' }}>
       <input
         value={texto}
-        placeholder="Buscar cliente del Directorio por nombre o RUC"
+        placeholder="Ej: Exportadora Andina (busca por nombre o RUC)"
         onFocus={() => setAbierto(true)}
         onChange={(e) => { setTexto(e.target.value); setAbierto(true); }}
         autoComplete="off"
@@ -188,7 +200,7 @@ export default function ClienteSelect({
           style={{ position: 'absolute', zIndex: 20, left: 0, right: 0, top: '100%', marginTop: 4, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.12)', maxHeight: 260, overflowY: 'auto' }}
         >
           {cargando && resultados.length === 0 && <div style={{ padding: 12, fontSize: '0.82rem', color: '#718096' }}>Buscando...</div>}
-          {falla && <div style={{ padding: 12, fontSize: '0.82rem', color: '#c53030' }}>No se pudo buscar en el Directorio. Inténtalo de nuevo.</div>}
+          {falla && <div style={{ padding: 12, fontSize: '0.82rem', color: '#c53030' }}>No se pudo buscar en Custodias › Clientes. Inténtalo de nuevo.</div>}
           {!cargando && !falla && resultados.length === 0 && (
             <div style={{ padding: 12, fontSize: '0.82rem', color: '#718096' }}>Ningún cliente coincide.</div>
           )}

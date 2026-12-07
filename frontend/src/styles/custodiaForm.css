@@ -1,0 +1,38 @@
+/* Formulario de «Nueva custodia» (2026-12-02): campos hechos de varias piezas marcados en rojo, y avisos de datos dudosos. */
+
+/* Selectores de persona y de cliente: el borde rojo va en su cuadro de texto, igual que un campo normal con error. */
+.campo-invalido input,
+.campo-invalido select,
+.campo-invalido textarea {
+  border-color: #e53e3e !important;
+  box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.15);
+}
+
+/* Aviso ámbar bajo un campo: algo parece mal escrito, pero se puede guardar igual. */
+.campo-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #b7791f;
+}
+.campo-aviso svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+/* Aviso de que se recuperó lo que se estaba escribiendo. */
+.custodia-borrador {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #ebf4ff;
+  color: #2b6cb0;
+  font-size: 0.82rem;
+}

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Power } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileText, Pencil, Power } from 'lucide-react';
 import {
   activarCampoCustodia, crearCampoCustodia, editarCampoCustodia, getCamposCustodia, ordenarCamposCustodia,
 } from '../../../services/custodia.service';
 import type { BloqueCampo, CampoGuia, CampoGuiaForm, TipoDatoCampo, TipoServicioCampo } from '../../../types/custodiaGuia';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
-import FormModal from '../../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import CajaBuscar, { coincideBusqueda } from './CajaBuscar';
 import ColumnPickerMenu from '../../common/ColumnPickerMenu';
@@ -14,6 +14,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/Colu
 import RowActionsMenu, { type RowAction } from '../../common/RowActionsMenu';
 import { mensajeDeError } from '../ClienteSelect';
 import NumeracionGuiasCard from './NumeracionGuiasCard';
+import BloqueConfig from './BloqueConfig';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -21,10 +22,10 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Puerto', HACIENDA: 'Hacienda', VIP: 'VIP' };
 const BLOQUES: Record<BloqueCampo, string> = { GENERAL: 'General', CONTENEDOR: 'Contenedor', HACIENDA: 'Hacienda' };
 const TIPOS: Record<TipoDatoCampo, string> = { TEXTO: 'Texto', NUMERO: 'Número', FECHA: 'Fecha', LISTA: 'Lista', SI_NO: 'Sí / No' };
-const QUIEN: Record<string, string> = { OFICINA: 'Oficina', CUSTODIO: 'Custodio en ruta' };
+const QUIEN: Record<string, string> = { OFICINA: 'Oficina', CUSTODIO: 'Custodio' };
 
 const COLUMNAS: { key: string; label: string }[] = [
-  { key: 'servicio', label: 'Tipo de servicio' },
+  { key: 'servicio', label: 'Servicio' },
   { key: 'bloque', label: 'Bloque' },
   { key: 'tipo', label: 'Tipo' },
   { key: 'quien', label: 'Lo llena' },
@@ -33,7 +34,8 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'estado', label: 'Estado' },
 ];
 const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
-const ANCHO: Record<string, number> = { servicio: 150, bloque: 110, tipo: 100, quien: 140, obligatorio: 110, pdf: 90, estado: 100 };
+// Anchos pensados para 1530 px sin recortar cabeceras ni la ficha de estado (cabecera en mayúsculas + el botón del filtro).
+const ANCHO: Record<string, number> = { servicio: 130, bloque: 120, tipo: 90, quien: 130, obligatorio: 150, pdf: 105, estado: 140 };
 const ORDEN_BLOQUES: BloqueCampo[] = ['GENERAL', 'CONTENEDOR', 'HACIENDA'];
 
 /** Los bloques que cada tipo de servicio admite: Contenedor solo en Puerto y Hacienda solo en Hacienda. */
@@ -66,15 +68,21 @@ function CampoModal({
     if (!bloquesDe(v).includes(bloque)) setBloque('GENERAL');
   }
 
+  const lista = opciones.split('\n').map((o) => o.trim()).filter(Boolean);
+  // Lo que impide guardar: el botón queda desactivado y se lista al lado («Falta: …»).
+  const faltan: FaltaFormulario[] = [
+    ...(!nombre.trim() ? [{ id: 'campo-nombre', etiqueta: 'Nombre' }] : []),
+    ...(tipo === 'LISTA' && lista.length < 2 ? [{ id: 'campo-opciones', etiqueta: 'Opciones (mínimo dos)' }] : []),
+  ];
+
   async function guardar() {
     setError('');
-    if (!nombre.trim()) { setError('Escribe el nombre del campo.'); return; }
-    const lista = opciones.split('\n').map((o) => o.trim()).filter(Boolean);
-    if (tipo === 'LISTA' && lista.length < 2) { setError('Una lista necesita al menos dos opciones, una por renglón.'); return; }
+    if (faltan.length) return;
     const datos: CampoGuiaForm = {
       nombre: nombre.trim(), tipoServicio: servicio, bloque, tipo,
       opciones: tipo === 'LISTA' ? Array.from(new Set(lista)) : [],
-      obligatorio, llenaQuien, enPdf,
+      // Los sellos los completa siempre el custodio en campo: nunca se exigen en la oficina.
+      obligatorio: bloqueado ? false : obligatorio, llenaQuien, enPdf,
     };
     setSaving(true);
     try {
@@ -98,21 +106,23 @@ function CampoModal({
       saving={saving}
       error={error}
       ancho={640}
+      faltan={faltan}
+      alineado
     >
       <div className="form-group">
-        <label>Nombre *</label>
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} placeholder="Ej: Candado de seguridad" />
+        <label htmlFor="campo-nombre">Nombre *</label>
+        <input id="campo-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} placeholder="Ej: Candado de seguridad" />
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>Tipo de servicio</label>
-          <select value={servicio} disabled={bloqueado} onChange={(e) => cambiarServicio(e.target.value as TipoServicioCampo)}>
+          <label htmlFor="campo-servicio">Tipo de servicio</label>
+          <select id="campo-servicio" value={servicio} disabled={bloqueado} onChange={(e) => cambiarServicio(e.target.value as TipoServicioCampo)}>
             {(Object.keys(SERVICIOS) as TipoServicioCampo[]).map((s) => <option key={s} value={s}>{SERVICIOS[s]}</option>)}
           </select>
         </div>
         <div className="form-group">
-          <label>Dónde va en la guía</label>
-          <select value={bloque} disabled={bloqueado} onChange={(e) => setBloque(e.target.value as BloqueCampo)}>
+          <label htmlFor="campo-bloque">Dónde va en la guía</label>
+          <select id="campo-bloque" value={bloque} disabled={bloqueado} onChange={(e) => setBloque(e.target.value as BloqueCampo)}>
             {bloquesDe(servicio).map((b) => <option key={b} value={b}>{BLOQUES[b]}</option>)}
           </select>
           <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>
@@ -122,29 +132,33 @@ function CampoModal({
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>Tipo de dato</label>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoDatoCampo)}>
+          <label htmlFor="campo-tipo">Tipo de dato</label>
+          <select id="campo-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoDatoCampo)}>
             {(Object.keys(TIPOS) as TipoDatoCampo[]).map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}
           </select>
         </div>
         <div className="form-group">
-          <label>Lo llena</label>
-          <select value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as 'OFICINA' | 'CUSTODIO')}>
+          <label htmlFor="campo-llena">Lo llena</label>
+          <select id="campo-llena" value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as 'OFICINA' | 'CUSTODIO')}>
             <option value="OFICINA">La oficina, al registrar el viaje</option>
-            <option value="CUSTODIO">El custodio, en ruta</option>
+            <option value="CUSTODIO">El custodio, en campo</option>
           </select>
         </div>
       </div>
       {tipo === 'LISTA' && (
         <div className="form-group">
-          <label>Opciones (una por renglón)</label>
-          <textarea value={opciones} onChange={(e) => setOpciones(e.target.value)} rows={4} placeholder={'Ej:\nBueno\nRegular\nMalo'} />
+          <label htmlFor="campo-opciones">Opciones (una por renglón) *</label>
+          <textarea id="campo-opciones" value={opciones} onChange={(e) => setOpciones(e.target.value)} rows={4} placeholder={'Ej:\nBueno\nRegular\nMalo'} />
         </div>
       )}
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-        <input type="checkbox" checked={obligatorio} onChange={(e) => setObligatorio(e.target.checked)} />
+        <input type="checkbox" checked={bloqueado ? false : obligatorio} disabled={bloqueado} onChange={(e) => setObligatorio(e.target.checked)} />
         Obligatorio
-        <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>(solo se exige a la oficina; los del custodio no se exigen todavía)</span>
+        <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>
+          {bloqueado
+            ? '(los sellos los completa el custodio en campo: no se exigen a la oficina)'
+            : '(solo se exige a la oficina; los del custodio no se exigen todavía)'}
+        </span>
       </label>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
         <input type="checkbox" checked={enPdf} onChange={(e) => setEnPdf(e.target.checked)} />
@@ -186,7 +200,7 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
   const sn = (b: boolean) => (b ? 'Sí' : 'No');
   const cf = useColumnFilters<CampoGuia>(base, [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (c) => c.nombre },
-    { key: 'servicio', etiqueta: 'Tipo de servicio', tipo: 'valores', orden: Object.keys(SERVICIOS), getValues: (c) => ({ valor: c.tipoServicio, etiqueta: SERVICIOS[c.tipoServicio] }) },
+    { key: 'servicio', etiqueta: 'Servicio', tipo: 'valores', orden: Object.keys(SERVICIOS), getValues: (c) => ({ valor: c.tipoServicio, etiqueta: SERVICIOS[c.tipoServicio] }) },
     { key: 'bloque', etiqueta: 'Bloque', tipo: 'valores', orden: ORDEN_BLOQUES, getValues: (c) => ({ valor: c.bloque, etiqueta: BLOQUES[c.bloque] }) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TIPOS), getValues: (c) => ({ valor: c.tipo, etiqueta: TIPOS[c.tipo] }) },
     { key: 'quien', etiqueta: 'Lo llena', tipo: 'valores', orden: Object.keys(QUIEN), getValues: (c) => ({ valor: c.llenaQuien, etiqueta: QUIEN[c.llenaQuien] }) },
@@ -258,7 +272,10 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
   };
 
   return (
-    <>
+    <BloqueConfig
+      id="campos" titulo="Campos de la guía" icono={FileText}
+      descripcion="Los datos que se piden además de los fijos, como los sellos de los contenedores: dónde van, qué tipo de dato son, si son obligatorios, quién los llena y si salen en el PDF. Desactivar un campo no borra lo ya escrito en los viajes."
+    >
       <NumeracionGuiasCard soloLectura={soloLectura} />
       <ErrorBanner mensaje={error} />
       <div className="filter-bar">
@@ -279,7 +296,7 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
         </div>
       </div>
       <ChipsFiltros cf={cf} />
-      <div className="admin-section">
+      <div className="admin-section cfgb-tabla">
         {cargando && campos.length === 0 ? (
           <div className="loading-state">Cargando campos...</div>
         ) : campos.length === 0 ? (
@@ -289,7 +306,7 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Nombre <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: 200 }}>Nombre <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k] }}>{COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>
                   ))}
@@ -329,6 +346,6 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
           onCancel={() => setDesactivando(null)}
         />
       )}
-    </>
+    </BloqueConfig>
   );
 }

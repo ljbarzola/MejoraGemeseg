@@ -1,42 +1,71 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Camera, FileText, HardDrive, HelpCircle, KeyRound, Mail, Pencil, Plus, Route, Smartphone } from 'lucide-react';
+import { HardDrive, HelpCircle, MapPinned, Plus, Route, Send, Smartphone } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import FirmasConfig from '../../components/custodias/config/FirmasConfig';
 import RutasConfig from '../../components/custodias/config/RutasConfig';
 import CamposConfig from '../../components/custodias/config/CamposConfig';
 import FotosConfig from '../../components/custodias/config/FotosConfig';
+import SeguimientoConfig from '../../components/custodias/config/SeguimientoConfig';
 import CorreoConfig from '../../components/custodias/config/CorreoConfig';
+import DocumentosConfig from '../../components/custodias/config/DocumentosConfig';
 import CelularesConfig from '../../components/custodias/config/CelularesConfig';
 import PinesConfig from '../../components/custodias/config/PinesConfig';
 import EspacioConfig from '../../components/custodias/config/EspacioConfig';
+import '../../styles/custodiaConfig.css';
 import { getConfigCustodias } from '../../services/custodia.service';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { ConfigCustodias } from '../../types/custodiaGuia';
 
-type Pestana = 'firmas' | 'rutas' | 'campos' | 'fotos' | 'correo' | 'celulares' | 'pines' | 'espacio';
+type Pestana = 'viaje' | 'seguimiento' | 'envio' | 'celulares' | 'espacio';
 
+/** Los bloques de cada pestaña, en el orden en que se apilan. `id` es el ancla (`#cfg-<id>`) y el valor de `?seccion=`. */
 const PESTANAS = [
-  { key: 'firmas' as const, label: 'Firmas', icon: Pencil },
-  { key: 'rutas' as const, label: 'Rutas', icon: Route },
-  { key: 'campos' as const, label: 'Campos de la guía', icon: FileText },
-  { key: 'fotos' as const, label: 'Fotos', icon: Camera },
-  { key: 'correo' as const, label: 'Correo', icon: Mail },
-  { key: 'celulares' as const, label: 'Celulares', icon: Smartphone },
-  { key: 'pines' as const, label: 'Custodios con PIN', icon: KeyRound },
-  { key: 'espacio' as const, label: 'Espacio', icon: HardDrive },
+  { key: 'viaje' as const, label: 'Viaje', icon: Route, indice: true, bloques: [
+    { id: 'firmas', label: 'Firmas' }, { id: 'campos', label: 'Campos de la guía' }, { id: 'fotos', label: 'Fotos' }, { id: 'rutas', label: 'Rutas' },
+  ] },
+  { key: 'seguimiento' as const, label: 'Seguimiento', icon: MapPinned, indice: false, bloques: [{ id: 'seguimiento', label: 'Seguimiento' }] },
+  { key: 'envio' as const, label: 'Envío al cliente', icon: Send, indice: true, bloques: [
+    { id: 'correo', label: 'Correo' }, { id: 'documentos', label: 'Documentos' },
+  ] },
+  { key: 'celulares' as const, label: 'Celulares y PIN', icon: Smartphone, indice: true, bloques: [
+    { id: 'celulares', label: 'Celulares' }, { id: 'pines', label: 'Custodios con PIN' },
+  ] },
+  { key: 'espacio' as const, label: 'Espacio', icon: HardDrive, indice: false, bloques: [
+    { id: 'espacio', label: 'Fotos de los viajes' }, { id: 'limpiar', label: 'Limpiar fotos' },
+  ] },
 ];
 
+/**
+ * Enlaces viejos: antes cada sección era una pestaña (`?sub=firmas`, `?sub=correo`…, y también `?pestana=`). Cada valor
+ * viejo lleva a su pestaña nueva y a su bloque.
+ */
+const ANTIGUAS: Record<string, { pestana: Pestana; bloque: string }> = {
+  firmas: { pestana: 'viaje', bloque: 'firmas' },
+  rutas: { pestana: 'viaje', bloque: 'rutas' },
+  campos: { pestana: 'viaje', bloque: 'campos' },
+  fotos: { pestana: 'viaje', bloque: 'fotos' },
+  seguimiento: { pestana: 'seguimiento', bloque: 'seguimiento' },
+  correo: { pestana: 'envio', bloque: 'correo' },
+  documentos: { pestana: 'envio', bloque: 'documentos' },
+  celulares: { pestana: 'celulares', bloque: 'celulares' },
+  pines: { pestana: 'celulares', bloque: 'pines' },
+  espacio: { pestana: 'espacio', bloque: 'espacio' },
+};
+
 const PASOS: { titulo: string; texto: string }[] = [
-  { titulo: 'Firmas', texto: 'En qué momento firma el cliente la guía (al salir, al llegar o en los dos), si la firma es obligatoria y qué clientes tienen un acuerdo distinto al general. Cada viaje también puede cambiarlo.' },
-  { titulo: 'Rutas', texto: 'Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.' },
-  { titulo: 'Campos de la guía', texto: 'Los datos que se piden además de los fijos, como los sellos de los contenedores. Cada campo dice dónde va (viaje, contenedor u hacienda), qué tipo de dato es, si es obligatorio, quién lo llena y si sale en el PDF. Desactivar un campo no borra lo que ya se escribió en los viajes. Aquí también se cambia el prefijo de la numeración automática de las guías (por ejemplo GEM-0001).' },
-  { titulo: 'Fotos', texto: 'Las fotos que el celular le pide al custodio al salir y al llegar, para cada tipo de servicio (Puerto, Hacienda, VIP). Cada una puede ser obligatoria (si falta, el custodio escribe por qué) y admitir varias fotos, como la carga vista desde varios lados. El custodio puede tomarlas con la cámara o subirlas de la galería, y siempre puede agregar fotos sueltas.' },
-  { titulo: 'Correo', texto: 'Las copias, el asunto y el texto que vienen escritos al enviar una guía al cliente. Puedes usar {guia}, {cliente} y {fecha}.' },
-  { titulo: 'Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. «Desvincular» cierra sus sesiones y lo deja sin viajes; si hace falta usarlo otra vez, «Vincular de nuevo» da un código nuevo.' },
-  { titulo: 'Custodios con PIN', texto: 'Quién puede entrar al celular del viaje: cada persona usa su cédula y un PIN de 4 dígitos. Se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.' },
-  { titulo: 'Espacio', texto: 'Cuántas fotos de los viajes hay guardadas y cuánto ocupan. Un administrador puede borrar las fotos de los viajes anteriores a una fecha; las firmas y los PDF enviados no cambian.' },
+  { titulo: 'Viaje › Firmas', texto: 'En qué momento firma el cliente la guía (al salir, al llegar o en los dos), si la firma es obligatoria y qué clientes tienen un acuerdo distinto al general. Cada viaje también puede cambiarlo.' },
+  { titulo: 'Viaje › Campos de la guía', texto: 'Los datos que se piden además de los fijos, como los sellos de los contenedores. Cada campo dice dónde va (viaje, contenedor u hacienda), qué tipo de dato es, si es obligatorio, quién lo llena y si sale en el PDF. Desactivar un campo no borra lo que ya se escribió en los viajes. Aquí también se cambia el prefijo de la numeración automática de las guías (por ejemplo GEM-0001).' },
+  { titulo: 'Viaje › Fotos', texto: 'Las fotos que el celular le pide al custodio al salir y al llegar, para cada tipo de servicio (Puerto, Hacienda, VIP). Cada una puede ser obligatoria (si falta, el custodio escribe por qué) y admitir varias fotos, como la carga vista desde varios lados. El custodio puede tomarlas con la cámara o subirlas de la galería, y siempre puede agregar fotos sueltas.' },
+  { titulo: 'Viaje › Rutas', texto: 'Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.' },
+  { titulo: 'Seguimiento › Seguimiento', texto: 'Cada cuántos minutos marca el custodio durante el viaje (cada viaje puede escoger otro intervalo), cuántos minutos de gracia hay antes de que suene la alarma en la oficina, cada cuánto el celular toma su ubicación, cuándo una parada se considera larga y qué motivos de parada ofrece el celular. Las rutas pueden llevar coordenadas en sus puntos para que no se pregunte por una parada en un lugar previsto.' },
+  { titulo: 'Envío al cliente › Correo', texto: 'Las copias, el asunto y el texto que vienen escritos al enviar una guía al cliente. Puedes usar {guia}, {cliente} y {fecha}.' },
+  { titulo: 'Envío al cliente › Documentos', texto: 'El código, la versión y la fecha de vigencia que salen en la cabecera de la guía y del reporte de trazabilidad (control de documentos BASC / ISO), y el envío automático al cliente cuando el viaje llega: qué documentos van y si el reporte incluye las marcaciones que no se hicieron. Se envía al correo del cliente de Clientes; si no tiene, Operaciones recibe una notificación en la app.' },
+  { titulo: 'Celulares y PIN › Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. «Desvincular» cierra sus sesiones y lo deja sin viajes; si hace falta usarlo otra vez, «Vincular de nuevo» da un código nuevo.' },
+  { titulo: 'Celulares y PIN › Custodios con PIN', texto: 'Quién puede entrar al celular del viaje: cada persona usa su cédula y un PIN de 4 dígitos. Se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.' },
+  { titulo: 'Espacio › Espacio', texto: 'Cuántas fotos de los viajes hay guardadas y cuánto ocupan. Un administrador puede borrar las fotos de los viajes anteriores a una fecha; las firmas y los PDF enviados no cambian.' },
 ];
 
 function Ayuda({ onClose }: { onClose: () => void }) {
@@ -69,21 +98,30 @@ function Ayuda({ onClose }: { onClose: () => void }) {
 }
 
 /**
- * Pestaña «Custodias» de Operaciones › Configuración (Fases 1 y 2 de «Custodias en campo»): lo que se ajusta una vez y usan
- * los viajes y la guía digital. Vive dentro de la Configuración de Operaciones para que el módulo tenga UNA sola
- * configuración. Quien solo puede ver Operaciones lo ve en solo lectura. La sub-pestaña viaja en `?sub=`.
+ * Custodias › Configuración (ruta `/custodias/configuracion`): lo que se ajusta una vez y usan los viajes y la guía
+ * digital. Es la pantalla propia del menú Custodias (antes era una pestaña de Operaciones › Configuración). Quien solo
+ * puede ver Operaciones (el permiso que gobierna Custodias) lo ve en solo lectura.
+ *
+ * Cinco pestañas (`?sub=viaje|seguimiento|envio|celulares|espacio`); cada una apila sus bloques con título y, con
+ * `?seccion=<bloque>`, abre desplazada hasta uno. Los enlaces viejos (`?sub=` o `?pestana=` con firmas, rutas, campos,
+ * fotos, correo, documentos, pines…) se convierten solos a la pestaña y el bloque que les tocan (`ANTIGUAS`).
  */
 export default function CustodiasConfiguracion() {
   const { canWrite } = usePermissions();
   const soloLectura = !canWrite('OPERACIONES');
   const [params, setParams] = useSearchParams();
-  const pedida = params.get('sub');
-  const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : 'firmas';
+  const pedida = params.get('sub') ?? params.get('pestana') ?? '';
+  const pedidaEsNueva = PESTANAS.some((p) => p.key === pedida);
+  const antigua = !pedidaEsNueva ? ANTIGUAS[pedida] : undefined;
+  const pestana: Pestana = pedidaEsNueva ? (pedida as Pestana) : antigua ? antigua.pestana : 'viaje';
+  const def = PESTANAS.find((p) => p.key === pestana)!;
+  const seccionParam = params.get('seccion') ?? antigua?.bloque ?? '';
+  const seccion = def.bloques.some((b) => b.id === seccionParam) ? seccionParam : '';
 
   const [config, setConfig] = useState<ConfigCustodias | null>(null);
   const [error, setError] = useState('');
   const [ayuda, setAyuda] = useState(false);
-  // «Nueva ruta» / «Nuevo campo» abren la ventana de la sub-pestaña: llegan como una señal que sube.
+  // «Nueva ruta» / «Nuevo campo» abren la ventana de su bloque: llegan como una señal que sube.
   const [nuevaRuta, setNuevaRuta] = useState(0);
   const [nuevoCampo, setNuevoCampo] = useState(0);
   const [nuevoCelular, setNuevoCelular] = useState(0);
@@ -96,56 +134,125 @@ export default function CustodiasConfiguracion() {
   }, []);
   useEffect(cargarConfig, [cargarConfig]);
 
-  const principal = !soloLectura && pestana === 'rutas'
-    ? <button type="button" className="auth-btn" onClick={() => setNuevaRuta((n) => n + 1)}><Plus size={16} /> Nueva ruta</button>
-    : !soloLectura && pestana === 'campos'
-      ? <button type="button" className="auth-btn" onClick={() => setNuevoCampo((n) => n + 1)}><Plus size={16} /> Nuevo campo</button>
-      : !soloLectura && pestana === 'celulares'
-        ? <button type="button" className="auth-btn" onClick={() => setNuevoCelular((n) => n + 1)}><Plus size={16} /> Vincular celular</button>
-        : !soloLectura && pestana === 'pines'
-          ? <button type="button" className="auth-btn" onClick={() => setNuevoPin((n) => n + 1)}><Plus size={16} /> Dar PIN</button>
-          : null;
+  // Enlace viejo (`?sub=correo`, `?pestana=pines`…): se reescribe a la forma nueva sin añadir un paso al historial.
+  useEffect(() => {
+    if (!antigua) return;
+    setParams((prev) => {
+      const sig = new URLSearchParams(prev);
+      sig.delete('pestana');
+      sig.set('sub', antigua.pestana);
+      sig.set('seccion', antigua.bloque);
+      return sig;
+    }, { replace: true });
+  }, [antigua, setParams]);
 
-  // El «?» y el botón principal viajan a la barra de cada sub-pestaña (a la derecha de «Columnas» y la escoba).
+  // Desplazarse hasta el bloque pedido. Algunos bloques aparecen cuando llegan sus datos, así que se reintenta un rato.
+  const ultimoDesplazado = useRef('');
+  useEffect(() => {
+    if (!seccion) { ultimoDesplazado.current = ''; return; }
+    const clave = `${pestana}/${seccion}`;
+    if (ultimoDesplazado.current === clave) return;
+    // Los bloques de arriba crecen cuando llegan sus tablas y empujan el pedido hacia abajo: se vuelve a desplazar
+    // hasta que su posición deja de cambiar (dos vueltas seguidas en el mismo sitio).
+    let intentos = 0;
+    let quieto = 0;
+    let ultimaPos = Number.NaN;
+    const timer = window.setInterval(() => {
+      intentos += 1;
+      const el = document.getElementById(`cfg-${seccion}`);
+      if (el) {
+        const pos = Math.round(el.getBoundingClientRect().top);
+        quieto = Math.abs(pos - ultimaPos) <= 2 ? quieto + 1 : 0;
+        ultimaPos = pos;
+        if (quieto >= 2) {
+          ultimoDesplazado.current = clave;
+          window.clearInterval(timer);
+          return;
+        }
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        ultimaPos = Math.round(el.getBoundingClientRect().top);
+      }
+      if (intentos >= 30) window.clearInterval(timer);
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [pestana, seccion, config]);
+
   const botonAyuda = (
-    <button type="button" className="btn-secondary icon-btn" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
+    <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
       <HelpCircle size={18} />
     </button>
   );
-  const botones = <>{botonAyuda}{principal}</>;
+  const boton = (texto: string, alPulsar: () => void) => (soloLectura ? null : (
+    <button type="button" className="auth-btn" onClick={alPulsar}><Plus size={16} /> {texto}</button>
+  ));
 
   const cambiar = (key: Pestana) => setParams((prev) => {
     const sig = new URLSearchParams(prev);
+    sig.delete('pestana');
+    sig.delete('seccion');
     sig.set('sub', key);
     return sig;
   }, { replace: true });
 
+  const irA = (id: string) => {
+    ultimoDesplazado.current = `${pestana}/${id}`;
+    document.getElementById(`cfg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setParams((prev) => {
+      const sig = new URLSearchParams(prev);
+      sig.set('seccion', id);
+      return sig;
+    }, { replace: true });
+  };
+
+  // Los bloques que necesitan la configuración general esperan a que llegue.
+  const cargando = <div className="loading-state">Cargando...</div>;
+  const conConfig = (nodo: (c: ConfigCustodias) => ReactNode) => (config ? nodo(config) : error ? null : cargando);
+
   return (
-    <>
-      {/* Debajo de las pestañas va UNA sola barra (la de cada sub-pestaña): buscador a la izquierda; «Columnas», escoba, «?» y botón principal a la derecha. */}
+    <div className="page-container">
+      <PageHeader
+        eyebrow="Custodias"
+        title="Configuración"
+        description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los celulares y el espacio de las fotos."
+        actions={botonAyuda}
+      />
       <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
       <div style={{ height: 12 }} />
 
       {soloLectura && <p className="page-title-help" style={{ margin: '4px 0 8px' }}>Tienes acceso de solo lectura.</p>}
       <ErrorBanner mensaje={error} />
 
-      {pestana === 'firmas' && config && (
-        <FirmasConfig config={config} soloLectura={soloLectura} onConfig={setConfig} onRecargar={cargarConfig} ayuda={botonAyuda} />
+      {def.indice && (
+        <nav className="cfgb-indice" aria-label="Bloques de esta pestaña">
+          <span className="cfgb-indice-rotulo">Ir a</span>
+          {def.bloques.map((b) => <button key={b.id} type="button" onClick={() => irA(b.id)}>{b.label}</button>)}
+        </nav>
       )}
-      {pestana === 'fotos' && config && (
-        <FotosConfig config={config} soloLectura={soloLectura} onConfig={setConfig} ayuda={botonAyuda} />
+
+      {pestana === 'viaje' && (
+        <>
+          {conConfig((c) => <FirmasConfig config={c} soloLectura={soloLectura} onConfig={setConfig} onRecargar={cargarConfig} />)}
+          <CamposConfig soloLectura={soloLectura} solicitudNueva={nuevoCampo} botones={boton('Nuevo campo', () => setNuevoCampo((n) => n + 1))} />
+          {conConfig((c) => <FotosConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+          <RutasConfig soloLectura={soloLectura} solicitudNueva={nuevaRuta} botones={boton('Nueva ruta', () => setNuevaRuta((n) => n + 1))} />
+        </>
       )}
-      {pestana === 'correo' && config && (
-        <CorreoConfig config={config} soloLectura={soloLectura} onConfig={setConfig} ayuda={botonAyuda} />
+      {pestana === 'seguimiento' && conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+      {pestana === 'envio' && (
+        <>
+          {conConfig((c) => <CorreoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+          {conConfig((c) => <DocumentosConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+        </>
       )}
-      {(pestana === 'firmas' || pestana === 'fotos' || pestana === 'correo') && !config && !error && <div className="loading-state">Cargando...</div>}
-      {pestana === 'rutas' && <RutasConfig soloLectura={soloLectura} solicitudNueva={nuevaRuta} botones={botones} />}
-      {pestana === 'campos' && <CamposConfig soloLectura={soloLectura} solicitudNueva={nuevoCampo} botones={botones} />}
-      {pestana === 'celulares' && <CelularesConfig soloLectura={soloLectura} solicitudNueva={nuevoCelular} botones={botones} />}
-      {pestana === 'pines' && <PinesConfig soloLectura={soloLectura} solicitudNueva={nuevoPin} botones={botones} />}
-      {pestana === 'espacio' && <EspacioConfig ayuda={botonAyuda} />}
+      {pestana === 'celulares' && (
+        <>
+          <CelularesConfig soloLectura={soloLectura} solicitudNueva={nuevoCelular} botones={boton('Vincular celular', () => setNuevoCelular((n) => n + 1))} />
+          <PinesConfig soloLectura={soloLectura} solicitudNueva={nuevoPin} botones={boton('Dar PIN', () => setNuevoPin((n) => n + 1))} />
+        </>
+      )}
+      {pestana === 'espacio' && <EspacioConfig />}
 
       {ayuda && <Ayuda onClose={() => setAyuda(false)} />}
-    </>
+    </div>
   );
 }

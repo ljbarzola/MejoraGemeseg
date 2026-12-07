@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
+import { Loader2, Phone, RefreshCw, Smartphone } from 'lucide-react';
 import {
-  abrirSesionCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarEventos, enviarFirma, enviarFoto,
+  abrirSesionCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarCarga, enviarEventos, enviarFirma, enviarFoto,
   getEstadoCampo, getViajeCampo, guardarSesion, guardarSnapshot, guardarTokenCelular, leerSnapshot,
   sesionGuardada, tokenCelular, tomarUbicacion, vincularCelular,
   type DatosFoto, type EventoEnvio, type SesionGuardada,
@@ -12,8 +12,14 @@ import type {
 import {
   encolar, listarPendientes, nuevoUuid, procesarCola, type Pendiente, type ResultadoEnvio,
 } from '../../utils/colaCampo';
-import { aplicarCambios, gruposDelCustodio } from '../../utils/guiaCampo';
+import { aplicarCambios, aplicarCarga, gruposDelCustodio } from '../../utils/guiaCampo';
+import { ahoraServidorISO, registrarServidorEn } from '../../utils/seguimientoCampo';
+import type { SeguimientoCampo } from '../../types/custodiaSeguimiento';
+import { useSeguimientoCampo } from '../../components/campo/useSeguimientoCampo';
 import { registrarSwCampo } from '../../utils/registrarSwCampo';
+import Campo, { Req } from '../../components/campo/Campo';
+import { irAlCampo, useErrores } from '../../components/campo/errores';
+import { telefonoLlamable } from '../../utils/formatoCampo';
 import PantallaViaje, {
   type AccionesViaje, type FotoTomada, type FotoVista, type VistaViaje,
 } from '../../components/campo/PantallaViaje';
@@ -48,6 +54,9 @@ async function enviarUno(p: Pendiente): Promise<ResultadoEnvio> {
       case 'guia':
         await enviarCambiosGuia(p.payload.cambios);
         return { ok: true };
+      case 'carga':
+        await enviarCarga(p.payload.operaciones);
+        return { ok: true };
       default:
         return { ok: true };
     }
@@ -72,10 +81,11 @@ function PantallaVincular({ aviso, onVinculado }: { aviso: string; onVinculado: 
   const [codigo, setCodigo] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const { errores, limpiar, fallar } = useErrores();
 
   async function vincular() {
     setError('');
-    if (codigo.replace('-', '').length < 8) { setError('El código tiene 8 letras o números. Revísalo.'); return; }
+    if (codigo.replace('-', '').length < 8) { fallar([{ id: 'codigo', mensaje: 'El código tiene 8 letras o números. Revísalo.' }]); return; }
     setEnviando(true);
     try {
       const r = await vincularCelular(codigo);
@@ -94,10 +104,9 @@ function PantallaVincular({ aviso, onVinculado }: { aviso: string; onVinculado: 
       <p className="cp-texto">No es el PIN. Tu PIN de 4 números se pide después, al entrar al viaje.</p>
       {aviso && <div className="cp-msg cp-msg--aviso">{aviso}</div>}
       {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-campo">
-        <label htmlFor="codigo">Código de vinculación</label>
-        <input id="codigo" className="cp-codigo" value={codigo} onChange={(e) => setCodigo(formatearCodigo(e.target.value))} placeholder="XXXX-XXXX" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
-      </div>
+      <Campo id="codigo" etiqueta="Código de vinculación" obligatorio error={errores.codigo}>
+        <input id="codigo" className="cp-codigo" value={codigo} onChange={(e) => { setCodigo(formatearCodigo(e.target.value)); limpiar('codigo'); }} placeholder="XXXX-XXXX" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={!!errores.codigo} />
+      </Campo>
       <button type="button" className="cp-btn cp-btn--primario" onClick={vincular} disabled={enviando}>{enviando ? 'Vinculando...' : 'Vincular celular'}</button>
     </Centro>
   );
@@ -114,11 +123,18 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [olvido, setOlvido] = useState(false);
+  const { errores, limpiar, fallar } = useErrores();
   const viaje = estado.viaje!;
+  const telefono = (estado.telefonoOperaciones ?? '').trim();
+  useEffect(() => { if (olvido) irAlCampo('pin-olvidado'); }, [olvido]);
 
   async function entrar() {
     setError('');
-    if (!cedula.trim() || pin.length < 4) { setError('Escribe tu cédula y tu PIN de 4 números.'); return; }
+    const fallos = [];
+    if (!cedula.trim()) fallos.push({ id: 'cedula', mensaje: 'Escribe tu cédula.' });
+    if (pin.length < 4) fallos.push({ id: 'pin', mensaje: 'Escribe tu PIN de 4 números.' });
+    if (fallos.length) { fallar(fallos); return; }
     setEnviando(true);
     try {
       const r = await abrirSesionCampo(cedula.trim(), pin);
@@ -139,17 +155,27 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
       {aviso && <div className="cp-msg cp-msg--aviso">{aviso}</div>}
       {porSubir > 0 && <div className="cp-msg cp-msg--aviso">Hay {porSubir} por subir. Se enviarán apenas entres con señal.</div>}
       {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-campo">
-        <label htmlFor="cedula">Cédula</label>
-        <input id="cedula" value={cedula} onChange={(e) => setCedula(e.target.value.replace(/\s/g, ''))} inputMode="numeric" autoComplete="off" maxLength={20} />
-      </div>
-      <div className="cp-campo">
-        <label htmlFor="pin">PIN</label>
-        <input id="pin" className="cp-pin" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" />
-      </div>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <Campo id="cedula" etiqueta="Cédula" obligatorio error={errores.cedula}>
+        <input id="cedula" value={cedula} onChange={(e) => { setCedula(e.target.value.replace(/\D/g, '')); limpiar('cedula'); }} inputMode="numeric" autoComplete="off" maxLength={20} aria-invalid={!!errores.cedula} />
+      </Campo>
+      <Campo id="pin" etiqueta="PIN" obligatorio error={errores.pin}>
+        <input id="pin" className="cp-pin" type="password" value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); limpiar('pin'); }} inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" aria-invalid={!!errores.pin} />
+      </Campo>
       <button type="button" className="cp-btn cp-btn--primario" onClick={entrar} disabled={enviando}>{enviando ? 'Entrando...' : 'Entrar'}</button>
+      <button type="button" className="cp-btn cp-btn--suave" onClick={() => setOlvido((v) => !v)} aria-expanded={olvido}>¿Olvidaste tu PIN?</button>
+      {olvido && (
+        <div className="cp-msg cp-msg--aviso" role="status" id="pin-olvidado">
+          Llama a Operaciones para que te den un PIN nuevo.
+          {telefono ? (
+            <a className="cp-btn cp-btn--ok" style={{ marginTop: 10 }} href={`tel:${telefonoLlamable(telefono)}`}><Phone size={24} /> Llamar a Operaciones</a>
+          ) : (
+            <div style={{ marginTop: 6 }}>Pídeselo a Operaciones por el medio que usan normalmente.</div>
+          )}
+        </div>
+      )}
       <button type="button" className="cp-btn cp-btn--suave" onClick={onActualizar}><RefreshCw size={20} /> Actualizar</button>
-      <p className="cp-texto">Solo entran las personas asignadas a este viaje (chofer y custodios) que tengan PIN. Si no puedes entrar, pide a Operaciones que te agreguen al viaje o te den un PIN.</p>
+      <p className="cp-texto">Solo entran las personas asignadas a este viaje (chofer y custodios) que tengan PIN. Si no puedes entrar, pide a Operaciones que te agreguen al viaje.</p>
     </Centro>
   );
 }
@@ -180,6 +206,10 @@ export default function CampoPage() {
   const custodiaIdRef = useRef<number | null>(null);
   const sesionRef = useRef<SesionGuardada | null>(sesion);
   const vaciandoRef = useRef(false);
+  // Los puntos de ubicación y la última marcación los maneja `useSeguimientoCampo` (más abajo); estos enlaces dejan
+  // que el envío periódico y las acciones lo usen sin reordenar todo el archivo.
+  const vaciarUbicacionesRef = useRef<() => Promise<void>>(async () => undefined);
+  const alMarcarRef = useRef<(ms: number) => void>(() => undefined);
   const contadorRef = useRef(0);
   // Miniaturas de las fotos tomadas en este celular (las que ya subieron no se vuelven a bajar).
   const urlsRef = useRef<Map<string, string>>(new Map());
@@ -218,7 +248,10 @@ export default function CampoPage() {
   const cargarViaje = useCallback(async () => {
     if (!sesionRef.current) return;
     try {
+      const enviadoMs = Date.now();
       const v = await getViajeCampo();
+      // La hora del servidor sirve para corregir un reloj de celular desfasado (marcaciones y alarma).
+      if (v.seguimiento?.servidorEn) registrarServidorEn(v.seguimiento.servidorEn, enviadoMs, Date.now());
       viajeRef.current = v;
       setViaje(v);
       setSinSenalServidor(false);
@@ -265,6 +298,8 @@ export default function CampoPage() {
     } finally {
       vaciandoRef.current = false;
     }
+    // Los puntos de ubicación van aparte de la cola estricta: no la frenan ni se frenan con ella.
+    void vaciarUbicacionesRef.current();
   }, [cargarViaje, refrescarPendientes, resolverNoAutorizado]);
 
   const cargarEstado = useCallback(async () => {
@@ -395,15 +430,23 @@ export default function CampoPage() {
       }
     },
     onSalida: async (texto) => {
-      const ocurridoEn = new Date().toISOString();
+      // La salida abre el seguimiento: su hora va corregida con el reloj del servidor para que la próxima marcación salga bien.
+      const ocurridoEn = ahoraServidorISO();
       const u = await tomarUbicacion();
       await encolarEvento('SALIDA', texto ? { texto: texto.slice(0, 500) } : {}, 'Salimos', ocurridoEn, u);
       await despues();
     },
-    onLlegada: async (texto) => {
-      const ocurridoEn = new Date().toISOString();
+    onLlegada: async ({ texto, direccion, ciudad, firma }) => {
       const u = await tomarUbicacion();
-      await encolarEvento('LLEGADA', texto ? { texto: texto.slice(0, 500) } : {}, 'Llegamos', ocurridoEn, u);
+      // La firma va primero en la cola: el servidor la exige antes de aceptar la llegada. Las dos se guardan con la hora de ahora.
+      if (firma) {
+        await encolar({
+          tipo: 'firma',
+          payload: { clientUuid: nuevoUuid(), momento: 'LLEGADA', nombre: firma.nombre, ...(firma.cedula ? { cedula: firma.cedula } : {}), ...(firma.cargo ? { cargo: firma.cargo } : {}), imagenPng: firma.png, firmadaEn: new Date().toISOString(), ...(u ? { lat: u.lat, lng: u.lng } : {}) },
+        }, idViaje(), 'Firma de recepción');
+      }
+      const lugar = { ...(direccion ? { direccionLlegada: direccion.slice(0, 200) } : {}), ...(ciudad ? { ciudadLlegada: ciudad.slice(0, 100) } : {}) };
+      await encolarEvento('LLEGADA', { ...(texto ? { texto: texto.slice(0, 500) } : {}), ...lugar }, 'Llegamos', new Date().toISOString(), u);
       await despues();
     },
     onPunto: async ({ puntoId, texto }, foto) => {
@@ -430,12 +473,38 @@ export default function CampoPage() {
       const u = await tomarUbicacion();
       await encolar({
         tipo: 'firma',
-        payload: { clientUuid: nuevoUuid(), momento, nombre: f.nombre, ...(f.cedula ? { cedula: f.cedula } : {}), imagenPng: f.png, firmadaEn, ...(u ? { lat: u.lat, lng: u.lng } : {}) },
+        payload: { clientUuid: nuevoUuid(), momento, nombre: f.nombre, ...(f.cedula ? { cedula: f.cedula } : {}), ...(f.cargo ? { cargo: f.cargo } : {}), imagenPng: f.png, firmadaEn, ...(u ? { lat: u.lat, lng: u.lng } : {}) },
       }, idViaje(), momento === 'SALIDA' ? 'Firma de entrega' : 'Firma de recepción');
       await despues();
     },
     onDatos: async (cambios: CambioGuia[]) => {
       await encolar({ tipo: 'guia', payload: { cambios } }, idViaje(), 'Datos de la guía');
+      await despues();
+    },
+    onCarga: async (operaciones, foto) => {
+      // La foto del sello va ANTES en la cola: así, cuando el servidor recibe el sello, la foto ya está subida.
+      if (foto) {
+        const u = await tomarUbicacion();
+        await encolarFoto(foto.foto, { uuid: foto.uuid, momento: 'SELLO', etiqueta: foto.etiqueta }, u);
+      }
+      await encolar({ tipo: 'carga', payload: { operaciones } }, idViaje(), 'Sellos y carga');
+      await despues();
+    },
+    onMarcacion: async ({ intacta, texto }, foto) => {
+      const ocurridoEn = ahoraServidorISO();
+      const u = await tomarUbicacion();
+      // La marcación va primero en la cola y su foto después (la cola es estricta y en orden).
+      const eventoUuid = await encolarEvento('MARCACION', { datos: { intacta }, ...(texto ? { texto: texto.slice(0, 500) } : {}) }, 'Marcación', ocurridoEn, u);
+      if (foto) await encolarFoto(foto, { momento: 'MARCACION', eventoUuid, comentario: texto || undefined }, u);
+      // La próxima marcación se recalcula en el acto, sin esperar al servidor.
+      alMarcarRef.current(new Date(ocurridoEn).getTime());
+      await despues();
+    },
+    onParada: async ({ motivo, autorizada, texto }, foto) => {
+      const ocurridoEn = ahoraServidorISO();
+      const u = await tomarUbicacion();
+      const eventoUuid = await encolarEvento('NOVEDAD', { novedadTipo: 'PARADA', datos: { motivo, autorizada }, ...(texto ? { texto: texto.slice(0, 500) } : {}) }, 'Parada', ocurridoEn, u);
+      if (foto) await encolarFoto(foto, { momento: 'NOVEDAD', eventoUuid, comentario: texto || undefined }, u);
       await despues();
     },
     onObservacion: async (texto) => {
@@ -462,6 +531,7 @@ export default function CampoPage() {
     const fotosCola = pendientes.flatMap((p) => (p.tipo === 'foto' ? [p.payload.datos] : []));
     const firmasCola = pendientes.flatMap((p) => (p.tipo === 'firma' ? [p.payload] : []));
     const cambios = pendientes.flatMap((p) => (p.tipo === 'guia' ? p.payload.cambios : []));
+    const cargas = pendientes.flatMap((p) => (p.tipo === 'carga' ? p.payload.operaciones : []));
 
     let est: EstadoViaje = viaje.estado;
     const salidaCola = eventos.find((e) => e.tipo === 'SALIDA');
@@ -469,7 +539,7 @@ export default function CampoPage() {
     if (est === 'LISTO_PARA_CUSTODIAR' && salidaCola) est = 'EN_CAMINO';
     if (est === 'EN_CAMINO' && llegadaCola) est = 'LLEGO';
 
-    const guia = aplicarCambios(viaje.guia ?? {}, cambios);
+    const guia = aplicarCarga(aplicarCambios(viaje.guia ?? {}, cambios), cargas);
 
     const puntos = (viaje.ruta?.puntos ?? []).map((p) => {
       const cola = eventos.find((e) => e.tipo === 'PUNTO' && e.puntoId === p.id);
@@ -508,10 +578,21 @@ export default function CampoPage() {
 
     const firmas = new Map<'SALIDA' | 'LLEGADA', VistaViaje['firmas'][number]>();
     for (const f of viaje.firmas) firmas.set(f.momento, { ...f, pendiente: false });
-    for (const f of firmasCola) firmas.set(f.momento, { momento: f.momento, nombre: f.nombre, firmadaEn: f.firmadaEn, pendiente: true });
+    for (const f of firmasCola) firmas.set(f.momento, { momento: f.momento, nombre: f.nombre, cargo: f.cargo, firmadaEn: f.firmadaEn, pendiente: true });
+
+    // El lugar de llegada que el custodio acaba de escribir se ve aunque todavía no haya subido.
+    const viajeVisto: ViajeCampo = llegadaCola && (llegadaCola.direccionLlegada || llegadaCola.ciudadLlegada)
+      ? {
+          ...viaje,
+          llegada: {
+            direccion: viaje.llegada.direccion || llegadaCola.direccionLlegada || '',
+            ciudad: viaje.llegada.ciudad || llegadaCola.ciudadLlegada || '',
+          },
+        }
+      : viaje;
 
     return {
-      viaje,
+      viaje: viajeVisto,
       estado: est,
       guia,
       grupos: gruposDelCustodio(viaje.tipo, viaje.campos ?? [], guia),
@@ -525,6 +606,22 @@ export default function CampoPage() {
       firmas: Array.from(firmas.values()),
     };
   }, [viaje, pendientes, enProceso]);
+
+  // Marcaciones, alarma, ubicación automática y parada (hooks: antes de cualquier `return`).
+  const alSeguimiento = useCallback((seguimiento: SeguimientoCampo) => {
+    const actual = viajeRef.current;
+    if (!actual) return;
+    const nuevo = { ...actual, seguimiento };
+    viajeRef.current = nuevo;
+    setViaje(nuevo);
+    if (estadoRef.current) guardarSnapshot({ estado: estadoRef.current, viaje: nuevo, guardadoEn: Date.now() });
+  }, []);
+  const seg = useSeguimientoCampo({
+    viaje, estado: vista?.estado ?? null, horaSalida: vista?.horaSalida ?? null, pendientes,
+    sesionActiva: pantalla === 'viaje' && !!sesion, onSeguimiento: alSeguimiento,
+  });
+  vaciarUbicacionesRef.current = seg.vaciarUbicaciones;
+  alMarcarRef.current = seg.alMarcar;
 
   const sinRed = !conectado || sinSenalServidor;
   const senal = {
@@ -576,6 +673,7 @@ export default function CampoPage() {
           vista={vista}
           acciones={acciones}
           senal={senal}
+          seguimiento={seg.vista}
           nombreUsuario={sesion.nombre}
           onSalir={() => { void salir(); }}
           onError={() => { /* el aviso ya se ve dentro de la pantalla */ }}

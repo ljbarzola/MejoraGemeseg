@@ -8,6 +8,8 @@ import {
   esPinValido,
   esPng,
   generarPin,
+  generarPinSeguro,
+  motivoPinDebil,
   generarTokenCelular,
   generarTokenSesion,
   hashearPin,
@@ -42,6 +44,16 @@ describe('custodias-campo-seguridad.util', () => {
       expect(esPinValido('12345')).toBe(false);
       expect(esPinValido('12a4')).toBe(false);
       expect(esPinValido(1234)).toBe(false);
+    });
+
+    it('rechaza los PIN fáciles de adivinar (iguales y escaleras) y acepta los demás', () => {
+      for (const malo of ['0000', '7777', '1234', '0123', '4321', '9876', '7890', '3210', '2345', '6789']) {
+        expect(motivoPinDebil(malo)).not.toBeNull();
+      }
+      for (const bueno of ['1357', '0427', '2580', '1122', '4819']) expect(motivoPinDebil(bueno)).toBeNull();
+      expect(motivoPinDebil('12a4')).toBe('El PIN debe tener exactamente 4 números.');
+      expect(motivoPinDebil('123')).toBe('El PIN debe tener exactamente 4 números.');
+      for (let i = 0; i < 200; i++) expect(motivoPinDebil(generarPinSeguro())).toBeNull();
     });
 
     it('guarda el PIN con sal (dos hashes del mismo PIN difieren) y solo el PIN correcto coincide', async () => {

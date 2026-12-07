@@ -8,7 +8,7 @@ export const correoValido = (c: string) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.te
  * con su ✕. Valida el formato y no repite. Si `onError` existe, avisa ahí; si no, muestra el aviso debajo.
  */
 export default function ListaCorreos({
-  valor, onChange, placeholder = 'correo@empresa.com', max = 20, soloLectura = false,
+  valor, onChange, placeholder = 'Ej: correo@empresa.com', max = 20, soloLectura = false,
 }: {
   valor: string[];
   onChange: (lista: string[]) => void;

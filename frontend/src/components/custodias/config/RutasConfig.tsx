@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, MapPin, Pencil, Plus, Power, Route, Trash2 } from 'lucide-react';
 import {
   activarRutaCustodia, crearRutaCustodia, editarRutaCustodia, getRutasCustodia, type RutaForm,
 } from '../../../services/custodia.service';
 import type { RutaCustodia } from '../../../types/custodiaGuia';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
-import FormModal from '../../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import CajaBuscar, { coincideBusqueda } from './CajaBuscar';
+import BloqueConfig from './BloqueConfig';
 import ColumnPickerMenu from '../../common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../common/RowActionsMenu';
 import { mensajeDeError } from '../ClienteSelect';
+import UbicarPuntoModal from './UbicarPuntoModal';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -29,7 +31,8 @@ const COLUMNAS: { key: string; label: string }[] = [
 const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
 const ANCHO: Record<string, number> = { origen: 170, destino: 170, puntos: 100, minutos: 140, estado: 110 };
 
-interface PuntoForm { clave: number; nombre: string; minutos: string }
+/** `lat`/`lng`: la ubicación opcional del punto en el mapa; o están las dos o ninguna. */
+interface PuntoForm { clave: number; nombre: string; minutos: string; lat: number | null; lng: number | null }
 
 /** Crear o editar una ruta: nombre, origen, destino y la lista ordenable de puntos de control. */
 function RutaModal({
@@ -44,7 +47,13 @@ function RutaModal({
   const [destino, setDestino] = useState(ruta?.destino ?? '');
   const [siguiente, setSiguiente] = useState(() => (ruta?.puntos.length ?? 0) + 1);
   const [puntos, setPuntos] = useState<PuntoForm[]>(() =>
-    (ruta?.puntos ?? []).map((p, i) => ({ clave: i + 1, nombre: p.nombre, minutos: String(p.minutosDesdeAnterior ?? 0) })));
+    (ruta?.puntos ?? []).map((p, i) => ({
+      clave: i + 1, nombre: p.nombre, minutos: String(p.minutosDesdeAnterior ?? 0),
+      lat: typeof p.lat === 'number' && typeof p.lng === 'number' ? p.lat : null,
+      lng: typeof p.lat === 'number' && typeof p.lng === 'number' ? p.lng : null,
+    })));
+  // Qué punto se está ubicando en el mapa (por su posición en la lista).
+  const [ubicando, setUbicando] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -59,22 +68,27 @@ function RutaModal({
     });
   const agregar = () => {
     if (puntos.length >= MAX_PUNTOS) return;
-    setPuntos((l) => [...l, { clave: siguiente, nombre: '', minutos: '0' }]);
+    setPuntos((l) => [...l, { clave: siguiente, nombre: '', minutos: '0', lat: null, lng: null }]);
     setSiguiente((n) => n + 1);
   };
   const total = puntos.reduce((s, p) => s + (Number(p.minutos) || 0), 0);
 
+  // Lo que impide guardar: el botón queda desactivado y se lista al lado («Falta: …»).
+  const minutosMal = (p: PuntoForm) => { const m = Number(p.minutos); return p.minutos.trim() === '' || !Number.isInteger(m) || m < 0; };
+  const faltan: FaltaFormulario[] = [
+    ...(!nombre.trim() ? [{ id: 'ruta-nombre', etiqueta: 'Nombre de la ruta' }] : []),
+    ...puntos.flatMap((p, i): FaltaFormulario[] => [
+      ...(!p.nombre.trim() ? [{ id: `ruta-punto-${p.clave}-nombre`, etiqueta: `Nombre del punto ${i + 1}` }] : []),
+      ...(minutosMal(p) ? [{ id: `ruta-punto-${p.clave}-min`, etiqueta: `Minutos del punto ${i + 1}`, tipo: 'revisar' as const }] : []),
+    ]),
+  ];
+
   async function guardar() {
     setError('');
-    if (!nombre.trim()) { setError('Escribe el nombre de la ruta.'); return; }
-    for (let i = 0; i < puntos.length; i++) {
-      if (!puntos[i].nombre.trim()) { setError(`Falta el nombre del punto ${i + 1}. Complétalo o quítalo.`); return; }
-      const m = Number(puntos[i].minutos);
-      if (!Number.isInteger(m) || m < 0) { setError(`Los minutos del punto ${i + 1} deben ser un número entero, 0 o más.`); return; }
-    }
+    if (faltan.length) return;
     const datos: RutaForm = {
       nombre: nombre.trim(), origen: origen.trim(), destino: destino.trim(),
-      puntos: puntos.map((p) => ({ nombre: p.nombre.trim(), minutosDesdeAnterior: Number(p.minutos) || 0 })),
+      puntos: puntos.map((p) => ({ nombre: p.nombre.trim(), minutosDesdeAnterior: Number(p.minutos) || 0, lat: p.lat, lng: p.lng })),
     };
     setSaving(true);
     try {
@@ -89,6 +103,7 @@ function RutaModal({
   }
 
   return (
+    <>
     <FormModal
       title={ruta ? `Editar ruta ${ruta.nombre}` : 'Nueva ruta'}
       descripcion="Los puntos son los lugares por donde pasa el viaje, en orden. En la hoja de ruta salen con sus minutos estimados."
@@ -97,20 +112,22 @@ function RutaModal({
       submitLabel={ruta ? 'Guardar cambios' : 'Crear ruta'}
       saving={saving}
       error={error}
-      ancho={740}
+      ancho={840}
+      faltan={faltan}
+      alineado
     >
       <div className="form-group">
-        <label>Nombre *</label>
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} placeholder="Ej: Guayaquil – Puerto Marítimo" />
+        <label htmlFor="ruta-nombre">Nombre *</label>
+        <input id="ruta-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} placeholder="Ej: Guayaquil – Puerto Marítimo" />
       </div>
       <div className="form-row">
         <div className="form-group">
-          <label>Origen</label>
-          <input value={origen} onChange={(e) => setOrigen(e.target.value)} maxLength={120} />
+          <label htmlFor="ruta-origen">Origen</label>
+          <input id="ruta-origen" value={origen} onChange={(e) => setOrigen(e.target.value)} maxLength={120} placeholder="Ej: Guayaquil" />
         </div>
         <div className="form-group">
-          <label>Destino</label>
-          <input value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} />
+          <label htmlFor="ruta-destino">Destino</label>
+          <input id="ruta-destino" value={destino} onChange={(e) => setDestino(e.target.value)} maxLength={120} placeholder="Ej: Puerto Marítimo" />
         </div>
       </div>
 
@@ -122,9 +139,16 @@ function RutaModal({
       {puntos.map((p, i) => (
         <div key={p.clave} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ width: 22, textAlign: 'right', fontSize: '0.8rem', color: '#718096' }}>{i + 1}</span>
-          <input style={{ flex: 1, minWidth: 0 }} value={p.nombre} placeholder="Nombre del punto" maxLength={120} onChange={(e) => poner(i, { nombre: e.target.value })} aria-label={`Nombre del punto ${i + 1}`} />
-          <input style={{ width: 110 }} type="number" min="0" step="1" value={p.minutos} onChange={(e) => poner(i, { minutos: e.target.value })} aria-label={`Minutos desde el anterior, punto ${i + 1}`} title="Minutos desde el punto anterior" />
+          <input id={`ruta-punto-${p.clave}-nombre`} style={{ flex: 1, minWidth: 0 }} value={p.nombre} placeholder="Ej: Peaje de Taura" maxLength={120} onChange={(e) => poner(i, { nombre: e.target.value })} aria-label={`Nombre del punto ${i + 1}`} />
+          <input id={`ruta-punto-${p.clave}-min`} style={{ width: 110 }} placeholder="Ej: 45" type="number" min="0" step="1" value={p.minutos} onChange={(e) => poner(i, { minutos: e.target.value })} aria-label={`Minutos desde el anterior, punto ${i + 1}`} title="Minutos desde el punto anterior" />
           <span style={{ fontSize: '0.75rem', color: '#a0aec0', width: 28 }}>min</span>
+          <button
+            type="button" className="btn-secondary" onClick={() => setUbicando(i)}
+            title={p.lat !== null ? `Ubicado en el mapa (${p.lat}, ${p.lng}). Pulsa para cambiarlo.` : 'Ubicar en el mapa (opcional): con la ubicación, detenerse en este punto no genera avisos de parada'}
+            style={{ padding: '4px 10px', fontSize: '0.78rem', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 4, ...(p.lat !== null ? { borderColor: '#2f855a', color: '#2f855a' } : {}) }}
+          >
+            <MapPin size={13} /> {p.lat !== null ? 'Ubicado' : 'Ubicar'}
+          </button>
           <button type="button" className="btn-secondary icon-btn" title="Subir" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}><ArrowUp size={14} /></button>
           <button type="button" className="btn-secondary icon-btn" title="Bajar" aria-label="Bajar" disabled={i === puntos.length - 1} onClick={() => mover(i, 1)}><ArrowDown size={14} /></button>
           <button type="button" className="btn-secondary icon-btn" title="Quitar punto" aria-label="Quitar punto" onClick={() => setPuntos((l) => l.filter((_, j) => j !== i))}><Trash2 size={14} color="#c53030" /></button>
@@ -136,6 +160,18 @@ function RutaModal({
         </button>
       </div>
     </FormModal>
+      {/* Hermana de la ventana de la ruta (no hija): así sus eventos no llegan al formulario de la ruta. */}
+      {ubicando !== null && puntos[ubicando] && (
+        <UbicarPuntoModal
+          nombrePunto={puntos[ubicando].nombre.trim()}
+          lat={puntos[ubicando].lat}
+          lng={puntos[ubicando].lng}
+          onClose={() => setUbicando(null)}
+          onElegir={(lat, lng) => { poner(ubicando, { lat, lng }); setUbicando(null); }}
+          onQuitar={() => { poner(ubicando, { lat: null, lng: null }); setUbicando(null); }}
+        />
+      )}
+    </>
   );
 }
 
@@ -208,7 +244,7 @@ export default function RutasConfig({ soloLectura, solicitudNueva, botones }: { 
   };
 
   return (
-    <>
+    <BloqueConfig id="rutas" titulo="Rutas" icono={Route} descripcion="Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.">
       <ErrorBanner mensaje={error} />
       <div className="filter-bar">
         <div className="filter-bar-fields">
@@ -228,7 +264,7 @@ export default function RutasConfig({ soloLectura, solicitudNueva, botones }: { 
         </div>
       </div>
       <ChipsFiltros cf={cf} />
-      <div className="admin-section">
+      <div className="admin-section cfgb-tabla-sola">
         {cargando && rutas.length === 0 ? (
           <div className="loading-state">Cargando rutas...</div>
         ) : rutas.length === 0 ? (
@@ -277,6 +313,6 @@ export default function RutasConfig({ soloLectura, solicitudNueva, botones }: { 
           onCancel={() => setDesactivando(null)}
         />
       )}
-    </>
+    </BloqueConfig>
   );
 }

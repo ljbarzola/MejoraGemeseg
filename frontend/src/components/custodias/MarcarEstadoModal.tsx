@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import FormModal from '../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { updateCustodiaEstado } from '../../services/custodia.service';
 
@@ -38,17 +38,24 @@ export default function MarcarEstadoModal({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
+  // Lo que impide guardar: el botón queda desactivado y se lista al lado («Falta: …» / «Revisar: …»).
+  const momento = fecha && hora ? aInstante(fecha, hora) : null;
+  const salida = aCampos(custodia.fechaHoraSalida);
+  const futura = !!momento && !Number.isNaN(momento.getTime()) && momento.getTime() > Date.now() + 5 * 60 * 1000;
+  const antesDeSalir = !!momento && !salio && !!custodia.fechaHoraSalida && momento < new Date(custodia.fechaHoraSalida);
+  const textoDia = salio ? 'Día de salida' : 'Día de llegada';
+  const textoHora = salio ? 'Hora de salida' : 'Hora de llegada';
+  const faltan: FaltaFormulario[] = [
+    ...(!fecha ? [{ id: 'marcar-dia', etiqueta: textoDia }] : []),
+    ...(!hora ? [{ id: 'marcar-hora', etiqueta: textoHora }] : []),
+    ...(momento && Number.isNaN(momento.getTime()) ? [{ id: 'marcar-dia', etiqueta: 'Día y hora', tipo: 'revisar' as const }] : []),
+    ...(futura ? [{ id: 'marcar-hora', etiqueta: textoHora, tipo: 'revisar' as const }] : []),
+    ...(antesDeSalir ? [{ id: 'marcar-dia', etiqueta: 'Llegada antes de la salida', tipo: 'revisar' as const }] : []),
+  ];
+
   async function guardar() {
     setError('');
-    if (!fecha || !hora) { setError('Indica el día y la hora.'); return; }
-    const momento = aInstante(fecha, hora);
-    if (Number.isNaN(momento.getTime())) { setError('El día o la hora no son válidos.'); return; }
-    if (momento.getTime() > Date.now() + 5 * 60 * 1000) { setError('La hora no puede ser futura.'); return; }
-    const salida = aCampos(custodia.fechaHoraSalida);
-    if (!salio && custodia.fechaHoraSalida && momento < new Date(custodia.fechaHoraSalida)) {
-      setError(`La llegada no puede ser antes de la salida (${salida?.fecha.split('-').reverse().join('/')} ${salida?.hora}).`);
-      return;
-    }
+    if (faltan.length || !momento) return;
     setGuardando(true);
     try {
       await updateCustodiaEstado(custodia.id, estado, momento.toISOString());
@@ -73,17 +80,25 @@ export default function MarcarEstadoModal({
       saving={guardando}
       error={error}
       ancho={460}
+      faltan={faltan}
+      alineado
     >
       <div className="form-row">
         <div className="form-group">
-          <label>{salio ? 'Día de salida' : 'Día de llegada'} *</label>
-          <DateInput value={fecha} onChange={setFecha} required />
+          <label htmlFor="marcar-dia">{textoDia} *</label>
+          <DateInput id="marcar-dia" value={fecha} onChange={setFecha} required />
         </div>
         <div className="form-group">
-          <label>{salio ? 'Hora de salida' : 'Hora de llegada'} *</label>
-          <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          <label htmlFor="marcar-hora">{textoHora} *</label>
+          <input id="marcar-hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
         </div>
       </div>
+      {futura && <span className="field-error" role="alert">La hora no puede ser futura.</span>}
+      {antesDeSalir && (
+        <span className="field-error" role="alert">
+          La llegada no puede ser antes de la salida ({salida?.fecha.split('-').reverse().join('/')} {salida?.hora}).
+        </span>
+      )}
     </FormModal>
   );
 }

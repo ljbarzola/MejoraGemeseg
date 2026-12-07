@@ -12,6 +12,28 @@ import {
 } from './custodias-campo.util';
 import type { GuiaCustodia } from './custodia-guia.types';
 import { normalizarFotosPedidas, resolverFotosPedidas, type FotosPedidas } from './custodias-fotos-pedidas.util';
+import { normalizarTiposSello, resolverTiposSello } from './custodias-sellos.util';
+import {
+  CONFIG_SEGUIMIENTO_DEFECTO,
+  aplicarConfigSeguimiento,
+  resolverMotivosParada,
+  type ConfigSeguimiento,
+} from './custodias-seguimiento.util';
+import {
+  firmaDelTipo,
+  normalizarFirmaPorTipo,
+  resolverFirmaPorTipo,
+  type FirmaPorTipo,
+  type MomentoFirmaEfectivo,
+} from './custodias-firma-tipo.util';
+import {
+  normalizarControlDocumentos,
+  normalizarDocumentos,
+  resolverControlDocumentos,
+  resolverDocumentosAutomaticos,
+  type ControlDocumentos,
+  type TipoDocumento,
+} from './custodias-documentos.util';
 
 export const TIPOS_SERVICIO = ['PUERTO', 'HACIENDA', 'VIP', 'TODOS'] as const;
 export const BLOQUES_CAMPO = ['GENERAL', 'CONTENEDOR', 'HACIENDA'] as const;
@@ -52,7 +74,8 @@ export interface RutaConPuntos {
   destino: string;
   activo: boolean;
   minutosTotal: number;
-  puntos: { id: number; orden: number; nombre: string; minutosDesdeAnterior: number }[];
+  /** `lat`/`lng` son opcionales (Rutas: «Ubicar en el mapa»); con ellos no se alerta una parada cerca del punto. */
+  puntos: { id: number; orden: number; nombre: string; minutosDesdeAnterior: number; lat: number | null; lng: number | null }[];
 }
 
 interface ConfigFila {
@@ -64,9 +87,22 @@ interface ConfigFila {
   telefonoOperaciones: string | null;
   diasEnlaceFotos: number;
   fotosPedidas: unknown;
+  firmaPorTipo: unknown;
+  tiposSello: unknown;
+  intervaloMarcacionMin: number;
+  ubicacionAutoMin: number;
+  toleranciaMarcacionMin: number;
+  paradaMinutos: number;
+  paradaRadioM: number;
+  puntoRutaRadioM: number;
+  paradaMotivos: unknown;
+  controlDocumentos: unknown;
+  envioAutomaticoLlegada: boolean;
+  documentosAutomaticos: unknown;
+  incluirNoRealizadasAutomatico: boolean;
 }
 
-export interface ConfigCustodias {
+export interface ConfigCustodias extends ConfigSeguimiento {
   firmaMomento: MomentoFirma;
   firmaObligatoria: boolean;
   correoCopias: string[];
@@ -77,6 +113,18 @@ export interface ConfigCustodias {
   diasEnlaceFotos: number;
   /** Fotos que se piden al salir y al llegar, por tipo de servicio (ya con lo de por defecto donde no se guardó nada). */
   fotosPedidas: FotosPedidas;
+  /** Cuándo firma el cliente según el tipo de servicio (HACIENDA, PUERTO, VIP); «GENERAL» = como el acuerdo general. */
+  firmaPorTipo: FirmaPorTipo;
+  /** Tipos de sello que ofrece el celular (sin «Otro», que siempre se ofrece al final con texto libre). */
+  tiposSello: string[];
+  /** Código, versión y vigencia (BASC/ISO) de la guía y del reporte de trazabilidad; salen en la cabecera del PDF. */
+  controlDocumentos: ControlDocumentos;
+  /** Al llegar el viaje (celular u oficina) el servidor envía solo los documentos al cliente. */
+  envioAutomaticoLlegada: boolean;
+  /** Qué documentos van en ese envío automático. */
+  documentosAutomaticos: TipoDocumento[];
+  /** Si el reporte automático lista también las marcaciones que no se hicieron. */
+  incluirNoRealizadasAutomatico: boolean;
 }
 
 /** Configuración de las custodias en campo: firmas, rutas, campos de la guía y correo. Todo por empresa. */
@@ -131,6 +179,21 @@ export class CustodiasConfigService {
       telefonoOperaciones: f?.telefonoOperaciones ?? null,
       diasEnlaceFotos: Number.isInteger(f?.diasEnlaceFotos) && f!.diasEnlaceFotos > 0 ? f!.diasEnlaceFotos : 90,
       fotosPedidas: resolverFotosPedidas(f?.fotosPedidas),
+      firmaPorTipo: resolverFirmaPorTipo(f?.firmaPorTipo),
+      tiposSello: resolverTiposSello(f?.tiposSello),
+      // Marcaciones y alarmas (Fase C): sin fila o con valores raros se usa lo de por defecto.
+      intervaloMarcacionMin: f?.intervaloMarcacionMin ?? CONFIG_SEGUIMIENTO_DEFECTO.intervaloMarcacionMin,
+      ubicacionAutoMin: f?.ubicacionAutoMin ?? CONFIG_SEGUIMIENTO_DEFECTO.ubicacionAutoMin,
+      toleranciaMarcacionMin: f?.toleranciaMarcacionMin ?? CONFIG_SEGUIMIENTO_DEFECTO.toleranciaMarcacionMin,
+      paradaMinutos: f?.paradaMinutos ?? CONFIG_SEGUIMIENTO_DEFECTO.paradaMinutos,
+      paradaRadioM: f?.paradaRadioM ?? CONFIG_SEGUIMIENTO_DEFECTO.paradaRadioM,
+      puntoRutaRadioM: f?.puntoRutaRadioM ?? CONFIG_SEGUIMIENTO_DEFECTO.puntoRutaRadioM,
+      paradaMotivos: resolverMotivosParada(f?.paradaMotivos),
+      // Documentos para el cliente (Fase D): sin fila o sin guardar, el envío automático está activo con los dos documentos.
+      controlDocumentos: resolverControlDocumentos(f?.controlDocumentos),
+      envioAutomaticoLlegada: f?.envioAutomaticoLlegada !== false,
+      documentosAutomaticos: resolverDocumentosAutomaticos(f?.documentosAutomaticos),
+      incluirNoRealizadasAutomatico: !!f?.incluirNoRealizadasAutomatico,
     };
   }
 
@@ -139,7 +202,10 @@ export class CustodiasConfigService {
     await this.asegurarSembrado(companyId);
     const filas = await this.prisma.$queryRaw<ConfigFila[]>`
       SELECT "firmaMomento", "firmaObligatoria", "correoCopias", "correoAsunto", "correoTexto", "telefonoOperaciones",
-             "diasEnlaceFotos", "fotosPedidas"
+             "diasEnlaceFotos", "fotosPedidas", "firmaPorTipo", "tiposSello", "intervaloMarcacionMin",
+             "ubicacionAutoMin", "toleranciaMarcacionMin", "paradaMinutos", "paradaRadioM", "puntoRutaRadioM",
+             "paradaMotivos", "controlDocumentos", "envioAutomaticoLlegada", "documentosAutomaticos",
+             "incluirNoRealizadasAutomatico"
       FROM "CustodiaConfig" WHERE "companyId" = ${companyId}`;
     return this.mapearConfig(filas[0]);
   }
@@ -168,6 +234,19 @@ export class CustodiasConfigService {
       telefonoOperaciones?: string | null;
       diasEnlaceFotos?: number;
       fotosPedidas?: unknown;
+      firmaPorTipo?: unknown;
+      tiposSello?: unknown;
+      intervaloMarcacionMin?: unknown;
+      ubicacionAutoMin?: unknown;
+      toleranciaMarcacionMin?: unknown;
+      paradaMinutos?: unknown;
+      paradaRadioM?: unknown;
+      puntoRutaRadioM?: unknown;
+      paradaMotivos?: unknown;
+      controlDocumentos?: unknown;
+      envioAutomaticoLlegada?: boolean;
+      documentosAutomaticos?: unknown;
+      incluirNoRealizadasAutomatico?: boolean;
     },
   ) {
     const actual = await this.leerConfig(companyId);
@@ -205,6 +284,36 @@ export class CustodiasConfigService {
     }
     // Solo se escribe si llegó (guardar las firmas o el correo no fija las fotos de por defecto).
     const fotosPedidas = dto.fotosPedidas !== undefined ? JSON.stringify(normalizarFotosPedidas(dto.fotosPedidas)) : null;
+    // Igual: solo se escribe si llegó, así guardar el momento general no fija lo de cada tipo.
+    const firmaPorTipo =
+      dto.firmaPorTipo !== undefined ? JSON.stringify(normalizarFirmaPorTipo(dto.firmaPorTipo, actual.firmaPorTipo)) : null;
+    // Igual: solo se escribe si llegó.
+    const tiposSello = dto.tiposSello !== undefined ? JSON.stringify(normalizarTiposSello(dto.tiposSello)) : null;
+    // Marcaciones y alarmas: se valida lo que llegó (intervalos de menos de 5 minutos solo fuera de producción).
+    let seg: ConfigSeguimiento;
+    try {
+      seg = aplicarConfigSeguimiento(actual, dto, process.env.NODE_ENV === 'production');
+    } catch (err) {
+      throw new BadRequestException((err as Error).message);
+    }
+    const paradaMotivos = dto.paradaMotivos !== undefined ? JSON.stringify(seg.paradaMotivos) : null;
+    // Documentos para el cliente (Fase D): control BASC/ISO y envío automático. Solo se escribe lo que llegó.
+    let controlDocumentos: string | null = null;
+    if (dto.controlDocumentos !== undefined) {
+      try {
+        controlDocumentos = JSON.stringify(normalizarControlDocumentos(dto.controlDocumentos, actual.controlDocumentos));
+      } catch (err) {
+        throw new BadRequestException((err as Error).message);
+      }
+    }
+    let documentosAutomaticos: string | null = null;
+    if (dto.documentosAutomaticos !== undefined) {
+      try {
+        documentosAutomaticos = JSON.stringify(normalizarDocumentos(dto.documentosAutomaticos));
+      } catch (err) {
+        throw new BadRequestException(`Envío automático: ${(err as Error).message}`);
+      }
+    }
     await this.prisma.$executeRaw`
       UPDATE "CustodiaConfig"
       SET "firmaMomento" = ${firmaMomento},
@@ -215,6 +324,19 @@ export class CustodiasConfigService {
           "telefonoOperaciones" = ${telefono},
           "diasEnlaceFotos" = ${dias},
           "fotosPedidas" = COALESCE(${fotosPedidas}::jsonb, "fotosPedidas"),
+          "firmaPorTipo" = COALESCE(${firmaPorTipo}::jsonb, "firmaPorTipo"),
+          "tiposSello" = COALESCE(${tiposSello}::jsonb, "tiposSello"),
+          "intervaloMarcacionMin" = ${seg.intervaloMarcacionMin},
+          "ubicacionAutoMin" = ${seg.ubicacionAutoMin},
+          "toleranciaMarcacionMin" = ${seg.toleranciaMarcacionMin},
+          "paradaMinutos" = ${seg.paradaMinutos},
+          "paradaRadioM" = ${seg.paradaRadioM},
+          "puntoRutaRadioM" = ${seg.puntoRutaRadioM},
+          "paradaMotivos" = COALESCE(${paradaMotivos}::jsonb, "paradaMotivos"),
+          "controlDocumentos" = COALESCE(${controlDocumentos}::jsonb, "controlDocumentos"),
+          "envioAutomaticoLlegada" = ${dto.envioAutomaticoLlegada ?? actual.envioAutomaticoLlegada},
+          "documentosAutomaticos" = COALESCE(${documentosAutomaticos}::jsonb, "documentosAutomaticos"),
+          "incluirNoRealizadasAutomatico" = ${dto.incluirNoRealizadasAutomatico ?? actual.incluirNoRealizadasAutomatico},
           "updatedAt" = now()
       WHERE "companyId" = ${companyId}`;
     return this.getConfig(companyId);
@@ -249,12 +371,16 @@ export class CustodiasConfigService {
     return this.getConfig(companyId);
   }
 
-  /** Cuándo se firma un viaje: lo que se ajustó en el viaje, o lo del cliente, o lo general de la empresa. */
+  /**
+   * Cuándo se firma un viaje: lo que se ajustó en el viaje, o lo del cliente, o lo del tipo de servicio, o lo general de
+   * la empresa. Sin `tipo` se salta el paso del tipo (como antes). El resultado puede ser «NINGUNA» (sin firma).
+   */
   async firmaMomentoEfectivo(
     companyId: number,
     guia: GuiaCustodia | null | undefined,
     clienteId: number | null | undefined,
-  ): Promise<MomentoFirma> {
+    tipo?: string | null,
+  ): Promise<MomentoFirmaEfectivo> {
     if (esMomentoFirma(guia?.firmaMomento)) return guia.firmaMomento;
     if (clienteId) {
       const filas = await this.prisma.$queryRaw<{ firmaMomento: string }[]>`
@@ -262,7 +388,8 @@ export class CustodiasConfigService {
         WHERE "companyId" = ${companyId} AND "salesClientId" = ${clienteId}`;
       if (esMomentoFirma(filas[0]?.firmaMomento)) return filas[0].firmaMomento;
     }
-    return (await this.leerConfig(companyId)).firmaMomento;
+    const config = await this.leerConfig(companyId);
+    return firmaDelTipo(config.firmaPorTipo, tipo) ?? config.firmaMomento;
   }
 
   // ───────────────────────────── Rutas ─────────────────────────────
@@ -277,20 +404,30 @@ export class CustodiasConfigService {
     if (rutas.length === 0) return [];
     const ids = rutas.map((r) => r.id);
     const puntos = await this.prisma.$queryRaw<
-      { id: number; rutaId: number; orden: number; nombre: string; minutosDesdeAnterior: number }[]
+      {
+        id: number;
+        rutaId: number;
+        orden: number;
+        nombre: string;
+        minutosDesdeAnterior: number;
+        lat: number | null;
+        lng: number | null;
+      }[]
     >`
-      SELECT "id", "rutaId", "orden", "nombre", "minutosDesdeAnterior" FROM "CustodiaRutaPunto"
+      SELECT "id", "rutaId", "orden", "nombre", "minutosDesdeAnterior", "lat", "lng" FROM "CustodiaRutaPunto"
       WHERE "rutaId" = ANY(${ids}::int[]) ORDER BY "rutaId" ASC, "orden" ASC`;
     return rutas.map((r) => {
       const suyos = puntos.filter((p) => p.rutaId === r.id);
       return {
         ...r,
         minutosTotal: suyos.reduce((s, p) => s + p.minutosDesdeAnterior, 0),
-        puntos: suyos.map(({ id, orden, nombre, minutosDesdeAnterior }) => ({
+        puntos: suyos.map(({ id, orden, nombre, minutosDesdeAnterior, lat, lng }) => ({
           id,
           orden,
           nombre,
           minutosDesdeAnterior,
+          lat,
+          lng,
         })),
       };
     });
@@ -306,7 +443,7 @@ export class CustodiasConfigService {
     nombre?: string;
     origen?: string;
     destino?: string;
-    puntos?: { nombre?: string; minutosDesdeAnterior?: number }[];
+    puntos?: { nombre?: string; minutosDesdeAnterior?: number; lat?: number | null; lng?: number | null }[];
   }) {
     const nombre = (dto?.nombre ?? '').trim();
     if (!nombre) throw new BadRequestException('Escribe el nombre de la ruta.');
@@ -322,7 +459,27 @@ export class CustodiasConfigService {
       if (!Number.isInteger(minutos) || minutos < 0 || minutos > 10000) {
         throw new BadRequestException(`Los minutos del punto ${i + 1} deben ser un número entero de 0 en adelante.`);
       }
-      return { nombre: nombrePunto.slice(0, 150), minutosDesdeAnterior: minutos };
+      // Coordenadas opcionales: las dos o ninguna, y reales del planeta.
+      const lat = p?.lat ?? null;
+      const lng = p?.lng ?? null;
+      const conCoords = lat !== null || lng !== null;
+      if (
+        conCoords &&
+        (typeof lat !== 'number' ||
+          typeof lng !== 'number' ||
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lng) ||
+          Math.abs(lat) > 90 ||
+          Math.abs(lng) > 180)
+      ) {
+        throw new BadRequestException(`La ubicación del punto ${i + 1} en el mapa no es válida.`);
+      }
+      return {
+        nombre: nombrePunto.slice(0, 150),
+        minutosDesdeAnterior: minutos,
+        lat: conCoords ? Math.round((lat as number) * 1e6) / 1e6 : null,
+        lng: conCoords ? Math.round((lng as number) * 1e6) / 1e6 : null,
+      };
     });
     return {
       nombre: nombre.slice(0, 150),
@@ -342,8 +499,8 @@ export class CustodiasConfigService {
       let orden = 1;
       for (const p of r.puntos) {
         await tx.$executeRaw`
-          INSERT INTO "CustodiaRutaPunto" ("rutaId", "orden", "nombre", "minutosDesdeAnterior")
-          VALUES (${rutaId}, ${orden}, ${p.nombre}, ${p.minutosDesdeAnterior})`;
+          INSERT INTO "CustodiaRutaPunto" ("rutaId", "orden", "nombre", "minutosDesdeAnterior", "lat", "lng")
+          VALUES (${rutaId}, ${orden}, ${p.nombre}, ${p.minutosDesdeAnterior}, ${p.lat}, ${p.lng})`;
         orden++;
       }
       return rutaId;
@@ -363,8 +520,8 @@ export class CustodiasConfigService {
       let orden = 1;
       for (const p of r.puntos) {
         await tx.$executeRaw`
-          INSERT INTO "CustodiaRutaPunto" ("rutaId", "orden", "nombre", "minutosDesdeAnterior")
-          VALUES (${id}, ${orden}, ${p.nombre}, ${p.minutosDesdeAnterior})`;
+          INSERT INTO "CustodiaRutaPunto" ("rutaId", "orden", "nombre", "minutosDesdeAnterior", "lat", "lng")
+          VALUES (${id}, ${orden}, ${p.nombre}, ${p.minutosDesdeAnterior}, ${p.lat}, ${p.lng})`;
         orden++;
       }
     });

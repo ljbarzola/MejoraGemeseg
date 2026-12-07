@@ -28,6 +28,30 @@ export interface GuiaHacienda {
   campos?: Record<string, ValorCampo>;
 }
 
+/**
+ * Un sello del viaje (2026-12-03). Los llena el custodio en el celular: hay de muchos tipos y no son fijos. Va en
+ * `guia.sellos`. Un sello que la oficina ya había escrito en un campo-sello del contenedor (`etiquetas[..].esSello`)
+ * no se copia aquí: se muestra como «por confirmar» y, cuando el custodio lo confirma, lo corrige o lo quita, se
+ * guarda aquí con el MISMO `id` (`campo:<campoId>:<n.º de contenedor>`) y manda sobre el de la oficina.
+ */
+export interface GuiaSello {
+  /** UUID que genera el celular, o `campo:<campoId>:<indice>` si viene de un campo-sello de la oficina. */
+  id: string;
+  /** Perno, Cable, Botella… o el texto libre de «Otro». */
+  tipo: string;
+  numero: string;
+  /** Índice (desde 0) en `guia.contenedores`; null = del viaje en general. */
+  contenedor: number | null;
+  /** `clientUuid` de la foto del sello (momento SELLO), si el custodio la tomó. */
+  fotoUuid: string | null;
+  /** Solo si viene de un campo-sello de la oficina. */
+  campoId?: string | null;
+  /** Solo con `campoId`: el custodio quitó el sello de la oficina. */
+  eliminado?: boolean;
+  registradoPor?: string | null;
+  registradoEn?: string | null;
+}
+
 /** Foto de un campo configurable al guardar, para que un viaje viejo se lea igual aunque se renombre u oculte. */
 export interface GuiaEtiqueta {
   nombre: string;
@@ -39,6 +63,8 @@ export interface GuiaEtiqueta {
 }
 
 export interface GuiaCustodia {
+  /** Número de guía o pedido del propio cliente (texto libre, hasta 40 caracteres); aparte del número automático. */
+  numeroGuiaCliente?: string;
   contactoSitio?: { nombre: string; telefono: string } | null;
   /** Ajuste de este viaje; null = usa el del cliente o el general. */
   firmaMomento?: 'SALIDA' | 'LLEGADA' | 'AMBOS' | null;
@@ -51,7 +77,16 @@ export interface GuiaCustodia {
   /** Máximo 3, solo HACIENDA. */
   haciendas?: GuiaHacienda[];
   etiquetas?: Record<string, GuiaEtiqueta>;
+  /** Sellos que registra el custodio en el celular (ver `GuiaSello`). */
+  sellos?: GuiaSello[];
 }
 
 export const MAX_CONTENEDORES = 4;
 export const MAX_HACIENDAS = 3;
+/** Largo máximo del número de guía del cliente. */
+export const MAX_GUIA_CLIENTE = 40;
+
+/** Máximo de sellos por viaje y largo de sus textos. */
+export const MAX_SELLOS = 40;
+export const MAX_TIPO_SELLO = 40;
+export const MAX_NUMERO_SELLO = 60;

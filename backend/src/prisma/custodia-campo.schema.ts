@@ -20,6 +20,8 @@ export const CUSTODIA_CAMPO_DDL = [
       ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "guia" JSONB NOT NULL DEFAULT '{}';
       ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "dispositivoId" INTEGER;
       ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "custodioACargo" TEXT;
+      -- Fase C (2026-12-03): cada cuántos minutos marca el custodio en este viaje (nulo = el de la empresa).
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "intervaloMarcacionMin" INTEGER;
     END IF;
   END $$`,
 ];

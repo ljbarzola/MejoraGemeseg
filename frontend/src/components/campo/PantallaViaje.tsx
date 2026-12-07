@@ -1,19 +1,32 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, Camera, CheckCircle2, ClipboardList, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
+  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
 } from 'lucide-react';
 import type {
-  EstadoViaje, FotoPedida, MomentoFoto, PuntoCampo, TipoNovedad, ViajeCampo, CambioGuia,
+  EstadoViaje, FotoPedida, MomentoFoto, OperacionCarga, PuntoCampo, TipoNovedad, ViajeCampo, CambioGuia,
 } from '../../types/custodiaCampo';
 import { ETIQUETA_ESTADO, NOVEDADES, etiquetaNovedad } from '../../types/custodiaCampo';
 import type { GuiaCustodia } from '../../types/custodiaGuia';
-import { camposFaltantes, type GrupoCampos } from '../../utils/guiaCampo';
+import { camposFaltantes, cargaFaltante, type GrupoCampos } from '../../utils/guiaCampo';
 import { horaEC, telefonoLlamable } from '../../utils/formatoCampo';
-import BotonFoto, { type FotoElegida } from './BotonFoto';
+import { type FotoElegida } from './BotonFoto';
+import { FotoEnHoja, useFotoLocal } from './FotoEnHoja';
 import DatosGuia from './DatosGuia';
 import FirmaPad from './FirmaPad';
 import FotosSlot from './FotosSlot';
 import Hoja from './Hoja';
+import Procedimientos from './Procedimientos';
+import HojaLlegada from './HojaLlegada';
+import { HojaContenedor, HojaHacienda, HojaSello, TarjetaCarga, dondeVaElSello, type HojaCarga } from './CargaSellos';
+import Campo, { Req } from './Campo';
+import { AvisoBorrador, ViajeBorrador, guardarHojaAbierta, leerHojaAbierta, useBorrador } from './borrador';
+import { irAlCampo, useErrores } from './errores';
+import CampoTextoDictado from './Dictado';
+import { CompartirAlGuardar, ProveedorCompartir, useCompartir } from './Compartir';
+import AvisoMarcacion, { AlarmaMarcacion, PreparacionSalida } from './AvisoMarcacion';
+import HojaMarcacion from './HojaMarcacion';
+import HojaParada from './HojaParada';
+import type { SeguimientoVista } from './useSeguimientoCampo';
 
 /** Una foto lista para guardar: comprimida, con su hora y de dónde salió (cámara o galería). */
 export type FotoTomada = FotoElegida;
@@ -43,21 +56,28 @@ export interface VistaViaje {
   /** Lo que el custodio ya avisó sobre los datos del viaje (las que aún no subieron llevan `pendiente`). */
   observaciones: { clientUuid: string; texto: string; ocurridoEn: string; autorNombre?: string | null; pendiente: boolean }[];
   fotos: FotoVista[];
-  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; firmadaEn: string; pendiente: boolean }[];
+  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; cargo?: string; firmadaEn: string; pendiente: boolean }[];
 }
 
 export interface AccionesViaje {
   /** Una o varias fotos para un pedido («Carga», «Sellos»…): se guardan juntas. */
   onFotoSlot: (momento: MomentoFoto, etiqueta: string, fotos: FotoTomada[]) => Promise<void>;
   onSalida: (texto?: string) => Promise<void>;
-  onLlegada: (texto?: string) => Promise<void>;
+  /** «Llegamos»: la firma (si se firmó en la hoja), la llegada con el lugar que escribió el custodio y, si faltaron fotos, el motivo. */
+  onLlegada: (datos: { texto?: string; direccion?: string; ciudad?: string; firma?: { png: string; nombre: string; cedula: string; cargo: string } }) => Promise<void>;
   onPunto: (dato: { puntoId?: number; texto?: string }, foto: FotoTomada | null) => Promise<void>;
   onNovedad: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<void>;
   onFotoLibre: (foto: FotoTomada, comentario: string) => Promise<void>;
-  onFirma: (momento: 'SALIDA' | 'LLEGADA', f: { png: string; nombre: string; cedula: string }) => Promise<void>;
+  onFirma: (momento: 'SALIDA' | 'LLEGADA', f: { png: string; nombre: string; cedula: string; cargo: string }) => Promise<void>;
+  /** Contenedores, haciendas y sellos que llena el custodio. Con `foto`, la foto de un sello (va a la cola ANTES que las operaciones). */
+  onCarga: (operaciones: OperacionCarga[], foto?: { foto: FotoTomada; uuid: string; etiqueta: string } | null) => Promise<void>;
   onDatos: (cambios: CambioGuia[]) => Promise<void>;
   /** El custodio avisa que algo de los datos del viaje está mal o distinto. */
   onObservacion: (texto: string) => Promise<void>;
+  /** Marcación periódica (Fase C): si la carga se ve intacta, un comentario y una foto. */
+  onMarcacion: (dato: { intacta: boolean; texto: string }, foto: FotoTomada | null) => Promise<void>;
+  /** Parada: motivo, si Operaciones la autorizó, detalle y foto. Se manda como novedad de tipo PARADA. */
+  onParada: (dato: { motivo: string; autorizada: boolean; texto: string }, foto: FotoTomada | null) => Promise<void>;
 }
 
 export interface Senal {
@@ -73,21 +93,23 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor?: ReactNode }) {
   return <div className="cp-dato"><small>{etiqueta}</small><span>{valor}</span></div>;
 }
 
-function BloqueFirma({ momento, titulo, firma, obligatoria, onAbrir }: {
+function BloqueFirma({ momento, titulo, firma, obligatoria, error, onAbrir }: {
   momento: 'SALIDA' | 'LLEGADA';
   titulo: string;
   firma: VistaViaje['firmas'][number] | undefined;
   obligatoria: boolean;
+  error?: string;
   onAbrir: (m: 'SALIDA' | 'LLEGADA') => void;
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
-      <h3>{titulo}{obligatoria ? ' *' : ''}</h3>
+    <div id={`firma-${momento}`} tabIndex={-1} className={error ? 'cp-campo cp-campo--error' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
+      <h3>{titulo}{obligatoria && <Req />}</h3>
       {firma ? (
         <div className="cp-firma-ok"><CheckCircle2 size={22} /> Firmó {firma.nombre} a las {horaEC(firma.firmadaEn)}{firma.pendiente ? ' · por subir' : ''}</div>
       ) : (
         <p className="cp-texto">{obligatoria ? 'Es obligatoria para continuar.' : 'Pídele al cliente que firme con el dedo.'}</p>
       )}
+      {error && <span className="cp-campo-error" role="alert">{error}</span>}
       <button type="button" className={`cp-btn${firma ? ' cp-btn--suave' : ' cp-btn--primario'}`} onClick={() => onAbrir(momento)}>
         <PenLine size={22} /> {firma ? 'Firmar de nuevo' : 'Pedir firma'}
       </button>
@@ -95,33 +117,10 @@ function BloqueFirma({ momento, titulo, firma, obligatoria, onAbrir }: {
   );
 }
 
-/** Una foto elegida dentro de una hoja (punto, novedad, foto libre): se ve antes de guardarla. */
-function FotoEnHoja({ foto, onFoto, onError, texto = 'Tomar foto' }: { foto: (FotoTomada & { url: string }) | null; onFoto: (f: FotoTomada) => void; onError: (m: string) => void; texto?: string }) {
-  return (
-    <div className="cp-campo">
-      {foto && <img src={foto.url} alt="Foto tomada" style={{ width: '100%', maxHeight: 220, objectFit: 'cover', borderRadius: 12, border: '2px solid #15803d' }} />}
-      <BotonFoto texto={foto ? 'Tomar otra' : texto} hecha={!!foto} ancha onFotos={(l) => { if (l[0]) onFoto(l[0]); }} onError={onError} />
-    </div>
-  );
-}
-
-function useFotoLocal() {
-  const [foto, setFoto] = useState<(FotoTomada & { url: string }) | null>(null);
-  const ref = useRef<string | null>(null);
-  useEffect(() => () => { if (ref.current) URL.revokeObjectURL(ref.current); }, []);
-  const poner = (f: FotoTomada) => {
-    if (ref.current) URL.revokeObjectURL(ref.current);
-    const url = URL.createObjectURL(f.miniatura);
-    ref.current = url;
-    setFoto({ ...f, url });
-  };
-  return { foto, poner };
-}
-
 function HojaPunto({ punto, onClose, onGuardar, onError }: {
   punto: PuntoCampo;
   onClose: () => void;
-  onGuardar: (foto: FotoTomada | null) => Promise<void>;
+  onGuardar: (foto: FotoTomada | null) => Promise<unknown>;
   onError: (m: string) => void;
 }) {
   const { foto, poner } = useFotoLocal();
@@ -137,21 +136,21 @@ function HojaPunto({ punto, onClose, onGuardar, onError }: {
   );
 }
 
-function HojaPuntoLibre({ onClose, onGuardar }: { onClose: () => void; onGuardar: (texto: string) => Promise<void> }) {
-  const [texto, setTexto] = useState('');
-  const [error, setError] = useState('');
+function HojaPuntoLibre({ onClose, onGuardar }: { onClose: () => void; onGuardar: (texto: string) => Promise<boolean> }) {
+  const control = useBorrador('punto-libre', { texto: '' });
+  const { errores, limpiar, fallar } = useErrores();
   const [guardando, setGuardando] = useState(false);
   return (
     <Hoja titulo="Punto no previsto" onClose={onClose} bloqueada={guardando}>
-      {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-campo">
-        <label htmlFor="punto-libre">¿Dónde están?</label>
-        <input id="punto-libre" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={160} placeholder="Ej: Gasolinera km 52" autoComplete="off" />
-      </div>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
+      <Campo id="punto-libre" etiqueta="¿Dónde están?" obligatorio error={errores['punto-libre']}>
+        <CampoTextoDictado id="punto-libre" value={control.valor.texto} onChange={(t) => { control.poner({ texto: t }); limpiar('punto-libre'); }} maxLength={160} placeholder="Ej: Gasolinera km 52" invalido={!!errores['punto-libre']} />
+      </Campo>
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
-        if (!texto.trim()) { setError('Escribe dónde están.'); return; }
+        if (!control.valor.texto.trim()) { fallar([{ id: 'punto-libre', mensaje: 'Escribe dónde están.' }]); return; }
         setGuardando(true);
-        try { await onGuardar(texto.trim()); } finally { setGuardando(false); }
+        try { if (await onGuardar(control.valor.texto.trim())) control.terminar(); } finally { setGuardando(false); }
       }}>{guardando ? 'Guardando...' : 'Guardar punto'}</button>
     </Hoja>
   );
@@ -159,32 +158,40 @@ function HojaPuntoLibre({ onClose, onGuardar }: { onClose: () => void; onGuardar
 
 function HojaNovedad({ onClose, onGuardar, onError }: {
   onClose: () => void;
-  onGuardar: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<void>;
+  onGuardar: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<boolean>;
   onError: (m: string) => void;
 }) {
-  const [tipo, setTipo] = useState<TipoNovedad | null>(null);
-  const [texto, setTexto] = useState('');
-  const [error, setError] = useState('');
+  const control = useBorrador<{ tipo: TipoNovedad | ''; texto: string }>('novedad', { tipo: '', texto: '' });
+  const { tipo, texto } = control.valor;
+  const { errores, limpiar, fallar } = useErrores();
   const [guardando, setGuardando] = useState(false);
   const { foto, poner } = useFotoLocal();
+  const comp = useCompartir();
   return (
     <Hoja titulo="Novedad" onClose={onClose} bloqueada={guardando}>
-      {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-opciones" role="group" aria-label="Tipo de novedad">
-        {NOVEDADES.map((n) => (
-          <button key={n.valor} type="button" className="cp-opcion" aria-pressed={tipo === n.valor} onClick={() => setTipo(n.valor)}>{n.etiqueta}</button>
-        ))}
-      </div>
-      <div className="cp-campo">
-        <label htmlFor="novedad-texto">¿Qué pasó?{tipo === 'OTRO' ? ' *' : ''}</label>
-        <textarea id="novedad-texto" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500} />
-      </div>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
+      <Campo id="novedad-tipo" etiqueta="Tipo de novedad" obligatorio error={errores['novedad-tipo']}>
+        <div className="cp-opciones" role="group" aria-label="Tipo de novedad" id="novedad-tipo" tabIndex={-1}>
+          {NOVEDADES.map((n) => (
+            <button key={n.valor} type="button" className="cp-opcion" aria-pressed={tipo === n.valor} onClick={() => { control.poner({ tipo: n.valor }); limpiar('novedad-tipo'); }}>{n.etiqueta}</button>
+          ))}
+        </div>
+      </Campo>
+      <Campo id="novedad-texto" etiqueta="¿Qué pasó?" obligatorio={tipo === 'OTRO'} error={errores['novedad-texto']}>
+        <CampoTextoDictado id="novedad-texto" multiline value={texto} onChange={(t) => { control.poner({ texto: t }); limpiar('novedad-texto'); }} maxLength={500} placeholder="Ej: Retén de la policía en el km 40, nos detuvieron 15 minutos" invalido={!!errores['novedad-texto']} />
+      </Campo>
       <FotoEnHoja foto={foto} onFoto={poner} onError={onError} texto="Foto (opcional)" />
+      <CompartirAlGuardar control={comp} />
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
-        if (!tipo) { setError('Elige qué tipo de novedad es.'); return; }
-        if (tipo === 'OTRO' && !texto.trim()) { setError('Cuéntanos qué pasó.'); return; }
+        const fallos = [];
+        if (!tipo) fallos.push({ id: 'novedad-tipo', mensaje: 'Elige qué tipo de novedad es.' });
+        if (tipo === 'OTRO' && !texto.trim()) fallos.push({ id: 'novedad-texto', mensaje: 'Describe qué pasó.' });
+        if (fallos.length || !tipo) { fallar(fallos); return; }
+        // Se comparte en este mismo toque (el navegador no deja después de un «await»); el guardado sigue su camino.
+        comp.compartir({ titulo: 'Novedad', hora: new Date().toISOString(), resumen: etiquetaNovedad(tipo), detalles: [{ etiqueta: 'Detalle', valor: texto }], foto: foto?.foto });
         setGuardando(true);
-        try { await onGuardar({ tipo, texto: texto.trim() }, foto); } finally { setGuardando(false); }
+        try { if (await onGuardar({ tipo, texto: texto.trim() }, foto)) control.terminar(); } finally { setGuardando(false); }
       }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar novedad'}</button>
     </Hoja>
   );
@@ -192,72 +199,77 @@ function HojaNovedad({ onClose, onGuardar, onError }: {
 
 function HojaFotoLibre({ onClose, onGuardar, onError }: {
   onClose: () => void;
-  onGuardar: (foto: FotoTomada, comentario: string) => Promise<void>;
+  onGuardar: (foto: FotoTomada, comentario: string) => Promise<boolean>;
   onError: (m: string) => void;
 }) {
-  const [comentario, setComentario] = useState('');
+  const control = useBorrador('foto', { comentario: '' });
+  const { errores, limpiar, fallar } = useErrores();
   const [guardando, setGuardando] = useState(false);
   const { foto, poner } = useFotoLocal();
+  const comp = useCompartir();
   return (
     <Hoja titulo="Foto" onClose={onClose} bloqueada={guardando}>
-      <FotoEnHoja foto={foto} onFoto={poner} onError={onError} />
-      <div className="cp-campo">
-        <label htmlFor="foto-comentario">Comentario (opcional)</label>
-        <input id="foto-comentario" value={comentario} onChange={(e) => setComentario(e.target.value)} maxLength={200} autoComplete="off" />
-      </div>
-      <button type="button" className="cp-btn cp-btn--primario" disabled={!foto || guardando} onClick={async () => {
-        if (!foto) return;
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
+      <FotoEnHoja id="foto-libre-foto" etiqueta="Foto" obligatoria foto={foto} onFoto={(f) => { poner(f); limpiar('foto-libre-foto'); }} onError={onError} error={errores['foto-libre-foto']} />
+      <Campo id="foto-comentario" etiqueta="Comentario (opcional)">
+        <CampoTextoDictado id="foto-comentario" value={control.valor.comentario} onChange={(t) => control.poner({ comentario: t })} maxLength={200} placeholder="Ej: Así se ve el sello al llegar" />
+      </Campo>
+      <CompartirAlGuardar control={comp} />
+      <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
+        if (!foto) { fallar([{ id: 'foto-libre-foto', mensaje: 'Toma la foto primero.' }]); return; }
+        comp.compartir({ titulo: 'Foto', hora: new Date().toISOString(), detalles: [{ etiqueta: 'Comentario', valor: control.valor.comentario }], foto: foto.foto });
         setGuardando(true);
-        try { await onGuardar(foto, comentario.trim()); } finally { setGuardando(false); }
+        try { if (await onGuardar(foto, control.valor.comentario.trim())) control.terminar(); } finally { setGuardando(false); }
       }}>{guardando ? 'Guardando...' : 'Guardar foto'}</button>
     </Hoja>
   );
 }
 
 /** El custodio le avisa a Operaciones que algo de los datos del viaje está mal o distinto. */
-function HojaObservacion({ onClose, onGuardar }: { onClose: () => void; onGuardar: (texto: string) => Promise<void> }) {
-  const [texto, setTexto] = useState('');
-  const [error, setError] = useState('');
+function HojaObservacion({ onClose, onGuardar }: { onClose: () => void; onGuardar: (texto: string) => Promise<boolean> }) {
+  const control = useBorrador('observacion', { texto: '' });
+  const { errores, limpiar, fallar } = useErrores();
   const [guardando, setGuardando] = useState(false);
   return (
     <Hoja titulo="Agregar observación" onClose={onClose} bloqueada={guardando}>
-      <p className="cp-texto">Cuéntale a Operaciones qué está mal o distinto en los datos del viaje. Ejemplo: «Fueron 3 contenedores, no 2».</p>
-      {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-campo">
-        <label htmlFor="obs-texto">¿Qué está mal o distinto? *</label>
-        <textarea id="obs-texto" value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={500} />
-      </div>
+      <p className="cp-texto">Indica qué dato del viaje es incorrecto o distinto; Operaciones lo revisará. Ejemplo: «Fueron 3 contenedores, no 2».</p>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
+      <Campo id="obs-texto" etiqueta="¿Qué está mal o distinto?" obligatorio error={errores['obs-texto']}>
+        <CampoTextoDictado id="obs-texto" multiline value={control.valor.texto} onChange={(t) => { control.poner({ texto: t }); limpiar('obs-texto'); }} maxLength={500} placeholder="Ej: Fueron 3 contenedores, no 2" invalido={!!errores['obs-texto']} />
+      </Campo>
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
-        if (!texto.trim()) { setError('Escribe la observación.'); return; }
+        if (!control.valor.texto.trim()) { fallar([{ id: 'obs-texto', mensaje: 'Escribe la observación.' }]); return; }
         setGuardando(true);
-        try { await onGuardar(texto.trim()); } finally { setGuardando(false); }
+        try { if (await onGuardar(control.valor.texto.trim())) control.terminar(); } finally { setGuardando(false); }
       }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar observación'}</button>
     </Hoja>
   );
 }
 
-/** «Faltan fotos»: el botón no se bloquea, pero hay que escribir por qué (queda anotado en el viaje). */
+/** «Faltan fotos» al salir: el botón no se bloquea, pero hay que escribir por qué (queda anotado en el viaje). */
 function HojaFaltanFotos({ faltan, boton, onClose, onConfirmar }: {
   faltan: string[];
   boton: string;
   onClose: () => void;
   onConfirmar: (motivo: string) => Promise<void>;
 }) {
-  const [motivo, setMotivo] = useState('');
-  const [error, setError] = useState('');
+  const control = useBorrador('faltan-salida', { motivo: '' });
+  const { errores, limpiar, fallar } = useErrores();
   const [guardando, setGuardando] = useState(false);
   return (
     <Hoja titulo="Faltan fotos" onClose={onClose} bloqueada={guardando}>
       <div className="cp-msg cp-msg--aviso">No tomaste: {faltan.join(', ')}.</div>
-      {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <div className="cp-campo">
-        <label htmlFor="motivo-fotos">¿Por qué no las tomaste? *</label>
-        <textarea id="motivo-fotos" value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} />
-      </div>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
+      <Campo id="motivo-fotos" etiqueta="¿Por qué no las tomaste?" obligatorio error={errores['motivo-fotos']}>
+        <CampoTextoDictado id="motivo-fotos" multiline value={control.valor.motivo} onChange={(t) => { control.poner({ motivo: t }); limpiar('motivo-fotos'); }} maxLength={300} placeholder="Ej: La cámara del celular no funcionaba" invalido={!!errores['motivo-fotos']} />
+      </Campo>
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
-        if (!motivo.trim()) { setError('Escribe el motivo para poder continuar.'); return; }
+        if (!control.valor.motivo.trim()) { fallar([{ id: 'motivo-fotos', mensaje: 'Escribe el motivo para poder continuar.' }]); return; }
         setGuardando(true);
-        try { await onConfirmar(motivo.trim()); } finally { setGuardando(false); }
+        try { await onConfirmar(control.valor.motivo.trim()); control.terminar(); } finally { setGuardando(false); }
       }}>{guardando ? 'Guardando...' : boton}</button>
       <button type="button" className="cp-btn cp-btn--suave" onClick={onClose} disabled={guardando}>Volver a tomar las fotos</button>
     </Hoja>
@@ -271,43 +283,51 @@ type HojaAbierta =
   | { tipo: 'foto' }
   | { tipo: 'datos' }
   | { tipo: 'observacion' }
-  | { tipo: 'firma'; momento: 'SALIDA' | 'LLEGADA' }
-  | { tipo: 'faltan'; momento: 'SALIDA' | 'LLEGADA'; faltan: string[] }
+  | { tipo: 'marcacion' }
+  | { tipo: 'parada' }
+  | { tipo: 'llegada' }
+  | { tipo: 'firma'; momento: 'SALIDA' }
+  | { tipo: 'faltan'; momento: 'SALIDA'; faltan: string[] }
+  | { tipo: 'carga'; carga: HojaCarga }
   | { tipo: 'menu' };
 
-export default function PantallaViaje({
-  vista, acciones, senal, nombreUsuario, onSalir, onError, alertas,
+/** Lo que se recuerda de la hoja abierta para volver a abrirla si la página se recarga (el contenido va en los borradores). */
+type HojaGuardada = { tipo: Exclude<HojaAbierta['tipo'], 'menu'>; puntoId?: number; carga?: HojaCarga };
+
+export default function PantallaViaje(props: Parameters<typeof PantallaViajeInterna>[0]) {
+  // Los borradores de los formularios se guardan por viaje.
+  return <ViajeBorrador viajeId={props.vista.viaje.id}><PantallaViajeInterna {...props} /></ViajeBorrador>;
+}
+
+function PantallaViajeInterna({
+  vista, acciones, senal, seguimiento, nombreUsuario, onSalir, onError, alertas,
 }: {
   vista: VistaViaje;
   acciones: AccionesViaje;
   senal: Senal;
+  /** Marcaciones, alarma, ubicación y parada (viene de `useSeguimientoCampo`, que vive en CampoPage). */
+  seguimiento: SeguimientoVista;
   nombreUsuario: string;
   onSalir: () => void;
   onError: (m: string) => void;
   alertas: ReactNode;
 }) {
   const { viaje } = vista;
-  const [hoja, setHoja] = useState<HojaAbierta | null>(null);
-  const [verDatos, setVerDatos] = useState(false);
   const [mensaje, setMensaje] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [errorFirmaSalida, setErrorFirmaSalida] = useState('');
+  const [verDatos, setVerDatos] = useState(false);
+  const [verProcedimientos, setVerProcedimientos] = useState(false);
   const mensajeRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
-
-  // Los errores de foto y de acciones se muestran en el cuerpo (lo ve quien ya bajó) y no se pierden.
-  const avisar = (m: string) => { setMensaje(m); onError(m); };
-  const cerrar = () => setHoja(null);
-  // Guardar desde una hoja: si sale bien se cierra; si falla, la hoja se cierra y el aviso queda en el cuerpo.
-  const seguro = async (f: () => Promise<void>) => {
-    try { await f(); } catch { setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
-    cerrar();
-  };
-  const hacer = async (f: () => Promise<void>) => {
-    setMensaje('');
-    setOcupado(true);
-    try { await f(); } catch { setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
-  };
+  // Aviso corto que no es un error (por ejemplo: «adjunta la foto a mano» después de compartir por WhatsApp).
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    if (!aviso) return undefined;
+    const t = window.setTimeout(() => setAviso(''), 15_000);
+    return () => window.clearTimeout(t);
+  }, [aviso]);
+  const encabezadoCompartir = [viaje.numeroGuia, viaje.cliente?.nombre].filter(Boolean).join(' · ');
+  const contextoCompartir = useMemo(() => ({ encabezado: encabezadoCompartir, avisar: setAviso }), [encabezadoCompartir]);
 
   const terminado = vista.estado === 'LLEGO' || viaje.soloLectura;
   // Las fotos que se piden salen de la configuración (por tipo de servicio); la pantalla no las trae escritas.
@@ -322,23 +342,94 @@ export default function PantallaViaje({
   const pideFirmaSalida = viaje.firmaMomento === 'SALIDA' || viaje.firmaMomento === 'AMBOS';
   const pideFirmaLlegada = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const faltanDatos = camposFaltantes(vista.grupos);
-  const fotosLibres = vista.fotos.filter((f) => f.momento !== 'SALIDA' && f.momento !== 'LLEGADA');
+  // Las fotos de los sellos se ven en su propia tarjeta, no entre las fotos del recorrido.
+  const fotosLibres = vista.fotos.filter((f) => f.momento !== 'SALIDA' && f.momento !== 'LLEGADA' && f.momento !== 'SELLO');
+
+  // Si la pantalla se cerró o se recargó con una hoja abierta (la cámara, una alarma, otra aplicación), se vuelve a
+  // abrir; lo escrito vuelve de los borradores. Solo si esa hoja todavía tiene sentido con el estado del viaje.
+  const restaurarHoja = (): HojaAbierta | null => {
+    const g = leerHojaAbierta<HojaGuardada>(viaje.id);
+    if (!g) return null;
+    const listo = vista.estado === 'LISTO_PARA_CUSTODIAR' && !viaje.soloLectura;
+    const camino = vista.estado === 'EN_CAMINO' && !viaje.soloLectura;
+    switch (g.tipo) {
+      case 'observacion': return { tipo: 'observacion' };
+      case 'datos': return listo || camino ? { tipo: 'datos' } : null;
+      case 'carga': return (listo || camino) && g.carga ? { tipo: 'carga', carga: g.carga } : null;
+      case 'novedad': case 'foto': case 'libre': case 'llegada': case 'marcacion': case 'parada': return camino ? { tipo: g.tipo } : null;
+      case 'punto': {
+        const punto = vista.puntos.find((x) => x.id === g.puntoId && !x.marcado);
+        return camino && punto ? { tipo: 'punto', punto } : null;
+      }
+      case 'firma': return listo && pideFirmaSalida && !firmaDe('SALIDA') ? { tipo: 'firma', momento: 'SALIDA' } : null;
+      case 'faltan': {
+        const faltan = faltanDe('SALIDA', pedidasSalida);
+        return listo && faltan.length ? { tipo: 'faltan', momento: 'SALIDA', faltan } : null;
+      }
+      default: return null;
+    }
+  };
+  const [hoja, setHoja] = useState<HojaAbierta | null>(restaurarHoja);
+
+  useEffect(() => {
+    if (!hoja || hoja.tipo === 'menu') { guardarHojaAbierta(viaje.id, null); return; }
+    const g: HojaGuardada = hoja.tipo === 'punto' ? { tipo: 'punto', puntoId: hoja.punto.id }
+      : hoja.tipo === 'carga' ? { tipo: 'carga', carga: hoja.carga }
+        : { tipo: hoja.tipo };
+    guardarHojaAbierta(viaje.id, g);
+  }, [hoja, viaje.id]);
+
+  useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
+
+  // Mientras se llena la marcación la alarma no suena (si se cierra sin enviar, vuelve a sonar a los 30 s).
+  const { pausarAlarma } = seguimiento;
+  const llenandoMarcacion = hoja?.tipo === 'marcacion';
+  useEffect(() => { pausarAlarma(llenandoMarcacion); }, [llenandoMarcacion, pausarAlarma]);
+
+  // Los errores de foto y de acciones se muestran en el cuerpo (lo ve quien ya bajó) y no se pierden.
+  const avisar = (m: string) => { setMensaje(m); onError(m); };
+  const cerrar = () => setHoja(null);
+  // Guardar desde una hoja: la hoja se cierra siempre; devuelve si salió bien (si no, el borrador queda y el aviso se ve en el cuerpo).
+  const seguro = async (f: () => Promise<void>): Promise<boolean> => {
+    let ok = true;
+    try { await f(); } catch { ok = false; setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
+    cerrar();
+    return ok;
+  };
+  const hacer = async (f: () => Promise<void>) => {
+    setMensaje('');
+    setOcupado(true);
+    try { await f(); } catch { setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
+  };
 
   const salimos = () => {
+    // El toque de «Salimos» es el permiso que el navegador exige para poder sonar la alarma después.
+    void seguimiento.activarAlarma();
     setMensaje('');
-    if (pideFirmaSalida && viaje.firmaObligatoria && !firmaDe('SALIDA')) { avisar('Falta la firma de entrega en origen.'); return; }
+    setErrorFirmaSalida('');
+    if (pideFirmaSalida && viaje.firmaObligatoria && !firmaDe('SALIDA')) {
+      // El aviso queda en el bloque de la firma y la vista va hasta él.
+      setErrorFirmaSalida('Falta la firma de entrega en origen. Toca «Pedir firma».');
+      window.setTimeout(() => irAlCampo('firma-SALIDA'), 30);
+      return;
+    }
     const faltan = faltanDe('SALIDA', pedidasSalida);
     if (faltan.length) { setHoja({ tipo: 'faltan', momento: 'SALIDA', faltan }); return; }
     void hacer(() => acciones.onSalida());
   };
-  const llegamos = () => {
-    setMensaje('');
-    if (pideFirmaLlegada && viaje.firmaObligatoria && !firmaDe('LLEGADA')) { avisar('Falta la firma de recepción en destino.'); return; }
-    if (faltanDatos.length) { avisar(`Faltan datos obligatorios: ${faltanDatos.join(', ')}. Usa «Completar datos».`); return; }
-    const faltan = faltanDe('LLEGADA', pedidasLlegada);
-    if (faltan.length) { setHoja({ tipo: 'faltan', momento: 'LLEGADA', faltan }); return; }
-    void hacer(() => acciones.onLlegada());
-  };
+
+  /** Guarda contenedores, haciendas o sellos (con la foto del sello, si la hay): la hoja se cierra y avisa si salió bien. */
+  const guardarCarga = (operaciones: OperacionCarga[], foto: { foto: FotoTomada; uuid: string; etiqueta: string } | null) =>
+    seguro(() => acciones.onCarga(operaciones, foto));
+  const tarjetaCarga = (
+    <TarjetaCarga
+      vista={vista} ocupado={ocupado}
+      onAbrir={(carga) => { setMensaje(''); setHoja({ tipo: 'carga', carga }); }}
+      onConfirmarOficina={(sellos) => {
+        void hacer(() => acciones.onCarga(sellos.map((s) => ({ op: 'SELLO' as const, id: s.id, tipo: s.tipo, numero: s.numero, contenedor: s.contenedor })), null));
+      }}
+    />
+  );
 
   const botonDatos = vista.grupos.length > 0 && (
     <button type="button" className="cp-btn" onClick={() => setHoja({ tipo: 'datos' })}>
@@ -356,7 +447,7 @@ export default function PantallaViaje({
     ));
 
   return (
-    <>
+    <ProveedorCompartir value={contextoCompartir}>
       <header className="cp-cabecera">
         <div className="cp-cabecera-fila">
           <div style={{ minWidth: 0 }}>
@@ -369,6 +460,7 @@ export default function PantallaViaje({
                 <Phone size={22} />
               </a>
             )}
+            <button type="button" className="cp-icono-btn" onClick={() => setVerProcedimientos(true)} aria-label="Procedimientos" title="Procedimientos"><BookOpen size={22} /></button>
             <button type="button" className="cp-icono-btn" onClick={() => setHoja({ tipo: 'menu' })} aria-label="Menú"><Menu size={24} /></button>
           </div>
         </div>
@@ -379,11 +471,13 @@ export default function PantallaViaje({
           </span>
           {senal.tipo !== 'ok' && <button type="button" onClick={senal.onReintentar}>Reintentar</button>}
         </div>
+        <AlarmaMarcacion s={seguimiento} onMarcar={() => { setMensaje(''); setHoja({ tipo: 'marcacion' }); }} />
       </header>
 
       <main className="cp-cuerpo">
         {alertas}
         {mensaje && <div className="cp-msg cp-msg--error" role="alert" ref={mensajeRef}>{mensaje}</div>}
+        {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
 
         {/* Datos del viaje (solo lectura, plegable) */}
         <section className="cp-card">
@@ -443,7 +537,12 @@ export default function PantallaViaje({
               <div className="cp-resumen-fila"><b>{horaEC(vista.horaLlegada)}</b><span>Llegada</span></div>
             </div>
             <Dato etiqueta="Fotos" valor={String(vista.fotos.length)} />
-            {vista.firmas.map((f) => <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : 'Firma en destino'} valor={`${f.nombre} · ${horaEC(f.firmadaEn)}`} />)}
+            {(vista.guia.sellos ?? []).map((s) => (
+              <Dato key={s.id} etiqueta={`Sello ${s.tipo}`} valor={[s.numero, dondeVaElSello(s, vista.guia.contenedores ?? [])].filter(Boolean).join(' · ')} />
+            ))}
+            {vista.firmas.map((f) => (
+              <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : 'Firma en destino'} valor={`${f.nombre}${f.cargo ? ` (${f.cargo})` : ''} · ${horaEC(f.firmadaEn)}`} />
+            ))}
           </section>
         )}
 
@@ -458,16 +557,23 @@ export default function PantallaViaje({
               </>
             )}
             {pideFirmaSalida && (
-              <BloqueFirma momento="SALIDA" titulo="Firma de entrega en origen" firma={firmaDe('SALIDA')} obligatoria={viaje.firmaObligatoria} onAbrir={(m) => setHoja({ tipo: 'firma', momento: m })} />
+              <BloqueFirma momento="SALIDA" titulo="Firma de entrega en origen" firma={firmaDe('SALIDA')} obligatoria={viaje.firmaObligatoria} error={errorFirmaSalida} onAbrir={() => { setErrorFirmaSalida(''); setHoja({ tipo: 'firma', momento: 'SALIDA' }); }} />
             )}
             {botonDatos}
+            <PreparacionSalida s={seguimiento} />
             <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={salimos}><Flag size={26} /> Salimos</button>
           </section>
         )}
+        {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && tarjetaCarga}
 
         {/* 2. En ruta + 3. Llegada */}
         {!terminado && vista.estado === 'EN_CAMINO' && (
           <>
+            <AvisoMarcacion
+              s={seguimiento} ocupado={ocupado}
+              onMarcar={() => { setMensaje(''); setHoja({ tipo: 'marcacion' }); }}
+              onParada={() => { setMensaje(''); setHoja({ tipo: 'parada' }); }}
+            />
             <section className="cp-card">
               <h2>En ruta</h2>
               <p className="cp-texto">Salimos a las {horaEC(vista.horaSalida)}</p>
@@ -524,18 +630,18 @@ export default function PantallaViaje({
               )}
             </section>
 
+            {tarjetaCarga}
+
             <section className="cp-card">
               <h2>Llegada</h2>
-              {pedidasLlegada.length > 0 && (
-                <>
-                  <h3>Fotos de llegada</h3>
-                  <div>{filasFotos('LLEGADA', pedidasLlegada)}</div>
-                </>
-              )}
-              {pideFirmaLlegada && (
-                <BloqueFirma momento="LLEGADA" titulo="Firma de recepción en destino" firma={firmaDe('LLEGADA')} obligatoria={viaje.firmaObligatoria} onAbrir={(m) => setHoja({ tipo: 'firma', momento: m })} />
-              )}
-              <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={llegamos}><Flag size={26} /> Llegamos</button>
+              <p className="cp-texto">
+                Al tocar «Llegamos» se pide: dónde llegaron
+                {pedidasLlegada.length > 0 ? ', las fotos de llegada' : ''}
+                {cargaFaltante(vista.guia, viaje.tipo).length > 0 ? `, ${viaje.tipo === 'PUERTO' ? 'el número del contenedor' : 'la hacienda y sus sacos'} (los anotas en «${viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}»)` : ''}
+                {faltanDatos.length > 0 ? ', los datos que faltan' : ''}
+                {pideFirmaLlegada ? ' y la firma del cliente' : ''}. Al final confirmas.
+              </p>
+              <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={() => { setMensaje(''); setHoja({ tipo: 'llegada' }); }}><Flag size={26} /> Llegamos</button>
             </section>
           </>
         )}
@@ -548,14 +654,30 @@ export default function PantallaViaje({
         />
       )}
       {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null))} />}
+      {hoja?.tipo === 'llegada' && <HojaLlegada vista={vista} acciones={acciones} onClose={cerrar} onError={avisar} />}
       {hoja?.tipo === 'novedad' && (
         <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto))} />
       )}
       {hoja?.tipo === 'foto' && (
         <HojaFotoLibre onClose={cerrar} onError={avisar} onGuardar={(foto, c) => seguro(() => acciones.onFotoLibre(foto, c))} />
       )}
+      {hoja?.tipo === 'marcacion' && (
+        <HojaMarcacion onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onMarcacion(dato, foto))} />
+      )}
+      {hoja?.tipo === 'parada' && (
+        <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto))} />
+      )}
       {hoja?.tipo === 'observacion' && (
         <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto))} />
+      )}
+      {hoja?.tipo === 'carga' && hoja.carga.tipo === 'sello' && (
+        <HojaSello vista={vista} id={hoja.carga.id} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
+      )}
+      {hoja?.tipo === 'carga' && hoja.carga.tipo === 'contenedor' && (
+        <HojaContenedor vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarCarga} />
+      )}
+      {hoja?.tipo === 'carga' && hoja.carga.tipo === 'hacienda' && (
+        <HojaHacienda vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarCarga} />
       )}
       {hoja?.tipo === 'datos' && (
         <DatosGuia grupos={vista.grupos} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios)); }} />
@@ -563,6 +685,7 @@ export default function PantallaViaje({
       {hoja?.tipo === 'firma' && (
         <FirmaPad
           titulo={hoja.momento === 'SALIDA' ? 'Firma de entrega en origen' : 'Firma de recepción en destino'}
+          formulario="firma-salida"
           onClose={cerrar}
           onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f)); }}
         />
@@ -570,15 +693,17 @@ export default function PantallaViaje({
       {hoja?.tipo === 'faltan' && (
         <HojaFaltanFotos
           faltan={hoja.faltan}
-          boton={hoja.momento === 'SALIDA' ? 'Salimos igual' : 'Llegamos igual'}
+          boton="Salimos igual"
           onClose={cerrar}
           onConfirmar={async (motivo) => {
+            void seguimiento.activarAlarma();
             const texto = `Sin fotos (${hoja.faltan.join(', ')}). Motivo: ${motivo}`;
             cerrar();
-            await hacer(() => (hoja.momento === 'SALIDA' ? acciones.onSalida(texto) : acciones.onLlegada(texto)));
+            await hacer(() => acciones.onSalida(texto));
           }}
         />
       )}
+      {verProcedimientos && <Procedimientos onClose={() => setVerProcedimientos(false)} />}
       {hoja?.tipo === 'menu' && (
         <Hoja titulo="Menú" onClose={cerrar}>
           <p className="cp-texto">Sesión de <strong>{nombreUsuario}</strong></p>
@@ -589,6 +714,6 @@ export default function PantallaViaje({
           <button type="button" className="cp-btn cp-btn--suave" onClick={cerrar}>Cancelar</button>
         </Hoja>
       )}
-    </>
+    </ProveedorCompartir>
   );
 }

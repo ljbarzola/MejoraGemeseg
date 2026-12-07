@@ -1,14 +1,16 @@
 // Tipos de «Custodias en campo · Fase 2» (el celular del custodio). Copia del contrato del servidor:
 // si el servidor cambia una forma, cambia aquí también.
 
-import type { CampoGuia, GuiaCustodia, MomentoFirma } from './custodiaGuia';
+import type { CampoGuia, GuiaCustodia, MomentoFirma, SelloGuia } from './custodiaGuia';
+import type { SeguimientoCampo } from './custodiaSeguimiento';
 
 export type EstadoViaje = 'LISTO_PARA_CUSTODIAR' | 'EN_CAMINO' | 'LLEGO';
-export type MomentoFoto = 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'LIBRE';
+export type MomentoFoto = 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'LIBRE' | 'SELLO' | 'MARCACION' | 'CARGA';
 /** De dónde salió una foto: tomada con la cámara en ese momento o elegida de la galería del celular. */
 export type OrigenFoto = 'CAMARA' | 'GALERIA';
-export type TipoEvento = 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'OBSERVACION';
-export type TipoNovedad = 'TRAFICO' | 'RETEN' | 'DESVIO' | 'AVERIA' | 'ACCIDENTE' | 'OTRO';
+export type TipoEvento = 'SALIDA' | 'PUNTO' | 'LLEGADA' | 'NOVEDAD' | 'OBSERVACION' | 'MARCACION';
+/** 'PARADA' no se elige en la lista de novedades: sale de la hoja de parada (ver `NOVEDADES`). */
+export type TipoNovedad = 'TRAFICO' | 'RETEN' | 'DESVIO' | 'AVERIA' | 'ACCIDENTE' | 'OTRO' | 'PARADA';
 export type RolCustodio = 'chofer' | 'custodio1' | 'custodio2' | 'custodio3' | 'custodio4';
 
 export const NOVEDADES: { valor: TipoNovedad; etiqueta: string }[] = [
@@ -20,7 +22,7 @@ export const NOVEDADES: { valor: TipoNovedad; etiqueta: string }[] = [
   { valor: 'OTRO', etiqueta: 'Otro' },
 ];
 
-export const etiquetaNovedad = (t?: string | null): string => NOVEDADES.find((n) => n.valor === t)?.etiqueta ?? 'Novedad';
+export const etiquetaNovedad = (t?: string | null): string => (t === 'PARADA' ? 'Parada' : NOVEDADES.find((n) => n.valor === t)?.etiqueta ?? 'Novedad');
 
 export const ETIQUETA_ESTADO: Record<string, string> = {
   LISTO_PARA_CUSTODIAR: 'Listo para salir',
@@ -34,6 +36,9 @@ export const ETIQUETA_MOMENTO_FOTO: Record<string, string> = {
   LLEGADA: 'Llegada',
   NOVEDAD: 'Novedad',
   LIBRE: 'Otras fotos',
+  SELLO: 'Sellos',
+  MARCACION: 'Marcación',
+  CARGA: 'Carga',
 };
 
 // ---- Oficina (JWT) ----
@@ -98,6 +103,7 @@ export interface EventoRecorrido {
 
 export interface FotoRecorrido {
   id: number;
+  clientUuid?: string;
   momento: MomentoFoto;
   puntoId?: number | null;
   puntoNombre?: string | null;
@@ -115,10 +121,18 @@ export interface FotoRecorrido {
 export interface FirmaRecorrido {
   id: number;
   momento: 'SALIDA' | 'LLEGADA';
+  /** Quien firmó: su nombre, cédula (si la dio) y cargo (si lo dio). */
   nombre: string;
   cedula?: string | null;
+  cargo?: string | null;
   firmadaEn: string;
   autorNombre?: string | null;
+}
+
+/** Un sello del viaje en el detalle de la oficina (ya junto: los de la oficina y los del custodio). */
+export interface SelloRecorrido extends Omit<SelloGuia, 'fotoUuid'> {
+  fotoId: number | null;
+  fotoBorrada: boolean;
 }
 
 /** Algo de los datos del viaje que el custodio avisó que está mal o distinto (interno: no va al PDF ni al enlace público). */
@@ -134,12 +148,15 @@ export interface CampoDeViaje {
   fotos: FotoRecorrido[];
   firmas: FirmaRecorrido[];
   observaciones: ObservacionCustodio[];
+  sellos: SelloRecorrido[];
 }
 
 // ---- Celular (cabeceras propias, sin sesión de la app) ----
 
 export interface EstadoCelular {
   celular: { nombre: string };
+  /** Teléfono de Operaciones de la empresa (Configuración › Correo): para «¿Olvidaste tu PIN?» antes de entrar. */
+  telefonoOperaciones?: string | null;
   viaje: { id: number; numeroGuia: string; tipo: string; estado: EstadoViaje; cliente: string } | null;
   sesion: { nombre: string; rol: string } | null;
 }
@@ -156,6 +173,9 @@ export interface PuntoCampo {
   nombre: string;
   minutosDesdeAnterior: number;
   marcadoEn: string | null;
+  /** Coordenadas del punto, si la oficina lo ubicó en el mapa (cerca de él detenerse es normal). */
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export type CampoDefinicion = CampoGuia;
@@ -191,12 +211,16 @@ export interface ViajeCampo {
   telefonoOperaciones: string | null;
   /** Las fotos que se piden en este viaje, al salir y al llegar. */
   fotosPedidas?: { SALIDA: FotoPedida[]; LLEGADA: FotoPedida[] };
+  /** Los tipos de sello que se ofrecen (sin «Otro»). Un viaje guardado en el celular de antes no lo trae. */
+  tiposSello?: string[];
   /** Lo que el custodio ya avisó sobre los datos del viaje. */
   observaciones?: { clientUuid: string; texto: string | null; ocurridoEn: string; autorNombre?: string | null }[];
   fotos: { clientUuid: string; momento: MomentoFoto; puntoId?: number | null; etiqueta?: string | null; tomadaEn: string }[];
-  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; firmadaEn: string }[];
+  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; cargo?: string; firmadaEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string }[];
   soloLectura: boolean;
+  /** Marcaciones y ubicación (Fase C). Un viaje guardado en el celular de antes no lo trae. */
+  seguimiento?: SeguimientoCampo;
 }
 
 export interface ResultadoEvento {
@@ -211,6 +235,16 @@ export interface CambioGuia {
   campoId: string;
   valor: string | number | boolean | null;
 }
+
+/**
+ * Lo que el custodio llena de la carga desde el celular. Cada operación dice cómo debe QUEDAR la cosa, así que
+ * reenviar una que ya llegó no duplica nada (el servidor las aplica en orden dentro de una sola transacción).
+ */
+export type OperacionCarga =
+  | { op: 'SELLO'; id: string; tipo: string; numero: string; contenedor: number | null; fotoUuid?: string | null }
+  | { op: 'SELLO_QUITAR'; id: string }
+  | { op: 'CONTENEDOR'; indice: number; numero: string; choferNombre: string; placaCabezal: string; guia: string; lote: string }
+  | { op: 'HACIENDA'; indice: number; nombre: string; guia: string; sacos: number | null };
 
 export interface Ubicacion {
   lat: number;

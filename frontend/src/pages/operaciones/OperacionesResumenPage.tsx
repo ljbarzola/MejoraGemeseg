@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ClipboardList, ShieldCheck, Truck } from 'lucide-react';
-import { usePerm } from '../../contexts/PermissionsContext';
+import { Navigate, useSearchParams } from 'react-router-dom';
+import { ClipboardList, ShieldCheck } from 'lucide-react';
 import PageTabs from '../../components/common/PageTabs';
-import CustodiasDashboard from '../custodias/CustodiasDashboard';
 import { getOpcionesBitacora } from '../../services/bitacoras.service';
 import type { FiltrosBitacoras, OpcionPuestoBitacora } from '../../types/bitacoras';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
@@ -15,20 +13,16 @@ import PuestosHoy from './PuestosHoy';
 import AvisoHorasCodigos from '../../components/operaciones/AvisoHorasCodigos';
 
 /**
- * Resumen de Operaciones, la primera pantalla del módulo. Tres pestañas: «Hoy» (solo lo de hoy: quién debe
- * estar en cada puesto, si se cumple la cobertura y qué bitácoras faltan por subir), «Bitácoras» (lo que
+ * Resumen de Operaciones, la primera pantalla del módulo. Dos pestañas: «Hoy» (solo lo de hoy: quién debe
+ * estar en cada puesto, si se cumple la cobertura y qué bitácoras faltan por subir) y «Bitácoras» (lo que
  * dejan las hojas de guardianía en un período y cómo cuadran con el horario: novedades, rondas, ingresos,
- * hallazgos abiertos) y «Custodias». Antes «Hoy» y lo de las bitácoras estaban juntos en una sola pestaña.
+ * hallazgos abiertos). Las cifras de los viajes de custodia viven ahora en Custodias › Resumen (`/custodias`);
+ * el enlace viejo `?vista=custodias` lleva allá.
  */
 export default function OperacionesResumenPage() {
-  const { canView } = usePerm();
   const [params, setParams] = useSearchParams();
-  // «Custodias» es una ventana más del Resumen (2026-11-16): los viajes ya no son un módulo aparte.
-  // Desde 2026-11-18 los viajes los gobierna el mismo permiso de Operaciones.
-  const hayCustodias = canView('OPERACIONES');
   const pedida = params.get('vista');
-  const vista: 'hoy' | 'bitacoras' | 'custodias' =
-    hayCustodias && pedida === 'custodias' ? 'custodias' : pedida === 'bitacoras' ? 'bitacoras' : 'hoy';
+  const vista: 'hoy' | 'bitacoras' = pedida === 'bitacoras' ? 'bitacoras' : 'hoy';
   const [opciones, setOpciones] = useState<OpcionPuestoBitacora[]>([]);
   const [filtros, setFiltros] = useState<FiltrosBitacoras>({});
 
@@ -43,12 +37,15 @@ export default function OperacionesResumenPage() {
   );
   const hayFiltros = Object.values(filtros).some(Boolean);
 
+  // Enlace viejo: el resumen de los viajes se movió al menú Custodias.
+  if (pedida === 'custodias') return <Navigate to="/custodias" replace />;
+
   return (
     <div className="page-container">
       <OperacionesPageHeader
         pantalla="resumen"
         title="Resumen"
-        description="Hoy: quién debe estar en cada puesto y qué hojas faltan por subir. Bitácoras: lo que dejan las hojas en un período (novedades, rondas, ingresos y hallazgos abiertos). Custodias: cómo van los viajes."
+        description="Hoy: quién debe estar en cada puesto y qué hojas faltan por subir. Bitácoras: lo que dejan las hojas en un período (novedades, rondas, ingresos y hallazgos abiertos)."
       />
 
       <PageTabs
@@ -56,13 +53,10 @@ export default function OperacionesResumenPage() {
         tabs={[
           { key: 'hoy' as const, label: 'Hoy', icon: ShieldCheck },
           { key: 'bitacoras' as const, label: 'Bitácoras', icon: ClipboardList },
-          ...(hayCustodias ? [{ key: 'custodias' as const, label: 'Custodias', icon: Truck }] : []),
         ]}
         value={vista}
         onChange={(key) => setParams(key === 'hoy' ? {} : { vista: key }, { replace: true })}
       />
-
-      {vista === 'custodias' && <CustodiasDashboard incrustado />}
 
       {vista === 'hoy' && (
       <>

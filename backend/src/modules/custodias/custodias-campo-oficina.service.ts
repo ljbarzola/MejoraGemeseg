@@ -2,6 +2,8 @@ import { BadRequestException, GoneException, Injectable, Logger, NotFoundExcepti
 import { PrismaService } from '../../prisma/prisma.service';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { inicioDiaEcuador } from './custodias-campo-seguridad.util';
+import { sellosEfectivos } from './custodias-sellos.util';
+import type { GuiaCustodia } from './custodia-guia.types';
 import { MAX_FOTOS_PDF, type CampoPdf } from './pdf.service';
 
 /** Cuántos archivos se borran a la vez en la limpieza (la nube tarda un poco por archivo). */
@@ -22,13 +24,14 @@ export class CustodiasCampoOficinaService {
   ) {}
 
   private async exigirViaje(id: number, companyId: number) {
-    const v = await this.prisma.custodia.findFirst({ where: { id, companyId }, select: { id: true } });
+    const v = await this.prisma.custodia.findFirst({ where: { id, companyId }, select: { id: true, guia: true } });
     if (!v) throw new NotFoundException('Custodia no encontrada.');
+    return v;
   }
 
-  /** Recorrido, fotos y firmas de un viaje. */
+  /** Recorrido, fotos, firmas y sellos de un viaje. */
   async campo(id: number, companyId: number) {
-    await this.exigirViaje(id, companyId);
+    const viaje = await this.exigirViaje(id, companyId);
     const [eventos, fotos, firmas, observaciones] = await Promise.all([
       this.prisma.$queryRaw<
         {
@@ -45,15 +48,18 @@ export class CustodiasCampoOficinaService {
           lng: number | null;
           precisionM: number | null;
           autorNombre: string | null;
+          /** {intacta} en MARCACION; {motivo, autorizada} en las paradas. */
+          datos: unknown;
         }[]
       >`
         SELECT "id", "clientUuid", "tipo", "puntoId", "puntoNombre", "novedadTipo", "texto", "ocurridoEn", "recibidoEn",
-               "lat", "lng", "precisionM", "autorNombre"
+               "lat", "lng", "precisionM", "autorNombre", "datos"
         FROM "CustodiaEvento" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" <> 'OBSERVACION'
         ORDER BY "ocurridoEn" ASC, "id" ASC`,
       this.prisma.$queryRaw<
         {
           id: number;
+          clientUuid: string;
           momento: string;
           puntoId: number | null;
           puntoNombre: string | null;
@@ -67,7 +73,7 @@ export class CustodiasCampoOficinaService {
           borrada: boolean;
         }[]
       >`
-        SELECT f."id", f."momento", f."puntoId", COALESCE(p."nombre", e."puntoNombre") AS "puntoNombre",
+        SELECT f."id", f."clientUuid", f."momento", f."puntoId", COALESCE(p."nombre", e."puntoNombre") AS "puntoNombre",
                f."etiqueta", f."comentario", f."tomadaEn", f."lat", f."lng", f."autorNombre", f."origen",
                (f."borradaEn" IS NOT NULL) AS "borrada"
         FROM "CustodiaFoto" f
@@ -76,9 +82,9 @@ export class CustodiasCampoOficinaService {
         WHERE f."custodiaId" = ${id} AND f."companyId" = ${companyId}
         ORDER BY f."tomadaEn" ASC, f."id" ASC`,
       this.prisma.$queryRaw<
-        { id: number; momento: string; nombre: string; cedula: string; firmadaEn: Date; autorNombre: string | null }[]
+        { id: number; momento: string; nombre: string; cedula: string; cargo: string | null; firmadaEn: Date; autorNombre: string | null }[]
       >`
-        SELECT "id", "momento", "nombre", "cedula", "firmadaEn", "autorNombre"
+        SELECT "id", "momento", "nombre", "cedula", "cargo", "firmadaEn", "autorNombre"
         FROM "CustodiaFirma" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId}
         ORDER BY "firmadaEn" ASC, "id" ASC`,
       // Lo que el custodio avisó que está mal o distinto en los datos del viaje: interno, no va al PDF ni al enlace público.
@@ -88,7 +94,19 @@ export class CustodiasCampoOficinaService {
         WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" = 'OBSERVACION'
         ORDER BY "ocurridoEn" ASC, "id" ASC`,
     ]);
-    return { eventos, fotos, firmas, observaciones };
+    // Los sellos ya juntos (los de la oficina por confirmar y los del custodio), con la foto de cada uno si la tiene.
+    const fotoDe = new Map(fotos.map((f) => [f.clientUuid, f]));
+    const sellos = sellosEfectivos(viaje.guia as unknown as GuiaCustodia).map(({ fotoUuid, ...s }) => {
+      const foto = fotoUuid ? fotoDe.get(fotoUuid) : undefined;
+      return { ...s, fotoId: foto?.id ?? null, fotoBorrada: foto?.borrada ?? false };
+    });
+    return {
+      eventos,
+      fotos,
+      firmas: firmas.map((f) => ({ ...f, cargo: f.cargo ?? '' })),
+      observaciones,
+      sellos,
+    };
   }
 
   /**
@@ -102,9 +120,9 @@ export class CustodiasCampoOficinaService {
         FROM "CustodiaEvento" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" <> 'OBSERVACION'
         ORDER BY "ocurridoEn" ASC, "id" ASC`,
       this.prisma.$queryRaw<
-        { momento: string; nombre: string; cedula: string; firmadaEn: Date; claveImagen: string }[]
+        { momento: string; nombre: string; cedula: string; cargo: string | null; firmadaEn: Date; claveImagen: string }[]
       >`
-        SELECT "momento", "nombre", "cedula", "firmadaEn", "claveImagen"
+        SELECT "momento", "nombre", "cedula", "cargo", "firmadaEn", "claveImagen"
         FROM "CustodiaFirma" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId}`,
       this.prisma.$queryRaw<
         {
@@ -136,6 +154,7 @@ export class CustodiasCampoOficinaService {
         momento: f.momento,
         nombre: f.nombre,
         cedula: f.cedula,
+        cargo: f.cargo ?? '',
         firmadaEn: f.firmadaEn,
         imagen: await leer(f.claveImagen, 'image/png'),
       })),

@@ -21,6 +21,8 @@ export default function ContratoFormModal({
   onSaved: (guardado: CPContrato) => void;
 }) {
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
+  const [errorEntidades, setErrorEntidades] = useState(false);
+  const [cargandoEntidades, setCargandoEntidades] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null);
@@ -42,8 +44,17 @@ export default function ContratoFormModal({
   const [administradorNombre, setAdministradorNombre] = useState(contrato?.administradorNombre ?? '');
   const [administradorCargo, setAdministradorCargo] = useState(contrato?.administradorCargo ?? '');
 
+  const cargarEntidades = () => {
+    setCargandoEntidades(true);
+    setErrorEntidades(false);
+    getEntidadesPublicas()
+      .then(setEntidades)
+      .catch(() => setErrorEntidades(true))
+      .finally(() => setCargandoEntidades(false));
+  };
+
   useEffect(() => {
-    getEntidadesPublicas().then(setEntidades).catch(() => setEntidades([]));
+    cargarEntidades();
   }, []);
 
   useEffect(() => {
@@ -118,6 +129,14 @@ export default function ContratoFormModal({
                   <option key={e.id} value={e.id}>{e.nombre}</option>
                 ))}
               </select>
+              {errorEntidades && (
+                <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span>No se pudieron cargar las entidades. Reintenta.</span>
+                  <button type="button" className="btn-secondary" onClick={cargarEntidades} disabled={cargandoEntidades}>
+                    {cargandoEntidades ? 'Cargando...' : 'Reintentar'}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>

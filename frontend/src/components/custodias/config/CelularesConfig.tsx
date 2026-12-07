@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { CheckCircle2, Link2, Pencil, Trash2, Unlink } from 'lucide-react';
+import { CheckCircle2, Link2, Pencil, Smartphone, Trash2, Unlink } from 'lucide-react';
 import {
   crearCodigoCelular, desvincularCelularCustodia, getCelularesCustodia, quitarCelularCustodia,
   renombrarCelularCustodia, vincularDeNuevoCelular,
@@ -11,6 +11,7 @@ import ErrorBanner from '../../common/ErrorBanner';
 import FormModal from '../../common/FormModal';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import CajaBuscar, { coincideBusqueda } from './CajaBuscar';
+import BloqueConfig from './BloqueConfig';
 import ColumnPickerMenu from '../../common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../common/RowActionsMenu';
@@ -65,7 +66,7 @@ function VincularModal({ idsAntes, deNuevo, onClose, onVinculado }: {
 
   async function pedir() {
     setError('');
-    if (!deNuevo && !nombre.trim()) { setError('Escribe cómo se llama el celular, por ejemplo «Celular 1».'); return; }
+    if (!deNuevo && !nombre.trim()) return;
     setSaving(true);
     try {
       setCodigo(deNuevo ? await vincularDeNuevoCelular(deNuevo.id) : await crearCodigoCelular(nombre.trim()));
@@ -130,10 +131,12 @@ function VincularModal({ idsAntes, deNuevo, onClose, onVinculado }: {
         saving={saving}
         error={error}
         ancho={520}
+        faltan={nombre.trim() ? [] : [{ id: 'celular-nombre', etiqueta: 'Nombre del celular' }]}
+        alineado
       >
         <div className="form-group">
-          <label>Nombre del celular *</label>
-          <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej: Celular 1 · Patrulla 4" />
+          <label htmlFor="celular-nombre">Nombre del celular *</label>
+          <input id="celular-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej: Celular 1 · Patrulla 4" />
         </div>
       </FormModal>
     );
@@ -193,7 +196,7 @@ function RenombrarModal({ celular, onClose, onHecho }: { celular: CelularCustodi
 
   async function guardar() {
     setError('');
-    if (!nombre.trim()) { setError('Escribe cómo se llama el celular.'); return; }
+    if (!nombre.trim()) return;
     setSaving(true);
     try {
       await renombrarCelularCustodia(celular.id, nombre.trim());
@@ -205,10 +208,14 @@ function RenombrarModal({ celular, onClose, onHecho }: { celular: CelularCustodi
   }
 
   return (
-    <FormModal title="Cambiar nombre" onClose={onClose} onSubmit={guardar} saving={saving} error={error} ancho={460}>
+    <FormModal
+      title="Cambiar nombre" onClose={onClose} onSubmit={guardar} saving={saving} error={error} ancho={460}
+      faltan={nombre.trim() ? [] : [{ id: 'celular-nuevo-nombre', etiqueta: 'Nombre del celular' }]}
+      alineado
+    >
       <div className="form-group">
-        <label>Nombre del celular *</label>
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} />
+        <label htmlFor="celular-nuevo-nombre">Nombre del celular *</label>
+        <input id="celular-nuevo-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej: Celular 2 · Patrulla 7" />
       </div>
     </FormModal>
   );
@@ -310,7 +317,7 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
   };
 
   return (
-    <>
+    <BloqueConfig id="celulares" titulo="Celulares" icono={Smartphone} descripcion="Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos; al crear un viaje eliges su celular y el viaje aparece solo ahí.">
       <ErrorBanner mensaje={error} />
       <div className="filter-bar">
         <div className="filter-bar-fields">
@@ -330,7 +337,7 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
         </div>
       </div>
       <ChipsFiltros cf={cf} />
-      <div className="admin-section">
+      <div className="admin-section cfgb-tabla-sola">
         {cargando && celulares.length === 0 ? (
           <div className="loading-state">Cargando celulares...</div>
         ) : celulares.length === 0 ? (
@@ -412,6 +419,6 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
           onCancel={() => setDesvinculando(null)}
         />
       )}
-    </>
+    </BloqueConfig>
   );
 }

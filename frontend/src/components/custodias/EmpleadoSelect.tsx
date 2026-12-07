@@ -4,7 +4,9 @@ import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
 import { getGuardias } from '../../services/entidades.service';
 import NuevaPersonaModal from './NuevaPersonaModal';
+import PonerCedulaModal from './PonerCedulaModal';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
+import { usePerm } from '../../contexts/PermissionsContext';
 
 interface Empleado {
   name: string;
@@ -17,6 +19,10 @@ interface Empleado {
 // Cada selector carga su propia lista al abrirse, así que una persona creada en uno no la vería el de al lado
 // (Chofer, Custodio 1 y Custodio 2 comparten el mismo formulario). Al crearla se avisa a todos con este evento.
 const EVENTO_PERSONA_CREADA = 'empleado-select:persona-creada';
+
+// Mismo recurso cuando a alguien «Sin cédula» se le pone su cédula (desde un selector o desde Guardias de Operaciones).
+export const EVENTO_PERSONA_ACTUALIZADA = 'empleado-select:persona-actualizada';
+export interface PersonaActualizada { nombreAnterior: string; name: string; cedula: string }
 
 function unirPersona(lista: Empleado[], p: Empleado): Empleado[] {
   return lista.some((x) => x.name === p.name && x.cedula === p.cedula) ? lista : [...lista, p];
@@ -71,14 +77,19 @@ interface Props {
    * Sin esto el selector funciona como siempre: acepta el texto escrito.
    */
   permitirCrear?: boolean;
+  /** `id` del cuadro de texto: permite llevar el foco a este campo cuando el formulario marca un error. */
+  inputId?: string;
 }
 
-export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false }: Props) {
+export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId }: Props) {
+  // «Poner cédula» escribe en Operaciones: solo se ofrece a quien puede escribir ahí (RRHH no lo necesita, tiene su ficha).
+  const puedePonerCedula = usePerm().canWrite('OPERACIONES');
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [search, setSearch] = useState(value.nombre || '');
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [creando, setCreando] = useState(false);
+  const [poniendoCedula, setPoniendoCedula] = useState<Empleado | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
   const [activo, setActivo] = useState(0);
@@ -111,6 +122,21 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     window.addEventListener(EVENTO_PERSONA_CREADA, alCrearOtro);
     return () => window.removeEventListener(EVENTO_PERSONA_CREADA, alCrearOtro);
   }, []);
+
+  // Alguien «Sin cédula» recibió su cédula en otro selector u otra pantalla: se actualiza aquí la lista y, si es la
+  // persona elegida, también lo elegido (así el formulario ya lleva su cédula).
+  useEffect(() => {
+    const alActualizar = (ev: Event) => {
+      const p = (ev as CustomEvent<PersonaActualizada>).detail;
+      if (!p) return;
+      setEmpleados((prev) =>
+        prev.map((x) => (x.name === p.nombreAnterior && !x.cedula ? { ...x, name: p.name, cedula: p.cedula, sinCedula: false } : x)),
+      );
+      if (value.nombre === p.nombreAnterior && !value.cedula) onChange({ nombre: p.name, cedula: p.cedula });
+    };
+    window.addEventListener(EVENTO_PERSONA_ACTUALIZADA, alActualizar);
+    return () => window.removeEventListener(EVENTO_PERSONA_ACTUALIZADA, alActualizar);
+  }, [value.nombre, value.cedula, onChange]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -181,6 +207,12 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     select({ name: p.name, cedula: p.cedula });
   }
 
+  // A la persona «Sin cédula» se le pone su cédula; se avisa a todos los selectores para que recarguen su lista.
+  function alPonerCedula(p: PersonaActualizada) {
+    setPoniendoCedula(null);
+    window.dispatchEvent(new CustomEvent<PersonaActualizada>(EVENTO_PERSONA_ACTUALIZADA, { detail: p }));
+  }
+
   function handleClear() {
     setSearch('');
     onChange({ nombre: '', cedula: '' });
@@ -195,6 +227,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
 
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
         <input
+          id={inputId}
           type="text"
           value={search}
           onChange={handleInputChange}
@@ -204,7 +237,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
           aria-expanded={open}
           aria-autocomplete="list"
           autoComplete="off"
-          placeholder={loading ? 'Cargando guardias...' : permitirCrear ? `Escribe para buscar ${label.toLowerCase()}…` : `-- Seleccionar ${label.toLowerCase()} --`}
+          placeholder={loading ? 'Cargando guardias...' : permitirCrear ? 'Ej: Juan Pérez o 0912345678' : `-- Seleccionar ${label.toLowerCase()} --`}
           style={{
             width: '100%',
             padding: '10px 32px 10px 12px',
@@ -318,6 +351,18 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
                         {documento ? <>Cédula <Resaltado texto={documento} termino={isExactSelection ? '' : search} /></> : 'Sin cédula'}
                       </div>
                     </div>
+                    {!documento && puedePonerCedula && (
+                      <button
+                        type="button"
+                        className="enlace-tabla"
+                        // No elige a la persona: solo abre la ventana para ponerle la cédula.
+                        onClick={(ev) => { ev.stopPropagation(); setOpen(false); setPoniendoCedula(e); }}
+                        title={`Poner la cédula de ${nombrePropio(e.name)}`}
+                        style={{ flex: '0 0 auto', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '3px 9px', fontSize: '0.72rem', fontWeight: 700, color: '#1e3a5f', cursor: 'pointer' }}
+                      >
+                        Poner cédula
+                      </button>
+                    )}
                     {elegido && <Check size={16} color="#1e3a5f" aria-label="Elegido" />}
                     {!permitirCrear && e.status && (
                       <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '8px', background: '#e2e8f0', color: '#2d3748', fontWeight: 600 }}>
@@ -340,6 +385,17 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
             </button>
           )}
         </div>
+      )}
+
+      {poniendoCedula && createPortal(
+        <div onSubmit={(e) => e.stopPropagation()}>
+          <PonerCedulaModal
+            nombre={poniendoCedula.name}
+            onClose={() => setPoniendoCedula(null)}
+            onGuardada={alPonerCedula}
+          />
+        </div>,
+        document.body,
       )}
 
       {creando && createPortal(

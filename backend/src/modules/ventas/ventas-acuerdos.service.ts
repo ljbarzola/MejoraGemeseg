@@ -9,6 +9,7 @@ import { ensureDefaultServices } from './ventas-servicios.util';
 import { pilarDeCategoria } from './ventas-pilares.const';
 import { graciaSugerida } from './client-lifecycle.util';
 import { VentasMotivosService, type MotivoInput } from './ventas-motivos.service';
+import { CustodiasClientesVentasService } from '../custodias-clientes/custodias-clientes-ventas.service';
 import {
   calcularEstadoContrato,
   calcularEstadoGarantia,
@@ -61,6 +62,8 @@ export class VentasAcuerdosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly motivos: VentasMotivosService,
+    // Aviso a Operaciones cuando se registra un contrato con custodia. Nunca lanza error.
+    private readonly custodiasClientes?: CustodiasClientesVentasService,
   ) {}
 
   private requireCompany(companyId: number | null): number {
@@ -625,7 +628,16 @@ export class VentasAcuerdosService {
         }
         return creado;
       })
-      .then((r) => this.getAgreement(cid, r.id));
+      .then(async (r) => {
+        // Contrato con el servicio de custodia: el cliente llega a Custodias › Clientes. Ya guardado el contrato;
+        // el servicio atrapa sus propios errores y nunca rompe el alta.
+        try {
+          await this.custodiasClientes?.alRegistrarContrato(cid, r.id, userId);
+        } catch {
+          // sin efecto: Ventas sigue
+        }
+        return this.getAgreement(cid, r.id);
+      });
   }
 
   // -----------------------------------------------------------------

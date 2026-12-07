@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Pencil, PenLine, Plus, Trash2 } from 'lucide-react';
 import { quitarFirmaCliente, setFirmaCliente, updateConfigCustodias } from '../../../services/custodia.service';
-import { MOMENTOS_FIRMA, etiquetaMomento, type ConfigCustodias, type FirmaPorCliente, type MomentoFirma } from '../../../types/custodiaGuia';
+import {
+  FIRMA_POR_TIPO_DEFECTO, MOMENTOS_FIRMA, MOMENTOS_FIRMA_TIPO, TIPOS_FIRMA, etiquetaMomento,
+  type ConfigCustodias, type FirmaPorCliente, type FirmaPorTipo, type FirmaTipoValor, type MomentoFirma, type TipoFirma,
+} from '../../../types/custodiaGuia';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
 import FormModal from '../../common/FormModal';
@@ -10,6 +13,7 @@ import CajaBuscar, { coincideBusqueda } from './CajaBuscar';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../common/RowActionsMenu';
 import ClienteSelect, { mensajeDeError } from '../ClienteSelect';
+import BloqueConfig from './BloqueConfig';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 
@@ -30,7 +34,7 @@ function FirmaClienteModal({
 
   async function guardar() {
     setError('');
-    if (!cliente.id) { setError('Elige un cliente del Directorio.'); return; }
+    if (!cliente.id) return;
     setSaving(true);
     try {
       await setFirmaCliente(cliente.id, momento);
@@ -52,16 +56,18 @@ function FirmaClienteModal({
       saving={saving}
       error={error}
       ancho={520}
+      faltan={cliente.id ? [] : [{ id: 'firma-cliente', etiqueta: 'Cliente' }]}
+      alineado
     >
-      <div className="form-group">
-        <label>Cliente</label>
+      <div className="form-group" id="firma-cliente">
+        <label>Cliente{existente ? '' : ' *'}</label>
         {existente
           ? <div style={{ fontWeight: 600 }}>{existente.cliente}</div>
           : <ClienteSelect value={cliente} permitirCrear={false} onChange={(c) => setCliente({ id: c?.id ?? null, nombre: c?.name ?? '' })} />}
       </div>
       <div className="form-group">
-        <label>Momento de la firma</label>
-        <select value={momento} onChange={(e) => setMomento(e.target.value as MomentoFirma)}>
+        <label htmlFor="firma-momento">Momento de la firma</label>
+        <select id="firma-momento" value={momento} onChange={(e) => setMomento(e.target.value as MomentoFirma)}>
           {MOMENTOS_FIRMA.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
         </select>
       </div>
@@ -74,10 +80,8 @@ function FirmaClienteModal({
  * dos), si la firma es obligatoria para marcar la salida o la llegada, y los clientes que tienen su propio acuerdo.
  */
 export default function FirmasConfig({
-  config, soloLectura, onConfig, onRecargar, ayuda,
+  config, soloLectura, onConfig, onRecargar,
 }: {
-  /** Botón «?» de la página: va arriba a la derecha, en el encabezado del primer bloque. */
-  ayuda?: ReactNode;
   config: ConfigCustodias;
   soloLectura: boolean;
   /** Entrega la configuración ya guardada. */
@@ -88,21 +92,28 @@ export default function FirmasConfig({
   const [busca, setBusca] = useState('');
   const [momento, setMomento] = useState<MomentoFirma>(config.firmaMomento);
   const [obligatoria, setObligatoria] = useState(config.firmaObligatoria);
+  const [porTipo, setPorTipo] = useState<FirmaPorTipo>(config.firmaPorTipo ?? FIRMA_POR_TIPO_DEFECTO);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [modal, setModal] = useState<{ existente: FirmaPorCliente | null } | null>(null);
   const [quitando, setQuitando] = useState<FirmaPorCliente | null>(null);
 
-  useEffect(() => { setMomento(config.firmaMomento); setObligatoria(config.firmaObligatoria); }, [config.firmaMomento, config.firmaObligatoria]);
-  const cambio = momento !== config.firmaMomento || obligatoria !== config.firmaObligatoria;
+  const porTipoGuardado = config.firmaPorTipo ?? FIRMA_POR_TIPO_DEFECTO;
+  useEffect(() => {
+    setMomento(config.firmaMomento);
+    setObligatoria(config.firmaObligatoria);
+    setPorTipo(config.firmaPorTipo ?? FIRMA_POR_TIPO_DEFECTO);
+  }, [config.firmaMomento, config.firmaObligatoria, config.firmaPorTipo]);
+  const cambio = momento !== config.firmaMomento || obligatoria !== config.firmaObligatoria
+    || TIPOS_FIRMA.some((t) => porTipo[t.valor] !== porTipoGuardado[t.valor]);
 
   async function guardar() {
     setError('');
     setAviso('');
     setGuardando(true);
     try {
-      onConfig(await updateConfigCustodias({ firmaMomento: momento, firmaObligatoria: obligatoria }));
+      onConfig(await updateConfigCustodias({ firmaMomento: momento, firmaObligatoria: obligatoria, firmaPorTipo: porTipo }));
       setAviso('Cambios guardados.');
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudieron guardar los cambios. Inténtalo de nuevo.'));
@@ -140,28 +151,50 @@ export default function FirmasConfig({
   ];
 
   return (
-    <>
-      <div className="admin-section" style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-          <h3 style={{ margin: 0, fontSize: '1rem' }}>Momento de la firma</h3>
-          {ayuda}
-        </div>
-        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#718096' }}>
-          Cuándo firma el cliente la guía de custodia. Es el acuerdo general; los clientes de la lista de abajo tienen el suyo, y cada viaje puede cambiarlo.
-        </p>
+    <BloqueConfig
+      id="firmas" titulo="Firmas" icono={PenLine}
+      descripcion="Cuándo firma el cliente la guía de custodia. Si un viaje, un cliente o un tipo de servicio tiene el suyo, ese manda, en este orden: el viaje, el cliente, el tipo de servicio y, al final, el acuerdo general."
+    >
+      <div className="cfgb-sub">
+        <h4>Acuerdo general</h4>
+        <p>Vale para todo lo que no tenga un acuerdo propio.</p>
         <ErrorBanner mensaje={error} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+        <div className="firma-momentos" role="radiogroup" aria-label="Momento de la firma" style={{ marginBottom: 14 }}>
           {MOMENTOS_FIRMA.map((m) => (
-            <label key={m.valor} style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: soloLectura ? 'default' : 'pointer' }}>
-              <input type="radio" name="momento-firma" checked={momento === m.valor} disabled={soloLectura} onChange={() => setMomento(m.valor)} />
+            <button
+              key={m.valor} type="button" role="radio" aria-checked={momento === m.valor} className="firma-momento"
+              disabled={soloLectura} onClick={() => setMomento(m.valor)}
+            >
               {m.etiqueta}
-            </label>
+            </button>
           ))}
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: soloLectura ? 'default' : 'pointer' }}>
           <input type="checkbox" checked={obligatoria} disabled={soloLectura} onChange={(e) => setObligatoria(e.target.checked)} />
           La firma es obligatoria para marcar la salida o la llegada
         </label>
+
+        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #e2e8f0' }}>
+          <h4 className="cfgb-subtitulo">Según el tipo de servicio</h4>
+          <p className="cfgb-subtexto">
+            Cada tipo de servicio puede tener su propio momento de firma. Los viajes y los clientes que ya tienen el suyo no cambian.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+            {TIPOS_FIRMA.map((t) => (
+              <div className="form-group" key={t.valor} style={{ minWidth: 0 }}>
+                <label htmlFor={`firma-tipo-${t.valor}`}>{t.etiqueta}</label>
+                <select
+                  id={`firma-tipo-${t.valor}`}
+                  value={porTipo[t.valor]}
+                  disabled={soloLectura}
+                  onChange={(e) => setPorTipo((p) => ({ ...p, [t.valor as TipoFirma]: e.target.value as FirmaTipoValor }))}
+                >
+                  {MOMENTOS_FIRMA_TIPO.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+        </div>
         {!soloLectura && (
           <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12 }}>
             <button type="button" className="auth-btn" disabled={!cambio || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
@@ -170,8 +203,9 @@ export default function FirmasConfig({
         )}
       </div>
 
-      <h3 style={{ margin: '0 0 4px', fontSize: '1rem' }}>Cambios por cliente</h3>
-      <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: '#718096' }}>
+      <div className="cfgb-sub" style={{ marginBottom: 0 }}>
+      <h4>Cambios por cliente</h4>
+      <p>
         Clientes que firman en un momento distinto al general. Los demás usan el acuerdo de arriba.
       </p>
       <div className="filter-bar">
@@ -188,7 +222,7 @@ export default function FirmasConfig({
         </div>
       </div>
       <ChipsFiltros cf={cf} />
-      <div className="admin-section">
+      <div className="admin-section cfgb-tabla">
         {filasBase.length === 0 ? (
           <div className="empty-state"><div>Ningún cliente tiene un cambio: todos firman según el acuerdo general.</div></div>
         ) : (
@@ -218,6 +252,8 @@ export default function FirmasConfig({
         )}
       </div>
 
+      </div>
+
       {modal && (
         <FirmaClienteModal existente={modal.existente} onClose={() => setModal(null)} onGuardada={() => { setModal(null); onRecargar(); }} />
       )}
@@ -231,6 +267,6 @@ export default function FirmasConfig({
           onCancel={() => setQuitando(null)}
         />
       )}
-    </>
+    </BloqueConfig>
   );
 }

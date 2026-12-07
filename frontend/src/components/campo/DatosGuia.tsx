@@ -1,8 +1,10 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import type { CampoGuia, ValorCampo } from '../../types/custodiaGuia';
 import type { CambioGuia } from '../../types/custodiaCampo';
 import { vacio, type GrupoCampos } from '../../utils/guiaCampo';
 import Hoja from './Hoja';
+import { Req } from './Campo';
+import { AvisoBorrador, useBorrador } from './borrador';
 
 /** Un campo de la guía con la entrada que le toca por su tipo, en tamaño de celular. */
 function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: ValorCampo | undefined; onChange: (v: ValorCampo) => void }) {
@@ -38,7 +40,7 @@ function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: ValorCam
   }
   return (
     <div className="cp-campo">
-      <label htmlFor={id}>{campo.nombre}{campo.obligatorio ? ' *' : ''}</label>
+      <label htmlFor={id}>{campo.nombre}{campo.obligatorio && <Req />}</label>
       {control}
     </div>
   );
@@ -55,11 +57,16 @@ export default function DatosGuia({ grupos, onGuardar, onClose }: {
   onGuardar: (cambios: CambioGuia[]) => void;
   onClose: () => void;
 }) {
-  const [borrador, setBorrador] = useState<Record<string, ValorCampo>>(() => {
-    const b: Record<string, ValorCampo> = {};
-    for (const g of grupos) for (const c of g.campos) b[clave(g, c)] = g.valores[String(c.id)] ?? null;
-    return b;
-  });
+  // Solo se guarda como borrador lo que la persona tocó; lo demás se lee siempre de la guía actual.
+  const control = useBorrador<{ tocados: Record<string, ValorCampo> }>('datos', { tocados: {} });
+  const tocados = control.valor.tocados;
+  const borrador: Record<string, ValorCampo> = {};
+  for (const g of grupos) {
+    for (const c of g.campos) {
+      const k = clave(g, c);
+      borrador[k] = k in tocados ? tocados[k] : g.valores[String(c.id)] ?? null;
+    }
+  }
 
   function guardar() {
     const cambios: CambioGuia[] = [];
@@ -76,16 +83,19 @@ export default function DatosGuia({ grupos, onGuardar, onClose }: {
         cambios.push({ bloque: g.bloque, ...(g.indice !== undefined ? { indice: g.indice } : {}), campoId: String(c.id), valor: vacio(valor) ? null : valor });
       }
     }
+    control.terminar();
     onGuardar(cambios);
   }
 
   return (
     <Hoja titulo="Completar datos" onClose={onClose}>
+      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
+      <AvisoBorrador control={control} />
       {grupos.map((g) => (
         <div key={g.clave} className="cp-card" style={{ background: '#f8fafc' }}>
           <h3>{g.titulo}</h3>
           {g.campos.map((c) => (
-            <Entrada key={c.id} campo={c} valor={borrador[clave(g, c)] ?? undefined} onChange={(v) => setBorrador((b) => ({ ...b, [clave(g, c)]: v }))} />
+            <Entrada key={c.id} campo={c} valor={borrador[clave(g, c)] ?? undefined} onChange={(v) => control.poner({ tocados: { ...tocados, [clave(g, c)]: v } })} />
           ))}
         </div>
       ))}

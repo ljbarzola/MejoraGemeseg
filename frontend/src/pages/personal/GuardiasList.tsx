@@ -1,12 +1,18 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
-import { RefreshCw, Settings, Settings2, X, Users, Building2, Landmark, UserX, LogOut, IdCard, ArrowRightLeft } from 'lucide-react';
+import { RefreshCw, Settings, Settings2, X, Users, Building2, Landmark, UserX, LogOut, IdCard, ArrowRightLeft, CalendarDays } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
+import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
+import PonerCedulaModal from '../../components/custodias/PonerCedulaModal';
+import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
+import { EVENTO_PERSONA_ACTUALIZADA } from '../../components/custodias/EmpleadoSelect';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { VACIO, filtroDeValores, type FiltrosColumna } from '../../utils/columnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import {
   getGuardias,
@@ -34,6 +40,7 @@ import GuardiaFichaModal from '../../components/personal/GuardiaFichaModal';
 import MovimientoDetalleModal from '../../components/personal/MovimientoDetalleModal';
 import PersonalFieldsConfigModal from '../../components/personal/PersonalFieldsConfigModal';
 import { usePerm } from '../../contexts/PermissionsContext';
+import { useToast } from '../../contexts/ToastContext';
 import { cedulaVisible } from '../../utils/postulacionValidacion';
 import { extractDriveFolderId, buildDriveFolderLink } from '../../utils/driveLink';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
@@ -49,7 +56,15 @@ interface GuardiaRow {
   fuera: boolean;
   /** Creada por Operaciones desde un viaje: todavía sin carpeta en Drive. */
   sinCarpeta: boolean;
+  /** Día de ingreso (AAAA-MM-DD) de su ficha; solo lo trae el padrón. */
+  fechaIngreso?: string | null;
 }
+
+/** «AAAA-MM-DD» → «03/12/2026» sin pasar por zonas horarias (es un día, no un instante). */
+const diaLegible = (iso?: string | null) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
+};
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
@@ -72,12 +87,34 @@ function KpiCard({ icon, value, label, color }: { icon: React.ReactNode; value: 
   );
 }
 
-export default function GuardiasList() {
+/**
+ * Lista de guardias. En RRHH (`/rrhh/guardias`) trae todo: Drive, fichas, asignaciones y salidas. En el modo
+ * Operaciones (`/operaciones/guardias` y `/custodias/guardias`, `modoOperaciones`) no llama a nada de RRHH (el usuario
+ * puede no tener esa sección): muestra el padrón con su fecha de ingreso y su estado (solo lectura, lo marca RRHH) y
+ * lo único que se puede escribir es la cédula de quien aparece «Sin cédula» y la fecha de ingreso.
+ */
+export default function GuardiasList({ modoOperaciones = false }: { modoOperaciones?: boolean } = {}) {
   const location = useLocation();
   const { canWrite } = usePerm();
-  const canEdit = canWrite('RRHH');
+  const { showToast } = useToast();
+  const canEdit = !modoOperaciones && canWrite('RRHH');
+  // «Poner cédula» y «Fecha de ingreso» escriben con el permiso de Operaciones, en el modo Operaciones.
+  const puedePonerCedula = canWrite('OPERACIONES');
+  const [poniendoCedula, setPoniendoCedula] = useState<GuardiaRow | null>(null);
+  const [editandoIngreso, setEditandoIngreso] = useState<GuardiaRow | null>(null);
 
-  const tablaRef = useResizableColumns('guardias');
+  // «Columnas»: Apellidos y Acciones van siempre; el resto cada quien lo muestra u oculta. En Operaciones (solo
+  // consulta) no hay entidad ni tipo, así que tiene su propia lista y su propia preferencia guardada.
+  const columnasElegibles = useMemo(
+    () => modoOperaciones
+      ? [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'ingreso', label: 'Fecha de ingreso' }, { key: 'situacion', label: 'Estado' }]
+      : [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }],
+    [modoOperaciones],
+  );
+  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias', columnasElegibles.map((c) => c.key));
+  const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
+  const hayAcciones = !modoOperaciones || puedePonerCedula;
+  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const ultimaSincronizacion = guardias.reduce<string | undefined>((max, g) => {
     if (!g.lastSyncAt) return max;
@@ -99,6 +136,7 @@ export default function GuardiasList() {
   // número — ver PersonalDashboard.tsx. Se traduce al filtro de la columna «Entidad actual».
   // Igual que antes, la tabla abre sin los guardias que ya salieron: el filtro «Situación: En servicio».
   const [filtrosIniciales] = useState<FiltrosColumna>(() => {
+    // Abre sin los guardias que ya salieron (Estado = Activo), en los dos modos. La entidad es de RRHH: Operaciones no la tiene.
     const inicial: FiltrosColumna = { situacion: filtroDeValores(['EN_SERVICIO']) };
     const pedido = (location.state as any)?.filtroEntidad;
     if (pedido === 'SIN_ASIGNAR') inicial.entidad = filtroDeValores([VACIO]);
@@ -163,6 +201,14 @@ export default function GuardiasList() {
   const load = () => {
     setLoading(true);
     setError('');
+    if (modoOperaciones) {
+      // Solo el padrón: asignaciones, entidades, fichas y salidas son de RRHH y darían «sin acceso» a Operaciones.
+      getGuardias()
+        .then((data) => setGuardias(Array.isArray(data) ? data : []))
+        .catch((err: any) => setError(err.response?.data?.message || 'No se pudo cargar el listado de guardias.'))
+        .finally(() => setLoading(false));
+      return;
+    }
     Promise.all([
       getGuardias().then((data) => (Array.isArray(data) ? data : [])),
       getAsignaciones({ activasOnly: true }),
@@ -184,6 +230,12 @@ export default function GuardiasList() {
   };
 
   useEffect(load, []);
+
+  // Otra pantalla (un selector de viajes) le puso la cédula a alguien: se recarga la lista.
+  useEffect(() => {
+    window.addEventListener(EVENTO_PERSONA_ACTUALIZADA, load);
+    return () => window.removeEventListener(EVENTO_PERSONA_ACTUALIZADA, load);
+  }, []);
 
   // Doble validación antes de dar de baja: modal de confirmación propio (no
   // formulario) — cédula/nombre ya se conocen por la fila.
@@ -356,9 +408,10 @@ export default function GuardiasList() {
       guardias.map((g) => {
         const asignacion = asignacionPorCedula.get(g.cedula) || null;
         const entidad = asignacion ? entidadPorId.get(asignacion.entidadId) || asignacion.entidad || null : null;
-        return { ...g, asignacion, entidad, fuera: fueraSet.has(g.cedula), sinCarpeta: !!g.sinCarpeta };
+        // En el modo Operaciones el padrón ya dice si salió (no se piden las salidas de RRHH).
+        return { ...g, asignacion, entidad, fuera: modoOperaciones ? !!g.fuera : fueraSet.has(g.cedula), sinCarpeta: !!g.sinCarpeta };
       }),
-    [guardias, asignacionPorCedula, entidadPorId, fueraSet],
+    [guardias, asignacionPorCedula, entidadPorId, fueraSet, modoOperaciones],
   );
 
   const rowsEnServicio = useMemo(() => rows.filter((r) => !r.fuera), [rows]);
@@ -371,13 +424,19 @@ export default function GuardiasList() {
     return { activos, publicas, privadas, sinAsignar };
   }, [rowsEnServicio]);
 
+  // Quien no tiene cédula de verdad (clave interna ID-…/SC-…) aparece «Sin cédula» y se le puede poner.
+  const esSinCedula = (r: GuardiaRow) => cedulaVisible(r.cedula) === 'Sin cédula';
+
   // Los filtros viven en la cabecera de cada columna (useColumnFilters); el buscador general se suma después.
   const cf = useColumnFilters<GuardiaRow>(rows, [
     { key: 'apellidos', etiqueta: 'Apellidos', tipo: 'texto', getValue: (r) => r.apellidos },
     {
-      key: 'situacion', etiqueta: 'Situación', tipo: 'valores', orden: ['EN_SERVICIO', 'FUERA'],
-      getValues: (r) => (r.fuera ? { valor: 'FUERA', etiqueta: 'Fuera (ya salió)' } : { valor: 'EN_SERVICIO', etiqueta: 'En servicio' }),
+      key: 'situacion', etiqueta: modoOperaciones ? 'Estado' : 'Situación', tipo: 'valores', orden: ['EN_SERVICIO', 'FUERA'],
+      getValues: (r) => (modoOperaciones
+        ? (r.fuera ? { valor: 'FUERA', etiqueta: 'Inactivo' } : { valor: 'EN_SERVICIO', etiqueta: 'Activo' })
+        : (r.fuera ? { valor: 'FUERA', etiqueta: 'Fuera (ya salió)' } : { valor: 'EN_SERVICIO', etiqueta: 'En servicio' })),
     },
+    { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (r) => r.fechaIngreso ?? null },
     { key: 'nombres', etiqueta: 'Nombres', tipo: 'texto', getValue: (r) => r.nombres },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (r) => cedulaVisible(r.cedula) },
     {
@@ -406,6 +465,8 @@ export default function GuardiasList() {
       cedula: (r) => r.cedula,
       entidad: (r) => r.entidad?.nombre,
       tipo: (r) => (r.entidad ? TIPO_LABEL[r.entidad.tipo] : ''),
+      ingreso: (r) => r.fechaIngreso,
+      situacion: (r) => (r.fuera ? 1 : 0),
     },
     'apellidos',
   );
@@ -417,6 +478,8 @@ export default function GuardiasList() {
   // guardias — se arma dinámicamente para no repetir la lista a mano en dos
   // sitios cuando alguien agrega un campo nuevo.
   const exportColumns = useMemo(() => {
+    // En Operaciones solo hay padrón: sin entidad ni ficha (son datos de RRHH que esa pantalla no carga).
+    if (modoOperaciones) return [{ key: 'name', label: 'Guardia' }, { key: 'cedula', label: 'Cédula' }, { key: 'fechaIngreso', label: 'Fecha de ingreso' }, { key: 'estado', label: 'Estado' }];
     const base = [
       { key: 'name', label: 'Guardia' },
       { key: 'cedula', label: 'Cédula' },
@@ -435,7 +498,7 @@ export default function GuardiasList() {
     ];
     const custom = fieldDefs.map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
-  }, [fieldDefs]);
+  }, [fieldDefs, modoOperaciones]);
 
   const exportRows = useMemo(
     () =>
@@ -446,7 +509,8 @@ export default function GuardiasList() {
           cedula: cedulaVisible(r.cedula),
           entidad: r.entidad?.nombre || '',
           tipo: r.entidad ? TIPO_LABEL[r.entidad.tipo] : '',
-          estado: r.fuera ? 'Fuera' : 'Activo',
+          estado: r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : 'Activo',
+          fechaIngreso: r.fechaIngreso ? diaLegible(r.fechaIngreso) : '',
           telefono: ficha?.telefono || '',
           email: ficha?.email || '',
           direccion: ficha?.direccion || '',
@@ -462,12 +526,19 @@ export default function GuardiasList() {
         }
         return row;
       }),
-    [filtered, fichaPorCedula, fieldDefs],
+    [filtered, fichaPorCedula, fieldDefs, modoOperaciones],
   );
 
   return (
     <div className="page-container">
-      <RrhhPageHeader
+      {modoOperaciones && (
+        <OperacionesPageHeader
+          eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
+          title="Guardias"
+          description="Lista de los guardias de seguridad. Sus fichas las mantiene RRHH; aquí puedes corregir la fecha de ingreso y poner la cédula a quien aparece «Sin cédula»."
+        />
+      )}
+      {!modoOperaciones && <RrhhPageHeader
         title="Guardias"
         description="Lista de los guardias de seguridad con su ficha, sus documentos y la entidad donde trabajan."
         actions={
@@ -497,7 +568,7 @@ export default function GuardiasList() {
             </>
           ) : undefined
         }
-      />
+      />}
       {canEdit && ultimaSincronizacion && (
         <p style={{ fontSize: '0.75rem', color: '#718096', textAlign: 'right', margin: '4px 0 0' }}>
           Última sincronización: {formatFechaHoraSync(ultimaSincronizacion)}
@@ -574,12 +645,12 @@ export default function GuardiasList() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+      {!modoOperaciones && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         <KpiCard icon={<Users size={26} />} value={kpis.activos} label="Guardias activos (con asignación)" color="#276749" />
         <KpiCard icon={<Landmark size={26} />} value={kpis.publicas} label="En entidad pública" color="#1d4ed8" />
         <KpiCard icon={<Building2 size={26} />} value={kpis.privadas} label="En entidad privada" color="#6b46c1" />
         <KpiCard icon={<UserX size={26} />} value={kpis.sinAsignar} label="Sin asignación activa" color="#c53030" />
-      </div>
+      </div>}
 
       <div className="admin-section">
         {/* Filtros a la izquierda, acciones SIEMPRE a la derecha. "Limpiar"
@@ -598,6 +669,14 @@ export default function GuardiasList() {
           </div>
 
           <div className="filter-bar-actions">
+            <ColumnPickerMenu
+              columns={columnasElegibles}
+              visible={columnPrefs.visible}
+              pinned={columnPrefs.pinned}
+              maxPinned={columnPrefs.maxPinned}
+              fixedLabel="Apellidos"
+              onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+            />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             <button className="btn-secondary" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} style={{ whiteSpace: 'nowrap' }}>
               📤 Exportar
@@ -613,20 +692,19 @@ export default function GuardiasList() {
           <div className="empty-state">No se encontraron guardias.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef}>
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('apellidos')}>Apellidos <ColumnFilter cf={cf} col="situacion" segundo /><ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
-                  <th {...thProps('nombres')}>Nombres <ColumnFilter cf={cf} col="nombres" orden={ordenDe('nombres')} /></th>
-                  <th {...thProps('cedula')}>Cédula <ColumnFilter cf={cf} col="cedula" orden={ordenDe('cedula')} /></th>
-                  <th {...thProps('entidad')}>Entidad actual <ColumnFilter cf={cf} col="entidad" orden={ordenDe('entidad')} /></th>
-                  <th {...thProps('tipo')}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos {!modoOperaciones && <ColumnFilter cf={cf} col="situacion" segundo />}<ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} {...thProps(k)}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
+                  ))}
+                  {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
                 </tr>
               </thead>
               <tbody>
                 {filasOrdenadas.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="No se encontraron guardias con estos filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                  <FilaSinResultados columnas={visibles.length + 1 + Number(hayAcciones)} mensaje="No se encontraron guardias con estos filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
                 {filasOrdenadas.map((r) => (
                   <tr key={r.cedula || r.name} style={{ opacity: r.fuera ? 0.6 : 1 }}>
@@ -640,35 +718,83 @@ export default function GuardiasList() {
                           {r.apellidos || '—'}
                         </span>
                         {r.fuera && (
-                          <span className="status-badge" style={{ background: '#edf2f7', color: '#718096', fontSize: '0.68rem' }}>Fuera</span>
+                          <span className="status-badge" style={{ background: '#edf2f7', color: '#718096', fontSize: '0.68rem', flex: '0 0 auto' }}>Fuera</span>
                         )}
                         {r.sinCarpeta && (
+                          // Solo un icono (el chip de texto cortaba el apellido en la columna angosta); el detalle va en el tooltip.
                           <span
-                            className="status-badge"
-                            style={{ background: '#fef3c7', color: '#92400e', fontSize: '0.68rem' }}
-                            title="Operaciones la registró desde un viaje. Crea su carpeta en Drive con el nombre «Apellidos Nombres» y sincroniza."
+                            role="img"
+                            aria-label="Sin carpeta en Drive"
+                            title={modoOperaciones ? 'Sin carpeta en Drive: Operaciones la registró desde un viaje y RRHH aún no le crea su carpeta.' : 'Sin carpeta en Drive: Operaciones la registró desde un viaje. Crea su carpeta en Drive con el nombre «Apellidos Nombres» y sincroniza.'}
+                            style={{ flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '20px', height: '20px', borderRadius: '6px', background: '#fef3c7', color: '#92400e', cursor: 'help' }}
                           >
-                            Sin carpeta
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                              <path d="M4 4l16 16" />
+                            </svg>
                           </span>
                         )}
                       </div>
                     </td>
-                    <td>
-                      <span className="truncate" title={r.nombreSeparadoExacto ? r.nombres : r.name}>
-                        {r.nombres || '—'}
-                      </span>
-                    </td>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }} title={cedulaVisible(r.cedula) === 'Sin cédula' ? 'Esta carpeta no tiene una cédula de 10 dígitos. El identificador interno no es una cédula.' : undefined}>{cedulaVisible(r.cedula)}</td>
-                    <td><span className="truncate" title={r.entidad?.nombre}>{r.entidad ? r.entidad.nombre : <span style={{ color: '#a0aec0' }}>Sin asignación</span>}</span></td>
-                    <td>
-                      {r.entidad ? (
-                        <span className="status-badge" style={{ background: TIPO_COLOR[r.entidad.tipo].bg, color: TIPO_COLOR[r.entidad.tipo].fg }}>
-                          {TIPO_LABEL[r.entidad.tipo]}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
+                    {visibles.map((k) => {
+                      if (k === 'nombres') return (
+                        <td key={k}>
+                          <span className="truncate" title={r.nombreSeparadoExacto ? r.nombres : r.name}>
+                            {r.nombres || '—'}
+                          </span>
+                        </td>
+                      );
+                      if (k === 'cedula') return (
+                        <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }} title={esSinCedula(r) ? 'Esta carpeta no tiene una cédula de 10 dígitos. El identificador interno no es una cédula.' : undefined}>{cedulaVisible(r.cedula)}</td>
+                      );
+                      if (k === 'ingreso') return (
+                        <td key={k}>{r.fechaIngreso ? diaLegible(r.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>
+                      );
+                      if (k === 'situacion') return (
+                        <td key={k}>
+                          <span className="status-badge" style={r.fuera ? { background: '#edf2f7', color: '#718096' } : { background: '#c6f6d5', color: '#276749' }}>
+                            {r.fuera ? 'Inactivo' : 'Activo'}
+                          </span>
+                        </td>
+                      );
+                      if (k === 'entidad') return (
+                        <td key={k}><span className="truncate" title={r.entidad?.nombre}>{r.entidad ? r.entidad.nombre : <span style={{ color: '#a0aec0' }}>Sin asignación</span>}</span></td>
+                      );
+                      return (
+                        <td key={k}>
+                          {r.entidad ? (
+                            <span className="status-badge" style={{ background: TIPO_COLOR[r.entidad.tipo].bg, color: TIPO_COLOR[r.entidad.tipo].fg }}>
+                              {TIPO_LABEL[r.entidad.tipo]}
+                            </span>
+                          ) : '—'}
+                        </td>
+                      );
+                    })}
+                    {hayAcciones && <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                        {puedePonerCedula && esSinCedula(r) && (
+                          <button
+                            type="button"
+                            onClick={() => setPoniendoCedula(r)}
+                            title="Poner la cédula de esta persona"
+                            className="btn-secondary"
+                            style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}
+                          >
+                            Poner cédula
+                          </button>
+                        )}
+                        {modoOperaciones && puedePonerCedula && (
+                          <button
+                            type="button"
+                            onClick={() => setEditandoIngreso(r)}
+                            title="Editar la fecha de ingreso"
+                            aria-label={`Editar la fecha de ingreso de ${r.name}`}
+                            className="btn-secondary"
+                            style={{ padding: '6px 8px', display: 'flex', alignItems: 'center' }}
+                          >
+                            <CalendarDays size={15} />
+                          </button>
+                        )}
                         {canEdit && (
                           <button
                             onClick={() => setFichaGuardia({ name: r.name, cedula: r.cedula })}
@@ -691,7 +817,7 @@ export default function GuardiasList() {
                             <ArrowRightLeft size={15} />
                           </button>
                         )}
-                        {!r.fuera && (
+                        {!modoOperaciones && !r.fuera && (
                           <button
                             onClick={() => handleRegistrarSalida(r)}
                             disabled={!r.cedula || salidaEnCurso === r.cedula}
@@ -714,7 +840,7 @@ export default function GuardiasList() {
                           </button>
                         )}
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -723,8 +849,34 @@ export default function GuardiasList() {
         )}
       </div>
 
-      <GuardiaFichaModal guardia={fichaGuardia} onClose={() => setFichaGuardia(null)} onSaved={load} />
-      <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />
+      {poniendoCedula && (
+        <PonerCedulaModal
+          nombre={poniendoCedula.name}
+          claveActual={poniendoCedula.cedula}
+          onClose={() => setPoniendoCedula(null)}
+          onGuardada={(p) => {
+            setPoniendoCedula(null);
+            // Recarga esta lista y avisa a los selectores de personal que haya abiertos.
+            window.dispatchEvent(new CustomEvent(EVENTO_PERSONA_ACTUALIZADA, { detail: p }));
+          }}
+        />
+      )}
+      {editandoIngreso && (
+        <GuardiaFechaIngresoModal
+          nombre={editandoIngreso.name}
+          cedula={editandoIngreso.cedula}
+          fechaActual={editandoIngreso.fechaIngreso ?? null}
+          fuera={editandoIngreso.fuera}
+          onClose={() => setEditandoIngreso(null)}
+          onGuardado={() => {
+            showToast(`Fecha de ingreso de ${editandoIngreso.name} guardada.`, 'success');
+            setEditandoIngreso(null);
+            load();
+          }}
+        />
+      )}
+      {!modoOperaciones && <GuardiaFichaModal guardia={fichaGuardia} onClose={() => setFichaGuardia(null)} onSaved={load} />}
+      {!modoOperaciones && <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />}
       {showFieldsConfig && (
         <PersonalFieldsConfigModal scope="GUARDIA" onClose={() => setShowFieldsConfig(false)} onChanged={() => {}} />
       )}

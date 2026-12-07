@@ -1,0 +1,28 @@
+/* Tablas de Custodias › Viajes y Clientes: más compactas para que quepan en 1530 px sin barra horizontal.
+   Menos espacio a los lados de cada celda, encabezados que pasan a dos líneas y textos largos en hasta dos líneas. */
+.tasks-table.cus-lista th,
+.tasks-table.cus-lista td {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.tasks-table.cus-lista th {
+  white-space: normal;
+  line-height: 1.2;
+}
+.cus-lista .status-badge {
+  white-space: normal;
+  line-height: 1.2;
+  padding: 3px 10px;
+  text-align: center;
+}
+/* Texto de celda que, si no cabe en una línea, usa una segunda antes de cortarse con «…». */
+.cus-lista .cus-2l {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  min-width: 0;
+}

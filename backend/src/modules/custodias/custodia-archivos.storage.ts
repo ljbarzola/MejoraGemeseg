@@ -8,14 +8,16 @@ import { deleteStoredFile, readStoredFile, saveStoredFile } from '../../common/u
 const ALCANCE_STORAGE = 'https://www.googleapis.com/auth/devstorage.read_write';
 const RAIZ_LOCAL = path.resolve(process.cwd(), 'uploads', 'custodias');
 // Las claves las genera el servidor (números y un uuid ya validado), pero igual se verifica antes de tocar el disco.
-const CLAVE_RE = /^custodias\/\d+\/\d+\/(fotos|firmas)\/[A-Za-z0-9-]+(-min)?\.(jpg|png)$/;
+const CLAVE_RE =
+  /^custodias\/\d+\/(?:\d+\/(?:fotos|firmas)\/[A-Za-z0-9-]+(?:-min)?\.(?:jpg|png)|procedimientos\/[A-Za-z0-9-]+\.(?:pdf|jpg|png))$/;
 
 /**
  * Dónde viven las fotos y las firmas de los viajes (2026-11-24, Fase 2).
  * - Con la variable `CUSTODIAS_FOTOS_BUCKET`: un bucket de Google Cloud Storage, por su API JSON con axios y el
  *   token de la cuenta de servicio (sin dependencias nuevas).
  * - Sin ella: la tabla `StoredFile` (copia permanente en la base) con el disco solo de caché.
- * Las claves son lógicas y estables: `custodias/<empresa>/<viaje>/fotos/<uuid>.jpg`.
+ * Las claves son lógicas y estables: `custodias/<empresa>/<viaje>/fotos/<uuid>.jpg` y, para los documentos de
+ * «Procedimientos», `custodias/<empresa>/procedimientos/<uuid>.<pdf|jpg|png>`.
  */
 @Injectable()
 export class CustodiaArchivosService {

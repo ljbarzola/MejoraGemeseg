@@ -10,6 +10,7 @@ import {
 } from '../../services/company.service';
 import { getUser } from '../../services/auth.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PasswordInput from '../../components/common/PasswordInput';
 import { resolveLogoUrl } from '../../contexts/ThemeContext';
 
 const EMPTY_FORM = {
@@ -252,7 +253,7 @@ export default function CompaniesPage() {
 
                   <div className="form-group">
                     <label style={{ fontSize: '0.85rem' }}>Contraseña</label>
-                    <input type="password" value={form.adminPassword} onChange={(e) => setForm({ ...form, adminPassword: e.target.value })} placeholder="Mínimo 6 caracteres" />
+                    <PasswordInput value={form.adminPassword} onChange={(e) => setForm({ ...form, adminPassword: e.target.value })} placeholder="Mínimo 6 caracteres" />
                   </div>
                 </>
               )}

@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
-import { Section } from '../../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { CPEntidadesService } from './entidades.service';
 import {
   CreateEntidadDto,
@@ -26,8 +26,9 @@ export class CPEntidadesController {
   constructor(private readonly service: CPEntidadesService) {}
 
   // `?archivadas=true` incluye las archivadas (checkbox "Mostrar archivadas").
+  // Operaciones también necesita la lista y poder crear una entidad al armar o importar un contrato.
   @Get()
-  @Section('CONTRATACION_PUBLICA', 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findAll(@Req() req: any, @Query('archivadas') archivadas?: string) {
     return this.service.findAll(req.user.companyId, archivadas === 'true');
   }
@@ -87,13 +88,13 @@ export class CPEntidadesController {
   }
 
   @Get(':id')
-  @Section('CONTRATACION_PUBLICA', 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.findOne(id, req.user.companyId);
   }
 
   @Post()
-  @Section('CONTRATACION_PUBLICA', 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
   create(@Body() dto: CreateEntidadDto, @Req() req: any) {
     return this.service.create(dto, req.user.companyId);
   }

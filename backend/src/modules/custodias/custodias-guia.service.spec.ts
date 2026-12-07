@@ -57,10 +57,15 @@ describe('CustodiasGuiaService', () => {
   });
 
   it('exige el campo obligatorio que llena la oficina y nombra dónde falta', async () => {
+    campos = [campo({ obligatorio: true, nombre: 'Naviera', esSello: false })];
+    await expect(
+      service.preparar(1, { tipo: 'PUERTO', custodios, guia: { contenedores: [{ numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '' }] } }),
+    ).rejects.toThrow('Falta "Naviera" en el contenedor 1');
+    // Los sellos no se exigen al guardar desde la oficina: se anotan en el celular.
     campos = [campo({ obligatorio: true })];
     await expect(
       service.preparar(1, { tipo: 'PUERTO', custodios, guia: { contenedores: [{ numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '' }] } }),
-    ).rejects.toThrow('Falta "Sello plástico" en el contenedor 1');
+    ).resolves.toBeDefined();
     // Lo que llena el custodio en ruta no se exige todavía.
     campos = [campo({ obligatorio: true, llenaQuien: 'CUSTODIO' })];
     await expect(
@@ -80,8 +85,14 @@ describe('CustodiasGuiaService', () => {
     expect(v.guia.haciendas).toEqual([]);
     expect(v.guia.furgon).toBeNull();
     expect(v.guia.contenedores).toEqual([]);
+    // Los sacos (y hasta la hacienda) los completa el custodio en campo: la oficina puede guardar sin ellos...
+    const sinSacos = await service.preparar(1, { tipo: 'HACIENDA', custodios, guia: { haciendas: [{ nombre: 'X', guia: '', sacos: null }] } });
+    expect(sinSacos.guia.haciendas?.[0].sacos).toBeNull();
+    const sinHaciendas = await service.preparar(1, { tipo: 'HACIENDA', custodios, guia: { haciendas: [] } });
+    expect(sinHaciendas.guia.haciendas).toEqual([]);
+    // ...pero una hacienda escrita sin nombre no sirve.
     await expect(
-      service.preparar(1, { tipo: 'HACIENDA', custodios, guia: { haciendas: [{ nombre: 'X', guia: '', sacos: null }] } }),
+      service.preparar(1, { tipo: 'HACIENDA', custodios, guia: { haciendas: [{ nombre: '', guia: '', sacos: 5 }] } }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 

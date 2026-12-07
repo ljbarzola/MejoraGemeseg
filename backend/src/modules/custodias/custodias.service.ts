@@ -10,6 +10,8 @@ import { CustodiasGuiaService } from './custodias-guia.service';
 import { CustodiasDispositivosService } from './custodias-dispositivos.service';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasNumeracionService } from './custodias-numeracion.service';
+import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
+import { errorIntervaloMarcacion } from './custodias-seguimiento.util';
 import type { RefCustodio } from './custodia-guia.types';
 import { CreateCustodiaDto } from './dto/create-custodia.dto';
 import { UpdateCustodiaDto } from './dto/update-custodia.dto';
@@ -47,7 +49,15 @@ export class CustodiasService {
     // Número de guía automático (2026-11-24). Opcional por los specs que arman el servicio a mano: sin él se usa
     // el número que llega en el DTO (comportamiento anterior).
     @Optional() private readonly numeracion?: CustodiasNumeracionService,
+    // Marcaciones y alarmas (Fase C): arranca el seguimiento al salir y lo cierra al llegar. Opcional por los specs.
+    @Optional() private readonly seguimiento?: CustodiasSeguimientoService,
   ) {}
+
+  /** «Marcar cada» de un viaje: entero de 1 a 240 (en producción desde 5) o null = el de la empresa. */
+  private exigirIntervaloMarcacion(valor: number | null | undefined) {
+    const error = errorIntervaloMarcacion(valor, process.env.NODE_ENV === 'production');
+    if (error) throw new BadRequestException(error);
+  }
 
   /** Los nombres de los cuatro custodios de un viaje, para validar el custodio de cabina de cada contenedor. */
   private nombresCustodios(v: {
@@ -94,6 +104,7 @@ export class CustodiasService {
       }
     }
     this.exigirLlegadaDespuesDeSalida(dto.fechaHoraSalida, dto.fechaHoraLlegada);
+    this.exigirIntervaloMarcacion(dto.intervaloMarcacionMin);
     this.exigirCustodiosEnOrden(dto.custodio3Name, dto.custodio4Name);
     this.exigirPersonasDistintas([
       { nombre: dto.choferName, cedula: dto.choferCedula },
@@ -154,6 +165,7 @@ export class CustodiasService {
       nombreHacienda: extra.columnas ? extra.columnas.nombreHacienda : dto.nombreHacienda?.trim() || null,
       cantidadSacos: extra.columnas ? extra.columnas.cantidadSacos : dto.cantidadSacos || null,
       contenedores: extra.columnas ? extra.columnas.contenedores : dto.contenedores || [],
+      ...(dto.intervaloMarcacionMin !== undefined ? { intervaloMarcacionMin: dto.intervaloMarcacionMin } : {}),
       companyId,
       createdBy: userId,
     };
@@ -209,7 +221,7 @@ export class CustodiasService {
     const [ruta, clienteDirectorio, firmaMomentoEfectivo, dispositivo, avisos] = await Promise.all([
       this.guias.rutaDeViaje(companyId, custodia.rutaId),
       this.guias.clienteDirectorio(companyId, custodia.clienteId),
-      this.guias.firmaEfectiva(companyId, custodia.guia, custodia.clienteId),
+      this.guias.firmaEfectiva(companyId, custodia.guia, custodia.clienteId, custodia.tipoCustodia),
       this.dispositivos?.celularDeViaje(companyId, custodia.dispositivoId) ?? Promise.resolve(null),
       this.dispositivos?.avisos(companyId, custodia) ?? Promise.resolve([] as string[]),
     ]);
@@ -306,6 +318,10 @@ export class CustodiasService {
       );
     }
     if ('observaciones' in dto) data.observaciones = dto.observaciones?.trim() || null;
+    if (dto.intervaloMarcacionMin !== undefined) {
+      this.exigirIntervaloMarcacion(dto.intervaloMarcacionMin);
+      data.intervaloMarcacionMin = dto.intervaloMarcacionMin ?? null;
+    }
 
     const tipoFinal = data.tipoCustodia ?? actual.tipoCustodia;
     if (tipoFinal === 'HACIENDA') {
@@ -386,7 +402,12 @@ export class CustodiasService {
       data.contenedores = extra.columnas.contenedores;
     }
 
-    return this.prisma.custodia.update({ where: { id }, data });
+    const actualizada = await this.prisma.custodia.update({ where: { id }, data });
+    // Cambiar «Marcar cada» con el viaje en camino reajusta la próxima marcación del seguimiento abierto.
+    if (dto.intervaloMarcacionMin !== undefined && actualizada.estado === 'EN_CAMINO') {
+      await this.seguimiento?.cambiarIntervalo(id, companyId, dto.intervaloMarcacionMin ?? null);
+    }
+    return actualizada;
   }
 
   // La misma persona no puede ir dos veces en un viaje. Se identifica por la cédula y, si no la tiene (la cédula es
@@ -415,7 +436,18 @@ export class CustodiasService {
     const actual = await this.findOne(id, companyId);
     if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirSinPagos(id, 'devolver al inicio');
     const data = this.datosCambioEstado(actual, estado, fecha);
-    return this.prisma.custodia.update({ where: { id }, data });
+    if (!this.seguimiento) return this.prisma.custodia.update({ where: { id }, data });
+    // Al salir arranca el seguimiento (marcaciones y alarmas); al llegar o volver al inicio se cierra. Todo junto.
+    const seguimiento = this.seguimiento;
+    return this.prisma.$transaction(async (tx) => {
+      const actualizada = await tx.custodia.update({ where: { id }, data });
+      if (estado === 'EN_CAMINO') {
+        await seguimiento.iniciar(tx, actualizada, actualizada.fechaHoraSalida ?? new Date());
+      } else {
+        await seguimiento.cerrar(tx, id);
+      }
+      return actualizada;
+    });
   }
 
   /**

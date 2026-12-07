@@ -1,0 +1,9 @@
+node_modules/
+salida/
+*.apk
+*.aab
+# Llaves de firma: NUNCA se suben (se guardan en un lugar seguro; sin ellas no hay actualizaciones)
+*.jks
+*.keystore
+keystore.properties
+android/local.properties

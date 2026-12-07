@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { separarNombre } from '../utils/separar-nombre.util';
+import { MovimientoPersonalService } from './movimiento-personal.service';
 import {
   CreateAsignacionGuardiaDto,
   UpdateAsignacionGuardiaDto,
@@ -8,7 +9,10 @@ import {
 
 @Injectable()
 export class AsignacionGuardiaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly movimientos: MovimientoPersonalService,
+  ) {}
 
   // Padrón de guardias de la empresa, tal como lo necesita Listado de
   // Guardias (RRHH). Antes esta pantalla lo pedía a
@@ -38,6 +42,9 @@ export class AsignacionGuardiaService {
       ]),
     );
 
+    // «Fuera» = su movimiento más reciente es una SALIDA completada (misma regla que el Listado de RRHH).
+    const fuera = new Set(await this.movimientos.getCedulasFuera(companyId));
+
     return carpetas
       .map((c) => {
         const { apellidos, nombres, exacto } = separarNombre(
@@ -53,9 +60,21 @@ export class AsignacionGuardiaService {
           lastSyncAt: c.lastSyncAt,
           // Persona que Operaciones creó desde un viaje (2026-11-17): aún no tiene carpeta en Drive.
           sinCarpeta: !c.folderId,
+          // Para que Operaciones vea (y corrija) el ingreso y filtre por estado sin pedir nada a RRHH.
+          fechaIngreso: this.fechaIngresoDe(fichaPorCedula.get(c.cedula)),
+          fuera: fuera.has(c.cedula),
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** `fecha_ingreso` del campo personalizado de la ficha, si es un día AAAA-MM-DD. */
+  private fechaIngresoDe(campos: Record<string, unknown> | null | undefined) {
+    const v =
+      typeof campos?.fecha_ingreso === 'string'
+        ? campos.fecha_ingreso.trim()
+        : '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
   }
 
   async findAll(

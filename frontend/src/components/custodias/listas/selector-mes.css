@@ -1,0 +1,38 @@
+/* Selector de mes de Custodias › Resumen: ‹ diciembre 2026 › y «Este mes». */
+.cus-selector-mes {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cus-selector-mes-caja {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cus-selector-mes-caja .icon-btn {
+  height: 38px;
+  width: 38px;
+}
+.cus-selector-mes-nombre {
+  min-width: 150px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  border: 1px solid var(--borde-input, #cbd5e0);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--azul-oscuro, #100F31);
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.cus-selector-mes-hoy {
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.85rem;
+  border-radius: 10px;
+}

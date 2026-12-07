@@ -10,7 +10,8 @@ import type {
   RefCustodio,
   ValorCampo,
 } from './custodia-guia.types';
-import type { MomentoFirma } from './custodias-campo.util';
+import type { MomentoFirmaEfectivo } from './custodias-firma-tipo.util';
+import { sellosEfectivos } from './custodias-sellos.util';
 
 const NAVY = '#100f31';
 const ORANGE = '#ee3d1d';
@@ -35,9 +36,12 @@ const TIPO_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Pue
 export interface ContextoPdf {
   campos: CampoGuia[];
   ruta: RutaConPuntos | null;
-  firmaMomento: MomentoFirma | null;
+  /** «NINGUNA» = este servicio no lleva firma del cliente. */
+  firmaMomento: MomentoFirmaEfectivo | null;
   /** Lo que pasó en campo (Fase 2): el recorrido, las firmas con su imagen y las fotos (miniaturas). */
   campo?: CampoPdf | null;
+  /** Control de documentos (BASC/ISO): «Código: FOR-SC-119 · Versión 02 · Vigente desde 01/03/2026». Null = no se imprime. */
+  control?: string | null;
 }
 
 export interface CampoPdf {
@@ -49,7 +53,7 @@ export interface CampoPdf {
     texto: string | null;
     ocurridoEn: Date;
   }[];
-  firmas: { momento: string; nombre: string; cedula: string; firmadaEn: Date; imagen: Buffer | null }[];
+  firmas: { momento: string; nombre: string; cedula: string; cargo?: string; firmadaEn: Date; imagen: Buffer | null }[];
   /** Hasta 24 miniaturas; `totalFotos` es cuántas tiene el viaje en total. */
   fotos: { momento: string; etiqueta: string | null; puntoNombre: string | null; tomadaEn: Date; miniatura: Buffer }[];
   totalFotos: number;
@@ -61,6 +65,9 @@ const MOMENTO_FOTO_LABELS: Record<string, string> = {
   LLEGADA: 'Llegada',
   NOVEDAD: 'Novedad',
   LIBRE: 'Foto',
+  SELLO: 'Sello',
+  MARCACION: 'Marcación',
+  CARGA: 'Carga',
 };
 const NOVEDAD_LABELS: Record<string, string> = {
   TRAFICO: 'Tráfico',
@@ -69,6 +76,7 @@ const NOVEDAD_LABELS: Record<string, string> = {
   AVERIA: 'Avería',
   ACCIDENTE: 'Accidente',
   OTRO: 'Otra novedad',
+  PARADA: 'Parada',
 };
 /** Cuántas fotos entran en el PDF; el resto se ve en el enlace del correo. */
 export const MAX_FOTOS_PDF = 24;
@@ -291,7 +299,7 @@ export class PdfService {
   async generarPdfOrdenCustodia(custodia: any, contexto?: Partial<ContextoPdf>): Promise<Buffer> {
     const campos = contexto?.campos ?? [];
     const ruta = contexto?.ruta ?? null;
-    const firmaMomento: MomentoFirma = contexto?.firmaMomento ?? 'LLEGADA';
+    const firmaMomento: MomentoFirmaEfectivo = contexto?.firmaMomento ?? 'LLEGADA';
     const campoPdf = contexto?.campo ?? null;
     const guia: GuiaCustodia =
       custodia.guia && typeof custodia.guia === 'object' && !Array.isArray(custodia.guia) ? custodia.guia : {};
@@ -331,10 +339,30 @@ export class PdfService {
       doc.roundedRect(pillX, 88, pillW, 16, 8).fill(color);
       doc.fillColor('#ffffff').text(estado, pillX, 93, { width: pillW, align: 'center', lineBreak: false });
 
+      // Número de guía o pedido del propio cliente, junto al número de guía automático.
+      const guiaCliente = typeof guia.numeroGuiaCliente === 'string' ? guia.numeroGuiaCliente.trim() : '';
+      if (guiaCliente) {
+        doc
+          .fillColor(GRIS)
+          .font('Helvetica-Bold')
+          .fontSize(8)
+          .text(`N.º DE GUÍA DEL CLIENTE: ${guiaCliente}`, M + 160, 93, {
+            width: pillX - (M + 160) - 10,
+            align: 'right',
+            lineBreak: false,
+          });
+      }
+
       doc.moveTo(M, 112).lineTo(M + ancho, 112).lineWidth(2).strokeColor(ORANGE).stroke();
 
+      // Código, versión y vigencia del documento (control BASC/ISO), solo si la empresa lo configuró.
+      const control = (contexto?.control ?? '').trim();
+      if (control) {
+        doc.fillColor(GRIS).font('Helvetica').fontSize(7.5).text(control, M, 117, { width: ancho, align: 'right', lineBreak: false });
+      }
+
       // ── 2. Datos generales ──
-      let y = seccion(doc, 'Datos generales', 124);
+      let y = seccion(doc, 'Datos generales', control ? 134 : 124);
       const contacto = guia.contactoSitio;
       y = datosEnFilas(
         doc,
@@ -349,8 +377,9 @@ export class PdfService {
           ['Ciudad de salida', custodia.ciudadSalida],
           ['Dirección de salida', custodia.direccionSalida],
           ['Llegada (fecha y hora)', formatFechaHoraEC(custodia.fechaHoraLlegada)],
-          ['Ciudad de llegada', custodia.ciudadLlegada],
-          ['Dirección de llegada', custodia.direccionLlegada],
+          // Si aún no se conoce el destino, la guía lo dice en lugar de dejar un guion.
+          ['Ciudad de llegada', (custodia.ciudadLlegada ?? '').trim() || 'Por definir'],
+          ['Dirección de llegada', (custodia.direccionLlegada ?? '').trim() || 'Por definir'],
           ['N.º de patrulla', custodia.patrulla],
           ['Placa GEMESEG', custodia.placa],
           ['Ruta', ruta?.nombre ?? ''],
@@ -380,7 +409,7 @@ export class PdfService {
         ];
         const delCampo = (c: CampoImprimible) => contenedores.map((k) => textoValor(k.campos?.[c.id], c.tipo));
         const deContenedor = camposDeBloque('CONTENEDOR', tipo, campos, etiquetas, clavesConValor(contenedores.map((k) => k.campos)));
-        const sellos = deContenedor.filter((c) => c.esSello);
+        // Los campos-sello que escribió la oficina salen en la sección «Sellos», junto con los del custodio.
         const otros = deContenedor.filter((c) => !c.esSello);
         const filas: string[][] = [
           ['N.º de contenedor', ...contenedores.map((k) => k.numero)],
@@ -389,7 +418,6 @@ export class PdfService {
           ['Placa del cabezal', ...contenedores.map((k) => k.placaCabezal)],
           ['Guía', ...contenedores.map((k) => k.guia)],
           ['Lote', ...contenedores.map((k) => k.lote)],
-          ...sellos.map((c) => [c.nombre, ...delCampo(c)]),
           ...otros.map((c) => [c.nombre, ...delCampo(c)]),
         ];
         y = tabla(doc, y, columnas, filas, { primeraEtiqueta: true });
@@ -422,6 +450,27 @@ export class PdfService {
           y = doc.y + 3;
         }
         y += 6;
+      }
+
+      // ── 3b. Sellos: los registra el custodio en el celular; los de la oficina salen como estaban. Un viaje de
+      // Puerto sin sellos deja renglones en blanco para anotarlos a mano. ──
+      const sellosViaje = sellosEfectivos(guia);
+      if (sellosViaje.length || tipo === 'PUERTO') {
+        y = seccion(doc, 'Sellos', y + 4);
+        const wTipo = 130;
+        const wNumero = 150;
+        const wFoto = 60;
+        const columnasSellos: ColumnaTabla[] = [
+          { titulo: 'Tipo', ancho: wTipo },
+          { titulo: 'N.º / código', ancho: wNumero },
+          { titulo: 'Contenedor', ancho: ancho - wTipo - wNumero - wFoto },
+          { titulo: 'Foto', ancho: wFoto },
+        ];
+        const dondeVa = (n: number | null) =>
+          n === null ? (tipo === 'PUERTO' && contenedores.length ? 'Todo el viaje' : '') : `${n + 1}. ${contenedores[n]?.numero ?? ''}`.trim();
+        const filasSellos: string[][] = sellosViaje.map((s) => [s.tipo, s.numero, dondeVa(s.contenedor), s.fotoUuid ? 'Sí' : '—']);
+        if (!filasSellos.length) for (let i = 0; i < 3; i++) filasSellos.push(['', '', '', '']);
+        y = tabla(doc, y, columnasSellos, filasSellos, { altoMinimo: sellosViaje.length ? 18 : 22 });
       }
 
       // ── 4. Furgón y haciendas (solo Hacienda) ──
@@ -572,6 +621,8 @@ export class PdfService {
         rol: string;
         nombre: string;
         cedula: string;
+        /** Solo en la firma del cliente: lo que escribió quien recibe (por ejemplo «Jefe de bodega»). */
+        cargo?: string;
         imagen?: Buffer | null;
         firmadaEn?: Date | null;
       }
@@ -582,7 +633,7 @@ export class PdfService {
       const firmaDe = (rol: string, momento: string): FirmaPdf => {
         const f = deMomento(momento);
         return f
-          ? { rol, nombre: f.nombre, cedula: f.cedula, imagen: f.imagen, firmadaEn: f.firmadaEn }
+          ? { rol, nombre: f.nombre, cedula: f.cedula, cargo: f.cargo ?? '', imagen: f.imagen, firmadaEn: f.firmadaEn }
           : { rol, nombre: nombreCliente, cedula: '' };
       };
       if (firmaMomento === 'SALIDA' || firmaMomento === 'AMBOS') {
@@ -593,7 +644,8 @@ export class PdfService {
       }
       const porFila = 3;
       const colW = ancho / porFila;
-      const altoFila = 78;
+      // Con el cargo de quien recibe, la firma lleva un renglón más.
+      const altoFila = firmas.some((f) => f.cargo) ? 88 : 78;
       y = seccion(doc, 'Firmas de conformidad', y + 4);
       for (let i = 0; i < firmas.length; i += porFila) {
         y = asegurar(doc, y, altoFila);
@@ -616,8 +668,13 @@ export class PdfService {
           doc.fillColor(GRIS).font('Helvetica').fontSize(7.5);
           doc.text(f.nombre || 'Nombre', x + 6, y + 50, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
           doc.text(f.cedula ? `C.I. ${f.cedula}` : 'C.I.', x + 6, y + 61, { width: colW - 12, align: 'center', lineBreak: false });
+          let yPie = y + 70;
+          if (f.cargo) {
+            doc.fontSize(7.5).text(f.cargo, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
+            yPie += 9;
+          }
           if (f.firmadaEn) {
-            doc.fontSize(6.5).text(`Firmado ${formatFechaHoraEC(f.firmadaEn)}`, x + 6, y + 70, { width: colW - 12, align: 'center', lineBreak: false });
+            doc.fontSize(6.5).text(`Firmado ${formatFechaHoraEC(f.firmadaEn)}`, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false });
           }
         });
         y += altoFila;

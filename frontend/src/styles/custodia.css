@@ -22,6 +22,7 @@
 .cus-extra-cant { width: 70px; }
 
 .cus-resumen { position: sticky; top: 0; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+body.monitoreo-franja-activa .cus-resumen { top: var(--franja-alarma-alto, 40px); }
 .cus-precio { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
 .cus-precio span { font-size: 12.5px; color: #4a5568; }
 .cus-precio strong { font-size: 28px; line-height: 1.1; color: #0f172a; }

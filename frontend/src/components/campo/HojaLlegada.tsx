@@ -1,0 +1,213 @@
+import { useRef, useState } from 'react';
+import { CheckCircle2, Flag } from 'lucide-react';
+import type { FotoPedida } from '../../types/custodiaCampo';
+import { camposFaltantes, cargaFaltante } from '../../utils/guiaCampo';
+import { horaEC } from '../../utils/formatoCampo';
+import type { AccionesViaje, VistaViaje } from './PantallaViaje';
+import Campo, { Req } from './Campo';
+import DatosGuia from './DatosGuia';
+import { FirmaCampos, type DatosFirmaPad, type EstadoFirma, type FirmaCamposHandle } from './FirmaPad';
+import FotosSlot from './FotosSlot';
+import Hoja from './Hoja';
+import { AvisoBorrador, useBorrador } from './borrador';
+import { irAlCampo, useErrores, type Fallo } from './errores';
+import CampoTextoDictado from './Dictado';
+
+/**
+ * «Llegamos»: UN solo botón que abre esta hoja con todo lo que pide la llegada, en orden y con lo obligatorio
+ * marcado con asterisco: (1) dónde llegaron, (2) las fotos de llegada, (3) los datos de la guía que faltan y
+ * (4) la firma del cliente si el viaje la pide al llegar. «Confirmar llegada» guarda todo junto en la cola del
+ * celular (la firma primero, la llegada después) con la hora de ese momento, y funciona igual sin señal.
+ * Lo escrito se guarda como borrador por si la pantalla se cierra a medias (por ejemplo al abrir la cámara).
+ */
+export default function HojaLlegada({ vista, acciones, onClose, onError }: {
+  vista: VistaViaje;
+  acciones: AccionesViaje;
+  onClose: () => void;
+  onError: (m: string) => void;
+}) {
+  const { viaje } = vista;
+  const pedidas: FotoPedida[] = viaje.fotosPedidas?.LLEGADA ?? [];
+  const fotosDe = (nombre: string) => vista.fotos.filter((f) => f.momento === 'LLEGADA' && f.etiqueta === nombre);
+  const faltanFotos = pedidas.filter((p) => p.obligatoria && fotosDe(p.nombre).length === 0).map((p) => p.nombre);
+  const faltanDatos = camposFaltantes(vista.grupos);
+  // Contenedores u haciendas: los registra el custodio (la oficina pudo dejarlos vacíos). Se mira el estado local, con lo que está por subir.
+  const faltaCarga = cargaFaltante(vista.guia, viaje.tipo);
+  const pideFirma = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
+  const firmaHecha = vista.firmas.find((f) => f.momento === 'LLEGADA');
+
+  // Si Operaciones ya conocía el lugar, se muestra tal cual (el servidor conserva lo de Operaciones).
+  const dirConocida = (viaje.llegada.direccion ?? '').trim();
+  const ciudadConocida = (viaje.llegada.ciudad ?? '').trim();
+
+  const control = useBorrador('llegada', { direccion: '', ciudad: '', motivo: '' });
+  const { direccion, ciudad, motivo } = control.valor;
+  const { errores, limpiar, fallar } = useErrores();
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [verDatos, setVerDatos] = useState(false);
+  const [firmarDeNuevo, setFirmarDeNuevo] = useState(false);
+  const firma = useRef<FirmaCamposHandle>(null);
+  const [estadoFirma, setEstadoFirma] = useState<EstadoFirma>({ completo: false, algo: false, falta: [] });
+
+  const mostrarPad = pideFirma && (!firmaHecha || firmarDeNuevo);
+  // «Confirmar llegada» espera a que la firma tenga lo obligatorio (nombre de quien recibe y el trazo): si es
+  // obligatoria, siempre; si es opcional, solo cuando ya empezaron a llenarla.
+  const firmaIncompleta = mostrarPad && (viaje.firmaObligatoria || estadoFirma.algo) && !estadoFirma.completo;
+
+  async function confirmar() {
+    setError('');
+    const fallos: Fallo[] = [];
+    if (faltanFotos.length && !motivo.trim()) fallos.push({ id: 'llegada-motivo', mensaje: 'Escribe por qué no tomaste las fotos para poder llegar.' });
+    if (faltaCarga.length) fallos.push({ id: 'llegada-carga', mensaje: `Falta registrar ${faltaCarga.join(', ')}.` });
+    if (faltanDatos.length) fallos.push({ id: 'llegada-datos', mensaje: `Faltan datos obligatorios: ${faltanDatos.join(', ')}.` });
+    // La firma se valida aparte: es obligatoria o, si es opcional, solo si ya empezó a llenarla. Si ya hay otros
+    // fallos arriba, la firma deja sus mensajes bajo sus campos pero la vista va al primero de la lista.
+    let datosFirma: DatosFirmaPad | null = null;
+    let firmaInvalida = false;
+    if (mostrarPad && (viaje.firmaObligatoria || firma.current?.tieneAlgo())) {
+      datosFirma = firma.current?.validar(fallos.length === 0) ?? null;
+      firmaInvalida = !datosFirma;
+    }
+    if (fallos.length || firmaInvalida) {
+      if (fallos.length) fallar(fallos);
+      return;
+    }
+    setGuardando(true);
+    try {
+      await acciones.onLlegada({
+        texto: faltanFotos.length ? `Sin fotos (${faltanFotos.join(', ')}). Motivo: ${motivo.trim()}` : undefined,
+        direccion: dirConocida ? undefined : direccion.trim() || undefined,
+        ciudad: ciudadConocida ? undefined : ciudad.trim() || undefined,
+        firma: datosFirma ?? undefined,
+      });
+      control.terminar();
+      firma.current?.terminar();
+      onClose();
+    } catch {
+      setError('No se pudo guardar en el celular. Inténtalo de nuevo.');
+      setGuardando(false);
+    }
+  }
+
+  // Numeración de los pasos según lo que este viaje pide.
+  let n = 0;
+  const paso = () => ++n;
+  const lugar = paso();
+  const pasoFotos = pedidas.length > 0 ? paso() : 0;
+  const pasoCarga = faltaCarga.length > 0 ? paso() : 0;
+  const pasoDatos = faltanDatos.length > 0 ? paso() : 0;
+  const pasoFirma = pideFirma ? paso() : 0;
+
+  return (
+    <>
+      <Hoja titulo="Llegamos" onClose={onClose} bloqueada={guardando}>
+        <p className="cp-leyenda">Los campos con <Req /> son obligatorios. Lo que escribas se guarda aunque salgas de la pantalla.</p>
+        <AvisoBorrador control={control} />
+        {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
+
+        <section className="cp-paso">
+          <h3><span className="cp-paso-num">{lugar}</span> ¿Dónde llegaron?</h3>
+          {dirConocida ? (
+            <div className="cp-dato"><small>Dirección registrada</small><span>{dirConocida}</span></div>
+          ) : (
+            <Campo id="llegada-direccion" etiqueta="Dirección o lugar" ayuda="Opcional. Ayuda a Operaciones a saber dónde terminó el viaje.">
+              <CampoTextoDictado id="llegada-direccion" value={direccion} onChange={(t) => control.poner({ direccion: t })} maxLength={200} placeholder="Ej: Bodega 4, vía a Durán" />
+            </Campo>
+          )}
+          {ciudadConocida ? (
+            <div className="cp-dato"><small>Ciudad registrada</small><span>{ciudadConocida}</span></div>
+          ) : (
+            <Campo id="llegada-ciudad" etiqueta="Ciudad">
+              <CampoTextoDictado id="llegada-ciudad" value={ciudad} onChange={(t) => control.poner({ ciudad: t })} maxLength={100} placeholder="Ej: Guayaquil" />
+            </Campo>
+          )}
+          {(dirConocida || ciudadConocida) && (
+            <p className="cp-campo-ayuda" style={{ margin: 0 }}>Si el lugar es otro, avísalo desde «Ver datos del viaje» › «Agregar observación».</p>
+          )}
+        </section>
+
+        {pedidas.length > 0 && (
+          <section className={`cp-paso${errores['llegada-motivo'] ? ' cp-paso--error' : ''}`}>
+            <h3><span className="cp-paso-num">{pasoFotos}</span> Fotos de llegada</h3>
+            <div>
+              {pedidas.map((pedido) => (
+                <FotosSlot
+                  key={pedido.nombre} pedido={pedido} fotos={fotosDe(pedido.nombre)}
+                  deshabilitada={guardando} viajeCreadoEn={viaje.creadoEn} onError={onError}
+                  onFotos={(fs) => { acciones.onFotoSlot('LLEGADA', pedido.nombre, fs).catch(() => setError('No se pudo guardar la foto en el celular. Inténtalo de nuevo.')); }}
+                />
+              ))}
+            </div>
+            {faltanFotos.length > 0 && (
+              <>
+                <div className="cp-msg cp-msg--aviso">No tomaste: {faltanFotos.join(', ')}. Si no puedes, escribe por qué y llega igual.</div>
+                <Campo id="llegada-motivo" etiqueta="¿Por qué no las tomaste?" obligatorio error={errores['llegada-motivo']}>
+                  <CampoTextoDictado id="llegada-motivo" multiline value={motivo} onChange={(t) => { control.poner({ motivo: t }); limpiar('llegada-motivo'); }} maxLength={300} placeholder="Ej: La cámara del celular no funcionaba" invalido={!!errores['llegada-motivo']} />
+                </Campo>
+              </>
+            )}
+          </section>
+        )}
+
+        {faltaCarga.length > 0 && (
+          <section id="llegada-carga" tabIndex={-1} className={`cp-paso${errores['llegada-carga'] ? ' cp-paso--error' : ''}`}>
+            <h3><span className="cp-paso-num">{pasoCarga}</span> {viaje.tipo === 'PUERTO' ? 'Contenedores' : 'Haciendas'}<Req /></h3>
+            <p className="cp-texto">Falta registrar {faltaCarga.join(', ')}.</p>
+            {errores['llegada-carga'] && <span className="cp-campo-error" role="alert">{errores['llegada-carga']}</span>}
+            <button type="button" className="cp-btn" onClick={() => { onClose(); window.setTimeout(() => irAlCampo('carga-sellos'), 80); }}>
+              Ir a {viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}
+            </button>
+          </section>
+        )}
+
+        {faltanDatos.length > 0 && (
+          <section className={`cp-paso${errores['llegada-datos'] ? ' cp-paso--error' : ''}`}>
+            <h3><span className="cp-paso-num">{pasoDatos}</span> Datos por completar<Req /></h3>
+            <p className="cp-texto">Faltan: {faltanDatos.join(', ')}.</p>
+            {errores['llegada-datos'] && <span className="cp-campo-error" role="alert">{errores['llegada-datos']}</span>}
+            <button id="llegada-datos" type="button" className="cp-btn" onClick={() => { limpiar('llegada-datos'); setVerDatos(true); }}>Completar datos ({faltanDatos.length} por llenar)</button>
+          </section>
+        )}
+
+        {pideFirma && (
+          <section id="llegada-firma" className="cp-paso">
+            <h3>
+              <span className={`cp-paso-num${firmaHecha && !firmarDeNuevo ? ' cp-paso-num--ok' : ''}`}>{pasoFirma}</span>
+              Firma del cliente{viaje.firmaObligatoria ? <Req /> : ' (opcional)'}
+            </h3>
+            {firmaHecha && !firmarDeNuevo ? (
+              <>
+                <div className="cp-firma-ok"><CheckCircle2 size={22} /> Firmó {firmaHecha.nombre}{firmaHecha.cargo ? ` (${firmaHecha.cargo})` : ''} a las {horaEC(firmaHecha.firmadaEn)}{firmaHecha.pendiente ? ' · por subir' : ''}</div>
+                <button type="button" className="cp-btn cp-btn--suave" onClick={() => setFirmarDeNuevo(true)}>Firmar de nuevo</button>
+              </>
+            ) : (
+              <>
+                <p className="cp-texto">Quien recibe la carga puede ser cualquier persona: anota su nombre (y su cargo si lo dice) y pídele que firme con el dedo.</p>
+                <FirmaCampos ref={firma} formulario="llegada-firma" quien="recibe" onEstado={setEstadoFirma} />
+              </>
+            )}
+          </section>
+        )}
+
+        <button type="button" className="cp-btn cp-btn--ok" disabled={guardando || firmaIncompleta || faltaCarga.length > 0} onClick={() => { void confirmar(); }}>
+          <Flag size={26} /> {guardando ? 'Guardando...' : 'Confirmar llegada'}
+        </button>
+        {faltaCarga.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Para confirmar falta: {faltaCarga.join(' y ')}.</p>}
+        {firmaIncompleta && estadoFirma.falta.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Para confirmar falta, en la firma: {estadoFirma.falta.join(' y ')}.</p>}
+        <button type="button" className="cp-btn cp-btn--suave" onClick={onClose} disabled={guardando}>Todavía no llegamos</button>
+      </Hoja>
+
+      {verDatos && (
+        <DatosGuia
+          grupos={vista.grupos}
+          onClose={() => setVerDatos(false)}
+          onGuardar={(cambios) => {
+            setVerDatos(false);
+            if (cambios.length) acciones.onDatos(cambios).catch(() => setError('No se pudieron guardar los datos en el celular. Inténtalo de nuevo.'));
+          }}
+        />
+      )}
+    </>
+  );
+}

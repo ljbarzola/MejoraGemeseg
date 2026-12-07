@@ -35,6 +35,12 @@ export class CrearPinDto {
   @IsNotEmpty()
   @MaxLength(150)
   nombre: string;
+
+  /** PIN que escribe la oficina (4 dígitos). Sin él, el servidor genera uno al azar. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  pin?: string;
 }
 
 export class LimpiarFotosDto {

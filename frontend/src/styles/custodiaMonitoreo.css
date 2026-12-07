@@ -1,0 +1,159 @@
+/* Custodias › Monitoreo (Fase C): tabla de viajes en camino, mapas, alertas y la alarma de la oficina. */
+
+/* ───────────── Tabla ───────────── */
+.monitoreo-tabla td { vertical-align: middle; }
+/* Cliente y custodio pasan a otra línea (hasta 3, que es lo que ya mide la fila por Ubicación) en vez de cortarse con «…». */
+.monitoreo-tabla .monitoreo-envuelve { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.monitoreo-tolerancia { color: #9b2c2c; font-size: 0.74rem; line-height: 1.25; }
+.monitoreo-fila { cursor: pointer; }
+.monitoreo-fila--atrasado > td { background: #fff5f5; }
+.monitoreo-fila--alarma > td { background: #fed7d7; }
+.monitoreo-fila--elegida > td { box-shadow: inset 0 2px 0 #3b82f6, inset 0 -2px 0 #3b82f6; }
+.monitoreo-fila--atrasado .monitoreo-cuenta,
+.monitoreo-fila--alarma .monitoreo-cuenta { color: #c53030; }
+.monitoreo-celda-doble { display: flex; flex-direction: column; gap: 1px; font-size: 0.8rem; line-height: 1.35; min-width: 0; }
+.monitoreo-cuenta { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.monitoreo-chip-alarma { animation: monitoreo-parpadeo 1.1s ease-in-out infinite; }
+.monitoreo-llamar { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; white-space: nowrap; }
+.monitoreo-llamar-fila { display: flex; align-items: center; gap: 6px; }
+.monitoreo-llamar-btn { padding: 3px 9px; font-size: 0.78rem; display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.monitoreo-telefono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78rem; color: #4a5568; user-select: all; }
+.monitoreo-copiar { padding: 3px 6px; }
+.monitoreo-actualizado { font-size: 0.78rem; color: #718096; white-space: nowrap; }
+.monitoreo-nota-sonido { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: #fffbeb; color: #b7791f; font-size: 0.82rem; }
+
+/* ───────────── Mapa y alertas debajo de la tabla ───────────── */
+.monitoreo-inferior { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; align-items: start; }
+@media (max-width: 1100px) { .monitoreo-inferior { grid-template-columns: minmax(0, 1fr); } }
+.monitoreo-bloque { margin: 0; }
+.monitoreo-bloque-titulo { margin: 0 0 10px; font-size: 0.95rem; color: #1e3a5f; }
+.monitoreo-mapa-caja { position: relative; }
+.monitoreo-mapa { height: 360px; width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; background: #edf2f7; }
+.monitoreo-mapa-aviso { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 500; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.95); color: #718096; font-size: 0.8rem; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); }
+.monitoreo-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 0.76rem; color: #4a5568; }
+.monitoreo-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.monitoreo-leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e0; }
+.monitoreo-leyenda i.monitoreo-leyenda-anillo { background: transparent; border: 2px dashed #dc2626; box-shadow: none; }
+
+.monitoreo-alertas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 392px; overflow: auto; }
+.monitoreo-alerta { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #e2e8f0; border-left: 4px solid #d69e2e; border-radius: 8px; background: #fff; }
+.monitoreo-alerta--alarma { border-left-color: #c53030; background: #fff5f5; }
+.monitoreo-alerta-texto { min-width: 0; font-size: 0.84rem; display: flex; flex-direction: column; gap: 2px; }
+.monitoreo-alerta-texto small { color: #718096; }
+.monitoreo-alerta-cab { display: flex; align-items: center; gap: 8px; }
+.monitoreo-badge-alarma { background: #c53030; color: #fff; }
+.monitoreo-badge-aviso { background: #feebc8; color: #9c4221; }
+
+/* ───────────── Alarma de la oficina ───────────── */
+@keyframes monitoreo-parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+@keyframes monitoreo-latido { 0%, 100% { box-shadow: 0 0 0 0 rgba(197, 48, 48, 0.55); } 70% { box-shadow: 0 0 0 14px rgba(197, 48, 48, 0); } }
+@keyframes monitoreo-campana { 0%, 100% { transform: rotate(0); } 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-6deg); } 75% { transform: rotate(0); } }
+.monitoreo-campana { animation: monitoreo-campana 1.2s ease-in-out infinite; transform-origin: 50% 8%; }
+
+/* Las ventanas que se abren desde la alarma (Atendido, aviso de permiso) quedan por encima de ella. */
+.monitoreo-capa-modal .modal-overlay { z-index: 2100 !important; }
+
+.monitoreo-alarma-capa {
+  position: fixed; inset: 0; z-index: 2000; padding: 24px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(127, 29, 29, 0.55);
+}
+.monitoreo-alarma-tarjeta {
+  width: min(560px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+  background: #fff; border-radius: 16px; overflow: hidden; outline: none;
+  border: 3px solid #c53030; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+  animation: monitoreo-latido 1.4s ease-out infinite;
+}
+.monitoreo-alarma-cabecera { display: flex; align-items: center; gap: 12px; padding: 14px 18px; background: #c53030; color: #fff; }
+.monitoreo-alarma-titulo { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.08em; line-height: 1.1; }
+.monitoreo-alarma-subtitulo { font-size: 0.9rem; opacity: 0.95; }
+.monitoreo-alarma-cuerpo { padding: 14px 18px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.monitoreo-alarma-pie { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 18px; border-top: 1px solid #fed7d7; background: #fff5f5; }
+.monitoreo-alarma-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.monitoreo-alarma-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid #fed7d7; border-radius: 8px; background: #fff5f5; }
+.monitoreo-alarma-texto { display: flex; flex-direction: column; gap: 1px; font-size: 0.86rem; min-width: 0; }
+.monitoreo-alarma-texto small { color: #718096; }
+.monitoreo-alarma-btn { padding: 6px 14px; font-size: 0.82rem; flex: none; }
+.monitoreo-alarma-mas { font-size: 0.78rem; color: #718096; padding: 0 4px; }
+.monitoreo-sonido-bloqueado {
+  display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; cursor: pointer;
+  padding: 8px 14px; border-radius: 8px; border: 2px solid #b7791f; background: #fffbeb; color: #744210; font-weight: 700; font-size: 0.86rem;
+}
+.monitoreo-sonido-bloqueado:hover { background: #fefcbf; }
+.monitoreo-sonido-nota { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.8rem; color: #718096; }
+.monitoreo-enlace-btn { border: 0; background: none; padding: 0; color: #2b6cb0; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+
+/* Franja de alarma minimizada: delgada, pegada arriba del área de contenido, de lado a lado. El contenido de la app baja
+   su alto (clase en <body>) para que la franja NUNCA tape botones, tarjetas ni columnas. Deja libre la esquina derecha,
+   donde está fija la campana de notificaciones. */
+:root { --franja-alarma-alto: 40px; }
+.monitoreo-franja {
+  position: fixed; top: 0; right: 0; left: var(--franja-izq, 240px); z-index: 255; height: var(--franja-alarma-alto); box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 0 64px 0 16px; overflow: hidden;
+  background: #c53030; color: #fff; font-size: 0.85rem; transition: left 0.25s ease;
+}
+.monitoreo-franja-texto { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.monitoreo-franja-guias { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; opacity: 0.92; }
+.monitoreo-franja-botones { display: flex; align-items: center; gap: 6px; flex: none; }
+.monitoreo-franja-btn {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, 0.7); background: transparent; color: #fff; font-size: 0.78rem; font-weight: 600;
+}
+.monitoreo-franja-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.monitoreo-franja-btn--fuerte { background: #fff; color: #9b2c2c; border-color: #fff; }
+.monitoreo-franja-btn--fuerte:hover { background: #fff5f5; }
+.monitoreo-franja-btn--aviso { background: #fffbeb; color: #744210; border-color: #b7791f; }
+.monitoreo-franja-btn--aviso:hover { background: #fefcbf; }
+body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-alto); }
+@media (max-width: 768px) {
+  .monitoreo-franja { left: 0; padding-left: 60px; }
+  .monitoreo-franja-guias, .monitoreo-franja-btn--detalle { display: none; }
+  body.monitoreo-franja-activa .main-content { padding-top: calc(56px + var(--franja-alarma-alto)); }
+}
+@media print { .monitoreo-franja { display: none; } body.monitoreo-franja-activa .main-content { padding-top: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .monitoreo-campana, .monitoreo-chip-alarma, .monitoreo-alarma-tarjeta { animation: none; }
+}
+
+/* ───────────── Mapa del recorrido (detalle del viaje) ───────────── */
+.recorrido-mapa { height: 320px; width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; background: #edf2f7; }
+.recorrido-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 0.76rem; color: #4a5568; }
+.recorrido-leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+.recorrido-leyenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e0; }
+.recorrido-leyenda i.recorrido-leyenda-ruta { background: #cbd5e0; border: 2px solid #718096; box-shadow: none; }
+
+/* ───────────── Configuración › Seguimiento ───────────── */
+.seguimiento-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; align-items: start; }
+.seguimiento-bloque { border: 1px solid var(--borde-input, #cbd5e0); border-radius: 12px; padding: 14px 16px; background: #fff; }
+.seguimiento-bloque h4 { margin: 0 0 2px; font-size: 0.92rem; color: #1e3a5f; }
+.seguimiento-bloque > p { margin: 0 0 12px; font-size: 0.8rem; color: #718096; }
+.seguimiento-fila { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.seguimiento-bloque .form-group + .seguimiento-fila { margin-top: 14px; }
+.seguimiento-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.seguimiento-chip {
+  border: 1px solid var(--borde-input, #cbd5e0); background: #fff; color: #2d3748; border-radius: 999px;
+  padding: 5px 13px; font-size: 0.84rem; cursor: pointer; line-height: 1.2;
+}
+.seguimiento-chip:hover:not(:disabled) { border-color: #3b82f6; }
+.seguimiento-chip[aria-pressed='true'] { background: #1e3a5f; border-color: #1e3a5f; color: #fff; font-weight: 600; }
+.seguimiento-chip:disabled { opacity: 0.6; cursor: default; }
+.seguimiento-motivo { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px; background: #edf2f7; font-size: 0.84rem; }
+.seguimiento-motivo button { border: 0; background: none; cursor: pointer; display: inline-flex; padding: 2px; color: #718096; border-radius: 50%; }
+.seguimiento-motivo button:hover { color: #c53030; }
+.seguimiento-ayuda { display: block; margin-top: 4px; font-size: 0.75rem; color: #a0aec0; }
+
+/* Selector de punto en el mapa (Rutas) */
+.ubicar-mapa { height: 340px; width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; background: #edf2f7; cursor: crosshair; }
+.ubicar-resultados { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid #e2e8f0; border-radius: 8px; max-height: 140px; overflow: auto; }
+.ubicar-resultados button { width: 100%; text-align: left; border: 0; background: #fff; padding: 7px 10px; font-size: 0.82rem; cursor: pointer; }
+.ubicar-resultados button:hover { background: #edf2f7; }
+
+/* ───────────── Insignia del menú (alarmas sin atender) ───────────── */
+.sidebar-insignia {
+  margin-left: auto; flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #e53e3e; color: #fff; font-size: 0.72rem; font-weight: 800; line-height: 1;
+  animation: monitoreo-parpadeo 1.1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .sidebar-insignia { animation: none; } }

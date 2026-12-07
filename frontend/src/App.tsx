@@ -16,6 +16,7 @@ import { EVENTO_CHAT_VENTAS } from './services/chat.service';
 import ReportarProblemaButton from './components/common/ReportarProblemaButton';
 import CambioContrasenaObligatorio from './components/security/CambioContrasenaObligatorio';
 import NotificationsBell from './components/common/NotificationsBell';
+import MonitoreoGlobal from './components/custodias/MonitoreoGlobal';
 import { CompanyProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { usePerm } from './contexts/PermissionsContext';
@@ -58,6 +59,11 @@ const ReceivablesList = lazy(() => import('./pages/cacao/receivables/Receivables
 const ConfiguracionCacaoPage = lazy(() => import('./pages/cacao/configuracion/ConfiguracionCacaoPage'));
 const ReportesCacao = lazy(() => import('./pages/cacao/reportes/ReportesCacao'));
 const CustodiasList = lazy(() => import('./pages/custodias/CustodiasList'));
+const CustodiasMonitoreo = lazy(() => import('./pages/custodias/MonitoreoPage'));
+const CustodiasResumen = lazy(() => import('./pages/custodias/CustodiasDashboard'));
+const CustodiasConfiguracion = lazy(() => import('./pages/custodias/CustodiasConfiguracionPage'));
+const CustodiasProcedimientos = lazy(() => import('./pages/custodias/ProcedimientosPage'));
+const CustodiasClientes = lazy(() => import('./pages/custodias/ClientesCustodiasPage'));
 const PagosPage = lazy(() => import('./pages/contabilidad/PagosPage'));
 const ContabilidadDashboard = lazy(() => import('./pages/contabilidad/ContabilidadDashboard'));
 const ContabilidadConfiguracionPage = lazy(() => import('./pages/contabilidad/ContabilidadConfiguracionPage'));
@@ -141,6 +147,14 @@ const CotizacionPublicaPage = lazy(() => import('./pages/ventas/CotizacionPublic
 // Custodias en campo (Fase 2): la pantalla del celular del custodio y el enlace público de fotos. Sin sesión de la app.
 const CampoPage = lazy(() => import('./pages/custodias/CampoPage'));
 const GuiaFotosPublicaPage = lazy(() => import('./pages/custodias/GuiaFotosPublicaPage'));
+// Portal de clientes de Custodias (2026-12-04): sesión y token propios, sin menú ni chat de la app.
+const PortalLayout = lazy(() => import('./pages/portal-custodias/PortalLayout'));
+const PortalIngresarPage = lazy(() => import('./pages/portal-custodias/PortalIngresarPage'));
+const PortalOlvidePage = lazy(() => import('./pages/portal-custodias/PortalOlvidePage'));
+const PortalDefinirContrasenaPage = lazy(() => import('./pages/portal-custodias/PortalDefinirContrasenaPage'));
+const PortalEnCursoPage = lazy(() => import('./pages/portal-custodias/PortalEnCursoPage'));
+const PortalHistorialPage = lazy(() => import('./pages/portal-custodias/PortalHistorialPage'));
+const PortalProcedimientosPage = lazy(() => import('./pages/portal-custodias/PortalProcedimientosPage'));
 const SoporteTecnicoPage = lazy(() => import('./pages/sistemas/SoporteTecnicoPage'));
 const SistemasDashboardPage = lazy(() => import('./pages/sistemas/SistemasDashboardPage'));
 const MejoraContinuaPage = lazy(() => import('./pages/sistemas/MejoraContinuaPage'));
@@ -173,6 +187,8 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
       </div>
       <div className="no-print"><ReportarProblemaButton /></div>
       <div className="no-print"><NotificationsBell /></div>
+      {/* La alarma de Custodias (Monitoreo): suena y se ve en cualquier pantalla, solo para quien ve Operaciones. */}
+      <div className="no-print"><MonitoreoGlobal /></div>
       <CambioContrasenaObligatorio />
     </ProtectedRoute>
   );
@@ -297,7 +313,7 @@ function AppInner() {
   // En las páginas públicas (quejas de la inducción, cotización del cliente) no se muestra el chat del agente,
   // aunque quien la abra tenga sesión (el vendedor revisando lo que verá el cliente).
   const ruta = useLocation().pathname;
-  const enFormularioPublico = ruta === '/quejas' || ruta.startsWith('/cotizacion/') || ruta === '/campo' || ruta.startsWith('/guia-fotos/');
+  const enFormularioPublico = ruta === '/quejas' || ruta.startsWith('/cotizacion/') || ruta === '/campo' || ruta.startsWith('/guia-fotos/') || ruta === '/portal' || ruta.startsWith('/portal/');
 
   // «Preguntar al agente» desde la ficha de un cliente (chat.service.ts → abrirChatDeVentas):
   // abre el cajón del chat; ChatDrawer se encarga de elegir al Agente de Ventas y mandar la pregunta.
@@ -333,6 +349,17 @@ function AppInner() {
         <Route path="/campo" element={<CampoPage />} />
         {/* Fotos del recorrido para el cliente, por el enlace del correo de la guía. El código del enlace es la credencial. */}
         <Route path="/guia-fotos/:token" element={<GuiaFotosPublicaPage />} />
+        {/* Portal de clientes de Custodias: fuera de ProtectedLayout y del menú. El cliente entra con su propio token
+            (`cp_…`, localStorage `portalCustodiasToken`), nunca con el JWT de la app; un 401 lo lleva a /portal/ingresar. */}
+        <Route path="/portal/ingresar" element={<PortalIngresarPage />} />
+        <Route path="/portal/olvide" element={<PortalOlvidePage />} />
+        <Route path="/portal/definir-contrasena" element={<PortalDefinirContrasenaPage />} />
+        <Route path="/portal" element={<PortalLayout />}>
+          <Route index element={<PortalEnCursoPage />} />
+          <Route path="historial" element={<PortalHistorialPage />} />
+          <Route path="procedimientos" element={<PortalProcedimientosPage />} />
+          <Route path="*" element={<Navigate to="/portal" replace />} />
+        </Route>
         <Route
           path="/dashboard"
           element={
@@ -524,18 +551,25 @@ function AppInner() {
         <Route path="/cacao/configuracion" element={<ProtectedLayout><SectionRoute section="CACAO"><ConfiguracionCacaoPage /></SectionRoute></ProtectedLayout>} />
         {/* La pantalla de calidades pasó a Configuración (2026-10-23); la URL vieja sigue funcionando. */}
         <Route path="/cacao/qualities" element={<ProtectedLayout><SectionRoute section="CACAO"><Navigate to="/cacao/configuracion?tab=calidades" replace /></SectionRoute></ProtectedLayout>} />
-        {/* Custodias ya no es un módulo (2026-11-18): los viajes son parte de Operaciones (permiso OPERACIONES).
-            Las direcciones viejas /custodias/* llevan a su lugar nuevo, conservando la búsqueda (?nueva=1, filtros). */}
-        <Route path="/operaciones/viajes" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasList /></SectionRoute></ProtectedLayout>} />
-        {/* La configuración de Custodias es una pestaña de Operaciones › Configuración (una sola por módulo). */}
-        <Route path="/operaciones/viajes/configuracion" element={<Navigate to="/operaciones/configuracion?pestana=custodias" replace />} />
-        <Route path="/custodias/configuracion" element={<Navigate to="/operaciones/configuracion?pestana=custodias" replace />} />
-        <Route path="/custodias" element={<RedirigirConParametros a="/operaciones/viajes" />} />
-        <Route path="/custodias/dashboard" element={<Navigate to="/operaciones?vista=custodias" replace />} />
-        <Route path="/custodias/new" element={<Navigate to="/operaciones/viajes?nueva=1" replace />} />
-        <Route path="/custodias/trabajador" element={<Navigate to="/operaciones/viajes" replace />} />
+        {/* Custodias tiene su propio menú (Resumen, Viajes, Configuración), aparte de Operaciones, y sigue gobernado por el
+            permiso OPERACIONES. Las direcciones de cuando vivía dentro de Operaciones llevan a su lugar nuevo, conservando
+            la búsqueda (?nueva=1, ?id=, filtros, ?sub=). */}
+        <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasConfiguracion /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/procedimientos" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasProcedimientos /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/clientes" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasClientes /></SectionRoute></ProtectedLayout>} />
+        {/* Los guardias son lo único que Custodias y Operaciones comparten: la misma pantalla se abre desde los dos menús. */}
+        <Route path="/custodias/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><GuardiasList modoOperaciones /></SectionRoute></ProtectedLayout>} />
+        <Route path="/operaciones/clientes" element={<Navigate to="/custodias/clientes" replace />} />
+        <Route path="/operaciones/viajes" element={<RedirigirConParametros a="/custodias/viajes" />} />
+        <Route path="/operaciones/viajes/configuracion" element={<RedirigirConParametros a="/custodias/configuracion" />} />
+        <Route path="/custodias/dashboard" element={<Navigate to="/custodias" replace />} />
+        <Route path="/custodias/new" element={<Navigate to="/custodias/viajes?nueva=1" replace />} />
+        <Route path="/custodias/trabajador" element={<Navigate to="/custodias/viajes" replace />} />
         <Route path="/custodias/nomina" element={<Navigate to="/contabilidad/pagos" replace />} />
-        <Route path="/custodias/gemebot" element={<Navigate to="/operaciones?vista=custodias" replace />} />
+        <Route path="/custodias/gemebot" element={<Navigate to="/custodias" replace />} />
         <Route path="/contabilidad" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ContabilidadDashboard /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/pagos" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><PagosPage /></SectionRoute></ProtectedLayout>} />
         {/* Los extras y descuentos ya no son una pestaña: se abren desde «Pagos» (2026-11-16). */}
@@ -568,6 +602,7 @@ function AppInner() {
         <Route path="/operaciones/bitacoras/:id" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpBitacoraDetalle /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/supervision" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpSupervision /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/supervision/:id" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpCronogramaEditor /></SectionRoute></ProtectedLayout>} />
+        <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><GuardiasList modoOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/inventario" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpInventario /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Las URLs de antes de mover el módulo siguen funcionando (avisos, correos y marcadores guardados). */}

@@ -13,12 +13,26 @@ import { PermissionsService } from '../permissions/permissions.service';
 import { CustodiasService } from './custodias.service';
 import { CustodiasConfigService, type CampoGuia } from './custodias-config.service';
 import { CustodiasGuiaService } from './custodias-guia.service';
+import { CustodiasSeguimientoService, type AlertaNueva } from './custodias-seguimiento.service';
+import { CustodiasEnvioService } from './custodias-envio.service';
+import { MAX_MOTIVO_PARADA } from './custodias-seguimiento.util';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasCampoAuthService, type CelularAutenticado, type SesionAutenticada } from './custodias-campo-auth.service';
 import { personasDelViaje } from './custodias-dispositivos.service';
 import { leerJson } from './custodias-campo.util';
 import { fotosPedidasDeViaje } from './custodias-fotos-pedidas.util';
-import type { GuiaCustodia, ValorCampo } from './custodia-guia.types';
+import {
+  MAX_CONTENEDORES,
+  MAX_HACIENDAS,
+  MAX_NUMERO_SELLO,
+  MAX_SELLOS,
+  MAX_TIPO_SELLO,
+  type GuiaCustodia,
+  type GuiaSello,
+  type ValorCampo,
+} from './custodia-guia.types';
+import { esIdSelloCampo, sellosEfectivos, sellosGuardados } from './custodias-sellos.util';
+import { cargaFaltante, guiaConCargaDeColumnas } from './custodias-carga.util';
 import {
   ETIQUETA_ROL,
   MAX_FIRMA_BYTES,
@@ -51,7 +65,9 @@ const MAX_FOTOS_POR_VIAJE = 300;
 const MARGEN_TRAS_LLEGADA_MS = 10 * 60_000;
 /** Las observaciones sobre los datos del viaje se aceptan hasta un día después de la llegada. */
 const MARGEN_OBSERVACION_MS = 24 * 3600_000;
-const ENLACE_VIAJES = '/operaciones/viajes';
+/** Operaciones de carga (contenedores, haciendas, sellos) que se aceptan en un solo envío. */
+const MAX_OPERACIONES_CARGA = 30;
+const ENLACE_VIAJES = '/custodias/viajes';
 
 const ETIQUETA_NOVEDAD: Record<string, string> = {
   TRAFICO: 'Tráfico',
@@ -60,6 +76,7 @@ const ETIQUETA_NOVEDAD: Record<string, string> = {
   AVERIA: 'Avería',
   ACCIDENTE: 'Accidente',
   OTRO: 'Otra novedad',
+  PARADA: 'Parada',
 };
 
 interface ViajeFila {
@@ -75,6 +92,12 @@ interface ViajeFila {
   rutaId: number | null;
   clienteId: number | null;
   guia: unknown;
+  direccionLlegada: string | null;
+  ciudadLlegada: string | null;
+  contenedores: string[] | null;
+  nombreHacienda: string | null;
+  cantidadSacos: number | null;
+  intervaloMarcacionMin: number | null;
 }
 
 interface EntradaEvento {
@@ -87,6 +110,11 @@ interface EntradaEvento {
   puntoId: number | null;
   texto: string | null;
   novedadTipo: string | null;
+  /** Solo en la LLEGADA: dónde llegaron, si el custodio lo escribió (Operaciones a veces no conoce el destino). */
+  direccionLlegada: string | null;
+  ciudadLlegada: string | null;
+  /** {intacta} en MARCACION; {motivo, autorizada} en NOVEDAD con novedadTipo PARADA; null en los demás. */
+  datos: Record<string, unknown> | null;
 }
 
 export interface ArchivoSubido {
@@ -107,6 +135,8 @@ export function camposFaltantes(guia: GuiaCustodia | null | undefined, tipo: str
   for (const c of campos) {
     if (!c.activo || !c.obligatorio || c.llenaQuien !== 'CUSTODIO') continue;
     if (c.tipoServicio !== tipo && c.tipoServicio !== 'TODOS') continue;
+    // Los sellos ya no se exigen como campos: el custodio los registra en la lista «Sellos» del celular (2026-12-03).
+    if (c.esSello) continue;
     const id = String(c.id);
     if (c.bloque === 'GENERAL') {
       if (!tieneValor(g.campos?.[id])) faltan.push(`«${c.nombre}»`);
@@ -152,6 +182,8 @@ export class CustodiasCampoService {
     private readonly archivos: CustodiaArchivosService,
     private readonly permissions: PermissionsService,
     private readonly notificaciones: NotificationsService,
+    private readonly seguimiento: CustodiasSeguimientoService,
+    private readonly envio: CustodiasEnvioService,
   ) {}
 
   // ───────────────────────────── Estado y viaje ─────────────────────────────
@@ -160,8 +192,12 @@ export class CustodiasCampoService {
     const viaje = await this.auth.viajeDelCelular(celular);
     const token = tokenSesionDeCabecera(cabeceraSesion);
     const sesion = token ? await this.auth.autenticarSesion(celular, token) : null;
+    // El teléfono de Operaciones se muestra en la pantalla de entrada («¿Olvidaste tu PIN?»), antes de iniciar sesión.
+    // Es el número de la empresa del celular; no es un dato de persona.
+    const cfg = await this.config.leerConfig(celular.companyId);
     return {
       celular: { nombre: celular.nombre },
+      telefonoOperaciones: cfg.telefonoOperaciones ?? null,
       viaje: viaje
         ? {
             id: viaje.id,
@@ -184,13 +220,14 @@ export class CustodiasCampoService {
   /** La vista RESTRINGIDA del viaje para el celular: sin cédulas, correos, montos ni otros viajes. */
   async viaje(sesion: SesionAutenticada) {
     const v = await this.cargarViaje(sesion);
-    const guia = (esObjeto(v.guia) ? v.guia : {}) as GuiaCustodia;
     const tipo = String(v.tipoCustodia);
+    // Un viaje de antes de la guía digital muestra su carga desde las columnas de siempre.
+    const guia = guiaConCargaDeColumnas((esObjeto(v.guia) ? v.guia : {}) as GuiaCustodia, tipo, v);
 
     const [ruta, cfg, firmaMomento, campos, eventos, fotos, firmas] = await Promise.all([
       this.guias.rutaDeViaje(sesion.companyId, v.rutaId),
       this.config.leerConfig(sesion.companyId),
-      this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId),
+      this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId, String(v.tipoCustodia)),
       this.config.listarCampos(sesion.companyId, false),
       this.prisma.$queryRaw<
         {
@@ -217,10 +254,13 @@ export class CustodiasCampoService {
       >`
         SELECT "clientUuid", "momento", "puntoId", "eventoUuid", "etiqueta", "tomadaEn" FROM "CustodiaFoto"
         WHERE "custodiaId" = ${v.id} AND "borradaEn" IS NULL ORDER BY "tomadaEn" ASC, "id" ASC`,
-      this.prisma.$queryRaw<{ momento: string; nombre: string; firmadaEn: Date }[]>`
-        SELECT "momento", "nombre", "firmadaEn" FROM "CustodiaFirma"
+      this.prisma.$queryRaw<{ momento: string; nombre: string; cargo: string | null; firmadaEn: Date }[]>`
+        SELECT "momento", "nombre", "cargo", "firmadaEn" FROM "CustodiaFirma"
         WHERE "custodiaId" = ${v.id} ORDER BY "firmadaEn" ASC`,
     ]);
+
+    // Marcaciones periódicas: cada cuánto, cuándo toca la próxima y las ya hechas (sin cédulas ni teléfonos).
+    const seguimiento = await this.seguimiento.bloqueCelular(v, cfg);
 
     // La última marca de cada punto de la ruta.
     const marcas = new Map<number, Date>();
@@ -253,6 +293,9 @@ export class CustodiasCampoService {
               orden: p.orden,
               nombre: p.nombre,
               minutosDesdeAnterior: p.minutosDesdeAnterior,
+              // Las coordenadas del punto (si la oficina las puso) ayudan a no preguntar «¿Estás detenido?» cerca de él.
+              lat: p.lat,
+              lng: p.lng,
               marcadoEn: marcas.get(p.id)?.toISOString() ?? null,
             })),
           }
@@ -276,7 +319,11 @@ export class CustodiasCampoService {
           sacos: h.sacos,
           campos: h.campos ?? {},
         })),
+        // Los de la oficina (por confirmar) y los que registró el custodio, ya juntos; ver custodias-sellos.util.ts.
+        sellos: sellosEfectivos(guia),
       },
+      // Los tipos de sello que se ofrecen (sin «Otro», que el celular siempre agrega al final).
+      tiposSello: cfg.tiposSello,
       campos: campos
         .filter((c) => c.activo && (c.tipoServicio === tipo || c.tipoServicio === 'TODOS'))
         .map((c) => ({
@@ -303,7 +350,8 @@ export class CustodiasCampoService {
         etiqueta: f.etiqueta,
         tomadaEn: f.tomadaEn,
       })),
-      firmas: firmas.map((f) => ({ momento: f.momento, nombre: f.nombre, firmadaEn: f.firmadaEn })),
+      // Solo el nombre y el cargo de quien firmó: la cédula de esa persona se queda en la oficina.
+      firmas: firmas.map((f) => ({ momento: f.momento, nombre: f.nombre, cargo: f.cargo ?? '', firmadaEn: f.firmadaEn })),
       novedades: eventos
         .filter((e) => e.tipo === 'NOVEDAD')
         .map((e) => ({ clientUuid: e.clientUuid, novedadTipo: e.novedadTipo, texto: e.texto, ocurridoEn: e.ocurridoEn })),
@@ -316,6 +364,7 @@ export class CustodiasCampoService {
         .filter((e) => e.tipo === 'PUNTO' && !e.puntoId)
         .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto, ocurridoEn: e.ocurridoEn })),
       soloLectura: v.estado === 'LLEGO',
+      seguimiento,
     };
   }
 
@@ -344,6 +393,24 @@ export class CustodiasCampoService {
     }
     const textoEvento = textoOpcional(crudo.texto, 500);
     if (tipo === 'OBSERVACION' && !textoEvento) throw new BadRequestException('Escribe la observación.');
+    // Datos extra de la marcación periódica y de la parada (Fase C).
+    let datos: Record<string, unknown> | null = null;
+    const crudoDatos = esObjeto(crudo.datos) ? crudo.datos : {};
+    if (tipo === 'MARCACION') {
+      if (typeof crudoDatos.intacta !== 'boolean') {
+        throw new BadRequestException('Indica si la carga y los sellos se ven intactos.');
+      }
+      if (!crudoDatos.intacta && !textoEvento) throw new BadRequestException('Cuenta qué encontraste en la carga.');
+      datos = { intacta: crudoDatos.intacta };
+    } else if (tipo === 'NOVEDAD' && novedadTipo === 'PARADA') {
+      const motivo = texto(crudoDatos.motivo, MAX_MOTIVO_PARADA);
+      if (!motivo) throw new BadRequestException('Elige el motivo de la parada.');
+      if (typeof crudoDatos.autorizada !== 'boolean') {
+        throw new BadRequestException('Indica si la parada estaba autorizada.');
+      }
+      datos = { motivo, autorizada: crudoDatos.autorizada };
+    }
+    const esLlegada = tipo === 'LLEGADA';
     return {
       clientUuid: crudo.clientUuid,
       tipo,
@@ -354,6 +421,9 @@ export class CustodiasCampoService {
       puntoId,
       texto: textoEvento,
       novedadTipo,
+      direccionLlegada: esLlegada ? textoOpcional(crudo.direccionLlegada, 200) : null,
+      ciudadLlegada: esLlegada ? textoOpcional(crudo.ciudadLlegada, 100) : null,
+      datos,
     };
   }
 
@@ -366,7 +436,7 @@ export class CustodiasCampoService {
     }
 
     // Se guardan en el orden en que pasaron (salida, puntos, llegada), no en el que llegaron.
-    const orden: Record<string, number> = { SALIDA: 0, PUNTO: 1, NOVEDAD: 1, OBSERVACION: 1, LLEGADA: 2 };
+    const orden: Record<string, number> = { SALIDA: 0, PUNTO: 1, NOVEDAD: 1, OBSERVACION: 1, MARCACION: 1, LLEGADA: 2 };
     const preparados = items.map((crudo, indice) => {
       try {
         return { indice, ok: true as const, entrada: this.validarEvento(crudo), clientUuid: undefined as string | undefined };
@@ -420,7 +490,7 @@ export class CustodiasCampoService {
     const v = await this.cargarViaje(sesion);
     const [cfg, firmaMomento, campos] = await Promise.all([
       this.config.leerConfig(sesion.companyId),
-      this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId),
+      this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId, String(v.tipoCustodia)),
       this.config.listarCampos(sesion.companyId, false),
     ]);
     return { firmaObligatoria: cfg.firmaObligatoria, firmaMomento, campos };
@@ -431,11 +501,15 @@ export class CustodiasCampoService {
     e: EntradaEvento,
     ctx: { firmaObligatoria: boolean; firmaMomento: string; campos: CampoGuia[] },
   ) {
+    // Alertas nuevas que salieron de este registro (carga alterada, parada no autorizada): se avisan al terminar.
+    const alertas: AlertaNueva[] = [];
     const aviso = await this.prisma.$transaction(async (tx) => {
       // El viaje se bloquea mientras se decide: dos envíos a la vez no pueden marcar dos veces la salida.
       const filas = await tx.$queryRaw<ViajeFila[]>`
         SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipo", "estado"::text AS "estado",
-               "createdAt", "updatedAt", "fechaHoraSalida", "fechaHoraLlegada", "rutaId", "clienteId", "guia"
+               "createdAt", "updatedAt", "fechaHoraSalida", "fechaHoraLlegada", "rutaId", "clienteId", "guia",
+               "direccionLlegada", "ciudadLlegada", "contenedores", "nombreHacienda", "cantidadSacos",
+               "intervaloMarcacionMin"
         FROM "Custodia" WHERE "id" = ${sesion.custodiaId} AND "companyId" = ${sesion.companyId} FOR UPDATE`;
       const v = filas[0];
       if (!v) throw this.auth.mensajeSesionInvalida();
@@ -479,9 +553,15 @@ export class CustodiasCampoService {
           if (!(await this.hayFirma(tx, v.id, 'LLEGADA'))) throw new BadRequestException('Falta la firma de recepción en destino');
         }
         const guia = leerJson<GuiaCustodia>(v.guia, {});
-        const faltan = camposFaltantes(guia, v.tipo, ctx.campos);
+        // La carga (contenedores u haciendas) la registra el custodio: sin ella no se puede llegar.
+        const faltan = [...cargaFaltante(guia, v.tipo, v), ...camposFaltantes(guia, v.tipo, ctx.campos)];
         if (faltan.length) throw new BadRequestException(`Faltan datos por completar: ${faltan.join(', ')}.`);
         cambio = this.custodias.datosCambioEstado(v, 'LLEGO', e.ocurridoEn.toISOString());
+        // El lugar de llegada que escribió el custodio solo se guarda si la oficina no lo tenía: lo de la oficina manda.
+        if (e.direccionLlegada && !(v.direccionLlegada ?? '').trim()) cambio.direccionLlegada = e.direccionLlegada;
+        if (e.ciudadLlegada && !(v.ciudadLlegada ?? '').trim()) cambio.ciudadLlegada = e.ciudadLlegada;
+      } else if (e.tipo === 'MARCACION') {
+        if (v.estado !== 'EN_CAMINO') throw new BadRequestException('Primero marca la salida del viaje.');
       } else if (e.tipo === 'NOVEDAD') {
         if (e.novedadTipo === 'OTRO' && !e.texto) throw new BadRequestException('Cuenta qué pasó en la novedad.');
       }
@@ -489,13 +569,53 @@ export class CustodiasCampoService {
       await tx.$executeRaw`
         INSERT INTO "CustodiaEvento"
           ("custodiaId", "companyId", "clientUuid", "tipo", "puntoId", "puntoNombre", "novedadTipo", "texto",
-           "ocurridoEn", "lat", "lng", "precisionM", "autorCedula", "autorNombre", "dispositivoId")
+           "ocurridoEn", "lat", "lng", "precisionM", "autorCedula", "autorNombre", "dispositivoId", "datos")
         VALUES (${v.id}, ${v.companyId}, ${e.clientUuid}, ${e.tipo}, ${e.puntoId}, ${puntoNombre}, ${e.novedadTipo},
                 ${e.texto}, ${e.ocurridoEn}, ${e.lat}, ${e.lng}, ${e.precisionM}, ${sesion.cedula}, ${sesion.nombre},
-                ${sesion.dispositivoId})
+                ${sesion.dispositivoId}, ${e.datos ? JSON.stringify(e.datos) : null}::jsonb)
         ON CONFLICT ("clientUuid") DO NOTHING`;
       if (cambio) await tx.custodia.update({ where: { id: v.id }, data: cambio });
 
+      // Marcaciones y alarmas (Fase C): la salida abre el seguimiento; todo evento con coordenadas alimenta el mapa y
+      // la «última señal»; la marcación adelanta la próxima; la llegada cierra el seguimiento.
+      const salida = { id: v.id, companyId: v.companyId };
+      if (e.tipo === 'SALIDA') {
+        await this.seguimiento.iniciar(tx, { ...salida, intervaloMarcacionMin: v.intervaloMarcacionMin }, e.ocurridoEn);
+      }
+      if (e.tipo !== 'OBSERVACION') await this.seguimiento.alRegistrarEventoConUbicacion(tx, salida, e);
+      if (e.tipo === 'MARCACION') {
+        await this.seguimiento.asegurarAbierto(tx, { ...salida, intervaloMarcacionMin: v.intervaloMarcacionMin }, e.ocurridoEn);
+        await this.seguimiento.alRegistrarMarcacion(tx, v.id, e.ocurridoEn);
+        if (e.datos?.intacta === false) {
+          const a = await this.seguimiento.alertaDeEvento(tx, {
+            companyId: v.companyId,
+            custodiaId: v.id,
+            tipo: 'CARGA_ALTERADA',
+            eventoUuid: e.clientUuid,
+            lat: e.lat,
+            lng: e.lng,
+          });
+          if (a) alertas.push(a);
+        }
+      }
+      if (e.tipo === 'NOVEDAD' && e.novedadTipo === 'PARADA') {
+        await this.seguimiento.alRegistrarParada(tx, v.id);
+        if (e.datos?.autorizada === false) {
+          const a = await this.seguimiento.alertaDeEvento(tx, {
+            companyId: v.companyId,
+            custodiaId: v.id,
+            tipo: 'PARADA_NO_AUTORIZADA',
+            eventoUuid: e.clientUuid,
+            lat: e.lat,
+            lng: e.lng,
+          });
+          if (a) alertas.push(a);
+        }
+      }
+      if (e.tipo === 'LLEGADA') await this.seguimiento.cerrar(tx, v.id, e.ocurridoEn);
+
+      // Una parada autorizada solo queda anotada; la no autorizada avisa con su alerta.
+      if (e.tipo === 'NOVEDAD' && e.novedadTipo === 'PARADA') return null;
       if (e.tipo === 'NOVEDAD') return { clase: 'NOVEDAD' as const, guia: v.numeroGuia, tipo: e.novedadTipo!, texto: e.texto };
       if (e.tipo === 'OBSERVACION') return { clase: 'OBSERVACION' as const, guia: v.numeroGuia, tipo: '', texto: e.texto };
       return null;
@@ -503,6 +623,10 @@ export class CustodiasCampoService {
 
     if (aviso?.clase === 'NOVEDAD') await this.avisarNovedad(sesion, aviso);
     if (aviso?.clase === 'OBSERVACION') await this.avisarObservacion(sesion, aviso);
+    await this.seguimiento.notificarAlertas(alertas);
+    // Fase D: al llegar, el servidor envía solo los documentos al cliente (según la configuración de la empresa). No
+    // espera nada del cliente ni falla la llegada: `alLlegar` captura todo y envía una sola vez por viaje.
+    if (e.tipo === 'LLEGADA') await this.envio.alLlegar(sesion.custodiaId, sesion.companyId);
   }
 
   private async hayFirma(tx: { $queryRaw: PrismaService['$queryRaw'] }, custodiaId: number, momento: string) {
@@ -556,6 +680,13 @@ export class CustodiasCampoService {
     } catch (err) {
       this.logger.warn(`No se pudo avisar la observación de la custodia ${o.guia}: ${(err as Error).message}`);
     }
+  }
+
+  // ───────────────────────────── Ubicación ─────────────────────────────
+
+  /** Puntos de ubicación automáticos del celular (y latido); la regla de quietud vive en el servicio de seguimiento. */
+  ubicaciones(sesion: SesionAutenticada, cuerpo: unknown) {
+    return this.seguimiento.recibirUbicaciones(sesion, cuerpo);
   }
 
   // ───────────────────────────── Fotos ─────────────────────────────
@@ -659,6 +790,7 @@ export class CustodiasCampoService {
     const nombre = texto(cuerpo.nombre, 120);
     if (!nombre) throw new BadRequestException('Escribe el nombre de quien firma.');
     const cedula = texto(cuerpo.cedula, 30);
+    const cargo = texto(cuerpo.cargo, 80);
     const firmadaEn = fechaDe(cuerpo.firmadaEn);
     if (!firmadaEn) throw new BadRequestException('La hora de la firma no es válida.');
     const imagen = decodificarBase64(cuerpo.imagenPng, MAX_FIRMA_BYTES);
@@ -690,9 +822,9 @@ export class CustodiasCampoService {
     }
     await this.prisma.$executeRaw`
       INSERT INTO "CustodiaFirma"
-        ("custodiaId", "companyId", "clientUuid", "momento", "nombre", "cedula", "claveImagen", "firmadaEn", "lat",
-         "lng", "autorCedula", "autorNombre", "dispositivoId")
-      VALUES (${v.id}, ${v.companyId}, ${uuid}, ${momento}, ${nombre}, ${cedula}, ${clave}, ${firmadaEn},
+        ("custodiaId", "companyId", "clientUuid", "momento", "nombre", "cedula", "cargo", "claveImagen", "firmadaEn",
+         "lat", "lng", "autorCedula", "autorNombre", "dispositivoId")
+      VALUES (${v.id}, ${v.companyId}, ${uuid}, ${momento}, ${nombre}, ${cedula}, ${cargo}, ${clave}, ${firmadaEn},
               ${latitud(cuerpo.lat)}, ${longitud(cuerpo.lng)}, ${sesion.cedula}, ${sesion.nombre}, ${sesion.dispositivoId})
       ON CONFLICT ("clientUuid") DO NOTHING`;
     // Una firma por momento: la nueva reemplaza a la anterior (su fila y su imagen).
@@ -782,5 +914,199 @@ export class CustodiasCampoService {
         UPDATE "Custodia" SET "guia" = ${JSON.stringify(guia)}::jsonb, "updatedAt" = now() WHERE "id" = ${v.id}`;
     });
     return { ok: true };
+  }
+
+  // ───────────────────────────── Carga: contenedores, haciendas y sellos ─────────────────────────────
+
+  /**
+   * El custodio completa la carga desde el celular (2026-12-03): agrega o corrige contenedores y haciendas, y registra,
+   * corrige o quita sellos. Cada operación dice cómo debe QUEDAR la cosa (no «suma uno»), así que reenviar un lote
+   * que ya llegó no duplica nada. Todo el lote se aplica o no se aplica nada. Solo mientras el viaje no ha llegado.
+   */
+  async completarCarga(sesion: SesionAutenticada, cuerpo: unknown) {
+    const operaciones = esObjeto(cuerpo) ? cuerpo.operaciones : undefined;
+    if (!Array.isArray(operaciones) || operaciones.length === 0) throw new BadRequestException('No hay datos para guardar.');
+    if (operaciones.length > MAX_OPERACIONES_CARGA) throw new BadRequestException('Son demasiados datos a la vez.');
+
+    const v = await this.cargarViaje(sesion);
+    if (v.estado === 'LLEGO') throw new BadRequestException('El viaje ya terminó.');
+    const tipo = String(v.tipoCustodia);
+
+    await this.prisma.$transaction(async (tx) => {
+      const filas = await tx.$queryRaw<{ guia: unknown; estado: string }[]>`
+        SELECT "guia", "estado"::text AS "estado" FROM "Custodia"
+        WHERE "id" = ${v.id} AND "companyId" = ${sesion.companyId} FOR UPDATE`;
+      if (!filas[0]) throw new NotFoundException('Viaje no encontrado.');
+      if (filas[0].estado === 'LLEGO') throw new BadRequestException('El viaje ya terminó.');
+      const guia = leerJson<GuiaCustodia>(filas[0].guia, {});
+      let tocoContenedores = false;
+      let tocoHaciendas = false;
+
+      for (const op of operaciones) {
+        if (!esObjeto(op)) throw new BadRequestException('Un dato no es válido.');
+        switch (op.op) {
+          case 'SELLO':
+            await this.ponerSello(tx, guia, op, v.id, sesion.nombre);
+            break;
+          case 'SELLO_QUITAR':
+            this.quitarSello(guia, op, sesion.nombre);
+            break;
+          case 'CONTENEDOR':
+            this.ponerContenedor(guia, op, tipo);
+            tocoContenedores = true;
+            break;
+          case 'HACIENDA':
+            this.ponerHacienda(guia, op, tipo);
+            tocoHaciendas = true;
+            break;
+          default:
+            throw new BadRequestException('Un dato no es válido.');
+        }
+      }
+
+      const data: Record<string, any> = { guia };
+      // Las columnas de siempre (lista de contenedores, hacienda y sacos) siguen la guía, como al guardar desde la oficina.
+      if (tocoContenedores) data.contenedores = (guia.contenedores ?? []).map((c) => c.numero).filter(Boolean);
+      if (tocoHaciendas) {
+        const sacos = (guia.haciendas ?? []).reduce((suma, h) => suma + (h.sacos ?? 0), 0);
+        data.nombreHacienda = guia.haciendas?.[0]?.nombre || null;
+        data.cantidadSacos = sacos > 0 ? sacos : null;
+      }
+      await tx.custodia.update({ where: { id: v.id }, data });
+    });
+    return { ok: true };
+  }
+
+  /** El texto de la operación, o el valor anterior si no vino (así una operación parcial no borra lo demás). */
+  private textoDeOperacion(op: Record<string, unknown>, clave: string, max: number, previo: string): string {
+    return op[clave] === undefined ? previo : texto(op[clave], max);
+  }
+
+  private indiceDeOperacion(op: Record<string, unknown>): number {
+    const i = op.indice;
+    if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i > 20) throw new BadRequestException('Un dato no es válido.');
+    return i;
+  }
+
+  private async ponerSello(
+    tx: { $queryRaw: PrismaService['$queryRaw'] },
+    guia: GuiaCustodia,
+    op: Record<string, unknown>,
+    custodiaId: number,
+    quien: string,
+  ) {
+    const id = typeof op.id === 'string' ? op.id : '';
+    if (!esClientUuid(id) && !esIdSelloCampo(id)) throw new BadRequestException('Un sello no es válido.');
+    const tipoSello = texto(op.tipo, MAX_TIPO_SELLO).replace(/\s+/g, ' ');
+    if (!tipoSello) throw new BadRequestException('Elige el tipo de sello.');
+    const numero = texto(op.numero, MAX_NUMERO_SELLO);
+    if (!numero) throw new BadRequestException('Escribe el número o código del sello.');
+    let contenedor: number | null = null;
+    if (op.contenedor !== undefined && op.contenedor !== null) {
+      if (
+        typeof op.contenedor !== 'number' ||
+        !Number.isInteger(op.contenedor) ||
+        op.contenedor < 0 ||
+        op.contenedor >= (guia.contenedores ?? []).length
+      ) {
+        throw new BadRequestException('El contenedor del sello no existe en el viaje.');
+      }
+      contenedor = op.contenedor;
+    }
+
+    const lista = sellosGuardados(guia);
+    const previo = lista.find((s) => s.id === id);
+    // Sin `fotoUuid` en la operación se conserva la foto que ya tenía; con null se quita; con un uuid se cambia
+    // (si esa foto no llegó al servidor, se conserva la anterior: la foto se envía antes que el sello, en orden).
+    let fotoUuid = previo?.fotoUuid ?? null;
+    if ('fotoUuid' in op) {
+      if (op.fotoUuid === null) {
+        fotoUuid = null;
+      } else if (esClientUuid(op.fotoUuid)) {
+        const f = await tx.$queryRaw<{ id: number }[]>`
+          SELECT "id" FROM "CustodiaFoto" WHERE "clientUuid" = ${op.fotoUuid} AND "custodiaId" = ${custodiaId}`;
+        if (f[0]) fotoUuid = op.fotoUuid;
+      } else {
+        throw new BadRequestException('Un sello no es válido.');
+      }
+    }
+    if (!previo && lista.filter((s) => !s.eliminado).length >= MAX_SELLOS) {
+      throw new BadRequestException(`Un viaje puede llevar hasta ${MAX_SELLOS} sellos.`);
+    }
+    const nuevo: GuiaSello = {
+      id,
+      tipo: tipoSello,
+      numero,
+      contenedor,
+      fotoUuid,
+      ...(esIdSelloCampo(id) ? { campoId: id.split(':')[1] } : {}),
+      registradoPor: quien,
+      registradoEn: previo?.registradoEn ?? new Date().toISOString(),
+    };
+    guia.sellos = previo ? lista.map((s) => (s.id === id ? nuevo : s)) : [...lista, nuevo];
+  }
+
+  private quitarSello(guia: GuiaCustodia, op: Record<string, unknown>, quien: string) {
+    const id = typeof op.id === 'string' ? op.id : '';
+    if (!esClientUuid(id) && !esIdSelloCampo(id)) throw new BadRequestException('Un sello no es válido.');
+    const lista = sellosGuardados(guia);
+    if (esIdSelloCampo(id)) {
+      // Un sello que escribió la oficina no se borra de su campo: se anota que el custodio lo quitó.
+      const marca: GuiaSello = {
+        id, tipo: '', numero: '', contenedor: null, fotoUuid: null, campoId: id.split(':')[1],
+        eliminado: true, registradoPor: quien, registradoEn: new Date().toISOString(),
+      };
+      guia.sellos = lista.some((s) => s.id === id) ? lista.map((s) => (s.id === id ? marca : s)) : [...lista, marca];
+    } else {
+      guia.sellos = lista.filter((s) => s.id !== id);
+    }
+  }
+
+  private ponerContenedor(guia: GuiaCustodia, op: Record<string, unknown>, tipo: string) {
+    if (tipo !== 'PUERTO') throw new BadRequestException('Este viaje no lleva contenedores.');
+    const indice = this.indiceDeOperacion(op);
+    const lista = (guia.contenedores = guia.contenedores ?? []);
+    if (indice > lista.length) throw new BadRequestException('Ese contenedor no existe en el viaje.');
+    const previo = lista[indice];
+    if (!previo && lista.length >= MAX_CONTENEDORES) {
+      throw new BadRequestException(`Un viaje puede llevar hasta ${MAX_CONTENEDORES} contenedores.`);
+    }
+    const numero = this.textoDeOperacion(op, 'numero', 60, previo?.numero ?? '');
+    if (!numero) throw new BadRequestException('Escribe el número del contenedor.');
+    const datos = {
+      numero,
+      choferNombre: this.textoDeOperacion(op, 'choferNombre', 120, previo?.choferNombre ?? ''),
+      placaCabezal: this.textoDeOperacion(op, 'placaCabezal', 30, previo?.placaCabezal ?? ''),
+      guia: this.textoDeOperacion(op, 'guia', 60, previo?.guia ?? ''),
+      lote: this.textoDeOperacion(op, 'lote', 60, previo?.lote ?? ''),
+    };
+    // La cédula del chofer, la cabina y los campos de la oficina no los toca el celular: se conservan.
+    lista[indice] = previo ? { ...previo, ...datos } : { ...datos, choferCedula: '', cabina: null, campos: {} };
+  }
+
+  private ponerHacienda(guia: GuiaCustodia, op: Record<string, unknown>, tipo: string) {
+    if (tipo !== 'HACIENDA') throw new BadRequestException('Este viaje no lleva haciendas.');
+    const indice = this.indiceDeOperacion(op);
+    const lista = (guia.haciendas = guia.haciendas ?? []);
+    if (indice > lista.length) throw new BadRequestException('Esa hacienda no existe en el viaje.');
+    const previa = lista[indice];
+    if (!previa && lista.length >= MAX_HACIENDAS) {
+      throw new BadRequestException(`Un viaje puede llevar hasta ${MAX_HACIENDAS} haciendas.`);
+    }
+    const nombre = this.textoDeOperacion(op, 'nombre', 150, previa?.nombre ?? '');
+    if (!nombre) throw new BadRequestException('Escribe el nombre de la hacienda.');
+    let sacos: number | null = previa?.sacos ?? null;
+    if (op.sacos !== undefined) {
+      if (op.sacos === null || op.sacos === '') {
+        sacos = null;
+      } else {
+        sacos = Number(op.sacos);
+        if (!Number.isInteger(sacos) || sacos <= 0 || sacos > 10_000_000) {
+          throw new BadRequestException('Los sacos deben ser un número entero mayor a 0.');
+        }
+      }
+    }
+    const datos = { nombre, guia: this.textoDeOperacion(op, 'guia', 60, previa?.guia ?? ''), sacos };
+    lista[indice] = previa ? { ...previa, ...datos } : { ...datos, campos: {} };
   }
 }

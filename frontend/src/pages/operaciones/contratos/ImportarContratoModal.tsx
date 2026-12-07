@@ -56,6 +56,8 @@ export default function ImportarContratoModal({
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
+  const [errorEntidades, setErrorEntidades] = useState(false);
+  const [cargandoEntidades, setCargandoEntidades] = useState(false);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [analisis, setAnalisis] = useState<Analisis | null>(null);
   const [leyendo, setLeyendo] = useState(false);
@@ -82,8 +84,17 @@ export default function ImportarContratoModal({
   const [nuevaTipo, setNuevaTipo] = useState<'PUBLICA' | 'PRIVADA'>('PUBLICA');
   const [guardandoEntidad, setGuardandoEntidad] = useState(false);
 
+  const cargarEntidades = () => {
+    setCargandoEntidades(true);
+    setErrorEntidades(false);
+    getEntidadesPublicas()
+      .then(setEntidades)
+      .catch(() => setErrorEntidades(true))
+      .finally(() => setCargandoEntidades(false));
+  };
+
   useEffect(() => {
-    getEntidadesPublicas().then(setEntidades).catch(() => setEntidades([]));
+    cargarEntidades();
     const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
     const p = proponerCiclo(null, null, hoy);
     setHorarioDesde(p.desde);
@@ -313,6 +324,14 @@ export default function ImportarContratoModal({
                       <option value="">-- Elegir entidad --</option>
                       {entidades.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
                     </select>
+                    {errorEntidades && (
+                      <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <span>No se pudieron cargar las entidades. Reintenta.</span>
+                        <button type="button" className="btn-secondary" onClick={cargarEntidades} disabled={cargandoEntidades}>
+                          {cargandoEntidades ? 'Cargando...' : 'Reintentar'}
+                        </button>
+                      </div>
+                    )}
                     {!creandoEntidad ? (
                       <button type="button" className="btn-secondary" style={{ marginTop: 6, alignSelf: 'flex-start' }} onClick={() => setCreandoEntidad(true)}>
                         + La entidad no está, crearla aquí
