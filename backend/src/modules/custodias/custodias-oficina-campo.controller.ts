@@ -118,7 +118,7 @@ export class CustodiasOficinaCampoController {
   @Post('pines')
   @Section('OPERACIONES', 'write')
   crearPin(@Body() dto: CrearPinDto, @Req() req: any) {
-    return this.dispositivos.crearPin(this.empresa(req), req.user.userId, dto.cedula, dto.nombre);
+    return this.dispositivos.crearPin(this.empresa(req), req.user.userId, dto.cedula, dto.nombre, dto.pin);
   }
 
   @Delete('pines/:cedula')

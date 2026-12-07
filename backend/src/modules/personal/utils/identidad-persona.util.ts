@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { esCedulaSintetica } from './postulacion-validacion.util';
 
@@ -78,21 +79,47 @@ export async function reasignarCedulaPersona(
     throw new BadRequestException('Ya hay otra ficha con esa cédula.');
   }
 
+  await prisma.$transaction(operacionesDeReasignacion(prisma, companyId, desde, hacia));
+}
+
+type ClienteBd = PrismaService | Prisma.TransactionClient;
+
+// Las tablas de RRHH que guardan a la persona por su cédula (una sola lista para las dos variantes).
+function operacionesDeReasignacion(
+  cli: ClienteBd,
+  companyId: number,
+  desde: string,
+  hacia: string,
+): Prisma.PrismaPromise<unknown>[] {
   const donde = { companyId, cedula: desde };
   const data = { cedula: hacia };
-  await prisma.$transaction([
-    prisma.employeeDriveFolder.update({
+  return [
+    cli.employeeDriveFolder.update({
       where: { companyId_cedula: donde },
       data,
     }),
-    prisma.guardiaFichaPersonal.updateMany({ where: donde, data }),
-    prisma.guardiaContacto.updateMany({ where: donde, data }),
-    prisma.administrativeStaffFicha.updateMany({ where: donde, data }),
-    prisma.employeeDocument.updateMany({ where: donde, data }),
-    prisma.asignacionGuardia.updateMany({ where: donde, data }),
-    prisma.movimientoPersonal.updateMany({ where: donde, data }),
-    prisma.contract.updateMany({ where: donde, data }),
-    prisma.documentReview.updateMany({ where: donde, data }),
-    prisma.documentReviewHistory.updateMany({ where: donde, data }),
-  ]);
+    cli.guardiaFichaPersonal.updateMany({ where: donde, data }),
+    cli.guardiaContacto.updateMany({ where: donde, data }),
+    cli.administrativeStaffFicha.updateMany({ where: donde, data }),
+    cli.employeeDocument.updateMany({ where: donde, data }),
+    cli.asignacionGuardia.updateMany({ where: donde, data }),
+    cli.movimientoPersonal.updateMany({ where: donde, data }),
+    cli.contract.updateMany({ where: donde, data }),
+    cli.documentReview.updateMany({ where: donde, data }),
+    cli.documentReviewHistory.updateMany({ where: donde, data }),
+  ];
+}
+
+// Igual que reasignarCedulaPersona pero dentro de una transacción ya abierta por quien llama, que ya comprobó
+// que la cédula destino está libre (así puede juntar este cambio con otros en una sola transacción).
+export async function reasignarCedulaPersonaEnTx(
+  tx: Prisma.TransactionClient,
+  companyId: number,
+  desde: string,
+  hacia: string,
+): Promise<void> {
+  if (desde === hacia) return;
+  for (const operacion of operacionesDeReasignacion(tx, companyId, desde, hacia)) {
+    await operacion;
+  }
 }

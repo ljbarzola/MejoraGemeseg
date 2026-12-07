@@ -15,6 +15,7 @@ import { validarCambioDeEtapa } from './etapas-sentido.util';
 import { KINDS_MOTIVO_PERDIDA, MOTIVO_SIN_INFORMACION, ultimoMotivoPorOportunidad } from './motivo-perdida.util';
 import { VentasConversionesService } from './ventas-conversiones.service';
 import { VentasAcuerdosService } from './ventas-acuerdos.service';
+import { CustodiasClientesVentasService } from '../custodias-clientes/custodias-clientes-ventas.service';
 import { parseSiguientePaso } from './siguiente-paso.util';
 import { errorDeLlegada, llegadaParaCrear, llegadaParaEditar } from './fecha-llegada.util';
 import {
@@ -155,6 +156,8 @@ export class VentasOportunidadesService {
     private readonly conversiones: VentasConversionesService,
     private readonly acuerdos: VentasAcuerdosService,
     private readonly facturacion?: FacturacionService,
+    // Aviso a Operaciones cuando se gana una custodia. Nunca lanza error: no puede romper el cambio de etapa.
+    private readonly custodiasClientes?: CustodiasClientesVentasService,
   ) {}
 
   // Opciones del campo «Servicio requerido» de la empresa (para nombrar el servicio guardado en una ficha).
@@ -887,6 +890,16 @@ export class VentasOportunidadesService {
       outcome,
       quotedAmount: montoFinal === null || montoFinal === undefined ? null : Number(montoFinal),
     });
+
+    // Oportunidad ganada con el servicio de custodia: el cliente llega a Custodias › Clientes (y se avisa a Custodias).
+    // Ya con la oportunidad guardada; el servicio atrapa sus propios errores, y esto también por si acaso.
+    if (outcome === 'GANADA') {
+      try {
+        await this.custodiasClientes?.alGanarOportunidad(cid, id, userId);
+      } catch (err) {
+        this.logger.warn(`No se pudo avisar a Operaciones de la oportunidad ${id}: ${(err as Error).message}`);
+      }
+    }
 
     // Oportunidad ganada: se deja listo el borrador de factura con su cotización aceptada. Nunca falla el cambio de etapa.
     if (outcome === 'GANADA') {

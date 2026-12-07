@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemeseg Custodio</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1d2433;text-align:center}
+  main{padding:24px;max-width:420px}
+  h1{font-size:1.4rem;margin:0 0 12px}
+  p{font-size:1.05rem;line-height:1.45;margin:0 0 20px}
+  button{font-size:1.15rem;font-weight:700;padding:16px 28px;border:0;border-radius:12px;background:#ef3e1e;color:#fff;min-height:56px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sin conexión</h1>
+  <p>No se pudo abrir la pantalla de campo. Revisa que el celular tenga señal o datos e inténtalo otra vez.</p>
+  <button type="button" onclick="history.length > 1 ? history.back() : location.reload()">Reintentar</button>
+</main>
+</body>
+</html>

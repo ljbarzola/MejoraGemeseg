@@ -3,14 +3,15 @@ import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 import { getCampoDeViaje } from '../../services/custodia.service';
 import {
   ETIQUETA_MOMENTO_FOTO, etiquetaNovedad,
-  type CampoDeViaje, type EventoRecorrido, type FotoRecorrido, type ObservacionCustodio,
+  type CampoDeViaje, type EventoRecorrido, type FotoRecorrido, type ObservacionCustodio, type SelloRecorrido,
 } from '../../types/custodiaCampo';
 import { fechaHoraEC, horaEC, urlMapa } from '../../utils/formatoCampo';
 import { FirmaAutenticada, FotoAutenticada } from './FotoAutenticada';
+import MapaRecorrido from './MapaRecorrido';
 
 const titulo: CSSProperties = { fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', marginBottom: 8, textTransform: 'uppercase' };
 const caja: CSSProperties = { padding: 12, background: '#f8fafc', borderRadius: 10 };
-const ORDEN_MOMENTOS = ['SALIDA', 'PUNTO', 'NOVEDAD', 'LLEGADA', 'LIBRE'];
+const ORDEN_MOMENTOS = ['SALIDA', 'PUNTO', 'NOVEDAD', 'SELLO', 'LLEGADA', 'LIBRE'];
 
 /** Marca de una foto que el custodio subió de la galería de su celular (no la tomó en ese momento). */
 function EtiquetaGaleria() {
@@ -21,7 +22,21 @@ function EtiquetaGaleria() {
   );
 }
 
+/** `datos` de un evento (lo que el servidor guarda aparte: «¿intacta?» en las marcaciones, motivo y permiso en las paradas). */
+function datosDe(e: EventoRecorrido): Record<string, unknown> {
+  const d = (e as { datos?: unknown }).datos;
+  return d && typeof d === 'object' ? (d as Record<string, unknown>) : {};
+}
+/** Una parada del custodio llega como novedad de tipo PARADA. */
+const esParada = (e: EventoRecorrido) => e.tipo === 'NOVEDAD' && (e.novedadTipo as string | null | undefined) === 'PARADA';
+const esMarcacion = (e: EventoRecorrido) => (e.tipo as string) === 'MARCACION';
+
 function describirEvento(e: EventoRecorrido): { titulo: string; detalle: string } {
+  if (esMarcacion(e)) return { titulo: 'Marcación', detalle: e.texto ?? '' };
+  if (esParada(e)) {
+    const motivo = typeof datosDe(e).motivo === 'string' ? (datosDe(e).motivo as string) : '';
+    return { titulo: motivo ? `Parada: ${motivo}` : 'Parada', detalle: e.texto ?? '' };
+  }
   switch (e.tipo) {
     case 'SALIDA': return { titulo: 'Salida', detalle: e.texto ?? '' };
     case 'LLEGADA': return { titulo: 'Llegada', detalle: e.texto ?? '' };
@@ -32,7 +47,31 @@ function describirEvento(e: EventoRecorrido): { titulo: string; detalle: string 
   }
 }
 
-const COLOR_EVENTO: Record<string, string> = { SALIDA: '#3b82f6', PUNTO: '#718096', NOVEDAD: '#dd6b20', LLEGADA: '#22c55e' };
+const COLOR_EVENTO: Record<string, string> = { SALIDA: '#3b82f6', PUNTO: '#718096', NOVEDAD: '#dd6b20', LLEGADA: '#22c55e', MARCACION: '#22c55e' };
+
+/** Chip pequeño de la línea de tiempo: «Carga intacta», «Parada autorizada»… */
+function Chip({ texto, bueno }: { texto: string; bueno: boolean }) {
+  return (
+    <span style={{ display: 'inline-block', marginLeft: 6, padding: '0 7px', borderRadius: 999, fontSize: '0.68rem', fontWeight: 700, verticalAlign: 'middle', background: bueno ? '#dcfce7' : '#fed7d7', color: bueno ? '#14532d' : '#9b2c2c' }}>
+      {texto}
+    </span>
+  );
+}
+
+/** Lo que dice de más un evento de marcación o de parada (sus datos propios). */
+function ChipsEvento({ e }: { e: EventoRecorrido }) {
+  if (esMarcacion(e)) {
+    const intacta = datosDe(e).intacta;
+    if (typeof intacta !== 'boolean') return null;
+    return <Chip texto={intacta ? 'Carga y sellos intactos: Sí' : 'Carga y sellos intactos: No'} bueno={intacta} />;
+  }
+  if (esParada(e)) {
+    const autorizada = datosDe(e).autorizada;
+    if (typeof autorizada !== 'boolean') return null;
+    return <Chip texto={autorizada ? 'Autorizada' : 'No autorizada'} bueno={autorizada} />;
+  }
+  return null;
+}
 
 /** Línea de tiempo: salida, puntos, novedades y llegada, con la hora, quién lo marcó y dónde. */
 function LineaDeTiempo({ eventos }: { eventos: EventoRecorrido[] }) {
@@ -42,7 +81,9 @@ function LineaDeTiempo({ eventos }: { eventos: EventoRecorrido[] }) {
     <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
       {orden.map((e, i) => {
         const d = describirEvento(e);
-        const color = COLOR_EVENTO[e.tipo] ?? '#718096';
+        const color = esParada(e) && datosDe(e).autorizada === false ? '#ff6f61'
+          : esMarcacion(e) && datosDe(e).intacta === false ? '#e53e3e'
+          : COLOR_EVENTO[e.tipo] ?? '#718096';
         return (
           <li key={e.id ?? e.clientUuid ?? i} style={{ display: 'flex', gap: 12, paddingBottom: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -51,7 +92,7 @@ function LineaDeTiempo({ eventos }: { eventos: EventoRecorrido[] }) {
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: '0.86rem', fontWeight: 700 }}>
-                {horaEC(e.ocurridoEn)} <span style={{ color }}>· {d.titulo}</span>
+                {horaEC(e.ocurridoEn)} <span style={{ color }}>· {d.titulo}</span><ChipsEvento e={e} />
               </div>
               {d.detalle && <div style={{ fontSize: '0.82rem', color: '#4a5568', whiteSpace: 'pre-wrap' }}>{d.detalle}</div>}
               <div style={{ fontSize: '0.74rem', color: '#718096', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -168,6 +209,39 @@ function Fotos({ fotos }: { fotos: FotoRecorrido[] }) {
   );
 }
 
+const ESTADO_SELLO: Record<string, { texto: string; color: string; fondo: string }> = {
+  POR_CONFIRMAR: { texto: 'Por confirmar', color: '#78350f', fondo: '#fef3c7' },
+  CONFIRMADO: { texto: 'Confirmado en campo', color: '#14532d', fondo: '#dcfce7' },
+  CORREGIDO: { texto: 'Corregido en campo', color: '#14532d', fondo: '#dcfce7' },
+  CUSTODIO: { texto: 'Anotado en campo', color: '#1e3a5f', fondo: '#e0e7ff' },
+};
+
+/** Todos los sellos del viaje, los de la oficina y los que anotó el custodio, con su estado y la foto si la hay. */
+function Sellos({ sellos, contenedores }: { sellos: SelloRecorrido[]; contenedores: { numero?: string }[] }) {
+  if (!sellos.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay sellos.</div>;
+  const donde = (n: number | null) => (n === null ? (contenedores.length ? 'Todo el viaje' : '') : `Contenedor ${n + 1}${contenedores[n]?.numero ? ` · ${contenedores[n].numero}` : ''}`);
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+      {sellos.map((s) => {
+        const e = ESTADO_SELLO[s.estado] ?? ESTADO_SELLO.CUSTODIO;
+        return (
+          <div key={s.id} style={{ display: 'flex', gap: 10, padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+            {s.fotoId !== null && (
+              <FotoAutenticada fotoId={s.fotoId} miniatura borrada={s.fotoBorrada} alt={`Foto del sello ${s.numero}`} style={{ width: 64, height: 64, borderRadius: 6, flex: 'none' }} />
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>{s.tipo}</div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{s.numero}</div>
+              {donde(s.contenedor) && <div style={{ fontSize: '0.76rem', color: '#4a5568' }}>{donde(s.contenedor)}</div>}
+              <span style={{ display: 'inline-block', marginTop: 3, padding: '0 7px', borderRadius: 999, background: e.fondo, color: e.color, fontSize: '0.68rem', fontWeight: 700 }}>{e.texto}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
   if (!firmas.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay firmas.</div>;
   return (
@@ -178,7 +252,7 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
             {f.momento === 'SALIDA' ? 'Entrega en origen' : 'Recepción en destino'}
           </div>
           <FirmaAutenticada firmaId={f.id} alt={`Firma de ${f.nombre}`} style={{ width: '100%', height: 90, background: '#fff', borderBottom: '1px solid #cbd5e0' }} />
-          <div style={{ fontSize: '0.84rem', fontWeight: 600, marginTop: 4 }}>{f.nombre}</div>
+          <div style={{ fontSize: '0.84rem', fontWeight: 600, marginTop: 4 }}>{f.nombre}{f.cargo ? ` · ${f.cargo}` : ''}</div>
           <div style={{ fontSize: '0.74rem', color: '#718096' }}>
             {f.cedula ? `${f.cedula} · ` : ''}{fechaHoraEC(f.firmadaEn)}{f.autorNombre ? ` · registrada por ${f.autorNombre}` : ''}
           </div>
@@ -192,10 +266,12 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
  * Lo que el celular del viaje fue registrando (Fase 2): «Recorrido», «Fotos» y «Firmas». Mientras el viaje está
  * EN CAMINO se actualiza solo cada 30 s si la pestaña está a la vista.
  */
-export default function RecorridoCampo({ custodiaId, estado, conCelular, onObservaciones }: {
+export default function RecorridoCampo({ custodiaId, estado, conCelular, contenedores = [], onObservaciones }: {
   custodiaId: number;
   estado: string;
   conCelular: boolean;
+  /** Los contenedores del viaje, para decir a cuál va cada sello. */
+  contenedores?: { numero?: string }[];
   /** Entrega las observaciones del custodio cada vez que se leen (el detalle las muestra arriba). */
   onObservaciones?: (lista: ObservacionCustodio[]) => void;
 }) {
@@ -218,13 +294,19 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, onObser
     return () => window.clearInterval(t);
   }, [estado, cargar]);
 
-  const hayDatos = !!datos && (datos.eventos.length > 0 || datos.fotos.length > 0 || datos.firmas.length > 0);
+  const hayDatos = !!datos && (datos.eventos.length > 0 || datos.fotos.length > 0 || datos.firmas.length > 0 || (datos.sellos ?? []).length > 0);
   if (!datos) return error ? <div style={{ fontSize: '0.8rem', color: '#a0aec0' }}>No se pudo cargar el recorrido del celular.</div> : null;
   // Un viaje sin celular y sin nada registrado no necesita estas secciones.
   if (!hayDatos && !conCelular) return null;
 
   return (
     <>
+      {(conCelular || hayDatos) && (
+        <div style={caja}>
+          <div style={titulo}>Mapa del recorrido{estado === 'EN_CAMINO' ? ' · se actualiza solo' : ''}</div>
+          <MapaRecorrido custodiaId={custodiaId} estado={estado} />
+        </div>
+      )}
       <div style={caja}>
         <div style={titulo}>Recorrido{estado === 'EN_CAMINO' ? ' · se actualiza solo' : ''}</div>
         <LineaDeTiempo eventos={datos.eventos} />
@@ -233,6 +315,12 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, onObser
         <div style={titulo}>Fotos ({datos.fotos.length})</div>
         <Fotos fotos={datos.fotos} />
       </div>
+      {((datos.sellos ?? []).length > 0 || conCelular) && (
+        <div style={caja}>
+          <div style={titulo}>Sellos ({(datos.sellos ?? []).length})</div>
+          <Sellos sellos={datos.sellos ?? []} contenedores={contenedores} />
+        </div>
+      )}
       <div style={caja}>
         <div style={titulo}>Firmas</div>
         <Firmas firmas={datos.firmas} />

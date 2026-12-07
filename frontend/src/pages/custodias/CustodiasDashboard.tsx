@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
-import FilterField from '../../components/common/FilterField';
+import SelectorMes, { mesDeHoy, nombreMes } from '../../components/custodias/listas/SelectorMes';
 import { getCustodiasDashboard } from '../../services/custodia.service';
 import { BarraApilada, AreaGrafico, Dona } from '../../components/ventas/dashboard/DashboardGraficos';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta } from '../../components/ventas/dashboard/DashboardBits';
@@ -10,19 +10,12 @@ const TIPO_COLOR: Record<string, string> = { HACIENDA: '#2f855a', PUERTO: '#2b6c
 const ESTADO_LABEL: Record<string, string> = { LISTO_PARA_CUSTODIAR: 'Listo para custodiar', EN_CAMINO: 'En camino', LLEGO: 'Llegó' };
 const ESTADO_COLOR: Record<string, string> = { LISTO_PARA_CUSTODIAR: '#b7791f', EN_CAMINO: '#2b6cb0', LLEGO: '#2f855a' };
 
-const mesActual = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-};
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
-
 /**
- * Cifras de los viajes de custodia. `incrustado`: se muestra como una pestaña del Resumen de Operaciones (sin
- * encabezado ni marco propio); sin él es la pantalla completa (desde 2026-11-18 ya no tiene ruta propia: /custodias/dashboard lleva a la pestaña).
+ * Cifras de los viajes de custodia. Sin `incrustado` es la pantalla completa del menú Custodias › Resumen
+ * (ruta `/custodias`). `incrustado` (sin encabezado ni marco propio) queda por si se vuelve a mostrar dentro de otra pantalla.
  */
 export default function CustodiasDashboard({ incrustado = false }: { incrustado?: boolean }) {
-  const [mes, setMes] = useState(mesActual());
+  const [mes, setMes] = useState(mesDeHoy());
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState(false);
 
@@ -44,20 +37,14 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
     <div className={incrustado ? undefined : 'page-container'}>
       {!incrustado && (
         <PageHeader
-          eyebrow="Operaciones"
-          title="Resumen de custodias"
+          eyebrow="Custodias"
+          title="Resumen"
           description="Cómo van los viajes de custodia: cuántos hay, en qué estado, para qué clientes y con qué personal."
         />
       )}
 
       <div className="dash-barra">
-        <FilterField label="Mes">
-          <input
-            type="month" className="filter-select" value={mes}
-            onChange={(e) => e.target.value && setMes(e.target.value)}
-          />
-        </FilterField>
-        <p className="dash-barra-rango"><strong>{nombreMes(mes)}</strong></p>
+        <SelectorMes mes={mes} onChange={setMes} />
         <p className="dash-barra-nota">Las cifras son del mes elegido; la tendencia muestra los 6 meses hasta ese mes.</p>
       </div>
 

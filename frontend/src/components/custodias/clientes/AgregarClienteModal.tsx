@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import FormModal from '../../common/FormModal';
+import ClienteSelect, { mensajeDeError } from '../ClienteSelect';
+import AvisoCampo from '../AvisoCampo';
+import { agregarClienteCustodias, type ClienteCustodias } from '../../../services/custodiasClientes.service';
+import { irAlCampo } from '../../../utils/irAlCampo';
+import { avisoCorreo, avisoTelefono } from '../../../utils/validacionDatos';
+
+type Modo = 'BUSCAR' | 'CREAR';
+
+const FORM_VACIO = { nombre: '', ruc: '', telefono: '', correo: '', direccion: '' };
+
+/**
+ * «+ Agregar cliente»: o se busca uno que ya está en el Directorio, o se crea uno nuevo con solo sus datos (sin abrir
+ * una oportunidad de venta). Si el nuevo ya existía (mismo RUC o mismo nombre), el servidor usa el que ya está.
+ */
+export default function AgregarClienteModal({
+  onClose, onAgregado,
+}: {
+  onClose: () => void;
+  onAgregado: (cliente: ClienteCustodias, yaExistia: boolean) => void;
+}) {
+  const [modo, setModo] = useState<Modo>('BUSCAR');
+  const [elegido, setElegido] = useState<{ id: number; nombre: string } | null>(null);
+  const [form, setForm] = useState(FORM_VACIO);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  // Lo obligatorio que aún está vacío: con algo pendiente el botón queda desactivado y «Falta: …» lleva hasta el campo.
+  const faltan = modo === 'BUSCAR'
+    ? (elegido ? [] : [{ id: 'agregar-cliente-buscar', etiqueta: 'Cliente' }])
+    : (form.nombre.trim().length >= 2 ? [] : [{ id: 'agregar-cliente-nombre', etiqueta: 'Nombre o razón social' }]);
+
+  const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+
+  async function guardar() {
+    setError('');
+    if (modo === 'BUSCAR' && !elegido) {
+      setError('Elige un cliente del Directorio.');
+      irAlCampo('agregar-cliente-buscar');
+      return;
+    }
+    if (modo === 'CREAR' && form.nombre.trim().length < 2) {
+      setError('Escribe el nombre del cliente.');
+      irAlCampo('agregar-cliente-nombre');
+      return;
+    }
+    setSaving(true);
+    try {
+      const datos = modo === 'BUSCAR'
+        ? { salesClientId: elegido!.id }
+        : {
+            nombre: form.nombre.trim(),
+            ...(form.ruc.trim() ? { ruc: form.ruc.trim() } : {}),
+            ...(form.telefono.trim() ? { telefono: form.telefono.trim() } : {}),
+            ...(form.correo.trim() ? { correo: form.correo.trim() } : {}),
+            ...(form.direccion.trim() ? { direccion: form.direccion.trim() } : {}),
+          };
+      const r = await agregarClienteCustodias(datos);
+      onAgregado(r, modo === 'CREAR' && r.yaExistia);
+    } catch (err) {
+      setError(mensajeDeError(err, 'No se pudo agregar el cliente. Inténtalo de nuevo.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const botonModo = (valor: Modo, texto: string) => (
+    <button
+      type="button"
+      className={modo === valor ? 'auth-btn' : 'btn-secondary'}
+      onClick={() => { setModo(valor); setError(''); }}
+      style={{ flex: 1 }}
+    >
+      {texto}
+    </button>
+  );
+
+  return (
+    <FormModal
+      title="Agregar cliente"
+      descripcion="Elige un cliente que ya está en el Directorio, o crea uno nuevo con sus datos. Queda en la lista de Custodias y en el Directorio de Ventas, sin abrir ninguna venta."
+      onClose={onClose}
+      onSubmit={guardar}
+      submitLabel="Agregar a la lista"
+      saving={saving}
+      error={error}
+      ancho={560}
+      faltan={faltan}
+      alineado
+    >
+      <div style={{ display: 'flex', gap: 8 }}>
+        {botonModo('BUSCAR', 'Buscar en el Directorio')}
+        {botonModo('CREAR', 'Crear nuevo')}
+      </div>
+
+      {modo === 'BUSCAR' ? (
+        <div className="form-group" id="agregar-cliente-buscar">
+          <label>Cliente *</label>
+          <ClienteSelect
+            value={{ id: elegido?.id ?? null, nombre: elegido?.nombre ?? '' }}
+            onChange={(c) => setElegido(c ? { id: c.id, nombre: c.name } : null)}
+            permitirCrear={false}
+          />
+        </div>
+      ) : (
+        <>
+          <div className="form-group">
+            <label htmlFor="agregar-cliente-nombre">Nombre o razón social *</label>
+            <input id="agregar-cliente-nombre" name="nombre" value={form.nombre} onChange={cambiar} maxLength={160} placeholder="Ej: Exportadora Andina S.A." />
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="agregar-cliente-ruc">RUC o cédula</label>
+              <input id="agregar-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} maxLength={20} placeholder="Ej: 1790012345001" />
+            </div>
+            <div className="form-group">
+              <label htmlFor="agregar-cliente-telefono">Teléfono</label>
+              <input id="agregar-cliente-telefono" name="telefono" value={form.telefono} onChange={cambiar} maxLength={40} placeholder="Ej: 0991234567" />
+              <AvisoCampo aviso={avisoTelefono(form.telefono)} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="agregar-cliente-correo">Correo</label>
+            <input id="agregar-cliente-correo" name="correo" value={form.correo} onChange={cambiar} maxLength={254} placeholder="Ej: contacto@empresa.com" />
+            <AvisoCampo aviso={avisoCorreo(form.correo)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="agregar-cliente-direccion">Dirección o ciudad</label>
+            <input id="agregar-cliente-direccion" name="direccion" value={form.direccion} onChange={cambiar} maxLength={300} placeholder="Ej: Guayaquil, Av. de las Américas" />
+          </div>
+          <p style={{ margin: 0, fontSize: '0.78rem', color: '#718096' }}>
+            Solo el nombre es obligatorio. Si ya existe un cliente con ese RUC (o con ese nombre, cuando no pones RUC), no se duplica: se usa el que ya está.
+          </p>
+        </>
+      )}
+    </FormModal>
+  );
+}

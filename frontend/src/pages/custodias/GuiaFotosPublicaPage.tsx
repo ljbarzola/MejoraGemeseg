@@ -7,7 +7,7 @@ import { fechaEC, fechaHoraEC, horaEC } from '../../utils/formatoCampo';
 import '../../styles/campo.css';
 
 const LOGO_GEMESEG_SOBRE_BLANCO = '/resources/logo-gemeseg-bgwhite.png';
-const ORDEN_MOMENTOS = ['SALIDA', 'PUNTO', 'NOVEDAD', 'LLEGADA', 'LIBRE'];
+const ORDEN_MOMENTOS = ['SALIDA', 'PUNTO', 'NOVEDAD', 'SELLO', 'LLEGADA', 'LIBRE'];
 
 const pie = (f: FotoPublica) => [f.etiqueta, f.puntoNombre, f.comentario].filter(Boolean).join(' · ');
 

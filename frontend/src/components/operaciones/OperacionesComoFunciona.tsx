@@ -5,7 +5,7 @@ import { X, ArrowDown, HelpCircle } from 'lucide-react';
 // Ventas y el de Contratación Pública): cuenta el recorrido completo y marca «Estás aquí» en la
 // pantalla desde la que se abrió.
 
-export type PantallaOperaciones = 'resumen' | 'contratos' | 'horarios' | 'bitacoras' | 'inventario' | 'configuracion';
+export type PantallaOperaciones = 'resumen' | 'contratos' | 'horarios' | 'bitacoras' | 'inventario' | 'guardias' | 'configuracion';
 
 interface Paso {
   clave: PantallaOperaciones;
@@ -39,14 +39,20 @@ const RECORRIDO: Paso[] = [
       'Uniformes (por talla), implementos y municiones con su kardex: registras entradas, entregas a un guardia o a un puesto, devoluciones, bajas y ajustes, y el saldo se calcula solo. Avisa con una notificación en la app cuando un artículo llega al mínimo y dice cuánto reponer. Las armas se llevan por número de serie: categoría (letal, traumática, de fogueo o letal móvil), municiones, ciudad, para qué se usa, quién la tiene, su historial y cuándo vence el permiso (no se asigna con el permiso vencido); las que quedaron con una duda al cargarlas salen como «Por corregir». «Quién tiene qué» muestra lo entregado y aún no devuelto. «Por contrato» lista cada contrato con cuántas armas, chalecos y munición tiene en sus puestos; al abrir uno ves su pestaña «Armas y equipo» (con los datos del contrato arriba), y desde el contrato el botón «Ver en Inventario» te trae de vuelta. Debajo de la lista, «Fuera de los contratos» muestra lo que no se ha podido atar a un puesto de la aplicación y lo que está guardado en el rastrillo. «Importar desde Excel» carga el archivo de inventario de Operaciones: primero muestra qué se cargaría y solo guarda al confirmar y enlaza con los puestos que ya existan con ese nombre (es temporal, hasta que todo se registre aquí).',
   },
   {
+    clave: 'guardias',
+    pantalla: '5. Guardias',
+    texto:
+      'El listado de los guardias (las fichas las mantiene Recursos Humanos). Abre mostrando solo a los activos; el filtro de «Estado» permite ver a los inactivos, pero ese estado lo cambia RRHH al registrar la salida. Con el calendario de cada fila corriges la fecha de ingreso, que también ve RRHH. Si alguien aparece «Sin cédula», aquí o al elegirlo en un viaje de Custodias puedes ponerle su cédula, y se actualiza en horarios, bitácoras, inventario y pagos.',
+  },
+  {
     clave: 'resumen',
-    pantalla: '5. Resumen',
+    pantalla: '6. Resumen',
     texto:
       'Arriba, «Hoy en los puestos»: quién debe estar hoy en cada puesto según el horario, si la cobertura mínima se cumple y qué días de la última semana no tienen bitácora subida (los que piden atención salen primero, y desde ahí se sube la hoja). Si alguien no llegó, «No llegó» lo registra al instante y propone quién lo cubre. Debajo, lo que dejan las bitácoras: qué porcentaje de las hojas cuadra con el horario, la novedad que más se repite, qué días y en qué puestos hubo más, y los hallazgos que siguen abiertos. Cada mañana te llega una sola notificación en la app con lo que tiene pendiente Operaciones (si no hay nada, no llega), y en el chat puedes preguntarle al Agente de Operaciones, que solo consulta y no cambia nada.',
   },
   {
     clave: 'configuracion',
-    pantalla: '6. Configuración',
+    pantalla: '7. Configuración',
     texto:
       'Lo que se ajusta una vez y se usa en el resto: los códigos de turno (D, N, L) y el horario de cada turno (de qué hora a qué hora).',
   },
@@ -67,6 +73,7 @@ function Panel({ actual, onClose }: { actual: PantallaOperaciones; onClose: () =
           <p className="rrhh-help-intro">
             Estas son las pantallas del módulo y para qué sirve cada una. Los contratos y sus horarios dicen quién debe estar en cada
             puesto; las bitácoras comprueban lo que de verdad pasó.
+            Los viajes de custodia no están aquí: tienen su propio menú, «Custodias».
           </p>
 
           <div className="rrhh-help-timeline">

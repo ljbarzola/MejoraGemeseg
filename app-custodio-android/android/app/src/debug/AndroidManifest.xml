@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    SOLO para el APK de depuración (`npm run apk:debug`): permite que la app abra tu servidor local por http://
+    (la variante de desarrollo, `npm run sync:dev`). El APK de producción (`apk:release`) NO incluye este archivo y
+    solo habla https.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>

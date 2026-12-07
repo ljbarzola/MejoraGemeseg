@@ -1,6 +1,7 @@
 import { CheckCircle2 } from 'lucide-react';
 import type { FotoPedida } from '../../types/custodiaCampo';
 import BotonFoto, { type FotoElegida } from './BotonFoto';
+import { Req } from './Campo';
 
 /** Lo que la tarjeta necesita saber de cada foto ya tomada (las del servidor no tienen miniatura en este celular). */
 export interface FotoDelPedido {
@@ -36,7 +37,7 @@ export default function FotosSlot({
   return (
     <div className="cp-slot">
       <div className="cp-slot-cab">
-        <strong>{pedido.nombre}{pedido.obligatoria ? ' *' : ''}</strong>
+        <strong>{pedido.nombre}{pedido.obligatoria && <Req />}</strong>
         <small className={hecha ? 'cp-hecho' : undefined}>{textoEstado(visibles.length, pedido, pendientes)}</small>
       </div>
       {visibles.length > 0 && (

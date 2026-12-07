@@ -1,0 +1,38 @@
+/* Custodias › Configuración: cada pestaña apila bloques con título (tarjeta con borde y fondo). */
+.cfgb {
+  background: #f8fafc; border: 1px solid #dfe3ea; border-radius: 14px; padding: 18px 20px; margin-bottom: 16px;
+  scroll-margin-top: 56px; min-width: 0;
+}
+.cfgb-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.cfgb-titulo { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.05rem; color: var(--azul-oscuro, #1e3a5f); }
+.cfgb-titulo svg { flex: none; color: var(--v-naranja, #e8590c); }
+.cfgb-desc { margin: 4px 0 0; font-size: 0.85rem; color: #5a6678; line-height: 1.5; max-width: 900px; }
+.cfgb-acciones { flex: none; display: flex; align-items: center; gap: 8px; }
+/* Tarjeta blanca dentro de un bloque (p. ej. «Numeración de las guías»). */
+.cfgb-sub { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.cfgb-sub h4, .cfgb-subtitulo { margin: 0 0 4px; font-size: 0.92rem; color: #1e3a5f; }
+.cfgb-sub > p, .cfgb-subtexto { margin: 0 0 10px; font-size: 0.82rem; color: #718096; }
+/* La tabla de un bloque: dentro de una tarjeta blanca (cfgb-tabla) no lleva marco propio; suelta (cfgb-tabla-sola) lleva el suyo, sin sombra. */
+.cfgb .admin-section.cfgb-tabla { padding: 0; box-shadow: none; border-radius: 0; background: none; }
+.cfgb .admin-section.cfgb-tabla-sola { padding: 14px 16px; box-shadow: none; border-radius: 12px; background: #fff; border: 1px solid #e2e8f0; }
+/* Índice de la pestaña (enlaces a cada bloque). */
+.cfgb-indice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.cfgb-indice-rotulo { font-size: 0.8rem; font-weight: 700; color: #5a6678; text-transform: uppercase; letter-spacing: 0.03em; }
+.cfgb-indice button {
+  border: 1px solid var(--borde-input, #cbd5e0); background: #fff; color: #2d3748; border-radius: 999px;
+  padding: 5px 14px; font-size: 0.84rem; cursor: pointer; line-height: 1.2; font-weight: 600;
+}
+.cfgb-indice button:hover { border-color: #3b82f6; color: #1e3a5f; }
+.cfgb-indice button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+/* Las pestañas no encogen su icono (antes, al apretarse, se veía un punto). */
+.page-tabs--ventana .admin-tab svg { flex: none; }
+/* Opciones de «Momento de la firma»: fichas (como las de Seguimiento) en vez de botones de radio nativos. */
+.firma-momentos { display: flex; flex-wrap: wrap; gap: 8px; }
+.firma-momento {
+  border: 1px solid var(--borde-input, #cbd5e0); background: #fff; color: #2d3748; border-radius: 12px;
+  padding: 8px 16px; font-size: 0.88rem; cursor: pointer; line-height: 1.25; text-align: left;
+}
+.firma-momento:hover:not(:disabled) { border-color: #3b82f6; }
+.firma-momento[aria-checked='true'] { background: #1e3a5f; border-color: #1e3a5f; color: #fff; font-weight: 600; }
+.firma-momento:disabled { opacity: 0.6; cursor: default; }
+.firma-momento:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }

@@ -1,19 +1,17 @@
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { Tag, Clock, Truck } from 'lucide-react';
+import { Tag, Clock } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import PageTabs from '../../../components/common/PageTabs';
 import CodigosTurnoConfig from './CodigosTurnoConfig';
 import HorasTurnoModal from '../bitacoras/HorasTurnoModal';
 import AvisoHorasCodigos from '../../../components/operaciones/AvisoHorasCodigos';
-import CustodiasConfiguracion from '../../custodias/CustodiasConfiguracionPage';
 
-type Pestana = 'codigos' | 'horas' | 'custodias';
+type Pestana = 'codigos' | 'horas';
 
 const PESTANAS = [
   { key: 'codigos' as const, label: 'Códigos de turno', icon: Tag },
   { key: 'horas' as const, label: 'Horario de los turnos', icon: Clock },
-  { key: 'custodias' as const, label: 'Custodias', icon: Truck },
 ];
 
 /**
@@ -29,13 +27,18 @@ export default function ConfiguracionOperacionesPage() {
 
   // Enlace viejo: la plantilla del informe mensual es de Contratación Pública (se movió allá el 2026-11-25).
   if (pedida === 'informe') return <Navigate to="/contratacion-publica/configuracion?pestana=informe" replace />;
+  // Enlace viejo: la configuración de los viajes se movió al menú Custodias (conserva la sub-pestaña).
+  if (pedida === 'custodias') {
+    const sub = params.get('sub');
+    return <Navigate to={sub ? `/custodias/configuracion?sub=${encodeURIComponent(sub)}` : '/custodias/configuracion'} replace />;
+  }
 
   return (
     <div className="page-container">
       <OperacionesPageHeader
         pantalla="configuracion"
         title="Configuración"
-        description="Lo que se ajusta una vez: los códigos y el horario de los turnos y, en Custodias, las firmas, rutas, campos de la guía y el correo de los viajes."
+        description="Lo que se ajusta una vez: los códigos y el horario de los turnos. La configuración de los viajes de custodia está en el menú Custodias."
       />
 
       <PageTabs
@@ -47,7 +50,6 @@ export default function ConfiguracionOperacionesPage() {
 
       {pestana === 'codigos' && <CodigosTurnoConfig />}
       {pestana === 'horas' && <><AvisoHorasCodigos enConfiguracion /><HorasTurnoModal embebido puedeEditar={puedeEditar} /></>}
-      {pestana === 'custodias' && <CustodiasConfiguracion />}
     </div>
   );
 }

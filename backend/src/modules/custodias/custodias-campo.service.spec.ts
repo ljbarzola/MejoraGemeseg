@@ -20,25 +20,26 @@ describe('camposFaltantes', () => {
   const campos = [
     campo({ id: 1, nombre: 'Sello plástico', esSello: true }),
     campo({ id: 2, nombre: 'Observación', obligatorio: false }),
+    campo({ id: 7, nombre: 'Peso del contenedor' }),
     campo({ id: 3, nombre: 'Sello de oficina', llenaQuien: 'OFICINA' }),
     campo({ id: 4, nombre: 'Temperatura', bloque: 'GENERAL', tipoServicio: 'TODOS' }),
     campo({ id: 5, nombre: 'Sello viejo', activo: false }),
     campo({ id: 6, nombre: 'Peso', bloque: 'HACIENDA', tipoServicio: 'HACIENDA' }),
   ];
 
-  it('nombra los obligatorios del custodio que siguen vacíos, con el contenedor al que pertenecen', () => {
+  it('nombra los obligatorios del custodio que siguen vacíos, con el contenedor al que pertenecen (los sellos ya no se exigen aquí)', () => {
     const guia: GuiaCustodia = {
       campos: { '4': '' },
       contenedores: [
-        { numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', campos: { '1': 'S-1' } },
+        { numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', campos: { '7': '10' } },
         { numero: 'B', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', campos: {} },
       ],
     };
-    expect(camposFaltantes(guia, 'PUERTO', campos)).toEqual(['«Sello plástico» (contenedor 2)', '«Temperatura»']);
+    expect(camposFaltantes(guia, 'PUERTO', campos)).toEqual(['«Peso del contenedor» (contenedor 2)', '«Temperatura»']);
   });
 
   it('no exige campos de la oficina, inactivos, no obligatorios ni de otro tipo de servicio', () => {
-    const guia: GuiaCustodia = { campos: { '4': 'ok' }, contenedores: [{ numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', campos: { '1': 'x' } }] };
+    const guia: GuiaCustodia = { campos: { '4': 'ok' }, contenedores: [{ numero: 'A', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', campos: { '7': 'x' } }] };
     expect(camposFaltantes(guia, 'PUERTO', campos)).toEqual([]);
     // En un viaje de hacienda, el sello (de Puerto) no aplica; el peso de cada hacienda sí.
     const hacienda: GuiaCustodia = { campos: { '4': 'ok' }, haciendas: [{ nombre: 'H1', guia: '', sacos: 10, campos: {} }] };

@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Cloud, Database, Image as ImagenIcono, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Cloud, Database, Eraser, HardDrive, Image as ImagenIcono, Trash2 } from 'lucide-react';
 import { getEspacioFotos, limpiarEspacioFotos } from '../../../services/custodia.service';
 import type { EspacioFotos } from '../../../types/custodiaCampo';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
+import BloqueConfig from './BloqueConfig';
 import DateInput from '../../common/DateInput';
+import FaltaLista from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
 import { getUser } from '../../../services/auth.service';
 import { fechaEC, formatBytes } from '../../../utils/formatoCampo';
 
-const tarjeta: React.CSSProperties = { padding: 16, background: '#f8fafc', borderRadius: 12, border: '1px solid #e2e8f0' };
+const tarjeta: React.CSSProperties = { padding: 16, background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0' };
 const rotulo: React.CSSProperties = { fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: 6 };
 const cifra: React.CSSProperties = { fontSize: '1.6rem', fontWeight: 800, color: '#1e3a5f', marginTop: 6 };
 
@@ -19,7 +21,7 @@ const aDMY = (ymd: string) => (ymd ? ymd.split('-').reverse().join('/') : '');
  * Pestaña «Espacio» de la Configuración de Custodias: cuántas fotos hay guardadas y cuánto pesan, y la limpieza
  * por fecha. Todos con acceso a Operaciones lo ven; borrar fotos es solo del administrador.
  */
-export default function EspacioConfig({ ayuda }: { ayuda?: ReactNode }) {
+export default function EspacioConfig() {
   const esAdmin = getUser()?.role === 'ADMIN';
   const [espacio, setEspacio] = useState<EspacioFotos | null>(null);
   const [error, setError] = useState('');
@@ -56,11 +58,10 @@ export default function EspacioConfig({ ayuda }: { ayuda?: ReactNode }) {
   return (
     <>
       <ErrorBanner mensaje={error} />
-      <div className="admin-section">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
-          <h3 style={{ margin: 0, fontSize: '1rem', color: '#1e3a5f' }}>Fotos de los viajes</h3>
-          {ayuda}
-        </div>
+      <BloqueConfig
+        id="espacio" titulo="Fotos de los viajes" icono={HardDrive}
+        descripcion="Cuántas fotos de los viajes hay guardadas y cuánto ocupan."
+      >
         {!espacio && !error ? (
           <div className="loading-state">Cargando espacio...</div>
         ) : espacio && (
@@ -94,28 +95,28 @@ export default function EspacioConfig({ ayuda }: { ayuda?: ReactNode }) {
             )}
           </>
         )}
-      </div>
+      </BloqueConfig>
 
-      <div className="admin-section" style={{ marginTop: 16 }}>
-        <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: '#1e3a5f' }}>Limpiar fotos</h3>
-        <p style={{ margin: '0 0 12px', fontSize: '0.85rem', color: '#4a5568', lineHeight: 1.5 }}>
-          Borra las fotos de los viajes más viejos para liberar espacio. Las firmas y los PDF ya enviados no cambian.
-        </p>
+      <BloqueConfig
+        id="limpiar" titulo="Limpiar fotos" icono={Eraser}
+        descripcion="Borra las fotos de los viajes más viejos para liberar espacio. Las firmas y los PDF ya enviados no cambian."
+      >
         {!esAdmin ? (
           <p style={{ margin: 0, fontSize: '0.85rem', color: '#718096' }}>Solo un administrador puede borrar fotos.</p>
         ) : (
           <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
             <div className="form-group" style={{ minWidth: 220 }}>
-              <label>Borrar fotos de viajes anteriores a</label>
-              <DateInput value={antesDe} onChange={setAntesDe} />
+              <label htmlFor="espacio-antes-de">Borrar fotos de viajes anteriores a *</label>
+              <DateInput id="espacio-antes-de" value={antesDe} onChange={setAntesDe} />
             </div>
             <button type="button" className="auth-btn" disabled={!antesDe || borrando} onClick={() => setConfirmando(true)} style={{ background: '#c53030', borderColor: '#c53030' }}>
               <Trash2 size={15} /> {borrando ? 'Borrando...' : 'Borrar fotos'}
             </button>
+            <FaltaLista faltan={antesDe ? [] : [{ id: 'espacio-antes-de', etiqueta: 'Fecha límite' }]} />
           </div>
         )}
         {resultado && <div style={{ marginTop: 12, fontSize: '0.86rem', color: '#2f855a', fontWeight: 600 }}>{resultado}</div>}
-      </div>
+      </BloqueConfig>
 
       {confirmando && (
         <ConfirmDialog

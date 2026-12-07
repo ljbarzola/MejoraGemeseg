@@ -99,6 +99,14 @@ export class CreateCustodiaDto {
   @MaxLength(20)
   custodioACargo?: string | null;
 
+  /**
+   * Cada cuántos minutos marca el custodio en este viaje (1 a 240; en producción desde 5). null = el de la empresa.
+   * Se revisa en el servicio con un mensaje en español.
+   */
+  @IsOptional()
+  @IsInt()
+  intervaloMarcacionMin?: number | null;
+
   /** La hoja de ruta digital (forma en custodia-guia.types.ts); el servidor la revisa a fondo. */
   @IsOptional()
   @IsObject()

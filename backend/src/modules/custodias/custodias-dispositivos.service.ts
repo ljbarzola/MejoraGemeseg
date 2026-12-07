@@ -12,7 +12,8 @@ import {
   ROLES_VIAJE,
   esCedulaConPin,
   esRolViaje,
-  generarPin,
+  generarPinSeguro,
+  motivoPinDebil,
   hashearPin,
   normalizarCedula,
   texto,
@@ -244,8 +245,8 @@ export class CustodiasDispositivosService {
     return new Set(filas.map((f) => f.cedula));
   }
 
-  /** Genera un PIN nuevo (reemplaza el anterior). El PIN solo se devuelve aquí, una vez. */
-  async crearPin(companyId: number, userId: number, cedulaCruda: unknown, nombreCrudo: unknown) {
+  /** Crea un PIN (escrito por la oficina o al azar; reemplaza el anterior). El PIN solo se devuelve aquí, una vez. */
+  async crearPin(companyId: number, userId: number, cedulaCruda: unknown, nombreCrudo: unknown, pinCrudo?: unknown) {
     const cedula = normalizarCedula(cedulaCruda);
     if (!esCedulaConPin(cedula)) {
       throw new BadRequestException(
@@ -254,7 +255,13 @@ export class CustodiasDispositivosService {
     }
     const nombre = texto(nombreCrudo, 150);
     if (!nombre) throw new BadRequestException('Escribe el nombre de la persona.');
-    const pin = generarPin();
+    // La oficina puede escribir el PIN; si no, se genera uno al azar. Los PIN fáciles de adivinar se rechazan.
+    const escrito = typeof pinCrudo === 'string' ? pinCrudo.trim() : '';
+    if (escrito) {
+      const motivo = motivoPinDebil(escrito);
+      if (motivo) throw new BadRequestException(motivo);
+    }
+    const pin = escrito || generarPinSeguro();
     const pinHash = await hashearPin(pin);
     await this.prisma.$executeRaw`
       INSERT INTO "CustodiaPin" ("companyId", "cedula", "nombre", "pinHash", "creadoPor")

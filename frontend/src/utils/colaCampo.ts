@@ -12,12 +12,17 @@
  *  - El servidor lo rechazó (4xx de validación): se quita de la cola y se avisa con su mensaje.
  *  - 401: se detiene y avisa que hay que volver a entrar; la cola NO se pierde.
  * Si IndexedDB no está disponible (ventana privada de algunos navegadores) se usa la memoria de la pestaña.
+ *
+ * App de Android con la pantalla apagada: la página se congela (ni `setTimeout` ni IndexedDB responden hasta que la
+ * pantalla despierta; localStorage y las llamadas nativas sí). Esta cola solo se vacía con la pantalla a la vista, y
+ * es aceptable: el custodio tiene la pantalla encendida para marcar o anotar una novedad. Lo único que debe salir
+ * con la pantalla apagada son los puntos de ubicación, y por eso necesitan `haySalidaPendienteSinEspera`.
  */
 
-import type { CambioGuia } from '../types/custodiaCampo';
+import type { CambioGuia, OperacionCarga } from '../types/custodiaCampo';
 import type { DatosFirma, DatosFoto, EventoEnvio } from '../services/custodiaCampo.service';
 
-export type TipoPendiente = 'evento' | 'foto' | 'firma' | 'guia';
+export type TipoPendiente = 'evento' | 'foto' | 'firma' | 'guia' | 'carga';
 
 export interface PayloadFoto { foto: Blob; miniatura: Blob; datos: DatosFoto }
 
@@ -40,7 +45,9 @@ export type Pendiente =
   | Base<'evento', EventoEnvio>
   | Base<'foto', PayloadFoto>
   | Base<'firma', DatosFirma>
-  | Base<'guia', { cambios: CambioGuia[] }>;
+  | Base<'guia', { cambios: CambioGuia[] }>
+  /** Contenedores, haciendas y sellos que llena el custodio (la foto de un sello va antes, como 'foto'). */
+  | Base<'carga', { operaciones: OperacionCarga[] }>;
 
 const BASE = 'gemeseg-campo';
 const ALMACEN = 'pendientes';
@@ -80,6 +87,28 @@ function pedir<T>(db: IDBDatabase, modo: IDBTransactionMode, usar: (a: IDBObject
   });
 }
 
+// ---- Espejo síncrono de «hay una SALIDA sin subir» (localStorage) ----
+// El envío de ubicaciones no debe esperar a IndexedDB (congelado con la pantalla apagada). Se guarda aparte, por
+// elemento: { clientUuid de la SALIDA: custodiaId }. Se actualiza al encolar y al quitar, y `listarPendientes` lo
+// corrige con lo que realmente hay en la cola (así un espejo viejo no bloquea los puntos para siempre).
+const K_SALIDAS = 'campo:cola:salidas';
+
+function leerSalidas(): Record<string, number> {
+  try {
+    const o = JSON.parse(localStorage.getItem(K_SALIDAS) ?? '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? (o as Record<string, number>) : {};
+  } catch { return {}; }
+}
+function guardarSalidas(o: Record<string, number>) {
+  try {
+    if (Object.keys(o).length === 0) localStorage.removeItem(K_SALIDAS);
+    else localStorage.setItem(K_SALIDAS, JSON.stringify(o));
+  } catch { /* sin almacenamiento: se supone que no hay salida pendiente */ }
+}
+
+/** ¿Quedó la SALIDA de este viaje sin subir? Síncrona (no toca IndexedDB). Si no se sabe, false: no frena los puntos. */
+export const haySalidaPendienteSinEspera = (custodiaId: number): boolean => Object.values(leerSalidas()).includes(custodiaId);
+
 let ultimoOrden = 0;
 const siguienteOrden = () => {
   ultimoOrden = Math.max(Date.now(), ultimoOrden + 1);
@@ -101,15 +130,17 @@ export function nuevoUuid(): string {
 export type NuevoPendiente = { tipo: 'evento'; payload: EventoEnvio }
 | { tipo: 'foto'; payload: PayloadFoto }
 | { tipo: 'firma'; payload: DatosFirma }
-| { tipo: 'guia'; payload: { cambios: CambioGuia[] } };
+| { tipo: 'guia'; payload: { cambios: CambioGuia[] } }
+| { tipo: 'carga'; payload: { operaciones: OperacionCarga[] } };
 
-/** Guarda un elemento nuevo. `clientUuid` ya viene dentro del payload (menos en «guia», que genera el suyo). */
+/** Guarda un elemento nuevo. `clientUuid` ya viene dentro del payload (menos en «guia» y «carga», que generan el suyo). */
 export async function encolar(n: NuevoPendiente, custodiaId: number, titulo: string): Promise<Pendiente> {
   // En las fotos el clientUuid va dentro de `datos` (es lo que viaja al servidor como JSON).
-  const clientUuid = n.tipo === 'guia' ? nuevoUuid() : n.tipo === 'foto' ? n.payload.datos.clientUuid : n.payload.clientUuid;
+  const clientUuid = n.tipo === 'guia' || n.tipo === 'carga' ? nuevoUuid() : n.tipo === 'foto' ? n.payload.datos.clientUuid : n.payload.clientUuid;
   const p = {
     clientUuid, tipo: n.tipo, payload: n.payload, custodiaId, intentos: 0, orden: siguienteOrden(), proximoIntento: 0, titulo,
   } as Pendiente;
+  if (n.tipo === 'evento' && n.payload.tipo === 'SALIDA') guardarSalidas({ ...leerSalidas(), [clientUuid]: custodiaId });
   const db = await abrirDb();
   if (db) {
     try { await pedir(db, 'readwrite', (a) => a.put(p)); return p; } catch { /* se guarda en memoria */ }
@@ -125,11 +156,18 @@ export async function listarPendientes(): Promise<Pendiente[]> {
     try { lista = await pedir(db, 'readonly', (a) => a.getAll() as IDBRequest<Pendiente[]>); } catch { lista = []; }
   }
   const todos = [...lista, ...Array.from(memoria.values())];
+  // Corrige el espejo de la SALIDA con lo que de verdad hay en la cola.
+  const reales: Record<string, number> = {};
+  for (const p of todos) if (p.tipo === 'evento' && p.payload.tipo === 'SALIDA') reales[p.clientUuid] = p.custodiaId;
+  const antes = leerSalidas();
+  if (Object.keys(antes).length !== Object.keys(reales).length || Object.keys(reales).some((k) => antes[k] !== reales[k])) guardarSalidas(reales);
   return todos.sort((a, b) => a.orden - b.orden);
 }
 
 export async function quitarPendiente(clientUuid: string): Promise<void> {
   memoria.delete(clientUuid);
+  const salidas = leerSalidas();
+  if (clientUuid in salidas) { delete salidas[clientUuid]; guardarSalidas(salidas); }
   const db = await abrirDb();
   if (db) { try { await pedir(db, 'readwrite', (a) => a.delete(clientUuid)); } catch { /* ya no estaba */ } }
 }

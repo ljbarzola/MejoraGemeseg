@@ -6,6 +6,7 @@ import { CustodiasConfigService } from './custodias-config.service';
 import { CustodiasGuiaService } from './custodias-guia.service';
 import { CustodiasClientesService } from './custodias-clientes.service';
 import { CustodiasEnvioService } from './custodias-envio.service';
+import { CustodiasTrazabilidadService } from './custodias-trazabilidad.service';
 import { CustodiasSchemaService } from './custodias-schema.service';
 import { CustodiasCampoSchemaService } from './custodias-campo-schema.service';
 import { CustodiasNumeracionService } from './custodias-numeracion.service';
@@ -26,6 +27,17 @@ import { CustodiasEnlaceFotosService } from './custodias-enlace-fotos.service';
 import { CampoDispositivoGuard, CampoSesionGuard } from './custodias-campo.guard';
 import { CustodiasCampoController, CustodiasFotosPublicasController } from './custodias-campo.controller';
 import { CustodiasOficinaCampoController } from './custodias-oficina-campo.controller';
+import { CustodiasProcedimientosService } from './custodias-procedimientos.service';
+import { CustodiasCampoProcedimientosController } from './custodias-campo-procedimientos.controller';
+import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
+import {
+  CustodiasMonitoreoController,
+  CustodiasSeguimientoCronController,
+} from './custodias-monitoreo.controller';
+import {
+  CustodiasProcedimientosController,
+  CustodiasProcedimientosCronController,
+} from './custodias-procedimientos.controller';
 
 @Module({
   // VentasModule: para crear clientes del Directorio desde la guía (VentasClientesService). MailModule: enviar la guía.
@@ -35,9 +47,15 @@ import { CustodiasOficinaCampoController } from './custodias-oficina-campo.contr
   // son públicos (sin sesión de usuario): se identifican con el token del celular o del enlace.
   controllers: [
     CustodiasCampoController,
+    CustodiasCampoProcedimientosController,
     CustodiasFotosPublicasController,
     CustodiasConfigController,
     CustodiasOficinaCampoController,
+    CustodiasProcedimientosController,
+    CustodiasProcedimientosCronController,
+    // Fase C: monitoreo y mapa (`/custodias/monitoreo`, `/custodias/:id/mapa`) y el cron de marcaciones atrasadas.
+    CustodiasMonitoreoController,
+    CustodiasSeguimientoCronController,
     CustodiasController,
   ],
   providers: [
@@ -51,6 +69,8 @@ import { CustodiasOficinaCampoController } from './custodias-oficina-campo.contr
     CustodiasGuiaService,
     CustodiasClientesService,
     CustodiasEnvioService,
+    // Fase D: reporte de trazabilidad en PDF (lo usan el envío al cliente y el envío automático al llegar).
+    CustodiasTrazabilidadService,
     // Fase 2: el celular del custodio.
     GoogleAuthService,
     CustodiaArchivosService,
@@ -59,9 +79,20 @@ import { CustodiasOficinaCampoController } from './custodias-oficina-campo.contr
     CustodiasCampoService,
     CustodiasCampoOficinaService,
     CustodiasEnlaceFotosService,
+    // Procedimientos: documentos informativos de la oficina, el celular y los avisos de vencimiento.
+    CustodiasProcedimientosService,
+    // Marcaciones periódicas, alarmas y monitoreo (Fase C).
+    CustodiasSeguimientoService,
     CampoDispositivoGuard,
     CampoSesionGuard,
   ],
-  exports: [CustodiasService],
+  // El portal de clientes (CustodiasPortalModule) reutiliza los PDF, el mapa, los Procedimientos y los archivos.
+  exports: [
+    CustodiasService,
+    CustodiasEnvioService,
+    CustodiasSeguimientoService,
+    CustodiasProcedimientosService,
+    CustodiaArchivosService,
+  ],
 })
 export class CustodiasModule {}

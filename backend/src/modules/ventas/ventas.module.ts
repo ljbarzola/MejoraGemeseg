@@ -58,6 +58,7 @@ import { PermissionsModule } from '../permissions/permissions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { MailModule } from '../mail/mail.module';
 import { ContabilidadModule } from '../contabilidad/contabilidad.module';
+import { CustodiasClientesVentasModule } from '../custodias-clientes/custodias-clientes-ventas.module';
 import { VentasUbicacionesController } from './ventas-ubicaciones.controller';
 import { VentasExportarController } from './ventas-exportar.controller';
 import { VentasHistorialExportService } from './ventas-historial-export.service';
@@ -82,6 +83,8 @@ import { GoogleAuthService } from '../../common/services/google-auth.service';
     AuthModule,
     // Borrador de factura al ganar una oportunidad (Facturación propia de Contabilidad).
     ContabilidadModule,
+    // Al ganar una custodia (o registrar un contrato con ella), el cliente llega a Custodias › Clientes.
+    CustodiasClientesVentasModule,
   ],
   controllers: [
     VentasController,

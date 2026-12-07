@@ -990,6 +990,8 @@ model Custodia {
   // el celular vive en la tabla CustodiaDispositivo, creada al arrancar).
   dispositivoId    Int?
   custodioACargo   String?
+  // Fase C (2026-12-03): cada cuántos minutos marca el custodio en este viaje (null = el de la empresa).
+  intervaloMarcacionMin Int?
   companyId        Int
   company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy        Int

@@ -317,6 +317,70 @@ export const CUSTODIAS_CONFIG_DDL: string[] = [
 
   // Qué fotos se piden al salir y al llegar, por tipo de servicio. Nulo = lo de por defecto (ver custodias-fotos-pedidas.util.ts).
   `ALTER TABLE "CustodiaConfig" ADD COLUMN IF NOT EXISTS "fotosPedidas" JSONB`,
+  // Cuándo firma el cliente según el tipo de servicio ({"HACIENDA":"LLEGADA","PUERTO":"NINGUNA","VIP":"GENERAL"}). Nulo = valores de por defecto.
+  `ALTER TABLE "CustodiaConfig" ADD COLUMN IF NOT EXISTS "firmaPorTipo" JSONB`,
   // De dónde salió cada foto: CAMARA o GALERIA. Nulo en las fotos anteriores (se tomaron con la cámara).
   `ALTER TABLE "CustodiaFoto" ADD COLUMN IF NOT EXISTS "origen" TEXT`,
+
+  // ───── Sellos y quién recibe (2026-12-03) ─────
+
+  // Cargo de quien firmó (por ejemplo «Jefe de bodega»); la cédula y el nombre ya estaban.
+  `ALTER TABLE "CustodiaFirma" ADD COLUMN IF NOT EXISTS "cargo" TEXT NOT NULL DEFAULT ''`,
+  // Tipos de sello que ofrece el celular (lista de textos). Nulo = los de por defecto (ver custodias-sellos.util.ts).
+  `ALTER TABLE "CustodiaConfig" ADD COLUMN IF NOT EXISTS "tiposSello" JSONB`,
+
+  // ───── Procedimientos: documentos informativos (permisos, procedimientos, instructivos) (2026-12-02) ─────
+
+  // El archivo vive en el almacenamiento de CustodiaArchivosService (aquí solo su clave). `notificadoHitos` guarda qué
+  // avisos de vencimiento ya salieron (D30, D7, HOY, VENCIDO) para no repetirlos.
+  `CREATE TABLE IF NOT EXISTS "CustodiaProcedimiento" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "titulo" TEXT NOT NULL,
+    "categoria" TEXT NOT NULL DEFAULT 'Procedimiento',
+    "descripcion" TEXT,
+    "texto" TEXT,
+    "archivoClave" TEXT,
+    "archivoNombre" TEXT,
+    "archivoTipo" TEXT,
+    "archivoTamano" INTEGER,
+    "visibleCustodios" BOOLEAN NOT NULL DEFAULT false,
+    "visibleClientes" BOOLEAN NOT NULL DEFAULT false,
+    "venceEl" DATE,
+    "archivado" BOOLEAN NOT NULL DEFAULT false,
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "notificadoHitos" TEXT[] NOT NULL DEFAULT '{}',
+    "createdBy" INTEGER,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT "CustodiaProcedimiento_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "CustodiaProcedimiento_companyId_idx" ON "CustodiaProcedimiento"("companyId")`,
+  `DO $$ BEGIN
+    ALTER TABLE "CustodiaProcedimiento" ADD CONSTRAINT "CustodiaProcedimiento_companyId_fkey"
+      FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$`,
+
+  // Historial: cada archivo que se reemplazó se conserva con el número de versión que tenía.
+  `CREATE TABLE IF NOT EXISTS "CustodiaProcedimientoVersion" (
+    "id" SERIAL NOT NULL,
+    "procedimientoId" INTEGER NOT NULL,
+    "version" INTEGER NOT NULL,
+    "archivoClave" TEXT,
+    "archivoNombre" TEXT,
+    "archivoTipo" TEXT,
+    "archivoTamano" INTEGER,
+    "reemplazadoPor" INTEGER,
+    "reemplazadoEn" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT "CustodiaProcedimientoVersion_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "CustodiaProcedimientoVersion_procedimientoId_idx" ON "CustodiaProcedimientoVersion"("procedimientoId")`,
+  `DO $$ BEGIN
+    ALTER TABLE "CustodiaProcedimientoVersion" ADD CONSTRAINT "CustodiaProcedimientoVersion_procedimientoId_fkey"
+      FOREIGN KEY ("procedimientoId") REFERENCES "CustodiaProcedimiento"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$`,
 ];

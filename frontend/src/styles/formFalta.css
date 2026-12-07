@@ -1,0 +1,48 @@
+/* «Falta: …» junto al botón principal de una ventana de formulario (UX §29) y alineación de campos en una misma fila. */
+.form-falta {
+  flex: 1 1 0;
+  min-width: 0;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #9c4221;
+}
+.form-falta strong { font-weight: 700; }
+.form-falta-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.form-falta-item {
+  display: inline;
+  padding: 1px 8px;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  color: #9c4221;
+  background: #fffaf0;
+  border: 1px solid #fbd38d;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.form-falta-item:hover { background: #feebc8; }
+.form-falta-item:focus-visible { outline: 2px solid var(--azul-claro, #2b6cb0); outline-offset: 1px; }
+
+/* Campos de una misma fila alineados: la etiqueta ocupa siempre una línea y lo que se escriba DEBAJO de un campo
+   (ayuda, aviso o error) no baja a los vecinos. */
+.modal-body.form-alineado .form-row { align-items: flex-start; }
+.modal-body.form-alineado .form-group > label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Los botones de una ventana de formulario (FormModal) quedan siempre a la vista: el cuerpo se desplaza y la barra de
+   abajo —con «Falta: …» y el botón principal— no se pierde al final de un formulario largo. */
+.modal > form > .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: #fff;
+  align-items: center;
+}

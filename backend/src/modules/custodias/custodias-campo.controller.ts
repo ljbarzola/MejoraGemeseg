@@ -149,6 +149,15 @@ export class CustodiasCampoController {
     return this.campo.subirFoto(req.sesion!, archivos?.foto?.[0], archivos?.miniatura?.[0], body?.datos);
   }
 
+  // Fase C: puntos de ubicación automáticos en lote (≤ 100); con `items: []` es un latido (permiso y batería).
+  @Post('ubicaciones')
+  @HttpCode(200)
+  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  ubicaciones(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
+    exigirLimite(this.limiteGeneral, req);
+    return this.campo.ubicaciones(req.sesion!, body);
+  }
+
   @Post('firmas')
   @HttpCode(200)
   @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
@@ -162,6 +171,14 @@ export class CustodiasCampoController {
   completarGuia(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.completarGuia(req.sesion!, body);
+  }
+
+  // Carga que llena el custodio (2026-12-03): contenedores, haciendas y sellos. Cuerpo: { operaciones: [...] }.
+  @Patch('carga')
+  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  completarCarga(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
+    exigirLimite(this.limiteGeneral, req);
+    return this.campo.completarCarga(req.sesion!, body);
   }
 }
 

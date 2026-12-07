@@ -5,6 +5,9 @@ import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
+import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
+import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
+import '../../styles/custodiaMonitoreo.css';
 
 interface SubItem {
   label: string;
@@ -15,12 +18,18 @@ interface SubItem {
   grupo?: string;
   /** Línea que separa este ítem de los anteriores. */
   separadorAntes?: boolean;
+  /** Número rojo a la derecha del ítem (p. ej. las alarmas sin atender de Monitoreo); 0 o ausente = nada. */
+  insignia?: number;
 }
 
 // «Planificación y Campo» (visitas de campo): ENCENDIDA el 2026-10-23 por decisión de la usuaria. Hasta entonces
 // estuvo en gris («Próximamente»). Para apagarla otra vez basta ponerla en false (el ítem vuelve a gris y
 // sin clic); la ruta /ventas/visitas de App.tsx queda registrada.
 const PLANIFICACION_Y_CAMPO_ACTIVA = true;
+
+// «Procedimientos» de Custodias: la pantalla y su ruta /custodias/procedimientos (App.tsx) ya existen (2026-12-02). Con false
+// el ítem queda oculto del menú.
+const PROCEDIMIENTOS_LISTO = true;
 
 // Mismo corte que el @media (max-width: 768px) de styles.css.
 const MOBILE_QUERY = '(max-width: 768px)';
@@ -62,14 +71,17 @@ export default function Sidebar() {
   const [marketingOpen, setMarketingOpen] = useState(() => location.pathname.startsWith('/marketing'));
   // Abiertos desde el inicio si se entra directo a una pantalla del módulo (si no, se ve cerrado y sin pista de dónde está cada cosa).
   const [contratacionPublicaOpen, setContratacionPublicaOpen] = useState(() => location.pathname.startsWith('/contratacion-publica'));
-  // Custodias ya no es un módulo aparte (2026-11-16): sus viajes viven dentro de Operaciones, así que el menú de
-  // Las direcciones viejas /custodias redirigen a /operaciones/viajes.
+  // Operaciones y Custodias son dos menús (Custodias volvió a tener el suyo, aparte de Operaciones). Los dos se
+  // gobiernan con el permiso OPERACIONES. Las direcciones viejas /operaciones/viajes redirigen a /custodias/viajes.
   const enOperaciones = (ruta: string) => ruta.startsWith('/operaciones');
+  const enCustodias = (ruta: string) => ruta === '/custodias' || ruta.startsWith('/custodias/');
   const [operacionesOpen, setOperacionesOpen] = useState(() => enOperaciones(location.pathname));
+  const [custodiasOpen, setCustodiasOpen] = useState(() => enCustodias(location.pathname));
   const [bitacoraOpen, setBitacoraOpen] = useState(false);
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
   useEffect(() => { if (enOperaciones(location.pathname)) setOperacionesOpen(true); }, [location.pathname]);
+  useEffect(() => { if (enCustodias(location.pathname)) setCustodiasOpen(true); }, [location.pathname]);
   useEffect(() => { if (location.pathname.startsWith('/contratacion-publica')) setContratacionPublicaOpen(true); }, [location.pathname]);
 
   // Bitácora del equipo: qué ve esta persona en el menú depende de si su empresa la tiene encendida y de si a
@@ -94,6 +106,10 @@ export default function Sidebar() {
   // Quien llega a una pantalla de la Bitácora (por un aviso de la campana, por ejemplo) la ve abierta en el menú.
   useEffect(() => { if (enBitacora) setBitacoraOpen(true); }, [enBitacora]);
 
+  // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.
+  const monitoreo = useMonitoreo();
+  const alarmasSinAtender = agruparAlertas(alarmasAbiertas(monitoreo.datos)).length;
+
   const handleLogout = () => {
     removeToken();
     localStorage.removeItem('company_theme');
@@ -108,6 +124,7 @@ export default function Sidebar() {
   const isSistemasActive = location.pathname.startsWith('/sistemas');
   const isContratacionPublicaActive = location.pathname.startsWith('/contratacion-publica');
   const isOperacionesActive = enOperaciones(location.pathname);
+  const isCustodiasActive = enCustodias(location.pathname);
   const isBitacoraActive = location.pathname.startsWith('/bitacora');
 
   const navItems = [
@@ -245,10 +262,11 @@ export default function Sidebar() {
   ];
 
   // Operaciones (2026-11-05): lo que hacen los guardias en cada puesto. El Resumen va primero, como en los demás módulos.
-  // Los viajes de Custodias (2026-11-16) son un grupo más de Operaciones; su dashboard es una pestaña del Resumen.
-  // Desde 2026-11-18 Custodias no es una sección: los viajes los gobierna el permiso de Operaciones.
+  // Custodias (viajes, su resumen y su configuración) tiene su PROPIO menú, justo debajo; no es una sección aparte:
+  // lo gobierna el mismo permiso de Operaciones.
   const verOperaciones = canView('OPERACIONES');
   const inicioOperaciones = '/operaciones';
+  const inicioCustodias = '/custodias';
   const operacionesItems: SubItem[] = [
     ...(verOperaciones
       ? [
@@ -258,8 +276,27 @@ export default function Sidebar() {
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
           { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Material' },
-          { label: 'Viajes', path: '/operaciones/viajes', icon: '🚚', grupo: 'Custodias' },
+          // Los guardias se ven desde Operaciones (fecha de ingreso y estado se pueden corregir); la ficha completa sigue en Recursos Humanos.
+          { label: 'Guardias', path: '/operaciones/guardias', icon: '👮', grupo: 'Personal' },
           { label: 'Configuración', path: '/operaciones/configuracion', icon: '⚙️', separadorAntes: true },
+        ]
+      : []),
+  ];
+
+  // Custodias: escoltas de carga. «Procedimientos» está oculto hasta que exista la pantalla (PROCEDIMIENTOS_LISTO).
+  const custodiasItems: SubItem[] = [
+    ...(verOperaciones
+      ? [
+          { label: 'Resumen', path: '/custodias', icon: '📊' },
+          { label: 'Viajes', path: '/custodias/viajes', icon: '🚚' },
+          // La insignia cuenta las alarmas sin atender (las lee MonitoreoGlobal; sin lectura activa no hay número).
+          { label: 'Monitoreo', path: '/custodias/monitoreo', icon: '📡', insignia: alarmasSinAtender },
+          // Solo los clientes de custodias (agregados aquí, con viajes o llegados de Ventas), no el Directorio completo.
+          { label: 'Clientes', path: '/custodias/clientes', icon: '🤝' },
+          ...(PROCEDIMIENTOS_LISTO ? [{ label: 'Procedimientos', path: '/custodias/procedimientos', icon: '📘' }] : []),
+          // Los guardias son lo único que comparten Custodias y Operaciones: misma pantalla, abierta desde este menú.
+          { label: 'Guardias', path: '/custodias/guardias', icon: '👮' },
+          { label: 'Configuración', path: '/custodias/configuracion', icon: '⚙️', separadorAntes: true },
         ]
       : []),
   ];
@@ -309,6 +346,9 @@ export default function Sidebar() {
       >
         <span className="sidebar-icon" style={{ fontSize: '0.85rem' }}>{child.icon}</span>
         <span className="sidebar-label">{child.label}</span>
+        {!!child.insignia && child.insignia > 0 && (
+          <span className="sidebar-insignia" role="status" aria-label={`${child.insignia} sin atender`}>{child.insignia > 99 ? '99+' : child.insignia}</span>
+        )}
       </button>
       </Fragment>
     ));
@@ -540,7 +580,7 @@ export default function Sidebar() {
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span className="sidebar-icon">🛡️</span>
+                <span className="sidebar-icon">🗂️</span>
                 {!collapsed && <span className="sidebar-label">Operaciones</span>}
               </span>
               {!collapsed && (
@@ -553,6 +593,40 @@ export default function Sidebar() {
             {!collapsed && operacionesOpen && (
               <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
                 {renderSubItems(operacionesItems)}
+              </div>
+            )}
+          </>
+        )}
+
+        {verOperaciones && (
+          <>
+            <button
+              className={`sidebar-link ${isCustodiasActive ? 'sidebar-link-active' : ''}`}
+              onClick={() => {
+                if (collapsed) {
+                  navigate(inicioCustodias);
+                } else {
+                  setCustodiasOpen(!custodiasOpen);
+                  if (!custodiasOpen) navigate(inicioCustodias);
+                }
+              }}
+              title={collapsed ? 'Custodias' : undefined}
+              style={{ justifyContent: 'space-between' }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span className="sidebar-icon">🛡️</span>
+                {!collapsed && <span className="sidebar-label">Custodias</span>}
+              </span>
+              {!collapsed && (
+                <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: custodiasOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}>
+                  ▶
+                </span>
+              )}
+            </button>
+
+            {!collapsed && custodiasOpen && (
+              <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
+                {renderSubItems(custodiasItems)}
               </div>
             )}
           </>

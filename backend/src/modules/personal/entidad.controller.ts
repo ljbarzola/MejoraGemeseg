@@ -15,7 +15,7 @@ import {
 import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
-import { Section } from '../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../common/decorators/section.decorator';
 import { EntidadService } from './services/entidad.service';
 import { RequisitoDocumentoService } from './services/requisito-documento.service';
 import { AsignacionGuardiaService } from './services/asignacion-guardia.service';
@@ -29,6 +29,7 @@ import { AdministrativeStaffFichaService } from './services/administrative-staff
 import type { UpdateAdministrativeStaffFichaInput } from './services/administrative-staff-ficha.service';
 import { GuardiasExportService } from './services/guardias-export.service';
 import { ExportGuardiasPdfDto } from './dto/export-guardias-pdf.dto';
+import { GuardiaFechaIngresoDto } from './dto/guardia-fecha-ingreso.dto';
 import { ComplaintService } from './services/complaint.service';
 import {
   CreateComplaintDto,
@@ -153,9 +154,26 @@ export class EntidadController {
   // Padrón de guardias para Listado de Guardias. Vive en RRHH a propósito:
   // ver AsignacionGuardiaService.findGuardias.
   @Get('guardias')
-  @Section('RRHH', 'view')
+  // Operaciones también ve el padrón (solo lectura): elige personal para los viajes y las bitácoras.
+  @SectionAny(['RRHH', 'OPERACIONES'], 'view')
   findGuardias(@Req() req: any) {
     return this.asignacionGuardiaService.findGuardias(req.user.companyId);
+  }
+
+  // Corrige SOLO la fecha de ingreso de un guardia. La puede escribir Operaciones además de RRHH; el estado (activo o
+  // fuera) NO se cambia desde aquí: sale del movimiento de salida de RRHH (checklist IESS/SUT/…).
+  @Patch('guardias/:cedula/fecha-ingreso')
+  @SectionAny(['RRHH', 'OPERACIONES'], 'write')
+  setFechaIngresoGuardia(
+    @Param('cedula') cedula: string,
+    @Body() body: GuardiaFechaIngresoDto,
+    @Req() req: any,
+  ) {
+    return this.guardiaFichaPersonalService.setFechaIngreso(
+      req.user.companyId,
+      cedula,
+      body.fechaIngreso,
+    );
   }
 
   @Get('asignaciones')
@@ -265,7 +283,7 @@ export class EntidadController {
   }
 
   @Post('guardias/export-pdf')
-  @Section('RRHH', 'view')
+  @SectionAny(['RRHH', 'OPERACIONES'], 'view')
   async exportGuardiasPdf(
     @Body() dto: ExportGuardiasPdfDto,
     @Res() res: Response,

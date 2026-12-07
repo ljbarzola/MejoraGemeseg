@@ -1,0 +1,117 @@
+/**
+ * Avisos de datos mal escritos (placa, contenedor, cédula, teléfono, correo). Cada función devuelve un aviso en
+ * español para la persona, o null cuando el dato está bien o está vacío. Son AVISOS, nunca bloquean el guardado:
+ * quien escribe puede tener un dato raro y correcto (placa extranjera, pasaporte, teléfono de otro país).
+ */
+
+const limpiar = (v: string) => v.trim().toUpperCase().replace(/[\s\-_.]/g, '');
+
+// ───────────────────────────── Placa ─────────────────────────────
+
+/** Placa ecuatoriana: 3 letras y 3 o 4 números (ABC-1234, ABC1234, GEM-101); las motos, 2 letras, 3 números y 1 letra. */
+export function avisoPlaca(valor: string): string | null {
+  const p = limpiar(valor);
+  if (!p) return null;
+  if (/^[A-Z]{3}\d{3,4}$/.test(p)) return null;
+  if (/^[A-Z]{2}\d{3}[A-Z]$/.test(p)) return null; // moto, p. ej. AB-123C
+  return 'La placa no parece de Ecuador: son 3 letras y 3 o 4 números, por ejemplo ABC-1234. Revísala.';
+}
+
+// ───────────────────────────── Contenedor (ISO 6346) ─────────────────────────────
+
+// Valor de cada letra para el dígito de control: del 10 en adelante, saltando los múltiplos de 11.
+const VALOR_LETRA_ISO: Record<string, number> = {};
+(() => {
+  let n = 10;
+  for (const letra of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') {
+    if (n % 11 === 0) n++;
+    VALOR_LETRA_ISO[letra] = n;
+    n++;
+  }
+})();
+
+/** Dígito de control de los 10 primeros caracteres (4 letras y 6 números) de un número de contenedor ISO 6346. */
+export function digitoControlContenedor(primeros10: string): number {
+  let suma = 0;
+  for (let i = 0; i < 10; i++) {
+    const c = primeros10[i];
+    const valor = i < 4 ? VALOR_LETRA_ISO[c] : Number(c);
+    suma += valor * 2 ** i;
+  }
+  return (suma % 11) % 10;
+}
+
+/** Número de contenedor: 4 letras (la cuarta U, J o Z), 6 números y el dígito de control (p. ej. CSQU3054383). */
+export function avisoContenedor(valor: string): string | null {
+  const c = limpiar(valor);
+  if (!c) return null;
+  if (!/^[A-Z]{3}[UJZ]\d{7}$/.test(c)) {
+    return 'El número de contenedor lleva 4 letras (la última U, J o Z) y 7 números, por ejemplo CSQU3054383. Revísalo.';
+  }
+  if (digitoControlContenedor(c.slice(0, 10)) !== Number(c[10])) {
+    return 'El dígito de control no cuadra: revisa el número.';
+  }
+  return null;
+}
+
+// ───────────────────────────── Cédula ─────────────────────────────
+
+/** ¿La cédula ecuatoriana de 10 números es correcta? (provincia 01-24 o 30, tercer número menor a 6, dígito verificador.) */
+function problemaCedula(c: string): string | null {
+  const provincia = Number(c.slice(0, 2));
+  if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) {
+    return 'Los dos primeros números de la cédula (la provincia) no son válidos. Revísala.';
+  }
+  if (Number(c[2]) >= 6) return 'La cédula no parece válida: el tercer número debería ser menor a 6. Revísala.';
+  let suma = 0;
+  for (let i = 0; i < 9; i++) {
+    let v = Number(c[i]) * (i % 2 === 0 ? 2 : 1);
+    if (v > 9) v -= 9;
+    suma += v;
+  }
+  const verificador = (10 - (suma % 10)) % 10;
+  return verificador === Number(c[9]) ? null : 'El dígito verificador de la cédula no cuadra. Revísala.';
+}
+
+/**
+ * Cédula ecuatoriana. Solo se opina de lo que parece una cédula (solo números): con 10 se comprueba de verdad y con
+ * otra cantidad se avisa. Todo lo demás (pasaporte, letras, RUC de 13 números, claves internas) es un documento
+ * válido y no se dice nada.
+ */
+export function avisoCedula(valor: string): string | null {
+  const c = valor.trim().replace(/[\s\-.]/g, '');
+  if (!c) return null;
+  if (!/^\d+$/.test(c)) return null;
+  if (c.length === 13) return null; // RUC
+  if (c.length !== 10) return 'Una cédula tiene 10 números. Si es otro documento (por ejemplo un pasaporte), ignora este aviso.';
+  return problemaCedula(c);
+}
+
+// ───────────────────────────── Teléfono ─────────────────────────────
+
+/** Teléfono de Ecuador: celular 09XXXXXXXX (o +5939XXXXXXXX) y fijo 0X XXX XXXX. Un número con + de otro país no se revisa. */
+export function avisoTelefono(valor: string): string | null {
+  const bruto = valor.trim();
+  if (!bruto) return null;
+  const conMas = bruto.startsWith('+');
+  let n = bruto.replace(/[^\d]/g, '');
+  if (conMas) {
+    if (!n.startsWith('593')) return null; // número de otro país
+    n = `0${n.slice(3)}`;
+  } else if (n.startsWith('593') && n.length >= 11) {
+    n = `0${n.slice(3)}`;
+  }
+  if (/^09\d{8}$/.test(n)) return null; // celular
+  if (/^0[2-7]\d{7}$/.test(n)) return null; // fijo con código de provincia
+  return 'El teléfono no parece de Ecuador: un celular es 09XXXXXXXX y un fijo, 02 XXX XXXX. Revísalo.';
+}
+
+// ───────────────────────────── Correo ─────────────────────────────
+
+export function avisoCorreo(valor: string): string | null {
+  const c = valor.trim();
+  if (!c) return null;
+  return /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/.test(c)
+    ? null
+    : 'El correo no parece válido: debe tener @ y un dominio, por ejemplo nombre@empresa.com.';
+}

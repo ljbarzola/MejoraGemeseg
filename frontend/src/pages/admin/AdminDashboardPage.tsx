@@ -16,6 +16,7 @@ import { errorTelefono } from '../../utils/telefono';
 import type { Project } from '../../types/project';
 import { getUser } from '../../services/auth.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PasswordInput from '../../components/common/PasswordInput';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -612,8 +613,7 @@ export default function AdminDashboardPage() {
                 {!editingUser ? (
                   <div className="form-group">
                     <label>Contraseña *</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       value={formData.password}
                       onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                       placeholder="Ingresa una contraseña"
@@ -623,8 +623,7 @@ export default function AdminDashboardPage() {
                 ) : (
                   <div className="form-group">
                     <label>Nueva contraseña</label>
-                    <input
-                      type="password"
+                    <PasswordInput
                       value={formData.password}
                       autoComplete="new-password"
                       minLength={6}

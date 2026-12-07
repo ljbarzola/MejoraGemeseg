@@ -1,5 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { diaEcuador } from '../../../common/utils/viaje-fechas.util';
 import { MovimientoPersonalService } from './movimiento-personal.service';
 import { PersonalFieldDefinitionService } from './personal-field-definition.service';
 import {
@@ -191,6 +197,66 @@ export class GuardiaFichaPersonalService {
       cedula,
     );
     return { ...ficha, activo };
+  }
+
+  /**
+   * Corrige SOLO la fecha de ingreso de un guardia (la usa Operaciones desde su lista de Guardias, además de RRHH).
+   * Se guarda en el campo personalizado `fecha_ingreso` de la ficha (el mismo que RRHH ve y edita en «Ficha personal»);
+   * nada más de la ficha se toca. Debe ser un día real, no futuro y no anterior a 1950; vacío la borra.
+   */
+  async setFechaIngreso(
+    companyId: number,
+    cedula: string,
+    fechaIngreso: string | null | undefined,
+  ): Promise<{ cedula: string; fechaIngreso: string | null }> {
+    const carpeta = await this.prisma.employeeDriveFolder.findFirst({
+      where: { companyId, cedula, folderType: 'CUSTODIAS' },
+      select: { id: true },
+    });
+    if (!carpeta) throw new NotFoundException('No se encontró a ese guardia.');
+
+    let valor: string | null = null;
+    const texto = (fechaIngreso ?? '').trim();
+    if (texto) {
+      const d = new Date(`${texto}T00:00:00Z`);
+      if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(texto) ||
+        Number.isNaN(d.getTime()) ||
+        d.toISOString().slice(0, 10) !== texto
+      ) {
+        throw new BadRequestException('La fecha de ingreso no es válida.');
+      }
+      if (texto > diaEcuador(new Date())) {
+        throw new BadRequestException(
+          'La fecha de ingreso no puede ser futura.',
+        );
+      }
+      if (texto < '1950-01-01') {
+        throw new BadRequestException(
+          'La fecha de ingreso es demasiado antigua. Revísala.',
+        );
+      }
+      valor = texto;
+    }
+
+    const actual = await this.prisma.guardiaFichaPersonal.findUnique({
+      where: { companyId_cedula: { companyId, cedula } },
+      select: { camposPersonalizados: true },
+    });
+    const campos: Record<string, Prisma.InputJsonValue | null> = {
+      ...((actual?.camposPersonalizados as Record<
+        string,
+        Prisma.InputJsonValue | null
+      > | null) ?? {}),
+    };
+    if (valor) campos.fecha_ingreso = valor;
+    else delete campos.fecha_ingreso;
+    await this.prisma.guardiaFichaPersonal.upsert({
+      where: { companyId_cedula: { companyId, cedula } },
+      create: { companyId, cedula, camposPersonalizados: campos },
+      update: { camposPersonalizados: campos },
+    });
+    return { cedula, fechaIngreso: valor };
   }
 
   // Cédula, nombre visible y correo de cumplimiento. La carpeta de Drive no

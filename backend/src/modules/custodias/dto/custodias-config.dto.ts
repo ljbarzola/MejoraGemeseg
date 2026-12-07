@@ -1,4 +1,5 @@
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsIn,
@@ -50,6 +51,72 @@ export class UpdateCustodiasConfigDto {
   @IsOptional()
   @IsObject()
   fotosPedidas?: Record<string, unknown>;
+
+  /** Firma del cliente por tipo de servicio: { HACIENDA|PUERTO|VIP: SALIDA|LLEGADA|AMBOS|NINGUNA|GENERAL }; se revisa en el servicio. */
+  @IsOptional()
+  @IsObject()
+  firmaPorTipo?: Record<string, unknown>;
+
+  /** Tipos de sello que ofrece el celular del custodio (sin «Otro»); se revisan a fondo en el servicio. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  tiposSello?: string[];
+
+  // Marcaciones, ubicación y paradas (Fase C): los rangos se revisan en el servicio con mensajes en español.
+  @IsOptional()
+  @IsInt()
+  intervaloMarcacionMin?: number;
+
+  @IsOptional()
+  @IsInt()
+  ubicacionAutoMin?: number;
+
+  @IsOptional()
+  @IsInt()
+  toleranciaMarcacionMin?: number;
+
+  @IsOptional()
+  @IsInt()
+  paradaMinutos?: number;
+
+  @IsOptional()
+  @IsInt()
+  paradaRadioM?: number;
+
+  @IsOptional()
+  @IsInt()
+  puntoRutaRadioM?: number;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(40)
+  @IsString({ each: true })
+  paradaMotivos?: string[];
+
+  // Documentos para el cliente (Fase D). El control de documentos puede traer solo el tipo que se edita; se revisa a fondo
+  // en el servicio (códigos y fechas), con mensajes en español.
+  /** { GUIA|TRAZABILIDAD: { codigo?, version?, vigenteDesde?, mostrar? } }. */
+  @IsOptional()
+  @IsObject()
+  controlDocumentos?: Record<string, unknown>;
+
+  /** Al llegar el viaje, el servidor envía solo los documentos al cliente. */
+  @IsOptional()
+  @IsBoolean()
+  envioAutomaticoLlegada?: boolean;
+
+  /** Qué documentos van en el envío automático (al menos uno). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @IsIn(['GUIA', 'TRAZABILIDAD'], { each: true })
+  documentosAutomaticos?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  incluirNoRealizadasAutomatico?: boolean;
 }
 
 export class FirmaClienteDto {
@@ -75,7 +142,7 @@ export class RutaDto {
 
   @IsOptional()
   @IsArray()
-  puntos?: { nombre: string; minutosDesdeAnterior?: number }[];
+  puntos?: { nombre: string; minutosDesdeAnterior?: number; lat?: number | null; lng?: number | null }[];
 }
 
 export class ActivoDto {
@@ -148,12 +215,33 @@ export class CrearClienteDirectorioDto {
 }
 
 export class EnviarGuiaDto {
+  /** Destinatarios. Se sigue aceptando; si viene `destinatarios`, manda sobre este. Hace falta uno de los dos. */
+  @IsOptional()
   @IsArray()
-  para: string[];
+  @ArrayMaxSize(20)
+  para?: string[];
+
+  /** Los correos marcados con casilla en la ventana «Enviar al cliente» (Fase D). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  destinatarios?: string[];
 
   @IsOptional()
   @IsArray()
   copia?: string[];
+
+  /** Qué se adjunta; por defecto solo la guía. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(2)
+  @IsIn(['GUIA', 'TRAZABILIDAD'], { each: true })
+  documentos?: string[];
+
+  /** Solo cuenta si se adjunta el reporte de trazabilidad: lista también las marcaciones que no se hicieron. */
+  @IsOptional()
+  @IsBoolean()
+  incluirNoRealizadas?: boolean;
 
   @IsString()
   @IsNotEmpty()

@@ -1,21 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   buscarClientesCustodia, createCustodia, getCamposCustodia, getCelularesCustodia, getCustodia, getPinesCustodia,
-  getNumeracionGuias, getRutasCustodia, updateCustodia,
+  getConfigCustodias, getNumeracionGuias, getRutasCustodia, updateCustodia,
 } from '../../services/custodia.service';
 import EmpleadoSelect from './EmpleadoSelect';
 import ClienteSelect, { mensajeDeError } from './ClienteSelect';
 import CampoInput from './CampoInput';
+import AvisoCampo from './AvisoCampo';
+import { INTERVALOS_MARCACION_SUGERIDOS } from '../../types/custodiaSeguimiento';
 import DateInput from '../common/DateInput';
-import FormModal from '../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import {
-  MAX_CONTENEDORES, MAX_HACIENDAS,
-  type CampoGuia, type ContactoCliente, type EtiquetaCampo, type GuiaCustodia, type MomentoFirma,
+  MAX_CONTENEDORES, MAX_GUIA_CLIENTE, MAX_HACIENDAS, etiquetaMomento,
+  type CampoGuia, type ConfigCustodias, type ContactoCliente, type EtiquetaCampo, type GuiaCustodia, type MomentoFirma,
   type RefCustodio, type RutaCustodia, type ValorCampo,
 } from '../../types/custodiaGuia';
 import type { CelularCustodia, PinCustodio, RolCustodio } from '../../types/custodiaCampo';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
+import { irAlCampo } from '../../utils/irAlCampo';
+import { firmaConfigurada, fraseFirma, textoFirmaConfigurada } from '../../utils/firmaEfectiva';
+import { avisoCedula, avisoContenedor, avisoPlaca, avisoTelefono } from '../../utils/validacionDatos';
+import { borrarBorradorLocal, claveBorrador, guardarBorradorLocal, leerBorradorLocal } from '../../utils/borradorFormulario';
+import '../../styles/custodiaForm.css';
 
 interface Persona { nombre: string; cedula: string }
 
@@ -43,6 +51,8 @@ interface HaciendaForm {
 
 interface FormState {
   tipoCustodia: string;
+  /** N.º de guía o pedido del propio cliente (opcional), aparte del número automático. */
+  numeroGuiaCliente: string;
   clienteId: number | null;
   clienteNombre: string;
   contactoNombre: string;
@@ -73,6 +83,9 @@ interface FormState {
   dispositivoId: number | null;
   /** Quién del viaje maneja el celular: chofer o uno de los custodios. */
   custodioACargo: '' | RolCustodio;
+  /** «Marcar cada» (Fase C): '' = el intervalo configurado en la empresa; un número de la lista; o 'otro' (se escribe en `intervaloOtro`). */
+  intervaloSel: string;
+  intervaloOtro: string;
 }
 
 const REFS: RefCustodio[] = ['custodio1', 'custodio2', 'custodio3', 'custodio4'];
@@ -84,7 +97,7 @@ const contenedorVacio = (): ContenedorForm => ({
 const haciendaVacia = (): HaciendaForm => ({ nombre: '', guia: '', sacos: '', campos: {} });
 
 const formularioNuevo = (): FormState => ({
-  tipoCustodia: 'HACIENDA', clienteId: null, clienteNombre: '', contactoNombre: '', contactoTelefono: '',
+  tipoCustodia: 'HACIENDA', numeroGuiaCliente: '', clienteId: null, clienteNombre: '', contactoNombre: '', contactoTelefono: '',
   rutaId: null, patrulla: '', placa: '',
   fechaSalida: '', horaSalida: '', ciudadSalida: '', direccionSalida: '',
   fechaLlegada: '', horaLlegada: '', ciudadLlegada: '', direccionLlegada: '',
@@ -92,7 +105,7 @@ const formularioNuevo = (): FormState => ({
   custodios: [{ nombre: '', cedula: '' }, { nombre: '', cedula: '' }],
   contenedores: [contenedorVacio()], furgonPlaca: '', furgonChoferNombre: '', furgonChoferCedula: '',
   haciendas: [haciendaVacia()], camposGenerales: {}, firmaMomento: '', observaciones: '',
-  dispositivoId: null, custodioACargo: '',
+  dispositivoId: null, custodioACargo: '', intervaloSel: '', intervaloOtro: '',
 });
 
 // Las fechas se guardan como instante (UTC) y en pantalla se editan en hora de Ecuador (UTC-5), igual que al crear.
@@ -168,6 +181,7 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
 
   const form: FormState = {
     tipoCustodia: c.tipoCustodia ?? 'HACIENDA',
+    numeroGuiaCliente: g.numeroGuiaCliente ?? '',
     clienteId: c.clienteId ?? null,
     clienteNombre: c.cliente ?? '',
     contactoNombre: g.contactoSitio?.nombre ?? '',
@@ -189,12 +203,26 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     observaciones,
     dispositivoId: c.dispositivoId ?? c.dispositivo?.id ?? null,
     custodioACargo: c.custodioACargo ?? '',
+    ...intervaloDeViaje(c.intervaloMarcacionMin),
   };
   const avisoViejo = esFormatoViejo(c)
     ? 'Este viaje se guardó con el formato anterior. Sus datos se pasaron a los campos nuevos' +
       (notasBl.length ? ' y el BL quedó anotado en las observaciones.' : '.')
     : '';
   return { form, avisoViejo };
+}
+
+/** El intervalo propio de un viaje (null = el de la empresa) como lo edita el formulario. */
+function intervaloDeViaje(n: unknown): { intervaloSel: string; intervaloOtro: string } {
+  if (typeof n !== 'number') return { intervaloSel: '', intervaloOtro: '' };
+  return (INTERVALOS_MARCACION_SUGERIDOS as readonly number[]).includes(n)
+    ? { intervaloSel: String(n), intervaloOtro: '' }
+    : { intervaloSel: 'otro', intervaloOtro: String(n) };
+}
+/** El número de minutos que se manda al servidor: null = «lo configurado». */
+function intervaloAEnviar(f: FormState): number | null {
+  if (f.intervaloSel === '') return null;
+  return Number(f.intervaloSel === 'otro' ? f.intervaloOtro : f.intervaloSel);
 }
 
 const subtitulo: React.CSSProperties = {
@@ -241,6 +269,9 @@ function llegadaAntesDeSalida(f: Pick<FormState, 'fechaSalida' | 'horaSalida' | 
 
 const vacioValor = (v: ValorCampo | undefined) => v === undefined || v === null || v === '';
 
+/** ¿La oficina tiene que llenar este campo? Los sellos y lo que completa el custodio en campo nunca se exigen en la oficina. */
+const exigeOficina = (c: CampoGuia) => c.obligatorio && c.llenaQuien === 'OFICINA' && !c.esSello;
+
 /** Los campos de la guía que se llenan de verdad (sin vacíos), listos para guardar. */
 function limpiarCampos(campos: Record<string, ValorCampo>): Record<string, ValorCampo> {
   const salida: Record<string, ValorCampo> = {};
@@ -248,24 +279,188 @@ function limpiarCampos(campos: Record<string, ValorCampo>): Record<string, Valor
   return salida;
 }
 
+// ───────────────────────────── Validación: todos los errores de una vez, en el orden en que se ven ─────────────────────────────
+
+/** Un campo que falta o está mal: `id` es el del campo en pantalla (para llevar a la persona hasta él). */
+interface ErrorCampo {
+  id: string;
+  mensaje: string;
+  /** Nombre corto para «Falta: …» junto al botón. */
+  etiqueta: string;
+  /** `falta`: dato obligatorio vacío. `revisar`: dato escrito que no sirve. */
+  tipo: 'falta' | 'revisar';
+}
+
+const ID = (clave: string) => `cust-campo-${clave}`;
+
+interface ContextoValidacion {
+  camposGenerales: CampoGuia[];
+  camposContenedor: CampoGuia[];
+  camposHacienda: CampoGuia[];
+  /** Roles de las personas que tienen nombre en el viaje. */
+  rolesDelViaje: RolCustodio[];
+  nombresCustodios: string[];
+}
+
+const contenedorUsado = (c: ContenedorForm) =>
+  [c.numero, c.choferNombre, c.choferCedula, c.placaCabezal, c.guia, c.lote, c.cabinaPlaca, c.cabinaTipo].some((x) => x.trim())
+  || !!c.cabinaCustodio || Object.values(c.campos).some((v) => !vacioValor(v));
+
+const haciendaUsada = (h: HaciendaForm) =>
+  !!(h.nombre.trim() || h.guia.trim() || h.sacos.trim()) || Object.values(h.campos).some((v) => !vacioValor(v));
+
+/**
+ * Revisa TODO el formulario y devuelve cada campo que falta o está mal, en el mismo orden en que aparecen en la
+ * ventana (así el primero es al que hay que ir). Las reglas finales son del servidor; esto las adelanta.
+ */
+function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] {
+  const errores: ErrorCampo[] = [];
+  const tipo = f.tipoCustodia;
+  const poner = (clave: string, mensaje: string, etiqueta: string, tipo: ErrorCampo['tipo'] = 'falta') =>
+    errores.push({ id: ID(clave), mensaje, etiqueta, tipo });
+
+  // Salida y llegada: la fecha y la hora van juntas (sin las dos, el instante no se guarda). La llegada solo se compara con fecha en las dos.
+  if (f.fechaSalida && !f.horaSalida) poner('horaSalida', 'Falta la hora de salida.', 'Hora de salida');
+  if (!f.fechaSalida && f.horaSalida) poner('fechaSalida', 'Falta la fecha de salida.', 'Fecha de salida');
+  if (f.fechaLlegada && !f.horaLlegada) poner('horaLlegada', 'Falta la hora de llegada.', 'Hora de llegada');
+  if (!f.fechaLlegada && f.horaLlegada) poner('fechaLlegada', 'Falta la fecha de llegada.', 'Fecha de llegada');
+  if (llegadaAntesDeSalida(f)) poner('fechaLlegada', 'La llegada no puede ser antes de la salida.', 'Llegada antes de la salida', 'revisar');
+
+  // Personal
+  if (!f.chofer.nombre.trim()) poner('chofer', 'Elige al chofer de la lista.', 'Chofer');
+  f.custodios.forEach((c, i) => {
+    if (!c.nombre.trim()) poner(`custodio-${i}`, i < 2 ? `Elige al custodio ${i + 1} de la lista.` : `Elige al custodio ${i + 1} o quítalo.`, `Custodio ${i + 1}`);
+  });
+  // La misma persona no puede ir dos veces: se reconoce por la cédula o, si aún no la tiene, por el nombre.
+  const claves = [f.chofer, ...f.custodios]
+    .filter((p) => p.nombre.trim() || p.cedula.trim())
+    .map((p) => p.cedula.trim() || p.nombre.trim().toLowerCase());
+  if (new Set(claves).size < claves.length) poner('personal', 'Chofer y custodios deben ser personas distintas.', 'Personal repetido', 'revisar');
+
+  // Celular y custodio a cargo: el custodio tiene que seguir en el viaje.
+  if (f.dispositivoId && f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
+    poner('custodioACargo', 'El custodio a cargo del celular ya no está en el viaje. Elige otro.', 'Custodio a cargo', 'revisar');
+  }
+
+  // «Marcar cada»: con «Otro» tiene que ser un número entero de minutos (el servidor revisa el mínimo de producción).
+  if (f.intervaloSel === 'otro') {
+    const t = f.intervaloOtro.trim();
+    const n = Number(t);
+    if (t === '') poner('intervaloOtro', 'Escribe cada cuántos minutos debe marcar.', 'Marcar cada');
+    else if (!/^\d+$/.test(t) || n < 1 || n > 240) poner('intervaloOtro', 'Escribe un número entero de minutos entre 1 y 240.', 'Marcar cada', 'revisar');
+  }
+
+  // Contenedores (solo puerto): se ignoran las tarjetas totalmente vacías; el custodio puede completarlos en campo.
+  if (tipo === 'PUERTO') {
+    f.contenedores.forEach((c, i) => {
+      if (!contenedorUsado(c)) return;
+      const n = i + 1;
+      if (!c.numero.trim()) poner(`contenedor-${i}-numero`, `Escribe el número del contenedor ${n} o quita ese contenedor.`, `N.º del contenedor ${n}`);
+      if (c.cabinaCustodio && !ctx.nombresCustodios[REFS.indexOf(c.cabinaCustodio)]) {
+        poner(`contenedor-${i}-cabina`, 'Ese custodio ya no está en el viaje. Elige otro.', `Cabina del contenedor ${n}`, 'revisar');
+      }
+      for (const campo of ctx.camposContenedor) {
+        if (exigeOficina(campo) && vacioValor(c.campos[String(campo.id)])) {
+          poner(`contenedor-${i}-campo-${campo.id}`, 'Este dato es obligatorio.', `${campo.nombre} (contenedor ${n})`);
+        }
+      }
+    });
+  }
+
+  // Haciendas (solo hacienda): se ignoran las tarjetas vacías; el custodio las completa en campo (nombre y sacos).
+  if (tipo === 'HACIENDA') {
+    f.haciendas.forEach((h, i) => {
+      if (!haciendaUsada(h)) return;
+      const n = i + 1;
+      if (!h.nombre.trim()) poner(`hacienda-${i}-nombre`, `Escribe el nombre de la hacienda ${n} o quita esa hacienda.`, `Nombre de la hacienda ${n}`);
+      const sacos = h.sacos.trim();
+      if (sacos && (!Number.isInteger(Number(sacos)) || Number(sacos) <= 0)) {
+        poner(`hacienda-${i}-sacos`, 'Los sacos deben ser un número entero mayor a 0.', `Sacos de la hacienda ${n}`, 'revisar');
+      }
+      for (const campo of ctx.camposHacienda) {
+        if (exigeOficina(campo) && vacioValor(h.campos[String(campo.id)])) {
+          poner(`hacienda-${i}-campo-${campo.id}`, 'Este dato es obligatorio.', `${campo.nombre} (hacienda ${n})`);
+        }
+      }
+    });
+  }
+
+  // Otros datos de la guía (campos generales configurados).
+  for (const campo of ctx.camposGenerales) {
+    if (exigeOficina(campo) && vacioValor(f.camposGenerales[String(campo.id)])) {
+      poner(`general-${campo.id}`, 'Este dato es obligatorio.', campo.nombre);
+    }
+  }
+  return errores;
+}
+
+const MensajeError = ({ mensaje }: { mensaje?: string }) =>
+  mensaje ? <span className="field-error" role="alert">{mensaje}</span> : null;
+
+/** Un viaje se duplica con todo lo del servicio, pero sin lo que es propio de ESE viaje (fechas, número de guía del cliente, celular…). */
+function formularioDeCopia(c: any): FormState {
+  const { form } = formularioDe(c);
+  return {
+    ...form,
+    fechaSalida: '', horaSalida: '', fechaLlegada: '', horaLlegada: '',
+    numeroGuiaCliente: '',
+    dispositivoId: null, custodioACargo: '',
+  };
+}
+
 /**
  * «Nueva custodia» y «Editar custodia» en una ventana sobre el listado de Viajes (2026-11-16). Desde Fase 1 de
  * «Custodias en campo» se arma por secciones, como la hoja de ruta en papel: servicio, salida y llegada, personal
  * (hasta 4 custodios), contenedores (puerto) o furgón y haciendas, campos configurados, firma y observaciones.
- * Sin `custodia` crea; con `custodia` edita ese viaje (el estado no se cambia aquí, sino desde el listado).
+ * Sin `custodia` crea; con `custodia` edita ese viaje (el estado no se cambia aquí, sino desde el listado);
+ * con `copiaDe` crea uno nuevo a partir de otro viaje («Duplicar»).
+ *
+ * Al guardar, se revisan todos los campos a la vez: cada uno que falta se marca en rojo con su mensaje y la
+ * ventana va directo al primero (UX §2). Lo escrito se guarda solo como borrador en este navegador.
  */
 export default function CustodiaFormModal({
   custodia,
+  copiaDe,
   onClose,
   onGuardada,
 }: {
   custodia?: any;
+  /** Viaje a duplicar: se abre «Nueva custodia» con sus datos, sin fechas ni número de guía del cliente. */
+  copiaDe?: any;
   onClose: () => void;
   onGuardada: (custodia: any, esNueva: boolean) => void;
 }) {
   const editando = !!custodia;
-  const inicial = useMemo(() => (custodia ? formularioDe(custodia) : { form: formularioNuevo(), avisoViejo: '' }), [custodia]);
-  const [form, setForm] = useState<FormState>(inicial.form);
+  const origen = custodia ?? copiaDe ?? null;
+  const inicial = useMemo(
+    () => (custodia
+      ? formularioDe(custodia)
+      : copiaDe
+        ? { form: formularioDeCopia(copiaDe), avisoViejo: '' }
+        : { form: formularioNuevo(), avisoViejo: '' }),
+    [custodia, copiaDe],
+  );
+  const inicialJson = useMemo(() => JSON.stringify(inicial.form), [inicial]);
+
+  // Borrador: lo que se escribió y no se guardó. Se ofrece solo si es del mismo viaje (o de uno nuevo) y distinto de lo de partida.
+  const claveBorr = useMemo(
+    () => claveBorrador('custodia', custodia ? custodia.id : copiaDe ? `copia-${copiaDe.id}` : 'nueva'),
+    [custodia, copiaDe],
+  );
+  const baseBorr: string | null = custodia?.updatedAt ?? null;
+  const [arranque] = useState(() => {
+    const b = leerBorradorLocal<FormState>(claveBorr, baseBorr);
+    if (b && JSON.stringify(b) !== inicialJson) return { form: { ...inicial.form, ...b } as FormState, restaurado: true };
+    return { form: inicial.form, restaurado: false };
+  });
+  const [form, setForm] = useState<FormState>(arranque.form);
+  const [borradorRecuperado, setBorradorRecuperado] = useState(arranque.restaurado);
+  const [confirmandoCierre, setConfirmandoCierre] = useState(false);
+  const formRef = useRef(form);
+  formRef.current = form;
+  // Cuando ya se guardó o se descartó, no se vuelve a escribir un borrador.
+  const sinBorradorRef = useRef(false);
+
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [campos, setCampos] = useState<CampoGuia[]>([]);
@@ -276,20 +471,50 @@ export default function CustodiaFormModal({
   const [celulares, setCelulares] = useState<CelularCustodia[]>([]);
   const [pines, setPines] = useState<PinCustodio[] | null>(null);
   const [avisosServidor, setAvisosServidor] = useState<string[]>([]);
+  // Configuración de firmas (por cliente, por tipo y general): solo se lee para decir qué vale cuando el viaje no lo ajusta.
+  const [configFirmas, setConfigFirmas] = useState<ConfigCustodias | null>(null);
   // El número de guía lo asigna el servidor al guardar; aquí solo se muestra cuál será (vista previa).
   const [siguienteGuia, setSiguienteGuia] = useState('');
+  // Tras el primer intento de guardar, los errores se recalculan en vivo: cada marca se quita en cuanto se corrige.
+  const [intentado, setIntentado] = useState(false);
 
-  // La llegada no puede ser antes de la salida: se marca en vivo y, al intentar guardar, se trae a la vista.
+  // La llegada no puede ser antes de la salida: se marca en vivo desde que se escriben las dos fechas.
   const llegadaAntes = llegadaAntesDeSalida(form);
-  const errorFechasRef = useRef<HTMLSpanElement>(null);
-  const [intentosFechas, setIntentosFechas] = useState(0);
-  useEffect(() => {
-    if (intentosFechas > 0) errorFechasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [intentosFechas]);
 
   const cambiar = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const onInput = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+
+  // Autoguardado del borrador (con una pausa corta mientras se teclea); si el formulario vuelve a lo de partida, se borra.
+  const escribirBorrador = (f: FormState) => {
+    if (JSON.stringify(f) === inicialJson) borrarBorradorLocal(claveBorr);
+    else guardarBorradorLocal(claveBorr, baseBorr, f);
+  };
+  useEffect(() => {
+    const t = window.setTimeout(() => { if (!sinBorradorRef.current) escribirBorrador(form); }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form]);
+  // Al cerrar la ventana se guarda lo último escrito aunque la pausa no haya terminado.
+  useEffect(() => () => { if (!sinBorradorRef.current) escribirBorrador(formRef.current); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []);
+
+  function descartarBorrador() {
+    sinBorradorRef.current = false;
+    borrarBorradorLocal(claveBorr);
+    setForm(inicial.form);
+    setBorradorRecuperado(false);
+    setIntentado(false);
+    setError('');
+  }
+
+  // Cerrar con cambios sin guardar pregunta qué hacer con ellos; sin cambios, cierra directo.
+  function pedirCierre() {
+    if (saving) return;
+    if (JSON.stringify(form) === inicialJson) { borrarBorradorLocal(claveBorr); sinBorradorRef.current = true; onClose(); return; }
+    setConfirmandoCierre(true);
+  }
 
   // Campos configurados (solo los activos) y rutas (las activas; la del viaje se muestra aunque ya esté apagada).
   useEffect(() => {
@@ -299,10 +524,16 @@ export default function CustodiaFormModal({
       .catch(() => { if (vigente) setAvisoCarga('No se pudieron cargar los campos de la guía. Puedes guardar sin ellos.'); })
       .finally(() => { if (vigente) setCamposCargados(true); });
     getRutasCustodia(true)
-      .then((r) => { if (vigente) setRutas(r.filter((x) => x.activo || x.id === custodia?.rutaId)); })
+      .then((r) => { if (vigente) setRutas(r.filter((x) => x.activo || x.id === origen?.rutaId)); })
       .catch(() => { /* la ruta es opcional: sin lista simplemente no se ofrece */ });
     return () => { vigente = false; };
-  }, [custodia?.rutaId]);
+  }, [origen?.rutaId]);
+
+  useEffect(() => {
+    let vigente = true;
+    getConfigCustodias().then((c) => { if (vigente) setConfigFirmas(c); }).catch(() => { /* sin la configuración solo se pierde el aviso de qué firma corresponde */ });
+    return () => { vigente = false; };
+  }, []);
 
   useEffect(() => {
     if (editando) return;
@@ -325,13 +556,13 @@ export default function CustodiaFormModal({
 
   // Con un viaje que ya tiene cliente del Directorio, se traen sus contactos para ofrecerlos como contacto en sitio.
   useEffect(() => {
-    if (!custodia?.clienteId || !custodia?.cliente) return;
+    if (!origen?.clienteId || !origen?.cliente) return;
     let vigente = true;
-    buscarClientesCustodia(custodia.cliente)
-      .then((r) => { if (vigente) setContactos(r.find((c) => c.id === custodia.clienteId)?.contactos ?? []); })
+    buscarClientesCustodia(origen.cliente)
+      .then((r) => { if (vigente) setContactos(r.find((c) => c.id === origen.clienteId)?.contactos ?? []); })
       .catch(() => { /* sin contactos del cliente: el contacto se escribe a mano */ });
     return () => { vigente = false; };
-  }, [custodia?.clienteId, custodia?.cliente]);
+  }, [origen?.clienteId, origen?.cliente]);
 
   const aplicables = useMemo(
     () => campos.filter((c) => c.activo && (c.tipoServicio === 'TODOS' || c.tipoServicio === form.tipoCustodia)),
@@ -361,6 +592,24 @@ export default function CustodiaFormModal({
     });
   }, [camposCargados, campos]);
 
+  // Un viaje duplicado no arrastra lo que llena el custodio en ruta (sellos, etc.): eso es de cada viaje. Solo si no se recuperó un borrador.
+  const copiaLimpiadaRef = useRef(false);
+  useEffect(() => {
+    if (!copiaDe || !camposCargados || copiaLimpiadaRef.current) return;
+    copiaLimpiadaRef.current = true;
+    if (arranque.restaurado) return;
+    const delCustodio = new Set(campos.filter((c) => c.llenaQuien === 'CUSTODIO').map((c) => String(c.id)));
+    if (!delCustodio.size) return;
+    const sinEsos = (valores: Record<string, ValorCampo>) =>
+      Object.fromEntries(Object.entries(valores).filter(([id]) => !delCustodio.has(id)));
+    setForm((f) => ({
+      ...f,
+      camposGenerales: sinEsos(f.camposGenerales),
+      contenedores: f.contenedores.map((c) => ({ ...c, campos: sinEsos(c.campos) })),
+      haciendas: f.haciendas.map((h) => ({ ...h, campos: sinEsos(h.campos) })),
+    }));
+  }, [copiaDe, camposCargados, campos, arranque.restaurado]);
+
   const nombresCustodios = form.custodios.map((c) => c.nombre.trim());
 
   // Las personas del viaje que pueden llevar el celular, con el rol con que el servidor las reconoce.
@@ -383,6 +632,23 @@ export default function CustodiaFormModal({
     return lista;
   }, [form.dispositivoId, aCargo, pines, avisosServidor]);
   const custodiosConNombre = form.custodios.map((c, i) => ({ ref: REFS[i], etiqueta: `Custodio ${i + 1}`, nombre: c.nombre.trim() })).filter((c) => c.nombre);
+
+  // ---- errores de campos (se recalculan en vivo después del primer intento de guardar) ----
+  const contextoValidacion: ContextoValidacion = {
+    camposGenerales, camposContenedor, camposHacienda,
+    rolesDelViaje: personasDelViaje.map((p) => p.rol),
+    nombresCustodios,
+  };
+  const todosLosErrores = validarFormulario(form, contextoValidacion);
+  // Las marcas rojas de cada campo aparecen cuando la persona toca «Falta: …» (o intenta guardar con Enter).
+  const errores = intentado ? todosLosErrores : [];
+  // Lo que impide guardar, sin repetir un mismo campo.
+  const faltan: FaltaFormulario[] = todosLosErrores
+    .filter((e, i, todos) => todos.findIndex((x) => x.id === e.id && x.etiqueta === e.etiqueta) === i)
+    .map((e) => ({ id: e.id, etiqueta: e.etiqueta, tipo: e.tipo }));
+  const mensajeDe = (clave: string) => errores.find((e) => e.id === ID(clave))?.mensaje;
+  /** `className` de un input o select con error. */
+  const marca = (clave: string) => (mensajeDe(clave) ? 'input-error' : undefined);
 
   // ---- cambios de lista ----
   const setCustodio = (i: number, v: Persona) =>
@@ -429,76 +695,15 @@ export default function CustodiaFormModal({
     const f = form;
     const tipo = f.tipoCustodia;
 
-    if (llegadaAntesDeSalida(f)) { setIntentosFechas((n) => n + 1); return; }
-
-    if (!f.chofer.nombre.trim()) { setError('Nombre del chofer es requerido'); return; }
-    if (!f.custodios[0].nombre.trim()) { setError('Nombre del custodio 1 es requerido'); return; }
-    if (!f.custodios[1].nombre.trim()) { setError('Nombre del custodio 2 es requerido'); return; }
-    for (let i = 2; i < f.custodios.length; i++) {
-      if (!f.custodios[i].nombre.trim()) { setError(`Elige al custodio ${i + 1} o quítalo.`); return; }
-    }
-
-    // La misma persona no puede ir dos veces: se reconoce por la cédula o, si aún no la tiene (es opcional), por el nombre.
-    const claves = [f.chofer, ...f.custodios]
-      .filter((p) => p.nombre.trim() || p.cedula.trim())
-      .map((p) => p.cedula.trim() || p.nombre.trim().toLowerCase());
-    if (new Set(claves).size < claves.length) { setError('Chofer y custodios deben ser personas distintas.'); return; }
-
-    // Celular y custodio a cargo (Fase 2): el custodio tiene que seguir en el viaje.
-    if (f.dispositivoId && f.custodioACargo && !personasDelViaje.some((p) => p.rol === f.custodioACargo)) {
-      setError('El custodio a cargo del celular ya no está en el viaje. Elige otro.'); return;
-    }
+    // Red de seguridad: el botón ya está desactivado mientras algo falta, pero Enter dentro de un campo también llega aquí.
+    setIntentado(true);
+    const faltantes = validarFormulario(f, contextoValidacion);
+    if (faltantes.length) { irAlCampo(faltantes[0].id); return; }
 
     // Contenedores (solo puerto): se descartan las tarjetas totalmente vacías.
-    const contenedoresUsados = tipo === 'PUERTO'
-      ? f.contenedores.filter((c) =>
-        [c.numero, c.choferNombre, c.choferCedula, c.placaCabezal, c.guia, c.lote, c.cabinaPlaca, c.cabinaTipo].some((x) => x.trim())
-        || c.cabinaCustodio || Object.values(c.campos).some((v) => !vacioValor(v)))
-      : [];
-    if (tipo === 'PUERTO') {
-      if (!contenedoresUsados.some((c) => c.numero.trim())) { setError('Debe registrar al menos un contenedor'); return; }
-      for (let i = 0; i < contenedoresUsados.length; i++) {
-        const c = contenedoresUsados[i];
-        const n = i + 1;
-        if (!c.numero.trim()) { setError(`Falta el número del contenedor ${n}. Complétalo o quita ese contenedor.`); return; }
-        if (c.cabinaCustodio) {
-          const idx = REFS.indexOf(c.cabinaCustodio);
-          if (!nombresCustodios[idx]) { setError(`El custodio de cabina del contenedor ${n} ya no está en el viaje. Elige otro.`); return; }
-        }
-        for (const campo of camposContenedor) {
-          if (campo.obligatorio && campo.llenaQuien === 'OFICINA' && vacioValor(c.campos[String(campo.id)])) {
-            setError(`Falta "${campo.nombre}" en el contenedor ${n}`); return;
-          }
-        }
-      }
-    }
-
+    const contenedoresUsados = tipo === 'PUERTO' ? f.contenedores.filter(contenedorUsado) : [];
     // Haciendas (solo hacienda).
-    const haciendasUsadas = tipo === 'HACIENDA'
-      ? f.haciendas.filter((h) => h.nombre.trim() || h.guia.trim() || h.sacos.trim() || Object.values(h.campos).some((v) => !vacioValor(v)))
-      : [];
-    if (tipo === 'HACIENDA') {
-      const primera = haciendasUsadas[0];
-      if (!primera || !primera.nombre.trim()) { setError('Nombre de la hacienda es requerido'); return; }
-      if (!primera.sacos || Number(primera.sacos) <= 0) { setError('Cantidad de sacos es requerida'); return; }
-      for (let i = 0; i < haciendasUsadas.length; i++) {
-        const h = haciendasUsadas[i];
-        const n = i + 1;
-        if (!h.nombre.trim()) { setError(`Falta el nombre de la hacienda ${n}. Complétalo o quita esa hacienda.`); return; }
-        if (h.sacos && Number(h.sacos) < 0) { setError(`Los sacos de la hacienda ${n} no pueden ser negativos.`); return; }
-        for (const campo of camposHacienda) {
-          if (campo.obligatorio && campo.llenaQuien === 'OFICINA' && vacioValor(h.campos[String(campo.id)])) {
-            setError(`Falta "${campo.nombre}" en la hacienda ${n}`); return;
-          }
-        }
-      }
-    }
-
-    for (const campo of camposGenerales) {
-      if (campo.obligatorio && campo.llenaQuien === 'OFICINA' && vacioValor(f.camposGenerales[String(campo.id)])) {
-        setError(`Falta "${campo.nombre}"`); return;
-      }
-    }
+    const haciendasUsadas = tipo === 'HACIENDA' ? f.haciendas.filter(haciendaUsada) : [];
 
     // Foto de los campos usados: así el viaje se lee igual aunque luego se renombre u oculte un campo.
     const anteriores: Record<string, EtiquetaCampo> = custodia?.guia?.etiquetas ?? {};
@@ -514,6 +719,7 @@ export default function CustodiaFormModal({
     usarEtiquetas(generalesLimpios);
 
     const guia: GuiaCustodia = {
+      numeroGuiaCliente: f.numeroGuiaCliente.trim(),
       contactoSitio: f.contactoNombre.trim() || f.contactoTelefono.trim()
         ? { nombre: f.contactoNombre.trim(), telefono: f.contactoTelefono.trim() }
         : null,
@@ -571,6 +777,8 @@ export default function CustodiaFormModal({
         guia,
         dispositivoId: f.dispositivoId,
         custodioACargo: f.dispositivoId ? f.custodioACargo || null : null,
+        // null = el intervalo configurado en la empresa (Configuración › Seguimiento).
+        intervaloMarcacionMin: intervaloAEnviar(f),
       };
       // El servidor las recalcula desde la guía; se mandan iguales por si una versión anterior las lee.
       if (tipo === 'HACIENDA') {
@@ -580,7 +788,11 @@ export default function CustodiaFormModal({
       }
       if (tipo === 'PUERTO') payload.contenedores = contenedoresUsados.map((c) => c.numero.trim());
 
-      onGuardada(editando ? await updateCustodia(custodia.id, payload) : await createCustodia(payload), !editando);
+      const guardada = editando ? await updateCustodia(custodia.id, payload) : await createCustodia(payload);
+      // Guardado: el borrador ya no hace falta y no debe reaparecer.
+      sinBorradorRef.current = true;
+      borrarBorradorLocal(claveBorr);
+      onGuardada(guardada, !editando);
     } catch (err: any) {
       setError(mensajeDeError(err, 'No se pudo guardar la custodia. Inténtalo de nuevo.'));
     } finally {
@@ -588,32 +800,59 @@ export default function CustodiaFormModal({
     }
   }
 
+  // Qué firma corresponde si el viaje no la ajusta: se lee de la configuración (cliente > tipo de servicio > general).
+  const firmaDeConfig = useMemo(
+    () => (configFirmas ? firmaConfigurada(configFirmas, form.clienteId, form.tipoCustodia) : null),
+    [configFirmas, form.clienteId, form.tipoCustodia],
+  );
   const esPuerto = form.tipoCustodia === 'PUERTO';
   const esHacienda = form.tipoCustodia === 'HACIENDA';
-  const bloqueCampos = (lista: CampoGuia[], valores: Record<string, ValorCampo>, poner: (id: string, v: ValorCampo) => void) =>
+  /** Campos configurados de un bloque; `prefijo` arma el id de cada uno (para llevar a la persona hasta el que falta). */
+  const bloqueCampos = (lista: CampoGuia[], valores: Record<string, ValorCampo>, poner: (id: string, v: ValorCampo) => void, prefijo: string) =>
     lista.length > 0 && (
       <div className="form-row">
         {lista.map((c) => (
-          <CampoInput key={c.id} campo={c} valor={valores[String(c.id)]} onChange={(v) => poner(String(c.id), v)} />
+          <CampoInput
+            key={c.id} campo={c} valor={valores[String(c.id)]} onChange={(v) => poner(String(c.id), v)}
+            id={ID(`${prefijo}-${c.id}`)} error={mensajeDe(`${prefijo}-${c.id}`)}
+          />
         ))}
       </div>
     );
 
+  const titulo = editando
+    ? `Editar custodia ${custodia.numeroGuia}`
+    : copiaDe ? `Nueva custodia (copia de ${copiaDe.numeroGuia})` : 'Nueva custodia';
+  const descripcion = editando
+    ? (custodia.estado === 'LLEGO'
+      ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
+      : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
+    : copiaDe
+      ? 'Se copiaron los datos del servicio. Las fechas, el número de guía del cliente y el celular quedan vacíos: complétalos para este viaje.'
+      : 'Registra un viaje de custodia como en la hoja de ruta. Después de guardarlo podrás descargar su orden en PDF.';
+
   return (
     <FormModal
-      title={editando ? `Editar custodia ${custodia.numeroGuia}` : 'Nueva custodia'}
-      descripcion={editando
-        ? (custodia.estado === 'LLEGO'
-          ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
-          : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
-        : 'Registra un viaje de custodia como en la hoja de ruta. Después de guardarlo podrás descargar su orden en PDF.'}
-      onClose={onClose}
+      title={titulo}
+      descripcion={descripcion}
+      onClose={pedirCierre}
       onSubmit={handleSubmit}
       submitLabel={editando ? 'Guardar cambios' : 'Registrar custodia'}
       saving={saving}
       error={error}
       ancho={940}
+      faltan={faltan}
+      onIrACampo={() => setIntentado(true)}
+      alineado
     >
+      {borradorRecuperado && (
+        <div className="custodia-borrador" role="status">
+          <span>Recuperamos lo que estabas escribiendo.</span>
+          <button type="button" className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={descartarBorrador}>
+            Descartar borrador
+          </button>
+        </div>
+      )}
       {inicial.avisoViejo && <div style={{ fontSize: '0.8rem', color: '#2b6cb0', background: '#ebf4ff', borderRadius: 8, padding: '8px 12px' }}>{inicial.avisoViejo}</div>}
       {avisoCarga && <div style={{ fontSize: '0.8rem', color: '#b7791f', background: '#fffbeb', borderRadius: 8, padding: '8px 12px' }}>{avisoCarga}</div>}
 
@@ -621,8 +860,8 @@ export default function CustodiaFormModal({
       <Bloque titulo="Servicio" tono="neutro">
         <div className="form-row">
           <div className="form-group" style={grupo}>
-            <label>Tipo de servicio *</label>
-            <select name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
+            <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
+            <select id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
               <option value="PUERTO">Puerto</option>
               <option value="VIP">VIP</option>
@@ -642,12 +881,20 @@ export default function CustodiaFormModal({
             {!editando && siguienteGuia && <span style={ayudaChica}>Automático: se asigna al guardar</span>}
           </div>
           <div className="form-group" style={grupo}>
-            <label>Patrulla</label>
-            <input name="patrulla" value={form.patrulla} onChange={onInput} placeholder="N.º de patrulla" />
+            <label htmlFor={ID('numeroGuiaCliente')} title="El número que el propio cliente le da a este servicio">Guía del cliente</label>
+            <input
+              id={ID('numeroGuiaCliente')} name="numeroGuiaCliente" value={form.numeroGuiaCliente} onChange={onInput}
+              maxLength={MAX_GUIA_CLIENTE} placeholder="Ej: PED-45821"
+            />
           </div>
           <div className="form-group" style={grupo}>
-            <label>Placa Gemeseg (vehículo)</label>
-            <input name="placa" value={form.placa} onChange={onInput} placeholder="Ej: GEM-101" />
+            <label htmlFor={ID('patrulla')}>Patrulla</label>
+            <input id={ID('patrulla')} name="patrulla" value={form.patrulla} onChange={onInput} placeholder="Ej: P-07" />
+          </div>
+          <div className="form-group" style={grupo}>
+            <label htmlFor={ID('placa')} title="Placa del vehículo de Gemeseg">Placa del vehículo</label>
+            <input id={ID('placa')} name="placa" value={form.placa} onChange={onInput} placeholder="Ej: GEM-101" />
+            <AvisoCampo aviso={avisoPlaca(form.placa)} />
           </div>
         </div>
         <div className="form-row">
@@ -662,8 +909,8 @@ export default function CustodiaFormModal({
             />
           </div>
           <div className="form-group" style={grupo}>
-            <label>Ruta (opcional)</label>
-            <select value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
+            <label htmlFor={ID('ruta')}>Ruta (opcional)</label>
+            <select id={ID('ruta')} value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
               <option value="">Sin ruta</option>
               {rutas.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.activo ? '' : ' (desactivada)'}</option>)}
             </select>
@@ -680,12 +927,13 @@ export default function CustodiaFormModal({
             </div>
           )}
           <div className="form-group" style={grupo}>
-            <label>Contacto en sitio</label>
-            <input name="contactoNombre" value={form.contactoNombre} onChange={onInput} placeholder="Nombre" />
+            <label htmlFor={ID('contactoNombre')}>Contacto en sitio</label>
+            <input id={ID('contactoNombre')} name="contactoNombre" value={form.contactoNombre} onChange={onInput} placeholder="Ej: María Pérez" />
           </div>
           <div className="form-group" style={grupo}>
-            <label>Teléfono del contacto</label>
-            <input name="contactoTelefono" value={form.contactoTelefono} onChange={onInput} placeholder="Teléfono" />
+            <label htmlFor={ID('contactoTelefono')}>Teléfono del contacto</label>
+            <input id={ID('contactoTelefono')} name="contactoTelefono" value={form.contactoTelefono} onChange={onInput} placeholder="Ej: 0991234567" />
+            <AvisoCampo aviso={avisoTelefono(form.contactoTelefono)} />
           </div>
         </div>
       </Bloque>
@@ -697,50 +945,53 @@ export default function CustodiaFormModal({
             <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Salida</strong>
             <div style={dosColumnas}>
               <div className="form-group" style={{ minWidth: 0 }}>
-                <label>Fecha de salida</label>
-                <DateInput value={form.fechaSalida} onChange={(v) => cambiar({ fechaSalida: v })} />
+                <label htmlFor={ID('fechaSalida')}>Fecha de salida</label>
+                <DateInput id={ID('fechaSalida')} value={form.fechaSalida} onChange={(v) => cambiar({ fechaSalida: v })} className={marca('fechaSalida')} />
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
-                <label>Hora de salida</label>
-                <input type="time" name="horaSalida" value={form.horaSalida} onChange={onInput} />
+                <label htmlFor={ID('horaSalida')}>Hora de salida</label>
+                <input id={ID('horaSalida')} type="time" name="horaSalida" value={form.horaSalida} onChange={onInput} className={marca('horaSalida')} />
               </div>
             </div>
+            {(mensajeDe('fechaSalida') || mensajeDe('horaSalida')) && <MensajeError mensaje={mensajeDe('fechaSalida') ?? mensajeDe('horaSalida')} />}
             <div className="form-group" style={{ minWidth: 0 }}>
-              <label>Ciudad de salida</label>
-              <input name="ciudadSalida" value={form.ciudadSalida} onChange={onInput} />
+              <label htmlFor={ID('ciudadSalida')}>Ciudad de salida</label>
+              <input id={ID('ciudadSalida')} name="ciudadSalida" value={form.ciudadSalida} onChange={onInput} placeholder="Ej: Guayaquil" />
             </div>
             <div className="form-group" style={{ minWidth: 0 }}>
-              <label>Dirección de salida</label>
-              <input name="direccionSalida" value={form.direccionSalida} onChange={onInput} />
+              <label htmlFor={ID('direccionSalida')}>Dirección de salida</label>
+              <input id={ID('direccionSalida')} name="direccionSalida" value={form.direccionSalida} onChange={onInput} placeholder="Ej: Km 5 vía a Daule, bodega 3" />
             </div>
           </div>
           <div style={subtarjeta}>
             <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Llegada</strong>
+            <span style={{ ...ayudaChica, marginTop: -8 }}>Si todavía no se sabe el destino, déjalo vacío: se puede completar después.</span>
             <div style={dosColumnas}>
               <div className="form-group" style={{ minWidth: 0 }}>
-                <label>Fecha de llegada</label>
+                <label htmlFor={ID('fechaLlegada')}>Fecha de llegada</label>
                 <DateInput
+                  id={ID('fechaLlegada')}
                   value={form.fechaLlegada}
                   onChange={(v) => cambiar({ fechaLlegada: v })}
                   min={form.fechaSalida || undefined}
-                  className={llegadaAntes ? 'input-error' : undefined}
+                  className={llegadaAntes || mensajeDe('fechaLlegada') ? 'input-error' : undefined}
                 />
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
-                <label>Hora de llegada</label>
-                <input type="time" name="horaLlegada" value={form.horaLlegada} onChange={onInput} className={llegadaAntes ? 'input-error' : undefined} />
+                <label htmlFor={ID('horaLlegada')}>Hora de llegada</label>
+                <input id={ID('horaLlegada')} type="time" name="horaLlegada" value={form.horaLlegada} onChange={onInput} className={llegadaAntes || mensajeDe('horaLlegada') ? 'input-error' : undefined} />
               </div>
             </div>
-            {llegadaAntes && (
-              <span ref={errorFechasRef} className="field-error" role="alert" style={{ marginTop: -4 }}>La llegada no puede ser antes de la salida.</span>
-            )}
+            {llegadaAntes
+              ? <span className="field-error" role="alert" style={{ marginTop: -4 }}>La llegada no puede ser antes de la salida.</span>
+              : (mensajeDe('fechaLlegada') || mensajeDe('horaLlegada')) && <MensajeError mensaje={mensajeDe('fechaLlegada') ?? mensajeDe('horaLlegada')} />}
             <div className="form-group" style={{ minWidth: 0 }}>
-              <label>Ciudad de llegada</label>
-              <input name="ciudadLlegada" value={form.ciudadLlegada} onChange={onInput} />
+              <label htmlFor={ID('ciudadLlegada')}>Ciudad de llegada (opcional)</label>
+              <input id={ID('ciudadLlegada')} name="ciudadLlegada" value={form.ciudadLlegada} onChange={onInput} placeholder="Ej: Machala" />
             </div>
             <div className="form-group" style={{ minWidth: 0 }}>
-              <label>Dirección de llegada</label>
-              <input name="direccionLlegada" value={form.direccionLlegada} onChange={onInput} />
+              <label htmlFor={ID('direccionLlegada')}>Dirección de llegada (opcional)</label>
+              <input id={ID('direccionLlegada')} name="direccionLlegada" value={form.direccionLlegada} onChange={onInput} placeholder="Ej: Av. Bolívar y Sucre, bodega 2" />
             </div>
           </div>
         </div>
@@ -752,8 +1003,8 @@ export default function CustodiaFormModal({
         tono="neutro"
         ayuda="Escribe para buscar por nombre o cédula entre el personal de Recursos Humanos y el de los horarios de Operaciones (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
       >
-        <div className="form-row">
-          <div className="form-group" style={grupo}>
+        <div className="form-row" id={ID('personal')}>
+          <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupo}>
             <EmpleadoSelect
               label="Chofer"
               value={form.chofer}
@@ -763,11 +1014,12 @@ export default function CustodiaFormModal({
               permitirCrear
               required
             />
+            <MensajeError mensaje={mensajeDe('chofer')} />
           </div>
           {form.custodios.map((c, i) => {
             const otros = [form.chofer, ...form.custodios.filter((_, j) => j !== i)];
             return (
-              <div className="form-group" style={grupo} key={i}>
+              <div id={ID(`custodio-${i}`)} className={`form-group${mensajeDe(`custodio-${i}`) ? ' campo-invalido' : ''}`} style={grupo} key={i}>
                 <EmpleadoSelect
                   label={`Custodio ${i + 1}`}
                   value={c}
@@ -775,12 +1027,14 @@ export default function CustodiaFormModal({
                   excludeCedulas={otros.map((p) => p.cedula).filter(Boolean)}
                   excludeNombres={otros.map((p) => p.nombre)}
                   permitirCrear
-                  required={i < 2}
+                  required
                 />
+                <MensajeError mensaje={mensajeDe(`custodio-${i}`)} />
               </div>
             );
           })}
         </div>
+        <MensajeError mensaje={mensajeDe('personal')} />
         <div style={{ display: 'flex', gap: 8 }}>
           {form.custodios.length < 4 && (
             <button type="button" className="btn-secondary" style={{ padding: '6px 14px', fontSize: '0.82rem' }} onClick={agregarCustodio}>
@@ -803,8 +1057,9 @@ export default function CustodiaFormModal({
       >
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
-            <label>Celular</label>
+            <label htmlFor={ID('dispositivo')}>Celular (opcional)</label>
             <select
+              id={ID('dispositivo')}
               value={form.dispositivoId ?? ''}
               onChange={(e) => cambiar({ dispositivoId: e.target.value ? Number(e.target.value) : null, ...(e.target.value ? {} : { custodioACargo: '' as const }) })}
             >
@@ -820,11 +1075,13 @@ export default function CustodiaFormModal({
                   );
                 })}
             </select>
-            {celulares.length === 0 && <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>No hay celulares vinculados. Se vinculan en Configuración › Custodias › Celulares.</span>}
+            {celulares.length === 0 && <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>No hay celulares vinculados. Se vinculan en Custodias › Configuración › Celulares y PIN.</span>}
           </div>
           <div className="form-group" style={{ minWidth: 240 }}>
-            <label>Custodio a cargo del celular</label>
+            <label htmlFor={ID('custodioACargo')}>Custodio a cargo</label>
             <select
+              id={ID('custodioACargo')}
+              className={marca('custodioACargo')}
               value={form.custodioACargo}
               disabled={!form.dispositivoId}
               onChange={(e) => cambiar({ custodioACargo: e.target.value as '' | RolCustodio })}
@@ -832,7 +1089,33 @@ export default function CustodiaFormModal({
               <option value="">{form.dispositivoId ? 'Elegir...' : 'Primero elige un celular'}</option>
               {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta}: {p.nombre}</option>)}
             </select>
+            <MensajeError mensaje={mensajeDe('custodioACargo')} />
           </div>
+        </div>
+        <div className="form-row">
+          <div className="form-group" style={{ minWidth: 240 }}>
+            <label htmlFor={ID('intervaloSel')}>Marcar cada</label>
+            <select
+              id={ID('intervaloSel')}
+              value={form.intervaloSel}
+              onChange={(e) => cambiar({ intervaloSel: e.target.value, ...(e.target.value === 'otro' ? {} : { intervaloOtro: '' }) })}
+            >
+              <option value="">Lo configurado{configFirmas ? ` (${configFirmas.intervaloMarcacionMin} min)` : ''}</option>
+              {INTERVALOS_MARCACION_SUGERIDOS.map((n) => <option key={n} value={String(n)}>{n} min</option>)}
+              <option value="otro">Otro…</option>
+            </select>
+            <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>Cada cuántos minutos el custodio marca «todo en orden» mientras va en camino.</span>
+          </div>
+          {form.intervaloSel === 'otro' && (
+            <div className="form-group" style={{ minWidth: 240 }}>
+              <label htmlFor={ID('intervaloOtro')}>Minutos entre marcaciones *</label>
+              <input
+                id={ID('intervaloOtro')} className={marca('intervaloOtro')} type="number" inputMode="numeric" min={1} max={240} step={1}
+                value={form.intervaloOtro} onChange={(e) => cambiar({ intervaloOtro: e.target.value })} placeholder="Ej: 45"
+              />
+              <MensajeError mensaje={mensajeDe('intervaloOtro')} />
+            </div>
+          )}
         </div>
         {avisosCelular.map((a) => (
           <div key={a} style={{ fontSize: '0.8rem', color: '#b7791f', background: '#fffbeb', borderRadius: 8, padding: '8px 12px' }}>{a}</div>
@@ -844,12 +1127,12 @@ export default function CustodiaFormModal({
         <Bloque
           titulo="Contenedores"
           tono="azul"
-          ayuda={`Hasta ${MAX_CONTENEDORES}. El número es obligatorio en cada contenedor que registres. El chofer del cabezal no es personal de Gemeseg: se escribe a mano.`}
+          ayuda={`Hasta ${MAX_CONTENEDORES}. Puedes dejarlos vacíos: el custodio los anota en campo y es obligatorio que haya al menos uno antes de llegar. Si registras uno, su número es obligatorio. El chofer del cabezal no es personal de Gemeseg: se escribe a mano.`}
         >
           {form.contenedores.map((c, i) => (
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Contenedor {i + 1}</strong>
+                <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Contenedor {i + 1}{i > 0 ? ' (opcional)' : ''}</strong>
                 {form.contenedores.length > 1 && (
                   <button
                     type="button" className="btn-secondary icon-btn" title={`Quitar contenedor ${i + 1}`} aria-label={`Quitar contenedor ${i + 1}`}
@@ -859,50 +1142,63 @@ export default function CustodiaFormModal({
                   </button>
                 )}
               </div>
+              <p style={{ ...ayudaChica, margin: '-4px 0 8px' }}>Lo completa el custodio en campo: guía, lote, chofer del cabezal, cabina y sellos. Si ya lo sabes, puedes adelantarlo.</p>
               <div className="form-row">
                 <div className="form-group" style={grupo}>
-                  <label>N.º de contenedor *</label>
-                  <input value={c.numero} onChange={(e) => setContenedor(i, { numero: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-numero`)}>N.º de contenedor{contenedorUsado(c) ? ' *' : ''}</label>
+                  <input
+                    id={ID(`contenedor-${i}-numero`)} className={marca(`contenedor-${i}-numero`)}
+                    value={c.numero} onChange={(e) => setContenedor(i, { numero: e.target.value })} placeholder="Ej: CSQU3054383"
+                  />
+                  <MensajeError mensaje={mensajeDe(`contenedor-${i}-numero`)} />
+                  <AvisoCampo aviso={avisoContenedor(c.numero)} />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Guía</label>
-                  <input value={c.guia} onChange={(e) => setContenedor(i, { guia: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-guia`)}>Guía</label>
+                  <input id={ID(`contenedor-${i}-guia`)} value={c.guia} onChange={(e) => setContenedor(i, { guia: e.target.value })} placeholder="Ej: 0012345" />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Lote</label>
-                  <input value={c.lote} onChange={(e) => setContenedor(i, { lote: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-lote`)}>Lote</label>
+                  <input id={ID(`contenedor-${i}-lote`)} value={c.lote} onChange={(e) => setContenedor(i, { lote: e.target.value })} placeholder="Ej: L-2045" />
                 </div>
               </div>
               <div className="form-row">
                 <div className="form-group" style={{ minWidth: 200 }}>
-                  <label>Chofer del cabezal</label>
-                  <input value={c.choferNombre} onChange={(e) => setContenedor(i, { choferNombre: e.target.value })} placeholder="Nombre" />
+                  <label htmlFor={ID(`contenedor-${i}-chofer`)}>Chofer del cabezal</label>
+                  <input id={ID(`contenedor-${i}-chofer`)} value={c.choferNombre} onChange={(e) => setContenedor(i, { choferNombre: e.target.value })} placeholder="Ej: Juan Pérez" />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Cédula del chofer</label>
-                  <input value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-cedula`)}>Cédula del chofer</label>
+                  <input id={ID(`contenedor-${i}-cedula`)} value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} placeholder="Ej: 0912345678" />
+                  <AvisoCampo aviso={avisoCedula(c.choferCedula)} />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Placa del cabezal</label>
-                  <input value={c.placaCabezal} onChange={(e) => setContenedor(i, { placaCabezal: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-placa`)}>Placa del cabezal</label>
+                  <input id={ID(`contenedor-${i}-placa`)} value={c.placaCabezal} onChange={(e) => setContenedor(i, { placaCabezal: e.target.value })} placeholder="Ej: ABC-1234" />
+                  <AvisoCampo aviso={avisoPlaca(c.placaCabezal)} />
                 </div>
               </div>
-              {bloqueCampos(camposContenedor, c.campos, (id, v) => setContenedor(i, { campos: { ...c.campos, [id]: v } }))}
+              {bloqueCampos(camposContenedor, c.campos, (id, v) => setContenedor(i, { campos: { ...c.campos, [id]: v } }), `contenedor-${i}-campo`)}
               <div className="form-row" style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
                 <div className="form-group" style={{ minWidth: 200 }}>
-                  <label>Custodio de cabina interna</label>
-                  <select value={c.cabinaCustodio} onChange={(e) => setContenedor(i, { cabinaCustodio: e.target.value as RefCustodio | '' })}>
+                  <label htmlFor={ID(`contenedor-${i}-cabina`)}>Custodio de cabina interna</label>
+                  <select
+                    id={ID(`contenedor-${i}-cabina`)} className={marca(`contenedor-${i}-cabina`)}
+                    value={c.cabinaCustodio} onChange={(e) => setContenedor(i, { cabinaCustodio: e.target.value as RefCustodio | '' })}
+                  >
                     <option value="">Sin elegir</option>
                     {custodiosConNombre.map((x) => <option key={x.ref} value={x.ref}>{x.etiqueta}: {x.nombre}</option>)}
                   </select>
+                  <MensajeError mensaje={mensajeDe(`contenedor-${i}-cabina`)} />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Placa de su vehículo</label>
-                  <input value={c.cabinaPlaca} onChange={(e) => setContenedor(i, { cabinaPlaca: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-cabina-placa`)}>Placa del vehículo</label>
+                  <input id={ID(`contenedor-${i}-cabina-placa`)} value={c.cabinaPlaca} onChange={(e) => setContenedor(i, { cabinaPlaca: e.target.value })} placeholder="Ej: GEM-102" />
+                  <AvisoCampo aviso={avisoPlaca(c.cabinaPlaca)} />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Tipo de vehículo</label>
-                  <input value={c.cabinaTipo} onChange={(e) => setContenedor(i, { cabinaTipo: e.target.value })} />
+                  <label htmlFor={ID(`contenedor-${i}-cabina-tipo`)}>Tipo de vehículo</label>
+                  <input id={ID(`contenedor-${i}-cabina-tipo`)} value={c.cabinaTipo} onChange={(e) => setContenedor(i, { cabinaTipo: e.target.value })} placeholder="Ej: Camioneta" />
                 </div>
               </div>
             </div>
@@ -923,25 +1219,27 @@ export default function CustodiaFormModal({
         <Bloque titulo="Furgón" tono="amarillo">
           <div className="form-row">
             <div className="form-group" style={grupo}>
-              <label>Placa del furgón</label>
-              <input name="furgonPlaca" value={form.furgonPlaca} onChange={onInput} />
+              <label htmlFor={ID('furgonPlaca')}>Placa del furgón</label>
+              <input id={ID('furgonPlaca')} name="furgonPlaca" value={form.furgonPlaca} onChange={onInput} placeholder="Ej: ABC-1234" />
+              <AvisoCampo aviso={avisoPlaca(form.furgonPlaca)} />
             </div>
             <div className="form-group" style={{ minWidth: 200 }}>
-              <label>Chofer del furgón</label>
-              <input name="furgonChoferNombre" value={form.furgonChoferNombre} onChange={onInput} placeholder="Nombre" />
+              <label htmlFor={ID('furgonChoferNombre')}>Chofer del furgón</label>
+              <input id={ID('furgonChoferNombre')} name="furgonChoferNombre" value={form.furgonChoferNombre} onChange={onInput} placeholder="Ej: Juan Pérez" />
             </div>
             <div className="form-group" style={grupo}>
-              <label>Cédula del chofer</label>
-              <input name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} />
+              <label htmlFor={ID('furgonChoferCedula')}>Cédula del chofer</label>
+              <input id={ID('furgonChoferCedula')} name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} placeholder="Ej: 0912345678" />
+              <AvisoCampo aviso={avisoCedula(form.furgonChoferCedula)} />
             </div>
           </div>
 
           <h3 style={{ ...subtitulo, margin: '8px 0 -6px' }}>Haciendas</h3>
-          <p style={{ ...ayudaTxt, margin: 0 }}>Hasta {MAX_HACIENDAS}. La primera es obligatoria, con su cantidad de sacos.</p>
+          <p style={{ ...ayudaTxt, margin: 0 }}>Hasta {MAX_HACIENDAS}. Puedes dejarlas vacías: el custodio las anota en campo (nombre y sacos) y debe haber al menos una antes de llegar.</p>
           {form.haciendas.map((h, i) => (
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Hacienda {i + 1}</strong>
+                <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Hacienda {i + 1}{i > 0 ? ' (opcional)' : ''}</strong>
                 {form.haciendas.length > 1 && (
                   <button
                     type="button" className="btn-secondary icon-btn" title={`Quitar hacienda ${i + 1}`} aria-label={`Quitar hacienda ${i + 1}`}
@@ -951,21 +1249,30 @@ export default function CustodiaFormModal({
                   </button>
                 )}
               </div>
+              <p style={{ ...ayudaChica, margin: '-4px 0 8px' }}>Lo completa el custodio en campo: guía y demás datos de la carga. Si ya lo sabes, puedes adelantarlo.</p>
               <div className="form-row">
                 <div className="form-group" style={{ minWidth: 220 }}>
-                  <label>Nombre de la hacienda {i === 0 ? '*' : ''}</label>
-                  <input value={h.nombre} onChange={(e) => setHacienda(i, { nombre: e.target.value })} placeholder="Ej: La Esperanza" />
+                  <label htmlFor={ID(`hacienda-${i}-nombre`)}>Nombre de la hacienda{haciendaUsada(h) ? ' *' : ''}</label>
+                  <input
+                    id={ID(`hacienda-${i}-nombre`)} className={marca(`hacienda-${i}-nombre`)}
+                    value={h.nombre} onChange={(e) => setHacienda(i, { nombre: e.target.value })} placeholder="Ej: La Esperanza"
+                  />
+                  <MensajeError mensaje={mensajeDe(`hacienda-${i}-nombre`)} />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Guía</label>
-                  <input value={h.guia} onChange={(e) => setHacienda(i, { guia: e.target.value })} />
+                  <label htmlFor={ID(`hacienda-${i}-guia`)}>Guía</label>
+                  <input id={ID(`hacienda-${i}-guia`)} value={h.guia} onChange={(e) => setHacienda(i, { guia: e.target.value })} placeholder="Ej: 0012345" />
                 </div>
                 <div className="form-group" style={grupo}>
-                  <label>Sacos {i === 0 ? '*' : ''}</label>
-                  <input type="number" min="0" value={h.sacos} onChange={(e) => setHacienda(i, { sacos: e.target.value })} placeholder="Ej: 120" />
+                  <label htmlFor={ID(`hacienda-${i}-sacos`)}>Sacos</label>
+                  <input
+                    id={ID(`hacienda-${i}-sacos`)} className={marca(`hacienda-${i}-sacos`)}
+                    type="number" min="0" value={h.sacos} onChange={(e) => setHacienda(i, { sacos: e.target.value })} placeholder="Ej: 120"
+                  />
+                  <MensajeError mensaje={mensajeDe(`hacienda-${i}-sacos`)} />
                 </div>
               </div>
-              {bloqueCampos(camposHacienda, h.campos, (id, v) => setHacienda(i, { campos: { ...h.campos, [id]: v } }))}
+              {bloqueCampos(camposHacienda, h.campos, (id, v) => setHacienda(i, { campos: { ...h.campos, [id]: v } }), `hacienda-${i}-campo`)}
             </div>
           ))}
           {form.haciendas.length < MAX_HACIENDAS && (
@@ -982,7 +1289,7 @@ export default function CustodiaFormModal({
       {/* 6. Campos generales configurados */}
       {camposGenerales.length > 0 && (
         <Bloque titulo="Otros datos de la guía" tono="neutro">
-          {bloqueCampos(camposGenerales, form.camposGenerales, (id, v) => setForm((f) => ({ ...f, camposGenerales: { ...f.camposGenerales, [id]: v } })))}
+          {bloqueCampos(camposGenerales, form.camposGenerales, (id, v) => setForm((f) => ({ ...f, camposGenerales: { ...f.camposGenerales, [id]: v } })), 'general')}
         </Bloque>
       )}
 
@@ -990,23 +1297,58 @@ export default function CustodiaFormModal({
       <Bloque titulo="Firma del cliente" tono="neutro">
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 260, maxWidth: 360 }}>
-            <label>Momento de la firma</label>
-            <select name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
-              <option value="">Según el cliente / configuración</option>
+            <label htmlFor={ID('firmaMomento')}>Momento de la firma</label>
+            <select id={ID('firmaMomento')} name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
+              <option value="">{firmaDeConfig ? `${etiquetaMomento(firmaDeConfig.momento)} (lo configurado)` : 'Lo configurado'}</option>
               <option value="SALIDA">Al salir</option>
               <option value="LLEGADA">Al llegar</option>
               <option value="AMBOS">En los dos momentos</option>
             </select>
-            <span style={ayudaChica}>Solo cámbialo si este viaje es distinto al acuerdo con el cliente.</span>
+            {form.firmaMomento ? (
+              <span style={ayudaChica}>
+                Solo para este viaje.{firmaDeConfig && ` Lo configurado sería: ${fraseFirma(firmaDeConfig.momento)}.`}
+              </span>
+            ) : (
+              <span style={ayudaChica}>
+                {firmaDeConfig
+                  ? `${textoFirmaConfigurada(firmaDeConfig, form.clienteNombre, form.tipoCustodia)}. Cámbialo solo si este viaje es distinto.`
+                  : 'Se aplica la configuración del cliente, del tipo de servicio o de la empresa.'}
+              </span>
+            )}
           </div>
         </div>
       </Bloque>
 
       {/* 8. Observaciones */}
       <div className="form-group">
-        <label>Observaciones (opcional)</label>
-        <textarea name="observaciones" value={form.observaciones} onChange={onInput} rows={2} />
+        <label htmlFor={ID('observaciones')}>Observaciones (opcional)</label>
+        <textarea id={ID('observaciones')} name="observaciones" value={form.observaciones} onChange={onInput} rows={2} placeholder="Ej: El cliente pide llamar 30 minutos antes de llegar." />
       </div>
+
+      {confirmandoCierre && createPortal(
+        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setConfirmandoCierre(false)}>
+          <div className="modal" style={{ maxWidth: 460 }} role="alertdialog" aria-modal="true" aria-labelledby="cierre-borrador-titulo" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header"><h3 id="cierre-borrador-titulo">Hay cambios sin guardar</h3></div>
+            <div className="modal-body">
+              <p style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>
+                Si cierras ahora, lo que escribiste queda como borrador en este equipo y lo recuperarás al volver a abrir el formulario. También puedes descartarlo.
+              </p>
+            </div>
+            <div className="modal-actions">
+              <button type="button" className="btn-secondary" onClick={() => setConfirmandoCierre(false)}>Seguir editando</button>
+              <button
+                type="button" className="btn-secondary"
+                onClick={() => { sinBorradorRef.current = true; borrarBorradorLocal(claveBorr); setConfirmandoCierre(false); onClose(); }}
+              >
+                Descartar y cerrar
+              </button>
+              <button type="button" className="auth-btn" onClick={() => { setConfirmandoCierre(false); onClose(); }}>
+                Cerrar y guardar borrador
+              </button>
+            </div>
+          </div>
+        </div>
+      , document.body)}
     </FormModal>
   );
 }

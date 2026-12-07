@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail } from 'lucide-react';
+import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy } from 'lucide-react';
 import { getCustodias, deleteCustodia, updateCustodiaEstado, descargarOrdenCustodia } from '../../services/custodia.service';
 import CustodiaDetalleModal from '../../components/custodias/CustodiaDetalleModal';
 import CustodiaFormModal from '../../components/custodias/CustodiaFormModal';
@@ -16,9 +16,11 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { filtroDeValores } from '../../utils/columnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
+import '../../components/custodias/listas/listas.css';
 
 const TYPE_COLORS: Record<string, string> = { HACIENDA: '#276749', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
 const TYPE_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
@@ -38,6 +40,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'estado', label: 'Estado' },
   { key: 'tipo', label: 'Tipo' },
   { key: 'cliente', label: 'Cliente' },
+  { key: 'guiaCliente', label: 'Guía del cliente' },
   { key: 'placa', label: 'Placa' },
   { key: 'personal', label: 'Personal' },
   { key: 'salida', label: 'Salida' },
@@ -45,15 +48,17 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'ruta', label: 'Ruta' },
   { key: 'observaciones', label: 'Observaciones' },
 ];
-const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'placa', 'personal', 'salida', 'llegada'];
+const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'guiaCliente', 'placa', 'personal', 'salida', 'llegada'];
+// Los anchos de las columnas visibles de entrada (+ guía 105 y acciones 116) suman ~1146 px: caben en 1530 px de pantalla sin barra horizontal.
 const ANCHO: Record<string, number> = {
-  estado: 225, tipo: 125, cliente: 150, placa: 115, personal: 195, salida: 125, llegada: 125, ruta: 260, observaciones: 240,
+  estado: 125, tipo: 100, cliente: 150, guiaCliente: 100, placa: 85, personal: 170, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
 };
 const COLUMNAS_EXPORTAR = [
   { key: 'guia', label: 'Guía' },
   { key: 'estado', label: 'Estado' },
   { key: 'tipo', label: 'Tipo' },
   { key: 'cliente', label: 'Cliente' },
+  { key: 'guiaCliente', label: 'Guía del cliente' },
   { key: 'placa', label: 'Placa' },
   { key: 'chofer', label: 'Chofer' },
   { key: 'custodio1', label: 'Custodio 1' },
@@ -82,7 +87,34 @@ function formatFechaHora(date?: string | null) {
     ' ' + d.toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+/** Fecha y hora completas en dos líneas (dd/mm/aaaa y hh:mm): así caben sin cortarse en una columna angosta. */
+function FechaHora({ date }: { date?: string | null }) {
+  if (!date) return <span style={{ color: '#a0aec0' }}>—</span>;
+  const [dia, hora] = formatFechaHora(date).split(' ');
+  return (
+    <div style={{ fontSize: '0.8rem', lineHeight: 1.3, color: '#4a5568' }}>
+      <div>{dia}</div>
+      <div style={{ color: '#718096' }}>{hora}</div>
+    </div>
+  );
+}
+
+/** Los nombres del viaje con su rol, de más a menos importante: el custodio a cargo primero. */
+function personasDelViaje(c: any): { rol: string; nombre: string }[] {
+  const todas = [
+    { clave: 'custodio1', rol: 'Custodio 1', nombre: c.custodio1Name },
+    { clave: 'custodio2', rol: 'Custodio 2', nombre: c.custodio2Name },
+    { clave: 'custodio3', rol: 'Custodio 3', nombre: c.custodio3Name },
+    { clave: 'custodio4', rol: 'Custodio 4', nombre: c.custodio4Name },
+    { clave: 'chofer', rol: 'Chofer', nombre: c.choferName },
+  ].filter((p) => typeof p.nombre === 'string' && p.nombre.trim());
+  const aCargo = todas.find((p) => p.clave === c.custodioACargo) ?? todas[0];
+  return [...(aCargo ? [aCargo] : []), ...todas.filter((p) => p !== aCargo)].map((p) => ({ rol: p.rol, nombre: p.nombre.trim() }));
+}
+
 const fechaSalida = (c: any): string => c.fechaHoraSalida || c.createdAt;
+/** El número de guía o pedido del propio cliente (vive dentro de la guía digital del viaje). */
+const guiaCliente = (c: any): string => (typeof c.guia?.numeroGuiaCliente === 'string' ? c.guia.numeroGuiaCliente : '');
 const personalTexto = (c: any) =>
   [c.choferName, c.custodio1Name, c.custodio2Name, c.custodio3Name, c.custodio4Name, c.choferCedula, c.custodio1Cedula, c.custodio2Cedula, c.custodio3Cedula, c.custodio4Cedula].filter(Boolean).join(' ');
 
@@ -92,6 +124,7 @@ function valorExportar(c: any, key: string): string {
     case 'estado': return ESTADO_LABELS[c.estado] || c.estado;
     case 'tipo': return TYPE_LABELS[c.tipoCustodia] || c.tipoCustodia;
     case 'cliente': return c.cliente || '';
+    case 'guiaCliente': return guiaCliente(c);
     case 'placa': return c.placa || '';
     case 'chofer': return c.choferName || '';
     case 'custodio1': return c.custodio1Name || '';
@@ -101,7 +134,7 @@ function valorExportar(c: any, key: string): string {
     case 'salida': return formatFechaHora(fechaSalida(c));
     case 'llegada': return c.fechaHoraLlegada ? formatFechaHora(c.fechaHoraLlegada) : '';
     case 'origen': return c.direccionSalida || '';
-    case 'destino': return c.direccionLlegada || '';
+    case 'destino': return c.direccionLlegada || 'Por definir';
     case 'observaciones': return c.observaciones || '';
     default: return '';
   }
@@ -125,6 +158,8 @@ export default function CustodiasList() {
   const [formAbierto, setFormAbierto] = useState(false);
   const [creada, setCreada] = useState<any>(null);
   const [editando, setEditando] = useState<any>(null);
+  // «Duplicar»: el viaje a copiar; abre «Nueva custodia» con sus datos.
+  const [duplicando, setDuplicando] = useState<any>(null);
   const [enviando, setEnviando] = useState<any>(null);
   const [confirmandoVolver, setConfirmandoVolver] = useState<any>(null);
   // «Salió»/«Llegó» abren una ventana para elegir la hora real.
@@ -159,23 +194,34 @@ export default function CustodiasList() {
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABELS), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABELS[c.estado] || c.estado }) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TYPE_LABELS), getValues: (c) => ({ valor: c.tipoCustodia, etiqueta: TYPE_LABELS[c.tipoCustodia] || c.tipoCustodia }) },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', vacio: 'Sin cliente', getValues: (c) => c.cliente },
+    { key: 'guiaCliente', etiqueta: 'Guía del cliente', tipo: 'texto', getValue: guiaCliente },
     { key: 'placa', etiqueta: 'Placa', tipo: 'texto', getValue: (c) => c.placa },
     // Por nombre o por cédula: reemplaza a la antigua «Consulta por cédula».
     { key: 'personal', etiqueta: 'Personal (nombre o cédula)', tipo: 'texto', getValue: personalTexto },
     { key: 'salida', etiqueta: 'Salida', tipo: 'fecha', getValue: fechaSalida },
     { key: 'llegada', etiqueta: 'Llegada', tipo: 'fecha', getValue: (c) => c.fechaHoraLlegada },
-    { key: 'ruta', etiqueta: 'Ruta', tipo: 'texto', getValue: (c) => `${c.direccionSalida || ''} ${c.direccionLlegada || ''}` },
+    { key: 'ruta', etiqueta: 'Ruta', tipo: 'texto', getValue: (c) => `${c.direccionSalida || ''} ${c.direccionLlegada || 'Por definir'}` },
     { key: 'observaciones', etiqueta: 'Observaciones', tipo: 'texto', getValue: (c) => c.observaciones },
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+
+  // «Ver sus viajes» desde Operaciones › Clientes llega con ?cliente=Nombre: se aplica como filtro de la columna Cliente.
+  const { fijarVarios } = cf;
+  useEffect(() => {
+    const cliente = params.get('cliente');
+    if (!cliente) return;
+    fijarVarios({ cliente: filtroDeValores([cliente]) });
+    params.delete('cliente');
+    setParams(params, { replace: true });
+  }, [params, setParams, fijarVarios]);
 
   // Los filtros de columna ya se aplicaron (cf.filas); aquí solo falta el buscador general.
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     if (!q) return cf.filas;
     return cf.filas.filter((c) =>
-      sinTildes([c.numeroGuia, c.cliente, c.placa, personalTexto(c)].filter(Boolean).join(' ')).includes(q),
+      sinTildes([c.numeroGuia, guiaCliente(c), c.cliente, c.placa, personalTexto(c)].filter(Boolean).join(' ')).includes(q),
     );
   }, [cf.filas, busqueda]);
 
@@ -225,6 +271,7 @@ export default function CustodiasList() {
     if (puedeEscribir) {
       acciones.push({ label: 'Enviar al cliente', icon: <Mail size={14} />, hint: 'La guía en PDF por correo', onClick: () => setEnviando(c) });
       acciones.push({ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(c) });
+      acciones.push({ label: 'Duplicar', icon: <Copy size={14} />, hint: 'Nuevo viaje con los mismos datos', onClick: () => setDuplicando(c) });
       // Un viaje solo avanza al paso siguiente (botón de la fila) o vuelve al inicio.
       if (c.estado !== 'LISTO_PARA_CUSTODIAR') {
         acciones.push({
@@ -252,21 +299,32 @@ export default function CustodiasList() {
             {TYPE_LABELS[c.tipoCustodia] || c.tipoCustodia}
           </span>
         );
-      case 'cliente': return <span className="truncate">{c.cliente || '—'}</span>;
+      case 'cliente': return <span className="cus-2l" title={c.cliente || undefined}>{c.cliente || '—'}</span>;
+      case 'guiaCliente': return <span className="truncate" style={{ fontFamily: 'monospace' }}>{guiaCliente(c) || '—'}</span>;
       case 'placa': return <span style={{ fontFamily: 'monospace' }}>{c.placa || '—'}</span>;
-      case 'personal':
+      case 'personal': {
+        // Solo el custodio a cargo; el resto del equipo, en el «+N» (con su detalle al pasar el cursor) y en el detalle del viaje.
+        const personas = personasDelViaje(c);
+        if (personas.length === 0) return <span style={{ color: '#a0aec0' }}>—</span>;
+        const resto = personas.slice(1);
         return (
-          <div style={{ fontSize: '0.8rem', lineHeight: 1.35 }}>
-            <div>{c.choferName} <span style={{ color: '#718096' }}>(chofer)</span></div>
-            <div>{c.custodio1Name}</div>
-            <div>{c.custodio2Name}</div>
-            {c.custodio3Name && <div>{c.custodio3Name}</div>}
-            {c.custodio4Name && <div>{c.custodio4Name}</div>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', minWidth: 0 }}>
+            <span className="cus-2l" title={`${personas[0].nombre} (${personas[0].rol})`}>{personas[0].nombre}</span>
+            {resto.length > 0 && (
+              <span
+                className="status-badge"
+                style={{ background: '#edf2f7', color: '#4a5568', fontSize: '0.68rem', padding: '1px 7px', flex: '0 0 auto' }}
+                title={personas.map((p) => `${p.rol}: ${p.nombre}`).join('\n')}
+              >
+                +{resto.length}
+              </span>
+            )}
           </div>
         );
-      case 'salida': return <span style={{ fontSize: '0.8rem', color: '#4a5568' }}>{formatFechaHora(fechaSalida(c))}</span>;
-      case 'llegada': return <span style={{ fontSize: '0.8rem', color: '#4a5568' }}>{formatFechaHora(c.fechaHoraLlegada)}</span>;
-      case 'ruta': return <span style={{ fontSize: '0.8rem' }}>{c.direccionSalida || '—'} ➔ {c.direccionLlegada || '—'}</span>;
+      }
+      case 'salida': return <FechaHora date={fechaSalida(c)} />;
+      case 'llegada': return <FechaHora date={c.fechaHoraLlegada} />;
+      case 'ruta': return <span style={{ fontSize: '0.8rem' }}>{c.direccionSalida || '—'} ➔ {c.direccionLlegada || 'Por definir'}</span>;
       case 'observaciones': return <span className="truncate" style={{ fontSize: '0.8rem' }}>{c.observaciones || '—'}</span>;
       default: return null;
     }
@@ -275,7 +333,7 @@ export default function CustodiasList() {
   return (
     <div className="page-container">
       <PageHeader
-        eyebrow="Operaciones · Custodias"
+        eyebrow="Custodias"
         title="Viajes"
         description="Todos los viajes de custodia. Cada uno pasa de «Listo para custodiar» a «En camino» y a «Llegó»; solo los que llegaron se pagan en Contabilidad."
         actions={puedeEscribir ? (
@@ -290,7 +348,7 @@ export default function CustodiasList() {
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por guía, cliente, placa o persona (nombre o cédula)..."
+            placeholder="Buscar por guía, guía del cliente, cliente, placa o persona (nombre o cédula)..."
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
         </div>
@@ -325,10 +383,10 @@ export default function CustodiasList() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 120 }}>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
+                  <th style={{ width: 95 }}>Guía<ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k] }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -381,13 +439,15 @@ export default function CustodiasList() {
 
       {enviando && <EnviarGuiaModal custodia={enviando} onClose={() => setEnviando(null)} />}
 
-      {(formAbierto || editando) && (
+      {(formAbierto || editando || duplicando) && (
         <CustodiaFormModal
           custodia={editando ?? undefined}
-          onClose={() => { setFormAbierto(false); setEditando(null); }}
+          copiaDe={duplicando ?? undefined}
+          onClose={() => { setFormAbierto(false); setEditando(null); setDuplicando(null); }}
           onGuardada={(c, esNueva) => {
             setFormAbierto(false);
             setEditando(null);
+            setDuplicando(null);
             if (esNueva) setCreada(c); // solo un viaje nuevo ofrece descargar su orden
             load();
           }}

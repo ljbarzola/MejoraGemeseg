@@ -1,0 +1,161 @@
+/* Portal de clientes de Custodias (/portal/*). Prefijo .pc- para no chocar con la app. Los colores salen de las variables
+   de la app (--azul-oscuro, --azul-claro, --naranja, --gris-claro), que el portal rellena con la marca de la empresa. */
+
+.pc-raiz {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--company-bg, #f8fafc);
+  color: var(--company-text, #1e293b);
+  box-sizing: border-box;
+}
+.pc-raiz *, .pc-raiz *::before, .pc-raiz *::after { box-sizing: border-box; }
+
+/* ───────────── Cabecera y pestañas ───────────── */
+.pc-cab { background: linear-gradient(90deg, var(--azul-oscuro) 0%, var(--azul-claro) 100%); color: #fff; }
+.pc-cab-in { max-width: 1480px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; gap: 16px; min-height: 64px; }
+.pc-logo { display: block; height: 40px; max-width: 190px; width: auto; object-fit: contain; flex: none; }
+.pc-marca-texto { font-weight: 800; font-size: 1.15rem; letter-spacing: 0.04em; text-transform: uppercase; flex: none; }
+.pc-cab-cliente { min-width: 0; margin-left: auto; text-align: right; line-height: 1.25; }
+.pc-cab-cliente strong { display: block; font-size: 0.98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-cab-cliente span { display: block; font-size: 0.78rem; opacity: 0.8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pc-tabs-barra { background: #fff; border-bottom: 1px solid #e2e8f0; position: sticky; top: 0; z-index: 20; }
+.pc-tabs { max-width: 1480px; margin: 0 auto; padding: 0 12px; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; }
+.pc-tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 14px 16px; font: inherit; font-size: 0.92rem; font-weight: 600;
+  color: #4a5568; text-decoration: none; background: none; border: none; border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap;
+}
+.pc-tab:hover { color: var(--azul-oscuro); background: rgba(18, 55, 95, 0.04); }
+.pc-tab.activa { color: var(--azul-oscuro); border-bottom-color: var(--naranja); }
+.pc-tab--salir { margin-left: auto; color: #718096; }
+.pc-tab--salir:hover { color: #c53030; }
+
+.pc-cuerpo { flex: 1; width: 100%; max-width: 1480px; margin: 0 auto; padding: 20px 20px 40px; }
+.pc-titulo-pagina { margin: 0 0 4px; font-size: 1.35rem; color: var(--azul-oscuro); }
+.pc-ayuda { margin: 0 0 16px; color: #718096; font-size: 0.9rem; max-width: 70ch; }
+
+/* ───────────── Pantallas de entrada (usan auth-card de la app) ───────────── */
+.pc-raiz .auth-container { flex: 1; }
+.pc-aviso { border-radius: 12px; padding: 12px 16px; font-size: 0.86rem; line-height: 1.45; }
+.pc-aviso--info { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }
+.pc-aviso--ok { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+.pc-aviso--ambar { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.pc-requisitos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: #718096; }
+.pc-requisitos li { display: flex; align-items: center; gap: 6px; }
+.pc-requisitos li.cumple { color: #276749; }
+.pc-centrado { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* ───────────── En curso ───────────── */
+.pc-encurso { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pc-lista { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 190px); overflow-y: auto; padding: 2px; }
+.pc-viaje {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%; font: inherit; color: inherit; cursor: pointer;
+  background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #3b82f6; border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+.pc-viaje:hover { border-color: #cbd5e0; border-left-color: #3b82f6; }
+.pc-viaje.elegido { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25); }
+.pc-viaje-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pc-viaje-guia { font-weight: 800; font-size: 1rem; color: var(--azul-oscuro); }
+.pc-viaje-sub { font-size: 0.8rem; color: #718096; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-viaje-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 2px 0 0; }
+.pc-viaje-datos div { min-width: 0; }
+.pc-viaje-datos dt { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: #a0aec0; font-weight: 700; }
+.pc-viaje-datos dd { margin: 0; font-size: 0.84rem; color: #2d3748; font-weight: 600; }
+.pc-viaje-datos dd small { display: block; font-weight: 400; color: #718096; font-size: 0.74rem; }
+.pc-viaje-pie { display: flex; justify-content: flex-end; }
+
+.pc-mapa-caja { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; }
+.pc-mapa-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.pc-mapa-cab h2 { margin: 0; font-size: 1rem; color: var(--azul-oscuro); }
+.pc-mapa-cab small { color: #718096; font-size: 0.78rem; }
+.pc-mapa { height: calc(100vh - 290px); min-height: 300px; width: 100%; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; background: #edf2f7; }
+.pc-mapa--chico { height: 320px; }
+.pc-mapa-vacio { padding: 28px 12px; text-align: center; color: #a0aec0; font-size: 0.88rem; }
+.pc-pos-actual { width: 22px; height: 22px; border-radius: 50%; background: #3b82f6; border: 3px solid #fff; box-shadow: 0 0 0 2px #3b82f6, 0 0 0 8px rgba(59, 130, 246, 0.25); }
+
+/* ───────────── Estados vacíos y cargas ───────────── */
+.pc-vacio { background: #fff; border: 1px dashed #cbd5e0; border-radius: 14px; padding: 48px 20px; text-align: center; color: #718096; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.pc-vacio strong { color: #2d3748; font-size: 1.02rem; }
+.pc-chip-estado { display: inline-block; white-space: nowrap; padding: 3px 10px; border-radius: 999px; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.03em; color: #fff; }
+
+/* ───────────── Historial: pie de la tabla ───────────── */
+.pc-tabla-pie { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 0.84rem; color: #718096; }
+.pc-fila-clic { cursor: pointer; }
+.pc-fila-clic:hover > td { background: rgba(18, 55, 95, 0.04); }
+
+/* ───────────── Detalle de un viaje ───────────── */
+.pc-detalle-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.pc-detalle-acciones .pc-btn-pdf { display: inline-flex; align-items: stretch; }
+.pc-detalle-acciones .pc-btn-pdf > button:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.pc-detalle-acciones .pc-btn-pdf > button:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; padding: 0 10px; }
+.pc-bloque { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #fff; }
+.pc-bloque > h4 { margin: 0 0 10px; font-size: 0.9rem; color: var(--azul-oscuro); }
+.pc-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; margin: 0; }
+.pc-datos dt { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: #a0aec0; font-weight: 700; }
+.pc-datos dd { margin: 1px 0 0; font-size: 0.88rem; color: #2d3748; word-break: break-word; }
+.pc-lista-simple { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; }
+.pc-lista-simple li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.pc-lista-simple small { color: #718096; }
+.pc-linea { position: relative; margin: 0; padding: 0 0 0 18px; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 0.86rem; }
+.pc-linea::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 2px; background: #cbd5e0; }
+.pc-linea li { position: relative; display: flex; justify-content: space-between; gap: 10px; }
+.pc-linea li::before { content: ''; position: absolute; left: -18px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: #3b82f6; border: 2px solid #fff; box-shadow: 0 0 0 1px #cbd5e0; }
+.pc-linea time { color: #718096; font-size: 0.8rem; white-space: nowrap; }
+
+.pc-fotos-grupo { margin: 0 0 12px; }
+.pc-fotos-grupo > h5 { margin: 0 0 6px; font-size: 0.8rem; color: #4a5568; text-transform: uppercase; letter-spacing: 0.04em; }
+.pc-fotos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.pc-foto { padding: 0; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #fff; cursor: pointer; font: inherit; text-align: left; display: flex; flex-direction: column; }
+.pc-foto:hover { border-color: #3b82f6; }
+.pc-foto-img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: #edf2f7; }
+.pc-foto-cargando { width: 100%; aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; text-align: center; background: #edf2f7; color: #718096; font-size: 0.72rem; padding: 6px; }
+.pc-foto-pie { padding: 4px 6px 6px; font-size: 0.7rem; color: #4a5568; line-height: 1.25; min-height: 34px; }
+.pc-foto-pie strong { display: block; font-size: 0.72rem; color: #2d3748; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pc-visor { position: fixed; inset: 0; z-index: 1300; background: rgba(0, 0, 0, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; gap: 8px; }
+.pc-visor-barra { width: min(900px, 100%); display: flex; align-items: center; gap: 8px; color: #fff; }
+.pc-visor-barra button { background: rgba(255, 255, 255, 0.14); border: none; color: #fff; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.pc-visor-barra button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.28); }
+.pc-visor-barra button:disabled { opacity: 0.4; cursor: default; }
+.pc-visor-img { max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; border-radius: 6px; }
+.pc-visor-pie { color: #e2e8f0; font-size: 0.84rem; text-align: center; max-width: min(900px, 100%); }
+
+/* ───────────── Procedimientos ───────────── */
+.pc-proc-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.pc-proc { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.pc-proc h3 { margin: 0; font-size: 1rem; color: var(--azul-oscuro); }
+.pc-proc-cat { align-self: flex-start; background: #ebf4ff; color: #2b6cb0; border-radius: 999px; padding: 2px 10px; font-size: 0.72rem; font-weight: 700; }
+.pc-proc p { margin: 0; font-size: 0.86rem; color: #4a5568; line-height: 1.45; }
+.pc-proc-texto { white-space: pre-wrap; max-height: 160px; overflow-y: auto; padding: 8px 10px; background: #f7fafc; border-radius: 8px; border: 1px solid #edf2f7; }
+.pc-proc-meta { font-size: 0.74rem; color: #a0aec0; }
+.pc-proc-pie { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ───────────── Acceso al portal (oficina) ───────────── */
+.pc-acc-tabla { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.pc-acc-tabla th { text-align: left; padding: 8px 10px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: #718096; border-bottom: 2px solid #e2e8f0; background: #f7fafc; }
+.pc-acc-tabla td { padding: 10px; border-bottom: 1px solid #edf2f7; vertical-align: middle; }
+.pc-acc-tabla td.acciones { white-space: nowrap; text-align: right; }
+.pc-acc-tabla td.acciones .btn-secondary + .btn-secondary { margin-left: 6px; }
+.pc-enlace { display: flex; gap: 8px; align-items: center; }
+.pc-enlace input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.78rem !important; }
+
+/* ───────────── Pantallas angostas ───────────── */
+@media (max-width: 900px) {
+  .pc-encurso { grid-template-columns: minmax(0, 1fr); }
+  .pc-lista { max-height: none; }
+  .pc-mapa { height: 340px; }
+  .pc-cuerpo { padding: 14px 12px 32px; }
+  .pc-cab-in { padding: 10px 12px; }
+}
+@media (max-width: 560px) {
+  .pc-cab-cliente { display: none; }
+  .pc-tab { padding: 12px 12px; font-size: 0.86rem; }
+  .pc-acc-tabla thead { display: none; }
+  .pc-acc-tabla tr { display: block; border-bottom: 1px solid #e2e8f0; padding: 8px 0; }
+  .pc-acc-tabla td { display: block; border: none; padding: 3px 10px; }
+  .pc-acc-tabla td.acciones { text-align: left; padding-top: 8px; }
+}
+
+.pc-grid-bloques { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; align-items: start; }

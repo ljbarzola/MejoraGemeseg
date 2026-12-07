@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { updateConfigCustodias } from '../../../services/custodia.service';
 import type { ConfigCustodias } from '../../../types/custodiaGuia';
+import { Mail } from 'lucide-react';
 import ErrorBanner from '../../common/ErrorBanner';
+import BloqueConfig from './BloqueConfig';
+import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
+import AvisoCampo from '../AvisoCampo';
+import { avisoTelefono } from '../../../utils/validacionDatos';
 import ListaCorreos from '../ListaCorreos';
 import { mensajeDeError } from '../ClienteSelect';
 
@@ -16,10 +21,8 @@ const MARCADORES: { marca: string; ayuda: string }[] = [
  * (copias, asunto y texto) y el teléfono de Operaciones (se usará en la siguiente fase).
  */
 export default function CorreoConfig({
-  config, soloLectura, onConfig, ayuda,
+  config, soloLectura, onConfig,
 }: {
-  /** Botón «?» de la página: va arriba a la derecha, junto al título. */
-  ayuda?: ReactNode;
   config: ConfigCustodias;
   soloLectura: boolean;
   onConfig: (c: ConfigCustodias) => void;
@@ -48,6 +51,12 @@ export default function CorreoConfig({
     asunto !== config.correoAsunto || texto !== config.correoTexto ||
     telefono.trim() !== (config.telefonoOperaciones ?? '');
 
+  // El botón «Guardar» queda desactivado mientras algo falte; lo que falta se lista al lado.
+  const faltan: FaltaFormulario[] = [
+    ...(!asunto.trim() ? [{ id: 'correo-asunto', etiqueta: 'Asunto' }] : []),
+    ...(!texto.trim() ? [{ id: 'correo-texto', etiqueta: 'Texto' }] : []),
+  ];
+
   function insertar(marca: string) {
     const enAsunto = ultimo.current === 'asunto';
     const el = enAsunto ? asuntoRef.current : textoRef.current;
@@ -63,8 +72,7 @@ export default function CorreoConfig({
   async function guardar() {
     setError('');
     setAviso('');
-    if (!asunto.trim()) { setError('El asunto no puede quedar vacío.'); return; }
-    if (!texto.trim()) { setError('El texto del correo no puede quedar vacío.'); return; }
+    if (faltan.length) return;
     setGuardando(true);
     try {
       onConfig(await updateConfigCustodias({
@@ -79,29 +87,25 @@ export default function CorreoConfig({
   }
 
   return (
-    <div className="admin-section">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-        <h3 style={{ margin: 0, fontSize: '1rem' }}>Correo de la guía al cliente</h3>
-        {ayuda}
-      </div>
-      <p style={{ margin: '0 0 14px', fontSize: '0.85rem', color: '#718096' }}>
-        Lo que aparece ya escrito en «Enviar al cliente». Quien envía puede cambiarlo antes de mandar cada guía.
-      </p>
+    <BloqueConfig
+      id="correo" titulo="Correo de la guía al cliente" icono={Mail}
+      descripcion="Lo que aparece ya escrito en «Enviar al cliente». Quien envía puede cambiarlo antes de mandar cada guía."
+    >
       <ErrorBanner mensaje={error} />
 
       <div className="form-group" style={{ marginBottom: 16 }}>
-        <label>Copias por defecto</label>
+        <label>Copias por defecto (opcional)</label>
         <ListaCorreos valor={copias} onChange={setCopias} soloLectura={soloLectura} />
         <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>Estas personas reciben copia de cada guía que se envíe (hasta 20).</span>
       </div>
 
       <div className="form-group" style={{ marginBottom: 12 }}>
-        <label>Asunto</label>
-        <input ref={asuntoRef} value={asunto} disabled={soloLectura} maxLength={200} onFocus={() => { ultimo.current = 'asunto'; }} onChange={(e) => setAsunto(e.target.value)} />
+        <label htmlFor="correo-asunto">Asunto *</label>
+        <input id="correo-asunto" placeholder="Ej: Guía {guia} – {cliente}" ref={asuntoRef} value={asunto} disabled={soloLectura} maxLength={200} onFocus={() => { ultimo.current = 'asunto'; }} onChange={(e) => setAsunto(e.target.value)} />
       </div>
       <div className="form-group" style={{ marginBottom: 8 }}>
-        <label>Texto</label>
-        <textarea ref={textoRef} value={texto} disabled={soloLectura} rows={7} onFocus={() => { ultimo.current = 'texto'; }} onChange={(e) => setTexto(e.target.value)} />
+        <label htmlFor="correo-texto">Texto *</label>
+        <textarea id="correo-texto" placeholder="Ej: Estimados, adjuntamos la guía {guia} del servicio de custodia. Saludos cordiales." ref={textoRef} value={texto} disabled={soloLectura} rows={7} onFocus={() => { ultimo.current = 'texto'; }} onChange={(e) => setTexto(e.target.value)} />
       </div>
       {!soloLectura && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 16 }}>
@@ -116,17 +120,19 @@ export default function CorreoConfig({
       )}
 
       <div className="form-group" style={{ maxWidth: 320, marginBottom: 16 }}>
-        <label>Teléfono de Operaciones</label>
-        <input value={telefono} disabled={soloLectura} maxLength={30} onChange={(e) => setTelefono(e.target.value)} placeholder="Ej: 0999999999" />
+        <label htmlFor="correo-telefono">Teléfono de Operaciones</label>
+        <input id="correo-telefono" value={telefono} disabled={soloLectura} maxLength={30} onChange={(e) => setTelefono(e.target.value)} placeholder="Ej: 0991234567" />
+        <AvisoCampo aviso={avisoTelefono(telefono)} />
         <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>Se usará en la siguiente fase, para que el custodio pueda llamar a la oficina.</span>
       </div>
 
       {!soloLectura && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button type="button" className="auth-btn" disabled={!cambio || guardando} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" className="auth-btn" disabled={!cambio || guardando || faltan.length > 0} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <FaltaLista faltan={faltan} />
           {aviso && !cambio && <span style={{ fontSize: '0.82rem', color: '#276749' }}>{aviso}</span>}
         </div>
       )}
-    </div>
+    </BloqueConfig>
   );
 }

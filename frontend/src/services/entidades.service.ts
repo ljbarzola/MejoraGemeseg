@@ -187,6 +187,10 @@ export interface GuardiaPadron {
   lastSyncAt: string | null;
   /** true = la creó Operaciones desde un viaje y todavía no tiene carpeta en Drive. */
   sinCarpeta?: boolean;
+  /** Día de ingreso (AAAA-MM-DD) guardado en su ficha; null si nadie lo ha puesto. */
+  fechaIngreso?: string | null;
+  /** true = ya salió (su movimiento más reciente es una salida completada en RRHH). */
+  fuera?: boolean;
 }
 
 // Vive en RRHH (/personal/guardias), no en Custodias: esta pantalla es de
@@ -194,6 +198,12 @@ export interface GuardiaPadron {
 // que no tiene contratado ese módulo.
 export const getGuardias = (): Promise<GuardiaPadron[]> =>
   api.get('/personal/guardias').then((r) => r.data);
+
+/** Corrige SOLO la fecha de ingreso (AAAA-MM-DD; null la borra). Pueden RRHH y Operaciones. El estado no se cambia aquí. */
+export const setFechaIngresoGuardia = (cedula: string, fechaIngreso: string | null) =>
+  api
+    .patch(`/personal/guardias/${encodeURIComponent(cedula)}/fecha-ingreso`, { fechaIngreso })
+    .then((r) => r.data as { cedula: string; fechaIngreso: string | null });
 
 // ASIGNACIONES DE GUARDIAS (historial de solo lectura, generado por el sync
 // de Drive — ver syncEntidadesFolder más abajo)

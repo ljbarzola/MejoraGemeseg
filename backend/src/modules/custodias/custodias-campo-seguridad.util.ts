@@ -12,10 +12,13 @@ export const MAX_MINIATURA_BYTES = 200 * 1024;
 export const MAX_FIRMA_BYTES = 300 * 1024;
 
 // OBSERVACION: algo de los datos del viaje que el custodio avisa que está mal o distinto (no cambia el estado).
-export const TIPOS_EVENTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'OBSERVACION'] as const;
+// MARCACION: la marcación periódica del viaje en camino (Fase C); lleva `datos.intacta`.
+export const TIPOS_EVENTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'OBSERVACION', 'MARCACION'] as const;
 export type TipoEvento = (typeof TIPOS_EVENTO)[number];
-export const TIPOS_NOVEDAD = ['TRAFICO', 'RETEN', 'DESVIO', 'AVERIA', 'ACCIDENTE', 'OTRO'] as const;
-export const MOMENTOS_FOTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'LIBRE'] as const;
+// PARADA: una detención del viaje (Fase C); lleva `datos.motivo` y `datos.autorizada`.
+export const TIPOS_NOVEDAD = ['TRAFICO', 'RETEN', 'DESVIO', 'AVERIA', 'ACCIDENTE', 'OTRO', 'PARADA'] as const;
+// SELLO: la foto de un sello (el sello la enlaza con su `fotoUuid`). MARCACION y CARGA: fotos de la marcación periódica.
+export const MOMENTOS_FOTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'LIBRE', 'SELLO', 'MARCACION', 'CARGA'] as const;
 /** De dónde salió la foto: tomada con la cámara en ese momento o elegida de la galería del celular. */
 export const ORIGENES_FOTO = ['CAMARA', 'GALERIA'] as const;
 export type OrigenFoto = (typeof ORIGENES_FOTO)[number];
@@ -74,6 +77,30 @@ const derivar = (pin: string, sal: Buffer): Promise<Buffer> =>
 export const generarPin = (): string => String(randomInt(0, 10000)).padStart(4, '0');
 
 export const esPinValido = (v: unknown): v is string => typeof v === 'string' && /^\d{4}$/.test(v);
+
+/**
+ * PIN que la oficina escribe a mano: debe ser de 4 dígitos y no trivial. Devuelve el mensaje para la oficina o null
+ * si está bien. Se rechazan los 4 dígitos iguales (0000, 7777) y las escaleras que suben o bajan de uno en uno
+ * (1234, 0123, 4321, 9876), contando que después del 9 sigue el 0 (7890, 3210).
+ */
+export function motivoPinDebil(pin: unknown): string | null {
+  if (!esPinValido(pin)) return 'El PIN debe tener exactamente 4 números.';
+  const d = pin.split('').map(Number);
+  if (d.every((x) => x === d[0])) return 'Ese PIN es muy fácil de adivinar (los 4 números iguales). Elige otro.';
+  const sube = d.every((x, i) => i === 0 || x === (d[i - 1] + 1) % 10);
+  const baja = d.every((x, i) => i === 0 || x === (d[i - 1] + 9) % 10);
+  if (sube || baja) return 'Ese PIN es muy fácil de adivinar (números seguidos, como 1234). Elige otro.';
+  return null;
+}
+
+/** PIN al azar que nunca es uno de los débiles de arriba. */
+export function generarPinSeguro(): string {
+  for (let i = 0; i < 50; i++) {
+    const pin = generarPin();
+    if (!motivoPinDebil(pin)) return pin;
+  }
+  return '7351';
+}
 
 /** `sal:hash` en hexadecimal (scrypt con sal aleatoria). */
 export async function hashearPin(pin: string): Promise<string> {

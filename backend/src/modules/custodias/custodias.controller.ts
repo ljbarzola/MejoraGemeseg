@@ -17,6 +17,7 @@ import type { Response } from 'express';
 import { CustodiasService } from './custodias.service';
 import { CustodiasPersonalService } from './custodias-personal.service';
 import { CreatePersonaCustodiaDto } from './dto/create-persona.dto';
+import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
 import { CustodiasEnvioService } from './custodias-envio.service';
 import { EnviarGuiaDto } from './dto/custodias-config.dto';
 import { CreateCustodiaDto } from './dto/create-custodia.dto';
@@ -39,6 +40,14 @@ export class CustodiasController {
   @Section('OPERACIONES', 'write')
   crearPersona(@Body() dto: CreatePersonaCustodiaDto, @Req() req: any) {
     return this.personalService.crear(req.user.companyId, req.user.userId, dto);
+  }
+
+  // Poner la cédula a quien aparece «Sin cédula» (selector del viaje y Guardias de Operaciones). Es lo único de la
+  // ficha de una persona que Operaciones puede escribir; el resto sigue siendo de RRHH.
+  @Post('personal/cedula')
+  @Section('OPERACIONES', 'write')
+  ponerCedulaPersona(@Body() dto: PonerCedulaPersonaDto, @Req() req: any) {
+    return this.personalService.ponerCedula(req.user.companyId, dto);
   }
 
   @Post()
@@ -100,6 +109,13 @@ export class CustodiasController {
     return this.envioService.historial(id, req.user.companyId);
   }
 
+  // Correos para marcar con casilla en «Enviar al cliente» (cliente, contactos y usados antes).
+  @Get(':id/destinatarios')
+  @Section('OPERACIONES', 'view')
+  destinatariosEnvio(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.envioService.destinatarios(id, req.user.companyId);
+  }
+
   @Post(':id/enviar')
   @Section('OPERACIONES', 'write')
   enviar(
@@ -108,6 +124,26 @@ export class CustodiasController {
     @Req() req: any,
   ) {
     return this.envioService.enviar(id, req.user.companyId, req.user, dto);
+  }
+
+  // Reporte de trazabilidad (PDF): bitácora de trayecto, fotos y mapa de las marcaciones GPS.
+  @Get(':id/trazabilidad.pdf')
+  @Section('OPERACIONES', 'view')
+  async exportarTrazabilidad(
+    @Param('id', ParseIntPipe) id: number,
+    @Query('incluirNoRealizadas') incluirNoRealizadas: string | undefined,
+    @Req() req: any,
+    @Res() res: Response,
+  ) {
+    const { buffer, nombreArchivo } = await this.envioService.pdfDeTrazabilidad(
+      id,
+      req.user.companyId,
+      incluirNoRealizadas === 'true',
+    );
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Length', buffer.length.toString());
+    res.setHeader('Content-Disposition', `inline; filename="${nombreArchivo}"`);
+    res.end(buffer);
   }
 
   @Get(':id/pdf')
@@ -142,17 +178,23 @@ export class CustodiasController {
 
   @Patch(':id/estado')
   @Section('OPERACIONES', 'write')
-  updateEstado(
+  async updateEstado(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEstadoDto,
     @Req() req: any,
   ) {
-    return this.custodiasService.updateEstado(
+    const actualizada = await this.custodiasService.updateEstado(
       id,
       dto.estado,
       req.user.companyId,
       dto.fecha,
     );
+    // Fase D: si la oficina marcó «Llegó», se envían solos los documentos al cliente (según la configuración de la
+    // empresa). `alLlegar` nunca lanza ni retrasa el resultado más allá del envío.
+    if (dto.estado === 'LLEGO') {
+      await this.envioService.alLlegar(id, req.user.companyId);
+    }
+    return actualizada;
   }
 
   @Delete(':id')
