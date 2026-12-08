@@ -20,6 +20,35 @@ const OTRA_ENTIDAD = /\b(empresa|compania|cliente|entidad|institucion|empleador)
 const NOMBRE_COMPLETO =
   /^(nombre|nombres|nombre completo|nombres completos|nombre y apellido|nombre y apellidos|nombres y apellidos|apellidos y nombres|apellidos y nombre|(nombre|nombres)( completo| completos)? (del|de la) (trabajador|trabajadora|empleado|empleada|guardia|colaborador|colaboradora|contratado|contratada|persona)|trabajador|trabajadora|empleado|empleada|guardia|colaborador|colaboradora)$/;
 
+// ── Datos del contrato y de la empresa ──────────────────────────────────────
+// «Día», «Mes», «Año», «Ciudad», «RUC», «Representante legal»… en un documento
+// son del DOCUMENTO o de la EMPRESA, no del guardia, aunque la usuaria haya
+// creado un campo con ese nombre en la ficha. Por eso se evalúan ANTES de
+// comparar con los campos personalizados de la ficha. Solo coinciden nombres
+// completos (con ^…$): «ciudad de nacimiento» o «teléfono del representante»
+// no entran aquí.
+const REGLAS_CONTRATO: Array<[RegExp, string]> = [
+  [/^(dia|dia de hoy|dia de firma|dia firma|dia actual|dia de suscripcion)$/, 'DIA'],
+  [/^(mes numero|mes en numero|mes num|numero de mes|numero del mes)$/, 'MES'],
+  [/^(mes|mes actual|mes de hoy|mes de firma|mes firma|mes en letras|mes letras|mes de suscripcion)$/, 'MES_LETRAS'],
+  [/^(ano|anio|ano actual|anio actual|ano de hoy|ano de firma|ano firma|ano de suscripcion)$/, 'ANIO'],
+  [/^fecha( de hoy| de firma| actual| de suscripcion)? (en )?letras$/, 'FECHA_LETRAS'],
+  [/^fecha( actual| de hoy| de firma| de suscripcion| de inicio| de ingreso| de contratacion)?$/, 'FECHA_INICIO'],
+  [/^(ciudad|ciudad de firma|ciudad firma|ciudad de suscripcion|lugar|lugar de firma|lugar de suscripcion)$/, 'CIUDAD_FIRMA'],
+  [/^(ruc|ruc de la empresa|ruc empresa|ruc del empleador|ruc empleador)$/, 'EMPRESA_RUC'],
+  [/^((nombre )?(del |de la )?(representante legal|representante)( (de la|del) (empresa|compania|empleador))?)$/, 'EMPRESA_REPRESENTANTE'],
+];
+
+function sugerirContrato(t: string, candidatos: CandidatoCampo[]): string | null {
+  for (const [regla, codigo] of REGLAS_CONTRATO) {
+    if (!regla.test(t)) continue;
+    // Si ya se cargó la lista del servidor y ese dato no está, no se sugiere un código fantasma.
+    if (candidatos.length > 0 && !candidatos.some((c) => c.code === codigo)) return null;
+    return codigo;
+  }
+  return null;
+}
+
 function sugerirDesde(t: string): string | null {
   if (!t) return null;
 
@@ -36,12 +65,15 @@ function sugerirDesde(t: string): string | null {
   // A partir de aquí son datos personales: si es de otra persona o empresa, manual.
   if (OTRA_PERSONA.test(t) || OTRA_ENTIDAD.test(t)) return null;
 
+  // «Ciudad de nacimiento», «ciudad de domicilio»…: son lugares, no la fecha ni la dirección
+  // (y no hay un dato para ellos): quedan manuales. «Ciudad» sola es del contrato (arriba).
+  if (/\b(ciudad|lugar|provincia|canton|pais|parroquia)\b/.test(t)) return null;
+
   if (/\bnacimiento\b/.test(t)) return 'FECHA_NACIMIENTO';
   if (/\b(cedula|identificacion|ci)\b/.test(t)) return 'CEDULA';
   if (/\b(puesto|cargo|ocupacion)\b/.test(t)) return 'PUESTO';
   if (/\b(horario|jornada)\b/.test(t)) return 'HORARIO';
   if (/\b(salario|sueldo|remuneracion)\b/.test(t)) return 'SALARIO';
-  if (/^fecha( actual| de hoy| de inicio| de ingreso| de contratacion)?$/.test(t)) return 'FECHA_INICIO';
   if (/\b(telefono|celular|movil|convencional)\b/.test(t)) return 'TELEFONO';
   if (/\b(correo|email|e mail|mail)\b/.test(t)) return 'EMAIL';
   if (/\b(direccion|domicilio)\b/.test(t)) return 'DIRECCION';
@@ -130,8 +162,9 @@ function sugerirPorParecido(t: string, candidatos: CandidatoCampo[]): string | n
 
 /**
  * Código sugerido para «Autocompletar con» de esa variable, o null si debe
- * quedar manual. Orden: nombre idéntico a un campo de la ficha → reglas de los
- * datos fijos del sistema → parecido de nombres con cualquier dato disponible.
+ * quedar manual. Orden: datos del contrato/empresa (día, mes, año, ciudad, RUC…)
+ * → nombre idéntico a un campo de la ficha → reglas de los datos fijos del
+ * guardia → parecido de nombres con cualquier dato disponible.
  */
 export function sugerirCampoSistema(
   variableName: string,
@@ -141,6 +174,11 @@ export function sugerirCampoSistema(
   const textos = [normalizar(variableName), label ? normalizar(label) : ''].filter(Boolean);
   const personalizados = candidatos.filter((c) => c.personalizado);
 
+  // Datos del contrato y de la empresa: mandan sobre los campos de la ficha.
+  for (const t of textos) {
+    const delContrato = sugerirContrato(t, candidatos);
+    if (delContrato) return delContrato;
+  }
   for (const t of textos) {
     const exacto = personalizados.filter((c) => parecido(t, normalizar(c.label)) === 1);
     if (exacto.length === 1) return exacto[0].code;

@@ -1,4 +1,4 @@
-import { IsString, IsOptional, Matches } from 'class-validator';
+import { IsString, IsOptional, Matches, MaxLength } from 'class-validator';
 
 export class UpdateCompanyDto {
   @IsOptional()
@@ -51,4 +51,17 @@ export class UpdateCompanyDto {
   @IsOptional()
   @IsString()
   domain?: string;
+
+  // RUC de la empresa (13 dígitos). Vacío = borrarlo. El formato lo valida CompaniesService.update
+  // con un mensaje en español.
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  ruc?: string;
+
+  // Representante legal: sale en los documentos de RRHH (variable EMPRESA_REPRESENTANTE).
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  representanteLegal?: string;
 }
