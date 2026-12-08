@@ -15,6 +15,7 @@ export function useModuloContratos() {
     enCP,
     base: enCP ? '/contratacion-publica/contratos' : '/operaciones/contratos',
     modulo: enCP ? 'Contratación Pública' : 'Operaciones',
-    puedeEditar: canWrite('OPERACIONES') || canWrite('CONTRATACION_PUBLICA'),
+    // Cada módulo manda con su propio permiso: en Contratación Pública el de CP, en Operaciones el de Operaciones.
+    puedeEditar: canWrite(enCP ? 'CONTRATACION_PUBLICA' : 'OPERACIONES'),
   };
 }

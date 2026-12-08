@@ -98,7 +98,7 @@ export default function CompanyAdminPermissions() {
     const fila = u.permissions.find(p => p.section === s.key);
     if (fila) return { canView: fila.canView, canWrite: fila.canWrite };
     const abierta = !s.cerradaPorDefecto;
-    return { canView: abierta, canWrite: abierta };
+    return { canView: abierta, canWrite: abierta && !s.soloVerPorDefecto };
   };
 
   const selectUser = (u: UserWithPermissions) => {

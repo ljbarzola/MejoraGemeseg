@@ -4,6 +4,7 @@ import { Reflector } from '@nestjs/core';
 import { PermissionsController } from './permissions.controller';
 import {
   PermissionsService,
+  permiteEscribirSinFila,
   permiteSinFila,
   SECCIONES_CERRADAS_POR_DEFECTO,
 } from './permissions.service';
@@ -45,6 +46,19 @@ describe('permisos: Sistemas cerrado por defecto', () => {
       ]);
       expect(await service.hasSectionAccess(actor, 'SISTEMAS')).toBe(false);
       expect(await service.hasSectionAccess(actor, 'VENTAS')).toBe(true);
+    });
+
+    it('hasSectionAccess: sin fila en Contratación Pública / Operaciones se ve pero NO se escribe', async () => {
+      prisma.companySection.findMany.mockResolvedValue([
+        { section: 'CONTRATACION_PUBLICA', fixedForAll: false },
+        { section: 'OPERACIONES', fixedForAll: false },
+      ]);
+      for (const sec of ['CONTRATACION_PUBLICA', 'OPERACIONES']) {
+        expect(await service.hasSectionAccess(actor, sec, 'view')).toBe(true);
+        expect(await service.hasSectionAccess(actor, sec, 'write')).toBe(false);
+      }
+      expect(permiteEscribirSinFila('VENTAS')).toBe(true);
+      expect(permiteEscribirSinFila('OPERACIONES')).toBe(false);
     });
 
     it('hasSectionAccess: con fila explícita en SISTEMAS manda la fila', async () => {

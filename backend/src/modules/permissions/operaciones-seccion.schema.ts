@@ -89,3 +89,42 @@ export async function asegurarSeccionOperaciones(
     return true;
   });
 }
+
+/**
+ * Custodias vuelve a ser una sección con permiso propio (2026-12-08): cada módulo manda con su
+ * permiso. UNA SOLA VEZ se copia lo que ya existía para que nadie pierda los viajes:
+ *   1. CUSTODIAS se enciende en cada empresa que tiene OPERACIONES (con su marca «fija para todos»).
+ *   2. Cada persona con fila de permiso de OPERACIONES recibe la misma fila para CUSTODIAS (sin pisar
+ *      una que ya exista), de modo que quien estaba restringido sigue igual de restringido.
+ * Es aditivo: solo inserta filas nuevas (`ON CONFLICT DO NOTHING`).
+ */
+export const MIGRACION_CUSTODIAS_SECCION = 'custodias-seccion-2026-12';
+
+export const SQL_EMPRESAS_CUSTODIAS = `INSERT INTO "CompanySection" ("companyId", "section", "fixedForAll")
+  SELECT "companyId", 'CUSTODIAS', "fixedForAll"
+  FROM "CompanySection"
+  WHERE "section" = 'OPERACIONES'
+  ON CONFLICT ("companyId", "section") DO NOTHING`;
+
+export const SQL_PERMISOS_CUSTODIAS = `INSERT INTO "UserPermission" ("userId", "section", "canView", "canWrite")
+  SELECT "userId", 'CUSTODIAS', "canView", "canWrite"
+  FROM "UserPermission"
+  WHERE "section" = 'OPERACIONES'
+  ON CONFLICT ("userId", "section") DO NOTHING`;
+
+/** Devuelve true si la copia se hizo ahora, false si ya estaba hecha. */
+export async function asegurarSeccionCustodias(
+  prisma: PrismaCrudo,
+): Promise<boolean> {
+  await prisma.$executeRawUnsafe(MIGRACION_DATOS_DDL);
+  return prisma.$transaction(async (tx) => {
+    const marcadas = await tx.$executeRawUnsafe(
+      SQL_MARCAR_MIGRACION,
+      MIGRACION_CUSTODIAS_SECCION,
+    );
+    if (marcadas === 0) return false;
+    await tx.$executeRawUnsafe(SQL_EMPRESAS_CUSTODIAS);
+    await tx.$executeRawUnsafe(SQL_PERMISOS_CUSTODIAS);
+    return true;
+  });
+}

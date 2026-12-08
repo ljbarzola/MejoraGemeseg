@@ -72,6 +72,11 @@ interface Props {
   className?: string;
   style?: React.CSSProperties;
   placeholder?: string;
+  /**
+   * Avisa si lo escrito NO es un día real o está a medias (31/02/2026, 12/0). Mientras tanto `onChange` no se llama
+   * y el valor anterior sigue vigente, así que el formulario debe impedir guardar («Revisar: …»).
+   */
+  onInvalidoChange?: (invalido: boolean) => void;
 }
 
 /**
@@ -81,7 +86,7 @@ interface Props {
  * y emite el valor en ISO (yyyy-mm-dd) para que el resto del formulario
  * no cambie.
  */
-export default function DateInput({ value, onChange, id, name, required, disabled, min, max, className, style, placeholder = 'dd/mm/aaaa' }: Props) {
+export default function DateInput({ value, onChange, id, name, required, disabled, min, max, className, style, placeholder = 'dd/mm/aaaa', onInvalidoChange }: Props) {
   const [text, setText] = useState(() => isoToDisplay(value));
   const [open, setOpen] = useState(false);
   const [viewYear, setViewYear] = useState(() => {
@@ -134,10 +139,12 @@ export default function DateInput({ value, onChange, id, name, required, disable
   const commitText = (next: string) => {
     setText(next);
     if (next === '') {
+      onInvalidoChange?.(false);
       onChange('');
       return;
     }
     const iso = displayToIso(next);
+    onInvalidoChange?.(!iso);
     if (iso) onChange(iso);
   };
 
@@ -146,6 +153,7 @@ export default function DateInput({ value, onChange, id, name, required, disable
   const pickDay = (day: number) => {
     const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     if (!inRange(iso)) return;
+    onInvalidoChange?.(false);
     onChange(iso);
     setText(isoToDisplay(iso));
     setOpen(false);

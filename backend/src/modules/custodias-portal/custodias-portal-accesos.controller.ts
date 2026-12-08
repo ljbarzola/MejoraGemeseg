@@ -21,7 +21,7 @@ interface AuthedRequest {
 
 /**
  * Accesos de los clientes al portal, desde «Custodias › Clientes». Ver = mirar la lista; escribir = crear, reenviar el
- * enlace, activar y desactivar (permisos de OPERACIONES). Sin empresa (super admin) no hay clientes que gestionar.
+ * enlace, activar y desactivar (permisos de CUSTODIAS). Sin empresa (super admin) no hay clientes que gestionar.
  */
 @Controller('custodias-clientes/:salesClientId/accesos')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -34,7 +34,7 @@ export class CustodiasPortalAccesosController {
   }
 
   @Get()
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   listar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -43,7 +43,7 @@ export class CustodiasPortalAccesosController {
   }
 
   @Post()
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   crear(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -59,7 +59,7 @@ export class CustodiasPortalAccesosController {
 
   @Post(':accesoId/reenviar')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   reenviar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -70,7 +70,7 @@ export class CustodiasPortalAccesosController {
 
   @Post(':accesoId/desactivar')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   desactivar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -86,7 +86,7 @@ export class CustodiasPortalAccesosController {
 
   @Post(':accesoId/activar')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   activar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,

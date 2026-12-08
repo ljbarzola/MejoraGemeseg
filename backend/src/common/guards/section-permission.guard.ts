@@ -9,7 +9,11 @@ import {
   PermissionsService,
   esAdminDeEmpresaEnSeccionBase,
   esSeccionSiempreVisible,
+  fijaDaAcceso,
+  permiteEscribirSinFila,
   permiteSinFila,
+  sectionParaPeticion,
+  CABECERA_MODULO,
 } from '../../modules/permissions/permissions.service';
 import {
   SECTION_KEY,
@@ -24,8 +28,10 @@ import {
  *   1. Super admin (companyId null) → pasa siempre.
  *   2. Sección no habilitada para la empresa → 403.
  *   3. Existe fila UserPermission para la sección → manda su canView/canWrite.
- *   4. No existe fila → se permite (el default es permisivo), salvo en las
- *      secciones cerradas por defecto (SISTEMAS; ver permiteSinFila).
+ *   4. No existe fila → se permite ver y escribir (el default es permisivo), salvo en las
+ *      secciones cerradas por defecto (SISTEMAS…; ver permiteSinFila) y en las de «solo ver sin
+ *      fila» (Contratación Pública, Operaciones, Custodias: ahí sin fila no se escribe).
+ *   5. Rutas compartidas (@SectionAny): cada módulo manda con su propio permiso, según X-Modulo.
  *
  * El punto 4 es deliberado: invertirlo dejaría fuera a todos los usuarios que
  * hoy no tienen permisos explícitos cargados.
@@ -53,16 +59,19 @@ export class SectionPermissionGuard implements CanActivate {
 
     if (!requirement) return true;
 
-    const { user } = context.switchToHttp().getRequest<{ user?: AuthUser }>();
+    const { user, headers } = context.switchToHttp().getRequest<{
+      user?: AuthUser;
+      headers?: Record<string, string | string[] | undefined>;
+    }>();
     if (!user) throw new ForbiddenException('No autenticado');
 
     if (this.permissionsService.isSuperAdmin(user)) return true;
 
-    // @SectionAny: pasa con acceso a cualquiera de las secciones (misma regla que hasSectionAccess).
+    // @SectionAny (pantallas compartidas por varios módulos): manda UNA sola sección, la del módulo
+    // desde donde se trabaja (cabecera X-Modulo; ver sectionParaPeticion). Ya no basta «cualquiera».
     if (requirement.sections && requirement.sections.length > 1) {
-      for (const s of requirement.sections) {
-        if (await this.permissionsService.hasSectionAccess(user, s, requirement.access)) return true;
-      }
+      const elegida = sectionParaPeticion(requirement.sections, headers?.[CABECERA_MODULO]);
+      if (await this.permissionsService.hasSectionAccess(user, elegida, requirement.access)) return true;
       throw new ForbiddenException(
         requirement.access === 'write'
           ? 'No tienes permiso para modificar esto'
@@ -92,13 +101,26 @@ export class SectionPermissionGuard implements CanActivate {
     // El administrador de la empresa no pierde Administración ni Mi Empresa (ver permissions.service).
     if (esAdminDeEmpresaEnSeccionBase(user, requirement.section)) return true;
     const fijas = await this.permissionsService.getFixedSections(user.companyId);
-    if (fijas.includes(requirement.section)) return true;
+    if (fijas.includes(requirement.section) && fijaDaAcceso(requirement.section, requirement.access)) {
+      return true;
+    }
 
     const perms = await this.permissionsService.getUserPermissions(user.userId);
     const perm = perms.find((p) => p.section === requirement.section);
     if (!perm) {
-      if (permiteSinFila(requirement.section)) return true;
-      throw new ForbiddenException(`No tienes acceso a ${requirement.section}`);
+      // Contratación Pública y Operaciones: sin fila se ve, pero no se escribe.
+      if (
+        requirement.access === 'write'
+          ? permiteEscribirSinFila(requirement.section)
+          : permiteSinFila(requirement.section)
+      ) {
+        return true;
+      }
+      throw new ForbiddenException(
+        requirement.access === 'write'
+          ? 'No tienes permiso para modificar esto'
+          : 'No tienes acceso a esta información',
+      );
     }
 
     const allowed =
@@ -106,8 +128,8 @@ export class SectionPermissionGuard implements CanActivate {
     if (!allowed) {
       throw new ForbiddenException(
         requirement.access === 'write'
-          ? `No tienes permiso de escritura sobre ${requirement.section}`
-          : `No tienes acceso a ${requirement.section}`,
+          ? 'No tienes permiso para modificar esto'
+          : 'No tienes acceso a esta información',
       );
     }
 

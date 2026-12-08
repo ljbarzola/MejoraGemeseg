@@ -12,6 +12,8 @@ export interface SectionConfig {
   fixedLockedByCode?: boolean;
   /** Sin fila de permiso la persona NO entra (Sistemas, Bitácora, Contabilidad, Marketing). */
   cerradaPorDefecto?: boolean;
+  /** Sin fila de permiso la persona ve pero NO escribe (Contratación Pública y Operaciones). */
+  soloVerPorDefecto?: boolean;
 }
 
 export interface UserPerm {

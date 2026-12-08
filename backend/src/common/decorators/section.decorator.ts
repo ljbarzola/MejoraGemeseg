@@ -22,7 +22,8 @@ export const Section = (section: string, access: SectionAccess = 'view') =>
   SetMetadata(SECTION_KEY, { section, access });
 
 /**
- * Como @Section, pero basta con tener acceso a UNA de las secciones (2026-11-16: los contratos y
+ * Pantallas compartidas por varios módulos (contratos, puestos, entidades): manda UNA sola sección, la del módulo
+ * desde donde se trabaja (cabecera X-Modulo, ver sectionParaPeticion; 2026-12-08). Antes bastaba con UNA de las secciones (2026-11-16: los contratos y
  * sus puestos se manejan desde Operaciones y desde Contratación Pública).
  *
  *   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
