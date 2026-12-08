@@ -337,7 +337,7 @@ Agregado el 2026-10-23 con Cacao (las tres pautas fijas de la usuaria; ver `.age
 
 ### Regla: Una Ventana de Formulario Larga se Agrupa en Bloques con Título y Borde; Solo Llevan Fondo los Bloques que Aparecen Según una Opción Elegida (Leidy, 2026-11-25)
 - **Contexto:** el formulario de «Nueva custodia» creció hasta replicar la hoja de papel (servicio, salida y llegada, personal, celular, contenedores, furgón y haciendas, firma). Con todo en una sola columna de campos sueltos era difícil de recorrer.
-- **Regla:** se agrupa en bloques con título, borde y esquinas redondeadas (`Bloque` en `CustodiaFormModal.tsx`). **Decisión de la usuaria: solo llevan fondo tintado los bloques que existen porque se eligió un tipo** (Contenedores en azul para Puerto; Furgón y Haciendas en amarillo para Hacienda); los demás bloques van con borde y SIN fondo. Así el color dice «esto depende del tipo de servicio» y no decora.
+- **Regla:** se agrupa en bloques con título, borde y esquinas redondeadas (`Bloque` en `CustodiaFormModal.tsx`). **Decisión de la usuaria: solo llevan fondo tintado los bloques que existen porque se eligió un tipo** (Contenedores en azul para el tipo Contenedores; Furgón y Haciendas en amarillo para Hacienda); los demás bloques van con borde y SIN fondo. Así el color dice «esto depende del tipo de servicio» y no decora.
 - **No hacer:** pintar todos los bloques de color, ni usar fondos distintos solo por variar.
 
 ## 28. Texto largo recortado en una tabla: un clic lo abre completo en una ventana
@@ -406,6 +406,13 @@ Referencia: Custodias › Configuración (`CustodiasConfiguracionPage.tsx`, `com
 - **Los enlaces viejos no se rompen:** cuando una sección que era pestaña pasa a ser bloque, un mapa de valores antiguos (`ANTIGUAS`) reescribe `?sub=` a la pestaña y bloque nuevos sin añadir un paso al historial.
 - **El «?» de ayuda** lista cada bloque con el nombre «Pestaña › Bloque», igual que está en pantalla. Quien solo puede ver lo ve todo en solo lectura (§21). Las tablas dentro de un bloque siguen §33.
 - **No hacer:** una pestaña por cada sección pequeña, bloques sin borde ni descripción, o cambiar a bloques sin mapear los `?sub=` viejos.
+
+## 36. Tarjeta compacta de tablero: título solo en su línea y metadatos debajo (2026-12-07)
+
+### Regla: en un tablero por estados, el título ocupa toda la primera línea y una sola fila de metadatos va debajo; nada comparte línea con el título
+- **Contexto:** el Tablero global tenía tarjetas altas (etiqueta, título, proyecto, 2 líneas de descripción, pie) en 4 columnas iguales. Un primer rediseño puso la etiqueta de prioridad al lado del título y el título quedó «hecho a un lado»; además la franja de 4 contadores arriba no le gustó a Leidy y se quitó.
+- **Regla:** (1) tarjeta de dos filas con padding uniforme: el título a todo el ancho (hasta 2 líneas con «…») y debajo UNA fila de metadatos: a la izquierda prioridad (punto de color + texto pequeño) y chip del proyecto; a la derecha responsables (avatares) o «Claude» si no hay responsable (decisión de Leidy, no «Sin asignar»). Sin descripción en la tarjeta: se lee al abrir la tarea (`TaskDetailModal`). (2) Las flechas para mover de estado ocupan el sitio de los avatares al pasar el mouse en escritorio (no empujan ni tapan nada) y van siempre visibles junto a ellos en pantalla táctil o angosta. (3) Una acción propia de una columna (`Probar` en «En revisión») es un botón pequeño visible en la fila de metadatos y abre la tarea ya en lo que importa (`enfocarPasos`). (4) La columna de lo ya hecho va más angosta y plegada (últimos 7 días + «Ver todas»). Referencia: `pages/tasks/MiTableroPage.tsx` y su `.css` (clases `tg-`).
+- **No hacer:** poner la etiqueta de prioridad en la misma línea que el título, mostrar la descripción en la tarjeta, ni contar como «mías» las tareas sin responsable.
 
 ## Versión
 - v2.7 - Diciembre 2026 (§34: alarma de la oficina, aviso grande solo para lo nuevo y franja al minimizar; §35: configuración en pocas pestañas con bloques e índice «Ir a»)

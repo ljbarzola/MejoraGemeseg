@@ -814,6 +814,11 @@ body {
   text-overflow: ellipsis;
 }
 
+/* Lista de Entidades (Contratación Pública y Operaciones): el nombre es lo que más largo viene y lo que más
+   se busca, así que arranca con más ancho que el resto (quien arrastre el borde manda: ese ancho se recuerda). */
+.resizable-table.tabla-entidades th:first-child { width: 40%; }
+.resizable-table.tabla-entidades--cp th:first-child { width: 29%; }
+
 .col-resizer {
   position: absolute;
   top: 0;
@@ -6232,3 +6237,6 @@ textarea.chat-input {
 .dashboard-tabla-seccion .tasks-table-wrapper.tabla-viva { max-height: calc(100vh - 48px); }
 .dashboard-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
 .dashboard-accion { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+/* Entidades: el nombre se muestra completo (2026-12-08) */
+.tasks-table td .truncate.entidad-nombre-completo { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
