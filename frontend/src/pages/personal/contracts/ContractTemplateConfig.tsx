@@ -19,6 +19,8 @@ import { sugerirCampoSistema } from '../../../utils/sugerirCampoSistema';
 
 const NEW_TYPE_OPTION = '__new__';
 const MAX_DOCX_MB = 10;
+// Formatos que el servidor reconoce; los que no son .docx los convierte él a Word.
+const EXTENSIONES_PLANTILLA = ['.docx', '.docm', '.dotx', '.doc', '.dot', '.odt', '.rtf'];
 
 export default function ContractTemplateConfig() {
   const { id } = useParams<{ id: string }>();
@@ -94,12 +96,14 @@ export default function ContractTemplateConfig() {
       if (!isEdit) {
         const created = await createContractTemplate({ name, type, driveUrl });
         tid = created.id;
-        navigate(`/rrhh/contracts/plantillas/${tid}`, { replace: true });
       } else {
         await updateContractTemplate(+id!, { name, type, driveUrl });
       }
       if (tid) await downloadContractTemplateFromDrive(tid);
       setStep(2);
+      // La URL cambia al final: si cambiara antes, la pantalla se recargaría con
+      // la plantilla aún sin documento y perdería lo que se está haciendo.
+      if (!isEdit && tid) navigate(`/rrhh/contracts/plantillas/${tid}`, { replace: true });
     } catch (err: any) {
       setError(
         err?.response?.data?.message ||
@@ -117,8 +121,8 @@ export default function ContractTemplateConfig() {
     setError('');
     if (!name.trim()) { setError('Ponle un nombre a la plantilla.'); return; }
     if (!type.trim()) { setError('Elige o escribe el tipo de documento.'); return; }
-    if (!file.name.toLowerCase().endsWith('.docx')) {
-      setError('El archivo debe ser un documento de Word (.docx). Si es un .doc antiguo, ábrelo en Word y guárdalo como .docx.');
+    if (!EXTENSIONES_PLANTILLA.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+      setError(`Ese formato no sirve como plantilla. Sube un documento de Word (.docx, .doc), LibreOffice (.odt) o RTF. Un PDF no se puede editar, así que no vale.`);
       return;
     }
     if (file.size > MAX_DOCX_MB * 1024 * 1024) {
@@ -131,7 +135,6 @@ export default function ContractTemplateConfig() {
       if (!isEdit) {
         const created = await createContractTemplate({ name, type });
         tid = created.id;
-        navigate(`/rrhh/contracts/plantillas/${tid}`, { replace: true });
       } else {
         await updateContractTemplate(+id!, { name, type });
       }
@@ -141,6 +144,9 @@ export default function ContractTemplateConfig() {
       setDocxCargado(true);
       setNombreArchivo(file.name);
       setStep((s) => Math.max(s, 2));
+      // La URL cambia al final: si cambiara antes de subir, la pantalla se
+      // recargaría con la plantilla aún sin documento y parecería que no subió.
+      if (!isEdit && tid) navigate(`/rrhh/contracts/plantillas/${tid}`, { replace: true });
     } catch (err: any) {
       setError(err?.response?.data?.message || 'No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
@@ -169,7 +175,7 @@ export default function ContractTemplateConfig() {
         const label = existing?.label || v.replace(/_/g, ' ');
         let systemField = existing?.systemField ?? null;
         if (!systemField) {
-          systemField = sugerirCampoSistema(v, label);
+          systemField = sugerirCampoSistema(v, label, systemFields);
           if (systemField) sugeridosAhora.add(v);
         }
         return {
@@ -209,7 +215,7 @@ export default function ContractTemplateConfig() {
     const sugeridosAhora = new Set<string>();
     const nuevos = fields.map((f) => {
       if (f.systemField) return f;
-      const sugerido = sugerirCampoSistema(f.variableName, f.label);
+      const sugerido = sugerirCampoSistema(f.variableName, f.label, systemFields);
       if (!sugerido) return f;
       sugeridosAhora.add(f.variableName);
       return { ...f, systemField: sugerido };
@@ -310,7 +316,7 @@ export default function ContractTemplateConfig() {
           </p>
         </div>
         <div className="form-group">
-          <label>Documento Word (.docx)</label>
+          <label>Documento (Word, LibreOffice o RTF)</label>
           <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
             <button
               type="button"
@@ -341,12 +347,12 @@ export default function ContractTemplateConfig() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                accept={EXTENSIONES_PLANTILLA.join(',')}
                 onChange={handleUpload}
                 disabled={subiendo}
               />
               <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>
-                Solo Word (.docx), máximo {MAX_DOCX_MB} MB. Al elegirlo se sube de inmediato.
+                Word (.docx, .doc, .dotx, .docm), LibreOffice (.odt) o RTF, máximo {MAX_DOCX_MB} MB. Los que no son .docx se convierten solos a Word. Un PDF no sirve porque no se puede editar. Al elegirlo se sube de inmediato.
               </p>
               {subiendo && <p style={{ fontSize: '0.78rem', color: '#718096', margin: '6px 0 0' }}>Subiendo...</p>}
               {!subiendo && docxCargado && !driveUrl && (
@@ -416,12 +422,23 @@ export default function ContractTemplateConfig() {
                   <tr key={f.variableName}>
                     <td style={{ fontFamily: 'monospace', color: '#6b46c1' }}>[{f.variableName}]</td>
                     <td>
-                      <input value={f.label} onChange={(e) => updateField(i, { label: e.target.value })} style={{ fontSize: '0.85rem' }} />
+                      <input className="campo-tabla" value={f.label} onChange={(e) => updateField(i, { label: e.target.value })} />
                     </td>
                     <td>
-                      <select value={f.systemField || ''} onChange={(e) => updateField(i, { systemField: e.target.value || null })} style={{ fontSize: '0.85rem' }}>
+                      <select className="campo-tabla" value={f.systemField || ''} onChange={(e) => updateField(i, { systemField: e.target.value || null })}>
                         <option value="">Manual (se llena al generar)</option>
-                        {systemFields.map((sf) => <option key={sf.code} value={sf.code}>{sf.label}</option>)}
+                        <optgroup label="Datos del sistema">
+                          {systemFields.filter((sf) => !sf.personalizado).map((sf) => <option key={sf.code} value={sf.code}>{sf.label}</option>)}
+                        </optgroup>
+                        {systemFields.some((sf) => sf.personalizado) && (
+                          <optgroup label="Campos que agregaste a la ficha">
+                            {systemFields.filter((sf) => sf.personalizado).map((sf) => <option key={sf.code} value={sf.code}>{sf.label}</option>)}
+                          </optgroup>
+                        )}
+                        {/* El campo de la ficha vinculado ya no existe (se eliminó): se muestra para poder cambiarlo. */}
+                        {f.systemField && systemFields.length > 0 && !systemFields.some((sf) => sf.code === f.systemField) && (
+                          <option value={f.systemField}>(campo eliminado de la ficha)</option>
+                        )}
                       </select>
                       {sugeridos.has(f.variableName) && (
                         <span style={{ display: 'block', fontSize: '0.72rem', color: '#975a16', marginTop: 2 }}>Sugerido — revísalo</span>

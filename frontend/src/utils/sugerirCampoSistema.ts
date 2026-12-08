@@ -50,7 +50,108 @@ function sugerirDesde(t: string): string | null {
   return null;
 }
 
-/** Código de SYSTEM_FIELDS sugerido para esa variable, o null si debe quedar manual. */
-export function sugerirCampoSistema(variableName: string, label?: string): string | null {
-  return sugerirDesde(normalizar(variableName)) ?? (label ? sugerirDesde(normalizar(label)) : null);
+export interface CandidatoCampo {
+  code: string;
+  label: string;
+  personalizado?: boolean;
+}
+
+// ── Parecido por nombre ─────────────────────────────────────────────────────
+// Para los campos que el usuario agregó a la ficha (y como red de seguridad con
+// los fijos) se compara el nombre de la variable con la etiqueta del dato:
+// ignora tildes, mayúsculas, plurales y el orden de las palabras, y tolera una
+// errata. Si dos datos distintos empatan, NO se sugiere ninguno.
+
+const PALABRAS_RELLENO = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'en', 'a']);
+
+function raiz(token: string): string {
+  if (token.length > 4 && token.endsWith('es')) return token.slice(0, -2);
+  if (token.length > 3 && token.endsWith('s')) return token.slice(0, -1);
+  return token;
+}
+
+function tokens(t: string): string[] {
+  return t
+    .split(' ')
+    .filter((x) => x && !PALABRAS_RELLENO.has(x))
+    .map(raiz)
+    .sort();
+}
+
+function distancia(a: string, b: string): number {
+  const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let diag = prev[0];
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = prev[j];
+      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      diag = tmp;
+    }
+  }
+  return prev[b.length];
+}
+
+/** 0..1: 1 = mismo nombre (aunque cambie el orden, plural o tildes). */
+function parecido(a: string, b: string): number {
+  const ta = tokens(a);
+  const tb = tokens(b);
+  if (!ta.length || !tb.length) return 0;
+  const ja = ta.join(' ');
+  const jb = tb.join(' ');
+  if (ja === jb) return 1;
+  // Palabras cortas (año, día, mes…): solo cuentan si son idénticas.
+  if (Math.min(ja.length, jb.length) < 4) return 0;
+  return 1 - distancia(ja, jb) / Math.max(ja.length, jb.length);
+}
+
+const UMBRAL_PARECIDO = 0.8;
+
+function sugerirPorParecido(t: string, candidatos: CandidatoCampo[]): string | null {
+  if (!t) return null;
+  const hablaDeOtro = t.match(OTRA_PERSONA) || t.match(OTRA_ENTIDAD);
+  let mejor = 0;
+  let codigos: string[] = [];
+  for (const c of candidatos) {
+    const eti = normalizar(c.label);
+    // "teléfono del representante" nunca debe caer en "Teléfono" del guardia.
+    if (hablaDeOtro && !eti.includes(hablaDeOtro[0])) continue;
+    const p = parecido(t, eti);
+    if (p < UMBRAL_PARECIDO) continue;
+    if (p > mejor + 1e-9) {
+      mejor = p;
+      codigos = [c.code];
+    } else if (Math.abs(p - mejor) <= 1e-9 && !codigos.includes(c.code)) {
+      codigos.push(c.code);
+    }
+  }
+  return codigos.length === 1 ? codigos[0] : null;
+}
+
+/**
+ * Código sugerido para «Autocompletar con» de esa variable, o null si debe
+ * quedar manual. Orden: nombre idéntico a un campo de la ficha → reglas de los
+ * datos fijos del sistema → parecido de nombres con cualquier dato disponible.
+ */
+export function sugerirCampoSistema(
+  variableName: string,
+  label?: string,
+  candidatos: CandidatoCampo[] = [],
+): string | null {
+  const textos = [normalizar(variableName), label ? normalizar(label) : ''].filter(Boolean);
+  const personalizados = candidatos.filter((c) => c.personalizado);
+
+  for (const t of textos) {
+    const exacto = personalizados.filter((c) => parecido(t, normalizar(c.label)) === 1);
+    if (exacto.length === 1) return exacto[0].code;
+  }
+  for (const t of textos) {
+    const porRegla = sugerirDesde(t);
+    if (porRegla) return porRegla;
+  }
+  for (const t of textos) {
+    const porParecido = sugerirPorParecido(t, candidatos);
+    if (porParecido) return porParecido;
+  }
+  return null;
 }

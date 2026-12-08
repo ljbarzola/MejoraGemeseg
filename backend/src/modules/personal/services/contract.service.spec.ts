@@ -9,9 +9,11 @@ import { ContractService } from './contract.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import * as docxMerge from '../../../common/docx-templating/docx-merge.util';
+import * as documentoWord from '../../../common/docx-templating/documento-word.util';
 
 jest.mock('fs');
 jest.mock('../../../common/docx-templating/docx-merge.util');
+jest.mock('../../../common/docx-templating/documento-word.util');
 
 function makeTemplate(overrides: Partial<any> = {}) {
   return {
@@ -49,6 +51,7 @@ describe('ContractService', () => {
       count: jest.Mock;
     };
     guardiaFichaPersonal: { findUnique: jest.Mock };
+    personalFieldDefinition: { findMany: jest.Mock };
     asignacionGuardia: { findFirst: jest.Mock };
     company: { findUnique: jest.Mock };
     employeeDriveFolder: { findFirst: jest.Mock };
@@ -67,6 +70,10 @@ describe('ContractService', () => {
     // The constructor checks the uploads/hr-templates and uploads/hr-contracts
     // dirs on every instantiation.
     existsSyncMock.mockReturnValue(true);
+    // Detector de formato falso: lo que empieza por "PK" cuenta como .docx.
+    (documentoWord.detectarFormatoDocumento as jest.Mock).mockImplementation(
+      async (b: Buffer) => (b[0] === 0x50 && b[1] === 0x4b ? 'docx' : null),
+    );
     (fs.mkdirSync as jest.Mock).mockReturnValue(undefined);
     (fs.readFileSync as jest.Mock).mockReturnValue(Buffer.from('fake-docx'));
     (fs.writeFileSync as jest.Mock).mockReturnValue(undefined);
@@ -89,6 +96,7 @@ describe('ContractService', () => {
         count: jest.fn(),
       },
       guardiaFichaPersonal: { findUnique: jest.fn() },
+      personalFieldDefinition: { findMany: jest.fn().mockResolvedValue([]) },
       asignacionGuardia: { findFirst: jest.fn() },
       company: { findUnique: jest.fn() },
       employeeDriveFolder: { findFirst: jest.fn() },

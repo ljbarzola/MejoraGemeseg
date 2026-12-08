@@ -2,7 +2,8 @@ import { api } from './auth.service';
 
 export const getPersonalDashboard = () => api.get('/personal/dashboard').then(r => r.data);
 
-export interface ContractSystemField { code: string; label: string }
+// `personalizado`: campo que la empresa agregó a la ficha del guardia (no uno fijo del sistema).
+export interface ContractSystemField { code: string; label: string; personalizado?: boolean }
 export interface ContractField {
   id?: number;
   variableName: string;
