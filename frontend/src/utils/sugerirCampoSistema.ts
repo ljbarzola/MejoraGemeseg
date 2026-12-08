@@ -183,9 +183,12 @@ export function sugerirCampoSistema(
     const exacto = personalizados.filter((c) => parecido(t, normalizar(c.label)) === 1);
     if (exacto.length === 1) return exacto[0].code;
   }
+  // Si la lista del servidor ya llegó, nunca se sugiere un dato que no se ofrece (p. ej. «Empresa»,
+  // que dejó de existir con los datos del sistema del contrato).
+  const disponible = (codigo: string) => candidatos.length === 0 || candidatos.some((c) => c.code === codigo);
   for (const t of textos) {
     const porRegla = sugerirDesde(t);
-    if (porRegla) return porRegla;
+    if (porRegla && disponible(porRegla)) return porRegla;
   }
   for (const t of textos) {
     const porParecido = sugerirPorParecido(t, candidatos);
