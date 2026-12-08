@@ -1052,6 +1052,11 @@ model ContractDataDefinition {
   // Solo datos propios: el valor que se pone solo en una plantilla que aún no lo tiene (y el que se usa al
   // generar si la plantilla lo dejó vacío). Se toma del primer valor escrito en una plantilla.
   valorHabitual String?
+  // Solo datos propios: TEXTO | TEXTO_LARGO | NUMERO | DINERO | PORCENTAJE | FECHA | HORA | CORREO | TELEFONO
+  // | LISTA | SI_NO (dato-contrato-tipo.util.ts). Decide el campo y qué se acepta; el valor va tal cual.
+  tipo       String   @default("TEXTO")
+  // Solo si tipo = LISTA: las opciones que se pueden elegir (string[]).
+  opciones   Json?
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

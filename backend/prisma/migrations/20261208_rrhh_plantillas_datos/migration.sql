@@ -22,3 +22,7 @@ CREATE TABLE IF NOT EXISTS "ContractDataDefinition" (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS "ContractDataDefinition_companyId_key_key" ON "ContractDataDefinition"("companyId", "key");
+
+-- Tipo y opciones de los datos propios (2026-12-08).
+ALTER TABLE "ContractDataDefinition" ADD COLUMN IF NOT EXISTS "tipo" TEXT NOT NULL DEFAULT 'TEXTO';
+ALTER TABLE "ContractDataDefinition" ADD COLUMN IF NOT EXISTS "opciones" JSONB;

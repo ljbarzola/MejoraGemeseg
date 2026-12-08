@@ -5,8 +5,15 @@ import {
   BadRequestException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
+import {
+  errorValorDatoContrato,
+  esTipoDatoContrato,
+  opcionesListaValidas,
+  type TipoDatoContrato,
+} from '../utils/dato-contrato-tipo.util';
 import { hardcodedFolderId } from '../constants/hardcoded-drive-folders';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -107,9 +114,8 @@ export const CAMPO_PERSONALIZADO = 'CAMPO:';
 // (ContractDataDefinition sin `sistemaCode`): `CONTRATO:<key>`. Su valor sale de `ContractTemplate.datosContrato`.
 export const CONTRATO_PERSONALIZADO = 'CONTRATO:';
 
-/** Máximo de caracteres del nombre de un dato del contrato y del valor que se le pone en una plantilla. */
+/** Máximo de caracteres del nombre de un dato del contrato (el largo del valor depende de su tipo). */
 export const MAX_LABEL_DATO_CONTRATO = 100;
-export const MAX_VALOR_DATO_CONTRATO = 500;
 
 // Los 10 datos del contrato que trae el sistema; se copian a cada empresa como ContractDataDefinition.
 const DATOS_CONTRATO_DEL_SISTEMA = SYSTEM_FIELDS.filter(
@@ -279,7 +285,10 @@ export class ContractService {
     activo: boolean;
     order: number;
     valorHabitual?: string | null;
+    tipo?: string | null;
+    opciones?: unknown;
   }) {
+    const tipo = this.tipoDe(d);
     return {
       id: d.id,
       key: d.key,
@@ -289,16 +298,66 @@ export class ContractService {
       activo: d.activo,
       order: d.order,
       valorHabitual: d.sistemaCode ? null : (d.valorHabitual ?? null),
+      // Los del sistema se calculan solos: no tienen tipo que elegir.
+      tipo: d.sistemaCode ? null : tipo,
+      opciones: !d.sistemaCode && tipo === 'LISTA' ? this.opcionesDe(d) : null,
     };
   }
 
-  private valorHabitualValido(valor: unknown): string | null {
+  /** Tipo guardado; uno desconocido (o el de una fila vieja) se trata como texto, que acepta todo. */
+  private tipoDe(d: { tipo?: string | null }): TipoDatoContrato {
+    return esTipoDatoContrato(d.tipo) ? d.tipo : 'TEXTO';
+  }
+
+  private opcionesDe(d: { opciones?: unknown }): string[] {
+    return Array.isArray(d.opciones)
+      ? d.opciones.filter((o): o is string => typeof o === 'string')
+      : [];
+  }
+
+  /** Valor habitual recortado, o error si no encaja con el tipo del dato. */
+  private valorHabitualValido(
+    valor: unknown,
+    tipo: TipoDatoContrato = 'TEXTO',
+    opciones?: string[] | null,
+  ): string | null {
     const texto = typeof valor === 'string' ? valor.trim() : '';
-    if (texto.length > MAX_VALOR_DATO_CONTRATO)
-      throw new BadRequestException(
-        `El valor habitual admite hasta ${MAX_VALOR_DATO_CONTRATO} caracteres.`,
-      );
+    const error = errorValorDatoContrato(tipo, texto, opciones);
+    if (error) throw new BadRequestException(`El valor habitual ${error}`);
     return texto || null;
+  }
+
+  /** Tipo y opciones válidos para crear o cambiar un dato. Las opciones solo cuentan si es lista. */
+  private tipoYOpciones(
+    tipoCrudo: unknown,
+    opcionesCrudas: unknown,
+  ): { tipo: TipoDatoContrato; opciones: string[] | null } {
+    if (tipoCrudo !== undefined && !esTipoDatoContrato(tipoCrudo))
+      throw new BadRequestException('Elige un tipo de dato de la lista.');
+    const tipo: TipoDatoContrato = esTipoDatoContrato(tipoCrudo) ? tipoCrudo : 'TEXTO';
+    if (tipo !== 'LISTA') return { tipo, opciones: null };
+    const { opciones, error } = opcionesListaValidas(opcionesCrudas);
+    if (error) throw new BadRequestException(error);
+    return { tipo, opciones };
+  }
+
+  /** Cuántas plantillas de la empresa tienen en este dato un valor que no encaja con su tipo. */
+  private async plantillasQueNoEncajan(
+    companyId: number,
+    key: string,
+    tipo: TipoDatoContrato,
+    opciones: string[] | null,
+  ): Promise<number> {
+    if (tipo === 'TEXTO' || tipo === 'TEXTO_LARGO') return 0;
+    const plantillas = await this.prisma.contractTemplate.findMany({
+      where: { companyId },
+      select: { datosContrato: true },
+    });
+    return plantillas.filter((p) => {
+      const datos = p.datosContrato as Record<string, unknown> | null;
+      const v = datos && typeof datos === 'object' ? datos[key] : undefined;
+      return typeof v === 'string' && !!errorValorDatoContrato(tipo, v, opciones);
+    }).length;
   }
 
   /**
@@ -360,9 +419,16 @@ export class ContractService {
   }
 
   /** Crea un dato propio de la empresa (al final de la lista y visible). */
-  async crearDatoContrato(companyId: number, label: string, valorHabitual?: string) {
+  async crearDatoContrato(
+    companyId: number,
+    label: string,
+    valorHabitual?: string,
+    tipoCrudo?: string,
+    opcionesCrudas?: unknown,
+  ) {
     const texto = this.etiquetaDatoValida(label);
-    const habitual = this.valorHabitualValido(valorHabitual);
+    const { tipo, opciones } = this.tipoYOpciones(tipoCrudo, opcionesCrudas);
+    const habitual = this.valorHabitualValido(valorHabitual, tipo, opciones);
     await this.asegurarDatosContrato(companyId);
     const ultimo = await this.prisma.contractDataDefinition.findFirst({
       where: { companyId },
@@ -376,7 +442,16 @@ export class ContractService {
       const key = await this.buildUniqueKeyDato(companyId, texto);
       try {
         const creado = await this.prisma.contractDataDefinition.create({
-          data: { companyId, key, label: texto, order, activo: true, valorHabitual: habitual },
+          data: {
+            companyId,
+            key,
+            label: texto,
+            order,
+            activo: true,
+            valorHabitual: habitual,
+            tipo,
+            opciones: opciones ?? Prisma.DbNull,
+          },
         });
         return this.aDatoContrato(creado);
       } catch (err) {
@@ -386,43 +461,87 @@ export class ContractService {
     this.handleUnexpectedError(ultimoError, 'crear el dato del contrato');
   }
 
-  /** Renombra un dato (del sistema o propio) y/o lo oculta o lo vuelve a mostrar. */
+  /**
+   * Renombra un dato (del sistema o propio), lo quita o lo vuelve a agregar, y en uno propio cambia su
+   * valor habitual, su tipo o sus opciones. Cambiar el tipo no toca los valores ya escritos en las
+   * plantillas: se cuenta cuántas quedaron con un valor que no encaja (`plantillasQueNoEncajan`) y cada
+   * plantilla lo marca al abrirla para corregirlo.
+   */
   async actualizarDatoContrato(
     id: number,
     companyId: number,
-    data: { label?: string; activo?: boolean; valorHabitual?: string },
+    data: {
+      label?: string;
+      activo?: boolean;
+      valorHabitual?: string;
+      tipo?: string;
+      opciones?: unknown;
+    },
   ) {
     const def = await this.prisma.contractDataDefinition.findFirst({
       where: { id, companyId },
     });
     if (!def) throw new NotFoundException('Dato del contrato no encontrado');
-    const cambios: { label?: string; activo?: boolean; valorHabitual?: string | null } = {};
+    const cambios: Prisma.ContractDataDefinitionUpdateInput = {};
     if (data.label !== undefined) cambios.label = this.etiquetaDatoValida(data.label);
     if (data.activo !== undefined) cambios.activo = data.activo;
-    // Los datos del sistema se calculan solos: no llevan valor habitual.
-    if (data.valorHabitual !== undefined && !def.sistemaCode)
-      cambios.valorHabitual = this.valorHabitualValido(data.valorHabitual);
-    if (!Object.keys(cambios).length) return this.aDatoContrato(def);
-    const actualizado = await this.prisma.contractDataDefinition.update({
-      where: { id },
-      data: cambios,
-    });
-    return this.aDatoContrato(actualizado);
+
+    // Los datos del sistema se calculan solos: no llevan valor habitual, tipo ni opciones.
+    let cambiaTipo = false;
+    let tipoFinal = this.tipoDe(def);
+    let opcionesFinal: string[] | null = tipoFinal === 'LISTA' ? this.opcionesDe(def) : null;
+    if (!def.sistemaCode) {
+      if (data.tipo !== undefined || data.opciones !== undefined) {
+        const r = this.tipoYOpciones(
+          data.tipo ?? tipoFinal,
+          data.opciones !== undefined ? data.opciones : opcionesFinal,
+        );
+        cambiaTipo =
+          r.tipo !== tipoFinal || JSON.stringify(r.opciones) !== JSON.stringify(opcionesFinal);
+        tipoFinal = r.tipo;
+        opcionesFinal = r.opciones;
+        if (cambiaTipo) {
+          cambios.tipo = tipoFinal;
+          cambios.opciones = opcionesFinal ?? Prisma.DbNull;
+        }
+      }
+      // El valor habitual (el nuevo, o el que ya tenía si cambia el tipo) debe encajar con el tipo final.
+      if (data.valorHabitual !== undefined)
+        cambios.valorHabitual = this.valorHabitualValido(
+          data.valorHabitual,
+          tipoFinal,
+          opcionesFinal,
+        );
+      else if (cambiaTipo && def.valorHabitual)
+        this.valorHabitualValido(def.valorHabitual, tipoFinal, opcionesFinal);
+    }
+    const actualizado = Object.keys(cambios).length
+      ? await this.prisma.contractDataDefinition.update({ where: { id }, data: cambios })
+      : def;
+    const plantillasQueNoEncajan = cambiaTipo
+      ? await this.plantillasQueNoEncajan(companyId, def.key, tipoFinal, opcionesFinal)
+      : 0;
+    return { ...this.aDatoContrato(actualizado), plantillasQueNoEncajan };
   }
 
   /**
-   * Borra un dato propio. Los del sistema no se borran (se ocultan). No toca las plantillas: el valor que
-   * tuviera queda huérfano en su JSON, sin efecto.
+   * Elimina un dato. Uno propio se borra de verdad (y su valor sale de las plantillas). Uno del sistema
+   * sale de la lista pero su fila queda marcada como inactiva: así no se vuelve a crear solo la próxima
+   * vez y la persona puede agregarlo de nuevo desde «Agregar dato». Las plantillas que ya lo usan lo
+   * siguen llenando (su valor se calcula al generar).
    */
   async eliminarDatoContrato(id: number, companyId: number) {
     const def = await this.prisma.contractDataDefinition.findFirst({
       where: { id, companyId },
     });
     if (!def) throw new NotFoundException('Dato del contrato no encontrado');
-    if (def.sistemaCode)
-      throw new BadRequestException(
-        'Los datos del sistema no se eliminan: ocúltalos y podrás volver a mostrarlos.',
-      );
+    if (def.sistemaCode) {
+      await this.prisma.contractDataDefinition.update({
+        where: { id },
+        data: { activo: false },
+      });
+      return { success: true };
+    }
     await this.prisma.contractDataDefinition.delete({ where: { id } });
     // Se quita su valor de las plantillas de la empresa: si luego se crea otro dato con el
     // mismo nombre (misma key), no debe heredar un valor viejo sin que nadie lo vea.
@@ -444,17 +563,21 @@ export class ContractService {
     if (!crudos || typeof crudos !== 'object' || Array.isArray(crudos)) return {};
     const propios = await this.prisma.contractDataDefinition.findMany({
       where: { companyId, sistemaCode: null },
-      select: { key: true },
+      select: { key: true, label: true, tipo: true, opciones: true },
     });
-    const validas = new Set(propios.map((p) => p.key));
+    const porKey = new Map(propios.map((p) => [p.key, p]));
     const limpio: Record<string, string> = {};
     for (const [key, valor] of Object.entries(crudos as Record<string, unknown>)) {
-      if (!validas.has(key) || typeof valor !== 'string') continue;
+      const def = porKey.get(key);
+      if (!def || typeof valor !== 'string') continue;
       const texto = valor.trim();
-      if (texto.length > MAX_VALOR_DATO_CONTRATO)
-        throw new BadRequestException(
-          `Cada dato del contrato admite hasta ${MAX_VALOR_DATO_CONTRATO} caracteres.`,
-        );
+      const tipo = this.tipoDe(def);
+      const error = errorValorDatoContrato(
+        tipo,
+        texto,
+        tipo === 'LISTA' ? this.opcionesDe(def) : null,
+      );
+      if (error) throw new BadRequestException(`En «${def.label}»: ${error}`);
       limpio[key] = texto;
     }
     return limpio;

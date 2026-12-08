@@ -1,4 +1,5 @@
 import { api } from './auth.service';
+import type { TipoDatoContrato } from '../utils/datoContratoTipo';
 
 export const getPersonalDashboard = () => api.get('/personal/dashboard').then(r => r.data);
 
@@ -38,7 +39,14 @@ export interface ContractDatoContrato {
   order: number;
   /** Solo datos propios: se pone solo en una plantilla que aún no tiene valor. */
   valorHabitual?: string | null;
+  /** Solo datos propios: qué se acepta al escribir el valor (los del sistema traen null). */
+  tipo?: TipoDatoContrato | null;
+  /** Solo si tipo = LISTA. */
+  opciones?: string[] | null;
+  /** Al cambiar el tipo: cuántas plantillas quedaron con un valor que no encaja. */
+  plantillasQueNoEncajan?: number;
 }
+export type DatoContratoCambios = { label?: string; activo?: boolean; valorHabitual?: string; tipo?: TipoDatoContrato; opciones?: string[] };
 export interface ContractAutofillField extends ContractField {
   value: string;
   /** De qué sección es el dato vinculado (también los campos de la ficha y los datos propios del contrato). */
@@ -47,8 +55,9 @@ export interface ContractAutofillField extends ContractField {
 
 export const getContractSystemFields = (): Promise<ContractSystemField[]> => api.get('/personal/contracts/system-fields').then(r => r.data);
 export const getContractDatosContrato = (): Promise<ContractDatoContrato[]> => api.get('/personal/contracts/datos-contrato').then(r => r.data);
-export const createContractDatoContrato = (label: string, valorHabitual?: string): Promise<ContractDatoContrato> => api.post('/personal/contracts/datos-contrato', { label, ...(valorHabitual ? { valorHabitual } : {}) }).then(r => r.data);
-export const updateContractDatoContrato = (id: number, data: { label?: string; activo?: boolean; valorHabitual?: string }): Promise<ContractDatoContrato> => api.patch(`/personal/contracts/datos-contrato/${id}`, data).then(r => r.data);
+export const createContractDatoContrato = (label: string, valorHabitual?: string, tipo?: TipoDatoContrato, opciones?: string[]): Promise<ContractDatoContrato> =>
+  api.post('/personal/contracts/datos-contrato', { label, ...(valorHabitual ? { valorHabitual } : {}), ...(tipo ? { tipo } : {}), ...(tipo === 'LISTA' ? { opciones } : {}) }).then(r => r.data);
+export const updateContractDatoContrato = (id: number, data: DatoContratoCambios): Promise<ContractDatoContrato> => api.patch(`/personal/contracts/datos-contrato/${id}`, data).then(r => r.data);
 export const deleteContractDatoContrato = (id: number) => api.delete(`/personal/contracts/datos-contrato/${id}`);
 export const getContractTemplates = (): Promise<ContractTemplate[]> => api.get('/personal/contracts/templates').then(r => r.data);
 export const getContractTemplateTypes = (): Promise<string[]> => api.get('/personal/contracts/templates/types').then(r => r.data);

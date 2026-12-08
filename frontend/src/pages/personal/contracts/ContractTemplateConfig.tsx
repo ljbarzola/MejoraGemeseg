@@ -21,6 +21,8 @@ import {
   type ContractSystemFieldGroup,
   type ContractDatoContrato,
 } from '../../../services/personal.service';
+import ValorDatoContratoInput from '../../../components/personal/ValorDatoContratoInput';
+import { errorValorDato, nombreTipoDato } from '../../../utils/datoContratoTipo';
 import { sugerirCampoSistema } from '../../../utils/sugerirCampoSistema';
 import { etiquetaDeVariable, etiquetaLegible } from '../../../utils/etiquetaVariable';
 
@@ -59,7 +61,7 @@ const chipAuto = (
 // Cómo se muestra un vínculo cuyo código ya no está entre los datos que se ofrecen.
 function textoDatoAusente(codigo: string, datos: ContractDatoContrato[]): string {
   if (codigo.startsWith('CAMPO:')) return '(campo eliminado de la ficha)';
-  if (datos.some((d) => d.sistema && !d.activo && d.codigo === codigo)) return '(dato oculto)';
+  if (datos.some((d) => d.sistema && !d.activo && d.codigo === codigo)) return '(eliminado de la lista; se sigue llenando)';
   return '(dato eliminado)';
 }
 
@@ -88,7 +90,7 @@ export default function ContractTemplateConfig() {
   // Qué valores de «Datos del contrato de esta plantilla» se pusieron solos (se quita la marca al editarlos).
   const [autoLlenados, setAutoLlenados] = useState<Set<string>>(new Set());
   const [creandoDato, setCreandoDato] = useState<string | null>(null);
-  const datoInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const datoInputRefs = useRef<Record<string, HTMLElement | null>>({});
   const [datoPorEnfocar, setDatoPorEnfocar] = useState<string | null>(null);
   const datosRevisados = useRef<Set<string>>(new Set());
   // El documento se puede traer de dos formas: enlace de Drive o archivo .docx subido.
@@ -232,10 +234,29 @@ export default function ContractTemplateConfig() {
     return out;
   };
 
+  // Datos propios cuyo valor no encaja con su tipo (por ejemplo, se cambió el tipo después de escribirlo).
+  const errorDeDato = (d: ContractDatoContrato) => errorValorDato(d.tipo, datosContrato[d.key] ?? '', d.opciones);
+  const datosConError = datosPropios.filter((d) => errorDeDato(d));
+
+  /** Antes de guardar: si un dato no encaja con su tipo, se avisa y se lleva a la persona a él. */
+  const datosValidos = () => {
+    const primero = datosConError[0];
+    if (!primero) return true;
+    setError(
+      datosConError.length === 1
+        ? `Corrige «${primero.label}» en «Datos del contrato»: ${errorDeDato(primero)}`
+        : `Corrige ${datosConError.length} datos marcados en rojo en «Datos del contrato».`,
+    );
+    const el = datoInputRefs.current[primero.key];
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return false;
+  };
+
   const handleDownload = async () => {
     setError('');
     if (!name.trim()) { setError('Ponle un nombre a la plantilla.'); return; }
     if (!type.trim()) { setError('Elige o escribe el tipo de documento.'); return; }
+    if (!datosValidos()) return;
     if (!driveUrl.trim() || !/(drive|docs)\.google\.com/.test(driveUrl)) {
       setError('Pega un link válido de Google Drive o de un Google Doc.');
       return;
@@ -271,6 +292,7 @@ export default function ContractTemplateConfig() {
     setError('');
     if (!name.trim()) { setError('Ponle un nombre a la plantilla.'); return; }
     if (!type.trim()) { setError('Elige o escribe el tipo de documento.'); return; }
+    if (!datosValidos()) return;
     if (!EXTENSIONES_PLANTILLA.some((ext) => file.name.toLowerCase().endsWith(ext))) {
       setError(`Ese formato no sirve como plantilla. Sube un documento de Word (.docx, .doc), LibreOffice (.odt) o RTF. Un PDF no se puede editar, así que no vale.`);
       return;
@@ -405,6 +427,7 @@ export default function ContractTemplateConfig() {
     if (!id) return;
     if (!name.trim()) { setError('El nombre es requerido.'); return; }
     if (!type.trim()) { setError('Elige o escribe el tipo de documento.'); return; }
+    if (!datosValidos()) return;
     setSaving(true);
     setError('');
     try {
@@ -576,21 +599,35 @@ export default function ContractTemplateConfig() {
               maxLength={120}
             />
           </div>
-          {datosPropios.map((d) => (
-            <div key={d.key} className="form-group" style={{ margin: 0, minWidth: 0 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }} title={d.label}>{d.label}</span>
-                {autoLlenados.has(d.key) && chipAuto}
-              </label>
-              <input
-                ref={(el) => { datoInputRefs.current[d.key] = el; }}
-                value={datosContrato[d.key] ?? ''}
-                onChange={(e) => { setDatosContrato((prev) => ({ ...prev, [d.key]: e.target.value })); quitarAuto(d.key); }}
-                placeholder="Valor para esta plantilla"
-                maxLength={300}
-              />
-            </div>
-          ))}
+          {datosPropios.map((d) => {
+            const errorDato = errorDeDato(d);
+            return (
+              <div
+                key={d.key}
+                className="form-group"
+                // Un texto largo ocupa las dos columnas para que se lea bien.
+                style={{ margin: 0, minWidth: 0, ...(d.tipo === 'TEXTO_LARGO' ? { gridColumn: '1 / -1' } : {}) }}
+              >
+                <label htmlFor={`dato-${d.key}`} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }} title={d.label}>{d.label}</span>
+                  {d.tipo && d.tipo !== 'TEXTO' && (
+                    <span style={{ fontSize: '0.7rem', fontWeight: 500, color: '#94a3b8', whiteSpace: 'nowrap' }}>{nombreTipoDato(d.tipo)}</span>
+                  )}
+                  {autoLlenados.has(d.key) && chipAuto}
+                </label>
+                <ValorDatoContratoInput
+                  id={`dato-${d.key}`}
+                  inputRef={(el) => { datoInputRefs.current[d.key] = el; }}
+                  tipo={d.tipo}
+                  opciones={d.opciones}
+                  value={datosContrato[d.key] ?? ''}
+                  onChange={(v) => { setDatosContrato((prev) => ({ ...prev, [d.key]: v })); quitarAuto(d.key); }}
+                  invalido={!!errorDato}
+                />
+                {errorDato && <span style={{ display: 'block', marginTop: 4, fontSize: '0.72rem', color: '#c53030' }}>{errorDato}</span>}
+              </div>
+            );
+          })}
         </div>
         {datosDefCargados && datosPropios.length === 0 && (
           <p style={{ fontSize: '0.78rem', color: '#718096', margin: '12px 0 0' }}>
@@ -701,7 +738,7 @@ export default function ContractTemplateConfig() {
                               </optgroup>
                             );
                           })}
-                          {/* El dato vinculado ya no se ofrece (se eliminó o se ocultó): se muestra para poder cambiarlo. */}
+                          {/* El dato vinculado ya no se ofrece (se eliminó): se muestra para poder cambiarlo. */}
                           {f.systemField && systemFields.length > 0 && !systemFields.some((sf) => sf.code === f.systemField) && (
                             <option value={f.systemField}>{textoDatoAusente(f.systemField, datosDef)}</option>
                           )}

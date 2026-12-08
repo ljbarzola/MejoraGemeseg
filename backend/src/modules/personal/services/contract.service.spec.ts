@@ -93,6 +93,7 @@ describe('ContractService', () => {
       create: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
+      findMany: jest.Mock;
     };
     contractField: { deleteMany: jest.Mock; create: jest.Mock };
     contract: {
@@ -141,6 +142,7 @@ describe('ContractService', () => {
         create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       contractField: { deleteMany: jest.fn(), create: jest.fn() },
       contract: {
@@ -1091,6 +1093,9 @@ describe('ContractService', () => {
           activo: true,
           order: 0,
           valorHabitual: null,
+          // Los del sistema se calculan solos: sin tipo que elegir.
+          tipo: null,
+          opciones: null,
         });
         expect(lista.every((d) => d.sistema && d.activo)).toBe(true);
       });
@@ -1173,6 +1178,8 @@ describe('ContractService', () => {
           activo: true,
           order: 10,
           valorHabitual: null,
+          tipo: 'TEXTO',
+          opciones: null,
         });
       });
 
@@ -1181,6 +1188,43 @@ describe('ContractService', () => {
         expect(conValor!.valorHabitual).toBe('40 horas');
         const sinValor = await service.crearDatoContrato(1, 'Plazo', '   ');
         expect(sinValor!.valorHabitual).toBeNull();
+      });
+
+      it('el texto acepta cualquier carácter y el resto de tipos revisa el valor habitual', async () => {
+        const texto = await service.crearDatoContrato(1, 'Cláusula', 'N.º 5 — 40% & "otros" (ñ)', 'TEXTO');
+        expect(texto!.valorHabitual).toBe('N.º 5 — 40% & "otros" (ñ)');
+        await expect(service.crearDatoContrato(1, 'Sueldo', '480,50', 'DINERO')).resolves.toMatchObject({ tipo: 'DINERO' });
+        await expect(service.crearDatoContrato(1, 'Sueldo 2', 'cuatrocientos', 'DINERO')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Inicio', '31/02/2026', 'FECHA')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Inicio', '28/02/2026', 'FECHA')).resolves.toBeDefined();
+        await expect(service.crearDatoContrato(1, 'Entrada', '25:00', 'HORA')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Raro', '', 'OTRO')).rejects.toBeInstanceOf(BadRequestException);
+      });
+
+      it('una lista necesita 2 opciones y su valor habitual debe ser una de ellas', async () => {
+        await expect(service.crearDatoContrato(1, 'Turno', undefined, 'LISTA', ['Diurno'])).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Turno', 'Mixto', 'LISTA', ['Diurno', 'Nocturno'])).rejects.toBeInstanceOf(BadRequestException);
+        const lista = await service.crearDatoContrato(1, 'Turno', 'Nocturno', 'LISTA', [' Diurno ', 'Nocturno', 'Diurno', '']);
+        expect(lista).toMatchObject({ tipo: 'LISTA', opciones: ['Diurno', 'Nocturno'], valorHabitual: 'Nocturno' });
+      });
+
+      it('cambiar el tipo cuenta las plantillas cuyo valor ya no encaja, sin tocarlas', async () => {
+        const d = await service.crearDatoContrato(1, 'Plazo');
+        prisma.contractTemplate.findMany.mockResolvedValue([
+          { datosContrato: { plazo: '12' } },
+          { datosContrato: { plazo: 'un año' } },
+          { datosContrato: {} },
+        ]);
+        const r = await service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO' });
+        expect(r).toMatchObject({ tipo: 'NUMERO', plantillasQueNoEncajan: 1 });
+        expect(prisma.contractTemplate.update).not.toHaveBeenCalled();
+      });
+
+      it('no deja cambiar el tipo si el valor habitual no encaja con el nuevo', async () => {
+        const d = await service.crearDatoContrato(1, 'Jornada', '40 horas semanales');
+        await expect(service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO' })).rejects.toBeInstanceOf(BadRequestException);
+        // cambiando a la vez el valor habitual, sí
+        await expect(service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO', valorHabitual: '40' })).resolves.toMatchObject({ tipo: 'NUMERO', valorHabitual: '40' });
       });
 
       it('la key es única: repetir el nombre añade sufijo', async () => {
@@ -1275,17 +1319,22 @@ describe('ContractService', () => {
     });
 
     describe('eliminarDatoContrato', () => {
-      it('no borra uno del sistema: pide ocultarlo', async () => {
+      it('elimina uno del sistema de la lista sin que vuelva a crearse solo, y se puede agregar de nuevo', async () => {
         const lista = await service.listarDatosContrato(1);
         const dia = lista.find((d) => d.codigo === 'DIA')!;
 
-        const promesa = service.eliminarDatoContrato(dia.id, 1);
-
-        await expect(promesa).rejects.toBeInstanceOf(BadRequestException);
-        await expect(promesa).rejects.toThrow(
-          'Los datos del sistema no se eliminan: ocúltalos y podrás volver a mostrarlos.',
-        );
+        const r = await service.eliminarDatoContrato(dia.id, 1);
+        expect(r).toEqual({ success: true });
+        // La fila queda inactiva (no se borra) para que el arranque no la recree.
         expect(defsStore.delegate.delete).not.toHaveBeenCalled();
+        const despues = await service.listarDatosContrato(1);
+        expect(despues.find((d) => d.codigo === 'DIA')!.activo).toBe(false);
+        expect(despues.filter((d) => d.codigo === 'DIA')).toHaveLength(1);
+        // Ya no se ofrece en «Autocompletar con».
+        expect((await service.getSystemFields(1)).some((c) => c.code === 'DIA')).toBe(false);
+
+        await service.actualizarDatoContrato(dia.id, 1, { activo: true });
+        expect((await service.getSystemFields(1)).some((c) => c.code === 'DIA')).toBe(true);
       });
 
       it('borra uno propio y quita su valor de las plantillas de la empresa', async () => {

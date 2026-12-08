@@ -38,4 +38,12 @@ export const RRHH_PLANTILLAS_DATOS_DDL = [
       ALTER TABLE "ContractDataDefinition" ADD COLUMN IF NOT EXISTS "valorHabitual" TEXT;
     END IF;
   END $$`,
+  // Tipo de un dato propio (texto, número, fecha, lista…) y las opciones si es lista (2026-12-08). Los que
+  // ya existían quedan como texto, que acepta cualquier valor: ninguno deja de encajar.
+  `DO $$ BEGIN
+    IF to_regclass('"ContractDataDefinition"') IS NOT NULL THEN
+      ALTER TABLE "ContractDataDefinition" ADD COLUMN IF NOT EXISTS "tipo" TEXT NOT NULL DEFAULT 'TEXTO';
+      ALTER TABLE "ContractDataDefinition" ADD COLUMN IF NOT EXISTS "opciones" JSONB;
+    END IF;
+  END $$`,
 ];

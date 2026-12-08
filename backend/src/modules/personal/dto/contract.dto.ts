@@ -12,6 +12,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { TIPOS_DATO_CONTRATO, type TipoDatoContrato } from '../utils/dato-contrato-tipo.util';
 
 export class CreateContractTemplateDto {
   @IsString()
@@ -69,17 +70,36 @@ export class CreateContractDataDto {
   @MaxLength(100, { message: 'El nombre del dato admite hasta 100 caracteres.' })
   label: string;
 
+  // El largo según el tipo lo revisa el servicio (el texto largo admite más).
   @IsOptional()
   @IsString()
-  @MaxLength(300, { message: 'El valor habitual admite hasta 300 caracteres.' })
+  @MaxLength(3000, { message: 'El valor habitual admite hasta 3000 caracteres.' })
   valorHabitual?: string;
+
+  @IsOptional()
+  @IsIn(TIPOS_DATO_CONTRATO, { message: 'Elige un tipo de dato de la lista.' })
+  tipo?: TipoDatoContrato;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  opciones?: string[];
 }
 
 export class UpdateContractDataDto {
   @IsOptional()
   @IsString()
-  @MaxLength(300, { message: 'El valor habitual admite hasta 300 caracteres.' })
+  @MaxLength(3000, { message: 'El valor habitual admite hasta 3000 caracteres.' })
   valorHabitual?: string;
+
+  @IsOptional()
+  @IsIn(TIPOS_DATO_CONTRATO, { message: 'Elige un tipo de dato de la lista.' })
+  tipo?: TipoDatoContrato;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  opciones?: string[];
 
   @IsOptional()
   @IsString({ message: 'Escribe el nombre del dato.' })

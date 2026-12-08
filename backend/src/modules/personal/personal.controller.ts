@@ -68,7 +68,13 @@ export class PersonalController {
   @Post('contracts/datos-contrato')
   @Section('RRHH', 'write')
   createDatoContrato(@Body() body: CreateContractDataDto, @Req() req: any) {
-    return this.contractService.crearDatoContrato(req.user.companyId, body.label, body.valorHabitual);
+    return this.contractService.crearDatoContrato(
+      req.user.companyId,
+      body.label,
+      body.valorHabitual,
+      body.tipo,
+      body.opciones,
+    );
   }
 
   @Patch('contracts/datos-contrato/:id')
