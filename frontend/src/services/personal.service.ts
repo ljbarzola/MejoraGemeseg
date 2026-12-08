@@ -1,8 +1,12 @@
 import { api } from './auth.service';
+import type { TipoDatoContrato } from '../utils/datoContratoTipo';
 
 export const getPersonalDashboard = () => api.get('/personal/dashboard').then(r => r.data);
 
-export interface ContractSystemField { code: string; label: string }
+// `grupo`: de dónde sale el dato (PERSONAL y LABORAL del guardia, CONTRATO = fecha, ciudad y datos de la
+// empresa). `personalizado`: campo que la empresa agregó a la ficha del guardia (no uno fijo del sistema).
+export type ContractSystemFieldGroup = 'PERSONAL' | 'LABORAL' | 'CONTRATO';
+export interface ContractSystemField { code: string; label: string; grupo?: ContractSystemFieldGroup; personalizado?: boolean }
 export interface ContractField {
   id?: number;
   variableName: string;
@@ -17,18 +21,45 @@ export interface ContractTemplate {
   type: string;
   driveUrl: string | null;
   docxPath: string | null;
+  // Ciudad que se escribe en las variables enlazadas a «Ciudad de firma».
+  ciudadFirma?: string | null;
+  // Valor de cada dato propio del contrato (Jornada, Plazo…), por su `key`.
+  datosContrato?: Record<string, string> | null;
   fields: ContractField[];
 }
+// Dato del contrato que creó RRHH (no hay datos del sistema): su valor se escribe en cada plantilla.
+export interface ContractDatoContrato {
+  id: number;
+  key: string;
+  label: string;
+  order: number;
+  /** Se pone solo en una plantilla que aún no tiene valor. */
+  valorHabitual?: string | null;
+  /** Qué se acepta al escribir el valor. */
+  tipo?: TipoDatoContrato | null;
+  /** Solo si tipo = LISTA. */
+  opciones?: string[] | null;
+  /** Al cambiar el tipo: cuántas plantillas quedaron con un valor que no encaja. */
+  plantillasQueNoEncajan?: number;
+}
+export type DatoContratoCambios = { label?: string; valorHabitual?: string; tipo?: TipoDatoContrato; opciones?: string[] };
 export interface ContractAutofillField extends ContractField {
   value: string;
+  /** De qué sección es el dato vinculado (también los campos de la ficha y los datos propios del contrato). */
+  grupo?: ContractSystemFieldGroup | null;
 }
 
 export const getContractSystemFields = (): Promise<ContractSystemField[]> => api.get('/personal/contracts/system-fields').then(r => r.data);
+export const getContractDatosContrato = (): Promise<ContractDatoContrato[]> => api.get('/personal/contracts/datos-contrato').then(r => r.data);
+export const createContractDatoContrato = (label: string, valorHabitual?: string, tipo?: TipoDatoContrato, opciones?: string[]): Promise<ContractDatoContrato> =>
+  api.post('/personal/contracts/datos-contrato', { label, ...(valorHabitual ? { valorHabitual } : {}), ...(tipo ? { tipo } : {}), ...(tipo === 'LISTA' ? { opciones } : {}) }).then(r => r.data);
+export const updateContractDatoContrato = (id: number, data: DatoContratoCambios): Promise<ContractDatoContrato> => api.patch(`/personal/contracts/datos-contrato/${id}`, data).then(r => r.data);
+export const deleteContractDatoContrato = (id: number) => api.delete(`/personal/contracts/datos-contrato/${id}`);
 export const getContractTemplates = (): Promise<ContractTemplate[]> => api.get('/personal/contracts/templates').then(r => r.data);
 export const getContractTemplateTypes = (): Promise<string[]> => api.get('/personal/contracts/templates/types').then(r => r.data);
 export const getContractTemplate = (id: number): Promise<ContractTemplate> => api.get(`/personal/contracts/templates/${id}`).then(r => r.data);
-export const createContractTemplate = (data: { name: string; type: string; driveUrl?: string }) => api.post('/personal/contracts/templates', data).then(r => r.data);
-export const updateContractTemplate = (id: number, data: { name?: string; type?: string; driveUrl?: string }) => api.patch(`/personal/contracts/templates/${id}`, data).then(r => r.data);
+export const createContractTemplate = (data: { name: string; type: string; driveUrl?: string; ciudadFirma?: string | null; datosContrato?: Record<string, string> }) => api.post('/personal/contracts/templates', data).then(r => r.data);
+export const updateContractTemplate = (id: number, data: { name?: string; type?: string; driveUrl?: string; ciudadFirma?: string | null; datosContrato?: Record<string, string> }) => api.patch(`/personal/contracts/templates/${id}`, data).then(r => r.data);
 export const downloadContractTemplateFromDrive = (id: number) => api.post(`/personal/contracts/templates/${id}/download-drive`).then(r => r.data);
 // Alternativa al enlace de Drive: sube el .docx directamente (máx. 10 MB).
 export const uploadContractTemplateDocx = (id: number, file: File) => {

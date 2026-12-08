@@ -69,7 +69,7 @@ export class CompaniesController {
     if (!req.user.companyId) {
       return null;
     }
-    return this.companiesService.findOne(req.user.companyId);
+    return this.companiesService.findMine(req.user.companyId);
   }
 
   // Marca (logo y colores) de la empresa de quien tiene la sesión. Sin guard de sección a propósito:

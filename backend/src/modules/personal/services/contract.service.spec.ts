@@ -9,9 +9,11 @@ import { ContractService } from './contract.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import * as docxMerge from '../../../common/docx-templating/docx-merge.util';
+import * as documentoWord from '../../../common/docx-templating/documento-word.util';
 
 jest.mock('fs');
 jest.mock('../../../common/docx-templating/docx-merge.util');
+jest.mock('../../../common/docx-templating/documento-word.util');
 
 function makeTemplate(overrides: Partial<any> = {}) {
   return {
@@ -25,8 +27,61 @@ function makeTemplate(overrides: Partial<any> = {}) {
   };
 }
 
+/**
+ * Tabla ContractDataDefinition en memoria, con la unique (companyId, key) de verdad: así se prueban el
+ * bootstrap, las carreras y los filtros por empresa sin adivinar qué devuelve cada llamada.
+ */
+function makeDefsStore() {
+  const filas: any[] = [];
+  let siguiente = 1;
+  const coincide = (f: any, where: any = {}) =>
+    Object.entries(where).every(([k, v]) => f[k] === v);
+  const ordenar = (arr: any[], orderBy: any) => {
+    const lista = Array.isArray(orderBy) ? orderBy : orderBy ? [orderBy] : [];
+    return [...arr].sort((a, b) => {
+      for (const o of lista) {
+        const [campo, dir] = Object.entries(o)[0] as [string, string];
+        if (a[campo] !== b[campo]) return (a[campo] - b[campo]) * (dir === 'desc' ? -1 : 1);
+      }
+      return 0;
+    });
+  };
+  const delegate = {
+    findMany: jest.fn(async (args: any = {}) => ordenar(filas.filter((f) => coincide(f, args.where)), args.orderBy)),
+    findFirst: jest.fn(async (args: any = {}) => ordenar(filas.filter((f) => coincide(f, args.where)), args.orderBy)[0] ?? null),
+    findUnique: jest.fn(async ({ where }: any) => {
+      const { companyId, key } = where.companyId_key;
+      return filas.find((f) => f.companyId === companyId && f.key === key) ?? null;
+    }),
+    create: jest.fn(async ({ data }: any) => {
+      if (filas.some((f) => f.companyId === data.companyId && f.key === data.key)) {
+        throw new Error('Unique constraint failed on (companyId, key)');
+      }
+      const fila = { id: siguiente++, sistemaCode: null, activo: true, order: 0, valorHabitual: null, ...data };
+      filas.push(fila);
+      return { ...fila };
+    }),
+    update: jest.fn(async ({ where, data }: any) => {
+      const fila = filas.find((f) => f.id === where.id);
+      Object.assign(fila, data);
+      return { ...fila };
+    }),
+    updateMany: jest.fn(async ({ where, data }: any) => {
+      const afectadas = filas.filter((f) => coincide(f, where));
+      afectadas.forEach((f) => Object.assign(f, data));
+      return { count: afectadas.length };
+    }),
+    delete: jest.fn(async ({ where }: any) => {
+      const i = filas.findIndex((f) => f.id === where.id);
+      return filas.splice(i, 1)[0];
+    }),
+  };
+  return { filas, delegate };
+}
+
 describe('ContractService', () => {
   let service: ContractService;
+  let defsStore: ReturnType<typeof makeDefsStore>;
   let driveService: {
     uploadFile: jest.Mock;
     downloadFileBuffer: jest.Mock;
@@ -38,6 +93,7 @@ describe('ContractService', () => {
       create: jest.Mock;
       update: jest.Mock;
       delete: jest.Mock;
+      findMany: jest.Mock;
     };
     contractField: { deleteMany: jest.Mock; create: jest.Mock };
     contract: {
@@ -49,6 +105,9 @@ describe('ContractService', () => {
       count: jest.Mock;
     };
     guardiaFichaPersonal: { findUnique: jest.Mock };
+    personalFieldDefinition: { findMany: jest.Mock };
+    contractDataDefinition: Record<string, jest.Mock>;
+    $executeRaw: jest.Mock;
     asignacionGuardia: { findFirst: jest.Mock };
     company: { findUnique: jest.Mock };
     employeeDriveFolder: { findFirst: jest.Mock };
@@ -67,17 +126,23 @@ describe('ContractService', () => {
     // The constructor checks the uploads/hr-templates and uploads/hr-contracts
     // dirs on every instantiation.
     existsSyncMock.mockReturnValue(true);
+    // Detector de formato falso: lo que empieza por "PK" cuenta como .docx.
+    (documentoWord.detectarFormatoDocumento as jest.Mock).mockImplementation(
+      async (b: Buffer) => (b[0] === 0x50 && b[1] === 0x4b ? 'docx' : null),
+    );
     (fs.mkdirSync as jest.Mock).mockReturnValue(undefined);
     (fs.readFileSync as jest.Mock).mockReturnValue(Buffer.from('fake-docx'));
     (fs.writeFileSync as jest.Mock).mockReturnValue(undefined);
     (fs.unlinkSync as jest.Mock).mockReturnValue(undefined);
 
+    defsStore = makeDefsStore();
     prisma = {
       contractTemplate: {
         findFirst: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
         delete: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
       },
       contractField: { deleteMany: jest.fn(), create: jest.fn() },
       contract: {
@@ -89,6 +154,9 @@ describe('ContractService', () => {
         count: jest.fn(),
       },
       guardiaFichaPersonal: { findUnique: jest.fn() },
+      personalFieldDefinition: { findMany: jest.fn().mockResolvedValue([]) },
+      contractDataDefinition: defsStore.delegate,
+      $executeRaw: jest.fn().mockResolvedValue(0),
       asignacionGuardia: { findFirst: jest.fn() },
       company: { findUnique: jest.fn() },
       employeeDriveFolder: { findFirst: jest.fn() },
@@ -353,6 +421,7 @@ describe('ContractService', () => {
           label: 'Nombre',
           isRequired: true,
           systemField: 'NOMBRE',
+          grupo: 'PERSONAL',
           value: 'Juan Pérez',
         },
         {
@@ -360,6 +429,7 @@ describe('ContractService', () => {
           label: 'Puesto',
           isRequired: true,
           systemField: 'PUESTO',
+          grupo: 'LABORAL',
           value: 'Guardia de seguridad',
         },
         {
@@ -367,6 +437,7 @@ describe('ContractService', () => {
           label: 'Salario',
           isRequired: false,
           systemField: 'SALARIO',
+          grupo: 'LABORAL',
           value: '500',
         },
         {
@@ -374,6 +445,7 @@ describe('ContractService', () => {
           label: 'Observaciones',
           isRequired: false,
           systemField: null,
+          grupo: null,
           value: '',
         },
       ]);
@@ -458,6 +530,229 @@ describe('ContractService', () => {
       await expect(
         service.getAutofill(1, 1, '0912345678', 'Maria Zambrano'),
       ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
+  describe('getSystemFields', () => {
+    it('devuelve cada dato con su grupo y sin marcar como personalizado', async () => {
+      const campos = await service.getSystemFields(1);
+      const porCodigo = Object.fromEntries(campos.map((c) => [c.code, c]));
+
+      for (const code of [
+        'NOMBRE', 'CEDULA', 'FECHA_NACIMIENTO', 'TELEFONO', 'EMAIL', 'DIRECCION',
+        'CONTACTO_EMERGENCIA_NOMBRE', 'CONTACTO_EMERGENCIA_TELEFONO',
+      ]) {
+        expect(porCodigo[code]).toMatchObject({ grupo: 'PERSONAL', personalizado: false });
+      }
+      for (const code of ['PUESTO', 'ENTIDAD', 'HORARIO', 'SALARIO']) {
+        expect(porCodigo[code]).toMatchObject({ grupo: 'LABORAL', personalizado: false });
+      }
+      // Datos del contrato: ninguno hasta que RRHH los cree (fecha, ciudad, empresa… ya no se ofrecen).
+      expect(campos.filter((c) => c.grupo === 'CONTRATO')).toEqual([]);
+      expect(campos).toHaveLength(12);
+      // Todas las opciones traen exactamente las cuatro claves del contrato de la API.
+      for (const c of campos) {
+        expect(Object.keys(c).sort()).toEqual(['code', 'grupo', 'label', 'personalizado']);
+      }
+    });
+
+    it('añade los campos personalizados con la categoría como grupo y salta los de fábrica', async () => {
+      prisma.personalFieldDefinition.findMany.mockResolvedValue([
+        { key: 'telefono', label: 'Teléfono', type: 'TEXT', category: 'PERSONAL' },
+        { key: 'tipo_sangre', label: 'Tipo de sangre', type: 'TEXT', category: 'PERSONAL' },
+        { key: 'banco', label: 'Banco', type: 'TEXT', category: 'LABORAL' },
+        { key: 'raro', label: 'Raro', type: 'TEXT', category: 'OTRA' },
+      ]);
+
+      const personalizados = (await service.getSystemFields(1)).filter((c) => c.personalizado);
+
+      expect(personalizados).toEqual([
+        { code: 'CAMPO:tipo_sangre', label: 'Tipo de sangre', grupo: 'PERSONAL', personalizado: true },
+        { code: 'CAMPO:banco', label: 'Banco', grupo: 'LABORAL', personalizado: true },
+        { code: 'CAMPO:raro', label: 'Raro', grupo: 'PERSONAL', personalizado: true },
+      ]);
+    });
+  });
+
+  describe('createTemplate / updateTemplate con ciudadFirma', () => {
+    it('guarda la ciudad recortada al crear y null si viene vacía', async () => {
+      prisma.contractTemplate.create.mockResolvedValue({ id: 1 });
+
+      await service.createTemplate(
+        { name: 'Contrato', type: 'TIPO', ciudadFirma: '  Guayaquil ' },
+        1,
+        7,
+      );
+      await service.createTemplate({ name: 'Contrato', type: 'TIPO', ciudadFirma: '   ' }, 1, 7);
+      await service.createTemplate({ name: 'Contrato', type: 'TIPO' }, 1, 7);
+
+      const datos = prisma.contractTemplate.create.mock.calls.map((c) => c[0].data.ciudadFirma);
+      expect(datos).toEqual(['Guayaquil', null, null]);
+    });
+
+    it('al editar solo toca la ciudad si llega; vacía la deja en null', async () => {
+      prisma.contractTemplate.findFirst.mockResolvedValue(makeTemplate());
+      prisma.contractTemplate.update.mockResolvedValue({});
+
+      await service.updateTemplate(1, 1, { ciudadFirma: ' Quito ' });
+      await service.updateTemplate(1, 1, { ciudadFirma: '' });
+      await service.updateTemplate(1, 1, { name: 'Otro nombre' });
+
+      const datos = prisma.contractTemplate.update.mock.calls.map((c) => c[0].data);
+      expect(datos[0]).toEqual({ ciudadFirma: 'Quito' });
+      expect(datos[1]).toEqual({ ciudadFirma: null });
+      expect(datos[2]).toEqual({ name: 'Otro nombre' });
+      expect(datos[2]).not.toHaveProperty('ciudadFirma');
+    });
+  });
+
+  describe('getAutofill: datos del documento y de la empresa', () => {
+    const campo = (systemField: string) => ({
+      variableName: systemField,
+      label: systemField,
+      isRequired: false,
+      systemField,
+    });
+    const codigosContrato = [
+      'FECHA_INICIO', 'FECHA_LETRAS', 'DIA', 'MES', 'MES_LETRAS', 'ANIO',
+      'CIUDAD_FIRMA', 'EMPRESA', 'EMPRESA_RUC', 'EMPRESA_REPRESENTANTE',
+    ];
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    // Solo se congela la fecha: los timers y las promesas siguen siendo reales.
+    function congelar(iso: string) {
+      jest.useFakeTimers({
+        now: new Date(iso),
+        doNotFake: [
+          'nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout',
+          'setInterval', 'clearInterval', 'queueMicrotask',
+        ],
+      });
+    }
+
+    it('llena fecha, ciudad y empresa con el día de Ecuador', async () => {
+      // 03:30 UTC del 9/12 = 22:30 del 8/12 en Ecuador: el servidor ya está en "mañana".
+      congelar('2026-12-09T03:30:00.000Z');
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({ ciudadFirma: 'Guayaquil', fields: codigosContrato.map(campo) }),
+      );
+      prisma.guardiaFichaPersonal.findUnique.mockResolvedValue(null);
+      prisma.asignacionGuardia.findFirst.mockResolvedValue(null);
+      prisma.company.findUnique.mockResolvedValue({
+        name: 'Gemeseg S.A.',
+        ruc: '0991234567001',
+        representanteLegal: 'Ana Pérez',
+      });
+
+      const result = await service.getAutofill(1, 1, '0912345678', 'Juan Pérez');
+      const valores = Object.fromEntries(result.map((r) => [r.systemField, r.value]));
+
+      expect(valores).toEqual({
+        FECHA_INICIO: '08/12/2026',
+        FECHA_LETRAS: 'ocho de diciembre de dos mil veintiséis',
+        DIA: '8',
+        MES: '12',
+        MES_LETRAS: 'diciembre',
+        ANIO: '2026',
+        CIUDAD_FIRMA: 'Guayaquil',
+        EMPRESA: 'Gemeseg S.A.',
+        EMPRESA_RUC: '0991234567001',
+        EMPRESA_REPRESENTANTE: 'Ana Pérez',
+      });
+    });
+
+    it('al cambiar de año usa el día de Ecuador, no el del servidor', async () => {
+      // 04:59 UTC del 1/1/2027 = 23:59 del 31/12/2026 en Ecuador.
+      congelar('2027-01-01T04:59:00.000Z');
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({ fields: ['FECHA_INICIO', 'FECHA_LETRAS', 'ANIO'].map(campo) }),
+      );
+      prisma.company.findUnique.mockResolvedValue(null);
+
+      const result = await service.getAutofill(1, 1, '', '');
+
+      expect(result.map((r) => r.value)).toEqual([
+        '31/12/2026',
+        'treinta y uno de diciembre de dos mil veintiséis',
+        '2026',
+      ]);
+    });
+
+    it('deja en blanco ciudad, RUC y representante cuando no están configurados', async () => {
+      congelar('2026-12-08T15:00:00.000Z');
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({
+          ciudadFirma: null,
+          fields: ['CIUDAD_FIRMA', 'EMPRESA_RUC', 'EMPRESA_REPRESENTANTE'].map(campo),
+        }),
+      );
+      prisma.company.findUnique.mockResolvedValue({
+        name: 'Gemeseg S.A.',
+        ruc: null,
+        representanteLegal: null,
+      });
+
+      const result = await service.getAutofill(1, 1, '', '');
+
+      expect(result.map((r) => r.value)).toEqual(['', '', '']);
+    });
+
+    it('sin cédula (llenar a mano) no busca fichas y llena contrato, empresa y nombre', async () => {
+      congelar('2026-12-08T15:00:00.000Z');
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({
+          ciudadFirma: 'Quito',
+          fields: [
+            'NOMBRE', 'CEDULA', 'PUESTO', 'ENTIDAD', 'SALARIO', 'FECHA_NACIMIENTO',
+            'FECHA_INICIO', 'CIUDAD_FIRMA', 'EMPRESA',
+          ].map(campo),
+        }),
+      );
+      prisma.company.findUnique.mockResolvedValue({ name: 'Gemeseg S.A.' });
+
+      const result = await service.getAutofill(1, 1, undefined, 'Tercero Torres');
+      const valores = Object.fromEntries(result.map((r) => [r.systemField, r.value]));
+
+      expect(prisma.guardiaFichaPersonal.findUnique).not.toHaveBeenCalled();
+      expect(prisma.asignacionGuardia.findFirst).not.toHaveBeenCalled();
+      expect(valores).toEqual({
+        NOMBRE: 'Tercero Torres',
+        CEDULA: '',
+        PUESTO: '',
+        ENTIDAD: '',
+        SALARIO: '',
+        FECHA_NACIMIENTO: '',
+        FECHA_INICIO: '08/12/2026',
+        CIUDAD_FIRMA: 'Quito',
+        EMPRESA: 'Gemeseg S.A.',
+      });
+    });
+
+    it('trata una cédula de solo espacios como vacía', async () => {
+      prisma.contractTemplate.findFirst.mockResolvedValue(makeTemplate({ fields: [campo('NOMBRE')] }));
+      prisma.company.findUnique.mockResolvedValue(null);
+
+      await service.getAutofill(1, 1, '   ', 'Alguien');
+
+      expect(prisma.guardiaFichaPersonal.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('la fecha de nacimiento sale dd/mm/aaaa sin retroceder un día', async () => {
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({ fields: [campo('FECHA_NACIMIENTO')] }),
+      );
+      prisma.guardiaFichaPersonal.findUnique.mockResolvedValue({
+        fechaNacimiento: new Date('1990-03-05T00:00:00.000Z'),
+      });
+      prisma.asignacionGuardia.findFirst.mockResolvedValue(null);
+      prisma.company.findUnique.mockResolvedValue(null);
+
+      const result = await service.getAutofill(1, 1, '0912345678', 'Juan');
+
+      expect(result[0].value).toBe('05/03/1990');
     });
   });
 
@@ -768,6 +1063,353 @@ describe('ContractService', () => {
         ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.contract.create).not.toHaveBeenCalled();
+    });
+  });
+  describe('datos del contrato por empresa', () => {
+    // Fila vieja creada sola antes de que la lista empezara vacía (2026-12-08): se ignora en todo.
+    const filaViejaDelSistema = (companyId = 1) =>
+      defsStore.filas.push({
+        id: 900 + defsStore.filas.length,
+        companyId,
+        key: 'dia',
+        label: 'Día de hoy (número)',
+        sistemaCode: 'DIA',
+        activo: true,
+        order: 0,
+        valorHabitual: null,
+      });
+
+    describe('listarDatosContrato', () => {
+      it('empieza vacía: no crea ningún dato solo', async () => {
+        const lista = await service.listarDatosContrato(1);
+
+        expect(lista).toEqual([]);
+        expect(defsStore.delegate.create).not.toHaveBeenCalled();
+      });
+
+      it('no muestra las filas viejas del sistema', async () => {
+        filaViejaDelSistema();
+        await service.crearDatoContrato(1, 'Jornada');
+
+        const lista = await service.listarDatosContrato(1);
+
+        expect(lista.map((d) => d.label)).toEqual(['Jornada']);
+      });
+
+      it('cada empresa solo ve los suyos, ordenados por order, id', async () => {
+        const a = await service.crearDatoContrato(1, 'Jornada');
+        const b = await service.crearDatoContrato(1, 'Plazo');
+        await service.crearDatoContrato(2, 'De otra empresa');
+        defsStore.filas.find((f) => f.id === b!.id).order = -1;
+
+        const lista = await service.listarDatosContrato(1);
+
+        expect(lista.map((d) => d.id)).toEqual([b!.id, a!.id]);
+      });
+    });
+
+    describe('crearDatoContrato', () => {
+      it('crea uno al final, con key derivada del nombre y tipo texto por defecto', async () => {
+        const creado = await service.crearDatoContrato(1, '  Número de Contrato  ');
+
+        expect(creado).toEqual({
+          id: expect.any(Number),
+          key: 'numero_de_contrato',
+          label: 'Número de Contrato',
+          order: 0,
+          valorHabitual: null,
+          tipo: 'TEXTO',
+          opciones: null,
+        });
+      });
+
+      it('guarda el valor habitual recortado; vacío = null', async () => {
+        const conValor = await service.crearDatoContrato(1, 'Jornada', '  40 horas  ');
+        expect(conValor!.valorHabitual).toBe('40 horas');
+        const sinValor = await service.crearDatoContrato(1, 'Plazo', '   ');
+        expect(sinValor!.valorHabitual).toBeNull();
+      });
+
+      it('el texto acepta cualquier carácter y el resto de tipos revisa el valor habitual', async () => {
+        const texto = await service.crearDatoContrato(1, 'Cláusula', 'N.º 5 — 40% & "otros" (ñ)', 'TEXTO');
+        expect(texto!.valorHabitual).toBe('N.º 5 — 40% & "otros" (ñ)');
+        await expect(service.crearDatoContrato(1, 'Sueldo', '480,50', 'DINERO')).resolves.toMatchObject({ tipo: 'DINERO' });
+        await expect(service.crearDatoContrato(1, 'Sueldo 2', 'cuatrocientos', 'DINERO')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Inicio', '31/02/2026', 'FECHA')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Inicio', '28/02/2026', 'FECHA')).resolves.toBeDefined();
+        await expect(service.crearDatoContrato(1, 'Entrada', '25:00', 'HORA')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Raro', '', 'OTRO')).rejects.toBeInstanceOf(BadRequestException);
+      });
+
+      it('una lista necesita 2 opciones y su valor habitual debe ser una de ellas', async () => {
+        await expect(service.crearDatoContrato(1, 'Turno', undefined, 'LISTA', ['Diurno'])).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'Turno', 'Mixto', 'LISTA', ['Diurno', 'Nocturno'])).rejects.toBeInstanceOf(BadRequestException);
+        const lista = await service.crearDatoContrato(1, 'Turno', 'Nocturno', 'LISTA', [' Diurno ', 'Nocturno', 'Diurno', '']);
+        expect(lista).toMatchObject({ tipo: 'LISTA', opciones: ['Diurno', 'Nocturno'], valorHabitual: 'Nocturno' });
+      });
+
+      it('la key es única: repetir el nombre añade sufijo', async () => {
+        const a = await service.crearDatoContrato(1, 'Lugar');
+        const b = await service.crearDatoContrato(1, 'Lugar');
+
+        expect([a!.key, b!.key]).toEqual(['lugar', 'lugar_2']);
+      });
+
+      it('no choca con la key de una fila vieja del sistema («Día» -> dia_2)', async () => {
+        filaViejaDelSistema();
+
+        const creado = await service.crearDatoContrato(1, 'Día');
+
+        expect(creado!.key).toBe('dia_2');
+      });
+
+      it('exige nombre y máximo 100 caracteres', async () => {
+        await expect(service.crearDatoContrato(1, '   ')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'x'.repeat(101))).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        await expect(service.crearDatoContrato(1, 'x'.repeat(100))).resolves.toBeDefined();
+      });
+
+      it('si la unique choca siempre devuelve un mensaje corto, sin error crudo', async () => {
+        defsStore.delegate.create.mockRejectedValue(new Error('prisma: relation "X" does not exist'));
+
+        const promesa = service.crearDatoContrato(1, 'Otro');
+
+        await expect(promesa).rejects.toBeInstanceOf(BadRequestException);
+        await expect(promesa).rejects.not.toThrow(/relation|prisma/);
+      });
+    });
+
+    describe('actualizarDatoContrato', () => {
+      it('renombra', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+
+        const r = await service.actualizarDatoContrato(d!.id, 1, { label: ' Cargo del firmante ' });
+
+        expect(r).toMatchObject({ label: 'Cargo del firmante', key: 'cargo' });
+      });
+
+      it('cambiar el tipo cuenta las plantillas cuyo valor ya no encaja, sin tocarlas', async () => {
+        const d = await service.crearDatoContrato(1, 'Plazo');
+        prisma.contractTemplate.findMany.mockResolvedValue([
+          { datosContrato: { plazo: '12' } },
+          { datosContrato: { plazo: 'un año' } },
+          { datosContrato: {} },
+        ]);
+        const r = await service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO' });
+        expect(r).toMatchObject({ tipo: 'NUMERO', plantillasQueNoEncajan: 1 });
+        expect(prisma.contractTemplate.update).not.toHaveBeenCalled();
+      });
+
+      it('no deja cambiar el tipo si el valor habitual no encaja con el nuevo', async () => {
+        const d = await service.crearDatoContrato(1, 'Jornada', '40 horas semanales');
+        await expect(service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO' })).rejects.toBeInstanceOf(BadRequestException);
+        // cambiando a la vez el valor habitual, sí
+        await expect(service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO', valorHabitual: '40' })).resolves.toMatchObject({ tipo: 'NUMERO', valorHabitual: '40' });
+      });
+
+      it('rechaza un nombre vacío o demasiado largo y no toca nada', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+        defsStore.delegate.update.mockClear();
+
+        await expect(service.actualizarDatoContrato(d!.id, 1, { label: '  ' })).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        await expect(
+          service.actualizarDatoContrato(d!.id, 1, { label: 'x'.repeat(101) }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        expect(defsStore.delegate.update).not.toHaveBeenCalled();
+      });
+
+      it('sin cambios no escribe en la base', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+        defsStore.delegate.update.mockClear();
+
+        await service.actualizarDatoContrato(d!.id, 1, {});
+
+        expect(defsStore.delegate.update).not.toHaveBeenCalled();
+      });
+
+      it('404 si el dato es de otra empresa, no existe o es una fila vieja del sistema', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+        filaViejaDelSistema();
+        const vieja = defsStore.filas.find((f) => f.sistemaCode === 'DIA');
+
+        for (const [id, empresa] of [[d!.id, 2], [9999, 1], [vieja.id, 1]]) {
+          await expect(service.actualizarDatoContrato(id, empresa, { label: 'x' })).rejects.toBeInstanceOf(
+            NotFoundException,
+          );
+        }
+      });
+    });
+
+    describe('eliminarDatoContrato', () => {
+      it('lo borra y quita su valor de las plantillas de la empresa', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+
+        const r = await service.eliminarDatoContrato(d!.id, 1);
+
+        expect(r).toEqual({ success: true });
+        expect(defsStore.filas.some((f) => f.id === d!.id)).toBe(false);
+        expect(prisma.contractTemplate.update).not.toHaveBeenCalled();
+        // Un UPDATE que quita la key del JSON solo en las plantillas de esa empresa.
+        expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+        const valores = prisma.$executeRaw.mock.calls[0].slice(1);
+        expect(valores).toEqual([d!.key, 1, d!.key]);
+      });
+
+      it('404 si es de otra empresa', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+
+        await expect(service.eliminarDatoContrato(d!.id, 2)).rejects.toBeInstanceOf(NotFoundException);
+        expect(defsStore.delegate.delete).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('getSystemFields (grupo CONTRATO)', () => {
+      const contrato = async () => (await service.getSystemFields(1)).filter((c) => c.grupo === 'CONTRATO');
+
+      it('sin datos creados no ofrece ninguno (ni fecha, ni ciudad, ni empresa)', async () => {
+        filaViejaDelSistema();
+
+        expect(await contrato()).toEqual([]);
+      });
+
+      it('ofrece los que creó la empresa como CONTRATO:<key>', async () => {
+        await service.crearDatoContrato(1, 'Nro. de contrato');
+
+        expect(await contrato()).toEqual([
+          { code: 'CONTRATO:nro_de_contrato', label: 'Nro. de contrato', grupo: 'CONTRATO', personalizado: true },
+        ]);
+      });
+
+      it('PERSONAL y LABORAL no cambian', async () => {
+        const campos = await service.getSystemFields(1);
+
+        expect(campos.filter((c) => c.grupo === 'PERSONAL')).toHaveLength(8);
+        expect(campos.filter((c) => c.grupo === 'LABORAL')).toHaveLength(4);
+      });
+    });
+
+    describe('plantillas con datosContrato', () => {
+      beforeEach(async () => {
+        await service.crearDatoContrato(1, 'Cargo');
+        await service.crearDatoContrato(1, 'Lugar');
+        await service.crearDatoContrato(2, 'De otra empresa');
+        prisma.contractTemplate.create.mockResolvedValue({ id: 1 });
+        prisma.contractTemplate.update.mockResolvedValue({});
+        prisma.contractTemplate.findFirst.mockResolvedValue(makeTemplate());
+      });
+
+      it('al crear guarda solo keys de datos propios de la empresa, recortando los valores', async () => {
+        await service.createTemplate(
+          {
+            name: 'Contrato',
+            type: 'TIPO',
+            datosContrato: {
+              cargo: '  Gerente ',
+              lugar: 'Quito',
+              de_otra_empresa: 'no',
+              fecha_inicio: 'no (es del sistema)',
+              inexistente: 'no',
+            },
+          },
+          1,
+          7,
+        );
+
+        expect(prisma.contractTemplate.create.mock.calls[0][0].data.datosContrato).toEqual({
+          cargo: 'Gerente',
+          lugar: 'Quito',
+        });
+      });
+
+      it('al editar reemplaza los valores si llegan y no los toca si no llegan', async () => {
+        await service.updateTemplate(1, 1, { datosContrato: { cargo: ' Jefe ' } });
+        await service.updateTemplate(1, 1, { name: 'Otro nombre' });
+        await service.updateTemplate(1, 1, { datosContrato: {} });
+
+        const datos = prisma.contractTemplate.update.mock.calls.map((c) => c[0].data);
+        expect(datos[0]).toEqual({ datosContrato: { cargo: 'Jefe' } });
+        expect(datos[1]).not.toHaveProperty('datosContrato');
+        expect(datos[2]).toEqual({ datosContrato: {} });
+      });
+
+      it('el primer valor escrito se vuelve el valor habitual y luego no se pisa', async () => {
+        await service.updateTemplate(1, 1, { datosContrato: { cargo: 'Guardia' } });
+        await service.updateTemplate(1, 1, { datosContrato: { cargo: 'Supervisor' } });
+        const cargo = defsStore.filas.find((f) => f.companyId === 1 && f.key === 'cargo');
+        expect(cargo.valorHabitual).toBe('Guardia');
+        const otra = defsStore.filas.find((f) => f.companyId === 2);
+        expect(otra.valorHabitual).toBeNull();
+      });
+
+      it('al crear sin datosContrato no manda la columna (queda el default {})', async () => {
+        await service.createTemplate({ name: 'Contrato', type: 'TIPO' }, 1, 7);
+
+        expect(prisma.contractTemplate.create.mock.calls[0][0].data).not.toHaveProperty('datosContrato');
+      });
+
+      it('descarta valores que no son texto y rechaza los de más de 500 caracteres', async () => {
+        await service.updateTemplate(1, 1, {
+          datosContrato: { cargo: 12 as unknown as string, lugar: 'Quito' },
+        });
+        expect(prisma.contractTemplate.update.mock.calls[0][0].data.datosContrato).toEqual({ lugar: 'Quito' });
+
+        await expect(
+          service.updateTemplate(1, 1, { datosContrato: { cargo: 'x'.repeat(501) } }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+        await expect(
+          service.updateTemplate(1, 1, { datosContrato: { cargo: 'x'.repeat(500) } }),
+        ).resolves.toBeDefined();
+      });
+    });
+
+    describe('getAutofill de CONTRATO:<key>', () => {
+      const campo = (systemField: string) => ({
+        variableName: systemField,
+        label: systemField,
+        isRequired: false,
+        systemField,
+      });
+
+      it('toma el valor de template.datosContrato (recortado) o vacío si no lo tiene', async () => {
+        prisma.contractTemplate.findFirst.mockResolvedValue(
+          makeTemplate({
+            datosContrato: { cargo: '  Gerente General ' },
+            fields: ['CONTRATO:cargo', 'CONTRATO:lugar'].map(campo),
+          }),
+        );
+        prisma.company.findUnique.mockResolvedValue(null);
+
+        const result = await service.getAutofill(1, 1, '', '');
+
+        expect(result.map((r) => r.value)).toEqual(['Gerente General', '']);
+      });
+
+      it('una plantilla que ya tenía enlazado un código viejo (EMPRESA, ANIO) lo sigue llenando', async () => {
+        prisma.contractTemplate.findFirst.mockResolvedValue(
+          makeTemplate({ fields: [campo('EMPRESA'), campo('ANIO')] }),
+        );
+        prisma.company.findUnique.mockResolvedValue({ name: 'Gemeseg S.A.' });
+
+        const result = await service.getAutofill(1, 1, '', '');
+
+        expect(result[0].value).toBe('Gemeseg S.A.');
+        expect(result[1].value).toMatch(/^\d{4}$/);
+      });
+
+      it('una plantilla anterior sin datosContrato sigue funcionando', async () => {
+        prisma.contractTemplate.findFirst.mockResolvedValue(
+          makeTemplate({ fields: [campo('CONTRATO:cargo')] }),
+        );
+        prisma.company.findUnique.mockResolvedValue(null);
+
+        const result = await service.getAutofill(1, 1, '', '');
+
+        expect(result[0].value).toBe('');
+      });
     });
   });
 });

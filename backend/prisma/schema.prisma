@@ -18,12 +18,17 @@ model Company {
   bgColor                   String                     @default("#f8fafc")
   textColor                 String                     @default("#1e293b")
   domain                    String?
+  // RUC y representante legal: salen en los documentos de RRHH (variables EMPRESA_RUC y
+  // EMPRESA_REPRESENTANTE). Opcionales; se crean al arrancar (rrhh-plantillas-datos.schema.ts).
+  ruc                       String?
+  representanteLegal        String?
   createdAt                 DateTime                   @default(now())
   updatedAt                 DateTime                   @updatedAt
   users                     User[]
   sections                  CompanySection[]
   custodias                 Custodia[]
   contractTemplates         ContractTemplate[]
+  contractDataDefinitions   ContractDataDefinition[]
   contracts                 Contract[]
   driveFolders              EmployeeDriveFolder[]
   documentTypes             DocumentType[]
@@ -1045,6 +1050,11 @@ model ContractTemplate {
   // patrón que SalesTemplate (ventas), ver ventas-templates.service.ts.
   driveUrl  String?
   docxPath  String?
+  // Ciudad donde se firma el documento (variable CIUDAD_FIRMA); distinta según la plantilla.
+  ciudadFirma String?
+  // Valor, en ESTA plantilla, de los datos propios del contrato que la empresa definió (ContractDataDefinition
+  // sin sistemaCode): { [key]: texto }. Se crea al arrancar (rrhh-plantillas-datos.schema.ts).
+  datosContrato Json        @default("{}")
   companyId Int
   company   Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy Int
@@ -1052,6 +1062,34 @@ model ContractTemplate {
   createdAt DateTime        @default(now())
   fields    ContractField[]
   contracts Contract[]
+}
+
+// Datos del contrato que la empresa ofrece en «Autocompletar con» (grupo CONTRATO). Los 10 del sistema
+// (fecha, ciudad, empresa...) se crean solos la primera vez que se listan (`sistemaCode` = su código fijo, que
+// no cambia para no romper plantillas guardadas): no se borran, solo se ocultan (`activo = false`). Los que crea
+// la empresa (`sistemaCode` null) sí se borran y su valor vive por plantilla en ContractTemplate.datosContrato,
+// con código `CONTRATO:<key>`. La tabla se crea al arrancar (rrhh-plantillas-datos.schema.ts).
+model ContractDataDefinition {
+  id         Int      @id @default(autoincrement())
+  companyId  Int
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  key        String
+  label      String
+  sistemaCode String?
+  activo     Boolean  @default(true)
+  order      Int      @default(0)
+  // Solo datos propios: el valor que se pone solo en una plantilla que aún no lo tiene (y el que se usa al
+  // generar si la plantilla lo dejó vacío). Se toma del primer valor escrito en una plantilla.
+  valorHabitual String?
+  // Solo datos propios: TEXTO | TEXTO_LARGO | NUMERO | DINERO | PORCENTAJE | FECHA | HORA | CORREO | TELEFONO
+  // | LISTA | SI_NO (dato-contrato-tipo.util.ts). Decide el campo y qué se acepta; el valor va tal cual.
+  tipo       String   @default("TEXTO")
+  // Solo si tipo = LISTA: las opciones que se pueden elegir (string[]).
+  opciones   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([companyId, key])
 }
 
 // Una fila por variable ([NOMBRE], [CEDULA], etc.) detectada en el .docx de
