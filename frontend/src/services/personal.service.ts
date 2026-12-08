@@ -27,26 +27,22 @@ export interface ContractTemplate {
   datosContrato?: Record<string, string> | null;
   fields: ContractField[];
 }
-// Dato del contrato configurable por la empresa. `sistema`: viene del sistema (fecha, empresa…) y solo se
-// oculta; los propios (`sistema: false`) tienen su valor en cada plantilla y se pueden borrar.
+// Dato del contrato que creó RRHH (no hay datos del sistema): su valor se escribe en cada plantilla.
 export interface ContractDatoContrato {
   id: number;
   key: string;
   label: string;
-  sistema: boolean;
-  codigo: string | null;
-  activo: boolean;
   order: number;
-  /** Solo datos propios: se pone solo en una plantilla que aún no tiene valor. */
+  /** Se pone solo en una plantilla que aún no tiene valor. */
   valorHabitual?: string | null;
-  /** Solo datos propios: qué se acepta al escribir el valor (los del sistema traen null). */
+  /** Qué se acepta al escribir el valor. */
   tipo?: TipoDatoContrato | null;
   /** Solo si tipo = LISTA. */
   opciones?: string[] | null;
   /** Al cambiar el tipo: cuántas plantillas quedaron con un valor que no encaja. */
   plantillasQueNoEncajan?: number;
 }
-export type DatoContratoCambios = { label?: string; activo?: boolean; valorHabitual?: string; tipo?: TipoDatoContrato; opciones?: string[] };
+export type DatoContratoCambios = { label?: string; valorHabitual?: string; tipo?: TipoDatoContrato; opciones?: string[] };
 export interface ContractAutofillField extends ContractField {
   value: string;
   /** De qué sección es el dato vinculado (también los campos de la ficha y los datos propios del contrato). */

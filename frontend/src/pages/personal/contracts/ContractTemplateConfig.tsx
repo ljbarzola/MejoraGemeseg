@@ -14,7 +14,6 @@ import {
   getContractSystemFields,
   getContractDatosContrato,
   getContractTemplateTypes,
-  getContractTemplates,
   createContractDatoContrato,
   type ContractField,
   type ContractSystemField,
@@ -45,8 +44,6 @@ const ANCHO_AVISO_SUGERIDO = 74;
 
 // Opción del desplegable «Autocompletar con» que crea un dato del contrato con el nombre del campo.
 const OPCION_CREAR_DATO = '__crear_dato__';
-// Marca, en «autoLlenados», de la ciudad de firma (los datos propios usan su key).
-const AUTO_CIUDAD = '__ciudad__';
 
 // Mismo aviso que «Generar documento»: una etiqueta «Auto» junto al nombre, no una línea más debajo.
 const chipAuto = (
@@ -59,9 +56,10 @@ const chipAuto = (
 );
 
 // Cómo se muestra un vínculo cuyo código ya no está entre los datos que se ofrecen.
-function textoDatoAusente(codigo: string, datos: ContractDatoContrato[]): string {
+function textoDatoAusente(codigo: string): string {
   if (codigo.startsWith('CAMPO:')) return '(campo eliminado de la ficha)';
-  if (datos.some((d) => d.sistema && !d.activo && d.codigo === codigo)) return '(eliminado de la lista; se sigue llenando)';
+  // Fecha, ciudad, empresa… de antes: ya no se ofrecen, pero una plantilla que los tenía los sigue llenando.
+  if (!codigo.startsWith('CONTRATO:')) return '(dato anterior: elige uno de la lista o déjalo en manual)';
   return '(dato eliminado)';
 }
 
@@ -76,8 +74,6 @@ export default function ContractTemplateConfig() {
   const [existingTypes, setExistingTypes] = useState<string[]>([]);
   const [tiposCargados, setTiposCargados] = useState(false);
   const [driveUrl, setDriveUrl] = useState('');
-  // Ciudad que se escribe sola en las variables enlazadas a «Ciudad de firma».
-  const [ciudadFirma, setCiudadFirma] = useState('');
   // Datos propios del contrato (Jornada, Plazo...): su definición es de la empresa y su valor, de esta plantilla.
   const [datosDef, setDatosDef] = useState<ContractDatoContrato[]>([]);
   const [datosDefCargados, setDatosDefCargados] = useState(false);
@@ -85,8 +81,6 @@ export default function ContractTemplateConfig() {
   const [configurandoDatos, setConfigurandoDatos] = useState(false);
   // La plantilla ya se leyó del servidor (o es nueva): recién ahí se llenan solos los vacíos.
   const [plantillaCargada, setPlantillaCargada] = useState(!isEdit);
-  // Última ciudad de firma usada en otra plantilla de la empresa ('' si ninguna). null = aún no se sabe.
-  const [ultimaCiudad, setUltimaCiudad] = useState<string | null>(null);
   // Qué valores de «Datos del contrato de esta plantilla» se pusieron solos (se quita la marca al editarlos).
   const [autoLlenados, setAutoLlenados] = useState<Set<string>>(new Set());
   const [creandoDato, setCreandoDato] = useState<string | null>(null);
@@ -130,34 +124,16 @@ export default function ContractTemplateConfig() {
       .then(setExistingTypes)
       .catch(() => setExistingTypes([]))
       .finally(() => setTiposCargados(true));
-    // La ciudad de la plantilla más reciente que tenga una: casi siempre es la misma en toda la empresa.
-    getContractTemplates()
-      .then((ts) => {
-        const conCiudad = ts
-          .filter((t) => t.id !== (id ? +id : -1) && (t.ciudadFirma || '').trim())
-          .sort((a, b) => b.id - a.id);
-        setUltimaCiudad((conCiudad[0]?.ciudadFirma || '').trim());
-      })
-      .catch(() => setUltimaCiudad(''));
   }, []);
 
-  // Lo que la plantilla tiene vacío se llena solo: la ciudad con la última usada y cada dato propio con su
-  // valor habitual. Se marca para que se vea «Llenado automático — puedes editarlo»; nada se guarda hasta
-  // pulsar un botón de guardar, como el resto de la pantalla.
-  useEffect(() => {
-    if (!plantillaCargada) return;
-    if (ultimaCiudad && !ciudadFirma.trim()) {
-      setCiudadFirma(ultimaCiudad);
-      setAutoLlenados((prev) => new Set(prev).add(AUTO_CIUDAD));
-    }
-  }, [plantillaCargada, ultimaCiudad]);
-
+  // Lo que la plantilla tiene vacío se llena solo con el valor habitual de cada dato. Se marca para que se
+  // vea «Llenado automático — puedes editarlo»; nada se guarda hasta pulsar un botón de guardar.
   useEffect(() => {
     if (!plantillaCargada || !datosDefCargados) return;
     const nuevos: Record<string, string> = {};
     for (const d of datosDef) {
       // Cada dato se llena solo una vez: si la persona luego lo borra, no vuelve a aparecer.
-      if (d.sistema || !d.activo || !d.valorHabitual || datosRevisados.current.has(d.key)) continue;
+      if (!d.valorHabitual || datosRevisados.current.has(d.key)) continue;
       datosRevisados.current.add(d.key);
       if (!(datosContrato[d.key] ?? '').trim()) nuevos[d.key] = d.valorHabitual;
     }
@@ -202,7 +178,6 @@ export default function ContractTemplateConfig() {
       setName(t.name);
       setType(t.type);
       setDriveUrl(t.driveUrl || '');
-      setCiudadFirma(t.ciudadFirma || '');
       setDatosContrato(t.datosContrato || {});
       // Una etiqueta que es el nombre crudo de la variable (ANIO, FECHA EN LETRAS) se muestra legible;
       // queda guardada al pulsar «Guardar plantilla».
@@ -218,10 +193,8 @@ export default function ContractTemplateConfig() {
     }
   };
 
-  // Vacío = sin ciudad (el servidor lo guarda como vacío; no se manda null porque lo rechaza).
-  const ciudadNormalizada = ciudadFirma.trim();
 
-  const datosPropios = datosDef.filter((d) => !d.sistema && d.activo).sort((a, b) => a.order - b.order);
+  const datosPropios = [...datosDef].sort((a, b) => a.order - b.order);
   // Solo se mandan los valores de datos propios que siguen existiendo. Si la lista de datos no cargo,
   // no se manda nada: así un fallo de carga nunca borra lo ya guardado.
   const datosParaEnviar = (): Record<string, string> | undefined => {
@@ -265,10 +238,10 @@ export default function ContractTemplateConfig() {
     try {
       let tid = isEdit ? +id! : null;
       if (!isEdit) {
-        const created = await createContractTemplate({ name, type, driveUrl, ciudadFirma: ciudadNormalizada, datosContrato: datosParaEnviar() });
+        const created = await createContractTemplate({ name, type, driveUrl, datosContrato: datosParaEnviar() });
         tid = created.id;
       } else {
-        await updateContractTemplate(+id!, { name, type, driveUrl, ciudadFirma: ciudadNormalizada, datosContrato: datosParaEnviar() });
+        await updateContractTemplate(+id!, { name, type, driveUrl, datosContrato: datosParaEnviar() });
       }
       if (tid) await downloadContractTemplateFromDrive(tid);
       setStep(2);
@@ -305,10 +278,10 @@ export default function ContractTemplateConfig() {
     try {
       let tid = isEdit ? +id! : null;
       if (!isEdit) {
-        const created = await createContractTemplate({ name, type, ciudadFirma: ciudadNormalizada, datosContrato: datosParaEnviar() });
+        const created = await createContractTemplate({ name, type, datosContrato: datosParaEnviar() });
         tid = created.id;
       } else {
-        await updateContractTemplate(+id!, { name, type, ciudadFirma: ciudadNormalizada, datosContrato: datosParaEnviar() });
+        await updateContractTemplate(+id!, { name, type, datosContrato: datosParaEnviar() });
       }
       if (tid) await uploadContractTemplateDocx(tid, file);
       // El servidor quita el enlace de Drive al subir un archivo propio.
@@ -431,7 +404,7 @@ export default function ContractTemplateConfig() {
     setSaving(true);
     setError('');
     try {
-      await updateContractTemplate(+id, { name, type, ciudadFirma: ciudadNormalizada, datosContrato: datosParaEnviar() });
+      await updateContractTemplate(+id, { name, type, datosContrato: datosParaEnviar() });
       await saveContractTemplateFields(+id, fields.map((f, i) => ({ ...f, order: i })));
       navigate('/rrhh/contracts');
     } catch (err: any) {
@@ -587,18 +560,6 @@ export default function ContractTemplateConfig() {
           Valores fijos de esta plantilla. Se escriben solos en cada documento cuando enlazas una variable con ellos en «Autocompletar con → Datos del contrato».
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '12px 16px', alignItems: 'flex-start' }}>
-          <div className="form-group" style={{ margin: 0, minWidth: 0 }}>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span>Ciudad de firma</span>
-              {autoLlenados.has(AUTO_CIUDAD) && chipAuto}
-            </label>
-            <input
-              value={ciudadFirma}
-              onChange={(e) => { setCiudadFirma(e.target.value); quitarAuto(AUTO_CIUDAD); }}
-              placeholder="Ej: Guayaquil"
-              maxLength={120}
-            />
-          </div>
           {datosPropios.map((d) => {
             const errorDato = errorDeDato(d);
             return (
@@ -660,14 +621,14 @@ export default function ContractTemplateConfig() {
         <div className="admin-section" style={{ marginBottom: 16 }}>
           <h3 style={{ marginBottom: 12 }}>Configurar campos ({fields.length})</h3>
           <p style={{ fontSize: '0.8rem', color: '#718096', margin: '0 0 12px' }}>
-            Si un campo corresponde a un dato que el sistema ya conoce (del guardia, de la empresa o del propio contrato, como la fecha o la ciudad de firma), elígelo en "Autocompletar con" para que no haya que escribirlo a mano cada vez. Al generar el documento siempre podrás corregirlo.
+            Si un campo corresponde a un dato que el sistema ya conoce (del guardia o uno de los datos del contrato que creaste, como Jornada o Plazo), elígelo en "Autocompletar con" para que no haya que escribirlo a mano cada vez. Al generar el documento siempre podrás corregirlo.
           </p>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '0 0 12px' }}>
             <button type="button" className="btn-secondary" onClick={handleSugerir}>
               Sugerir autocompletado
             </button>
             <span style={{ fontSize: '0.78rem', color: '#718096' }}>
-              Busca nombres parecidos entre las variables y los datos disponibles (guardia, empresa y contrato). Solo completa los que están en "Manual".
+              Busca nombres parecidos entre las variables y los datos disponibles (del guardia y los datos del contrato que creaste). Solo completa los que están en "Manual".
             </span>
           </div>
           {avisoSugerencia && (
@@ -699,7 +660,7 @@ export default function ContractTemplateConfig() {
                   <tr key={f.variableName} style={{ verticalAlign: 'middle' }}>
                     <td style={{ fontFamily: 'monospace', color: '#6b46c1', verticalAlign: 'middle', overflowWrap: 'anywhere' }}>[{f.variableName}]</td>
                     <td style={{ verticalAlign: 'middle' }}>
-                      <input className="campo-tabla" value={f.label} onChange={(e) => updateField(i, { label: e.target.value })} />
+                      <input className="campo-tabla" value={f.label ?? ''} onChange={(e) => updateField(i, { label: e.target.value })} />
                     </td>
                     <td style={{ verticalAlign: 'middle' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -740,7 +701,7 @@ export default function ContractTemplateConfig() {
                           })}
                           {/* El dato vinculado ya no se ofrece (se eliminó): se muestra para poder cambiarlo. */}
                           {f.systemField && systemFields.length > 0 && !systemFields.some((sf) => sf.code === f.systemField) && (
-                            <option value={f.systemField}>{textoDatoAusente(f.systemField, datosDef)}</option>
+                            <option value={f.systemField}>{textoDatoAusente(f.systemField)}</option>
                           )}
                         </select>
                         {sugeridos.size > 0 && (

@@ -547,15 +547,9 @@ describe('ContractService', () => {
       for (const code of ['PUESTO', 'ENTIDAD', 'HORARIO', 'SALARIO']) {
         expect(porCodigo[code]).toMatchObject({ grupo: 'LABORAL', personalizado: false });
       }
-      for (const code of [
-        'FECHA_INICIO', 'FECHA_LETRAS', 'DIA', 'MES', 'MES_LETRAS', 'ANIO',
-        'CIUDAD_FIRMA', 'EMPRESA', 'EMPRESA_RUC', 'EMPRESA_REPRESENTANTE',
-      ]) {
-        expect(porCodigo[code]).toMatchObject({ grupo: 'CONTRATO', personalizado: false });
-      }
-      expect(porCodigo.FECHA_INICIO.label).toBe('Fecha de hoy (dd/mm/aaaa)');
-      expect(porCodigo.CIUDAD_FIRMA.label).toBe('Ciudad de firma (de la plantilla)');
-      expect(campos).toHaveLength(22);
+      // Datos del contrato: ninguno hasta que RRHH los cree (fecha, ciudad, empresa… ya no se ofrecen).
+      expect(campos.filter((c) => c.grupo === 'CONTRATO')).toEqual([]);
+      expect(campos).toHaveLength(12);
       // Todas las opciones traen exactamente las cuatro claves del contrato de la API.
       for (const c of campos) {
         expect(Object.keys(c).sort()).toEqual(['code', 'grupo', 'label', 'personalizado']);
@@ -1072,111 +1066,57 @@ describe('ContractService', () => {
     });
   });
   describe('datos del contrato por empresa', () => {
-    const CODIGOS_SISTEMA = [
-      'FECHA_INICIO', 'FECHA_LETRAS', 'DIA', 'MES', 'MES_LETRAS', 'ANIO',
-      'CIUDAD_FIRMA', 'EMPRESA', 'EMPRESA_RUC', 'EMPRESA_REPRESENTANTE',
-    ];
-
-    describe('listarDatosContrato (bootstrap)', () => {
-      it('crea los 10 del sistema la primera vez, con key en minúsculas y la etiqueta actual', async () => {
-        const lista = await service.listarDatosContrato(1);
-
-        expect(lista).toHaveLength(10);
-        expect(lista.map((d) => d.codigo)).toEqual(CODIGOS_SISTEMA);
-        expect(lista.map((d) => d.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-        expect(lista[0]).toEqual({
-          id: expect.any(Number),
-          key: 'fecha_inicio',
-          label: 'Fecha de hoy (dd/mm/aaaa)',
-          sistema: true,
-          codigo: 'FECHA_INICIO',
-          activo: true,
-          order: 0,
-          valorHabitual: null,
-          // Los del sistema se calculan solos: sin tipo que elegir.
-          tipo: null,
-          opciones: null,
-        });
-        expect(lista.every((d) => d.sistema && d.activo)).toBe(true);
+    // Fila vieja creada sola antes de que la lista empezara vacía (2026-12-08): se ignora en todo.
+    const filaViejaDelSistema = (companyId = 1) =>
+      defsStore.filas.push({
+        id: 900 + defsStore.filas.length,
+        companyId,
+        key: 'dia',
+        label: 'Día de hoy (número)',
+        sistemaCode: 'DIA',
+        activo: true,
+        order: 0,
+        valorHabitual: null,
       });
 
-      it('es idempotente: una segunda llamada no crea nada', async () => {
-        await service.listarDatosContrato(1);
-        defsStore.delegate.create.mockClear();
+    describe('listarDatosContrato', () => {
+      it('empieza vacía: no crea ningún dato solo', async () => {
+        const lista = await service.listarDatosContrato(1);
 
-        await service.listarDatosContrato(1);
-
+        expect(lista).toEqual([]);
         expect(defsStore.delegate.create).not.toHaveBeenCalled();
-        expect(defsStore.filas).toHaveLength(10);
       });
 
-      it('no recrea ni reactiva uno que la empresa ocultó o renombró; solo repone el que falta', async () => {
-        await service.listarDatosContrato(1);
-        const dia = defsStore.filas.find((f) => f.sistemaCode === 'DIA');
-        dia.activo = false;
-        dia.label = 'Día del mes';
-        const anio = defsStore.filas.findIndex((f) => f.sistemaCode === 'ANIO');
-        defsStore.filas.splice(anio, 1);
+      it('no muestra las filas viejas del sistema', async () => {
+        filaViejaDelSistema();
+        await service.crearDatoContrato(1, 'Jornada');
 
         const lista = await service.listarDatosContrato(1);
 
-        const trasDia = lista.find((d) => d.codigo === 'DIA');
-        expect(trasDia).toMatchObject({ activo: false, label: 'Día del mes' });
-        expect(lista.find((d) => d.codigo === 'ANIO')).toMatchObject({ activo: true });
-        expect(lista).toHaveLength(10);
+        expect(lista.map((d) => d.label)).toEqual(['Jornada']);
       });
 
-      it('una carrera con otra petición (unique) no hace fallar el listado', async () => {
-        defsStore.delegate.create.mockImplementationOnce(async () => {
-          throw new Error('Unique constraint failed');
-        });
+      it('cada empresa solo ve los suyos, ordenados por order, id', async () => {
+        const a = await service.crearDatoContrato(1, 'Jornada');
+        const b = await service.crearDatoContrato(1, 'Plazo');
+        await service.crearDatoContrato(2, 'De otra empresa');
+        defsStore.filas.find((f) => f.id === b!.id).order = -1;
 
         const lista = await service.listarDatosContrato(1);
 
-        // El primero "lo creó la otra petición" (aquí no, así que falta), el resto se crea con normalidad.
-        expect(lista).toHaveLength(9);
-        // La siguiente llamada lo repone.
-        expect(await service.listarDatosContrato(1)).toHaveLength(10);
-      });
-
-      it('cada empresa tiene los suyos y solo ve los suyos', async () => {
-        await service.listarDatosContrato(1);
-        await service.listarDatosContrato(2);
-
-        const empresa2 = await service.listarDatosContrato(2);
-
-        expect(defsStore.filas).toHaveLength(20);
-        expect(empresa2).toHaveLength(10);
-        expect(defsStore.filas.filter((f) => f.companyId === 2)).toHaveLength(10);
-      });
-
-      it('incluye los ocultos y ordena por order, id', async () => {
-        await service.listarDatosContrato(1);
-        const propio = await service.crearDatoContrato(1, 'Nro. de contrato');
-        defsStore.filas.find((f) => f.sistemaCode === 'EMPRESA').activo = false;
-        defsStore.filas.find((f) => f.id === propio!.id).order = -1;
-
-        const lista = await service.listarDatosContrato(1);
-
-        expect(lista.find((d) => d.codigo === 'EMPRESA')!.activo).toBe(false);
-        const orders = lista.map((d) => d.order);
-        expect(orders).toEqual([...orders].sort((a, b) => a - b));
-        expect(lista[0].id).toBe(propio!.id);
+        expect(lista.map((d) => d.id)).toEqual([b!.id, a!.id]);
       });
     });
 
     describe('crearDatoContrato', () => {
-      it('crea uno propio al final, activo, con key derivada del nombre', async () => {
+      it('crea uno al final, con key derivada del nombre y tipo texto por defecto', async () => {
         const creado = await service.crearDatoContrato(1, '  Número de Contrato  ');
 
         expect(creado).toEqual({
           id: expect.any(Number),
           key: 'numero_de_contrato',
           label: 'Número de Contrato',
-          sistema: false,
-          codigo: null,
-          activo: true,
-          order: 10,
+          order: 0,
           valorHabitual: null,
           tipo: 'TEXTO',
           opciones: null,
@@ -1208,6 +1148,48 @@ describe('ContractService', () => {
         expect(lista).toMatchObject({ tipo: 'LISTA', opciones: ['Diurno', 'Nocturno'], valorHabitual: 'Nocturno' });
       });
 
+      it('la key es única: repetir el nombre añade sufijo', async () => {
+        const a = await service.crearDatoContrato(1, 'Lugar');
+        const b = await service.crearDatoContrato(1, 'Lugar');
+
+        expect([a!.key, b!.key]).toEqual(['lugar', 'lugar_2']);
+      });
+
+      it('no choca con la key de una fila vieja del sistema («Día» -> dia_2)', async () => {
+        filaViejaDelSistema();
+
+        const creado = await service.crearDatoContrato(1, 'Día');
+
+        expect(creado!.key).toBe('dia_2');
+      });
+
+      it('exige nombre y máximo 100 caracteres', async () => {
+        await expect(service.crearDatoContrato(1, '   ')).rejects.toBeInstanceOf(BadRequestException);
+        await expect(service.crearDatoContrato(1, 'x'.repeat(101))).rejects.toBeInstanceOf(
+          BadRequestException,
+        );
+        await expect(service.crearDatoContrato(1, 'x'.repeat(100))).resolves.toBeDefined();
+      });
+
+      it('si la unique choca siempre devuelve un mensaje corto, sin error crudo', async () => {
+        defsStore.delegate.create.mockRejectedValue(new Error('prisma: relation "X" does not exist'));
+
+        const promesa = service.crearDatoContrato(1, 'Otro');
+
+        await expect(promesa).rejects.toBeInstanceOf(BadRequestException);
+        await expect(promesa).rejects.not.toThrow(/relation|prisma/);
+      });
+    });
+
+    describe('actualizarDatoContrato', () => {
+      it('renombra', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+
+        const r = await service.actualizarDatoContrato(d!.id, 1, { label: ' Cargo del firmante ' });
+
+        expect(r).toMatchObject({ label: 'Cargo del firmante', key: 'cargo' });
+      });
+
       it('cambiar el tipo cuenta las plantillas cuyo valor ya no encaja, sin tocarlas', async () => {
         const d = await service.crearDatoContrato(1, 'Plazo');
         prisma.contractTemplate.findMany.mockResolvedValue([
@@ -1227,134 +1209,60 @@ describe('ContractService', () => {
         await expect(service.actualizarDatoContrato(d!.id, 1, { tipo: 'NUMERO', valorHabitual: '40' })).resolves.toMatchObject({ tipo: 'NUMERO', valorHabitual: '40' });
       });
 
-      it('la key es única: repetir el nombre añade sufijo', async () => {
-        const a = await service.crearDatoContrato(1, 'Lugar');
-        const b = await service.crearDatoContrato(1, 'Lugar');
-
-        expect([a!.key, b!.key]).toEqual(['lugar', 'lugar_2']);
-      });
-
-      it('no pisa la key de un dato del sistema (por ejemplo «Día» -> dia)', async () => {
-        const creado = await service.crearDatoContrato(1, 'Día');
-
-        expect(creado!.key).toBe('dia_2');
-        // y el del sistema sigue existiendo
-        expect(defsStore.filas.some((f) => f.key === 'dia' && f.sistemaCode === 'DIA')).toBe(true);
-      });
-
-      it('exige nombre y máximo 100 caracteres', async () => {
-        await expect(service.crearDatoContrato(1, '   ')).rejects.toBeInstanceOf(BadRequestException);
-        await expect(service.crearDatoContrato(1, 'x'.repeat(101))).rejects.toBeInstanceOf(
-          BadRequestException,
-        );
-        await expect(service.crearDatoContrato(1, 'x'.repeat(100))).resolves.toBeDefined();
-      });
-
-      it('si la unique choca siempre devuelve un mensaje corto, sin error crudo', async () => {
-        await service.listarDatosContrato(1);
-        defsStore.delegate.create.mockRejectedValue(new Error('prisma: relation "X" does not exist'));
-
-        const promesa = service.crearDatoContrato(1, 'Otro');
-
-        await expect(promesa).rejects.toBeInstanceOf(BadRequestException);
-        await expect(promesa).rejects.not.toThrow(/relation|prisma/);
-      });
-    });
-
-    describe('actualizarDatoContrato', () => {
-      it('renombra y oculta/muestra un dato del sistema', async () => {
-        const lista = await service.listarDatosContrato(1);
-        const ciudad = lista.find((d) => d.codigo === 'CIUDAD_FIRMA')!;
-
-        const oculto = await service.actualizarDatoContrato(ciudad.id, 1, {
-          label: '  Lugar de firma ',
-          activo: false,
-        });
-        expect(oculto).toMatchObject({ label: 'Lugar de firma', activo: false, sistema: true });
-
-        const visible = await service.actualizarDatoContrato(ciudad.id, 1, { activo: true });
-        expect(visible).toMatchObject({ label: 'Lugar de firma', activo: true });
-      });
-
-      it('renombra uno propio', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
-
-        const r = await service.actualizarDatoContrato(propio!.id, 1, { label: 'Cargo del firmante' });
-
-        expect(r).toMatchObject({ label: 'Cargo del firmante', key: 'cargo', sistema: false });
-      });
-
       it('rechaza un nombre vacío o demasiado largo y no toca nada', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
+        const d = await service.crearDatoContrato(1, 'Cargo');
         defsStore.delegate.update.mockClear();
 
-        await expect(service.actualizarDatoContrato(propio!.id, 1, { label: '  ' })).rejects.toBeInstanceOf(
+        await expect(service.actualizarDatoContrato(d!.id, 1, { label: '  ' })).rejects.toBeInstanceOf(
           BadRequestException,
         );
         await expect(
-          service.actualizarDatoContrato(propio!.id, 1, { label: 'x'.repeat(101) }),
+          service.actualizarDatoContrato(d!.id, 1, { label: 'x'.repeat(101) }),
         ).rejects.toBeInstanceOf(BadRequestException);
         expect(defsStore.delegate.update).not.toHaveBeenCalled();
       });
 
       it('sin cambios no escribe en la base', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
+        const d = await service.crearDatoContrato(1, 'Cargo');
         defsStore.delegate.update.mockClear();
 
-        await service.actualizarDatoContrato(propio!.id, 1, {});
+        await service.actualizarDatoContrato(d!.id, 1, {});
 
         expect(defsStore.delegate.update).not.toHaveBeenCalled();
       });
 
-      it('404 si el dato es de otra empresa o no existe', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
+      it('404 si el dato es de otra empresa, no existe o es una fila vieja del sistema', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
+        filaViejaDelSistema();
+        const vieja = defsStore.filas.find((f) => f.sistemaCode === 'DIA');
 
-        await expect(service.actualizarDatoContrato(propio!.id, 2, { activo: false })).rejects.toBeInstanceOf(
-          NotFoundException,
-        );
-        await expect(service.actualizarDatoContrato(9999, 1, { activo: false })).rejects.toBeInstanceOf(
-          NotFoundException,
-        );
+        for (const [id, empresa] of [[d!.id, 2], [9999, 1], [vieja.id, 1]]) {
+          await expect(service.actualizarDatoContrato(id, empresa, { label: 'x' })).rejects.toBeInstanceOf(
+            NotFoundException,
+          );
+        }
       });
     });
 
     describe('eliminarDatoContrato', () => {
-      it('elimina uno del sistema de la lista sin que vuelva a crearse solo, y se puede agregar de nuevo', async () => {
-        const lista = await service.listarDatosContrato(1);
-        const dia = lista.find((d) => d.codigo === 'DIA')!;
+      it('lo borra y quita su valor de las plantillas de la empresa', async () => {
+        const d = await service.crearDatoContrato(1, 'Cargo');
 
-        const r = await service.eliminarDatoContrato(dia.id, 1);
-        expect(r).toEqual({ success: true });
-        // La fila queda inactiva (no se borra) para que el arranque no la recree.
-        expect(defsStore.delegate.delete).not.toHaveBeenCalled();
-        const despues = await service.listarDatosContrato(1);
-        expect(despues.find((d) => d.codigo === 'DIA')!.activo).toBe(false);
-        expect(despues.filter((d) => d.codigo === 'DIA')).toHaveLength(1);
-        // Ya no se ofrece en «Autocompletar con».
-        expect((await service.getSystemFields(1)).some((c) => c.code === 'DIA')).toBe(false);
-
-        await service.actualizarDatoContrato(dia.id, 1, { activo: true });
-        expect((await service.getSystemFields(1)).some((c) => c.code === 'DIA')).toBe(true);
-      });
-
-      it('borra uno propio y quita su valor de las plantillas de la empresa', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
-
-        const r = await service.eliminarDatoContrato(propio!.id, 1);
+        const r = await service.eliminarDatoContrato(d!.id, 1);
 
         expect(r).toEqual({ success: true });
-        expect(defsStore.filas.some((f) => f.id === propio!.id)).toBe(false);
+        expect(defsStore.filas.some((f) => f.id === d!.id)).toBe(false);
         expect(prisma.contractTemplate.update).not.toHaveBeenCalled();
         // Un UPDATE que quita la key del JSON solo en las plantillas de esa empresa.
         expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
         const valores = prisma.$executeRaw.mock.calls[0].slice(1);
-        expect(valores).toEqual([propio!.key, 1, propio!.key]);
+        expect(valores).toEqual([d!.key, 1, d!.key]);
       });
 
       it('404 si es de otra empresa', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
+        const d = await service.crearDatoContrato(1, 'Cargo');
 
-        await expect(service.eliminarDatoContrato(propio!.id, 2)).rejects.toBeInstanceOf(NotFoundException);
+        await expect(service.eliminarDatoContrato(d!.id, 2)).rejects.toBeInstanceOf(NotFoundException);
         expect(defsStore.delegate.delete).not.toHaveBeenCalled();
       });
     });
@@ -1362,58 +1270,18 @@ describe('ContractService', () => {
     describe('getSystemFields (grupo CONTRATO)', () => {
       const contrato = async () => (await service.getSystemFields(1)).filter((c) => c.grupo === 'CONTRATO');
 
-      it('ofrece los 10 del sistema con sus códigos de siempre, en el orden de la empresa', async () => {
-        const campos = await contrato();
+      it('sin datos creados no ofrece ninguno (ni fecha, ni ciudad, ni empresa)', async () => {
+        filaViejaDelSistema();
 
-        expect(campos.map((c) => c.code)).toEqual(CODIGOS_SISTEMA);
-        expect(campos.every((c) => c.personalizado === false)).toBe(true);
+        expect(await contrato()).toEqual([]);
       });
 
-      it('no ofrece los ocultos y vuelven al mostrarlos', async () => {
-        const lista = await service.listarDatosContrato(1);
-        const dia = lista.find((d) => d.codigo === 'DIA')!;
-        await service.actualizarDatoContrato(dia.id, 1, { activo: false });
-
-        expect((await contrato()).map((c) => c.code)).not.toContain('DIA');
-
-        await service.actualizarDatoContrato(dia.id, 1, { activo: true });
-        expect((await contrato()).map((c) => c.code)).toContain('DIA');
-      });
-
-      it('usa la etiqueta renombrada pero conserva el código del sistema', async () => {
-        const lista = await service.listarDatosContrato(1);
-        const ciudad = lista.find((d) => d.codigo === 'CIUDAD_FIRMA')!;
-        await service.actualizarDatoContrato(ciudad.id, 1, { label: 'Lugar de firma' });
-
-        const campo = (await contrato()).find((c) => c.code === 'CIUDAD_FIRMA');
-
-        expect(campo).toEqual({
-          code: 'CIUDAD_FIRMA',
-          label: 'Lugar de firma',
-          grupo: 'CONTRATO',
-          personalizado: false,
-        });
-      });
-
-      it('los propios salen como CONTRATO:<key>, personalizados, después de los del sistema', async () => {
+      it('ofrece los que creó la empresa como CONTRATO:<key>', async () => {
         await service.crearDatoContrato(1, 'Nro. de contrato');
 
-        const campos = await contrato();
-
-        expect(campos.at(-1)).toEqual({
-          code: 'CONTRATO:nro_de_contrato',
-          label: 'Nro. de contrato',
-          grupo: 'CONTRATO',
-          personalizado: true,
-        });
-        expect(campos).toHaveLength(11);
-      });
-
-      it('un propio oculto no se ofrece', async () => {
-        const propio = await service.crearDatoContrato(1, 'Cargo');
-        await service.actualizarDatoContrato(propio!.id, 1, { activo: false });
-
-        expect((await contrato()).map((c) => c.code)).not.toContain('CONTRATO:cargo');
+        expect(await contrato()).toEqual([
+          { code: 'CONTRATO:nro_de_contrato', label: 'Nro. de contrato', grupo: 'CONTRATO', personalizado: true },
+        ]);
       });
 
       it('PERSONAL y LABORAL no cambian', async () => {
@@ -1520,10 +1388,7 @@ describe('ContractService', () => {
         expect(result.map((r) => r.value)).toEqual(['Gerente General', '']);
       });
 
-      it('los del sistema ocultos siguen calculando su valor', async () => {
-        const lista = await service.listarDatosContrato(1);
-        const empresa = lista.find((d) => d.codigo === 'EMPRESA')!;
-        await service.actualizarDatoContrato(empresa.id, 1, { activo: false });
+      it('una plantilla que ya tenía enlazado un código viejo (EMPRESA, ANIO) lo sigue llenando', async () => {
         prisma.contractTemplate.findFirst.mockResolvedValue(
           makeTemplate({ fields: [campo('EMPRESA'), campo('ANIO')] }),
         );

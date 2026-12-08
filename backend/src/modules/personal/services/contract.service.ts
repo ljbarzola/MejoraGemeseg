@@ -117,14 +117,6 @@ export const CONTRATO_PERSONALIZADO = 'CONTRATO:';
 /** Máximo de caracteres del nombre de un dato del contrato (el largo del valor depende de su tipo). */
 export const MAX_LABEL_DATO_CONTRATO = 100;
 
-// Los 10 datos del contrato que trae el sistema; se copian a cada empresa como ContractDataDefinition.
-const DATOS_CONTRATO_DEL_SISTEMA = SYSTEM_FIELDS.filter(
-  (f) => f.grupo === 'CONTRATO',
-);
-
-/** Clave (en minúsculas) con que se guarda en cada empresa un dato del contrato del sistema. */
-const claveDatoSistema = (code: string) => code.toLowerCase();
-
 function claveDesdeEtiqueta(label: string): string {
   return (
     label
@@ -211,16 +203,13 @@ export class ContractService {
     const fijos = SYSTEM_FIELDS.filter((f) => f.grupo !== 'CONTRATO').map(
       (f) => ({ ...f, personalizado: false }),
     );
-    // Datos del contrato: los que la empresa tiene activos, en su orden (los ocultos no se ofrecen).
-    const defsContrato = await this.listarDatosContrato(companyId);
-    const contrato = defsContrato
-      .filter((d) => d.activo)
-      .map((d) => ({
-        code: d.codigo ?? `${CONTRATO_PERSONALIZADO}${d.key}`,
-        label: d.label,
-        grupo: 'CONTRATO' as GrupoDatoSistema,
-        personalizado: !d.sistema,
-      }));
+    // Datos del contrato: solo los que creó la empresa, en su orden.
+    const contrato = (await this.listarDatosContrato(companyId)).map((d) => ({
+      code: `${CONTRATO_PERSONALIZADO}${d.key}`,
+      label: d.label,
+      grupo: 'CONTRATO' as GrupoDatoSistema,
+      personalizado: true,
+    }));
     const defs = await this.prisma.personalFieldDefinition.findMany({
       where: { companyId, scope: 'GUARDIA' },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
@@ -239,50 +228,15 @@ export class ContractService {
   }
 
   // ==================== DATOS DEL CONTRATO (por empresa) ====================
-
-  /**
-   * Crea, la primera vez que se piden los datos del contrato de una empresa, los 10 del sistema.
-   * Idempotente: nunca recrea ni reactiva uno que ya existe (si la empresa lo ocultó o renombró, queda
-   * como está). Una carrera entre dos peticiones creando el mismo dato la gana la unique (companyId, key).
-   */
-  private async asegurarDatosContrato(companyId: number) {
-    const existentes = await this.prisma.contractDataDefinition.findMany({
-      where: { companyId },
-      select: { key: true, sistemaCode: true, order: true },
-    });
-    const claves = new Set(existentes.map((e) => e.key));
-    const codigos = new Set(
-      existentes.map((e) => e.sistemaCode).filter((c): c is string => !!c),
-    );
-    const faltantes = DATOS_CONTRATO_DEL_SISTEMA.filter(
-      (d) => !codigos.has(d.code) && !claves.has(claveDatoSistema(d.code)),
-    );
-    if (!faltantes.length) return;
-
-    let order = existentes.reduce((m, e) => Math.max(m, e.order), -1) + 1;
-    for (const d of faltantes) {
-      try {
-        await this.prisma.contractDataDefinition.create({
-          data: {
-            companyId,
-            key: claveDatoSistema(d.code),
-            label: d.label,
-            sistemaCode: d.code,
-            order: order++,
-          },
-        });
-      } catch {
-        // Otra petición lo creó a la vez: la unique (companyId, key) gana y ya existe.
-      }
-    }
-  }
+  // Solo los que crea RRHH: la lista empieza vacía (pedido de Leidy, 2026-12-08). Las filas con
+  // `sistemaCode` que se crearon solas entre el 2026-12-08 y este cambio se ignoran en todo (no se
+  // listan, ni se ofrecen, ni se editan); sus códigos (FECHA_INICIO, EMPRESA…) se siguen llenando
+  // al generar solo en las plantillas que ya los tenían enlazados (buildAutoFillValues).
 
   private aDatoContrato(d: {
     id: number;
     key: string;
     label: string;
-    sistemaCode: string | null;
-    activo: boolean;
     order: number;
     valorHabitual?: string | null;
     tipo?: string | null;
@@ -293,14 +247,10 @@ export class ContractService {
       id: d.id,
       key: d.key,
       label: d.label,
-      sistema: !!d.sistemaCode,
-      codigo: d.sistemaCode ?? null,
-      activo: d.activo,
       order: d.order,
-      valorHabitual: d.sistemaCode ? null : (d.valorHabitual ?? null),
-      // Los del sistema se calculan solos: no tienen tipo que elegir.
-      tipo: d.sistemaCode ? null : tipo,
-      opciones: !d.sistemaCode && tipo === 'LISTA' ? this.opcionesDe(d) : null,
+      valorHabitual: d.valorHabitual ?? null,
+      tipo,
+      opciones: tipo === 'LISTA' ? this.opcionesDe(d) : null,
     };
   }
 
@@ -378,26 +328,21 @@ export class ContractService {
     }
   }
 
-  /** Todos los datos del contrato de la empresa (también los ocultos), en su orden. */
+  /** Los datos del contrato que creó la empresa, en su orden. */
   async listarDatosContrato(companyId: number) {
-    await this.asegurarDatosContrato(companyId);
     const defs = await this.prisma.contractDataDefinition.findMany({
-      where: { companyId },
+      where: { companyId, sistemaCode: null },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
     });
     return defs.map((d) => this.aDatoContrato(d));
   }
 
   private async buildUniqueKeyDato(companyId: number, label: string) {
-    // Las claves de los datos del sistema están reservadas aunque aún no se hayan creado en la empresa.
-    const reservadas = new Set(
-      DATOS_CONTRATO_DEL_SISTEMA.map((d) => claveDatoSistema(d.code)),
-    );
+    // También cuenta una fila vieja con `sistemaCode` (misma unique companyId + key).
     const base = claveDesdeEtiqueta(label);
     let key = base;
     let sufijo = 1;
     while (
-      reservadas.has(key) ||
       (await this.prisma.contractDataDefinition.findUnique({
         where: { companyId_key: { companyId, key } },
       }))
@@ -429,7 +374,6 @@ export class ContractService {
     const texto = this.etiquetaDatoValida(label);
     const { tipo, opciones } = this.tipoYOpciones(tipoCrudo, opcionesCrudas);
     const habitual = this.valorHabitualValido(valorHabitual, tipo, opciones);
-    await this.asegurarDatosContrato(companyId);
     const ultimo = await this.prisma.contractDataDefinition.findFirst({
       where: { companyId },
       orderBy: { order: 'desc' },
@@ -462,8 +406,7 @@ export class ContractService {
   }
 
   /**
-   * Renombra un dato (del sistema o propio), lo quita o lo vuelve a agregar, y en uno propio cambia su
-   * valor habitual, su tipo o sus opciones. Cambiar el tipo no toca los valores ya escritos en las
+   * Cambia el nombre, el valor habitual, el tipo o las opciones de un dato. Cambiar el tipo no toca los valores ya escritos en las
    * plantillas: se cuenta cuántas quedaron con un valor que no encaja (`plantillasQueNoEncajan`) y cada
    * plantilla lo marca al abrirla para corregirlo.
    */
@@ -472,49 +415,40 @@ export class ContractService {
     companyId: number,
     data: {
       label?: string;
-      activo?: boolean;
       valorHabitual?: string;
       tipo?: string;
       opciones?: unknown;
     },
   ) {
     const def = await this.prisma.contractDataDefinition.findFirst({
-      where: { id, companyId },
+      where: { id, companyId, sistemaCode: null },
     });
     if (!def) throw new NotFoundException('Dato del contrato no encontrado');
     const cambios: Prisma.ContractDataDefinitionUpdateInput = {};
     if (data.label !== undefined) cambios.label = this.etiquetaDatoValida(data.label);
-    if (data.activo !== undefined) cambios.activo = data.activo;
 
-    // Los datos del sistema se calculan solos: no llevan valor habitual, tipo ni opciones.
     let cambiaTipo = false;
     let tipoFinal = this.tipoDe(def);
     let opcionesFinal: string[] | null = tipoFinal === 'LISTA' ? this.opcionesDe(def) : null;
-    if (!def.sistemaCode) {
-      if (data.tipo !== undefined || data.opciones !== undefined) {
-        const r = this.tipoYOpciones(
-          data.tipo ?? tipoFinal,
-          data.opciones !== undefined ? data.opciones : opcionesFinal,
-        );
-        cambiaTipo =
-          r.tipo !== tipoFinal || JSON.stringify(r.opciones) !== JSON.stringify(opcionesFinal);
-        tipoFinal = r.tipo;
-        opcionesFinal = r.opciones;
-        if (cambiaTipo) {
-          cambios.tipo = tipoFinal;
-          cambios.opciones = opcionesFinal ?? Prisma.DbNull;
-        }
+    if (data.tipo !== undefined || data.opciones !== undefined) {
+      const r = this.tipoYOpciones(
+        data.tipo ?? tipoFinal,
+        data.opciones !== undefined ? data.opciones : opcionesFinal,
+      );
+      cambiaTipo =
+        r.tipo !== tipoFinal || JSON.stringify(r.opciones) !== JSON.stringify(opcionesFinal);
+      tipoFinal = r.tipo;
+      opcionesFinal = r.opciones;
+      if (cambiaTipo) {
+        cambios.tipo = tipoFinal;
+        cambios.opciones = opcionesFinal ?? Prisma.DbNull;
       }
-      // El valor habitual (el nuevo, o el que ya tenía si cambia el tipo) debe encajar con el tipo final.
-      if (data.valorHabitual !== undefined)
-        cambios.valorHabitual = this.valorHabitualValido(
-          data.valorHabitual,
-          tipoFinal,
-          opcionesFinal,
-        );
-      else if (cambiaTipo && def.valorHabitual)
-        this.valorHabitualValido(def.valorHabitual, tipoFinal, opcionesFinal);
     }
+    // El valor habitual (el nuevo, o el que ya tenía si cambia el tipo) debe encajar con el tipo final.
+    if (data.valorHabitual !== undefined)
+      cambios.valorHabitual = this.valorHabitualValido(data.valorHabitual, tipoFinal, opcionesFinal);
+    else if (cambiaTipo && def.valorHabitual)
+      this.valorHabitualValido(def.valorHabitual, tipoFinal, opcionesFinal);
     const actualizado = Object.keys(cambios).length
       ? await this.prisma.contractDataDefinition.update({ where: { id }, data: cambios })
       : def;
@@ -524,24 +458,12 @@ export class ContractService {
     return { ...this.aDatoContrato(actualizado), plantillasQueNoEncajan };
   }
 
-  /**
-   * Elimina un dato. Uno propio se borra de verdad (y su valor sale de las plantillas). Uno del sistema
-   * sale de la lista pero su fila queda marcada como inactiva: así no se vuelve a crear solo la próxima
-   * vez y la persona puede agregarlo de nuevo desde «Agregar dato». Las plantillas que ya lo usan lo
-   * siguen llenando (su valor se calcula al generar).
-   */
+  /** Elimina un dato: se borra de verdad y su valor sale de las plantillas. */
   async eliminarDatoContrato(id: number, companyId: number) {
     const def = await this.prisma.contractDataDefinition.findFirst({
-      where: { id, companyId },
+      where: { id, companyId, sistemaCode: null },
     });
     if (!def) throw new NotFoundException('Dato del contrato no encontrado');
-    if (def.sistemaCode) {
-      await this.prisma.contractDataDefinition.update({
-        where: { id },
-        data: { activo: false },
-      });
-      return { success: true };
-    }
     await this.prisma.contractDataDefinition.delete({ where: { id } });
     // Se quita su valor de las plantillas de la empresa: si luego se crea otro dato con el
     // mismo nombre (misma key), no debe heredar un valor viejo sin que nadie lo vea.

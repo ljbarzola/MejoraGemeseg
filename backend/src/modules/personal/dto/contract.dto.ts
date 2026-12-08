@@ -106,10 +106,6 @@ export class UpdateContractDataDto {
   @IsNotEmpty({ message: 'Escribe el nombre del dato.' })
   @MaxLength(100, { message: 'El nombre del dato admite hasta 100 caracteres.' })
   label?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  activo?: boolean;
 }
 
 export class ContractFieldDto {
