@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
-import { Section } from '../../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { CPEntidadCamposService } from './entidad-campos.service';
 import {
   CreateEntidadCampoDto,
@@ -24,8 +24,9 @@ import {
 export class CPEntidadCamposController {
   constructor(private readonly service: CPEntidadCamposService) {}
 
+  // Operaciones también la lee: el formulario «Nueva entidad» (en Entidades y en «Nuevo contrato») pide los datos adicionales.
   @Get()
-  @Section('CONTRATACION_PUBLICA', 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   listar(@Req() req: any) {
     return this.service.listar(req.user.companyId);
   }

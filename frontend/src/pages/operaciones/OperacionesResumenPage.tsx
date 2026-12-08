@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { ClipboardList, ShieldCheck } from 'lucide-react';
+import { ClipboardList, ShieldCheck, Timer } from 'lucide-react';
 import PageTabs from '../../components/common/PageTabs';
 import { getOpcionesBitacora } from '../../services/bitacoras.service';
 import type { FiltrosBitacoras, OpcionPuestoBitacora } from '../../types/bitacoras';
@@ -11,18 +11,21 @@ import FilterField from '../../components/common/FilterField';
 import BitacorasResumen from './bitacoras/BitacorasResumen';
 import PuestosHoy from './PuestosHoy';
 import AvisoHorasCodigos from '../../components/operaciones/AvisoHorasCodigos';
+import PuntualidadVista from './puntualidad/PuntualidadVista';
+
+type Vista = 'hoy' | 'bitacoras' | 'puntualidad';
 
 /**
- * Resumen de Operaciones, la primera pantalla del módulo. Dos pestañas: «Hoy» (solo lo de hoy: quién debe
- * estar en cada puesto, si se cumple la cobertura y qué bitácoras faltan por subir) y «Bitácoras» (lo que
- * dejan las hojas de guardianía en un período y cómo cuadran con el horario: novedades, rondas, ingresos,
- * hallazgos abiertos). Las cifras de los viajes de custodia viven ahora en Custodias › Resumen (`/custodias`);
- * el enlace viejo `?vista=custodias` lleva allá.
+ * Resumen de Operaciones, la primera pantalla del módulo. Tres pestañas: «Hoy» (solo lo de hoy: quién debe
+ * estar en cada puesto, si se cumple la cobertura, qué bitácoras faltan por subir y, en los puestos con la app del
+ * guardia, la llegada/salida y la última novedad), «Bitácoras» (lo que dejan las hojas de guardianía en un período y
+ * cómo cuadran con el horario) y «Puntualidad» (`?vista=puntualidad`: resumen por guardia en un rango; sus ajustes viven en Configuración › App del guardia › Llegada). Las cifras
+ * de los viajes de custodia viven en Custodias › Resumen (`/custodias`); el enlace viejo `?vista=custodias` lleva allá.
  */
 export default function OperacionesResumenPage() {
   const [params, setParams] = useSearchParams();
   const pedida = params.get('vista');
-  const vista: 'hoy' | 'bitacoras' = pedida === 'bitacoras' ? 'bitacoras' : 'hoy';
+  const vista: Vista = pedida === 'bitacoras' || pedida === 'puntualidad' ? pedida : 'hoy';
   const [opciones, setOpciones] = useState<OpcionPuestoBitacora[]>([]);
   const [filtros, setFiltros] = useState<FiltrosBitacoras>({});
 
@@ -45,14 +48,15 @@ export default function OperacionesResumenPage() {
       <OperacionesPageHeader
         pantalla="resumen"
         title="Resumen"
-        description="Hoy: quién debe estar en cada puesto y qué hojas faltan por subir. Bitácoras: lo que dejan las hojas en un período (novedades, rondas, ingresos y hallazgos abiertos)."
+        description="Hoy: cómo está cada puesto ahora. Bitácoras: lo que dejan las hojas en un período. Puntualidad: quién llegó a tiempo, tarde o no llegó."
       />
 
-      <PageTabs
+      <PageTabs<Vista>
         label="Resumen de Operaciones"
         tabs={[
-          { key: 'hoy' as const, label: 'Hoy', icon: ShieldCheck },
-          { key: 'bitacoras' as const, label: 'Bitácoras', icon: ClipboardList },
+          { key: 'hoy', label: 'Hoy', icon: ShieldCheck },
+          { key: 'bitacoras', label: 'Bitácoras', icon: ClipboardList },
+          { key: 'puntualidad', label: 'Puntualidad', icon: Timer },
         ]}
         value={vista}
         onChange={(key) => setParams(key === 'hoy' ? {} : { vista: key }, { replace: true })}
@@ -98,6 +102,8 @@ export default function OperacionesResumenPage() {
       <BitacorasResumen filtros={filtros} />
       </>
       )}
+
+      {vista === 'puntualidad' && <PuntualidadVista />}
     </div>
   );
 }

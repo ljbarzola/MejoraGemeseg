@@ -65,7 +65,7 @@ export default function ConfiguracionPage() {
 
       {error && <div className="form-error" style={{ margin: '12px 0' }}>{error}</div>}
 
-      {pestana === 'campos' && <CamposEntidadModal embebido campos={campos} onChange={setCampos} />}
+      {pestana === 'campos' && <CamposEntidadModal embebido soloLectura={!puedeEditar} campos={campos} onChange={setCampos} />}
       {pestana === 'informe' && <PlantillaInformeConfig />}
       {pestana === 'drive' && <CarpetaDrivePanel actual={carpeta} puedeEditar={puedeEditar} onGuardada={setCarpeta} />}
     </div>

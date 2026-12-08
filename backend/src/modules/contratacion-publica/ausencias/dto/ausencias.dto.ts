@@ -97,3 +97,20 @@ export class ListarAusenciasQueryDto {
   @IsIn(ESTADOS_AUSENCIA as unknown as string[])
   estado?: string;
 }
+
+export class LibresQueryDto {
+  @IsOptional()
+  @Matches(FECHA, { message: 'La fecha debe tener el formato AAAA-MM-DD.' })
+  fecha?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  puestoId?: number;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  cedula?: string;
+}

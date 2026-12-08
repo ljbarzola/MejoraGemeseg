@@ -1,0 +1,83 @@
+/* Lista de relevo (Entregar turno / Recibir con observación) de la app del guardia.
+   Prefijo gd-rl-. Variables con respaldo: los tokens de guardia.css pueden cambiar. */
+
+/* ── Cabecera de la hoja ── */
+.gd-rl-quien-hoja { margin: 0; font-size: 15px; color: var(--gd-texto, #100F31); text-align: left; }
+.gd-rl-quien-hoja strong { font-weight: 600; }
+.gd-rl-flecha { color: var(--gd-texto-2, #5A6478); margin: 0 2px; }
+.gd-rl-cifras { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13px; color: var(--gd-texto-2, #5A6478); text-align: left; }
+.gd-rl-cifras strong { font-size: 17px; font-weight: 700; color: var(--gd-texto, #100F31); font-variant-numeric: tabular-nums; margin-right: 2px; }
+.gd-rl-cifras--aviso strong { color: #B45309; }
+.gd-rl-linea { margin: 0; font-size: 13px; line-height: 1.4; color: var(--gd-texto-2, #5A6478); text-align: left; }
+
+.gd-rl-todo {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; width: auto; height: 44px; min-height: 44px; padding: 0 16px;
+  border: 1.5px solid #1E6B3A; border-radius: 10px; background: #fff; color: #1E6B3A; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.gd-rl-todo:hover { background: #E6F3EA; }
+
+/* ── Bloques ── */
+.gd-rl { display: flex; flex-direction: column; gap: 20px; text-align: left; }
+.gd-rl-bloque { border-left: 4px solid var(--gd-rl-c); background: var(--gd-rl-t); border-radius: 12px; padding-bottom: 8px; min-width: 0; }
+.gd-rl-bloque--gemeseg { --gd-rl-c: #100F31; --gd-rl-t: #EEF1F8; }
+.gd-rl-bloque--cliente { --gd-rl-c: #0F766E; --gd-rl-t: #E6F4F2; }
+.gd-rl-cab { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; color: var(--gd-rl-c); }
+.gd-rl-cab svg { flex: none; }
+.gd-rl-titulo { margin: 0; flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--gd-rl-c); }
+.gd-rl-cuenta { flex: none; font-size: 13px; font-weight: 600; color: var(--gd-rl-c); font-variant-numeric: tabular-nums; }
+
+.gd-rl-lista { list-style: none; margin: 0 8px; padding: 0; background: #fff; border-radius: 10px; overflow: hidden; container-type: inline-size; }
+.gd-rl-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 8px 12px; border-top: 1px solid var(--gd-linea, #DCE1EB); position: relative; }
+.gd-rl-fila:first-child { border-top: 0; }
+.gd-rl-fila--sin { background: #FFF3DC; box-shadow: inset 3px 0 0 #B45309; }
+.gd-rl-info { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.gd-rl-nombre { min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.25; color: var(--gd-texto, #100F31); overflow-wrap: anywhere; }
+.gd-rl-debe { font-size: 13px; line-height: 1.3; color: var(--gd-texto-2, #5A6478); white-space: nowrap; text-align: right; }
+.gd-rl-conf { grid-column: 1 / -1; font-size: 12px; font-weight: 600; line-height: 1.3; color: #B45309; }
+.gd-rl-nota { grid-column: 1 / -1; height: 40px; min-height: 40px; font-size: 14px; }
+
+/* ── Control segmentado ── */
+.gd-rl-seg { display: inline-flex; height: 44px; min-height: 44px; border: 1px solid var(--gd-linea-fuerte, #B7C0D1); border-radius: 999px; overflow: hidden; background: #fff; }
+.gd-rl-seg-b {
+  flex: 1 1 0; min-width: 64px; padding: 0 10px; border: 0; border-left: 1px solid var(--gd-linea-fuerte, #B7C0D1); background: #fff; color: #3B4358;
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.gd-rl-seg-b:first-child { border-left: 0; }
+.gd-rl-seg-b.is-on { color: #fff; border-left-color: transparent; }
+.gd-rl-seg-b--ok.is-on { background: #1E6B3A; }
+.gd-rl-seg-b--falta.is-on { background: #B45309; }
+.gd-rl-seg-b--danado.is-on { background: #6B3FA0; }
+.gd-rl-seg-b--marino.is-on { background: #100F31; }
+.gd-rl-seg-b--teal.is-on { background: #0F766E; }
+.gd-rl-seg-b:focus-visible, .gd-rl-todo:focus-visible, .gd-rl-agregar:focus-visible, .gd-rl-btn:focus-visible, .gd-rl-input:focus-visible { outline: 2px solid var(--gd-marca, #EE3B1B); outline-offset: 2px; }
+
+/* Contenedor estrecho: el segmentado baja a segunda línea a ancho completo. */
+@container (max-width: 339px) {
+  .gd-rl-fila { grid-template-columns: minmax(0, 1fr); }
+  .gd-rl-fila .gd-rl-seg { display: flex; width: 100%; }
+}
+@media (max-width: 379px) {
+  .gd-rl-fila { grid-template-columns: minmax(0, 1fr); }
+  .gd-rl-fila .gd-rl-seg { display: flex; width: 100%; }
+}
+
+/* ── Agregar ítem ── */
+.gd-rl-agregar {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; margin-left: -4px;
+  border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; color: var(--gd-tinta, #100F31); cursor: pointer; border-radius: 8px;
+}
+.gd-rl-agregar:hover { text-decoration: underline; }
+.gd-rl-form { border: 1.5px dashed var(--gd-linea-fuerte, #B7C0D1); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 12px; background: #fff; text-align: left; }
+.gd-rl-form-fila { display: flex; gap: 8px; }
+.gd-rl-form-fila .gd-rl-input { flex: 1 1 auto; min-width: 0; height: 44px; font-size: 16px; }
+.gd-rl-form-fila .gd-rl-cant { flex: none; width: 88px; }
+.gd-rl-quien { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.gd-rl-quien-t { font-size: 13px; font-weight: 600; color: var(--gd-texto-2, #5A6478); }
+.gd-rl-form-btns { display: flex; gap: 8px; }
+.gd-rl-btn {
+  flex: 1 1 0; height: 44px; border-radius: 10px; border: 1.5px solid var(--gd-tinta, #100F31); background: #fff; color: var(--gd-tinta, #100F31);
+  font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.gd-rl-btn--pri { background: var(--gd-tinta, #100F31); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) { .gd-rl * { transition: none !important; } }

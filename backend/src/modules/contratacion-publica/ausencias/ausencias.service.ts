@@ -4,6 +4,7 @@ import { NotificationsService } from '../../notifications/notifications.service'
 import { PermissionsService } from '../../permissions/permissions.service';
 import type { CodigoTurnoInfo } from '../bitacoras/bitacora-revisor.util';
 import { diaAnterior, sugerirReemplazos } from '../bitacoras/reemplazo-sugerido.util';
+import { libresDelDia, semanaDe, type CodigoHoras } from './libres-del-dia.util';
 import {
   conflictoReemplazo,
   diaLegible,
@@ -145,6 +146,81 @@ export class AusenciasService {
       codigos: d.codigosPorCodigo,
       presentes: ocupados,
     });
+  }
+
+  /**
+   * Guardias del listado propio de Operaciones que están libres ese día (o con un turno que no choca con el de la
+   * falta, si se pasa `puestoId` + `cedula`), con su turno del día y las horas programadas en la semana.
+   */
+  async libres(companyId: number, fecha?: string, puestoId?: number, cedula?: string) {
+    const dia = fecha ?? hoyEcuador();
+    const { desde, hasta } = semanaDe(dia);
+    const ayer = diaAnterior(dia);
+    const [guardias, celdas, codigos, ausencias] = await Promise.all([
+      this.prisma.$queryRaw<{ cedula: string | null; nombre: string }[]>`
+        SELECT "cedula", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true ORDER BY lower("nombre")`,
+      this.prisma.cPHorarioCelda.findMany({
+        where: {
+          fecha: { gte: aFecha(ayer < desde ? ayer : desde), lte: aFecha(hasta) },
+          horario: { companyId },
+        },
+        select: { cedula: true, nombreGuardia: true, fecha: true, codigoTurno: true, puesto: { select: { nombre: true } }, horario: { select: { contratoId: true } } },
+      }),
+      this.prisma.cPCodigoTurno.findMany({ where: { companyId } }),
+      this.prisma.cPAusencia.findMany({
+        where: { companyId, fecha: aFecha(dia), estado: { not: 'ANULADA' } },
+        select: { cedula: true, reemplazoCedula: true, estado: true },
+      }),
+    ]);
+
+    // Turno que hay que cubrir: el que tenía en el horario quien faltó (solo si se busca reemplazo).
+    let cubrir: { contratoId: number; horaInicio: string | null; horaFin: string | null } | null = null;
+    let puestoNombre: string | null = null;
+    let guardiaNombre: string | null = null;
+    if (puestoId && cedula) {
+      const puesto = await this.prisma.cPPuestoServicio.findFirst({
+        where: { id: puestoId, companyId },
+        select: { nombre: true, contratoId: true },
+      });
+      if (!puesto) throw new NotFoundException('Puesto no encontrado.');
+      puestoNombre = puesto.nombre;
+      const celda = await this.prisma.cPHorarioCelda.findFirst({
+        where: { puestoId, cedula, fecha: aFecha(dia), horario: { companyId } },
+        select: { nombreGuardia: true, codigoTurno: true },
+      });
+      guardiaNombre = celda?.nombreGuardia ?? null;
+      const info = celda ? codigos.find((c) => c.codigo === celda.codigoTurno) : undefined;
+      cubrir = { contratoId: puesto.contratoId, horaInicio: info?.horaInicio ?? null, horaFin: info?.horaFin ?? null };
+    }
+
+    const codigosPorCodigo: Record<string, CodigoHoras> = {};
+    for (const c of codigos) {
+      codigosPorCodigo[c.codigo] = { nombre: c.nombre, esDescanso: c.esDescanso, esCustodia: c.esCustodia, horaInicio: c.horaInicio, horaFin: c.horaFin };
+    }
+    const lista = libresDelDia({
+      fecha: dia,
+      guardias,
+      celdas: celdas.map((c) => ({
+        cedula: c.cedula,
+        fecha: aISO(c.fecha),
+        codigo: c.codigoTurno,
+        puestoNombre: c.puesto.nombre,
+        contratoId: c.horario.contratoId,
+        nombre: c.nombreGuardia,
+      })),
+      codigos: codigosPorCodigo,
+      ocupadas: ausencias.flatMap((a) => [a.cedula, ...(a.reemplazoCedula && a.estado === 'CUBIERTA' ? [a.reemplazoCedula] : [])]),
+      cubrir,
+    });
+    return {
+      fecha: dia,
+      semana: { desde, hasta },
+      /** Solo con puestoId + cedula: el puesto y el guardia que faltó. */
+      puestoNombre,
+      guardiaNombre,
+      turnoACubrir: cubrir && cubrir.horaInicio && cubrir.horaFin ? `${cubrir.horaInicio}–${cubrir.horaFin}` : null,
+      guardias: lista,
+    };
   }
 
   private async validarReemplazo(

@@ -9,6 +9,7 @@ import {
   CrearAusenciaDto,
   CubrirAusenciaDto,
   ListarAusenciasQueryDto,
+  LibresQueryDto,
   SugerenciasAusenciaQueryDto,
 } from './dto/ausencias.dto';
 
@@ -45,6 +46,13 @@ export class AusenciasController {
   @Section(SECCION, 'view')
   sugerencias(@Req() req: AuthedRequest, @Query() q: SugerenciasAusenciaQueryDto) {
     return this.service.sugerencias(req.user.companyId, q.puestoId, q.cedula, q.fecha);
+  }
+
+  // «Libres hoy» y «Buscar reemplazo» de la pantalla Hoy: solo consulta (con puestoId + cedula, filtra por el turno a cubrir).
+  @Get('libres')
+  @Section(SECCION, 'view')
+  libres(@Req() req: AuthedRequest, @Query() q: LibresQueryDto) {
+    return this.service.libres(req.user.companyId, q.fecha, q.puestoId, q.cedula);
   }
 
   @Post()

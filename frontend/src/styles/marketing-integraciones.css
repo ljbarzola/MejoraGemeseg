@@ -293,8 +293,113 @@
   overflow-wrap: anywhere;
 }
 
+/* Panel «Cómo conectar» */
+.mkt-guia-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mkt-guia h4 {
+  margin: 16px 0 8px;
+  padding-left: 8px;
+  border-left: 3px solid var(--naranja, #ee3b1b);
+  font-size: 0.92rem;
+  color: var(--azul-oscuro, #100f31);
+}
+.mkt-guia h4:first-child {
+  margin-top: 0;
+}
+.mkt-guia-proximo {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  font-size: 0.83rem;
+  color: #475569;
+}
+.mkt-guia-proximo > span:last-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.mkt-guia-lista {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.86rem;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mkt-guia-pasos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mkt-guia-pasos li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fbfcfe;
+  font-size: 0.86rem;
+  color: #0f172a;
+}
+.mkt-guia-pasos li > span:last-child {
+  min-width: 0;
+}
+.mkt-guia-problemas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mkt-guia-problemas li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-left: 3px solid #f59e0b;
+  border-radius: 6px;
+  background: #fffbeb;
+  font-size: 0.83rem;
+  color: #475569;
+}
+.mkt-guia-problemas strong {
+  color: #0f172a;
+}
+.mkt-guia-alcance {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #eef2ff;
+  border-left: 3px solid var(--azul-claro);
+  font-size: 0.85rem;
+  color: #334155;
+}
+
 @media (max-width: 900px) {
   .mkt-int-necesidad {
     grid-template-columns: 1fr;
   }
 }
+
+/* Botón de guía: contorno, para distinguirlo de las acciones de conexión (2026-12-08) */
+.mkt-btn-guia {
+  background: transparent !important;
+  border: 1px solid rgba(15, 21, 53, 0.28) !important;
+  color: #0f1535 !important;
+  font-weight: 600;
+}
+.mkt-btn-guia:hover { border-color: #0f1535 !important; background: rgba(15, 21, 53, 0.04) !important; }

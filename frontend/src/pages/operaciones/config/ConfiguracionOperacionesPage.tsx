@@ -1,17 +1,19 @@
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { Tag, Clock } from 'lucide-react';
+import { Tag, Clock, Smartphone } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import PageTabs from '../../../components/common/PageTabs';
 import CodigosTurnoConfig from './CodigosTurnoConfig';
 import HorasTurnoModal from '../bitacoras/HorasTurnoModal';
 import AvisoHorasCodigos from '../../../components/operaciones/AvisoHorasCodigos';
+import AppGuardiaConfig from './guardia/AppGuardiaConfig';
 
-type Pestana = 'codigos' | 'horas';
+type Pestana = 'codigos' | 'horas' | 'guardia';
 
 const PESTANAS = [
   { key: 'codigos' as const, label: 'Códigos de turno', icon: Tag },
   { key: 'horas' as const, label: 'Horario de los turnos', icon: Clock },
+  { key: 'guardia' as const, label: 'App del guardia', icon: Smartphone },
 ];
 
 /**
@@ -38,7 +40,7 @@ export default function ConfiguracionOperacionesPage() {
       <OperacionesPageHeader
         pantalla="configuracion"
         title="Configuración"
-        description="Lo que se ajusta una vez: los códigos y el horario de los turnos. La configuración de los viajes de custodia está en el menú Custodias."
+        description="Lo que se ajusta una vez: los códigos y el horario de los turnos, y la app del guardia (celulares, PIN, puestos, consignas y llegada). La configuración de los viajes de custodia está en el menú Custodias."
       />
 
       <PageTabs
@@ -50,6 +52,7 @@ export default function ConfiguracionOperacionesPage() {
 
       {pestana === 'codigos' && <CodigosTurnoConfig />}
       {pestana === 'horas' && <><AvisoHorasCodigos enConfiguracion /><HorasTurnoModal embebido puedeEditar={puedeEditar} /></>}
+      {pestana === 'guardia' && <AppGuardiaConfig puedeEscribir={puedeEditar} />}
     </div>
   );
 }

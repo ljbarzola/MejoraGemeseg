@@ -146,7 +146,7 @@ export default function NoLlegoModal({
                     <input type="radio" name="reemplazo" checked={eleccion === OTRO} onChange={() => setEleccion(OTRO)} />
                     Otro guardia…
                   </label>
-                  {eleccion === OTRO && <EmpleadoSelect label="" source="RRHH" value={otro} onChange={setOtro} />}
+                  {eleccion === OTRO && <EmpleadoSelect label="" source="OPERACIONES" value={otro} onChange={setOtro} />}
                   {!cubrirId && (
                     <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
                       <input type="radio" name="reemplazo" checked={eleccion === NINGUNO} onChange={() => setEleccion(NINGUNO)} />

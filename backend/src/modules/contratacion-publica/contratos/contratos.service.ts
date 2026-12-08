@@ -1,11 +1,17 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  deleteStoredFile,
+  readStoredFile,
+  saveStoredFile,
+} from '../../../common/utils/stored-file.util';
 import { CreateContratoDto } from './dto/create-contrato.dto';
 import { UpdateContratoDto } from './dto/update-contrato.dto';
 import { CreateAdendaDto } from './dto/create-adenda.dto';
@@ -17,12 +23,61 @@ export const CP_ADJUNTOS_DIR = path.resolve(
   'contratacion-publica',
 );
 
+const TIPOS_ARCHIVO: Record<string, string> = {
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.txt': 'text/plain',
+};
+const tipoDeArchivo = (nombre: string) =>
+  TIPOS_ARCHIVO[path.extname(nombre).toLowerCase()] ?? 'application/octet-stream';
+
+/**
+ * Clave permanente (StoredFile) de un adjunto. Lleva la empresa para que dos empresas con un
+ * archivo del mismo nombre no se pisen. Los adjuntos anteriores a StoredFile (solo en disco) usan
+ * la misma clave: se respaldan en la base la primera vez que se descargan.
+ */
+export const claveAdjunto = (companyId: number, fileName: string) =>
+  `contratacion-publica/contratos/${companyId}/${fileName}`;
+
+export const MENSAJE_ADJUNTO_NO_DISPONIBLE =
+  'Este archivo ya no está disponible en el sistema. Vuelve a subirlo.';
+
+/** Solo un contrato SIN puestos, horarios, informes ni renovaciones se puede eliminar; los demás se finalizan. */
+export const sePuedeEliminar = (c: { puestos: number; horarios: number; informes: number; renovaciones: number }) =>
+  c.puestos + c.horarios + c.informes + c.renovaciones === 0;
+
 @Injectable()
 export class CPContratosService {
-  constructor(private readonly prisma: PrismaService) {
-    if (!fs.existsSync(CP_ADJUNTOS_DIR)) {
-      fs.mkdirSync(CP_ADJUNTOS_DIR, { recursive: true });
+  private readonly logger = new Logger(CPContratosService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Dos contratos de la misma empresa no pueden tener el mismo número (sin importar mayúsculas ni espacios). */
+  private async assertNumeroLibre(companyId: number, numero: string, exceptoId?: number) {
+    const limpio = (numero ?? '').trim();
+    if (!limpio) throw new BadRequestException('El número del contrato es obligatorio.');
+    const repetido = await this.prisma.cPContrato.findFirst({
+      where: {
+        companyId,
+        numero: { equals: limpio, mode: 'insensitive' },
+        ...(exceptoId ? { id: { not: exceptoId } } : {}),
+      },
+      select: { id: true, numero: true, entidad: { select: { nombre: true } } },
+    });
+    if (repetido) {
+      throw new ConflictException(
+        `Ya existe un contrato con el número «${repetido.numero}»${repetido.entidad?.nombre ? ` (${repetido.entidad.nombre})` : ''} en tu empresa. Usa otro número o abre el contrato existente.`,
+      );
     }
+    return limpio;
   }
 
   async findAll(
@@ -32,14 +87,16 @@ export class CPContratosService {
     const where: any = { companyId };
     if (filters?.estado) where.estado = filters.estado;
     if (filters?.entidadId) where.entidadId = filters.entidadId;
-    return this.prisma.cPContrato.findMany({
+    const contratos = await this.prisma.cPContrato.findMany({
       where,
       include: {
         entidad: true,
-        _count: { select: { puestos: true } },
+        _count: { select: { puestos: true, horarios: true, informes: true, renovaciones: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    // La lista decide qué acción ofrecer en cada fila: papelera solo si el contrato está vacío.
+    return contratos.map((c) => ({ ...c, puedeEliminar: sePuedeEliminar(c._count) }));
   }
 
   async findOne(id: number, companyId: number) {
@@ -52,10 +109,11 @@ export class CPContratosService {
         puestos: { include: { guardias: true } },
         contratoOrigen: true,
         renovaciones: true,
+        _count: { select: { puestos: true, horarios: true, informes: true, renovaciones: true } },
       },
     });
     if (!contrato) throw new NotFoundException('Contrato no encontrado');
-    return contrato;
+    return { ...contrato, puedeEliminar: sePuedeEliminar(contrato._count) };
   }
 
   async create(dto: CreateContratoDto, companyId: number, createdBy: number) {
@@ -70,10 +128,12 @@ export class CPContratosService {
       );
     }
 
+    const numero = await this.assertNumeroLibre(companyId, dto.numero);
+
     return this.prisma.cPContrato.create({
       data: {
         entidadId: dto.entidadId,
-        numero: dto.numero,
+        numero,
         objeto: dto.objeto,
         referenciaProceso: dto.referenciaProceso,
         fechaInicio: new Date(dto.fechaInicio),
@@ -109,6 +169,16 @@ export class CPContratosService {
     }
 
     const data: any = { ...dto };
+    if (dto.numero !== undefined && dto.numero.trim() !== contrato.numero.trim()) {
+      data.numero = await this.assertNumeroLibre(companyId, dto.numero, id);
+    }
+    if (dto.fechaInicio || dto.fechaFin) {
+      const ini = new Date(dto.fechaInicio ?? contrato.fechaInicio);
+      const fin = new Date(dto.fechaFin ?? contrato.fechaFin);
+      if (fin < ini) {
+        throw new BadRequestException('La fecha de fin no puede ser anterior a la fecha de inicio');
+      }
+    }
     if (dto.fechaInicio) data.fechaInicio = new Date(dto.fechaInicio);
     if (dto.fechaFin) data.fechaFin = new Date(dto.fechaFin);
     for (const campo of ['fechaEmisionOrden', 'fechaAceptacionOrden', 'fechaSuscripcionOrden'] as const) {
@@ -122,12 +192,111 @@ export class CPContratosService {
     });
   }
 
-  async remove(id: number, companyId: number) {
+  /**
+   * Qué se perdería al eliminar el contrato (la base borra en cascada puestos, horarios, adendas,
+   * adjuntos e informes). La pantalla lo muestra antes de pedir confirmación.
+   * `puedeEliminar`: solo un contrato SIN puestos, horarios, informes ni renovaciones; si tiene
+   * alguno de esos, lo seguro es marcarlo como Finalizado (estado), que no borra nada.
+   */
+  async impactoEliminacion(id: number, companyId: number) {
     const contrato = await this.prisma.cPContrato.findFirst({
       where: { id, companyId },
+      select: {
+        id: true,
+        numero: true,
+        estado: true,
+        _count: {
+          select: {
+            puestos: true,
+            horarios: true,
+            adendas: true,
+            adjuntos: true,
+            informes: true,
+            renovaciones: true,
+          },
+        },
+      },
     });
     if (!contrato) throw new NotFoundException('Contrato no encontrado');
-    return this.prisma.cPContrato.delete({ where: { id } });
+    const c = contrato._count;
+    return {
+      id: contrato.id,
+      numero: contrato.numero,
+      estado: contrato.estado,
+      puestos: c.puestos,
+      horarios: c.horarios,
+      adendas: c.adendas,
+      adjuntos: c.adjuntos,
+      informes: c.informes,
+      renovaciones: c.renovaciones,
+      puedeEliminar: sePuedeEliminar(c),
+    };
+  }
+
+  /**
+   * «Finalizar contrato»: lo marca FINALIZADO sin borrar nada (puestos, horarios e informes siguen).
+   * No hay historial de cambios del contrato en el sistema: queda anotado en el registro del servidor.
+   */
+  async finalizar(id: number, companyId: number, userId: number) {
+    const contrato = await this.cambiarEstado(id, companyId, 'ACTIVO', 'FINALIZADO');
+    this.logger.log(`Contrato ${contrato.numero} (id ${id}, empresa ${companyId}) FINALIZADO por el usuario ${userId}`);
+    return contrato;
+  }
+
+  /** «Reactivar contrato»: un contrato FINALIZADO vuelve a ACTIVO. Misma nota de historial que finalizar. */
+  async reactivar(id: number, companyId: number, userId: number) {
+    const contrato = await this.cambiarEstado(id, companyId, 'FINALIZADO', 'ACTIVO');
+    this.logger.log(`Contrato ${contrato.numero} (id ${id}, empresa ${companyId}) REACTIVADO por el usuario ${userId}`);
+    return contrato;
+  }
+
+  private async cambiarEstado(id: number, companyId: number, desde: string, hacia: string) {
+    const contrato = await this.prisma.cPContrato.findFirst({ where: { id, companyId } });
+    if (!contrato) throw new NotFoundException('Contrato no encontrado');
+    if (contrato.estado !== desde) {
+      throw new ConflictException(
+        desde === 'ACTIVO' ? 'Este contrato ya está finalizado.' : 'Este contrato no está finalizado, no hace falta reactivarlo.',
+      );
+    }
+    return this.prisma.cPContrato.update({ where: { id }, data: { estado: hacia }, include: { entidad: true } });
+  }
+
+  /**
+   * Elimina un contrato VACÍO. `confirmar` es el número del contrato escrito por la persona: sin
+   * él (o distinto) no se borra. Un contrato con puestos, horarios, informes o renovaciones no se
+   * puede eliminar: se finaliza.
+   */
+  async remove(id: number, companyId: number, confirmar?: string) {
+    const impacto = await this.impactoEliminacion(id, companyId);
+    if (!impacto.puedeEliminar) {
+      const partes = [
+        impacto.puestos && `${impacto.puestos} puesto(s)`,
+        impacto.horarios && `${impacto.horarios} horario(s)`,
+        impacto.informes && `${impacto.informes} informe(s)`,
+        impacto.renovaciones && `${impacto.renovaciones} renovación(es)`,
+      ].filter(Boolean);
+      throw new ConflictException(
+        `Este contrato tiene ${partes.join(', ')} y no se puede eliminar. Márcalo como Finalizado para conservar todo su historial.`,
+      );
+    }
+    if ((confirmar ?? '').trim() !== impacto.numero.trim()) {
+      throw new BadRequestException('Escribe el número del contrato para confirmar que quieres eliminarlo.');
+    }
+    // Los archivos adjuntos viven aparte (StoredFile): se limpian junto con el contrato.
+    const adjuntos = await this.prisma.cPContratoAdjunto.findMany({
+      where: { contratoId: id },
+      select: { filePath: true },
+    });
+    const borrado = await this.prisma.cPContrato.delete({ where: { id } });
+    for (const a of adjuntos) {
+      const fileName = path.basename(a.filePath);
+      await deleteStoredFile(
+        this.prisma,
+        claveAdjunto(companyId, fileName),
+        path.join(CP_ADJUNTOS_DIR, fileName),
+      ).catch((err) => this.logger.warn(`No se pudo limpiar el adjunto ${fileName}: ${err?.message}`));
+    }
+    return borrado;
   }
 
   // ==================== RENOVACIÓN / ADENDAS ====================
@@ -155,10 +324,12 @@ export class CPContratosService {
       );
     }
 
+    const numero = await this.assertNumeroLibre(companyId, dto.numero);
+
     return this.prisma.cPContrato.create({
       data: {
         entidadId: original.entidadId,
-        numero: dto.numero,
+        numero,
         objeto: dto.objeto ?? original.objeto,
         referenciaProceso: dto.referenciaProceso ?? original.referenciaProceso,
         fechaInicio: new Date(dto.fechaInicio),
@@ -179,6 +350,9 @@ export class CPContratosService {
 
   async addAdenda(contratoId: number, dto: CreateAdendaDto, companyId: number) {
     await this.findOneRaw(contratoId, companyId);
+    if (dto.fechaInicio && dto.fechaFin && new Date(dto.fechaFin) < new Date(dto.fechaInicio)) {
+      throw new BadRequestException('La fecha de fin de la adenda no puede ser anterior a la fecha de inicio');
+    }
     return this.prisma.cPContratoAdenda.create({
       data: {
         contratoId,
@@ -212,8 +386,15 @@ export class CPContratosService {
     if (!file) throw new BadRequestException('No se recibió ningún archivo');
 
     const fileName = `${contratoId}_${Date.now()}_${file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    const filePath = path.join(CP_ADJUNTOS_DIR, fileName);
-    fs.writeFileSync(filePath, file.buffer);
+    // El contenido va a la base (StoredFile) para sobrevivir al reciclaje del disco de Cloud Run;
+    // el disco queda solo como caché.
+    await saveStoredFile(
+      this.prisma,
+      claveAdjunto(companyId, fileName),
+      path.join(CP_ADJUNTOS_DIR, fileName),
+      file.buffer,
+      tipoDeArchivo(file.originalname),
+    );
 
     const publicPath = `/api/contratacion-publica/contratos/file/${fileName}`;
     return this.prisma.cPContratoAdjunto.create({
@@ -238,13 +419,21 @@ export class CPContratosService {
     if (!adjunto) throw new NotFoundException('Adjunto no encontrado');
 
     const fileName = path.basename(adjunto.filePath);
-    const filePath = path.join(CP_ADJUNTOS_DIR, fileName);
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    await deleteStoredFile(
+      this.prisma,
+      claveAdjunto(companyId, fileName),
+      path.join(CP_ADJUNTOS_DIR, fileName),
+    );
 
     return this.prisma.cPContratoAdjunto.delete({ where: { id: adjuntoId } });
   }
 
-  async getAdjuntoFileName(fileName: string, companyId: number) {
+  /**
+   * Contenido de un adjunto: caché de disco → copia en la base (StoredFile). Los adjuntos anteriores
+   * a StoredFile (solo en disco) se siguen sirviendo si el archivo existe y se respaldan en ese
+   * momento; si ya no existe en ningún lado, avisa en claro que hay que volver a subirlo.
+   */
+  async getAdjuntoFile(fileName: string, companyId: number) {
     const safeName = path.basename(fileName);
     const adjunto = await this.prisma.cPContratoAdjunto.findFirst({
       where: {
@@ -253,7 +442,17 @@ export class CPContratosService {
       },
     });
     if (!adjunto) throw new NotFoundException('Archivo no encontrado');
-    return safeName;
+    const buffer = await readStoredFile(
+      this.prisma,
+      claveAdjunto(companyId, safeName),
+      path.join(CP_ADJUNTOS_DIR, safeName),
+      tipoDeArchivo(adjunto.nombre),
+    ).catch((err) => {
+      this.logger.error(`No se pudo leer el adjunto ${safeName}: ${err?.message}`);
+      return null;
+    });
+    if (!buffer) throw new NotFoundException(MENSAJE_ADJUNTO_NO_DISPONIBLE);
+    return { buffer, nombre: adjunto.nombre, contentType: tipoDeArchivo(adjunto.nombre) };
   }
 
   private async findOneRaw(id: number, companyId: number) {

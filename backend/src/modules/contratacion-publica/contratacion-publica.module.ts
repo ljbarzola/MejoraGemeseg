@@ -11,6 +11,8 @@ import { CPBitacorasModule } from './bitacoras/bitacoras.module';
 import { CPAusenciasModule } from './ausencias/ausencias.module';
 import { CPSupervisionModule } from './supervision/supervision.module';
 import { CPDashboardModule } from './dashboard/cp-dashboard.module';
+import { CPLlegadasModule } from './llegadas/llegadas.module';
+import { GuardiaModule } from './guardia/guardia.module';
 
 @Module({
   imports: [
@@ -18,6 +20,9 @@ import { CPDashboardModule } from './dashboard/cp-dashboard.module';
     CPBitacorasModule,
     CPAusenciasModule,
     CPSupervisionModule,
+    CPLlegadasModule,
+    // App del guardia (/guardia): marca, novedades, rondas, visitas y pánico desde el celular del guardia.
+    GuardiaModule,
     CPDashboardModule,
     CPEntidadesModule,
     CPContratosModule,

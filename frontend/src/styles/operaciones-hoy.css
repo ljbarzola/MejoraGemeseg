@@ -1,0 +1,379 @@
+/* Operaciones > Resumen > «Hoy» (PuestosHoy.tsx). Todas las clases llevan el prefijo `ph-`.
+   Idea: cada puesto tiene UN estado (el más grave) y las filas se agrupan por contrato, con lo urgente arriba.
+   Colores de estado (siempre con icono y texto, nunca solo color):
+     rojo  #fde8e8 / #9b1c1c    ámbar #fef3c7 / #92400e    verde #e6f4ea / #1e6b3a    gris #edf2f7 / #4a5568 */
+
+.ph-tono--rojo { background: #fde8e8; color: #9b1c1c; }
+.ph-tono--ambar { background: #fef3c7; color: #92400e; }
+.ph-tono--verde { background: #e6f4ea; color: #1e6b3a; }
+.ph-tono--gris { background: #edf2f7; color: #4a5568; }
+
+/* ---- Barra superior: título a la izquierda, selectores a la derecha ---- */
+.ph-barra {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.ph-titulo { margin: 0; font-size: 1.15rem; color: var(--azul-oscuro); }
+.ph-controles { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+
+/* ---- Tira de contadores que también filtran ---- */
+.ph-filtros {
+  display: flex;
+  align-items: center;
+  gap: 10px 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.ph-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+.ph-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #d5dbe3;
+  background: #fff;
+  color: #4a5568;
+  font-family: inherit;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ph-chip strong { font-weight: 800; font-size: 0.95rem; }
+.ph-chip:hover { border-color: var(--azul-claro); }
+.ph-chip--rojo { background: #fde8e8; color: #9b1c1c; border-color: #f4c3c3; }
+.ph-chip--ambar { background: #fef3c7; color: #92400e; border-color: #f1d98a; }
+.ph-chip--gris { color: #4a5568; }
+.ph-chip[aria-pressed="true"] { outline: 2px solid var(--azul-claro); outline-offset: 1px; border-color: var(--azul-claro); }
+.ph-chip:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.ph-buscar-wrap { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: 0 1 auto; }
+.ph-buscar { width: 270px; max-width: 100%; flex: 0 1 270px; padding: 8px 14px; font-size: 0.86rem; }
+
+/* ---- Tabla ---- */
+.ph-tabla.resizable-table td { vertical-align: top; padding: 16px 12px 12px; white-space: normal; }
+/* Cada puesto se lee como un bloque: línea sólida clara de ancho completo entre un puesto y el siguiente. */
+.ph-tabla.resizable-table tr.ph-fila > td { border-top: 1px solid #C9D1DE; border-bottom: 0; }
+.ph-tabla.resizable-table th { padding-left: 12px; padding-right: 12px; }
+.ph-tabla.resizable-table th.col-acciones--ancha,
+.ph-tabla.resizable-table td.col-acciones--ancha { width: 184px; }
+.ph-tabla td.col-acciones { text-align: right; }
+
+/* Fila de grupo: «Entidad · Contrato n.º X» */
+.ph-tabla tr.ph-grupo td {
+  background: #f3f5f8;
+  padding: 9px 12px;
+  border-top: 1px solid #e2e8f0;
+  color: var(--azul-oscuro);
+  vertical-align: middle;
+}
+.ph-grupo-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ph-grupo-nombre { font-weight: 700; font-size: 0.95rem; }
+.ph-grupo-nombre a { color: var(--azul-oscuro); }
+.ph-grupo-orden { margin-left: auto; font-size: 0.82rem; color: #4a5568; }
+.ph-grupo-orden strong { color: var(--azul-oscuro); }
+.ph-tipo {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.ph-tipo--publica { background: #e3ecf6; color: var(--azul-claro); }
+.ph-tipo--privada { background: #edf2f7; color: #4a5568; }
+
+/* Borde izquierdo del color del estado (va en el primer <td> de cada fila). */
+.ph-fila--rojo { --ph-c: #c53030; }
+.ph-fila--ambar { --ph-c: #d69e2e; }
+.ph-fila--verde { --ph-c: #38a169; }
+.ph-fila--gris { --ph-c: #a0aec0; }
+.ph-tabla td.ph-estado-td { border-left: 4px solid var(--ph-c, #a0aec0); }
+
+/* Insignia de estado (y de llegada) sobre la base `status-badge`. */
+.ph-estado,
+.ph-ins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 700;
+  white-space: normal;
+  max-width: 100%;
+  line-height: 1.25;
+}
+.ph-estado { padding: 4px 9px; border-radius: 14px; font-size: 0.8rem; white-space: nowrap; }
+.ph-estado svg, .ph-ins svg { flex: 0 0 auto; }
+.ph-ins { padding: 2px 9px; border-radius: 12px; font-size: 0.76rem; white-space: nowrap; }
+
+/* Puesto */
+.ph-clamp2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ph-puesto-nombre { font-size: 0.94rem; font-weight: 600; color: var(--azul-oscuro); }
+.ph-puesto-sub { font-size: 0.78rem; color: #718096; margin-top: 2px; }
+/* El horario solo salta de línea entre un rango y otro, nunca en medio de «14:00–22:00». */
+.ph-rango { white-space: nowrap; }
+
+/* Quién está: nombre | turno | llegada, en columnas fijas para leer en vertical */
+/* Los guardias de un puesto van juntos en un recuadro suave, separados entre sí por una línea punteada: así no se confunden con los del puesto de abajo. */
+.ph-guardias { display: flex; flex-direction: column; gap: 0; background: #F6F8FB; border-radius: 8px; padding: 2px 10px;
+  /* El recuadro sube 9px (lo que mide su relleno) para que el texto del primer guardia quede en la misma línea que el chip, el puesto y los botones. */
+  margin: -9px 0 -5px; }
+.ph-guardias > .ph-guardia { padding: 7px 0; }
+.ph-guardias > .ph-guardia + .ph-guardia { border-top: 1px dotted #C3CBD8; }
+.ph-guardia {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) 84px 154px;
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+}
+.ph-g-nombre { font-weight: 600; font-size: 0.88rem; line-height: 1.25; color: var(--azul-oscuro); }
+.ph-g-nombre--falta { text-decoration: line-through; color: #a0aec0; }
+.ph-g-turno { font-size: 0.78rem; color: #4a5568; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ph-g-llegada { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.ph-g-fuera { display: inline-flex; align-items: center; gap: 3px; color: #92400e; font-weight: 600; }
+.ph-g-detalle { grid-column: 1 / -1; font-size: 0.78rem; color: #718096; }
+.ph-g-detalle strong { font-weight: 600; }
+.ph-g-detalle--verde { color: #1e6b3a; }
+.ph-g-detalle--rojo { color: #9b1c1c; }
+.ph-g-link { color: var(--azul-claro); background: none; border: 0; padding: 0; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.ph-sin-dato { font-size: 0.84rem; color: #718096; }
+.ph-sin-dato--rojo { color: #9b1c1c; font-weight: 600; }
+
+/* Novedad: un solo ícono por puesto (gris / ámbar / rojo solo con pánico); el detalle va en el globo */
+.ph-th-novedad { text-align: center; }
+.ph-tabla td.ph-novedad-td { text-align: center; vertical-align: top; }
+/* Novedad y acciones arriba: su centro cae en la primera línea del puesto (mide ~34px, la línea ~20px). */
+.ph-tabla td.ph-novedad-td .ph-novedad,
+.ph-tabla .ph-acciones { margin-top: -7px; }
+.ph-novedad {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: #edf2f7;
+  color: #718096;
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+}
+.ph-novedad--ambar { background: #fef3c7; color: #b45309; border-color: #f1d98a; }
+.ph-novedad--rojo { background: #fde8e8; color: #c8102e; border-color: #f4c3c3; }
+.ph-novedad:hover { border-color: var(--azul-claro); }
+.ph-novedad:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.ph-novedad-movil { display: none; }
+
+/* Globo con el detalle (se pinta en el body, fuera de la tabla) */
+.ph-globo {
+  position: fixed;
+  z-index: 3000;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #d5dbe3;
+  border-top: 3px solid #a0aec0;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(16, 15, 49, 0.18);
+  font-size: 0.82rem;
+  color: var(--azul-oscuro);
+  text-align: left;
+  pointer-events: none;
+}
+.ph-globo--ambar { border-top-color: #b45309; }
+.ph-globo--rojo { border-top-color: #c8102e; }
+.ph-globo-titulo { font-size: 0.74rem; font-weight: 700; color: #718096; margin-bottom: 4px; }
+.ph-globo-texto { font-size: 0.88rem; overflow-wrap: anywhere; }
+.ph-globo-texto--rojo { color: #9b1c1c; font-weight: 600; }
+.ph-globo-vacio { color: #718096; }
+.ph-globo-sub { font-size: 0.78rem; color: #718096; margin-top: 3px; }
+.ph-globo-aviso { display: flex; align-items: center; gap: 4px; font-size: 0.78rem; font-weight: 600; margin-top: 4px; }
+.ph-globo-aviso--rojo { color: #9b1c1c; }
+.ph-globo-aviso--ambar { color: #92400e; }
+
+/* Acciones: el botón visible es el siguiente paso; lo demás va en «⋯» */
+.ph-acciones { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.ph-btn-principal { white-space: nowrap; padding: 7px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 5px; }
+
+/* ---- Celular: cada fila es una tarjeta, sin scroll horizontal ---- */
+@media (max-width: 768px) {
+  .ph-buscar-wrap { margin-left: 0; width: 100%; }
+  .ph-buscar { flex: 1 1 auto; width: auto; }
+  .ph-chips { flex-wrap: wrap; }
+
+  .ph-tabla.resizable-table { table-layout: auto; }
+  .ph-tabla,
+  .ph-tabla tbody,
+  .ph-tabla tr,
+  .ph-tabla.resizable-table td { display: block; width: auto; }
+  .ph-tabla thead { display: none; }
+
+  .ph-tabla tr.ph-fila {
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid var(--ph-c, #a0aec0);
+    border-radius: 12px;
+    margin: 0 0 12px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .ph-tabla tr.ph-grupo { margin: 16px 0 8px; }
+  .ph-tabla tr.ph-grupo td { border: 1px solid #e2e8f0; border-radius: 10px; }
+  .ph-tabla.resizable-table td { padding: 8px 14px; border-bottom: 0; }
+  .ph-tabla td.ph-estado-td { border-left: 0; padding-top: 12px; }
+  .ph-tabla.resizable-table td.col-acciones,
+  .ph-tabla.resizable-table td.col-acciones--ancha { width: auto; text-align: left; padding-bottom: 14px; }
+  .ph-tabla td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.74rem;
+    color: #718096;
+    margin-bottom: 4px;
+  }
+  /* La novedad va en una línea: ícono + texto corto, y se toca para ver el detalle */
+  .ph-tabla.resizable-table td.ph-novedad-td { display: flex; align-items: center; gap: 10px; text-align: left; padding-top: 4px; padding-bottom: 4px; }
+  .ph-tabla td.ph-novedad-td::before { margin-bottom: 0; }
+  .ph-tabla td.ph-novedad-td .ph-novedad,
+  .ph-tabla .ph-acciones { margin-top: 0; }
+  .ph-novedad { width: auto; min-width: 34px; border-radius: 17px; padding: 0 12px 0 9px; gap: 6px; font-size: 0.82rem; font-weight: 600; }
+  .ph-novedad-movil { display: inline; }
+  .ph-puesto-nombre { font-size: 1.05rem; }
+  .ph-guardias { margin: 0; }
+  .ph-guardia { grid-template-columns: minmax(0, 1fr) auto; }
+  .ph-g-turno { grid-column: 2; grid-row: 1; }
+  .ph-g-llegada { grid-column: 1 / -1; }
+  .ph-acciones { justify-content: stretch; }
+  .ph-acciones .ph-btn-principal { flex: 1; justify-content: center; padding: 10px 12px; font-size: 0.9rem; }
+  .ph-tabla tr.cf-sin-filas { border: 0; }
+}
+
+/* ---- Celular angosto: controles compactos para que los puestos empiecen sin bajar ---- */
+@media (max-width: 640px) {
+  .ph-barra { margin-bottom: 10px; }
+  .ph-controles { width: 100%; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+  .ph-controles > .filter-field { flex: 1 1 100%; min-width: 0; }
+  .ph-controles > .filter-field .filter-select { width: 100%; min-width: 0; max-width: none; }
+  .ph-controles .bit-selector-dia { flex: 1 1 100%; flex-wrap: nowrap; gap: 6px; min-width: 0; }
+  .ph-controles .bit-selector-dia .filter-field { flex: 1 1 auto; min-width: 130px; }
+  .ph-controles .bit-selector-dia .bit-fecha-dia { width: 100%; min-width: 130px; }
+  .ph-controles .bit-selector-dia .icon-btn { flex: 0 0 auto; }
+  .ph-controles .bit-selector-dia .bit-btn-hoy { flex: 0 0 auto; padding: 0 12px; }
+
+  .ph-filtros { gap: 8px; margin-bottom: 8px; }
+  .ph-chips {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .ph-chips::-webkit-scrollbar { display: none; }
+  .ph-chip { flex: 0 0 auto; }
+}
+
+/* ---- Panel lateral «Libres hoy» / «Buscar reemplazo» (LibresPanel.tsx) ----
+   Entra por la derecha y deja ver la tabla detrás. Verde = libre todo el día, ámbar = turno compatible (mismos tonos que los estados).
+   En celular ocupa todo el ancho. La barra fina muestra las horas ya programadas en la semana (llena = 60 h). */
+.ph-drawer-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(16, 15, 49, 0.32);
+  display: flex;
+  justify-content: flex-end;
+  animation: fadeIn 0.18s ease;
+}
+.ph-drawer {
+  box-sizing: border-box;
+  width: min(440px, 100vw);
+  height: 100%;
+  background: #fff;
+  box-shadow: -10px 0 32px rgba(16, 15, 49, 0.2);
+  display: flex;
+  flex-direction: column;
+  animation: ph-drawer-entra 0.22s ease-out;
+}
+@keyframes ph-drawer-entra { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ph-drawer, .ph-drawer-fondo { animation: none; } }
+.ph-drawer-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.ph-drawer-cab h3 { margin: 0; font-size: 1.15rem; color: var(--azul-oscuro); }
+.ph-drawer-dia { margin-top: 2px; font-size: 0.84rem; color: #718096; }
+.ph-drawer-falta {
+  padding: 8px 20px;
+  background: #fef3c7;
+  color: #7c2d12;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  border-bottom: 1px solid #f5dd9a;
+}
+.ph-drawer-falta strong { font-weight: 700; }
+.ph-drawer-falta-nota { margin-top: 2px; font-size: 0.76rem; color: #92400e; }
+.ph-drawer-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 20px 20px; }
+.ph-drawer-ayuda { margin: 0; font-size: 0.78rem; line-height: 1.4; color: #718096; }
+.ph-drawer-ayuda--mas { margin: 0 0 8px; padding: 8px 10px; background: #f7fafc; border-radius: 8px; }
+.ph-drawer-ayuda-fila { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.ph-ayuda-btn { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #718096; cursor: pointer; }
+.ph-ayuda-btn:hover, .ph-ayuda-btn[aria-expanded='true'] { background: #e3ecf6; color: var(--azul-claro); }
+.ph-drawer-buscar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  margin-bottom: 6px;
+  border: 2px solid #e2e8f0;
+  border-radius: 10px;
+  color: #718096;
+}
+.ph-drawer-buscar:focus-within { border-color: var(--azul-claro); }
+.ph-drawer-buscar input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 6px 0; font: inherit; font-size: 0.88rem; background: transparent; }
+.ph-lib-sec { margin-top: 6px; }
+.ph-lib-sec-titulo { margin: 0; padding: 4px 0; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #276749; border-bottom: 2px solid #c6f6d5; }
+.ph-lib-sec-titulo span { font-weight: 600; }
+.ph-lib-sec-titulo.ph-lib-sec--ambar { color: #92400e; border-bottom-color: #fde68a; }
+.ph-lib-sec-titulo.ph-lib-sec--gris { color: #4a5568; border-bottom-color: #e2e8f0; }
+.ph-drawer-vacio { margin-top: 8px; }
+.ph-lib-lista { list-style: none; margin: 0; padding: 0; }
+.ph-lib-item { padding: 6px 0; border-top: 1px solid #edf2f7; }
+.ph-lib-item:first-child { border-top: 0; }
+.ph-lib-fila1 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ph-lib-fila2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin-top: 1px; font-size: 0.76rem; color: #4a5568; }
+.ph-lib-nombre { font-size: 0.9rem; font-weight: 600; color: var(--azul-oscuro); overflow-wrap: anywhere; line-height: 1.25; min-width: 0; }
+.ph-lib-fila1 .ph-ins { flex: 0 0 auto; }
+.ph-lib-turno { font-size: 0.76rem; color: #4a5568; }
+.ph-lib-horas { display: inline-flex; align-items: center; gap: 6px; }
+.ph-lib-horas strong { color: var(--azul-oscuro); }
+.ph-lib-barra { flex: 0 0 44px; height: 5px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
+.ph-lib-barra > span { display: block; height: 100%; background: var(--azul-claro); border-radius: 3px; }
+.ph-lib-horas-txt { font-size: 0.8rem; color: #4a5568; }
+.ph-lib-horas-txt strong { color: var(--azul-oscuro); }
+.ph-lib-aviso { font-size: 0.74rem; font-weight: 600; color: #92400e; }
+.ph-lib-aviso--largas { padding: 0 6px; border-radius: 6px; background: #fef3c7; }
+.ph-lib-alerta { margin-bottom: 10px; padding: 10px 12px; border: 1px solid #f5c26b; border-left-width: 4px; border-radius: 8px; background: #fffbeb; color: #7c2d12; font-size: 0.88rem; }
+.ph-lib-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; font-size: 0.78rem; font-weight: 600; color: var(--azul-claro); border-color: var(--azul-claro); }
+.ph-lib-btn:hover:not(:disabled) { background: #e3ecf6; }
+@media (max-width: 768px) {
+  .ph-drawer { width: 100vw; box-shadow: none; }
+  .ph-drawer-cab { padding: 14px 16px 12px; }
+  .ph-drawer-cuerpo { padding: 12px 16px 24px; }
+  .ph-lib-btn { padding: 8px 12px; }
+}
+
+/* «Buscar reemplazo» junto a «Registrar falta» y el botón «Libres hoy» de la barra. */
+.ph-g-link--aparte { margin-left: 2px; }
+.ph-btn-libres { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 0.84rem; white-space: nowrap; }

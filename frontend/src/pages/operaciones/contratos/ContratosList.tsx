@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Eye, Pencil, Trash2, FileSpreadsheet } from 'lucide-react';
+import { Plus, Eye, Pencil, Trash2, FileSpreadsheet, CheckCircle2, RotateCcw } from 'lucide-react';
 import ContratoFormModal from './ContratoFormModal';
 import ImportarContratoModal from './ImportarContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
-import { getContratos, deleteContrato } from '../../../services/contratacion-publica.service';
+import { getContratos } from '../../../services/contratacion-publica.service';
+import EliminarContratoModal from './EliminarContratoModal';
+import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { TIPO_ENTIDAD_LABEL, type CPContrato } from '../../../types/contratacion-publica';
-import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
@@ -33,6 +34,8 @@ export default function ContratosList() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  // «Finalizar contrato» / «Reactivar contrato» con su propia confirmación.
+  const [cambiandoEstado, setCambiandoEstado] = useState<{ contrato: CPContrato; accion: 'finalizar' | 'reactivar' } | null>(null);
   // Ventana de crear/editar. `?nuevo=1` la abre sola (es lo que hace la dirección vieja `/contratos/nuevo`).
   const [searchParams, setSearchParams] = useSearchParams();
   const [formAbierto, setFormAbierto] = useState(searchParams.get('nuevo') === '1');
@@ -96,18 +99,6 @@ export default function ContratosList() {
     'fechaFin',
     'desc',
   );
-
-  const handleConfirmDelete = async () => {
-    const id = pendingDeleteId;
-    setPendingDeleteId(null);
-    if (id == null) return;
-    try {
-      await deleteContrato(id);
-      load();
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'No se pudo eliminar el contrato.');
-    }
-  };
 
   const hayFiltros = !!search || cf.hayFiltros;
   const limpiarTodo = () => { setSearch(''); cf.limpiar(); };
@@ -206,9 +197,22 @@ export default function ContratosList() {
                             <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" onClick={() => setEditando(c)}>
                               <Pencil size={16} />
                             </button>
-                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setPendingDeleteId(c.id)}>
-                              <Trash2 size={16} />
-                            </button>
+                            {/* Un contrato FINALIZADO se puede reactivar. */}
+                            {c.estado === 'FINALIZADO' && (
+                              <button type="button" className="btn-secondary icon-btn" title="Reactivar contrato" aria-label="Reactivar contrato" onClick={() => setCambiandoEstado({ contrato: c, accion: 'reactivar' })}>
+                                <RotateCcw size={16} />
+                              </button>
+                            )}
+                            {/* Papelera solo si el contrato está vacío; con puestos, horarios, informes o renovaciones se ofrece Finalizar. */}
+                            {c.puedeEliminar ? (
+                              <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setPendingDeleteId(c.id)}>
+                                <Trash2 size={16} />
+                              </button>
+                            ) : c.estado === 'ACTIVO' ? (
+                              <button type="button" className="btn-secondary icon-btn" title="Finalizar contrato" aria-label="Finalizar contrato" onClick={() => setCambiandoEstado({ contrato: c, accion: 'finalizar' })}>
+                                <CheckCircle2 size={16} />
+                              </button>
+                            ) : null}
                           </>
                         )}
                       </div>
@@ -243,14 +247,20 @@ export default function ContratosList() {
         />
       )}
 
+      {cambiandoEstado && (
+        <CambiarEstadoContratoModal
+          contrato={cambiandoEstado.contrato}
+          accion={cambiandoEstado.accion}
+          onClose={() => setCambiandoEstado(null)}
+          onDone={() => { setCambiandoEstado(null); load(); }}
+        />
+      )}
+
       {pendingDeleteId != null && (
-        <ConfirmDialog
-          title="Eliminar contrato"
-          message="¿Eliminar este contrato? Esta acción no se puede deshacer."
-          confirmLabel="Eliminar"
-          danger
-          onConfirm={handleConfirmDelete}
-          onCancel={() => setPendingDeleteId(null)}
+        <EliminarContratoModal
+          contratoId={pendingDeleteId}
+          onClose={() => setPendingDeleteId(null)}
+          onDone={() => { setPendingDeleteId(null); load(); }}
         />
       )}
     </div>

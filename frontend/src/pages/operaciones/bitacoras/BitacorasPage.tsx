@@ -1,33 +1,27 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bot, Camera, Eye, Printer, Trash2 } from 'lucide-react';
+import { Bot, Camera, Eye, Pencil, Printer, Settings, Smartphone, Trash2 } from 'lucide-react';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
-import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import {
   eliminarBitacora,
   getAgenteBitacoras,
   getBitacoras,
-  getOpcionesBitacora,
 } from '../../../services/bitacoras.service';
 import type {
   BitacoraResumen,
   EstadoAgenteBitacoras,
-  FiltrosBitacoras,
-  OpcionPuestoBitacora,
 } from '../../../types/bitacoras';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
-import DateInput from '../../../components/common/DateInput';
-import FilterField from '../../../components/common/FilterField';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
+import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
-import { useSortableTable } from '../../../hooks/useSortableTable';
 import { formatFechaHoraSync } from '../../../utils/formatFechaHora';
 import {
   LECTURA_LABEL,
-  OPCIONES_RESULTADO,
   RESULTADO_COLOR,
   RESULTADO_LABEL,
   periodoBitacora,
@@ -36,6 +30,7 @@ import {
 import { mensajeError } from '../../../utils/entregasCp';
 import SubirBitacoraModal from './SubirBitacoraModal';
 import HojaEnBlancoModal from './HojaEnBlancoModal';
+import '../../../styles/operaciones-bitacoras.css';
 
 const COL_ENTIDAD = 'entidad';
 const COL_CONTRATO = 'contrato';
@@ -54,6 +49,12 @@ const COLUMNAS = [
 ];
 
 const PAGE_SIZE = 50;
+/** El servidor entrega como máximo 100 por página: se piden todas (hasta este tope) para filtrar desde la cabecera de cada columna. */
+const PEDIDO_SIZE = 100;
+const MAX_PEDIDOS = 30;
+
+const ORDEN_RESULTADO = ['CON_ERRORES', 'A_REVISAR', 'CONFORME', 'SIN_COMPARAR'];
+const textoLectura = (b: BitacoraResumen) => (b.origenLectura === 'APP' ? 'App del guardia' : LECTURA_LABEL[b.estadoLectura]);
 
 /**
  * Bitácoras de guardianía: la foto de la hoja que llenan los guardias se sube
@@ -65,17 +66,17 @@ export default function BitacorasPage() {
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('OPERACIONES');
-  const tablaRef = useResizableColumns('cp-bitacoras');
+  const tablaRef = useResizableColumns('cp-bitacoras-v2');
   const columnPrefs = useColumnPreferences('cp-bitacoras', DEFAULT_VISIBLE);
 
-  const [opciones, setOpciones] = useState<OpcionPuestoBitacora[]>([]);
   const [agente, setAgente] = useState<EstadoAgenteBitacoras | null>(null);
-  const [filtros, setFiltros] = useState<FiltrosBitacoras>({});
+  const [busqueda, setBusqueda] = useState('');
   const [pagina, setPagina] = useState(1);
   const [filas, setFilas] = useState<BitacoraResumen[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const [subiendo, setSubiendo] = useState(false);
   const [hojaEnBlanco, setHojaEnBlanco] = useState(false);
@@ -83,59 +84,84 @@ export default function BitacorasPage() {
   const [borrando, setBorrando] = useState<BitacoraResumen | null>(null);
 
   useEffect(() => {
-    getOpcionesBitacora().then(setOpciones).catch(() => setOpciones([]));
     getAgenteBitacoras().then(setAgente).catch(() => setAgente(null));
   }, []);
 
-  const cargar = useCallback(() => {
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
+
+  const cargar = useCallback(async () => {
     setLoading(true);
     setError('');
-    getBitacoras({ ...filtros, page: pagina, pageSize: PAGE_SIZE })
-      .then((r) => {
-        setFilas(r.items);
-        setTotal(r.total);
-      })
-      .catch((err) => setError(mensajeError(err, 'No se pudieron cargar las bitácoras.')))
-      .finally(() => setLoading(false));
-  }, [filtros, pagina]);
+    try {
+      const todas: BitacoraResumen[] = [];
+      let totalServidor = 0;
+      for (let p = 1; p <= MAX_PEDIDOS; p++) {
+        const r = await getBitacoras({ page: p, pageSize: PEDIDO_SIZE });
+        todas.push(...r.items);
+        totalServidor = r.total;
+        if (todas.length >= r.total || r.items.length === 0) break;
+      }
+      setFilas(todas);
+      setTotal(totalServidor);
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudieron cargar las bitácoras.'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    cargar();
+    void cargar();
   }, [cargar]);
 
-  const hayFiltros = Object.values(filtros).some(Boolean);
-  const cambiarFiltro = (parcial: Partial<FiltrosBitacoras>) => {
-    setPagina(1);
-    setFiltros((f) => ({ ...f, ...parcial }));
-  };
+  // Dos puestos de contratos distintos pueden llamarse igual («Garita norte»): se les pone la entidad al lado.
+  const puestosRepetidos = useMemo(() => {
+    const vistos = new Map<string, Set<number>>();
+    for (const b of filas) vistos.set(b.puestoNombre, (vistos.get(b.puestoNombre) ?? new Set()).add(b.puestoId));
+    return new Set([...vistos].filter(([, ids]) => ids.size > 1).map(([nombre]) => nombre));
+  }, [filas]);
+
+  // Los filtros viven en la cabecera de cada columna y se aplican a todas las bitácoras cargadas.
+  const cf = useColumnFilters<BitacoraResumen>(filas, [
+    { key: 'hoja', etiqueta: 'Hoja', tipo: 'fecha', getValue: (b) => b.fechaDesde, getFin: (b) => b.fechaHasta },
+    {
+      key: 'puesto', etiqueta: 'Puesto', tipo: 'valores',
+      getValues: (b) => ({ valor: String(b.puestoId), etiqueta: puestosRepetidos.has(b.puestoNombre) ? `${b.puestoNombre} (${b.entidadNombre})` : b.puestoNombre }),
+    },
+    { key: COL_ENTIDAD, etiqueta: 'Entidad', tipo: 'valores', getValues: (b) => ({ valor: String(b.entidadId), etiqueta: b.entidadNombre }) },
+    { key: COL_CONTRATO, etiqueta: 'Contrato', tipo: 'valores', getValues: (b) => ({ valor: String(b.contratoId), etiqueta: b.contratoNumero }) },
+    { key: COL_NOVEDADES, etiqueta: 'Novedades', tipo: 'numero', getValue: (b) => b.novedades },
+    { key: COL_SUBIDA, etiqueta: 'Subida por', tipo: 'valores', getValues: (b) => ({ valor: b.subidoPorNombre, etiqueta: b.subidoPorNombre }) },
+    { key: COL_FECHA_SUBIDA, etiqueta: 'Subida el', tipo: 'fecha', getValue: (b) => b.createdAt },
+    { key: COL_LECTURA, etiqueta: 'Lectura', tipo: 'valores', getValues: (b) => ({ valor: textoLectura(b), etiqueta: textoLectura(b) }) },
+    {
+      key: 'resultado', etiqueta: 'Resultado', tipo: 'valores', orden: ORDEN_RESULTADO,
+      getValues: (b) => ({ valor: b.resultado, etiqueta: RESULTADO_LABEL[b.resultado] }),
+    },
+    { key: 'hallazgos', etiqueta: 'Hallazgos', tipo: 'numero', getValue: (b) => b.hallazgosAbiertos },
+  ]);
+
+  const texto = busqueda.trim().toLowerCase();
+  const visibles = useMemo(
+    () => (texto
+      ? cf.filas.filter((b) => `${b.id} ${b.puestoNombre} ${b.entidadNombre} ${b.contratoNumero} ${b.subidoPorNombre}`.toLowerCase().includes(texto))
+      : cf.filas),
+    [cf.filas, texto],
+  );
+  const hayFiltros = cf.hayFiltros || texto !== '';
+  const limpiar = () => { cf.limpiar(); setBusqueda(''); setPagina(1); };
+  useEffect(() => { setPagina(1); }, [cf.filtros, texto]);
 
   const columnasVisibles = columnPrefs.visible
     .map((key) => COLUMNAS.find((c) => c.key === key))
     .filter((c): c is (typeof COLUMNAS)[number] => !!c);
   const ver = (k: string) => columnasVisibles.some((c) => c.key === k);
 
-  const { filas: ordenadas, thProps, SortIcon } = useSortableTable(
-    filas,
-    {
-      periodo: (b) => b.fechaDesde,
-      entidad: (b) => b.entidadNombre,
-      contrato: (b) => b.contratoNumero,
-      puesto: (b) => b.puestoNombre,
-      novedades: (b) => b.novedades,
-      subida: (b) => b.subidoPorNombre,
-      fechaSubida: (b) => Date.parse(b.createdAt),
-      lectura: (b) => LECTURA_LABEL[b.estadoLectura],
-      resultado: (b) => RESULTADO_LABEL[b.resultado],
-      hallazgos: (b) => b.hallazgosAbiertos,
-    },
-    'periodo',
-  );
-
-  // Puestos para filtrar, con la entidad al lado para no confundir "Garita norte" de dos contratos.
-  const puestosFiltro = useMemo(
-    () => opciones.flatMap((o) => o.puestos.map((p) => ({ id: p.id, texto: `${o.entidadNombre} — ${p.nombre}` }))),
-    [opciones],
-  );
+  // Si el filtro de puesto deja uno solo, «Subir bitácora» ya sabe de cuál es.
+  const fPuesto = cf.filtros.puesto;
+  const puestoInicial = fPuesto?.tipo === 'valores' && fPuesto.incluir.length === 1 ? Number(fPuesto.incluir[0]) : undefined;
 
   const pedirSubir = () => {
     if (!puedeEscribir) {
@@ -151,13 +177,18 @@ export default function BitacorasPage() {
     setBorrando(null);
     try {
       await eliminarBitacora(b.id);
-      cargar();
+      void cargar();
     } catch (err) {
       setError(mensajeError(err, 'No se pudo eliminar la bitácora.'));
     }
   };
 
-  const paginas = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const paginas = Math.max(1, Math.ceil(visibles.length / PAGE_SIZE));
+  const paginaActual = Math.min(pagina, paginas);
+  const enPagina = visibles.slice((paginaActual - 1) * PAGE_SIZE, paginaActual * PAGE_SIZE);
+  const nColumnas = 4 + columnasVisibles.length + 1;
+
+  const agenteMal = !!agente && (!agente.activo || !agente.iaConfigurada);
 
   return (
     <div className="page-container">
@@ -176,42 +207,32 @@ export default function BitacorasPage() {
           </>
         }
       />
-      <MovidoAConfiguracion to="/operaciones/configuracion?pestana=horas" enlace="Abrir Horario de los turnos">
-        La hora de cada turno, con la que se comparan las horas de la bitácora, se ajusta en Configuración.
-      </MovidoAConfiguracion>
 
-      {agente && (!agente.activo || !agente.iaConfigurada) && (
-        <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', margin: '12px 0', fontSize: '0.85rem', display: 'flex', gap: 10, alignItems: 'center' }}>
-          <Bot size={18} style={{ flexShrink: 0 }} />
-          <span>
-            {!agente.activo
-              ? `${agente.nombre} está desactivado (Sistemas → Agentes): las fotos se guardan sin leer y hay que transcribirlas a mano.`
-              : 'La lectura con IA no está configurada en este entorno: las fotos se guardan sin leer y hay que transcribirlas a mano.'}
-          </span>
-        </div>
-      )}
+      {/* Un solo aviso, delgado: lo del horario de los turnos y, si hace falta, lo del agente. */}
+      <div className={`bt-aviso${agenteMal ? ' bt-aviso--ambar' : ''}`} role="note">
+        {agenteMal ? <Bot size={15} aria-hidden /> : <Settings size={15} aria-hidden />}
+        <span>
+          {agenteMal && agente && (!agente.activo
+            ? `${agente.nombre} está desactivado (Sistemas → Agentes): las fotos se transcriben a mano. `
+            : 'Lectura con IA apagada en este entorno: las fotos se transcriben a mano. ')}
+          La hora de cada turno se ajusta en{' '}
+          <button type="button" className="bt-aviso-enlace" onClick={() => navigate('/operaciones/configuracion?pestana=horas')}>
+            Horario de los turnos
+          </button>
+        </span>
+      </div>
 
-      {error && <div className="form-error" style={{ margin: '12px 0' }}>{error}</div>}
+      {error && <div ref={errorRef} className="form-error" style={{ margin: '8px 0' }}>{error}</div>}
 
       <div className="filter-bar">
         <div className="filter-bar-fields">
-          <select className="filter-select" value={filtros.puestoId ?? ''} onChange={(e) => cambiarFiltro({ puestoId: e.target.value })} aria-label="Puesto">
-            <option value="">Todos los puestos</option>
-            {puestosFiltro.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-          </select>
-          <select className="filter-select" value={filtros.resultado ?? ''} onChange={(e) => cambiarFiltro({ resultado: e.target.value })} aria-label="Resultado">
-            {OPCIONES_RESULTADO.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-          <FilterField label="Desde">
-            <div className="filtro-fecha-dateinput">
-              <DateInput className="filtro-fecha-dia" value={filtros.desde ?? ''} onChange={(v) => cambiarFiltro({ desde: v })} max={filtros.hasta || undefined} />
-            </div>
-          </FilterField>
-          <FilterField label="Hasta">
-            <div className="filtro-fecha-dateinput">
-              <DateInput className="filtro-fecha-dia" value={filtros.hasta ?? ''} onChange={(v) => cambiarFiltro({ hasta: v })} min={filtros.desde || undefined} />
-            </div>
-          </FilterField>
+          <input
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            placeholder="Buscar por puesto, entidad, contrato, n.º o quien la subió..."
+            className="filtro-buscar"
+            aria-label="Buscar bitácoras"
+          />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
@@ -223,99 +244,103 @@ export default function BitacorasPage() {
               if (!guardado) setError('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
             }}
           />
-          <ClearFiltersButton onClear={() => { setPagina(1); setFiltros({}); }} disabled={!hayFiltros} />
+          <ClearFiltersButton onClear={limpiar} disabled={!hayFiltros} />
         </div>
       </div>
+      <ChipsFiltros cf={cf} />
 
-      {(
-        <div className="admin-section">
-          {loading ? (
-            <div className="loading-state">Cargando bitácoras…</div>
-          ) : ordenadas.length === 0 ? (
-            <div className="empty-state">
-              {hayFiltros
-                ? 'No hay bitácoras con esos filtros. Prueba quitando alguno.'
-                : 'Todavía no se ha subido ninguna bitácora. Pulsa «Subir bitácora» y toma la foto de la hoja de un puesto.'}
-            </div>
-          ) : (
-            <>
-              <div className="tasks-table-wrapper">
-                <table className="tasks-table resizable-table" ref={tablaRef}>
-                  <thead>
-                    <tr>
-                      <th {...thProps('periodo')} style={{ width: '16%', minWidth: 130 }}>Hoja <SortIcon campo="periodo" /></th>
-                      <th {...thProps('puesto')} style={{ width: '15%' }}>Puesto <SortIcon campo="puesto" /></th>
-                      {ver(COL_ENTIDAD) && <th {...thProps('entidad')} style={{ width: '16%' }}>Entidad <SortIcon campo="entidad" /></th>}
-                      {ver(COL_CONTRATO) && <th {...thProps('contrato')} style={{ width: '10%' }}>Contrato <SortIcon campo="contrato" /></th>}
-                      {ver(COL_NOVEDADES) && <th {...thProps('novedades')} style={{ width: '12.5%' }}>Novedades <SortIcon campo="novedades" /></th>}
-                      {ver(COL_SUBIDA) && <th {...thProps('subida')} style={{ width: '12%' }}>Subida por <SortIcon campo="subida" /></th>}
-                      {ver(COL_FECHA_SUBIDA) && <th {...thProps('fechaSubida')} style={{ width: '12%' }}>Subida el <SortIcon campo="fechaSubida" /></th>}
-                      {ver(COL_LECTURA) && <th {...thProps('lectura')} style={{ width: '10%' }}>Lectura <SortIcon campo="lectura" /></th>}
-                      <th {...thProps('resultado')} style={{ width: '14%', minWidth: 110 }}>Resultado <SortIcon campo="resultado" /></th>
-                      <th {...thProps('hallazgos')} style={{ width: '12%', minWidth: 90 }}>Hallazgos <SortIcon campo="hallazgos" /></th>
-                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ordenadas.map((b) => (
-                      <tr key={b.id} onClick={() => navigate(`/operaciones/bitacoras/${b.id}`)} style={{ cursor: 'pointer' }}>
-                        <td>
-                          <Link to={`/operaciones/bitacoras/${b.id}`} className="enlace-tabla truncate" onClick={(e) => e.stopPropagation()} style={{ fontWeight: 700 }}>
-                            {periodoBitacora(b.fechaDesde, b.fechaHasta)}
-                          </Link>
-                          <div style={{ fontSize: '0.72rem', color: '#718096' }}>n.º {b.id} · {textoOrigen(b.origenLectura, b.estadoLectura)}</div>
-                        </td>
-                        <td><span className="truncate" title={b.puestoNombre}>{b.puestoNombre}</span></td>
-                        {ver(COL_ENTIDAD) && <td><span className="truncate" title={b.entidadNombre}>{b.entidadNombre}</span></td>}
-                        {ver(COL_CONTRATO) && <td><span className="truncate">{b.contratoNumero}</span></td>}
-                        {ver(COL_NOVEDADES) && <td>{b.novedades}</td>}
-                        {ver(COL_SUBIDA) && <td><span className="truncate">{b.subidoPorNombre}</span></td>}
-                        {ver(COL_FECHA_SUBIDA) && <td><span className="truncate">{formatFechaHoraSync(b.createdAt)}</span></td>}
-                        {ver(COL_LECTURA) && <td><span className="truncate" title={b.mensajeLectura ?? undefined}>{LECTURA_LABEL[b.estadoLectura]}</span></td>}
-                        <td>
-                          <span className="status-badge" style={{ background: RESULTADO_COLOR[b.resultado].bg, color: RESULTADO_COLOR[b.resultado].fg }}>
-                            {RESULTADO_LABEL[b.resultado]}
+      <div className="admin-section">
+        {loading ? (
+          <div className="loading-state">Cargando bitácoras…</div>
+        ) : filas.length === 0 ? (
+          <div className="empty-state">Todavía no se ha subido ninguna bitácora. Pulsa «Subir bitácora» y toma la foto de la hoja de un puesto.</div>
+        ) : (
+          <>
+            <div className="tasks-table-wrapper">
+              <table className="tasks-table resizable-table bt-tabla" ref={tablaRef}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '17%', minWidth: 190 }}>Hoja <ColumnFilter cf={cf} col="hoja" orden={cf.ordenDe('hoja')} /></th>
+                    <th style={{ width: '16%', minWidth: 140 }}>Puesto <ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
+                    {ver(COL_ENTIDAD) && <th style={{ width: '18%', minWidth: 150 }}>Entidad <ColumnFilter cf={cf} col={COL_ENTIDAD} orden={cf.ordenDe(COL_ENTIDAD)} /></th>}
+                    {ver(COL_CONTRATO) && <th style={{ width: '9%', minWidth: 90 }}>Contrato <ColumnFilter cf={cf} col={COL_CONTRATO} orden={cf.ordenDe(COL_CONTRATO)} /></th>}
+                    {ver(COL_NOVEDADES) && <th style={{ width: '13%', minWidth: 150 }}>Novedades <ColumnFilter cf={cf} col={COL_NOVEDADES} orden={cf.ordenDe(COL_NOVEDADES, ['Menos primero', 'Más primero'])} /></th>}
+                    {ver(COL_SUBIDA) && <th style={{ width: '11%', minWidth: 110 }}>Subida por <ColumnFilter cf={cf} col={COL_SUBIDA} orden={cf.ordenDe(COL_SUBIDA)} /></th>}
+                    {ver(COL_FECHA_SUBIDA) && <th style={{ width: '11%', minWidth: 120 }}>Subida el <ColumnFilter cf={cf} col={COL_FECHA_SUBIDA} orden={cf.ordenDe(COL_FECHA_SUBIDA)} /></th>}
+                    {ver(COL_LECTURA) && <th style={{ width: '10%', minWidth: 100 }}>Lectura <ColumnFilter cf={cf} col={COL_LECTURA} orden={cf.ordenDe(COL_LECTURA)} /></th>}
+                    <th style={{ width: '14%', minWidth: 160 }}>Resultado <ColumnFilter cf={cf} col="resultado" orden={cf.ordenDe('resultado', ['Más grave primero', 'Menos grave primero'])} /></th>
+                    <th style={{ width: '13%', minWidth: 150 }}>Hallazgos <ColumnFilter cf={cf} col="hallazgos" orden={cf.ordenDe('hallazgos', ['Menos primero', 'Más primero'])} /></th>
+                    <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {enPagina.length === 0 && (
+                    <FilaSinResultados columnas={nColumnas} mensaje="No hay bitácoras con esos filtros. Prueba quitando alguno." onLimpiar={limpiar} />
+                  )}
+                  {enPagina.map((b) => (
+                    <tr key={b.id} onClick={() => navigate(`/operaciones/bitacoras/${b.id}`)} style={{ cursor: 'pointer' }}>
+                      <td>
+                        <Link to={`/operaciones/bitacoras/${b.id}`} className="enlace-tabla" onClick={(e) => e.stopPropagation()} style={{ fontWeight: 700 }}>
+                          {periodoBitacora(b.fechaDesde, b.fechaHasta)}
+                        </Link>
+                        <div className="bt-hoja-sub">
+                          {b.origenLectura === 'APP' ? <Smartphone size={12} aria-hidden /> : b.archivoKey ? <Camera size={12} aria-hidden /> : <Pencil size={12} aria-hidden />}
+                          <span>n.º {b.id} · {textoOrigen(b.origenLectura, b.estadoLectura)}</span>
+                        </div>
+                      </td>
+                      <td><span className="bt-clamp2" title={b.puestoNombre}>{b.puestoNombre}</span></td>
+                      {ver(COL_ENTIDAD) && <td><span className="bt-clamp2" title={b.entidadNombre}>{b.entidadNombre}</span></td>}
+                      {ver(COL_CONTRATO) && <td><span className="bt-clamp2">{b.contratoNumero}</span></td>}
+                      {ver(COL_NOVEDADES) && <td>{b.novedades}</td>}
+                      {ver(COL_SUBIDA) && <td><span className="bt-clamp2">{b.subidoPorNombre}</span></td>}
+                      {ver(COL_FECHA_SUBIDA) && <td><span className="bt-clamp2">{formatFechaHoraSync(b.createdAt)}</span></td>}
+                      {ver(COL_LECTURA) && <td><span className="bt-clamp2" title={b.mensajeLectura ?? undefined}>{textoLectura(b)}</span></td>}
+                      <td>
+                        <span className="status-badge" style={{ background: RESULTADO_COLOR[b.resultado].bg, color: RESULTADO_COLOR[b.resultado].fg }}>
+                          {RESULTADO_LABEL[b.resultado]}
+                        </span>
+                      </td>
+                      <td>
+                        {b.hallazgosAbiertos === 0 ? '—' : (
+                          <span className="bt-hallazgos" style={{ color: b.hallazgosAltos ? '#c53030' : '#b45309' }}>
+                            {b.hallazgosAbiertos}
+                            {b.hallazgosAltos > 0 && <small>{b.hallazgosAltos} {b.hallazgosAltos === 1 ? 'grave' : 'graves'}</small>}
                           </span>
-                        </td>
-                        <td>
-                          {b.hallazgosAbiertos === 0 ? '—' : (
-                            <span style={{ color: b.hallazgosAltos ? '#c53030' : '#c05621', fontWeight: 700 }}>
-                              {b.hallazgosAbiertos}
-                              {b.hallazgosAltos > 0 && <div style={{ fontSize: '0.72rem' }}>{b.hallazgosAltos} {b.hallazgosAltos === 1 ? 'grave' : 'graves'}</div>}
-                            </span>
-                          )}
-                        </td>
-                        <td className="col-acciones col-acciones--ancha" onClick={(e) => e.stopPropagation()}>
-                          <div className="acciones-iconos">
-                            <Link to={`/operaciones/bitacoras/${b.id}`} className="btn-secondary icon-btn" title="Abrir la bitácora" aria-label="Abrir la bitácora"><Eye size={16} /></Link>
-                            {puedeEscribir ? (
-                              <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar la bitácora" aria-label="Eliminar la bitácora" onClick={() => setBorrando(b)}>
-                                <Trash2 size={16} />
-                              </button>
-                            ) : <span className="icon-btn" />}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        )}
+                      </td>
+                      <td className="col-acciones col-acciones--ancha" onClick={(e) => e.stopPropagation()}>
+                        <div className="acciones-iconos">
+                          <Link to={`/operaciones/bitacoras/${b.id}`} className="btn-secondary icon-btn" title="Abrir la bitácora" aria-label="Abrir la bitácora"><Eye size={16} /></Link>
+                          {puedeEscribir ? (
+                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar la bitácora" aria-label="Eliminar la bitácora" onClick={() => setBorrando(b)}>
+                              <Trash2 size={16} />
+                            </button>
+                          ) : <span className="icon-btn" />}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {visibles.length > PAGE_SIZE && (
+              <div className="bt-paginas">
+                <button className="btn-secondary" disabled={paginaActual <= 1} onClick={() => setPagina(paginaActual - 1)}>Anterior</button>
+                <span>Página {paginaActual} de {paginas} · {visibles.length} bitácoras</span>
+                <button className="btn-secondary" disabled={paginaActual >= paginas} onClick={() => setPagina(paginaActual + 1)}>Siguiente</button>
               </div>
-              {total > PAGE_SIZE && (
-                <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 14, fontSize: '0.85rem' }}>
-                  <button className="btn-secondary" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>Anterior</button>
-                  <span>Página {pagina} de {paginas} · {total} bitácoras</span>
-                  <button className="btn-secondary" disabled={pagina >= paginas} onClick={() => setPagina((p) => p + 1)}>Siguiente</button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
+            )}
+            {total > filas.length && (
+              <p className="bt-aviso bt-aviso--ambar" role="note">Se muestran las {filas.length} bitácoras más recientes de {total}.</p>
+            )}
+          </>
+        )}
+      </div>
 
       {hojaEnBlanco && <HojaEnBlancoModal onClose={() => setHojaEnBlanco(false)} />}
       {subiendo && (
         <SubirBitacoraModal
-          puestoInicial={filtros.puestoId ? Number(filtros.puestoId) : undefined}
+          puestoInicial={puestoInicial}
           onClose={() => setSubiendo(false)}
           onSubida={(id) => navigate(`/operaciones/bitacoras/${id}`)}
         />

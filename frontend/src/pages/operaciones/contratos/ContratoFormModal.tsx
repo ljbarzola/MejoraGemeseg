@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import { createContrato, updateContrato, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPContrato, CPEntidadPublica } from '../../../types/contratacion-publica';
 import DateInput from '../../../components/common/DateInput';
+import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
+import { useModuloContratos } from '../../../hooks/useModuloContratos';
 
 /**
  * Crear o editar un contrato de seguridad, en ventana. Antes era una página aparte
@@ -20,6 +22,9 @@ export default function ContratoFormModal({
   /** Recibe el contrato guardado (con su id) para que quien llama decida a dónde ir o qué recargar. */
   onSaved: (guardado: CPContrato) => void;
 }) {
+  // «+ Nueva entidad»: crear una entidad sin salir del contrato, con el permiso del módulo desde donde se trabaja.
+  const puedeCrearEntidad = useModuloContratos().puedeEditar;
+  const [creandoEntidad, setCreandoEntidad] = useState(false);
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
   const [errorEntidades, setErrorEntidades] = useState(false);
   const [cargandoEntidades, setCargandoEntidades] = useState(false);
@@ -122,13 +127,20 @@ export default function ContratoFormModal({
             {error && <div ref={errorRef} className="form-error">{error}</div>}
 
             <div className="form-group">
-              <label>Entidad pública *</label>
-              <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required>
-                <option value="">-- Seleccionar entidad --</option>
-                {entidades.map((e) => (
-                  <option key={e.id} value={e.id}>{e.nombre}</option>
-                ))}
-              </select>
+              <label>Entidad *</label>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', flexWrap: 'wrap' }}>
+                <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required style={{ flex: '1 1 220px', minWidth: 0 }}>
+                  <option value="">-- Seleccionar entidad --</option>
+                  {entidades.map((e) => (
+                    <option key={e.id} value={e.id}>{e.nombre}</option>
+                  ))}
+                </select>
+                {puedeCrearEntidad && (
+                  <button type="button" className="btn-secondary" onClick={() => setCreandoEntidad(true)} style={{ whiteSpace: 'nowrap' }} data-testid="nueva-entidad-btn">
+                    + Nueva entidad
+                  </button>
+                )}
+              </div>
               {errorEntidades && (
                 <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span>No se pudieron cargar las entidades. Reintenta.</span>
@@ -223,6 +235,19 @@ export default function ContratoFormModal({
           </div>
         </form>
       </div>
+      {creandoEntidad && (
+        <EntidadFormModal
+          entidad={null}
+          encima
+          onClose={() => setCreandoEntidad(false)}
+          onSaved={(g) => {
+            // La entidad nueva entra a la lista y queda elegida en el contrato.
+            setEntidades((prev) => (prev.some((x) => x.id === g.id) ? prev : [...prev, g].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))));
+            setEntidadId(String(g.id));
+            setCreandoEntidad(false);
+          }}
+        />
+      )}
     </div>
   );
 }

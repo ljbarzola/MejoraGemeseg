@@ -1,14 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { PROVINCIAS, sectoresDe } from '../../utils/entidadClasificacion';
 import {
-  Plus, Pencil, X, Building2, FolderOpen, RefreshCw,
+  Plus, Pencil, Building2, FolderOpen, RefreshCw,
   Archive, ArchiveRestore,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
-  createEntidadPublica,
-  updateEntidadPublica,
   archivarEntidadPublica,
   reactivarEntidadPublica,
   crearEntidadDesdeCarpeta,
@@ -22,6 +19,7 @@ import {
 } from '../../services/contratacion-publica.service';
 import type {
   CPEntidadPublica,
+  CPEntidadGuardada,
   CPEntidadCampo,
   CPCarpetaEntregas,
   CPSyncEntidadesDrive,
@@ -37,6 +35,8 @@ import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { filtroDeValores, type ColumnaFiltro } from '../../utils/columnFilters';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
+import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
+import EntidadFormModal from '../../components/entidades/EntidadFormModal';
 import MovidoAConfiguracion from '../../components/common/MovidoAConfiguracion';
 
 // La revisión de Drive es una sola consulta, pero no hace falta repetirla si la
@@ -94,12 +94,22 @@ function textoValor(campo: CPEntidadCampo, valor: string | number | null | undef
   return String(valor);
 }
 
-export default function EntidadesPublicasList() {
+/**
+ * Lista de entidades (los clientes o instituciones de los contratos). Es la misma pantalla en dos módulos:
+ * en Contratación Pública (`modo="cp"`) se editan, archivan y sincronizan con Drive; en Operaciones
+ * (`modo="operaciones"`, /operaciones/entidades) solo se ven y se crean, con los permisos de Operaciones.
+ */
+export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | 'operaciones' }) {
   const navigate = useNavigate();
   const { canWrite } = usePerm();
-  const canEdit = canWrite('CONTRATACION_PUBLICA');
-  const tablaRef = useResizableColumns('cp-entidades');
-  const columnPrefs = useColumnPreferences('cp-entidades', DEFAULT_VISIBLE);
+  const enOperaciones = modo === 'operaciones';
+  // Cada módulo manda con su propio permiso: en Operaciones el de Operaciones, en Contratación Pública el suyo.
+  // Crear, editar y archivar son iguales en los dos; lo de Drive (sincronizar, carpetas) es solo de Contratación Pública.
+  const puedeEscribir = canWrite(enOperaciones ? 'OPERACIONES' : 'CONTRATACION_PUBLICA');
+  const canEdit = !enOperaciones && puedeEscribir; // Drive
+  const canCreate = puedeEscribir;
+  const tablaRef = useResizableColumns(enOperaciones ? 'op-entidades' : 'cp-entidades');
+  const columnPrefs = useColumnPreferences(enOperaciones ? 'op-entidades' : 'cp-entidades', DEFAULT_VISIBLE);
 
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
   const [campos, setCampos] = useState<CPEntidadCampo[]>([]);
@@ -107,20 +117,8 @@ export default function EntidadesPublicasList() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState<CPEntidadPublica | null>(null);
-  const [formNombre, setFormNombre] = useState('');
-  const [formRuc, setFormRuc] = useState('');
-  const [formTipo, setFormTipo] = useState<'PUBLICA' | 'PRIVADA'>('PUBLICA');
-  const [formDireccion, setFormDireccion] = useState('');
-  const [formSector, setFormSector] = useState('');
-  const [formProvincia, setFormProvincia] = useState('');
-  const [formCanton, setFormCanton] = useState('');
-  const [formExtra, setFormExtra] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState('');
-  // Errores por campo (clave 'nombre' o 'campo:<id>'): se marcan en rojo, ver UX §2.
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // Ventana de crear/editar: la misma de «+ Nueva entidad» en el formulario de contrato.
+  const [modal, setModal] = useState<{ entidad: CPEntidadPublica | null } | null>(null);
 
   // ---- carpeta de Drive y sincronización (la carpeta se elige en Configuración) ----
   const [carpeta, setCarpeta] = useState<CPCarpetaEntregas | null>(null);
@@ -139,7 +137,7 @@ export default function EntidadesPublicasList() {
     // Siempre se piden también las archivadas: el filtro «Estado» de la cabecera decide cuáles se ven.
     getEntidadesPublicas(true)
       .then(setEntidades)
-      .catch((err) => setError(mensaje(err, 'No se pudieron cargar las entidades públicas.')))
+      .catch((err) => setError(mensaje(err, 'No se pudieron cargar las entidades.')))
       .finally(() => setLoading(false));
   };
 
@@ -152,7 +150,7 @@ export default function EntidadesPublicasList() {
   useEffect(() => {
     if (!editarId || entidades.length === 0) return;
     const e = entidades.find((x) => x.id === editarId);
-    if (e) openEdit(e);
+    if (e) setModal({ entidad: e });
     setParams((p) => { p.delete('editar'); return p; }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editarId, entidades]);
@@ -177,11 +175,13 @@ export default function EntidadesPublicasList() {
   };
 
   useEffect(() => {
+    // La carpeta de Drive es de Contratación Pública: desde Operaciones no se consulta.
+    if (enOperaciones) return;
     getCarpetaEntregas()
       .then(setCarpeta)
       .catch(() => setCarpeta(null))
       .finally(() => setCarpetaCargada(true));
-  }, []);
+  }, [enOperaciones]);
 
   // Al abrir la lista se revisa Drive solo (la tabla ya está a la vista).
   useEffect(() => {
@@ -293,99 +293,12 @@ export default function EntidadesPublicasList() {
     'nombre',
   );
 
-  const resetForm = () => {
-    setFormNombre('');
-    setFormRuc('');
-    setFormTipo('PUBLICA');
-    setFormDireccion('');
-    setFormSector('');
-    setFormProvincia('');
-    setFormCanton('');
-    setFormExtra({});
-    setFormError('');
-    setFieldErrors({});
-  };
-
-  const openCreate = () => {
-    setEditing(null);
-    resetForm();
-    setShowModal(true);
-  };
-
-  const openEdit = (e: CPEntidadPublica) => {
-    setEditing(e);
-    setFormNombre(e.nombre);
-    setFormRuc(e.ruc || '');
-    setFormTipo(e.tipo ?? 'PUBLICA');
-    setFormDireccion(e.direccion || '');
-    setFormSector(e.sector || '');
-    setFormProvincia(e.provincia || '');
-    setFormCanton(e.canton || '');
-    setFormExtra(
-      Object.fromEntries(Object.entries(e.camposExtra || {}).map(([k, v]) => [k, String(v)])),
-    );
-    setFormError('');
-    setFieldErrors({});
-    setShowModal(true);
-  };
-
-  const limpiarError = (clave: string) =>
-    setFieldErrors((prev) => {
-      if (!prev[clave]) return prev;
-      const copia = { ...prev };
-      delete copia[clave];
-      return copia;
-    });
-
-  const handleSubmit = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    // Se marca exactamente qué falta, se desplaza hasta el primero y se le da el foco.
-    const faltantes: Record<string, string> = {};
-    if (!formNombre.trim()) faltantes.nombre = 'El nombre es obligatorio.';
-    for (const c of camposActivos) {
-      if (c.obligatorio && !(formExtra[String(c.id)] ?? '').trim()) {
-        faltantes[claveColumnaCampo(c.id)] = `«${c.nombre}» es obligatorio.`;
-      }
-    }
-    setFieldErrors(faltantes);
-    const primero = Object.keys(faltantes)[0];
-    if (primero) {
-      const el = document.getElementById(`ent-campo-${primero}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      (el as HTMLElement | null)?.focus();
-      return;
-    }
-
-    setSaving(true);
-    setFormError('');
-    try {
-      const payload = {
-        nombre: formNombre.trim(),
-        ruc: formRuc.trim() || undefined,
-        tipo: formTipo,
-        direccion: formDireccion.trim() || undefined,
-        // Vacío viaja como '' para que el servidor lo deje sin dato.
-        sector: formSector,
-        provincia: formProvincia,
-        canton: formCanton.trim(),
-        // Un campo vacío viaja como null para que el servidor lo borre.
-        camposExtra: Object.fromEntries(
-          camposActivos.map((c) => [String(c.id), (formExtra[String(c.id)] ?? '').trim() || null]),
-        ),
-      };
-      const guardada = editing
-        ? await updateEntidadPublica(editing.id, payload)
-        : await createEntidadPublica(payload);
-      setAvisoDrive(guardada.advertenciaDrive || '');
-      setShowModal(false);
-      resetForm();
-      load();
-      sincronizar(false);
-    } catch (err: any) {
-      setFormError(mensaje(err, 'No se pudo guardar la entidad.'));
-    } finally {
-      setSaving(false);
-    }
+  // Tras guardar: aviso de Drive si la carpeta no se pudo crear o renombrar, y se recarga la lista.
+  const guardada = (g: CPEntidadGuardada) => {
+    setAvisoDrive(g.advertenciaDrive || '');
+    setModal(null);
+    load();
+    if (canEdit) sincronizar(false);
   };
 
   // Una entidad NO se puede borrar desde la app (decisión 2026-10-05): solo archivar.
@@ -397,7 +310,7 @@ export default function EntidadesPublicasList() {
     try {
       await archivarEntidadPublica(e.id);
       load(true);
-      sincronizar(false);
+      if (canEdit) sincronizar(false);
     } catch (err) {
       setError(mensaje(err, 'No se pudo archivar la entidad.'));
     }
@@ -408,7 +321,7 @@ export default function EntidadesPublicasList() {
     try {
       await reactivarEntidadPublica(e.id);
       load(true);
-      sincronizar(false);
+      if (canEdit) sincronizar(false);
     } catch (err) {
       setError(mensaje(err, 'No se pudo reactivar la entidad.'));
     }
@@ -424,28 +337,43 @@ export default function EntidadesPublicasList() {
 
   return (
     <div className="page-container">
-      <CPPageHeader
-        pantalla="entidades"
-        title="Entidades Públicas"
-        description={
-          <>
-            Las entidades a las que prestamos servicio, cada una con su carpeta en Drive y sus documentos por mes.
-            {canEdit && sync?.configurada && <> Última sincronización con Drive: {formatFechaHoraSync(sync.sincronizadoAt)}.</>}
-          </>
-        }
-        actions={
-          canEdit && (
-            <>
-              <button className="btn-secondary" onClick={() => sincronizar(true)} disabled={sincronizando || !carpeta} title="Revisa la carpeta de Drive y te muestra qué falta en cada lado">
-                <RefreshCw size={16} className={sincronizando ? 'spin' : undefined} /> Sincronizar
-              </button>
-              <button className="auth-btn" onClick={openCreate}>
+      {enOperaciones ? (
+        <OperacionesPageHeader
+          pantalla="entidades"
+          title="Entidades"
+          description="Los clientes e instituciones de los contratos de seguridad. Aquí las ves, creas, corriges y archivas (con la misma ventana de edición de Contratación Pública)."
+          actions={
+            canCreate && (
+              <button className="auth-btn" onClick={() => setModal({ entidad: null })}>
                 <Plus size={16} /> Nueva Entidad
               </button>
+            )
+          }
+        />
+      ) : (
+        <CPPageHeader
+          pantalla="entidades"
+          title="Entidades Públicas"
+          description={
+            <>
+              Las entidades a las que prestamos servicio, cada una con su carpeta en Drive y sus documentos por mes.
+              {canEdit && sync?.configurada && <> Última sincronización con Drive: {formatFechaHoraSync(sync.sincronizadoAt)}.</>}
             </>
-          )
-        }
-      />
+          }
+          actions={
+            canEdit && (
+              <>
+                <button className="btn-secondary" onClick={() => sincronizar(true)} disabled={sincronizando || !carpeta} title="Revisa la carpeta de Drive y te muestra qué falta en cada lado">
+                  <RefreshCw size={16} className={sincronizando ? 'spin' : undefined} /> Sincronizar
+                </button>
+                <button className="auth-btn" onClick={() => setModal({ entidad: null })}>
+                  <Plus size={16} /> Nueva Entidad
+                </button>
+              </>
+            )
+          }
+        />
+      )}
       {canEdit && (
         <MovidoAConfiguracion to="/contratacion-publica/configuracion?pestana=campos" enlace="Abrir Campos de la entidad">
           Los campos de la entidad y la carpeta de Drive se configuran en Configuración.
@@ -587,36 +515,36 @@ export default function EntidadesPublicasList() {
 
       <div className="admin-section">
         {loading ? (
-          <div className="loading-state">Cargando entidades públicas...</div>
+          <div className="loading-state">Cargando entidades...</div>
         ) : entidades.length === 0 ? (
           <div className="empty-state">
-            No hay entidades creadas. Haz clic en <strong>"+ Nueva Entidad"</strong> para registrar la primera.
+            No hay entidades creadas. {canCreate ? <>Haz clic en <strong>"+ Nueva Entidad"</strong> para registrar la primera.</> : 'Quien tiene permiso de escritura puede crear la primera.'}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className={`tasks-table resizable-table tabla-entidades tabla-entidades--cp`} ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /><ColumnFilter cf={cf} col="estado" segundo /><ColumnFilter cf={cf} col="tipo" segundo /></th>
                   {columnasVisibles.map((c) => (
                     <th key={c.key} {...thProps(c.key)}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
-                  <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
+                  {(!enOperaciones || puedeEscribir) && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {filas.length === 0 && (
                   <FilaSinResultados
-                    columnas={columnasVisibles.length + 2}
+                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 2 : 1)}
                     mensaje="No hay entidades que coincidan con los filtros."
                     onLimpiar={hayFiltros ? limpiarTodo : undefined}
                   />
                 )}
                 {filas.map((e) => (
-                  <tr key={e.id} onClick={() => navigate(`/contratacion-publica/entidades/${e.id}`)} style={{ cursor: 'pointer' }}>
+                  <tr key={e.id} onClick={enOperaciones ? undefined : () => navigate(`/contratacion-publica/entidades/${e.id}`)} style={enOperaciones ? undefined : { cursor: 'pointer' }}>
                     <td style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        <span className="truncate" style={{ minWidth: 0, opacity: e.archivada ? 0.6 : 1 }}>
+                        <span className="truncate entidad-nombre-completo" style={{ minWidth: 0, opacity: e.archivada ? 0.6 : 1 }}>
                           <Building2 size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
                           {e.nombre}
                         </span>
@@ -628,9 +556,9 @@ export default function EntidadesPublicasList() {
                     {columnasVisibles.map((c) => (
                       <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}><span className="truncate">{valorDeColumna(e, c.key) || '—'}</span></td>
                     ))}
-                    <td className="col-acciones col-acciones--ancha" onClick={(ev) => ev.stopPropagation()}>
+                    {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--ancha" onClick={(ev) => ev.stopPropagation()}>
                       <div className="acciones-iconos">
-                        {e.driveFolderId ? (
+                        {enOperaciones ? null : e.driveFolderId ? (
                           <a
                             className="btn-secondary icon-btn"
                             href={`https://drive.google.com/drive/folders/${e.driveFolderId}`}
@@ -646,9 +574,9 @@ export default function EntidadesPublicasList() {
                             <FolderOpen size={16} />
                           </button>
                         )}
-                        {canEdit && (
+                        {puedeEscribir && (
                           <>
-                            <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" onClick={() => openEdit(e)}>
+                            <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" onClick={() => setModal({ entidad: e })}>
                               <Pencil size={16} />
                             </button>
                             {/* Mismo lugar para las dos: así los botones no cambian de sitio entre filas. */}
@@ -664,7 +592,7 @@ export default function EntidadesPublicasList() {
                           </>
                         )}
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -673,120 +601,7 @@ export default function EntidadesPublicasList() {
         )}
       </div>
 
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{editing ? 'Editar entidad' : 'Nueva entidad'}</h3>
-              <button className="modal-close" onClick={() => setShowModal(false)}>
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit} noValidate>
-              <div className="modal-body">
-                {formError && <div className="form-error">{formError}</div>}
-                <div className="form-group">
-                  <label>Nombre *</label>
-                  <input
-                    id="ent-campo-nombre"
-                    type="text"
-                    className={fieldErrors.nombre ? 'input-error' : undefined}
-                    value={formNombre}
-                    onChange={(e) => { setFormNombre(e.target.value); limpiarError('nombre'); }}
-                    placeholder="Ej: Municipio de Guayaquil"
-                  />
-                  {fieldErrors.nombre && <span className="field-error">{fieldErrors.nombre}</span>}
-                </div>
-                <div className="form-group">
-                  <label>Tipo</label>
-                  <select value={formTipo} onChange={(e) => {
-                    const tipo = e.target.value as 'PUBLICA' | 'PRIVADA';
-                    setFormTipo(tipo);
-                    // Un sector de pública no vale para una privada (y al revés): se deja sin sector.
-                    if (formSector && !sectoresDe(tipo).includes(formSector)) setFormSector('');
-                  }}>
-                    <option value="PUBLICA">Pública (entidad del Estado)</option>
-                    <option value="PRIVADA">Privada (cliente privado)</option>
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label>Sector</label>
-                  <select value={formSector} onChange={(e) => setFormSector(e.target.value)}>
-                    <option value="">Sin sector</option>
-                    {sectoresDe(formTipo).map((s) => <option key={s} value={s}>{s}</option>)}
-                  </select>
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Provincia</label>
-                    <select value={formProvincia} onChange={(e) => setFormProvincia(e.target.value)}>
-                      <option value="">Sin provincia</option>
-                      {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Cantón</label>
-                    <input type="text" maxLength={80} value={formCanton} onChange={(e) => setFormCanton(e.target.value)} placeholder="Ej: Quito" />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label>RUC</label>
-                  <input type="text" value={formRuc} onChange={(e) => setFormRuc(e.target.value)} placeholder="Ej: 0960000000001" />
-                </div>
-                <div className="form-group">
-                  <label>Dirección</label>
-                  <input type="text" value={formDireccion} onChange={(e) => setFormDireccion(e.target.value)} placeholder="Dirección de la entidad" />
-                </div>
-
-                {camposActivos.length > 0 && (
-                  <div style={{ border: '1px solid #dfe3ea', borderRadius: 14, background: '#f8fafc', padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                    <div style={{ fontWeight: 800, color: 'var(--azul-oscuro)' }}>Datos adicionales</div>
-                    {camposActivos.map((c) => {
-                      const id = String(c.id);
-                      const clave = claveColumnaCampo(c.id);
-                      const valor = formExtra[id] ?? '';
-                      const cambiar = (v: string) => {
-                        setFormExtra((prev) => ({ ...prev, [id]: v }));
-                        limpiarError(clave);
-                      };
-                      const opciones = c.opciones || [];
-                      return (
-                        <div className="form-group" key={c.id}>
-                          <label>{c.nombre}{c.obligatorio ? ' *' : ''}</label>
-                          {c.tipo === 'LISTA' ? (
-                            <select id={`ent-campo-${clave}`} className={fieldErrors[clave] ? 'input-error' : undefined} value={valor} onChange={(e) => cambiar(e.target.value)}>
-                              <option value="">— Sin definir —</option>
-                              {valor && !opciones.includes(valor) && <option value={valor}>{valor}</option>}
-                              {opciones.map((o) => <option key={o} value={o}>{o}</option>)}
-                            </select>
-                          ) : (
-                            <input
-                              id={`ent-campo-${clave}`}
-                              className={fieldErrors[clave] ? 'input-error' : undefined}
-                              type={c.tipo === 'NUMERO' ? 'number' : c.tipo === 'FECHA' ? 'date' : 'text'}
-                              step={c.tipo === 'NUMERO' ? 'any' : undefined}
-                              value={valor}
-                              onChange={(e) => cambiar(e.target.value)}
-                            />
-                          )}
-                          {fieldErrors[clave] && <span className="field-error">{fieldErrors[clave]}</span>}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-              <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
-                <button type="submit" className="auth-btn" disabled={saving}>
-                  {saving ? 'Guardando...' : editing ? 'Guardar Cambios' : 'Crear Entidad'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
+      {modal && <EntidadFormModal entidad={modal.entidad} onClose={() => setModal(null)} onSaved={guardada} />}
     </div>
   );
 }

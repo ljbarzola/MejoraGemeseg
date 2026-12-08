@@ -28,6 +28,7 @@ export default function CamposEntidadModal({
   onChange,
   onClose,
   embebido = false,
+  soloLectura = false,
 }: {
   campos: CPEntidadCampo[];
   /** Cada cambio devuelve la lista completa y actualizada. */
@@ -35,6 +36,8 @@ export default function CamposEntidadModal({
   onClose?: () => void;
   /** true = sin ventana: es una sección de la pantalla Configuración. */
   embebido?: boolean;
+  /** Quien solo puede VER no recibe botones de edición (el servidor igual los rechazaría). */
+  soloLectura?: boolean;
 }) {
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null);
@@ -158,14 +161,14 @@ export default function CamposEntidadModal({
                       <input
                         type="checkbox"
                         checked={c.obligatorio}
-                        disabled={ocupado || !c.activo}
+                        disabled={ocupado || !c.activo || soloLectura}
                         onChange={(e) =>
                           ejecutar(async () => reemplazar(await updateCampoEntidad(c.id, { obligatorio: e.target.checked })), 'No se pudo cambiar el campo.')
                         }
                       />
                       Obligatorio
                     </label>
-                    <div style={{ display: 'flex', gap: 6 }}>
+                    {!soloLectura && <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="btn-secondary icon-btn" title="Subir" aria-label="Subir" disabled={ocupado || i === 0} onClick={() => mover(i, -1)}><ChevronUp size={16} /></button>
                       <button type="button" className="btn-secondary icon-btn" title="Bajar" aria-label="Bajar" disabled={ocupado || i === campos.length - 1} onClick={() => mover(i, 1)}><ChevronDown size={16} /></button>
                       <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" disabled={ocupado} onClick={() => empezarEdicion(c)}><Pencil size={16} /></button>
@@ -179,14 +182,14 @@ export default function CamposEntidadModal({
                       >
                         {c.activo ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 )}
               </div>
             ))}
           </div>
 
-          <form onSubmit={agregar} style={{ border: '1px solid #dfe3ea', borderRadius: 14, padding: 14, background: '#fff' }}>
+          {!soloLectura && <form onSubmit={agregar} style={{ border: '1px solid #dfe3ea', borderRadius: 14, padding: 14, background: '#fff' }}>
             <div style={{ fontWeight: 800, color: 'var(--azul-oscuro)', marginBottom: 10 }}>Agregar un campo</div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '2 1 200px' }}>
@@ -217,7 +220,7 @@ export default function CamposEntidadModal({
                 <Plus size={16} /> Agregar campo
               </button>
             </div>
-          </form>
+          </form>}
         </>
   );
 

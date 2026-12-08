@@ -146,8 +146,9 @@ export const OPCIONES_ORIGEN: Record<string, string> = {
   IA: 'Leída por el agente',
   IA_CORREGIDA: 'Leída por el agente y corregida a mano',
   MANUAL: 'Transcrita a mano',
+  APP: 'App del guardia',
 };
 
 /** Quién leyó la hoja; mientras no esté leída, dice qué falta en vez de decir «leída por el agente». */
 export const textoOrigen = (origen: OrigenLectura, estado: EstadoLectura) =>
-  estado === 'LEIDA' ? OPCIONES_ORIGEN[origen] : estado === 'ERROR' ? 'No se pudo leer: falta transcribirla' : 'Sin leer: falta transcribirla';
+  origen === 'APP' ? OPCIONES_ORIGEN.APP : estado === 'LEIDA' ? OPCIONES_ORIGEN[origen] : estado === 'ERROR' ? 'No se pudo leer: falta transcribirla' : 'Sin leer: falta transcribirla';

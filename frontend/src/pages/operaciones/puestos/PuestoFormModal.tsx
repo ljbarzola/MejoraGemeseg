@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Trash2, UserPlus, Plus } from 'lucide-react';
 import {
   createPuesto,
@@ -25,9 +25,10 @@ const TIPO_TURNO_LABEL: Record<TipoTurnoPuesto, string> = { '8H': '8 horas', '12
 
 /**
  * Crear/editar un puesto de servicio de un contrato, más la asignación de
- * guardias tomados del padrón de RRHH (GET /personal/guardias, reutilizado
- * vía EmpleadoSelect con source="RRHH") — sin duplicar ese catálogo, solo
- * se guarda un snapshot cédula+nombre por puesto (ver plan).
+ * guardias tomados del listado propio de Operaciones y Custodias (GET
+ * /operaciones/guardias-listado/opciones, vía EmpleadoSelect con
+ * source="OPERACIONES") — sin duplicar ese catálogo, solo se guarda un
+ * snapshot cédula+nombre por puesto (ver plan).
  */
 export default function PuestoFormModal({
   contratoId,
@@ -56,6 +57,11 @@ export default function PuestoFormModal({
   const [ubicacion, setUbicacion] = useState(puesto?.ubicacion || '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  // El cuerpo de la ventana tiene scroll: si el aviso sale arriba y la persona ya bajó, no lo vería.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   const [nuevoGuardia, setNuevoGuardia] = useState({ nombre: '', cedula: '' });
   const [assignError, setAssignError] = useState('');
@@ -117,7 +123,7 @@ export default function PuestoFormModal({
   const handleAsignar = async () => {
     if (!current) return;
     if (!nuevoGuardia.cedula || !nuevoGuardia.nombre) {
-      setAssignError('Selecciona un guardia del padrón de RRHH.');
+      setAssignError('Selecciona un guardia del listado (con cédula).');
       return;
     }
     setAssigning(true);
@@ -160,8 +166,8 @@ export default function PuestoFormModal({
           <button className="modal-close" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {error && <div className="form-error">{error}</div>}
+          <form id="puesto-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            {error && <div className="form-error" ref={errorRef}>{error}</div>}
             <div className="form-group">
               <label>Nombre del puesto *</label>
               <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Garita norte" required />
@@ -234,11 +240,6 @@ export default function PuestoFormModal({
                 <input type="text" value={ubicacion} onChange={(e) => setUbicacion(e.target.value)} placeholder="Ej: Q5V2+RG Alausí" />
               </div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="submit" className="auth-btn" disabled={saving}>
-                {saving ? 'Guardando...' : current ? 'Guardar Cambios' : 'Crear Puesto'}
-              </button>
-            </div>
           </form>
 
           {current && (
@@ -252,11 +253,11 @@ export default function PuestoFormModal({
               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', marginBottom: '14px', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 260px' }}>
                   <EmpleadoSelect
-                    label="Guardia (padrón RRHH)"
+                    label="Guardia"
                     value={nuevoGuardia}
                     onChange={setNuevoGuardia}
                     excludeCedulas={asignados.map((g) => g.cedula)}
-                    source="RRHH"
+                    source="OPERACIONES"
                   />
                 </div>
                 <button type="button" className="auth-btn" onClick={handleAsignar} disabled={assigning} style={{ display: 'flex', alignItems: 'center', gap: '6px', height: '42px' }}>
@@ -285,7 +286,10 @@ export default function PuestoFormModal({
           )}
         </div>
         <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="submit" form="puesto-form" className="auth-btn" disabled={saving}>
+            {saving ? 'Guardando...' : current ? 'Guardar Cambios' : 'Crear Puesto'}
+          </button>
         </div>
       </div>
     </div>
