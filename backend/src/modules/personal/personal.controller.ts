@@ -54,8 +54,8 @@ export class PersonalController {
   }
 
   @Get('contracts/system-fields')
-  getContractSystemFields() {
-    return this.contractService.getSystemFields();
+  getContractSystemFields(@Req() req: any) {
+    return this.contractService.getSystemFields(req.user.companyId);
   }
 
   @Get('contracts/templates')

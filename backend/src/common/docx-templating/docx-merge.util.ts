@@ -20,7 +20,13 @@ export function extractDriveFileId(url: string): string | null {
   return null;
 }
 
-export async function downloadDocxFromDrive(driveUrl: string): Promise<Buffer> {
+// `validarDocx: false` entrega el archivo tal cual (sin exigir que sea un
+// .docx) para que quien llama lo reconozca y, si es otro formato de
+// documento, lo convierta (RRHH acepta .doc, .odt, .rtf…).
+export async function downloadDocxFromDrive(
+  driveUrl: string,
+  opciones: { validarDocx?: boolean } = {},
+): Promise<Buffer> {
   const fileId = extractDriveFileId(driveUrl);
   if (!fileId) {
     throw new Error(
@@ -61,7 +67,10 @@ export async function downloadDocxFromDrive(driveUrl: string): Promise<Buffer> {
   if (buffer.length < 100) {
     throw new Error('El archivo descargado es demasiado pequeño');
   }
-  if (buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
+  if (
+    opciones.validarDocx !== false &&
+    (buffer[0] !== 0x50 || buffer[1] !== 0x4b)
+  ) {
     throw new Error(
       'El archivo descargado no es un documento Word válido. Verifica que el link sea correcto y que el archivo esté compartido.',
     );

@@ -18,6 +18,11 @@ import {
   detectDocxVariables,
   fillDocxTemplate,
 } from '../../../common/docx-templating/docx-merge.util';
+import {
+  detectarFormatoDocumento,
+  type FormatoDocumento,
+} from '../../../common/docx-templating/documento-word.util';
+import { DEFAULT_FIELDS_BY_SCOPE } from '../dto/personal-field-definition.dto';
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
 import {
   saveStoredFile,
@@ -72,6 +77,25 @@ export const SYSTEM_FIELDS = [
   { code: 'CONTACTO_EMERGENCIA_TELEFONO', label: 'Teléfono de contacto de emergencia' },
 ];
 
+// Prefijo del código de «Autocompletar con» para un campo que la empresa
+// agregó a la ficha del guardia (PersonalFieldDefinition): `CAMPO:<key>`.
+export const CAMPO_PERSONALIZADO = 'CAMPO:';
+
+// Los valores de la ficha se guardan como texto; aquí se llevan al formato que
+// se imprime en un documento (fecha dd/mm/aaaa, Sí/No).
+export function formatearValorCampo(valor: string, tipo: string): string {
+  if (!valor) return '';
+  if (tipo === 'DATE') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(valor);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : valor;
+  }
+  if (tipo === 'BOOLEAN') {
+    if (/^(true|1|si|sí)$/i.test(valor)) return 'Sí';
+    if (/^(false|0|no)$/i.test(valor)) return 'No';
+  }
+  return valor;
+}
+
 @Injectable()
 export class ContractService {
   private readonly logger = new Logger(ContractService.name);
@@ -102,8 +126,51 @@ export class ContractService {
     );
   }
 
-  getSystemFields() {
-    return SYSTEM_FIELDS;
+  /**
+   * Datos que se pueden elegir en «Autocompletar con»: los fijos del sistema
+   * más los campos que la empresa agregó a la ficha del guardia en
+   * «Configurar campos» (código `CAMPO:<key>`). Los campos de fábrica de la
+   * ficha (teléfono, correo, dirección…) ya están entre los fijos, así que no
+   * se repiten.
+   */
+  async getSystemFields(companyId: number) {
+    const fijos = SYSTEM_FIELDS.map((f) => ({ ...f, personalizado: false }));
+    const defs = await this.prisma.personalFieldDefinition.findMany({
+      where: { companyId, scope: 'GUARDIA' },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    const deFabrica = new Set(DEFAULT_FIELDS_BY_SCOPE.GUARDIA.map((d) => d.key));
+    const personalizados = defs
+      .filter((d) => !deFabrica.has(d.key))
+      .map((d) => ({
+        code: `${CAMPO_PERSONALIZADO}${d.key}`,
+        label: d.label,
+        personalizado: true,
+      }));
+    return [...fijos, ...personalizados];
+  }
+
+  /**
+   * Valores de los campos personalizados de la ficha del guardia, por código
+   * `CAMPO:<key>`, ya con el formato que se imprime en el documento.
+   */
+  private async valoresCamposPersonalizados(
+    companyId: number,
+    camposGuardados: unknown,
+  ): Promise<Record<string, string>> {
+    const guardados = (camposGuardados || {}) as Record<string, unknown>;
+    const defs = await this.prisma.personalFieldDefinition.findMany({
+      where: { companyId, scope: 'GUARDIA' },
+    });
+    const valores: Record<string, string> = {};
+    for (const d of defs) {
+      const crudo = String(guardados[d.key] ?? '').trim();
+      valores[`${CAMPO_PERSONALIZADO}${d.key}`] = formatearValorCampo(
+        crudo,
+        d.type,
+      );
+    }
+    return valores;
   }
 
   // ==================== TEMPLATES CRUD ====================
@@ -221,12 +288,17 @@ export class ContractService {
 
     let buffer: Buffer;
     try {
-      buffer = await downloadDocxFromDrive(template.driveUrl);
+      buffer = await downloadDocxFromDrive(template.driveUrl, {
+        validarDocx: false,
+      });
     } catch (err: any) {
       throw new BadRequestException(
         `Error al descargar de Drive: ${err.message}`,
       );
     }
+    // Si en Drive hay un .doc, .odt, .rtf… se convierte a Word; si no es un
+    // documento, se avisa en vez de guardar algo inservible.
+    buffer = await this.normalizarAWord(buffer);
 
     const filePath = await this.saveTemplateDocx(buffer);
     const previous = template.docxPath;
@@ -260,16 +332,12 @@ export class ContractService {
     });
     if (!template) throw new NotFoundException('Plantilla no encontrada');
 
-    const buffer = file.buffer;
+    let buffer = file.buffer;
     if (!buffer || buffer.length < 100) {
       throw new BadRequestException('El archivo subido es demasiado pequeño');
     }
-    // Un .docx es un ZIP: empieza por "PK".
-    if (buffer[0] !== 0x50 || buffer[1] !== 0x4b) {
-      throw new BadRequestException(
-        'El archivo no es un documento Word (.docx) válido',
-      );
-    }
+    // Acepta .docx y también .doc, .dotx, .docm, .odt y .rtf (se convierten).
+    buffer = await this.normalizarAWord(buffer);
 
     const filePath = await this.saveTemplateDocx(buffer);
     const previous = template.docxPath;
@@ -282,6 +350,74 @@ export class ContractService {
     }
 
     return { success: true, fileName: path.basename(filePath), size: buffer.length };
+  }
+
+  /**
+   * Deja el archivo como un .docx normal. Reconoce el formato por su
+   * contenido; si ya es .docx lo devuelve igual y si es .doc/.dotx/.docm/.odt/
+   * .rtf lo convierte con LibreOffice (las plantillas se rellenan siempre
+   * sobre un .docx). Lanza un mensaje claro si no es un documento editable.
+   */
+  private async normalizarAWord(buffer: Buffer): Promise<Buffer> {
+    const formato: FormatoDocumento = await detectarFormatoDocumento(buffer);
+    if (formato === 'docx') return buffer;
+    if (formato === 'pdf') {
+      throw new BadRequestException(
+        'Un PDF no sirve como plantilla porque no se puede editar. Sube el documento en Word (.docx, .doc), LibreOffice (.odt) o RTF.',
+      );
+    }
+    if (!formato) {
+      throw new BadRequestException(
+        'No reconozco este archivo como documento. Formatos válidos: Word (.docx, .doc, .dotx, .docm), LibreOffice (.odt) o RTF.',
+      );
+    }
+    try {
+      return await this.convertirADocx(buffer, formato);
+    } catch (err) {
+      this.logger.error(
+        `No se pudo convertir una plantilla ${formato} a .docx`,
+        (err as Error)?.stack || String(err),
+      );
+      throw new BadRequestException(
+        'No pude convertir el archivo a Word. Ábrelo en Word, guárdalo como .docx e inténtalo de nuevo.',
+      );
+    }
+  }
+
+  private async convertirADocx(
+    buffer: Buffer,
+    formato: Exclude<FormatoDocumento, 'docx' | 'pdf' | null>,
+  ): Promise<Buffer> {
+    const sofficePath = process.env.LIBREOFFICE_PATH || 'soffice';
+    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hr-plantilla-'));
+    const outDir = path.join(workDir, 'out');
+    const profileDir = path.join(workDir, 'profile');
+    const entrada = path.join(workDir, `entrada.${formato}`);
+    fs.writeFileSync(entrada, buffer);
+
+    try {
+      await execFileAsync(
+        sofficePath,
+        [
+          '--headless',
+          '--norestore',
+          `-env:UserInstallation=file:///${profileDir.replace(/\\/g, '/')}`,
+          '--convert-to',
+          'docx:MS Word 2007 XML',
+          '--outdir',
+          outDir,
+          entrada,
+        ],
+        { timeout: 60000 },
+      );
+      const salida = path.join(outDir, 'entrada.docx');
+      if (!fs.existsSync(salida)) {
+        throw new Error('LibreOffice no generó el .docx esperado');
+      }
+      return fs.readFileSync(salida);
+    } finally {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    }
   }
 
   // Clave lógica y permanente (en la tabla StoredFile) del .docx de una
@@ -363,8 +499,13 @@ export class ContractService {
     ]);
 
     const salario = ficha?.salarioAcordado ?? null;
+    const personalizados = await this.valoresCamposPersonalizados(
+      companyId,
+      ficha?.camposPersonalizados,
+    );
 
     return {
+      ...personalizados,
       NOMBRE: nombreGuardia || '',
       // `cedula` puede ser el id sintético `ID-<folderId>`/`TEMP-...` que usa
       // Drive/Guardias cuando la carpeta no trae una cédula real (ver
@@ -604,7 +745,10 @@ export class ContractService {
 
     let buffer: Buffer;
     try {
-      buffer = await downloadDocxFromDrive(template.driveUrl);
+      buffer = await downloadDocxFromDrive(template.driveUrl, {
+        validarDocx: false,
+      });
+      buffer = await this.normalizarAWord(buffer);
     } catch (err: any) {
       throw new BadRequestException(
         `El documento de la plantilla no esta en el servidor y no se pudo recuperar de Drive: ${err.message}`,
