@@ -17,6 +17,8 @@ export interface Task {
   endDate: string | null;
   estimatedHours: number | null;
   createdAt: string;
+  /** Última modificación; en una tarea Completada se usa como «fecha en que se completó» (tablero global). */
+  updatedAt?: string;
   assignees: { user: TaskAssignee }[];
   /** Días antes de la fecha fin en que se avisa a los asignados (0 = el mismo día, positivo = antes, negativo = aviso único esos días después si sigue sin terminar). */
   reminderDays?: number[];
