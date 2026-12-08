@@ -44,10 +44,15 @@ export function tarifasDeHoy(
   return r;
 }
 
-export const esDiaValido = (s: unknown): s is string =>
-  typeof s === 'string' &&
-  /^\d{4}-\d{2}-\d{2}$/.test(s) &&
-  !Number.isNaN(Date.parse(`${s}T00:00:00.000Z`));
+/**
+ * Un día real del calendario (YYYY-MM-DD). Compara ida y vuelta: `Date.parse` corrige «2026-02-31» a marzo, y
+ * Postgres lo rechazaría después con un error genérico (hallazgo B1 de la auditoría).
+ */
+export const esDiaValido = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+};
 
 export const esTipoValido = (s: unknown): s is TipoCustodiaContab =>
   typeof s === 'string' && (TIPOS_CUSTODIA as readonly string[]).includes(s);

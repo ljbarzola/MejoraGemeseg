@@ -108,7 +108,7 @@ export default function ClientsPage() {
         }
       />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">{buscador}</div>
         <div className="filter-bar-actions">
           {selectorColumnas}

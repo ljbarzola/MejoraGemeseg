@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy } from 'lucide-react';
 import { getCustodias, deleteCustodia, updateCustodiaEstado, descargarOrdenCustodia } from '../../services/custodia.service';
 import CustodiaDetalleModal from '../../components/custodias/CustodiaDetalleModal';
+import ChipEstadoViaje from '../../components/custodias/ChipEstadoViaje';
+import { ETIQUETA_CLAVE_ESTADO_VIAJE, ORDEN_ESTADO_VIAJE, etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
 import CustodiaFormModal from '../../components/custodias/CustodiaFormModal';
 import MarcarEstadoModal from '../../components/custodias/MarcarEstadoModal';
 import CustodiaGuardadaModal from '../../components/custodias/CustodiaGuardadaModal';
@@ -23,17 +25,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import '../../components/custodias/listas/listas.css';
 
 const TYPE_COLORS: Record<string, string> = { HACIENDA: '#276749', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
-const TYPE_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
-const ESTADO_LABELS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'Listo para custodiar',
-  EN_CAMINO: 'En camino',
-  LLEGO: 'Llegó',
-};
-const ESTADO_COLORS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: '#b7791f',
-  EN_CAMINO: '#2b6cb0',
-  LLEGO: '#2f855a',
-};
+const TYPE_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 
 // Columnas que se pueden mostrar u ocultar; la guía va siempre primera y fija.
 const COLUMNAS: { key: string; label: string }[] = [
@@ -49,9 +41,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'observaciones', label: 'Observaciones' },
 ];
 const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'guiaCliente', 'placa', 'personal', 'salida', 'llegada'];
-// Los anchos de las columnas visibles de entrada (+ guía 105 y acciones 116) suman ~1146 px: caben en 1530 px de pantalla sin barra horizontal.
+// Los anchos de las columnas visibles de entrada (+ guía 105 y acciones 116) suman ~1146 px (estado 160: la píldora lleva solo «Programado» y «sale HH:MM» va debajo): caben en 1530 px de pantalla sin barra horizontal.
 const ANCHO: Record<string, number> = {
-  estado: 125, tipo: 100, cliente: 150, guiaCliente: 100, placa: 85, personal: 170, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
+  estado: 160, tipo: 125, cliente: 140, guiaCliente: 90, placa: 85, personal: 155, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
 };
 const COLUMNAS_EXPORTAR = [
   { key: 'guia', label: 'Guía' },
@@ -121,7 +113,7 @@ const personalTexto = (c: any) =>
 function valorExportar(c: any, key: string): string {
   switch (key) {
     case 'guia': return c.numeroGuia;
-    case 'estado': return ESTADO_LABELS[c.estado] || c.estado;
+    case 'estado': return etiquetaEstadoViaje(c.estado, c.fechaHoraSalida).texto;
     case 'tipo': return TYPE_LABELS[c.tipoCustodia] || c.tipoCustodia;
     case 'cliente': return c.cliente || '';
     case 'guiaCliente': return guiaCliente(c);
@@ -142,13 +134,13 @@ function valorExportar(c: any, key: string): string {
 
 /** Qué viene después de cada estado: es la acción visible de la fila (el resto va en «⋯»). */
 const SIGUIENTE: Record<string, { estado: 'EN_CAMINO' | 'LLEGO'; texto: string; ayuda: string }> = {
-  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Salió', ayuda: 'Marcar salida' },
+  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Salió', ayuda: 'Marcar salida' }, // vale para «Programado» y «Listo para salir»
   EN_CAMINO: { estado: 'LLEGO', texto: 'Llegó', ayuda: 'Marcar llegada' },
 };
 
 export default function CustodiasList() {
   const { canWrite } = usePermissions();
-  const puedeEscribir = canWrite('OPERACIONES');
+  const puedeEscribir = canWrite('CUSTODIAS');
   const [params, setParams] = useSearchParams();
   const [custodias, setCustodias] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,9 +181,16 @@ export default function CustodiasList() {
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns('custodias-viajes', ['guia', ...visibles, 'acciones']);
 
-  const cf = useColumnFilters<any>(custodias, [
+  // La etiqueta del estado depende de la hora: cada minuto se recalcula y el filtro de la columna se actualiza solo.
+  const ahora = useAhoraMinuto();
+  const custodiasVista = useMemo(
+    () => custodias.map((c) => ({ ...c, estadoClave: etiquetaEstadoViaje(c.estado, c.fechaHoraSalida, ahora).clave })),
+    [custodias, ahora],
+  );
+
+  const cf = useColumnFilters<any>(custodiasVista, [
     { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (c) => c.numeroGuia },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABELS), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABELS[c.estado] || c.estado }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO_VIAJE, getValues: (c) => ({ valor: c.estadoClave, etiqueta: ETIQUETA_CLAVE_ESTADO_VIAJE[c.estadoClave as keyof typeof ETIQUETA_CLAVE_ESTADO_VIAJE] ?? c.estado }) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TYPE_LABELS), getValues: (c) => ({ valor: c.tipoCustodia, etiqueta: TYPE_LABELS[c.tipoCustodia] || c.tipoCustodia }) },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', vacio: 'Sin cliente', getValues: (c) => c.cliente },
     { key: 'guiaCliente', etiqueta: 'Guía del cliente', tipo: 'texto', getValue: guiaCliente },
@@ -287,12 +286,8 @@ export default function CustodiasList() {
 
   const celda = (k: string, c: any) => {
     switch (k) {
-      case 'estado':
-        return (
-          <span className="status-badge" style={{ background: `${ESTADO_COLORS[c.estado]}1f`, color: ESTADO_COLORS[c.estado] }}>
-            {ESTADO_LABELS[c.estado] || c.estado}
-          </span>
-        );
+      // Una sola etiqueta calculada: «Programado · sale HH:MM» mientras la salida es futura; «Listo para salir» desde la hora.
+      case 'estado': return <ChipEstadoViaje estado={c.estado} fechaHoraSalida={c.fechaHoraSalida} ahora={ahora} />;
       case 'tipo':
         return (
           <span className="status-badge" style={{ backgroundColor: `${TYPE_COLORS[c.tipoCustodia]}20`, color: TYPE_COLORS[c.tipoCustodia] }}>
@@ -335,7 +330,7 @@ export default function CustodiasList() {
       <PageHeader
         eyebrow="Custodias"
         title="Viajes"
-        description="Todos los viajes de custodia. Cada uno pasa de «Listo para custodiar» a «En camino» y a «Llegó»; solo los que llegaron se pagan en Contabilidad."
+        description="Todos los viajes de custodia. Cada uno está «Programado» hasta su hora de salida, pasa a «Listo para salir», luego a «En camino» y a «Llegó»; solo los que llegaron se pagan en Contabilidad."
         actions={puedeEscribir ? (
           <button className="auth-btn" onClick={() => setFormAbierto(true)}><Plus size={16} /> Nueva custodia</button>
         ) : undefined}
@@ -466,7 +461,7 @@ export default function CustodiasList() {
       {confirmandoVolver && (
         <ConfirmDialog
           title="Volver al inicio"
-          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve a «Listo para custodiar» dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
+          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve al inicio (programado o listo para salir, según su hora de salida) dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
           confirmLabel="Volver al inicio"
           onConfirm={() => { const c = confirmandoVolver; setConfirmandoVolver(null); cambiarEstado(c, 'LISTO_PARA_CUSTODIAR'); }}
           onCancel={() => setConfirmandoVolver(null)}

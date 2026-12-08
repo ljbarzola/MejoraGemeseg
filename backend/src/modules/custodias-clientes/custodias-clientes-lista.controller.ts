@@ -33,13 +33,13 @@ export class CustodiasClientesListaController {
   constructor(private readonly service: CustodiasClientesListaService) {}
 
   @Get()
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   listar(@Req() req: AuthedRequest) {
     return this.service.listar(req.user.companyId);
   }
 
   @Get(':salesClientId/viajes')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   viajes(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -48,13 +48,13 @@ export class CustodiasClientesListaController {
   }
 
   @Post()
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   agregar(@Req() req: AuthedRequest, @Body() dto: AgregarClienteCustodiasDto) {
     return this.service.agregar(req.user.companyId, req.user.userId, dto);
   }
 
   @Patch(':salesClientId')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   editarContacto(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -69,7 +69,7 @@ export class CustodiasClientesListaController {
   }
 
   @Post(':salesClientId/quitar')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   quitar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,
@@ -82,7 +82,7 @@ export class CustodiasClientesListaController {
   }
 
   @Post(':salesClientId/restaurar')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   restaurar(
     @Req() req: AuthedRequest,
     @Param('salesClientId', ParseIntPipe) salesClientId: number,

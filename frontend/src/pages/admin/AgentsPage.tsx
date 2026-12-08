@@ -29,7 +29,7 @@ const SCOPE_OPTIONS = [
   { value: 'CACAO', label: 'Cacao', desc: 'Explica el flujo de Cacao y consulta datos reales de la empresa; lo ve quien tenga acceso a Cacao' },
   // Agente especializado (2026-11-16, reemplaza a GEME-BOT): solo consulta viajes de custodia, sin dinero. Desde
   // 2026-11-18 lo ve cualquiera con Operaciones (Custodias dejó de ser una sección; el valor interno sigue igual).
-  { value: 'CUSTODIAS', label: 'Operaciones (viajes)', desc: 'Consulta viajes de custodia, personal y placas (sin dinero); lo ve quien tenga Operaciones' },
+  { value: 'CUSTODIAS', label: 'Custodias (viajes)', desc: 'Consulta viajes de custodia, personal y placas (sin dinero); lo ve quien tenga Custodias' },
   // Agente especializado (2026-11-19): solo LEE cómo está Operaciones (puestos, faltas, bitácoras, inventario,
   // contratos), sin dinero, y lo ve cualquiera que tenga la sección Operaciones (no hace falta asignarlo).
   { value: 'OPERACIONES', label: 'Operaciones (puestos y pendientes)', desc: 'Consulta puestos, faltas, bitácoras, inventario y contratos (solo lectura); lo ve quien tenga Operaciones' },
@@ -48,14 +48,14 @@ const SCOPE_PREVIEW: Record<string, string[]> = {
   ADMIN: ['Todos los usuarios', 'Estadisticas globales', 'Roles y permisos', 'Metricas del sistema'],
   VENTAS: ['Expediente de un cliente', 'Cartera y contratos', 'Motivos de pérdida', 'Embudo de ventas'],
   CACAO: ['Cuentas por pagar y vencidas', 'Liquidaciones por aprobar', 'Anticipos y saldos de proveedores', 'Precios e inventario'],
-  CUSTODIAS: ['Viajes por estado y tipo', 'Viajes de un guardia', 'Antigüedad de un custodio', 'Placas más usadas en puerto'],
+  CUSTODIAS: ['Viajes por estado y tipo', 'Viajes de un guardia', 'Antigüedad de un custodio', 'Placas más usadas en Contenedores'],
   OPERACIONES: ['Quién está hoy en cada puesto', 'Faltas sin cubrir y bitácoras sin subir', 'Armas por vencer e inventario bajo el mínimo', 'Contratos por vencer'],
   BITACORAS: ['Foto de la hoja', 'Guardias y sus horas', 'Novedades por tipo', 'Nada del horario ni de los guardias'],
 };
 
 /** Quién ve el agente en el chat: sale del módulo, ya no se asigna persona por persona. */
 function quienLoVe(agent: Agent): string {
-  const modulo: Record<string, string> = { VENTAS: 'Ventas', CACAO: 'Cacao', CUSTODIAS: 'Operaciones', OPERACIONES: 'Operaciones' };
+  const modulo: Record<string, string> = { VENTAS: 'Ventas', CACAO: 'Cacao', CUSTODIAS: 'Custodias', OPERACIONES: 'Operaciones' };
   if (modulo[agent.scope]) return `todas las personas con acceso al módulo ${modulo[agent.scope]}`;
   if (agent.createdBy !== null) return 'quien lo creó y a quien se le asignó antes';
   return 'todas las personas de la empresa';

@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
-import ClienteFormModal from '../ventas/ClienteFormModal';
+import ClienteFiscalModal from './ClienteFiscalModal';
 import { dinero } from '../ventas/dashboard/DashboardBits';
-import { actualizarClienteContab, getClienteContab, type PorFacturar } from '../../services/contabilidad.service';
-import { getSalesClientFields, type SalesClient, type SalesClientField } from '../../services/ventas.service';
+import { getCamposClientesContab, getClienteContab, type CampoCliente, type ClienteFiscal, type PorFacturar } from '../../services/contabilidad.service';
 import { TIPO_ID_LABEL, mensajeDe, textoDia } from '../../utils/facturacion';
 
 /**
@@ -23,14 +22,14 @@ export default function OportunidadFacturarModal({
   onCrear: (p: PorFacturar) => void;
   onVerBorrador: (facturaId: number) => void;
 }) {
-  const [cliente, setCliente] = useState<SalesClient | null>(null);
-  const [campos, setCampos] = useState<SalesClientField[]>([]);
+  const [cliente, setCliente] = useState<ClienteFiscal | null>(null);
+  const [campos, setCampos] = useState<CampoCliente[]>([]);
   const [error, setError] = useState('');
   const [editando, setEditando] = useState(false);
 
   const cargar = useCallback(() => {
     if (!oportunidad.salesClientId) return;
-    Promise.all([getClienteContab(oportunidad.salesClientId), getSalesClientFields().catch(() => [] as SalesClientField[])])
+    Promise.all([getClienteContab(oportunidad.salesClientId), getCamposClientesContab().catch(() => [] as CampoCliente[])])
       .then(([c, f]) => { setCliente(c); setCampos(f); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los datos del cliente. Inténtalo de nuevo.')));
   }, [oportunidad.salesClientId]);
@@ -44,8 +43,8 @@ export default function OportunidadFacturarModal({
 
   const extra = (cliente?.extra ?? {}) as Record<string, string>;
   // Campos configurables que ya tienen valor (Público/Privado, Tipo de negocio…). Los de servicio son de la oportunidad, no del cliente.
-  const camposConValor = campos.filter((f) => !f.key.startsWith('servicio') && !f.key.startsWith('subservicio') && extra[f.key]);
-  const opcionDe = (f: SalesClientField, v: string) => f.options?.find((o) => o.key === v)?.label ?? v;
+  const camposConValor = campos.filter((f) => extra[f.key]);
+  const opcionDe = (f: CampoCliente, v: string) => f.options?.find((o) => o.key === v)?.label ?? v;
   const falta = (v?: string | null) => !v || !v.trim();
 
   const dato = (titulo: string, valor: string | null | undefined, aviso?: string) => (
@@ -126,10 +125,9 @@ export default function OportunidadFacturarModal({
       </div>
 
       {editando && cliente && (
-        <ClienteFormModal
-          client={cliente}
-          fields={campos}
-          guardar={actualizarClienteContab}
+        <ClienteFiscalModal
+          cliente={cliente}
+          campos={campos}
           onClose={() => setEditando(false)}
           onSaved={() => { setEditando(false); cargar(); onCambio(); }}
         />

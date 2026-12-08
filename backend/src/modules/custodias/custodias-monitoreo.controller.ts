@@ -23,7 +23,7 @@ import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
 /**
  * Monitoreo de los viajes en camino y mapa del recorrido (2026-12-03, Fase C). Va declarado ANTES que
  * CustodiasController en el módulo: `GET /custodias/monitoreo` no debe caer en `GET /custodias/:id`. Permisos de la
- * sección OPERACIONES (ver para mirar, escribir para atender una alerta).
+ * sección CUSTODIAS (ver para mirar, escribir para atender una alerta).
  */
 @Controller('custodias')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -37,14 +37,14 @@ export class CustodiasMonitoreoController {
   }
 
   @Get('monitoreo')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   monitoreo(@Req() req: any) {
     return this.seguimiento.monitoreo(this.empresa(req));
   }
 
   @Post('monitoreo/alertas/:id/atender')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   atender(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { nota?: string } | undefined,
@@ -60,7 +60,7 @@ export class CustodiasMonitoreoController {
 
   // `:id/mapa` tiene un segmento más que `:id`, así que no choca con CustodiasController.
   @Get(':id/mapa')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   mapa(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.seguimiento.mapa(this.empresa(req), id);
   }

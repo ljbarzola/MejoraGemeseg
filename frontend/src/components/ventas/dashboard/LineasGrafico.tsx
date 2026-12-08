@@ -25,6 +25,14 @@ export default function LineasGrafico({
   const x = (i: number) => (n <= 1 ? (W + pl - pr) / 2 : pl + (i * (W - pl - pr)) / (n - 1));
   const y = (v: number) => pt + (1 - v / tope) * (H - pt - pb);
   const trazo = (v: number[]) => v.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p).toFixed(1)}`).join(' ');
+  // Las cifras del último mes se separan al menos 13 px en vertical para que no se pisen («$477» sobre «$420»).
+  const yEtiqueta = new Map<string, number>();
+  if (n > 0) {
+    const orden = series.map((s) => ({ nombre: s.nombre, y: y(s.valores[n - 1]) + 4 })).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < orden.length; i++) orden[i].y = Math.max(orden[i].y, orden[i - 1].y + 13);
+    const exceso = orden.length ? orden[orden.length - 1].y - (H - pb + 4) : 0;
+    for (const o of orden) yEtiqueta.set(o.nombre, exceso > 0 ? o.y - exceso : o.y);
+  }
   return (
     <div className="dash-lineas">
       <ul className="dash-lineas-leyenda">
@@ -58,7 +66,7 @@ export default function LineasGrafico({
                 <title>{`${s.nombre}, ${etiquetas[i]}: ${dolares(v)}`}</title>
               </circle>
             ))}
-            {n > 0 && <text x={x(n - 1) + 9} y={y(s.valores[n - 1]) + 4} fontSize="11.5" fontWeight="700" fill={s.color}>{compacto(s.valores[n - 1])}</text>}
+            {n > 0 && <text x={x(n - 1) + 9} y={yEtiqueta.get(s.nombre) ?? y(s.valores[n - 1]) + 4} fontSize="11.5" fontWeight="700" fill={s.color}>{compacto(s.valores[n - 1])}</text>}
           </g>
         ))}
         {etiquetas.map((e, i) => (

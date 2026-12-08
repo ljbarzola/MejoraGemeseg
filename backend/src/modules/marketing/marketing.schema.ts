@@ -196,4 +196,54 @@ export const MARKETING_DDL: string[] = [
     CONSTRAINT "MarketingRecurso_pkey" PRIMARY KEY ("id")
   )`,
   `CREATE INDEX IF NOT EXISTS "MarketingRecurso_companyId_idx" ON "MarketingRecurso"("companyId", "tipo")`,
+
+  // Perfil de cliente ideal (ICP) por empresa: JSON con industrias, tamaño, zonas, cargos, dolores y señales.
+  `CREATE TABLE IF NOT EXISTS "MarketingIcp" (
+    "companyId" INTEGER NOT NULL,
+    "datos" TEXT NOT NULL,
+    "updatedById" INTEGER,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "MarketingIcp_pkey" PRIMARY KEY ("companyId")
+  )`,
+
+  // Descubrimiento de prospectos: el último análisis (segmentos sugeridos, JSON) por empresa.
+  `CREATE TABLE IF NOT EXISTS "MarketingDescubrimiento" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "createdById" INTEGER,
+    "contenido" TEXT NOT NULL,
+    "conIa" BOOLEAN NOT NULL DEFAULT false,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "MarketingDescubrimiento_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "MarketingDescubrimiento_companyId_idx" ON "MarketingDescubrimiento"("companyId", "createdAt")`,
+
+  // Prospectos sugeridos o agregados a mano. Nada llega a Ventas sin que una persona lo apruebe:
+  // PROPUESTO → ENVIADO (se creó el posible cliente, leadId) | DUPLICADO (ya estaba en Ventas) | DESCARTADO.
+  `CREATE TABLE IF NOT EXISTS "MarketingProspecto" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "empresa" TEXT NOT NULL,
+    "contacto" TEXT,
+    "cargo" TEXT,
+    "email" TEXT,
+    "telefono" TEXT,
+    "ciudad" TEXT,
+    "segmento" TEXT,
+    "motivo" TEXT,
+    "encaje" INTEGER,
+    "origen" TEXT NOT NULL DEFAULT 'MANUAL',
+    "salesClientId" INTEGER,
+    "estado" TEXT NOT NULL DEFAULT 'PROPUESTO',
+    "leadId" INTEGER,
+    "detalleEstado" TEXT,
+    "nota" TEXT,
+    "createdById" INTEGER,
+    "decididoPorId" INTEGER,
+    "decididoEn" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "MarketingProspecto_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "MarketingProspecto_companyId_idx" ON "MarketingProspecto"("companyId", "estado")`,
+  `ALTER TABLE "MarketingProspecto" ADD COLUMN IF NOT EXISTS "detalleEstado" TEXT`,
 ];

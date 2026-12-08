@@ -10,10 +10,13 @@ import { MarketingController } from './marketing.controller';
 import { MarketingService } from './marketing.service';
 import { MarketingCrecimientoService } from './marketing-crecimiento.service';
 import { MarketingPropuestasCronController } from './marketing-propuestas-cron.controller';
+import { MarketingProspectosService } from './marketing-prospectos.service';
+// Solo por VentasLeadsService: los prospectos aprobados se crean como «posibles clientes» de Ventas.
+import { VentasModule } from '../ventas/ventas.module';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule, AgentsModule, NotificationsModule, PersonalModule],
+  imports: [PrismaModule, PermissionsModule, AgentsModule, NotificationsModule, PersonalModule, VentasModule],
   controllers: [MarketingController, MarketingPropuestasCronController],
-  providers: [MarketingService, MarketingCrecimientoService, VertexChatClient, GoogleAuthService],
+  providers: [MarketingService, MarketingCrecimientoService, MarketingProspectosService, VertexChatClient, GoogleAuthService],
 })
 export class MarketingModule {}

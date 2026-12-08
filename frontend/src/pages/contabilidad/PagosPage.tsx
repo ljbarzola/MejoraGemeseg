@@ -20,7 +20,7 @@ import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerPagos, getPagos, type Pago } from '../../services/contabilidad.service';
 
-const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 const SIN_PAGOS: Pago[] = [];
 
 // Se pueden mostrar u ocultar; la persona va siempre primera y fija.
@@ -297,7 +297,7 @@ export default function PagosPage() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 165 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>

@@ -3,6 +3,7 @@ import { Check, Plus } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
 import { getGuardias } from '../../services/entidades.service';
+import { getOpcionesGuardias } from '../../services/guardiasListado.service';
 import NuevaPersonaModal from './NuevaPersonaModal';
 import PonerCedulaModal from './PonerCedulaModal';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
@@ -64,13 +65,12 @@ interface Props {
   excludeNombres?: string[];
   required?: boolean;
   /**
-   * De qué módulo se pide el padrón de guardias. Es la MISMA lista, pero cada
-   * endpoint está detrás de la sección de su módulo: una pantalla de RRHH que
-   * pida la de Custodias falla con "No tienes acceso a CUSTODIAS" en empresas
-   * que no tienen ese módulo contratado, y viceversa. Por eso cada pantalla
-   * declara de dónde viene.
+   * De dónde sale la lista de guardias (2026-12-08). Operaciones y Custodias tienen su PROPIO listado base (sin Drive ni
+   * padrón de RRHH): 'OPERACIONES' lo pide a /operaciones/guardias-listado/opciones y 'CUSTODIAS' (por defecto) a
+   * /custodias/available-custodios, que lee ese mismo listado. 'RRHH' sigue siendo el padrón de RRHH
+   * (GET /personal/guardias) y solo lo usan las pantallas de RRHH. Cada endpoint está detrás de la sección de su módulo.
    */
-  source?: 'CUSTODIAS' | 'RRHH';
+  source?: 'CUSTODIAS' | 'RRHH' | 'OPERACIONES';
   /**
    * Modo del formulario del viaje (2026-11-17): solo se puede ELEGIR de la lista (escribir únicamente la filtra,
    * nunca guarda un nombre suelto sin cédula) o CREAR a la persona con el botón «No existe, créalo aquí».
@@ -83,7 +83,11 @@ interface Props {
 
 export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId }: Props) {
   // «Poner cédula» escribe en Operaciones: solo se ofrece a quien puede escribir ahí (RRHH no lo necesita, tiene su ficha).
-  const puedePonerCedula = usePerm().canWrite('OPERACIONES');
+  // «Poner cédula» escribe con el permiso del módulo desde donde se usa el selector (Operaciones o Custodias).
+  const { canWrite } = usePerm();
+  const puedePonerCedula = canWrite(source === 'OPERACIONES' ? 'OPERACIONES' : 'CUSTODIAS');
+  // Los nombres del listado de Operaciones/Custodias se muestran tal cual (igual que en la lista); solo el padrón de RRHH, que viene en mayúsculas, se pasa a nombre propio.
+  const verNombre = (n: string) => (source === 'RRHH' ? nombrePropio(n) : n);
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [search, setSearch] = useState(value.nombre || '');
   const [open, setOpen] = useState(false);
@@ -94,6 +98,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   const listaRef = useRef<HTMLDivElement>(null);
   const [activo, setActivo] = useState(0);
   const [navegado, setNavegado] = useState(false);
+  const [tecleado, setTecleado] = useState(false);
 
   useEffect(() => {
     setSearch(value.nombre || '');
@@ -101,7 +106,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
 
   useEffect(() => {
     setLoading(true);
-    const cargar = source === 'RRHH' ? getGuardias() : getAvailableCustodios();
+    const cargar = source === 'RRHH' ? getGuardias() : source === 'OPERACIONES' ? getOpcionesGuardias() : getAvailableCustodios();
     cargar
       .then((data: any) => {
         if (Array.isArray(data)) {
@@ -151,7 +156,9 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   }, [permitirCrear, value.nombre]);
 
   // If search matches current selection exactly, show all non-excluded employees on focus
-  const isExactSelection = value.nombre && search.trim().toLowerCase() === value.nombre.trim().toLowerCase();
+  // Sin permitirCrear, escribir también actualiza value.nombre (texto suelto), así que el texto siempre «coincide» con lo
+  // elegido: por eso solo cuenta como selección exacta si la persona todavía no ha tecleado en este cuadro.
+  const isExactSelection = value.nombre && search.trim().toLowerCase() === value.nombre.trim().toLowerCase() && (permitirCrear || !tecleado);
   
   const filtered = empleados.filter((e) => {
     if (e.cedula && excludeCedulas.includes(e.cedula)) return false;
@@ -188,12 +195,14 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   function select(emp: Empleado) {
     onChange({ nombre: emp.name, cedula: emp.cedula });
     setSearch(emp.name);
+    setTecleado(false);
     setOpen(false);
   }
 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const v = e.target.value;
     setSearch(v);
+    setTecleado(true);
     setOpen(true);
     if (!permitirCrear) onChange({ nombre: v, cedula: '' });
   }
@@ -215,6 +224,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
 
   function handleClear() {
     setSearch('');
+    setTecleado(false);
     onChange({ nombre: '', cedula: '' });
     setOpen(true);
   }
@@ -344,8 +354,8 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
                       {iniciales(e.name)}
                     </span>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div title={nombrePropio(e.name)} style={{ fontWeight: 600, fontSize: '0.86rem', color: '#100F31', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                        <Resaltado texto={nombrePropio(e.name)} termino={isExactSelection ? '' : search} />
+                      <div title={verNombre(e.name)} style={{ fontWeight: 600, fontSize: '0.86rem', color: '#100F31', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <Resaltado texto={verNombre(e.name)} termino={isExactSelection ? '' : search} />
                       </div>
                       <div style={{ fontSize: '0.72rem', color: documento ? '#64748b' : '#a0aec0', fontStyle: documento ? 'normal' : 'italic' }}>
                         {documento ? <>Cédula <Resaltado texto={documento} termino={isExactSelection ? '' : search} /></> : 'Sin cédula'}
@@ -357,14 +367,14 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
                         className="enlace-tabla"
                         // No elige a la persona: solo abre la ventana para ponerle la cédula.
                         onClick={(ev) => { ev.stopPropagation(); setOpen(false); setPoniendoCedula(e); }}
-                        title={`Poner la cédula de ${nombrePropio(e.name)}`}
+                        title={`Poner la cédula de ${verNombre(e.name)}`}
                         style={{ flex: '0 0 auto', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, padding: '3px 9px', fontSize: '0.72rem', fontWeight: 700, color: '#1e3a5f', cursor: 'pointer' }}
                       >
                         Poner cédula
                       </button>
                     )}
                     {elegido && <Check size={16} color="#1e3a5f" aria-label="Elegido" />}
-                    {!permitirCrear && e.status && (
+                    {source === 'RRHH' && !permitirCrear && e.status && (
                       <span style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '8px', background: '#e2e8f0', color: '#2d3748', fontWeight: 600 }}>
                         {e.status}
                       </span>

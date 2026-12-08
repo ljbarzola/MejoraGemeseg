@@ -1,0 +1,15 @@
+{
+  "name": "Guardia",
+  "short_name": "Guardia",
+  "description": "Turno, bitácora y alertas del puesto.",
+  "start_url": "/guardia",
+  "scope": "/guardia",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0f2236",
+  "lang": "es",
+  "icons": [
+    { "src": "/favicon.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+  ]
+}

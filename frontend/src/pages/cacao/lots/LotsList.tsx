@@ -19,13 +19,12 @@ export default function LotsList() {
   const navigate = useNavigate();
   const [lots, setLots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('');
 
   useEffect(() => {
-    getLots(statusFilter ? { status: statusFilter } : undefined)
+    getLots()
       .then(setLots)
       .finally(() => setLoading(false));
-  }, [statusFilter]);
+  }, []);
 
   function getOrigWeight(kg: number, unit: string | null) {
     if (!unit || unit === 'KG') return null;
@@ -88,7 +87,7 @@ export default function LotsList() {
       { key: 'pesoSeco', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (l) => l.dryWeight }, excel: { titulo: 'Peso seco (kg)' }, ancho: 130, label: 'Peso seco', ocultaPorDefecto: true, orden: (l) => l.dryWeight, celda: (l) => (l.dryWeight != null ? `${l.dryWeight.toLocaleString()} kg` : '—') },
       { key: 'merma', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 120, label: 'Merma %', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${l.receivedKg.toLocaleString()} kg, seco ${l.dryWeight.toLocaleString()} kg`}>{l.shrinkagePct}%</span> : '—') },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'CLOSED'], getValues: (l) => ({ valor: l.status, etiqueta: estadoLote(l.status).label }) }, excel: { valor: (l) => estadoLote(l.status).label }, ancho: 110,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'CLOSED', 'VOIDED'], getValues: (l) => ({ valor: l.status, etiqueta: estadoLote(l.status).label }) }, excel: { valor: (l) => estadoLote(l.status).label }, ancho: 110,
         label: 'Estado',
         orden: (l) => l.status,
         celda: (l) => (
@@ -111,20 +110,14 @@ export default function LotsList() {
     <div className="page-container">
       <PageHeader eyebrow="Cacao" title="Lotes" description="El inventario de cacao: cada recepción forma un lote que viaja hasta su embarque." />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
-          <select className="filter-select" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">Todos</option>
-            <option value="OPEN">Abierto</option>
-            <option value="CLOSED">Cerrado</option>
-            <option value="VOIDED">Anulado</option>
-          </select>
         </div>
         <div className="filter-bar-actions">
           {selectorColumnas}
           {botonExportar}
-          <ClearFiltersButton onClear={() => { setStatusFilter(''); limpiarBusqueda(); }} disabled={!statusFilter && !hayBusqueda} />
+          <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
 

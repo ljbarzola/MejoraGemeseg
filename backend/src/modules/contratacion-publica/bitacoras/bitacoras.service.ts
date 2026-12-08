@@ -892,6 +892,7 @@ export class BitacorasService {
       origenLectura?: string;
     },
     actorId?: number,
+    avisar = true,
   ) {
     const b = await this.cargarSimple(id, companyId);
 
@@ -1040,7 +1041,7 @@ export class BitacorasService {
 
     // Una hoja que pasa a «Con errores» se avisa por la campana a quien trabaja Operaciones. Solo
     // al pasar a ese estado (no en cada corrección) y nunca a quien acaba de subirla o corregirla.
-    if (salida.resultado === 'CON_ERRORES' && b.resultado !== 'CON_ERRORES') {
+    if (avisar && salida.resultado === 'CON_ERRORES' && b.resultado !== 'CON_ERRORES') {
       await this.avisarHojaConErrores(
         { id, companyId, puestoNombre: b.puestoNombre, entidadNombre: b.entidadNombre },
         fechas,
@@ -1144,10 +1145,13 @@ export class BitacorasService {
       lectura,
       {
         // «Corregida» solo si el agente de verdad la había leído; si nunca se leyó, la transcribió una persona.
+        // La de la app del guardia sigue siendo de la app (se rearma con cada registro nuevo).
         origenLectura:
-          b.estadoLectura === 'LEIDA' && b.origenLectura !== 'MANUAL'
-            ? 'IA_CORREGIDA'
-            : 'MANUAL',
+          b.origenLectura === 'APP'
+            ? 'APP'
+            : b.estadoLectura === 'LEIDA' && b.origenLectura !== 'MANUAL'
+              ? 'IA_CORREGIDA'
+              : 'MANUAL',
         estadoLectura: 'LEIDA',
         mensajeLectura: null,
       },
@@ -1157,6 +1161,99 @@ export class BitacorasService {
       await this.recordarAmbitos(actor.companyId, lectura.dotacion);
     }
     return this.obtener(id, actor.companyId);
+  }
+
+  // ------------------------------------------------------------------ app del guardia
+
+  private readonly colaApp = new Map<string, Promise<unknown>>();
+
+  /**
+   * Bitácora del día armada SOLA con lo que registran los guardias en su app (`/guardia`, 2026-12-07): una CPBitacora
+   * por puesto y día, sin foto, `origenLectura = 'APP'`, `subidoPorId = 0`. Cada registro nuevo la rearma completa
+   * (líneas de entrada/salida por guardia y novedades con las categorías de siempre) y pasa por el mismo revisor contra
+   * el horario, sin IA. No avisa «Bitácora con errores» por la campana: el día se va llenando y a media jornada siempre
+   * faltarían guardias. Las llamadas del mismo puesto y día se encadenan para no crear dos hojas.
+   */
+  async armarDesdeApp(
+    companyId: number,
+    puestoId: number,
+    fecha: string,
+    datos: {
+      registros: { guardia: string; horaEntrada: string | null; horaSalida: string | null }[];
+      novedades: { hora: string | null; guardia: string | null; texto: string; categoria: string }[];
+      guardiaSaliente?: string | null;
+      guardiaEntrante?: string | null;
+    },
+  ): Promise<number> {
+    const k = `${companyId}|${puestoId}|${fecha}`;
+    const previo = this.colaApp.get(k) ?? Promise.resolve();
+    const tarea = previo.catch(() => undefined).then(() => this.armarDesdeAppAhora(companyId, puestoId, fecha, datos));
+    this.colaApp.set(k, tarea);
+    try {
+      return await tarea;
+    } finally {
+      if (this.colaApp.get(k) === tarea) this.colaApp.delete(k);
+    }
+  }
+
+  private async armarDesdeAppAhora(
+    companyId: number,
+    puestoId: number,
+    fecha: string,
+    datos: Parameters<BitacorasService['armarDesdeApp']>[3],
+  ): Promise<number> {
+    let b = await this.prisma.cPBitacora.findFirst({
+      where: { companyId, puestoId, subidoPorId: 0, archivoKey: null, origenLectura: 'APP', fechaDesde: aFecha(fecha) },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    if (!b) {
+      const puesto = await this.cargarPuesto(puestoId, companyId);
+      if (!puesto) throw new NotFoundException('Puesto de servicio no encontrado.');
+      b = await this.prisma.cPBitacora.create({
+        data: {
+          companyId,
+          puestoId: puesto.id,
+          puestoNombre: puesto.nombre,
+          contratoId: puesto.contrato.id,
+          contratoNumero: puesto.contrato.numero,
+          entidadId: puesto.contrato.entidad.id,
+          entidadNombre: puesto.contrato.entidad.nombre,
+          subidoPorId: 0,
+          subidoPorNombre: 'App del guardia',
+          origenLectura: 'APP',
+          estadoLectura: 'LEIDA',
+          fechas: [fecha],
+          fechaDesde: aFecha(fecha),
+          fechaHasta: aFecha(fecha),
+        },
+        select: { id: true },
+      });
+    }
+    const lectura: LecturaBitacora = {
+      esBitacora: true,
+      puesto: null,
+      fechas: [fecha],
+      registros: datos.registros.map((r) => ({
+        fecha,
+        guardia: r.guardia,
+        horaEntrada: normalizarHora(r.horaEntrada),
+        horaSalida: normalizarHora(r.horaSalida),
+        legible: true,
+      })),
+      novedades: datos.novedades.map((n) => ({
+        fecha,
+        hora: normalizarHora(n.hora),
+        guardia: n.guardia,
+        texto: n.texto.slice(0, 2000),
+        categoria: esCategoria(n.categoria) ? n.categoria : 'OTRO',
+      })),
+      observaciones: 'Armada con lo que registraron los guardias en su app.',
+      guardiaSaliente: datos.guardiaSaliente ?? null,
+      guardiaEntrante: datos.guardiaEntrante ?? null,
+    };
+    await this.revisarYGuardar(b.id, companyId, lectura, { origenLectura: 'APP', estadoLectura: 'LEIDA', mensajeLectura: null }, undefined, false);
+    return b.id;
   }
 
   async actualizarHallazgo(

@@ -3,10 +3,9 @@ import { Plus, Trash2 } from 'lucide-react';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
-import { getSalesClients, type SalesClient } from '../../services/ventas.service';
 import {
-  actualizarFactura, crearFactura,
-  type DescuentoTipo, type FacturaDetalle, type FacturaForm, type FacturaTipoId, type PorFacturar,
+  actualizarFactura, buscarClientesContab, crearFactura, getClienteContab,
+  type ClienteBusqueda, type DescuentoTipo, type FacturaDetalle, type FacturaForm, type FacturaTipoId, type PorFacturar,
 } from '../../services/contabilidad.service';
 import { TIPO_ID_LABEL, calcularTotales, hoyIso, mensajeDe } from '../../utils/facturacion';
 
@@ -14,10 +13,8 @@ interface LineaEditable { codigo: string; descripcion: string; cantidad: string;
 const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0 };
 const LINEA_VACIA = (): LineaEditable => ({ codigo: '', descripcion: '', cantidad: '1', precioUnitario: '', ivaPct: 15 });
 
-const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 /** Tipo de identificación de un cliente de Ventas: el guardado, o el que sale de la longitud de su RUC / cédula. */
-function tipoDeCliente(c: SalesClient): FacturaTipoId {
+function tipoDeCliente(c: ClienteBusqueda): FacturaTipoId {
   const t = c.tipoIdentificacion as FacturaTipoId | null | undefined;
   if (t && t in TIPO_ID_LABEL) return t;
   const id = (c.ruc || '').replace(/\D/g, '');
@@ -38,7 +35,8 @@ export default function FacturaFormModal({
   onClose: () => void;
   onGuardado: (d: FacturaDetalle) => void;
 }) {
-  const [clientes, setClientes] = useState<SalesClient[]>([]);
+  const [coincidencias, setCoincidencias] = useState<ClienteBusqueda[]>([]);
+  const [errorBusqueda, setErrorBusqueda] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [listaAbierta, setListaAbierta] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
@@ -63,15 +61,23 @@ export default function FacturaFormModal({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
+  // Desde una oportunidad: se rellenan los datos fiscales del cliente del Directorio (con el permiso de Contabilidad).
   useEffect(() => {
-    getSalesClients().then((cs) => {
-      setClientes(cs);
-      // Desde una oportunidad: se rellenan los datos fiscales del cliente de Ventas.
-      const c = desdeOportunidad && cs.find((x) => x.id === desdeOportunidad.salesClientId);
-      if (c) elegirCliente(c);
-    }).catch(() => setClientes([]));
+    if (!desdeOportunidad?.salesClientId) return;
+    getClienteContab(desdeOportunidad.salesClientId).then(elegirCliente).catch(() => setErrorBusqueda(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Buscador de clientes (M8): lo resuelve el servidor con el permiso de Contabilidad, sin traer todo el Directorio.
+  useEffect(() => {
+    if (!listaAbierta) return;
+    let vigente = true;
+    const t = setTimeout(() => {
+      buscarClientesContab(busqueda.trim())
+        .then((cs) => { if (vigente) { setCoincidencias(cs.slice(0, 8)); setErrorBusqueda(false); } })
+        .catch(() => { if (vigente) { setCoincidencias([]); setErrorBusqueda(true); } });
+    }, 250);
+    return () => { vigente = false; clearTimeout(t); };
+  }, [busqueda, listaAbierta]);
   // Cerrar la lista de clientes al hacer clic fuera.
   useEffect(() => {
     const fuera = (e: MouseEvent) => { if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) setListaAbierta(false); };
@@ -79,15 +85,7 @@ export default function FacturaFormModal({
     return () => document.removeEventListener('mousedown', fuera);
   }, []);
 
-  const coincidencias = useMemo(() => {
-    const q = sinTildes(busqueda.trim());
-    const base = q
-      ? clientes.filter((c) => sinTildes([c.name, c.razonSocial, c.ruc].filter(Boolean).join(' ')).includes(q))
-      : clientes;
-    return base.slice(0, 8);
-  }, [clientes, busqueda]);
-
-  function elegirCliente(c: SalesClient) {
+  function elegirCliente(c: ClienteBusqueda) {
     setSalesClientId(c.id);
     setTipoId(tipoDeCliente(c));
     setIdentificacion(c.ruc || '');
@@ -168,7 +166,7 @@ export default function FacturaFormModal({
       tamano="lg"
     >
       <div className="form-group" ref={pickerRef} style={{ position: 'relative' }}>
-        <label>Buscar cliente de Ventas (opcional)</label>
+        <label>Buscar cliente del Directorio (opcional)</label>
         <input
           value={busqueda}
           onChange={(e) => { setBusqueda(e.target.value); setListaAbierta(true); }}
@@ -190,6 +188,7 @@ export default function FacturaFormModal({
             ))}
           </div>
         )}
+        {errorBusqueda && <small style={{ color: '#b7791f' }}>No se pudo buscar en el Directorio. Puedes escribir los datos del cliente a mano.</small>}
         {salesClientId && <small style={{ color: '#718096' }}>Ligada al cliente del Directorio; los datos de abajo se pueden corregir solo para esta factura.</small>}
       </div>
 

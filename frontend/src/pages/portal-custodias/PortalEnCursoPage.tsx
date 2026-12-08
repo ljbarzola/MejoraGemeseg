@@ -5,7 +5,7 @@ import PortalMapa from '../../components/custodias/portal/PortalMapa';
 import ViajeDetalleModal from '../../components/custodias/portal/ViajeDetalleModal';
 import { getEnCursoPortal, mensajePortal } from '../../services/custodiaPortal.service';
 import { fechaHoraEC, horaEC } from '../../utils/formatoCampo';
-import { COLOR_ESTADO_PORTAL, ETIQUETA_ESTADO_PORTAL, ETIQUETA_TIPO_PORTAL, haceTexto, useRefrescoVisible } from '../../components/custodias/portal/comun';
+import { ETIQUETA_TIPO_PORTAL, estadoPortal, haceTexto, useRefrescoVisible } from '../../components/custodias/portal/comun';
 import type { EnCursoPortalResponse, ViajeEnCursoPortal } from '../../types/custodiaPortal';
 
 const REFRESCO_MS = 30_000;
@@ -29,7 +29,7 @@ function TarjetaViaje({ v, ahora, elegido, onElegir, onDetalle }: {
     >
       <div className="pc-viaje-cab">
         <span className="pc-viaje-guia">Guía {v.numeroGuia}</span>
-        <span className="pc-chip-estado" style={{ background: COLOR_ESTADO_PORTAL[v.estado] ?? '#3b82f6' }}>{ETIQUETA_ESTADO_PORTAL[v.estado] ?? v.estado}</span>
+        <span className="pc-chip-estado" style={{ background: estadoPortal(v.estado, v.fechaHoraSalida, new Date(ahora)).color }}>{estadoPortal(v.estado, v.fechaHoraSalida, new Date(ahora)).texto}</span>
       </div>
       <div className="pc-viaje-sub" title={v.ruta}>{[ETIQUETA_TIPO_PORTAL[v.tipo] ?? v.tipo, v.ruta].filter(Boolean).join(' · ')}</div>
       {v.numeroGuiaCliente && <div className="pc-viaje-sub">Tu guía: {v.numeroGuiaCliente}</div>}

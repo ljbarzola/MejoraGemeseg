@@ -78,6 +78,7 @@ export class CacaoDashboardService {
       costoPorKg: r.lot?.averageCost ?? r.provisionalPrice,
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       closedAt: r.closedAt,
+      origin: r.origin,
     }));
 
     return {

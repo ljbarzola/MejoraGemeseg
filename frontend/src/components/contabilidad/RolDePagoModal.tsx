@@ -36,21 +36,21 @@ const CONTENIDOS: {
   {
     clave: 'resumen', titulo: 'Matriz de todo el personal',
     descripcion: 'Una fila por persona con sus viajes, subtotal, ajustes y neto a pagar.',
-    columnas: ['Persona', 'Viajes', 'Hacienda', 'Puerto', 'VIP', 'Subtotal', 'Ajustes', 'Neto'],
+    columnas: ['Persona', 'Viajes', 'Hacienda', 'Contenedores', 'VIP', 'Subtotal', 'Ajustes', 'Neto'],
     ejemplo: ['Ana Pérez', '4', '$40.00', '$20.00', '$0.00', '$60.00', '+$10.00', '$70.00'],
   },
   {
     clave: 'persona', titulo: 'Rol de pago de una persona',
     descripcion: 'El detalle de sus viajes y sus extras o descuentos, listo para entregárselo.',
     columnas: ['Fecha', 'Guía', 'Rol', 'Tipo', 'Cliente', 'Placa', 'Monto'],
-    ejemplo: ['16/11/2026', 'G-1042', 'Chofer', 'Puerto', 'Cliente S.A.', 'ABC-123', '$20.00'],
+    ejemplo: ['16/11/2026', 'G-1042', 'Chofer', 'Contenedores', 'Cliente S.A.', 'ABC-123', '$20.00'],
     nota: 'Al final: subtotal de viajes, cada extra o descuento y el total neto a pagar.',
   },
   {
     clave: 'detalle', titulo: 'Detalle de viajes',
     descripcion: 'Una fila por viaje y persona, de todo el personal.',
     columnas: ['Persona', 'Fecha', 'Guía', 'Rol', 'Tipo', 'Cliente', 'Placa', 'Monto'],
-    ejemplo: ['Ana Pérez', '16/11/2026', 'G-1042', 'Chofer', 'Puerto', 'Cliente S.A.', 'ABC-123', '$20.00'],
+    ejemplo: ['Ana Pérez', '16/11/2026', 'G-1042', 'Chofer', 'Contenedores', 'Cliente S.A.', 'ABC-123', '$20.00'],
   },
   {
     clave: 'cronologica', titulo: 'Matriz cronológica',
@@ -101,14 +101,16 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
   const [error, setError] = useState('');
   const contenido = CONTENIDOS.find((c) => c.clave === documento)!;
 
-  // Personas con pagos en el período (solo las que tienen cédula: el rol de pago se arma por cédula).
+  // Personas con pagos en el período. Se reconocen por la cédula y, quien no la tiene, por su nombre (clave «n:nombre»):
+  // la misma regla de toda la contabilidad, así nadie queda sin rol de pago ni sale duplicado.
   const personas = useMemo(() => {
     const m = new Map<string, string>();
     for (const p of pagos) {
-      if (!p.cedula) continue;
+      const clave = p.cedula || `n:${p.persona.trim().toLowerCase()}`;
+      if (clave === 'n:') continue;
       const dia = diaEcuador(p.fecha);
       if ((desde && dia < desde) || (hasta && dia > hasta)) continue;
-      if (!m.has(p.cedula)) m.set(p.cedula, p.persona);
+      if (!m.has(clave)) m.set(clave, p.persona);
     }
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [pagos, desde, hasta]);
@@ -120,7 +122,12 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
     if (documento === 'persona' && !cedula) { setError('Elige la persona del rol de pago.'); return; }
     setBajando(true);
     try {
-      const blob = await getNominaArchivo(formato, { fechaInicio: desde, fechaFin: hasta, documento, cedula: documento === 'persona' ? cedula : undefined });
+      const deUna = documento === 'persona';
+      const blob = await getNominaArchivo(formato, {
+        fechaInicio: desde, fechaFin: hasta, documento,
+        cedula: deUna && !cedula.startsWith('n:') ? cedula : undefined,
+        persona: deUna && cedula.startsWith('n:') ? cedula.slice(2) : undefined,
+      });
       const ext = formato === 'excel' ? 'xlsx' : 'pdf';
       const base = documento === 'persona'
         ? `rol_pago_${nombreSeguro(personas.find(([c]) => c === cedula)?.[1] ?? cedula)}`
@@ -172,10 +179,10 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
           <label>Persona *</label>
           <select value={cedula} onChange={(e) => setCedula(e.target.value)}>
             <option value="">— Elegir persona —</option>
-            {personas.map(([c, nombre]) => <option key={c} value={c}>{nombre} ({c})</option>)}
+            {personas.map(([c, nombre]) => <option key={c} value={c}>{c.startsWith('n:') ? `${nombre} (sin cédula)` : `${nombre} (${c})`}</option>)}
           </select>
           {personas.length === 0 && (
-            <p style={{ fontSize: '0.78rem', color: '#718096', margin: '4px 0 0' }}>No hay pagos con cédula en ese período.</p>
+            <p style={{ fontSize: '0.78rem', color: '#718096', margin: '4px 0 0' }}>No hay pagos en ese período.</p>
           )}
         </div>
       )}

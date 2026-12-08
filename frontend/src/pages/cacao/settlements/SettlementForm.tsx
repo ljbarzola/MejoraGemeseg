@@ -31,6 +31,18 @@ interface LotSelection {
   qualityPunishment: number;
 }
 
+/**
+ * Descuento que se propone para un lote: lo MEDIDO en la recepción (humedad e impurezas del ticket) y,
+ * solo si el lote no trae medición, el porcentaje de su calidad. Quien liquida puede cambiarlo.
+ */
+function descuentoPropuesto(lot: any) {
+  return {
+    humedad: lot.measured?.humidityPct ?? lot.quality?.humidityDiscount ?? 0,
+    impurezas: lot.measured?.impurityPct ?? lot.quality?.impurityDiscount ?? 0,
+    deMedicion: !!lot.measured,
+  };
+}
+
 export default function SettlementForm() {
   const { factor: factorUnidad } = useCacaoUnidades();
   const navigate = useNavigate();
@@ -90,6 +102,9 @@ export default function SettlementForm() {
           averageCost: l.averageCost,
           quality: l.quality,
           receptions: [{ date: l.firstReceptionDate, unitOfMeasure: l.unitOfMeasure }],
+          // Lo medido en la báscula (de ahí sale el descuento propuesto) y el precio fijado, si hay.
+          measured: l.measured ?? null,
+          fixedPrice: l.fixedPrice ?? null,
         })));
       })
       .catch((err) => { if (!cancelled) { setAllLots([]); setError(apiErrorMessage(err, 'No se pudieron cargar los lotes del proveedor')); } });
@@ -163,8 +178,9 @@ export default function SettlementForm() {
       updated[index].lotId = lotId;
       const lot = allLots.find((l: any) => l.id === lotId);
       if (lot?.quality) {
-        updated[index].humidityPct = lot.quality.humidityDiscount;
-        updated[index].impurityPct = lot.quality.impurityDiscount;
+        const d = descuentoPropuesto(lot);
+        updated[index].humidityPct = d.humedad;
+        updated[index].impurityPct = d.impurezas;
         updated[index].qualityPunishment = 0;
       }
     } else {
@@ -178,8 +194,9 @@ export default function SettlementForm() {
     const lot = allLots.find((l: any) => l.id === selectedLots[index].lotId);
     if (lot?.quality) {
       const updated = [...selectedLots];
-      updated[index].humidityPct = lot.quality.humidityDiscount;
-      updated[index].impurityPct = lot.quality.impurityDiscount;
+      const d = descuentoPropuesto(lot);
+      updated[index].humidityPct = d.humedad;
+      updated[index].impurityPct = d.impurezas;
       updated[index].qualityPunishment = 0;
       setSelectedLots(updated);
     }
@@ -195,8 +212,9 @@ export default function SettlementForm() {
     if (!lot || !lot.quality) return null;
     const qty = Number(sl.quantity) || 0;
     const q = lot.quality;
-    const hPct = sl.humidityPct ?? q.humidityDiscount;
-    const iPct = sl.impurityPct ?? q.impurityDiscount;
+    const propuesto = descuentoPropuesto(lot);
+    const hPct = sl.humidityPct ?? propuesto.humedad;
+    const iPct = sl.impurityPct ?? propuesto.impurezas;
     const humidityDiscount = round4(qty * (hPct / 100));
     const impurityDiscount = round4(qty * (iPct / 100));
     const totalDiscount = round4(humidityDiscount + impurityDiscount);
@@ -217,10 +235,15 @@ export default function SettlementForm() {
       grossWeight: qty,
       humidityPct: hPct,
       humidityDiscountKg: humidityDiscount,
-      defaultHumidityPct: q.humidityDiscount,
+      defaultHumidityPct: propuesto.humedad,
+      qualityHumidityPct: q.humidityDiscount,
+      measuredHumidityPct: lot.measured?.humidityPct ?? null,
+      measuredImpurityPct: lot.measured?.impurityPct ?? null,
+      lotFixedPrice: lot.fixedPrice ?? null,
       impurityPct: iPct,
       impurityDiscountKg: impurityDiscount,
-      defaultImpurityPct: q.impurityDiscount,
+      defaultImpurityPct: propuesto.impurezas,
+      qualityImpurityPct: q.impurityDiscount,
       qualityPunishment: punishment,
       totalDiscountKg: totalDiscount,
       netWeightAfterDiscount,
@@ -234,15 +257,33 @@ export default function SettlementForm() {
     };
   }
 
+  // `index` es la posición real en `selectedLots` (no en la lista filtrada), para editar la fila correcta.
   const selectedLotBreakdowns = selectedLots
-    .filter(sl => sl.lotId && Number(sl.quantity) > 0)
-    .map((sl, i) => ({ breakdown: getLotBreakdown(sl), index: i }))
+    .map((sl, i) => ({ sl, index: i }))
+    .filter(({ sl }) => sl.lotId && Number(sl.quantity) > 0)
+    .map(({ sl, index }) => ({ breakdown: getLotBreakdown(sl), index }))
     .filter((x) => x.breakdown);
 
   const totalGrossWeight = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.grossWeight || 0), 0);
   const totalDiscountKg = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.totalDiscountKg || 0), 0);
   const totalNetWeight = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.netWeightAfterDiscount || 0), 0);
   const totalAmount = round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.lotAmount || 0), 0));
+
+  // Avisos por lote (no bloquean): descuento menor al medido y precio fijado distinto del liquidado.
+  const avisosLotes: string[] = [];
+  for (const x of selectedLotBreakdowns) {
+    const b = x.breakdown;
+    if (!b) continue;
+    if (b.measuredHumidityPct !== null && b.humidityPct < b.measuredHumidityPct - 1e-9) {
+      avisosLotes.push(`${b.code}: descuentas ${b.humidityPct}% de humedad y en la recepción se midió ${b.measuredHumidityPct}%. Se le pagará más de lo que indica la medición.`);
+    }
+    if (b.measuredImpurityPct !== null && b.impurityPct < b.measuredImpurityPct - 1e-9) {
+      avisosLotes.push(`${b.code}: descuentas ${b.impurityPct}% de impurezas y en la recepción se midió ${b.measuredImpurityPct}%. Se le pagará más de lo que indica la medición.`);
+    }
+    if (b.lotFixedPrice !== null && Math.abs(b.lotFixedPrice - b.avgCost) > 0.00005) {
+      avisosLotes.push(`${b.code}: tiene un precio fijado de $${b.lotFixedPrice.toFixed(4)}/kg, pero se liquida a $${b.avgCost.toFixed(4)}/kg (el precio del lote). La fijación es solo un registro informativo: no cambia lo que se paga. Revisa que el precio liquidado sea el acordado con el proveedor.`);
+    }
+  }
 
   // Anticipo a descontar: lo propuesto (todo el saldo, sin cubrir la liquidación entera) o lo que la persona escribió.
   const anticipoPropuesto = round2(Math.max(0, Math.min(saldoAnticipo, totalAmount - 0.01)));
@@ -283,6 +324,7 @@ export default function SettlementForm() {
         return;
       }
     }
+    if (totalAmount < 0.01) { setError('La liquidación sale en $0: revisa que el lote tenga precio (se define en la recepción), la cantidad y los descuentos'); return; }
     if (anticipo < 0 || Math.abs(anticipo * 100 - Math.round(anticipo * 100)) > 1e-6) { setError('El anticipo debe ser un monto en dólares con máximo 2 decimales'); return; }
     if (anticipo > saldoAnticipo + 0.005) { setError(`El anticipo ($${anticipo.toFixed(2)}) supera el saldo disponible del proveedor ($${saldoAnticipo.toFixed(2)})`); return; }
     if (anticipo > 0 && aPagar < 0.01) { setError('El anticipo no puede cubrir toda la liquidación: deja algo por pagar (lo que sobre del anticipo queda para la próxima)'); return; }
@@ -445,7 +487,7 @@ export default function SettlementForm() {
             <>
               <div className="form-section-title">Desglose por Lote (Descuentos Editables)</div>
               <div style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '12px', color: '#975a16', marginBottom: '12px' }}>
-                <strong>💡</strong> Los descuentos de humedad e impurezas vienen prellenados desde la calidad, pero puede editarlos por lote. El "Castigo Calidad" es una deducción adicional en $/kg.
+                <strong>💡</strong> Los descuentos de humedad e impurezas vienen prellenados con lo <strong>medido en la recepción</strong> (el ticket de pesaje); si un lote no trae medición, con los de su calidad. Debajo de cada casilla se ve de dónde viene cada porcentaje y puedes editarlo por lote. El «Castigo» es una deducción adicional en $/kg. Peso neto = peso × (1 − descuento %).
               </div>
               <div className="tasks-table-wrapper" style={{ overflowX: 'auto' }}>
                 <table className="tasks-table">
@@ -484,6 +526,7 @@ export default function SettlementForm() {
                             <span style={{ fontSize: '11px', color: '#718096' }}>%</span>
                           </div>
                           <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.humidityDiscountKg.toFixed(1)} kg</div>
+                          <div style={{ fontSize: '10px', color: '#718096' }}>{b.measuredHumidityPct !== null ? `Medido: ${b.measuredHumidityPct}%` : 'Sin medición'}<br />Calidad: {b.qualityHumidityPct}%</div>
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -499,6 +542,7 @@ export default function SettlementForm() {
                             <span style={{ fontSize: '11px', color: '#718096' }}>%</span>
                           </div>
                           <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.impurityDiscountKg.toFixed(1)} kg</div>
+                          <div style={{ fontSize: '10px', color: '#718096' }}>{b.measuredImpurityPct !== null ? `Medido: ${b.measuredImpurityPct}%` : 'Sin medición'}<br />Calidad: {b.qualityImpurityPct}%</div>
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -524,7 +568,7 @@ export default function SettlementForm() {
                           <button
                             type="button"
                             onClick={() => resetDiscounts(i)}
-                            title="Restablecer descuentos de calidad"
+                            title="Volver a lo medido en la recepción"
                             style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 6px', cursor: 'pointer', fontSize: '11px', color: '#718096' }}
                           >
                             ↺
@@ -535,6 +579,14 @@ export default function SettlementForm() {
                   </tbody>
                 </table>
               </div>
+              {avisosLotes.length > 0 && (
+                <div role="note" style={{ marginTop: '12px', padding: '10px 14px', backgroundColor: '#fffaf0', border: '1px solid #fbd38d', borderRadius: '8px', fontSize: '12px', color: '#7b341e' }}>
+                  <div style={{ fontWeight: 700, marginBottom: '4px' }}>Revisa antes de crear</div>
+                  <ul style={{ margin: 0, paddingLeft: '18px' }}>
+                    {avisosLotes.map((a, k) => <li key={k}>{a}</li>)}
+                  </ul>
+                </div>
+              )}
             </>
           )}
 

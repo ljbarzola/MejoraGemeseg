@@ -759,3 +759,19 @@
 .marketing-hero h2 { margin: 0 0 4px; font-size: 1.15rem; color: #fff; }
 .marketing-hero p { margin: 0; opacity: 0.9; font-size: 0.88rem; max-width: 720px; }
 .marketing-hero .auth-btn { background: #fff; color: var(--azul-oscuro); }
+
+/* Prospectos: segmentos sugeridos y casilla de selección de la tabla. */
+.mkt-segmentos { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.mkt-segmento { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #f8fafc; }
+.mkt-segmento h4 { margin: 0 0 8px; font-size: 0.95rem; color: var(--azul-oscuro); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.mkt-segmento-n { font-size: 0.75rem; font-weight: 600; color: #64748b; }
+.mkt-segmento p { margin: 0 0 6px; font-size: 0.84rem; color: #334155; line-height: 1.45; }
+.mkt-segmento ul { margin: 0; padding-left: 18px; font-size: 0.82rem; color: #475569; }
+.tasks-table th.col-check, .tasks-table td.col-check { width: 40px; text-align: center; }
+.mkt-segmentos-panel > summary { cursor: pointer; list-style: none; }
+.mkt-segmentos-panel > summary::-webkit-details-marker { display: none; }
+.mkt-segmentos-panel[open] > summary { margin-bottom: 12px; }
+.mkt-segmentos-panel:not([open]) > summary { margin-bottom: 0; }
+.mkt-segmento details summary { cursor: pointer; font-size: 0.84rem; color: #334155; margin-bottom: 4px; }
+/* En celular la tabla se desplaza de lado (como las demás) en vez de aplastar las columnas. */
+@media (max-width: 900px) { .tasks-table.mkt-prospectos-tabla { min-width: 820px; } }

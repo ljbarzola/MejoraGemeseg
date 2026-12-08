@@ -142,9 +142,12 @@ button.dash-kpi:hover { background: #f8fafc; }
 .dash-dona { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; position: relative; }
 .dash-dona-aro { position: relative; flex: 0 0 auto; width: 148px; height: 148px; }
 .dash-dona-aro svg { width: 100%; height: 100%; display: block; }
-.dash-dona-centro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
-.dash-dona-centro strong { font-size: 1.7rem; font-weight: 800; line-height: 1.1; color: var(--v-tinta); font-variant-numeric: tabular-nums; }
-.dash-dona-centro span { font-size: 0.72rem; color: var(--v-suave); max-width: 80px; line-height: 1.2; }
+/* El centro ocupa solo el hueco de la dona (el aro interior mide ~63 % del ancho): una cifra larga no pisa los
+   colores. Si aun así no cabe, Dona baja el tamaño de la letra (ver ajustarCentro en DashboardGraficos.tsx). */
+.dash-dona-centro { position: absolute; inset: 20%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; min-width: 0; }
+.dash-dona-centro strong { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 1.7rem; font-weight: 800; line-height: 1.1; color: var(--v-tinta); font-variant-numeric: tabular-nums; }
+.dash-dona-centro strong[title] { pointer-events: auto; cursor: help; }
+.dash-dona-centro span { font-size: 0.72rem; color: var(--v-suave); max-width: 100%; line-height: 1.2; }
 .dash-dona-vacio { margin: 8px 0 0; font-size: 0.78rem; color: var(--v-suave); }
 
 .dash-leyenda { flex: 1 1 150px; min-width: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
@@ -157,8 +160,14 @@ button.dash-kpi:hover { background: #f8fafc; }
 .dash-leyenda i { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; }
 .dash-leyenda-t { flex: 1 1 auto; min-width: 0; font-weight: 600; }
 .dash-leyenda-t small { display: block; font-weight: 400; font-size: 0.72rem; color: var(--v-suave); }
-.dash-leyenda b { font-variant-numeric: tabular-nums; }
-.dash-leyenda-p { min-width: 34px; text-align: right; font-size: 0.74rem; color: var(--v-suave); }
+.dash-leyenda b { flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dash-leyenda-p { flex: 0 0 auto; min-width: 34px; text-align: right; font-size: 0.74rem; color: var(--v-suave); }
+
+/* Gráfica de líneas con varias series (LineasGrafico.tsx): la leyenda va en una fila de pastillas, no como lista. */
+.dash-lineas { display: flex; flex-direction: column; gap: 10px; }
+.dash-lineas-leyenda { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.dash-lineas-leyenda li { display: inline-flex; align-items: center; gap: 7px; font-size: 0.82rem; font-weight: 600; color: var(--v-tinta); white-space: nowrap; }
+.dash-lineas-leyenda i { flex: 0 0 auto; width: 14px; height: 4px; border-radius: 2px; }
 
 .dash-medidor { position: relative; width: 100%; max-width: 230px; margin: 4px auto 0; }
 .dash-medidor svg { display: block; width: 100%; }

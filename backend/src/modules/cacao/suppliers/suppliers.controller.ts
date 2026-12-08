@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UploadedFile,
@@ -23,12 +24,64 @@ import { Roles } from '../../../common/decorators/roles.decorator';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoSuppliersService, MAX_BYTES_DOCUMENTO } from './suppliers.service';
+import { CacaoSuppliersImportService } from './suppliers-import.service';
+import { MAX_BYTES_IMPORTACION } from '../common/cacao-import.util';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/suppliers')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoSuppliersController {
-  constructor(private readonly service: CacaoSuppliersService) {}
+  constructor(
+    private readonly service: CacaoSuppliersService,
+    private readonly importador: CacaoSuppliersImportService,
+  ) {}
+
+  // ─── Importar proveedores desde Excel ───
+
+  /** Plantilla .xlsx con las columnas de la ficha del proveedor. */
+  @Get('importar/plantilla')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO', 'view')
+  async plantilla(@Res() res: Response) {
+    const buffer = await this.importador.plantilla();
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="plantilla-proveedores.xlsx"',
+    );
+    res.send(buffer);
+  }
+
+  /**
+   * Sin `confirmar=true` solo muestra la vista previa (válidas, con error, duplicadas); con él crea las
+   * válidas en una transacción.
+   */
+  @Post('importar')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
+  @Roles(UserRole.ADMIN)
+  @Section('CACAO', 'write')
+  @UseInterceptors(
+    FileInterceptor('archivo', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_BYTES_IMPORTACION },
+    }),
+  )
+  importar(
+    @UploadedFile() archivo: { buffer: Buffer } | undefined,
+    @Query('confirmar') confirmar: string | undefined,
+    @Req() req: any,
+  ) {
+    return this.importador.importar(
+      req.user.companyId,
+      archivo?.buffer as Buffer,
+      confirmar === 'true',
+    );
+  }
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)

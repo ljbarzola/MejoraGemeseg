@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
+import EliminarContratoModal from './EliminarContratoModal';
+import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
-import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   getContrato,
   getPuestosByContrato,
@@ -11,7 +13,7 @@ import {
   removeAdendaContrato,
   addAdjuntoContrato,
   removeAdjuntoContrato,
-  resolveContratoFileUrl,
+  fetchAdjuntoContrato,
   renovarContrato,
   getHorariosByContrato,
   getInformesByContrato,
@@ -63,7 +65,7 @@ const formatFecha = (date: string) => fechaCorta(date);
  */
 function mensajeDeCarga(err: any): string {
   const estado = err?.response?.status;
-  if (estado === 403) return 'No tienes permiso para ver este contrato. Pídele acceso a Operaciones a un administrador de tu empresa.';
+  if (estado === 403) return 'No tienes permiso para ver este contrato. Pídele acceso a este módulo a un administrador de tu empresa.';
   if (estado === 404) return 'Este contrato no existe o ya no está disponible. Vuelve a la lista de contratos.';
   if (estado === 400) return 'La dirección de este contrato no es válida. Vuelve a la lista de contratos y ábrelo desde ahí.';
   if (!err?.response) return 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.';
@@ -119,10 +121,18 @@ export default function ContratoDetail() {
     }
   };
 
+  // Finalizar / reactivar / eliminar el contrato, cada uno con su propia confirmación.
+  const [cambiandoEstado, setCambiandoEstado] = useState<'finalizar' | 'reactivar' | null>(null);
+  const [eliminandoContrato, setEliminandoContrato] = useState(false);
+
   const [showPuestoModal, setShowPuestoModal] = useState(false);
   const [editingPuesto, setEditingPuesto] = useState<CPPuestoServicio | null>(null);
   const [confirmandoEliminarPuesto, setConfirmandoEliminarPuesto] = useState<CPPuestoServicio | null>(null);
   const [dotacionDe, setDotacionDe] = useState<CPPuestoServicio | null>(null);
+  // Puesto recién creado: al cerrar el formulario se ofrece cargar su Dotación (la lista del relevo del guardia).
+  const idsAntesDeCrear = useRef<Set<number> | null>(null);
+  const [puestoNuevo, setPuestoNuevo] = useState<CPPuestoServicio | null>(null);
+  const [ofrecerDotacion, setOfrecerDotacion] = useState<CPPuestoServicio | null>(null);
 
   const [showAdendaForm, setShowAdendaForm] = useState(false);
   const [adendaNumero, setAdendaNumero] = useState('');
@@ -147,6 +157,15 @@ export default function ContratoDetail() {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [error]);
 
+  // Detecta el puesto que se acaba de crear desde el formulario (aparece en la lista al recargar).
+  useEffect(() => {
+    const antes = idsAntesDeCrear.current;
+    if (!antes || !showPuestoModal || editingPuesto) return;
+    const nuevo = puestos.find((x) => !antes.has(x.id));
+    if (nuevo) setPuestoNuevo(nuevo);
+  }, [puestos, showPuestoModal, editingPuesto]);
+
+  const yaCargado = useRef(false);
   const load = () => {
     setError('');
     if (!Number.isInteger(contratoId) || contratoId <= 0) {
@@ -156,10 +175,12 @@ export default function ContratoDetail() {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    // «Cargando…» solo la primera vez: al recargar tras guardar algo (p. ej. un puesto nuevo) la pantalla se
+    // quedaba en blanco y desmontaba la ventana abierta, que reaparecía vacía y dejaba crear el puesto dos veces.
+    if (!yaCargado.current) setLoading(true);
     // Lo esencial: sin el contrato y sus puestos no hay pantalla.
     Promise.all([getContrato(contratoId), getPuestosByContrato(contratoId)])
-      .then(([c, p]) => { setContrato(c); setPuestos(p); setErrorCarga(''); })
+      .then(([c, p]) => { setContrato(c); setPuestos(p); setErrorCarga(''); yaCargado.current = true; })
       .catch((err) => { setContrato(null); setErrorCarga(mensajeDeCarga(err)); setReintentable(sePuedeReintentar(err)); })
       .finally(() => setLoading(false));
     // Lo demás va aparte y sin bloquear: un fallo aquí no debe impedir ver el contrato (antes, el permiso de
@@ -180,12 +201,41 @@ export default function ContratoDetail() {
       .catch((err) => { setInformes([]); if (err?.response?.status === 403) setSinAccesoInformes(true); });
   };
 
-  useEffect(load, [contratoId]);
+  useEffect(() => { yaCargado.current = false; load(); }, [contratoId]);
+
+  // Abre el adjunto con la sesión iniciada. Si el archivo ya no existe en el sistema, la API lo dice en claro.
+  const abrirAdjunto = async (a: { nombre: string; filePath: string }) => {
+    setError('');
+    try {
+      const blob = await fetchAdjuntoContrato(a.filePath);
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      enlace.download = a.nombre;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      let mensaje = 'No se pudo abrir el archivo. Inténtalo de nuevo.';
+      try {
+        const texto = await err?.response?.data?.text?.();
+        const dicho = texto ? JSON.parse(texto)?.message : null;
+        if (typeof dicho === 'string' && dicho) mensaje = dicho;
+      } catch { /* se queda el mensaje corto */ }
+      if (err?.response?.status === 404 && mensaje.startsWith('No se pudo')) mensaje = 'Este archivo ya no está disponible. Vuelve a subirlo.';
+      setError(mensaje);
+    }
+  };
 
   const handleSubmitAdenda = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!adendaNumero.trim()) {
       setError('El número de la adenda es obligatorio.');
+      return;
+    }
+    if (adendaFechaInicio && adendaFechaFin && adendaFechaFin < adendaFechaInicio) {
+      setError('La fecha de fin de la adenda no puede ser anterior a la fecha de inicio.');
       return;
     }
     setSavingAdenda(true);
@@ -321,6 +371,21 @@ export default function ContratoDetail() {
                   <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
                     <RefreshCw size={16} /> Renovar
                   </button>
+                  {contrato.estado === 'FINALIZADO' && (
+                    <button className="btn-secondary" onClick={() => setCambiandoEstado('reactivar')}>
+                      <RotateCcw size={16} /> Reactivar contrato
+                    </button>
+                  )}
+                  {/* Papelera solo si el contrato está vacío; si tiene puestos, horarios, informes o renovaciones se ofrece Finalizar. */}
+                  {contrato.puedeEliminar ? (
+                    <button className="btn-secondary" style={{ color: '#c53030' }} onClick={() => setEliminandoContrato(true)}>
+                      <Trash2 size={16} /> Eliminar contrato
+                    </button>
+                  ) : contrato.estado === 'ACTIVO' ? (
+                    <button className="btn-secondary" onClick={() => setCambiandoEstado('finalizar')}>
+                      <CheckCircle2 size={16} /> Finalizar contrato
+                    </button>
+                  ) : null}
                 </>
               )}
             </>
@@ -394,7 +459,7 @@ export default function ContratoDetail() {
                 </button>
               )}
               {puedeEditar && (
-                <button className="auth-btn" onClick={() => { setEditingPuesto(null); setShowPuestoModal(true); }}>
+                <button className="auth-btn" onClick={() => { setEditingPuesto(null); idsAntesDeCrear.current = new Set(puestos.map((x) => x.id)); setPuestoNuevo(null); setShowPuestoModal(true); }}>
                   <Plus size={16} /> Nuevo Puesto
                 </button>
               )}
@@ -559,9 +624,9 @@ export default function ContratoDetail() {
                       <div style={{ fontSize: '0.72rem', color: '#718096' }}>{a.tipo || 'Sin tipo'} · {formatFecha(a.createdAt)}</div>
                     </div>
                     <div className="acciones-iconos">
-                      <a className="btn-secondary icon-btn" href={resolveContratoFileUrl(a.filePath)} target="_blank" rel="noopener noreferrer" title="Descargar" aria-label="Descargar">
+                      <button type="button" className="btn-secondary icon-btn" title="Descargar" aria-label="Descargar" onClick={() => abrirAdjunto(a)}>
                         <Download size={16} />
-                      </a>
+                      </button>
                       <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setConfirmandoEliminarAdjunto(a.id)}>
                         <Trash2 size={16} />
                       </button>
@@ -651,6 +716,23 @@ export default function ContratoDetail() {
         )}
       </div>
 
+      {cambiandoEstado && (
+        <CambiarEstadoContratoModal
+          contrato={contrato}
+          accion={cambiandoEstado}
+          onClose={() => setCambiandoEstado(null)}
+          onDone={() => { setCambiandoEstado(null); load(); }}
+        />
+      )}
+
+      {eliminandoContrato && (
+        <EliminarContratoModal
+          contratoId={contratoId}
+          onClose={() => setEliminandoContrato(false)}
+          onDone={() => { setEliminandoContrato(false); navigate(base); }}
+        />
+      )}
+
       {editandoContrato && (
         <ContratoFormModal
           contrato={contrato}
@@ -663,8 +745,24 @@ export default function ContratoDetail() {
         <PuestoFormModal
           contratoId={contratoId}
           puesto={editingPuesto}
-          onClose={() => setShowPuestoModal(false)}
+          onClose={() => {
+            setShowPuestoModal(false);
+            if (puestoNuevo && !enCP) setOfrecerDotacion(puestoNuevo);
+            setPuestoNuevo(null);
+            idsAntesDeCrear.current = null;
+          }}
           onSaved={load}
+        />
+      )}
+
+      {ofrecerDotacion && (
+        <ConfirmDialog
+          title="Puesto creado"
+          message={`«${ofrecerDotacion.nombre}» ya está creado. ¿Quieres cargar ahora su Dotación? Es la lista que el guardia revisa en la app al entregar y recibir el turno (radio, linterna, tachos de basura…).`}
+          confirmLabel="Cargar dotación"
+          cancelLabel="Más tarde"
+          onConfirm={() => { const p = ofrecerDotacion; setOfrecerDotacion(null); setDotacionDe(p); }}
+          onCancel={() => setOfrecerDotacion(null)}
         />
       )}
 

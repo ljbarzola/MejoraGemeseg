@@ -1,0 +1,45 @@
+/* Etapa 2 de Contabilidad: pantallas de Caja chica y del ATS. */
+.cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
+.cc-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cc-card--cerrada { opacity: 0.7; }
+.cc-card-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cc-card-cab h3 { margin: 0; font-size: 16px; color: #2d3748; overflow-wrap: anywhere; }
+.cc-card-resp { margin: 2px 0 0; font-size: 13px; color: #718096; }
+.cc-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cc-cifras span { display: block; font-size: 11px; color: #718096; }
+.cc-cifras strong { display: block; font-size: 14px; font-family: monospace; color: #2d3748; }
+.cc-barra { height: 8px; border-radius: 999px; background: #edf2f7; overflow: hidden; }
+.cc-barra > div { height: 100%; border-radius: 999px; background: #2f855a; transition: width .2s; }
+.cc-barra--medio > div { background: #b7791f; }
+.cc-barra--bajo > div { background: #c53030; }
+.cc-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #718096; }
+.cc-resumen-rep { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; font-size: 13px; }
+.cc-resumen-rep span { display: block; color: #718096; font-size: 12px; }
+.cc-resumen-rep strong { font-family: monospace; }
+.cc-saldo-nota { margin: 0; font-size: 12px; color: #718096; }
+.cc-saldo-nota--error { color: #c53030; }
+.ats-niv { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; }
+.ats-niv--ERROR { background: #c53030; }
+.ats-niv--AVISO { background: #b7791f; }
+.ats-informante { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: #4a5568; }
+.ats-informante strong { color: #2d3748; }
+@media (max-width: 768px) { .cc-cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Igual que gastos.css: las listas con opciones largas no deben ensanchar la ventana en el celular. */
+select[id^="cc-"], input[id^="cc-"], select[id^="caja-"], input[id^="caja-"] { max-width: 100%; min-width: 0; }
+.form-group:has(> select[id^="cc-"]), .form-group:has(> input[id^="cc-"]), .form-group:has(> select[id^="caja-"]), .form-group:has(> input[id^="caja-"]) { min-width: 0; }
+.form-row:has(> .form-group > [id^="cc-"], > .form-group > [id^="caja-"]) { min-width: 0; max-width: 100%; }
+@media (max-width: 768px) {
+  .form-row:has(> .form-group > [id^="cc-"], > .form-group > [id^="caja-"]) > .form-group { align-self: stretch; width: 100%; }
+}
+/* ATS en celular: la tabla de problemas se desplaza de lado; la columna «Corregir» se queda pegada a la derecha para que el botón siempre se vea. */
+@media (max-width: 768px) {
+  .ats-tabla th.col-acciones, .ats-tabla td.col-acciones { position: sticky; right: 0; z-index: 1; background: #fff; box-shadow: -6px 0 6px -6px rgba(0, 0, 0, .18); }
+  .ats-tabla th.col-acciones { background: #f7fafc; }
+  .ats-tabla td.col-acciones--ancha, .ats-tabla th.col-acciones--ancha { width: 96px; }
+}
+/* Tarjetas de caja chica: cada fila interna (título, cifras, barra, pie, botón) se alinea entre tarjetas vecinas aunque un nombre ocupe dos líneas. */
+@supports (grid-template-rows: subgrid) {
+  .cc-card { display: grid; grid-row: span 5; grid-template-rows: subgrid; gap: 10px; align-content: start; }
+}
+/* Selector de archivo en español (el nativo del navegador sale en inglés: «Choose File / No file chosen»). */
+.gasto-archivo input[type="file"][hidden] { display: none; }

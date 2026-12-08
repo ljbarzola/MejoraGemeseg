@@ -5,24 +5,14 @@ import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo
 import type { ObservacionCustodio } from '../../types/custodiaCampo';
 import ErrorBanner from '../common/ErrorBanner';
 import EnviarGuiaModal from './EnviarGuiaModal';
+import ChipEstadoViaje from './ChipEstadoViaje';
 import RecorridoCampo from './RecorridoCampo';
 import TrazabilidadModal from './TrazabilidadModal';
-
-const ESTADO_LABELS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
-  EN_CAMINO: 'EN CAMINO',
-  LLEGO: 'LLEGÓ',
-};
-
-const ESTADO_COLORS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: '#eab308',
-  EN_CAMINO: '#3b82f6',
-  LLEGO: '#22c55e',
-};
+import './detalleCabecera.css';
 
 const TIPO_LABELS: Record<string, string> = {
   HACIENDA: 'Hacienda',
-  PUERTO: 'Puerto',
+  PUERTO: 'Contenedores',
   VIP: 'VIP',
 };
 
@@ -157,12 +147,12 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-lg" role="dialog" aria-modal="true" aria-labelledby="detalle-custodia-titulo" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div>
+        <div className="modal-header cdm-cab">
+          <div className="cdm-cab-tit">
             <h3 id="detalle-custodia-titulo">Orden de Custodia</h3>
             <p style={{ margin: '4px 0 0', color: '#718096', fontSize: '0.85rem' }}>{custodia.numeroGuia}</p>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="cdm-cab-acc">
             {puedeEnviar && (
               <button type="button" className="btn-secondary" onClick={() => setEnviando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Mail size={15} /> Enviar al cliente
@@ -208,9 +198,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             </div>
             <div>
               <div style={rotulo}>Estado</div>
-              <span style={{ padding: '3px 10px', borderRadius: 12, background: `${ESTADO_COLORS[custodia.estado]}20`, color: ESTADO_COLORS[custodia.estado], fontSize: '0.8rem', fontWeight: 600 }}>
-                {ESTADO_LABELS[custodia.estado] || custodia.estado}
-              </span>
+              <ChipEstadoViaje estado={custodia.estado} fechaHoraSalida={custodia.fechaHoraSalida} grande />
             </div>
             <Dato etiqueta="Cliente" valor={custodia.cliente} />
             <Dato etiqueta="Guía del cliente" valor={guia.numeroGuiaCliente} mono />

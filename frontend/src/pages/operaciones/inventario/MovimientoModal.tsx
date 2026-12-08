@@ -152,7 +152,7 @@ export default function MovimientoModal({
                   </select>
                 </div>
                 {quien === 'GUARDIA' && (
-                  <EmpleadoSelect label="Guardia *" source="RRHH" value={guardia} onChange={setGuardia} />
+                  <EmpleadoSelect label="Guardia *" source="OPERACIONES" value={guardia} onChange={setGuardia} />
                 )}
                 {quien === 'PUESTO' && (
                   <div className="form-group">

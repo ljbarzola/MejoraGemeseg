@@ -18,10 +18,9 @@ import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
-import * as path from 'path';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { SectionAny } from '../../../common/decorators/section.decorator';
-import { CPContratosService, CP_ADJUNTOS_DIR } from './contratos.service';
+import { CPContratosService } from './contratos.service';
 import { CreateContratoDto } from './dto/create-contrato.dto';
 import { UpdateContratoDto } from './dto/update-contrato.dto';
 import { CreateAdendaDto } from './dto/create-adenda.dto';
@@ -52,11 +51,22 @@ export class CPContratosController {
     @Req() req: any,
     @Res() res: Response,
   ) {
-    const safeName = await this.service.getAdjuntoFileName(
+    const archivo = await this.service.getAdjuntoFile(
       fileName,
       req.user.companyId,
     );
-    res.sendFile(path.join(CP_ADJUNTOS_DIR, safeName));
+    res.set({
+      'Content-Type': archivo.contentType,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(archivo.nombre)}`,
+      'Cache-Control': 'private, max-age=0',
+    });
+    res.send(archivo.buffer);
+  }
+
+  @Get(':id/impacto-eliminacion')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  impactoEliminacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.impactoEliminacion(id, req.user.companyId);
   }
 
   @Get(':id')
@@ -83,8 +93,25 @@ export class CPContratosController {
 
   @Delete(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.remove(id, req.user.companyId);
+  remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: any,
+    @Query('confirmar') confirmar?: string,
+  ) {
+    return this.service.remove(id, req.user.companyId, confirmar);
+  }
+
+  // «Finalizar contrato»: lo marca FINALIZADO sin borrar nada. «Reactivar»: lo devuelve a ACTIVO.
+  @Post(':id/finalizar')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  finalizar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.finalizar(id, req.user.companyId, req.user.userId);
+  }
+
+  @Post(':id/reactivar')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  reactivar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.reactivar(id, req.user.companyId, req.user.userId);
   }
 
   @Post(':id/renovar')

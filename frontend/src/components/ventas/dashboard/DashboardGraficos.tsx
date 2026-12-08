@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 // Gráficos del dashboard de Ventas (2026-10-21). Sin librería de gráficos, a propósito (igual que el resto del
 // tablero): SVG a mano, livianos, con los colores de la marca y legibles. Todos aceptan `onClick`
@@ -82,11 +82,51 @@ export interface SegmentoDona {
   onClick?: () => void;
 }
 
+/**
+ * La cifra del centro siempre cabe en el hueco de la dona (2026-12-07: «$3,064.85» pisaba los colores en
+ * Contabilidad). Se parte del tamaño de letra de la hoja de estilos y, si el texto es más ancho que el hueco, se
+ * achica en proporción (hasta 11 px; por debajo, puntos suspensivos y el valor entero en el tooltip).
+ */
+function useCentroAjustado(contenido: unknown) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ajustar = () => {
+      el.style.fontSize = '';
+      const disponible = el.parentElement?.clientWidth ?? 0;
+      const ancho = el.scrollWidth;
+      if (!disponible || ancho <= disponible) return;
+      const base = parseFloat(getComputedStyle(el).fontSize) || 27;
+      el.style.fontSize = `${Math.max(11, Math.floor(base * (disponible / ancho) * 0.96))}px`;
+    };
+    ajustar();
+    if (typeof ResizeObserver === 'undefined' || !el.parentElement) return;
+    const ro = new ResizeObserver(ajustar);
+    ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [contenido]);
+  return ref;
+}
+
 export function Dona({
-  segmentos, centroValor, centroTitulo, aria, vacio = 'Sin datos todavía',
-}: { segmentos: SegmentoDona[]; centroValor?: ReactNode; centroTitulo?: string; aria: string; vacio?: string }) {
+  segmentos, centroValor, centroTitulo, centroCompleto, formato, aria, vacio = 'Sin datos todavía',
+}: {
+  segmentos: SegmentoDona[];
+  centroValor?: ReactNode;
+  centroTitulo?: string;
+  /** Valor entero del centro cuando `centroValor` va abreviado («$3.1 mil»): sale al pasar el ratón. */
+  centroCompleto?: string;
+  /** Cómo se escribe el valor de cada segmento en la leyenda y su tooltip (p. ej. en dólares). Por defecto, tal cual. */
+  formato?: (n: number) => string;
+  aria: string;
+  vacio?: string;
+}) {
   const total = segmentos.reduce((s, x) => s + x.valor, 0);
   const R = 15.9155; // circunferencia = 100
+  const fmt = formato ?? ((n: number) => String(n));
+  const centro = total > 0 ? (centroValor ?? total) : '—';
+  const centroRef = useCentroAjustado(typeof centro === 'object' ? centroCompleto ?? total : centro);
   let acumulado = 0;
   return (
     <div className="dash-dona">
@@ -100,14 +140,14 @@ export function Dona({
                 key={s.key} cx="21" cy="21" r={R} fill="none" stroke={s.color} strokeWidth="5.2"
                 strokeDasharray={`${Math.max(0, largo - 0.8)} ${100 - Math.max(0, largo - 0.8)}`}
                 strokeDashoffset={25 - acumulado}
-              ><title>{`${s.etiqueta}: ${s.valor}`}</title></circle>
+              ><title>{`${s.etiqueta}: ${fmt(s.valor)}`}</title></circle>
             );
             acumulado += largo;
             return el;
           })}
         </svg>
         <div className="dash-dona-centro">
-          <strong>{total > 0 ? (centroValor ?? total) : '—'}</strong>
+          <strong ref={centroRef} title={total > 0 ? centroCompleto : undefined}>{centro}</strong>
           {centroTitulo && <span>{centroTitulo}</span>}
         </div>
       </div>
@@ -117,7 +157,7 @@ export function Dona({
             <>
               <i style={{ background: s.color }} />
               <span className="dash-leyenda-t">{s.etiqueta}</span>
-              <b>{s.valor}</b>
+              <b>{fmt(s.valor)}</b>
               <span className="dash-leyenda-p">{total > 0 ? `${Math.round((s.valor / total) * 100)}%` : ''}</span>
             </>
           );

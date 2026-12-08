@@ -11,6 +11,35 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 
 type Ambito = 'GEMESEG' | 'CLIENTE';
 
+/** Lista base sugerida: para no empezar en blanco. Es lo que el guardia revisa al entregar y recibir el turno. */
+const BASE_SUGERIDA: { ambito: Ambito; articulo: string }[] = [
+  { ambito: 'GEMESEG', articulo: 'Radio' },
+  { ambito: 'GEMESEG', articulo: 'Linterna' },
+  { ambito: 'GEMESEG', articulo: 'Chaleco' },
+  { ambito: 'GEMESEG', articulo: 'Gas pimienta' },
+  { ambito: 'GEMESEG', articulo: 'Libro de novedades' },
+  { ambito: 'GEMESEG', articulo: 'Celular del puesto' },
+  { ambito: 'CLIENTE', articulo: 'Tachos de basura' },
+  { ambito: 'CLIENTE', articulo: 'Llaves' },
+  { ambito: 'CLIENTE', articulo: 'Tablero de llaves' },
+  { ambito: 'CLIENTE', articulo: 'Mobiliario' },
+];
+
+const clave = (t: string) =>
+  t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    .split(' ').map((w) => (w.length > 3 && w.endsWith('s') ? w.slice(0, -1) : w)).join(' ');
+
+/** ¿Ya está ese artículo (igual, o con las mismas palabras del más corto)? Mismo criterio que usa el servidor. */
+const yaEsta = (articulo: string, existentes: string[]) => {
+  const a = clave(articulo).split(' ').filter((w) => w.length >= 3);
+  return existentes.some((e) => {
+    const b = clave(e).split(' ').filter((w) => w.length >= 3);
+    if (!a.length || !b.length) return clave(e) === clave(articulo);
+    const [corto, largo] = a.length <= b.length ? [a, b] : [b, a];
+    return corto.every((w) => largo.includes(w));
+  });
+};
+
 const BOTON_CHICO: React.CSSProperties = { padding: '5px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap', height: 'auto', minHeight: 0 };
 const CAMPO: React.CSSProperties = { width: '100%', padding: '7px 10px', fontSize: '0.88rem', border: '1px solid var(--borde-input)', borderRadius: 8, background: '#fff', boxSizing: 'border-box' };
 
@@ -172,6 +201,27 @@ export default function DotacionPuestoModal({ puestoId, puestoNombre, onClose }:
 
   const inventario = textoInventario(datos?.inventario ?? null);
 
+  // Lo sugerido que el puesto todavía no tiene (ni en la lista ni en Inventario).
+  const existentes = [
+    ...(datos?.filas.map((f) => f.articulo) ?? []),
+    ...(datos?.inventario ? [...(datos.inventario.armas > 0 ? ['Armas'] : []), ...(datos.inventario.chalecos > 0 ? ['Chalecos'] : []), ...datos.inventario.equipo.map((e) => e.articulo)] : []),
+  ];
+  const faltanSugeridos = BASE_SUGERIDA.filter((x) => !yaEsta(x.articulo, existentes));
+  const cargarBase = async () => {
+    setOcupado(true);
+    setError('');
+    try {
+      let ultimo: DotacionDelPuestoCargada | null = null;
+      for (const x of faltanSugeridos) ultimo = await agregarADotacionDelPuesto(puestoId, { ambito: x.ambito, articulo: x.articulo, cantidad: null });
+      if (ultimo) setDatos(ultimo);
+    } catch {
+      setError('No se pudo cargar toda la lista base. Revisa lo que quedó y vuelve a intentarlo.');
+      try { setDatos(await getDotacionDelPuesto(puestoId)); } catch { /* se queda lo que se veía */ }
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   return (
     <div className="modal-overlay" onClick={ocupado ? undefined : onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
@@ -186,7 +236,7 @@ export default function DotacionPuestoModal({ puestoId, puestoNombre, onClose }:
             <strong>{puestoNombre}</strong>
             {datos ? ` · ${datos.entidadNombre} · contrato ${datos.contratoNumero}` : ''}
             <div style={{ color: '#718096', marginTop: 2 }}>
-              Escríbela antes de que llegue la primera hoja. La bitácora seguirá leyendo lo que el guardia anote y marcará como «Nuevo» lo que aquí no esté, para que digas de quién es.
+              Escríbela antes de que llegue la primera hoja. Es también la lista que el guardia revisa en la app al entregar y recibir el turno. La bitácora seguirá leyendo lo que el guardia anote y marcará como «Nuevo» lo que aquí no esté, para que digas de quién es.
             </div>
           </div>
 
@@ -198,6 +248,16 @@ export default function DotacionPuestoModal({ puestoId, puestoNombre, onClose }:
                 <strong>Lo que Inventario tiene asignado a este puesto:</strong>{' '}
                 {inventario || 'nada por ahora (las armas y el equipo se asignan en Inventario o en el contrato).'}
               </div>
+              {faltanSugeridos.length > 0 && (
+                <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 10, padding: '9px 12px', fontSize: '0.84rem', color: '#744210', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="dotacion-base-sugerida">
+                  <span style={{ flex: '1 1 260px' }}>
+                    <strong>Lista base sugerida</strong> para no empezar en blanco: {faltanSugeridos.map((x) => x.articulo).join(', ')}. Luego quitas o corriges lo que no aplique y pones las cantidades.
+                  </span>
+                  <button type="button" className="btn-secondary" style={BOTON_CHICO} disabled={ocupado} onClick={() => void cargarBase()} data-testid="dotacion-cargar-base">
+                    <Plus size={14} /> Cargar lista base
+                  </button>
+                </div>
+              )}
               <Bloque
                 titulo="Lo que entrega Gemeseg"
                 ayuda="Lo que no está en Inventario: uniformes, linternas, libros… Lo de Inventario ya cuenta, no hace falta repetirlo."

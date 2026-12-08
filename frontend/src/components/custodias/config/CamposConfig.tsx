@@ -19,7 +19,7 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 
-const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Puerto', HACIENDA: 'Hacienda', VIP: 'VIP' };
+const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Contenedores', HACIENDA: 'Hacienda', VIP: 'VIP' };
 const BLOQUES: Record<BloqueCampo, string> = { GENERAL: 'General', CONTENEDOR: 'Contenedor', HACIENDA: 'Hacienda' };
 const TIPOS: Record<TipoDatoCampo, string> = { TEXTO: 'Texto', NUMERO: 'Número', FECHA: 'Fecha', LISTA: 'Lista', SI_NO: 'Sí / No' };
 const QUIEN: Record<string, string> = { OFICINA: 'Oficina', CUSTODIO: 'Custodio' };
@@ -38,7 +38,7 @@ const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
 const ANCHO: Record<string, number> = { servicio: 130, bloque: 120, tipo: 90, quien: 130, obligatorio: 150, pdf: 105, estado: 140 };
 const ORDEN_BLOQUES: BloqueCampo[] = ['GENERAL', 'CONTENEDOR', 'HACIENDA'];
 
-/** Los bloques que cada tipo de servicio admite: Contenedor solo en Puerto y Hacienda solo en Hacienda. */
+/** Los bloques que cada tipo de servicio admite: Contenedor solo en Contenedores y Hacienda solo en Hacienda. */
 const bloquesDe = (servicio: TipoServicioCampo): BloqueCampo[] =>
   servicio === 'PUERTO' ? ['GENERAL', 'CONTENEDOR'] : servicio === 'HACIENDA' ? ['GENERAL', 'HACIENDA'] : ['GENERAL'];
 
@@ -126,7 +126,7 @@ function CampoModal({
             {bloquesDe(servicio).map((b) => <option key={b} value={b}>{BLOQUES[b]}</option>)}
           </select>
           <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>
-            General: una vez por viaje. Contenedor: en cada contenedor (solo Puerto). Hacienda: en cada hacienda (solo Hacienda).
+            General: una vez por viaje. Contenedor: en cada contenedor (solo Contenedores). Hacienda: en cada hacienda (solo Hacienda).
           </span>
         </div>
       </div>

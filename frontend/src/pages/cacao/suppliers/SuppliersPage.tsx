@@ -1,16 +1,18 @@
 import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
-import { getSuppliers, createSupplier, updateSupplier, deleteSupplier } from '../../../services/cacao.service';
+import { getSuppliers, createSupplier, updateSupplier, deleteSupplier, importarProveedores, descargarPlantillaProveedores } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatMoney } from '../utils';
-import { Trash2, Pencil, Paperclip, Wallet } from 'lucide-react';
+import { Trash2, Pencil, Paperclip, Wallet, Upload } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
 import SupplierAdvancesModal from './SupplierAdvancesModal';
 import { useTablaCacao } from '../useTablaCacao';
+import ImportarCacaoModal from '../ImportarCacaoModal';
+import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 
 const FORM_VACIO = {
   name: '', contact: '', phone: '', paymentTerms: '', bank: '',
@@ -29,6 +31,8 @@ export default function SuppliersPage() {
   const [conDocumentos, setConDocumentos] = useState<any | null>(null);
   // Proveedor cuyos anticipos se están viendo.
   const [conAnticipos, setConAnticipos] = useState<any | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [soloAdmin, setSoloAdmin] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -40,9 +44,15 @@ export default function SuppliersPage() {
   // Un error al eliminar (p. ej. el proveedor ya tiene recepciones) se muestra sobre la lista.
   const [errorLista, setErrorLista] = useState('');
 
+  // Si la lista no carga (p. ej. el super administrador, que no tiene empresa), se muestra el motivo
+  // del servidor en lugar de «Todavía no tienes proveedores».
+  const [errorCarga, setErrorCarga] = useState('');
   const load = () => {
     setLoading(true);
-    getSuppliers().then(setSuppliers).finally(() => setLoading(false));
+    getSuppliers()
+      .then((data) => { setSuppliers(data); setErrorCarga(''); })
+      .catch((err) => setErrorCarga(apiErrorMessage(err, 'No se pudieron cargar los proveedores. Recarga la página o inténtalo más tarde.')))
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, []);
@@ -106,7 +116,7 @@ export default function SuppliersPage() {
     setConfirmandoEliminar(null);
     setErrorLista('');
     try { await deleteSupplier(id); load(); } catch (err: any) {
-      setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el proveedor. Si ya tiene recepciones o liquidaciones, no se puede borrar.'));
+      setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el proveedor. Si ya tiene recepciones, liquidaciones o anticipos, no se puede borrar.'));
     }
   }
 
@@ -146,12 +156,15 @@ export default function SuppliersPage() {
         description="Las personas y empresas a las que les compras cacao."
         actions={
           <>
+            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => (puedeEditar ? setImportando(true) : setSoloAdmin(true))} title="Crear muchos proveedores desde un Excel">
+              <Upload size={14} aria-hidden /> Importar
+            </button>
             <button className="auth-btn" onClick={() => { resetForm(); setShowForm(true); }}>+ Nuevo proveedor</button>
           </>
         }
       />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">{buscador}</div>
         <div className="filter-bar-actions">
           {selectorColumnas}
@@ -260,12 +273,31 @@ export default function SuppliersPage() {
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando proveedores...</div>
+        ) : errorCarga ? (
+          <ErrorBanner mensaje={errorCarga} />
         ) : suppliers.length === 0 ? (
           <div className="empty-state">Todavía no tienes proveedores. Crea el primero con «+ Nuevo proveedor» para poder registrar sus entregas.</div>
         ) : (
           tabla
         )}
       </div>
+
+      {importando && (
+        <ImportarCacaoModal
+          titulo="Importar proveedores desde Excel"
+          descripcion="Descarga la plantilla, llena un proveedor por fila (solo el nombre es obligatorio) y súbela. Antes de guardar verás qué filas entran, cuáles tienen error y cuáles ya existen (por identificación); no se crea nada hasta que confirmes."
+          clave="importar-proveedores"
+          etiquetaReferencia="Nombre"
+          etiquetaDetalle="Identificación"
+          plural="proveedores"
+          nombrePlantilla="plantilla-proveedores.xlsx"
+          descargarPlantilla={descargarPlantillaProveedores}
+          importar={importarProveedores}
+          onClose={() => setImportando(false)}
+          onDone={load}
+        />
+      )}
+      {soloAdmin && <SoloAdminDialog accion="importe proveedores" onClose={() => setSoloAdmin(false)} />}
 
       {conAnticipos && (
         <SupplierAdvancesModal
@@ -290,7 +322,7 @@ export default function SuppliersPage() {
       {confirmandoEliminar !== null && (
         <ConfirmDialog
           title="Eliminar proveedor"
-          message={`¿Eliminar a «${suppliers.find((x) => x.id === confirmandoEliminar)?.name ?? 'este proveedor'}»? Solo se puede si no tiene recepciones ni liquidaciones.`}
+          message={`¿Eliminar a «${suppliers.find((x) => x.id === confirmandoEliminar)?.name ?? 'este proveedor'}»? Solo se puede si no tiene recepciones, liquidaciones ni anticipos.`}
           confirmLabel="Sí, eliminar"
           danger
           onConfirm={confirmarEliminar}

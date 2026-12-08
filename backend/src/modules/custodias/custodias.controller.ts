@@ -24,7 +24,7 @@ import { CreateCustodiaDto } from './dto/create-custodia.dto';
 import { UpdateEstadoDto } from './dto/update-estado.dto';
 import { UpdateCustodiaDto } from './dto/update-custodia.dto';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
-import { Section } from '../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../common/decorators/section.decorator';
 
 @Controller('custodias')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -37,7 +37,7 @@ export class CustodiasController {
 
   // Persona nueva desde el formulario del viaje («No existe, créalo aquí»): entra a la lista de Guardias de RRHH.
   @Post('personal')
-  @Section('OPERACIONES', 'write')
+  @SectionAny(['CUSTODIAS', 'OPERACIONES'], 'write')
   crearPersona(@Body() dto: CreatePersonaCustodiaDto, @Req() req: any) {
     return this.personalService.crear(req.user.companyId, req.user.userId, dto);
   }
@@ -45,13 +45,13 @@ export class CustodiasController {
   // Poner la cédula a quien aparece «Sin cédula» (selector del viaje y Guardias de Operaciones). Es lo único de la
   // ficha de una persona que Operaciones puede escribir; el resto sigue siendo de RRHH.
   @Post('personal/cedula')
-  @Section('OPERACIONES', 'write')
+  @SectionAny(['CUSTODIAS', 'OPERACIONES'], 'write')
   ponerCedulaPersona(@Body() dto: PonerCedulaPersonaDto, @Req() req: any) {
     return this.personalService.ponerCedula(req.user.companyId, dto);
   }
 
   @Post()
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   create(@Body() dto: CreateCustodiaDto, @Req() req: any) {
     return this.custodiasService.create(
       dto,
@@ -61,7 +61,7 @@ export class CustodiasController {
   }
 
   @Get()
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   findAll(
     @Req() req: any,
     @Query('fechaInicio') fechaInicio?: string,
@@ -78,19 +78,19 @@ export class CustodiasController {
   }
 
   @Get('available-custodios')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   getAvailableCustodios(@Req() req: any) {
     return this.custodiasService.getAvailableCustodios(req.user.companyId);
   }
 
   @Get('dashboard')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   getDashboard(@Req() req: any, @Query('mes') mes?: string) {
     return this.custodiasService.getDashboardStats(req.user.companyId, mes);
   }
 
   @Get(':id')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     // Con la ruta, el cliente del Directorio y cuándo firma el cliente (2026-11-24).
     return this.custodiasService.detalle(id, req.user.companyId);
@@ -98,26 +98,26 @@ export class CustodiasController {
 
   // Envío de la guía (PDF) al cliente por correo, con su historial.
   @Get(':id/envio')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   sugerenciaEnvio(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.envioService.sugerencia(id, req.user.companyId);
   }
 
   @Get(':id/envios')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   historialEnvios(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.envioService.historial(id, req.user.companyId);
   }
 
   // Correos para marcar con casilla en «Enviar al cliente» (cliente, contactos y usados antes).
   @Get(':id/destinatarios')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   destinatariosEnvio(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.envioService.destinatarios(id, req.user.companyId);
   }
 
   @Post(':id/enviar')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   enviar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: EnviarGuiaDto,
@@ -128,7 +128,7 @@ export class CustodiasController {
 
   // Reporte de trazabilidad (PDF): bitácora de trayecto, fotos y mapa de las marcaciones GPS.
   @Get(':id/trazabilidad.pdf')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   async exportarTrazabilidad(
     @Param('id', ParseIntPipe) id: number,
     @Query('incluirNoRealizadas') incluirNoRealizadas: string | undefined,
@@ -147,7 +147,7 @@ export class CustodiasController {
   }
 
   @Get(':id/pdf')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   async exportarPdf(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: any,
@@ -167,7 +167,7 @@ export class CustodiasController {
   }
 
   @Patch(':id')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCustodiaDto,
@@ -177,7 +177,7 @@ export class CustodiasController {
   }
 
   @Patch(':id/estado')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   async updateEstado(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEstadoDto,
@@ -198,7 +198,7 @@ export class CustodiasController {
   }
 
   @Delete(':id')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.custodiasService.remove(id, req.user.companyId);
   }

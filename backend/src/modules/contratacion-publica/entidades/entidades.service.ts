@@ -254,7 +254,7 @@ export class CPEntidadesService {
     });
     if (todas.some((e) => e.id !== exceptoId && claveNombre(e.nombre) === clave)) {
       throw new BadRequestException(
-        'Ya existe una entidad con ese nombre. Cada entidad tiene su propia carpeta en Drive, así que el nombre no se puede repetir.',
+        'Ya existe una entidad con ese nombre. Usa otro nombre o abre la entidad existente en la lista.',
       );
     }
   }

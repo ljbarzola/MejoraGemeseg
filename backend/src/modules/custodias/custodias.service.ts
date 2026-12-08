@@ -13,10 +13,9 @@ import { CustodiasNumeracionService } from './custodias-numeracion.service';
 import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
 import { errorIntervaloMarcacion } from './custodias-seguimiento.util';
 import type { RefCustodio } from './custodia-guia.types';
+import { claveEstadoViaje } from './custodias-estado-etiqueta.util';
 import { CreateCustodiaDto } from './dto/create-custodia.dto';
 import { UpdateCustodiaDto } from './dto/update-custodia.dto';
-import { esCedulaSintetica } from '../personal/utils/postulacion-validacion.util';
-import { mismoNombre } from '../contratacion-publica/horarios/horarios-importar.util';
 import {
   diasDelMes,
   dondeFechaViaje,
@@ -436,6 +435,11 @@ export class CustodiasService {
     const actual = await this.findOne(id, companyId);
     if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirSinPagos(id, 'devolver al inicio');
     const data = this.datosCambioEstado(actual, estado, fecha);
+    // Un celular puede tener viajes programados, pero solo uno en camino (2026-12-07).
+    const celularId = (actual as { dispositivoId?: number | null }).dispositivoId;
+    if (estado === 'EN_CAMINO' && celularId && this.dispositivos) {
+      await this.dispositivos.exigirCelularLibre(celularId, id);
+    }
     if (!this.seguimiento) return this.prisma.custodia.update({ where: { id }, data });
     // Al salir arranca el seguimiento (marcaciones y alarmas); al llegar o volver al inicio se cierra. Todo junto.
     const seguimiento = this.seguimiento;
@@ -464,7 +468,7 @@ export class CustodiasService {
       throw new BadRequestException(
         actual.estado === estado
           ? 'El viaje ya está en ese estado.'
-          : 'Un viaje solo puede pasar al paso siguiente o volver a «Listo para custodiar».',
+          : 'Un viaje solo puede pasar al paso siguiente o volver al inicio.',
       );
     }
     const data: Record<string, any> = { estado };
@@ -526,61 +530,23 @@ export class CustodiasService {
     return borrado;
   }
 
+  /**
+   * Guardias para elegir chofer y custodios (2026-12-08): salen del listado PROPIO de Operaciones y Custodias
+   * (tabla "OpGuardia"), ya no del padrón de RRHH ni de Drive. Solo los activos. La cédula es opcional: quien aún no la
+   * tiene llega con la cédula vacía y `sinCedula: true`. El `status` fijo 'Inscrito' conserva el formato de siempre.
+   */
   async getAvailableCustodios(companyId: number) {
-    let driveCustodios = await this.prisma.employeeDriveFolder.findMany({
-      where: { companyId, folderType: 'CUSTODIAS' },
-      orderBy: { employeeName: 'asc' },
-    });
-
-    if (driveCustodios.length === 0) {
-      driveCustodios = await this.prisma.employeeDriveFolder.findMany({
-        where: { folderType: 'CUSTODIAS' },
-        orderBy: { employeeName: 'asc' },
-      });
-    }
-
-    // El "estado" (antes leído del Kanban de Candidatos, eliminado
-    // 2026-09-17 por no ser un flujo real) siempre era 'Inscrito' en la
-    // práctica — se preserva ese mismo valor fijo para no alterar lo que ya
-    // se veía acá.
-    const list = driveCustodios
-      // La cédula es OPCIONAL (2026-11-17): en producción los guardias de RRHH aún no tienen documento cargado (todos
-      // tienen una clave interna ID-…) y Operaciones debe poder elegirlos igual. Para esas personas se devuelve la
-      // cédula vacía y `sinCedula: true`; la clave interna no sale del servidor ni se guarda en el viaje.
-      .filter((c) => !!c.employeeName?.trim())
-      .map((c) => {
-        const sinCedula = !c.cedula?.trim() || esCedulaSintetica(c.cedula);
-        return {
-          name: c.employeeName,
-          cedula: sinCedula ? '' : c.cedula,
-          sinCedula,
-          status: 'Inscrito',
-          lastSyncAt: c.lastSyncAt,
-        };
-      });
-
-    // Las personas de los horarios de Operaciones (guardias de los puestos) también son guardias: se ofrecen igual,
-    // sin repetir a quien ya viene de RRHH (misma cédula real o mismo nombre sin importar el orden de apellidos).
-    const delHorario = await this.prisma.cPPuestoGuardia.findMany({
-      where: { puesto: { companyId } },
-      select: { cedula: true, nombreGuardia: true },
-    });
-    const vistas = new Set<string>();
-    for (const g of delHorario) {
-      const nombre = g.nombreGuardia?.trim();
-      if (!nombre) continue;
-      const sinCedula = !g.cedula?.trim() || esCedulaSintetica(g.cedula);
-      const clave = sinCedula ? `n:${nombre.toLowerCase().split(/\s+/).sort().join(' ')}` : `c:${g.cedula}`;
-      if (vistas.has(clave)) continue;
-      vistas.add(clave);
-      const yaEsta = list.some(
-        (p) => (!sinCedula && !!p.cedula && p.cedula === g.cedula) || mismoNombre(p.name, nombre),
-      );
-      if (yaEsta) continue;
-      list.push({ name: nombre, cedula: sinCedula ? '' : g.cedula, sinCedula, status: 'Inscrito', lastSyncAt: null });
-    }
-
-    return list.sort((a, b) => a.name.localeCompare(b.name));
+    const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null }[]>`
+      SELECT "nombre", "cedula" FROM "OpGuardia"
+      WHERE "companyId" = ${companyId} AND "activo" = true AND btrim("nombre") <> ''
+      ORDER BY lower("nombre")`;
+    return filas.map((f) => ({
+      name: f.nombre,
+      cedula: f.cedula ?? '',
+      sinCedula: !f.cedula,
+      status: 'Inscrito',
+      lastSyncAt: null as Date | null,
+    }));
   }
 
   // Dashboard OPERATIVO (2026-11-16): cifras del mes elegido (viajes, estados, tipos, personal, clientes), la
@@ -605,13 +571,17 @@ export class CustodiasService {
       PUERTO: { tipo: 'PUERTO', cantidad: 0 },
       VIP: { tipo: 'VIP', cantidad: 0 },
     };
+    // «Programado» (salida futura) y «Listo para salir» son el mismo estado guardado (LISTO_PARA_CUSTODIAR): se separan por la hora.
     const porEstadoMap: Record<string, number> = {
-      LISTO_PARA_CUSTODIAR: 0,
+      PROGRAMADO: 0,
+      LISTO: 0,
       EN_CAMINO: 0,
       LLEGO: 0,
     };
+    const ahora = new Date();
     for (const c of delMes) {
-      if (porEstadoMap[c.estado] !== undefined) porEstadoMap[c.estado]++;
+      const clave = claveEstadoViaje(c.estado, c.fechaHoraSalida, ahora);
+      if (porEstadoMap[clave] !== undefined) porEstadoMap[clave]++;
       if (porTipoMap[c.tipoCustodia]) porTipoMap[c.tipoCustodia].cantidad++;
     }
 

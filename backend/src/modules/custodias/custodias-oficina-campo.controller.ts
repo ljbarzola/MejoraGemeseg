@@ -35,7 +35,7 @@ import {
 /**
  * Celulares, PIN, y lo que pasó en campo (recorrido, fotos, firmas, espacio), visto desde la oficina (2026-11-24,
  * Fase 2). Va declarado ANTES que CustodiasController en el módulo para que estas rutas fijas no las capture
- * `GET /custodias/:id`. Los permisos son los de la sección OPERACIONES.
+ * `GET /custodias/:id`. Los permisos son los de la sección CUSTODIAS.
  */
 @Controller('custodias')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -54,37 +54,37 @@ export class CustodiasOficinaCampoController {
   // ───── Celulares ─────
 
   @Post('dispositivos/codigo')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   crearCodigo(@Body() dto: CrearCodigoDispositivoDto, @Req() req: any) {
     return this.dispositivos.crearCodigo(this.empresa(req), req.user.userId, dto.nombre);
   }
 
   @Get('dispositivos')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   listarDispositivos(@Req() req: any) {
     return this.dispositivos.listar(this.empresa(req));
   }
 
   @Post('dispositivos/:id/desvincular')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   desvincular(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.dispositivos.desvincular(this.empresa(req), id);
   }
 
   @Post('dispositivos/:id/vincular-de-nuevo')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   vincularDeNuevo(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.dispositivos.crearCodigoVincularDeNuevo(this.empresa(req), req.user.userId, id);
   }
 
   @Post('dispositivos/:id/quitar')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   quitarDeLaLista(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.dispositivos.quitarDeLaLista(this.empresa(req), id);
   }
 
   @Patch('dispositivos/:id')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   renombrarDispositivo(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RenombrarDispositivoDto,
@@ -96,13 +96,13 @@ export class CustodiasOficinaCampoController {
   // ───── Numeración de las guías ─────
 
   @Get('numeracion')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   verNumeracion(@Req() req: any) {
     return this.numeracion.obtener(this.empresa(req));
   }
 
   @Put('numeracion')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   guardarNumeracion(@Body() dto: NumeracionDto, @Req() req: any) {
     return this.numeracion.guardarPrefijo(this.empresa(req), dto.prefijo);
   }
@@ -110,19 +110,19 @@ export class CustodiasOficinaCampoController {
   // ───── PIN de los custodios ─────
 
   @Get('pines')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   listarPines(@Req() req: any) {
     return this.dispositivos.listarPines(this.empresa(req));
   }
 
   @Post('pines')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   crearPin(@Body() dto: CrearPinDto, @Req() req: any) {
     return this.dispositivos.crearPin(this.empresa(req), req.user.userId, dto.cedula, dto.nombre, dto.pin);
   }
 
   @Delete('pines/:cedula')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   quitarPin(@Param('cedula') cedula: string, @Req() req: any) {
     return this.dispositivos.quitarPin(this.empresa(req), cedula);
   }
@@ -130,14 +130,14 @@ export class CustodiasOficinaCampoController {
   // ───── Espacio de las fotos ─────
 
   @Get('espacio')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   espacio(@Req() req: any) {
     return this.oficina.espacio(this.empresa(req));
   }
 
   // Solo el administrador de la empresa borra fotos.
   @Post('espacio/limpiar')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   @UseGuards(RolesGuard)
   @Roles(UserRole.ADMIN)
   limpiar(@Body() dto: LimpiarFotosDto, @Req() req: any) {
@@ -147,7 +147,7 @@ export class CustodiasOficinaCampoController {
   // ───── Fotos y firmas ─────
 
   @Get('fotos/:fotoId')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   async foto(
     @Param('fotoId', ParseIntPipe) fotoId: number,
     @Query('miniatura') miniatura: string | undefined,
@@ -163,7 +163,7 @@ export class CustodiasOficinaCampoController {
   }
 
   @Get('firmas/:firmaId/imagen')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   async firma(@Param('firmaId', ParseIntPipe) firmaId: number, @Req() req: any, @Res() res: Response) {
     const { buffer, contentType } = await this.oficina.firma(firmaId, this.empresa(req));
     this.enviarImagen(res, buffer, contentType);
@@ -180,7 +180,7 @@ export class CustodiasOficinaCampoController {
   // ───── Recorrido de un viaje ─────
 
   @Get(':id/campo')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   campo(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.oficina.campo(id, this.empresa(req));
   }

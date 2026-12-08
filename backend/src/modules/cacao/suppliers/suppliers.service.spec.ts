@@ -31,7 +31,10 @@ function armar() {
       delete: jest.fn(),
       deleteMany: jest.fn(),
     },
-    cacaoSupplierAdvance: { groupBy: jest.fn().mockResolvedValue([]) },
+    cacaoSupplierAdvance: {
+      groupBy: jest.fn().mockResolvedValue([]),
+      count: jest.fn().mockResolvedValue(0),
+    },
     cacaoSettlement: {
       groupBy: jest.fn().mockResolvedValue([]),
       count: jest.fn().mockResolvedValue(0),
@@ -189,6 +192,14 @@ describe('CacaoSuppliersService.remove', () => {
     await expect(a.service.remove(3, 4)).rejects.toThrow(ConflictException);
     expect(a.prisma.cacaoSupplier.delete).not.toHaveBeenCalled();
     expect(deleteStoredFile).not.toHaveBeenCalled();
+  });
+
+  it('no elimina un proveedor con anticipos: el dinero entregado quedaría huérfano', async () => {
+    const a = armar();
+    a.prisma.cacaoSupplier.findFirst.mockResolvedValue({ id: 3 });
+    a.prisma.cacaoSupplierAdvance.count.mockResolvedValue(1);
+    await expect(a.service.remove(3, 4)).rejects.toThrow(/anticipos/);
+    expect(a.prisma.cacaoSupplier.delete).not.toHaveBeenCalled();
   });
 
   it('al eliminarlo se van también sus documentos (el registro y el archivo)', async () => {

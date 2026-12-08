@@ -11,7 +11,7 @@ import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
 
 const TIPOS: { key: TipoServicioFotos; label: string }[] = [
-  { key: 'PUERTO', label: 'Puerto' },
+  { key: 'PUERTO', label: 'Contenedores' },
   { key: 'HACIENDA', label: 'Hacienda' },
   { key: 'VIP', label: 'VIP' },
 ];

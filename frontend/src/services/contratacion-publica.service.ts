@@ -162,7 +162,33 @@ export const updateContrato = (
   }>,
 ): Promise<CPContrato> => api.patch(`${BASE}/contratos/${id}`, data).then((r) => r.data);
 
-export const deleteContrato = (id: number) => api.delete(`${BASE}/contratos/${id}`);
+/** Eliminar solo funciona con un contrato vacío y escribiendo su número (`confirmar`). */
+export const deleteContrato = (id: number, confirmar: string) =>
+  api.delete(`${BASE}/contratos/${id}`, { params: { confirmar } });
+
+/** «Finalizar contrato»: lo marca Finalizado sin borrar nada. «Reactivar»: lo vuelve a poner Activo. */
+export const finalizarContrato = (id: number) =>
+  api.post(`${BASE}/contratos/${id}/finalizar`).then((r) => r.data);
+
+export const reactivarContrato = (id: number) =>
+  api.post(`${BASE}/contratos/${id}/reactivar`).then((r) => r.data);
+
+export interface ImpactoEliminacionContrato {
+  id: number;
+  numero: string;
+  estado: string;
+  puestos: number;
+  horarios: number;
+  adendas: number;
+  adjuntos: number;
+  informes: number;
+  renovaciones: number;
+  /** false = tiene puestos, horarios, informes o renovaciones: hay que finalizarlo en vez de eliminarlo. */
+  puedeEliminar: boolean;
+}
+
+export const getImpactoEliminacionContrato = (id: number): Promise<ImpactoEliminacionContrato> =>
+  api.get(`${BASE}/contratos/${id}/impacto-eliminacion`).then((r) => r.data);
 
 export const renovarContrato = (
   id: number,
@@ -207,6 +233,10 @@ export const removeAdjuntoContrato = (id: number, adjuntoId: number) =>
 // resuelve quitando el sufijo `/api` de VITE_API_URL en vez de duplicarlo.
 export const resolveContratoFileUrl = (filePath: string): string =>
   `${(import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/api\/?$/, '')}${filePath}`;
+
+/** Descarga un adjunto con la sesión iniciada (un enlace directo no lleva el token y la API lo rechaza). */
+export const fetchAdjuntoContrato = (filePath: string): Promise<Blob> =>
+  api.get(filePath.replace(/^\/api/, ''), { responseType: 'blob' }).then((r) => r.data);
 
 // ==================== PUESTOS DE SERVICIO ====================
 

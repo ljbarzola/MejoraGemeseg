@@ -51,8 +51,14 @@ export function diasDelMes(mes: string): { desde: string; hasta: string } {
   return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimo).padStart(2, '0')}` };
 }
 
-const esDiaValido = (s: unknown): s is string =>
-  typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00.000Z`));
+const esDiaValido = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; // «2026-02-31» no es un día
+};
+
+/** Un día de Ecuador (YYYY-MM-DD) como «dd/mm/aaaa». */
+export const diaDDMMAAAA = (dia: string): string => dia.slice(0, 10).split('-').reverse().join('/');
 
 /**
  * Periodo de un dashboard: el rango `desde`–`hasta` si vienen los dos y son días válidos (con desde ≤ hasta);

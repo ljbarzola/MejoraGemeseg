@@ -2,6 +2,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
@@ -10,12 +11,16 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { TIPOS_CUENTA, TIPOS_IDENTIFICACION } from './create-supplier.dto';
 
 /** Al editar, todo es opcional: lo que no se manda no se cambia; `null` o vacío borra el dato. */
 export class UpdateSupplierDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsOptional()
+  @IsNotEmpty({ message: 'El nombre no puede quedar vacío' })
+  @MaxLength(150, { message: 'El nombre admite como máximo 150 caracteres' })
   name?: string;
 
   @IsString()

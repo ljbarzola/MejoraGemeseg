@@ -71,6 +71,7 @@ export const cancelSettlement = (id: number, reason: string) => api.post(`/cacao
 export const getPriceFixings = () => api.get('/cacao/price-fixings').then(r => r.data);
 export const createPriceFixing = (data: any) => api.post('/cacao/price-fixings', data).then(r => r.data);
 export const fixPrice = (id: number, data: any) => api.patch(`/cacao/price-fixings/${id}`, data).then(r => r.data);
+export const voidPriceFixing = (id: number, reason: string) => api.post(`/cacao/price-fixings/${id}/void`, { reason }).then(r => r.data);
 
 export const getKardex = (params?: any) => api.get('/cacao/kardex', { params }).then(r => r.data);
 export const getKardexByLot = (lotId: number) => api.get(`/cacao/kardex/${lotId}`).then(r => r.data);
@@ -104,7 +105,7 @@ export const deleteUnitConfig = (id: number) => api.delete(`/cacao/unit-config/$
 
 // Motivos de rechazo y anulación de la empresa. tipo: LIQUIDACION (rechazar o anular una liquidación)
 // o PAGO (anular un pago o un cobro). `todos` incluye los desactivados (pantalla de Configuración).
-export type TipoMotivo = 'LIQUIDACION' | 'PAGO' | 'RECEPCION' | 'ANULACION';
+export type TipoMotivo = 'LIQUIDACION' | 'PAGO' | 'RECEPCION' | 'ANULACION' | 'CORRECCION';
 export const getCacaoMotivos = (tipo?: TipoMotivo, todos?: boolean) =>
   api.get('/cacao/motivos', { params: { ...(tipo ? { tipo } : {}), ...(todos ? { todos: 1 } : {}) } }).then(r => r.data);
 export const createCacaoMotivo = (data: { tipo: TipoMotivo; nombre: string }) => api.post('/cacao/motivos', data).then(r => r.data);
@@ -132,3 +133,31 @@ export const getCacaoPuntos = (todos?: boolean) => api.get('/cacao/puntos', { pa
 export const createCacaoPunto = (data: { nombre: string; direccion?: string | null }) => api.post('/cacao/puntos', data).then(r => r.data);
 export const updateCacaoPunto = (id: number, data: { nombre?: string; direccion?: string | null; activo?: boolean }) => api.patch(`/cacao/puntos/${id}`, data).then(r => r.data);
 export const deleteCacaoPunto = (id: number) => api.delete(`/cacao/puntos/${id}`);
+
+// ── Importar desde Excel (proveedores y tickets de pesaje) y corregir recepciones protegidas (2026-12-07) ──
+export interface FilaImportacion { fila: number; estado: 'VALIDA' | 'ERROR' | 'DUPLICADA'; referencia: string; detalle: string; mensaje: string }
+export interface ResultadoImportacionCacao {
+  confirmado: boolean;
+  resumen: { total: number; validas: number; conError: number; duplicadas: number; creadas: number };
+  filas: FilaImportacion[];
+  columnasIgnoradas: string[];
+}
+const subirArchivo = (url: string, archivo: File, confirmar: boolean): Promise<ResultadoImportacionCacao> => {
+  const form = new FormData();
+  form.append('archivo', archivo);
+  return api.post(url, form, { params: confirmar ? { confirmar: 'true' } : undefined, timeout: 180000, headers: { 'Content-Type': 'multipart/form-data' } }).then(r => r.data);
+};
+export const importarProveedores = (archivo: File, confirmar: boolean) => subirArchivo('/cacao/suppliers/importar', archivo, confirmar);
+export const importarTickets = (archivo: File, confirmar: boolean) => subirArchivo('/cacao/receptions/importar', archivo, confirmar);
+export const descargarPlantillaProveedores = (): Promise<Blob> => api.get('/cacao/suppliers/importar/plantilla', { responseType: 'blob' }).then(r => r.data);
+export const descargarPlantillaTickets = (): Promise<Blob> => api.get('/cacao/receptions/importar/plantilla', { responseType: 'blob' }).then(r => r.data);
+
+export interface CorreccionRecepcion {
+  id: number; reason: string; createdAt: string; createdByName: string;
+  tareBefore: number; tareAfter: number; netBefore: number; netAfter: number;
+  humidityBefore: number; humidityAfter: number; impuritiesBefore: number; impuritiesAfter: number;
+}
+export const correctReception = (id: number, data: { tare?: number; humidity?: number; impurities?: number; reason: string }) =>
+  api.post(`/cacao/receptions/${id}/correct`, data).then(r => r.data);
+export const getReceptionCorrections = (id: number): Promise<CorreccionRecepcion[]> =>
+  api.get(`/cacao/receptions/${id}/corrections`).then(r => r.data);

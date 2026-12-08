@@ -79,7 +79,7 @@ export function resolverFotosPedidas(guardado: unknown): FotosPedidas {
 export function normalizarFotosPedidas(valor: unknown): FotosPedidas {
   if (!esObjeto(valor)) throw new BadRequestException('La lista de fotos no es válida.');
   const resultado = fotosPedidasPorDefecto();
-  const nombreTipo: Record<TipoFotosPedidas, string> = { PUERTO: 'Puerto', HACIENDA: 'Hacienda', VIP: 'VIP' };
+  const nombreTipo: Record<TipoFotosPedidas, string> = { PUERTO: 'Contenedores', HACIENDA: 'Hacienda', VIP: 'VIP' };
   const nombreMomento: Record<MomentoFotosPedidas, string> = { SALIDA: 'al salir', LLEGADA: 'al llegar' };
   for (const tipo of TIPOS_FOTOS_PEDIDAS) {
     const delTipo = valor[tipo];

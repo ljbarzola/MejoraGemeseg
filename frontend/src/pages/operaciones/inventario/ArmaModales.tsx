@@ -203,7 +203,7 @@ export function AsignarArmaModal({
         <form onSubmit={guardar}>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
-            <EmpleadoSelect label="Guardia" source="RRHH" value={guardia} onChange={setGuardia} />
+            <EmpleadoSelect label="Guardia" source="OPERACIONES" value={guardia} onChange={setGuardia} />
             <div className="form-group">
               <label>Puesto</label>
               <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>

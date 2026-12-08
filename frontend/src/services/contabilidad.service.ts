@@ -1,4 +1,4 @@
-import type { SalesClient } from './ventas.service';
+import type { SalesClientFieldOption } from './ventas.service';
 import { api } from './auth.service';
 
 // Contabilidad (2026-11-16): el dinero de las custodias (tarifas, nómina, ganancias por cédula).
@@ -108,7 +108,7 @@ export const deshacerPagos = (ids: number[]): Promise<{ deshechos: number }> =>
 /** Matriz cronológica (sin `cedula`) o rol de pago de una persona (con `cedula`) de un período, en PDF o en Excel. */
 export const getNominaArchivo = (
   formato: 'pdf' | 'excel',
-  params: { fechaInicio: string; fechaFin: string; cedula?: string; documento?: 'resumen' | 'persona' | 'detalle' | 'cronologica' },
+  params: { fechaInicio: string; fechaFin: string; cedula?: string; /** Para quien no tiene cédula: su nombre. */ persona?: string; documento?: 'resumen' | 'persona' | 'detalle' | 'cronologica' },
 ): Promise<Blob> =>
   api.get(`/contabilidad/nomina/${formato}`, { params, responseType: 'blob' }).then((r) => r.data);
 
@@ -372,9 +372,37 @@ export const enviarFactura = (id: number, destinatario?: string): Promise<{ ok: 
   api.post(`/contabilidad/facturas/${id}/enviar`, { destinatario }).then((r) => r.data);
 
 // ───────────── Datos del cliente del Directorio, editables desde Contabilidad ─────────────
-export const getClienteContab = (id: number): Promise<SalesClient> =>
+/** Lo que Contabilidad ve y corrige de un cliente: solo los datos fiscales y de contacto (no la ficha completa de Ventas). */
+export interface ClienteFiscal {
+  id: number;
+  name: string;
+  ruc: string | null;
+  tipoIdentificacion: string | null;
+  razonSocial: string | null;
+  emailFacturacion: string | null;
+  email: string | null;
+  phone: string | null;
+  address: string | null;
+  /** Público/Privado y tipo de negocio (claves `sector` y `tipo_negocio`). */
+  extra: { sector: string; tipo_negocio: string };
+}
+/** Resultado del buscador de «Nueva factura». */
+export type ClienteBusqueda = Omit<ClienteFiscal, 'extra'>;
+export interface CampoCliente {
+  key: string;
+  label: string;
+  fieldType: string;
+  options: SalesClientFieldOption[];
+  allowOther: boolean;
+}
+export type ClienteFiscalForm = Partial<Omit<ClienteFiscal, 'id' | 'name' | 'extra'>> & { extra?: Partial<ClienteFiscal['extra']> };
+export const buscarClientesContab = (q: string): Promise<ClienteBusqueda[]> =>
+  api.get('/contabilidad/clientes', { params: { q } }).then((r) => r.data);
+export const getCamposClientesContab = (): Promise<CampoCliente[]> =>
+  api.get('/contabilidad/clientes/campos').then((r) => r.data);
+export const getClienteContab = (id: number): Promise<ClienteFiscal> =>
   api.get(`/contabilidad/clientes/${id}`).then((r) => r.data);
-export const actualizarClienteContab = (id: number, data: any): Promise<SalesClient> =>
+export const actualizarClienteContab = (id: number, data: ClienteFiscalForm): Promise<ClienteFiscal> =>
   api.patch(`/contabilidad/clientes/${id}`, data).then((r) => r.data);
 
 // ───────────── Fase 4: facturación electrónica (SRI), solo ambiente de pruebas ─────────────
@@ -391,11 +419,50 @@ export interface SriConfig {
   agenteRetencion: string;
   completa: boolean;
   faltan: string[];
-  certificado: { configurado: boolean; error?: string; info?: { titular: string; emisor: string; vigenteDesde: string; venceEl: string; vencido: boolean } };
+  certificado: {
+    configurado: boolean;
+    /** `empresa` = subido desde la pantalla; `servidor` = archivo del servidor (respaldo de Sistemas). */
+    origen?: 'empresa' | 'servidor';
+    nombreArchivo?: string;
+    error?: string;
+    /** El servidor tiene la clave para cifrar el certificado (si no, no se puede subir). */
+    puedeSubir: boolean;
+    info?: { titular: string; emisor: string; vigenteDesde: string; venceEl: string; vencido: boolean };
+  };
 }
 export type SriConfigForm = Partial<Omit<SriConfig, 'completa' | 'faltan' | 'certificado'>>;
 export const getSriConfig = (): Promise<SriConfig> => api.get('/contabilidad/facturacion/sri/config').then((r) => r.data);
 export const guardarSriConfig = (data: SriConfigForm): Promise<SriConfig> => api.put('/contabilidad/facturacion/sri/config', data).then((r) => r.data);
+export const subirCertificadoSri = (archivo: File, clave: string): Promise<SriConfig> => {
+  const datos = new FormData();
+  datos.append('archivo', archivo);
+  datos.append('clave', clave);
+  return api.post('/contabilidad/facturacion/sri/certificado', datos, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
+};
+export const quitarCertificadoSri = (): Promise<SriConfig> => api.delete('/contabilidad/facturacion/sri/certificado').then((r) => r.data);
+
+export type EstadoSri = 'RECIBIDA' | 'DEVUELTA' | 'EN_PROCESO' | 'AUTORIZADO' | 'NO_AUTORIZADO';
+export interface FacturaSriEstado {
+  emitida: boolean;
+  certificadoCargado: boolean;
+  /** Por qué no se puede enviar (p. ej. «Sube el certificado .p12 para probar»); vacío si se puede. */
+  certificadoMensaje: string;
+  estado: EstadoSri | null;
+  estadoTexto: string;
+  mensaje: string;
+  numeroAutorizacion: string | null;
+  fechaAutorizacion: string | null;
+  enviadoEl: string | null;
+  intentos: number;
+  claveAcceso: string | null;
+  tieneXmlAutorizado: boolean;
+}
+export const getFacturaSriEstado = (id: number): Promise<FacturaSriEstado> => api.get(`/contabilidad/facturas/${id}/sri/estado`).then((r) => r.data);
+/** El envío espera la autorización del SRI (puede tardar hasta ~20 s). */
+export const enviarFacturaSri = (id: number): Promise<FacturaSriEstado> => api.post(`/contabilidad/facturas/${id}/sri/enviar`, {}, { timeout: 120000 }).then((r) => r.data);
+export const consultarFacturaSri = (id: number): Promise<FacturaSriEstado> => api.post(`/contabilidad/facturas/${id}/sri/consultar`, {}, { timeout: 120000 }).then((r) => r.data);
+export const getFacturaXmlAutorizadoSri = (id: number): Promise<Blob> =>
+  api.get(`/contabilidad/facturas/${id}/sri/autorizado`, { responseType: 'blob' }).then((r) => r.data);
 export const getFacturaXmlSri = (id: number, firmar: boolean): Promise<Blob> =>
   api.get(`/contabilidad/facturas/${id}/sri/xml`, { params: { firmar: firmar ? 1 : 0 }, responseType: 'blob' }).then((r) => r.data);
 
@@ -406,7 +473,8 @@ export interface NotaCreditoForm {
   motivo: string;
   descuentoTipo: DescuentoTipo;
   descuentoValor: number;
-  lineas: { codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
+  /** `facturaLineaId` = la línea de la factura original que se acredita (el servidor valida contra ella). */
+  lineas: { facturaLineaId?: number; codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
 }
 export interface NotaCreditoFila {
   id: number;
@@ -514,6 +582,6 @@ export const getEstadoCuenta = (cliente: string, identificacion: string): Promis
 export const getAnexoMensual = (mes: string): Promise<AnexoMensual> =>
   api.get('/contabilidad/reportes/anexo', { params: { mes } }).then((r) => r.data);
 export const getReporteExcel = (
-  tipo: 'ventas' | 'cartera' | 'estado-cuenta' | 'retenciones' | 'anexo',
+  tipo: 'ventas' | 'cartera' | 'estado-cuenta' | 'notas-credito' | 'retenciones' | 'anexo',
   params?: Record<string, string | undefined>,
 ): Promise<Blob> => api.get(`/contabilidad/reportes/${tipo}/excel`, { params, responseType: 'blob' }).then((r) => r.data);

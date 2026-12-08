@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { diaEcuador, resolverPeriodo } from '../../common/utils/viaje-fechas.util';
 import { r2 } from '../ventas/cotizador-precios.util';
@@ -19,7 +20,8 @@ export interface NotaCreditoDto {
   motivo?: string;
   descuentoTipo?: string;
   descuentoValor?: number;
-  lineas?: { codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
+  /** `facturaLineaId` (opcional): la línea de la factura original que se acredita. Sin él se busca por descripción e IVA. */
+  lineas?: { facturaLineaId?: number; codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
 }
 
 export interface RetencionDto {
@@ -49,6 +51,11 @@ export function basesPorTarifa(
   });
   return { base0: r2(base0), baseGravada: r2(gravada), iva: t.iva };
 }
+
+type LineaNC = { cantidad: number; precioUnitario: number; ivaPct: number; descripcion: string };
+const normTexto = (t: string) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+/** Una línea se reconoce por su descripción y su tarifa de IVA (así se agrupan líneas repetidas de la factura). */
+const claveLinea = (l: { descripcion: string; ivaPct: number }) => `${normTexto(l.descripcion)}|${Number(l.ivaPct) || 0}`;
 
 const COMPROBANTE_RETENCION = /^\d{3}-?\d{3}-?\d{9}$/;
 
@@ -101,6 +108,7 @@ export class FacturacionFase3Service {
               : `La nota de crédito ($${totales.total.toFixed(2)}) supera el saldo de la factura ($${saldo.toFixed(2)}).`,
           );
         }
+        await this.validarContraFactura(tx, facturaId, n, (dto?.lineas ?? []).map((l) => (Number.isInteger(l?.facturaLineaId) ? (l.facturaLineaId as number) : null)));
         await tx.$executeRaw`INSERT INTO "ContabFacturaConfig" ("companyId") VALUES (${companyId}) ON CONFLICT DO NOTHING`;
         const [cfg] = await tx.$queryRaw<{ establecimiento: string; puntoEmision: string; siguienteNotaCredito: number }[]>`
           SELECT "establecimiento", "puntoEmision", "siguienteNotaCredito"
@@ -130,6 +138,124 @@ export class FacturacionFase3Service {
       throw new BadRequestException('No se pudo emitir la nota de crédito. Inténtalo de nuevo.');
     }
     return this.facturas.detalle(companyId, facturaId);
+  }
+
+  /**
+   * M7 (auditoría 2026-12-07): una nota de crédito solo puede acreditar lo que la factura original tiene. Se valida
+   *  1) POR LÍNEA: cada línea debe ser una de la factura (por su id o por descripción + IVA), con cantidad e importe que,
+   *     sumados a lo ya acreditado por notas anteriores, no pasen de lo facturado; y
+   *  2) POR TARIFA: la base a 0 %, la base gravada y el IVA acreditados no pasan de los de la factura menos lo ya acreditado.
+   * Además del tope del saldo que ya existía. Antes se aceptó una nota de $20 al 0 % por un producto que no estaba en la factura.
+   */
+  private async validarContraFactura(
+    tx: Prisma.TransactionClient,
+    facturaId: number,
+    nota: { lineas: LineaNC[]; descuentoTipo: string; descuentoValor: number },
+    idsDeLinea: (number | null)[],
+  ) {
+    const [orig] = await tx.$queryRaw<{ descuentoTipo: string; descuentoValor: number }[]>`
+      SELECT "descuentoTipo", "descuentoValor"::float8 AS "descuentoValor" FROM "ContabFactura" WHERE "id" = ${facturaId}`;
+    const lineasOrig = await tx.$queryRaw<{ id: number; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[]>`
+      SELECT "id", "descripcion", "cantidad"::float8 AS "cantidad", "precioUnitario"::float8 AS "precioUnitario", "ivaPct"::float8 AS "ivaPct"
+      FROM "ContabFacturaLinea" WHERE "facturaId" = ${facturaId}`;
+    const grupos = new Map<string, { nombre: string; cantidad: number; importe: number; precioMax: number; prevCantidad: number; prevImporte: number }>();
+    for (const l of lineasOrig) {
+      const k = claveLinea(l);
+      const g = grupos.get(k) ?? { nombre: l.descripcion, cantidad: 0, importe: 0, precioMax: 0, prevCantidad: 0, prevImporte: 0 };
+      g.precioMax = Math.max(g.precioMax, l.precioUnitario);
+      g.cantidad += l.cantidad;
+      g.importe += l.cantidad * l.precioUnitario;
+      grupos.set(k, g);
+    }
+    const previas = await tx.$queryRaw<{ id: number; descuentoTipo: string; descuentoValor: number }[]>`
+      SELECT "id", "descuentoTipo", "descuentoValor"::float8 AS "descuentoValor" FROM "ContabNotaCredito" WHERE "facturaId" = ${facturaId}`;
+    let prevBase0 = 0;
+    let prevGravada = 0;
+    let prevIva = 0;
+    for (const nc of previas) {
+      const ls = await tx.$queryRaw<LineaNC[]>`
+        SELECT "descripcion", "cantidad"::float8 AS "cantidad", "precioUnitario"::float8 AS "precioUnitario", "ivaPct"::float8 AS "ivaPct"
+        FROM "ContabNotaCreditoLinea" WHERE "notaCreditoId" = ${nc.id}`;
+      const b = basesPorTarifa(ls, nc.descuentoTipo, nc.descuentoValor);
+      prevBase0 += b.base0; prevGravada += b.baseGravada; prevIva += b.iva;
+      for (const l of ls) {
+        const g = grupos.get(claveLinea(l));
+        if (!g) continue; // una nota anterior sin línea equivalente (anterior a esta regla): solo cuenta en el tope por tarifa
+        g.prevCantidad += l.cantidad;
+        g.prevImporte += l.cantidad * l.precioUnitario;
+      }
+    }
+
+    // 1) Por línea.
+    const ahora = new Map<string, { nombre: string; cantidad: number; importe: number }>();
+    nota.lineas.forEach((l, i) => {
+      let clave = claveLinea(l);
+      const id = idsDeLinea[i];
+      if (id !== null && id !== undefined) {
+        const base = lineasOrig.find((x) => x.id === id);
+        if (!base) throw new BadRequestException(`La línea «${l.descripcion}» no pertenece a esta factura.`);
+        // K3: el IVA de lo que se acredita es el de la factura; si se cambió, se dice eso (no «supera lo que queda»).
+        if ((Number(l.ivaPct) || 0) !== (Number(base.ivaPct) || 0)) {
+          throw new BadRequestException(
+            `«${base.descripcion}»: el IVA de la nota de crédito (${Number(l.ivaPct) || 0}%) no coincide con el de la factura (${Number(base.ivaPct) || 0}%). Usa el mismo IVA de la factura.`,
+          );
+        }
+        clave = claveLinea(base);
+      }
+      if (!grupos.has(clave)) {
+        // Mismo producto que en la factura, pero con otro IVA: se dice eso.
+        const mismoNombre = lineasOrig.find((x) => normTexto(x.descripcion) === normTexto(l.descripcion));
+        if (mismoNombre) {
+          throw new BadRequestException(
+            `«${mismoNombre.descripcion}»: el IVA de la nota de crédito (${Number(l.ivaPct) || 0}%) no coincide con el de la factura (${Number(mismoNombre.ivaPct) || 0}%). Usa el mismo IVA de la factura.`,
+          );
+        }
+        throw new BadRequestException(
+          `La línea «${l.descripcion}» no está en la factura original con ese IVA (${Number(l.ivaPct) || 0}%). Una nota de crédito solo puede acreditar lo que se facturó.`,
+        );
+      }
+      // El precio de lo que se devuelve no puede ser mayor al que se facturó (sí menor: una rebaja).
+      if (l.precioUnitario > grupos.get(clave)!.precioMax + 0.00005) {
+        throw new BadRequestException(
+          `«${grupos.get(clave)!.nombre}»: el precio de la nota de crédito ($${l.precioUnitario.toFixed(2)}) es mayor al facturado ($${grupos.get(clave)!.precioMax.toFixed(2)}).`,
+        );
+      }
+      const a = ahora.get(clave) ?? { nombre: grupos.get(clave)!.nombre, cantidad: 0, importe: 0 };
+      a.cantidad += l.cantidad;
+      a.importe += l.cantidad * l.precioUnitario;
+      ahora.set(clave, a);
+    });
+    const unidades = (n: number) => String(Math.round(n * 10000) / 10000);
+    for (const [clave, a] of ahora) {
+      const g = grupos.get(clave)!;
+      const quedaCant = g.cantidad - g.prevCantidad;
+      if (a.cantidad > quedaCant + 1e-6) {
+        throw new BadRequestException(
+          `«${g.nombre}»: se facturaron ${unidades(g.cantidad)} y ya se acreditaron ${unidades(g.prevCantidad)}; solo puedes acreditar ${unidades(Math.max(0, quedaCant))} más.`,
+        );
+      }
+      const quedaImp = g.importe - g.prevImporte;
+      if (r2(a.importe) > r2(quedaImp) + 0.01) {
+        throw new BadRequestException(
+          `«${g.nombre}»: el valor a acreditar ($${r2(a.importe).toFixed(2)}) supera lo que queda por acreditar de esa línea ($${r2(Math.max(0, quedaImp)).toFixed(2)}).`,
+        );
+      }
+    }
+
+    // 2) Por tarifa de IVA.
+    const total = basesPorTarifa(lineasOrig, orig?.descuentoTipo ?? 'none', orig?.descuentoValor ?? 0);
+    const ahoraB = basesPorTarifa(nota.lineas, nota.descuentoTipo, nota.descuentoValor);
+    const tope = (nombre: string, pedido: number, facturado: number, previo: number) => {
+      const queda = Math.max(0, facturado - previo);
+      if (pedido > queda + 0.02) {
+        throw new BadRequestException(
+          `La nota de crédito acredita $${pedido.toFixed(2)} de ${nombre}, pero a la factura le quedan $${r2(queda).toFixed(2)} de eso por acreditar.`,
+        );
+      }
+    };
+    tope('base a tarifa 0 %', ahoraB.base0, total.base0, prevBase0);
+    tope('base con IVA', ahoraB.baseGravada, total.baseGravada, prevGravada);
+    tope('IVA', ahoraB.iva, total.iva, prevIva);
   }
 
   async listarNotasCredito(companyId: number, desde?: string, hasta?: string) {

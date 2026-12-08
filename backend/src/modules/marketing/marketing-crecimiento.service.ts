@@ -5,7 +5,7 @@ import { vertexLocation, vertexUrl } from '../../common/utils/vertex-endpoint.ut
 import { VertexChatClient } from '../ai/vertex-chat.client';
 import { AgentRunService } from '../agents/agent-run.service';
 import { NOMBRE_AGENTE_MARKETING_ESTRATEGA, SCOPE_MARKETING_ESTRATEGA } from '../agents/agent-trabajadores.const';
-import { CANALES_MARKETING, CLAVES_CANALES, canalPorClave, claveDeCanal } from './marketing-canales.const';
+import { CANALES_DISPONIBLES, CANALES_MARKETING, CLAVES_CANALES_DISPONIBLES, canalPorClave, claveDeCanal } from './marketing-canales.const';
 import { MarketingService, fechaDePieza, proximoLunes } from './marketing.service';
 import { SugerirCanalesDto } from './dto/create-campaign.dto';
 
@@ -102,16 +102,16 @@ export class MarketingCrecimientoService {
       extras: [] as Array<{ nombre: string; porque: string }>,
     });
     if (/reactiv/.test(o)) return elegir(['WHATSAPP', 'CORREO'], 'Llega directo a quien ya te conoce.');
-    if (/oferta|promo/.test(o)) return elegir(['META', 'WHATSAPP', 'CORREO', 'LANDING'], 'Combina alcance nuevo con contacto directo.');
+    if (/oferta|promo/.test(o)) return elegir(['META', 'WHATSAPP', 'CORREO'], 'Combina alcance nuevo con contacto directo.');
     if (/conoc|marca/.test(o)) return elegir(['META', 'GOOGLE_PERFIL', 'LINKEDIN'], 'Dan visibilidad constante a bajo costo.');
-    return elegir(['GOOGLE_ADS', 'META', 'LANDING', 'WHATSAPP'], 'Captan a quien ya está buscando el servicio.');
+    return elegir(['GOOGLE_ADS', 'META', 'WHATSAPP'], 'Captan a quien ya está buscando el servicio.');
   }
 
   /** El agente lee la idea y la entrevista y propone canales, con el porqué y cómo repartir el presupuesto. */
   async sugerirCanales(companyId: number, userId: number, dto: SugerirCanalesDto) {
     if (!(await this.iaDisponible())) return this.sugerenciaFija(dto.objetivo);
     const contexto = await this.marketing.contexto(companyId);
-    const catalogo = CANALES_MARKETING.map((c) => `${c.key}: ${c.nombre} — ${c.descripcion}`).join('\n');
+    const catalogo = CANALES_DISPONIBLES.map((c) => `${c.key}: ${c.nombre} — ${c.descripcion}`).join('\n');
     const t0 = Date.now();
     try {
       const respuesta = await this.vertex.sendChat(
@@ -131,13 +131,13 @@ export class MarketingCrecimientoService {
       const leido = parsearJson(respuesta.reply);
       const sugeridos = (Array.isArray(leido?.sugeridos) ? leido.sugeridos : [])
         .map((s: any) => ({
-          canal: CLAVES_CANALES.includes(txt(s?.canal).toUpperCase()) ? txt(s.canal).toUpperCase() : claveDeCanal(txt(s?.canal)),
+          canal: CLAVES_CANALES_DISPONIBLES.includes(txt(s?.canal).toUpperCase()) ? txt(s.canal).toUpperCase() : claveDeCanal(txt(s?.canal)),
           porque: txt(s?.porque, 240),
           prioridad: ['ALTA', 'MEDIA', 'BAJA'].includes(txt(s?.prioridad).toUpperCase()) ? txt(s.prioridad).toUpperCase() : 'MEDIA',
           reparto: Math.max(0, Math.min(100, Math.round(Number(s?.reparto) || 0))),
         }))
         .filter((s: { canal: string | null }, i: number, lista: Array<{ canal: string | null }>) =>
-          !!s.canal && lista.findIndex((x) => x.canal === s.canal) === i,
+          !!s.canal && !!canalPorClave(s.canal)?.disponible && lista.findIndex((x) => x.canal === s.canal) === i,
         )
         .slice(0, 5);
       await this.agentes.registrar({
@@ -177,7 +177,12 @@ export class MarketingCrecimientoService {
       conexion: c.conexion,
       pagado: c.pagado,
       administrador: c.administrador,
-      estado: c.conexion === 'INTERNA' ? 'CONECTADO' : (porCanal.get(c.key)?.estado ?? 'NO_CONECTADO'),
+      disponible: c.disponible,
+      estado: !c.disponible
+        ? 'PROXIMAMENTE'
+        : c.conexion === 'INTERNA'
+          ? 'CONECTADO'
+          : (porCanal.get(c.key)?.estado ?? 'NO_CONECTADO'),
       actualizado: porCanal.get(c.key)?.updatedAt ?? null,
     }));
   }
@@ -185,6 +190,7 @@ export class MarketingCrecimientoService {
   async cambiarConexion(companyId: number, userId: number, canal: string, accion: string, detalle?: string) {
     const info = canalPorClave(canal);
     if (!info) throw new NotFoundException('Ese canal no existe.');
+    if (!info.disponible) throw new BadRequestException('Este canal estará disponible próximamente: todavía no se puede conectar.');
     if (info.conexion === 'INTERNA') throw new BadRequestException('Este canal lo maneja la app: no hace falta conectarlo.');
     const estado = accion === 'DEMO' ? 'DEMO' : accion === 'SOLICITAR' ? 'SOLICITADO' : 'NO_CONECTADO';
     if (!ESTADOS_CONEXION.includes(estado)) throw new BadRequestException('Acción no válida.');
@@ -219,7 +225,10 @@ export class MarketingCrecimientoService {
 
   private async estadoConexion(companyId: number, clave: string | null): Promise<string> {
     if (!clave) return 'NO_CONECTADO';
-    if (canalPorClave(clave)?.conexion === 'INTERNA') return 'CONECTADO';
+    const canal = canalPorClave(clave);
+    // «Próximamente»: sin conexión posible, la pieza queda como publicación manual.
+    if (!canal?.disponible) return 'NO_CONECTADO';
+    if (canal.conexion === 'INTERNA') return 'CONECTADO';
     const filas = await this.prisma.$queryRaw<Array<{ estado: string }>>`
       SELECT "estado" FROM "MarketingConexion" WHERE "companyId" = ${companyId} AND "canal" = ${clave} LIMIT 1
     `;
@@ -418,7 +427,7 @@ export class MarketingCrecimientoService {
       objetivo: 'Generar contactos',
       porque: `Llegaron ${s.leadsMes} contacto(s) en los últimos 30 días: hay espacio para crecer.`,
       senal: `${s.leadsMes} contactos en 30 días`,
-      canales: ['GOOGLE_ADS', 'META', 'LANDING'],
+      canales: ['GOOGLE_ADS', 'META', 'WHATSAPP'],
     });
     return lista.slice(0, 3);
   }
@@ -435,7 +444,7 @@ export class MarketingCrecimientoService {
           [
             'Eres el estratega de marketing. Cada semana propones campañas a partir de datos reales del CRM.',
             'Devuelve SOLO JSON: {"propuestas": [{"titulo", "idea", "objetivo", "porque", "senal", "canales"}]} con exactamente 3 propuestas distintas.',
-            `"objetivo" es uno de: ${OBJETIVOS.join(' | ')}. "canales" es un arreglo de claves: ${CLAVES_CANALES.join(', ')}.`,
+            `"objetivo" es uno de: ${OBJETIVOS.join(' | ')}. "canales" es un arreglo de claves: ${CLAVES_CANALES_DISPONIBLES.join(', ')}.`,
             '"porque" cita el dato concreto que la justifica (usa solo los números dados, no inventes). "senal" es ese dato en 2 a 5 palabras. "idea" es la descripción de la campaña en 1 o 2 frases. "titulo" máximo 7 palabras.',
             'Ten en cuenta la temporada actual en Ecuador y los servicios de la empresa.',
           ].join('\n'),
@@ -464,7 +473,7 @@ export class MarketingCrecimientoService {
             senal: txt(p?.senal, 80),
             canales: (Array.isArray(p?.canales) ? p.canales : [])
               .map((c: unknown) => txt(c).toUpperCase())
-              .filter((c: string) => CLAVES_CANALES.includes(c)),
+              .filter((c: string) => CLAVES_CANALES_DISPONIBLES.includes(c)),
           }))
           .filter((p: { titulo: string; idea: string }) => p.titulo && p.idea)
           .slice(0, 3);

@@ -71,8 +71,8 @@ export default function Sidebar() {
   const [marketingOpen, setMarketingOpen] = useState(() => location.pathname.startsWith('/marketing'));
   // Abiertos desde el inicio si se entra directo a una pantalla del módulo (si no, se ve cerrado y sin pista de dónde está cada cosa).
   const [contratacionPublicaOpen, setContratacionPublicaOpen] = useState(() => location.pathname.startsWith('/contratacion-publica'));
-  // Operaciones y Custodias son dos menús (Custodias volvió a tener el suyo, aparte de Operaciones). Los dos se
-  // gobiernan con el permiso OPERACIONES. Las direcciones viejas /operaciones/viajes redirigen a /custodias/viajes.
+  // Operaciones y Custodias son dos menús (Custodias volvió a tener el suyo, aparte de Operaciones). Cada uno se
+  // gobierna con su propio permiso (OPERACIONES y CUSTODIAS). Las direcciones viejas /operaciones/viajes redirigen a /custodias/viajes.
   const enOperaciones = (ruta: string) => ruta.startsWith('/operaciones');
   const enCustodias = (ruta: string) => ruta === '/custodias' || ruta.startsWith('/custodias/');
   const [operacionesOpen, setOperacionesOpen] = useState(() => enOperaciones(location.pathname));
@@ -241,6 +241,9 @@ export default function Sidebar() {
     { label: 'Pagos', path: '/contabilidad/pagos', icon: '💰' },
     { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾' },
     { label: 'Cobros', path: '/contabilidad/cobros', icon: '🏦' },
+    { label: 'Gastos', path: '/contabilidad/gastos', icon: '🧮' },
+    { label: 'Proveedores', path: '/contabilidad/proveedores', icon: '🚚' },
+    { label: 'Caja chica', path: '/contabilidad/caja-chica', icon: '👛' },
     { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
@@ -262,16 +265,17 @@ export default function Sidebar() {
   ];
 
   // Operaciones (2026-11-05): lo que hacen los guardias en cada puesto. El Resumen va primero, como en los demás módulos.
-  // Custodias (viajes, su resumen y su configuración) tiene su PROPIO menú, justo debajo; no es una sección aparte:
-  // lo gobierna el mismo permiso de Operaciones.
+  // Custodias (viajes, su resumen y su configuración) tiene su PROPIO menú y su PROPIO permiso (CUSTODIAS).
   const verOperaciones = canView('OPERACIONES');
+  const verCustodias = canView('CUSTODIAS');
   const inicioOperaciones = '/operaciones';
   const inicioCustodias = '/custodias';
   const operacionesItems: SubItem[] = [
     ...(verOperaciones
       ? [
           { label: 'Resumen', path: '/operaciones', icon: '📊' },
-          { label: 'Contratos', path: '/operaciones/contratos', icon: '📑', grupo: 'Puestos y horarios' },
+          { label: 'Entidades', path: '/operaciones/entidades', icon: '🏛️', grupo: 'Puestos y horarios' },
+          { label: 'Contratos', path: '/operaciones/contratos', icon: '📑' },
           { label: 'Horarios', path: '/operaciones/horarios', icon: '🗓️' },
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
@@ -285,7 +289,7 @@ export default function Sidebar() {
 
   // Custodias: escoltas de carga. «Procedimientos» está oculto hasta que exista la pantalla (PROCEDIMIENTOS_LISTO).
   const custodiasItems: SubItem[] = [
-    ...(verOperaciones
+    ...(verCustodias
       ? [
           { label: 'Resumen', path: '/custodias', icon: '📊' },
           { label: 'Viajes', path: '/custodias/viajes', icon: '🚚' },
@@ -598,7 +602,7 @@ export default function Sidebar() {
           </>
         )}
 
-        {verOperaciones && (
+        {verCustodias && (
           <>
             <button
               className={`sidebar-link ${isCustodiasActive ? 'sidebar-link-active' : ''}`}

@@ -5,7 +5,8 @@ export type ResultadoBitacora = 'SIN_REVISAR' | 'CONFORME' | 'A_REVISAR' | 'CON_
 export type Severidad = 'ALTA' | 'MEDIA' | 'BAJA';
 export type EstadoHallazgo = 'ABIERTO' | 'RESUELTO' | 'DESCARTADO';
 export type EstadoLectura = 'LEIDA' | 'SIN_LECTURA' | 'ERROR';
-export type OrigenLectura = 'IA' | 'IA_CORREGIDA' | 'MANUAL';
+/** APP = la armó sola la app del guardia con lo que registraron (sin foto, `subidoPorNombre = 'App del guardia'`). */
+export type OrigenLectura = 'IA' | 'IA_CORREGIDA' | 'MANUAL' | 'APP';
 
 export type CategoriaNovedad =
   | 'SIN_NOVEDAD'

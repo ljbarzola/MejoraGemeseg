@@ -10,7 +10,6 @@ import { getUser } from '../../../services/auth.service';
 import { formatDateEc, formatMoney, estadoLiquidacion, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 
-const ESTADOS = ['PENDING', 'APPROVED', 'PAID', 'REJECTED', 'CANCELLED'];
 const codigoLiq = (id: number) => `LIQ-${String(id).padStart(4, '0')}`;
 const liquidaciones = (n: number) => `${n} ${n === 1 ? 'liquidación' : 'liquidaciones'}`;
 
@@ -20,7 +19,6 @@ export default function SettlementsList() {
   const navigate = useNavigate();
   const [settlements, setSettlements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [estado, setEstado] = useState('');
   const [error, setError] = useState('');
   // Aprobación en bloque
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
@@ -45,7 +43,8 @@ export default function SettlementsList() {
     if (resultado) resultadoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [resultado]);
 
-  const filtradas = settlements.filter((s) => !estado || s.status === estado);
+  // El estado se filtra desde la cabecera de su columna, como en las demás tablas.
+  const filtradas = settlements;
   const aprobables = filtradas.filter(seleccionable);
   const elegidas = settlements.filter((s) => seleccion.has(s.id) && seleccionable(s));
   const totalElegidas = elegidas.reduce((suma, s) => suma + (s.totalAmount || 0), 0);
@@ -137,13 +136,9 @@ export default function SettlementsList() {
         }
       />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
-          <select className="filter-select" value={estado} onChange={(e) => setEstado(e.target.value)} aria-label="Filtrar por estado">
-            <option value="">Todos los estados</option>
-            {ESTADOS.map((e) => <option key={e} value={e}>{estadoLiquidacion(e).label}</option>)}
-          </select>
         </div>
         <div className="filter-bar-actions">
           {/* Siempre visibles (no aparecen ni desaparecen): se desactivan cuando no aplican. */}
@@ -158,7 +153,7 @@ export default function SettlementsList() {
           </button>
           {selectorColumnas}
           {botonExportar}
-          <ClearFiltersButton onClear={() => { setEstado(''); limpiarBusqueda(); }} disabled={!estado && !hayBusqueda} />
+          <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
 
@@ -188,8 +183,6 @@ export default function SettlementsList() {
           <div className="loading-state">Cargando liquidaciones...</div>
         ) : settlements.length === 0 ? (
           <div className="empty-state">Todavía no hay liquidaciones. Liquida lo que le debes a un proveedor con «+ Nueva Liquidación»; un gerente la aprueba y recién ahí nace la cuenta por pagar.</div>
-        ) : filtradas.length === 0 ? (
-          <div className="empty-state">No hay liquidaciones con ese estado.</div>
         ) : (
           tabla
         )}

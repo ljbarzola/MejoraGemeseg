@@ -8,12 +8,7 @@ import {
   type ViajeDeCliente,
 } from '../../../services/custodiasClientes.service';
 import { COLOR_ORIGEN, ETIQUETA_ORIGEN, formatoDia } from './origen';
-
-const ESTADO_VIAJE: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'Listo para custodiar',
-  EN_CAMINO: 'En camino',
-  LLEGO: 'Llegó',
-};
+import ChipEstadoViaje from '../ChipEstadoViaje';
 
 const fila = (etiqueta: string, valor: React.ReactNode) => (
   <div style={{ display: 'flex', gap: 10, fontSize: '0.88rem', padding: '4px 0' }}>
@@ -129,7 +124,7 @@ export default function ClienteFichaModal({
                       <span className="truncate" style={{ flex: 1, minWidth: 0, color: '#4a5568' }}>
                         {v.direccionSalida || '—'} → {v.direccionLlegada || 'Por definir'}
                       </span>
-                      <span style={{ flex: '0 0 auto', color: '#4a5568' }}>{ESTADO_VIAJE[v.estado] ?? v.estado}</span>
+                      <span style={{ flex: '0 0 auto' }}><ChipEstadoViaje estado={v.estado} fechaHoraSalida={v.fechaHoraSalida} /></span>
                     </div>
                   ))}
                 </div>

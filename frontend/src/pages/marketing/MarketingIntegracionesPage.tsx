@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
+import GuiaConexionModal from '../../components/marketing/GuiaConexionModal';
 import { ESTADOS_CONEXION, canalPorClave } from '../../components/marketing/marketingCanales';
 import {
   cambiarConexion,
@@ -35,7 +36,7 @@ const IDEAS: Array<{ titulo: string; texto: string; disponible: boolean }> = [
   { titulo: 'Radar de competencia', texto: 'Qué ofrecen y cómo se anuncian tus competidores, y qué huecos dejan para ti.', disponible: true },
   { titulo: 'Publicación en un clic', texto: 'Publica o programa cada pieza; las campañas pagadas quedan creadas en pausa para que alguien las active.', disponible: true },
   { titulo: 'Seguimiento por WhatsApp', texto: 'Cada contacto nuevo recibe respuesta y recordatorios, con aprobación de una persona.', disponible: false },
-  { titulo: 'Páginas de aterrizaje', texto: 'Una página por servicio y ciudad, con formulario que entra directo a Ventas.', disponible: false },
+  { titulo: 'Landing pages', texto: 'Una página por servicio y ciudad, con formulario que entra directo a Ventas.', disponible: false },
   { titulo: 'Embudo anuncio → contrato', texto: 'Qué canal trae contratos y no solo clics, explicado en lenguaje sencillo.', disponible: false },
   { titulo: 'Auto-pausa de anuncios', texto: 'Propone pausar lo que gasta sin traer contactos; una persona confirma.', disponible: false },
   { titulo: 'Respuestas a reseñas de Google', texto: 'Redacta respuestas a cada reseña del Perfil de Google para que solo las apruebes.', disponible: false },
@@ -54,6 +55,7 @@ const ETIQUETA_TIPO: Record<string, string> = {
 };
 
 function etiquetaConexion(c: MarketingConexion): string {
+  if (c.estado === 'PROXIMAMENTE') return 'En preparación';
   if (c.conexion === 'INTERNA') return 'Incluido';
   if (c.conexion === 'MANUAL') return 'Publicar con un clic';
   return 'Publicación automática';
@@ -73,6 +75,7 @@ export default function MarketingIntegracionesPage() {
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [solicitando, setSolicitando] = useState<MarketingConexion | null>(null);
+  const [guiaAbierta, setGuiaAbierta] = useState<string | null>(null);
 
   const [tipo, setTipo] = useState<MarketingRequerimiento['tipo']>('NECESIDAD');
   const [canal, setCanal] = useState('');
@@ -181,7 +184,18 @@ export default function MarketingIntegracionesPage() {
                     <span className="mkt-int-tag">{etiquetaConexion(c)}</span>
                     {c.pagado && <span className="mkt-int-tag mkt-int-tag--pagado">Pagado</span>}
                   </div>
-                  {c.conexion !== 'INTERNA' && (
+                  {c.estado === 'PROXIMAMENTE' && (
+                    <div className="mkt-int-acciones">
+                      <span className="mkt-int-espera">Todavía no se puede usar. El agente no la propone como canal.</span>
+                      <button className="btn-secondary mkt-btn-guia" onClick={() => setGuiaAbierta(c.canal)}>Qué incluirá</button>
+                    </div>
+                  )}
+                  {c.estado !== 'PROXIMAMENTE' && c.conexion === 'INTERNA' && (
+                    <div className="mkt-int-acciones">
+                      <button className="btn-secondary mkt-btn-guia" onClick={() => setGuiaAbierta(c.canal)}>Cómo conectar</button>
+                    </div>
+                  )}
+                  {c.estado !== 'PROXIMAMENTE' && c.conexion !== 'INTERNA' && (
                     <div className="mkt-int-acciones">
                       {c.estado === 'NO_CONECTADO' && (
                         <>
@@ -211,6 +225,7 @@ export default function MarketingIntegracionesPage() {
                           </button>
                         </>
                       )}
+                      <button className="btn-secondary mkt-btn-guia" onClick={() => setGuiaAbierta(c.canal)}>Cómo conectar</button>
                     </div>
                   )}
                 </article>
@@ -334,6 +349,8 @@ export default function MarketingIntegracionesPage() {
           </ul>
         )}
       </section>
+
+      {guiaAbierta && <GuiaConexionModal canal={guiaAbierta} onClose={() => setGuiaAbierta(null)} />}
 
       {solicitando && (
         <SolicitarModal

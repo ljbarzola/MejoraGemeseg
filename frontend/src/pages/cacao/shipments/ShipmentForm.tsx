@@ -6,6 +6,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import { Trash2 } from 'lucide-react';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL, KG_POR_QUINTAL } from '../useCacaoUnidades';
+import ErrorBanner from '../../../components/common/ErrorBanner';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
 const UNIT_FACTORS: Record<string, number> = { TON: 1000, QQ: KG_POR_QUINTAL, KG: 1 };
@@ -211,7 +212,7 @@ export default function ShipmentForm() {
 
       <div className="page-card">
         <div className="cacao-form">
-          {error && <div className="auth-error-banner">{error}</div>}
+          <ErrorBanner mensaje={error} />
 
           {nextIdCode && (
             <div style={{ padding: '16px 20px', backgroundColor: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>

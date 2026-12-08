@@ -10,11 +10,13 @@ export interface UnidadConfig {
 }
 
 /** Etiquetas de las unidades de medida (universales, no dependen de la empresa). */
-export const ABREVIATURA_UNIDAD: Record<string, string> = { TON: 'T', KG: 'kg', SACO: 'sacos', QQ: 'qq' };
-export const NOMBRE_UNIDAD: Record<string, string> = { TON: 'Toneladas', KG: 'Kilogramos', SACO: 'Sacos', QQ: 'Quintales' };
+export const ABREVIATURA_UNIDAD: Record<string, string> = { TON: 'T', KG: 'kg', SACO: 'sacos', QQ: 'qq', LB: 'lb' };
+export const NOMBRE_UNIDAD: Record<string, string> = { TON: 'Toneladas', KG: 'Kilogramos', SACO: 'Sacos', QQ: 'Quintales', LB: 'Libras' };
 
 /** Un quintal son 100 libras (0,45359237 kg cada una). Universal, como la tonelada: la empresa no lo configura. */
 export const KG_POR_QUINTAL = 45.359237;
+/** Una libra (100 libras = 1 quintal). */
+export const KG_POR_LIBRA = KG_POR_QUINTAL / 100;
 
 /**
  * Pesos por unidad de la EMPRESA (línea blanca). Toneladas, quintales y kilos son universales; lo que pesa un
@@ -41,6 +43,7 @@ export function useCacaoUnidades() {
       if (!unidad || unidad === 'KG') return 1;
       if (unidad === 'TON') return 1000;
       if (unidad === 'QQ') return KG_POR_QUINTAL;
+      if (unidad === 'LB') return KG_POR_LIBRA;
       if (unidad === 'SACO') return kgPorSaco;
       return 1;
     },

@@ -12,6 +12,7 @@ import type {
 } from './custodia-guia.types';
 import type { MomentoFirmaEfectivo } from './custodias-firma-tipo.util';
 import { sellosEfectivos } from './custodias-sellos.util';
+import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 
 const NAVY = '#100f31';
 const ORANGE = '#ee3d1d';
@@ -21,7 +22,6 @@ const LINEA = '#d1d5db';
 const FONDO = '#f3f4f6';
 
 const ESTADO_LABELS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
   EN_CAMINO: 'EN CAMINO',
   LLEGO: 'LLEGÓ',
 };
@@ -30,7 +30,7 @@ const ESTADO_COLORES: Record<string, string> = {
   EN_CAMINO: '#2b6cb0',
   LLEGO: '#2f855a',
 };
-const TIPO_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const TIPO_LABELS: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 
 /** Lo que el PDF necesita además del viaje (campos configurados, ruta con puntos y cuándo firma el cliente). */
 export interface ContextoPdf {
@@ -331,7 +331,11 @@ export class PdfService {
       doc.fillColor(GRIS).font('Helvetica').fontSize(8).text('N.º DE GUÍA', M, 60, { width: ancho, align: 'right' });
       doc.fillColor(TEXTO).font('Helvetica-Bold').fontSize(13).text(String(custodia.numeroGuia || '—'), M, 69, { width: ancho, align: 'right' });
 
-      const estado = ESTADO_LABELS[custodia.estado] || custodia.estado;
+      // «Programado · sale HH:MM» o «Listo para salir» según la hora de salida (la misma etiqueta de la pantalla).
+      const estado =
+        custodia.estado === 'LISTO_PARA_CUSTODIAR'
+          ? etiquetaEstadoViaje(custodia.estado, custodia.fechaHoraSalida).texto.toUpperCase()
+          : ESTADO_LABELS[custodia.estado] || custodia.estado;
       const color = ESTADO_COLORES[custodia.estado] || GRIS;
       doc.font('Helvetica-Bold').fontSize(8);
       const pillW = doc.widthOfString(estado) + 18;

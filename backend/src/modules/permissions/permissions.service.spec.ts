@@ -162,6 +162,9 @@ describe('PermissionsService', () => {
         // Contabilidad (2026-11-16) y Marketing son de «cerrada por defecto»: sin fila, no se ve.
         { section: 'CONTABILIDAD', canView: false, canWrite: false },
         { section: 'MARKETING', canView: false, canWrite: false },
+        // Contratación Pública y Operaciones (2026-12-08): sin fila se ve, pero no se escribe.
+        { section: 'CONTRATACION_PUBLICA', canView: true, canWrite: false },
+        { section: 'OPERACIONES', canView: true, canWrite: false },
       ]);
     });
   });

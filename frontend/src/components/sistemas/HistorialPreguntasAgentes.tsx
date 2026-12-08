@@ -36,7 +36,7 @@ const CONSULTA_LABEL: Record<string, string> = {
   custodias_resumen: 'Resumen de Custodias',
   custodia_viajes: 'Viajes de un guardia',
   custodia_antiguedad: 'Antigüedad de un custodio',
-  custodia_placas_puerto: 'Placas en Puerto',
+  custodia_placas_puerto: 'Placas en Contenedores',
   custodia_top_hacienda: 'Custodios de Hacienda',
   rrhh_resumen_personal: 'Resumen de personal',
 };

@@ -75,11 +75,11 @@ const siNo = (v: boolean) => (v ? 'Sí' : 'No');
 /**
  * Custodias › Procedimientos (ruta `/custodias/procedimientos`): documentos informativos (permisos, procedimientos,
  * instructivos) que sube la oficina, que los custodios consultan en el celular aunque no haya señal y que algunos
- * se muestran a los clientes. Permisos de la sección OPERACIONES (quien solo ve, consulta y descarga).
+ * se muestran a los clientes. Permisos de la sección CUSTODIAS (quien solo ve, consulta y descarga).
  */
 export default function ProcedimientosPage() {
   const { canWrite } = usePermissions();
-  const puedeEscribir = canWrite('OPERACIONES');
+  const puedeEscribir = canWrite('CUSTODIAS');
   const [lista, setLista] = useState<Procedimiento[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');

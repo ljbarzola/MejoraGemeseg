@@ -87,6 +87,32 @@ export function avisoCedula(valor: string): string | null {
   return problemaCedula(c);
 }
 
+// ───────────────────────────── RUC ─────────────────────────────
+
+/**
+ * RUC ecuatoriano (13 números). Persona natural: cédula correcta + establecimiento; sociedad privada (tercer número 9) y
+ * pública (6): dígito verificador con módulo 11. Es un AVISO: el SRI emite RUC nuevos de sociedades que no cumplen el
+ * módulo 11, así que un RUC «raro» puede ser correcto (el servidor solo bloquea largo, provincia y el «000» final).
+ */
+export function avisoRuc(valor: string): string | null {
+  const r = valor.trim().replace(/[\s\-.]/g, '');
+  if (!r) return null;
+  if (!/^\d{13}$/.test(r)) return 'Un RUC tiene 13 números, sin letras.';
+  const provincia = Number(r.slice(0, 2));
+  if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return 'Los dos primeros números del RUC (la provincia) no son válidos. Revísalo.';
+  if (r.slice(10) === '000') return 'El RUC termina en 001 (o en otro establecimiento), nunca en 000. Revísalo.';
+  const tercero = Number(r[2]);
+  if (tercero < 6) return problemaCedula(r.slice(0, 10)) ? 'Los 10 primeros números del RUC deberían ser una cédula válida. Revísalo.' : null;
+  const coef = tercero === 9 ? [4, 3, 2, 7, 6, 5, 4, 3, 2] : tercero === 6 ? [3, 2, 7, 6, 5, 4, 3, 2] : null;
+  if (!coef) return 'El tercer número del RUC no puede ser 7 ni 8. Revísalo.';
+  const suma = coef.reduce((s, c, i) => s + c * Number(r[i]), 0);
+  const resto = suma % 11;
+  const verificador = resto === 0 ? 0 : 11 - resto;
+  return verificador === Number(r[coef.length])
+    ? null
+    : 'El dígito verificador del RUC no cuadra. Si el SRI te lo dio así (hay RUC nuevos que no cumplen la regla), ignora este aviso.';
+}
+
 // ───────────────────────────── Teléfono ─────────────────────────────
 
 /** Teléfono de Ecuador: celular 09XXXXXXXX (o +5939XXXXXXXX) y fijo 0X XXX XXXX. Un número con + de otro país no se revisa. */

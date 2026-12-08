@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Ban, Download, FileCode2, FileMinus, Mail, Pencil, Percent, Send, Undo2, Wallet } from 'lucide-react';
+import { Ban, Download, FileCode2, RefreshCw, FileMinus, Mail, Pencil, Percent, Send, Undo2, Wallet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
 import FormModal from '../common/FormModal';
@@ -11,8 +11,9 @@ import EnviarFacturaModal from './EnviarFacturaModal';
 import NotaCreditoModal from './NotaCreditoModal';
 import RetencionModal from './RetencionModal';
 import {
-  anularFactura, deshacerCobro, emitirFactura, getFactura, getFacturaPdf, getFacturaXmlSri, getNotaCreditoPdf,
-  type FacturaCobro, type FacturaDetalle,
+  anularFactura, consultarFacturaSri, deshacerCobro, emitirFactura, enviarFacturaSri, getFactura, getFacturaPdf, getFacturaSriEstado,
+  getFacturaXmlAutorizadoSri, getFacturaXmlSri, getNotaCreditoPdf,
+  type FacturaCobro, type FacturaDetalle, type FacturaSriEstado,
 } from '../../services/contabilidad.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import {
@@ -24,6 +25,10 @@ const BOTON = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace
 const badge = (texto: string, color: string) => (
   <span className="status-badge" style={{ background: `${color}1f`, color }}>{texto}</span>
 );
+
+const COLOR_SRI: Record<string, string> = {
+  SIN: '#718096', RECIBIDA: '#b7791f', EN_PROCESO: '#b7791f', AUTORIZADO: '#2f855a', DEVUELTA: '#c53030', NO_AUTORIZADO: '#c53030',
+};
 
 const dato = (label: string, valor?: string | null) =>
   valor ? (
@@ -59,21 +64,28 @@ export default function FacturaDetalleModal({
   const [cobroADeshacer, setCobroADeshacer] = useState<FacturaCobro | null>(null);
   const [acreditando, setAcreditando] = useState(false);
   const [reteniendo, setReteniendo] = useState(false);
+  const [sri, setSri] = useState<FacturaSriEstado | null>(null);
+  const [confirmandoSri, setConfirmandoSri] = useState(false);
+  const [sriOcupado, setSriOcupado] = useState(false);
 
   const cargar = useCallback(() => {
     getFactura(facturaId)
-      .then((d) => { setF(d); setError(''); })
+      .then((d) => {
+        setF(d); setError('');
+        // El estado ante el SRI es un dato aparte: si no carga, la factura se sigue viendo.
+        if (d.estado === 'EMITIDA') getFacturaSriEstado(d.id).then(setSri).catch(() => setSri(null));
+      })
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar la factura. Inténtalo de nuevo.')));
   }, [facturaId]);
   useEffect(cargar, [cargar]);
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !editando && !cobrando && !enviandoCorreo && !emitiendo && !anulando && !cobroADeshacer && !acreditando && !reteniendo) onClose();
+      if (e.key === 'Escape' && !editando && !cobrando && !enviandoCorreo && !emitiendo && !anulando && !cobroADeshacer && !acreditando && !reteniendo && !confirmandoSri) onClose();
     };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [onClose, editando, cobrando, enviandoCorreo, emitiendo, anulando, cobroADeshacer, acreditando, reteniendo]);
+  }, [onClose, editando, cobrando, enviandoCorreo, emitiendo, anulando, cobroADeshacer, acreditando, reteniendo, confirmandoSri]);
 
   const actualizar = (d: FacturaDetalle) => { setF(d); setError(''); onCambio(); };
 
@@ -110,6 +122,32 @@ export default function FacturaDetalleModal({
     } catch {
       setError('No se pudo descargar el PDF de la nota de crédito. Inténtalo de nuevo.');
     } finally { setOcupado(false); }
+  }
+
+  async function enviarSri(consultar: boolean) {
+    if (!f) return;
+    setConfirmandoSri(false);
+    setSriOcupado(true);
+    try {
+      setSri(await (consultar ? consultarFacturaSri(f.id) : enviarFacturaSri(f.id)));
+      setError('');
+    } catch (e) {
+      setError(mensajeDe(e, 'No se pudo comunicar con el SRI de pruebas. Inténtalo de nuevo en unos minutos.'));
+      getFacturaSriEstado(f.id).then(setSri).catch(() => undefined);
+    } finally { setSriOcupado(false); }
+  }
+
+  async function descargarAutorizado() {
+    if (!f) return;
+    setSriOcupado(true);
+    try {
+      descargarBlob(await getFacturaXmlAutorizadoSri(f.id), `factura_${nombreSeguro(f.numero ?? String(f.id))}_autorizada.xml`);
+      setError('');
+    } catch (e: any) {
+      let msg = 'No se pudo descargar el XML autorizado. Inténtalo de nuevo.';
+      try { const j = JSON.parse(await e?.response?.data?.text?.()); if (typeof j?.message === 'string') msg = j.message; } catch { /* mensaje por defecto */ }
+      setError(msg);
+    } finally { setSriOcupado(false); }
   }
 
   async function descargarXml(firmar: boolean) {
@@ -179,6 +217,42 @@ export default function FacturaDetalleModal({
                 {dato('Emisión', textoDia(f.fechaEmision))}
                 {dato('Vence', textoDia(f.fechaVencimiento))}
               </div>
+
+              {esEmitida && sri && (
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', background: '#f8fafc' }}>
+                  <div style={{ flex: 1, minWidth: 260, display: 'grid', gap: 4 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 13 }}>SRI · ambiente de pruebas</strong>
+                      {badge(sri.estadoTexto, COLOR_SRI[sri.estado ?? 'SIN'])}
+                    </div>
+                    {sri.mensaje && <span style={{ fontSize: 12.5, color: sri.estado === 'AUTORIZADO' ? '#2f855a' : '#4a5568' }}>{sri.mensaje}</span>}
+                    {sri.estado === 'AUTORIZADO' && (
+                      <span style={{ fontSize: 12, color: '#4a5568' }}>
+                        Autorización <span style={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>{sri.numeroAutorizacion}</span>
+                        {sri.fechaAutorizacion ? ` · ${new Date(sri.fechaAutorizacion).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })}` : ''}
+                      </span>
+                    )}
+                    {!sri.estado && <span style={{ fontSize: 12, color: '#718096' }}>Es una prueba: no tiene validez tributaria. Las facturas reales se siguen emitiendo en Isyplus.</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {sri.tieneXmlAutorizado && (
+                      <button type="button" className="btn-secondary" style={BOTON} onClick={descargarAutorizado} disabled={sriOcupado}>
+                        <Download size={15} /> Descargar XML autorizado
+                      </button>
+                    )}
+                    {puedeEscribir && sri.estado !== 'AUTORIZADO' && sri.estado !== 'RECIBIDA' && sri.estado !== 'EN_PROCESO' && (
+                      <button type="button" className="auth-btn" style={BOTON} onClick={() => setConfirmandoSri(true)} disabled={sriOcupado || ocupado || !sri.certificadoCargado} title={sri.certificadoCargado ? undefined : sri.certificadoMensaje}>
+                        <Send size={15} /> {sriOcupado ? 'Enviando al SRI…' : sri.certificadoCargado ? (sri.estado ? 'Enviar de nuevo al SRI (pruebas)' : 'Enviar al SRI (pruebas)') : 'Sube el certificado .p12 para probar'}
+                      </button>
+                    )}
+                    {puedeEscribir && (sri.estado === 'RECIBIDA' || sri.estado === 'EN_PROCESO') && (
+                      <button type="button" className="auth-btn" style={BOTON} onClick={() => enviarSri(true)} disabled={sriOcupado || ocupado}>
+                        <RefreshCw size={15} /> {sriOcupado ? 'Consultando…' : 'Consultar autorización'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
                 <table className="tasks-table">
@@ -361,6 +435,15 @@ export default function FacturaDetalleModal({
           confirmLabel="Emitir factura"
           onConfirm={emitir}
           onCancel={() => setEmitiendo(false)}
+        />
+      )}
+      {confirmandoSri && f && (
+        <ConfirmDialog
+          title="Enviar al SRI (pruebas)"
+          message={`La factura ${f.numero ?? ''} se firmará y se enviará al ambiente de PRUEBAS del SRI. No tiene validez tributaria y no afecta a la factura real de Isyplus. La respuesta puede tardar unos segundos.`}
+          confirmLabel="Enviar"
+          onConfirm={() => enviarSri(false)}
+          onCancel={() => setConfirmandoSri(false)}
         />
       )}
       {cobroADeshacer && (

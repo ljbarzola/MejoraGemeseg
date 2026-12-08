@@ -17,6 +17,8 @@ interface Props {
   onClose: () => void;
   /** Se llama tras guardar o eliminar, antes de cerrar: el padre recarga su lista. */
   onChanged?: () => void;
+  /** «Probar» del tablero: lleva la vista a la descripción (los pasos de prueba) y la resalta. */
+  enfocarPasos?: boolean;
 }
 
 const FORM_VACIO = {
@@ -35,7 +37,7 @@ const FORM_VACIO = {
  * tablero), en vez de llevarte a otra página. Es el mismo formulario que tenía TaskDetailPage.
  * Cerrar con cambios sin guardar pregunta antes; guardar cierra y refresca la lista de atrás.
  */
-export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
+export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPasos }: Props) {
   const currentUser = getUser();
   const [task, setTask] = useState<Task | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
@@ -100,6 +102,13 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
     (JSON.stringify(form) !== JSON.stringify(inicial.current.form) ||
       JSON.stringify(selectedAssignees) !== JSON.stringify(inicial.current.assignees) ||
       JSON.stringify([...reminderDays].sort()) !== JSON.stringify([...inicial.current.reminders].sort()));
+
+  // «Probar»: al terminar de cargar, la descripción (con los pasos) queda a la vista.
+  useEffect(() => {
+    if (enfocarPasos && !loading && task) {
+      descripcionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [enfocarPasos, loading, task]);
 
   // Un error pintado arriba pasa desapercibido si la persona ya bajó hasta los botones.
   useEffect(() => {
@@ -226,8 +235,8 @@ export default function TaskDetailModal({ taskId, onClose, onChanged }: Props) {
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="tm-description">Descripción</label>
+              <div className={`form-group${enfocarPasos ? ' tarea-pasos-probar' : ''}`}>
+                <label htmlFor="tm-description">{enfocarPasos ? 'Descripción y pasos para probar' : 'Descripción'}</label>
                 <textarea
                   id="tm-description"
                   value={form.description}

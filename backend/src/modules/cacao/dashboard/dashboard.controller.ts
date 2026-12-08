@@ -3,8 +3,11 @@ import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section } from '../../../common/decorators/section.decorator';
 import { CacaoDashboardService } from './dashboard.service';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/dashboard')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoDashboardController {
   constructor(private readonly service: CacaoDashboardService) {}
 

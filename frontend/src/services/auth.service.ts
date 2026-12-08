@@ -8,11 +8,26 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
+/**
+ * Módulo desde el que se trabaja, según la dirección de la pantalla. Los contratos, puestos y entidades
+ * se usan con las mismas pantallas desde varios módulos y la API decide con el permiso de ESE módulo
+ * (cabecera `X-Modulo`; ver sectionParaPeticion en el backend). Fuera de estos módulos no se envía.
+ */
+export function moduloDeLaRuta(pathname: string): string | null {
+  if (pathname.startsWith('/operaciones')) return 'OPERACIONES';
+  if (pathname.startsWith('/custodias')) return 'CUSTODIAS';
+  if (pathname.startsWith('/contratacion-publica')) return 'CONTRATACION_PUBLICA';
+  if (pathname.startsWith('/rrhh')) return 'RRHH';
+  return null;
+}
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  const modulo = moduloDeLaRuta(window.location.pathname);
+  if (modulo) config.headers['X-Modulo'] = modulo;
   return config;
 });
 

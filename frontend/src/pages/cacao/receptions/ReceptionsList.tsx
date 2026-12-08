@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate } from 'react-router-dom';
-import { getReceptions, closeReception, reopenReception, voidReception } from '../../../services/cacao.service';
+import { getReceptions, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
@@ -11,9 +11,33 @@ import MotivoDialog from '../MotivoDialog';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import RowActionsMenu from '../../../components/common/RowActionsMenu';
+import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
+import FormModal from '../../../components/common/FormModal';
+import ImportarCacaoModal from '../ImportarCacaoModal';
+import { Upload, ShieldCheck } from 'lucide-react';
 
 const PERFIL_PESAJE: Record<string, string> = { BULTOS: 'Por bultos', BASCULA: 'En báscula' };
+
+/** Cómo entró el ticket. Lo que no es manual está protegido: su peso no se edita, solo tara y descuentos con motivo. */
+const ORIGEN: Record<string, { label: string; bg: string; color: string; ayuda: string }> = {
+  MANUAL: { label: 'Manual', bg: '#edf2f7', color: '#4a5568', ayuda: 'Se digitó a mano en la pantalla' },
+  IMPORTED: { label: 'Importado', bg: '#e6fffa', color: '#285e61', ayuda: 'Llegó de un archivo o de un equipo. Su peso está protegido: solo se corrigen la tara y los descuentos, con motivo' },
+  SCANNED: { label: 'Escaneado', bg: '#e9d8fd', color: '#553c9a', ayuda: 'Se escaneó. Su peso está protegido: solo se corrigen la tara y los descuentos, con motivo' },
+};
+const redondear4 = (n: number) => Math.round(n * 10000) / 10000;
+/**
+ * Un peso guardado en kg (4 decimales), pasado a la unidad del ticket con los menos decimales que vuelvan
+ * al mismo kg: 4,5359 kg sale como 10 lb y no como 9,9999 (el kg guardado ya viene redondeado).
+ */
+const enUnidadLegible = (kg: number, factor: number) => {
+  for (let d = 0; d <= 4; d++) {
+    const v = Math.round((kg / factor) * 10 ** d) / 10 ** d;
+    if (Math.abs(redondear4(v * factor) - kg) < 0.0001) return v;
+  }
+  return redondear4(kg / factor);
+};
+
+interface EstadoCorreccion { rec: any; tare: string; humidity: string; impurities: string; fase: 'form' | 'motivo'; error: string }
 
 /** Cuánto de la entrega ya se le liquidó al proveedor: lo liquidado (sin contar rechazos ni anulaciones) frente al peso neto recibido. */
 function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; closedAt?: string | null; voidedAt?: string | null }) {
@@ -37,6 +61,10 @@ export default function ReceptionsList() {
   const [cerrando, setCerrando] = useState<any | null>(null);
   const [reabriendo, setReabriendo] = useState<any | null>(null);
   const [anulando, setAnulando] = useState<any | null>(null);
+  const [importando, setImportando] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState<EstadoCorreccion | null>(null);
+  const [guardandoCorreccion, setGuardandoCorreccion] = useState(false);
+  const [verCorrecciones, setVerCorrecciones] = useState<{ rec: any; lista: CorreccionRecepcion[] | null; error: string } | null>(null);
   // Quien no puede decidir ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
   const rol = getUser()?.role;
@@ -45,7 +73,13 @@ export default function ReceptionsList() {
   // Anular es solo del administrador (corrige un error de registro y toca el inventario).
   const requiereAdmin = (accion: string, fn: () => void) => (rol === 'ADMIN' ? fn() : setSoloAdmin(accion));
 
-  const load = () => getReceptions().then(setReceptions).finally(() => setLoading(false));
+  // Si la lista no carga (p. ej. el super administrador, que no tiene empresa), se muestra el motivo
+  // del servidor en lugar de la lista vacía.
+  const [errorCarga, setErrorCarga] = useState('');
+  const load = () => getReceptions()
+    .then((data) => { setReceptions(data); setErrorCarga(''); })
+    .catch((err) => setErrorCarga(apiErrorMessage(err, 'No se pudieron cargar las recepciones. Recarga la página o inténtalo más tarde.')))
+    .finally(() => setLoading(false));
 
   useEffect(() => { load(); }, []);
 
@@ -77,6 +111,66 @@ export default function ReceptionsList() {
     );
   };
 
+  /** La tara y los descuentos actuales de la entrega, en la unidad en que se recibió. */
+  function abrirCorreccion(r: any) {
+    const f = factorUnidad(r.unitOfMeasure || 'KG');
+    setCorrigiendo({
+      rec: r,
+      tare: f ? String(enUnidadLegible(r.tare, f)) : '',
+      humidity: String(r.humidity),
+      impurities: String(r.impurities),
+      fase: 'form',
+      error: '',
+    });
+  }
+
+  /** Paso 1: se revisan los valores; paso 2: el motivo (catálogo de la empresa). Solo se manda lo que cambió. */
+  function pedirMotivo() {
+    if (!corrigiendo) return;
+    const { rec, tare, humidity, impurities } = corrigiendo;
+    const f = factorUnidad(rec.unitOfMeasure || 'KG');
+    const num = (t: string) => (t.trim() === '' ? NaN : Number(t));
+    const falla = (error: string) => setCorrigiendo({ ...corrigiendo, error });
+    if (!f) return falla('Falta configurar el peso del saco para corregir la tara de este ticket');
+    if ([tare, humidity, impurities].some((t) => Number.isNaN(num(t)))) return falla('Escribe la tara, la humedad y las impurezas (usa 0 si no hay)');
+    if (num(tare) < 0) return falla('La tara no puede ser negativa');
+    if (num(humidity) < 0 || num(humidity) > 100 || num(impurities) < 0 || num(impurities) > 100) return falla('La humedad y las impurezas van de 0 a 100');
+    if (redondear4(num(tare) * f) >= rec.grossWeight) return falla('Con esa tara el peso neto queda en cero o negativo');
+    const igual = Math.abs(redondear4(num(tare) * f) - rec.tare) < 0.0001 && num(humidity) === rec.humidity && num(impurities) === rec.impurities;
+    if (igual) return falla('No cambiaste ningún valor');
+    setCorrigiendo({ ...corrigiendo, error: '', fase: 'motivo' });
+  }
+
+  async function guardarCorreccion(reason: string) {
+    if (!corrigiendo) return;
+    const { rec, tare, humidity, impurities } = corrigiendo;
+    const f = factorUnidad(rec.unitOfMeasure || 'KG') || 1;
+    const datos: { tare?: number; humidity?: number; impurities?: number; reason: string } = { reason };
+    if (Math.abs(redondear4(Number(tare) * f) - rec.tare) >= 0.0001) datos.tare = Number(tare);
+    if (Number(humidity) !== rec.humidity) datos.humidity = Number(humidity);
+    if (Number(impurities) !== rec.impurities) datos.impurities = Number(impurities);
+    setGuardandoCorreccion(true);
+    try {
+      await correctReception(rec.id, datos);
+      setCorrigiendo(null);
+      await load();
+    } catch (err: any) {
+      // Se vuelve al formulario con el motivo del servidor (p. ej. «el lote ya se usó»).
+      setCorrigiendo({ ...corrigiendo, fase: 'form', error: apiErrorMessage(err, 'No se pudo guardar la corrección. Revisa los datos e inténtalo de nuevo.') });
+    } finally {
+      setGuardandoCorreccion(false);
+    }
+  }
+
+  async function abrirHistorial(r: any) {
+    setVerCorrecciones({ rec: r, lista: null, error: '' });
+    try {
+      setVerCorrecciones({ rec: r, lista: await getReceptionCorrections(r.id), error: '' });
+    } catch (err: any) {
+      setVerCorrecciones({ rec: r, lista: [], error: apiErrorMessage(err, 'No se pudo cargar el historial.') });
+    }
+  }
+
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
     clave: 'recepciones',
     filas: receptions,
@@ -84,17 +178,32 @@ export default function ReceptionsList() {
     estiloFila: (r) => (r.voidedAt ? { opacity: 0.55 } : undefined),
     ordenInicial: 'fecha',
     direccionInicial: 'desc',
-    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 100, label: 'Fecha', orden: (r) => new Date(r.date).getTime(), celda: (r) => formatDateEc(r.date) },
+    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime(), celda: (r) => formatDateEc(r.date) },
     columnas: [
       { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 200, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => r.supplier?.name || '—' },
       { key: 'punto', filtro: { tipo: 'valores', vacio: 'Sin punto', getValues: (r) => r.punto?.nombre }, ancho: 150, label: 'Punto de acopio', orden: (r) => r.punto?.nombre, celda: (r) => r.punto?.nombre || '—' },
       { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 130, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => r.guideNumber },
       { key: 'ticket', filtro: { tipo: 'texto', getValue: (r) => r.ticketNumber }, ancho: 130, label: 'Ticket', orden: (r) => r.ticketNumber, celda: (r) => r.ticketNumber || '—' },
+      {
+        key: 'origen', filtro: { tipo: 'valores', orden: ['Manual', 'Importado', 'Escaneado'], getValues: (r) => ORIGEN[r.origin]?.label ?? 'Manual' },
+        excel: { valor: (r) => ORIGEN[r.origin]?.label ?? 'Manual' }, ancho: 130, label: 'Origen',
+        orden: (r) => ORIGEN[r.origin]?.label ?? 'Manual',
+        celda: (r) => {
+          const o = ORIGEN[r.origin] ?? ORIGEN.MANUAL;
+          return (
+            <span title={o.ayuda} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <span className="status-badge" style={{ backgroundColor: o.bg, color: o.color }}>{o.label}</span>
+              {r.protegida && <ShieldCheck size={13} aria-label="Protegida" style={{ color: '#285e61' }} />}
+              {r.correctionCount > 0 && <span style={{ fontSize: 11, color: '#b7791f' }} title="Tiene correcciones registradas">corregida</span>}
+            </span>
+          );
+        },
+      },
       { key: 'perfil', filtro: { tipo: 'valores', vacio: 'Sin perfil', getValues: (r) => PERFIL_PESAJE[r.weighingProfile] }, excel: { valor: (r) => PERFIL_PESAJE[r.weighingProfile] || '' }, ancho: 130, label: 'Perfil de pesaje', ocultaPorDefecto: true, orden: (r) => r.weighingProfile, celda: (r) => PERFIL_PESAJE[r.weighingProfile] || '—' },
       { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
       { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
       {
-        key: 'entrada', filtro: { tipo: 'valores', orden: ['KG', 'TON', 'SACO'], getValues: (r) => r.unitOfMeasure || 'KG' },
+        key: 'entrada', filtro: { tipo: 'valores', orden: ['KG', 'TON', 'SACO', 'QQ', 'LB'], getValues: (r) => r.unitOfMeasure || 'KG' },
         label: 'Entrada',
         orden: (r) => r.unitOfMeasure || 'KG',
         celda: (r) => (
@@ -165,17 +274,28 @@ export default function ReceptionsList() {
           </button>
         );
       }
+      const extras: RowAction[] = [];
+      // Un ticket protegido no se edita: solo se corrigen la tara y los descuentos, con motivo.
+      if (r.protegida) {
+        extras.push({
+          label: 'Corregir tara y descuentos',
+          hint: 'Ticket protegido: el peso bruto no se cambia; queda registro con tu motivo',
+          onClick: () => requiereAdmin('corrija tickets protegidos', () => abrirCorreccion(r)),
+        });
+      }
+      if (r.correctionCount > 0) {
+        extras.push({ label: `Ver correcciones (${r.correctionCount})`, onClick: () => abrirHistorial(r) });
+      }
+      extras.push({
+        label: 'Anular recepción',
+        danger: true,
+        hint: 'Para un error de registro: el lote queda en cero',
+        onClick: () => requiereAdmin('anule recepciones', () => setAnulando(r)),
+      });
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {principal}
-          <RowActionsMenu
-            actions={[{
-              label: 'Anular recepción',
-              danger: true,
-              hint: 'Para un error de registro: el lote queda en cero',
-              onClick: () => requiereAdmin('anule recepciones', () => setAnulando(r)),
-            }]}
-          />
+          <RowActionsMenu actions={extras} />
         </div>
       );
     },
@@ -189,12 +309,15 @@ export default function ReceptionsList() {
         description="Cada entrega de cacao que recibes. Al guardarla se crea su lote y entra al inventario."
         actions={
           <>
+            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('importe tickets', () => setImportando(true))} title="Crear recepciones desde un Excel o CSV de tickets de pesaje">
+              <Upload size={14} aria-hidden /> Importar tickets
+            </button>
             <button className="auth-btn" onClick={() => navigate('/cacao/receptions/new')}>+ Nueva Recepción</button>
           </>
         }
       />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">{buscador}</div>
         <div className="filter-bar-actions">
           {selectorColumnas}
@@ -208,6 +331,8 @@ export default function ReceptionsList() {
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando recepciones...</div>
+        ) : errorCarga ? (
+          <ErrorBanner mensaje={errorCarga} />
         ) : receptions.length === 0 ? (
           <div className="empty-state">Todavía no hay recepciones. Cada vez que un proveedor te entregue cacao, regístralo con «+ Nueva Recepción»: se crea su lote y entra al inventario.</div>
         ) : (
@@ -255,6 +380,103 @@ export default function ReceptionsList() {
             ejecutar(() => voidReception(r.id, reason), 'No se pudo anular la recepción.');
           }}
         />
+      )}
+      {importando && (
+        <ImportarCacaoModal
+          titulo="Importar tickets de pesaje"
+          descripcion="Descarga la plantilla, llena un ticket por fila (proveedor por su identificación, calidad, unidad, peso bruto y tara) y súbela. Cada ticket válido crea una recepción «Importado»: su peso queda protegido. Antes de guardar verás qué entra, qué tiene error y qué ticket ya estaba registrado."
+          clave="importar-tickets"
+          etiquetaReferencia="Ticket"
+          etiquetaDetalle="Proveedor, fecha y neto"
+          plural="tickets"
+          nombrePlantilla="plantilla-tickets-pesaje.xlsx"
+          descargarPlantilla={descargarPlantillaTickets}
+          importar={importarTickets}
+          onClose={() => setImportando(false)}
+          onDone={() => { void load(); }}
+        />
+      )}
+      {corrigiendo?.fase === 'form' && (
+        <FormModal
+          title="Corregir tara y descuentos"
+          descripcion={`Ticket ${corrigiendo.rec.ticketNumber || corrigiendo.rec.guideNumber} (${ORIGEN[corrigiendo.rec.origin]?.label ?? ''}): su peso bruto está protegido y no se puede cambiar. Solo puedes corregir la tara y los descuentos; en el siguiente paso indicas el motivo y queda registrado quién, cuándo y por qué.`}
+          submitLabel="Continuar"
+          error={corrigiendo.error}
+          onClose={() => setCorrigiendo(null)}
+          onSubmit={pedirMotivo}
+          ancho={560}
+        >
+          {(() => {
+            const f = factorUnidad(corrigiendo.rec.unitOfMeasure || 'KG') || 1;
+            const ab = UNIT_ABBR[corrigiendo.rec.unitOfMeasure || 'KG'] || 'kg';
+            const tara = Number(corrigiendo.tare);
+            const neto = Number.isFinite(tara) ? redondear4(corrigiendo.rec.grossWeight - redondear4(tara * f)) : null;
+            return (
+              <>
+                <div style={{ fontSize: 13, color: '#4a5568' }}>
+                  Peso bruto (protegido): <strong>{corrigiendo.rec.grossWeight.toLocaleString()} kg</strong> · Peso neto hoy: <strong>{corrigiendo.rec.netWeight.toLocaleString()} kg</strong>
+                  {neto !== null && neto !== corrigiendo.rec.netWeight && <> · Quedaría en: <strong>{neto.toLocaleString()} kg</strong></>}
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label htmlFor="corr-tara">Tara ({ab})</label>
+                    <input id="corr-tara" type="number" step="0.0001" min="0" value={corrigiendo.tare} onChange={(e) => setCorrigiendo({ ...corrigiendo, tare: e.target.value, error: '' })} />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="corr-hum">Humedad (%)</label>
+                    <input id="corr-hum" type="number" step="0.01" min="0" max="100" value={corrigiendo.humidity} onChange={(e) => setCorrigiendo({ ...corrigiendo, humidity: e.target.value, error: '' })} />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="corr-imp">Impurezas (%)</label>
+                    <input id="corr-imp" type="number" step="0.01" min="0" max="100" value={corrigiendo.impurities} onChange={(e) => setCorrigiendo({ ...corrigiendo, impurities: e.target.value, error: '' })} />
+                  </div>
+                </div>
+                <p style={{ margin: 0, fontSize: 12, color: '#718096' }}>Cambiar la tara solo se permite mientras el lote no se haya liquidado, embarcado ni fijado.</p>
+              </>
+            );
+          })()}
+        </FormModal>
+      )}
+      {corrigiendo?.fase === 'motivo' && (
+        <MotivoDialog
+          tipo="CORRECCION"
+          title="Motivo de la corrección"
+          message={`Indica por qué corriges el ticket ${corrigiendo.rec.ticketNumber || corrigiendo.rec.guideNumber}. Quedará registrado con tu nombre y la fecha.`}
+          confirmLabel={guardandoCorreccion ? 'Guardando…' : 'Guardar corrección'}
+          onCancel={() => setCorrigiendo({ ...corrigiendo, fase: 'form' })}
+          onConfirm={(reason) => { if (!guardandoCorreccion) void guardarCorreccion(reason); }}
+        />
+      )}
+      {verCorrecciones && (
+        <div className="modal-overlay" onClick={() => setVerCorrecciones(null)}>
+          <div className="modal" style={{ maxWidth: 620 }} role="dialog" aria-modal="true" aria-label="Correcciones" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Correcciones del ticket {verCorrecciones.rec.ticketNumber || verCorrecciones.rec.guideNumber}</h3>
+              <button type="button" className="modal-close" onClick={() => setVerCorrecciones(null)} aria-label="Cerrar">✕</button>
+            </div>
+            <div className="modal-body">
+              <ErrorBanner mensaje={verCorrecciones.error} />
+              {verCorrecciones.lista === null ? (
+                <div className="loading-state">Cargando…</div>
+              ) : verCorrecciones.lista.length === 0 ? (
+                <div className="empty-state">Este ticket no tiene correcciones.</div>
+              ) : (
+                verCorrecciones.lista.map((c) => (
+                  <div key={c.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px', marginBottom: 10, fontSize: 13 }}>
+                    <div style={{ fontWeight: 600, color: '#2d3748' }}>{c.createdByName} · {new Date(c.createdAt).toLocaleString('es-EC')}</div>
+                    <div style={{ color: '#4a5568', marginTop: 4 }}>Motivo: {c.reason}</div>
+                    <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: '#4a5568' }}>
+                      {c.tareBefore !== c.tareAfter && <li>Tara: {c.tareBefore.toLocaleString()} kg → {c.tareAfter.toLocaleString()} kg (neto {c.netBefore.toLocaleString()} → {c.netAfter.toLocaleString()} kg)</li>}
+                      {c.humidityBefore !== c.humidityAfter && <li>Humedad: {c.humidityBefore}% → {c.humidityAfter}%</li>}
+                      {c.impuritiesBefore !== c.impuritiesAfter && <li>Impurezas: {c.impuritiesBefore}% → {c.impuritiesAfter}%</li>}
+                    </ul>
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="modal-actions"><button type="button" className="btn-secondary" onClick={() => setVerCorrecciones(null)}>Cerrar</button></div>
+          </div>
+        </div>
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>

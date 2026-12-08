@@ -17,6 +17,7 @@ import ReportarProblemaButton from './components/common/ReportarProblemaButton';
 import CambioContrasenaObligatorio from './components/security/CambioContrasenaObligatorio';
 import NotificationsBell from './components/common/NotificationsBell';
 import MonitoreoGlobal from './components/custodias/MonitoreoGlobal';
+import GuardiaAlarmaGlobal from './components/operaciones/guardia/GuardiaAlarmaGlobal';
 import { CompanyProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { usePerm } from './contexts/PermissionsContext';
@@ -69,6 +70,9 @@ const ContabilidadDashboard = lazy(() => import('./pages/contabilidad/Contabilid
 const ContabilidadConfiguracionPage = lazy(() => import('./pages/contabilidad/ContabilidadConfiguracionPage'));
 const FacturasPage = lazy(() => import('./pages/contabilidad/FacturasPage'));
 const CobrosPage = lazy(() => import('./pages/contabilidad/CobrosPage'));
+const GastosPage = lazy(() => import('./pages/contabilidad/GastosPage'));
+const ProveedoresPage = lazy(() => import('./pages/contabilidad/ProveedoresPage'));
+const CajaChicaPage = lazy(() => import('./pages/contabilidad/CajaChicaPage'));
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
@@ -83,6 +87,9 @@ const OpInventario = lazy(() => import('./pages/operaciones/inventario/Inventari
 const OpConfiguracion = lazy(() => import('./pages/operaciones/config/ConfiguracionOperacionesPage'));
 const OpSupervision = lazy(() => import('./pages/operaciones/supervision/SupervisionPage'));
 const OpCronogramaEditor = lazy(() => import('./pages/operaciones/supervision/CronogramaEditor'));
+// App del guardia (2026-12-07): PWA del celular del guardia, fuera del menú y sin la sesión de la app. La Puntualidad pasó a
+// ser una pestaña de Operaciones › Resumen; «Llegué al puesto» salió de la oficina (ahora se marca en /guardia).
+const GuardiaPage = lazy(() => import('./pages/guardia/GuardiaPage'));
 const CPInformesList = lazy(() => import('./pages/contratacion-publica/informes/InformesList'));
 const CPInformeForm = lazy(() => import('./pages/contratacion-publica/informes/InformeForm'));
 const CPConfiguracion = lazy(() => import('./pages/contratacion-publica/config/ConfiguracionPage'));
@@ -111,6 +118,8 @@ const ConfiguracionRrhh = lazy(() => import('./pages/personal/ConfiguracionRrhhP
 const PersonalDashboard = lazy(() => import('./pages/personal/PersonalDashboard'));
 const ReclutamientoPage = lazy(() => import('./pages/personal/ReclutamientoPage'));
 const GuardiasList = lazy(() => import('./pages/personal/GuardiasList'));
+// Listado propio de guardias de Operaciones y Custodias (2026-12-08), separado del padrón de RRHH.
+const ListadoGuardiasOperaciones = lazy(() => import('./pages/operaciones/guardias/ListadoGuardiasOperaciones'));
 const AdministrativeStaff = lazy(() => import('./pages/personal/AdministrativeStaff'));
 const ContractsList = lazy(() => import('./pages/personal/contracts/ContractsList'));
 const ContractTemplateConfig = lazy(() => import('./pages/personal/contracts/ContractTemplateConfig'));
@@ -167,6 +176,8 @@ const MarketingInicioPage = lazy(() => import('./pages/marketing/MarketingInicio
 const MarketingCalendarioPage = lazy(() => import('./pages/marketing/MarketingCalendarioPage'));
 const MarketingRadarPage = lazy(() => import('./pages/marketing/MarketingRadarPage'));
 const MarketingIntegracionesPage = lazy(() => import('./pages/marketing/MarketingIntegracionesPage'));
+// «Prospectos» (MarketingProspectosPage) queda oculto por decisión de Leidy 2026-12-08: se cruza con el Directorio de Ventas y el CRM de Planificación y Campo. El código sigue en pages/marketing; para reactivarlo, restaurar este import, la ruta y el ítem del menú.
+// const MarketingProspectosPage = lazy(() => import('./pages/marketing/MarketingProspectosPage'));
 // Tablero global de las tareas de Inicio: se abre con el botón «Ver tablero», sin entrada en el menú.
 const MiTableroPage = lazy(() => import('./pages/tasks/MiTableroPage'));
 
@@ -189,6 +200,8 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
       <div className="no-print"><NotificationsBell /></div>
       {/* La alarma de Custodias (Monitoreo): suena y se ve en cualquier pantalla, solo para quien ve Operaciones. */}
       <div className="no-print"><MonitoreoGlobal /></div>
+      {/* El pánico de la app del guardia: alarma sonora y visual en cualquier pantalla, solo para quien ve Operaciones. */}
+      <div className="no-print"><GuardiaAlarmaGlobal /></div>
       <CambioContrasenaObligatorio />
     </ProtectedRoute>
   );
@@ -313,7 +326,7 @@ function AppInner() {
   // En las páginas públicas (quejas de la inducción, cotización del cliente) no se muestra el chat del agente,
   // aunque quien la abra tenga sesión (el vendedor revisando lo que verá el cliente).
   const ruta = useLocation().pathname;
-  const enFormularioPublico = ruta === '/quejas' || ruta.startsWith('/cotizacion/') || ruta === '/campo' || ruta.startsWith('/guia-fotos/') || ruta === '/portal' || ruta.startsWith('/portal/');
+  const enFormularioPublico = ruta === '/quejas' || ruta.startsWith('/cotizacion/') || ruta === '/campo' || ruta === '/guardia' || ruta.startsWith('/guia-fotos/') || ruta === '/portal' || ruta.startsWith('/portal/');
 
   // «Preguntar al agente» desde la ficha de un cliente (chat.service.ts → abrirChatDeVentas):
   // abre el cajón del chat; ChatDrawer se encarga de elegir al Agente de Ventas y mandar la pregunta.
@@ -347,6 +360,8 @@ function AppInner() {
         {/* Pantalla del celular del custodio (Custodias en campo): sin menú, sin chat y sin la sesión de la app; entra con
             el token del celular y la cédula + PIN de quien viaja. */}
         <Route path="/campo" element={<CampoPage />} />
+        {/* App del guardia (PWA): sin menú ni sesión de la app; entra con el token del celular y la cédula + PIN del guardia. */}
+        <Route path="/guardia" element={<GuardiaPage />} />
         {/* Fotos del recorrido para el cliente, por el enlace del correo de la guía. El código del enlace es la credencial. */}
         <Route path="/guia-fotos/:token" element={<GuiaFotosPublicaPage />} />
         {/* Portal de clientes de Custodias: fuera de ProtectedLayout y del menú. El cliente entra con su propio token
@@ -554,14 +569,14 @@ function AppInner() {
         {/* Custodias tiene su propio menú (Resumen, Viajes, Configuración), aparte de Operaciones, y sigue gobernado por el
             permiso OPERACIONES. Las direcciones de cuando vivía dentro de Operaciones llevan a su lugar nuevo, conservando
             la búsqueda (?nueva=1, ?id=, filtros, ?sub=). */}
-        <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
-        <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />
-        <Route path="/custodias/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasConfiguracion /></SectionRoute></ProtectedLayout>} />
-        <Route path="/custodias/procedimientos" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasProcedimientos /></SectionRoute></ProtectedLayout>} />
-        <Route path="/custodias/clientes" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CustodiasClientes /></SectionRoute></ProtectedLayout>} />
-        {/* Los guardias son lo único que Custodias y Operaciones comparten: la misma pantalla se abre desde los dos menús. */}
-        <Route path="/custodias/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><GuardiasList modoOperaciones /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/configuracion" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasConfiguracion /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/procedimientos" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasProcedimientos /></SectionRoute></ProtectedLayout>} />
+        <Route path="/custodias/clientes" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasClientes /></SectionRoute></ProtectedLayout>} />
+        {/* Custodias y Operaciones comparten su listado propio de guardias (no el de RRHH): la misma pantalla en los dos menús. */}
+        <Route path="/custodias/guardias" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><ListadoGuardiasOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/clientes" element={<Navigate to="/custodias/clientes" replace />} />
         <Route path="/operaciones/viajes" element={<RedirigirConParametros a="/custodias/viajes" />} />
         <Route path="/operaciones/viajes/configuracion" element={<RedirigirConParametros a="/custodias/configuracion" />} />
@@ -578,6 +593,9 @@ function AppInner() {
         <Route path="/contabilidad/trabajador" element={<Navigate to="/contabilidad/pagos" replace />} />
         <Route path="/contabilidad/facturas" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><FacturasPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/cobros" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CobrosPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/gastos" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><GastosPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/proveedores" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ProveedoresPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/caja-chica" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CajaChicaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/reportes" element={<Navigate to="/contabilidad?pestana=reportes" replace />} />
         <Route path="/contabilidad/configuracion" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ContabilidadConfiguracionPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/tarifas" element={<RedirigirConParametros a="/contabilidad/configuracion" />} />
@@ -591,6 +609,8 @@ function AppInner() {
         <Route path="/contratacion-publica/configuracion" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Operaciones (2026-11-05): contratos, horarios y bitácoras de guardianía, con su propia sección de permisos. */}
         <Route path="/operaciones" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpResumen /></SectionRoute></ProtectedLayout>} />
+        {/* Entidades en Operaciones (2026-12-08): la misma pantalla de Contratación Pública, solo para ver y crear. */}
+        <Route path="/operaciones/entidades" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><CPEntidadesPublicasList modo="operaciones" /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/contratos" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpContratosList /></SectionRoute></ProtectedLayout>} />
         {/* Crear y editar un contrato abren una ventana (2026-11-06); estas direcciones quedan para enlaces guardados. */}
         <Route path="/operaciones/contratos/nuevo" element={<Navigate to="/operaciones/contratos?nuevo=1" replace />} />
@@ -602,7 +622,11 @@ function AppInner() {
         <Route path="/operaciones/bitacoras/:id" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpBitacoraDetalle /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/supervision" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpSupervision /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/supervision/:id" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpCronogramaEditor /></SectionRoute></ProtectedLayout>} />
-        <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><GuardiasList modoOperaciones /></SectionRoute></ProtectedLayout>} />
+        {/* Puntualidad es ahora una pestaña del Resumen; el enlace viejo (avisos de la campana ya guardados) lleva allá. */}
+        <Route path="/operaciones/puntualidad" element={<Navigate to="/operaciones?vista=puntualidad" replace />} />
+        {/* «Llegué al puesto» se reemplazó por la app del guardia; un acceso guardado lleva allá. */}
+        <Route path="/operaciones/llegue" element={<Navigate to="/guardia" replace />} />
+        <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><ListadoGuardiasOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/inventario" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpInventario /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Las URLs de antes de mover el módulo siguen funcionando (avisos, correos y marcadores guardados). */}
@@ -701,6 +725,10 @@ function AppInner() {
         <Route path="/marketing/calendario" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCalendarioPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/radar" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingRadarPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/integraciones" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingIntegracionesPage /></SectionRoute></ProtectedLayout>} />
+        {/* El cliente ideal ahora es una pestaña de Marketing → Configuración (2026-12-08). */}
+        <Route path="/marketing/cliente-ideal" element={<Navigate to="/marketing/configuracion?tab=cliente-ideal" replace />} />
+        {/* Prospectos: oculto por decisión de Leidy 2026-12-08 (la pantalla y el backend siguen en el código, sin entrada). */}
+        <Route path="/marketing/prospectos" element={<Navigate to="/marketing" replace />} />
         <Route path="/marketing/campanias/:id" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCampaniaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/biblioteca" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingBibliotecaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/configuracion" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingConfiguracionPage /></SectionRoute></ProtectedLayout>} />

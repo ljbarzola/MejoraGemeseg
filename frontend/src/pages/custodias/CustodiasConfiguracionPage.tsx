@@ -58,12 +58,12 @@ const ANTIGUAS: Record<string, { pestana: Pestana; bloque: string }> = {
 const PASOS: { titulo: string; texto: string }[] = [
   { titulo: 'Viaje › Firmas', texto: 'En qué momento firma el cliente la guía (al salir, al llegar o en los dos), si la firma es obligatoria y qué clientes tienen un acuerdo distinto al general. Cada viaje también puede cambiarlo.' },
   { titulo: 'Viaje › Campos de la guía', texto: 'Los datos que se piden además de los fijos, como los sellos de los contenedores. Cada campo dice dónde va (viaje, contenedor u hacienda), qué tipo de dato es, si es obligatorio, quién lo llena y si sale en el PDF. Desactivar un campo no borra lo que ya se escribió en los viajes. Aquí también se cambia el prefijo de la numeración automática de las guías (por ejemplo GEM-0001).' },
-  { titulo: 'Viaje › Fotos', texto: 'Las fotos que el celular le pide al custodio al salir y al llegar, para cada tipo de servicio (Puerto, Hacienda, VIP). Cada una puede ser obligatoria (si falta, el custodio escribe por qué) y admitir varias fotos, como la carga vista desde varios lados. El custodio puede tomarlas con la cámara o subirlas de la galería, y siempre puede agregar fotos sueltas.' },
+  { titulo: 'Viaje › Fotos', texto: 'Las fotos que el celular le pide al custodio al salir y al llegar, para cada tipo de servicio (Contenedores, Hacienda, VIP). Cada una puede ser obligatoria (si falta, el custodio escribe por qué) y admitir varias fotos, como la carga vista desde varios lados. El custodio puede tomarlas con la cámara o subirlas de la galería, y siempre puede agregar fotos sueltas.' },
   { titulo: 'Viaje › Rutas', texto: 'Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.' },
   { titulo: 'Seguimiento › Seguimiento', texto: 'Cada cuántos minutos marca el custodio durante el viaje (cada viaje puede escoger otro intervalo), cuántos minutos de gracia hay antes de que suene la alarma en la oficina, cada cuánto el celular toma su ubicación, cuándo una parada se considera larga y qué motivos de parada ofrece el celular. Las rutas pueden llevar coordenadas en sus puntos para que no se pregunte por una parada en un lugar previsto.' },
   { titulo: 'Envío al cliente › Correo', texto: 'Las copias, el asunto y el texto que vienen escritos al enviar una guía al cliente. Puedes usar {guia}, {cliente} y {fecha}.' },
   { titulo: 'Envío al cliente › Documentos', texto: 'El código, la versión y la fecha de vigencia que salen en la cabecera de la guía y del reporte de trazabilidad (control de documentos BASC / ISO), y el envío automático al cliente cuando el viaje llega: qué documentos van y si el reporte incluye las marcaciones que no se hicieron. Se envía al correo del cliente de Clientes; si no tiene, Operaciones recibe una notificación en la app.' },
-  { titulo: 'Celulares y PIN › Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. «Desvincular» cierra sus sesiones y lo deja sin viajes; si hace falta usarlo otra vez, «Vincular de nuevo» da un código nuevo.' },
+  { titulo: 'Celulares y PIN › Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. En el «⋯» de cada celular: «Vincular de nuevo (nuevo código)» sirve si el celular se reinició o se borró la app (lo desvincula y te da el código en un solo paso); «Desvincular» hace que deje de funcionar pero sigue en la lista; «Eliminar» lo saca de la lista (sus viajes siguen mostrando su nombre).' },
   { titulo: 'Celulares y PIN › Custodios con PIN', texto: 'Quién puede entrar al celular del viaje: cada persona usa su cédula y un PIN de 4 dígitos. Se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.' },
   { titulo: 'Espacio › Espacio', texto: 'Cuántas fotos de los viajes hay guardadas y cuánto ocupan. Un administrador puede borrar las fotos de los viajes anteriores a una fecha; las firmas y los PDF enviados no cambian.' },
 ];
@@ -108,7 +108,7 @@ function Ayuda({ onClose }: { onClose: () => void }) {
  */
 export default function CustodiasConfiguracion() {
   const { canWrite } = usePermissions();
-  const soloLectura = !canWrite('OPERACIONES');
+  const soloLectura = !canWrite('CUSTODIAS');
   const [params, setParams] = useSearchParams();
   const pedida = params.get('sub') ?? params.get('pestana') ?? '';
   const pedidaEsNueva = PESTANAS.some((p) => p.key === pedida);

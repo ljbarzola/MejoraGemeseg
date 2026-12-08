@@ -104,6 +104,17 @@ export class CPInformesService {
     }
 
     let horarioMensualId = dto.horarioMensualId ?? null;
+    if (horarioMensualId) {
+      // El horario tiene que ser de este contrato (y de esta empresa): si no, el informe mostraría
+      // el personal de otro contrato u otra empresa.
+      const horario = await this.prisma.cPHorarioMensual.findFirst({
+        where: { id: horarioMensualId, contratoId: dto.contratoId, companyId },
+        select: { id: true },
+      });
+      if (!horario) {
+        throw new BadRequestException('El horario elegido no pertenece a este contrato.');
+      }
+    }
     if (!horarioMensualId) {
       const horarioAprobado = await this.prisma.cPHorarioMensual.findFirst({
         where: {

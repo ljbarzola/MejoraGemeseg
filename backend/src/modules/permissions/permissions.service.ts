@@ -8,6 +8,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   asegurarCustodiasEnOperaciones,
+  asegurarSeccionCustodias,
   asegurarSeccionOperaciones,
 } from './operaciones-seccion.schema';
 import { asegurarSistemasPorEmpresa } from './sistemas-seccion.schema';
@@ -40,9 +41,10 @@ export const ALL_SECTIONS = [
   // creada y sin módulos, necesita poder poner su logo y sus colores desde el primer día.
   { key: 'COMPANY_SETTINGS', label: 'Mi Empresa', alwaysEnabled: true },
   { key: 'COMPANIES', label: 'Empresas', alwaysEnabled: false },
-  // Custodias ya NO es una sección (2026-11-18): los viajes son parte de Operaciones y los gobierna
-  // OPERACIONES (asegurarCustodiasEnOperaciones la enciende donde estaba Custodias). Las filas
-  // 'CUSTODIAS' que queden en CompanySection/UserPermission se ignoran.
+  // Custodias volvió a ser una sección propia (2026-12-08): cada módulo tiene su permiso y quien
+  // «Escribe» en uno tiene todo dentro de él. Antes (2026-11-18) los viajes colgaban de OPERACIONES;
+  // asegurarSeccionCustodias copia, una sola vez, el acceso que cada empresa y cada persona tenía en
+  // Operaciones, para que nadie pierda los viajes.
   { key: 'RRHH', label: 'Recursos Humanos', alwaysEnabled: false },
   { key: 'VENTAS', label: 'Ventas y CRM', alwaysEnabled: false },
   {
@@ -54,6 +56,8 @@ export const ALL_SECTIONS = [
   // bitácoras de guardianía) y sirve a cualquier cliente, público o privado. Las empresas que ya
   // tenían Contratación Pública la reciben encendida una sola vez (operaciones-seccion.schema.ts).
   { key: 'OPERACIONES', label: 'Operaciones', alwaysEnabled: false },
+  // Custodias (escoltas de carga: viajes, monitoreo, clientes, procedimientos). Permiso propio.
+  { key: 'CUSTODIAS', label: 'Custodias', alwaysEnabled: false },
   // Herramientas ya NO es una sección (2026-10-06): quedó huérfana al fusionarse
   // en Sistemas y seguía apareciendo en Permisos usuarios sin gobernar nada. Las
   // filas UserPermission 'TOOLS' que ya existan en la base se ignoran.
@@ -142,13 +146,51 @@ export const SECCIONES_CERRADAS_POR_DEFECTO: string[] = [
   'MARKETING',
 ];
 
-/** Una fila de permiso de una sección que ya no existe (TOOLS, CUSTODIAS) se ignora. */
+/** Una fila de permiso de una sección que ya no existe (TOOLS) se ignora. */
 export const esSeccionVigente = (p: { section: string }) =>
   ALL_SECTIONS.some((a) => a.key === p.section);
 
 /** ¿Qué pasa con una sección cuando la persona no tiene fila de permiso? */
 export function permiteSinFila(section: string): boolean {
   return !SECCIONES_CERRADAS_POR_DEFECTO.includes(section);
+}
+
+/**
+ * Secciones donde una persona SIN fila de permiso puede VER pero no ESCRIBIR (2026-12-08).
+ * Contratación Pública y Operaciones guardan contratos, puestos, horarios y entregas a entidades
+ * públicas (borrar un contrato arrastra todo lo de abajo): escribir exige que alguien se lo haya
+ * dado en Permisos usuarios. Ver sigue abierto para no dejar fuera de golpe a quien hoy trabaja
+ * sin fila. Como los contratos aceptan cualquiera de las dos (@SectionAny), las dos van cerradas:
+ * si solo una lo estuviera, la otra seguiría abriendo la escritura.
+ */
+export const SECCIONES_SOLO_VER_SIN_FILA: string[] = ['CONTRATACION_PUBLICA', 'OPERACIONES', 'CUSTODIAS'];
+
+/**
+ * ¿Una sección «fija para todos» deja ESCRIBIR sin fila de permiso? Fija significa «la ve todo el
+ * mundo»; en las de «solo ver sin fila» no regala la escritura: ahí solo escribe quien tiene su fila.
+ */
+export function fijaDaAcceso(section: string, access: 'view' | 'write'): boolean {
+  return access === 'view' || !SECCIONES_SOLO_VER_SIN_FILA.includes(section);
+}
+
+/** Cabecera con la que la pantalla dice desde qué módulo trabaja (ver sectionParaPeticion). */
+export const CABECERA_MODULO = 'x-modulo';
+
+/**
+ * Los contratos, puestos y entidades se usan desde varios módulos con las mismas pantallas. Cada
+ * módulo manda con su propio permiso: la pantalla indica su módulo en la cabecera `X-Modulo` y aquí se
+ * elige UNA sección de las que acepta la ruta (nunca «cualquiera»). Sin cabecera (o con una que la ruta
+ * no acepta) se usa Contratación Pública, dueña de las direcciones `contratacion-publica/...`.
+ */
+export function sectionParaPeticion(sections: string[], modulo?: string | string[]): string {
+  const pedido = (Array.isArray(modulo) ? modulo[0] : modulo)?.trim().toUpperCase();
+  if (pedido && sections.includes(pedido)) return pedido;
+  return sections.includes('CONTRATACION_PUBLICA') ? 'CONTRATACION_PUBLICA' : sections[0];
+}
+
+/** ¿Una persona sin fila de permiso puede escribir en la sección? */
+export function permiteEscribirSinFila(section: string): boolean {
+  return permiteSinFila(section) && !SECCIONES_SOLO_VER_SIN_FILA.includes(section);
 }
 
 @Injectable()
@@ -174,7 +216,14 @@ export class PermissionsService implements OnModuleInit {
         this.prisma as unknown as Parameters<typeof asegurarCustodiasEnOperaciones>[0],
       );
       if (custodias) {
-        this.logger.log('Sección OPERACIONES encendida donde estaba Custodias (Custodias ya no es una sección).');
+        this.logger.log('Sección OPERACIONES encendida donde estaba Custodias (migración de 2026-11).');
+      }
+      // Custodias vuelve a tener permiso propio: se copia, una vez, el acceso que había en Operaciones.
+      const custodiasSeccion = await asegurarSeccionCustodias(
+        this.prisma as unknown as Parameters<typeof asegurarSeccionCustodias>[0],
+      );
+      if (custodiasSeccion) {
+        this.logger.log('Sección CUSTODIAS encendida (empresas y personas) donde ya estaba OPERACIONES.');
       }
     } catch (err) {
       this.logger.error(
@@ -242,11 +291,13 @@ export class PermissionsService implements OnModuleInit {
     if (esSeccionSiempreVisible(section)) return true;
     if (esAdminDeEmpresaEnSeccionBase(user, section)) return true;
     const fijas = await this.getFixedSections(user.companyId);
-    if (fijas.includes(section)) return true;
+    if (fijas.includes(section) && fijaDaAcceso(section, access)) return true;
 
     const perms = await this.getUserPermissions(user.userId);
     const perm = perms.find((p) => p.section === section);
-    if (!perm) return permiteSinFila(section);
+    if (!perm) {
+      return access === 'write' ? permiteEscribirSinFila(section) : permiteSinFila(section);
+    }
 
     return access === 'write' ? perm.canWrite : perm.canView;
   }
@@ -427,7 +478,8 @@ export class PermissionsService implements OnModuleInit {
     return users
       .filter(
         (u) =>
-          sinRestriccion || u.permissions.length === 0 || u.permissions[0].canWrite,
+          sinRestriccion ||
+          (u.permissions.length === 0 ? permiteEscribirSinFila(section) : u.permissions[0].canWrite),
       )
       .map((u) => u.id);
   }
@@ -454,6 +506,8 @@ export class PermissionsService implements OnModuleInit {
         // Sin fila de permiso: ¿la persona entra o no? Lo necesita la pantalla
         // de Permisos Usuarios para mostrar lo que de verdad puede hacer.
         cerradaPorDefecto: !permiteSinFila(s.key),
+        // Sin fila entra a ver pero no escribe (Contratación Pública y Operaciones).
+        soloVerPorDefecto: SECCIONES_SOLO_VER_SIN_FILA.includes(s.key),
       };
     });
   }
@@ -594,7 +648,7 @@ export class PermissionsService implements OnModuleInit {
       },
       orderBy: { fullName: 'asc' },
     });
-    // Las filas de secciones que ya no existen (TOOLS, CUSTODIAS) se ignoran: no se cuentan
+    // Las filas de secciones que ya no existen (TOOLS) se ignoran: no se cuentan
     // («12/11 secciones») ni se muestran.
     return users.map((u) => ({ ...u, permissions: u.permissions.filter(esSeccionVigente) }));
   }
@@ -687,6 +741,12 @@ export class PermissionsService implements OnModuleInit {
     for (const section of SECCIONES_CERRADAS_POR_DEFECTO) {
       if (!userPerms.some((p) => p.section === section)) {
         userPerms.push({ section, canView: false, canWrite: false });
+      }
+    }
+    // En las de «solo ver sin fila», sin fila = ve pero no escribe (el frontend toma la fila como final).
+    for (const section of SECCIONES_SOLO_VER_SIN_FILA) {
+      if (!userPerms.some((p) => p.section === section)) {
+        userPerms.push({ section, canView: true, canWrite: false });
       }
     }
     return {

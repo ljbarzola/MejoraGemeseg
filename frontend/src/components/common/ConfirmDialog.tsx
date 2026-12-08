@@ -40,7 +40,8 @@ export default function ConfirmDialog({
           </h3>
         </div>
         <div className="modal-body">
-          <p style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>{message}</p>
+          {/* <div> y no <p>: varios mensajes traen listas (<ul>) y un <ul> dentro de <p> es HTML inválido. */}
+          <div style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>{message}</div>
         </div>
         <div className="modal-actions">
           {!hideCancel && (

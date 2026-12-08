@@ -66,7 +66,8 @@ export default function LotDetail() {
   // El servidor devuelve la lista `receptions` (cada recepción forma su propio lote, así que es una).
   const recepcion = lot.receptions?.[0] || null;
   const receptionUnit = recepcion?.unitOfMeasure || null;
-  const origWeight = getOrigWeight(lot.netWeight, receptionUnit);
+  // Lo recibido (suma de las entregas), no `lot.netWeight`: ese baja con cada embarque.
+  const origWeight = getOrigWeight(lot.receivedKg ?? lot.netWeight, receptionUnit);
   const unitAbbr = UNIT_ABBR[receptionUnit] || 'kg';
 
   return (
@@ -127,7 +128,7 @@ export default function LotDetail() {
             <strong>Peso Neto:</strong> {lot.netWeight.toLocaleString()} kg
             {origWeight && (
               <span style={{ fontSize: '13px', color: '#2b6cb0', marginLeft: '8px', fontWeight: 600 }}>
-                ({origWeight.value} {origWeight.abbr} originales)
+                ({origWeight.value} {origWeight.abbr} recibidos)
               </span>
             )}
           </div>
@@ -155,7 +156,7 @@ export default function LotDetail() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
               <span>Se recibió en: <strong>{UNIT_FULL[receptionUnit]}</strong></span>
-              <span>Peso original: <strong>{origWeight?.value} {unitAbbr}</strong></span>
+              <span>Peso original recibido: <strong>{origWeight?.value} {unitAbbr}</strong></span>
               <span>Factor de conversión: <strong>1 {unitAbbr} = {factorUnidad(receptionUnit) ?? '—'} kg</strong></span>
             </div>
             <div style={{ marginTop: '6px', color: '#718096', fontSize: '12px' }}>

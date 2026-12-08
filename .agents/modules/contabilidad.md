@@ -1,18 +1,19 @@
 # Módulo: Contabilidad (`/contabilidad`)
 
-Dinero de las custodias: tarifas por tipo, pagos por persona y viaje, extras/descuentos, rol de pago y matriz (PDF/Excel), dashboard con montos. Hoy cubre solo custodias; cobranza, Cacao y otras cuentas quedan fuera. Viajes: `custodias.md`.
+Dinero de las custodias: tarifas por tipo, pagos por persona y viaje, extras/descuentos, rol de pago y matriz (PDF/Excel), dashboard con montos. La facturación, cobros y notas de crédito viven en `contabilidad-facturacion.md`. Viajes: `custodias.md`.
 
 ## Permisos
 - Sección `CONTABILIDAD`: apagada por empresa (`alwaysEnabled: false`, la enciende un super admin) y cerrada por defecto (sin fila `UserPermission` no hay acceso). Quien tiene Operaciones/viajes NO ve dinero.
 - Las rutas piden empresa (un super admin sin empresa recibe un aviso corto).
 
 ## Endpoints (`/contabilidad`)
-- `GET /dashboard` (`mes`): `kpis` (viajes finalizados, total a pagar, personas a pagar, promedio por viaje, viajes sin tarifa), `por_tipo`, `por_mes` (6 meses), `por_cliente` y `por_persona` (top 6 por costo). Total a pagar y por persona incluyen ajustes; promedio por viaje y costo por tipo usan solo viajes.
+- `GET /dashboard` (`mes` o `desde`/`hasta`): `kpis` (viajes finalizados, total a pagar = `total_nomina_usd`, `pagado_usd` = lo REALMENTE registrado como pagado (suma de los totales congelados), `por_pagar_usd` = total − pagado, personas a pagar, promedio por viaje, viajes sin tarifa), `por_tipo`, `por_mes` (6 meses, con `pagado_usd`), `por_cliente` y `por_persona` (top 6 por costo). Total a pagar y por persona incluyen ajustes; promedio por viaje y costo por tipo usan solo viajes. Una persona es UNA sola clave en todo el módulo (`clavePersona`: cédula o, si falta, nombre en minúsculas): dashboard, pagos, rol y matriz cuentan igual a quien aparece sin cédula (M2).
 - `GET /tarifas` (vigente hoy por tipo, null = sin definir, e historial); `POST /tarifas` (`tipo`, `valorPorPersona` > 0, `vigenteDesde`; misma fecha y tipo la reemplaza); `PATCH /tarifas/:id` y `DELETE /tarifas/:id` actúan sobre CUALQUIER tarifa (también las futuras): los pendientes se recalculan, lo pagado conserva su monto congelado.
 - `GET /pagos`: una fila por persona y viaje de TODOS los viajes `LLEGO` (fecha, guía, tipo, rol, persona, cédula, cliente, placa, monto = tarifa, `ajuste` = extras − descuentos ligados a ese viaje y persona, `total`, `sinTarifa`, `diaViaje`, `tarifaDesde` = día de la primera tarifa del tipo o null). La pantalla filtra por columna.
-- `POST /pagos/registrar` (`items: [{custodiaId, rol}]`, `fecha`, `referencia`), `PATCH /pagos/registrados/:id` (día y referencia), `POST /pagos/deshacer` (`ids`).
+- `POST /pagos/registrar` (`items: [{custodiaId, rol}]`, `fecha`, `referencia`): TODO O NADA en una transacción. Se valida cada fila antes de escribir; si una no tiene tarifa o no existe se rechaza el lote entero con «…No se registró ningún pago.». Responde `{registrados, yaPagados}` (los duplicados o ya pagados se cuentan una vez) (M1), `PATCH /pagos/registrados/:id` (día y referencia), `POST /pagos/deshacer` (`ids`).
 - `GET/POST /ajustes`, `PATCH/DELETE /ajustes/:id`: `tipo` EXTRA|DESCUENTO, `persona`/`cedula`, `monto` > 0 (el signo lo da el tipo), `concepto` obligatorio, `fecha`, `custodiaId` opcional. Ligado a un viaje: la persona debe haber participado y la fecha es la del viaje; si el viaje se borra, el ajuste queda suelto (conserva la guía como texto). Tabla `ContabAjusteCustodia`, creada al arrancar, sin modelo Prisma.
-- `GET /nomina/pdf` y `GET /nomina/excel` (`fechaInicio`, `fechaFin`, `cedula`, `documento`): ver «Rol de pago y matriz».
+- `GET /nomina/pdf` y `GET /nomina/excel` (`fechaInicio`, `fechaFin`, `cedula` o `persona` para quien no tiene cédula, `documento`): ver «Rol de pago y matriz».
+- Fechas imposibles (2026-02-31) en tarifas, ajustes, pagos y nómina devuelven 400 con «La fecha X no existe en el calendario» (`esDiaValido` compara ida y vuelta; helper `exigirDia`).
 
 ## Reglas de negocio
 1. A cada persona de un viaje se le paga tarifa + sus ajustes; si el pago está registrado, lo congelado.
@@ -29,11 +30,14 @@ Dinero de las custodias: tarifas por tipo, pagos por persona y viaje, extras/des
 - Un viaje con pagos registrados no se elimina, no vuelve al inicio ni cambia de tipo/personal (`CustodiasService.exigirSinPagos`); sus ajustes ligados no se tocan hasta deshacer el pago.
 
 ## Pantallas
-- Menú: «Dashboard», «Pagos», «Tarifas». Redirecciones: `/contabilidad/nomina` y `/contabilidad/trabajador` → `/contabilidad/pagos`.
+- Menú: «Dashboard», «Pagos», «Facturas», «Cobros», «Gastos», «Proveedores» (Lote 1 de gastos, ver contabilidad-facturacion.md), «Caja chica» (Etapa 2) y «Configuración» (con «Tarifas de custodia» dentro, junto a la numeración y la facturación electrónica). Redirecciones: `/contabilidad/nomina` y `/contabilidad/trabajador` → `/contabilidad/pagos`; `/contabilidad/tarifas` → `/contabilidad/configuracion` (conserva `?nueva=1&tipo=&desde=`).
 - «Pagos» (`/contabilidad/pagos`): listado estándar que se abre con todo (cifras de lo visible, buscador, «Columnas», «Exportar», filtros en cabecera). «Exportar» usa `POST /ventas/exportar-tabla` (abierto también a CUSTODIAS/OPERACIONES y CONTABILIDAD porque solo da formato a las filas que manda la pantalla).
 - Sin tarifa: aviso naranja por tipo con la causa y botón «Definir tarifa de …» (también en el «⋯» de la fila) que abre `/contabilidad/tarifas?nueva=1&tipo=…&desde=…` con el formulario lleno.
 - Ajustes: botón «Extras y descuentos» de Pagos abre `AjustesModal` (crear, editar, eliminar); la fila tiene «Agregar extra o descuento». No hay pestaña propia.
-- Dashboard con las piezas del de Custodias, con montos.
+- Dashboard: pestañas Resumen, Facturación, Pagos de custodia y Reportes. «Pagado al personal» = lo registrado como pagado, con «Falta pagar» aparte; «Pagos de custodia» muestra «Ya pagado» y «Total a pagar por mes».
+- «Tarifas de custodia» (Configuración, `TarifasPage.tsx` + `tarifas.css`, 2026-12-07): panel «Lo que se paga hoy» con un bloque por tipo (valor por persona, por viaje, desde cuándo rige, próxima tarifa programada y «Cambiar/Definir tarifa») y el historial como tabla estándar (buscador, «Columnas», limpiar, `ColumnFilter` en cada cabecera; columnas Por persona, Por viaje, Rige desde, Hasta = día antes de la siguiente del mismo tipo, Estado Vigente/Próxima/Anterior). Formulario en `FormModal` con «Falta/Revisar», valor con «$» y cálculo por viaje, aviso si la fecha ya pasó o si reemplaza otra tarifa del mismo día. Una fecha imposible escrita a mano (31/02) bloquea guardar: `DateInput` avisa con `onInvalidoChange` (también en el ajuste).
+- Donas del Dashboard: el centro va abreviado (`dineroCorto`: «$3.1 mil») con el valor entero en el tooltip (`centroCompleto`) y la leyenda en dólares (`formato`); la `Dona` compartida achica la letra si aun así no cabe. La gráfica de líneas (`LineasGrafico`, solo la usa Contabilidad) tiene la leyenda en una fila y separa las cifras del último mes.
+- Las tablas de Pagos, Facturas y Cobros llevan la clase `tabla-compacta` (sin recortes a 1530 px). En Cobros, «Dinero cobrado» no cuenta las retenciones (igual que el Dashboard) y dice cuánto se retuvo aparte.
 
 ## Rol de pago y matriz
 - Botón «Rol de pago y matriz» → «¿Qué necesitas?»: `resumen` (matriz de todo el personal), `persona` (rol de una persona), `detalle` (detalle de viajes), `cronologica` (matriz cronológica); con «Así saldrá» y el archivo PDF o Excel.
@@ -41,8 +45,13 @@ Dinero de las custodias: tarifas por tipo, pagos por persona y viaje, extras/des
 - Rol de pago: subtotal de viajes + ajustes = total neto; quien tiene solo un descuento y sin viajes también sale. Ajustes al pie de la matriz.
 - La matriz cronológica tiene una columna por cada persona CON VIAJES en el período (no las del padrón).
 - Los PDF imprimen hora de Ecuador (`NominaPdfService`).
+- Día y orden (M4): la fecha de cada viaje en matriz y rol es el día de Ecuador (UTC-5) y las filas van por fecha de viaje ascendente (después guía). Un viaje a las 04:30 UTC del 19 sale el 18.
+- Aviso por viajes sin tarifa (M5, `nomina-aviso.util.ts`): si hay viajes sin tarifa, TODOS los PDF llevan una caja roja «ATENCIÓN … INCOMPLETO», las celdas dicen «SIN TARIFA» y los Excel traen una fila roja arriba (hojas menos «Ajustes») con las celdas naranja. Una persona sin viajes sin tarifa no ve el aviso.
+- El selector de «Rol de pago» incluye a quien no tiene cédula (`n:nombre`, «(sin cédula)»).
 
 ## Pendientes
 - Sin pantalla de ayuda propia.
+- No se hizo (auditoría de contabilidad, 2026-12-07): firma de recibido del rol, ajustes sueltos pagables, un solo borrador por oportunidad (M10), bitácora de cambios (M11), promedio por viaje que excluya los viajes sin tarifa, y «Facturas» sigue abriendo con «Últimos 90 días».
+- La clave de acceso del SRI se guarda al descargar el XML firmado (GET con efecto): moverla a POST. Hoy solo se exige permiso de escritura para `firmar=1`.
 - Idea no construida: que Operaciones vea la entidad de cada custodio (dato de RRHH/Contratación Pública, `AsignacionGuardia`).
 - Otros: `.agents/PENDIENTES_CUSTODIAS_CONTABILIDAD.md`.

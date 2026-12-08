@@ -765,7 +765,7 @@ export class AiService implements OnModuleInit {
       cacaoAgenteDisponible:
         seccion === null && (await this.tieneAgenteDeSistema(allowedKeys, SCOPE_CACAO, 'CACAO')),
       custodiaAgenteDisponible:
-        seccion === null && (await this.tieneAgenteDeSistema(allowedKeys, SCOPE_CUSTODIA, 'OPERACIONES')),
+        seccion === null && (await this.tieneAgenteDeSistema(allowedKeys, SCOPE_CUSTODIA, 'CUSTODIAS')),
       operacionesAgenteDisponible:
         seccion === null && (await this.tieneAgenteDeSistema(allowedKeys, SCOPE_OPERACIONES, 'OPERACIONES')),
       kbContext,

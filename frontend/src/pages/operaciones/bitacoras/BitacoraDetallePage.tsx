@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Bot, CheckCircle2, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bot, CheckCircle2, ChevronDown, ChevronUp, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import {
   actualizarHallazgoBitacora,
   eliminarBitacora,
@@ -39,6 +39,8 @@ import {
   textoOrigen,
 } from '../../../utils/bitacoras';
 import { mensajeError } from '../../../utils/entregasCp';
+import BitacoraAppLinea from '../../../components/operaciones/guardia/BitacoraAppLinea';
+import '../../../styles/operaciones-bitacoras.css';
 
 interface FilaRegistro {
   fecha: string;
@@ -121,6 +123,10 @@ export default function BitacoraDetallePage() {
 
   const [accionHallazgo, setAccionHallazgo] = useState<{ h: HallazgoBitacora; estado: 'RESUELTO' | 'DESCARTADO' } | null>(null);
   const [confirmando, setConfirmando] = useState<'releer' | 'borrar' | null>(null);
+  // En las bitácoras armadas por la app el formulario «Lo que dice la hoja» va plegado.
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const avisoRef = useRef<HTMLDivElement>(null);
 
   const aplicar = useCallback((d: BitacoraDetalle) => {
     setDet(d);
@@ -167,6 +173,13 @@ export default function BitacoraDetallePage() {
       .then(aplicar)
       .catch((err) => setError(mensajeError(err, 'No se pudo cargar la bitácora.')));
   }, [bitacoraId, aplicar]);
+
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
+  useEffect(() => {
+    if (aviso) avisoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [aviso]);
 
   const fechaPorDefecto = det?.fechas[0] ?? new Date().toISOString().slice(0, 10);
   const fechasActuales = useMemo(
@@ -324,167 +337,104 @@ export default function BitacoraDetallePage() {
 
   const color = RESULTADO_COLOR[det.resultado];
   const abiertos = det.hallazgos.filter((h) => h.estado === 'ABIERTO');
-  const tieneArchivo = !!det.archivoKey;
+  // La armó sola la app del guardia: sin foto ni lectura del agente.
+  const deApp = det.origenLectura === 'APP';
+  const tieneArchivo = !!det.archivoKey && !deApp;
   const bloquear = !puedeEscribir || ocupado !== null;
 
-  return (
-    <div className="page-container">
-      <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-        <button className="cacao-back-btn" onClick={() => navigate('/operaciones/bitacoras?vista=lista')} style={{ alignSelf: 'flex-start' }}>
-          <ArrowLeft size={16} strokeWidth={2.4} /> Volver
-        </button>
-        <OperacionesPageHeader
-          title={`Bitácora n.º ${det.id} · ${det.puestoNombre}`}
-          description={`${det.entidadNombre} · Contrato ${det.contratoNumero} · ${periodoBitacora(det.fechaDesde, det.fechaHasta)} · subida por ${det.subidoPorNombre} el ${formatFechaHoraSync(det.createdAt)} · ${textoOrigen(det.origenLectura, det.estadoLectura)}`}
-          actions={
-            <>
-              {tieneArchivo && (
-                <button className="btn-secondary" disabled={bloquear} onClick={() => setConfirmando('releer')} title="El agente vuelve a leer la foto. Reemplaza lo leído y lo que corrigiste.">
-                  <RefreshCw size={16} className={ocupado === 'releer' ? 'spin' : undefined} /> {ocupado === 'releer' ? 'Leyendo…' : 'Volver a leer con el agente'}
-                </button>
+  // ---------------------------------------------------------------- faltas registradas con «No llegó»
+  const bloqueAusencias = det.ausencias && det.ausencias.length > 0 && (
+    <div className="admin-section bt-seccion" style={{ background: '#f0fff4', border: '1px solid #c6f6d5' }}>
+      <h3 className="bt-seccion-titulo" style={{ color: '#276749' }}>Faltas ya registradas en estos días</h3>
+      <p className="bt-seccion-ayuda">
+        Se registraron con «No llegó» antes de esta hoja. La revisión las toma en cuenta: quien cubrió ocupa el turno de quien faltó.
+      </p>
+      <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.86rem' }}>
+        {det.ausencias.map((a) => (
+          <li key={a.id}>
+            <strong>{a.guardiaNombre}</strong> no llegó el {fechaCorta(a.fecha)} ({MOTIVO_AUSENCIA_LABEL[a.motivo].toLowerCase()}{a.hora ? `, ${a.hora}` : ''}).{' '}
+            {a.estado === 'CUBIERTA' ? `Lo cubrió ${a.reemplazoNombre}.` : 'Nadie lo cubrió.'}{' '}
+            <span style={{ color: '#718096' }}>Registró {a.registradaPorNombre}.</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  // ---------------------------------------------------------------- hallazgos
+  const bloqueHallazgos = (
+    <div className="admin-section bt-seccion">
+      <h3 className="bt-seccion-titulo">Qué encontró la revisión</h3>
+      <p className="bt-seccion-ayuda">
+        Compara lo que dice la hoja con el horario del puesto. Resuelve o descarta cada hallazgo con una nota: queda en el historial.
+      </p>
+      {det.hallazgos.length === 0 ? (
+        <p style={{ margin: 0, color: '#276749', fontWeight: 600, fontSize: '0.88rem' }}>
+          {det.resultado === 'CONFORME' ? 'Todo cuadra: quienes aparecen son quienes debían estar, en su horario.' : 'No hay hallazgos.'}
+        </p>
+      ) : (
+        <div className="bt-hallazgos-lista">
+          {det.hallazgos.map((h) => (
+            <div key={h.id} className={`bt-hallazgo${h.estado === 'ABIERTO' ? '' : ' bt-hallazgo--cerrado'}`} style={{ borderLeftColor: SEVERIDAD_COLOR[h.severidad].fg }}>
+              <div className="bt-hallazgo-cab">
+                <span className="status-badge" style={{ background: SEVERIDAD_COLOR[h.severidad].bg, color: SEVERIDAD_COLOR[h.severidad].fg }}>{SEVERIDAD_LABEL[h.severidad]}</span>
+                <strong>{TIPO_HALLAZGO_LABEL[h.tipo] ?? h.tipo}</strong>
+                {h.estado !== 'ABIERTO' && <span className="status-badge" style={{ background: '#e2e8f0', color: '#4a5568' }}>{ESTADO_HALLAZGO_LABEL[h.estado]}</span>}
+              </div>
+              <div className="bt-hallazgo-msg">{h.mensaje}</div>
+              {h.estado === 'ABIERTO' && h.tipo === 'GUARDIA_AUSENTE' && det.sugerenciasReemplazo?.[h.id] && (
+                <div style={{ fontSize: '0.8rem', color: '#2d3748' }}>
+                  {det.sugerenciasReemplazo[h.id].length === 0 ? (
+                    <span style={{ color: '#718096' }}>Ningún guardia del contrato tenía descanso o estaba sin turno ese día.</span>
+                  ) : (
+                    <>
+                      <strong>Quién podría cubrir ese día:</strong>
+                      <ul style={{ margin: '2px 0 0', paddingLeft: 18 }}>
+                        {det.sugerenciasReemplazo[h.id].map((s) => (
+                          <li key={s.cedula}>
+                            {s.nombre} · {s.mismoPuesto ? 'de este puesto' : `de ${s.puestoNombre}`} · {s.motivo}.
+                            {s.aviso && <span style={{ color: '#975a16' }}> Ojo: {s.aviso}.</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
+              )}
+              {h.estado !== 'ABIERTO' && h.nota && (
+                <div className="bt-hallazgo-nota">
+                  «{h.nota}» — {h.resueltoPorNombre ?? 'alguien'}{h.resueltoAt ? `, ${formatFechaHoraSync(h.resueltoAt)}` : ''}
+                </div>
               )}
               {puedeEscribir && (
-                <button className="btn-secondary btn-icon-toolbar" style={{ color: '#c53030' }} disabled={ocupado !== null} onClick={() => setConfirmando('borrar')} title="Eliminar la bitácora" aria-label="Eliminar la bitácora">
-                  <Trash2 size={16} />
-                </button>
+                <div className="bt-hallazgo-acciones">
+                  {h.estado === 'ABIERTO' ? (
+                    <>
+                      <button className="btn-secondary" onClick={() => setAccionHallazgo({ h, estado: 'RESUELTO' })}>Resolver</button>
+                      <button className="btn-secondary" onClick={() => setAccionHallazgo({ h, estado: 'DESCARTADO' })}>Descartar</button>
+                    </>
+                  ) : (
+                    <button className="btn-secondary" onClick={() => void reabrirHallazgo(h)}>Reabrir</button>
+                  )}
+                </div>
               )}
-            </>
-          }
-        />
-      </div>
-
-      {error && <div className="form-error" style={{ margin: '12px 0' }}>{error}</div>}
-      {aviso && <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 10, padding: '10px 14px', margin: '12px 0', fontSize: '0.88rem', display: 'flex', gap: 8, alignItems: 'center' }}><CheckCircle2 size={16} /> {aviso}</div>}
-
-      <div style={{ background: color.bg, color: color.fg, borderRadius: 12, padding: '12px 16px', margin: '12px 0', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-        <strong style={{ fontSize: '1.05rem' }}>{RESULTADO_LABEL[det.resultado]}</strong>
-        <span style={{ fontSize: '0.88rem' }}>{RESULTADO_AYUDA[det.resultado]}</span>
-        {abiertos.length > 0 && <span style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '0.88rem' }}>{abiertos.length} hallazgo(s) abierto(s)</span>}
-      </div>
-
-      {det.mensajeLectura && (
-        <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem', display: 'flex', gap: 10 }}>
-          <Bot size={18} style={{ flexShrink: 0, marginTop: 2 }} /> <span>{det.mensajeLectura}</span>
-        </div>
-      )}
-      {det.observaciones && (
-        <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem' }}>
-          <strong>Lo que el agente no pudo leer o dudó:</strong> {det.observaciones}
-        </div>
-      )}
-      {!tieneArchivo && (
-        <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem' }}>
-          Esta bitácora se cargó sin foto: lo que dice la hoja se escribió a mano.
-        </div>
-      )}
-      {!det.puestoExiste && (
-        <div className="form-error">El puesto de esta bitácora ya no existe, así que no se puede comparar con un horario.</div>
-      )}
-      {!puedeEscribir && (
-        <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem' }}>
-          Tu usuario solo puede ver esta bitácora. Para corregir lo leído o resolver hallazgos hace falta permiso de escribir en Operaciones.
-        </div>
-      )}
-
-      <div className={`bitacora-layout${tieneArchivo ? '' : ' bitacora-layout--una'}`}>
-        {/* ---------------------------------------------------------------- foto */}
-        {tieneArchivo && (
-        <div className="admin-section" style={{ padding: 16 }}>
-          <h3 style={{ margin: '0 0 10px', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>La hoja</h3>
-          <div style={{ height: 'min(70vh, 640px)', display: 'flex', flexDirection: 'column' }}>
-            <FilePreview
-              clave={det.id}
-              cargar={() => getArchivoBitacora(det.id)}
-              cargarOriginal={() => getArchivoBitacora(det.id)}
-              nombreArchivo={det.archivoNombre ?? `bitacora-${det.id}`}
-            />
-          </div>
-        </div>
-        )}
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
-          {/* ------------------------------------------------------------ faltas registradas con «No llegó» */}
-          {det.ausencias && det.ausencias.length > 0 && (
-            <div className="admin-section" style={{ background: '#f0fff4', border: '1px solid #c6f6d5' }}>
-              <h3 style={{ margin: '0 0 6px', fontSize: '1rem', color: '#276749' }}>Faltas ya registradas en estos días</h3>
-              <p style={{ margin: '0 0 8px', fontSize: '0.82rem', color: '#4a5568' }}>
-                Se registraron con «No llegó» antes de esta hoja. La revisión las toma en cuenta: quien cubrió ocupa el turno de quien faltó.
-              </p>
-              <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.88rem' }}>
-                {det.ausencias.map((a) => (
-                  <li key={a.id}>
-                    <strong>{a.guardiaNombre}</strong> no llegó el {fechaCorta(a.fecha)} ({MOTIVO_AUSENCIA_LABEL[a.motivo].toLowerCase()}{a.hora ? `, ${a.hora}` : ''}).{' '}
-                    {a.estado === 'CUBIERTA' ? `Lo cubrió ${a.reemplazoNombre}.` : 'Nadie lo cubrió.'}{' '}
-                    <span style={{ color: '#718096' }}>Registró {a.registradaPorNombre}.</span>
-                  </li>
-                ))}
-              </ul>
             </div>
-          )}
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
-          {/* ------------------------------------------------------------ hallazgos */}
-          <div className="admin-section">
-            <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Qué encontró la revisión</h3>
-            <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: '#718096' }}>
-              El sistema compara lo que dice la hoja con el horario del puesto. Resuelve o descarta cada hallazgo dejando una nota: queda en el historial.
-            </p>
-            {det.hallazgos.length === 0 ? (
-              <p style={{ margin: 0, color: '#276749', fontWeight: 600, fontSize: '0.9rem' }}>
-                {det.resultado === 'CONFORME' ? 'Todo cuadra: quienes aparecen son quienes debían estar, en su horario.' : 'No hay hallazgos.'}
-              </p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {det.hallazgos.map((h) => (
-                  <div key={h.id} style={{ border: '1px solid #dfe3ea', borderLeft: `4px solid ${SEVERIDAD_COLOR[h.severidad].fg}`, borderRadius: 10, padding: '10px 12px', background: h.estado === 'ABIERTO' ? 'white' : '#f7fafc', opacity: h.estado === 'ABIERTO' ? 1 : 0.8 }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-                      <span className="status-badge" style={{ background: SEVERIDAD_COLOR[h.severidad].bg, color: SEVERIDAD_COLOR[h.severidad].fg }}>{SEVERIDAD_LABEL[h.severidad]}</span>
-                      <strong style={{ fontSize: '0.88rem' }}>{TIPO_HALLAZGO_LABEL[h.tipo] ?? h.tipo}</strong>
-                      {h.estado !== 'ABIERTO' && <span className="status-badge" style={{ background: '#e2e8f0', color: '#4a5568' }}>{ESTADO_HALLAZGO_LABEL[h.estado]}</span>}
-                    </div>
-                    <div style={{ fontSize: '0.88rem' }}>{h.mensaje}</div>
-                    {h.estado === 'ABIERTO' && h.tipo === 'GUARDIA_AUSENTE' && det.sugerenciasReemplazo?.[h.id] && (
-                      <div style={{ marginTop: 8, fontSize: '0.82rem', color: '#2d3748' }}>
-                        {det.sugerenciasReemplazo[h.id].length === 0 ? (
-                          <span style={{ color: '#718096' }}>Ningún guardia del contrato tenía descanso o estaba sin turno ese día.</span>
-                        ) : (
-                          <>
-                            <strong>Quién podría cubrir ese día:</strong>
-                            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-                              {det.sugerenciasReemplazo[h.id].map((s) => (
-                                <li key={s.cedula}>
-                                  {s.nombre} · {s.mismoPuesto ? 'de este puesto' : `de ${s.puestoNombre}`} · {s.motivo}.
-                                  {s.aviso && <span style={{ color: '#975a16' }}> Ojo: {s.aviso}.</span>}
-                                </li>
-                              ))}
-                            </ul>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {h.estado !== 'ABIERTO' && h.nota && (
-                      <div style={{ fontSize: '0.8rem', color: '#4a5568', marginTop: 6 }}>
-                        «{h.nota}» — {h.resueltoPorNombre ?? 'alguien'}{h.resueltoAt ? `, ${formatFechaHoraSync(h.resueltoAt)}` : ''}
-                      </div>
-                    )}
-                    {puedeEscribir && (
-                      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                        {h.estado === 'ABIERTO' ? (
-                          <>
-                            <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => setAccionHallazgo({ h, estado: 'RESUELTO' })}>Resolver</button>
-                            <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => setAccionHallazgo({ h, estado: 'DESCARTADO' })}>Descartar</button>
-                          </>
-                        ) : (
-                          <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => void reabrirHallazgo(h)}>Reabrir</button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+  // ---------------------------------------------------------------- lo que registraron los guardias (app)
+  const bloqueLinea = deApp && det.fechaDesde && (
+    <div className="admin-section bt-seccion" data-testid="bitacora-app-linea">
+      <h3 className="bt-seccion-titulo">Lo que registraron los guardias</h3>
+      <BitacoraAppLinea puestoId={det.puestoId} fecha={det.fechaDesde.slice(0, 10)} />
+    </div>
+  );
 
-          {/* ------------------------------------------------------------ lo que dice la hoja */}
+  // ---------------------------------------------------------------- lo que dice la hoja
+  const bloqueHoja = (
           <div className="admin-section">
             <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Lo que dice la hoja</h3>
             <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: '#718096' }}>
@@ -580,14 +530,35 @@ export default function BitacoraDetallePage() {
                     </details>
                   )}
                 </div>
-                {AMBITOS_DOTACION.map((g) => {
+                {deApp && dotacion.length === 0 ? (
+                  <div className="bt-dot-sin">
+                    <span>Sin dotación anotada.</span>
+                    {puedeEscribir && AMBITOS_DOTACION.filter((g) => g.codigo !== 'SIN_DATO').map((g) => (
+                      <button key={g.codigo} type="button" className="btn-secondary" disabled={bloquear} onClick={() => { setDotacion((ds) => [...ds, { ambito: g.codigo, articulo: '', cantidad: '', detalle: '' }]); marcar(); }}>
+                        <Plus size={13} /> Agregar {g.codigo === 'CLIENTE' ? 'del cliente o la entidad' : 'de Gemeseg'}
+                      </button>
+                    ))}
+                  </div>
+                ) : AMBITOS_DOTACION.map((g) => {
                   const filas = dotacion.map((x, i) => ({ x, i })).filter(({ x }) => x.ambito === g.codigo);
                   if (g.codigo === 'SIN_DATO' && filas.length === 0) return null;
+                  if (filas.length === 0) {
+                    return (
+                      <div key={g.codigo} className={`bt-dot-vacia${g.codigo === 'CLIENTE' ? ' bt-dot-vacia--cliente' : ''}`}>
+                        <strong>{g.titulo}</strong>
+                        <span>Ninguno anotado</span>
+                        {puedeEscribir && (
+                          <button type="button" className="btn-secondary" disabled={bloquear} onClick={() => { setDotacion((ds) => [...ds, { ambito: g.codigo, articulo: '', cantidad: '', detalle: '' }]); marcar(); }}>
+                            <Plus size={13} /> Agregar
+                          </button>
+                        )}
+                      </div>
+                    );
+                  }
                   return (
                     <div key={g.codigo} style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 12px', marginBottom: 10, background: g.codigo === 'CLIENTE' ? '#fffaf0' : '#f7fafc' }}>
                       <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--azul-oscuro)' }}>{g.titulo}</div>
                       <div style={{ fontSize: '0.76rem', color: '#718096', marginBottom: 6 }}>{g.ayuda}</div>
-                      {filas.length === 0 && <p style={{ margin: '0 0 6px', color: '#718096', fontSize: '0.85rem' }}>Ninguno anotado.</p>}
                       {filas.length > 0 && (
                         <div className="bitacora-fila bitacora-fila--dotacion bitacora-fila--cabecera" aria-hidden="true">
                           <span>Artículo</span><span>Cantidad</span><span>Detalle</span><span>De quién es</span><span />
@@ -703,21 +674,133 @@ export default function BitacoraDetallePage() {
               </div>
             )}
           </div>
+  );
 
-          {/* ------------------------------------------------------------ comparación por día */}
-          <div className="admin-section">
-            <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Lo que decía el horario</h3>
-            <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: '#718096' }}>
-              Quién le tocaba a cada guardia cada día de la hoja, y si aparece en ella. Se calcula con el horario vigente de ese puesto.
-            </p>
-            {det.fechas.length === 0 ? (
-              <p style={{ margin: 0, color: '#718096', fontSize: '0.88rem' }}>Cuando la hoja tenga días, aquí se verá la comparación.</p>
-            ) : (
-              det.fechas.map((f) => <ComparacionDia key={f} fecha={f} det={det} />)
-            )}
+  // ---------------------------------------------------------------- comparación por día
+  const bloqueHorario = (
+    <div className="admin-section bt-seccion bt-compacta">
+      <h3 className="bt-seccion-titulo">Lo que decía el horario</h3>
+      <p className="bt-seccion-ayuda">
+        Quién le tocaba a cada guardia cada día de la hoja, y si aparece en ella (con el horario vigente del puesto).
+      </p>
+      {det.fechas.length === 0 ? (
+        <p style={{ margin: 0, color: '#718096', fontSize: '0.86rem' }}>Cuando la hoja tenga días, aquí se verá la comparación.</p>
+      ) : (
+        det.fechas.map((f) => <ComparacionDia key={f} fecha={f} det={det} />)
+      )}
+    </div>
+  );
+
+  return (
+    <div className="page-container">
+      <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
+        <button className="cacao-back-btn" onClick={() => navigate('/operaciones/bitacoras?vista=lista')} style={{ alignSelf: 'flex-start' }}>
+          <ArrowLeft size={16} strokeWidth={2.4} /> Volver
+        </button>
+        <OperacionesPageHeader
+          title={`Bitácora n.º ${det.id} · ${det.puestoNombre}`}
+          description={deApp
+            ? `${det.entidadNombre} · Contrato ${det.contratoNumero} · ${periodoBitacora(det.fechaDesde, det.fechaHasta)}`
+            : `${det.entidadNombre} · Contrato ${det.contratoNumero} · ${periodoBitacora(det.fechaDesde, det.fechaHasta)} · subida por ${det.subidoPorNombre} el ${formatFechaHoraSync(det.createdAt)} · ${textoOrigen(det.origenLectura, det.estadoLectura)}`}
+          actions={
+            <>
+              {tieneArchivo && (
+                <button className="btn-secondary" disabled={bloquear} onClick={() => setConfirmando('releer')} title="El agente vuelve a leer la foto. Reemplaza lo leído y lo que corrigiste.">
+                  <RefreshCw size={16} className={ocupado === 'releer' ? 'spin' : undefined} /> {ocupado === 'releer' ? 'Leyendo…' : 'Volver a leer con el agente'}
+                </button>
+              )}
+              {puedeEscribir && (
+                <button className="btn-secondary btn-icon-toolbar" style={{ color: '#c53030' }} disabled={ocupado !== null} onClick={() => setConfirmando('borrar')} title="Eliminar la bitácora" aria-label="Eliminar la bitácora">
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </>
+          }
+        />
+      </div>
+
+      {error && <div ref={errorRef} className="form-error" style={{ margin: '8px 0' }}>{error}</div>}
+      {aviso && <div ref={avisoRef} className="bt-aviso bt-aviso--ok" role="status"><CheckCircle2 size={15} aria-hidden /> <span>{aviso}</span></div>}
+
+      {/* Un solo banner de estado: resultado, de dónde viene la hoja y cuántos hallazgos siguen abiertos. */}
+      <div className="bt-estado" style={{ background: color.bg, color: color.fg }}>
+        <strong>{RESULTADO_LABEL[det.resultado]}</strong>
+        <span>{RESULTADO_AYUDA[det.resultado]}</span>
+        {deApp && <><span className="bt-estado-sep" aria-hidden>·</span><span>Armada por la app del guardia</span></>}
+        {abiertos.length > 0 && <span className="bt-estado-abiertos">{abiertos.length} {abiertos.length === 1 ? 'hallazgo abierto' : 'hallazgos abiertos'}</span>}
+      </div>
+
+      {!deApp && det.mensajeLectura && (
+        <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem', display: 'flex', gap: 10 }}>
+          <Bot size={18} style={{ flexShrink: 0, marginTop: 2 }} /> <span>{det.mensajeLectura}</span>
+        </div>
+      )}
+      {!deApp && det.observaciones && (
+        <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem' }}>
+          <strong>Lo que el agente no pudo leer o dudó:</strong> {det.observaciones}
+        </div>
+      )}
+      {!tieneArchivo && !deApp && (
+        <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', borderRadius: 10, padding: '10px 14px', marginBottom: 12, fontSize: '0.88rem' }}>
+          Esta bitácora se cargó sin foto: lo que dice la hoja se escribió a mano.
+        </div>
+      )}
+      {!det.puestoExiste && (
+        <div className="form-error">El puesto de esta bitácora ya no existe, así que no se puede comparar con un horario.</div>
+      )}
+      {!puedeEscribir && (
+        <div className="bt-aviso bt-aviso--ambar" role="note">
+          Tu usuario solo puede ver esta bitácora. Para corregir lo leído o resolver hallazgos hace falta permiso de escribir en Operaciones.
+        </div>
+      )}
+
+      {deApp ? (
+        <>
+          <div className="bt-detalle">
+            <div className="bt-detalle-izq">{bloqueLinea}</div>
+            <aside className="bt-detalle-der" aria-label="Revisión de la bitácora">
+              {bloqueAusencias}
+              {bloqueHallazgos}
+              {bloqueHorario}
+            </aside>
+          </div>
+
+          <div className="bt-corregir">
+            <div className="bt-corregir-barra">
+              <button type="button" className="btn-secondary" aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
+                {corrigiendo ? <ChevronUp size={16} /> : <ChevronDown size={16} />} {corrigiendo ? 'Ocultar la corrección' : 'Corregir a mano'}
+              </button>
+              {!corrigiendo && <span>Solo hace falta si lo que registró la app no refleja lo que pasó en el turno.</span>}
+              {sucio && !corrigiendo && <span style={{ color: '#b45309' }}>Hay cambios sin guardar.</span>}
+            </div>
+            {corrigiendo && <div style={{ marginTop: 12 }}>{bloqueHoja}</div>}
+          </div>
+        </>
+      ) : (
+        <div className={`bitacora-layout${tieneArchivo ? '' : ' bitacora-layout--una'}`}>
+          {/* ---------------------------------------------------------------- foto */}
+          {tieneArchivo && (
+            <div className="admin-section" style={{ padding: 16 }}>
+              <h3 style={{ margin: '0 0 10px', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>La hoja</h3>
+              <div style={{ height: 'min(70vh, 640px)', display: 'flex', flexDirection: 'column' }}>
+                <FilePreview
+                  clave={det.id}
+                  cargar={() => getArchivoBitacora(det.id)}
+                  cargarOriginal={() => getArchivoBitacora(det.id)}
+                  nombreArchivo={det.archivoNombre ?? `bitacora-${det.id}`}
+                />
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+            {bloqueAusencias}
+            {bloqueHallazgos}
+            {bloqueHoja}
+            {bloqueHorario}
           </div>
         </div>
-      </div>
+      )}
 
       {accionHallazgo && (
         <PromptDialog
@@ -767,9 +850,9 @@ function ComparacionDia({ fecha, det }: { fecha: string; det: BitacoraDetalle })
   const ajenos = delDia.filter((r) => !r.cedula || !cedulasEsperadas.has(r.cedula));
 
   return (
-    <div style={{ marginBottom: 14 }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-        <strong style={{ fontSize: '0.9rem' }}>{fechaConDia(fecha)}</strong>
+    <div className="bt-dia">
+      <div className="bt-dia-cab">
+        <strong>{fechaConDia(fecha)}</strong>
         <span className="status-badge" style={{ background: estado ? '#e2e8f0' : '#feebc8', color: estado ? '#4a5568' : '#c05621' }}>
           {estado ? `Horario ${estado.toLowerCase()}` : 'Sin horario'}
         </span>

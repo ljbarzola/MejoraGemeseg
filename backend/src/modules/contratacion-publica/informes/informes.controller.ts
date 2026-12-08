@@ -21,7 +21,7 @@ import { AuthGuard } from '@nestjs/passport';
 import type { Response } from 'express';
 import * as path from 'path';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
-import { Section } from '../../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { CPInformesService, CP_INFORMES_DIR } from './informes.service';
 import { CreateInformeDto } from './dto/create-informe.dto';
 import { UpdateInformeDto } from './dto/update-informe.dto';
@@ -90,8 +90,9 @@ export class CPInformesController {
     res.sendFile(path.join(CP_INFORMES_DIR, safeName));
   }
 
+  // Lista de informes de un contrato: se ve también desde el detalle del contrato en Operaciones (permiso del módulo desde donde se mira).
   @Get()
-  @Section('CONTRATACION_PUBLICA', 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findAllByContrato(
     @Query('contratoId', ParseIntPipe) contratoId: number,
     @Req() req: any,

@@ -101,7 +101,7 @@ const OPCIONES_SUBIDA = {
 
 /**
  * «Procedimientos» de Custodias vistos desde la oficina (2026-12-02): documentos informativos (permisos,
- * procedimientos, instructivos). Permisos de la sección OPERACIONES. Va declarado ANTES que CustodiasController en el
+ * procedimientos, instructivos). Permisos de la sección CUSTODIAS. Va declarado ANTES que CustodiasController en el
  * módulo para que estas rutas no las capture `GET /custodias/:id`.
  */
 @Controller('custodias/procedimientos')
@@ -117,7 +117,7 @@ export class CustodiasProcedimientosController {
   }
 
   @Get()
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   listar(
     @Query('archivados') archivados: string | undefined,
     @Req() req: PeticionOficina,
@@ -129,14 +129,14 @@ export class CustodiasProcedimientosController {
   }
 
   @Get('categorias')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   categorias() {
     return this.procedimientos.categorias();
   }
 
   // multipart: `archivo` (opcional, PDF/JPG/PNG ≤ 10 MB) y los campos del documento como texto.
   @Post()
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   @UseInterceptors(
     TraducirErroresSubidaInterceptor,
     FileInterceptor('archivo', OPCIONES_SUBIDA),
@@ -155,7 +155,7 @@ export class CustodiasProcedimientosController {
   }
 
   @Patch(':id')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   actualizar(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: Record<string, unknown>,
@@ -165,7 +165,7 @@ export class CustodiasProcedimientosController {
   }
 
   @Post(':id/archivo')
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   @UseInterceptors(
     TraducirErroresSubidaInterceptor,
     FileInterceptor('archivo', OPCIONES_SUBIDA),
@@ -185,14 +185,14 @@ export class CustodiasProcedimientosController {
 
   @Post(':id/archivar')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   archivar(@Param('id', ParseIntPipe) id: number, @Req() req: PeticionOficina) {
     return this.procedimientos.archivar(this.empresa(req), id, true);
   }
 
   @Post(':id/restaurar')
   @HttpCode(200)
-  @Section('OPERACIONES', 'write')
+  @Section('CUSTODIAS', 'write')
   restaurar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: PeticionOficina,
@@ -201,7 +201,7 @@ export class CustodiasProcedimientosController {
   }
 
   @Get(':id/historial')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   historial(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: PeticionOficina,
@@ -211,7 +211,7 @@ export class CustodiasProcedimientosController {
 
   // El archivo actual; con `?version=N` el de una versión anterior; con `?descargar=1` se baja en vez de mostrarse.
   @Get(':id/archivo')
-  @Section('OPERACIONES', 'view')
+  @Section('CUSTODIAS', 'view')
   async archivo(
     @Param('id', ParseIntPipe) id: number,
     @Query('version') version: string | undefined,

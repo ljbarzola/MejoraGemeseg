@@ -15,6 +15,9 @@ const MSG_SIN_SACO =
 /** Un quintal son 100 libras (la libra pesa exactamente 0,45359237 kg). Es universal, como la tonelada. */
 export const KG_POR_QUINTAL = 45.359237;
 
+/** Una libra (100 libras = 1 quintal). Universal. */
+export const KG_POR_LIBRA = KG_POR_QUINTAL / 100;
+
 @Injectable()
 export class CacaoUnitConfigService {
   constructor(private readonly prisma: PrismaService) {}
@@ -82,7 +85,7 @@ export class CacaoUnitConfigService {
   }
 
   /**
-   * Kilogramos por unidad de medida. Toneladas, quintales y kilogramos son universales; el
+   * Kilogramos por unidad de medida. Toneladas, quintales, libras y kilogramos son universales; el
    * saco lo define cada empresa. Si todavía no configuró su saco no se asume ningún peso: se
    * le pide configurarlo (antes se usaba 69 kg sin avisar).
    */
@@ -92,6 +95,8 @@ export class CacaoUnitConfigService {
         return 1000;
       case 'QQ':
         return KG_POR_QUINTAL;
+      case 'LB':
+        return KG_POR_LIBRA;
       case 'KG':
         return 1;
       case 'SACO': {

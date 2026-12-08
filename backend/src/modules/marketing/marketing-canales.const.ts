@@ -6,7 +6,10 @@
  * `conexion`:
  *  - API: hay API oficial para publicar o crear la campaña desde la app (necesita conectar la cuenta).
  *  - MANUAL: la app deja la pieza lista y la persona la publica con un clic en la plataforma.
- *  - INTERNA: lo hace la propia app (p. ej. la página de aterrizaje).
+ *  - INTERNA: lo hace la propia app (hoy ningún canal; se reserva para cuando exista).
+ *
+ * `disponible: false` = canal «próximamente»: la app aún no lo hace. No se muestra como conectado, el agente
+ * no lo sugiere y, si una persona lo elige, la pieza se trata como publicación manual.
  */
 export interface CanalMarketing {
   key: string;
@@ -15,6 +18,7 @@ export interface CanalMarketing {
   pagado: boolean;
   conexion: 'API' | 'MANUAL' | 'INTERNA';
   administrador: string | null;
+  disponible: boolean;
   patron: RegExp;
 }
 
@@ -26,6 +30,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: true,
     conexion: 'API',
     administrador: 'https://adsmanager.facebook.com/',
+    disponible: true,
     patron: /meta|facebook|instagram|\bfb\b|\big\b|reel|histori/i,
   },
   {
@@ -35,6 +40,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: true,
     conexion: 'API',
     administrador: 'https://ads.google.com/',
+    disponible: true,
     patron: /google ads|adwords|b[uú]squeda|search|sem\b|performance max|pmax/i,
   },
   {
@@ -44,6 +50,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: false,
     conexion: 'API',
     administrador: 'https://business.google.com/',
+    disponible: true,
     patron: /perfil de google|google business|google maps|\bmaps\b|ficha|rese[ñn]a/i,
   },
   {
@@ -53,6 +60,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: false,
     conexion: 'API',
     administrador: 'https://business.facebook.com/wa/manage/',
+    disponible: true,
     patron: /whats/i,
   },
   {
@@ -62,6 +70,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: false,
     conexion: 'API',
     administrador: null,
+    disponible: true,
     patron: /correo|e-?mail|mail|newsletter|bolet[ií]n/i,
   },
   {
@@ -71,6 +80,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: false,
     conexion: 'MANUAL',
     administrador: 'https://www.linkedin.com/',
+    disponible: true,
     patron: /linked/i,
   },
   {
@@ -80,20 +90,27 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     pagado: false,
     conexion: 'MANUAL',
     administrador: 'https://www.tiktok.com/',
+    disponible: true,
     patron: /tik ?tok/i,
   },
   {
     key: 'LANDING',
-    nombre: 'Página de aterrizaje',
+    nombre: 'Landing page',
     descripcion: 'Página propia de la campaña con formulario que llega a Ventas.',
     pagado: false,
-    conexion: 'INTERNA',
+    conexion: 'MANUAL',
     administrador: null,
+    // Aún no existe la página pública con formulario dentro de la app (las landings de gemeseg.com son de WordPress).
+    disponible: false,
     patron: /landing|aterrizaje|p[aá]gina web|sitio web|\bweb\b/i,
   },
 ];
 
 export const CLAVES_CANALES = CANALES_MARKETING.map((c) => c.key);
+
+/** Canales que el agente puede proponer: sin los «próximamente». */
+export const CANALES_DISPONIBLES = CANALES_MARKETING.filter((c) => c.disponible);
+export const CLAVES_CANALES_DISPONIBLES = CANALES_DISPONIBLES.map((c) => c.key);
 
 export function canalPorClave(key: string | null | undefined): CanalMarketing | undefined {
   return CANALES_MARKETING.find((c) => c.key === key);

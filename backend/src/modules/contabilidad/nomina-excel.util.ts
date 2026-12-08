@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { diaEcuador } from '../../common/utils/viaje-fechas.util';
+import { avisoDePersona, avisoDelPeriodo } from './nomina-aviso.util';
 
 /** Qué contenido se exporta; el PDF y el Excel de cada uno traen las MISMAS columnas, en el mismo orden. */
 export type DocumentoNomina = 'resumen' | 'persona' | 'detalle' | 'cronologica';
@@ -17,6 +18,27 @@ const encabezado = (ws: ExcelJS.Worksheet) => {
   ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F0F0' } };
   ws.views = [{ state: 'frozen', ySplit: 1 }];
 };
+const NARANJA = { type: 'pattern' as const, pattern: 'solid' as const, fgColor: { argb: 'FFFFE4B5' } };
+/** K1: la celda de un viaje sin tarifa dice «SIN TARIFA» (como el PDF) en vez de 0,00; el total no cambia (cuenta $0). */
+const SIN_TARIFA = 'SIN TARIFA';
+/** M5: marca la celda de un monto que salió $0 por falta de tarifa. */
+const marcarSinTarifa = (cell: ExcelJS.Cell) => {
+  cell.fill = NARANJA;
+  cell.alignment = { horizontal: 'right' };
+  cell.note = 'Sin tarifa definida: este viaje salió con $0.00';
+};
+/** M5: pone el aviso en la primera fila de la hoja (en rojo, ocupando todo el ancho) y baja el encabezado a la fila 2. */
+function ponerAviso(ws: ExcelJS.Worksheet, texto: string) {
+  const cols = Math.max(ws.columnCount, 2);
+  ws.spliceRows(1, 0, [texto]);
+  ws.mergeCells(1, 1, 1, cols);
+  const fila = ws.getRow(1);
+  fila.height = 34;
+  fila.font = { bold: true, color: { argb: 'FFB91C1C' } };
+  fila.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+  fila.alignment = { wrapText: true, vertical: 'middle' };
+  ws.views = [{ state: 'frozen', ySplit: 2 }];
+}
 const suma = (xs: any[], f: (e: any) => number) => xs.reduce((s, e) => s + (f(e) ?? 0), 0);
 
 /** «Resumen» / matriz de todo el personal: una fila por persona. Mismas columnas que el PDF. */
@@ -27,7 +49,7 @@ function hojaResumen(wb: ExcelJS.Workbook, empleados: any[]) {
     { header: 'Cédula', key: 'cedula', width: 14 },
     { header: 'Viajes', key: 'viajes', width: 9 },
     { header: 'Hacienda (USD)', key: 'hac', width: 15 },
-    { header: 'Puerto (USD)', key: 'pue', width: 13 },
+    { header: 'Contenedores (USD)', key: 'pue', width: 13 },
     { header: 'VIP (USD)', key: 'vip', width: 11 },
     { header: 'Subtotal viajes (USD)', key: 'sub', width: 20 },
     { header: 'Ajustes (USD)', key: 'aj', width: 14 },
@@ -79,7 +101,7 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
   for (const e of empleados) {
     for (const v of e.detalle ?? []) {
       total += v.monto ?? 0;
-      ws.addRow({
+      const fila = ws.addRow({
         nombre: e.nombre,
         cedula: e.cedula,
         fecha: dia(v.fecha_hora_salida ?? v.fecha_registro),
@@ -88,8 +110,9 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
         tipo: v.tipo_custodia,
         cliente: v.cliente,
         placa: v.placa,
-        monto: v.monto ?? 0,
+        monto: v.sin_tarifa ? SIN_TARIFA : (v.monto ?? 0),
       });
+      if (v.sin_tarifa) marcarSinTarifa(fila.getCell('monto'));
     }
   }
   ws.addRow({ nombre: 'TOTAL', monto: total }).font = negrita;
@@ -139,15 +162,16 @@ function hojaRol(wb: ExcelJS.Workbook, emp: any) {
   ];
   encabezado(ws);
   for (const v of emp.detalle ?? []) {
-    ws.addRow({
+    const fila = ws.addRow({
       fecha: dia(v.fecha_hora_salida ?? v.fecha_registro),
       guia: v.numero_guia,
       rol: v.rol,
       tipo: v.tipo_custodia,
       cliente: v.cliente,
       placa: v.placa,
-      monto: v.monto ?? 0,
+      monto: v.sin_tarifa ? SIN_TARIFA : (v.monto ?? 0),
     });
+    if (v.sin_tarifa) marcarSinTarifa(fila.getCell('monto'));
   }
   ws.addRow({});
   ws.addRow({ cliente: 'Subtotal de viajes', monto: emp.subtotal_viajes_usd ?? emp.total_usd ?? 0 }).font = negrita;
@@ -176,8 +200,9 @@ function hojaMatriz(wb: ExcelJS.Workbook, matriz: any) {
   encabezado(ws);
   for (const f of matriz?.filas ?? []) {
     const fila: Record<string, unknown> = { fecha: f.fecha, guia: f.numero_guia };
-    personas.forEach((p, i) => { if (f.celdas?.[p]) fila[`p${i}`] = f.celdas[p].monto; });
-    ws.addRow(fila);
+    personas.forEach((p, i) => { if (f.celdas?.[p]) fila[`p${i}`] = f.celdas[p].sin_tarifa ? SIN_TARIFA : f.celdas[p].monto; });
+    const r = ws.addRow(fila);
+    personas.forEach((p, i) => { if (f.celdas?.[p]?.sin_tarifa) marcarSinTarifa(r.getCell(`p${i}`)); });
   }
   const total: Record<string, unknown> = { fecha: 'TOTAL' };
   personas.forEach((p, i) => { total[`p${i}`] = matriz?.totales_por_trabajador?.[p] ?? 0; });
@@ -193,12 +218,12 @@ function hojaMatriz(wb: ExcelJS.Workbook, matriz: any) {
  */
 export async function generarExcelNomina(
   nomina: any,
-  opciones: { documento?: DocumentoNomina; cedula?: string } | string = {},
+  opciones: { documento?: DocumentoNomina; clave?: string } | string = {},
 ): Promise<Buffer> {
-  const op = typeof opciones === 'string' ? { cedula: opciones } : opciones;
-  const documento: DocumentoNomina = op.cedula ? 'persona' : (op.documento ?? 'resumen');
+  const op = typeof opciones === 'string' ? { clave: opciones } : opciones;
+  const documento: DocumentoNomina = op.clave ? 'persona' : (op.documento ?? 'resumen');
   const todos: any[] = nomina.empleados_detalle ?? [];
-  const empleados = op.cedula ? todos.filter((e) => e.cedula === op.cedula) : todos;
+  const empleados = op.clave ? todos.filter((e) => e.clave === op.clave) : todos;
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'GEMESEG';
@@ -218,6 +243,10 @@ export async function generarExcelNomina(
     hojaDetalle(wb, empleados);
     hojaAjustes(wb, empleados);
   }
+
+  // M5: con viajes sin tarifa, las hojas con importes llevan el aviso arriba (la de ajustes no lleva tarifas).
+  const aviso = documento === 'persona' ? avisoDePersona(empleados[0]) : avisoDelPeriodo(nomina);
+  if (aviso) wb.eachSheet((ws) => { if (ws.name !== 'Ajustes') ponerAviso(ws, aviso); });
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

@@ -8,8 +8,9 @@ import {
 } from '../../../services/custodiaPortal.service';
 import { fechaHoraEC } from '../../../utils/formatoCampo';
 import {
-  COLOR_ESTADO_PORTAL, ETIQUETA_ESTADO_PORTAL, ETIQUETA_TIPO_PORTAL, abrirBlobEnPestana, descargarBlob,
+  ETIQUETA_TIPO_PORTAL, abrirBlobEnPestana, descargarBlob, estadoPortal,
 } from './comun';
+import { useAhoraMinuto } from '../../../utils/estadoViaje';
 import type { ViajePortalDetalle, ViajePortalLista } from '../../../types/custodiaPortal';
 import '../../../styles/portalCustodias.css';
 
@@ -90,6 +91,7 @@ export default function ViajeDetalleModal({
   const [error, setError] = useState('');
   const [errorPdf, setErrorPdf] = useState('');
   const empezoEnFondo = useRef(false);
+  const ahoraMin = useAhoraMinuto();
 
   useEffect(() => {
     let vigente = true;
@@ -107,6 +109,7 @@ export default function ViajeDetalleModal({
 
   const base = viaje ?? resumen ?? null;
   const estado = base?.estado ?? '';
+  const chip = estadoPortal(estado, base?.fechaHoraSalida, ahoraMin);
 
   return (
     <div
@@ -119,7 +122,7 @@ export default function ViajeDetalleModal({
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {base ? `Guía ${base.numeroGuia}` : 'Viaje'}
-            {estado && <span className="pc-chip-estado" style={{ background: COLOR_ESTADO_PORTAL[estado] ?? '#718096' }}>{ETIQUETA_ESTADO_PORTAL[estado] ?? estado}</span>}
+            {estado && <span className="pc-chip-estado" style={{ background: chip.color }}>{chip.texto}</span>}
           </h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>

@@ -60,6 +60,9 @@ export interface DispositivoFila {
   viajeId: number | null;
   numeroGuia: string | null;
   estado: string | null;
+  fechaHoraSalida?: Date | null;
+  /** Viajes sin llegar asignados al celular (el que va en camino más los programados). */
+  abiertos?: number | null;
 }
 
 export interface PinFila {
@@ -119,7 +122,9 @@ export class CustodiasDispositivosService {
       SELECT "nombre", "revocadoEn" FROM "CustodiaDispositivo" WHERE "id" = ${id} AND "companyId" = ${companyId}`;
     const celular = filas[0];
     if (!celular) throw new NotFoundException('Celular no encontrado.');
-    if (!celular.revocadoEn) throw new BadRequestException('Este celular ya está vinculado.');
+    // Si todavía estaba vinculado (se reinició el celular o se borró la app), se desvincula aquí mismo: el token viejo
+    // deja de servir y las sesiones abiertas se cierran; así «Vincular de nuevo» es un solo paso.
+    if (!celular.revocadoEn) await this.desvincular(companyId, id);
     // Los códigos vencidos y los que ya había pedido para este mismo celular dejan de servir.
     await this.prisma.$executeRaw`
       DELETE FROM "CustodiaDispositivoCodigo"
@@ -151,28 +156,40 @@ export class CustodiasDispositivosService {
     return { ok: true, nombre };
   }
 
-  /** «Quitar de la lista»: oculta un celular ya desvinculado. Los viajes que lo usaron siguen mostrando su nombre. */
+  /**
+   * «Eliminar»: saca el celular de la lista (se archiva). Si todavía estaba vinculado, se desvincula en el mismo paso
+   * (token revocado y sesiones cerradas), todo en una transacción. Los viajes que lo usaron siguen mostrando su nombre.
+   */
   async quitarDeLaLista(companyId: number, id: number) {
-    const filas = await this.prisma.$queryRaw<{ id: number }[]>`
-      UPDATE "CustodiaDispositivo" SET "archivadoEn" = COALESCE("archivadoEn", now())
-      WHERE "id" = ${id} AND "companyId" = ${companyId} AND "revocadoEn" IS NOT NULL
-      RETURNING "id"`;
-    if (filas.length > 0) return { ok: true };
-    const existe = await this.prisma.$queryRaw<{ id: number }[]>`
-      SELECT "id" FROM "CustodiaDispositivo" WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-    if (existe.length === 0) throw new NotFoundException('Celular no encontrado.');
-    throw new BadRequestException('Solo se pueden quitar de la lista los celulares desvinculados.');
+    const hecho = await this.prisma.$transaction(async (tx) => {
+      const filas = await tx.$queryRaw<{ id: number }[]>`
+        UPDATE "CustodiaDispositivo"
+        SET "revocadoEn" = COALESCE("revocadoEn", now()), "archivadoEn" = COALESCE("archivadoEn", now())
+        WHERE "id" = ${id} AND "companyId" = ${companyId}
+        RETURNING "id"`;
+      if (filas.length === 0) return false;
+      await tx.$executeRaw`
+        UPDATE "CustodiaSesion" SET "cerradaEn" = now() WHERE "dispositivoId" = ${id} AND "cerradaEn" IS NULL`;
+      // Un código pendiente de «Vincular de nuevo» para este celular ya no debe servir.
+      await tx.$executeRaw`
+        DELETE FROM "CustodiaDispositivoCodigo" WHERE "companyId" = ${companyId} AND "dispositivoId" = ${id}`;
+      return true;
+    });
+    if (!hecho) throw new NotFoundException('Celular no encontrado.');
+    return { ok: true };
   }
 
   async listar(companyId: number) {
     const filas = await this.prisma.$queryRaw<DispositivoFila[]>`
       SELECT d."id", d."nombre", d."creadoEn", d."ultimoUso", d."revocadoEn",
-             c."id" AS "viajeId", c."numeroGuia", c."estado"::text AS "estado"
+             c."id" AS "viajeId", c."numeroGuia", c."estado"::text AS "estado", c."fechaHoraSalida",
+             (SELECT count(*)::int FROM "Custodia" x WHERE x."dispositivoId" = d."id" AND x."estado" <> 'LLEGO') AS "abiertos"
       FROM "CustodiaDispositivo" d
       LEFT JOIN LATERAL (
-        SELECT "id", "numeroGuia", "estado" FROM "Custodia"
+        -- El que el celular muestra ahora: el que va en camino o, si no, el próximo programado (mismo orden que /campo).
+        SELECT "id", "numeroGuia", "estado", "fechaHoraSalida" FROM "Custodia"
         WHERE "dispositivoId" = d."id" AND "estado" <> 'LLEGO'
-        ORDER BY "createdAt" DESC LIMIT 1
+        ORDER BY ("estado" = 'EN_CAMINO') DESC, "fechaHoraSalida" ASC NULLS LAST, "createdAt" ASC, "id" ASC LIMIT 1
       ) c ON true
       WHERE d."companyId" = ${companyId} AND d."archivadoEn" IS NULL
       ORDER BY (d."revocadoEn" IS NOT NULL), d."creadoEn" DESC, d."id" DESC`;
@@ -182,7 +199,10 @@ export class CustodiasDispositivosService {
       creadoEn: f.creadoEn,
       ultimoUso: f.ultimoUso,
       revocado: !!f.revocadoEn,
-      viajeActual: f.viajeId ? { id: f.viajeId, numeroGuia: f.numeroGuia as string, estado: f.estado as string } : null,
+      viajeActual: f.viajeId
+        ? { id: f.viajeId, numeroGuia: f.numeroGuia as string, estado: f.estado as string, fechaHoraSalida: f.fechaHoraSalida ?? null }
+        : null,
+      viajesAbiertos: Number(f.abiertos ?? 0),
     }));
   }
 
@@ -217,14 +237,20 @@ export class CustodiasDispositivosService {
     return filas[0] ?? null;
   }
 
-  /** Un celular no puede tener dos viajes abiertos (estado distinto de LLEGO). */
+  /**
+   * Viajes programados (2026-12-07, pedido de Leidy): un celular puede tener varios viajes «Listo para custodiar» a la
+   * vez (se dejan programados y no hacen ruido hasta «Salimos»), pero solo UNO en camino. Se llama cuando el viaje
+   * que se asigna o se marca ya va (o pasa a ir) en camino.
+   */
   async exigirCelularLibre(dispositivoId: number, viajeIdActual?: number) {
     const filas = await this.prisma.$queryRaw<{ id: number; numeroGuia: string }[]>`
       SELECT "id", "numeroGuia" FROM "Custodia"
-      WHERE "dispositivoId" = ${dispositivoId} AND "estado" <> 'LLEGO'
+      WHERE "dispositivoId" = ${dispositivoId} AND "estado" = 'EN_CAMINO'
         AND "id" <> ${viajeIdActual ?? 0}
       LIMIT 1`;
-    if (filas[0]) throw new ConflictException(`Ese celular ya tiene asignado el viaje ${filas[0].numeroGuia}.`);
+    if (filas[0]) {
+      throw new ConflictException(`El celular de este viaje sigue en camino con el viaje ${filas[0].numeroGuia}. Marca primero su llegada.`);
+    }
   }
 
   // ───────────────────────────── PIN ─────────────────────────────
@@ -316,7 +342,8 @@ export class CustodiasDispositivosService {
         dispositivoId = p.dispositivoId;
       } else {
         const celular = await this.celularAsignable(companyId, p.dispositivoId);
-        if ((actual?.estado ?? p.estado ?? 'LISTO_PARA_CUSTODIAR') !== 'LLEGO') {
+        // Programar (viaje listo) siempre se puede; solo un viaje que ya va en camino choca con otro en camino.
+        if ((actual?.estado ?? p.estado ?? 'LISTO_PARA_CUSTODIAR') === 'EN_CAMINO') {
           await this.exigirCelularLibre(celular.id, actual?.id);
         }
         dispositivoId = celular.id;

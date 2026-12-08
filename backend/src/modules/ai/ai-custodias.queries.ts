@@ -8,18 +8,35 @@ import { PrismaService } from '../../prisma/prisma.service';
 // Deliberadamente SIN dinero: tarifas, nómina y ganancias son de Contabilidad (otra sección de
 // permisos), así que este agente no puede ni consultarlas.
 
+// «Programado» y «Listo para salir» son el MISMO estado guardado (LISTO_PARA_CUSTODIAR): se separan por la hora de salida
+// (futura = Programado; ya llegó o no hay hora = Listo para salir). Misma regla que frontend/src/utils/estadoViaje.ts.
 const ESTADO_TEXTO: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'Listo para custodiar',
+  LISTO_PARA_CUSTODIAR: 'Listo para salir',
   EN_CAMINO: 'En camino',
   LLEGO: 'Llegó',
 };
 const TIPO_TEXTO: Record<string, string> = {
   HACIENDA: 'Hacienda',
-  PUERTO: 'Puerto',
+  PUERTO: 'Contenedores',
   VIP: 'VIP',
 };
 
 const DIA_MS = 24 * 60 * 60 * 1000;
+const ECUADOR_MS = -5 * 60 * 60 * 1000; // Ecuador es UTC-5 todo el año (sin horario de verano)
+
+/** El estado como lo ve la persona: «Programado · sale HH:MM» (hoy), «… sale mañana HH:MM» o «… sale dd/mm HH:MM», «Listo para salir», «En camino» o «Llegó». */
+export function estadoCalculado(estado: string, fechaHoraSalida: Date | null | undefined, ahora = new Date()): string {
+  if (estado !== 'LISTO_PARA_CUSTODIAR') return ESTADO_TEXTO[estado] ?? estado;
+  if (!fechaHoraSalida || new Date(fechaHoraSalida).getTime() <= ahora.getTime()) return ESTADO_TEXTO.LISTO_PARA_CUSTODIAR;
+  const ec = (d: Date) => new Date(d.getTime() + ECUADOR_MS).toISOString(); // «aaaa-mm-ddThh:mm:ss»: la fecha y la hora de Ecuador
+  const salida = ec(new Date(fechaHoraSalida));
+  const dia = salida.slice(0, 10);
+  const hora = salida.slice(11, 16);
+  const hoy = ec(ahora).slice(0, 10);
+  const manana = ec(new Date(ahora.getTime() + DIA_MS)).slice(0, 10);
+  const cuando = dia === hoy ? hora : dia === manana ? `mañana ${hora}` : `${dia.slice(8, 10)}/${dia.slice(5, 7)} ${hora}`;
+  return `Programado · sale ${cuando}`;
+}
 
 function fechaEc(d: Date | null | undefined): string {
   if (!d) return 'sin fecha';
@@ -54,7 +71,8 @@ export class AiCustodiasQueries {
 
   /** Panorama: viajes por estado, este mes por tipo y lo que está en curso ahora. */
   async resumen(companyId: number): Promise<string> {
-    const [porEstado, delMes, enCurso] = await Promise.all([
+    const ahora = new Date();
+    const [porEstado, delMes, enCurso, programados] = await Promise.all([
       this.prisma.custodia.groupBy({ by: ['estado'], where: { companyId }, _count: { id: true } }),
       this.prisma.custodia.groupBy({
         by: ['tipoCustodia'],
@@ -66,12 +84,19 @@ export class AiCustodiasQueries {
         orderBy: { createdAt: 'desc' },
         take: 8,
       }),
+      this.prisma.custodia.count({ where: { companyId, estado: 'LISTO_PARA_CUSTODIAR', fechaHoraSalida: { gt: ahora } } }),
     ]);
     if (porEstado.length === 0) return 'No hay custodias registradas.';
 
     const lineas = [
       'Viajes por estado (todos): ' +
-        porEstado.map((c) => `${ESTADO_TEXTO[c.estado] ?? c.estado}: ${c._count.id}`).join(', '),
+        porEstado
+          .flatMap((c) =>
+            c.estado === 'LISTO_PARA_CUSTODIAR'
+              ? [`Programado: ${programados}`, `Listo para salir: ${c._count.id - programados}`]
+              : [`${ESTADO_TEXTO[c.estado] ?? c.estado}: ${c._count.id}`],
+          )
+          .join(', '),
       delMes.length
         ? 'Viajes registrados este mes por tipo: ' +
           delMes.map((c) => `${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}: ${c._count.id}`).join(', ')
@@ -81,7 +106,7 @@ export class AiCustodiasQueries {
       lineas.push('Viajes pendientes o en camino (los más recientes):');
       for (const c of enCurso) {
         lineas.push(
-          `- Guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${ESTADO_TEXTO[c.estado] ?? c.estado}), cliente ${c.cliente || 'sin cliente'}, placa ${c.placa || 'sin placa'}, salida ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}`,
+          `- Guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${estadoCalculado(c.estado, c.fechaHoraSalida, ahora)}), cliente ${c.cliente || 'sin cliente'}, placa ${c.placa || 'sin placa'}, salida ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}`,
         );
       }
     } else {
@@ -90,21 +115,31 @@ export class AiCustodiasQueries {
     return lineas.join('\n');
   }
 
-  /** «llegó», «en camino», «pendientes»… → estado del viaje (null = todos). */
-  private estadoDeTexto(texto?: string): string | null {
+  /**
+   * «llegó», «en camino», «programado», «listo para salir», «pendientes»… → estado del viaje (null = todos).
+   * «programado» y «listo para salir» comparten el estado guardado y se distinguen por la hora de salida (`momento`);
+   * «pendientes» (y «listo para custodiar», el nombre de antes) trae los dos.
+   */
+  private estadoDeTexto(texto?: string): { estado: 'LLEGO' | 'EN_CAMINO' | 'LISTO_PARA_CUSTODIAR'; momento?: 'PROGRAMADO' | 'LISTO'; texto: string } | null {
     const t = sinTildes(texto ?? '');
-    if (t.includes('lleg')) return 'LLEGO';
-    if (t.includes('camino')) return 'EN_CAMINO';
-    if (t.includes('listo') || t.includes('pendiente')) return 'LISTO_PARA_CUSTODIAR';
+    if (t.includes('lleg')) return { estado: 'LLEGO', texto: ESTADO_TEXTO.LLEGO };
+    if (t.includes('camino')) return { estado: 'EN_CAMINO', texto: ESTADO_TEXTO.EN_CAMINO };
+    if (t.includes('programad')) return { estado: 'LISTO_PARA_CUSTODIAR', momento: 'PROGRAMADO', texto: 'Programado' };
+    if (t.includes('custodiar') || t.includes('pendiente')) return { estado: 'LISTO_PARA_CUSTODIAR', texto: 'Programado o Listo para salir' };
+    if (t.includes('listo')) return { estado: 'LISTO_PARA_CUSTODIAR', momento: 'LISTO', texto: ESTADO_TEXTO.LISTO_PARA_CUSTODIAR };
     return null;
   }
 
   /** Lista los viajes (guía, tipo, estado, cliente, placa y quién fue), de un estado o de todos. */
   async lista(companyId: number, estado?: string, dias?: string): Promise<string> {
     const est = this.estadoDeTexto(estado);
+    const ahora = new Date();
     const n = Number.parseInt((dias ?? '').trim(), 10);
     const desde = Number.isFinite(n) && n >= 1 ? new Date(Date.now() - Math.min(n, 365) * DIA_MS) : null;
-    const where = { companyId, ...(desde ? { createdAt: { gte: desde } } : {}), ...(est ? { estado: est as 'LLEGO' | 'EN_CAMINO' | 'LISTO_PARA_CUSTODIAR' } : {}) };
+    const where = { companyId, ...(desde ? { createdAt: { gte: desde } } : {}), ...(est ? { estado: est.estado } : {}),
+      ...(est?.momento === 'PROGRAMADO' ? { fechaHoraSalida: { gt: ahora } } : {}),
+      ...(est?.momento === 'LISTO' ? { OR: [{ fechaHoraSalida: null }, { fechaHoraSalida: { lte: ahora } }] } : {}),
+    };
     const [total, filas] = await Promise.all([
       this.prisma.custodia.count({ where }),
       this.prisma.custodia.findMany({
@@ -114,7 +149,7 @@ export class AiCustodiasQueries {
       }),
     ]);
     const que =
-      (est ? `en estado «${ESTADO_TEXTO[est]}»` : 'registrados') +
+      (est ? `en estado «${est.texto}»` : 'registrados') +
       (desde ? ` en los últimos ${Math.min(n, 365)} día(s)` : '');
     if (total === 0) return `No hay viajes ${que}.`;
     const lineas = [
@@ -129,7 +164,7 @@ export class AiCustodiasQueries {
         c.custodio4Name ? `custodio ${c.custodio4Name}` : '',
       ].filter(Boolean);
       lineas.push(
-        `- Guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${ESTADO_TEXTO[c.estado] ?? c.estado}), cliente ${c.cliente || 'sin cliente'}, placa ${c.placa || 'sin placa'}, salida ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}${gente.length ? ', ' + gente.join(', ') : ''}`,
+        `- Guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${estadoCalculado(c.estado, c.fechaHoraSalida, ahora)}), cliente ${c.cliente || 'sin cliente'}, placa ${c.placa || 'sin placa'}, salida ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}${gente.length ? ', ' + gente.join(', ') : ''}`,
       );
     }
     return lineas.join('\n');
@@ -197,7 +232,7 @@ export class AiCustodiasQueries {
     ];
     for (const c of filas.slice(0, 5)) {
       lineas.push(
-        `- ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}: guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${ESTADO_TEXTO[c.estado] ?? c.estado}), cliente ${c.cliente || 'sin cliente'}`,
+        `- ${fechaEc(c.fechaHoraSalida ?? c.createdAt)}: guía ${c.numeroGuia} (${TIPO_TEXTO[c.tipoCustodia] ?? c.tipoCustodia}, ${estadoCalculado(c.estado, c.fechaHoraSalida, new Date())}), cliente ${c.cliente || 'sin cliente'}`,
       );
     }
     return lineas.join('\n');
@@ -242,13 +277,13 @@ export class AiCustodiasQueries {
     ].join('\n');
   }
 
-  /** Placas más usadas en viajes de Puerto este mes. */
+  /** Placas más usadas en viajes de Contenedores este mes. */
   async placasPuerto(companyId: number): Promise<string> {
     const filas = await this.prisma.custodia.findMany({
       where: { companyId, tipoCustodia: 'PUERTO', createdAt: { gte: inicioDeMes() } },
       select: { placa: true },
     });
-    if (filas.length === 0) return 'No hay viajes tipo Puerto registrados este mes.';
+    if (filas.length === 0) return 'No hay viajes tipo Contenedores registrados este mes.';
     const cuenta = new Map<string, number>();
     for (const f of filas) {
       const p = f.placa?.trim() || 'SIN PLACA';
@@ -256,7 +291,7 @@ export class AiCustodiasQueries {
     }
     const ranking = [...cuenta.entries()].sort((a, b) => b[1] - a[1]);
     return [
-      `Viajes tipo Puerto este mes: ${filas.length}. Placa más usada: ${ranking[0][0]} (${ranking[0][1]} viaje(s)).`,
+      `Viajes tipo Contenedores este mes: ${filas.length}. Placa más usada: ${ranking[0][0]} (${ranking[0][1]} viaje(s)).`,
       'Ranking del mes:',
       ...ranking.slice(0, 5).map(([placa, n], i) => `${i + 1}. ${placa}: ${n} viaje(s)`),
     ].join('\n');

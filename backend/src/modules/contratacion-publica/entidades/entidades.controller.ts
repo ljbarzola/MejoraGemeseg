@@ -55,13 +55,13 @@ export class CPEntidadesController {
   }
 
   @Post(':id/archivar')
-  @Section('CONTRATACION_PUBLICA', 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
   archivar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.archivar(id, req.user.companyId);
   }
 
   @Post(':id/reactivar')
-  @Section('CONTRATACION_PUBLICA', 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
   reactivar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.reactivar(id, req.user.companyId);
   }
@@ -100,7 +100,7 @@ export class CPEntidadesController {
   }
 
   @Patch(':id')
-  @Section('CONTRATACION_PUBLICA', 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEntidadDto,

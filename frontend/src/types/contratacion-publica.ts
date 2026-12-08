@@ -188,7 +188,9 @@ export interface CPContrato {
   createdAt: string;
   updatedAt: string;
   entidad?: CPEntidadPublica;
-  _count?: { puestos: number };
+  _count?: { puestos: number; horarios?: number; informes?: number; renovaciones?: number };
+  /** El servidor lo calcula: true solo si no tiene puestos, horarios, informes ni renovaciones. */
+  puedeEliminar?: boolean;
   adendas?: CPContratoAdenda[];
   adjuntos?: CPContratoAdjunto[];
   puestos?: CPPuestoServicio[];

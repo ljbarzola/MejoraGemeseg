@@ -18,7 +18,8 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 
-export const UNIDADES_RECEPCION = ['KG', 'TON', 'SACO', 'QQ'] as const;
+/** Unidades de entrada: kilo, tonelada, saco, quintal (100 lb) y libra. Todo se guarda en kg. */
+export const UNIDADES_RECEPCION = ['KG', 'TON', 'SACO', 'QQ', 'LB'] as const;
 
 /**
  * Cómo se pesó la entrega: por bultos (se cuentan y pesan los sacos) o en báscula (camión o

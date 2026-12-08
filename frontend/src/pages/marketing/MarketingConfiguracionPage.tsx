@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
-import { HelpCircle, Sparkles } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { HelpCircle, Sparkles, Store, Target } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
+import PageTabs from '../../components/common/PageTabs';
+import ClienteIdealConfig from '../../components/marketing/ClienteIdealConfig';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
 import ArchivosDeMarca from '../../components/marketing/ArchivosDeMarca';
 import MarketingAyuda from '../../components/marketing/MarketingAyuda';
@@ -21,7 +24,17 @@ const PASOS = [
   { titulo: 'Consentimiento', que: 'Cómo se avisa que se puede dar de baja.' },
 ];
 
+type Pestana = 'marca' | 'cliente-ideal';
+const PESTANAS = [
+  { key: 'marca' as const, label: 'Marca y agente', icon: Store },
+  { key: 'cliente-ideal' as const, label: 'Cliente ideal', icon: Target },
+];
+
 export default function MarketingConfiguracionPage() {
+  // `?tab=cliente-ideal` abre el perfil de cliente ideal (la ruta vieja /marketing/cliente-ideal redirige aquí).
+  const [params, setParams] = useSearchParams();
+  const pestana: Pestana = params.get('tab') === 'cliente-ideal' ? 'cliente-ideal' : 'marca';
+  const elegirPestana = (t: Pestana) => setParams(t === 'marca' ? {} : { tab: t }, { replace: true });
   const [paso, setPaso] = useState(0);
   const [tono, setTono] = useState('');
   const [servicios, setServicios] = useState('');
@@ -125,7 +138,7 @@ export default function MarketingConfiguracionPage() {
       <PageHeader
         eyebrow="Marketing"
         title="Configuración"
-        description="Esto le enseña al agente cómo es tu empresa. Se guarda por empresa y no se comparte con otras."
+        description="Esto le enseña al agente cómo es tu empresa y a quién le vende. Se guarda por empresa y no se comparte con otras."
         actions={
           <>
             <button
@@ -137,12 +150,22 @@ export default function MarketingConfiguracionPage() {
             >
               <HelpCircle size={18} />
             </button>
-            <button className="auth-btn" onClick={guardar} disabled={guardando}>
-              {guardando ? 'Guardando...' : 'Guardar'}
-            </button>
+            {pestana === 'marca' && (
+              <button className="auth-btn" onClick={guardar} disabled={guardando}>
+                {guardando ? 'Guardando...' : 'Guardar'}
+              </button>
+            )}
           </>
         }
       />
+      <PageTabs label="Configuración de Marketing" tabs={PESTANAS} value={pestana} onChange={elegirPestana} estilo="ventana" />
+      {pestana === 'cliente-ideal' ? (
+        <>
+          <div style={{ height: 12 }} />
+          <ClienteIdealConfig />
+        </>
+      ) : (
+      <>
       <ErrorAviso mensaje={error} />
       {guardado && (
         <div className="marketing-exito" role="status">
@@ -275,6 +298,8 @@ export default function MarketingConfiguracionPage() {
         <h4 style={{ margin: '0 0 10px', fontSize: '0.95rem', color: 'var(--azul-oscuro)' }}>Archivos de marca</h4>
         <ArchivosDeMarca />
       </div>
+      </>
+      )}
 
       {ayuda && <MarketingAyuda onClose={() => setAyuda(false)} />}
     </div>

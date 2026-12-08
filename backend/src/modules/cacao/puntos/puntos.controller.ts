@@ -19,8 +19,11 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoPuntosService } from './puntos.service';
 import { CreatePuntoDto, UpdatePuntoDto } from './dto/punto.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/puntos')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoPuntosController {
   constructor(private readonly service: CacaoPuntosService) {}
 

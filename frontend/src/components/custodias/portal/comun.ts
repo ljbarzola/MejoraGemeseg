@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ORDEN_ESTADO_VIAJE, etiquetaEstadoViaje, type ClaveEstadoViaje } from '../../../utils/estadoViaje';
 
 // Textos y colores de los viajes en el portal del cliente (las palabras que ve la persona, no los códigos internos).
 
-export const ETIQUETA_ESTADO_PORTAL: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
-  EN_CAMINO: 'EN CAMINO',
-  LLEGO: 'LLEGÓ',
-};
-export const COLOR_ESTADO_PORTAL: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: '#d69e2e',
-  EN_CAMINO: '#3b82f6',
-  LLEGO: '#22a05a',
-};
-export const ORDEN_ESTADOS_PORTAL = ['LISTO_PARA_CUSTODIAR', 'EN_CAMINO', 'LLEGO'];
+// «Programado» y «Listo para salir» son el mismo estado guardado (LISTO_PARA_CUSTODIAR): se separan por la hora de salida
+// (`utils/estadoViaje.ts`). Aquí los colores van sólidos porque la insignia del portal lleva texto blanco.
+const COLOR_CLAVE_PORTAL: Record<ClaveEstadoViaje, string> = { PROGRAMADO: '#12375f', LISTO: '#b45309', EN_CAMINO: '#3b82f6', LLEGO: '#22a05a' };
+/** Opciones del filtro de estado (por la etiqueta calculada, no por el estado guardado). */
+export const ORDEN_ESTADOS_PORTAL: string[] = ORDEN_ESTADO_VIAJE;
 
-export const ETIQUETA_TIPO_PORTAL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+/** El texto y el color de la insignia de un viaje: «Programado · sale HH:MM», «Listo para salir», «En camino» o «Llegó». */
+export function estadoPortal(estado: string, fechaHoraSalida: string | null | undefined, ahora: number | Date = Date.now()) {
+  const e = etiquetaEstadoViaje(estado, fechaHoraSalida, ahora);
+  return { clave: e.clave, texto: e.texto, corto: e.corto, color: COLOR_CLAVE_PORTAL[e.clave] };
+}
+
+export const ETIQUETA_TIPO_PORTAL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 export const ORDEN_TIPOS_PORTAL = ['HACIENDA', 'PUERTO', 'VIP'];
 
 export const ETIQUETA_MOMENTO_PORTAL: Record<string, string> = {

@@ -6,6 +6,10 @@ import type {
   MarketingConexion,
   MarketingConfiguracion,
   MarketingEnvio,
+  MarketingIcp,
+  MarketingIcpRespuesta,
+  MarketingIcpSugerido,
+  MarketingProspectosRespuesta,
   MarketingPiezaCalendario,
   MarketingPropuesta,
   MarketingRadar,
@@ -222,3 +226,41 @@ export const descargarRecurso = async (id: number) => {
   const respuesta = await api.get<Blob>(`/marketing/recursos/${id}/archivo`, { responseType: 'blob' });
   return URL.createObjectURL(respuesta.data);
 };
+
+// ── Perfil de cliente ideal (ICP) y descubrimiento de prospectos ──
+
+export const getIcp = () => api.get<MarketingIcpRespuesta>('/marketing/icp').then((r) => r.data);
+
+export const guardarIcp = (icp: MarketingIcp) => api.put<MarketingIcpRespuesta>('/marketing/icp', icp).then((r) => r.data);
+
+/** Borrador a partir de los clientes actuales (no se guarda). */
+export const sugerirIcp = () =>
+  api.post<MarketingIcpSugerido>('/marketing/icp/sugerir', undefined, { timeout: 60000 }).then((r) => r.data);
+
+export const listarProspectos = () => api.get<MarketingProspectosRespuesta>('/marketing/prospectos').then((r) => r.data);
+
+export const descubrirProspectos = () =>
+  api.post<MarketingProspectosRespuesta>('/marketing/prospectos/descubrir', undefined, { timeout: 90000 }).then((r) => r.data);
+
+export interface ProspectoManual {
+  empresa: string;
+  contacto?: string;
+  cargo?: string;
+  email?: string;
+  telefono?: string;
+  ciudad?: string;
+  segmento?: string;
+  nota?: string;
+}
+
+export const agregarProspecto = (datos: ProspectoManual) =>
+  api.post<MarketingProspectosRespuesta>('/marketing/prospectos', datos).then((r) => r.data);
+
+export const aprobarProspectos = (ids: number[]) =>
+  api.post<MarketingProspectosRespuesta>('/marketing/prospectos/aprobar', { ids }, { timeout: 90000 }).then((r) => r.data);
+
+export const descartarProspecto = (id: number) =>
+  api.post<MarketingProspectosRespuesta>(`/marketing/prospectos/${id}/descartar`).then((r) => r.data);
+
+export const recuperarProspecto = (id: number) =>
+  api.post<MarketingProspectosRespuesta>(`/marketing/prospectos/${id}/recuperar`).then((r) => r.data);

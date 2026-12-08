@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Upload } from 'lucide-react';
+import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
 import FormModal from '../common/FormModal';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
-import { getSriConfig, guardarSriConfig, type SriConfig } from '../../services/contabilidad.service';
+import { getSriConfig, guardarSriConfig, quitarCertificadoSri, subirCertificadoSri, type SriConfig } from '../../services/contabilidad.service';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
 const Dato = ({ titulo, valor, mono }: { titulo: string; valor: string; mono?: boolean }) => (
@@ -25,6 +26,9 @@ export default function SriConfigPanel() {
   const [config, setConfig] = useState<SriConfig | null>(null);
   const [error, setError] = useState('');
   const [editando, setEditando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
+  const [quitando, setQuitando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
 
   const cargar = useCallback(() => {
     getSriConfig()
@@ -34,6 +38,23 @@ export default function SriConfigPanel() {
   useEffect(cargar, [cargar]);
 
   const cert = config?.certificado;
+  const diasRestantes = cert?.info ? Math.floor((new Date(cert.info.venceEl).getTime() - Date.now()) / 86_400_000) : 0;
+  const certOk = !!cert?.configurado && !cert.info?.vencido;
+  const porVencer = certOk && diasRestantes <= 30;
+
+  async function quitar() {
+    setQuitando(false);
+    setOcupado(true);
+    try {
+      setConfig(await quitarCertificadoSri());
+      setError('');
+      showToast('Certificado quitado', 'success');
+    } catch (e) {
+      setError(mensajeDe(e, 'No se pudo quitar el certificado. Inténtalo de nuevo.'));
+    } finally {
+      setOcupado(false);
+    }
+  }
   return (
     <div style={{ marginTop: 16 }}>
       <ErrorBanner mensaje={error} />
@@ -62,18 +83,32 @@ export default function SriConfigPanel() {
               <Dato titulo="Ambiente" valor="Pruebas" />
             </div>
 
-            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: 14, border: '1px solid #e2e8f0', borderRadius: 12, background: cert?.configurado && !cert.info?.vencido ? '#f0fff4' : '#fffaf0' }}>
-              {cert?.configurado && !cert.info?.vencido ? <CheckCircle2 size={20} color="#2f855a" /> : <ShieldAlert size={20} color="#b7791f" />}
-              <div style={{ fontSize: 13, color: '#2d3748' }}>
-                <strong>Certificado de firma electrónica: </strong>
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', padding: 14, border: '1px solid #e2e8f0', borderRadius: 12, background: certOk ? (porVencer ? '#fffaf0' : '#f0fff4') : '#fffaf0' }}>
+              {certOk && !porVencer ? <CheckCircle2 size={20} color="#2f855a" /> : <ShieldAlert size={20} color="#b7791f" />}
+              <div style={{ fontSize: 13, color: '#2d3748', flex: 1 }}>
+                <strong>Certificado de firma electrónica (.p12): </strong>
                 {cert?.configurado && cert.info ? (
                   <>
-                    {cert.info.titular}, {cert.info.vencido ? 'vencido o aún no vigente' : `vigente hasta el ${textoDia(cert.info.venceEl)}`}.
+                    {cert.info.titular}.{' '}
+                    {cert.info.vencido ? <strong>Vencido o aún no vigente.</strong> : <>Vence el <strong>{textoDia(cert.info.venceEl)}</strong>{porVencer ? ` (quedan ${diasRestantes} días: pide uno nuevo pronto)` : ''}.</>}
+                    {cert.origen === 'servidor' && <> Lo puso Sistemas en el servidor.</>}
+                    {cert.origen === 'empresa' && cert.nombreArchivo && <> Archivo: {cert.nombreArchivo}.</>}
                   </>
                 ) : cert?.error ? (
-                  <>no se pudo abrir ({cert.error}).</>
+                  <>no se pudo abrir ({cert.error})</>
                 ) : (
-                  <>todavía no está cargado en el servidor. Sistemas lo coloca como archivo seguro (nunca se sube desde esta pantalla).</>
+                  <>todavía no hay uno cargado. Súbelo para poder enviar facturas al SRI de pruebas.</>
+                )}
+                {puedeEscribir && cert && !cert.puedeSubir && (
+                  <div style={{ marginTop: 6, color: '#b7791f' }}>El servidor aún no tiene la clave para guardar certificados con seguridad. Pide a Sistemas que la configure antes de subirlo.</div>
+                )}
+                {puedeEscribir && (
+                  <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setSubiendo(true)} disabled={!cert?.puedeSubir || ocupado}>
+                      <Upload size={15} /> {cert?.origen === 'empresa' ? 'Cambiar certificado' : 'Subir certificado .p12'}
+                    </button>
+                    {cert?.origen === 'empresa' && <button type="button" className="btn-secondary" onClick={() => setQuitando(true)} disabled={ocupado}>Quitar certificado</button>}
+                  </div>
                 )}
               </div>
             </div>
@@ -82,6 +117,12 @@ export default function SriConfigPanel() {
           </>
         )}
       </div>
+      {subiendo && (
+        <SubirCertificado onClose={() => setSubiendo(false)} onSubido={(c) => { setSubiendo(false); setConfig(c); setError(''); showToast('Certificado guardado', 'success'); }} />
+      )}
+      {quitando && (
+        <ConfirmDialog title="Quitar el certificado" message="Se borra el certificado guardado y su contraseña. Para volver a enviar facturas al SRI tendrás que subirlo otra vez." confirmLabel="Quitar" danger onConfirm={quitar} onCancel={() => setQuitando(false)} />
+      )}
       {editando && config && (
         <EditarEmisor config={config} onClose={() => setEditando(false)} onGuardado={() => { setEditando(false); showToast('Datos del emisor guardados', 'success'); cargar(); }} />
       )}
@@ -165,6 +206,41 @@ function EditarEmisor({ config, onClose, onGuardado }: { config: SriConfig; onCl
           <label>Agente de retención (resolución)</label>
           <input value={v.agenteRetencion} onChange={(e) => setV((x) => ({ ...x, agenteRetencion: e.target.value.replace(/\D/g, '').slice(0, 8) }))} inputMode="numeric" placeholder="Vacío si no lo es" />
         </div>
+      </div>
+    </FormModal>
+  );
+}
+
+function SubirCertificado({ onClose, onSubido }: { onClose: () => void; onSubido: (c: SriConfig) => void }) {
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [clave, setClave] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  async function guardar() {
+    setError('');
+    if (!archivo) { setError('Elige el archivo del certificado (.p12 o .pfx).'); return; }
+    if (!/\.(p12|pfx)$/i.test(archivo.name)) { setError('El archivo debe ser un certificado .p12 o .pfx.'); return; }
+    if (!clave) { setError('Escribe la contraseña del certificado.'); return; }
+    setGuardando(true);
+    try {
+      onSubido(await subirCertificadoSri(archivo, clave));
+    } catch (e) {
+      setError(mensajeDe(e, 'No se pudo guardar el certificado. Revisa el archivo y la contraseña e inténtalo de nuevo.'));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <FormModal title="Certificado de firma electrónica" descripcion="Se guarda cifrado en el servidor. Al terminar verás hasta cuándo es válido." submitLabel="Guardar certificado" onClose={onClose} onSubmit={guardar} saving={guardando} error={error} tamano="sm">
+      <div className="form-group">
+        <label>Archivo del certificado (.p12 o .pfx) *</label>
+        <input type="file" accept=".p12,.pfx,application/x-pkcs12" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
+      </div>
+      <div className="form-group">
+        <label>Contraseña del certificado *</label>
+        <input type="password" value={clave} onChange={(e) => setClave(e.target.value)} autoComplete="new-password" />
       </div>
     </FormModal>
   );

@@ -46,3 +46,19 @@
   background: #fff;
   align-items: center;
 }
+
+/* Celular (2026-12-07): al lado de los botones «Falta: …» quedaba con 15 px de ancho y sus nombres se montaban sobre
+   Cancelar y Guardar. En pantallas angostas la lista ocupa su propia fila arriba de los botones, con alto máximo de unas
+   tres líneas y desplazamiento propio, así los botones nunca se tapan. En escritorio no cambia nada. */
+@media (max-width: 640px) {
+  .modal > form > .modal-actions { flex-wrap: wrap; row-gap: 10px; }
+  .modal > form > .modal-actions > .form-falta {
+    flex: 1 1 100%;
+    max-height: 4.6em;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-self: stretch;
+  }
+  /* Los dos botones comparten su fila (si no, «Guardar proveedor» bajaba a una fila aparte). */
+  .modal > form > .modal-actions > button { flex: 1 1 auto; min-width: 0; padding-left: 14px; padding-right: 14px; }
+}

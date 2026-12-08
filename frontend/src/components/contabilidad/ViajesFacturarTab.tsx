@@ -11,7 +11,7 @@ import { facturarViajes, getViajesPorFacturar, type ViajePorFacturar } from '../
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
-const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 
 /**
  * Pestaña «Viajes»: viajes de custodia que ya llegaron y todavía no están en ninguna factura. Se marcan los de UN cliente,
