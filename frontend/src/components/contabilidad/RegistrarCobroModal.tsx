@@ -49,7 +49,7 @@ export default function RegistrarCobroModal({
   return (
     <FormModal
       title="Registrar cobro"
-      descripcion={`Factura ${factura.numero ?? 'sin número'} de ${factura.clienteNombre}. Saldo pendiente: ${dinero(factura.saldo)}.`}
+      descripcion={`Factura ${factura.numero ?? 'sin número'} de ${factura.clienteNombre.replace(/\.+$/, '')}. Saldo pendiente: ${dinero(factura.saldo)}.`}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Registrar cobro"

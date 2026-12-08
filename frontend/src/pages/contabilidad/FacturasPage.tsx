@@ -292,7 +292,7 @@ export default function FacturasPage() {
               <div className="empty-state"><div>No hay facturas en estas fechas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
             ) : (
               <div className="tasks-table-wrapper">
-                <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+                <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
                       <th style={{ width: 175 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
@@ -504,7 +504,7 @@ function PorFacturarTabla({
           <div className="empty-state"><div>No hay oportunidades ganadas pendientes de facturar.</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 240 }}>Oportunidad <ColumnFilter cf={cf} col="oportunidad" orden={cf.ordenDe('oportunidad')} /></th>

@@ -173,8 +173,18 @@ export class FacturaPdfService {
     fila('IVA', usd(factura.iva));
     fila('TOTAL', usd(factura.total), true);
     if (!opciones && factura.estado === 'EMITIDA') {
-      fila('Cobrado', usd(factura.cobrado));
+      // B8 (auditoría 2026-12-07): las notas de crédito restan del saldo, así que se muestran: Total − Cobrado − Notas = Saldo.
+      fila('Cobrado y retenido', usd(factura.cobrado));
+      if (Number(factura.acreditado) > 0) fila('Notas de crédito', `-${usd(factura.acreditado)}`);
       fila('Saldo', usd(factura.saldo));
+      const notas: any[] = factura.notasCredito ?? [];
+      if (notas.length > 0) {
+        doc.moveDown(0.3);
+        doc.fillColor(GRIS).font('Helvetica').fontSize(8);
+        for (const n of notas) {
+          doc.text(`Nota de crédito ${n.numero} (${fecha(n.fecha)}): -${usd(n.total)}`, izq, doc.y, { width: ancho, align: 'right' });
+        }
+      }
     }
 
     if (opciones?.motivo) {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
+import { avisoDePersona, avisoDelPeriodo } from './nomina-aviso.util';
 
 const NAVY = '#1e3a5f';
 const GOLD = '#d4a017';
@@ -12,7 +13,7 @@ const ROW_DIVIDER = '#f1f5f9';
 
 
 const ESTADO_LABELS: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
+  LISTO_PARA_CUSTODIAR: 'Listo para salir',
   EN_CAMINO: 'EN CAMINO',
   LLEGO: 'LLEGÓ',
 };
@@ -38,10 +39,24 @@ function formatFechaHoraEC(date: Date | string): string {
   return `${dia}/${mes}/${anio} ${hora}:${minuto}`;
 }
 
+/** M5: recuadro rojo con el aviso de viajes sin tarifa (el documento no debe parecer definitivo). */
+function dibujarAviso(doc: any, texto: string | null, ancho: number) {
+  if (!texto) return;
+  const x = doc.page.margins.left;
+  const y = doc.y;
+  doc.font('Helvetica-Bold').fontSize(8);
+  const alto = doc.heightOfString(texto, { width: ancho - 16 }) + 10;
+  doc.rect(x, y, ancho, alto).fillAndStroke('#fee2e2', '#b91c1c');
+  doc.fillColor('#b91c1c').text(texto, x + 8, y + 5, { width: ancho - 16 });
+  doc.x = x;
+  doc.y = y + alto + 8;
+}
+
 function encabezado(
   doc: any,
   titulo: string,
   periodo?: { fecha_inicio: string; fecha_fin: string },
+  aviso?: string | null,
 ) {
   doc
     .fillColor(NAVY)
@@ -73,6 +88,7 @@ function encabezado(
       .text(`Criterio: Solo custodias en estado "${ESTADO_LABELS.LLEGO}"`);
     doc.moveDown(0.6);
   }
+  dibujarAviso(doc, aviso ?? null, doc.page.width - doc.page.margins.left - doc.page.margins.right);
 }
 
 function calcularAnchosMatriz(pageWidth: number, numTrabajadores: number) {
@@ -336,13 +352,13 @@ export class NominaPdfService {
     const empleados: any[] = nominaData.empleados_detalle ?? [];
     if (!empleados.length) throw new Error('No hay datos para exportar en el período.');
     const { doc, listo } = this.nuevoDoc({ margin: 30, size: 'LETTER', layout: 'landscape' });
-    encabezado(doc, 'Liquidación de Nómina — Matriz de todo el personal', nominaData.periodo);
+    encabezado(doc, 'Liquidación de Nómina — Matriz de todo el personal', nominaData.periodo, avisoDelPeriodo(nominaData));
     const columnas: ColumnaTabla[] = [
-      { titulo: 'PERSONA', ancho: 170 },
+      { titulo: 'PERSONA', ancho: 150 },
       { titulo: 'CÉDULA', ancho: 70 },
       { titulo: 'VIAJES', ancho: 45, align: 'right' },
       { titulo: 'HACIENDA', ancho: 65, align: 'right' },
-      { titulo: 'PUERTO', ancho: 60, align: 'right' },
+      { titulo: 'CONTENEDORES', ancho: 80, align: 'right' },
       { titulo: 'VIP', ancho: 50, align: 'right' },
       { titulo: 'SUBTOTAL', ancho: 70, align: 'right' },
       { titulo: 'AJUSTES', ancho: 65, align: 'right' },
@@ -378,13 +394,13 @@ export class NominaPdfService {
         total += v.monto ?? 0;
         filas.push([
           e.nombre, e.cedula || '—', formatFechaHoraEC(v.fecha_hora_salida ?? v.fecha_registro).slice(0, 10),
-          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', usd(v.monto),
+          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto),
         ]);
       }
     }
     if (!filas.length) throw new Error('No hay datos para exportar en el período.');
     const { doc, listo } = this.nuevoDoc({ margin: 30, size: 'LEGAL', layout: 'landscape' });
-    encabezado(doc, 'Liquidación de Nómina — Detalle de viajes', nominaData.periodo);
+    encabezado(doc, 'Liquidación de Nómina — Detalle de viajes', nominaData.periodo, avisoDelPeriodo(nominaData));
     const columnas: ColumnaTabla[] = [
       { titulo: 'PERSONA', ancho: 150 },
       { titulo: 'CÉDULA', ancho: 70 },
@@ -419,6 +435,7 @@ export class NominaPdfService {
         doc,
         'Liquidación de Nómina — Matriz por Fecha',
         nominaData.periodo,
+        avisoDelPeriodo(nominaData),
       );
       doc
         .fillColor(NAVY)
@@ -440,10 +457,11 @@ export class NominaPdfService {
     });
   }
 
-  async generarPdfIndividual(nominaData: any, cedula: string): Promise<Buffer> {
+  /** Rol de pago de una persona; `clave` es su cédula o, si no tiene, su nombre en minúsculas (ver `clavePersona`). */
+  async generarPdfIndividual(nominaData: any, clave: string): Promise<Buffer> {
     return new Promise((resolve, reject) => {
       const emp = nominaData.empleados_detalle?.find(
-        (e: any) => e.cedula === cedula,
+        (e: any) => e.clave === clave,
       );
       if (!emp) {
         reject(new Error('Empleado no encontrado en la nómina del período.'));
@@ -456,7 +474,7 @@ export class NominaPdfService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      encabezado(doc, 'Rol de Pago / Liquidación Personal', nominaData.periodo);
+      encabezado(doc, 'Rol de Pago / Liquidación Personal', nominaData.periodo, avisoDePersona(emp));
       doc
         .fillColor(NAVY)
         .fontSize(12)
@@ -475,7 +493,7 @@ export class NominaPdfService {
           `HACIENDA: ${emp.por_tipo?.HACIENDA || 0} ($${(emp.subtotales?.HACIENDA || 0).toFixed(2)})`,
         )
         .text(
-          `PUERTO: ${emp.por_tipo?.PUERTO || 0} ($${(emp.subtotales?.PUERTO || 0).toFixed(2)})`,
+          `CONTENEDORES: ${emp.por_tipo?.PUERTO || 0} ($${(emp.subtotales?.PUERTO || 0).toFixed(2)})`,
         )
         .text(
           `VIP: ${emp.por_tipo?.VIP || 0} ($${(emp.subtotales?.VIP || 0).toFixed(2)})`,
@@ -498,7 +516,7 @@ export class NominaPdfService {
         ],
         (emp.detalle || []).map((v: any) => [
           formatFechaHoraEC(v.fecha_hora_salida ?? v.fecha_registro).slice(0, 10),
-          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', usd(v.monto),
+          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto),
         ]),
         ['', '', '', '', 'Subtotal de viajes', '', usd(subtotal)],
         40,

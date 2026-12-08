@@ -105,8 +105,12 @@ export default function CobrosPage() {
   const resumen = useMemo(() => {
     const porForma = new Map<CobroForma, number>();
     for (const c of filas) porForma.set(c.forma, (porForma.get(c.forma) ?? 0) + c.monto);
+    // Misma definición que «Cobrado» del Dashboard: dinero que entró. Lo que el cliente retuvo (RETENCION) baja la deuda
+    // pero no es dinero cobrado, así que va aparte.
+    const retenido = filas.filter((c) => c.forma === 'RETENCION').reduce((s, c) => s + c.monto, 0);
     return {
-      total: filas.reduce((s, c) => s + c.monto, 0),
+      total: filas.reduce((s, c) => s + c.monto, 0) - retenido,
+      retenido,
       abonos: filas.length,
       porForma: Array.from(porForma.entries()).sort((a, b) => b[1] - a[1]),
     };
@@ -148,7 +152,7 @@ export default function CobrosPage() {
 
       <div style={{ marginTop: 16 }}>
         <KpiFila>
-          <Contador titulo="Total cobrado" valor={dinero(resumen.total)} color="#2f855a" detalle={hayFiltros ? 'Con los filtros aplicados' : 'En el rango de fechas'} />
+          <Contador titulo="Dinero cobrado" valor={dinero(resumen.total)} color="#2f855a" detalle={resumen.retenido > 0 ? `Sin contar ${dinero(resumen.retenido)} retenidos` : (hayFiltros ? 'Sin retenciones, con los filtros' : 'Lo que entró, sin retenciones')} />
           <Contador titulo="Abonos" valor={resumen.abonos} color="#2b6cb0" detalle="Cobros registrados" />
           {resumen.porForma.slice(0, 4).map(([forma, monto]) => (
             <Contador key={forma} titulo={FORMA_LABEL[forma] ?? forma} valor={dinero(monto)} color="#6b46c1" detalle="Cobrado con esta forma" />
@@ -189,7 +193,7 @@ export default function CobrosPage() {
           <div className="empty-state"><div>No hay cobros registrados en estas fechas.</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>

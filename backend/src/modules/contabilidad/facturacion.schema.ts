@@ -231,6 +231,26 @@ export const FACTURACION_DDL: string[] = [
   END $$`,
   // Fase 4 (2026-12-01): clave de acceso del SRI de la factura (se fija al generar el XML y no cambia).
   `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "claveAcceso" TEXT`,
+  // Fase 4b (2026-12-08): estado del comprobante ante el SRI (pruebas). sriEstado: RECIBIDA | DEVUELTA | EN_PROCESO | AUTORIZADO | NO_AUTORIZADO.
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriEstado" TEXT`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriMensaje" TEXT`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriNumeroAutorizacion" TEXT`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriFechaAutorizacion" TIMESTAMPTZ`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriXmlAutorizado" TEXT`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriEnviadoEl" TIMESTAMPTZ`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "sriIntentos" INTEGER NOT NULL DEFAULT 0`,
+  // Bitácora técnica de cada envío o consulta al SRI (el detalle que no se muestra en pantalla).
+  `CREATE TABLE IF NOT EXISTS "ContabSriEvento" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "facturaId" INTEGER NOT NULL,
+    "etapa" TEXT NOT NULL,
+    "estado" TEXT NOT NULL,
+    "detalle" TEXT NOT NULL DEFAULT '',
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ContabSriEvento_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ContabSriEvento_factura_idx" ON "ContabSriEvento"("facturaId")`,
   `CREATE INDEX IF NOT EXISTS "ContabFacturaEnvio_factura_idx" ON "ContabFacturaEnvio"("facturaId")`,
   `DO $$ BEGIN
     ALTER TABLE "ContabFacturaEnvio" ADD CONSTRAINT "ContabFacturaEnvio_facturaId_fkey"

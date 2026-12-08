@@ -16,8 +16,6 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ModuleRef } from '@nestjs/core';
-import { VentasClientesService } from '../ventas/ventas-clientes.service';
 import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
@@ -25,7 +23,7 @@ import { FacturacionService, type CobroDto, type FacturaDto } from './facturacio
 import { FacturaPdfService } from './factura-pdf.service';
 import { FacturacionFase2Service } from './facturacion-fase2.service';
 import { FacturacionFase3Service, type NotaCreditoDto, type RetencionDto } from './facturacion-fase3.service';
-import { excelAnexo, excelCartera, excelEstadoCuenta, excelRetenciones, excelVentas } from './reportes-excel.util';
+import { excelAnexo, excelCartera, excelEstadoCuenta, excelNotasCredito, excelRetenciones, excelVentas } from './reportes-excel.util';
 
 /** Facturación propia (Fase 1, 2026-11-27): facturas internas, cobros y dashboard. Sección CONTABILIDAD. */
 @Controller('contabilidad')
@@ -38,13 +36,7 @@ export class FacturacionController {
     private readonly pdf: FacturaPdfService,
     private readonly fase2: FacturacionFase2Service,
     private readonly fase3: FacturacionFase3Service,
-    private readonly moduleRef: ModuleRef,
   ) {}
-
-  // El Directorio de Ventas se pide por ModuleRef (no por import de módulo) porque VentasModule ya importa ContabilidadModule.
-  private get clientes(): VentasClientesService {
-    return this.moduleRef.get(VentasClientesService, { strict: false });
-  }
 
   private empresa(req: any): number {
     if (!req.user.companyId) {
@@ -86,16 +78,29 @@ export class FacturacionController {
 
   // Datos del cliente del Directorio (RUC, razón social, público/privado, tipo de negocio…). Son LOS MISMOS datos que
   // edita Ventas: Contabilidad los completa y se ven en los dos lados. Se gobiernan con la sección CONTABILIDAD.
+  // M8 y M9 (auditoría 2026-12-07): con permiso de CONTABILIDAD (no el de Ventas), y solo con los campos fiscales.
+  @Get('clientes')
+  @Section('CONTABILIDAD', 'view')
+  buscarClientes(@Req() req: any, @Query('q') q?: string) {
+    return this.service.buscarClientes(this.empresa(req), q);
+  }
+
+  @Get('clientes/campos')
+  @Section('CONTABILIDAD', 'view')
+  camposClientes(@Req() req: any) {
+    return this.service.camposFiscales(this.empresa(req));
+  }
+
   @Get('clientes/:id')
   @Section('CONTABILIDAD', 'view')
   cliente(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
-    return this.clientes.getClient(this.empresa(req), id);
+    return this.service.getClienteFiscal(this.empresa(req), id);
   }
 
   @Patch('clientes/:id')
   @Section('CONTABILIDAD', 'write')
   actualizarCliente(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: Record<string, unknown>) {
-    return this.clientes.updateClient(this.empresa(req), id, dto ?? {});
+    return this.service.actualizarClienteFiscal(this.empresa(req), id, dto ?? {});
   }
 
   // Fase 2: contratos del mes, viajes de custodia y correo.
@@ -210,7 +215,7 @@ export class FacturacionController {
     return this.fase3.anexoMensual(this.empresa(req), mes);
   }
 
-  /** Excel de un reporte: ventas, cartera, estado-cuenta, retenciones o anexo (mismos filtros que la pantalla). */
+  /** Excel de un reporte: ventas, cartera, estado-cuenta, notas-credito, retenciones o anexo (mismos filtros que la pantalla). */
   @Get('reportes/:tipo/excel')
   @Section('CONTABILIDAD', 'view')
   async reporteExcel(
@@ -223,6 +228,7 @@ export class FacturacionController {
       if (tipo === 'ventas') buffer = await excelVentas(await this.fase3.reporteVentas(empresa, desde, hasta));
       else if (tipo === 'cartera') buffer = await excelCartera(await this.fase3.reporteCartera(empresa));
       else if (tipo === 'estado-cuenta') buffer = await excelEstadoCuenta(await this.fase3.estadoCuenta(empresa, cliente ?? '', identificacion));
+      else if (tipo === 'notas-credito') buffer = await excelNotasCredito((await this.fase3.listarNotasCredito(empresa, desde, hasta)) as any[]);
       else if (tipo === 'retenciones') buffer = await excelRetenciones((await this.fase3.listarRetenciones(empresa, desde, hasta)) as any[]);
       else if (tipo === 'anexo') buffer = await excelAnexo(await this.fase3.anexoMensual(empresa, mes));
       else throw new BadRequestException('Ese reporte no existe.');

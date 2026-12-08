@@ -6,7 +6,7 @@ import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import FiltroFecha from '../../components/common/FiltroFecha';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import { SEGMENTO_VACIO, SelectFiltro, type OpcionesSegmento, type Segmento } from '../../components/contabilidad/dashboardComun';
-import { getSalesClientFields } from '../../services/ventas.service';
+import { getCamposClientesContab } from '../../services/contabilidad.service';
 import ResumenGeneral from '../../components/contabilidad/ResumenGeneral';
 import ResumenFacturacion, { type FiltrosLista } from '../../components/contabilidad/ResumenFacturacion';
 import ResumenCustodias from '../../components/contabilidad/ResumenCustodias';
@@ -37,7 +37,7 @@ export default function ContabilidadDashboard() {
   const [segmento, setSegmento] = useState<Segmento>(SEGMENTO_VACIO);
   const [opciones, setOpciones] = useState<OpcionesSegmento>({ sector: [], tipoNegocio: [] });
   useEffect(() => {
-    getSalesClientFields()
+    getCamposClientesContab()
       .then((fs) => setOpciones({
         sector: fs.find((f) => f.key === 'sector')?.options ?? [],
         tipoNegocio: fs.find((f) => f.key === 'tipo_negocio')?.options ?? [],

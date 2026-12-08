@@ -17,6 +17,7 @@ import {
   type TarifaFila,
 } from './tarifas.util';
 import {
+  diaDDMMAAAA,
   diaEcuador,
   diasDelMes,
   dondeFechaViaje,
@@ -32,7 +33,7 @@ import {
 
 const TIPO_LABELS: Record<string, string> = {
   HACIENDA: 'Hacienda',
-  PUERTO: 'Puerto',
+  PUERTO: 'Contenedores',
   VIP: 'VIP',
 };
 
@@ -113,6 +114,18 @@ const clavePersona = (cedula: string | null | undefined, nombre: string | null |
   (cedula ?? '').trim() || (nombre ?? '').trim().toLowerCase();
 
 /**
+ * Exige un día real del calendario. Si el texto tiene forma de fecha pero no existe (2026-02-31) lo dice claro
+ * (antes salía un 500 genérico al llegar a Postgres: hallazgo B1).
+ */
+function exigirDia(valor: unknown, queFalta: string, nombre: string): string {
+  if (typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor) && !esDiaValido(valor)) {
+    throw new BadRequestException(`La fecha ${nombre} no existe en el calendario (${valor}). Revisa el día y el mes.`);
+  }
+  if (!esDiaValido(valor)) throw new BadRequestException(queFalta);
+  return valor;
+}
+
+/**
  * Contabilidad (2026-11-16): el dinero de las custodias. Antes vivía mezclado en el módulo
  * Custodias (tarifas escritas en el código, nómina, ganancias por persona). Custodias ahora solo
  * registra el viaje; aquí se le pone precio.
@@ -171,15 +184,13 @@ export class ContabilidadService implements OnModuleInit {
 
   async crearTarifa(companyId: number, userId: number, dto: CrearTarifaDto) {
     if (!esTipoValido(dto?.tipo)) {
-      throw new BadRequestException('El tipo debe ser HACIENDA, PUERTO o VIP.');
+      throw new BadRequestException('El tipo debe ser Hacienda, Contenedores o VIP.');
     }
     const valor = Number(dto.valorPorPersona);
     if (!Number.isFinite(valor) || valor <= 0 || valor > 100000) {
       throw new BadRequestException('La tarifa debe ser un valor mayor a 0.');
     }
-    if (!esDiaValido(dto.vigenteDesde)) {
-      throw new BadRequestException('Indica desde qué día rige la tarifa.');
-    }
+    exigirDia(dto.vigenteDesde, 'Indica desde qué día rige la tarifa.', 'de inicio de la tarifa');
     const valorRedondeado = Math.round(valor * 100) / 100;
     await this.prisma.$executeRaw`
       INSERT INTO "ContabTarifaCustodia" ("companyId", "tipo", "valorPorPersona", "vigenteDesde", "creadaPorId")
@@ -211,7 +222,7 @@ export class ContabilidadService implements OnModuleInit {
       throw new BadRequestException('La tarifa debe ser un valor mayor a 0.');
     }
     const desde = dto?.vigenteDesde ?? actual.vigenteDesde;
-    if (!esDiaValido(desde)) throw new BadRequestException('Indica desde qué día rige la tarifa.');
+    exigirDia(desde, 'Indica desde qué día rige la tarifa.', 'de inicio de la tarifa');
     const repetida = await this.prisma.$queryRaw<{ id: number }[]>`
       SELECT "id" FROM "ContabTarifaCustodia"
       WHERE "companyId" = ${companyId} AND "tipo" = ${actual.tipo}
@@ -285,7 +296,7 @@ export class ContabilidadService implements OnModuleInit {
       numeroGuia = viaje.numeroGuia;
       fecha = this.diaDelViaje(viaje); // un ajuste de un viaje cuenta en el día de ese viaje
     }
-    if (!esDiaValido(fecha)) throw new BadRequestException('Indica la fecha del ajuste.');
+    exigirDia(fecha, 'Indica la fecha del ajuste.', 'del ajuste');
     if (await this.pagoRegistrado(companyId, custodiaId, cedula, persona)) {
       throw new BadRequestException(
         'Ese pago ya está registrado como pagado. Deshaz el pago en «Pagos» para cambiar sus extras o descuentos.',
@@ -466,44 +477,64 @@ export class ContabilidadService implements OnModuleInit {
     if (items.length === 0) throw new BadRequestException('Elige al menos un pago para registrar.');
     if (items.length > 500) throw new BadRequestException('Son demasiados pagos a la vez (máximo 500). Filtra y registra por partes.');
     const hoy = diaEcuador(new Date());
-    const fecha = dto.fecha ?? hoy;
-    if (!esDiaValido(fecha)) throw new BadRequestException('Indica el día en que se pagó.');
+    const fecha = dto.fecha === undefined || dto.fecha === null || dto.fecha === '' ? hoy : dto.fecha;
+    exigirDia(fecha, 'Indica el día en que se pagó.', 'del pago');
     if (fecha > hoy) throw new BadRequestException('El día del pago no puede ser futuro.');
     const referencia = (dto.referencia ?? '').trim().slice(0, 120) || null;
 
     const { pagos } = await this.getPagos(companyId);
     const porClave = new Map(pagos.map((p) => [`${p.custodiaId}|${p.rol}`, p]));
-    let registrados = 0;
+
+    // M1 (auditoría 2026-12-07): «todo o nada». Primero se valida CADA fila y solo si todas están bien se registra,
+    // y se registra en una sola transacción. Antes se iban registrando las primeras y recién entonces fallaba una
+    // fila sin tarifa: la persona veía un error pero parte de los pagos ya había quedado como pagada.
+    const porRegistrar: (typeof pagos)[number][] = [];
+    const vistos = new Set<string>();
     let yaPagados = 0;
     for (const it of items) {
-      const p = porClave.get(`${Number(it?.custodiaId)}|${it?.rol}`);
+      const clave = `${Number(it?.custodiaId)}|${it?.rol}`;
+      const p = porClave.get(clave);
       if (!p || !ROLES_VIAJE.includes(it.rol)) {
         throw new BadRequestException('Uno de los pagos elegidos ya no existe. Recarga la lista.');
       }
+      if (vistos.has(clave)) continue; // la misma fila repetida cuenta una sola vez
+      vistos.add(clave);
       if (p.pagado) { yaPagados++; continue; }
       if (p.sinTarifa) {
-        throw new BadRequestException(`El viaje ${p.numeroGuia} no tiene tarifa definida: defínela antes de registrar su pago.`);
+        throw new BadRequestException(
+          `El viaje ${p.numeroGuia} no tiene tarifa definida: defínela antes de registrar su pago. No se registró ningún pago.`,
+        );
       }
-      const clave = clavePersona(p.cedula, p.persona);
-      await this.prisma.$executeRaw`
-        INSERT INTO "ContabPagoCustodia"
-          ("companyId", "custodiaId", "rol", "clave", "persona", "cedula", "monto", "ajuste", "total", "pagadoEn", "referencia", "creadoPorId")
-        VALUES (${companyId}, ${p.custodiaId}, ${p.rol}, ${clave}, ${p.persona}, ${p.cedula}, ${p.monto}, ${p.ajuste},
-                ${p.total}, ${fecha}::date, ${referencia}, ${userId})
-        ON CONFLICT ("custodiaId", "rol") DO NOTHING`;
-      registrados++;
+      porRegistrar.push(p);
     }
-    return { registrados, yaPagados };
+
+    let registrados = 0;
+    if (porRegistrar.length > 0) {
+      registrados = await this.prisma.$transaction(async (tx) => {
+        let n = 0;
+        for (const p of porRegistrar) {
+          const clave = clavePersona(p.cedula, p.persona);
+          n += await tx.$executeRaw`
+            INSERT INTO "ContabPagoCustodia"
+              ("companyId", "custodiaId", "rol", "clave", "persona", "cedula", "monto", "ajuste", "total", "pagadoEn", "referencia", "creadoPorId")
+            VALUES (${companyId}, ${p.custodiaId}, ${p.rol}, ${clave}, ${p.persona}, ${p.cedula}, ${p.monto}, ${p.ajuste},
+                    ${p.total}, ${fecha}::date, ${referencia}, ${userId})
+            ON CONFLICT ("custodiaId", "rol") DO NOTHING`;
+        }
+        return n;
+      });
+    }
+    return { registrados, yaPagados: yaPagados + (porRegistrar.length - registrados) };
   }
 
   /** Corrige el día y la referencia de un pago registrado (el monto no cambia: para eso se deshace el pago). */
   async editarPagoRegistrado(companyId: number, id: number, dto: { fecha?: string; referencia?: string }) {
     const hoy = diaEcuador(new Date());
-    if (!esDiaValido(dto?.fecha)) throw new BadRequestException('Indica el día en que se pagó.');
-    if (dto.fecha > hoy) throw new BadRequestException('El día del pago no puede ser futuro.');
+    const fechaPago = exigirDia(dto?.fecha, 'Indica el día en que se pagó.', 'del pago');
+    if (fechaPago > hoy) throw new BadRequestException('El día del pago no puede ser futuro.');
     const referencia = (dto.referencia ?? '').trim().slice(0, 120) || null;
     const n = await this.prisma.$executeRaw`
-      UPDATE "ContabPagoCustodia" SET "pagadoEn" = ${dto.fecha}::date, "referencia" = ${referencia}
+      UPDATE "ContabPagoCustodia" SET "pagadoEn" = ${fechaPago}::date, "referencia" = ${referencia}
       WHERE "id" = ${id} AND "companyId" = ${companyId}`;
     if (!n) throw new NotFoundException('Pago no encontrado.');
     return { ok: true };
@@ -522,21 +553,28 @@ export class ContabilidadService implements OnModuleInit {
   // ───────────────────────────── Nómina (matriz y roles de pago en PDF y Excel) ─────────────────────────────
 
   async getNomina(companyId: number, fechaInicio: string, fechaFin: string) {
-    if (!esDiaValido(fechaInicio) || !esDiaValido(fechaFin)) {
-      throw new BadRequestException('Indica el período (fecha de inicio y de fin).');
-    }
-    const [tarifas, pagables, ajustes, pagados] = await Promise.all([
+    exigirDia(fechaInicio, 'Indica el período (fecha de inicio y de fin).', 'de inicio del período');
+    exigirDia(fechaFin, 'Indica el período (fecha de inicio y de fin).', 'de fin del período');
+    const [tarifas, pagablesSinOrden, ajustes, pagados] = await Promise.all([
       this.cargarTarifas(companyId),
       this.viajesLlego(companyId, fechaInicio, fechaFin),
       this.cargarAjustes(companyId, fechaInicio, fechaFin),
       this.cargarPagados(companyId),
     ]);
+    // M4 (auditoría 2026-12-07): la matriz y el rol van en orden de FECHA DEL VIAJE (antes, por fecha de registro del
+    // viaje, así que un viaje cargado tarde salía fuera de lugar). A igual fecha, por número de guía.
+    const pagables = [...pagablesSinOrden].sort(
+      (a, b) => fechaDeViaje(a).getTime() - fechaDeViaje(b).getTime() || a.numeroGuia.localeCompare(b.numeroGuia),
+    );
 
     const tarifaDe = (c: (typeof pagables)[number]): number | null =>
       tarifaVigente(tarifas, c.tipoCustodia, this.diaDelViaje(c));
     // Lo que cobra una persona en un viaje: si ya está pagado, lo congelado; si no, la tarifa de ese día.
     const montoDe = (c: (typeof pagables)[number], rol: string): number =>
       pagados.get(`${c.id}|${rol}`)?.monto ?? tarifaDe(c) ?? 0;
+    // M5: una persona queda «sin tarifa» en un viaje si no está pagado (monto congelado) y el tipo no tiene tarifa ese día.
+    const sinTarifaDe = (c: (typeof pagables)[number], rol: string): boolean =>
+      !pagados.has(`${c.id}|${rol}`) && tarifaDe(c) === null;
     let viajesSinTarifa = 0;
     const tiposSinTarifa = new Set<string>();
     for (const c of pagables) {
@@ -549,6 +587,8 @@ export class ContabilidadService implements OnModuleInit {
     const empleadosMap = new Map<
       string,
       {
+        /** Clave de persona (cédula o, si falta, nombre normalizado): la misma de pagos, dashboard, rol y matriz. */
+        clave: string;
         nombre: string;
         cedula: string;
         total_viajes: number;
@@ -561,11 +601,14 @@ export class ContabilidadService implements OnModuleInit {
         ajustes: AjusteFila[];
         /** Neto a pagar: viajes + ajustes. */
         total_usd: number;
+        /** Viajes de esta persona sin tarifa definida (salen con $0 y el documento debe avisarlo). */
+        viajes_sin_tarifa: number;
         detalle: any[];
       }
     >();
 
     const nuevoEmpleado = (nombre: string, cedula: string) => ({
+      clave: clavePersona(cedula, nombre),
       nombre: nombre.trim(),
       cedula: cedula?.trim() || '',
       total_viajes: 0,
@@ -575,6 +618,7 @@ export class ContabilidadService implements OnModuleInit {
       ajustes_usd: 0,
       ajustes: [] as AjusteFila[],
       total_usd: 0,
+      viajes_sin_tarifa: 0,
       detalle: [] as any[],
     });
 
@@ -585,15 +629,17 @@ export class ContabilidadService implements OnModuleInit {
       const tarifa = montoDe(custodia, rol);
       emp.total_viajes++;
       emp.por_tipo[custodia.tipoCustodia] = (emp.por_tipo[custodia.tipoCustodia] || 0) + 1;
-      emp.subtotales[custodia.tipoCustodia] =
-        (emp.subtotales[custodia.tipoCustodia] || 0) + tarifa;
-      emp.subtotal_viajes_usd += tarifa;
-      emp.total_usd += tarifa;
+      emp.subtotales[custodia.tipoCustodia] = redondear((emp.subtotales[custodia.tipoCustodia] || 0) + tarifa);
+      emp.subtotal_viajes_usd = redondear(emp.subtotal_viajes_usd + tarifa);
+      emp.total_usd = redondear(emp.total_usd + tarifa);
+      const sinTarifa = sinTarifaDe(custodia, rol);
+      if (sinTarifa) emp.viajes_sin_tarifa++;
       emp.detalle.push({
         numero_guia: custodia.numeroGuia,
         rol,
         tipo_custodia: custodia.tipoCustodia,
         monto: tarifa,
+        sin_tarifa: sinTarifa,
         cliente: custodia.cliente,
         placa: custodia.placa,
         direccion_salida: custodia.direccionSalida,
@@ -646,15 +692,17 @@ export class ContabilidadService implements OnModuleInit {
       for (const p of participantes) {
         const tarifa = montoDe(c, p.rol);
         const tipoTxt = TIPO_LABELS[c.tipoCustodia] || c.tipoCustodia;
-        const label =
-          p.rol === 'Chofer'
+        const sinTarifa = sinTarifaDe(c, p.rol);
+        const label = sinTarifa
+          ? `${p.rol === 'Chofer' ? 'Chofer' : etiquetaRolCorta(p.rol)}-${tipoTxt}: SIN TARIFA`
+          : p.rol === 'Chofer'
             ? `Chofer-${tipoTxt}: ${tarifa}`
             : `${etiquetaRolCorta(p.rol)} ${c.tipoCustodia} ${tarifa} dolares`;
-        celdas[p.nombre] = { tipo: c.tipoCustodia, monto: tarifa, rol: p.rol, label };
-        if (totalesMatrix[p.nombre] !== undefined) totalesMatrix[p.nombre] += tarifa;
+        celdas[p.nombre] = { tipo: c.tipoCustodia, monto: tarifa, rol: p.rol, label, sin_tarifa: sinTarifa };
+        if (totalesMatrix[p.nombre] !== undefined) totalesMatrix[p.nombre] = redondear(totalesMatrix[p.nombre] + tarifa);
       }
       filas.push({
-        fecha: this.formatFechaEC(fechaDeViaje(c)),
+        fecha: diaDDMMAAAA(this.diaDelViaje(c)),
         fecha_hora: fechaDeViaje(c),
         numero_guia: c.numeroGuia,
         cliente: c.cliente,
@@ -668,7 +716,7 @@ export class ContabilidadService implements OnModuleInit {
       columnas_trabajadores: columnasTrabajadores,
       filas,
       totales_por_trabajador: totalesMatrix,
-      gran_total: Object.values(totalesMatrix).reduce((s, v) => s + v, 0),
+      gran_total: redondear(Object.values(totalesMatrix).reduce((s, v) => s + v, 0)),
       // Extras y descuentos del período, aparte: la matriz solo muestra lo de los viajes.
       ajustes_usd,
     };
@@ -736,13 +784,18 @@ export class ContabilidadService implements OnModuleInit {
     const enPeriodo = (dia: string) => dia >= periodo.desde && dia <= periodo.hasta;
     const hoy = diaEcuador(new Date());
 
-    const porMesMap = new Map(meses.map((m) => [m, { mes: m, etiqueta: etiquetaMes(m), total_usd: 0, viajes: 0 }]));
+    // `total_usd` = costo del personal del mes (lo que corresponde pagar); `pagado_usd` = lo de ese mes que YA se registró como pagado.
+    const porMesMap = new Map(meses.map((m) => [m, { mes: m, etiqueta: etiquetaMes(m), total_usd: 0, pagado_usd: 0, viajes: 0 }]));
+    /** Lo congelado (monto + ajuste) de los pagos ya registrados de un viaje. */
+    const pagadoDeViaje = (c: any) =>
+      personasDeViaje(c).reduce((sum, p) => sum + (pagados.get(`${c.id}|${p.rol}`)?.total ?? 0), 0);
     const delMes = viajes.filter((c) => enPeriodo(diaEcuador(fechaDeViaje(c))));
     for (const c of viajes) {
       const fila = porMesMap.get(mesDeViaje(c));
       if (!fila) continue;
       fila.viajes++;
       fila.total_usd += this.pagosDeViaje(c, tarifas, pagados).reduce((s, p) => s + (p.tarifa ?? 0), 0);
+      fila.pagado_usd = redondear(fila.pagado_usd + pagadoDeViaje(c));
     }
     // Los ajustes cuentan en el mes de su fecha (los de un viaje, en el mes de ese viaje).
     for (const a of ajustes) {
@@ -761,12 +814,14 @@ export class ContabilidadService implements OnModuleInit {
     const personas = new Map<string, { nombre: string; cedula: string; viajes: number; total_usd: number }>();
 
     let total_viajes_usd = 0;
+    let pagado_usd = 0;
     let viajes_sin_tarifa = 0;
     for (const c of delMes) {
       const pagos = this.pagosDeViaje(c, tarifas, pagados);
       const costo = pagos.reduce((s, p) => s + (p.tarifa ?? 0), 0);
       if (pagos[0].tarifa === null) viajes_sin_tarifa++;
       total_viajes_usd += costo;
+      pagado_usd = redondear(pagado_usd + pagadoDeViaje(c));
       const t = porTipoMap.get(c.tipoCustodia);
       if (t) {
         t.cantidad++;
@@ -778,7 +833,8 @@ export class ContabilidadService implements OnModuleInit {
       cl.total_usd += costo;
       clientes.set(nombreCliente, cl);
       for (const p of pagos) {
-        const clave = p.cedula || p.nombre;
+        // M2: la MISMA clave de persona que usan los pagos, el rol y la matriz (cédula o, si falta, el nombre normalizado).
+        const clave = clavePersona(p.cedula, p.nombre);
         if (!clave) continue;
         const pe = personas.get(clave) ?? { nombre: p.nombre, cedula: p.cedula, viajes: 0, total_usd: 0 };
         pe.viajes++;
@@ -798,6 +854,9 @@ export class ContabilidadService implements OnModuleInit {
       personas.set(clave, pe);
     }
     const total_nomina_usd = redondear(total_viajes_usd + ajustes_usd);
+    // M3: «pagado» es lo REGISTRADO como pagado de los viajes del periodo; «por pagar» es el resto (incluye los extras y
+    // descuentos sueltos, que no se marcan como pagados). Pagado + por pagar = total a pagar.
+    const por_pagar_usd = redondear(total_nomina_usd - pagado_usd);
 
     const top = <T extends { total_usd: number }>(m: Map<string, T>) =>
       [...m.values()].sort((a, b) => b.total_usd - a.total_usd).slice(0, 6);
@@ -807,6 +866,8 @@ export class ContabilidadService implements OnModuleInit {
       kpis: {
         viajes_finalizados: delMes.length,
         total_nomina_usd,
+        pagado_usd,
+        por_pagar_usd,
         // Lo de los viajes y lo de los ajustes (extras − descuentos) por separado: el promedio por viaje usa solo lo primero.
         total_viajes_usd: redondear(total_viajes_usd),
         ajustes_usd,
@@ -820,12 +881,5 @@ export class ContabilidadService implements OnModuleInit {
       por_persona: top(personas),
       clientes_opciones: clientesOpciones,
     };
-  }
-
-  private formatFechaEC(date: Date): string {
-    const d = new Date(date);
-    const dia = String(d.getUTCDate()).padStart(2, '0');
-    const mes = String(d.getUTCMonth() + 1).padStart(2, '0');
-    return `${dia}/${mes}/${d.getUTCFullYear()}`;
   }
 }

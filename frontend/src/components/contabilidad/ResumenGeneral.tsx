@@ -6,6 +6,7 @@ import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDash
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
+import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
 
 /**
  * Vista de todo Contabilidad en un vistazo: lo que se factura y se cobra (clientes) junto a lo que se paga
@@ -42,7 +43,10 @@ export default function ResumenGeneral({
   if (!fact || !cust) return <Cargando error={error} onReintentar={cargar} />;
 
   const k = cust.kpis;
-  const saldo = Math.round((fact.cobradoMes - k.total_nomina_usd) * 100) / 100;
+  // «Pagado» = lo que ya se registró como pagado de los viajes del periodo (no lo que corresponde pagar).
+  const pagado: number = k.pagado_usd ?? 0;
+  const porPagar: number = k.por_pagar_usd ?? 0;
+  const saldo = Math.round((fact.cobradoMes - pagado) * 100) / 100;
   const maxSaldo = Math.max(1, ...fact.topSaldos.map((c) => c.saldo));
   const maxTipo = Math.max(1, ...fact.porTipoNegocio.map((t) => t.monto));
 
@@ -54,24 +58,25 @@ export default function ResumenGeneral({
         </div>
       )}
 
-      <KpiFila>
+      <KpiFila className={KPIS_SEIS}>
         <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} factura(s) en el periodo`} onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
-        <Contador titulo="Pagado al personal" valor={dinero(k.total_nomina_usd)} color="#6b46c1" detalle={`${k.viajes_finalizados} viaje(s), ${k.personas_pagadas} persona(s)`} onClick={() => onDetalle('custodias')} />
+        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={porPagar > 0 ? `Falta pagar ${dinero(porPagar)}` : `${k.viajes_finalizados} viaje(s), todo pagado`} onClick={() => onDetalle('custodias')} />
         <Contador titulo="Por facturar" valor={fact.nPorFacturar} color="#718096" detalle="Ventas ganadas sin factura" onClick={onPorFacturar} />
       </KpiFila>
 
       <div className="dash-grid">
         <Tarjeta titulo="Lo que entra y lo que sale por mes" hint="Los 6 meses hasta el final del periodo" className="dash-span2">
           <LineasGrafico
-            aria="Facturado, cobrado y pagado al personal por mes en dólares"
+            aria="Facturado, cobrado, costo del personal y pagado al personal por mes en dólares"
             etiquetas={fact.serie.map((s) => mesCorto(s.mes))}
             series={[
               { nombre: 'Facturado', color: '#2b6cb0', valores: fact.serie.map((s) => Math.round(s.facturado)) },
               { nombre: 'Cobrado', color: '#2f855a', valores: fact.serie.map((s) => Math.round(s.cobrado)) },
-              { nombre: 'Pagado al personal', color: '#6b46c1', valores: cust.por_mes.map((m: any) => Math.round(m.total_usd)) },
+              { nombre: 'Costo del personal', color: '#a0aec0', valores: cust.por_mes.map((m: any) => Math.round(m.total_usd)) },
+              { nombre: 'Pagado al personal', color: '#6b46c1', valores: cust.por_mes.map((m: any) => Math.round(m.pagado_usd ?? 0)) },
             ]}
           />
         </Tarjeta>
@@ -79,7 +84,9 @@ export default function ResumenGeneral({
         <Tarjeta titulo="Estado de cobro" hint="Facturas emitidas, por su valor total">
           <Dona
             aria="Estado de cobro de las facturas emitidas"
-            centroValor={dinero(fact.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            centroValor={dineroCorto(fact.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            centroCompleto={dinero(fact.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            formato={dolaresLeyenda}
             centroTitulo="emitidas"
             vacio="Todavía no hay facturas emitidas"
             segmentos={fact.porEstadoCobro.map((e) => {
@@ -92,7 +99,9 @@ export default function ResumenGeneral({
         <Tarjeta titulo="Público y privado" hint="Lo facturado en el periodo, según el cliente">
           <Dona
             aria="Facturado por sector del cliente"
-            centroValor={dinero(fact.facturadoMes)}
+            centroValor={dineroCorto(fact.facturadoMes)}
+            centroCompleto={dinero(fact.facturadoMes)}
+            formato={dolaresLeyenda}
             centroTitulo="facturado"
             vacio="No hay facturas en este periodo"
             segmentos={fact.porSector.map((s) => ({
@@ -121,13 +130,18 @@ export default function ResumenGeneral({
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Cobrado menos pagado al personal" hint="Solo del periodo; no incluye otros gastos de la empresa">
+        <Tarjeta titulo="Cobrado menos pagado al personal" hint="Solo lo ya pagado de los viajes del periodo; no incluye otros gastos de la empresa">
           <p style={{ margin: 0, fontSize: '2.2rem', fontWeight: 800, color: saldo >= 0 ? '#2f855a' : '#c53030' }}>
             {saldo < 0 ? '−' : ''}{dinero(Math.abs(saldo))}
           </p>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: '#718096' }}>
-            Cobrado {dinero(fact.cobradoMes)} − pagado al personal {dinero(k.total_nomina_usd)}.
+            Cobrado {dinero(fact.cobradoMes)} − pagado al personal {dinero(pagado)}.
           </p>
+          {porPagar > 0 && (
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#b7791f' }}>
+              Todavía falta pagar {dinero(porPagar)} al personal por los viajes de este periodo.
+            </p>
+          )}
         </Tarjeta>
       </div>
     </div>

@@ -5,8 +5,9 @@ import { AreaGrafico, Dona } from '../ventas/dashboard/DashboardGraficos';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import { SelectFiltro, type Segmento } from './dashboardComun';
+import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
 
-const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Puerto', VIP: 'VIP' };
+const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 const TIPO_COLOR: Record<string, string> = { HACIENDA: '#2f855a', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
 
 /**
@@ -62,29 +63,32 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
         </div>
       )}
 
-      <KpiFila>
+      <KpiFila className={KPIS_SEIS}>
         <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
+        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : 'Todo registrado como pagado'} />
         <Contador
           titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del periodo"
           valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}
         />
-        <Contador titulo="Viajes pagados" valor={k.viajes_finalizados} color="#2b6cb0" detalle="Estado «Llegó»" />
+        <Contador titulo="Viajes que llegaron" valor={k.viajes_finalizados} color="#2b6cb0" detalle="Estado «Llegó»" />
         <Contador titulo="Personas a pagar" valor={k.personas_pagadas} color="#d97706" detalle="Choferes y custodios" />
         <Contador titulo="Promedio por viaje" valor={k.promedio_por_viaje === null ? '—' : dinero(k.promedio_por_viaje)} color="#6b46c1" detalle="Costo de las 3 personas, sin ajustes" />
       </KpiFila>
 
       <div className="dash-grid">
-        <Tarjeta titulo="Total pagado por mes" hint="Los 6 meses hasta el final del periodo, en dólares" className="dash-span2">
+        <Tarjeta titulo="Total a pagar por mes" hint="Lo que corresponde pagar por los viajes de cada mes (pagado o no), en dólares" className="dash-span2">
           <AreaGrafico
             puntos={data.por_mes.map((m: any) => ({ etiqueta: m.etiqueta, valor: Math.round(m.total_usd) }))}
-            aria="Total pagado por mes en dólares"
+            aria="Total a pagar por mes en dólares"
           />
         </Tarjeta>
 
         <Tarjeta titulo="Costo por tipo de custodia" hint="En el periodo">
           <Dona
             aria="Costo por tipo de custodia"
-            centroValor={`$${Math.round(k.total_viajes_usd)}`}
+            centroValor={dineroCorto(k.total_viajes_usd)}
+            centroCompleto={dinero(k.total_viajes_usd)}
+            formato={dolaresLeyenda}
             centroTitulo="total"
             vacio="No hay viajes pagados en este periodo"
             segmentos={data.por_tipo.map((t: any) => ({

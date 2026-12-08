@@ -1,0 +1,70 @@
+import ExcelJS from 'exceljs';
+import { CATEGORIAS_GASTO, TIPOS_COMPROBANTE } from './gastos.util';
+
+/** Excel del reporte de gastos y de las cuentas por pagar (mismo formato que reportes-excel.util.ts). */
+
+const FORMATO_USD = '#,##0.00';
+const dia = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+type Cols = { header: string; key: string; width: number }[];
+
+function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: Cols, filas: Record<string, unknown>[], dinero: string[], totales?: Record<string, unknown>) {
+  const ws = wb.addWorksheet(nombre);
+  ws.columns = columnas;
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0F0F0' } };
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  filas.forEach((f) => ws.addRow(f));
+  if (totales) ws.addRow(totales).font = { bold: true };
+  dinero.forEach((k) => (ws.getColumn(k).numFmt = FORMATO_USD));
+  return ws;
+}
+
+const ACUM: Cols = [
+  { header: 'Gastos', key: 'gastos', width: 9 }, { header: 'Subtotal sin IVA', key: 'subtotal', width: 16 },
+  { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total', key: 'total', width: 14 }, { header: 'Saldo por pagar', key: 'saldo', width: 16 },
+];
+const DIN = ['subtotal', 'iva', 'total', 'saldo'];
+
+export async function excelGastos(r: any): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  hoja(wb, 'Por mes', [{ header: 'Mes', key: 'mes', width: 12 }, ...ACUM], r.meses, DIN, { mes: 'Total', ...r.totales });
+  hoja(wb, 'Por categoría', [{ header: 'Categoría', key: 'etiqueta', width: 30 }, ...ACUM], r.categorias, DIN, { etiqueta: 'Total', ...r.totales });
+  hoja(wb, 'Por proveedor', [
+    { header: 'Proveedor', key: 'proveedorNombre', width: 38 }, { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 }, ...ACUM,
+  ], r.proveedores, DIN, { proveedorNombre: 'Total', ...r.totales });
+  hoja(wb, 'Detalle', [
+    { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Proveedor', key: 'proveedorNombre', width: 34 },
+    { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 }, { header: 'Comprobante', key: 'tipo', width: 18 },
+    { header: 'Número', key: 'numero', width: 20 }, { header: 'Autorización', key: 'autorizacion', width: 52 },
+    { header: 'Sustento', key: 'sustento', width: 12 }, { header: 'Categoría', key: 'categoria', width: 24 },
+    { header: 'Centro de costo', key: 'centroCosto', width: 16 },
+    { header: 'Base 15%', key: 'subtotal15', width: 12 }, { header: 'Base 5%', key: 'subtotal5', width: 11 },
+    { header: 'Base 0%', key: 'subtotal0', width: 11 }, { header: 'No objeto', key: 'subtotalNoObjeto', width: 11 },
+    { header: 'Exento', key: 'subtotalExento', width: 11 }, { header: 'IVA', key: 'iva', width: 11 }, { header: 'Total', key: 'total', width: 12 },
+    { header: 'Forma de pago', key: 'formaPago', width: 13 }, { header: 'Vence', key: 'vence', width: 12 }, { header: 'Saldo', key: 'saldo', width: 12 },
+  ], r.detalle.map((g: any) => ({
+    ...g, fecha: dia(g.fechaEmision), tipo: TIPOS_COMPROBANTE[g.tipoComprobante] ?? g.tipoComprobante,
+    sustento: g.sustento, categoria: CATEGORIAS_GASTO[g.categoria] ?? g.categoria,
+    formaPago: g.formaPago === 'CREDITO' ? 'Crédito' : 'Contado', vence: dia(g.fechaVencimiento),
+  })), ['subtotal15', 'subtotal5', 'subtotal0', 'subtotalNoObjeto', 'subtotalExento', 'iva', 'total', 'saldo']);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function excelCuentasPorPagar(r: any): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  hoja(wb, 'Por proveedor', [
+    { header: 'Proveedor', key: 'proveedorNombre', width: 38 }, { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 },
+    { header: 'Documentos', key: 'documentos', width: 11 }, { header: 'Vencido', key: 'vencido', width: 13 },
+    { header: 'Por vencer', key: 'porVencer', width: 13 }, { header: 'Saldo', key: 'saldo', width: 13 }, { header: 'Próximo vencimiento', key: 'vence', width: 18 },
+  ], r.proveedores.map((p: any) => ({ ...p, vence: dia(p.venceProximo) })), ['vencido', 'porVencer', 'saldo'],
+  { proveedorNombre: 'Total', documentos: r.totales.documentos, vencido: r.totales.vencido, porVencer: r.totales.porVencer, saldo: r.totales.total });
+  hoja(wb, 'Documentos', [
+    { header: 'Proveedor', key: 'proveedorNombre', width: 34 }, { header: 'Número', key: 'numero', width: 20 },
+    { header: 'Emisión', key: 'emision', width: 12 }, { header: 'Vence', key: 'vence', width: 12 }, { header: 'Total', key: 'total', width: 12 },
+    { header: 'Pagado', key: 'pagado', width: 12 }, { header: 'Saldo', key: 'saldo', width: 12 }, { header: 'Situación', key: 'situacion', width: 22 },
+  ], r.documentos.map((g: any) => ({
+    ...g, emision: dia(g.fechaEmision), vence: dia(g.fechaVencimiento),
+    situacion: g.diasParaVencer === null ? 'Sin vencimiento' : g.diasParaVencer < 0 ? `Vencido hace ${-g.diasParaVencer} días` : g.diasParaVencer === 0 ? 'Vence hoy' : `Vence en ${g.diasParaVencer} días`,
+  })), ['total', 'pagado', 'saldo']);
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

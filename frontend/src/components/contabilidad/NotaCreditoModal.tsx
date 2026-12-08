@@ -23,7 +23,7 @@ export default function NotaCreditoModal({
   const [fecha, setFecha] = useState(hoyIso());
   const [motivo, setMotivo] = useState('');
   const [lineas, setLineas] = useState(() =>
-    factura.lineas.map((l) => ({ codigo: l.codigo ?? '', descripcion: l.descripcion, cantidad: String(l.cantidad), precioUnitario: String(l.precioUnitario), ivaPct: l.ivaPct })),
+    factura.lineas.map((l) => ({ facturaLineaId: l.id, tope: l.cantidad, codigo: l.codigo ?? '', descripcion: l.descripcion, cantidad: String(l.cantidad), precioUnitario: String(l.precioUnitario), ivaPct: l.ivaPct })),
   );
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -35,6 +35,9 @@ export default function NotaCreditoModal({
     [lineas, factura.descuentoTipo, factura.descuentoValor],
   );
   const pasaDelSaldo = calc.total > factura.saldo + 0.005;
+  const exceso = Math.round((calc.total - factura.saldo) * 100) / 100;
+  // Cantidad que se acredita de una línea por encima de lo facturado (el servidor también lo rechaza).
+  const lineaConExceso = lineas.findIndex((l) => (Number(l.cantidad) || 0) > l.tope + 1e-9);
 
   const cambiar = (i: number, cambio: Partial<(typeof lineas)[number]>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...cambio } : l)));
 
@@ -45,12 +48,13 @@ export default function NotaCreditoModal({
     if (lineas.some((l) => !l.descripcion.trim())) { setError('Todas las líneas necesitan una descripción.'); return; }
     if (numeros.some((l) => !(l.cantidad > 0))) { setError('La cantidad de cada línea debe ser mayor que cero.'); return; }
     if (!(calc.total > 0)) { setError('El total de la nota de crédito debe ser mayor que cero.'); return; }
-    if (pasaDelSaldo) { setError(`La nota de crédito no puede superar el saldo de la factura (${dinero(factura.saldo)}).`); return; }
+    if (pasaDelSaldo) { setError(`La nota de crédito (${dinero(calc.total)}) supera el saldo de la factura (${dinero(factura.saldo)}) por ${dinero(exceso)}. Quita líneas o baja cantidades hasta que el total no pase del saldo.`); return; }
+    if (lineaConExceso >= 0) { setError(`«${lineas[lineaConExceso].descripcion}»: la factura tiene ${lineas[lineaConExceso].tope} y no se puede acreditar más que eso.`); return; }
     setGuardando(true);
     try {
       onHecho(await crearNotaCredito(factura.id, {
         fecha, motivo: motivo.trim(), descuentoTipo: factura.descuentoTipo, descuentoValor: factura.descuentoValor,
-        lineas: lineas.map((l, i) => ({ codigo: l.codigo.trim() || undefined, descripcion: l.descripcion.trim(), cantidad: numeros[i].cantidad, precioUnitario: numeros[i].precioUnitario, ivaPct: l.ivaPct })),
+        lineas: lineas.map((l, i) => ({ facturaLineaId: l.facturaLineaId, codigo: l.codigo.trim() || undefined, descripcion: l.descripcion.trim(), cantidad: numeros[i].cantidad, precioUnitario: numeros[i].precioUnitario, ivaPct: l.ivaPct })),
       }));
     } catch (e) {
       setError(mensajeDe(e, 'No se pudo emitir la nota de crédito. Inténtalo de nuevo.'));
@@ -105,7 +109,7 @@ export default function NotaCreditoModal({
           <tbody>
             {lineas.map((l, i) => (
               <tr key={i}>
-                <td><input style={CAMPO_LINEA} value={l.descripcion} onChange={(e) => cambiar(i, { descripcion: e.target.value })} maxLength={300} aria-label="Descripción" /></td>
+                <td style={{ overflowWrap: 'anywhere', fontSize: 13 }} title="La descripción es la de la factura">{l.descripcion}</td>
                 <td><input style={CAMPO_LINEA} type="number" min={0} step="any" value={l.cantidad} onChange={(e) => cambiar(i, { cantidad: e.target.value })} aria-label="Cantidad" /></td>
                 <td><input style={CAMPO_LINEA} type="number" min={0} step="0.01" value={l.precioUnitario} onChange={(e) => cambiar(i, { precioUnitario: e.target.value })} aria-label="Precio unitario" /></td>
                 <td style={{ textAlign: 'center' }}>{l.ivaPct}%</td>
@@ -129,7 +133,12 @@ export default function NotaCreditoModal({
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Base imponible</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.base)}</span></div>
         <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>IVA</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.iva)}</span></div>
         <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e2e8f0', paddingTop: 6, fontSize: 15 }}><strong>Total a acreditar</strong><strong style={{ fontFamily: 'monospace', color: pasaDelSaldo ? '#c53030' : undefined }}>{dinero(calc.total)}</strong></div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#718096' }}><span>Saldo que quedaría</span><span style={{ fontFamily: 'monospace' }}>{dinero(Math.max(0, factura.saldo - calc.total))}</span></div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', color: pasaDelSaldo ? '#c53030' : '#718096' }}><span>Saldo que quedaría</span><span style={{ fontFamily: 'monospace' }}>{pasaDelSaldo ? '−' : ''}{dinero(Math.abs(factura.saldo - calc.total))}</span></div>
+        {pasaDelSaldo && (
+          <div className="dash-aviso" role="alert" style={{ marginTop: 2 }}>
+            <span><strong>Pasa del saldo por {dinero(exceso)}.</strong> La factura solo debe {dinero(factura.saldo)}: quita líneas o baja cantidades.</span>
+          </div>
+        )}
       </div>
     </FormModal>
   );

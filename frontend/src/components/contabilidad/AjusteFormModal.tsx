@@ -61,6 +61,8 @@ export default function AjusteFormModal({
   const [persona, setPersona] = useState<string>(base ? clavePersona(base.cedula, base.persona) : '');
   const [custodiaId, setCustodiaId] = useState<string>(base?.custodiaId ? String(base.custodiaId) : '');
   const [fecha, setFecha] = useState<string>(ajuste?.fecha ?? hoyIso());
+  // Una fecha que no existe (31/02/2026) o a medias no llega a `fecha`: sin esto se guardaría la anterior sin avisar.
+  const [fechaInvalida, setFechaInvalida] = useState(false);
   const [monto, setMonto] = useState<string>(ajuste ? String(ajuste.monto) : '');
   const [concepto, setConcepto] = useState<string>(ajuste?.concepto ?? '');
   const [guardando, setGuardando] = useState(false);
@@ -93,6 +95,7 @@ export default function AjusteFormModal({
     const num = Number(monto.replace(',', '.'));
     if (!Number.isFinite(num) || num <= 0) { setError('Escribe un monto mayor a 0.'); return; }
     if (!concepto.trim()) { setError('Escribe el motivo del ajuste.'); return; }
+    if (!ligado && fechaInvalida) { setError('La fecha del ajuste no existe en el calendario. Revisa el día y el mes.'); return; }
     if (!ligado && !fecha) { setError('Indica la fecha del ajuste.'); return; }
     setGuardando(true);
     try {
@@ -125,6 +128,7 @@ export default function AjusteFormModal({
       saving={guardando}
       error={error}
       ancho={560}
+      faltan={!ligado && fechaInvalida ? [{ id: 'ajuste-fecha', etiqueta: 'Fecha', tipo: 'revisar' }] : []}
     >
       <div className="form-row">
         <div className="form-group">
@@ -167,7 +171,10 @@ export default function AjusteFormModal({
           <label>Fecha {ligado ? '' : '*'}</label>
           {ligado
             ? <input value="El día de ese viaje" disabled readOnly />
-            : <DateInput value={fecha} onChange={setFecha} required />}
+            : <DateInput id="ajuste-fecha" value={fecha} onChange={setFecha} onInvalidoChange={setFechaInvalida} required placeholder="Ej: 15/12/2026" />}
+          {!ligado && fechaInvalida && (
+            <p style={{ fontSize: '0.78rem', color: '#c53030', fontWeight: 600, margin: '4px 0 0' }}>Esa fecha no existe o está incompleta.</p>
+          )}
         </div>
       </div>
 

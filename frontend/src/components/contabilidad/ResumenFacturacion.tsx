@@ -6,6 +6,7 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import { getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { COLOR_SECTOR, SelectFiltro, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
+import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
 
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const mesCorto = (m: string) => `${MES_CORTO[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
@@ -80,7 +81,7 @@ function Contenido({
 
   return (
     <>
-      <KpiFila>
+      <KpiFila className={KPIS_SEIS}>
         <Contador titulo="Facturado" valor={dinero(data.facturadoMes)} color="#2b6cb0" detalle={`${data.nFacturasMes} factura(s) emitida(s) en el periodo`} />
         <Contador titulo="Cobrado" valor={dinero(data.cobradoMes)} color="#2f855a" detalle="Abonos recibidos en el periodo" />
         <Contador titulo="Por cobrar" valor={dinero(data.porCobrar)} color="#d97706" detalle="Lo que se debe hoy, de todas las emitidas" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
@@ -103,7 +104,9 @@ function Contenido({
         <Tarjeta titulo="Estado de cobro" hint="Facturas emitidas, por su valor total">
           <Dona
             aria="Estado de cobro de las facturas emitidas"
-            centroValor={dinero(data.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            centroValor={dineroCorto(data.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            centroCompleto={dinero(data.porEstadoCobro.reduce((s, e) => s + e.monto, 0))}
+            formato={dolaresLeyenda}
             centroTitulo="emitidas"
             vacio="Todavía no hay facturas emitidas"
             segmentos={data.porEstadoCobro.map((e) => {
@@ -116,7 +119,9 @@ function Contenido({
         <Tarjeta titulo="Público y privado" hint="Lo facturado en el periodo, según el cliente">
           <Dona
             aria="Facturado por sector del cliente"
-            centroValor={dinero(data.facturadoMes)}
+            centroValor={dineroCorto(data.facturadoMes)}
+            centroCompleto={dinero(data.facturadoMes)}
+            formato={dolaresLeyenda}
             centroTitulo="facturado"
             vacio="No hay facturas en este periodo"
             segmentos={data.porSector.map((s) => ({
@@ -158,7 +163,9 @@ function Contenido({
         <Tarjeta titulo="De dónde salen las facturas" hint="Lo facturado en el periodo, por origen">
           <Dona
             aria="Facturado por origen de la factura"
-            centroValor={dinero(data.facturadoMes)}
+            centroValor={dineroCorto(data.facturadoMes)}
+            centroCompleto={dinero(data.facturadoMes)}
+            formato={dolaresLeyenda}
             centroTitulo="facturado"
             vacio="No hay facturas en este periodo"
             segmentos={data.porOrigen.map((o, i) => ({

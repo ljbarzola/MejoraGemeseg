@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Download, FileMinus, FileSpreadsheet, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
+import { BarChart3, Download, FileCode2, FileMinus, FileSpreadsheet, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import FiltroFecha from '../../components/common/FiltroFecha';
 import FilterField from '../../components/common/FilterField';
 import { SelectFiltro } from '../../components/contabilidad/dashboardComun';
+import AtsPanel from '../../components/contabilidad/AtsPanel';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import {
   getAnexoMensual, getClientesConFacturas, getEstadoCuenta, getNotaCreditoPdf, getNotasCredito, getReporteCartera, getReporteExcel,
@@ -16,7 +17,7 @@ import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
-type Pestana = 'ventas' | 'cartera' | 'estado' | 'notas' | 'retenciones' | 'anexo';
+type Pestana = 'ventas' | 'cartera' | 'estado' | 'notas' | 'retenciones' | 'anexo' | 'ats';
 const PESTANAS: PageTab<Pestana>[] = [
   { key: 'ventas', label: 'Ventas', icon: BarChart3, title: 'Lo vendido en un periodo, por mes y por cliente, ya descontadas las notas de crédito' },
   { key: 'cartera', label: 'Cartera', icon: Hourglass, title: 'Lo que los clientes deben hoy y hace cuánto' },
@@ -24,6 +25,7 @@ const PESTANAS: PageTab<Pestana>[] = [
   { key: 'notas', label: 'Notas de crédito', icon: FileMinus, title: 'Documentos que corrigen facturas ya emitidas' },
   { key: 'retenciones', label: 'Retenciones', icon: Percent, title: 'Comprobantes de retención que los clientes nos han entregado' },
   { key: 'anexo', label: 'Anexo SRI', icon: ScrollText, title: 'Resumen mensual de ventas, notas de crédito y retenciones para la declaración' },
+  { key: 'ats', label: 'ATS (XML)', icon: FileCode2, title: 'Anexo Transaccional Simplificado del mes: se valida y se descarga el XML para el SRI' },
 ];
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -79,6 +81,7 @@ export default function ReportesPage() {
       {pestana === 'notas' && <NotasTab />}
       {pestana === 'retenciones' && <RetencionesTab />}
       {pestana === 'anexo' && <AnexoTab />}
+      {pestana === 'ats' && <AtsPanel />}
     </div>
   );
 }
@@ -277,6 +280,7 @@ function NotasTab() {
     () => (valido ? getNotasCredito({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve([])),
     [periodo.desde, periodo.hasta, valido],
   );
+  const excel = useExcel(setError);
   const [ocupado, setOcupado] = useState(false);
   async function pdf(n: NotaCreditoFila) {
     setOcupado(true);
@@ -287,6 +291,7 @@ function NotasTab() {
     <div className="dash-pila">
       <div className="dash-barra">
         <FiltroFecha label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('notas-credito', { desde: periodo.desde, hasta: periodo.hasta }, `notas_credito_${periodo.desde}_${periodo.hasta}`)} />
         <p className="dash-barra-nota" style={{ margin: 0 }}>Se emiten desde el detalle de una factura (botón «Nota de crédito»).</p>
       </div>
       <ErrorBanner mensaje={error} />

@@ -33,6 +33,11 @@ export class ContabilidadController {
     private readonly pdf: NominaPdfService,
   ) {}
 
+  /** Clave de la persona de un rol de pago: su cédula o, si no tiene, su nombre (mismo criterio que pagos, matriz y dashboard). */
+  private clave(cedula?: string, persona?: string): string {
+    return (cedula ?? '').trim() || (persona ?? '').trim().toLowerCase();
+  }
+
   private empresa(req: any): number {
     if (!req.user.companyId) {
       throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
@@ -151,15 +156,18 @@ export class ContabilidadController {
     @Query('fechaFin') fechaFin: string,
     @Query('cedula') cedula?: string,
     @Query('documento') documento?: string,
+    @Query('persona') persona?: string,
   ) {
     try {
       const nomina = await this.service.getNomina(this.empresa(req), fechaInicio, fechaFin);
-      if (cedula && !nomina.empleados_detalle?.some((e: any) => e.cedula === cedula)) {
+      const clave = this.clave(cedula, persona);
+      const emp = clave ? nomina.empleados_detalle?.find((e: any) => e.clave === clave) : undefined;
+      if (clave && !emp) {
         throw new BadRequestException('Esa persona no tiene pagos en el período elegido.');
       }
       const doc = this.documento(documento);
-      const buffer = await generarExcelNomina(nomina, { documento: doc, cedula: cedula || undefined });
-      const quien = cedula ? `rol_pago_${cedula}` : doc === 'detalle' ? 'detalle_viajes' : doc === 'cronologica' ? 'matriz_cronologica' : 'nomina';
+      const buffer = await generarExcelNomina(nomina, { documento: doc, clave: clave || undefined });
+      const quien = emp ? `rol_pago_${(emp.nombre || 'persona').replace(/[^\w]+/g, '_')}` : doc === 'detalle' ? 'detalle_viajes' : doc === 'cronologica' ? 'matriz_cronologica' : 'nomina';
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Length', buffer.length.toString());
       res.setHeader('Content-Disposition', `attachment; filename="${quien}_${fechaInicio}_${fechaFin}.xlsx"`);
@@ -181,21 +189,23 @@ export class ContabilidadController {
     @Query('cedula') cedula?: string,
     @Query('todos') todos?: string,
     @Query('documento') documento?: string,
+    @Query('persona') persona?: string,
   ) {
     try {
       const nomina = await this.service.getNomina(this.empresa(req), fechaInicio, fechaFin);
       let buffer: Buffer;
       let nombre: string;
       const doc = this.documento(documento);
-      if (!cedula && doc === 'resumen' && documento) {
+      const clave = this.clave(cedula, persona);
+      if (!clave && doc === 'resumen' && documento) {
         buffer = await this.pdf.generarPdfResumen(nomina);
         nombre = `matriz_personal_${fechaInicio}_${fechaFin}.pdf`;
-      } else if (!cedula && doc === 'detalle') {
+      } else if (!clave && doc === 'detalle') {
         buffer = await this.pdf.generarPdfDetalle(nomina);
         nombre = `detalle_viajes_${fechaInicio}_${fechaFin}.pdf`;
-      } else if (cedula) {
-        buffer = await this.pdf.generarPdfIndividual(nomina, cedula);
-        const emp = nomina.empleados_detalle?.find((e: any) => e.cedula === cedula);
+      } else if (clave) {
+        buffer = await this.pdf.generarPdfIndividual(nomina, clave);
+        const emp = nomina.empleados_detalle?.find((e: any) => e.clave === clave);
         const slug = (emp?.nombre || 'empleado').replace(/[^\w]+/g, '_');
         nombre = `rol_pago_${slug}_${fechaInicio}_${fechaFin}.pdf`;
       } else if (todos === 'true') {

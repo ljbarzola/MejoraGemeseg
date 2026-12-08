@@ -1,0 +1,13 @@
+/* Dashboard de Contabilidad (2026-12-07): las 6 cifras van en una fila pareja; si no caben, 3×2; en el celular, una
+   debajo de otra. Antes `auto-fit` dejaba 5 arriba y «Por facturar» sola abajo con un hueco gris. */
+.dash-kpis.conta-kpis-seis { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.conta-kpis-seis .dash-kpi { padding: 13px 14px 12px; }
+.conta-kpis-seis .dash-kpi-v { font-size: 1.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 1399px) {
+  .dash-kpis.conta-kpis-seis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .conta-kpis-seis .dash-kpi-v { font-size: 1.55rem; }
+}
+@media (max-width: 600px) {
+  .dash-kpis.conta-kpis-seis { grid-template-columns: 1fr; }
+}

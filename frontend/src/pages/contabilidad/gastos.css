@@ -1,0 +1,70 @@
+/* Lote 1 «Gastos y proveedores» de Contabilidad: piezas propias de los formularios y paneles de gastos. */
+.gasto-ayuda { margin: 4px 0 0; font-size: 12px; color: #718096; line-height: 1.35; }
+.gasto-ayuda--error { color: #c53030; }
+.gasto-campo-error input, .gasto-campo-error select, input.gasto-campo-error, select.gasto-campo-error { border-color: #e53e3e !important; }
+.gasto-seccion { margin: 6px 0 0; padding-top: 10px; border-top: 1px solid #edf2f7; font-size: 13px; font-weight: 700; color: #2d3748; }
+.gasto-nota { padding: 10px 12px; border-radius: 6px; font-size: 13px; line-height: 1.4; background: #ebf8ff; color: #2c5282; border: 1px solid #bee3f8; }
+.gasto-nota--aviso { background: #fffaf0; color: #975a16; border-color: #fbd38d; }
+.gasto-nota--error { background: #fff5f5; color: #c53030; border-color: #feb2b2; }
+.gasto-nota ul { margin: 4px 0 0; padding-left: 18px; }
+.gasto-montos { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.gasto-montos .form-group { margin: 0; }
+.gasto-totales { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; padding: 8px 10px; background: #f7fafc; border-radius: 6px; font-size: 13px; }
+.gasto-totales strong { font-family: monospace; }
+.gasto-totales .gasto-total { font-size: 15px; }
+.gasto-pastilla { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; }
+.gasto-ficha { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 16px; font-size: 13px; }
+.gasto-ficha dt { color: #718096; font-size: 12px; }
+.gasto-ficha dd { margin: 2px 0 0; color: #2d3748; word-break: break-word; }
+.gasto-xml-resumen { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 14px; font-size: 13px; }
+.gasto-xml-resumen span { display: block; color: #718096; font-size: 12px; }
+.gasto-resultado { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.gasto-inline-btn { background: none; border: none; color: #3182ce; cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline; }
+.gasto-archivo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+/* Las listas con opciones largas (sustento tributario, proveedor) no deben ensanchar la ventana en el celular. */
+select[id^="gasto-"], select[id^="prov-"], select[id^="pago-"], input[id^="gasto-"], input[id^="prov-"], input[id^="pago-"] { max-width: 100%; min-width: 0; }
+.form-group:has(> select[id^="gasto-"]), .form-group:has(> select[id^="prov-"]), .form-group:has(> select[id^="pago-"]),
+.form-group:has(> input[id^="gasto-"]), .form-group:has(> input[id^="prov-"]), .form-group:has(> input[id^="pago-"]) { min-width: 0; }
+/* En celular las filas se apilan; con «form-alineado» los campos no se estiraban y tomaban el ancho de su opción más larga. */
+@media (max-width: 768px) {
+  .form-row:has(> .form-group > [id^="gasto-"], > .form-group > [id^="prov-"], > .form-group > [id^="pago-"]) > .form-group { align-self: stretch; width: 100%; }
+}
+.form-row:has(> .form-group > [id^="gasto-"], > .form-group > [id^="prov-"], > .form-group > [id^="pago-"]) { min-width: 0; max-width: 100%; }
+
+/* Etapa 2: retenciones emitidas. Las líneas de retención llevan sus nombres de columna UNA vez (UX §30). */
+.ret-lineas { display: grid; gap: 8px; }
+.ret-linea { display: grid; grid-template-columns: minmax(0, 1fr) 120px 64px 100px 34px; gap: 8px; align-items: center; }
+.ret-linea--cab { font-size: 12px; color: #718096; font-weight: 600; }
+.ret-linea select, .ret-linea input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.ret-num { text-align: right; font-family: monospace; font-size: 13px; }
+.ret-valor { font-weight: 700; }
+.ret-totales { margin: 0; }
+.ret-comprobante { padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; grid-template-columns: 1.7fr 1.2fr 0.8fr 1.3fr; gap: 6px 14px; }
+@media (max-width: 768px) { .ret-comprobante { grid-template-columns: 1fr 1fr; } }
+select[id^="ret-"], input[id^="ret-"], input[id^="cod-"], select[id^="cod-"] { max-width: 100%; min-width: 0; }
+.form-group:has(> select[id^="ret-"]), .form-group:has(> input[id^="ret-"]), .form-group:has(> input[id^="cod-"]), .form-group:has(> select[id^="cod-"]) { min-width: 0; }
+@media (max-width: 768px) {
+  .form-row:has(> .form-group > [id^="ret-"], > .form-group > [id^="cod-"]) > .form-group { align-self: stretch; width: 100%; }
+  .ret-linea--cab { display: none; }
+  .ret-linea { grid-template-columns: minmax(0, 1fr) auto auto 34px; border: 1px solid #edf2f7; border-radius: 8px; padding: 8px; }
+  .ret-linea > :first-child { grid-column: 1 / -1; }
+  .ret-linea .ret-num { text-align: left; }
+}
+/* Barra de botones del detalle de un gasto o retención: se parte en filas en pantallas angostas y los textos no se cortan. */
+.gasto-acciones { flex-wrap: wrap; }
+.gasto-acciones button { white-space: nowrap; }
+
+/* Barra de búsqueda de Gastos y Retenciones en celular: la barra global se desplazaba de lado y dejaba el buscador estrecho
+   con «Columnas» encima del filtro de fecha. Aquí se parte en filas: buscador y fecha a todo el ancho, botones debajo. */
+@media (max-width: 768px) {
+  .filter-bar.gasto-filtros { flex-wrap: wrap; overflow-x: visible; padding-bottom: 0; }
+  .gasto-filtros .filter-bar-fields { flex: 1 1 100%; }
+  .gasto-filtros .filter-bar-fields > .filtro-buscar { flex: 1 1 100%; min-width: 0; }
+  .gasto-filtros .filter-bar-actions { margin-left: 0; flex: 1 1 100%; align-self: stretch; flex-wrap: wrap; }
+}
+/* Pie del detalle: en escritorio los 4 botones caben en una fila; en celular se reparten en 2 por fila. */
+.gasto-acciones { gap: 8px; }
+@media (max-width: 768px) {
+  .gasto-acciones > * { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .gasto-acciones > * > button { width: 100%; justify-content: center; }
+}

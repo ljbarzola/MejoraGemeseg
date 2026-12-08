@@ -81,6 +81,17 @@ export async function excelRetenciones(filas: any[]): Promise<Buffer> {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
+export async function excelNotasCredito(filas: any[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  hoja(wb, 'Notas de crédito', [
+    { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Nota de crédito', key: 'numero', width: 20 }, { header: 'Factura que modifica', key: 'facturaNumero', width: 22 },
+    { header: 'Cliente', key: 'clienteNombre', width: 36 }, { header: 'Identificación', key: 'clienteIdentificacion', width: 16 }, { header: 'Motivo', key: 'motivo', width: 40 },
+    { header: 'Base imponible', key: 'baseImponible', width: 15 }, { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total', key: 'total', width: 14 },
+  ], filas.map((f) => ({ ...f, fecha: dia(f.fecha) })), ['baseImponible', 'iva', 'total'],
+  { fecha: 'Total', baseImponible: filas.reduce((s, f) => s + f.baseImponible, 0), iva: filas.reduce((s, f) => s + f.iva, 0), total: filas.reduce((s, f) => s + f.total, 0) });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
 export async function excelAnexo(r: any): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const x = r.resumen;

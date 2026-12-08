@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { diaEcuador, resolverPeriodo, ultimosMeses } from '../../common/utils/viaje-fechas.util';
+import { diaDDMMAAAA, diaEcuador, resolverPeriodo, ultimosMeses } from '../../common/utils/viaje-fechas.util';
 import { IVA_RATE, calcularCotizacionVenta, r2 } from '../ventas/cotizador-precios.util';
 import { sanitizeLines, toNum } from '../ventas/cotizador.util';
 import { FACTURACION_DDL } from './facturacion.schema';
@@ -114,6 +114,16 @@ export function inferirTipoId(identificacion: string): string {
   const d = identificacion.replace(/\D/g, '');
   if (d.length === 13) return 'RUC';
   return 'CEDULA';
+}
+
+/**
+ * Mismo criterio que el XML del SRI (`sri-xml.util.ts`): un RUC tiene 13 dígitos y una cédula 10. Pasaporte y
+ * exterior no se revisan; consumidor final no lleva identificación propia. Devuelve el problema o null.
+ */
+export function problemaIdentificacionFiscal(tipo: string, identificacion: string): string | null {
+  if (tipo === 'RUC' && !/^\d{13}$/.test(identificacion)) return 'El RUC debe tener 13 dígitos, sin letras ni espacios.';
+  if (tipo === 'CEDULA' && !/^\d{10}$/.test(identificacion)) return 'La cédula debe tener 10 dígitos, sin letras ni espacios. Si es un RUC, elige el tipo «RUC» (13 dígitos).';
+  return null;
 }
 
 export interface FacturaFila {
@@ -429,6 +439,140 @@ export class FacturacionService implements OnModuleInit {
     return c.id;
   }
 
+  // ───────────── Clientes del Directorio, con lo mínimo que Contabilidad necesita (M8 y M9) ─────────────
+
+  /** Campos que Contabilidad lee y corrige de un cliente del Directorio: solo los fiscales y de contacto para facturar. */
+  private static readonly SELECCION_CLIENTE = {
+    id: true, name: true, ruc: true, tipoIdentificacion: true, razonSocial: true,
+    emailFacturacion: true, email: true, phone: true, address: true, extra: true,
+  } as const;
+
+  private clienteFiscal(c: { id: number; name: string; ruc: string | null; tipoIdentificacion: string | null; razonSocial: string | null;
+    emailFacturacion: string | null; email: string | null; phone: string | null; address: string | null; extra: unknown }) {
+    const extra = (c.extra ?? {}) as Record<string, unknown>;
+    const v = (k: string) => (typeof extra[k] === 'string' ? (extra[k] as string) : '');
+    return {
+      id: c.id, name: c.name, ruc: c.ruc, tipoIdentificacion: c.tipoIdentificacion, razonSocial: c.razonSocial,
+      emailFacturacion: c.emailFacturacion, email: c.email, phone: c.phone, address: c.address,
+      extra: { sector: v('sector'), tipo_negocio: v('tipo_negocio') },
+    };
+  }
+
+  /**
+   * M8: buscador de clientes para «Nueva factura», con el permiso de CONTABILIDAD (antes pedía el de Ventas y, sin él, la lista
+   * quedaba vacía sin avisar). Devuelve solo lo necesario para llenar la factura: nada de etapas, contactos ni actividades.
+   */
+  async buscarClientes(companyId: number, q?: string) {
+    const texto_ = (q ?? '').trim().slice(0, 80);
+    const filas = await this.prisma.salesClient.findMany({
+      where: {
+        companyId,
+        ...(texto_
+          ? { OR: [
+              { name: { contains: texto_, mode: 'insensitive' } },
+              { razonSocial: { contains: texto_, mode: 'insensitive' } },
+              { ruc: { contains: texto_ } },
+            ] }
+          : {}),
+      },
+      select: {
+        id: true, name: true, ruc: true, tipoIdentificacion: true, razonSocial: true,
+        emailFacturacion: true, email: true, phone: true, address: true,
+      },
+      orderBy: { name: 'asc' },
+      take: 30,
+    });
+    return filas;
+  }
+
+  /** M9: la ficha fiscal de un cliente (solo los campos que Contabilidad usa). */
+  async getClienteFiscal(companyId: number, id: number) {
+    const c = await this.prisma.salesClient.findFirst({ where: { id, companyId }, select: FacturacionService.SELECCION_CLIENTE });
+    if (!c) throw new NotFoundException('No se encontró en el Directorio');
+    return this.clienteFiscal(c);
+  }
+
+  /** Campos «Público / Privado» y «Tipo de negocio» (y sus opciones) para el formulario y los filtros de Contabilidad. */
+  async camposFiscales(companyId: number) {
+    return this.prisma.salesClientField.findMany({
+      where: { companyId, key: { in: ['sector', 'tipo_negocio'] } },
+      select: { key: true, label: true, fieldType: true, options: true, allowOther: true },
+      orderBy: { order: 'asc' },
+    });
+  }
+
+  /**
+   * M9: Contabilidad corrige SOLO datos fiscales (lista blanca): tipo de identificación, RUC, razón social, correo de
+   * facturación, correo, teléfono, dirección y «Público/Privado» y «Tipo de negocio». Nada más pasa: ni el nombre (rompería el
+   * cruce por nombre de «Facturar viajes»), ni las demás características del cliente, ni etapa, fechas o siguiente paso.
+   */
+  async actualizarClienteFiscal(companyId: number, id: number, dto: Record<string, unknown>) {
+    const actual = await this.prisma.salesClient.findFirst({ where: { id, companyId }, select: FacturacionService.SELECCION_CLIENTE });
+    if (!actual) throw new NotFoundException('No se encontró en el Directorio');
+    const cuerpo = dto && typeof dto === 'object' ? dto : {};
+    const data: Record<string, unknown> = {};
+    const texto_ = (k: string, max: number, nombre: string) => {
+      if (cuerpo[k] === undefined) return;
+      if (cuerpo[k] !== null && typeof cuerpo[k] !== 'string') throw new BadRequestException(`El dato «${nombre}» no es válido.`);
+      const t = ((cuerpo[k] as string | null) ?? '').trim();
+      if (t.length > max) throw new BadRequestException(`El dato «${nombre}» es demasiado largo (máximo ${max} letras).`);
+      data[k] = t || null;
+    };
+    texto_('ruc', 30, 'RUC o cédula');
+    texto_('razonSocial', 300, 'razón social');
+    texto_('emailFacturacion', 200, 'correo de facturación');
+    texto_('email', 200, 'correo');
+    texto_('phone', 50, 'teléfono');
+    texto_('address', 500, 'dirección');
+    for (const k of ['emailFacturacion', 'email']) {
+      const v = data[k];
+      if (typeof v === 'string' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new BadRequestException('El correo no tiene un formato válido.');
+    }
+    if (cuerpo.tipoIdentificacion !== undefined) {
+      const t = texto(cuerpo.tipoIdentificacion, 30).toUpperCase();
+      if (t && !(TIPOS_ID_FACTURA as readonly string[]).includes(t)) throw new BadRequestException('El tipo de identificación no es válido.');
+      data.tipoIdentificacion = t || null;
+    }
+    // K2: el RUC/cédula va a la factura y al SRI: se valida con el tipo que quedaría guardado (si no hay tipo,
+    // se deduce del largo, como al facturar). Se quitan espacios, guiones y puntos antes de guardarlo.
+    if (data.ruc !== undefined || data.tipoIdentificacion !== undefined) {
+      if (typeof data.ruc === 'string' && /^[\d\s.-]+$/.test(data.ruc)) data.ruc = data.ruc.replace(/[\s.-]/g, '');
+      const id = (data.ruc !== undefined ? data.ruc : actual.ruc) as string | null;
+      const tipoGuardado = (data.tipoIdentificacion !== undefined ? data.tipoIdentificacion : actual.tipoIdentificacion) as string | null;
+      // Si no cambió ni el número ni el tipo (la pantalla manda la ficha entera), no se bloquea otra corrección.
+      const cambio = id !== actual.ruc || tipoGuardado !== actual.tipoIdentificacion;
+      if (id && cambio) {
+        const tipo = tipoGuardado || inferirTipoId(id);
+        const problema = problemaIdentificacionFiscal(tipo, id);
+        if (problema) throw new BadRequestException(problema);
+      }
+    }
+    // «Público / Privado» y «Tipo de negocio» viven dentro de `extra`: se cambian SOLO esas dos claves y el resto se conserva.
+    const entrante = (cuerpo.extra && typeof cuerpo.extra === 'object' ? cuerpo.extra : {}) as Record<string, unknown>;
+    const cambios: Record<string, string> = {};
+    for (const k of ['sector', 'tipo_negocio']) {
+      if (entrante[k] === undefined) continue;
+      if (typeof entrante[k] !== 'string') throw new BadRequestException('El valor elegido no es válido.');
+      cambios[k] = (entrante[k] as string).trim().slice(0, 100);
+    }
+    if (Object.keys(cambios).length) {
+      const campos = await this.camposFiscales(companyId);
+      for (const [k, v] of Object.entries(cambios)) {
+        const campo = campos.find((c) => c.key === k);
+        const opciones = (Array.isArray(campo?.options) ? campo!.options : []) as { key: string }[];
+        if (v && campo && opciones.length > 0 && !campo.allowOther && !opciones.some((o) => o.key === v)) {
+          throw new BadRequestException(`«${campo.label}»: elige una de las opciones de la lista.`);
+        }
+      }
+      data.extra = { ...((actual.extra ?? {}) as Record<string, unknown>), ...cambios };
+    }
+    if (Object.keys(data).length === 0) return this.clienteFiscal(actual);
+    const nuevo = await this.prisma.salesClient.update({
+      where: { id }, data: data as any, select: FacturacionService.SELECCION_CLIENTE,
+    });
+    return this.clienteFiscal(nuevo);
+  }
+
   /** `vinculo`: de dónde sale la factura cuando no es a mano (contrato de un mes, viajes de custodia). */
   async crear(companyId: number, userId: number, dto: FacturaDto, vinculo?: { origen: string; agreementId?: number; periodo?: string }) {
     const n = this.normalizar(dto);
@@ -509,8 +653,8 @@ export class FacturacionService implements OnModuleInit {
       await this.prisma.$transaction(async (tx) => {
         const [f] = await tx.$queryRaw<
           { estado: string; clienteTipoId: string; clienteIdentificacion: string; clienteNombre: string;
-            fechaEmision: string | null; fechaVencimiento: string | null }[]
-        >`SELECT "estado", "clienteTipoId", "clienteIdentificacion", "clienteNombre",
+            fechaEmision: string | null; fechaVencimiento: string | null; total: number }[]
+        >`SELECT "estado", "clienteTipoId", "clienteIdentificacion", "clienteNombre", "total"::float8 AS "total",
             "fechaEmision"::text AS "fechaEmision", "fechaVencimiento"::text AS "fechaVencimiento"
           FROM "ContabFactura" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
         if (!f) throw new NotFoundException('Factura no encontrada.');
@@ -518,6 +662,19 @@ export class FacturacionService implements OnModuleInit {
         const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
           SELECT COUNT(*)::int AS "n" FROM "ContabFacturaLinea" WHERE "facturaId" = ${id}`;
         if (n < 1) throw new BadRequestException('Agrega al menos una línea antes de emitir.');
+        // M6 (auditoría 2026-12-07): no se emite una factura de $0 (consumiría un número sin vender nada)…
+        if (!(r2(f.total) > 0)) {
+          throw new BadRequestException(
+            `El total de la factura es $${r2(f.total).toFixed(2)}: revisa los precios de las líneas antes de emitir (una factura emitida debe tener un total mayor a $0).`,
+          );
+        }
+        // …ni con fecha de emisión futura (rompería el orden de la numeración y movería la venta a un mes que no llegó).
+        const hoyEc = diaEcuador(new Date());
+        if (f.fechaEmision && f.fechaEmision > hoyEc) {
+          throw new BadRequestException(
+            `La fecha de emisión (${diaDDMMAAAA(f.fechaEmision)}) es posterior a hoy (${diaDDMMAAAA(hoyEc)}). Corrígela en el borrador: una factura se emite con la fecha de hoy o una anterior.`,
+          );
+        }
         let identificacion = f.clienteIdentificacion.trim();
         let nombre = f.clienteNombre.trim();
         if (f.clienteTipoId === 'CONSUMIDOR_FINAL') {
@@ -580,21 +737,29 @@ export class FacturacionService implements OnModuleInit {
   // ───────────── Cobros ─────────────
 
   async registrarCobro(companyId: number, userId: number, facturaId: number, dto: CobroDto) {
-    const fecha = dto?.fecha ?? diaEcuador(new Date());
+    const hoy = diaEcuador(new Date());
+    const fecha = dto?.fecha || hoy;
     if (!fechaValida(fecha)) throw new BadRequestException('La fecha del cobro no es válida.');
+    // B3: el cobro no puede ser de un día que no ha llegado (la pantalla ya lo evitaba; ahora también el servidor).
+    if (fecha > hoy) throw new BadRequestException('La fecha del cobro no puede ser futura.');
     const monto = Number(dto?.monto);
-    if (!Number.isFinite(monto) || monto <= 0 || monto > 1e11) throw new BadRequestException('El monto debe ser mayor a 0.');
+    // B2: se valida el monto YA redondeado a centavos ($0.001 redondea a $0.00 y la base lo rechazaba con un error genérico).
+    if (!Number.isFinite(monto) || r2(monto) <= 0 || monto > 1e11) throw new BadRequestException('El monto debe ser de al menos $0.01.');
     const forma = texto(dto?.forma, 30).toUpperCase() || 'TRANSFERENCIA';
     if (!(FORMAS_COBRO as readonly string[]).includes(forma)) throw new BadRequestException('La forma de pago no es válida.');
     if (forma === 'RETENCION') throw new BadRequestException('Las retenciones se registran con el botón «Registrar retención» de la factura.');
     await this.prisma.$transaction(async (tx) => {
-      const [f] = await tx.$queryRaw<{ estado: string; total: number; cobrado: number }[]>`
-        SELECT f."estado", f."total"::float8 AS "total",
+      const [f] = await tx.$queryRaw<{ estado: string; total: number; cobrado: number; emision: string | null }[]>`
+        SELECT f."estado", f."total"::float8 AS "total", f."fechaEmision"::text AS "emision",
           (COALESCE((SELECT SUM(c."monto") FROM "ContabCobro" c WHERE c."facturaId" = f."id"), 0)
            + COALESCE((SELECT SUM(n."total") FROM "ContabNotaCredito" n WHERE n."facturaId" = f."id"), 0))::float8 AS "cobrado"
         FROM "ContabFactura" f WHERE f."id" = ${facturaId} AND f."companyId" = ${companyId} FOR UPDATE OF f`;
       if (!f) throw new NotFoundException('Factura no encontrada.');
       if (f.estado !== 'EMITIDA') throw new BadRequestException('Solo se registran cobros en facturas emitidas.');
+      // B3: tampoco antes de la factura (igual que las notas de crédito y las retenciones).
+      if (f.emision && fecha < f.emision) {
+        throw new BadRequestException(`El cobro no puede ser anterior a la factura (emitida el ${diaDDMMAAAA(f.emision)}).`);
+      }
       const saldo = r2(f.total - f.cobrado);
       if (monto > saldo + TOLERANCIA) {
         throw new BadRequestException(`El cobro supera el saldo pendiente ($${saldo.toFixed(2)}).`);

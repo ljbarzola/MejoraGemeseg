@@ -1,0 +1,147 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Eye, FileSpreadsheet, Wallet } from 'lucide-react';
+import ErrorBanner from '../common/ErrorBanner';
+import ClearFiltersButton from '../common/ClearFiltersButton';
+import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
+import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
+import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { getCuentasPorPagar, getCuentasPorPagarExcel, type CuentasPorPagar, type Gasto } from '../../services/contabilidad-gastos.service';
+import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, situacionVencimiento } from '../../utils/gastos';
+import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { descargarBlob } from '../../utils/archivos';
+
+const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/**
+ * Cuentas por pagar a hoy (espejo de la cartera de clientes): cuánto se debe, a quién, qué está vencido y qué vence pronto.
+ * Arriba el resumen por proveedor (columnas fijas, como los reportes) y abajo los documentos con filtros por columna.
+ */
+export default function CuentasPorPagarTab({
+  puedeEscribir, recarga, onVer, onPagar,
+}: { puedeEscribir: boolean; recarga: number; onVer: (id: number) => void; onPagar: (g: Gasto) => void }) {
+  const [datos, setDatos] = useState<CuentasPorPagar | null>(null);
+  const [error, setError] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [bajando, setBajando] = useState(false);
+
+  useEffect(() => {
+    getCuentasPorPagar().then((d) => { setDatos(d); setError(''); }).catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cuentas por pagar. Inténtalo de nuevo.')));
+  }, [recarga]);
+
+  const cf = useColumnFilters<Gasto>(datos?.documentos ?? [], [
+    { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', getValues: (g) => g.proveedorNombre },
+    { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (g) => g.numero },
+    { key: 'emision', etiqueta: 'Emisión', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaEmision },
+    { key: 'vence', etiqueta: 'Vence', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaVencimiento },
+    { key: 'total', etiqueta: 'Total', tipo: 'numero', getValue: (g) => g.total, formato: (n) => dinero(n) },
+    { key: 'saldo', etiqueta: 'Saldo', tipo: 'numero', getValue: (g) => g.saldo, formato: (n) => dinero(n) },
+    { key: 'estado', etiqueta: 'Situación', tipo: 'valores', getValues: (g) => ({ valor: g.estadoPago === 'VENCIDO' ? 'V' : 'P', etiqueta: g.estadoPago === 'VENCIDO' ? 'Vencido' : 'Por vencer' }) },
+  ]);
+  const hayFiltros = !!busqueda || cf.hayFiltros;
+  const filas = useMemo(() => {
+    const q = sinTildes(busqueda.trim());
+    return q ? cf.filas.filter((g) => sinTildes(`${g.proveedorNombre} ${g.numero}`).includes(q)) : cf.filas;
+  }, [cf.filas, busqueda]);
+
+  async function excel() {
+    setBajando(true);
+    try { descargarBlob(await getCuentasPorPagarExcel(), `cuentas_por_pagar_${datos?.hoy ?? ''}.xlsx`); } catch { setError('No se pudo generar el Excel. Inténtalo de nuevo.'); } finally { setBajando(false); }
+  }
+
+  if (!datos) return <div style={{ marginTop: 16 }}><ErrorBanner mensaje={error} />{!error && <div className="loading-state">Cargando...</div>}</div>;
+  const t = datos.totales;
+  const acciones = (g: Gasto): RowAction[] => [
+    { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => onVer(g.id) },
+    ...(puedeEscribir ? [{ label: 'Registrar pago', icon: <Wallet size={14} />, onClick: () => onPagar(g) }] : []),
+  ];
+
+  return (
+    <div className="dash-pila" style={{ marginTop: 16 }}>
+      <ErrorBanner mensaje={error} />
+      <KpiFila>
+        <Contador titulo="Se debe" valor={dinero(t.total)} color="#b7791f" detalle={`${t.documentos} documentos de ${t.proveedores} proveedores`} />
+        <Contador titulo="Vencido" valor={dinero(t.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
+        <Contador titulo="Por vencer" valor={dinero(t.porVencer)} color="#2b6cb0" detalle="Todavía a tiempo" />
+        <Contador titulo="Vence en 7 días" valor={dinero(t.venceEn7)} color="#6b46c1" detalle="Pagar pronto" />
+      </KpiFila>
+
+      <div className="dash-barra" style={{ justifyContent: 'space-between' }}>
+        <h4 style={{ margin: 0 }}>Por proveedor</h4>
+        <button type="button" className="btn-secondary" onClick={excel} disabled={bajando} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <FileSpreadsheet size={15} /> {bajando ? 'Generando…' : 'Descargar Excel'}
+        </button>
+      </div>
+      <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
+        <table className="tasks-table">
+          <thead><tr><th>Proveedor</th><th>RUC o cédula</th><th style={num}>Documentos</th><th style={num}>Vencido</th><th style={num}>Por vencer</th><th style={num}>Saldo</th><th>Próximo vencimiento</th></tr></thead>
+          <tbody>
+            {datos.proveedores.length === 0 && <tr><td colSpan={7} style={{ color: '#a0aec0' }}>No se le debe nada a ningún proveedor.</td></tr>}
+            {datos.proveedores.map((p) => (
+              <tr key={p.proveedorId}>
+                <td><span className="truncate">{p.proveedorNombre}</span></td>
+                <td style={{ fontFamily: 'monospace' }}>{p.proveedorIdentificacion}</td>
+                <td style={num}>{p.documentos}</td>
+                <td style={{ ...num, color: p.vencido > 0 ? '#c53030' : undefined }}>{p.vencido ? dinero(p.vencido) : '—'}</td>
+                <td style={num}>{p.porVencer ? dinero(p.porVencer) : '—'}</td>
+                <td style={{ ...num, fontWeight: 700 }}>{dinero(p.saldo)}</td>
+                <td>{p.venceProximo ? textoDia(p.venceProximo) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="gasto-ayuda" style={{ margin: 0 }}>
+        Antigüedad de lo vencido: 1-30 días {dinero(datos.tramos.d1a30)} · 31-60 {dinero(datos.tramos.d31a60)} · 61-90 {dinero(datos.tramos.d61a90)} · más de 90 {dinero(datos.tramos.mas90)}.
+      </p>
+
+      <h4 style={{ margin: '4px 0 0' }}>Documentos pendientes</h4>
+      <div className="filter-bar">
+        <div className="filter-bar-fields">
+          <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por proveedor o número..."
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }} />
+        </div>
+        <div className="filter-bar-actions">
+          <ClearFiltersButton onClear={() => { setBusqueda(''); cf.limpiar(); }} disabled={!hayFiltros} />
+        </div>
+      </div>
+      <ChipsFiltros cf={cf} />
+      <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
+        <table className="tasks-table tabla-compacta">
+          <thead>
+            <tr>
+              <th style={{ width: 220 }}>Proveedor <ColumnFilter cf={cf} col="proveedor" orden={cf.ordenDe('proveedor')} /></th>
+              <th style={{ width: 160 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
+              <th style={{ width: 105 }}>Emisión <ColumnFilter cf={cf} col="emision" orden={cf.ordenDe('emision')} /></th>
+              <th style={{ width: 105 }}>Vence <ColumnFilter cf={cf} col="vence" orden={cf.ordenDe('vence')} /></th>
+              <th style={{ width: 105, textAlign: 'right' }}>Total <ColumnFilter cf={cf} col="total" orden={cf.ordenDe('total')} /></th>
+              <th style={{ width: 105, textAlign: 'right' }}>Saldo <ColumnFilter cf={cf} col="saldo" orden={cf.ordenDe('saldo')} /></th>
+              <th style={{ width: 230 }}>Situación <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+              <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos.documentos.length === 0 && <tr><td colSpan={8} style={{ color: '#a0aec0' }}>No hay documentos pendientes de pago.</td></tr>}
+            {datos.documentos.length > 0 && filas.length === 0 && <FilaSinResultados columnas={8} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={() => { setBusqueda(''); cf.limpiar(); }} />}
+            {filas.map((g) => (
+              <tr key={g.id}>
+                <td><button type="button" className="gasto-inline-btn" style={{ fontSize: 13, textDecoration: 'none', color: '#2b6cb0', fontWeight: 600, textAlign: 'left', display: 'block', maxWidth: '100%' }} onClick={() => onVer(g.id)}><span className="truncate">{g.proveedorNombre}</span></button></td>
+                <td style={{ fontFamily: 'monospace' }}>{g.numero}</td>
+                <td>{textoDia(g.fechaEmision)}</td>
+                <td>{g.fechaVencimiento ? textoDia(g.fechaVencimiento) : '—'}</td>
+                <td style={num}>{dinero(g.total)}</td>
+                <td style={{ ...num, fontWeight: 700 }}>{dinero(g.saldo)}</td>
+                <td>
+                  <span className="gasto-pastilla" style={{ background: ESTADO_PAGO_COLOR[g.estadoPago] }}>{ESTADO_PAGO_LABEL[g.estadoPago]}</span>{' '}
+                  <span style={{ fontSize: 12, color: g.estadoPago === 'VENCIDO' ? '#c53030' : '#718096' }}>{situacionVencimiento(g.diasParaVencer)}</span>
+                </td>
+                <td className="col-acciones"><RowActionsMenu actions={acciones(g)} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
