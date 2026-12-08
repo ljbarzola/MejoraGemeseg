@@ -5,7 +5,7 @@ import {
   renombrarCelularCustodia, vincularDeNuevoCelular,
 } from '../../../services/custodia.service';
 import type { CelularCustodia, CodigoCelular } from '../../../types/custodiaCampo';
-import { ETIQUETA_ESTADO } from '../../../types/custodiaCampo';
+import { etiquetaEstadoViaje, useAhoraMinuto } from '../../../utils/estadoViaje';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
 import FormModal from '../../common/FormModal';
@@ -49,8 +49,9 @@ function useCuentaRegresiva(expiraEn: string | null): number {
  * «Vincular celular»: se escribe cómo se llama el equipo, el servidor da un código de 10 minutos y la persona lo
  * escribe UNA vez en el celular. Mientras la ventana está abierta se mira si el celular ya apareció en la lista.
  */
-function VincularModal({ idsAntes, deNuevo, onClose, onVinculado }: {
+function VincularModal({ idsAntes, deNuevo, onClose, onVinculado, onCodigoCreado }: {
   idsAntes: number[];
+  onCodigoCreado?: () => void;
   /** Un celular que ya estaba en la lista y se vuelve a vincular (mismo nombre y mismos viajes). */
   deNuevo?: CelularCustodia;
   onClose: () => void;
@@ -70,6 +71,8 @@ function VincularModal({ idsAntes, deNuevo, onClose, onVinculado }: {
     setSaving(true);
     try {
       setCodigo(deNuevo ? await vincularDeNuevoCelular(deNuevo.id) : await crearCodigoCelular(nombre.trim()));
+      // «Vincular de nuevo» sobre un celular vinculado lo desvincula: la lista debe reflejarlo ya.
+      if (deNuevo) onCodigoCreado?.();
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo crear el código. Inténtalo de nuevo.'));
     } finally {
@@ -223,6 +226,7 @@ function RenombrarModal({ celular, onClose, onHecho }: { celular: CelularCustodi
 
 /** Pestaña «Celulares» de la Configuración de Custodias. */
 export default function CelularesConfig({ soloLectura, solicitudNueva, botones }: { soloLectura: boolean; solicitudNueva: number; botones?: ReactNode }) {
+  const ahora = useAhoraMinuto();
   const [busca, setBusca] = useState('');
   const [celulares, setCelulares] = useState<CelularCustodia[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -230,6 +234,7 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
   const [vinculando, setVinculando] = useState(false);
   const [desvinculando, setDesvinculando] = useState<CelularCustodia | null>(null);
   const [revinculando, setRevinculando] = useState<CelularCustodia | null>(null);
+  const [confirmandoRevincular, setConfirmandoRevincular] = useState<CelularCustodia | null>(null);
   const [quitando, setQuitando] = useState<CelularCustodia | null>(null);
   const [renombrando, setRenombrando] = useState<CelularCustodia | null>(null);
 
@@ -274,30 +279,33 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
       await quitarCelularCustodia(c.id);
       cargar();
     } catch (err) {
-      setError(mensajeDeError(err, 'No se pudo quitar el celular de la lista. Inténtalo de nuevo.'));
+      setError(mensajeDeError(err, 'No se pudo eliminar el celular. Inténtalo de nuevo.'));
     }
   }
 
-  // Para un celular desvinculado, el primer paso del menú es vincularlo de nuevo.
+  // Las tres acciones aparecen siempre, vinculado o no (Desvincular solo si sigue vinculado).
   const acciones = (c: CelularCustodia): RowAction[] => {
-    const lista: RowAction[] = [];
-    if (c.revocado) {
-      lista.push({ label: 'Vincular de nuevo', icon: <Link2 size={14} />, onClick: () => setRevinculando(c) });
-    }
-    lista.push({ label: 'Cambiar nombre', icon: <Pencil size={14} />, onClick: () => setRenombrando(c) });
-    if (c.revocado) {
-      lista.push({
-        label: 'Quitar de la lista', icon: <Trash2 size={14} />, danger: true,
-        hint: 'Deja de mostrarse aquí; sus viajes siguen mostrando su nombre',
-        onClick: () => setQuitando(c),
-      });
-    } else {
+    const lista: RowAction[] = [
+      {
+        label: 'Vincular de nuevo (nuevo código)', icon: <Link2 size={14} />,
+        hint: 'Si el celular se reinició o se borró la app',
+        // Si sigue vinculado, antes se confirma: la app deja de funcionar en ese celular hasta escribir el código nuevo.
+        onClick: () => (c.revocado ? setRevinculando(c) : setConfirmandoRevincular(c)),
+      },
+      { label: 'Cambiar nombre', icon: <Pencil size={14} />, onClick: () => setRenombrando(c) },
+    ];
+    if (!c.revocado) {
       lista.push({
         label: 'Desvincular', icon: <Unlink size={14} />, danger: true,
-        hint: 'Cierra las sesiones abiertas y deja de recibir viajes',
+        hint: 'Deja de funcionar en ese celular; sigue en la lista',
         onClick: () => setDesvinculando(c),
       });
     }
+    lista.push({
+      label: 'Eliminar', icon: <Trash2 size={14} />, danger: true,
+      hint: 'Lo saca de la lista; sus viajes siguen mostrando su nombre',
+      onClick: () => setQuitando(c),
+    });
     return lista;
   };
 
@@ -306,7 +314,7 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
       case 'vinculado': return fechaHoraEC(c.creadoEn);
       case 'ultimoUso': return c.ultimoUso ? fechaHoraEC(c.ultimoUso) : 'Nunca';
       case 'viaje': return c.viajeActual
-        ? <span className="truncate">{c.viajeActual.numeroGuia} · {ETIQUETA_ESTADO[c.viajeActual.estado] ?? c.viajeActual.estado}</span>
+        ? <span className="truncate">{c.viajeActual.numeroGuia} · {etiquetaEstadoViaje(c.viajeActual.estado, c.viajeActual.fechaHoraSalida, ahora).texto}{(c.viajesAbiertos ?? 0) > 1 ? ` · +${(c.viajesAbiertos ?? 0) - 1} programado${(c.viajesAbiertos ?? 0) > 2 ? 's' : ''}` : ''}</span>
         : '—';
       case 'estado':
         return c.revocado
@@ -388,6 +396,7 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
         <VincularModal
           idsAntes={celulares.map((c) => c.id)}
           deNuevo={revinculando}
+          onCodigoCreado={cargar}
           onClose={() => { setRevinculando(null); cargar(); }}
           onVinculado={cargar}
         />
@@ -399,11 +408,21 @@ export default function CelularesConfig({ soloLectura, solicitudNueva, botones }
           onHecho={() => { setRenombrando(null); cargar(); }}
         />
       )}
+      {confirmandoRevincular && (
+        <ConfirmDialog
+          title="Vincular de nuevo"
+          message={`«${confirmandoRevincular.nombre}» sigue vinculado. Al pedir un código nuevo se desvincula: la app dejará de funcionar en ese celular y se cerrarán sus sesiones hasta que escribas el código nuevo en él.`}
+          confirmLabel="Desvincular y crear código"
+          danger
+          onConfirm={() => { const c = confirmandoRevincular; setConfirmandoRevincular(null); setRevinculando(c); }}
+          onCancel={() => setConfirmandoRevincular(null)}
+        />
+      )}
       {quitando && (
         <ConfirmDialog
-          title="Quitar de la lista"
-          message={`«${quitando.nombre}» dejará de mostrarse en esta lista. Los viajes que lo usaron seguirán mostrando su nombre.`}
-          confirmLabel="Quitar de la lista"
+          title="Eliminar celular"
+          message={`«${quitando.nombre}» ${quitando.revocado ? '' : 'se desvinculará (la app dejará de funcionar en ese celular) y '}dejará de mostrarse en esta lista. Los viajes que lo usaron seguirán mostrando su nombre.${(quitando.viajesAbiertos ?? 0) > 0 ? ` Ojo: todavía tiene ${quitando.viajesAbiertos} viaje${quitando.viajesAbiertos === 1 ? '' : 's'} sin terminar${quitando.viajeActual ? ` (por ejemplo ${quitando.viajeActual.numeroGuia})` : ''}; ese viaje ya no podrá seguirse desde el celular.` : ''}`}
+          confirmLabel="Eliminar"
           danger
           onConfirm={() => { const c = quitando; setQuitando(null); quitar(c); }}
           onCancel={() => setQuitando(null)}

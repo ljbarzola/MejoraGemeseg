@@ -49,7 +49,10 @@ export interface CelularCustodia {
   creadoEn: string;
   ultimoUso: string | null;
   revocado: boolean;
-  viajeActual: { id: number; numeroGuia: string; estado: string } | null;
+  /** El viaje que el celular muestra ahora: el que va en camino o, si no, el próximo programado. */
+  viajeActual: { id: number; numeroGuia: string; estado: string; fechaHoraSalida?: string | null } | null;
+  /** Viajes sin llegar asignados (el que va en camino más los programados). */
+  viajesAbiertos?: number;
 }
 
 export interface CodigoCelular {
@@ -244,7 +247,9 @@ export type OperacionCarga =
   | { op: 'SELLO'; id: string; tipo: string; numero: string; contenedor: number | null; fotoUuid?: string | null }
   | { op: 'SELLO_QUITAR'; id: string }
   | { op: 'CONTENEDOR'; indice: number; numero: string; choferNombre: string; placaCabezal: string; guia: string; lote: string }
-  | { op: 'HACIENDA'; indice: number; nombre: string; guia: string; sacos: number | null };
+  | { op: 'HACIENDA'; indice: number; nombre: string; guia: string; sacos: number | null }
+  /** Destino que el custodio anota en el camino (2026-12-07): reemplaza al que tenía el viaje. */
+  | { op: 'DESTINO'; ciudad: string; direccion: string };
 
 export interface Ubicacion {
   lat: number;

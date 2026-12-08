@@ -1,4 +1,3 @@
-import { randomBytes } from 'crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -9,18 +8,13 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { PermissionsService } from '../permissions/permissions.service';
-import { NotificationsService } from '../notifications/notifications.service';
+import { validarDocumentoGuardia } from '../contratacion-publica/guardias-listado/guardias-listado.service';
 import { normalizarNombrePersona } from '../personal/utils/nombre-persona.util';
-import { reasignarCedulaPersonaEnTx, validarCedulaIngresada } from '../personal/utils/identidad-persona.util';
 import { esCedulaSintetica } from '../personal/utils/postulacion-validacion.util';
 import { mismoNombre, normalizarTexto } from '../contratacion-publica/horarios/horarios-importar.util';
 import { cedulaTemporal } from '../contratacion-publica/horarios/importacion-contrato.service';
 import { CreatePersonaCustodiaDto } from './dto/create-persona.dto';
 import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
-
-/** Enlace del aviso a RRHH: el Listado de Guardias, donde la persona aparece marcada «Sin carpeta». */
-const ENLACE_GUARDIAS = '/rrhh/guardias';
 
 export interface PersonaCustodia {
   name: string;
@@ -48,100 +42,71 @@ const igualNombre = (a: string, b: string) =>
   mismoNombre(a, b) || (!!normalizarTexto(a) && normalizarTexto(a) === normalizarTexto(b));
 
 /**
- * Personas nuevas desde Operaciones (2026-11-17). El chofer y los custodios de un viaje se eligen de los Guardias de
- * RRHH; si alguien falta, Operaciones lo crea aquí en un momento (solo el nombre es obligatorio; la cédula o
- * documento y lo demás son opcionales) y queda en esa misma lista para poder elegirlo. Solo toca la base de datos:
- * NO crea nada en Drive. La ficha entra con `folderId` y `folderUrl` vacíos («sin carpeta») y RRHH recibe un aviso
- * para crear su carpeta. Sin documento, la persona recibe una clave interna `ID-OP-…` (la misma idea que `ID-<carpeta>`
- * del sync de Drive): RRHH la verá como «Sin cédula» y podrá escribirle el documento en su ficha.
+ * Personas nuevas desde Operaciones (2026-11-17; desde 2026-12-08 sobre el listado PROPIO de Operaciones y Custodias,
+ * tabla "OpGuardia"). El chofer y los custodios de un viaje se eligen de ese listado; si alguien falta, Operaciones lo
+ * crea aquí en un momento (solo el nombre es obligatorio; la cédula, el teléfono y el correo son opcionales) y queda en
+ * esa misma lista para poder elegirlo. Ya no toca Drive, la ficha ni el padrón de RRHH, y tampoco les avisa: la cédula
+ * es la clave con la que se unirán los dos listados en el futuro.
  */
 @Injectable()
 export class CustodiasPersonalService {
   private readonly logger = new Logger(CustodiasPersonalService.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly permissions: PermissionsService,
-    private readonly notifications: NotificationsService,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async crear(companyId: number, userId: number, dto: CreatePersonaCustodiaDto): Promise<PersonaCustodia> {
     const nombre = normalizarNombrePersona(dto.nombre);
     if (nombre.length < 3) throw new BadRequestException('Escribe los apellidos y nombres.');
-    // Cédula o documento de cualquier país (pasaporte, etc.) y OPCIONAL: misma regla libre que la ficha de RRHH.
-    const ingresada = validarCedulaIngresada(dto.cedula || '');
+    // Cédula o documento (cédula ecuatoriana con su dígito verificador, o pasaporte): OPCIONAL.
+    const ingresada = validarDocumentoGuardia(dto.cedula || '');
 
-    if (ingresada) {
-      const existente = await this.prisma.employeeDriveFolder.findUnique({
-        where: { companyId_cedula: { companyId, cedula: ingresada } },
-      });
-      if (existente) {
-        if (existente.folderType === 'CUSTODIAS') return this.comoPersona(existente);
-        throw new BadRequestException(
-          `Ese documento ya está registrado en RRHH como ${existente.employeeName}, pero no en Guardias. Pídele a RRHH que la pase a Guardias.`,
-        );
-      }
-    } else {
-      // Sin documento no hay con qué reconocer a la persona, así que se compara por nombre para no duplicar a un
-      // guardia que RRHH ya tiene (en producción ninguno tiene cédula cargada todavía).
-      const mismoNombre = await this.prisma.employeeDriveFolder.findFirst({
-        where: { companyId, folderType: 'CUSTODIAS', employeeName: { equals: nombre, mode: 'insensitive' } },
-      });
-      if (mismoNombre) return this.comoPersona(mismoNombre);
+    const mismos = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; activo: boolean }[]>`
+      SELECT "nombre", "cedula", "activo" FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
+    // Sin documento no hay con qué reconocer a la persona, así que se compara por nombre para no duplicarla.
+    const existente = ingresada ? mismos.find((g) => g.cedula === ingresada) : mismos.find((g) => !g.cedula && igualNombre(g.nombre, nombre));
+    if (existente) {
+      if (!existente.activo) throw new ConflictException('Ese guardia está de baja. Reactívalo en Guardias.');
+      return this.comoPersona(existente);
     }
 
-    const cedula = ingresada ?? `ID-OP-${randomBytes(6).toString('hex')}`;
-    const creada = await this.prisma.employeeDriveFolder.create({
-      data: {
-        employeeName: nombre,
-        cedula,
-        folderId: '',
-        folderUrl: '',
-        folderType: 'CUSTODIAS',
-        companyId,
-      },
-    });
-
-    const ficha = {
-      telefono: dto.telefono?.trim() || null,
-      email: dto.email?.trim() || null,
-      direccion: dto.direccion?.trim() || null,
-      contactoEmergenciaNombre: dto.contactoEmergenciaNombre?.trim() || null,
-      contactoEmergenciaTelefono: dto.contactoEmergenciaTelefono?.trim() || null,
-    };
-    if (Object.values(ficha).some(Boolean)) {
-      await this.prisma.guardiaFichaPersonal.upsert({
-        where: { companyId_cedula: { companyId, cedula } },
-        create: { companyId, cedula, ...ficha },
-        update: {},
-      });
+    try {
+      await this.prisma.$executeRaw`
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "origen", "creadoPor")
+        VALUES (${companyId}, ${ingresada}, ${nombre}, ${dto.telefono?.trim() || null}, ${dto.email?.trim() || null}, 'CUSTODIAS', 'MANUAL', ${userId})`;
+    } catch (err) {
+      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe un guardia con esa cédula.');
+      this.logger.error(`No se pudo crear a «${nombre}»: ${(err as Error).message}`, (err as Error).stack);
+      throw new InternalServerErrorException('No se pudo guardar a la persona. Inténtalo de nuevo.');
     }
+    return { name: nombre, cedula: ingresada ?? '', sinCedula: !ingresada, status: 'Inscrito', yaExistia: false };
+  }
 
-    await this.avisarARrhh(companyId, userId, nombre, ingresada);
-    return { ...this.comoPersona(creada), yaExistia: false };
+  private esCedulaRepetida(err: unknown): boolean {
+    return /OpGuardia_company_cedula_idx|23505/.test(String((err as Error)?.message ?? ''));
   }
 
   /**
    * Poner la cédula a quien aparece «Sin cédula» (2026-12-02). Operaciones no edita fichas de RRHH, pero sí puede
    * completar este dato para que el viaje, el horario y Contabilidad dejen de identificar a la persona por su nombre.
+   * Desde 2026-12-08 la persona vive en el listado propio ("OpGuardia"); ya no se toca la ficha de RRHH.
    *
    * Todo en UNA transacción y de la empresa del usuario:
-   *  - la persona se busca por nombre (la clave interna ID-…/SC-… nunca sale del servidor); sus claves internas son la de
-   *    su ficha de RRHH (si tiene), la que el importador de horarios le dio (`SC-` + nombre) y las de sus filas del horario;
-   *  - ficha de RRHH y todo lo que cuelga de ella: `reasignarCedulaPersonaEnTx` (misma lista que usa RRHH);
+   *  - la persona se busca por nombre en el listado de guardias; sus claves internas son la que el importador de horarios
+   *    le dio (`SC-` + nombre) y las de sus filas del horario;
+   *  - su fila del listado recibe la cédula;
    *  - lo de Operaciones: guardias de puestos, turnos del horario, patrón de rotación, bitácoras, faltas e inventario;
    *  - viajes pasados: solo donde la cédula estaba vacía y el nombre es el mismo; y, para que no se pierda lo ya
    *    registrado, los pagos y ajustes de Contabilidad que identificaban a la persona por su nombre pasan a su cédula.
-   * Si la cédula ya es de otra persona no se hace nada y se avisa quién es (no se unen personas aquí: eso es de RRHH).
+   * Si la cédula ya es de otra persona no se hace nada y se avisa quién es (no se unen personas aquí).
    */
   async ponerCedula(companyId: number, dto: PonerCedulaPersonaDto): Promise<PersonaCustodia> {
     const nombre = normalizarNombrePersona(dto.nombre);
     if (nombre.length < 3) throw new BadRequestException('Falta el nombre de la persona.');
-    const cedula = validarCedulaIngresada(dto.cedula || '');
+    const cedula = validarDocumentoGuardia(dto.cedula || '');
     if (!cedula) throw new BadRequestException('Escribe la cédula o el documento.');
     const claveDada = (dto.claveActual || '').trim();
     if (claveDada && !esCedulaSintetica(claveDada)) {
-      throw new BadRequestException('Esa persona ya tiene cédula. Para cambiarla, pídeselo a RRHH.');
+      throw new BadRequestException('Esa persona ya tiene cédula. Para cambiarla, edítala en Guardias.');
     }
 
     try {
@@ -152,13 +117,9 @@ export class CustodiasPersonalService {
 
           // 2) La persona: su ficha de RRHH (si la tiene), sus filas de horario y los viajes donde figura sin cédula.
           const fichas = (
-            await tx.employeeDriveFolder.findMany({ where: { companyId, folderType: 'CUSTODIAS' } })
-          ).filter(
-            (f) =>
-              sinDocumento(f.cedula) && ((!!claveDada && f.cedula === claveDada) || igualNombre(f.employeeName, nombre)),
-          );
-          // Si hubiera dos fichas del mismo nombre (RRHH las une con «Unir cédulas») se completa una y la otra queda.
-          fichas.sort((a, b) => Number(!!b.folderId) - Number(!!a.folderId) || a.id - b.id);
+            await tx.$queryRaw<{ id: number; nombre: string }[]>`
+              SELECT "id", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" IS NULL`
+          ).filter((f) => igualNombre(f.nombre, nombre));
           const ficha = fichas[0] ?? null;
 
           const filasPuesto = (
@@ -168,13 +129,12 @@ export class CustodiasPersonalService {
             })
           ).filter((g) => {
             const k = g.cedula?.trim() ?? '';
-            return (!!k && (k === claveDada || k === ficha?.cedula)) || (sinDocumento(k) && igualNombre(g.nombreGuardia, nombre));
+            return (!!k && k === claveDada) || (sinDocumento(k) && igualNombre(g.nombreGuardia, nombre));
           });
 
           // Claves internas con las que la persona puede figurar en las tablas de Operaciones.
           const claves = new Set<string>([cedulaTemporal(nombre)]);
           if (claveDada) claves.add(claveDada);
-          if (ficha?.cedula?.trim()) claves.add(ficha.cedula.trim());
           for (const g of filasPuesto) if (g.cedula?.trim() && esCedulaSintetica(g.cedula)) claves.add(g.cedula.trim());
           const listaClaves = [...claves];
 
@@ -200,8 +160,8 @@ export class CustodiasPersonalService {
             throw new NotFoundException('No se encontró a esa persona sin cédula. Actualiza la lista e inténtalo de nuevo.');
           }
 
-          // 3) Ficha de RRHH y lo que cuelga de ella.
-          if (ficha) await reasignarCedulaPersonaEnTx(tx, companyId, ficha.cedula, cedula);
+          // 3) Su fila del listado de guardias.
+          if (ficha) await tx.$executeRaw`UPDATE "OpGuardia" SET "cedula" = ${cedula}, "actualizadoEn" = now() WHERE "id" = ${ficha.id} AND "companyId" = ${companyId}`;
 
           // 4) Operaciones (horarios, bitácoras, faltas, inventario).
           if (filasPuesto.length) {
@@ -247,7 +207,7 @@ export class CustodiasPersonalService {
           }
 
           return {
-            name: ficha?.employeeName ?? filasPuesto[0]?.nombreGuardia ?? nombre,
+            name: ficha?.nombre ?? filasPuesto[0]?.nombreGuardia ?? nombre,
             cedula,
             sinCedula: false,
             status: 'Inscrito',
@@ -260,10 +220,10 @@ export class CustodiasPersonalService {
       if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) {
         throw err;
       }
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      if ((err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') || this.esCedulaRepetida(err)) {
         this.logger.warn(`Cédula repetida al poner cédula a «${nombre}»: ${err.message}`);
         throw new ConflictException(
-          'Esa persona ya aparece con esa cédula en el mismo puesto u horario, así que no se pudo completar. Pide a RRHH «Unir cédulas».',
+          'Esa persona ya aparece con esa cédula en el mismo puesto u horario, así que no se pudo completar.',
         );
       }
       this.logger.error(`No se pudo poner la cédula a «${nombre}»: ${(err as Error).message}`, (err as Error).stack);
@@ -271,7 +231,7 @@ export class CustodiasPersonalService {
     }
   }
 
-  /** Si la cédula ya es de otra persona (ficha de RRHH, puesto, viaje…) avisa de quién; no une personas. */
+  /** Si la cédula ya es de otra persona (listado, puesto, viaje…) avisa de quién; no une personas. */
   private async exigirCedulaLibre(
     tx: Prisma.TransactionClient,
     companyId: number,
@@ -279,15 +239,12 @@ export class CustodiasPersonalService {
     nombre: string,
   ): Promise<void> {
     const rechazar = (otro?: string | null): never => {
-      throw new ConflictException(
-        otro
-          ? `Esa cédula ya es de ${otro}. Si es la misma persona, pide a RRHH «Unir cédulas».`
-          : 'Esa cédula ya está registrada en otra ficha de RRHH. Si es la misma persona, pide a RRHH «Unir cédulas».',
-      );
+      throw new ConflictException(otro ? `Esa cédula ya es de ${otro}.` : 'Esa cédula ya está registrada en otra persona.');
     };
 
-    const ficha = await tx.employeeDriveFolder.findUnique({ where: { companyId_cedula: { companyId, cedula } } });
-    if (ficha) rechazar(ficha.employeeName);
+    const enListado = await tx.$queryRaw<{ nombre: string }[]>`
+      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" = ${cedula} LIMIT 1`;
+    if (enListado[0]) rechazar(enListado[0].nombre);
 
     const enPuestos = await tx.cPPuestoGuardia.findMany({
       where: { cedula, puesto: { companyId } },
@@ -306,14 +263,6 @@ export class CustodiasPersonalService {
         if (texto(fila[p.cedula]) === cedula && otro && !igualNombre(otro, nombre)) rechazar(otro);
       }
     }
-
-    const donde = { companyId_cedula: { companyId, cedula } };
-    const [fichaPersonal, contacto, administrativo] = await Promise.all([
-      tx.guardiaFichaPersonal.findUnique({ where: donde }),
-      tx.guardiaContacto.findUnique({ where: donde }),
-      tx.administrativeStaffFicha.findUnique({ where: donde }),
-    ]);
-    if (fichaPersonal || contacto || administrativo) rechazar(null);
   }
 
   /**
@@ -343,34 +292,7 @@ export class CustodiasPersonalService {
     }
   }
 
-  private comoPersona(fila: { employeeName: string; cedula: string }): PersonaCustodia {
-    const sinCedula = !fila.cedula?.trim() || esCedulaSintetica(fila.cedula);
-    return {
-      name: fila.employeeName,
-      cedula: sinCedula ? '' : fila.cedula,
-      sinCedula,
-      status: 'Inscrito',
-      yaExistia: true,
-    };
-  }
-
-  // El aviso es un extra: si falla, la persona ya quedó creada y el viaje se puede registrar.
-  private async avisarARrhh(companyId: number, userId: number, nombre: string, cedula: string | null) {
-    try {
-      const quien = await this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } });
-      const destinatarios = await this.permissions.getCompanyUserIdsWithWriteAccess(companyId, 'RRHH');
-      const documento = cedula ? `cédula ${cedula}` : 'sin cédula todavía';
-      for (const destino of destinatarios) {
-        await this.notifications.create({
-          userId: destino,
-          companyId,
-          title: 'Persona nueva sin carpeta',
-          message: `${quien?.fullName || 'Operaciones'} registró a ${nombre} (${documento}) para un viaje de custodia. Aún no tiene carpeta en Drive: créala con el nombre «${nombre}» y completa su ficha${cedula ? '' : ', incluido su documento'}.`,
-          link: ENLACE_GUARDIAS,
-        });
-      }
-    } catch (err) {
-      this.logger.warn(`No se pudo avisar a RRHH de la persona nueva: ${(err as Error).message}`);
-    }
+  private comoPersona(fila: { nombre: string; cedula: string | null }): PersonaCustodia {
+    return { name: fila.nombre, cedula: fila.cedula ?? '', sinCedula: !fila.cedula, status: 'Inscrito', yaExistia: true };
   }
 }

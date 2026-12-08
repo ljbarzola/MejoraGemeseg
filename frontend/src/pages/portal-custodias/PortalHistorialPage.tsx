@@ -6,8 +6,9 @@ import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ViajeDetalleModal from '../../components/custodias/portal/ViajeDetalleModal';
 import {
-  COLOR_ESTADO_PORTAL, ETIQUETA_ESTADO_PORTAL, ETIQUETA_TIPO_PORTAL, ORDEN_ESTADOS_PORTAL, ORDEN_TIPOS_PORTAL, useColumnasPortal,
+  ETIQUETA_TIPO_PORTAL, ORDEN_ESTADOS_PORTAL, ORDEN_TIPOS_PORTAL, estadoPortal, useColumnasPortal,
 } from '../../components/custodias/portal/comun';
+import { ETIQUETA_CLAVE_ESTADO_VIAJE, claveEstadoViaje, useAhoraMinuto, type ClaveEstadoViaje } from '../../utils/estadoViaje';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getViajesPortal, mensajePortal } from '../../services/custodiaPortal.service';
@@ -101,7 +102,13 @@ export default function PortalHistorialPage() {
   const tablaRef = useResizableColumns('portal-historial', ['guia', ...visibles, 'acciones']);
 
   // Los filtros viven en la cabecera de cada columna; el buscador general se suma después.
-  const cf = useColumnFilters<ViajePortalLista>(viajes, [
+  // La etiqueta del estado depende de la hora de salida: se recalcula cada minuto (y con ella el filtro de la columna).
+  const ahoraMin = useAhoraMinuto();
+  const viajesVista = useMemo(
+    () => viajes.map((v) => ({ ...v, estadoClave: claveEstadoViaje(v.estado, v.fechaHoraSalida, ahoraMin) })),
+    [viajes, ahoraMin],
+  );
+  const cf = useColumnFilters<ViajePortalLista & { estadoClave: string }>(viajesVista, [
     { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (v) => v.numeroGuia },
     { key: 'guiaCliente', etiqueta: 'Guía del cliente', tipo: 'texto', getValue: (v) => v.numeroGuiaCliente },
     {
@@ -110,7 +117,7 @@ export default function PortalHistorialPage() {
     },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADOS_PORTAL,
-      getValues: (v) => ({ valor: v.estado, etiqueta: ETIQUETA_ESTADO_PORTAL[v.estado] ?? v.estado }),
+      getValues: (v) => ({ valor: v.estadoClave, etiqueta: ETIQUETA_CLAVE_ESTADO_VIAJE[v.estadoClave as ClaveEstadoViaje] ?? v.estado }),
     },
     { key: 'salida', etiqueta: 'Salida', tipo: 'fecha', getValue: (v) => v.fechaHoraSalida },
     { key: 'llegada', etiqueta: 'Llegada', tipo: 'fecha', getValue: (v) => v.fechaHoraLlegada },
@@ -131,8 +138,10 @@ export default function PortalHistorialPage() {
     switch (k) {
       case 'guiaCliente': return v.numeroGuiaCliente || vacio;
       case 'tipo': return ETIQUETA_TIPO_PORTAL[v.tipo] ?? v.tipo;
-      case 'estado':
-        return <span className="pc-chip-estado" style={{ background: COLOR_ESTADO_PORTAL[v.estado] ?? '#718096' }}>{ETIQUETA_ESTADO_PORTAL[v.estado] ?? v.estado}</span>;
+      case 'estado': {
+        const e = estadoPortal(v.estado, v.fechaHoraSalida, ahoraMin);
+        return <span className="pc-chip-estado" style={{ background: e.color }}>{e.texto}</span>;
+      }
       case 'salida': return v.fechaHoraSalida ? fechaHoraEC(v.fechaHoraSalida) : vacio;
       case 'llegada': return v.fechaHoraLlegada ? fechaHoraEC(v.fechaHoraLlegada) : vacio;
       case 'ruta': return v.ruta ? <span className="truncate" title={v.ruta}>{v.ruta}</span> : vacio;

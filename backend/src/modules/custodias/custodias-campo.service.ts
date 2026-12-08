@@ -648,7 +648,7 @@ export class CustodiasCampoService {
     n: { guia: string; tipo: string; texto: string | null },
   ) {
     try {
-      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(sesion.companyId, 'OPERACIONES');
+      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(sesion.companyId, 'CUSTODIAS');
       const detalle = n.texto ? ` — ${n.texto}` : '';
       for (const userId of destinos) {
         await this.notificaciones.create({
@@ -667,7 +667,7 @@ export class CustodiasCampoService {
   /** Aviso en la app: el custodio dice que algo de los datos del viaje está mal o distinto. */
   private async avisarObservacion(sesion: SesionAutenticada, o: { guia: string; texto: string | null }) {
     try {
-      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(sesion.companyId, 'OPERACIONES');
+      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(sesion.companyId, 'CUSTODIAS');
       for (const userId of destinos) {
         await this.notificaciones.create({
           userId,
@@ -941,10 +941,20 @@ export class CustodiasCampoService {
       const guia = leerJson<GuiaCustodia>(filas[0].guia, {});
       let tocoContenedores = false;
       let tocoHaciendas = false;
+      // Destino que el custodio anota en el camino (2026-12-07): muchas veces nadie lo sabe al salir, se sabe siguiendo
+      // a los camiones. Lo que escribe el custodio reemplaza al de la oficina (es el dato real del viaje).
+      let destino: { ciudad: string; direccion: string } | null = null;
 
       for (const op of operaciones) {
         if (!esObjeto(op)) throw new BadRequestException('Un dato no es válido.');
         switch (op.op) {
+          case 'DESTINO': {
+            const ciudad = texto(op.ciudad, 100);
+            const direccion = texto(op.direccion, 200);
+            if (!ciudad && !direccion) throw new BadRequestException('Escribe la ciudad o la dirección del destino.');
+            destino = { ciudad, direccion };
+            break;
+          }
           case 'SELLO':
             await this.ponerSello(tx, guia, op, v.id, sesion.nombre);
             break;
@@ -971,6 +981,11 @@ export class CustodiasCampoService {
         const sacos = (guia.haciendas ?? []).reduce((suma, h) => suma + (h.sacos ?? 0), 0);
         data.nombreHacienda = guia.haciendas?.[0]?.nombre || null;
         data.cantidadSacos = sacos > 0 ? sacos : null;
+      }
+      if (destino) {
+        // Solo lo que escribió: un campo vacío no borra lo que ya tenía el viaje.
+        if (destino.ciudad) data.ciudadLlegada = destino.ciudad;
+        if (destino.direccion) data.direccionLlegada = destino.direccion;
       }
       await tx.custodia.update({ where: { id: v.id }, data });
     });

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
+  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Clock, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
 } from 'lucide-react';
 import type {
   EstadoViaje, FotoPedida, MomentoFoto, OperacionCarga, PuntoCampo, TipoNovedad, ViajeCampo, CambioGuia,
 } from '../../types/custodiaCampo';
-import { ETIQUETA_ESTADO, NOVEDADES, etiquetaNovedad } from '../../types/custodiaCampo';
+import { NOVEDADES, etiquetaNovedad } from '../../types/custodiaCampo';
+import { etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
 import type { GuiaCustodia } from '../../types/custodiaGuia';
 import { camposFaltantes, cargaFaltante, type GrupoCampos } from '../../utils/guiaCampo';
-import { horaEC, telefonoLlamable } from '../../utils/formatoCampo';
+import { fechaHoraEC, horaEC, telefonoLlamable } from '../../utils/formatoCampo';
 import { type FotoElegida } from './BotonFoto';
 import { FotoEnHoja, useFotoLocal } from './FotoEnHoja';
 import DatosGuia from './DatosGuia';
@@ -248,6 +249,57 @@ function HojaObservacion({ onClose, onGuardar }: { onClose: () => void; onGuarda
   );
 }
 
+/**
+ * Destino del viaje (2026-12-07): muchas veces ni Operaciones ni el custodio saben a dónde van; se sabe siguiendo a los
+ * camiones. La tarjeta lo muestra («Por definir» si falta) y deja anotarlo o cambiarlo en cualquier momento del viaje.
+ */
+function TarjetaDestino({ llegada, ocupado, onAbrir }: {
+  llegada: { ciudad: string | null; direccion: string | null };
+  ocupado: boolean;
+  onAbrir: () => void;
+}) {
+  const hay = !!(llegada.ciudad || llegada.direccion);
+  return (
+    <section className="cp-card" id="destino-viaje">
+      <h2>Destino</h2>
+      {hay
+        ? <div className="cp-dato"><small>A dónde van</small><span>{[llegada.ciudad, llegada.direccion].filter(Boolean).join(' · ')}</span></div>
+        : <p className="cp-texto">Por definir. Cuando sepas a dónde van (siguiendo a los camiones), anótalo aquí: Operaciones lo ve al instante.</p>}
+      <button type="button" className="cp-btn" disabled={ocupado} onClick={onAbrir}>
+        <MapPin size={22} /> {hay ? 'Cambiar destino' : 'Anotar destino'}
+      </button>
+    </section>
+  );
+}
+
+function HojaDestino({ llegada, onClose, onGuardar }: {
+  llegada: { ciudad: string | null; direccion: string | null };
+  onClose: () => void;
+  onGuardar: (d: { ciudad: string; direccion: string }) => Promise<boolean>;
+}) {
+  const control = useBorrador('destino', { ciudad: llegada.ciudad ?? '', direccion: llegada.direccion ?? '' });
+  const { errores, limpiar, fallar } = useErrores();
+  const [guardando, setGuardando] = useState(false);
+  const { ciudad, direccion } = control.valor;
+  return (
+    <Hoja titulo="Destino" onClose={onClose} bloqueada={guardando}>
+      <p className="cp-leyenda">Llena al menos uno de los dos. Lo que escribas reemplaza al destino que tenía el viaje.</p>
+      <AvisoBorrador control={control} />
+      <Campo id="destino-ciudad" etiqueta="Ciudad" error={errores['destino-ciudad']}>
+        <CampoTextoDictado id="destino-ciudad" value={ciudad} onChange={(t) => { control.poner({ ciudad: t }); limpiar('destino-ciudad'); }} maxLength={100} placeholder="Ej: Machala" invalido={!!errores['destino-ciudad']} />
+      </Campo>
+      <Campo id="destino-direccion" etiqueta="Dirección o lugar" ayuda="Ej: la bodega, el puerto o la hacienda.">
+        <CampoTextoDictado id="destino-direccion" value={direccion} onChange={(t) => { control.poner({ direccion: t }); limpiar('destino-ciudad'); }} maxLength={200} placeholder="Ej: Puerto Bolívar, muelle 3" />
+      </Campo>
+      <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
+        if (!ciudad.trim() && !direccion.trim()) { fallar([{ id: 'destino-ciudad', mensaje: 'Escribe la ciudad o el lugar a donde van.' }]); return; }
+        setGuardando(true);
+        try { if (await onGuardar({ ciudad: ciudad.trim(), direccion: direccion.trim() })) control.terminar(); } finally { setGuardando(false); }
+      }}><MapPin size={22} /> {guardando ? 'Guardando...' : 'Guardar destino'}</button>
+    </Hoja>
+  );
+}
+
 /** «Faltan fotos» al salir: el botón no se bloquea, pero hay que escribir por qué (queda anotado en el viaje). */
 function HojaFaltanFotos({ faltan, boton, onClose, onConfirmar }: {
   faltan: string[];
@@ -283,6 +335,7 @@ type HojaAbierta =
   | { tipo: 'foto' }
   | { tipo: 'datos' }
   | { tipo: 'observacion' }
+  | { tipo: 'destino' }
   | { tipo: 'marcacion' }
   | { tipo: 'parada' }
   | { tipo: 'llegada' }
@@ -355,6 +408,7 @@ function PantallaViajeInterna({
     switch (g.tipo) {
       case 'observacion': return { tipo: 'observacion' };
       case 'datos': return listo || camino ? { tipo: 'datos' } : null;
+      case 'destino': return listo || camino ? { tipo: 'destino' } : null;
       case 'carga': return (listo || camino) && g.carga ? { tipo: 'carga', carga: g.carga } : null;
       case 'novedad': case 'foto': case 'libre': case 'llegada': case 'marcacion': case 'parada': return camino ? { tipo: g.tipo } : null;
       case 'punto': {
@@ -370,6 +424,9 @@ function PantallaViajeInterna({
     }
   };
   const [hoja, setHoja] = useState<HojaAbierta | null>(restaurarHoja);
+  // La etiqueta del viaje se recalcula cada minuto: pasa sola de «Programado» a «Listo para salir».
+  const ahoraMin = useAhoraMinuto();
+  const etiquetaViaje = etiquetaEstadoViaje(vista.estado, viaje.fechaHoraSalida, ahoraMin);
 
   useEffect(() => {
     if (!hoja || hoja.tipo === 'menu') { guardarHojaAbierta(viaje.id, null); return; }
@@ -431,6 +488,12 @@ function PantallaViajeInterna({
     />
   );
 
+  const tarjetaDestino = (
+    <TarjetaDestino llegada={viaje.llegada} ocupado={ocupado} onAbrir={() => { setMensaje(''); setHoja({ tipo: 'destino' }); }} />
+  );
+  // Un viaje listo con la salida programada en el futuro: se avisa que no hará ruido hasta «Salimos».
+  const programadoPara = etiquetaViaje.clave === 'PROGRAMADO' ? viaje.fechaHoraSalida : null;
+
   const botonDatos = vista.grupos.length > 0 && (
     <button type="button" className="cp-btn" onClick={() => setHoja({ tipo: 'datos' })}>
       <ClipboardList size={22} /> Completar datos{faltanDatos.length ? ` (${faltanDatos.length} por llenar)` : ''}
@@ -451,7 +514,20 @@ function PantallaViajeInterna({
       <header className="cp-cabecera">
         <div className="cp-cabecera-fila">
           <div style={{ minWidth: 0 }}>
-            <div className="cp-cabecera-guia">{viaje.numeroGuia} <span className={`cp-estado${claseEstado(vista.estado)}`}>{ETIQUETA_ESTADO[vista.estado] ?? vista.estado}</span></div>
+            <div className="cp-cabecera-guia">
+              {viaje.numeroGuia}{' '}
+              {/* Una sola etiqueta calculada: «Programado» (con «sale HH:MM» debajo) hasta la hora de salida y «Listo para salir» desde entonces. */}
+              <span
+                className={`cp-estado${claseEstado(vista.estado)}`}
+                style={etiquetaViaje.clave === 'PROGRAMADO' ? { background: etiquetaViaje.fondo, color: etiquetaViaje.color, display: 'inline-flex', alignItems: 'center', gap: 4 } : undefined}
+              >
+                {etiquetaViaje.clave === 'PROGRAMADO' && <Clock size={14} aria-hidden />}
+                {etiquetaViaje.corto}
+              </span>
+            </div>
+            {etiquetaViaje.detalle && (
+              <div style={{ fontSize: 12, lineHeight: 1.3, color: 'rgba(255,255,255,0.75)' }}>{etiquetaViaje.detalle}</div>
+            )}
             <div className="cp-cabecera-cliente">{viaje.cliente?.nombre || 'Sin cliente'}</div>
           </div>
           <div className="cp-cabecera-acciones">
@@ -550,6 +626,12 @@ function PantallaViajeInterna({
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && (
           <section className="cp-card">
             <h2>1. Salida</h2>
+            {programadoPara && (
+              <div className="cp-msg cp-msg--aviso" role="status">
+                <strong>Viaje programado para el {fechaHoraEC(programadoPara)}.</strong>
+                <div style={{ fontWeight: 600 }}>No suena ninguna alarma ni se envía la ubicación hasta que toques «Salimos», cuando el viaje empiece de verdad.</div>
+              </div>
+            )}
             {pedidasSalida.length > 0 && (
               <>
                 <h3>Fotos de salida</h3>
@@ -565,6 +647,7 @@ function PantallaViajeInterna({
           </section>
         )}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && tarjetaCarga}
+        {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && tarjetaDestino}
 
         {/* 2. En ruta + 3. Llegada */}
         {!terminado && vista.estado === 'EN_CAMINO' && (
@@ -631,6 +714,7 @@ function PantallaViajeInterna({
             </section>
 
             {tarjetaCarga}
+            {tarjetaDestino}
 
             <section className="cp-card">
               <h2>Llegada</h2>
@@ -666,6 +750,9 @@ function PantallaViajeInterna({
       )}
       {hoja?.tipo === 'parada' && (
         <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto))} />
+      )}
+      {hoja?.tipo === 'destino' && (
+        <HojaDestino llegada={viaje.llegada} onClose={cerrar} onGuardar={(d) => seguro(() => acciones.onCarga([{ op: 'DESTINO', ciudad: d.ciudad, direccion: d.direccion }], null))} />
       )}
       {hoja?.tipo === 'observacion' && (
         <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto))} />

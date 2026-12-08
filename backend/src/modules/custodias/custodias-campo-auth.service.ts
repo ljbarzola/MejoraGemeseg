@@ -127,16 +127,33 @@ export class CustodiasCampoAuthService {
   // ───────────────────────────── Viaje del celular ─────────────────────────────
 
   /**
-   * El viaje asignado al celular: abierto (listo o en camino) o terminado hace menos de 12 h (solo lectura).
-   * Un celular no puede tener dos abiertos; si hubiera (datos viejos), gana el más reciente.
+   * El viaje que muestra el celular, en este orden (2026-12-07, viajes programados):
+   * 1. el que va en camino (solo puede haber uno);
+   * 2. el que acaba de llegar (menos de 15 min): así lo que quedó en la cola del celular termina de subir a SU viaje
+   *    y el custodio ve el resumen antes de pasar al siguiente;
+   * 3. el próximo programado (listo para custodiar), por hora de salida y luego por creación;
+   * 4. el último terminado hace menos de 12 h (solo lectura).
    */
   async viajeDelCelular(celular: CelularAutenticado): Promise<ViajeDelCelular | null> {
-    const abiertos = await this.prisma.$queryRaw<ViajeDelCelular[]>`
+    const enCamino = await this.prisma.$queryRaw<ViajeDelCelular[]>`
       SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
       FROM "Custodia"
-      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" <> 'LLEGO'
-      ORDER BY "createdAt" DESC, "id" DESC LIMIT 1`;
-    if (abiertos[0]) return abiertos[0];
+      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'EN_CAMINO'
+      ORDER BY "fechaHoraSalida" DESC NULLS LAST, "id" DESC LIMIT 1`;
+    if (enCamino[0]) return enCamino[0];
+    const recien = await this.prisma.$queryRaw<ViajeDelCelular[]>`
+      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
+      FROM "Custodia"
+      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'LLEGO'
+        AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - interval '15 minutes'
+      ORDER BY COALESCE("fechaHoraLlegada", "updatedAt") DESC, "id" DESC LIMIT 1`;
+    if (recien[0]) return recien[0];
+    const programados = await this.prisma.$queryRaw<ViajeDelCelular[]>`
+      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
+      FROM "Custodia"
+      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'LISTO_PARA_CUSTODIAR'
+      ORDER BY "fechaHoraSalida" ASC NULLS LAST, "createdAt" ASC, "id" ASC LIMIT 1`;
+    if (programados[0]) return programados[0];
     const terminados = await this.prisma.$queryRaw<ViajeDelCelular[]>`
       SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
       FROM "Custodia"

@@ -503,7 +503,7 @@ export class CustodiasProcedimientosService {
             p.companyId,
             await this.permissions.getCompanyUserIdsWithWriteAccess(
               p.companyId,
-              'OPERACIONES',
+              'CUSTODIAS',
             ),
           );
         }

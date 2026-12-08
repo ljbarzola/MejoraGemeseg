@@ -89,7 +89,8 @@ function PinMostrado({ pin, onClose }: { pin: PinCreado; onClose: () => void }) 
 function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose: () => void; onCreado: (p: PinCreado) => void }) {
   const [persona, setPersona] = useState({ nombre: fija?.nombre ?? '', cedula: fija?.cedula ?? '' });
   const [pin, setPin] = useState('');
-  const [ver, setVer] = useState(false);
+  // Se ve mientras se escribe (pedido de Leidy, 2026-12-07): la oficina se lo dicta al custodio; el ojo lo oculta.
+  const [ver, setVer] = useState(true);
   const [error, setError] = useState('');
   const [errorPin, setErrorPin] = useState('');
   const [saving, setSaving] = useState(false);

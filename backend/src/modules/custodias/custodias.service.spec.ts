@@ -444,7 +444,8 @@ describe('CustodiasService', () => {
       expect(stats.por_tipo.find((t) => t.tipo === 'VIP')?.cantidad).toBe(1);
       expect(stats.por_estado).toEqual(
         expect.arrayContaining([
-          { estado: 'LISTO_PARA_CUSTODIAR', cantidad: 1 },
+          { estado: 'PROGRAMADO', cantidad: 0 }, // la salida del viaje de prueba ya pasó
+          { estado: 'LISTO', cantidad: 1 },
           { estado: 'EN_CAMINO', cantidad: 1 },
           { estado: 'LLEGO', cantidad: 1 },
         ]),

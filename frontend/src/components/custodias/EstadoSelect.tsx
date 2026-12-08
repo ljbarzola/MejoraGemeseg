@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { updateCustodiaEstado } from '../../services/custodia.service';
+import { etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
 
-const ESTADOS = [
-  { value: 'LISTO_PARA_CUSTODIAR', label: 'LISTO PARA CUSTODIAR', color: '#eab308' },
-  { value: 'EN_CAMINO', label: 'EN CAMINO', color: '#3b82f6' },
-  { value: 'LLEGO', label: 'LLEGÓ', color: '#22c55e' },
-];
+const VALORES = ['LISTO_PARA_CUSTODIAR', 'EN_CAMINO', 'LLEGO'];
 
 interface Props {
   custodiaId: number;
   estadoActual: string;
+  /** La hora de salida del viaje: con ella, el estado inicial se muestra como «Programado · sale HH:MM» o «Listo para salir». */
+  fechaHoraSalida?: string | null;
   onUpdated?: () => void;
 }
 
-export default function EstadoSelect({ custodiaId, estadoActual, onUpdated }: Props) {
+export default function EstadoSelect({ custodiaId, estadoActual, fechaHoraSalida, onUpdated }: Props) {
   const [loading, setLoading] = useState(false);
+  const ahora = useAhoraMinuto();
 
   async function handleChange(nuevoEstado: string) {
     if (nuevoEstado === estadoActual) return;
@@ -28,18 +28,21 @@ export default function EstadoSelect({ custodiaId, estadoActual, onUpdated }: Pr
     }
   }
 
-  const current = ESTADOS.find(e => e.value === estadoActual) || ESTADOS[0];
+  // Las etiquetas se calculan: el estado inicial es «Programado» o «Listo para salir» según la hora de salida.
+  const estados = VALORES.map((value) => ({ value, ...etiquetaEstadoViaje(value, fechaHoraSalida, ahora) }));
+  const current = estados.find((e) => e.value === estadoActual) || estados[0];
 
   return (
     <select
       value={estadoActual}
       onChange={(e) => handleChange(e.target.value)}
       disabled={loading}
+      aria-label="Estado del viaje"
       style={{
         padding: '4px 8px',
         borderRadius: '6px',
         border: `2px solid ${current.color}40`,
-        backgroundColor: `${current.color}15`,
+        backgroundColor: current.fondo,
         color: current.color,
         fontSize: '0.72rem',
         fontWeight: 700,
@@ -47,8 +50,8 @@ export default function EstadoSelect({ custodiaId, estadoActual, onUpdated }: Pr
         minWidth: '140px',
       }}
     >
-      {ESTADOS.map(e => (
-        <option key={e.value} value={e.value}>{e.label}</option>
+      {estados.map((e) => (
+        <option key={e.value} value={e.value}>{e.texto}</option>
       ))}
     </select>
   );

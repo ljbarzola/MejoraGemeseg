@@ -689,7 +689,7 @@ export class CustodiasSeguimientoService {
             a.companyId,
             await this.permissions.getCompanyUserIdsWithWriteAccess(
               a.companyId,
-              'OPERACIONES',
+              'CUSTODIAS',
             ),
           );
         }

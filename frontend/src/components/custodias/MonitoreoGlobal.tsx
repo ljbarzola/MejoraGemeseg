@@ -133,6 +133,6 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
  */
 export default function MonitoreoGlobal() {
   const { canView, canWrite, isSuperAdmin, loading } = usePerm();
-  if (loading || isSuperAdmin || !canView('OPERACIONES')) return null;
-  return <MonitoreoGlobalActivo puedeEscribir={canWrite('OPERACIONES')} />;
+  if (loading || isSuperAdmin || !canView('CUSTODIAS')) return null;
+  return <MonitoreoGlobalActivo puedeEscribir={canWrite('CUSTODIAS')} />;
 }

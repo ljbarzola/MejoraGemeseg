@@ -108,7 +108,7 @@ export default function ClientesCustodiasPage() {
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   const { showToast } = useToast();
-  const puedeEscribir = canWrite('OPERACIONES');
+  const puedeEscribir = canWrite('CUSTODIAS');
 
   const [clientes, setClientes] = useState<ClienteCustodias[]>([]);
   const [loading, setLoading] = useState(true);

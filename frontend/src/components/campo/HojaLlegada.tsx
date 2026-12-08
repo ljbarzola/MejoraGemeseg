@@ -36,7 +36,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
   const pideFirma = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const firmaHecha = vista.firmas.find((f) => f.momento === 'LLEGADA');
 
-  // Si Operaciones ya conocía el lugar, se muestra tal cual (el servidor conserva lo de Operaciones).
+  // Si el lugar ya se conocía (lo puso Operaciones o el custodio en «Destino»), se muestra tal cual.
   const dirConocida = (viaje.llegada.direccion ?? '').trim();
   const ciudadConocida = (viaje.llegada.ciudad ?? '').trim();
 
@@ -123,7 +123,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
             </Campo>
           )}
           {(dirConocida || ciudadConocida) && (
-            <p className="cp-campo-ayuda" style={{ margin: 0 }}>Si el lugar es otro, avísalo desde «Ver datos del viaje» › «Agregar observación».</p>
+            <p className="cp-campo-ayuda" style={{ margin: 0 }}>Si el lugar es otro, toca «Todavía no llegamos» y corrígelo en la tarjeta «Destino».</p>
           )}
         </section>
 

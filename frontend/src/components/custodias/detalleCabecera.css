@@ -1,0 +1,11 @@
+/* Cabecera del detalle del viaje: en pantallas anchas va en una sola línea; en celular el título y la ✕ van arriba
+   y los botones bajan a la línea siguiente, repartidos en varias líneas si no caben (antes se salían por la derecha). */
+.cdm-cab { flex-wrap: wrap; gap: 8px; }
+.cdm-cab-tit { flex: 1 1 auto; min-width: 0; }
+.cdm-cab-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+@media (max-width: 640px) {
+  .cdm-cab-acc { display: contents; }
+  .cdm-cab-tit { order: 1; flex: 1 1 calc(100% - 48px); }
+  .cdm-cab .modal-close { order: 2; flex: 0 0 auto; }
+  .cdm-cab-acc > button:not(.modal-close) { order: 3; flex: 1 1 auto; justify-content: center; }
+}

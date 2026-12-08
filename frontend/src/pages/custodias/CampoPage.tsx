@@ -580,16 +580,19 @@ export default function CampoPage() {
     for (const f of viaje.firmas) firmas.set(f.momento, { ...f, pendiente: false });
     for (const f of firmasCola) firmas.set(f.momento, { momento: f.momento, nombre: f.nombre, cargo: f.cargo, firmadaEn: f.firmadaEn, pendiente: true });
 
-    // El lugar de llegada que el custodio acaba de escribir se ve aunque todavía no haya subido.
-    const viajeVisto: ViajeCampo = llegadaCola && (llegadaCola.direccionLlegada || llegadaCola.ciudadLlegada)
-      ? {
-          ...viaje,
-          llegada: {
-            direccion: viaje.llegada.direccion || llegadaCola.direccionLlegada || '',
-            ciudad: viaje.llegada.ciudad || llegadaCola.ciudadLlegada || '',
-          },
-        }
-      : viaje;
+    // El destino anotado en el camino y el lugar de llegada que el custodio acaba de escribir se ven aunque todavía no
+    // hayan subido. El destino del camino reemplaza al del viaje; el de la llegada solo llena lo que estaba vacío.
+    let llegadaVista = viaje.llegada;
+    for (const o of cargas) {
+      if (o.op === 'DESTINO') llegadaVista = { ciudad: o.ciudad || llegadaVista.ciudad, direccion: o.direccion || llegadaVista.direccion };
+    }
+    if (llegadaCola && (llegadaCola.direccionLlegada || llegadaCola.ciudadLlegada)) {
+      llegadaVista = {
+        direccion: llegadaVista.direccion || llegadaCola.direccionLlegada || '',
+        ciudad: llegadaVista.ciudad || llegadaCola.ciudadLlegada || '',
+      };
+    }
+    const viajeVisto: ViajeCampo = llegadaVista === viaje.llegada ? viaje : { ...viaje, llegada: llegadaVista };
 
     return {
       viaje: viajeVisto,

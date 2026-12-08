@@ -103,7 +103,7 @@ export class CustodiasClientesVentasService {
     });
     const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(
       companyId,
-      'OPERACIONES',
+      'CUSTODIAS',
     );
     for (const destino of destinos) {
       try {

@@ -863,7 +863,7 @@ export default function CustodiaFormModal({
             <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
             <select id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
-              <option value="PUERTO">Puerto</option>
+              <option value="PUERTO">Contenedores</option>
               <option value="VIP">VIP</option>
             </select>
           </div>
@@ -1001,7 +1001,7 @@ export default function CustodiaFormModal({
       <Bloque
         titulo="Personal asignado"
         tono="neutro"
-        ayuda="Escribe para buscar por nombre o cédula entre el personal de Recursos Humanos y el de los horarios de Operaciones (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
+        ayuda="Escribe para buscar por nombre o cédula entre los guardias del listado propio de Operaciones y Custodias (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
       >
         <div className="form-row" id={ID('personal')}>
           <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupo}>
@@ -1067,14 +1067,28 @@ export default function CustodiaFormModal({
               {celulares
                 .filter((c) => !c.revocado || c.id === form.dispositivoId)
                 .map((c) => {
-                  const ocupado = !!c.viajeActual && c.viajeActual.id !== custodia?.id;
+                  // Viajes programados (2026-12-07): un celular puede tener varios viajes listos; este queda en cola y
+                  // aparece en el celular cuando termine el anterior. Solo se avisa con qué viaje está.
+                  const otro = c.viajeActual && c.viajeActual.id !== custodia?.id ? c.viajeActual : null;
+                  const otros = Math.max(0, (c.viajesAbiertos ?? (otro ? 1 : 0)) - (custodia && c.id === custodia.dispositivoId && custodia.estado !== 'LLEGO' ? 1 : 0));
                   return (
-                    <option key={c.id} value={c.id} disabled={ocupado}>
-                      {c.nombre}{c.revocado ? ' (desvinculado)' : ''}{ocupado ? ` · ocupado con ${c.viajeActual!.numeroGuia}` : ''}
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}{c.revocado ? ' (desvinculado)' : ''}
+                      {otro ? ` · ${otro.estado === 'EN_CAMINO' ? 'en camino con' : 'tiene programado'} ${otro.numeroGuia}${otros > 1 ? ` y ${otros - 1} más` : ''}` : ''}
                     </option>
                   );
                 })}
             </select>
+            {(() => {
+              const c = celulares.find((x) => x.id === form.dispositivoId);
+              const otro = c?.viajeActual && c.viajeActual.id !== custodia?.id ? c.viajeActual : null;
+              if (!otro) return null;
+              return (
+                <span style={{ fontSize: '0.72rem', color: '#975a16' }}>
+                  Este celular ya tiene el viaje {otro.numeroGuia}{otro.estado === 'EN_CAMINO' ? ' en camino' : ' programado'}. Este viaje queda programado y aparece en el celular cuando ese termine (el que sale primero va primero).
+                </span>
+              );
+            })()}
             {celulares.length === 0 && <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>No hay celulares vinculados. Se vinculan en Custodias › Configuración › Celulares y PIN.</span>}
           </div>
           <div className="form-group" style={{ minWidth: 240 }}>

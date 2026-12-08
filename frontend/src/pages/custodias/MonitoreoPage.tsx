@@ -99,7 +99,7 @@ function EtiquetaEstado({ estado }: { estado: EstadoMarcacion }) {
  */
 export default function MonitoreoPage() {
   const { canWrite } = usePermissions();
-  const puedeEscribir = canWrite('OPERACIONES');
+  const puedeEscribir = canWrite('CUSTODIAS');
   const { datos, recibidoEn, error, cargando, silenciadaHasta } = useMonitoreo();
   const sonido = useEstadoSonido();
   const [busqueda, setBusqueda] = useState('');

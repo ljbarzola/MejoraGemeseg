@@ -576,7 +576,7 @@ export class CustodiasConfigService {
       throw new BadRequestException('Elige el tipo de dato del campo.');
     }
     if (dto.bloque === 'CONTENEDOR' && dto.tipoServicio !== 'PUERTO') {
-      throw new BadRequestException('Los campos del contenedor solo existen en el servicio de Puerto.');
+      throw new BadRequestException('Los campos del contenedor solo existen en el servicio de Contenedores.');
     }
     if (dto.bloque === 'HACIENDA' && dto.tipoServicio !== 'HACIENDA') {
       throw new BadRequestException('Los campos de la hacienda solo existen en el servicio de Hacienda.');

@@ -644,10 +644,10 @@ export class CustodiasEnvioService {
     }
   }
 
-  /** Aviso en la app a quienes pueden escribir en Operaciones. Si falla, no pasa nada: el envío ya quedó anotado. */
+  /** Aviso en la app a quienes pueden escribir en Custodias. Si falla, no pasa nada: el envío ya quedó anotado. */
   private async avisarOperaciones(companyId: number, titulo: string, mensaje: string) {
     try {
-      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(companyId, 'OPERACIONES');
+      const destinos = await this.permissions.getCompanyUserIdsWithWriteAccess(companyId, 'CUSTODIAS');
       for (const userId of destinos) {
         await this.notificaciones.create({ userId, companyId, title: titulo, message: mensaje.slice(0, 600), link: ENLACE_VIAJES });
       }

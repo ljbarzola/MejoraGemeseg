@@ -8,6 +8,7 @@
 // del recorrido proyectado de latitud/longitud, con leyenda, escala y norte, y un enlace al mapa interactivo.
 
 import PDFDocument from 'pdfkit';
+import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 import {
   COLORES_MAPA,
   distanciaRecorridaM,
@@ -94,7 +95,6 @@ const FONDO = '#f3f4f6';
 const AZUL_ENLACE = '#1d4ed8';
 
 const ESTADO_ETIQUETA: Record<string, string> = {
-  LISTO_PARA_CUSTODIAR: 'LISTO PARA CUSTODIAR',
   EN_CAMINO: 'EN CAMINO',
   LLEGO: 'CULMINADO',
 };
@@ -443,7 +443,9 @@ function detalle(
     ['N.º de guía', v.numeroGuia],
     ['Fecha', fechaHoraSegundos(v.creadoEn)],
     ['Iniciado por', vacio(v.iniciadoPor)],
-    ['Estado', ESTADO_ETIQUETA[v.estado] ?? v.estado, 'estado'],
+    ['Estado', v.estado === 'LISTO_PARA_CUSTODIAR'
+        ? etiquetaEstadoViaje(v.estado, v.salidaEn).texto.toUpperCase()
+        : (ESTADO_ETIQUETA[v.estado] ?? v.estado), 'estado'],
     ['Finalizado por', vacio(v.finalizadoPor)],
     ['Fecha de inicio', fechaHoraSegundos(v.salidaEn)],
     ['Fecha de fin', fechaHoraSegundos(v.llegadaEn)],

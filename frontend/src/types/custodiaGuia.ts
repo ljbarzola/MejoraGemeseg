@@ -210,7 +210,7 @@ export const MOMENTOS_FIRMA_TIPO: { valor: FirmaTipoValor; etiqueta: string }[] 
 
 export const TIPOS_FIRMA: { valor: TipoFirma; etiqueta: string }[] = [
   { valor: 'HACIENDA', etiqueta: 'Hacienda' },
-  { valor: 'PUERTO', etiqueta: 'Contenedores (Puerto)' },
+  { valor: 'PUERTO', etiqueta: 'Contenedores' },
   { valor: 'VIP', etiqueta: 'VIP' },
 ];
 
