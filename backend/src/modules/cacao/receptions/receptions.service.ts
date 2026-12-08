@@ -6,11 +6,47 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateReceptionDto } from './dto/create-reception.dto';
+import { CorrectReceptionDto } from './dto/correct-reception.dto';
 import { CacaoUnitConfigService } from '../unit-config/unit-config.service';
 import { CacheService } from '../../cache/cache.service';
 import { liquidadoPorLote } from '../common/liquidado.util';
+import { fechaDeQuery, idDeQuery } from '../common/query.util';
 
 const INTENTOS_CODIGO_DE_LOTE = 5;
+
+/** Cómo entró el ticket: digitado a mano, importado/sincronizado desde un archivo o equipo, o escaneado. */
+export const ORIGENES_TICKET = ['MANUAL', 'IMPORTED', 'SCANNED'] as const;
+export type OrigenTicket = (typeof ORIGENES_TICKET)[number];
+
+/** Una recepción que no es manual está protegida: su peso no se edita (solo tara y descuentos, con motivo). */
+export const esProtegida = (origin: string | null | undefined) =>
+  !!origin && origin !== 'MANUAL';
+
+/** Una recepción lista para guardar: pesos ya en kg, referencias ya comprobadas. */
+export interface RecepcionACrear {
+  fecha: Date;
+  supplierId: number;
+  guideNumber: string;
+  /** Unidad en la que se recibió (solo informativa; los pesos van en kg). */
+  unit: string;
+  ticketNumber: string | null;
+  weighingProfile: string | null;
+  driverName: string | null;
+  vehiclePlate: string | null;
+  puntoId: number | null;
+  consigned: boolean;
+  grossKg: number;
+  tareKg: number;
+  netKg: number;
+  humidity: number;
+  impurities: number;
+  provisionalPrice: number;
+  differential: number | null;
+  qualityId: number;
+  /** Detalle de cada pesada, en kg (vacío = una sola pesada). */
+  pesadas: { bruto: number; tara: number; neto: number }[];
+  origin: OrigenTicket;
+}
 
 /** ¿El error es una violación de unicidad (dos recepciones pidieron el mismo código de lote)? */
 function esCodigoDuplicado(error: unknown): boolean {
@@ -48,12 +84,16 @@ export class CacaoReceptionsService {
     },
   ) {
     const where: Prisma.CacaoReceptionWhereInput = { companyId };
-    if (query.supplierId) where.supplierId = Number(query.supplierId);
-    if (query.puntoId) where.puntoId = Number(query.puntoId);
-    if (query.from || query.to) {
+    const supplierId = idDeQuery(query.supplierId, 'proveedor');
+    const puntoId = idDeQuery(query.puntoId, 'punto de acopio');
+    const from = fechaDeQuery(query.from, 'desde');
+    const to = fechaDeQuery(query.to, 'hasta');
+    if (supplierId) where.supplierId = supplierId;
+    if (puntoId) where.puntoId = puntoId;
+    if (from || to) {
       where.date = {};
-      if (query.from) where.date.gte = new Date(query.from);
-      if (query.to) where.date.lte = new Date(query.to);
+      if (from) where.date.gte = from;
+      if (to) where.date.lte = to;
     }
     const recepciones = await this.prisma.cacaoReception.findMany({
       where,
@@ -84,10 +124,29 @@ export class CacaoReceptionsService {
     const pesadasPorEntrega = new Map(
       pesadas.map((p) => [p.receptionId, p._count._all]),
     );
+    // Cuántas correcciones tiene cada entrega protegida.
+    const correcciones =
+      recepciones.length === 0
+        ? []
+        : await this.prisma.cacaoReceptionCorrection.groupBy({
+            by: ['receptionId'],
+            where: {
+              companyId,
+              receptionId: { in: recepciones.map((r) => r.id) },
+            },
+            _count: { _all: true },
+          });
+    const correccionesPorEntrega = new Map(
+      correcciones.map((c) => [c.receptionId, c._count._all]),
+    );
     return recepciones.map((r) => ({
       ...r,
+      // Las anteriores a este campo (o sin dato) son manuales.
+      origin: (r.origin ?? 'MANUAL') as OrigenTicket,
+      protegida: esProtegida(r.origin),
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       weighingCount: pesadasPorEntrega.get(r.id) ?? 0,
+      correctionCount: correccionesPorEntrega.get(r.id) ?? 0,
     }));
   }
 
@@ -101,6 +160,9 @@ export class CacaoReceptionsService {
       where: { id, companyId },
     });
     if (!recepcion) throw new NotFoundException('Recepción no encontrada');
+    if (recepcion.voidedAt) {
+      throw new BadRequestException('Esta recepción está anulada: no se puede cerrar');
+    }
     if (recepcion.closedAt) {
       throw new BadRequestException('Esta entrega ya está cerrada');
     }
@@ -179,7 +241,7 @@ export class CacaoReceptionsService {
         );
       }
       const fijaciones = await tx.cacaoPriceFixing.count({
-        where: { lotId: lote.id },
+        where: { lotId: lote.id, status: { not: 'VOIDED' } },
       });
       if (fijaciones > 0) {
         throw new BadRequestException(
@@ -262,6 +324,13 @@ export class CacaoReceptionsService {
    */
   async create(dto: CreateReceptionDto, companyId: number, userId: number) {
     const unit = dto.unitOfMeasure || 'KG';
+
+    // Una entrega no puede ser de una fecha futura (distorsiona el dashboard); se deja 1 día de margen.
+    if (new Date(dto.date).getTime() > Date.now() + 24 * 60 * 60 * 1000) {
+      throw new BadRequestException(
+        'La fecha de la recepción no puede ser futura: revisa el día',
+      );
+    }
 
     const supplier = await this.prisma.cacaoSupplier.findFirst({
       where: { id: dto.supplierId, companyId },
@@ -353,93 +422,48 @@ export class CacaoReceptionsService {
       );
     }
 
-    const provPrice = dto.provisionalPrice ?? 0;
+    // Calidad de precio fijo sin precio escrito: se usa el de la calidad, como en la importación de
+    // tickets. Si la calidad tampoco tiene precio, no se registra (nacería un lote a costo $0).
+    let provPrice = dto.provisionalPrice ?? 0;
+    if (quality.isFixedPrice && !(provPrice > 0)) {
+      provPrice = quality.fixedPrice ?? 0;
+      if (!(provPrice > 0)) {
+        throw new BadRequestException(
+          `Falta el precio: la calidad ${quality.name} es de precio fijo pero no tiene precio configurado. Escribe el precio o configúralo en Cacao → Configuración → Calidades`,
+        );
+      }
+    }
     const fecha = new Date(dto.date);
-    const year = new Date().getFullYear();
+
+    const datos: RecepcionACrear = {
+      fecha,
+      supplierId: dto.supplierId,
+      guideNumber: dto.guideNumber.trim(),
+      unit,
+      ticketNumber: dto.ticketNumber ?? null,
+      weighingProfile: dto.weighingProfile ?? null,
+      driverName: dto.driverName ?? null,
+      vehiclePlate: dto.vehiclePlate ?? null,
+      puntoId,
+      consigned: dto.consigned ?? false,
+      grossKg: grossWeightKg,
+      tareKg,
+      netKg: netWeightKg,
+      humidity: dto.humidity,
+      impurities: dto.impurities,
+      provisionalPrice: provPrice,
+      differential: dto.differential ?? null,
+      qualityId: quality.id,
+      pesadas,
+      // Lo que se digita en pantalla siempre es manual: el origen nunca lo manda el navegador.
+      origin: 'MANUAL',
+    };
 
     for (let intento = 1; ; intento++) {
       try {
-        const reception = await this.prisma.$transaction(async (tx) => {
-          const lastLot = await tx.cacaoLot.findFirst({
-            where: { companyId, code: { startsWith: `LOTE-${year}-` } },
-            orderBy: { id: 'desc' },
-          });
-          const seq = lastLot
-            ? parseInt(lastLot.code.split('-')[2], 10) + 1
-            : 1;
-          const lotCode = `LOTE-${year}-${String(seq).padStart(5, '0')}`;
-
-          const lot = await tx.cacaoLot.create({
-            data: {
-              code: lotCode,
-              qualityId: quality.id,
-              netWeight: netWeightKg,
-              averageCost: provPrice,
-              differential: dto.differential ?? null,
-              status: 'OPEN',
-              companyId,
-            },
-          });
-
-          const created = await tx.cacaoReception.create({
-            data: {
-              date: fecha,
-              supplierId: dto.supplierId,
-              guideNumber: dto.guideNumber.trim(),
-              unitOfMeasure: unit,
-              ticketNumber: dto.ticketNumber ?? null,
-              weighingProfile: dto.weighingProfile ?? null,
-              driverName: dto.driverName ?? null,
-              vehiclePlate: dto.vehiclePlate ?? null,
-              puntoId,
-              consigned: dto.consigned ?? false,
-              grossWeight: grossWeightKg,
-              tare: tareKg,
-              netWeight: netWeightKg,
-              humidity: dto.humidity,
-              impurities: dto.impurities,
-              provisionalPrice: provPrice,
-              differential: dto.differential ?? null,
-              qualityId: quality.id,
-              lotId: lot.id,
-              companyId,
-              createdBy: userId,
-            },
-            include: { supplier: true, lot: true, punto: true },
-          });
-
-          // El detalle de cada pesada (en kg), en el mismo orden en que se registraron.
-          if (pesadas.length > 0) {
-            await tx.cacaoReceptionWeighing.createMany({
-              data: pesadas.map((p, i) => ({
-                companyId,
-                receptionId: created.id,
-                lineNo: i + 1,
-                grossWeight: p.bruto,
-                tare: p.tara,
-                netWeight: p.neto,
-              })),
-            });
-          }
-
-          // El kárdex siempre va en kg
-          await tx.cacaoKardex.create({
-            data: {
-              lotId: lot.id,
-              type: 'ENTRY',
-              quantity: netWeightKg,
-              unitCost: provPrice,
-              totalCost: netWeightKg * provPrice,
-              balanceQty: netWeightKg,
-              balanceCost: netWeightKg * provPrice,
-              date: fecha,
-              reference: `Recepción ${dto.guideNumber.trim()}`,
-              referenceUnit: unit,
-              companyId,
-            },
-          });
-          return created;
-        });
+        const reception = await this.prisma.$transaction((tx) =>
+          this.insertarRecepcion(tx, companyId, userId, datos),
+        );
         await this.invalidateCache(companyId);
         return reception;
       } catch (error) {
@@ -454,6 +478,276 @@ export class CacaoReceptionsService {
         throw error;
       }
     }
+  }
+
+  /**
+   * Guarda una recepción con su lote y la entrada del kárdex DENTRO de la transacción que se le pasa
+   * (así una importación de muchos tickets puede ser todo-o-nada). Es el único punto que crea
+   * recepciones: la pantalla, la importación desde Excel y, más adelante, una API de báscula pasan por
+   * aquí. No valida precio, punto ni duplicados: eso lo hace quien llama. El código de lote sale de la
+   * última recepción de la empresa; si dos chocan, la transacción falla con P2002 y quien llama reintenta.
+   */
+  async insertarRecepcion(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    userId: number,
+    d: RecepcionACrear,
+  ) {
+    const year = new Date().getFullYear();
+    const lastLot = await tx.cacaoLot.findFirst({
+      where: { companyId, code: { startsWith: `LOTE-${year}-` } },
+      orderBy: { id: 'desc' },
+    });
+    const seq = lastLot ? parseInt(lastLot.code.split('-')[2], 10) + 1 : 1;
+    const lotCode = `LOTE-${year}-${String(seq).padStart(5, '0')}`;
+
+    const lot = await tx.cacaoLot.create({
+      data: {
+        code: lotCode,
+        qualityId: d.qualityId,
+        netWeight: d.netKg,
+        averageCost: d.provisionalPrice,
+        differential: d.differential,
+        status: 'OPEN',
+        companyId,
+      },
+    });
+
+    const created = await tx.cacaoReception.create({
+      data: {
+        date: d.fecha,
+        supplierId: d.supplierId,
+        guideNumber: d.guideNumber,
+        unitOfMeasure: d.unit,
+        ticketNumber: d.ticketNumber,
+        weighingProfile: d.weighingProfile,
+        driverName: d.driverName,
+        vehiclePlate: d.vehiclePlate,
+        puntoId: d.puntoId,
+        consigned: d.consigned,
+        grossWeight: d.grossKg,
+        tare: d.tareKg,
+        netWeight: d.netKg,
+        humidity: d.humidity,
+        impurities: d.impurities,
+        provisionalPrice: d.provisionalPrice,
+        differential: d.differential,
+        qualityId: d.qualityId,
+        lotId: lot.id,
+        origin: d.origin,
+        companyId,
+        createdBy: userId,
+      },
+      include: { supplier: true, lot: true, punto: true },
+    });
+
+    // El detalle de cada pesada (en kg), en el mismo orden en que se registraron.
+    if (d.pesadas.length > 0) {
+      await tx.cacaoReceptionWeighing.createMany({
+        data: d.pesadas.map((p, i) => ({
+          companyId,
+          receptionId: created.id,
+          lineNo: i + 1,
+          grossWeight: p.bruto,
+          tare: p.tara,
+          netWeight: p.neto,
+        })),
+      });
+    }
+
+    // El kárdex siempre va en kg
+    await tx.cacaoKardex.create({
+      data: {
+        lotId: lot.id,
+        type: 'ENTRY',
+        quantity: d.netKg,
+        unitCost: d.provisionalPrice,
+        totalCost: d.netKg * d.provisionalPrice,
+        balanceQty: d.netKg,
+        balanceCost: d.netKg * d.provisionalPrice,
+        date: d.fecha,
+        reference: `Recepción ${d.guideNumber}`,
+        referenceUnit: d.unit,
+        companyId,
+      },
+    });
+    return created;
+  }
+
+  /**
+   * Corrige una recepción PROTEGIDA (ticket importado, sincronizado o escaneado). Solo se pueden
+   * cambiar la tara y los descuentos (humedad, impurezas); el peso bruto no se toca. Va siempre con
+   * motivo y queda registrado quién, cuándo, lo que había y lo que quedó. Cambiar la tara cambia el
+   * peso neto, así que solo se permite mientras el lote no se haya usado (sin liquidaciones, embarques
+   * ni fijaciones vigentes) y deja en el kárdex la diferencia. `tare` va en la unidad de la recepción.
+   */
+  async corregir(
+    id: number,
+    companyId: number,
+    userId: number,
+    dto: CorrectReceptionDto,
+  ) {
+    if (
+      dto.tare === undefined &&
+      dto.humidity === undefined &&
+      dto.impurities === undefined
+    ) {
+      throw new BadRequestException(
+        'Indica qué quieres corregir: la tara, la humedad o las impurezas',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const recepcion = await tx.cacaoReception.findFirst({
+        where: { id, companyId },
+      });
+      if (!recepcion) throw new NotFoundException('Recepción no encontrada');
+      if (!esProtegida(recepcion.origin)) {
+        throw new BadRequestException(
+          'Esta recepción se digitó a mano: si hay un error, anúlala y regístrala de nuevo. Solo se corrigen así los tickets importados o escaneados',
+        );
+      }
+      if (recepcion.voidedAt) {
+        throw new BadRequestException('Esta recepción está anulada');
+      }
+
+      const factor = await this.unitConfig.getFactor(
+        recepcion.unitOfMeasure,
+        companyId,
+      );
+      const tareNueva =
+        dto.tare === undefined ? recepcion.tare : round4(dto.tare * factor);
+      const humNueva = dto.humidity ?? recepcion.humidity;
+      const impNueva = dto.impurities ?? recepcion.impurities;
+      const cambiaTara = Math.abs(tareNueva - recepcion.tare) > 0.00005;
+      const cambiaHum = Math.abs(humNueva - recepcion.humidity) > 0.00005;
+      const cambiaImp = Math.abs(impNueva - recepcion.impurities) > 0.00005;
+      if (!cambiaTara && !cambiaHum && !cambiaImp) {
+        throw new BadRequestException('No cambiaste ningún valor');
+      }
+      const netoNuevo = round4(recepcion.grossWeight - tareNueva);
+      if (netoNuevo <= 0) {
+        throw new BadRequestException(
+          'Con esa tara el peso neto queda en cero o negativo: revisa el valor',
+        );
+      }
+      if (cambiaTara) {
+        const pesadas = await tx.cacaoReceptionWeighing.count({
+          where: { receptionId: id, companyId },
+        });
+        if (pesadas > 0) {
+          throw new BadRequestException(
+            'Este ticket tiene varias pesadas: su tara no se corrige desde aquí',
+          );
+        }
+        if (recepcion.lotId === null) {
+          throw new BadRequestException('La recepción no tiene lote');
+        }
+        await tx.$queryRaw`SELECT "id" FROM "CacaoLot" WHERE "id" = ${recepcion.lotId} FOR UPDATE`;
+        const lote = await tx.cacaoLot.findFirst({
+          where: { id: recepcion.lotId, companyId },
+        });
+        if (!lote) throw new NotFoundException('Lote no encontrado');
+        const liquidado =
+          (await liquidadoPorLote(tx, companyId, [lote.id])).get(lote.id) ?? 0;
+        const embarques = await tx.cacaoShipmentLot.count({
+          where: { lotId: lote.id, shipment: { status: { not: 'CANCELLED' } } },
+        });
+        const fijaciones = await tx.cacaoPriceFixing.count({
+          where: { lotId: lote.id, status: { not: 'VOIDED' } },
+        });
+        if (
+          liquidado > TOLERANCIA_KG ||
+          embarques > 0 ||
+          fijaciones > 0 ||
+          Math.abs(lote.netWeight - recepcion.netWeight) > TOLERANCIA_KG
+        ) {
+          throw new BadRequestException(
+            'El lote de este ticket ya se usó (liquidación, embarque o fijación): no se puede cambiar la tara. Anula primero lo que lo usa',
+          );
+        }
+        const diferencia = round4(netoNuevo - recepcion.netWeight);
+        await tx.cacaoLot.update({
+          where: { id: lote.id },
+          data: { netWeight: netoNuevo },
+        });
+        const previo = await tx.cacaoKardex.findFirst({
+          where: { lotId: lote.id, companyId },
+          orderBy: { id: 'desc' },
+        });
+        const costo = round4(Math.abs(diferencia) * lote.averageCost);
+        const entra = diferencia > 0;
+        await tx.cacaoKardex.create({
+          data: {
+            lotId: lote.id,
+            type: entra ? 'ENTRY' : 'EXIT',
+            quantity: Math.abs(diferencia),
+            unitCost: lote.averageCost,
+            totalCost: costo,
+            balanceQty: round4((previo?.balanceQty ?? 0) + diferencia),
+            balanceCost: round4(
+              (previo?.balanceCost ?? 0) + (entra ? costo : -costo),
+            ),
+            date: new Date(),
+            reference: `Corrección de tara de la recepción ${recepcion.guideNumber}`,
+            referenceUnit: recepcion.unitOfMeasure,
+            companyId,
+          },
+        });
+      }
+
+      await tx.cacaoReception.update({
+        where: { id },
+        data: {
+          tare: tareNueva,
+          netWeight: netoNuevo,
+          humidity: humNueva,
+          impurities: impNueva,
+        },
+      });
+      await tx.cacaoReceptionCorrection.create({
+        data: {
+          companyId,
+          receptionId: id,
+          reason: dto.reason.trim(),
+          tareBefore: recepcion.tare,
+          tareAfter: tareNueva,
+          netBefore: recepcion.netWeight,
+          netAfter: netoNuevo,
+          humidityBefore: recepcion.humidity,
+          humidityAfter: humNueva,
+          impuritiesBefore: recepcion.impurities,
+          impuritiesAfter: impNueva,
+          createdBy: userId,
+        },
+      });
+    });
+    await this.invalidateCache(companyId);
+    return this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+      include: { supplier: true, lot: true, punto: true },
+    });
+  }
+
+  /** Historial de correcciones de una recepción: lo que había, lo que quedó, quién, cuándo y por qué. */
+  async listarCorrecciones(id: number, companyId: number) {
+    const recepcion = await this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+      select: { id: true },
+    });
+    if (!recepcion) throw new NotFoundException('Recepción no encontrada');
+    const filas = await this.prisma.cacaoReceptionCorrection.findMany({
+      where: { receptionId: id, companyId },
+      orderBy: { id: 'desc' },
+    });
+    const usuarios = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(filas.map((f) => f.createdBy))] } },
+      select: { id: true, fullName: true },
+    });
+    const nombre = new Map(usuarios.map((u) => [u.id, u.fullName]));
+    return filas.map((f) => ({
+      ...f,
+      createdByName: nombre.get(f.createdBy) ?? 'Usuario eliminado',
+    }));
   }
 
   async invalidateCache(companyId: number): Promise<void> {

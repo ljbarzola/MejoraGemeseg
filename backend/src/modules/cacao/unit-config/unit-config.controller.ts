@@ -21,8 +21,11 @@ import {
   CreateUnitConfigDto,
   UpdateUnitConfigDto,
 } from './dto/unit-config.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/unit-config')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoUnitConfigController {
   constructor(private readonly service: CacaoUnitConfigService) {}
 

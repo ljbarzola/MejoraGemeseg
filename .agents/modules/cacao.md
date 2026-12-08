@@ -15,7 +15,7 @@ Dashboard · **Compra:** Proveedores, Recepciones, Lotes, Fijaciones de precio, 
 
 
 ## Unidades
-- Entrada y venta: TON (1000 kg), QQ (100 libras = **45,359237 kg**, `KG_POR_QUINTAL` en `unit-config.service.ts` y `useCacaoUnidades.ts`), KG, SACO. Ton, qq y kg son universales; **el peso del saco lo define cada empresa** (Configuracion → Unidades de medida, `CacaoUnitConfig` con `isDefault`; la primera unidad creada queda por defecto; no se quita el «por defecto» sin elegir otra).
+- Entrada y venta: TON (1000 kg), QQ (100 libras = **45,359237 kg**, `KG_POR_QUINTAL` en `unit-config.service.ts` y `useCacaoUnidades.ts`), **LB** (libra = 0,45359237 kg, `KG_POR_LIBRA`; solo entrada de recepcion), KG, SACO. Ton, qq y kg son universales; **el peso del saco lo define cada empresa** (Configuracion → Unidades de medida, `CacaoUnitConfig` con `isDefault`; la primera unidad creada queda por defecto; no se quita el «por defecto» sin elegir otra).
 - Sin saco configurado el servidor responde «Falta configurar el peso del saco» y las pantallas muestran kg (`useCacaoUnidades`).
 - Pesos en kg a **4 decimales**. Precio siempre en **$/kg**.
 - Las unidades de lo ya registrado se muestran con el peso de saco **actual**; el dato guardado (kg) no cambia.
@@ -64,7 +64,7 @@ El despliegue no corre migraciones: todo cambio de esquema de Cacao va **aditivo
 - **Rango de precio por calidad:** `CacaoQuality.minPrice/maxPrice` ($/kg, opcionales; min ≤ max). `POST /cacao/receptions` da 400 si el precio provisional sale del rango **salvo `confirmPriceOutOfRange: true`** (la pantalla abre «Precio fuera de rango»). No aplica a calidades de precio fijo ni precio 0.
 
 ## Catalogos de empresa
-- **Motivos** (`CacaoMotivo`: `tipo` LIQUIDACION|PAGO|RECEPCION|ANULACION, unica por empresa+tipo+nombre). `/cacao/motivos` (GET ver; escribir ADMIN; `?tipo=`, `?todos=1`). `MotivoDialog.tsx` ofrece los de la empresa y, **si no hay ninguno, pide texto libre**. Se guarda como texto (max 500): renombrar o borrar no cambia lo registrado.
+- **Motivos** (`CacaoMotivo`: `tipo` LIQUIDACION|PAGO|RECEPCION|ANULACION|CORRECCION, unica por empresa+tipo+nombre). `/cacao/motivos` (GET ver; escribir ADMIN; `?tipo=`, `?todos=1`). `MotivoDialog.tsx` ofrece los de la empresa y, **si no hay ninguno, pide texto libre**. Se guarda como texto (max 500): renombrar o borrar no cambia lo registrado.
 - **Precio ICE:** `CacaoSetting` clave `precioIce` (hasta 2 decimales, `null` lo borra, solo ADMIN) via `GET|PUT /cacao/configuracion`. Sin valor: «Sin configurar», «+ Nueva Fijacion» y «Fijar» quedan bloqueados con explicacion; se edita en la caja de Fijaciones.
 - **Configuracion** (`/cacao/configuracion?tab=calidades|unidades|plazos|motivos|puntos|pagos`): solo ADMIN guarda; el gerente ve solo lectura. `/cacao/qualities` redirige ahi (hay enlaces guardados).
 - **Puntos de acopio** (`CacaoPunto`, unico por empresa sin mayusculas). `GET|POST|PATCH|DELETE /cacao/puntos` (escribir ADMIN; `?todos=1`). `CacaoReception.puntoId` (opcional, sin FK). **Sin punto activo la recepcion no lo pide; con alguno, `POST /cacao/receptions` exige `puntoId`** activo y de su empresa. Un punto con recepciones se desactiva (409 al borrar). No hay punto en la liquidacion ni desglose del dashboard por punto.
@@ -92,11 +92,59 @@ Son las de `/cacao/*` (ver `App.tsx`); `/cacao/qualities` redirige a Configuraci
 El agente de IA del chat explica el flujo y consulta datos reales de la empresa de quien pregunta (solo consulta, no aprueba ni paga). Diseño y permisos: `.agents/modules/agents-ai.md` seccion 8. **Al cambiar una pantalla o regla de Cacao, actualizar el bloque `CACAO` de `system-guide.util.ts`** (incluida «Por qué no me deja»): es lo que el agente explica. Sus consultas (`backend/src/modules/ai/ai-cacao.queries.ts`) reutilizan `calcularCompras`, `liquidadoPorLote` y `saldosAnticipos`.
 
 ## Limitaciones y decisiones abiertas
-- Decisiones que dependen de la empresa: permisos (cerrar/reabrir y aprobar = ADMIN o MANAGER; anular recepcion/embarque, pagar, anular pagos y configurar = ADMIN), «cuatro ojos» en pagos (quien paga distinto de quien autorizo: hoy no), «compra» a costo del lote vs a lo liquidado, perfil de pesaje fijo vs catalogo, libra como unidad de entrada, ticket imprimible con QR, caja con apertura/cierre diario.
-- No construido (depende de datos o decisiones de la empresa/contabilidad): SRI y facturacion electronica (firma `.p12` y clave en Secret Manager, nunca por chat; reglas tributarias las confirma contabilidad), archivo/conciliacion bancaria, contabilizar liquidaciones, productor y cupo, varios tipos por ticket, reasignar empresa del ticket, bascula/QR, exportaciones, punto en la liquidacion.
+- Decisiones que dependen de la empresa: permisos (cerrar/reabrir y aprobar = ADMIN o MANAGER; anular recepcion/embarque, pagar, anular pagos y configurar = ADMIN), «cuatro ojos» en pagos (quien paga distinto de quien autorizo: hoy no), «compra» a costo del lote vs a lo liquidado, perfil de pesaje fijo vs catalogo, ticket imprimible con QR, caja con apertura/cierre diario (la libra ya es unidad de entrada desde 2026-12-07).
+- No construido (depende de datos o decisiones de la empresa/contabilidad): SRI y facturacion electronica (firma `.p12` y clave en Secret Manager, nunca por chat; reglas tributarias las confirma contabilidad), archivo/conciliacion bancaria, contabilizar liquidaciones, productor y cupo, varios tipos por ticket, reasignar empresa del ticket, conexion real con bascula/QR (el servicio de recepcion importada ya queda listo, ver abajo), exportaciones, punto en la liquidacion.
 - No hay pruebas automaticas del frontend de Cacao (solo `reportes.util`).
 
 ## Frontend (reglas varias)
 - Pantallas del menu: `<PageHeader eyebrow="Cacao">`, sin «← Volver». Catalogos se crean/editan en `components/common/FormModal.tsx`; Recepcion, Liquidacion y Embarque son pantalla completa a proposito.
 - Subidas con axios: `FormData` exige `headers: { 'Content-Type': 'multipart/form-data' }`.
 - Sin precio de venta sugerido en embarques (la persona escribe el suyo).
+
+## Paridad con el ERP de acopio (2026-12-07 · solo en local, sin commit)
+Se replica solo lo que la empresa usa y no depende de datos externos. Nada copia marca, textos ni datos de otro sistema.
+
+### Origen del ticket y proteccion
+- `CacaoReception.origin` (`MANUAL | IMPORTED | SCANNED`, texto nullable con default `MANUAL`; `null` se trata como manual, asi que lo existente queda manual). Columna creada al arrancar en `cacao-config.schema.ts`. `GET /cacao/receptions` devuelve `origin`, `protegida` (origen distinto de manual) y `correctionCount`. Constantes y `esProtegida()` en `receptions.service.ts`.
+- **Una recepcion no manual esta protegida:** no se edita bruto ni neto. Solo se corrigen **tara, humedad e impurezas**, con **motivo obligatorio** (catalogo `CORRECCION`, mismo `MotivoDialog`; sin catalogo, texto libre) y quedando quien y cuando.
+- `POST /cacao/receptions/:id/correct` (ADMIN; `{ tare?, humidity?, impurities?, reason }`, en la unidad de la recepcion para la tara) y `GET …/corrections`. Historial en `CacaoReceptionCorrection` (antes y despues de tara, neto, humedad e impurezas; `createdBy`, `createdAt`; tabla creada al arrancar). Se rechaza: recepcion manual, anulada, sin cambios, o tara que deje el neto en cero o menos.
+- **Cambiar la tara cambia el neto**, asi que solo se permite si el lote no se uso (sin liquidacion, embarque ni fijacion vigente) y su neto sigue igual al de la recepcion; actualiza el neto del lote y deja una entrada o salida de kardex por la diferencia. Humedad e impurezas son informativas (se pueden corregir aunque el lote se haya usado; no tocan kardex).
+- Pantalla: columna **Origen** en Recepciones (Manual / Importado / Escaneado, con «corregida»); menu de la fila: «Corregir tara y descuentos», «Ver correcciones (n)».
+- **Dashboard → Compras → «Tickets manuales»:** % de entregas (no anuladas del periodo) con origen manual. Calculo en `compras.util.ts` (`manuales`, `noManuales`, `manualesPct`).
+
+### Importar desde Excel (proveedores y tickets)
+- Lector comun `common/cacao-import.util.ts`: `.xlsx` o `.csv`, maximo **2 MB**, comprobacion de tamano declarado de las hojas, columnas por nombre (no por posicion), celdas con formula marcadas y textos que empiezan por `=`/`@` rechazados (no se ejecuta nada). Plantillas generadas con `crearPlantilla`.
+- Dos pasos iguales para ambos (`pages/cacao/ImportarCacaoModal.tsx`): subir → **vista previa** sin guardar (validas / con error y mensaje por fila / duplicadas) → confirmar crea **solo las validas**, en **una transaccion** con `pg_advisory_xact_lock` por empresa (7101 proveedores, 7102 tickets). Repetir el mismo archivo no crea nada (todo duplicado). Todo aislado por empresa; solo ADMIN importa (el gerente ve el boton y `SoloAdminDialog` lo explica).
+- **Proveedores:** `GET /cacao/suppliers/importar/plantilla`, `POST /cacao/suppliers/importar[?confirmar=true]` (`suppliers-import.service.ts`), hasta 1000 filas. Duplicado = misma identificacion (en la base o dentro del archivo); **sin identificacion se compara por nombre normalizado** (decision tomada, confirmar).
+- **Tickets:** `GET /cacao/receptions/importar/plantilla`, `POST /cacao/receptions/importar[?confirmar=true]` (`tickets-import.service.ts`), hasta 500 filas. Columnas: ticket, fecha, identificacion del proveedor (debe existir), calidad, punto, unidad (KG/TON/SACO/QQ/LB), peso bruto, tara, humedad, impurezas, guia, precio, perfil, chofer, placa. Duplicado = numero de ticket (base o archivo). Crea recepciones con **origen `IMPORTED`**, lote y kardex, con reintento si el codigo de lote choca.
+- **Servicio reutilizable:** `receptions/recepcion-importada.service.ts` (`CacaoRecepcionImportadaService.crear(tx, companyId, userId, ticket)`) es el unico punto que crea una recepcion importada; una API de bascula futura lo llama con origen `SCANNED` sin tocar nada mas. La creacion comun vive en `ReceptionsService.insertarRecepcion`.
+- **Precio del ticket importado (decision del lider):** nunca se crea un lote a costo $0 por importacion. Si la fila trae precio, se usa; si no, el precio fijo de la calidad (`isFixedPrice` + `fixedPrice`); si tampoco hay, la fila sale como ERROR en la vista previa («Falta el precio y la calidad X no tiene precio configurado») y no se importa. El servidor aplica la misma regla en la confirmacion y `CacaoRecepcionImportadaService.crear` rechaza `provisionalPrice <= 0`, asi que una bascula futura tampoco puede crear un lote a $0. La plantilla lo dice en la columna de precio.
+
+### Unidades de entrada
+Kilo, **libra**, quintal, saco y tonelada. Todo se convierte a kg (4 decimales). Comprobado a mano: 9.800 lb = 4.445,2052 kg; 29,5 qq = 1.338,0975 kg; 1,18 t = 1.180 kg; 10 sacos de 70 kg = 700 kg.
+
+### Pendiente de confirmar con la empresa (NO construido; preguntas exactas)
+1. **Bascula:** que aplicacion o equipo de pesaje usan y si puede enviar los datos a otro sistema (archivo, API, correo).
+2. **Caja diaria:** si no manejan efectivo, para que sirve el cierre de caja diario.
+3. **Anticipos:** cuando se descuenta el anticipo y con que politica (todo en la primera liquidacion, por cuotas, tope).
+4. **Guia de remision:** quien la emite y con que datos (SRI/guia no construido).
+5. **Merma de consignacion:** formula con que se calcula la merma del cacao en consignacion.
+6. **Conciliacion bancaria:** si se usa y con que archivo del banco.
+7. **QR del ticket:** que debe contener el QR (si se imprime).
+8. **Retencion:** si tambien aparece en compras fuera del acopio.
+Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion, API real de bascula, contratos/fijaciones como cobertura, productor y cupo, nueva consignacion.
+
+### Guias a actualizar (no editadas por este cambio)
+- `frontend/src/pages/cacao/CacaoHelpGuide.tsx`: origen del ticket y proteccion, correcciones con motivo, importar proveedores y tickets, libra como unidad, KPI «Tickets manuales».
+- Bloque `CACAO` de `backend/src/modules/ai/system-guide.util.ts` (incluida «Por que no me deja»): por que una recepcion importada no deja editar peso y como se corrige, por que un ticket sin precio no se liquida.
+
+## Correcciones 2026-12-07 (auditoria; solo en local, sin commit)
+- **Liquidaciones:** el descuento propuesto es lo **medido** en la recepcion (promedio ponderado por peso si el lote tiene varias entregas del proveedor); el % de la calidad solo es respaldo. `available-lots` y `GET /settlements/:id` devuelven `measured` y `fixedPrice`. Si la pantalla no manda el %, el servidor usa lo medido. Regla pendiente de decidir: «humedad estandar menos exceso» en vez de humedad completa.
+- **Liquidacion de $0:** no se crea ni se aprueba (la CxP no nace). Anular una liquidacion cancela sus solicitudes de pago REQUESTED/AUTHORIZED.
+- **Fijaciones:** son **informativas** (no cambian costo del lote, pago, kardex ni margen); la pantalla y la guia lo dicen y la liquidacion avisa si el lote tiene precio fijado distinto. `POST /cacao/price-fixings/:id/void { reason }` las deja `VOIDED` (columnas `voidedAt/By/Reason`, aditivas); no cuentan para anular recepcion ni para la exposicion. Precio de 0 (exclusivo) a 30 $/kg; duplicado exacto (mismo lote y precio) da 400.
+- **Proveedor:** no se elimina con anticipos (409, ni anulados). Nombre de proveedor y cliente: no vacio, max 150.
+- **Cache del kardex:** clave `kardex:<empresa>:lot:<id>`.
+- **Filtros de URL invalidos** (`?lotId=abc`, `?from=hola`…): 400 claro (`common/query.util.ts`: `idDeQuery`, `fechaDeQuery`). **Fecha futura** de recepcion (mas de 1 dia): 400. Cerrar una recepcion anulada: 400.
+- **Super admin sin empresa:** `CacaoEmpresaInterceptor` en los controladores de Cacao responde 403 con mensaje (no probado de punta a punta).
+- **Listas (frontend):** clase `filter-bar--cacao` + `pages/cacao/cacao-tablas.css` (barra usable a 390 px); el estado de Liquidaciones y Lotes se filtra solo por la cabecera. «Pagar» del gerente abre `SoloAdminDialog`.
+- **Decisiones abiertas:** `kardex/KardexList.tsx` es codigo muerto (publicar o borrar); que el servidor aplique el precio fijo de la calidad al crear la recepcion.

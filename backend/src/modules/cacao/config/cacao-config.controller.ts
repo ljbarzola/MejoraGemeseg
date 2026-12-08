@@ -7,8 +7,11 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoConfigService } from './cacao-config.service';
 import { UpdateCacaoConfigDto } from './dto/cacao-config.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/configuracion')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoConfigController {
   constructor(private readonly service: CacaoConfigService) {}
 

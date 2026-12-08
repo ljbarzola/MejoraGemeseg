@@ -153,7 +153,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
 
   return (
     <>
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
           <select className="filter-select" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Estado de la solicitud">

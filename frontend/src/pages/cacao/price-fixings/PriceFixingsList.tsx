@@ -1,13 +1,29 @@
 import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
-import { getPriceFixings, createPriceFixing, fixPrice, getLots, getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
+import { getPriceFixings, createPriceFixing, fixPrice, voidPriceFixing, getLots, getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import FormModal from '../../../components/common/FormModal';
 import { formatDateEc, apiErrorMessage } from '../utils';
 import DateInput from '../../../components/common/DateInput';
 import { useTablaCacao } from '../useTablaCacao';
+import MotivoDialog from '../MotivoDialog';
+import RowActionsMenu from '../../../components/common/RowActionsMenu';
+import ErrorBanner from '../../../components/common/ErrorBanner';
+
+// Tope razonable de un precio por kilo: el servidor rechaza lo que lo supere (suele ser un cero de más).
+const PRECIO_MAXIMO_KG = 30;
+
+/** Valida el precio fijado ($/kg) antes de enviarlo; devuelve el aviso o null si está bien. */
+function errorDePrecio(texto: string): string | null {
+  const n = Number(texto);
+  if (texto.trim() === '' || !Number.isFinite(n) || n <= 0) return 'El precio fijado debe ser mayor a cero.';
+  if (n > PRECIO_MAXIMO_KG) return `El precio fijado no puede superar $${PRECIO_MAXIMO_KG}/kg: revisa que no sobre un cero.`;
+  return null;
+}
+
+const etiquetaEstado = (status: string) => (status === 'OPEN' ? 'Abierta' : status === 'VOIDED' ? 'Borrada' : 'Fijada');
 
 export default function PriceFixingsList() {
   const [fixings, setFixings] = useState<any[]>([]);
@@ -19,6 +35,8 @@ export default function PriceFixingsList() {
   const [editForm, setEditForm] = useState({ fixedPrice: '', deadline: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [borrando, setBorrando] = useState<any | null>(null);
+  const [errorLista, setErrorLista] = useState('');
 
   // Precio ICE de referencia ($/T): lo escribe y guarda cada empresa (Cacao → Configuración lo
   // devuelve junto a los plazos). Sin valor de fábrica: null hasta que lo configure.
@@ -39,7 +57,8 @@ export default function PriceFixingsList() {
     Promise.all([getPriceFixings(), getLots()])
       .then(([f, l]) => {
         setFixings(f);
-        const openFixingLotIds = f.filter((fix: any) => fix.status === 'OPEN').map((fix: any) => fix.lotId);
+        // Un lote con una fijación vigente (abierta o fijada) no se ofrece otra vez: se edita la que ya tiene.
+        const openFixingLotIds = f.filter((fix: any) => fix.status !== 'VOIDED').map((fix: any) => fix.lotId);
         const filtered = l.filter((lot: any) =>
           lot.status === 'OPEN' && !openFixingLotIds.includes(lot.id) && !lot.quality?.isFixedPrice
         );
@@ -85,7 +104,9 @@ export default function PriceFixingsList() {
   }
 
   async function handleCreate() {
-    if (!form.lotId || !form.fixedPrice) { setError('Lote y precio fijado son requeridos'); return; }
+    if (!form.lotId) { setError('Elige el lote'); return; }
+    const errPrecio = errorDePrecio(form.fixedPrice);
+    if (errPrecio) { setError(errPrecio); return; }
     setSaving(true);
     setError('');
     try {
@@ -116,7 +137,9 @@ export default function PriceFixingsList() {
   }
 
   async function handleUpdate() {
-    if (!editingId || !editForm.fixedPrice) { setError('Precio fijado es requerido'); return; }
+    if (!editingId) return;
+    const errPrecio = errorDePrecio(editForm.fixedPrice);
+    if (errPrecio) { setError(errPrecio); return; }
     setSaving(true);
     setError('');
     try {
@@ -148,14 +171,28 @@ export default function PriceFixingsList() {
     return '#38a169';
   }
 
-  const pendienteDe = (f: any): number => (f.status === 'FIXED' ? 0 : (f.pendingWeight || f.lot?.netWeight || 0));
+  const esAdmin = getUser()?.role === 'ADMIN';
+  const requiereAdmin = (accion: string, fn: () => void) => (esAdmin ? fn() : setSoloAdmin(accion));
+
+  async function borrarFijacion(f: any, motivo: string) {
+    setBorrando(null);
+    setErrorLista('');
+    try {
+      await voidPriceFixing(f.id, motivo);
+      load();
+    } catch (err: any) {
+      setErrorLista(apiErrorMessage(err, 'No se pudo borrar la fijación. Inténtalo de nuevo.'));
+    }
+  }
+
+  const pendienteDe = (f: any): number => (f.status === 'FIXED' || f.status === 'VOIDED' ? 0 : (f.pendingWeight || f.lot?.netWeight || 0));
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
     clave: 'fijaciones',
     filas: fixings,
     idFila: (f) => f.id,
     ordenInicial: 'limite',
-    estiloFila: (f) => ({ backgroundColor: f.status === 'FIXED' ? '#f0fff4' : 'white' }),
+    estiloFila: (f) => ({ backgroundColor: f.status === 'FIXED' ? '#f0fff4' : f.status === 'VOIDED' ? '#f7fafc' : 'white', opacity: f.status === 'VOIDED' ? 0.65 : 1 }),
     principal: {
       key: 'lote', filtro: { tipo: 'texto', getValue: (f) => f.lot?.code }, ancho: 140,
       label: 'Lote',
@@ -184,11 +221,11 @@ export default function PriceFixingsList() {
         },
       },
       {
-        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (f) => f.lot?.netWeight || 0 }, excel: { titulo: 'Peso Original (kg)' }, ancho: 130,
+        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0 }, excel: { titulo: 'Peso Original (kg)' }, ancho: 130,
         label: 'Peso Original',
         derecha: true,
-        orden: (f) => f.lot?.netWeight || 0,
-        celda: (f) => <span style={{ color: '#718096' }}>{(f.lot?.netWeight || 0).toLocaleString()} kg</span>,
+        orden: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0,
+        celda: (f) => <span style={{ color: '#718096' }}>{(f.lot?.receivedKg ?? f.lot?.netWeight ?? 0).toLocaleString()} kg</span>,
       },
       {
         key: 'referencia', excel: { tipo: 'moneda', titulo: 'Precio Ref. Hoy ($/T)', valor: () => (iceConfigurado ? ice : null) }, ancho: 130,
@@ -247,21 +284,31 @@ export default function PriceFixingsList() {
         },
       },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'FIXED'], getValues: (f) => ({ valor: f.status === 'OPEN' ? 'OPEN' : 'FIXED', etiqueta: f.status === 'OPEN' ? 'Abierta' : 'Fijada' }) }, excel: { valor: (f) => (f.status === 'OPEN' ? 'Abierta' : 'Fijada') }, ancho: 110,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'FIXED', 'VOIDED'], getValues: (f) => ({ valor: f.status, etiqueta: etiquetaEstado(f.status) }) }, excel: { valor: (f) => etiquetaEstado(f.status) }, ancho: 110,
         label: 'Estado',
         orden: (f) => f.status,
         celda: (f) => (
           <span className="status-badge" style={{
-            backgroundColor: f.status === 'OPEN' ? '#fefcbf' : '#c6f6d5',
-            color: f.status === 'OPEN' ? '#975a16' : '#276749',
-          }}>
-            {f.status === 'OPEN' ? 'Abierta' : 'Fijada'}
+            backgroundColor: f.status === 'OPEN' ? '#fefcbf' : f.status === 'VOIDED' ? '#e2e8f0' : '#c6f6d5',
+            color: f.status === 'OPEN' ? '#975a16' : f.status === 'VOIDED' ? '#4a5568' : '#276749',
+          }} title={f.status === 'VOIDED' && f.voidReason ? `Motivo: ${f.voidReason}` : undefined}>
+            {etiquetaEstado(f.status)}
           </span>
         ),
       },
     ],
-    acciones: (f) => (
-      <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => startEdit(f)} disabled={!iceConfigurado} title={iceConfigurado ? undefined : 'Primero configura el precio ICE de referencia'}>{f.status === 'OPEN' ? 'Fijar' : 'Editar'}</button>
+    acciones: (f) => f.status === 'VOIDED' ? null : (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiereAdmin('cambie el precio fijado', () => startEdit(f))} disabled={!iceConfigurado} title={iceConfigurado ? undefined : 'Primero configura el precio ICE de referencia'}>{f.status === 'OPEN' ? 'Fijar' : 'Editar'}</button>
+        <RowActionsMenu
+          actions={[{
+            label: 'Borrar fijación',
+            danger: true,
+            hint: 'Pide un motivo; no cambia el costo del lote ni lo que se paga',
+            onClick: () => requiereAdmin('borre fijaciones', () => setBorrando(f)),
+          }]}
+        />
+      </div>
     ),
   });
 
@@ -270,15 +317,21 @@ export default function PriceFixingsList() {
       <PageHeader
         eyebrow="Cacao"
         title="Fijaciones de Precio"
-        description="Lotes comprados a precio provisional: fija su precio definitivo antes de la fecha límite."
+        description="Registro del precio que acordaste con el proveedor para un lote comprado a precio provisional."
         actions={
           <>
-            <button className="auth-btn" onClick={() => { setError(''); setShowForm(true); }} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
+            <button className="auth-btn" onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
               + Nueva fijación
             </button>
           </>
         }
       />
+
+      <div role="note" className="auth-info-banner" style={{ marginBottom: 16 }}>
+        <strong>La fijación es un registro informativo.</strong> Guarda el precio que acordaste con el proveedor y sirve para
+        controlar cuánto cacao te queda por fijar, pero <strong>no cambia el costo del lote, ni lo que se paga, ni el kárdex, ni el margen</strong>.
+        Las liquidaciones se pagan al precio del lote; si el precio fijado es distinto, la liquidación te lo avisa.
+      </div>
 
       {/* Precio ICE Cocoa - Editable */}
       <div style={{ padding: '14px 20px', backgroundColor: '#fffbeb', border: '1px solid #fbd38d', borderRadius: '10px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
@@ -343,7 +396,7 @@ export default function PriceFixingsList() {
             </div>
             <div className="form-group">
               <label htmlFor="fij-precio">Precio fijado ($/kg) *</label>
-              <input id="fij-precio" type="number" inputMode="decimal" step="0.0001" min="0" value={form.fixedPrice} onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })} placeholder="Precio definitivo por kg" />
+              <input id="fij-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={form.fixedPrice} onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })} placeholder="Precio definitivo por kg" />
             </div>
           </div>
           {form.lotId && (() => {
@@ -382,7 +435,7 @@ export default function PriceFixingsList() {
         </div>
       )}
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">{buscador}</div>
         <div className="filter-bar-actions">
           {selectorColumnas}
@@ -390,6 +443,8 @@ export default function PriceFixingsList() {
           <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
+
+      <ErrorBanner mensaje={errorLista} />
 
       {/* Tabla de Exposición Abierta */}
       <div className="admin-section">
@@ -440,13 +495,23 @@ export default function PriceFixingsList() {
           })()}
           <div className="form-group">
             <label htmlFor="fij-edit-precio">Precio fijado ($/kg) *</label>
-            <input id="fij-edit-precio" type="number" inputMode="decimal" step="0.0001" min="0" value={editForm.fixedPrice} onChange={(e) => setEditForm({ ...editForm, fixedPrice: e.target.value })} placeholder="Precio definitivo por kilogramo" />
+            <input id="fij-edit-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={editForm.fixedPrice} onChange={(e) => setEditForm({ ...editForm, fixedPrice: e.target.value })} placeholder="Precio definitivo por kilogramo" />
           </div>
           <div className="form-group">
             <label>Fecha límite</label>
             <DateInput value={editForm.deadline} onChange={(v) => setEditForm({ ...editForm, deadline: v })} />
           </div>
         </FormModal>
+      )}
+      {borrando && (
+        <MotivoDialog
+          tipo="ANULACION"
+          title="Borrar fijación"
+          message={`Vas a borrar la fijación de ${borrando.lot?.code ?? 'este lote'}. Queda registrada como borrada (con su motivo) y el lote vuelve a poder fijarse. No cambia el costo del lote ni lo que se paga.`}
+          confirmLabel="Borrar fijación"
+          onCancel={() => setBorrando(null)}
+          onConfirm={(motivo) => borrarFijacion(borrando, motivo)}
+        />
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>

@@ -74,7 +74,7 @@ function BarraReporte({ tabla, extra, hayOtros, limpiarOtros }: {
   limpiarOtros?: () => void;
 }) {
   return (
-    <div className="filter-bar">
+    <div className="filter-bar filter-bar--cacao">
       <div className="filter-bar-fields">{tabla.buscador}{extra}</div>
       <div className="filter-bar-actions">
         {tabla.selectorColumnas}

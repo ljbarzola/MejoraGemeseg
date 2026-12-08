@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { idDeQuery } from '../common/query.util';
 
 const TOLERANCIA_KG = 0.001;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -37,10 +38,10 @@ export class CacaoLotsService {
   ) {
     const where: any = { companyId };
     if (query.status) where.status = query.status;
-    if (query.qualityId) where.qualityId = Number(query.qualityId);
-    if (query.supplierId) {
-      where.receptions = { some: { supplierId: Number(query.supplierId) } };
-    }
+    const qualityId = idDeQuery(query.qualityId, 'calidad');
+    const supplierId = idDeQuery(query.supplierId, 'proveedor');
+    if (qualityId) where.qualityId = qualityId;
+    if (supplierId) where.receptions = { some: { supplierId } };
     const lots = await this.prisma.cacaoLot.findMany({
       where,
       include: { quality: true, receptions: { include: { supplier: true } } },

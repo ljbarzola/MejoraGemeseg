@@ -19,4 +19,8 @@ export const CACAO_LIQUIDACIONES_DDL = [
   'ALTER TABLE IF EXISTS "CacaoPayment" ADD COLUMN IF NOT EXISTS "voidedAt" TIMESTAMP(3)',
   'ALTER TABLE IF EXISTS "CacaoPayment" ADD COLUMN IF NOT EXISTS "voidedBy" INTEGER',
   'ALTER TABLE IF EXISTS "CacaoPayment" ADD COLUMN IF NOT EXISTS "voidReason" TEXT',
+  // Fijaciones de precio anulables con motivo (no se borran: queda el rastro de quién y por qué).
+  'ALTER TABLE IF EXISTS "CacaoPriceFixing" ADD COLUMN IF NOT EXISTS "voidedAt" TIMESTAMP(3)',
+  'ALTER TABLE IF EXISTS "CacaoPriceFixing" ADD COLUMN IF NOT EXISTS "voidedBy" INTEGER',
+  'ALTER TABLE IF EXISTS "CacaoPriceFixing" ADD COLUMN IF NOT EXISTS "voidReason" TEXT',
 ];

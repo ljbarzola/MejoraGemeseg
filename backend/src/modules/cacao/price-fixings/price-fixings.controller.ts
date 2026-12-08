@@ -18,8 +18,12 @@ import { UserRole } from '@prisma/client';
 import { CacaoPriceFixingsService } from './price-fixings.service';
 import { CreatePriceFixingDto } from './dto/create-price-fixing.dto';
 import { UpdatePriceFixingDto } from './dto/update-price-fixing.dto';
+import { ReasonDto } from '../common/reason.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/price-fixings')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoPriceFixingsController {
   constructor(private readonly service: CacaoPriceFixingsService) {}
 
@@ -48,5 +52,18 @@ export class CacaoPriceFixingsController {
     @Req() req: any,
   ) {
     return this.service.update(id, dto, req.user.companyId);
+  }
+
+  /** Borra (anula) una fijación con motivo. */
+  @Post(':id/void')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
+  @Roles(UserRole.ADMIN)
+  @Section('CACAO', 'write')
+  void(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReasonDto,
+    @Req() req: any,
+  ) {
+    return this.service.void(id, req.user.companyId, req.user.userId, dto.reason);
   }
 }

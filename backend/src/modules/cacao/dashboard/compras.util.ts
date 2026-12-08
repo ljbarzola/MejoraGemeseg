@@ -19,6 +19,8 @@ export interface RecepcionCompra {
   /** Kilos ya liquidados al proveedor. */
   liquidadoKg: number;
   closedAt: Date | null;
+  /** Cómo entró el ticket: MANUAL, IMPORTED o SCANNED. Sin dato = manual. */
+  origin?: string | null;
 }
 
 export type EstadoEntrega =
@@ -64,8 +66,16 @@ export function calcularCompras(
   const estados = { SIN_LIQUIDAR: 0, PARCIAL: 0, LIQUIDADA: 0, CERRADA: 0 };
   for (const r of recepciones) estados[estadoEntrega(r)]++;
 
+  // Control de errores y fraude: cuántos tickets se digitaron a mano frente a los que llegaron de un archivo
+  // o equipo (importados, sincronizados o escaneados).
+  const manuales = recepciones.filter((r) => !r.origin || r.origin === 'MANUAL').length;
+
   const totales = {
     entregas: recepciones.length,
+    manuales,
+    noManuales: recepciones.length - manuales,
+    manualesPct:
+      recepciones.length > 0 ? round1((manuales / recepciones.length) * 100) : 0,
     pesoNetoKg: round4(pesoNetoKg),
     pesoNetoQq: round2(quintales(pesoNetoKg)),
     compra: round2(compra),

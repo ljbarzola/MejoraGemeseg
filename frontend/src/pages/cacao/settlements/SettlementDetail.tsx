@@ -43,6 +43,12 @@ export default function SettlementDetail() {
   // Lo que realmente se le debe pagar: el valor del cacao menos el anticipo que se le descontó.
   const aPagar = Math.round(((settlement.totalAmount || 0) - (settlement.advanceApplied || 0)) * 100) / 100;
 
+  // Lotes con precio fijado distinto del precio con el que se liquidó (solo aviso).
+  const avisosFijacion: string[] = (settlement.lots || [])
+    .filter((sl: any) => sl.fixedPrice != null && Math.abs(sl.fixedPrice - sl.unitCost) > 0.00005)
+    .map((sl: any) => `${sl.lot?.code}: precio fijado $${sl.fixedPrice.toFixed(4)}/kg y liquidado a $${sl.unitCost.toFixed(4)}/kg.`);
+  const enCero = aPagar < 0.01;
+
   // Aprueban/rechazan/anulan el gerente o el administrador; quien creó la liquidación no puede aprobarla.
   const puedeDecidir = me?.role === 'ADMIN' || me?.role === 'MANAGER';
   const esQuienLaCreo = me?.id === settlement.createdBy;
@@ -97,7 +103,7 @@ export default function SettlementDetail() {
           {settlement.status === 'PENDING' && puedeDecidir && (
             <>
               <button className="btn-secondary" onClick={() => setAccion('reject')} disabled={busy}>Rechazar</button>
-              <button className="auth-btn" onClick={() => setAccion('approve')} disabled={busy || esQuienLaCreo} title={esQuienLaCreo ? 'La debe aprobar otra persona, no quien la creó' : undefined}>Aprobar</button>
+              <button className="auth-btn" onClick={() => setAccion('approve')} disabled={busy || esQuienLaCreo || enCero} title={enCero ? 'Está en $0: no se puede aprobar' : esQuienLaCreo ? 'La debe aprobar otra persona, no quien la creó' : undefined}>Aprobar</button>
             </>
           )}
           {puedeAnular && puedeDecidir && (
@@ -115,6 +121,11 @@ export default function SettlementDetail() {
         <div className="no-print" style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '13px', color: '#975a16', marginBottom: '16px' }}>
           Esta liquidación está por aprobar. La cuenta por pagar se genera cuando un gerente la apruebe
           {esQuienLaCreo && puedeDecidir ? '; como la creaste tú, debe aprobarla otra persona.' : '.'}
+        </div>
+      )}
+      {settlement.status === 'PENDING' && enCero && (
+        <div className="no-print" style={{ padding: '10px 14px', backgroundColor: '#fff5f5', border: '1px solid #feb2b2', borderRadius: '8px', fontSize: '13px', color: '#9b2c2c', marginBottom: '16px' }}>
+          Esta liquidación está en $0 y no se puede aprobar: recházala y créala de nuevo con el precio del lote.
         </div>
       )}
       {(settlement.status === 'REJECTED' || settlement.status === 'CANCELLED') && settlement.decisionReason && (
@@ -179,8 +190,14 @@ export default function SettlementDetail() {
                     <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{sl.lot?.code || '—'}</td>
                     <td>{sl.lot?.quality?.name || '—'}</td>
                     <td>{sl.quantity.toLocaleString()} kg</td>
-                    <td>{sl.humidityPct ?? '—'}</td>
-                    <td>{sl.impurityPct ?? '—'}</td>
+                    <td>
+                      {sl.humidityPct ?? '—'}
+                      {sl.measured && <div style={{ fontSize: '10px', color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : '#718096' }}>Medido: {sl.measured.humidityPct}%</div>}
+                    </td>
+                    <td>
+                      {sl.impurityPct ?? '—'}
+                      {sl.measured && <div style={{ fontSize: '10px', color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : '#718096' }}>Medido: {sl.measured.impurityPct}%</div>}
+                    </td>
                     <td>{sl.qualityPunishment ? fmt(sl.qualityPunishment) : '—'}</td>
                     <td>{sl.netKg != null ? sl.netKg.toLocaleString() : '—'}</td>
                     <td>{fmt(sl.unitCost)}/kg</td>
@@ -192,6 +209,16 @@ export default function SettlementDetail() {
           </div>
         )}
       </div>
+
+      {avisosFijacion.length > 0 && (
+        <div role="note" className="no-print" style={{ marginTop: '12px', padding: '10px 14px', backgroundColor: '#fffaf0', border: '1px solid #fbd38d', borderRadius: '8px', fontSize: '12px', color: '#7b341e' }}>
+          <div style={{ fontWeight: 700, marginBottom: '4px' }}>Precio fijado distinto del liquidado</div>
+          <ul style={{ margin: 0, paddingLeft: '18px' }}>
+            {avisosFijacion.map((a, k) => <li key={k}>{a}</li>)}
+          </ul>
+          <div style={{ marginTop: '4px' }}>La fijación de precio es un registro informativo: no cambia el costo del lote ni lo que se paga.</div>
+        </div>
+      )}
 
       {settlement.payable && (
         <div className="page-card" style={{ marginTop: '16px' }}>
@@ -232,7 +259,7 @@ export default function SettlementDetail() {
         <MotivoDialog
           tipo="LIQUIDACION"
           title="Anular liquidación"
-          message="Indica el motivo de la anulación. Se anula también la cuenta por pagar y los lotes quedan libres."
+          message="Indica el motivo de la anulación. Se anula también la cuenta por pagar (y sus solicitudes de pago abiertas) y los lotes quedan libres."
           confirmLabel="Anular"
           onCancel={() => setAccion(null)}
           onConfirm={(reason) => ejecutar(() => cancelSettlement(settlement.id, reason), 'No se pudo anular la liquidación.')}

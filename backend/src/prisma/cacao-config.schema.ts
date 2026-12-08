@@ -175,6 +175,28 @@ export const CACAO_CONFIG_DDL = [
      CONSTRAINT "CacaoReceptionWeighing_pkey" PRIMARY KEY ("id")
    )`,
   'CREATE INDEX IF NOT EXISTS "CacaoReceptionWeighing_receptionId_idx" ON "CacaoReceptionWeighing" ("receptionId")',
+  // Origen del ticket y correcciones de una recepción protegida (2026-12-07). Columna opcional con valor
+  // por defecto 'MANUAL' (las recepciones que ya existen quedan manuales) y tabla nueva: el despliegue
+  // anterior sigue funcionando con ellas creadas.
+  `ALTER TABLE IF EXISTS "CacaoReception" ADD COLUMN IF NOT EXISTS "origin" TEXT DEFAULT 'MANUAL'`,
+  `CREATE TABLE IF NOT EXISTS "CacaoReceptionCorrection" (
+     "id" SERIAL NOT NULL,
+     "companyId" INTEGER NOT NULL,
+     "receptionId" INTEGER NOT NULL,
+     "reason" TEXT NOT NULL,
+     "tareBefore" DOUBLE PRECISION NOT NULL,
+     "tareAfter" DOUBLE PRECISION NOT NULL,
+     "netBefore" DOUBLE PRECISION NOT NULL,
+     "netAfter" DOUBLE PRECISION NOT NULL,
+     "humidityBefore" DOUBLE PRECISION NOT NULL,
+     "humidityAfter" DOUBLE PRECISION NOT NULL,
+     "impuritiesBefore" DOUBLE PRECISION NOT NULL,
+     "impuritiesAfter" DOUBLE PRECISION NOT NULL,
+     "createdBy" INTEGER NOT NULL,
+     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     CONSTRAINT "CacaoReceptionCorrection_pkey" PRIMARY KEY ("id")
+   )`,
+  'CREATE INDEX IF NOT EXISTS "CacaoReceptionCorrection_receptionId_idx" ON "CacaoReceptionCorrection" ("receptionId")',
   // El número de ticket no se repite dentro de una empresa (Postgres deja varias filas con NULL).
   `DO $$ BEGIN
      IF to_regclass('"CacaoReception"') IS NOT NULL THEN

@@ -60,6 +60,8 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   function startPay(p: any) {
     // Pedir un pago lo hacen el administrador y el gerente; el resto recibe la explicación.
     if (exigeAutorizacion && rol !== 'ADMIN' && rol !== 'MANAGER') { setSoloAdmin('solicite el pago'); return; }
+    // Sin autorización previa, pagar es solo del administrador: el gerente ve el botón y se le explica.
+    if (!exigeAutorizacion && rol !== 'ADMIN') { setSoloAdmin('registre el pago'); return; }
     setError('');
     setEditingId(p.id);
     setPayForm({ amount: disponibleDe(p).toFixed(2), method: 'TRANSFER', reference: '' });
@@ -177,7 +179,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         <PaymentRequestsPanel version={versionSolicitudes} recargar={load} />
       ) : (
         <>
-          <div className="filter-bar">
+          <div className="filter-bar filter-bar--cacao">
             <div className="filter-bar-fields">{buscador}</div>
             <div className="filter-bar-actions">
               {selectorColumnas}

@@ -19,8 +19,11 @@ import { CacaoSettlementsService } from './settlements.service';
 import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { SettlementDecisionDto } from './dto/decision.dto';
 import { ApproveManySettlementsDto } from './dto/approve-many.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/settlements')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoSettlementsController {
   constructor(private readonly service: CacaoSettlementsService) {}
 

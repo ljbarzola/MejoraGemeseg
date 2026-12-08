@@ -42,6 +42,25 @@ export function calcularLoteLiquidacion(
   return { discountKg, netKg, effectiveCost, amount };
 }
 
+/**
+ * Humedad e impurezas MEDIDAS en la báscula para lo que un proveedor entregó en un lote: promedio
+ * ponderado por peso neto de sus recepciones (normalmente es una sola). Es lo que se usa para
+ * pre-llenar el descuento de la liquidación; la calidad solo es el respaldo si no hay medición.
+ */
+export function medidoDeRecepciones(
+  receptions: { netWeight: number; humidity: number; impurities: number }[],
+) {
+  // Solo cuentan las recepciones con la medición completa (si falta, se usa el % de la calidad).
+  const medidas = receptions.filter(
+    (r) => Number.isFinite(r.humidity) && Number.isFinite(r.impurities),
+  );
+  const total = medidas.reduce((s, r) => s + r.netWeight, 0);
+  if (medidas.length === 0 || total <= 0) return null;
+  const pond = (campo: 'humidity' | 'impurities') =>
+    round2(medidas.reduce((s, r) => s + r[campo] * r.netWeight, 0) / total);
+  return { humidityPct: pond('humidity'), impurityPct: pond('impurities') };
+}
+
 @Injectable()
 export class CacaoSettlementsService {
   constructor(
@@ -88,12 +107,54 @@ export class CacaoSettlementsService {
       where: { id, companyId },
       include: {
         supplier: true,
-        lots: { include: { lot: { include: { quality: true } } } },
+        lots: {
+          include: {
+            lot: {
+              include: {
+                quality: true,
+                receptions: {
+                  select: {
+                    supplierId: true,
+                    netWeight: true,
+                    humidity: true,
+                    impurities: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         payable: true,
       },
     });
     if (!settlement) throw new NotFoundException('Liquidación no encontrada');
-    return settlement;
+    if (!settlement.lots || settlement.lots.length === 0) return settlement;
+    // Por cada lote: lo medido en la báscula y el precio fijado, para mostrarlos junto a lo aplicado.
+    const fijaciones = await this.prisma.cacaoPriceFixing.findMany({
+      where: {
+        companyId,
+        lotId: { in: settlement.lots.map((l) => l.lotId) },
+        status: { not: 'VOIDED' },
+        fixedPrice: { not: null },
+      },
+      orderBy: { id: 'asc' },
+      select: { lotId: true, fixedPrice: true },
+    });
+    const fijadoPorLote = new Map(
+      fijaciones.map((f) => [f.lotId, f.fixedPrice as number]),
+    );
+    return {
+      ...settlement,
+      lots: settlement.lots.map((l) => ({
+        ...l,
+        measured: medidoDeRecepciones(
+          (l.lot?.receptions ?? []).filter(
+            (r) => r.supplierId === settlement.supplierId,
+          ),
+        ),
+        fixedPrice: fijadoPorLote.get(l.lotId) ?? null,
+      })),
+    };
   }
 
   /**
@@ -136,6 +197,20 @@ export class CacaoSettlementsService {
     const settledByLot = new Map(
       settled.map((s) => [s.lotId, s._sum.quantity ?? 0]),
     );
+    // Precio fijado vigente de cada lote (informativo: no cambia lo que se paga).
+    const fijaciones = await this.prisma.cacaoPriceFixing.findMany({
+      where: {
+        companyId,
+        lotId: { in: lots.map((l) => l.id) },
+        status: { not: 'VOIDED' },
+        fixedPrice: { not: null },
+      },
+      orderBy: { id: 'asc' },
+      select: { lotId: true, fixedPrice: true },
+    });
+    const fijadoPorLote = new Map(
+      fijaciones.map((f) => [f.lotId, f.fixedPrice as number]),
+    );
 
     return lots.map((lot) => {
       const receivedKg = lot.receptions.reduce(
@@ -157,6 +232,9 @@ export class CacaoSettlementsService {
         availableKg: cerrada ? 0 : Math.max(0, round4(receivedKg - settledKg)),
         firstReceptionDate: lot.receptions[0]?.date ?? null,
         unitOfMeasure: lot.receptions[0]?.unitOfMeasure ?? 'KG',
+        // Lo medido en la báscula (de dónde sale el descuento propuesto) y el precio fijado, si hay.
+        measured: medidoDeRecepciones(lot.receptions),
+        fixedPrice: fijadoPorLote.get(lot.id) ?? null,
       };
     });
   }
@@ -243,8 +321,13 @@ export class CacaoSettlementsService {
           );
         }
 
-        const humidityPct = input.humidityPct ?? lot.quality.humidityDiscount;
-        const impurityPct = input.impurityPct ?? lot.quality.impurityDiscount;
+        // Descuento: lo que la persona escribió; si no, lo MEDIDO en la recepción; y solo si no hay
+        // medición, el porcentaje de la calidad.
+        const medido = medidoDeRecepciones(lot.receptions);
+        const humidityPct =
+          input.humidityPct ?? medido?.humidityPct ?? lot.quality.humidityDiscount;
+        const impurityPct =
+          input.impurityPct ?? medido?.impurityPct ?? lot.quality.impurityDiscount;
         if (humidityPct + impurityPct >= 100) {
           throw new BadRequestException(
             `Los descuentos del lote ${lot.code} no pueden sumar 100% o más`,
@@ -278,6 +361,11 @@ export class CacaoSettlementsService {
       const totalAmount = round2(lines.reduce((s, l) => s + l.amount, 0));
       const finalPrice =
         totalNetWeight > 0 ? round4(totalAmount / totalNetWeight) : 0;
+      if (totalAmount < 0.01) {
+        throw new BadRequestException(
+          'La liquidación sale en $0: revisa que el lote tenga precio (se define en la recepción) y que los descuentos no se lleven todo el peso',
+        );
+      }
 
       // Anticipo que se descuenta: no cambia el valor del cacao, cambia lo que se debe pagar.
       const advanceApplied = round2(dto.advanceApplied ?? 0);
@@ -369,6 +457,14 @@ export class CacaoSettlementsService {
     if (settlement.createdBy === userId) {
       throw new ForbiddenException(
         'La liquidación debe aprobarla otra persona, no quien la creó',
+      );
+    }
+    // Sin nada que pagar no hay cuenta por pagar: una de $0 no se puede cobrar ni cerrar.
+    if (
+      round2(settlement.totalAmount - (settlement.advanceApplied ?? 0)) < 0.01
+    ) {
+      throw new BadRequestException(
+        'Esta liquidación está en $0 y no se puede aprobar: recházala y créala de nuevo con el precio del lote',
       );
     }
     // Si la empresa fijó un monto, lo que lo supere solo lo aprueba un administrador.
@@ -520,6 +616,21 @@ export class CacaoSettlementsService {
         await tx.cacaoPayable.update({
           where: { id: settlement.payable.id },
           data: { status: 'CANCELLED' },
+        });
+        // Las solicitudes de pago abiertas (pedidas o autorizadas) de esa cuenta ya no tienen a
+        // qué pagarse: se cancelan con la liquidación para que no queden colgadas.
+        await tx.cacaoPaymentRequest.updateMany({
+          where: {
+            payableId: settlement.payable.id,
+            companyId,
+            status: { in: ['REQUESTED', 'AUTHORIZED'] },
+          },
+          data: {
+            status: 'CANCELLED',
+            decidedBy: userId,
+            decidedAt: new Date(),
+            decisionReason: 'Se anuló la liquidación',
+          },
         });
       }
     });

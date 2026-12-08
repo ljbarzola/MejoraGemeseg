@@ -98,7 +98,7 @@ export default function ReceivablesList() {
     <div className="page-container">
       <PageHeader eyebrow="Cacao" title="Cuentas por Cobrar" description="Lo que te deben tus clientes. Cada cuenta nace con un embarque." />
 
-      <div className="filter-bar">
+      <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">{buscador}</div>
         <div className="filter-bar-actions">
           {selectorColumnas}

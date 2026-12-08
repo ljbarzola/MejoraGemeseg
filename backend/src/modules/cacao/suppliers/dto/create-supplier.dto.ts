@@ -2,6 +2,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
@@ -10,6 +11,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export const TIPOS_IDENTIFICACION = [
   'CEDULA',
@@ -20,7 +22,10 @@ export const TIPOS_IDENTIFICACION = [
 export const TIPOS_CUENTA = ['AHORRO', 'CORRIENTE'] as const;
 
 export class CreateSupplierDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
+  @IsNotEmpty({ message: 'El nombre es requerido' })
+  @MaxLength(150, { message: 'El nombre admite como máximo 150 caracteres' })
   name: string;
 
   @IsString()

@@ -17,8 +17,11 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoReceivablesService } from './receivables.service';
 import { PaymentDto, VoidPaymentDto } from '../common/payment.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/receivables')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoReceivablesController {
   constructor(private readonly service: CacaoReceivablesService) {}
 

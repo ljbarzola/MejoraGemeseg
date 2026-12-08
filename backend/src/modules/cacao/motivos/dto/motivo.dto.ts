@@ -13,6 +13,7 @@ export const TIPOS_MOTIVO = [
   'PAGO',
   'RECEPCION',
   'ANULACION',
+  'CORRECCION',
 ] as const;
 export type TipoMotivo = (typeof TIPOS_MOTIVO)[number];
 
@@ -23,6 +24,7 @@ export class CreateMotivoDto {
   /**
    * LIQUIDACION: rechazar o anular una liquidación. PAGO: anular un pago o un cobro.
    * RECEPCION: cerrar una entrega sin liquidarla. ANULACION: anular una recepción o un embarque.
+   * CORRECCION: corregir la tara o los descuentos de un ticket protegido (importado o escaneado).
    */
   @IsIn(TIPOS_MOTIVO, { message: 'El tipo de motivo no es válido' })
   tipo: TipoMotivo;

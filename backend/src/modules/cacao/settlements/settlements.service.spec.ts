@@ -54,6 +54,8 @@ function armar() {
       update: jest.fn(),
     },
     cacaoPayment: { count: jest.fn() },
+    // Solicitudes de pago abiertas que se cancelan junto con la liquidación.
+    cacaoPaymentRequest: { updateMany: jest.fn() },
   };
   const prisma = {
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -643,6 +645,45 @@ describe('CacaoSettlementsService.reject y cancel', () => {
       data: { status: 'CANCELLED' },
     });
   });
+
+  it('al anular cancela las solicitudes de pago abiertas de la cuenta', async () => {
+    const { prisma, tx, service } = armar();
+    tx.cacaoSettlement.findFirst.mockResolvedValue({
+      id: 7,
+      status: 'APPROVED',
+      payable: { id: 2, paidAmount: 0 },
+    });
+    tx.cacaoPayment.count.mockResolvedValue(0);
+    prisma.cacaoSettlement.findFirst.mockResolvedValue({ id: 7 });
+    await service.cancel(7, 4, 3, 'error');
+    expect(tx.cacaoPaymentRequest.updateMany).toHaveBeenCalledWith({
+      where: {
+        payableId: 2,
+        companyId: 4,
+        status: { in: ['REQUESTED', 'AUTHORIZED'] },
+      },
+      data: expect.objectContaining({ status: 'CANCELLED' }),
+    });
+  });
+});
+
+describe('CacaoSettlementsService.approve: liquidación en $0', () => {
+  it('no aprueba una liquidación sin nada que pagar', async () => {
+    const { prisma, tx, service } = armar();
+    prisma.cacaoSettlement.findFirst.mockResolvedValue({
+      id: 7,
+      status: 'PENDING',
+      createdBy: 9,
+      supplierId: 5,
+      totalAmount: 0,
+      advanceApplied: 0,
+    });
+    await expect(service.approve(7, 4, 3, UserRole.ADMIN)).rejects.toThrow(
+      /está en \$0/,
+    );
+    expect(tx.cacaoSettlement.updateMany).not.toHaveBeenCalled();
+    expect(tx.cacaoPayable.create).not.toHaveBeenCalled();
+  });
 });
 
 describe('CacaoSettlementsService.getAvailableLots', () => {
@@ -676,6 +717,7 @@ describe('CacaoSettlementsService.getAvailableLots', () => {
           { lotId: 2, _sum: { quantity: 600 } },
         ]),
       },
+      cacaoPriceFixing: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CacaoSettlementsService(
       prisma as unknown as PrismaService,
@@ -708,6 +750,7 @@ describe('CacaoSettlementsService.getAvailableLots', () => {
         ]),
       },
       cacaoSettlementLot: { groupBy: jest.fn().mockResolvedValue([]) },
+      cacaoPriceFixing: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CacaoSettlementsService(
       prisma as unknown as PrismaService,

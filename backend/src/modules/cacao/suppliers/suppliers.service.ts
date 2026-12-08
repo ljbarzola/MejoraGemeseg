@@ -99,6 +99,15 @@ export class CacaoSuppliersService {
         'Este proveedor ya tiene recepciones o liquidaciones registradas, por eso no se puede eliminar',
       );
     }
+    // Un anticipo es dinero entregado: borrar al proveedor lo dejaría perdido, sin dueño y sin verse.
+    const anticipos = await this.prisma.cacaoSupplierAdvance.count({
+      where: { supplierId: id, companyId },
+    });
+    if (anticipos > 0) {
+      throw new ConflictException(
+        'Este proveedor tiene anticipos registrados, por eso no se puede eliminar',
+      );
+    }
     // Sus documentos se van con él: ya no hay a quién pertenezcan.
     const documentos = await this.prisma.cacaoSupplierDocument.findMany({
       where: { supplierId: id, companyId },

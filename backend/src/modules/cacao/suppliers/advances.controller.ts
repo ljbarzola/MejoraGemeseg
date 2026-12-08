@@ -18,8 +18,11 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { VoidPaymentDto } from '../common/payment.dto';
 import { CacaoSupplierAdvancesService } from './advances.service';
 import { CreateAdvanceDto } from './dto/advance.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/anticipos')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoSupplierAdvancesController {
   constructor(private readonly service: CacaoSupplierAdvancesService) {}
 

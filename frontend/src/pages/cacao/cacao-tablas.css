@@ -1,0 +1,25 @@
+/* Barra de herramientas de las listas de Cacao en pantallas angostas.
+   En móvil la barra global se vuelve una sola fila con scroll horizontal: el buscador se encoge a un
+   icono y los botones se salen por la derecha. Aquí se deja que baje a varias líneas, con el buscador
+   a todo el ancho y los botones debajo, todos visibles. */
+@media (max-width: 768px) {
+  .filter-bar.filter-bar--cacao {
+    overflow-x: visible;
+    flex-wrap: wrap;
+    padding-bottom: 0;
+    gap: 10px;
+  }
+  .filter-bar.filter-bar--cacao .filter-bar-fields {
+    flex: 1 1 100%;
+  }
+  .filter-bar.filter-bar--cacao .filter-bar-fields > label {
+    max-width: none !important;
+    flex: 1 1 100% !important;
+  }
+  .filter-bar.filter-bar--cacao .filter-bar-actions {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+    align-self: stretch;
+  }
+}

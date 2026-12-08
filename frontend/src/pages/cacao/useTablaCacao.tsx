@@ -8,6 +8,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { exportarExcel, type CeldaExcel, type TipoColumnaExcel } from './exportarExcel';
+import './cacao-tablas.css';
 
 /**
  * Las tablas de listado de Cacao (proveedores, recepciones, lotes, liquidaciones…) comparten

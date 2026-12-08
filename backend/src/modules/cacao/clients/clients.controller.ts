@@ -19,8 +19,11 @@ import { UserRole } from '@prisma/client';
 import { CacaoClientsService } from './clients.service';
 import { CreateClientDto } from './dto/create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/clients')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoClientsController {
   constructor(private readonly service: CacaoClientsService) {}
 

@@ -19,8 +19,11 @@ import { CacaoPayablesService } from './payables.service';
 import { CacaoPaymentRequestsService } from './payment-requests.service';
 import { PaymentDto, VoidPaymentDto } from '../common/payment.dto';
 import { ReasonDto } from '../common/reason.dto';
+import { UseInterceptors } from '@nestjs/common';
+import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 
 @Controller('cacao/payables')
+@UseInterceptors(CacaoEmpresaInterceptor)
 export class CacaoPayablesController {
   constructor(
     private readonly service: CacaoPayablesService,

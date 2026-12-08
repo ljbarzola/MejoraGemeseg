@@ -8,6 +8,8 @@ import {
 } from '../../components/ventas/dashboard/DashboardBits';
 import { AreaGrafico } from '../../components/ventas/dashboard/DashboardGraficos';
 import { useTablaCacao } from './useTablaCacao';
+import ErrorBanner from '../../components/common/ErrorBanner';
+import { apiErrorMessage } from './utils';
 
 // El dashboard de Ventas pasó a un periodo único con calendario; el de Compras de Cacao conserva su selector de
 // «últimos N días» (se movió aquí desde DashboardBits, donde ya no lo usa nadie más).
@@ -53,6 +55,7 @@ interface Compras {
     entregas: number; pesoNetoKg: number; pesoNetoQq: number; compra: number;
     precioPromedioQq: number | null; precioPromedioKg: number | null;
     sinLiquidar: number; sinLiquidarPct: number; parciales: number; liquidadas: number; cerradas: number;
+    manuales: number; noManuales: number; manualesPct: number;
   };
   porProveedor: ProveedorCompra[];
   porCalidad: { nombre: string; pesoNetoKg: number; pesoNetoQq: number; compra: number; pctCompra: number }[];
@@ -70,11 +73,16 @@ export default function CacaoDashboard() {
   const [dias, setDias] = useState(30);
   const [compras, setCompras] = useState<Compras | null>(null);
   const [errorCompras, setErrorCompras] = useState(false);
+  // Un 403 trae el motivo del servidor (p. ej. el super administrador, que no tiene empresa): se muestra
+  // en lugar del tablero, que sin datos solo confundiría.
+  const [errorCarga, setErrorCarga] = useState('');
 
   useEffect(() => {
     getDashboard()
       .then(setData)
-      .catch(() => {})
+      .catch((err) => {
+        if (err?.response?.status === 403) setErrorCarga(apiErrorMessage(err, ''));
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -87,6 +95,14 @@ export default function CacaoDashboard() {
   useEffect(() => { cargarCompras(); }, [cargarCompras]);
 
   if (loading) return <div className="loading-state">Cargando dashboard...</div>;
+  if (errorCarga) {
+    return (
+      <div className="page-container">
+        <PageHeader eyebrow="Cacao" title="Dashboard" description="Cómo va tu negocio de cacao." />
+        <ErrorBanner mensaje={errorCarga} />
+      </div>
+    );
+  }
 
   const setup = data?.setup;
   const pasosPendientes = setup ? PASOS_INICIALES.filter((p) => !p.opcional && !setup[p.clave]) : [];
@@ -224,6 +240,7 @@ function ComprasDelPeriodo({ compras, dias }: { compras: Compras; dias: number }
         <Contador titulo="Entregas" valor={numero(t.entregas)} color="#2f855a" detalle={`${t.liquidadas} liquidadas · ${t.parciales} parciales`} onClick={() => navigate('/cacao/receptions')} />
         <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? '#c05621' : '#276749'} detalle={`${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
         <Contador titulo="Cerradas sin liquidar" valor={numero(t.cerradas)} color="#718096" detalle="No se le pagan al proveedor" onClick={() => navigate('/cacao/receptions')} />
+        <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? '#c05621' : '#2d3748'} detalle={`${t.manuales} de ${t.entregas} digitados a mano · ${t.noManuales} importados o escaneados`} onClick={() => navigate('/cacao/receptions')} />
       </KpiFila>
 
       <div className="dash-grid">
