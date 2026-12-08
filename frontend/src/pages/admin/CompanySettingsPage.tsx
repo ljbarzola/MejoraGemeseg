@@ -39,6 +39,11 @@ export default function CompanySettingsPage() {
     bgColor: '#f8fafc',
     textColor: '#1e293b',
   });
+  // Datos legales que usan los documentos de RRHH (variables «RUC» y «Representante legal»).
+  const [ruc, setRuc] = useState('');
+  const [representanteLegal, setRepresentanteLegal] = useState('');
+  const [errorRuc, setErrorRuc] = useState('');
+  const errorRucRef = useRef<HTMLParagraphElement>(null);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -46,6 +51,11 @@ export default function CompanySettingsPage() {
   useEffect(() => {
     loadCompany();
   }, []);
+
+  // Si el RUC es inválido el aviso sale junto al campo, que queda más abajo que el botón fijo.
+  useEffect(() => {
+    if (errorRuc) errorRucRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [errorRuc]);
 
   const loadCompany = async () => {
     try {
@@ -66,6 +76,8 @@ export default function CompanySettingsPage() {
         bgColor: data.bgColor,
         textColor: data.textColor,
       });
+      setRuc(data.ruc || '');
+      setRepresentanteLegal(data.representanteLegal || '');
       setLogoPreview(data.logoUrl ? resolveLogoUrl(data.logoUrl, data.slug) : null);
     } catch {
       setError('No se pudo cargar la información de tu empresa.');
@@ -94,9 +106,20 @@ export default function CompanySettingsPage() {
     if (!company) return;
     setError('');
     setSuccess('');
+    setErrorRuc('');
+    // Validación suave: el RUC ecuatoriano tiene 13 dígitos. Vacío es válido (es opcional).
+    const rucLimpio = ruc.trim();
+    if (rucLimpio && !/^\d{13}$/.test(rucLimpio)) {
+      setErrorRuc('El RUC debe tener 13 dígitos, solo números (por ejemplo 0991234567001).');
+      return;
+    }
     setSaving(true);
     try {
-      await updateCompany(company.id, form);
+      await updateCompany(company.id, {
+        ...form,
+        ruc: rucLimpio,
+        representanteLegal: representanteLegal.trim(),
+      });
       let updatedLogoUrl = company.logoUrl;
       if (logoFile) {
         const uploaded = await uploadCompanyLogo(company.id, logoFile);
@@ -105,6 +128,8 @@ export default function CompanySettingsPage() {
       applyTheme({
         ...company,
         ...form,
+        ruc: rucLimpio,
+        representanteLegal: representanteLegal.trim(),
         logoUrl: resolveLogoUrl(updatedLogoUrl, company.slug),
       });
       setSuccess('Configuración guardada correctamente');
@@ -265,6 +290,49 @@ export default function CompanySettingsPage() {
                   Botón de ejemplo
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="admin-section" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 4px' }}>Datos legales</h3>
+          <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 16px' }}>
+            Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) cuando la plantilla tiene las variables «RUC de la empresa» o «Representante legal».
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div className="form-group">
+              <label>RUC</label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={13}
+                readOnly={soloLectura}
+                onClick={bloquear('cambie el RUC de la empresa')}
+                value={ruc}
+                onChange={(e) => { setRuc(e.target.value.replace(/\D/g, '')); setErrorRuc(''); }}
+                placeholder="13 dígitos"
+                style={errorRuc ? { borderColor: '#c53030' } : undefined}
+              />
+              {errorRuc && (
+                <p ref={errorRucRef} style={{ fontSize: '0.75rem', color: '#c53030', margin: '4px 0 0' }}>{errorRuc}</p>
+              )}
+              {!errorRuc && !ruc.trim() && company?.rucFacturacion && (
+                <p style={{ fontSize: '0.75rem', color: '#64748b', margin: '4px 0 0' }}>
+                  Vacío: los documentos usan el de Facturación electrónica ({company.rucFacturacion}).
+                </p>
+              )}
+            </div>
+            <div className="form-group">
+              <label>Representante legal</label>
+              <input
+                type="text"
+                maxLength={150}
+                readOnly={soloLectura}
+                onClick={bloquear('cambie el representante legal de la empresa')}
+                value={representanteLegal}
+                onChange={(e) => setRepresentanteLegal(e.target.value)}
+                placeholder="Apellidos y nombres"
+              />
             </div>
           </div>
         </div>

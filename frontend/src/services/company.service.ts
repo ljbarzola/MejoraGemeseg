@@ -11,6 +11,12 @@ export interface Company {
   bgColor: string;
   textColor: string;
   domain: string | null;
+  // Datos legales que se usan en los documentos de RRHH (variables «RUC» y «Representante legal»).
+  ruc?: string | null;
+  representanteLegal?: string | null;
+  /** Solo lectura (GET /companies/mine): lo que ya está en Facturación electrónica. */
+  rucFacturacion?: string | null;
+  razonSocialFacturacion?: string | null;
   createdAt: string;
   updatedAt: string;
   _count?: { users: number };

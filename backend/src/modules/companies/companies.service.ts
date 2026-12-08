@@ -11,6 +11,19 @@ import { CreateCompanyDto } from './dto/create-company.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { basename } from 'path';
 import * as bcrypt from 'bcryptjs';
+import { leerDatosSriEmpresa } from '../../common/utils/datos-legales-empresa.util';
+
+/** RUC ecuatoriano: validación suave, solo 13 dígitos. Vacío = sin RUC (null). */
+export function normalizarRuc(valor: string): string | null {
+  const ruc = valor.trim();
+  if (!ruc) return null;
+  if (!/^\d{13}$/.test(ruc)) {
+    throw new BadRequestException(
+      'El RUC debe tener 13 dígitos, solo números (sin espacios ni guiones).',
+    );
+  }
+  return ruc;
+}
 
 const LOGO_KEY_PREFIX = 'companies/logos/';
 const LOGO_EXTENSIONS: Record<string, string> = {
@@ -42,6 +55,22 @@ export class CompaniesService {
     return company;
   }
 
+  /**
+   * La empresa del usuario (Mi Empresa) más, solo de lectura, la razón social y el RUC que ya están en
+   * Facturación electrónica: si Mi Empresa deja el RUC vacío, los documentos usan ese.
+   */
+  async findMine(id: number) {
+    const [company, sri] = await Promise.all([
+      this.findOne(id),
+      leerDatosSriEmpresa(this.prisma, id),
+    ]);
+    return {
+      ...company,
+      rucFacturacion: sri.ruc || null,
+      razonSocialFacturacion: sri.razonSocial || null,
+    };
+  }
+
   /** Solo lo que hace falta para pintar la aplicación: nada de conteos ni datos internos. */
   async findBranding(id: number) {
     const company = await this.prisma.company.findUnique({
@@ -65,9 +94,11 @@ export class CompaniesService {
     return company;
   }
 
+  // Lo leen sin sesión (login por slug o dominio): el RUC y el representante legal no se publican.
   async findBySlug(slug: string) {
     const company = await this.prisma.company.findUnique({
       where: { slug },
+      omit: { ruc: true, representanteLegal: true },
     });
     if (!company) throw new NotFoundException('Empresa no encontrada');
     return company;
@@ -77,6 +108,7 @@ export class CompaniesService {
     const normalized = domain.startsWith('@') ? domain : `@${domain}`;
     const company = await this.prisma.company.findFirst({
       where: { domain: { equals: normalized, mode: 'insensitive' } },
+      omit: { ruc: true, representanteLegal: true },
     });
     if (!company) throw new NotFoundException('Empresa no encontrada');
     return company;
@@ -202,9 +234,16 @@ export class CompaniesService {
       }
     }
 
+    const { ruc, representanteLegal, ...resto } = dto;
     return this.prisma.company.update({
       where: { id },
-      data: dto,
+      data: {
+        ...resto,
+        ...(ruc !== undefined ? { ruc: normalizarRuc(ruc) } : {}),
+        ...(representanteLegal !== undefined
+          ? { representanteLegal: representanteLegal.trim() || null }
+          : {}),
+      },
     });
   }
 

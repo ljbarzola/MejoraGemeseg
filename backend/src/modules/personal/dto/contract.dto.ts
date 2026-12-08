@@ -6,7 +6,9 @@ import {
   IsBoolean,
   IsNotEmpty,
   IsIn,
+  IsObject,
   Matches,
+  MaxLength,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -23,6 +25,18 @@ export class CreateContractTemplateDto {
   @IsString()
   @IsOptional()
   driveUrl?: string;
+
+  // Ciudad donde se firma el documento (variable CIUDAD_FIRMA). Vacío = sin ciudad.
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  ciudadFirma?: string;
+
+  // Valor de los datos propios del contrato en esta plantilla: { [key]: texto }. El servicio se queda solo
+  // con las keys de datos propios que la empresa tiene definidos y recorta los valores (máx. 500).
+  @IsOptional()
+  @IsObject()
+  datosContrato?: Record<string, string>;
 }
 
 export class UpdateContractTemplateDto {
@@ -37,6 +51,45 @@ export class UpdateContractTemplateDto {
   @IsString()
   @IsOptional()
   driveUrl?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(100)
+  ciudadFirma?: string;
+
+  // Si no llega no se toca; si llega reemplaza TODOS los valores de la plantilla.
+  @IsOptional()
+  @IsObject()
+  datosContrato?: Record<string, string>;
+}
+
+export class CreateContractDataDto {
+  @IsString({ message: 'Escribe el nombre del dato.' })
+  @IsNotEmpty({ message: 'Escribe el nombre del dato.' })
+  @MaxLength(100, { message: 'El nombre del dato admite hasta 100 caracteres.' })
+  label: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300, { message: 'El valor habitual admite hasta 300 caracteres.' })
+  valorHabitual?: string;
+}
+
+export class UpdateContractDataDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(300, { message: 'El valor habitual admite hasta 300 caracteres.' })
+  valorHabitual?: string;
+
+  @IsOptional()
+  @IsString({ message: 'Escribe el nombre del dato.' })
+  @IsNotEmpty({ message: 'Escribe el nombre del dato.' })
+  @MaxLength(100, { message: 'El nombre del dato admite hasta 100 caracteres.' })
+  label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
 }
 
 export class ContractFieldDto {

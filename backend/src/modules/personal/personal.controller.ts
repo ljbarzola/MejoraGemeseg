@@ -26,6 +26,8 @@ import { PersonalAlertsService } from './services/personal-alerts.service';
 import {
   CreateContractTemplateDto,
   UpdateContractTemplateDto,
+  CreateContractDataDto,
+  UpdateContractDataDto,
   SaveContractFieldsDto,
   UpdateContractDto,
   GenerateContractDto,
@@ -56,6 +58,33 @@ export class PersonalController {
   @Get('contracts/system-fields')
   getContractSystemFields(@Req() req: any) {
     return this.contractService.getSystemFields(req.user.companyId);
+  }
+
+  @Get('contracts/datos-contrato')
+  getDatosContrato(@Req() req: any) {
+    return this.contractService.listarDatosContrato(req.user.companyId);
+  }
+
+  @Post('contracts/datos-contrato')
+  @Section('RRHH', 'write')
+  createDatoContrato(@Body() body: CreateContractDataDto, @Req() req: any) {
+    return this.contractService.crearDatoContrato(req.user.companyId, body.label, body.valorHabitual);
+  }
+
+  @Patch('contracts/datos-contrato/:id')
+  @Section('RRHH', 'write')
+  updateDatoContrato(
+    @Param('id') id: string,
+    @Body() body: UpdateContractDataDto,
+    @Req() req: any,
+  ) {
+    return this.contractService.actualizarDatoContrato(+id, req.user.companyId, body);
+  }
+
+  @Delete('contracts/datos-contrato/:id')
+  @Section('RRHH', 'write')
+  deleteDatoContrato(@Param('id') id: string, @Req() req: any) {
+    return this.contractService.eliminarDatoContrato(+id, req.user.companyId);
   }
 
   @Get('contracts/templates')
@@ -141,17 +170,19 @@ export class PersonalController {
     return this.contractService.deleteTemplate(id, req.user.companyId);
   }
 
+  // `cedula` es opcional: sin ella (modo «llenar a mano») devuelve los datos del documento y de la
+  // empresa llenos y los del guardia vacíos, salvo el nombre si llega `nombreGuardia`.
   @Get('contracts/autofill')
   getContractAutofill(
     @Req() req: any,
     @Query('templateId') templateId: string,
-    @Query('cedula') cedula: string,
-    @Query('nombreGuardia') nombreGuardia: string,
+    @Query('cedula') cedula?: string,
+    @Query('nombreGuardia') nombreGuardia?: string,
   ) {
     return this.contractService.getAutofill(
       +templateId,
       req.user.companyId,
-      cedula,
+      (cedula || '').trim(),
       nombreGuardia || '',
     );
   }

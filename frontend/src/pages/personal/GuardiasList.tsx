@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { RefreshCw, Settings, Settings2, X, Users, Building2, Landmark, UserX, LogOut, IdCard, ArrowRightLeft, CalendarDays } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
@@ -95,6 +95,7 @@ function KpiCard({ icon, value, label, color }: { icon: React.ReactNode; value: 
  */
 export default function GuardiasList({ modoOperaciones = false }: { modoOperaciones?: boolean } = {}) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { canWrite } = usePerm();
   const { showToast } = useToast();
   const canEdit = !modoOperaciones && canWrite('RRHH');
@@ -145,6 +146,17 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   });
 
   const [fichaGuardia, setFichaGuardia] = useState<{ name: string; cedula: string } | null>(null);
+  // Desde «Generar documento» → «Completar en la ficha del guardia»: la ficha se abre sola y, al
+  // cerrarla, se vuelve al documento (que recupera lo escrito y relee los datos de la ficha).
+  const volverA = (location.state as { volverA?: string } | null)?.volverA;
+  useEffect(() => {
+    const abrir = (location.state as { abrirFicha?: { name: string; cedula: string } } | null)?.abrirFicha;
+    if (abrir?.cedula && !modoOperaciones) setFichaGuardia(abrir);
+  }, []);
+  const cerrarFicha = () => {
+    setFichaGuardia(null);
+    if (volverA) navigate(volverA);
+  };
   const [salidaEnCurso, setSalidaEnCurso] = useState<string | null>(null);
   const [confirmandoSalida, setConfirmandoSalida] = useState<GuardiaRow | null>(null);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<GuardiaRow | null>(null);
@@ -875,7 +887,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           }}
         />
       )}
-      {!modoOperaciones && <GuardiaFichaModal guardia={fichaGuardia} onClose={() => setFichaGuardia(null)} onSaved={load} />}
+      {!modoOperaciones && <GuardiaFichaModal guardia={fichaGuardia} onClose={cerrarFicha} onSaved={load} />}
       {!modoOperaciones && <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />}
       {showFieldsConfig && (
         <PersonalFieldsConfigModal scope="GUARDIA" onClose={() => setShowFieldsConfig(false)} onChanged={() => {}} />

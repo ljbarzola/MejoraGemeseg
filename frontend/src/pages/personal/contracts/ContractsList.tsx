@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FilePlus, FileText, FolderOpen, Trash2 } from 'lucide-react';
+import { FilePlus, FileText, FolderOpen, Settings2, Trash2 } from 'lucide-react';
 import { getContracts, getContractTemplates, deleteContractTemplate, deleteContract, resolveContractFileUrl, getDriveConfig, type ContractTemplate } from '../../../services/personal.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
+import DatosContratoConfigModal from '../../../components/personal/DatosContratoConfigModal';
 import { cedulaVisible } from '../../../utils/postulacionValidacion';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
@@ -27,6 +28,7 @@ export default function ContractsList() {
   const [contracts, setContracts] = useState<any[]>([]);
   const [templates, setTemplates] = useState<ContractTemplate[]>([]);
   const [loading, setLoading] = useState(true);
+  const [configurandoDatos, setConfigurandoDatos] = useState(false);
 
   const [confirmandoEliminarPlantilla, setConfirmandoEliminarPlantilla] = useState<number | null>(null);
   const [confirmandoEliminarDocumento, setConfirmandoEliminarDocumento] = useState<{ id: number; nombre: string } | null>(null);
@@ -123,6 +125,9 @@ export default function ContractsList() {
                 <FolderOpen size={16} /> Ver carpeta
               </a>
             )}
+            <button className="btn-secondary" onClick={() => setConfigurandoDatos(true)}>
+              <Settings2 size={16} /> Configurar datos del contrato
+            </button>
             <button className="btn-secondary" onClick={() => navigate('/rrhh/contracts/generar')}>
               <FileText size={16} /> Generar documento
             </button>
@@ -146,8 +151,10 @@ export default function ContractsList() {
           {templates.length === 0 ? (
             <div style={{ color: '#718096', fontSize: '0.9rem' }}>No hay plantillas todavía. Crea una para empezar.</div>
           ) : templates.map((t) => (
-            <div key={t.id} style={{ background: 'white', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0' }}>
-              <div style={{ fontWeight: 600 }}>{t.name}</div>
+            // Tarjeta en columna: todas las de una fila miden lo mismo (la rejilla las estira) y la fila de
+            // botones se pega al fondo con margin-top:auto, aunque el nombre ocupe dos líneas.
+            <div key={t.id} style={{ background: 'white', borderRadius: '12px', padding: '16px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{t.name}</div>
               <div style={{ fontSize: '0.8rem', color: '#718096', margin: '4px 0 10px' }}>{t.type}</div>
               <div style={{ fontSize: '0.78rem', marginBottom: '10px' }}>
                 {t.docxPath ? (
@@ -156,7 +163,7 @@ export default function ContractsList() {
                   <span style={{ color: '#c53030' }}>⚠ Falta cargar el documento</span>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', marginTop: 'auto' }}>
                 <button className="btn-secondary" style={{ flex: 1, fontSize: '0.8rem' }} onClick={() => navigate(`/rrhh/contracts/plantillas/${t.id}`)}>Configurar</button>
                 <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDeleteTemplate(t.id)} title="Eliminar plantilla" aria-label="Eliminar plantilla"><Trash2 size={14} /></button>
               </div>
@@ -240,6 +247,8 @@ export default function ContractsList() {
           </div>
         )}
       </div>
+
+      {configurandoDatos && <DatosContratoConfigModal onClose={() => setConfigurandoDatos(false)} />}
 
       {confirmandoEliminarPlantilla !== null && (
         <ConfirmDialog
