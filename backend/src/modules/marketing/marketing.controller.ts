@@ -20,11 +20,14 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Section } from '../../common/decorators/section.decorator';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
+import { PermissionsService } from '../permissions/permissions.service';
 import { MarketingService } from './marketing.service';
 import { MarketingCrecimientoService } from './marketing-crecimiento.service';
+import { MarketingProspectosService } from './marketing-prospectos.service';
+import { IcpDto } from './dto/prospectos.dto';
 import { ArchivoGrandeFilter } from './marketing-upload.filter';
 import {
   ClasificarCanalExtraDto,
@@ -49,6 +52,8 @@ export class MarketingController {
   constructor(
     private readonly service: MarketingService,
     private readonly crecimiento: MarketingCrecimientoService,
+    private readonly prospectos: MarketingProspectosService,
+    private readonly permisos: PermissionsService,
   ) {}
 
   private empresa(req: any): number {
@@ -213,6 +218,78 @@ export class MarketingController {
   generarRadar(@Req() req: any, @Body() dto: RadarDto) {
     return this.crecimiento.generarRadar(this.empresa(req), req.user.userId, dto.competidores);
   }
+
+  // ── Perfil de cliente ideal (ICP) y descubrimiento de prospectos ──
+  // Prospectos: oculto por decisión de Leidy 2026-12-08 (sin pantalla, menú ni rutas expuestas; el servicio se conserva).
+  // El ICP sigue vivo: se edita en Marketing → Configuración → pestaña «Cliente ideal».
+
+  @Get('icp')
+  @Section('MARKETING', 'view')
+  icp(@Req() req: any) {
+    return this.prospectos.obtenerIcp(this.empresa(req));
+  }
+
+  @Put('icp')
+  @Section('MARKETING', 'write')
+  guardarIcp(@Req() req: any, @Body() dto: IcpDto) {
+    return this.prospectos.guardarIcp(this.empresa(req), req.user.userId, dto);
+  }
+
+  /** Borrador del ICP a partir de los clientes actuales; no se guarda. */
+  @Post('icp/sugerir')
+  @HttpCode(200)
+  @Section('MARKETING', 'write')
+  sugerirIcp(@Req() req: any) {
+    return this.prospectos.sugerirIcp(this.empresa(req), req.user.userId);
+  }
+
+  // Rutas de prospectos: oculto por decisión de Leidy 2026-12-08. Quedan desactivadas (no expuestas); para reactivarlas, descomentar este bloque,
+  // el import de AprobarProspectosDto y ProspectoManualDto (dto/prospectos.dto) y la pantalla del frontend.
+  // @Get('prospectos')
+  // @Section('MARKETING', 'view')
+  // listarProspectos(@Req() req: any) {
+  //   return this.prospectos.listar(this.empresa(req));
+  // }
+  //
+  // @Post('prospectos/descubrir')
+  // @HttpCode(200)
+  // @Section('MARKETING', 'write')
+  // descubrirProspectos(@Req() req: any) {
+  //   return this.prospectos.descubrir(this.empresa(req), req.user.userId);
+  // }
+  //
+  // @Post('prospectos')
+  // @HttpCode(200)
+  // @Section('MARKETING', 'write')
+  // agregarProspecto(@Req() req: any, @Body() dto: ProspectoManualDto) {
+  //   return this.prospectos.agregarManual(this.empresa(req), req.user.userId, dto);
+  // }
+  //
+  // /** Aprobación humana: crea los posibles clientes en Ventas (sin duplicar). Pide también escribir en Ventas. */
+  // @Post('prospectos/aprobar')
+  // @HttpCode(200)
+  // @Section('MARKETING', 'write')
+  // async aprobarProspectos(@Req() req: any, @Body() dto: AprobarProspectosDto) {
+  //   const empresa = this.empresa(req);
+  //   if (!(await this.permisos.hasSectionAccess(req.user, 'VENTAS', 'write'))) {
+  //     throw new ForbiddenException('Para pasar prospectos a Ventas necesitas permiso de escritura en Ventas. Pídeselo a tu administrador.');
+  //   }
+  //   return this.prospectos.aprobar(empresa, req.user.userId, dto.ids);
+  // }
+  //
+  // @Post('prospectos/:id/descartar')
+  // @HttpCode(200)
+  // @Section('MARKETING', 'write')
+  // descartarProspecto(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+  //   return this.prospectos.descartar(this.empresa(req), req.user.userId, id);
+  // }
+  //
+  // @Post('prospectos/:id/recuperar')
+  // @HttpCode(200)
+  // @Section('MARKETING', 'write')
+  // recuperarProspecto(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+  //   return this.prospectos.recuperar(this.empresa(req), id);
+  // }
 
   @Post('envios/:id/publicar')
   @HttpCode(200)

@@ -59,7 +59,7 @@ export interface MarketingConexion {
   conexion: 'API' | 'MANUAL' | 'INTERNA';
   pagado: boolean;
   administrador: string | null;
-  estado: 'NO_CONECTADO' | 'DEMO' | 'SOLICITADO' | 'CONECTADO';
+  estado: 'NO_CONECTADO' | 'DEMO' | 'SOLICITADO' | 'CONECTADO' | 'PROXIMAMENTE';
   actualizado: string | null;
 }
 
@@ -234,4 +234,75 @@ export interface MarketingRecurso {
   descripcion: string | null;
   archivoUrl: string;
   createdAt: string;
+}
+
+// ── Perfil de cliente ideal (ICP) y prospectos ──
+
+export interface MarketingIcp {
+  industrias: string[];
+  sectores: string[];
+  tamanios: string[];
+  zonas: string[];
+  cargos: string[];
+  dolores: string;
+  senales: string;
+  excluir: string;
+}
+
+export interface MarketingOpcion {
+  key: string;
+  label: string;
+}
+
+export interface MarketingIcpRespuesta {
+  icp: MarketingIcp;
+  definido: boolean;
+  actualizado: string | null;
+  opciones: { tiposNegocio: MarketingOpcion[]; sectores: MarketingOpcion[]; tamanios: MarketingOpcion[] };
+}
+
+export interface MarketingIcpSugerido {
+  icp: MarketingIcp;
+  conIa: boolean;
+  basadoEn: string;
+}
+
+export type MarketingProspectoEstado = 'PROPUESTO' | 'ENVIADO' | 'DUPLICADO' | 'DESCARTADO' | 'ENVIANDO';
+
+export interface MarketingProspecto {
+  id: number;
+  empresa: string;
+  contacto: string | null;
+  cargo: string | null;
+  email: string | null;
+  telefono: string | null;
+  ciudad: string | null;
+  segmento: string | null;
+  motivo: string | null;
+  encaje: number | null;
+  origen: 'DIRECTORIO' | 'MANUAL';
+  salesClientId: number | null;
+  estado: MarketingProspectoEstado;
+  leadId: number | null;
+  detalleEstado: string | null;
+  nota: string | null;
+  createdAt: string;
+  decididoEn: string | null;
+}
+
+export interface MarketingSegmento {
+  nombre: string;
+  criterio: string;
+  porque: string;
+  mensaje: string;
+  dondeBuscar: string[];
+  candidatos: number;
+}
+
+export interface MarketingProspectosRespuesta {
+  prospectos: MarketingProspecto[];
+  analisis: { segmentos: MarketingSegmento[]; resumen: string; conIa: boolean; generadoEn: string } | null;
+  nuevos?: number;
+  creados?: number;
+  resultado?: Array<{ id: number; empresa: string; estado: MarketingProspectoEstado; detalle: string }>;
 }

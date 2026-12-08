@@ -41,8 +41,8 @@ export function perfilDeAgente(scope: string | null | undefined): PerfilAgente {
 export function seccionDePerfil(perfil: PerfilAgente): string | null {
   if (perfil === 'VENTAS') return 'VENTAS';
   if (perfil === 'CACAO') return 'CACAO';
-  // Custodias dejó de ser una sección (2026-11-18): el Agente de Custodia lo usa quien ve Operaciones.
-  if (perfil === 'CUSTODIA') return 'OPERACIONES';
+  // Custodias tiene permiso propio (2026-12-08): el Agente de Custodia lo usa quien ve Custodias.
+  if (perfil === 'CUSTODIA') return 'CUSTODIAS';
   if (perfil === 'OPERACIONES') return 'OPERACIONES';
   return null;
 }

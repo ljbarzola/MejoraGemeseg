@@ -25,7 +25,8 @@ import { VertexChatClient } from '../ai/vertex-chat.client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DriveService } from '../personal/services/drive.service';
 import { MARKETING_DDL } from './marketing.schema';
-import { CANALES_MARKETING, CLAVES_CANALES, canalPorClave, claveDeCanal } from './marketing-canales.const';
+import { icpComoTexto, icpVacio, leerIcp, opcionesDirectorio } from './marketing-icp.util';
+import { CANALES_DISPONIBLES, CLAVES_CANALES, canalPorClave, claveDeCanal } from './marketing-canales.const';
 import { deleteStoredFile, readStoredFile, saveStoredFile } from '../../common/utils/stored-file.util';
 import {
   CreateCampaignDto,
@@ -771,8 +772,19 @@ export class MarketingService implements OnModuleInit {
     }
   }
 
+  /** El perfil de cliente ideal de la empresa como texto para la IA ('' si no lo definió). */
+  async textoIcp(companyId: number): Promise<string> {
+    const filas = await this.prisma.$queryRaw<Array<{ datos: string }>>`
+      SELECT "datos" FROM "MarketingIcp" WHERE "companyId" = ${companyId} LIMIT 1
+    `.catch(() => [] as Array<{ datos: string }>);
+    const icp = leerIcp(filas[0]?.datos);
+    if (icpVacio(icp)) return '';
+    const { etiqueta } = await opcionesDirectorio(this.prisma, companyId);
+    return icpComoTexto(icp, etiqueta);
+  }
+
   async contexto(companyId: number): Promise<string> {
-    const [setting, kb, leads, clientes, oportunidades] = await Promise.all([
+    const [setting, kb, leads, clientes, oportunidades, icp] = await Promise.all([
       this.obtenerSetting(companyId),
       this.prisma.companyKnowledgeBase
         .findUnique({ where: { companyId }, select: { content: true } })
@@ -780,9 +792,11 @@ export class MarketingService implements OnModuleInit {
       this.prisma.salesLead.count({ where: { companyId } }).catch(() => 0),
       this.prisma.salesClient.count({ where: { companyId } }).catch(() => 0),
       this.prisma.salesOpportunity.count({ where: { companyId } }).catch(() => 0),
+      this.textoIcp(companyId),
     ]);
     return [
       `Tono y reglas de la empresa: ${setting.tono || 'Sin instrucciones especiales.'}`,
+      icp,
       `Servicios: ${setting.servicios || 'Sin catálogo cargado.'}`,
       `Canales permitidos: ${setting.canalesPermitidos || 'Sin restricción.'}`,
       setting.sitioWeb ? `Sitio web: ${setting.sitioWeb}` : '',
@@ -926,40 +940,51 @@ export class MarketingService implements OnModuleInit {
     };
   }
 
-  private planPorPlantilla(idea: string, objetivo: string | null): PlanGenerado {
+  /**
+   * Plan sin IA. Respeta los canales que eligió la persona (antes salía siempre «WhatsApp, Instagram,
+   * correo y landing» aunque hubiera elegido otros) y, si hay perfil de cliente ideal, lo usa como público.
+   */
+  private planPorPlantilla(idea: string, objetivo: string | null, canalesElegidos: string[] = [], icpTexto = ''): PlanGenerado {
+    const canales = canalesElegidos.length ? canalesElegidos : ['WhatsApp', 'Facebook e Instagram', 'Correo'];
+    const canal = (i: number) => canales[i % canales.length];
+    const publicoIcp = icpTexto
+      .split('\n')
+      .slice(1)
+      .map((l) => l.replace(/^-\s*/, ''))
+      .join('. ');
     return {
       resumen: `Plan para ${idea}. Objetivo: ${objetivo || 'dar a conocer el servicio'}.`,
-      publico: 'Clientes actuales y prospectos con necesidad del servicio.',
+      publico: publicoIcp || 'Clientes actuales y prospectos con necesidad del servicio.',
       mercado: 'Sin datos externos verificados: análisis basado en la información de la empresa.',
-      canales: 'WhatsApp, Instagram, correo y landing.',
+      canales: `${canales.join(', ')}.`,
       calendario: 'Semana 1: preparación. Semanas 2 a 4: publicaciones y seguimiento.',
       kpis: 'Contactos, cotizaciones y conversiones.',
       presupuesto: 'Sin monto definido: se sugiere repartir el esfuerzo entre los canales elegidos.',
       piezas: [
         {
           tipo: 'texto',
-          canal: 'WhatsApp',
+          canal: canal(0),
           titulo: 'Mensaje de presentación',
           semana: 1,
           contenido: `Te contamos sobre ${idea}. Si te interesa, podemos enviarte más información.`,
         },
         {
           tipo: 'texto',
-          canal: 'Instagram',
+          canal: canal(1),
           titulo: 'Publicación',
           semana: 2,
           contenido: `${idea}. Escríbenos para saber más.`,
         },
         {
           tipo: 'video',
-          canal: 'Instagram',
+          canal: canal(2),
           titulo: 'Guion de video',
           semana: 3,
           contenido: 'Inicio: problema. Centro: cómo el servicio ayuda. Cierre: llamado a la acción.',
         },
         {
           tipo: 'imagen',
-          canal: 'Instagram',
+          canal: canal(3),
           titulo: 'Prompt de imagen',
           semana: 2,
           contenido: `Imagen corporativa limpia para promocionar: ${idea}. Sin texto incrustado.`,
@@ -997,7 +1022,7 @@ export class MarketingService implements OnModuleInit {
       : '';
     const textoCanales = nombresElegidos.length || nombresExtras.length
       ? `\n\nCanales elegidos por la persona (usa SOLO estos y escribe el campo "canal" con estos nombres exactos): ${[...nombresElegidos, ...nombresExtras].join(', ')}.${textoExtras}`
-      : `\n\nCanales disponibles (elige los que mejor sirvan y escribe "canal" con estos nombres exactos): ${CANALES_MARKETING.map((c) => c.nombre).join(', ')}.`;
+      : `\n\nCanales disponibles (elige los que mejor sirvan y escribe "canal" con estos nombres exactos): ${CANALES_DISPONIBLES.map((c) => c.nombre).join(', ')}.`;
     const textoPresupuesto = presupuestoMensual
       ? `\nPresupuesto mensual para pauta: ${presupuestoMensual} USD. En "presupuesto" reparte ese monto por canal con porcentajes y explica por qué.`
       : '\nNo hay presupuesto definido: en "presupuesto" sugiere un rango mensual razonable y cómo repartirlo.';
@@ -1019,7 +1044,7 @@ export class MarketingService implements OnModuleInit {
       entidadId: campaignId,
     };
 
-    let plan = this.planPorPlantilla(idea, objetivo);
+    let plan = this.planPorPlantilla(idea, objetivo, [...nombresElegidos, ...nombresExtras], await this.textoIcp(companyId));
     let modelo = '';
     if (!this.vertex.estaConfigurado() || (agente && !agente.isActive)) {
       await this.agentes.registrar({

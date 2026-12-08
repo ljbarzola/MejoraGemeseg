@@ -9,6 +9,8 @@ export interface CanalMarketing {
   queHaceLaIa: string;
   pagado: boolean;
   conexion: 'API' | 'MANUAL' | 'INTERNA';
+  /** false = «Disponible próximamente»: la app aún no lo hace (no es canal publicable). */
+  disponible: boolean;
   icono: string;
   color: string;
   patron: RegExp;
@@ -23,6 +25,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Escribe el texto, crea la imagen, arma el público y deja el anuncio creado en pausa.',
     pagado: true,
     conexion: 'API',
+    disponible: true,
     icono: '📸',
     color: '#1877f2',
     patron: /meta|facebook|instagram|\bfb\b|\big\b|reel|histori/i,
@@ -35,6 +38,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Propone palabras clave por ciudad y servicio, títulos y descripciones listos para subir.',
     pagado: true,
     conexion: 'API',
+    disponible: true,
     icono: '🔎',
     color: '#ea4335',
     patron: /google ads|adwords|b[uú]squeda|search|sem\b|performance max|pmax/i,
@@ -47,6 +51,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Redacta publicaciones semanales y respuestas a reseñas.',
     pagado: false,
     conexion: 'API',
+    disponible: true,
     icono: '📍',
     color: '#34a853',
     patron: /perfil de google|google business|google maps|\bmaps\b|ficha|rese[ñn]a/i,
@@ -59,6 +64,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Escribe mensajes cortos y personales, y el seguimiento si no responden.',
     pagado: false,
     conexion: 'API',
+    disponible: true,
     icono: '💬',
     color: '#25d366',
     patron: /whats/i,
@@ -71,6 +77,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Redacta el asunto y el correo, y elige a quién enviarlo según el CRM.',
     pagado: false,
     conexion: 'API',
+    disponible: true,
     icono: '✉️',
     color: '#64748b',
     patron: /correo|e-?mail|mail|newsletter|bolet[ií]n/i,
@@ -83,6 +90,7 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Escribe publicaciones profesionales con su imagen.',
     pagado: false,
     conexion: 'MANUAL',
+    disponible: true,
     icono: '💼',
     color: '#0a66c2',
     patron: /linked/i,
@@ -95,18 +103,20 @@ export const CANALES_MARKETING: CanalMarketing[] = [
     queHaceLaIa: 'Escribe el guion y genera el video corto.',
     pagado: false,
     conexion: 'MANUAL',
+    disponible: true,
     icono: '🎬',
     color: '#111827',
     patron: /tik ?tok/i,
   },
   {
     key: 'LANDING',
-    nombre: 'Página de aterrizaje',
+    nombre: 'Landing page',
     corto: 'Landing',
     descripcion: 'Página propia de la campaña con formulario que llega a Ventas.',
     queHaceLaIa: 'Escribe los textos de la página; cada contacto entra solo a Ventas.',
     pagado: false,
-    conexion: 'INTERNA',
+    conexion: 'MANUAL',
+    disponible: false,
     icono: '🌐',
     color: '#7c3aed',
     patron: /landing|aterrizaje|p[aá]gina web|sitio web|\bweb\b/i,
@@ -130,6 +140,7 @@ export const ESTADOS_CONEXION: Record<string, { texto: string; clase: string }> 
   DEMO: { texto: 'Modo demostración', clase: 'demo' },
   SOLICITADO: { texto: 'Conexión solicitada', clase: 'pendiente' },
   CONECTADO: { texto: 'Conectado', clase: 'aprobada' },
+  PROXIMAMENTE: { texto: 'Disponible próximamente', clase: 'pendiente' },
 };
 
 /** Fechas comerciales de referencia para el calendario (mes 1-12, día). Las variables se calculan. */

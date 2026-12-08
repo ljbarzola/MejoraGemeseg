@@ -7,10 +7,10 @@
 export const CUSTODIA_AYUDA = [
   'Elige UNA intención por respuesta. Si lleva parámetros, van entre paréntesis como clave:valor separados por coma, por ejemplo [INTENCION: custodia_viajes(nombre:Juan Perez)].',
   '- custodias_resumen: panorama de los viajes: cuántos hay por estado, los de este mes por tipo y los que están pendientes o en camino ahora. Úsala para «¿cómo vamos?», «¿qué viajes hay en camino?», «¿cuántas custodias hay?».',
-  '- custodia_lista(estado:X,dias:N): la LISTA de viajes con su guía, tipo, cliente, placa y quién fue (chofer y custodios). Los dos parámetros son opcionales: estado = llegó, en camino o listo (solo si la persona pide un estado concreto; si no, no lo pongas); dias = solo los de los últimos N días (para «este mes» usa dias:30, para «esta semana» dias:7). Sin parámetros lista los 15 más recientes. Úsala para «¿qué custodias ha habido?», «¿cuáles son los viajes que llegaron?», «dame el detalle de los viajes en camino».',
+  '- custodia_lista(estado:X,dias:N): la LISTA de viajes con su guía, tipo, cliente, placa y quién fue (chofer y custodios). Los dos parámetros son opcionales: estado = llegó, en camino, programado (salida futura), listo para salir (ya llegó la hora de salida) o pendientes (programados y listos) (solo si la persona pide un estado concreto; si no, no lo pongas); dias = solo los de los últimos N días (para «este mes» usa dias:30, para «esta semana» dias:7). Sin parámetros lista los 15 más recientes. Úsala para «¿qué custodias ha habido?», «¿cuáles son los viajes que llegaron?», «dame el detalle de los viajes en camino».',
   '- custodia_viajes(nombre:X): los viajes de UN guardia: cuántos, de qué tipo, en qué rol (chofer o custodio) y los últimos. X es parte del nombre o la cédula. Úsala para «¿cuántos viajes ha hecho X?», «¿qué viajes tuvo X?».',
   '- custodia_antiguedad(nombre:X): desde cuándo registra viajes un guardia y cuál fue su primer viaje. X es parte del nombre o la cédula; sin X da el primer viaje de la empresa. Úsala para «¿cuánto tiempo lleva X?», «primer viaje de X».',
-  '- custodia_placas_puerto: las placas de los vehículos más usadas en viajes de Puerto este mes. Úsala para «¿qué placa se usa más en puerto?».',
+  '- custodia_placas_puerto: las placas de los vehículos más usadas en viajes de Contenedores (tipo PUERTO) este mes. Úsala para «¿qué placa se usa más en contenedores?».',
   '- custodia_top_hacienda: los custodios con más viajes de Hacienda en los últimos 30 días. Úsala para «¿quién custodia más en hacienda?».',
 ].join('\n');
 

@@ -33,12 +33,12 @@ export const INTENT_SECTION: Record<string, string | null> = {
   cacao_proveedores_incompletos: 'CACAO',
   cacao_reglas: 'CACAO',
   // Custodias (2026-11-16): las consultas en vivo son del Agente de Custodia, sin dinero.
-  custodias_resumen: 'OPERACIONES',
-  custodia_viajes: 'OPERACIONES',
-  custodia_lista: 'OPERACIONES',
-  custodia_antiguedad: 'OPERACIONES',
-  custodia_placas_puerto: 'OPERACIONES',
-  custodia_top_hacienda: 'OPERACIONES',
+  custodias_resumen: 'CUSTODIAS',
+  custodia_viajes: 'CUSTODIAS',
+  custodia_lista: 'CUSTODIAS',
+  custodia_antiguedad: 'CUSTODIAS',
+  custodia_placas_puerto: 'CUSTODIAS',
+  custodia_top_hacienda: 'CUSTODIAS',
   // Operaciones (2026-11-19): el Agente de Operaciones solo LEE, sin dinero.
   operaciones_resumen: 'OPERACIONES',
   operaciones_hoy: 'OPERACIONES',

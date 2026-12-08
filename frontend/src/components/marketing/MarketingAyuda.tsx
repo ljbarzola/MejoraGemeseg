@@ -24,6 +24,9 @@ export default function MarketingAyuda({ onClose }: { onClose: () => void }) {
             <li>Con la campaña aprobada, «Preparar para publicar» (pestaña «Para publicar») deja cada pieza lista para copiar o descargar y publicar a mano.</li>
             <li>En <strong>Biblioteca</strong> están las piezas aprobadas de todas las campañas, listas para copiar. En <strong>Configuración</strong> enseñas al agente cómo es tu empresa.</li>
           </ol>
+          <p style={{ marginTop: 14 }}>
+            En <strong>Integraciones</strong>, cada canal (Facebook e Instagram, Google Ads, Perfil de Google, WhatsApp, correo…) tiene su guía <strong>«Cómo conectar»</strong>: qué cuentas necesitas, los pasos y qué hacer si algo falla.
+          </p>
           <p style={{ marginTop: 14, fontWeight: 600 }}>Quién interviene</p>
           <ul>
             <li><strong>Agente Estratega de Marketing:</strong> arma el plan y deja los borradores de contenido.</li>
