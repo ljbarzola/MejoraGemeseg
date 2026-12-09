@@ -455,6 +455,15 @@ export const getCorreoEnvioEmpresa = (): Promise<CorreoEnvioEmpresa> =>
 export const updateCorreoEnvioEmpresa = (data: { senderEmail?: string; senderName?: string }): Promise<CorreoEnvioEmpresa> =>
   api.patch('/personal/notification-config/empresa', data).then((r) => r.data);
 
+// Correo de envío de cada módulo (2026-12-09): Ventas, Operaciones (y Custodias), Contratación pública y RRHH. Si un módulo no
+// tiene el suyo se usa el general de Mi Empresa, que viene en `general` para poder mostrarlo.
+export type ModuloCorreo = 'VENTAS' | 'OPERACIONES' | 'CONTRATACION_PUBLICA' | 'RRHH';
+export interface CorreoEnvioModulo extends CorreoEnvioEmpresa { general: CorreoEnvioEmpresa }
+export const getCorreoEnvioModulo = (modulo: ModuloCorreo): Promise<CorreoEnvioModulo> =>
+  api.get(`/correo-envio/${modulo}`).then((r) => r.data);
+export const updateCorreoEnvioModulo = (modulo: ModuloCorreo, data: { senderEmail: string; senderName: string }): Promise<CorreoEnvioModulo> =>
+  api.patch(`/correo-envio/${modulo}`, data).then((r) => r.data);
+
 export const updateNotificationConfig = (data: Partial<NotificationConfig>): Promise<NotificationConfig> =>
   api.patch('/personal/notification-config', data).then((r) => r.data);
 

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bot, Inbox, ListX, Package, Plug, Target, Truck } from 'lucide-react';
+import { Bot, Inbox, ListX, Mail, Package, Plug, Target, Truck } from 'lucide-react';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import PageTabs from '../../components/common/PageTabs';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
@@ -10,6 +10,7 @@ import ServiciosConfigSection from '../../components/ventas/ServiciosConfigSecti
 import CustodiaTarifasSection from '../../components/ventas/CustodiaTarifasSection';
 import BotWhatsappConfigSection from '../../components/ventas/BotWhatsappConfigSection';
 import MetasConfigSection from '../../components/ventas/MetasConfigSection';
+import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import '../../styles/custodia.css';
 import { useCanalesLead } from '../../hooks/useCanalesLead';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -30,8 +31,8 @@ const mensajeDe = (err: any, porDefecto: string) => {
 
 // `?tab=` se conserva tal cual: hay enlaces guardados. `descartes`, `perdidas` y `contratos`
 // eran listas de motivos aparte; hoy las tres se ven a la vez bajo «Motivos de cierre».
-type Seccion = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'descartes' | 'perdidas' | 'contratos';
-type Pestana = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'motivos';
+type Seccion = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'descartes' | 'perdidas' | 'contratos';
+type Pestana = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'motivos';
 
 type Icono = ComponentType<{ size?: number }>;
 
@@ -42,10 +43,11 @@ const PESTANAS: { key: Pestana; label: string; icono: Icono; primera: Seccion }[
   { key: 'custodia', label: 'Tarifas de custodia', icono: Truck, primera: 'custodia' },
   { key: 'bot', label: 'Bot de WhatsApp', icono: Bot, primera: 'bot' },
   { key: 'metas', label: 'Metas', icono: Target, primera: 'metas' },
+  { key: 'correo', label: 'Correo de envío', icono: Mail, primera: 'correo' },
   { key: 'motivos', label: 'Motivos de cierre', icono: ListX, primera: 'descartes' },
 ];
 
-const SECCIONES: Seccion[] = ['conexiones', 'fuentes', 'servicios', 'custodia', 'bot', 'metas', 'descartes', 'perdidas', 'contratos'];
+const SECCIONES: Seccion[] = ['conexiones', 'fuentes', 'servicios', 'custodia', 'bot', 'metas', 'correo', 'descartes', 'perdidas', 'contratos'];
 const SECCIONES_MOTIVOS: Seccion[] = ['descartes', 'perdidas', 'contratos'];
 
 const pestanaDe = (s: Seccion): Pestana => (SECCIONES_MOTIVOS.includes(s) ? 'motivos' : (s as Pestana));
@@ -110,6 +112,11 @@ export default function ConfiguracionVentasPage() {
           titulo: 'Metas comerciales',
           ayuda: 'Lo que la empresa espera vender por mes o por año, en total y por persona. Solo gerencia y administradores las fijan; el avance está en Dashboard → Metas.',
         }
+      : pestana === 'correo'
+        ? {
+          titulo: 'Correo de envío de Ventas',
+          ayuda: 'Cada módulo envía desde su propia casilla: esta es la de Ventas.',
+        }
       : pestana === 'fuentes'
         ? {
           titulo: 'Fuentes de posibles clientes',
@@ -172,6 +179,8 @@ export default function ConfiguracionVentasPage() {
             {seccion === 'bot' && <BotWhatsappConfigSection puedeEditar={puedeEditar} />}
 
             {seccion === 'metas' && <MetasConfigSection puedeEditar={puedeEditar} />}
+
+            {seccion === 'correo' && <CorreoEnvioPanel modulo="VENTAS" sinMarco />}
 
             {pestana === 'motivos' && <MotivosCatalogo puedeEditar={puedeEditar} />}
 

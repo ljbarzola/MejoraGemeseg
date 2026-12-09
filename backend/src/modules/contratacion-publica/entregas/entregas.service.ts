@@ -51,14 +51,10 @@ import {
 import { cicloDelMes, cicloTextoCorto, corteDeEntidad, type CicloMensual } from '../shared/ciclo.util';
 
 /**
- * Remitente propio de los correos de Contratación Pública. NO se usa
- * `NotificationConfig` de la empresa: esa configuración es de RRHH (recordatorios
- * de cumplimiento a guardias) y hacía que estos avisos salieran como
- * "Recursos Humanos". Mismo patrón que Referidos y la recuperación de
- * contraseña: la casilla de Sistemas, que ya tiene delegación de dominio.
- * Cambiar estas constantes no afecta a RRHH.
+ * Remitente de los correos de Contratación Pública (2026-12-09): la casilla que la empresa configuró en Contratación
+ * pública → Configuración → «Correo de envío»; si no hay, la general de Mi Empresa. Antes era una casilla fija de Sistemas
+ * (sistemas@gemeseg.com). Aquí solo queda el nombre que se ve cuando la casilla no trae uno propio.
  */
-export const CORREO_REMITENTE_CP = 'sistemas@gemeseg.com';
 export const NOMBRE_REMITENTE_CP = 'Contratación Pública GEMESEG';
 
 /** Igual al límite de subida del controlador (15 MB). */
@@ -1137,8 +1133,9 @@ export class EntregasService {
             to: u.email,
             subject: `${asunto} — Contratación Pública`,
             bodyText: `Hola ${u.fullName},\n\n${mensaje}\n\nPuedes verlo aquí: ${base}${link}\n\nEste es un aviso automático del sistema de Gemeseg.`,
-            from: CORREO_REMITENTE_CP,
             fromName: NOMBRE_REMITENTE_CP,
+            companyId,
+            modulo: 'CONTRATACION_PUBLICA',
           });
         } catch (err) {
           this.logger.warn(

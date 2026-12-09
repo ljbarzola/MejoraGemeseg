@@ -2,16 +2,23 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { google } from 'googleapis';
 import * as fs from 'fs';
 import * as path from 'path';
+import { CorreoEnvioService, PANTALLA_CORREO, type ModuloCorreo } from './correo-envio.service';
+
+const PREFIJO_SIN_REMITENTE = 'Configura el correo de envío en ';
 
 /**
- * Lo que se le dice a la persona cuando la empresa no tiene una casilla desde la que enviar (2026-12-09). Es la misma
- * frase para todos los módulos: la casilla se configura una sola vez en Mi Empresa → Correo de envío.
+ * Lo que se le dice a la persona cuando no hay una casilla desde la que enviar (2026-12-09): ahora cada módulo tiene la
+ * suya, así que el aviso dice dónde configurarla («Ventas → Configuración»). Sin módulo, apunta a la general de Mi Empresa.
  */
-export const MENSAJE_SIN_REMITENTE = 'Configura el correo de envío en Mi Empresa → Correo de envío.';
+export const mensajeSinRemitente = (modulo?: ModuloCorreo): string =>
+  `${PREFIJO_SIN_REMITENTE}${modulo ? PANTALLA_CORREO[modulo] : 'Mi Empresa → Correo de envío'}.`;
+
+/** Aviso genérico (sin módulo). */
+export const MENSAJE_SIN_REMITENTE = mensajeSinRemitente();
 
 /** ¿Este error es «no hay casilla de envío»? Para que cada módulo lo muestre corto y accionable, nunca como un 502 genérico. */
 export const esErrorSinRemitente = (err: unknown): boolean =>
-  err instanceof BadRequestException && (err.message ?? '').startsWith(MENSAJE_SIN_REMITENTE);
+  err instanceof BadRequestException && (err.message ?? '').startsWith(PREFIJO_SIN_REMITENTE);
 
 export interface CorreoAdjunto {
   filename: string;
@@ -30,6 +37,9 @@ export interface CorreoAdjunto {
 @Injectable()
 export class GmailMailService {
   private readonly logger = new Logger(GmailMailService.name);
+
+  constructor(private readonly correoEnvio: CorreoEnvioService) {}
+
   // UN cliente POR REMITENTE. La delegación de dominio funciona
   // impersonando a una persona concreta (el `subject` del cliente de auth),
   // así que enviar desde otra casilla exige otro cliente. Con un único
@@ -113,10 +123,10 @@ export class GmailMailService {
    * (NotificationConfig.senderEmail); `GMAIL_SENDER_ADDRESS` queda solo como
    * valor por defecto para lo que no es de una empresa concreta.
    */
-  private resolverRemitente(from?: string | null): string {
+  private resolverRemitente(from?: string | null, modulo?: ModuloCorreo): string {
     const sender = (from || '').trim() || process.env.GMAIL_SENDER_ADDRESS?.trim();
     if (!sender) {
-      throw new BadRequestException(MENSAJE_SIN_REMITENTE);
+      throw new BadRequestException(mensajeSinRemitente(modulo));
     }
     return sender;
   }
@@ -349,20 +359,39 @@ export class GmailMailService {
     bodyHtml?: string;
     /** Archivos adjuntos (p. ej. el PDF de la guía de custodia). */
     attachments?: CorreoAdjunto[];
-    /** Casilla desde la que se envía. Si no viene, GMAIL_SENDER_ADDRESS. */
+    /** Casilla desde la que se envía. Si no viene (y hay empresa y módulo): la del módulo, luego la general, luego GMAIL_SENDER_ADDRESS. */
     from?: string | null;
     /** Nombre visible del remitente ("Recursos Humanos"). */
     fromName?: string | null;
+    /** Empresa y módulo que envían: de ahí sale la casilla (la del módulo, o la general si el módulo no tiene). */
+    companyId?: number | null;
+    modulo?: ModuloCorreo;
   }): Promise<void> {
-    const remitente = this.resolverRemitente(params.from);
+    let from = params.from;
+    let fromName = params.fromName;
+    let origen = 'indicada por quien llama';
+    if (!(from || '').trim() && params.companyId && params.modulo) {
+      const r = await this.correoEnvio.resolver(params.companyId, params.modulo);
+      from = r.from;
+      fromName = r.fromName || fromName;
+      origen =
+        r.origen === 'MODULO'
+          ? `casilla del módulo ${params.modulo}`
+          : r.origen === 'GENERAL'
+            ? 'casilla general de la empresa'
+            : r.origen === 'RESPALDO'
+              ? 'respaldo fijo del módulo'
+              : 'GMAIL_SENDER_ADDRESS';
+    }
+    const remitente = this.resolverRemitente(from, params.modulo);
     const gmail = this.getGmailClient(remitente);
-    const raw = this.buildRawMessage({ ...params, from: remitente });
+    const raw = this.buildRawMessage({ ...params, from: remitente, fromName });
     try {
       await gmail.users.messages.send({
         userId: 'me',
         requestBody: { raw },
       });
-      this.logger.log(`Correo enviado a ${Array.isArray(params.to) ? params.to.join(', ') : params.to} desde ${remitente}`);
+      this.logger.log(`Correo enviado a ${Array.isArray(params.to) ? params.to.join(', ') : params.to} desde ${remitente} (${origen})`);
     } catch (err: any) {
       const explicado = this.explicarErrorGoogle(err, remitente);
       this.logger.error(`No se pudo enviar el correo a ${Array.isArray(params.to) ? params.to.join(', ') : params.to}: ${explicado}`);

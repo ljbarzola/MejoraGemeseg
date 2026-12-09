@@ -136,13 +136,10 @@ export class SurveyService {
   ) {
     if (recipientUserIds.length === 0) return;
 
-    const [users, config] = await Promise.all([
-      this.prisma.user.findMany({
-        where: { id: { in: recipientUserIds } },
-        select: { id: true, email: true },
-      }),
-      this.prisma.notificationConfig.findUnique({ where: { companyId } }),
-    ]);
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: recipientUserIds } },
+      select: { id: true, email: true },
+    });
 
     const mensaje = `Tienes una nueva encuesta pendiente: "${surveyTitle}".`;
 
@@ -168,8 +165,8 @@ export class SurveyService {
           to: user.email,
           subject: 'Nueva encuesta pendiente',
           bodyText: `${mensaje}\n\nIngresa a la aplicación, sección "Mis Encuestas", para responderla.`,
-          from: config?.senderEmail,
-          fromName: config?.senderName,
+          companyId,
+          modulo: 'RRHH',
         });
       } catch (err: any) {
         this.logger.error(

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { HardDrive, HelpCircle, MapPinned, Plus, Route, Send, Smartphone } from 'lucide-react';
+import { HardDrive, HelpCircle, Mail, MapPinned, Plus, Route, Send, Smartphone } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -10,6 +10,8 @@ import CamposConfig from '../../components/custodias/config/CamposConfig';
 import FotosConfig from '../../components/custodias/config/FotosConfig';
 import SeguimientoConfig from '../../components/custodias/config/SeguimientoConfig';
 import CorreoConfig from '../../components/custodias/config/CorreoConfig';
+import BloqueConfig from '../../components/custodias/config/BloqueConfig';
+import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import DocumentosConfig from '../../components/custodias/config/DocumentosConfig';
 import CelularesConfig from '../../components/custodias/config/CelularesConfig';
 import PinesConfig from '../../components/custodias/config/PinesConfig';
@@ -28,7 +30,7 @@ const PESTANAS = [
   ] },
   { key: 'seguimiento' as const, label: 'Seguimiento', icon: MapPinned, indice: false, bloques: [{ id: 'seguimiento', label: 'Seguimiento' }] },
   { key: 'envio' as const, label: 'Envío al cliente', icon: Send, indice: true, bloques: [
-    { id: 'correo', label: 'Correo' }, { id: 'documentos', label: 'Documentos' },
+    { id: 'remitente', label: 'Correo de envío' }, { id: 'correo', label: 'Correo' }, { id: 'documentos', label: 'Documentos' },
   ] },
   { key: 'celulares' as const, label: 'Celulares y PIN', icon: Smartphone, indice: true, bloques: [
     { id: 'celulares', label: 'Celulares' }, { id: 'pines', label: 'Custodios con PIN' },
@@ -61,6 +63,7 @@ const PASOS: { titulo: string; texto: string }[] = [
   { titulo: 'Viaje › Fotos', texto: 'Las fotos que el celular le pide al custodio al salir y al llegar, para cada tipo de servicio (Contenedores, Hacienda, VIP). Cada una puede ser obligatoria (si falta, el custodio escribe por qué) y admitir varias fotos, como la carga vista desde varios lados. El custodio puede tomarlas con la cámara o subirlas de la galería, y siempre puede agregar fotos sueltas.' },
   { titulo: 'Viaje › Rutas', texto: 'Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.' },
   { titulo: 'Seguimiento › Seguimiento', texto: 'Cada cuántos minutos marca el custodio durante el viaje (cada viaje puede escoger otro intervalo), cuántos minutos de gracia hay antes de que suene la alarma en la oficina, cada cuánto el celular toma su ubicación, cuándo una parada se considera larga y qué motivos de parada ofrece el celular. Las rutas pueden llevar coordenadas en sus puntos para que no se pregunte por una parada en un lugar previsto.' },
+  { titulo: 'Envío al cliente › Correo de envío', texto: 'La dirección desde la que salen los correos de Operaciones y Custodias (las guías al cliente y los accesos al portal). Es la misma casilla que aparece en Operaciones › Configuración. Debe ser un usuario real del dominio, con buzón propio; si queda vacía se usa el correo general de Mi Empresa.' },
   { titulo: 'Envío al cliente › Correo', texto: 'Las copias, el asunto y el texto que vienen escritos al enviar una guía al cliente. Puedes usar {guia}, {cliente} y {fecha}.' },
   { titulo: 'Envío al cliente › Documentos', texto: 'El código, la versión y la fecha de vigencia que salen en la cabecera de la guía y del reporte de trazabilidad (control de documentos BASC / ISO), y el envío automático al cliente cuando el viaje llega: qué documentos van y si el reporte incluye las marcaciones que no se hicieron. Se envía al correo del cliente de Clientes; si no tiene, Operaciones recibe una notificación en la app.' },
   { titulo: 'Celulares y PIN › Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. En el «⋯» de cada celular: «Vincular de nuevo (nuevo código)» sirve si el celular se reinició o se borró la app (lo desvincula y te da el código en un solo paso); «Desvincular» hace que deje de funcionar pero sigue en la lista; «Eliminar» lo saca de la lista (sus viajes siguen mostrando su nombre).' },
@@ -240,6 +243,9 @@ export default function CustodiasConfiguracion() {
       {pestana === 'seguimiento' && conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
       {pestana === 'envio' && (
         <>
+          <BloqueConfig id="remitente" titulo="Correo de envío" icono={Mail}>
+            <CorreoEnvioPanel modulo="OPERACIONES" sinMarco />
+          </BloqueConfig>
           {conConfig((c) => <CorreoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
           {conConfig((c) => <DocumentosConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
         </>

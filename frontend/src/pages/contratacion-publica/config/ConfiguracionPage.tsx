@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, FolderOpen, FileText } from 'lucide-react';
+import { SlidersHorizontal, FolderOpen, FileText, Mail } from 'lucide-react';
 import { getCamposEntidad, getCarpetaEntregas } from '../../../services/contratacion-publica.service';
 import type { CPCarpetaEntregas, CPEntidadCampo } from '../../../types/contratacion-publica';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -9,13 +9,15 @@ import PageTabs from '../../../components/common/PageTabs';
 import CamposEntidadModal from '../CamposEntidadModal';
 import CarpetaDrivePanel from '../CarpetaDrivePanel';
 import PlantillaInformeConfig from './PlantillaInformeConfig';
+import CorreoEnvioPanel from '../../../components/personal/CorreoEnvioPanel';
 
-type Pestana = 'campos' | 'drive' | 'informe';
+type Pestana = 'campos' | 'drive' | 'informe' | 'correo';
 
 const PESTANAS = [
   { key: 'campos' as const, label: 'Campos de la entidad', icon: SlidersHorizontal },
   { key: 'drive' as const, label: 'Carpeta de Drive', icon: FolderOpen },
   { key: 'informe' as const, label: 'Plantilla del informe', icon: FileText },
+  { key: 'correo' as const, label: 'Correo de envío', icon: Mail },
 ];
 
 /**
@@ -67,6 +69,7 @@ export default function ConfiguracionPage() {
 
       {pestana === 'campos' && <CamposEntidadModal embebido soloLectura={!puedeEditar} campos={campos} onChange={setCampos} />}
       {pestana === 'informe' && <PlantillaInformeConfig />}
+      {pestana === 'correo' && <CorreoEnvioPanel modulo="CONTRATACION_PUBLICA" />}
       {pestana === 'drive' && <CarpetaDrivePanel actual={carpeta} puedeEditar={puedeEditar} onGuardada={setCarpeta} />}
     </div>
   );

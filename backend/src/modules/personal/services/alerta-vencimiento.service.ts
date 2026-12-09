@@ -76,15 +76,6 @@ export class AlertaVencimientoService {
     }
 
     // EMAIL (flujo existente)
-    const config = await this.prisma.notificationConfig.findUnique({
-      where: { companyId },
-    });
-    if (!config?.senderEmail) {
-      throw new BadRequestException(
-        'No hay correo de envío configurado. Ve a "Configurar notificaciones" en la página de Cumplimiento.',
-      );
-    }
-
     const contacto = await this.guardiaContactoService.get(companyId, cedula);
     if (!contacto?.email) {
       throw new BadRequestException(
@@ -108,8 +99,9 @@ export class AlertaVencimientoService {
       to: email,
       subject,
       bodyText,
-      from: config.senderEmail,
-      fromName: config.senderName,
+      // Casilla de RRHH (o la general de la empresa). Si no hay ninguna, sendMail avisa: «Configura el correo de envío en RRHH → Configuración».
+      companyId,
+      modulo: 'RRHH',
     });
 
     await this.registrarAlertas(companyId, pendientes);

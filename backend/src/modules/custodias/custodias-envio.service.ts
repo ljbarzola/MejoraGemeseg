@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { GmailMailService, MENSAJE_SIN_REMITENTE, esErrorSinRemitente, type CorreoAdjunto } from '../mail/gmail-mail.service';
+import { GmailMailService, esErrorSinRemitente, mensajeSinRemitente, type CorreoAdjunto } from '../mail/gmail-mail.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { CustodiasService } from './custodias.service';
@@ -385,9 +385,6 @@ export class CustodiasEnvioService {
     const { adjuntos } = await this.construirAdjuntos(custodiaId, companyId, documentos, incluirNoRealizadas, false);
     texto = await this.conEnlaceDeFotos(custodiaId, companyId, viaje.numeroGuia, texto);
 
-    // Remitente: el que la empresa configuró en «Configurar notificaciones», como el resto de correos del sistema.
-    const notif = await this.prisma.notificationConfig.findUnique({ where: { companyId } });
-
     let ok = true;
     let detalle: string | null = null;
     let sinRemitente = false;
@@ -398,13 +395,14 @@ export class CustodiasEnvioService {
         subject: asunto,
         bodyText: texto,
         attachments: adjuntos,
-        from: notif?.senderEmail ?? null,
-        fromName: notif?.senderName ?? null,
+        // Remitente: la casilla «Operaciones y Custodias» (o la general de la empresa si no hay), como indica la Configuración.
+        companyId,
+        modulo: 'CUSTODIAS',
       });
     } catch (err) {
       ok = false;
       sinRemitente = esErrorSinRemitente(err);
-      detalle = sinRemitente ? MENSAJE_SIN_REMITENTE : ((err as Error)?.message ?? 'Error desconocido').slice(0, 1000);
+      detalle = sinRemitente ? mensajeSinRemitente('CUSTODIAS') : ((err as Error)?.message ?? 'Error desconocido').slice(0, 1000);
       this.logger.error(`No se pudo enviar los documentos de la custodia ${viaje.numeroGuia} al cliente: ${detalle}`);
     }
 
@@ -425,9 +423,9 @@ export class CustodiasEnvioService {
 
     if (!ok) {
       // Sin casilla de envío: se dice qué hacer (se configura una vez en Mi Empresa), no un error genérico.
-      if (sinRemitente) throw new BadRequestException(MENSAJE_SIN_REMITENTE);
+      if (sinRemitente) throw new BadRequestException(mensajeSinRemitente('CUSTODIAS'));
       throw new HttpException(
-        'No se pudo enviar el correo. Revisa las direcciones y el correo de envío de la empresa (Mi Empresa → Correo de envío) e intenta de nuevo.',
+        'No se pudo enviar el correo. Revisa las direcciones y el correo de envío (Custodias → Configuración → Envío al cliente) e intenta de nuevo.',
         HttpStatus.BAD_GATEWAY,
       );
     }
@@ -605,7 +603,6 @@ export class CustodiasEnvioService {
       return;
     }
     texto = await this.conEnlaceDeFotos(custodiaId, companyId, viaje.numeroGuia, texto);
-    const notif = await this.prisma.notificationConfig.findUnique({ where: { companyId } });
 
     try {
       await this.mail.sendMail({
@@ -614,18 +611,19 @@ export class CustodiasEnvioService {
         subject: asunto,
         bodyText: texto,
         attachments: adjuntos,
-        from: notif?.senderEmail ?? null,
-        fromName: notif?.senderName ?? null,
+        // Remitente: la casilla «Operaciones y Custodias» (o la general de la empresa si no hay), como indica la Configuración.
+        companyId,
+        modulo: 'CUSTODIAS',
       });
     } catch (err) {
       const detalle = ((err as Error)?.message ?? 'Error desconocido').slice(0, 1000);
       this.logger.error(`No se pudo enviar automáticamente los documentos de la custodia ${viaje.numeroGuia}: ${detalle}`);
       const sinRemitente = esErrorSinRemitente(err);
-      await terminar({ estado: 'ERROR', ok: false, para: filtroPara.enviar, copia: filtroCopia.enviar, error: sinRemitente ? MENSAJE_SIN_REMITENTE : detalle });
+      await terminar({ estado: 'ERROR', ok: false, para: filtroPara.enviar, copia: filtroCopia.enviar, error: sinRemitente ? mensajeSinRemitente('CUSTODIAS') : detalle });
       await this.avisarOperaciones(
         companyId,
         `Custodia ${viaje.numeroGuia}: envío automático fallido`,
-        `No se pudo enviar automáticamente los documentos de ${viaje.numeroGuia} al cliente. ${sinRemitente ? `${MENSAJE_SIN_REMITENTE} Luego envíalos ` : 'Envíalos '}desde «Enviar al cliente».`,
+        `No se pudo enviar automáticamente los documentos de ${viaje.numeroGuia} al cliente. ${sinRemitente ? `${mensajeSinRemitente('CUSTODIAS')} Luego envíalos ` : 'Envíalos '}desde «Enviar al cliente».`,
       );
       return;
     }
