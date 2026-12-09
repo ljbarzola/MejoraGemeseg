@@ -20,6 +20,11 @@ function menorMil(n: number): string {
   return partes.join(' ');
 }
 
+/** «uno» → «un» y «veintiuno» → «veintiún» cuando va antes de un sustantivo («un mil», «veintiún mil»). */
+function apocopar(texto: string): string {
+  return texto.replace(/veintiuno$/, 'veintiún').replace(/uno$/, 'un');
+}
+
 /** Entero de 0 a 999 999 999 en letras. */
 export function enteroEnLetras(n: number): string {
   if (n === 0) return 'cero';
@@ -27,13 +32,18 @@ export function enteroEnLetras(n: number): string {
   const miles = Math.floor((n % 1_000_000) / 1000);
   const resto = n % 1000;
   const partes: string[] = [];
-  if (millones) partes.push(millones === 1 ? 'un millón' : `${enteroEnLetras(millones).replace(/uno$/, 'un')} millones`);
-  if (miles) partes.push(miles === 1 ? 'mil' : `${menorMil(miles).replace(/uno$/, 'un')} mil`);
+  if (millones) partes.push(millones === 1 ? 'un millón' : `${apocopar(enteroEnLetras(millones))} millones`);
+  // «un mil»: así se escribe en un contrato ecuatoriano («UN MIL DOSCIENTOS CINCUENTA»).
+  if (miles) partes.push(`${apocopar(menorMil(miles))} mil`);
   if (resto) partes.push(menorMil(resto));
   return partes.join(' ');
 }
 
-/** «200.5» → «Doscientos con 50/100 dólares». Devuelve '' si no es un número válido. */
+/**
+ * Valor en letras al estilo de un contrato ecuatoriano:
+ * 1250 → «UN MIL DOSCIENTOS CINCUENTA 00/100 DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA».
+ * Devuelve '' si no es un número válido (negativo, vacío o de mil millones en adelante).
+ */
 export function dineroEnLetras(valor: number | string | null | undefined): string {
   if (valor === null || valor === undefined || valor === '') return '';
   const n = typeof valor === 'number' ? valor : Number(String(valor).replace(',', '.'));
@@ -41,6 +51,7 @@ export function dineroEnLetras(valor: number | string | null | undefined): strin
   const centavos = Math.round(n * 100);
   const enteros = Math.floor(centavos / 100);
   const cts = String(centavos % 100).padStart(2, '0');
-  const letras = enteroEnLetras(enteros);
-  return `${letras.charAt(0).toUpperCase()}${letras.slice(1)} con ${cts}/100 dólares`;
+  // Un dólar es «UN», no «UNO»; cualquier otro final «uno» también se apocopa antes de «dólares».
+  const letras = apocopar(enteroEnLetras(enteros));
+  return `${letras.toUpperCase()} ${cts}/100 DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA`;
 }

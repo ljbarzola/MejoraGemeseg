@@ -271,7 +271,9 @@ export const cambiarTipoDocumento = (id: number, tipo: string, tipoOtro?: string
   api.patch(`/ventas/contratos/${id}/tipo`, { tipo, tipoOtro }).then(r => r.data);
 
 // ¿Está conectada la firma electrónica (SignWell)? Mientras no lo esté, enviar a firma no funciona.
-export const getEstadoFirmaElectronica = (): Promise<{ signwellConfigurado: boolean }> =>
+// `modoPrueba`: lo que se envíe no tiene validez legal. `permitidosEnPruebas`: únicos correos a los que se puede enviar fuera de producción.
+export interface EstadoFirmaElectronica { signwellConfigurado: boolean; modoPrueba: boolean; permitidosEnPruebas: string[] }
+export const getEstadoFirmaElectronica = (): Promise<EstadoFirmaElectronica> =>
   api.get('/ventas/contratos/estado-firma').then(r => r.data);
 
 // Carpeta raíz de Drive para los documentos de Contratos: ID fijo en

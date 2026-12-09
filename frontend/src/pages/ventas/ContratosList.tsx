@@ -12,7 +12,7 @@ import RowActionsMenu from '../../components/common/RowActionsMenu';
 import TemplateHelpModal from '../../components/ventas/TemplateHelpModal';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import SubirDocumentoModal from '../../components/ventas/SubirDocumentoModal';
-import DocumentacionProximamente from '../../components/ventas/DocumentacionProximamente';
+import AvisoFirmaElectronica from '../../components/ventas/AvisoFirmaElectronica';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useSortableTable } from '../../hooks/useSortableTable';
@@ -276,7 +276,7 @@ export default function ContratosList() {
         }
       />
 
-      <DocumentacionProximamente />
+      <AvisoFirmaElectronica />
 
       <div className="filter-bar">
         <div className="filter-bar-fields">

@@ -9,8 +9,9 @@ import { dineroEnLetras } from './numeroEnLetras';
 export const CAMPOS_CONTRATO = [
   { key: 'contrato:servicios', label: 'Servicios contratados' },
   { key: 'contrato:valorMensual', label: 'Valor mensual (número)' },
-  { key: 'contrato:valorMensualLetras', label: 'Valor mensual en letras' },
+  { key: 'contrato:valorMensualLetras', label: 'Valor mensual en letras (UN MIL DOSCIENTOS… 00/100 DÓLARES…)' },
   { key: 'contrato:valorTotal', label: 'Valor total de la venta (número)' },
+  { key: 'contrato:valorTotalLetras', label: 'Valor total de la venta en letras' },
   { key: 'contrato:fechaInicio', label: 'Fecha de inicio' },
   { key: 'contrato:fechaFin', label: 'Fecha de fin' },
 ] as const;
@@ -30,6 +31,8 @@ export function valorDeContrato(key: string, c: ContratoComercial): string | str
       return dineroEnLetras(c.monthlyValue);
     case 'contrato:valorTotal':
       return c.totalValue != null ? String(c.totalValue) : '';
+    case 'contrato:valorTotalLetras':
+      return dineroEnLetras(c.totalValue);
     case 'contrato:fechaInicio':
       return dia(c.startDate);
     case 'contrato:fechaFin':

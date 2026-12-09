@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Copy, Eye, RefreshCw } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
-import { getContract, generateContractPdf, sendContract, getContractDocuments, fetchProtectedFile, uploadSignedContract, getContractSignatureStatus, getEstadoFirmaElectronica, cambiarTipoDocumento, SalesContract, SalesContractDocument, SignatureStatus } from '../../services/ventas.service';
+import { getContract, generateContractPdf, sendContract, getContractDocuments, fetchProtectedFile, uploadSignedContract, getContractSignatureStatus, getEstadoFirmaElectronica, cambiarTipoDocumento, SalesContract, SalesContractDocument, SignatureStatus, EstadoFirmaElectronica } from '../../services/ventas.service';
 import { useToast } from '../../contexts/ToastContext';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import TipoDocumentoSelect from '../../components/ventas/TipoDocumentoSelect';
 import { etiquetaTipoDocumento } from '../../utils/documentoTipos';
+import './contratoResult.css';
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   GENERADO: 'PDF generado',
@@ -19,10 +20,33 @@ const SIGNWELL_STATUS_LABELS: Record<string, string> = {
   Draft: 'Borrador', Created: 'Creado', Sending: 'Enviando', Sent: 'Enviado',
   Pending: 'Pendiente de firma', Viewed: 'Visto por el cliente', Completed: 'Firmado',
   'Manually completed': 'Firmado (manual)', Declined: 'Rechazado por el cliente',
-  Canceled: 'Cancelado', Bounced: 'No entregado (rebotó)', Blocked: 'Bloqueado',
+  Canceled: 'Cancelado', Cancelled: 'Cancelado', Signed: 'Firmado', Bounced: 'No entregado (rebotó)', Blocked: 'Bloqueado',
   Error: 'Error', Expired: 'Expirado',
 };
-const signwellStatusLabel = (s: string) => SIGNWELL_STATUS_LABELS[s] || s;
+// SignWell manda unos estados en minúscula («sent», «created») y otros capitalizados: se normaliza antes de traducir.
+const signwellStatusLabel = (s: string) => {
+  const clave = s.trim().toLowerCase().replace(/^[a-z]/, (c) => c.toUpperCase());
+  return SIGNWELL_STATUS_LABELS[clave] || SIGNWELL_STATUS_LABELS[s] || s;
+};
+// Estado del documento en el sistema (el valor guardado no cambia; solo cómo se muestra).
+const ESTADO_DOCUMENTO_LABELS: Record<string, string> = {
+  DRAFT: 'Borrador', GENERATING: 'Generando', READY: 'Listo', SENT: 'Enviado', SIGNED: 'Firmado', CANCELLED: 'Cancelado',
+};
+
+// Avance del envío: 1 = Enviado, 2 = Visto por el cliente, 3 = Firmado (0 = no enviado / no aplica).
+const PASOS_FIRMA = ['Enviado', 'Visto', 'Firmado'];
+function pasoDeFirma(estados: Array<string | null | undefined>): number {
+  let paso = 0;
+  for (const crudo of estados) {
+    if (!crudo) continue;
+    // SignWell a veces manda «sent» y a veces «Sent»: se compara sin distinguir mayúsculas.
+    const e = crudo.trim().toLowerCase().replace(/^[a-z]/, (c) => c.toUpperCase());
+    if (e === 'Completed' || e === 'Manually completed') paso = Math.max(paso, 3);
+    else if (e === 'Viewed') paso = Math.max(paso, 2);
+    else if (['Sent', 'Pending', 'Created', 'Sending'].includes(e)) paso = Math.max(paso, 1);
+  }
+  return paso;
+}
 
 // Cuando el contrato ya se envió a firmar, regenerar el PDF o editar los
 // campos no cancela ese envío en SignWell — el firmante seguiría viendo la
@@ -49,7 +73,8 @@ export default function ContratoResult() {
   const [emailSubject, setEmailSubject] = useState('');
   const [emailBody, setEmailBody] = useState('');
   // null = todavía no se sabe. Mientras SignWell no esté conectado, enviar a firma no funciona.
-  const [signwellListo, setSignwellListo] = useState<boolean | null>(null);
+  const [estadoFirma, setEstadoFirma] = useState<EstadoFirmaElectronica | null>(null);
+  const signwellListo = estadoFirma ? estadoFirma.signwellConfigurado : null;
   // Cambiar el tipo del documento (Contrato, Garantía...).
   const [cambiandoTipo, setCambiandoTipo] = useState(false);
   const [tipoNuevo, setTipoNuevo] = useState('');
@@ -57,7 +82,7 @@ export default function ContratoResult() {
   const [guardandoTipo, setGuardandoTipo] = useState(false);
 
   useEffect(() => {
-    getEstadoFirmaElectronica().then((r) => setSignwellListo(r.signwellConfigurado)).catch(() => setSignwellListo(null));
+    getEstadoFirmaElectronica().then(setEstadoFirma).catch(() => setEstadoFirma(null));
   }, []);
 
   useEffect(() => { if (id) loadContract(+id); }, [id]);
@@ -93,6 +118,16 @@ export default function ContratoResult() {
       setEmailSubject(c.template?.emailSubject?.replace('{{contractId}}', String(c.id)) || `Contrato #${c.id}`);
       setEmailBody(c.template?.emailBody?.replace('{{clientName}}', c.clientName)?.replace('{{contractId}}', String(c.id)) || `Estimado(a) ${c.clientName},\n\nAdjuntamos el contrato #${c.id} para su revisión y firma.\n\nSaludos cordiales.`);
       setSigningUrl(null);
+      setSignatureStatus(null);
+      // Un documento ya enviado y sin firmar muestra su avance real (enviado / visto / firmado) sin tener que pulsar nada.
+      if (c.signwellDocumentId && c.status === 'SENT') {
+        getContractSignatureStatus(cid).then((r) => {
+          setSignatureStatus(r);
+          const url = r.recipients.find((x) => x.signingUrl)?.signingUrl;
+          if (url) setSigningUrl(url);
+          if (r.contractStatus === 'SIGNED') { showToast('¡El contrato ya está firmado!', 'success'); loadContract(cid); }
+        }).catch(() => { /* el botón de actualizar lo reintenta y muestra el aviso */ });
+      }
       getContractDocuments(cid)
         .then(setDocuments)
         .catch((err: any) => {
@@ -122,7 +157,7 @@ export default function ContratoResult() {
     try {
       const result = await generateContractPdf(+id);
       if (result.driveWarning) {
-        showToast(`PDF generado pero no se pudo respaldar en Drive: ${result.driveWarning}`, 'error');
+        showToast('PDF generado, pero no se pudo guardar la copia en Drive. Si se repite, avisa a Sistemas.', 'error');
       }
       loadContract(+id);
     } catch (err: any) {
@@ -160,7 +195,7 @@ export default function ContratoResult() {
         loadContract(+id);
       }
       if (result.driveWarning) {
-        showToast(`El contrato firmado no se pudo respaldar en Drive: ${result.driveWarning}`, 'error');
+        showToast('El contrato ya está firmado, pero no se pudo guardar la copia en Drive. Si se repite, avisa a Sistemas.', 'error');
       }
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Error al consultar el estado', 'error');
@@ -178,7 +213,7 @@ export default function ContratoResult() {
       setSigningUrl(result.signingUrl);
       showToast('Correo enviado correctamente', 'success');
       if (result.driveWarning) {
-        showToast(`Enviado a firma pero no se pudo respaldar en Drive: ${result.driveWarning}`, 'error');
+        showToast('Enviado a firma, pero no se pudo guardar la copia en Drive. Si se repite, avisa a Sistemas.', 'error');
       }
       loadContract(+id);
     } catch (err: any) {
@@ -200,7 +235,7 @@ export default function ContratoResult() {
       const result = await uploadSignedContract(+id, file);
       showToast('PDF firmado subido correctamente', 'success');
       if (result.driveWarning) {
-        showToast(`Subido pero no se pudo respaldar en Drive: ${result.driveWarning}`, 'error');
+        showToast('PDF firmado subido, pero no se pudo guardar la copia en Drive. Si se repite, avisa a Sistemas.', 'error');
       }
       loadContract(+id);
     } catch (err: any) {
@@ -250,7 +285,7 @@ export default function ContratoResult() {
           ayuda={null}
           description={
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              <span style={{ padding: '3px 10px', borderRadius: 12, background: statusColors[contract.status] || '#888', color: '#fff', fontSize: 11, fontWeight: 600 }}>{contract.status}</span>
+              <span style={{ padding: '3px 10px', borderRadius: 12, background: statusColors[contract.status] || '#888', color: '#fff', fontSize: 11, fontWeight: 600 }}>{ESTADO_DOCUMENTO_LABELS[contract.status] || contract.status}</span>
               <span>
                 Tipo:{' '}
                 {etiquetaTipo
@@ -342,9 +377,9 @@ export default function ContratoResult() {
         </div>
       )}
 
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+      <div className="doc-firma-cuerpo" style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         {/* Left: PDF viewer */}
-        <div style={{ flex: 1, overflow: 'auto', background: '#e8e8e8', display: 'flex', justifyContent: 'center', padding: 20 }}>
+        <div className="doc-firma-visor" style={{ flex: 1, overflow: 'auto', background: '#e8e8e8', display: 'flex', justifyContent: 'center', padding: 20 }}>
           {contract.generatedPdfPath ? (
             pdfObjectUrl ? (
               <iframe src={pdfObjectUrl} style={{ width: '100%', height: '100%', border: 'none', background: '#fff', minHeight: 600 }} title="PDF" />
@@ -375,8 +410,8 @@ export default function ContratoResult() {
         </div>
 
         {/* Right: Email config */}
-        <div style={{ width: 380, background: '#fff', borderLeft: '1px solid #ddd', display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0 }}>
-          <div style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+        <div className="doc-firma-panel" style={{ width: 380, background: '#fff', borderLeft: '1px solid #ddd', display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0 }}>
+          <div className="doc-firma-panel-scroll" style={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
           {/* Client fields — qué se le va a pedir al cliente, y cómo (antes o al firmar) */}
           {clientFields.length > 0 && (
             <div style={{ padding: 16, borderBottom: '1px solid #eee' }}>
@@ -447,9 +482,29 @@ export default function ContratoResult() {
                   <RefreshCw size={14} />
                 </button>
               </div>
-              <div style={{ fontSize: 13, marginBottom: signatureStatus ? 8 : 0 }}>
-                {checkingStatus ? 'Consultando...' : signatureStatus ? signwellStatusLabel(signatureStatus.status) : signwellStatusLabel(contract.signwellStatus || 'Sent')}
-              </div>
+              {(() => {
+                const paso = contract.status === 'SIGNED' ? 3 : pasoDeFirma([signatureStatus?.status, ...(signatureStatus?.recipients.map((r) => r.status) ?? []), contract.signwellStatus || 'Sent']);
+                const mal = signatureStatus?.status === 'Declined' || signatureStatus?.status === 'Canceled' || signatureStatus?.status === 'Expired' || signatureStatus?.status === 'Bounced';
+                return (
+                  <>
+                    <div className="doc-firma-pasos" style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '4px 0 10px' }} aria-label="Avance de la firma">
+                      {PASOS_FIRMA.map((nombre, i) => {
+                        const hecho = paso >= i + 1 && !mal;
+                        return (
+                          <div key={nombre} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: i < 2 ? 1 : '0 0 auto' }}>
+                            <span style={{ width: 22, height: 22, borderRadius: '50%', flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, background: hecho ? '#059669' : '#e2e8f0', color: hecho ? '#fff' : '#64748b' }}>{hecho ? '✓' : i + 1}</span>
+                            <span style={{ fontSize: 12, fontWeight: hecho ? 600 : 400, color: hecho ? '#065f46' : '#64748b' }}>{nombre}</span>
+                            {i < 2 && <span style={{ flex: 1, height: 2, background: paso >= i + 2 && !mal ? '#059669' : '#e2e8f0' }} />}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div style={{ fontSize: 13, marginBottom: signatureStatus ? 8 : 0, color: mal ? '#c33' : undefined }}>
+                      {checkingStatus ? 'Consultando...' : signatureStatus ? signwellStatusLabel(signatureStatus.status) : signwellStatusLabel(contract.signwellStatus || 'Sent')}
+                    </div>
+                  </>
+                );
+              })()}
               {signingUrl && contract.status !== 'SIGNED' && (
                 <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 8 }}
                   title="Copiar link de firma del cliente (SignWell)"
@@ -514,14 +569,20 @@ export default function ContratoResult() {
           <div style={{ padding: 16, borderTop: '1px solid #eee', flexShrink: 0 }}>
             {!subido && signwellListo === false && (
               <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 12, color: '#7c2d12', lineHeight: 1.45 }}>
-                <strong>Firma electrónica: próximamente.</strong> Todavía falta conectar SignWell, por eso no se puede enviar a firma
+                <strong>Firma electrónica sin conectar.</strong> Falta registrar la clave de SignWell en el servidor (avisa a Sistemas), por eso no se puede enviar a firma
                 el documento de {contract.salesClient?.name || contract.clientName}. Si ya lo firmaron por otro medio, sube el PDF firmado.
+              </div>
+            )}
+            {!subido && estadoFirma?.signwellConfigurado && estadoFirma.modoPrueba && (
+              <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 6, padding: '8px 10px', marginBottom: 8, fontSize: 12, color: '#1e3a8a', lineHeight: 1.45 }}>
+                <strong>Modo de prueba.</strong> Lo que se envíe es un documento de prueba, sin validez legal.
+                {estadoFirma.permitidosEnPruebas.length > 0 && <> En este entorno solo se puede enviar a: {estadoFirma.permitidosEnPruebas.join(', ')}.</>}
               </div>
             )}
             {!subido && (
               <button className="auth-btn" onClick={handleSend} disabled={sending || !isReady || signwellListo === false}
                 style={{ width: '100%', ...(isReady && signwellListo !== false ? { background: '#059669' } : {}) }}>
-                {sending ? 'Enviando...' : signwellListo === false ? 'Enviar a firma · Próximamente' : isReady ? 'Enviar a firma electrónica (SignWell)' : 'Genera el PDF primero'}
+                {sending ? 'Enviando...' : signwellListo === false ? 'Enviar a firma · falta conectar SignWell' : isReady ? 'Enviar a firma electrónica (SignWell)' : contract.status === 'SENT' ? 'Ya se envió a firma' : contract.status === 'SIGNED' ? 'Documento firmado' : 'Genera el PDF primero'}
               </button>
             )}
             {contract.status !== 'DRAFT' && contract.status !== 'SIGNED' && (

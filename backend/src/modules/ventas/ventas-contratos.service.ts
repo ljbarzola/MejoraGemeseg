@@ -1,4 +1,5 @@
 import {
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -34,6 +35,8 @@ import {
   deleteContractPdf,
 } from './ventas-files.util';
 import { normalizarTipoDocumento } from './ventas-documento-tipos.const';
+import { correosPruebaPermitidos } from '../custodias/custodias-documentos.util';
+import { formatearFechaLarga, valorParaDocumento, type ValorPlantilla } from './documento-formato.util';
 
 /** Reemplaza las variables del asunto/cuerpo de la plantilla, igual que la vista previa de la ficha. */
 function renderEmailText(text: string, contract: { id: number; clientName: string }): string {
@@ -46,6 +49,33 @@ export interface SendContractOverrides {
   email?: string;
   subject?: string;
   message?: string;
+}
+
+/**
+ * Dónde está LibreOffice. Orden: `LIBREOFFICE_PATH`; en Windows, las carpetas de instalación habituales
+ * (el instalador no lo agrega al PATH, por eso `soffice` a secas no se encontraba); si no, `soffice` del PATH
+ * (en Linux/Docker es donde queda).
+ */
+export function resolverLibreOffice(): string {
+  const configurado = process.env.LIBREOFFICE_PATH?.trim();
+  if (configurado) return configurado;
+  if (process.platform === 'win32') {
+    const bases = [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], 'C:\\Program Files', 'C:\\Program Files (x86)'];
+    for (const base of bases) {
+      if (!base) continue;
+      for (const exe of ['soffice.com', 'soffice.exe']) {
+        const candidato = path.join(base, 'LibreOffice', 'program', exe);
+        if (fs.existsSync(candidato)) return candidato;
+      }
+    }
+  }
+  return 'soffice';
+}
+
+/** Fuera de producción (y de las pruebas automáticas) la firma corre en modo de prueba y solo envía a cuentas permitidas. */
+export function entornoDePruebasFirma(): boolean {
+  const env = process.env.NODE_ENV;
+  return env !== 'production' && env !== 'test';
 }
 
 @Injectable()
@@ -491,7 +521,7 @@ export class VentasContratosService {
       // shape (string or string[] for a multi-select DROPDOWN) — the
       // substitution step below decides how to render each shape (a
       // multi-value field becomes a bulleted list, not a joined string).
-      const templateData: Record<string, string | string[]> = {
+      const templateData: Record<string, ValorPlantilla> = {
         ...Object.fromEntries(
           Object.entries(fieldValues).filter(
             ([key]) => !tableFieldNames.has(key) && !clientTagFieldNames.has(key),
@@ -503,9 +533,18 @@ export class VentasContratosService {
         ClientCompany: contract.clientCompany || '',
         ClientRuc: contract.clientRuc || '',
         ClientAddress: contract.clientAddress || '',
-        ContractDate: new Date().toLocaleDateString('es-EC'),
+        ContractDate: formatearFechaLarga(new Date().toISOString()),
         ContractId: String(contract.id),
       };
+
+      // Fechas en palabras («1 de diciembre de 2026») y valores en dólares («USD 1.250,00») solo al imprimir:
+      // lo guardado en fieldValues no cambia.
+      for (const f of template.fields) {
+        const v = templateData[f.variableName];
+        if (v !== undefined && !tableFieldNames.has(f.variableName)) {
+          templateData[f.variableName] = valorParaDocumento(f, v as string | string[]);
+        }
+      }
 
       // Replace variables only in the actual XML/text parts of the docx.
       // Binary parts (images in word/media/, embedded fonts in word/fonts/,
@@ -615,7 +654,9 @@ export class VentasContratosService {
         where: { id: contractId },
         data: { status: 'DRAFT' },
       });
-      throw new BadRequestException(`Error al generar PDF: ${err.message}`);
+      if (err instanceof HttpException) throw err;
+      this.logger.error(`Error al generar el PDF del documento ${contractId}: ${err?.message}`, err?.stack);
+      throw new BadRequestException('No se pudo generar el PDF del documento. Revisa que la plantilla y sus campos estén completos e inténtalo de nuevo.');
     }
   }
 
@@ -794,7 +835,7 @@ export class VentasContratosService {
    * don't collide on LibreOffice's single-instance profile lock.
    */
   private async convertDocxToPdf(docxBuffer: Buffer): Promise<Buffer> {
-    const sofficePath = process.env.LIBREOFFICE_PATH || 'soffice';
+    const sofficePath = resolverLibreOffice();
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'contrato-pdf-'));
     const docxPath = path.join(workDir, 'input.docx');
     const profileDir = path.join(workDir, 'profile');
@@ -821,6 +862,15 @@ export class VentasContratosService {
         throw new Error('LibreOffice no generó el PDF esperado');
       }
       return fs.readFileSync(pdfPath);
+    } catch (err: any) {
+      // El detalle técnico va al log; a la persona le llega un mensaje corto y accionable.
+      this.logger.error(`No se pudo convertir el documento a PDF con LibreOffice (${sofficePath}): ${err?.message}`);
+      if (err?.code === 'ENOENT') {
+        throw new BadRequestException(
+          'El servidor no tiene instalado el programa que convierte el documento a PDF (LibreOffice). Avisa a Sistemas.',
+        );
+      }
+      throw new BadRequestException('No se pudo convertir el documento a PDF. Inténtalo de nuevo; si se repite, avisa a Sistemas.');
     } finally {
       fs.rmSync(workDir, { recursive: true, force: true });
     }
@@ -944,7 +994,7 @@ export class VentasContratosService {
   private substituteInsertedValue(
     content: string,
     key: string,
-    value: string | string[],
+    value: ValorPlantilla,
   ): string {
     content = this.spliceBoldValue(content, `[${key}]`, value);
     content = this.spliceBoldValue(content, `<<${key}>>`, value);
@@ -987,14 +1037,23 @@ export class VentasContratosService {
     }
   }
 
+  /** Texto visible (sin etiquetas XML) que hay justo antes de la posición `idx` del documento. */
+  private textoPlanoAntes(content: string, idx: number): string {
+    return content
+      .slice(Math.max(0, idx - 800), idx)
+      .replace(/<[^>]*>/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&#36;/g, '$')
+      .replace(/&nbsp;/g, ' ');
+  }
+
   private spliceBoldValue(
     content: string,
     placeholder: string,
-    value: string | string[],
+    valorCrudo: ValorPlantilla,
   ): string {
     let result = '';
     let searchFrom = 0;
-    const plainValue = Array.isArray(value) ? value.join(', ') : value;
 
     while (true) {
       const idx = content.indexOf(placeholder, searchFrom);
@@ -1002,6 +1061,12 @@ export class VentasContratosService {
         result += content.slice(searchFrom);
         break;
       }
+
+      // Si el valor depende de lo que se escribió justo antes (el «USD»), se resuelve con el texto previo sin etiquetas.
+      const value: string | string[] = typeof valorCrudo === 'function'
+        ? valorCrudo(this.textoPlanoAntes(content, idx))
+        : valorCrudo;
+      const plainValue = Array.isArray(value) ? value.join(', ') : value;
 
       const tOpenStart = this.findLastOpenTag(content, '<w:t', idx);
       const tOpenEnd = tOpenStart === -1 ? -1 : content.indexOf('>', tOpenStart);
@@ -1137,20 +1202,22 @@ export class VentasContratosService {
 
     // "Para" editado en la ficha: el contrato queda registrado con el email al
     // que realmente se envió (el estado de firma y los reenvíos dependen de él).
+    // Se guarda SOLO si el envío se hace: si se bloquea (entorno de pruebas, clave, etc.) el correo escrito no queda grabado.
     const email = overrides.email?.trim();
-    if (email && email !== contract.clientEmail) {
-      await this.prisma.salesContract.update({
-        where: { id: contract.id },
-        data: { clientEmail: email },
-      });
-      contract.clientEmail = email;
-    }
+    const emailCambiado = !!email && email !== contract.clientEmail;
+    if (emailCambiado) contract.clientEmail = email as string;
 
     const { documentId, signingUrl, driveWarning } =
       await this.sendToSignWellInternal(contract, pdfBuffer, {
         subject: overrides.subject,
         message: overrides.message,
       });
+    if (emailCambiado) {
+      await this.prisma.salesContract.update({
+        where: { id: contract.id },
+        data: { clientEmail: email as string },
+      });
+    }
     // `signingUrl` no se persiste (SignWell no lo repite tal cual en el GET
     // de estado — ver `getSignatureStatus`, que sí expone el suyo propio por
     // firmante) — se devuelve solo para que quien envía pueda copiarlo aquí
@@ -1194,7 +1261,20 @@ export class VentasContratosService {
     // binding, so accidentally sending a real contract while wiring this up
     // costs nothing. Set SIGNWELL_TEST_MODE=false explicitly once this has
     // been verified end to end.
-    const testMode = process.env.SIGNWELL_TEST_MODE !== 'false';
+    // Fuera de producción siempre es modo de prueba, aunque la variable diga otra cosa.
+    const pruebas = entornoDePruebasFirma();
+    const testMode = pruebas || process.env.SIGNWELL_TEST_MODE !== 'false';
+
+    // SEGURIDAD: fuera de producción el correo de firma solo sale a las cuentas de prueba permitidas
+    // (CORREO_PRUEBA_PERMITIDOS); a un cliente real nunca debe llegarle algo de un entorno local.
+    if (pruebas) {
+      const permitidos = correosPruebaPermitidos(process.env.CORREO_PRUEBA_PERMITIDOS);
+      if (!permitidos.includes(String(contract.clientEmail || '').trim().toLowerCase())) {
+        throw new BadRequestException(
+          `Este es un entorno de pruebas: solo se puede enviar a firma a ${permitidos.join(', ')}. Cambia el correo en «Para» y vuelve a intentar.`,
+        );
+      }
+    }
 
     const SIGNATURE_TAG_TYPES = ['SIGNATURE', 'INITIAL', 'CHECKBOX'];
     const hasOwnSignatureTag = (contract.template.fields || []).some(
@@ -1276,8 +1356,19 @@ export class VentasContratosService {
       this.logger.error(
         `SignWell rechazó el documento del contrato ${contract.id}: ${JSON.stringify(err.response?.data ?? err.message)}`,
       );
+      const status = err.response?.status;
+      const texto = JSON.stringify(providerMessage ?? '').toLowerCase();
+      if (status === 401 || status === 403) {
+        throw new BadRequestException('SignWell no aceptó la clave de la empresa. Avisa a Sistemas para revisarla.');
+      }
+      if (texto.includes('verify your email')) {
+        throw new BadRequestException('La cuenta de SignWell tiene pendiente verificar su correo. Avisa a Sistemas.');
+      }
+      if (status === 429) {
+        throw new BadRequestException('SignWell recibió demasiadas solicitudes. Espera un momento e inténtalo de nuevo.');
+      }
       throw new BadRequestException(
-        `Error al enviar: ${providerMessage ? JSON.stringify(providerMessage) : err.message}`,
+        'No se pudo enviar el documento a firma. El detalle quedó registrado; revisa el correo del destinatario y vuelve a intentar, o avisa a Sistemas.',
       );
     }
   }
@@ -1432,8 +1523,11 @@ export class VentasContratosService {
       );
     } catch (err: any) {
       const providerMessage = err.response?.data?.errors || err.response?.data?.message;
+      this.logger.error(
+        `No se pudo consultar el estado del contrato ${contractId} en SignWell: ${JSON.stringify(providerMessage ?? err.message)}`,
+      );
       throw new BadRequestException(
-        `Error al consultar el estado: ${providerMessage ? JSON.stringify(providerMessage) : err.message}`,
+        'No se pudo consultar el estado de la firma en SignWell. Inténtalo de nuevo en unos minutos.',
       );
     }
 
@@ -1661,7 +1755,14 @@ export class VentasContratosService {
 
   /** ¿Está conectada la firma electrónica (SignWell)? Para avisar en pantalla antes de intentar enviar. */
   estadoFirmaElectronica() {
-    return { signwellConfigurado: !!this.getSignWellKey() };
+    const pruebas = entornoDePruebasFirma();
+    return {
+      signwellConfigurado: !!this.getSignWellKey(),
+      // true = lo que se envíe NO tiene validez legal (documento de prueba de SignWell).
+      modoPrueba: pruebas || process.env.SIGNWELL_TEST_MODE !== 'false',
+      // Solo fuera de producción: únicas direcciones a las que se puede enviar.
+      permitidosEnPruebas: pruebas ? correosPruebaPermitidos(process.env.CORREO_PRUEBA_PERMITIDOS) : [],
+    };
   }
 
   // ==================== FILE ACCESS / DOCUMENT HISTORY ====================
