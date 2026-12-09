@@ -192,7 +192,7 @@ export default function ContratoResult() {
   const handleEnviarEnlace = async () => {
     if (!contract) return;
     const correo = enlaceCorreo.trim();
-    if (!/^[^s@]+@[^s@]+.[^s@]+$/.test(correo)) { setEnlaceError('Escribe un correo válido para el cliente.'); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { setEnlaceError('Escribe un correo válido para el cliente.'); return; }
     setEnviandoEnlace(true);
     setEnlaceError('');
     try {

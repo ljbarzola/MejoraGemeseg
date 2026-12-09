@@ -100,22 +100,13 @@ export function nombreDocumentoParaCliente(c: {
   return etiquetaTipoDocumento(c.documentType, c.documentTypeOther) || c.templateName?.trim() || 'Documento';
 }
 
-/** Párrafo que explica para qué se pide la información, según lo que le toca al cliente. */
+/** Párrafo que explica para qué se pide la información (la lista de campos va aparte, debajo). */
 export function propositoParaCliente(campos: CampoDelCliente[], empresa: string): string {
-  const enlace = campos.filter((c) => c.donde === 'ENLACE').map((c) => c.label);
-  const firma = campos.filter((c) => c.donde === 'FIRMA').map((c) => c.label);
-  const partes: string[] = [];
-  if (enlace.length) {
-    partes.push(`${empresa} necesita que completes ${listaEnTexto(enlace)} para preparar tu documento.`);
-  } else {
-    partes.push(`${empresa} necesita tu información para preparar tu documento.`);
-  }
-  if (firma.length) {
-    partes.push(`Luego recibirás un correo para firmarlo y completar ${listaEnTexto(firma)}.`);
-  } else {
-    partes.push('Luego recibirás un correo para firmarlo electrónicamente.');
-  }
-  return partes.join(' ');
+  const hayEnlace = campos.some((c) => c.donde === 'ENLACE');
+  const primera = hayEnlace
+    ? `${empresa} necesita que completes tu información para preparar tu documento.`
+    : `${empresa} necesita tu información para preparar tu documento.`;
+  return `${primera} Al enviarla, te llegará un correo para firmarlo electrónicamente.`;
 }
 
 /** Correo breve, en tercera persona, que lleva el enlace para completar la información. */

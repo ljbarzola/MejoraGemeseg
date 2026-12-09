@@ -467,7 +467,7 @@ export class VentasContratosService {
     await this.avisarAlVendedor(
       contract,
       'El cliente completó su información',
-      `${contract.clientName} completó el documento ${contract.contractNumber || `#${contract.id}`}. Se está preparando para firma; si no sale solo, ábrelo y pulsa «Generar y enviar».`,
+      `${contract.clientName} completó el documento ${contract.contractNumber || `#${contract.id}`}. Debe salir a firma solo; si en la ficha no aparece como enviado, pulsa «Generar y enviar».`,
     );
     return { success: true };
   }
