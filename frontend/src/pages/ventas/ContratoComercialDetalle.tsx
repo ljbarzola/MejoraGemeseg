@@ -11,6 +11,8 @@ import SubirDocumentoModal from '../../components/ventas/SubirDocumentoModal';
 import IncidentesContrato from '../../components/ventas/IncidentesContrato';
 import { useToast } from '../../contexts/ToastContext';
 import { etiquetaTipoDocumento } from '../../utils/documentoTipos';
+import ColumnFilter, { FilaSinResultados } from '../../components/common/ColumnFilter';
+import { useColumnFilters } from '../../hooks/useColumnFilters';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import {
   getContratoComercial,
@@ -24,6 +26,7 @@ import {
   GARANTIA_LABEL,
   getContracts,
   getServicios,
+  getEstadoFirmaElectronica,
   type ContratoComercial,
   type SalesContract,
   type SalesServicio,
@@ -68,6 +71,9 @@ export default function ContratoComercialDetalle() {
   const [mostrarAsociar, setMostrarAsociar] = useState(false);
   const [confirmarOtroDoc, setConfirmarOtroDoc] = useState(false);
   const [subiendoDoc, setSubiendoDoc] = useState(false);
+  // null = todavía no se sabe. Sin SignWell conectado no se puede enviar a firma.
+  const [firmaLista, setFirmaLista] = useState<boolean | null>(null);
+  useEffect(() => { getEstadoFirmaElectronica().then((r) => setFirmaLista(r.signwellConfigurado)).catch(() => setFirmaLista(null)); }, []);
 
   const cargar = async () => {
     try {
@@ -83,6 +89,22 @@ export default function ContratoComercialDetalle() {
     }
   };
   useEffect(() => { cargar(); }, [id]);
+
+  // Filtros y orden en la cabecera de la tabla de documentos (mismo botón único que el resto de las tablas).
+  type DocFila = NonNullable<ContratoComercial['documents']>[number];
+  const cfDocs = useColumnFilters<DocFila>(contrato?.documents ?? [], [
+    { key: 'documento', etiqueta: 'Documento', tipo: 'texto', getValue: (d) => String(d.contract.fieldValues?.titulo || d.contract.contractNumber || `Documento #${d.contractId}`) },
+    {
+      key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', vacio: 'Sin tipo',
+      getValues: (d) => (d.contract.documentType ? { valor: d.contract.documentType, etiqueta: etiquetaTipoDocumento(d.contract.documentType, d.contract.documentTypeOther) || d.contract.documentType } : null),
+    },
+    {
+      key: 'origen', etiqueta: 'Origen', tipo: 'valores',
+      getValues: (d) => (d.contract.template ? { valor: String(d.contract.template.name), etiqueta: d.contract.template.name } : { valor: 'subido', etiqueta: 'Subido (sin plantilla)' }),
+    },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(DOC_ESTADO), getValues: (d) => ({ valor: d.contract.status, etiqueta: DOC_ESTADO[d.contract.status]?.label || d.contract.status }) },
+    { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', getValue: (d) => d.contract.createdAt },
+  ]);
 
   if (error) {
     return (
@@ -156,6 +178,15 @@ export default function ContratoComercialDetalle() {
   const yaTieneDocs = (contrato.documents || []).length > 0;
   const irAGenerar = () =>
     navigate(`/ventas/documentacion/nuevo?clienteId=${contrato.salesClientId}&contratoId=${contrato.id}`);
+  // «Enviar a firma»: lleva al documento ya generado (estado «Listo») para mandarlo; si aún no hay, avisa y lleva a generarlo.
+  const enviarAFirma = () => {
+    const listo = (contrato.documents || []).find((d) => d.contract.status === 'READY');
+    if (listo) { navigate(`/ventas/documentacion/${listo.contractId}`); return; }
+    const enviado = (contrato.documents || []).find((d) => d.contract.status === 'SENT');
+    if (enviado) { showToast('Ese documento ya se envió a firma: abre el documento para ver su estado.', 'info'); navigate(`/ventas/documentacion/${enviado.contractId}`); return; }
+    showToast('Primero genera el documento de este contrato; cuando esté listo, lo envías a firma.', 'info');
+    irAGenerar();
+  };
   const primerDoc = contrato.documents?.[0];
   const nombrePrimerDoc = primerDoc ? (primerDoc.contract.contractNumber || `#${primerDoc.contractId}`) : '';
 
@@ -355,10 +386,13 @@ export default function ContratoComercialDetalle() {
           <div className="header-actions header-actions--ancho-movil">
           <button
             className="btn-secondary"
-            disabled
-            title="Estamos probando el envío por correo; por ahora genera el archivo y envíalo desde Documentación"
+            disabled={firmaLista === false}
+            onClick={enviarAFirma}
+            title={firmaLista === false
+              ? 'La firma electrónica todavía no está conectada (falta la clave de SignWell). Avisa a Sistemas.'
+              : 'Envía al cliente el documento generado para que lo firme desde su correo'}
           >
-            <Mail size={15} /> Enviar a firma por correo · Próximamente
+            <Mail size={15} /> Enviar a firma
           </button>
           <button className="auth-btn" onClick={() => setSubiendoDoc(true)}
             title="Sube un documento que ya tienes hecho (contrato firmado, garantía...) y elige de qué tipo es">
@@ -375,23 +409,26 @@ export default function ContratoComercialDetalle() {
 
         {(contrato.documents || []).length === 0 ? (
           <p style={{ color: '#888', fontSize: 13, margin: '0 0 12px' }}>
-            {producto ? 'Esta venta' : 'Este contrato'} aún no tiene documentos. Sube con «Subir documento» el contrato firmado, la garantía u otro PDF y elige su tipo; también quedará en Documentación. La generación automática desde una plantilla llegará pronto.
+            {producto ? 'Esta venta' : 'Este contrato'} aún no tiene documentos. Sube con «Subir documento» el contrato firmado, la garantía u otro PDF y elige su tipo; también quedará en Documentación. O arma el documento con los datos del contrato desde una plantilla con «Generar documento».
           </p>
         ) : (
           <div className="tasks-table-wrapper" style={{ marginBottom: 12 }}>
             <table className="tasks-table">
               <thead>
                 <tr>
-                  <th>Documento</th>
-                  <th>Tipo</th>
-                  <th>Origen</th>
-                  <th>Estado</th>
-                  <th>Fecha</th>
+                  <th>Documento <ColumnFilter cf={cfDocs} col="documento" orden={cfDocs.ordenDe('documento')} /></th>
+                  <th>Tipo <ColumnFilter cf={cfDocs} col="tipo" orden={cfDocs.ordenDe('tipo')} /></th>
+                  <th>Origen <ColumnFilter cf={cfDocs} col="origen" orden={cfDocs.ordenDe('origen')} /></th>
+                  <th>Estado <ColumnFilter cf={cfDocs} col="estado" orden={cfDocs.ordenDe('estado')} /></th>
+                  <th>Fecha <ColumnFilter cf={cfDocs} col="fecha" orden={cfDocs.ordenDe('fecha')} /></th>
                   <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
-                {contrato.documents!.map((d) => {
+                {cfDocs.filas.length === 0 && (
+                  <FilaSinResultados columnas={6} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={cfDocs.hayFiltros ? cfDocs.limpiar : undefined} />
+                )}
+                {cfDocs.filas.map((d) => {
                   const est = DOC_ESTADO[d.contract.status] || { label: d.contract.status, color: '#888' };
                   return (
                     <tr key={d.contractId} style={{ cursor: 'pointer' }} onClick={() => navigate(`/ventas/documentacion/${d.contractId}`)}>

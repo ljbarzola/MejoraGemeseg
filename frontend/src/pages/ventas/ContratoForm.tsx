@@ -91,7 +91,10 @@ export default function ContratoForm() {
     } else if (templateId) {
       loadTemplate(+templateId);
     }
-  }, [templateId, contractId, isEditMode, templates]);
+    // `templates` no entra en las dependencias: recargar la plantilla cuando llega la lista vaciaba los campos
+    // que el contrato elegido (?contratoId=) ya había llenado, y el documento quedaba sin servicios ni valores.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateId, contractId, isEditMode]);
 
   const loadTemplates = async () => {
     try {
@@ -197,20 +200,26 @@ export default function ContratoForm() {
     aplicarContrato(c);
   };
   // Llegar con ?contratoId= (desde el detalle del contrato): se llena todo apenas estén cargados contratos y plantilla.
-  const ultimoAplicado = useRef('');
+  // Se compara el objeto de la plantilla (no solo su id): cada carga de la plantilla reinicia los campos, y hay que volver a llenarlos.
+  const ultimoAplicado = useRef<{ agreementId: number | ''; template: SalesTemplate | null }>({ agreementId: '', template: null });
   useEffect(() => {
     if (isEditMode || !agreementId || !contratoElegido || !selectedTemplate) return;
-    const clave = `${agreementId}-${selectedTemplate.id}`;
-    if (ultimoAplicado.current === clave) return;
-    ultimoAplicado.current = clave;
-    if (!clientName && clients.length) {
-      const client = clients.find((x) => x.id === contratoElegido.salesClientId);
-      if (client) applyClientContactInfo(client);
-    }
+    if (ultimoAplicado.current.agreementId === agreementId && ultimoAplicado.current.template === selectedTemplate) return;
+    ultimoAplicado.current = { agreementId, template: selectedTemplate };
     setSelectedClientId(contratoElegido.salesClientId);
     aplicarContrato(contratoElegido);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se aplica una vez por contrato y plantilla.
-  }, [agreementId, contratoElegido, selectedTemplate, clients]);
+  }, [agreementId, contratoElegido, selectedTemplate]);
+
+  // Datos de envío (nombre y correo) del cliente del contrato elegido: aparte de lo anterior porque la lista de clientes
+  // puede llegar después que el contrato y la plantilla.
+  useEffect(() => {
+    if (isEditMode || !contratoElegido || clientName || clientEmail) return;
+    const client = clients.find((x) => x.id === contratoElegido.salesClientId);
+    if (client) applyClientContactInfo(client);
+    else if (clients.length) setClientName(contratoElegido.salesClient.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando llegan los clientes o cambia el contrato.
+  }, [clients, contratoElegido]);
 
   const opcionesContrato = [...contratosCliente]
     .sort((a, b) => a.salesClient.name.localeCompare(b.salesClient.name, 'es') || b.startDate.localeCompare(a.startDate))
@@ -220,6 +229,9 @@ export default function ContratoForm() {
       detalle: `${c.kind === 'PRODUCTO' ? 'Venta única' : 'Servicio'} · desde el ${diaCorto(c.startDate.slice(0, 10))}${c.endDate ? ` hasta el ${diaCorto(c.endDate.slice(0, 10))}` : ' · sin fecha de fin'}`,
     }));
 
+  // Los campos de la plantilla que vienen de un dato del cliente (nombre, RUC, dirección…), no del contrato.
+  const camposDeCliente = (fields: SalesTemplateField[]) => fields.filter((f) => !!f.clientFieldKey && !esCampoContrato(f.clientFieldKey) && f.fieldType !== 'TABLE');
+
   const handleAutocompleteClientFields = (fields: SalesTemplateField[]) => {
     if (!selectedClientId) {
       showToast('No se ha escogido un cliente aún', 'error');
@@ -227,24 +239,49 @@ export default function ContratoForm() {
     }
     const client = clients.find((c) => c.id === selectedClientId);
     if (!client) return;
+    // Lo que de verdad cambia: solo se cuentan los campos que quedan con un valor distinto al que tenían.
+    const cambios: Record<string, string> = {};
+    camposDeCliente(fields).forEach((f) => {
+      const v = salesClientValue(client, f.clientFieldKey!);
+      if (v && String(fieldValues[f.variableName] ?? '') !== v) cambios[f.variableName] = v;
+    });
+    const n = Object.keys(cambios).length;
+    if (n === 0) {
+      showToast(`No hay nada nuevo que llenar: los campos de ${client.name} ya tienen sus datos o el cliente no los tiene registrados.`, 'info');
+      return;
+    }
+    setFieldValues((prev) => ({ ...prev, ...cambios }));
+    showToast(n === 1 ? `Se llenó 1 campo con los datos de ${client.name}.` : `Se llenaron ${n} campos con los datos de ${client.name}.`, 'success');
+  };
+
+  // Al llegar el cliente (del contrato o elegido) y la plantilla, los campos de cliente que estén vacíos se llenan solos,
+  // sin pulsar nada. Una vez por cliente y plantilla cargada (si el vendedor luego borra un valor, no se le vuelve a poner).
+  const clienteAplicado = useRef<{ clientId: number | ''; template: SalesTemplate | null }>({ clientId: '', template: null });
+  useEffect(() => {
+    if (isEditMode || !selectedClientId || !selectedTemplate || clients.length === 0) return;
+    if (clienteAplicado.current.clientId === selectedClientId && clienteAplicado.current.template === selectedTemplate) return;
+    const client = clients.find((c) => c.id === selectedClientId);
+    if (!client) return;
+    clienteAplicado.current = { clientId: selectedClientId, template: selectedTemplate };
     setFieldValues((prev) => {
       const next: Record<string, any> = { ...prev };
-      fields.forEach((f) => {
-        if (!f.clientFieldKey) return;
-        const v = salesClientValue(client, f.clientFieldKey);
-        if (v) next[f.variableName] = v;
+      camposDeCliente(selectedTemplate.fields || []).forEach((f) => {
+        const v = salesClientValue(client, f.clientFieldKey!);
+        if (v && !String(next[f.variableName] ?? '').trim()) next[f.variableName] = v;
       });
       return next;
     });
-    showToast('Campos de cliente autocompletados', 'success');
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo cuando cambia el cliente, la lista de clientes o la plantilla.
+  }, [selectedClientId, clients, selectedTemplate]);
 
   const handleFieldChange = (varName: string, value: string) => {
     setFieldValues((prev) => {
       const next = { ...prev, [varName]: value };
-      // Si este campo es el valor mensual, los campos «valor mensual en letras» se reescriben solos.
-      if (allFields.find((f) => f.variableName === varName)?.clientFieldKey === 'contrato:valorMensual') {
-        allFields.filter((f) => f.clientFieldKey === 'contrato:valorMensualLetras').forEach((f) => { next[f.variableName] = dineroEnLetras(value); });
+      // Si este campo es el valor mensual (o el total de la venta), los campos «... en letras» se reescriben solos.
+      const clave = allFields.find((f) => f.variableName === varName)?.clientFieldKey;
+      if (clave === 'contrato:valorMensual' || clave === 'contrato:valorTotal') {
+        const claveLetras = `${clave}Letras`;
+        allFields.filter((f) => f.clientFieldKey === claveLetras).forEach((f) => { next[f.variableName] = dineroEnLetras(value); });
       }
       return next;
     });
@@ -339,6 +376,15 @@ export default function ContratoForm() {
       return;
     }
 
+    // Un valor del contrato (mensual o total) en cero o negativo no tiene sentido en un contrato: se avisa y no se guarda.
+    const campoValor = allFields.find((f) => (f.clientFieldKey === 'contrato:valorMensual' || f.clientFieldKey === 'contrato:valorTotal') && !f.isClientField
+      && String(fieldValues[f.variableName] ?? '').trim() !== '' && !(Number(String(fieldValues[f.variableName]).replace(',', '.')) > 0));
+    if (campoValor) {
+      showToast(`El campo «${campoValor.label}» debe ser un valor mayor que cero.`, 'error');
+      focusField(campoValor.variableName);
+      return;
+    }
+
     setLoading(true);
     try {
       if (isEditMode && contractId) {
@@ -399,7 +445,7 @@ export default function ContratoForm() {
         others.push(f);
       }
     }
-    for (const [prefix, fs] of byPrefix) fieldGroups.push({ title: `Campos de (${prefix})`, prefix, fields: fs });
+    for (const [prefix, fs] of byPrefix) fieldGroups.push({ title: `Campos de ${prefix}`, prefix, fields: fs });
     if (others.length > 0) fieldGroups.push({ title: 'Otros', prefix: '', fields: others });
   }
 
