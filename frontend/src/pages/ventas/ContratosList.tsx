@@ -100,12 +100,12 @@ export default function ContratosList() {
   };
 
   const statusColors: Record<string, string> = {
-    DRAFT: '#f59e0b', GENERATING: '#3b82f6', READY: '#10b981',
+    DRAFT: '#f59e0b', DATA_RECEIVED: '#0e7490', GENERATING: '#3b82f6', READY: '#10b981',
     SENT: '#8b5cf6', SIGNED: '#059669', CANCELLED: '#ef4444',
   };
 
   const statusLabels: Record<string, string> = {
-    DRAFT: 'Borrador', GENERATING: 'Generando', READY: 'Listo',
+    DRAFT: 'Borrador', DATA_RECEIVED: 'Datos recibidos, falta generar', GENERATING: 'Generando', READY: 'Listo',
     SENT: 'Enviado', SIGNED: 'Firmado', CANCELLED: 'Cancelado',
   };
 

@@ -5,6 +5,8 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { VentasContratosService } from './ventas-contratos.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { DriveService } from '../personal/services/drive.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { GmailMailService } from '../mail/gmail-mail.service';
 
 jest.mock('axios');
 jest.mock('fs');
@@ -31,6 +33,7 @@ describe('VentasContratosService', () => {
       findMany: jest.Mock;
       create: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       delete: jest.Mock;
     };
     salesTemplate: { findFirst: jest.Mock };
@@ -68,6 +71,7 @@ describe('VentasContratosService', () => {
         findMany: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         delete: jest.fn(),
       },
       salesTemplate: { findFirst: jest.fn() },
@@ -95,6 +99,8 @@ describe('VentasContratosService', () => {
     service = new VentasContratosService(
       prisma as unknown as PrismaService,
       driveService as unknown as DriveService,
+      { create: jest.fn().mockResolvedValue({}) } as unknown as NotificationsService,
+      { sendMail: jest.fn().mockResolvedValue(undefined) } as unknown as GmailMailService,
     );
   });
 
@@ -568,14 +574,16 @@ describe('VentasContratosService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('throws when the client already submitted', async () => {
+    it('answers kindly (no error) when the client already submitted', async () => {
       prisma.salesContract.findFirst.mockResolvedValue(
         makeContract({ clientFillToken: 'tok', clientFilledAt: new Date() }),
       );
 
-      await expect(
-        service.submitPublicFill('tok', {}),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.submitPublicFill('tok', {})).resolves.toEqual({
+        success: true,
+        alreadySubmitted: true,
+      });
+      expect(prisma.salesContract.updateMany).not.toHaveBeenCalled();
     });
 
     it('saves the values and returns success without trying to send when the template has no client TABLE field', async () => {
@@ -590,13 +598,29 @@ describe('VentasContratosService', () => {
           template: { fields: [] },
         }),
       );
-      prisma.salesContract.update.mockResolvedValue(
-        makeContract({ clientFillToken: 'tok', clientFilledAt: new Date() }),
-      );
-
       const result = await service.submitPublicFill('tok', { someKey: [{ a: '1' }] });
 
       expect(result).toEqual({ success: true });
+      expect(axios.post).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('procesarPublico', () => {
+    it('throws when the token does not match any contract', async () => {
+      prisma.salesContract.findFirst.mockResolvedValue(null);
+
+      await expect(service.procesarPublico('bad-token')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('is idempotent: answers ok without regenerating when the document was already sent', async () => {
+      prisma.salesContract.findFirst.mockResolvedValue(
+        makeContract({ clientFillToken: 'tok', clientFilledAt: new Date(), status: 'SENT' }),
+      );
+
+      await expect(service.procesarPublico('tok')).resolves.toEqual({ success: true, enviado: true });
+      expect(prisma.salesContract.updateMany).not.toHaveBeenCalledWith(
+        expect.objectContaining({ data: { status: 'GENERATING' } }),
+      );
       expect(axios.post).not.toHaveBeenCalled();
     });
   });

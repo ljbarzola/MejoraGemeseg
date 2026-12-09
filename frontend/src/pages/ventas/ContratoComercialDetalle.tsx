@@ -43,6 +43,7 @@ const ORIGEN_MOTIVO: Record<string, string> = {
 
 const DOC_ESTADO: Record<string, { label: string; color: string }> = {
   DRAFT: { label: 'Borrador', color: '#f59e0b' },
+  DATA_RECEIVED: { label: 'Datos recibidos, falta generar', color: '#0e7490' },
   GENERATING: { label: 'Generando', color: '#3b82f6' },
   READY: { label: 'Listo', color: '#10b981' },
   SENT: { label: 'Enviado', color: '#8b5cf6' },

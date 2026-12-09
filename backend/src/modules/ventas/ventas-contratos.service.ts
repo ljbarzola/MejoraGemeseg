@@ -36,6 +36,15 @@ import {
 } from './ventas-files.util';
 import { normalizarTipoDocumento } from './ventas-documento-tipos.const';
 import { correosPruebaPermitidos } from '../custodias/custodias-documentos.util';
+import { NotificationsService } from '../notifications/notifications.service';
+import { GmailMailService } from '../mail/gmail-mail.service';
+import {
+  camposDelCliente,
+  correoEnlaceCliente,
+  datosVisiblesParaElCliente,
+  nombreDocumentoParaCliente,
+  propositoParaCliente,
+} from './ventas-cliente-completa.util';
 import { formatearFechaLarga, valorParaDocumento, type ValorPlantilla } from './documento-formato.util';
 
 /** Reemplaza las variables del asunto/cuerpo de la plantilla, igual que la vista previa de la ficha. */
@@ -85,6 +94,8 @@ export class VentasContratosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly driveService: DriveService,
+    private readonly notifications: NotificationsService,
+    private readonly mail: GmailMailService,
   ) {
     if (!fs.existsSync(CONTRACTS_DIR))
       fs.mkdirSync(CONTRACTS_DIR, { recursive: true });
@@ -98,6 +109,7 @@ export class VentasContratosService {
     companyId: number | null,
     filters?: { status?: string; templateId?: number; sinCliente?: boolean },
   ) {
+    await this.recuperarGeneracionesAtascadas(companyId);
     const where: any = {};
     if (companyId) where.companyId = companyId;
     if (filters?.status) where.status = filters.status;
@@ -121,6 +133,7 @@ export class VentasContratosService {
   }
 
   async getContract(id: number, companyId: number | null) {
+    await this.recuperarGeneracionesAtascadas(companyId);
     const where: any = { id };
     if (companyId) where.companyId = companyId;
     const contract = await this.prisma.salesContract.findFirst({
@@ -312,25 +325,74 @@ export class VentasContratosService {
   /**
    * Public, token-scoped view of a contract's client-fillable table fields.
    * No auth guard — the unguessable token (24 random bytes) IS the access
-   * control. Returns only what the client needs to see, never company/CRM
-   * data.
+   * control. Returns only what the client needs to see, never internal
+   * data (ids, usuarios, valores, notas, CRM).
+   *
+   * Además de las tablas devuelve el contexto que necesita la persona para
+   * entender qué le piden: quién envía, qué documento es, los servicios, la
+   * vigencia y qué va a completar (las tablas ahora y los campos de firma
+   * después).
    */
   async getPublicContractForFill(token: string) {
     const contract = await this.prisma.salesContract.findFirst({
       where: { clientFillToken: token },
-      include: { template: { include: { fields: true } } },
+      include: {
+        template: { include: { fields: true } },
+        company: { select: { name: true, logoUrl: true } },
+        agreementLink: {
+          select: {
+            agreement: {
+              select: {
+                startDate: true,
+                endDate: true,
+                services: { select: { service: { select: { name: true } } } },
+              },
+            },
+          },
+        },
+      },
     });
     if (!contract) throw new NotFoundException('Link no válido o expirado');
 
-    const clientTableFields = (contract.template?.fields ?? []).filter(
+    const templateFields = (contract.template?.fields ?? []) as any[];
+    const clientTableFields = templateFields.filter(
       (f) => f.fieldType === 'TABLE' && f.isClientField,
     );
     const fieldValues = (contract.fieldValues as Record<string, any>) || {};
 
+    const campos = camposDelCliente(templateFields, fieldValues);
+    const acuerdo = contract.agreementLink?.agreement;
+    const { servicios, vigencia } = datosVisiblesParaElCliente({
+      fields: templateFields,
+      fieldValues,
+      contrato: acuerdo
+        ? {
+            servicios: acuerdo.services.map((s) => s.service.name),
+            inicio: acuerdo.startDate,
+            fin: acuerdo.endDate,
+          }
+        : null,
+    });
+    const empresa = contract.company?.name ?? '';
+
     return {
-      contractId: contract.id,
       clientName: contract.clientName,
       alreadySubmitted: !!contract.clientFilledAt,
+      empresa: { nombre: empresa, logoUrl: contract.company?.logoUrl ?? null },
+      documento: {
+        nombre: nombreDocumentoParaCliente({
+          documentType: contract.documentType,
+          documentTypeOther: contract.documentTypeOther,
+          templateName: contract.template?.name,
+        }),
+        plantilla: contract.template?.name ?? null,
+        numero: contract.contractNumber ?? null,
+      },
+      servicios,
+      vigencia,
+      proposito: propositoParaCliente(campos, empresa || 'La empresa'),
+      porCompletar: campos.filter((c) => c.donde === 'ENLACE').map((c) => c.label),
+      alFirmar: campos.filter((c) => c.donde === 'FIRMA').map((c) => c.label),
       fields: clientTableFields.map((f) => ({
         variableName: f.variableName,
         label: f.label,
@@ -341,35 +403,30 @@ export class VentasContratosService {
   }
 
   /**
-   * Saves what the client submitted. Only accepts values for variable
-   * names that are actually configured as client-fillable TABLE fields on
-   * this contract's template — the client can't inject arbitrary keys into
-   * fieldValues.
+   * Saves what the client submitted and answers right away. Only accepts values
+   * for variable names that are actually configured as client-fillable TABLE
+   * fields on this contract's template — the client can't inject arbitrary keys
+   * into fieldValues.
    *
-   * This link only ever exists because of a client TABLE field (dynamic
-   * rows are the one thing SignWell genuinely can't collect on its own —
-   * see ventas-contratos.md sección 8), so as soon as the client submits,
-   * the contract is generated and sent to SignWell right away, and the
-   * client is bounced in the same session straight into the signing page
-   * (`redirectToSign`) instead of waiting for a second email. If that
-   * auto-send fails for any reason, the client's submission is still
-   * saved — the vendor can generate/send by hand from ContratoResult.tsx.
+   * La respuesta NO espera al PDF ni a SignWell: LibreOffice puede tardar o
+   * fallar y el cliente vería un error aunque sus datos ya estén guardados.
+   * Solo se guardan los datos (estado «DATA_RECEIVED»: datos recibidos, falta
+   * generar) y se avisa al vendedor. El PDF y el envío a firma son el segundo paso
+   * (`procesarPublico`), que la página pública llama a continuación.
+   * Si el cliente vuelve a abrir el enlace o reenvía, recibe un «ya recibimos tu
+   * información» amable, no un error.
    */
   async submitPublicFill(
     token: string,
     values: Record<string, any>,
-  ): Promise<{
-    success: true;
-    redirectToSign?: string | null;
-    driveWarning?: string;
-  }> {
+  ): Promise<{ success: true; alreadySubmitted?: boolean }> {
     const contract = await this.prisma.salesContract.findFirst({
       where: { clientFillToken: token },
       include: { template: { include: { fields: true } } },
     });
     if (!contract) throw new NotFoundException('Link no válido o expirado');
     if (contract.clientFilledAt) {
-      throw new BadRequestException('Esta información ya fue enviada');
+      return { success: true, alreadySubmitted: true };
     }
 
     const clientTableFieldNames = new Set(
@@ -386,11 +443,18 @@ export class VentasContratosService {
       }
     }
 
-    const updatedContract = await this.prisma.salesContract.update({
-      where: { id: contract.id },
-      data: { fieldValues: merged, clientFilledAt: new Date() },
-      include: { template: { include: { fields: true } } },
+    // Solo gana una petición si el cliente toca «Enviar» dos veces seguidas.
+    const guardado = await this.prisma.salesContract.updateMany({
+      where: { id: contract.id, clientFilledAt: null },
+      data: {
+        fieldValues: merged,
+        clientFilledAt: new Date(),
+        ...(['DRAFT', 'READY'].includes(contract.status) ? { status: 'DATA_RECEIVED' } : {}),
+      },
     });
+    if (guardado.count === 0) {
+      return { success: true, alreadySubmitted: true };
+    }
 
     if (clientTableFieldNames.size === 0) {
       // Shouldn't happen — this link only ever gets created when there's a
@@ -398,22 +462,227 @@ export class VentasContratosService {
       return { success: true };
     }
 
+    // Avisa de una vez: si el cliente cierra la página antes del segundo paso
+    // (`procesarPublico`), el vendedor ya sabe que debe generar y enviar a mano.
+    await this.avisarAlVendedor(
+      contract,
+      'El cliente completó su información',
+      `${contract.clientName} completó el documento ${contract.contractNumber || `#${contract.id}`}. Se está preparando para firma; si no sale solo, ábrelo y pulsa «Generar y enviar».`,
+    );
+    return { success: true };
+  }
+
+  /**
+   * Segundo paso del envío del cliente (la página pública lo llama apenas
+   * `submitPublicFill` responde bien): genera el PDF y lo manda a SignWell de forma
+   * SÍNCRONA, dentro de esta petición (en Cloud Run el trabajo posterior a la
+   * respuesta queda congelado). Idempotente: si ya se envió, o ya hay otra
+   * petición trabajando, responde bien sin repetir. Si falla, el documento queda en
+   * «Datos recibidos, falta generar», se avisa al vendedor y se responde
+   * \`enviado: false\` (sin detalles técnicos para el cliente).
+   */
+  async procesarPublico(token: string): Promise<{ success: true; enviado: boolean }> {
+    const existente = await this.prisma.salesContract.findFirst({
+      where: { clientFillToken: token },
+      select: { id: true, companyId: true },
+    });
+    if (!existente) throw new NotFoundException('Link no válido o expirado');
+    await this.recuperarGeneracionesAtascadas(existente.companyId);
+
+    const contract = await this.prisma.salesContract.findFirst({
+      where: { id: existente.id },
+      include: { template: { include: { fields: true } } },
+    });
+    if (!contract) throw new NotFoundException('Link no válido o expirado');
+    if (!contract.clientFilledAt) {
+      throw new BadRequestException('Primero envía tu información.');
+    }
+    // Ya salió a firma (o se firmó): nada que repetir.
+    if (['SENT', 'SIGNED'].includes(contract.status) || contract.signwellDocumentId) {
+      return { success: true, enviado: true };
+    }
+    if (!contract.template) return { success: true, enviado: false };
+
+    // Solo una petición toma el trabajo; otra que llegue a la vez no lo repite.
+    const tomado = await this.prisma.salesContract.updateMany({
+      where: { id: contract.id, status: { in: ['DATA_RECEIVED', 'READY', 'DRAFT'] } },
+      data: { status: 'GENERATING' },
+    });
+    if (tomado.count === 0) return { success: true, enviado: false };
+
+    let etapa: 'generar' | 'enviar' = 'generar';
     try {
-      const { pdfBuffer, pdfUrl, driveWarning: genWarning } = await this.generatePdfInternal(updatedContract);
-      (updatedContract as any).generatedPdfPath = pdfUrl;
-      const { signingUrl, driveWarning: sendWarning } = await this.sendToSignWellInternal(updatedContract, pdfBuffer);
-      // No se muestra al cliente en CompletarContrato.tsx a propósito — un
-      // aviso de "no se pudo respaldar en Drive" es un asunto interno del
-      // vendedor, no algo que el firmante externo necesite ver en esta
-      // página pública. Queda igual en la respuesta por si en el futuro se
-      // arma una vista interna que dé seguimiento a estos envíos públicos.
-      return { success: true, redirectToSign: signingUrl, driveWarning: genWarning || sendWarning };
+      const { pdfBuffer, pdfUrl } = await this.generatePdfInternal(contract);
+      (contract as any).generatedPdfPath = pdfUrl;
+      etapa = 'enviar';
+      await this.sendToSignWellInternal(contract, pdfBuffer);
+      return { success: true, enviado: true };
     } catch (err: any) {
       this.logger.warn(
-        `Auto-envío a SignWell falló tras completar el link público del contrato ${contract.id}: ${err.message}`,
+        `El documento ${contract.id} quedó en «datos recibidos» tras completar el cliente (${etapa}): ${err?.message}`,
       );
-      return { success: true };
+      // Si falló el envío, el PDF quedó READY: vuelve a «datos recibidos» para que el vendedor use «Generar y enviar».
+      await this.prisma.salesContract
+        .updateMany({
+          where: { id: contract.id, status: { in: ['READY', 'GENERATING'] } },
+          data: { status: 'DATA_RECEIVED' },
+        })
+        .catch(() => undefined);
+      await this.avisarAlVendedor(
+        contract,
+        'No se pudo enviar a firma el documento del cliente',
+        `${contract.clientName} completó el documento ${contract.contractNumber || `#${contract.id}`}, pero no se pudo ${etapa === 'generar' ? 'generar el PDF' : 'enviar a firma'}. Ábrelo y pulsa «Generar y enviar».`,
+      );
+      return { success: true, enviado: false };
     }
+  }
+
+  /**
+   * «Generar y enviar» desde la app: genera el PDF y lo manda a firma en un solo paso
+   * (el camino de respaldo cuando el cliente completó su información pero el envío
+   * automático no salió). Reutiliza las mismas validaciones de generar y enviar.
+   */
+  async generarYEnviar(id: number, companyId: number | null) {
+    const where: any = { id };
+    if (companyId) where.companyId = companyId;
+    const actual = await this.prisma.salesContract.findFirst({ where, select: { status: true } });
+    if (!actual) throw new NotFoundException('Contrato no encontrado');
+    if (actual.status === 'SENT' || actual.status === 'SIGNED') {
+      throw new BadRequestException('Este documento ya se envió a firma.');
+    }
+    await this.generatePdf(id, companyId);
+    return this.sendContract(id, companyId);
+  }
+
+  /** Aviso en la campana de quien creó el documento. Nunca lanza. */
+  private async avisarAlVendedor(
+    contract: { id: number; companyId: number; createdBy: number },
+    title: string,
+    message: string,
+  ): Promise<void> {
+    try {
+      await this.notifications.create({
+        userId: contract.createdBy,
+        companyId: contract.companyId,
+        title,
+        message,
+        link: `/ventas/documentacion/${contract.id}`,
+      });
+    } catch (err: any) {
+      this.logger.warn(`No se pudo avisar al vendedor del documento ${contract.id}: ${err?.message}`);
+    }
+  }
+
+  /**
+   * Si una generación quedó «Generando» por más de unos minutos (el proceso se
+   * reinició a mitad), se devuelve a su estado de antes para que se pueda volver
+   * a intentar. Nunca lanza.
+   */
+  private async recuperarGeneracionesAtascadas(companyId: number | null): Promise<void> {
+    try {
+      const limite = new Date(Date.now() - 5 * 60 * 1000);
+      const base: any = { status: 'GENERATING', updatedAt: { lt: limite } };
+      if (companyId) base.companyId = companyId;
+      await this.prisma.salesContract.updateMany({
+        where: { ...base, clientFilledAt: { not: null } },
+        data: { status: 'DATA_RECEIVED' },
+      });
+      await this.prisma.salesContract.updateMany({
+        where: { ...base, clientFilledAt: null },
+        data: { status: 'DRAFT' },
+      });
+    } catch (err: any) {
+      this.logger.warn(`No se pudieron revisar las generaciones atascadas: ${err?.message}`);
+    }
+  }
+
+  /**
+   * Manda por correo el enlace para que el cliente complete su información.
+   * El destinatario se puede cambiar (por defecto, el del documento). Sale desde
+   * la casilla que la empresa configuró; fuera de producción solo a las cuentas de
+   * prueba permitidas.
+   */
+  async enviarEnlaceAlCliente(
+    id: number,
+    companyId: number | null,
+    email?: string,
+  ): Promise<{ success: true; enviadoA: string }> {
+    const where: any = { id };
+    if (companyId) where.companyId = companyId;
+    const contract = await this.prisma.salesContract.findFirst({
+      where,
+      include: {
+        template: { include: { fields: true } },
+        company: { select: { name: true } },
+      },
+    });
+    if (!contract) throw new NotFoundException('Contrato no encontrado');
+    if (!contract.clientFillToken || !contract.template) {
+      throw new BadRequestException('Este documento no tiene información que le toque completar al cliente.');
+    }
+    if (contract.clientFilledAt) {
+      throw new BadRequestException('El cliente ya completó su información.');
+    }
+
+    const para = (email ?? '').trim() || contract.clientEmail;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) {
+      throw new BadRequestException('Escribe un correo válido para el cliente.');
+    }
+
+    const produccion = process.env.NODE_ENV === 'production';
+    if (!produccion) {
+      const permitidos = correosPruebaPermitidos(process.env.CORREO_PRUEBA_PERMITIDOS);
+      if (!permitidos.includes(para.toLowerCase())) {
+        throw new BadRequestException(
+          `Este es un entorno de pruebas: solo se puede enviar a ${permitidos.join(', ')}. Cambia el correo y vuelve a intentar.`,
+        );
+      }
+    }
+
+    const notif = await this.prisma.notificationConfig.findUnique({
+      where: { companyId: contract.companyId },
+    });
+    if (!notif?.senderEmail?.trim()) {
+      throw new BadRequestException('Configura el correo de envío en Mi Empresa.');
+    }
+    const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    if (!base) {
+      throw new BadRequestException('No se pudo armar el enlace del cliente. Avisa a Sistemas.');
+    }
+
+    const campos = camposDelCliente(
+      contract.template.fields as any[],
+      (contract.fieldValues as Record<string, any>) || {},
+    );
+    const { asunto, texto, html } = correoEnlaceCliente({
+      empresa: contract.company?.name || 'La empresa',
+      documento: nombreDocumentoParaCliente({
+        documentType: contract.documentType,
+        documentTypeOther: contract.documentTypeOther,
+        templateName: contract.template.name,
+      }),
+      numero: contract.contractNumber,
+      nombre: contract.clientName,
+      enlace: `${base}/ventas/contratos/completar/${contract.clientFillToken}`,
+      campos,
+    });
+
+    try {
+      await this.mail.sendMail({
+        to: para,
+        subject: asunto,
+        bodyText: texto,
+        bodyHtml: html,
+        from: notif.senderEmail,
+        fromName: notif.senderName ?? null,
+      });
+    } catch (err: any) {
+      this.logger.error(`No se pudo enviar el enlace del documento ${id} a ${para}: ${err?.message}`);
+      throw new BadRequestException(
+        'No se pudo enviar el correo. Revisa el correo de envío en Mi Empresa o copia el enlace y envíalo tú.',
+      );
+    }
+    return { success: true, enviadoA: para };
   }
 
   // ==================== PDF GENERATION ====================
@@ -649,11 +918,15 @@ export class VentasContratosService {
 
       return { pdfBuffer, pdfUrl: generatedPdfPath, driveWarning };
     } catch (err: any) {
-      // Revert to DRAFT on error
-      await this.prisma.salesContract.update({
-        where: { id: contractId },
-        data: { status: 'DRAFT' },
-      });
+      // Nunca se queda en «Generando»: vuelve a «Datos recibidos» si el cliente ya completó, o a borrador.
+      try {
+        await this.prisma.salesContract.update({
+          where: { id: contractId },
+          data: { status: contract.clientFilledAt ? 'DATA_RECEIVED' : 'DRAFT' },
+        });
+      } catch (revertErr: any) {
+        this.logger.error(`No se pudo revertir el estado del documento ${contractId}: ${revertErr?.message}`);
+      }
       if (err instanceof HttpException) throw err;
       this.logger.error(`Error al generar el PDF del documento ${contractId}: ${err?.message}`, err?.stack);
       throw new BadRequestException('No se pudo generar el PDF del documento. Revisa que la plantilla y sus campos estén completos e inténtalo de nuevo.');
