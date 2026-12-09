@@ -78,7 +78,7 @@ steps:
       - '--image=us-central1-docker.pkg.dev/$PROJECT_ID/gemeseg-repo/mejora-gemeseg-backend:$BUILD_ID'
       - '--region=us-central1'
       - '--platform=managed'
-      - '--memory=512Mi'
+      - '--memory=1Gi'
       - '--cpu=1'
       # CPU extra solo mientras arranca el contenedor (y 10 s después); acorta
       # el arranque en frío. Ya estaba activo en el servicio; se deja explícito
