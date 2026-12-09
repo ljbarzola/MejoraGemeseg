@@ -58,7 +58,7 @@ export class CPDashboardService {
           fechaFin: true,
           valorTotal: true,
           administradorNombre: true,
-          _count: { select: { puestos: true } },
+          puestos: { select: { tipoTurno: true, cantidadGuardias: true } },
         },
       }),
       this.prisma.cPEntregaDocumento.findMany({
@@ -142,7 +142,8 @@ export class CPDashboardService {
         fechaFin: diaDeMomento(c.fechaFin),
         valorTotal: c.valorTotal,
         administradorNombre: c.administradorNombre,
-        puestos: c._count.puestos,
+        puestos: c.puestos.length,
+        puestosDetalle: c.puestos.map((p) => ({ tipoTurno: p.tipoTurno, guardias: p.cantidadGuardias })),
       })),
       entregas: entregas.map((e) => ({
         entidadId: e.solicitud.entidadId,

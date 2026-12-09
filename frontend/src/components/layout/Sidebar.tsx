@@ -247,20 +247,23 @@ export default function Sidebar() {
     { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
-  // Contratación Pública: Entidades Públicas con sus entregas de documentos y su Configuración (campos de la
+  // Contratación Pública: Entidades con sus entregas de documentos y su Configuración (campos de la
   // entidad y carpeta de Drive). Informes y Textos Institucionales siguen ocultos (ver
   // CP_MOSTRAR_SUBMODULOS_OCULTOS en App.tsx). Contratos, Horarios y Bitácoras pasaron a Operaciones (2026-11-05).
   const contratacionPublicaItems = [
     // Dashboard primero, como en los demás módulos (2026-11-18).
     { label: 'Dashboard', path: '/contratacion-publica', icon: '📊' },
-    { label: 'Entidades Públicas', path: '/contratacion-publica/entidades', icon: '🏛️', grupo: 'Documentos' },
+    // Orden según el flujo de trabajo (2026-12-09): primero con quién y bajo qué contrato se trabaja, luego los
+    // documentos del mes (se entregan y después se aprueban). «Entidades» incluye públicas y privadas (antes se
+    // llamaba «Entidades Públicas»; la URL y las claves no cambian).
+    { label: 'Entidades', path: '/contratacion-publica/entidades', icon: '🏛️', grupo: 'Clientes' },
+    // Contratos con sus puestos y turnos (2026-11-16): Contratación Pública los crea y Operaciones ve lo mismo.
+    { label: 'Contratos', path: '/contratacion-publica/contratos', icon: '📑' },
+    { label: 'Por entregar', path: '/contratacion-publica/mis-documentos', icon: '📥', grupo: 'Documentos del mes' },
     // Solo el personal de Contratación Pública aprueba; el resto tiene "Por entregar".
     ...(canWrite('CONTRATACION_PUBLICA')
       ? [{ label: 'Por aprobar', path: '/contratacion-publica/por-revisar', icon: '🔎' }]
       : []),
-    { label: 'Por entregar', path: '/contratacion-publica/mis-documentos', icon: '📥' },
-    // Contratos con sus puestos y turnos (2026-11-16): Contratación Pública los crea y Operaciones ve lo mismo.
-    { label: 'Contratos', path: '/contratacion-publica/contratos', icon: '📑' },
     { label: 'Configuración', path: '/contratacion-publica/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 

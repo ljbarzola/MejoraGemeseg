@@ -41,6 +41,33 @@ export const getEntidadesPublicas = (incluirArchivadas = false): Promise<CPEntid
     .get(`${BASE}/entidades`, { params: incluirArchivadas ? { archivadas: 'true' } : undefined })
     .then((r) => r.data);
 
+/** Lo que depende de una entidad (para avisar antes de eliminarla). */
+export interface CPEntidadDependencias { contratos: number; solicitudes: number; documentos: number; sePuedeEliminar: boolean }
+export const getEntidadDependencias = (id: number): Promise<CPEntidadDependencias> =>
+  api.get(`${BASE}/entidades/${id}/dependencias`).then((r) => r.data);
+export const eliminarEntidadPublica = (id: number): Promise<{ ok: true }> =>
+  api.delete(`${BASE}/entidades/${id}`).then((r) => r.data);
+
+/** Resumen de la vista de una entidad: datos, contratos, documentos por resolver e historial reciente. */
+export interface CPEntidadResumen {
+  entidad: CPEntidadPublica;
+  dependencias: CPEntidadDependencias;
+  contratos: {
+    id: number; numero: string; objeto: string; estado: string; fechaInicio: string; fechaFin: string;
+    valorTotal: number | null; administradorNombre: string | null; tipoCompra: string | null; puestos: number;
+  }[];
+  documentos: {
+    id: number; nombre: string; estado: 'PENDIENTE' | 'RECHAZADO' | 'ENTREGADO'; fechaLimite: string; vencida: boolean;
+    solicitudId: number; anio: number; mes: number; responsables: number;
+  }[];
+  historial: {
+    id: number; accion: string; motivo: string | null; quien: string | null; cuando: string;
+    documento: string; solicitudId: number; anio: number; mes: number;
+  }[];
+}
+export const getEntidadResumen = (id: number): Promise<CPEntidadResumen> =>
+  api.get(`${BASE}/entidades/${id}/resumen`).then((r) => r.data);
+
 export const getEntidadPublica = (id: number): Promise<CPEntidadPublica> =>
   api.get(`${BASE}/entidades/${id}`).then((r) => r.data);
 
@@ -626,6 +653,12 @@ export const getPorRevisar = (): Promise<CPDocumentoBandeja[]> =>
 
 // ---------------------------------------------------------------- Dashboard (2026-11-18)
 // Misma forma que devuelve armarDashboard (backend/src/modules/contratacion-publica/dashboard/cp-dashboard.util.ts).
+export interface ResumenTurnos {
+  tipos: { tipoTurno: string; etiqueta: string; puestos: number; guardias: number; contratos: number }[];
+  puestos: number;
+  guardias: number;
+}
+
 export interface DashboardCP {
   hoy: string;
   kpis: {
@@ -634,6 +667,7 @@ export interface DashboardCP {
   };
   datosPorCompletar: { entidadId: number; nombre: string; tipo: string; contratoId: number | null; faltan: string[] }[];
   contratos: {
+    porEstado: { clave: 'vigentes' | 'porVencer' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados'; etiqueta: string; contratos: number; valor: number }[];
     valorPorEntidad: { entidadId: number; nombre: string; tipo: string; contratos: number; valor: number }[];
     valorPublicas: number;
     valorPrivadas: number;
@@ -641,14 +675,28 @@ export interface DashboardCP {
   };
   entregas: {
     total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number;
+    /** % entregado a tiempo sobre lo que ya tiene resultado; null si todavía no hay ninguno. */
+    cumplimientoPct: number | null;
     porEntidad: { entidadId: number; nombre: string; total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number }[];
   };
-  mapa: { sinProvincia: number; provincias: { provincia: string; lat: number; lng: number; entidades: number; puestos: number }[] };
+  /** Por sector de la entidad: cuántas entidades, contratos vigentes y su valor (2026-12-09). */
+  porSector: { sector: string; entidades: number; contratosVigentes: number; valor: number }[];
+  /** Puestos y guardias requeridos por tipo de turno, de contratos activos. */
+  turnos: ResumenTurnos;
+  mapa: { sinProvincia: number; provincias: { provincia: string; lat: number; lng: number; entidades: number; publicas: number; privadas: number; puestos: number; valor: number }[] };
   operaciones: null | {
     bitacoras: { total: number; conErrores: number; hallazgosAbiertos: number; porEntidad: { entidadId: number; nombre: string; hojas: number; conErrores: number; hallazgosAbiertos: number }[] };
     faltas: { total: number; cubiertas: number; sinCubrir: number; visitas: number; porEntidad: { entidadId: number; nombre: string; faltas: number; cubiertas: number; sinCubrir: number; visitas: number }[] };
   };
 }
+
+/** Puestos y guardias requeridos de contratos activos por tipo de turno (8, 12 y 24 h): Resumen de Operaciones. */
+export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number }> =>
+  api.get(`${BASE}/puestos/por-turno`).then((r) => r.data);
+
+/** Tabla dinámica de contratos (solo ADMIN y MANAGER). Misma forma que la de Ventas. */
+export const getTablaDinamicaCP = (p: { filas: string; columna: string; medidas: string; filtros: string }): Promise<unknown> =>
+  api.get(`${BASE}/tabla-dinamica`, { params: p }).then((r) => r.data);
 
 export const getDashboardCP = (params: { tipo?: 'PUBLICA' | 'PRIVADA'; desde: string; hasta: string }): Promise<DashboardCP> =>
   api.get(`${BASE}/dashboard`, { params }).then((r) => r.data);

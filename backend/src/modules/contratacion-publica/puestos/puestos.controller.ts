@@ -42,6 +42,13 @@ export class CPPuestosController {
     return this.service.findAllByContrato(contratoId, req.user.companyId);
   }
 
+  /** Puestos y guardias requeridos por tipo de turno (8, 12 y 24 h) de los contratos activos: bloque del Resumen de Operaciones. */
+  @Get('por-turno')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  resumenPorTurno(@Req() req: any) {
+    return this.service.resumenPorTurno(req.user.companyId);
+  }
+
   @Get(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {

@@ -9,6 +9,7 @@ import { CreatePuestoDto } from './dto/create-puesto.dto';
 import { UpdatePuestoDto } from './dto/update-puesto.dto';
 import { AsignarGuardiaDto } from './dto/asignar-guardia.dto';
 import type { TurnoPuestoDto } from './dto/create-puesto.dto';
+import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
 
 /** Turnos limpios para guardar y el mínimo diario que suman (null = sin turnos: se usa el número a mano). */
 function normalizarTurnos(turnos: TurnoPuestoDto[] | undefined) {
@@ -30,6 +31,18 @@ export class CPPuestosService {
       include: { guardias: true },
       orderBy: { nombre: 'asc' },
     });
+  }
+
+  /** Contratos ACTIVOS de entidades no archivadas: cuántos puestos hay de 8, 12 y 24 h y cuántos guardias requieren. */
+  async resumenPorTurno(companyId: number) {
+    const contratos = await this.prisma.cPContrato.findMany({
+      where: { companyId, estado: 'ACTIVO', entidad: { archivada: false } },
+      select: { id: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } } },
+    });
+    const r = armarPuestosPorTurno(
+      contratos.map((c) => ({ id: c.id, puestosDetalle: c.puestos.map((p) => ({ tipoTurno: p.tipoTurno, guardias: p.cantidadGuardias })) })),
+    );
+    return { ...r, contratos: contratos.length, contratosConPuestos: contratos.filter((c) => c.puestos.length > 0).length };
   }
 
   async findOne(id: number, companyId: number) {

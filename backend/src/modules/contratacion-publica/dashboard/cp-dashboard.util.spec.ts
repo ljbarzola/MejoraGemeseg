@@ -127,6 +127,36 @@ describe('armarDashboard', () => {
     ]));
   });
 
+  it('mapa: separa públicas y privadas y suma el valor de los contratos vigentes de cada provincia', () => {
+    const { mapa } = armarDashboard(base);
+    expect(mapa.provincias).toEqual(expect.arrayContaining([
+      expect.objectContaining({ provincia: 'Pichincha', publicas: 1, privadas: 0, valor: 315624 }),
+      expect.objectContaining({ provincia: 'Guayas', publicas: 0, privadas: 1, valor: 5000 }),
+    ]));
+  });
+
+  it('contratos por estado: cada contrato en una sola caja, con su valor', () => {
+    const { contratos } = armarDashboard({
+      ...base,
+      contratos: [
+        ...base.contratos,
+        contrato({ id: 50, entidadId: 1, fechaInicio: '2026-01-01', fechaFin: '2026-10-31', valorTotal: 700 }),
+        contrato({ id: 60, entidadId: 2, fechaInicio: '2027-01-01', fechaFin: '2027-12-31', valorTotal: 300 }),
+      ],
+    });
+    const caja = (k: string) => contratos.porEstado.find((x) => x.clave === k)!;
+    expect(caja('vigentes')).toMatchObject({ contratos: 1, valor: 5000 });
+    expect(caja('porVencer')).toMatchObject({ contratos: 2, valor: 315624 });
+    expect(caja('vencidosSinCerrar')).toMatchObject({ contratos: 1, valor: 700 });
+    expect(caja('porIniciar')).toMatchObject({ contratos: 1, valor: 300 });
+    expect(caja('finalizados')).toMatchObject({ contratos: 1, valor: 99999 });
+  });
+
+  it('cumplimiento de entregas: a tiempo sobre lo que ya tiene resultado; sin resultados no inventa un porcentaje', () => {
+    expect(armarDashboard(base).entregas.cumplimientoPct).toBe(50);
+    expect(armarDashboard({ ...base, entregas: [{ entidadId: 1, estado: 'PENDIENTE', fechaLimite: HOY, entregadoDia: null }] }).entregas.cumplimientoPct).toBeNull();
+  });
+
   it('operaciones: bitácoras con errores y hallazgos, faltas sin contar las anuladas, visitas por entidad', () => {
     const { operaciones } = armarDashboard(base);
     expect(operaciones!.bitacoras).toMatchObject({ total: 2, conErrores: 1, hallazgosAbiertos: 2 });
@@ -135,5 +165,34 @@ describe('armarDashboard', () => {
 
   it('sin permiso de Operaciones no arma esos bloques', () => {
     expect(armarDashboard({ ...base, operaciones: null }).operaciones).toBeNull();
+  });
+});
+
+describe('por sector y puestos por tipo de turno', () => {
+  const d = armarDashboard({
+    hoy: HOY,
+    entidades: [
+      entidad({ id: 1, sector: 'Salud' }),
+      entidad({ id: 2, sector: 'Salud', tipo: 'PRIVADA' }),
+      entidad({ id: 3, sector: null }),
+    ],
+    contratos: [
+      contrato({ id: 1, entidadId: 1, valorTotal: 1000, puestosDetalle: [{ tipoTurno: '8H', guardias: 2 }, { tipoTurno: '24H', guardias: 4 }] }),
+      contrato({ id: 2, entidadId: 2, valorTotal: 500, puestosDetalle: [{ tipoTurno: '12H', guardias: 3 }, { tipoTurno: '12H', guardias: 3 }] }),
+      contrato({ id: 3, entidadId: 3, valorTotal: 200, estado: 'FINALIZADO', puestosDetalle: [{ tipoTurno: '8H', guardias: 9 }] }),
+    ],
+    entregas: [],
+    operaciones: null,
+  });
+
+  it('agrupa por sector: entidades, contratos vigentes y valor; «Sin sector» va al final', () => {
+    expect(d.porSector.map((s) => s.sector)).toEqual(['Salud', 'Sin sector']);
+    expect(d.porSector[0]).toMatchObject({ entidades: 2, contratosVigentes: 2, valor: 1500 });
+    expect(d.porSector[1]).toMatchObject({ entidades: 1, contratosVigentes: 0, valor: 0 });
+  });
+
+  it('cuenta puestos y guardias por turno solo de contratos activos', () => {
+    expect(d.turnos.tipos.map((t) => [t.tipoTurno, t.puestos, t.guardias])).toEqual([['8H', 1, 2], ['12H', 2, 6], ['24H', 1, 4]]);
+    expect(d.turnos).toMatchObject({ puestos: 4, guardias: 12 });
   });
 });

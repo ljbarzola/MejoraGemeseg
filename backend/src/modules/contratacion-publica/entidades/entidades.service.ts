@@ -1,10 +1,12 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import { DriveService } from '../../personal/services/drive.service';
 import { CreateEntidadDto } from './dto/create-entidad.dto';
 import { UpdateEntidadDto } from './dto/update-entidad.dto';
@@ -154,6 +156,99 @@ export class CPEntidadesService {
     });
   }
 
+  // -------------------------------------------------------------- eliminar y resumen (2026-12-09)
+
+  /** Lo que depende de la entidad: sirve para avisar antes de eliminar y para decidir si se puede. */
+  async dependencias(id: number, companyId: number) {
+    await this.findOne(id, companyId);
+    const [contratos, solicitudes, documentos] = await Promise.all([
+      this.prisma.cPContrato.count({ where: { entidadId: id, companyId } }),
+      this.prisma.cPSolicitudMensual.count({ where: { entidadId: id, companyId } }),
+      this.prisma.cPEntregaDocumento.count({ where: { solicitud: { entidadId: id, companyId } } }),
+    ]);
+    return { contratos, solicitudes, documentos, sePuedeEliminar: contratos === 0 && documentos === 0 };
+  }
+
+  /**
+   * Elimina una entidad SOLO si no tiene contratos ni documentos (las solicitudes vacías se van con ella). Si los
+   * tiene, no borra nada: dice qué hay y que puede archivarla. La carpeta de Drive no se toca.
+   */
+  async eliminar(id: number, companyId: number) {
+    const dep = await this.dependencias(id, companyId);
+    if (!dep.sePuedeEliminar) {
+      const partes = [
+        dep.contratos ? `${dep.contratos} contrato(s)` : '',
+        dep.documentos ? `${dep.documentos} documento(s) pedidos o entregados` : '',
+      ].filter(Boolean);
+      throw new ConflictException(
+        `No se puede eliminar: la entidad tiene ${partes.join(' y ')}. Puedes archivarla para ocultarla sin perder nada.`,
+      );
+    }
+    await this.prisma.cPEntidadPublica.delete({ where: { id } });
+    return { ok: true };
+  }
+
+  /** Resumen de la vista de una entidad: contratos, documentos por resolver e historial reciente. */
+  async resumen(id: number, companyId: number) {
+    const entidad = await this.findOne(id, companyId);
+    const [contratos, documentos, historial, dep] = await Promise.all([
+      this.prisma.cPContrato.findMany({
+        where: { entidadId: id, companyId },
+        orderBy: [{ estado: 'asc' }, { fechaFin: 'desc' }],
+        select: {
+          id: true, numero: true, objeto: true, estado: true, fechaInicio: true, fechaFin: true, valorTotal: true,
+          administradorNombre: true, tipoCompra: true, _count: { select: { puestos: true } },
+        },
+      }),
+      this.prisma.cPEntregaDocumento.findMany({
+        where: {
+          estado: { in: ['PENDIENTE', 'RECHAZADO', 'ENTREGADO'] },
+          solicitud: { entidadId: id, companyId, estado: 'ENVIADA' },
+        },
+        orderBy: { fechaLimite: 'asc' },
+        take: 30,
+        select: {
+          id: true, nombre: true, estado: true, fechaLimite: true,
+          solicitud: { select: { id: true, anio: true, mes: true } },
+          responsables: { select: { userId: true } },
+        },
+      }),
+      this.prisma.cPEntregaHistorial.findMany({
+        where: { entrega: { solicitud: { entidadId: id, companyId } } },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+        select: {
+          id: true, accion: true, motivo: true, usuarioNombre: true, createdAt: true,
+          entrega: { select: { id: true, nombre: true, solicitud: { select: { id: true, anio: true, mes: true } } } },
+        },
+      }),
+      this.dependencias(id, companyId),
+    ]);
+    const hoy = hoyEcuador();
+    return {
+      entidad,
+      dependencias: dep,
+      contratos: contratos.map((c) => ({
+        id: c.id, numero: c.numero, objeto: c.objeto, estado: c.estado,
+        fechaInicio: c.fechaInicio.toISOString().slice(0, 10), fechaFin: c.fechaFin.toISOString().slice(0, 10),
+        valorTotal: c.valorTotal, administradorNombre: c.administradorNombre, tipoCompra: c.tipoCompra, puestos: c._count.puestos,
+      })),
+      documentos: documentos.map((d) => {
+        const limite = d.fechaLimite.toISOString().slice(0, 10);
+        return {
+          id: d.id, nombre: d.nombre, estado: d.estado, fechaLimite: limite,
+          vencida: d.estado !== 'ENTREGADO' && limite < hoy,
+          solicitudId: d.solicitud.id, anio: d.solicitud.anio, mes: d.solicitud.mes,
+          responsables: d.responsables.length,
+        };
+      }),
+      historial: historial.map((h) => ({
+        id: h.id, accion: h.accion, motivo: h.motivo, quien: h.usuarioNombre, cuando: h.createdAt.toISOString(),
+        documento: h.entrega.nombre, solicitudId: h.entrega.solicitud.id, anio: h.entrega.solicitud.anio, mes: h.entrega.solicitud.mes,
+      })),
+    };
+  }
+
   // -------------------------------------------------------------- Drive: ayudas
 
   /**
@@ -170,7 +265,7 @@ export class CPEntidadesService {
     );
     if (!raiz?.driveFolderId) {
       throw new BadRequestException(
-        'Aún no se configuró la carpeta de Google Drive de Contratación Pública. Configúrala en Entidades Públicas (ícono de carpeta), o pega un enlace.',
+        'Aún no se configuró la carpeta de Google Drive de Contratación Pública. Configúrala en Entidades (ícono de carpeta), o pega un enlace.',
       );
     }
     return this.crearOEnlazarCarpeta(entidad, raiz.driveFolderId);

@@ -120,9 +120,9 @@ describe('buildSystemGuide', () => {
     expect(guide).not.toContain('llenan también su "Servicio requerido"');
   });
 
-  it('Contratación Pública explica Entidades Públicas y la entrega mensual de documentos', () => {
+  it('Contratación Pública explica Entidades y la entrega mensual de documentos', () => {
     const guide = buildSystemGuide(['CONTRATACION_PUBLICA']);
-    expect(guide).toContain('Entidades Públicas');
+    expect(guide).toContain('## Entidades');
     expect(guide).toContain('Solicitud mensual de documentos');
     expect(guide).toContain('Entregar un documento');
   });

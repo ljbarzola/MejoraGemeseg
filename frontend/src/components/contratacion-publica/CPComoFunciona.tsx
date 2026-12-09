@@ -18,18 +18,18 @@ const RECORRIDO: Paso[] = [
     clave: 'dashboard',
     pantalla: '1. Dashboard',
     texto:
-      'La vista de todas las entidades juntas: qué datos les faltan, el valor de los contratos y los que vencen pronto, cómo van las entregas de documentos, en qué provincias están y, si también ves Operaciones, sus bitácoras, faltas y visitas de supervisión. Se filtra por tipo (públicas o privadas) y por periodo.',
+      'La vista de todas las entidades juntas: cuántas son públicas y privadas, el valor y el estado de los contratos y los que vencen pronto, qué porcentaje de documentos llega a tiempo, un mapa de calor por provincia, qué datos faltan y, si también ves Operaciones, sus bitácoras, faltas y visitas de supervisión. Se filtra por tipo y por periodo. Administradores y gerentes tienen además una «Tabla dinámica» para cruzar los contratos como quieran.',
   },
   {
     clave: 'entidades',
-    pantalla: '2. Entidades Públicas',
+    pantalla: '2. Entidades',
     texto:
-      'Las entidades a las que Gemeseg presta servicio. Cada una tiene su carpeta en Google Drive y no se borra: se archiva. Al abrir una entidad ves, mes a mes, los documentos que otras áreas (RRHH, Financiero, Operaciones, Legal) deben entregar para el informe de esa entidad, con su responsable y su fecha límite.',
+      'Los clientes de Gemeseg, públicos y privados. Cada uno tiene su carpeta en Google Drive. Se puede eliminar solo si no tiene contratos ni documentos; si los tiene, se archiva. Al abrir una entidad ves su resumen (datos, contratos, documentos por resolver e historial) y, en «Solicitudes por mes», los documentos que otras áreas (RRHH, Financiero, Operaciones, Legal) deben entregar cada mes para el informe, con su responsable y su fecha límite.',
   },
   {
     clave: 'por-entregar',
     pantalla: '3. Por entregar',
-    texto: 'Lo que te toca subir a ti: cada documento con su fecha límite y si ya venció. Se entrega con un archivo o con un enlace.',
+    texto: 'Lo que te toca subir a ti: cada documento con su fecha límite y si ya venció. Se entrega con un archivo o con un enlace. Quien trabaja en Contratación Pública tiene también «Nuevo documento»: se elige la entidad y el mes, se llenan los datos y queda pedido sin tener que entrar antes a la entidad.',
   },
   {
     clave: 'por-aprobar',

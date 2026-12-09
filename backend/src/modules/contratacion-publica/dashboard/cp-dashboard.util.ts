@@ -25,6 +25,8 @@ export interface ContratoFila {
   valorTotal: number | null;
   administradorNombre: string | null;
   puestos: number;
+  /** Puestos del contrato con su tipo de turno (8H, 12H, 24H) y guardias que requieren (opcional: sin él no hay desglose). */
+  puestosDetalle?: { tipoTurno: string; guardias: number }[];
 }
 
 export interface EntregaFila {
@@ -99,6 +101,56 @@ export function cajaDeEntrega(e: EntregaFila, hoy: string): 'rechazadas' | 'aTie
   return e.fechaLimite < hoy ? 'atrasadas' : 'pendientes';
 }
 
+/** Los tipos de turno de un puesto, en el orden en que se muestran. */
+export const TIPOS_TURNO = [
+  { clave: '8H', etiqueta: '8 horas' },
+  { clave: '12H', etiqueta: '12 horas' },
+  { clave: '24H', etiqueta: '24 horas' },
+] as const;
+export const etiquetaTurno = (clave: string) => TIPOS_TURNO.find((t) => t.clave === clave)?.etiqueta ?? 'Otro turno';
+
+export type CajaContrato = 'vigentes' | 'porVencer' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados';
+export const ETIQUETAS_ESTADO: Record<CajaContrato, string> = {
+  vigentes: 'Vigentes',
+  porVencer: 'Vencen en 90 días',
+  vencidosSinCerrar: 'Vencidos sin cerrar',
+  porIniciar: 'Por iniciar',
+  finalizados: 'Finalizados',
+};
+
+/**
+ * Un contrato en UNA sola caja de estado (2026-12-09). «Vencido sin cerrar» = sigue ACTIVO pero su fecha de fin ya
+ * pasó (hay que finalizarlo o renovarlo); «Por iniciar» = ACTIVO con inicio futuro.
+ */
+export function cajaDeContrato(c: ContratoFila, hoy: string): CajaContrato {
+  if (c.estado !== 'ACTIVO') return 'finalizados';
+  if (c.fechaFin < hoy) return 'vencidosSinCerrar';
+  if (c.fechaInicio > hoy) return 'porIniciar';
+  return diasEntre(hoy, c.fechaFin) <= 90 ? 'porVencer' : 'vigentes';
+}
+
+/** Puestos y guardias requeridos por tipo de turno (8H, 12H, 24H; cualquier otro valor va en «Otro turno»). */
+export function armarPuestosPorTurno(contratos: { id: number; puestosDetalle?: { tipoTurno: string; guardias: number }[] }[]) {
+  const filas = new Map<string, { tipoTurno: string; etiqueta: string; puestos: number; guardias: number; contratos: Set<number> }>();
+  for (const t of TIPOS_TURNO) filas.set(t.clave, { tipoTurno: t.clave, etiqueta: t.etiqueta, puestos: 0, guardias: 0, contratos: new Set() });
+  for (const c of contratos) {
+    for (const p of c.puestosDetalle ?? []) {
+      const clave = filas.has(p.tipoTurno) ? p.tipoTurno : 'OTRO';
+      const f = filas.get(clave) ?? { tipoTurno: 'OTRO', etiqueta: 'Otro turno', puestos: 0, guardias: 0, contratos: new Set<number>() };
+      f.puestos++;
+      f.guardias += p.guardias;
+      f.contratos.add(c.id);
+      filas.set(clave, f);
+    }
+  }
+  const lista = [...filas.values()].map((f) => ({ tipoTurno: f.tipoTurno, etiqueta: f.etiqueta, puestos: f.puestos, guardias: f.guardias, contratos: f.contratos.size }));
+  return {
+    tipos: lista.filter((f) => f.tipoTurno !== 'OTRO' || f.puestos > 0),
+    puestos: lista.reduce((s, f) => s + f.puestos, 0),
+    guardias: lista.reduce((s, f) => s + f.guardias, 0),
+  };
+}
+
 export function armarDashboard(d: EntradaDashboard) {
   const { hoy } = d;
   const porEntidad = new Map<number, ContratoFila[]>();
@@ -145,7 +197,12 @@ export function armarDashboard(d: EntradaDashboard) {
     })
     .filter((x) => x.valor > 0)
     .sort((a, b) => b.valor - a.valor);
+  const porEstado = (Object.keys(ETIQUETAS_ESTADO) as CajaContrato[]).map((clave) => {
+    const cs = d.contratos.filter((c) => entidadDe.has(c.entidadId) && cajaDeContrato(c, hoy) === clave);
+    return { clave, etiqueta: ETIQUETAS_ESTADO[clave], contratos: cs.length, valor: cs.reduce((s, c) => s + (c.valorTotal ?? 0), 0) };
+  });
   const contratos = {
+    porEstado,
     valorPorEntidad,
     valorPublicas: valorPorEntidad.filter((x) => x.tipo !== 'PRIVADA').reduce((s, x) => s + x.valor, 0),
     valorPrivadas: valorPorEntidad.filter((x) => x.tipo === 'PRIVADA').reduce((s, x) => s + x.valor, 0),
@@ -170,22 +227,50 @@ export function armarDashboard(d: EntradaDashboard) {
   const entregas = {
     total: suma('total'), aTiempo: suma('aTiempo'), atrasadas: suma('atrasadas'), rechazadas: suma('rechazadas'), pendientes: suma('pendientes'),
     porEntidad: entregasPorEntidad,
+    // Cumplimiento: de lo que ya tiene resultado (a tiempo, atrasado o rechazado), cuánto llegó a tiempo. Los
+    // pendientes que aún no vencen no cuentan. Sin resultados, null (no se inventa un porcentaje).
+    cumplimientoPct: (() => {
+      const resueltas = suma('aTiempo') + suma('atrasadas') + suma('rechazadas');
+      return resueltas > 0 ? Math.round((suma('aTiempo') / resueltas) * 100) : null;
+    })(),
   };
 
   // ---------------------------------------------------------------- mapa
-  const provincias = new Map<string, { entidades: number; puestos: number }>();
+  // Por provincia: entidades (públicas y privadas), puestos de contratos activos y valor de los vigentes.
+  const provincias = new Map<string, { entidades: number; publicas: number; privadas: number; puestos: number; valor: number }>();
   let sinProvincia = 0;
   for (const e of d.entidades) {
     if (!e.provincia) { sinProvincia++; continue; }
-    const p = provincias.get(e.provincia) ?? { entidades: 0, puestos: 0 };
+    const p = provincias.get(e.provincia) ?? { entidades: 0, publicas: 0, privadas: 0, puestos: 0, valor: 0 };
     p.entidades++;
-    p.puestos += (porEntidad.get(e.id) ?? []).filter((c) => c.estado === 'ACTIVO').reduce((s, c) => s + c.puestos, 0);
+    if (e.tipo === 'PRIVADA') p.privadas++;
+    else p.publicas++;
+    const deEntidad = porEntidad.get(e.id) ?? [];
+    p.puestos += deEntidad.filter((c) => c.estado === 'ACTIVO').reduce((s, c) => s + c.puestos, 0);
+    p.valor += deEntidad.filter((c) => esVigente(c, hoy)).reduce((s, c) => s + (c.valorTotal ?? 0), 0);
     provincias.set(e.provincia, p);
   }
   const mapa = {
     sinProvincia,
     provincias: PROVINCIAS_EC.filter((p) => provincias.has(p.nombre)).map((p) => ({ provincia: p.nombre, lat: p.lat, lng: p.lng, ...provincias.get(p.nombre)! })),
   };
+
+  // ---------------------------------------------------------------- por sector y puestos por tipo de turno (2026-12-09)
+  // Sector: entidades, contratos vigentes y su valor. Turnos: puestos y guardias que requieren, de contratos ACTIVOS (como el mapa).
+  const sectores = new Map<string, { sector: string; entidades: number; contratosVigentes: number; valor: number }>();
+  for (const e of d.entidades) {
+    const nombre = e.sector?.trim() || 'Sin sector';
+    const s = sectores.get(nombre) ?? { sector: nombre, entidades: 0, contratosVigentes: 0, valor: 0 };
+    s.entidades++;
+    for (const c of porEntidad.get(e.id) ?? []) {
+      if (!esVigente(c, hoy)) continue;
+      s.contratosVigentes++;
+      s.valor += c.valorTotal ?? 0;
+    }
+    sectores.set(nombre, s);
+  }
+  const porSector = [...sectores.values()].sort((a, b) => (a.sector === 'Sin sector' ? 1 : 0) - (b.sector === 'Sin sector' ? 1 : 0) || b.valor - a.valor || b.entidades - a.entidades || a.sector.localeCompare(b.sector, 'es'));
+  const turnos = armarPuestosPorTurno(d.contratos.filter((c) => c.estado === 'ACTIVO'));
 
   // ---------------------------------------------------------------- operaciones (bitácoras, faltas, visitas)
   let operaciones: null | {
@@ -246,7 +331,7 @@ export function armarDashboard(d: EntradaDashboard) {
     };
   }
 
-  return { hoy, kpis, datosPorCompletar, contratos, entregas, mapa, operaciones };
+  return { hoy, kpis, datosPorCompletar, contratos, entregas, mapa, porSector, turnos, operaciones };
 }
 
 export type DashboardCP = ReturnType<typeof armarDashboard>;

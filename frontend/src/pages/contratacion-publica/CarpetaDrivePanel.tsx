@@ -7,7 +7,7 @@ const mensaje = (err: any, fallback: string): string => err?.response?.data?.mes
 
 /**
  * Carpeta de Google Drive de TODO Contratación Pública (una sola, con una subcarpeta por entidad).
- * Vive en la pantalla Configuración (antes era una ventana de la lista de Entidades Públicas).
+ * Vive en la pantalla Configuración (antes era una ventana de la lista de Entidades).
  */
 export default function CarpetaDrivePanel({
   actual,
@@ -72,7 +72,7 @@ export default function CarpetaDrivePanel({
           <p style={{ margin: '0 0 14px', fontSize: '0.8rem', color: '#718096' }}>
             Compártela como <strong>Editor</strong> con la cuenta del sistema: drive-sync@agentes-504115.iam.gserviceaccount.com
           </p>
-          {guardado && <p style={{ color: '#276749', fontWeight: 600, fontSize: '0.88rem', margin: '0 0 12px' }}>Carpeta guardada. Al volver a Entidades Públicas, pulsa «Sincronizar» para revisar qué falta en cada lado.</p>}
+          {guardado && <p style={{ color: '#276749', fontWeight: 600, fontSize: '0.88rem', margin: '0 0 12px' }}>Carpeta guardada. Al volver a Entidades, pulsa «Sincronizar» para revisar qué falta en cada lado.</p>}
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button type="submit" className="auth-btn" disabled={guardando || !valor.trim()}>{guardando ? 'Guardando...' : 'Guardar carpeta'}</button>
           </div>

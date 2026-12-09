@@ -97,9 +97,9 @@ const CPTextosInstitucionalesConfig = lazy(() => import('./pages/contratacion-pu
 const OpBitacoras = lazy(() => import('./pages/operaciones/bitacoras/BitacorasPage'));
 const OpBitacoraDetalle = lazy(() => import('./pages/operaciones/bitacoras/BitacoraDetallePage'));
 
-// Contratación Pública: desde 2026-10-01 solo está visible "Entidades Públicas"
+// Contratación Pública: desde 2026-10-01 solo está visible "Entidades"
 // (con el seguimiento de entregas de documentos). Informes y Textos Institucionales siguen
-// en el código pero están ocultos, y sus rutas redirigen a Entidades Públicas. Para
+// en el código pero están ocultos, y sus rutas redirigen a Entidades. Para
 // reactivarlos: poner esta bandera en true y devolver los ítems en Sidebar.tsx
 // (contratacionPublicaItems). Ver "Submódulos ocultos" en .agents/modules/contratacion-publica.md.
 // Contratos, Horarios y Bitácoras salieron de aquí al módulo Operaciones (2026-11-05).

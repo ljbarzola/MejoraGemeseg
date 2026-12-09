@@ -22,6 +22,7 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { proponerCiclo } from '../../../utils/cicloMensual';
 import { mensajeEliminarHorario } from '../../../utils/horarioEliminar';
 import DateInput from '../../../components/common/DateInput';
+import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 
 const formatFechaCorta = (fechaIso: string): string => fechaCorta(fechaIso);
 
@@ -226,7 +227,7 @@ export default function HorarioMensualList() {
                 {cf.filas.map((h) => (
                   <tr key={h.id}>
                     {!contratoId && <td style={{ fontWeight: 600 }}>{h.contrato?.numero ?? `#${h.contratoId}`}</td>}
-                    {!contratoId && <td>{h.contrato?.entidad?.nombre ?? '—'}</td>}
+                    {!contratoId && <td><EnlaceEntidad entidadId={h.contrato?.entidadId} nombre={h.contrato?.entidad?.nombre} /></td>}
                     {!contratoId && <td>{TIPO_ENTIDAD_LABEL[h.contrato?.entidad?.tipo ?? 'PUBLICA']}</td>}
                     <td style={{ fontWeight: 600 }}>{formatFechaCorta(h.fechaInicio)} – {formatFechaCorta(h.fechaFin)}</td>
                     <td>
