@@ -4,11 +4,11 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import {
   ENLACE_CLIENTES_CUSTODIAS,
-  NOMBRE_SERVICIO_CUSTODIA,
+  NOMBRES_SERVICIOS_A_CUSTODIAS,
 } from './custodias-clientes.util';
 
 /**
- * Lo que Ventas le avisa a Custodias (2026-12-03): cuando una oportunidad que incluye el servicio «Custodia de
+ * Lo que Ventas le avisa a Custodias (2026-12-03; Seguridad VIP desde 2026-12-09): cuando una oportunidad que incluye «Custodia de
  * Mercadería en Movimiento» pasa a Aceptada (etapa ACEPTADO, resultado GANADA), o cuando se registra un contrato con
  * ese servicio, el cliente entra a la lista «Custodias › Clientes» con origen «Llegó de Ventas» y se avisa en la
  * app a quienes pueden escribir en Operaciones (la sección que gobierna Custodias).
@@ -34,17 +34,17 @@ export class CustodiasClientesVentasService {
     userId: number | null,
   ): Promise<void> {
     try {
-      const filas = await this.prisma.$queryRaw<{ salesClientId: number }[]>`
-        SELECT o."salesClientId"
+      const filas = await this.prisma.$queryRaw<{ salesClientId: number; servicio: string }[]>`
+        SELECT o."salesClientId", s."name" AS "servicio"
           FROM "SalesOpportunity" o
           JOIN "SalesOpportunityService" os ON os."opportunityId" = o."id"
           JOIN "SalesService" s ON s."id" = os."serviceId"
          WHERE o."id" = ${oportunidadId}
            AND o."companyId" = ${companyId}
-           AND lower(s."name") = lower(${NOMBRE_SERVICIO_CUSTODIA}::text)
+           AND lower(s."name") = ANY(${NOMBRES_SERVICIOS_A_CUSTODIAS}::text[])
          LIMIT 1`;
       if (filas.length === 0) return;
-      await this.incorporar(companyId, filas[0].salesClientId, userId);
+      await this.incorporar(companyId, filas[0].salesClientId, userId, filas[0].servicio);
     } catch (err) {
       this.logger.warn(
         `No se pudo avisar a Custodias de la oportunidad ${oportunidadId}: ${(err as Error).message}`,
@@ -59,17 +59,17 @@ export class CustodiasClientesVentasService {
     userId: number | null,
   ): Promise<void> {
     try {
-      const filas = await this.prisma.$queryRaw<{ salesClientId: number }[]>`
-        SELECT a."salesClientId"
+      const filas = await this.prisma.$queryRaw<{ salesClientId: number; servicio: string }[]>`
+        SELECT a."salesClientId", s."name" AS "servicio"
           FROM "SalesAgreement" a
           JOIN "SalesAgreementService" ags ON ags."agreementId" = a."id"
           JOIN "SalesService" s ON s."id" = ags."serviceId"
          WHERE a."id" = ${contratoId}
            AND a."companyId" = ${companyId}
-           AND lower(s."name") = lower(${NOMBRE_SERVICIO_CUSTODIA}::text)
+           AND lower(s."name") = ANY(${NOMBRES_SERVICIOS_A_CUSTODIAS}::text[])
          LIMIT 1`;
       if (filas.length === 0) return;
-      await this.incorporar(companyId, filas[0].salesClientId, userId);
+      await this.incorporar(companyId, filas[0].salesClientId, userId, filas[0].servicio);
     } catch (err) {
       this.logger.warn(
         `No se pudo avisar a Custodias del contrato ${contratoId}: ${(err as Error).message}`,
@@ -86,6 +86,7 @@ export class CustodiasClientesVentasService {
     companyId: number,
     salesClientId: number,
     userId: number | null,
+    servicio: string,
   ): Promise<void> {
     const nuevo = await this.prisma.$queryRaw<{ id: number }[]>`
       INSERT INTO "CustodiaCliente" ("companyId", "salesClientId", "origen", "quitado", "agregadoPor", "agregadoEn")
@@ -111,7 +112,7 @@ export class CustodiasClientesVentasService {
           userId: destino,
           companyId,
           title: 'Cliente nuevo desde Ventas',
-          message: `${cliente?.name ?? 'Un cliente'} contrató la custodia de mercadería en movimiento. Ya está en la lista de clientes de Custodias.`,
+          message: `${cliente?.name ?? 'Un cliente'} contrató «${servicio}». Ya está en la lista de clientes de Custodias.`,
           link: ENLACE_CLIENTES_CUSTODIAS,
         });
       } catch (err) {
