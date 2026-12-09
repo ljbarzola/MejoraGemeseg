@@ -29,6 +29,8 @@ import {
   type GrupoColorMapa,
 } from './custodias-trazabilidad.util';
 import type { ClasePuntoMapa } from './custodias-seguimiento.util';
+import type { MapaBaseDescargado } from './custodias-mapa-base.descarga';
+import { TESELA_PX, metrosPorPx, mundoPx } from './custodias-mapa-base.util';
 
 export interface DatosTrazabilidad {
   empresa: {
@@ -75,13 +77,20 @@ export interface DatosTrazabilidad {
     lng: number | null;
   }[];
   totalFotos: number;
-  mapa: { puntos: { clase: ClasePuntoMapa; lat: number; lng: number }[] };
+  mapa: {
+    puntos: { clase: ClasePuntoMapa; lat: number; lng: number }[];
+    /** Teselas de OpenStreetMap ya descargadas (calles de fondo). Sin ellas el mapa sale sobre una cuadrícula. */
+    base?: MapaBaseDescargado | null;
+  };
 }
 
 const W = 612;
 const H = 792;
 const M = 40;
 const ANCHO = W - 2 * M;
+/** Tamaño (en puntos) del recuadro del mapa de marcaciones; el servicio lo usa para pedir las teselas justas. */
+export const ANCHO_MAPA_PDF = ANCHO;
+export const ALTO_MAPA_PDF = 440;
 /** Espacio libre abajo para el pie. */
 const PIE = 52;
 /** Dónde empieza el contenido en las hojas que continúan (debajo de la cabecera pequeña). */
@@ -901,7 +910,7 @@ function paginaMapa(
   const fx = M;
   const fy = y;
   const fw = ANCHO;
-  const fh = 440;
+  const fh = ALTO_MAPA_PDF;
   doc.roundedRect(fx, fy, fw, fh, 6).fill('#f8fafc');
 
   if (puntos.length === 0) {
@@ -916,19 +925,43 @@ function paginaMapa(
         { width: fw, align: 'center', lineBreak: false },
       );
   } else {
-    const proy = proyectar(puntos, { ancho: fw, alto: fh, margen: 42 });
+    const base = d.mapa.base ?? null;
+    const latCentro = (Math.min(...puntos.map((p) => p.lat)) + Math.max(...puntos.map((p) => p.lat))) / 2;
+    // Con mapa base los puntos se ubican con la proyección de las teselas (Web Mercator); sin él, la esquemática de siempre.
+    const proy = base
+      ? {
+          xy: puntos.map((p) => {
+            const w = mundoPx(p.lat, p.lng, base.z);
+            return { x: (w.x - base.x0) * base.k, y: (w.y - base.y0) * base.k };
+          }),
+          metrosPorUnidad: metrosPorPx(latCentro, base.z) / base.k,
+        }
+      : proyectar(puntos, { ancho: fw, alto: fh, margen: 42 });
     const pos = proy.xy.map((p) => ({ x: fx + p.x, y: fy + p.y }));
 
     doc.save();
     doc.roundedRect(fx, fy, fw, fh, 6).clip();
 
-    // Cuadrícula: cada «paso» metros, la misma distancia de la barra de escala.
+    // Calles de OpenStreetMap de fondo.
+    if (base) {
+      for (const t of base.imagenes) {
+        const tx = fx + (t.x * TESELA_PX - base.x0) * base.k;
+        const ty = fy + (t.y * TESELA_PX - base.y0) * base.k;
+        try {
+          doc.image(t.img, tx, ty, { width: TESELA_PX * base.k, height: TESELA_PX * base.k });
+        } catch {
+          // una tesela dañada deja ese cuadro en blanco; el resto del mapa sale igual
+        }
+      }
+    }
+
+    // Cuadrícula (solo sin mapa base): cada «paso» metros, la misma distancia de la barra de escala.
     const paso = pasoAgradable(fw * 0.28 * proy.metrosPorUnidad);
     const pasoPx = paso / proy.metrosPorUnidad;
     const cx = fx + fw / 2;
     const cy = fy + fh / 2;
     doc.lineWidth(0.4).strokeColor('#e2e8f0');
-    for (let k = -Math.ceil(fw / pasoPx); k <= Math.ceil(fw / pasoPx); k++) {
+    if (!base) for (let k = -Math.ceil(fw / pasoPx); k <= Math.ceil(fw / pasoPx); k++) {
       const x = cx + k * pasoPx;
       if (x >= fx && x <= fx + fw)
         doc
@@ -936,7 +969,7 @@ function paginaMapa(
           .lineTo(x, fy + fh)
           .stroke();
     }
-    for (let k = -Math.ceil(fh / pasoPx); k <= Math.ceil(fh / pasoPx); k++) {
+    if (!base) for (let k = -Math.ceil(fh / pasoPx); k <= Math.ceil(fh / pasoPx); k++) {
       const yy = cy + k * pasoPx;
       if (yy >= fy && yy <= fy + fh)
         doc
@@ -1010,16 +1043,25 @@ function paginaMapa(
         align: 'center',
         lineBreak: false,
       });
-    doc
-      .fillColor(GRIS_CLARO)
-      .font('Helvetica')
-      .fontSize(7)
-      .text(
-        `Cuadrícula: ${etiquetaDistancia(paso)} · esquema sin mapa base`,
-        fx + 12,
-        fy + fh - 17,
-        { lineBreak: false },
-      );
+    if (base) {
+      // Atribución exigida por OpenStreetMap, sobre un fondo blanco para que se lea.
+      const atrib = '© colaboradores de OpenStreetMap';
+      doc.font('Helvetica').fontSize(7);
+      const wa = doc.widthOfString(atrib) + 10;
+      doc.rect(fx, fy + fh - 14, wa, 14).fillOpacity(0.85).fill('#ffffff').fillOpacity(1);
+      doc.fillColor('#334155').text(atrib, fx + 5, fy + fh - 10.5, { lineBreak: false });
+    } else {
+      doc
+        .fillColor(GRIS_CLARO)
+        .font('Helvetica')
+        .fontSize(7)
+        .text(
+          `Cuadrícula: ${etiquetaDistancia(paso)} · esquema sin mapa base`,
+          fx + 12,
+          fy + fh - 17,
+          { lineBreak: false },
+        );
+    }
     doc.restore();
   }
   doc.roundedRect(fx, fy, fw, fh, 6).lineWidth(0.8).strokeColor(LINEA).stroke();
@@ -1095,7 +1137,7 @@ function paginaMapa(
     .font('Helvetica')
     .fontSize(7.5)
     .text(
-      'Datos de ubicación © colaboradores de OpenStreetMap (el enlace abre el mapa base).',
+      'Mapa base y datos de ubicación © colaboradores de OpenStreetMap (el enlace abre el mapa interactivo).',
       M,
       y,
       { width: ANCHO, align: 'center', lineBreak: false },

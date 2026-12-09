@@ -8,12 +8,14 @@ import {
 import EmpleadoSelect from './EmpleadoSelect';
 import ClienteSelect, { mensajeDeError } from './ClienteSelect';
 import CampoInput from './CampoInput';
+import SellosDelContenedor, { type SelloFila } from './SellosDelContenedor';
+import { nuevoUuid } from '../../utils/colaCampo';
 import AvisoCampo from './AvisoCampo';
 import { INTERVALOS_MARCACION_SUGERIDOS } from '../../types/custodiaSeguimiento';
 import DateInput from '../common/DateInput';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import {
-  MAX_CONTENEDORES, MAX_GUIA_CLIENTE, MAX_HACIENDAS, etiquetaMomento,
+  MAX_CONTENEDORES, MAX_GUIA_CLIENTE, MAX_HACIENDAS, MAX_SELLOS, TIPOS_SELLO_DEFECTO, etiquetaMomento,
   type CampoGuia, type ConfigCustodias, type ContactoCliente, type EtiquetaCampo, type GuiaCustodia, type MomentoFirma,
   type RefCustodio, type RutaCustodia, type ValorCampo,
 } from '../../types/custodiaGuia';
@@ -38,7 +40,9 @@ interface ContenedorForm {
   cabinaPlaca: string;
   cabinaTipo: string;
   campos: Record<string, ValorCampo>;
-  /** Sello del formato anterior: se pasa al primer campo de sello cuando se cargan los campos. */
+  /** Los sellos de este contenedor (cualquier cantidad, de varios tipos; el número es opcional). */
+  sellos: SelloFila[];
+  /** Sello del formato anterior: pasa a la lista de sellos cuando se cargan los datos. */
   selloLegacy?: string;
 }
 
@@ -72,6 +76,8 @@ interface FormState {
   /** Entre 2 y 4 custodios; el primero es el «Custodio 1». */
   custodios: Persona[];
   contenedores: ContenedorForm[];
+  /** Sellos del viaje que no van en un contenedor en particular (los anota el custodio); se conservan tal cual. */
+  sellosViaje: SelloFila[];
   furgonPlaca: string;
   furgonChoferNombre: string;
   furgonChoferCedula: string;
@@ -92,7 +98,7 @@ const REFS: RefCustodio[] = ['custodio1', 'custodio2', 'custodio3', 'custodio4']
 
 const contenedorVacio = (): ContenedorForm => ({
   numero: '', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '',
-  cabinaCustodio: '', cabinaPlaca: '', cabinaTipo: '', campos: {},
+  cabinaCustodio: '', cabinaPlaca: '', cabinaTipo: '', campos: {}, sellos: [],
 });
 const haciendaVacia = (): HaciendaForm => ({ nombre: '', guia: '', sacos: '', campos: {} });
 
@@ -103,7 +109,7 @@ const formularioNuevo = (): FormState => ({
   fechaLlegada: '', horaLlegada: '', ciudadLlegada: '', direccionLlegada: '',
   chofer: { nombre: '', cedula: '' },
   custodios: [{ nombre: '', cedula: '' }, { nombre: '', cedula: '' }],
-  contenedores: [contenedorVacio()], furgonPlaca: '', furgonChoferNombre: '', furgonChoferCedula: '',
+  contenedores: [contenedorVacio()], sellosViaje: [], furgonPlaca: '', furgonChoferNombre: '', furgonChoferCedula: '',
   haciendas: [haciendaVacia()], camposGenerales: {}, firmaMomento: '', observaciones: '',
   dispositivoId: null, custodioACargo: '', intervaloSel: '', intervaloOtro: '',
 });
@@ -126,6 +132,44 @@ function contenedorViejo(texto: string): { numero: string; sello: string; guia: 
   };
 }
 
+/**
+ * Los sellos de un viaje ya guardado, listos para el formulario (2026-12-09). Junta lo que hay en `guia.sellos` y los
+ * sellos que la oficina había escrito en campos-sello (los 5 campos fijos de antes), que pasan a la lista nueva. Los que el
+ * custodio quitó no vuelven.
+ */
+function sellosParaFormulario(g: GuiaCustodia): {
+  porContenedor: Record<number, SelloFila[]>;
+  delViaje: SelloFila[];
+  camposSinSellos: Record<number, Record<string, ValorCampo>>;
+} {
+  const guardados: any[] = Array.isArray(g.sellos) ? (g.sellos as any[]) : [];
+  const nCont = (g.contenedores ?? []).length;
+  const porContenedor: Record<number, SelloFila[]> = {};
+  const delViaje: SelloFila[] = [];
+  const camposSinSellos: Record<number, Record<string, ValorCampo>> = {};
+  const idsVistos = new Set<string>(guardados.map((s) => String(s.id)));
+  for (const s of guardados) {
+    if (s.eliminado || typeof s.id !== 'string') continue;
+    const fila: SelloFila = { id: s.id, tipo: String(s.tipo ?? ''), numero: String(s.numero ?? '') };
+    if (typeof s.contenedor === 'number' && s.contenedor >= 0 && s.contenedor < nCont) (porContenedor[s.contenedor] ??= []).push(fila);
+    else delViaje.push(fila);
+  }
+  const etiquetas = g.etiquetas ?? {};
+  (g.contenedores ?? []).forEach((c, i) => {
+    const resto: Record<string, ValorCampo> = {};
+    for (const [campoId, valor] of Object.entries(c.campos ?? {})) {
+      const e = etiquetas[campoId];
+      if (!e?.esSello) { resto[campoId] = valor; continue; }
+      const numero = valor === null || valor === undefined ? '' : String(valor).trim();
+      // Ya tiene su versión en la lista (el custodio lo confirmó, lo corrigió o lo quitó): manda esa.
+      if (!numero || idsVistos.has(`campo:${campoId}:${i}`)) continue;
+      (porContenedor[i] ??= []).push({ id: nuevoUuid(), tipo: e.nombre, numero });
+    }
+    camposSinSellos[i] = resto;
+  });
+  return { porContenedor, delViaje, camposSinSellos };
+}
+
 /** ¿Es un viaje guardado antes de la guía digital? (tiene contenedores u hacienda en las columnas, pero no en `guia`). */
 function esFormatoViejo(c: any): boolean {
   const g: GuiaCustodia = c.guia ?? {};
@@ -142,12 +186,16 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
   const notasBl: string[] = [];
 
   let contenedores: ContenedorForm[];
+  let sellosViaje: SelloFila[] = [];
   if ((g.contenedores ?? []).length) {
-    contenedores = g.contenedores!.map((x) => ({
+    const sellos = sellosParaFormulario(g);
+    sellosViaje = sellos.delViaje;
+    contenedores = g.contenedores!.map((x, i) => ({
       numero: x.numero ?? '', choferNombre: x.choferNombre ?? '', choferCedula: x.choferCedula ?? '',
       placaCabezal: x.placaCabezal ?? '', guia: x.guia ?? '', lote: x.lote ?? '',
       cabinaCustodio: x.cabina?.custodio ?? '', cabinaPlaca: x.cabina?.placa ?? '', cabinaTipo: x.cabina?.tipoVehiculo ?? '',
-      campos: { ...(x.campos ?? {}) },
+      campos: sellos.camposSinSellos[i] ?? { ...(x.campos ?? {}) },
+      sellos: sellos.porContenedor[i] ?? [],
     }));
   } else if (c.tipoCustodia === 'PUERTO' && (c.contenedores ?? []).length) {
     contenedores = (c.contenedores as string[]).map((t) => {
@@ -196,6 +244,7 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     chofer: { nombre: c.choferName ?? '', cedula: c.choferCedula ?? '' },
     custodios,
     contenedores,
+    sellosViaje: (g.contenedores ?? []).length ? sellosViaje : sellosParaFormulario(g).delViaje,
     furgonPlaca: g.furgon?.placa ?? '', furgonChoferNombre: g.furgon?.choferNombre ?? '', furgonChoferCedula: g.furgon?.choferCedula ?? '',
     haciendas,
     camposGenerales: { ...(g.campos ?? {}) },
@@ -304,7 +353,7 @@ interface ContextoValidacion {
 
 const contenedorUsado = (c: ContenedorForm) =>
   [c.numero, c.choferNombre, c.choferCedula, c.placaCabezal, c.guia, c.lote, c.cabinaPlaca, c.cabinaTipo].some((x) => x.trim())
-  || !!c.cabinaCustodio || Object.values(c.campos).some((v) => !vacioValor(v));
+  || !!c.cabinaCustodio || Object.values(c.campos).some((v) => !vacioValor(v)) || (c.sellos ?? []).length > 0;
 
 const haciendaUsada = (h: HaciendaForm) =>
   !!(h.nombre.trim() || h.guia.trim() || h.sacos.trim()) || Object.values(h.campos).some((v) => !vacioValor(v));
@@ -359,6 +408,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
       if (c.cabinaCustodio && !ctx.nombresCustodios[REFS.indexOf(c.cabinaCustodio)]) {
         poner(`contenedor-${i}-cabina`, 'Ese custodio ya no está en el viaje. Elige otro.', `Cabina del contenedor ${n}`, 'revisar');
       }
+      (c.sellos ?? []).forEach((s, j) => {
+        if (!s.tipo.trim()) poner(`contenedor-${i}-sello-${j}-tipo`, 'Elige el tipo del sello o quítalo.', `Tipo del sello ${j + 1} (contenedor ${n})`);
+      });
       for (const campo of ctx.camposContenedor) {
         if (exigeOficina(campo) && vacioValor(c.campos[String(campo.id)])) {
           poner(`contenedor-${i}-campo-${campo.id}`, 'Este dato es obligatorio.', `${campo.nombre} (contenedor ${n})`);
@@ -571,22 +623,22 @@ export default function CustodiaFormModal({
   const ordenados = (bloque: string) =>
     aplicables.filter((c) => c.bloque === bloque).sort((a, b) => Number(b.esSello) - Number(a.esSello) || a.orden - b.orden);
   const camposGenerales = ordenados('GENERAL');
-  const camposContenedor = ordenados('CONTENEDOR');
+  // Los 5 campos-sello fijos de antes ya no se muestran: los sellos se agregan en la lista de cada contenedor.
+  const camposContenedor = ordenados('CONTENEDOR').filter((c) => !c.esSello);
+  const tiposSello = configFirmas?.tiposSello?.length ? configFirmas.tiposSello : TIPOS_SELLO_DEFECTO;
   const camposHacienda = ordenados('HACIENDA');
 
-  // El sello del formato anterior pasa al primer campo de sello (o, si no hay, a las observaciones).
+  // El sello del formato anterior pasa a la lista de sellos del contenedor.
   useEffect(() => {
     if (!camposCargados) return;
     setForm((f) => {
       if (!f.contenedores.some((c) => c.selloLegacy)) return f;
       const primerSello = campos.find((c) => c.activo && c.esSello && c.bloque === 'CONTENEDOR');
-      let obs = f.observaciones;
+      const obs = f.observaciones;
       const contenedores = f.contenedores.map((c) => {
         if (!c.selloLegacy) return c;
         const { selloLegacy, ...resto } = c;
-        if (primerSello) return { ...resto, campos: { ...resto.campos, [String(primerSello.id)]: selloLegacy } };
-        obs = [obs, `Sello del contenedor ${c.numero}: ${selloLegacy}`].filter(Boolean).join('\n');
-        return resto;
+        return { ...resto, sellos: [...(resto.sellos ?? []), { id: nuevoUuid(), tipo: primerSello?.nombre ?? 'Sello', numero: selloLegacy }] };
       });
       return { ...f, contenedores, observaciones: obs };
     });
@@ -598,7 +650,9 @@ export default function CustodiaFormModal({
     if (!copiaDe || !camposCargados || copiaLimpiadaRef.current) return;
     copiaLimpiadaRef.current = true;
     if (arranque.restaurado) return;
-    const delCustodio = new Set(campos.filter((c) => c.llenaQuien === 'CUSTODIO').map((c) => String(c.id)));
+    // Los sellos de un viaje son de ese viaje: el duplicado empieza sin ellos.
+    setForm((f) => ({ ...f, contenedores: f.contenedores.map((c) => ({ ...c, sellos: [] })), sellosViaje: [] }));
+    const delCustodio = new Set(campos.filter((c) => c.llenaQuien !== 'OFICINA').map((c) => String(c.id)));
     if (!delCustodio.size) return;
     const sinEsos = (valores: Record<string, ValorCampo>) =>
       Object.fromEntries(Object.entries(valores).filter(([id]) => !delCustodio.has(id)));
@@ -736,6 +790,13 @@ export default function CustodiaFormModal({
           campos: cc,
         };
       }),
+      // Todos los sellos del viaje, cada uno con el n.º del contenedor donde va (o ninguno). Los sin tipo se descartan.
+      sellos: [
+        ...contenedoresUsados.flatMap((c, i) => (c.sellos ?? []).map((s) => ({ ...s, contenedor: i as number | null }))),
+        ...(f.sellosViaje ?? []).map((s) => ({ ...s, contenedor: null as number | null })),
+      ]
+        .filter((s) => s.tipo.trim())
+        .map((s) => ({ id: s.id, tipo: s.tipo.trim(), numero: s.numero.trim(), contenedor: s.contenedor })) as unknown as GuiaCustodia['sellos'],
       furgon: tipo === 'HACIENDA' && (f.furgonPlaca.trim() || f.furgonChoferNombre.trim() || f.furgonChoferCedula.trim())
         ? { placa: f.furgonPlaca.trim(), choferNombre: f.furgonChoferNombre.trim(), choferCedula: f.furgonChoferCedula.trim() }
         : null,
@@ -1193,6 +1254,11 @@ export default function CustodiaFormModal({
                 </div>
               </div>
               {bloqueCampos(camposContenedor, c.campos, (id, v) => setContenedor(i, { campos: { ...c.campos, [id]: v } }), `contenedor-${i}-campo`)}
+              <SellosDelContenedor
+                sellos={c.sellos ?? []} tipos={tiposSello} idBase={ID(`contenedor-${i}-sello`)} nuevoId={nuevoUuid}
+                maximoRestante={MAX_SELLOS - form.contenedores.reduce((n, x) => n + (x.sellos ?? []).length, 0) - (form.sellosViaje ?? []).length}
+                onChange={(sellos) => setContenedor(i, { sellos })}
+              />
               <div className="form-row" style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
                 <div className="form-group" style={{ minWidth: 200 }}>
                   <label htmlFor={ID(`contenedor-${i}-cabina`)}>Custodio de cabina interna</label>

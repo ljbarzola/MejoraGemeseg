@@ -50,6 +50,10 @@ export interface GuiaSello {
   eliminado?: boolean;
   registradoPor?: string | null;
   registradoEn?: string | null;
+  /** 'OFICINA' = lo escribió la oficina en el formulario del viaje; espera que el custodio lo confirme o corrija. */
+  origen?: 'OFICINA';
+  /** Solo con `origen`: lo que hizo el custodio con el sello de la oficina. */
+  revision?: 'CONFIRMADO' | 'CORREGIDO';
 }
 
 /** Foto de un campo configurable al guardar, para que un viaje viejo se lea igual aunque se renombre u oculte. */
@@ -85,6 +89,8 @@ export const MAX_CONTENEDORES = 4;
 export const MAX_HACIENDAS = 3;
 /** Largo máximo del número de guía del cliente. */
 export const MAX_GUIA_CLIENTE = 40;
+/** Id con el que el celular del custodio edita el «N.º de guía del cliente» como si fuera un campo más de la guía. */
+export const ID_GUIA_CLIENTE = -1;
 
 /** Máximo de sellos por viaje y largo de sus textos. */
 export const MAX_SELLOS = 40;

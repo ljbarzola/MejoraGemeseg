@@ -3,6 +3,8 @@
 
 import { BadRequestException } from '@nestjs/common';
 import {
+  MAX_NUMERO_SELLO,
+  MAX_SELLOS,
   MAX_TIPO_SELLO,
   type GuiaCustodia,
   type GuiaSello,
@@ -164,7 +166,8 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
       contenedor: contenedorValido(s.contenedor),
       fotoUuid: s.fotoUuid ?? null,
       // Con `campoId` nació de uno de la oficina que ya no está en el viaje: se conserva como confirmado.
-      estado: s.campoId ? 'CONFIRMADO' : 'CUSTODIO',
+      // Con `origen` lo escribió la oficina en el formulario: por confirmar hasta que el custodio lo revise.
+      estado: s.origen === 'OFICINA' ? (s.revision ?? 'POR_CONFIRMAR') : s.campoId ? 'CONFIRMADO' : 'CUSTODIO',
       registradoPor: s.registradoPor ?? null,
     });
   }
@@ -183,4 +186,57 @@ export function conservarSellos(previa: GuiaCustodia | null | undefined, nConten
         ? s.contenedor
         : null,
   }));
+}
+
+/**
+ * Los sellos que manda el formulario de la oficina (2026-12-09): la lista COMPLETA de sellos del viaje, cada uno con su
+ * tipo, su número (opcional) y el contenedor donde va. Lo que ya tenían los sellos guardados (foto, quién lo registró,
+ * si el custodio lo confirmó) se conserva por `id`; un sello nuevo queda «de la oficina, por confirmar».
+ */
+export function normalizarSellosOficina(
+  entrada: unknown,
+  previa: GuiaCustodia | null | undefined,
+  nContenedores: number,
+): GuiaSello[] {
+  if (!Array.isArray(entrada)) return [];
+  if (entrada.length > MAX_SELLOS) throw new BadRequestException(`Un viaje puede llevar hasta ${MAX_SELLOS} sellos.`);
+  const previos = new Map(sellosGuardados(previa).map((s) => [s.id, s]));
+  const vistos = new Set<string>();
+  const salida: GuiaSello[] = [];
+  entrada.forEach((x, i) => {
+    if (!esObjeto(x)) throw new BadRequestException(`El sello ${i + 1} no es válido.`);
+    const tipo = limpiarTipo(x.tipo);
+    if (!tipo) throw new BadRequestException(`Elige el tipo del sello ${i + 1}.`);
+    const numero = typeof x.numero === 'string' ? x.numero.trim().slice(0, MAX_NUMERO_SELLO) : '';
+    let contenedor: number | null = null;
+    if (x.contenedor !== undefined && x.contenedor !== null) {
+      if (typeof x.contenedor !== 'number' || !Number.isInteger(x.contenedor) || x.contenedor < 0 || x.contenedor >= nContenedores) {
+        throw new BadRequestException(`El contenedor del sello ${i + 1} no existe en el viaje.`);
+      }
+      contenedor = x.contenedor;
+    }
+    const id = typeof x.id === 'string' ? x.id : '';
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(id) && !esIdSelloCampo(id)) throw new BadRequestException(`El sello ${i + 1} no es válido.`);
+    if (vistos.has(id)) throw new BadRequestException(`El sello ${i + 1} está repetido.`);
+    vistos.add(id);
+    const previo = previos.get(id);
+    if (previo && !previo.eliminado) {
+      const igual = previo.tipo === tipo && previo.numero === numero && previo.contenedor === contenedor;
+      // Un sello que venía de un campo de la oficina pasa a ser un sello normal de la lista, ya revisado por el custodio.
+      const eraCampo = !!previo.campoId;
+      const { campoId: _c, eliminado: _e, revision: revisionPrevia, ...resto } = previo;
+      const revision = eraCampo ? ('CONFIRMADO' as const) : igual ? revisionPrevia : undefined;
+      salida.push({
+        ...resto,
+        tipo,
+        numero,
+        contenedor,
+        ...(eraCampo ? { origen: 'OFICINA' as const } : {}),
+        ...(revision ? { revision } : {}),
+      });
+      return;
+    }
+    salida.push({ id, tipo, numero, contenedor, fotoUuid: null, origen: 'OFICINA' });
+  });
+  return salida;
 }

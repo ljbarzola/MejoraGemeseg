@@ -152,6 +152,18 @@ export interface CampoDeViaje {
   firmas: FirmaRecorrido[];
   observaciones: ObservacionCustodio[];
   sellos: SelloRecorrido[];
+  /** Historial de cambios de los datos de la guía del cliente (quién, qué y cuándo). */
+  cambiosGuia?: CambioGuiaHistorial[];
+}
+
+export interface CambioGuiaHistorial {
+  id: number;
+  campo: string;
+  antes: string | null;
+  despues: string | null;
+  origen: 'OFICINA' | 'CAMPO';
+  autorNombre: string | null;
+  cambiadoEn: string;
 }
 
 // ---- Celular (cabeceras propias, sin sesión de la app) ----

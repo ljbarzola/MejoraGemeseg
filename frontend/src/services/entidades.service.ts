@@ -448,6 +448,13 @@ export interface NotificationConfig {
 export const getNotificationConfig = (): Promise<NotificationConfig | null> =>
   api.get('/personal/notification-config').then((r) => r.data);
 
+// Correo de envío de toda la empresa (Mi Empresa → Correo de envío): mismo dato que la pestaña de RRHH, con el permiso de Mi Empresa.
+export interface CorreoEnvioEmpresa { senderEmail: string | null; senderName: string | null }
+export const getCorreoEnvioEmpresa = (): Promise<CorreoEnvioEmpresa> =>
+  api.get('/personal/notification-config/empresa').then((r) => r.data);
+export const updateCorreoEnvioEmpresa = (data: { senderEmail?: string; senderName?: string }): Promise<CorreoEnvioEmpresa> =>
+  api.patch('/personal/notification-config/empresa', data).then((r) => r.data);
+
 export const updateNotificationConfig = (data: Partial<NotificationConfig>): Promise<NotificationConfig> =>
   api.patch('/personal/notification-config', data).then((r) => r.data);
 

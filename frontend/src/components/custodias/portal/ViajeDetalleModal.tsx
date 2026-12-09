@@ -229,7 +229,7 @@ function CargaBloque({ carga }: { carga: ViajePortalDetalle['carga'] }) {
         ))}
         {carga.sellos.map((s, i) => (
           <li key={`s${i}`}>
-            <strong>Sello {s.tipo}:</strong> {s.numero}
+            <strong>Sello {s.tipo}{s.numero ? ':' : ''}</strong> {s.numero}
             {s.contenedor !== null && carga.contenedores[s.contenedor] && <small>Contenedor {carga.contenedores[s.contenedor].numero || s.contenedor + 1}</small>}
           </li>
         ))}

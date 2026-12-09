@@ -251,11 +251,14 @@ export default function SeguimientoConfig({
         </div>
         {!soloLectura && (
           <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center', maxWidth: 420 }}>
-            <input
-              ref={motivoRef} id="seg-motivo-nuevo" value={nuevoMotivo} maxLength={MAX_LARGO_MOTIVO} placeholder="Ej: Gasolinera"
-              aria-label="Nuevo motivo de parada" disabled={form.motivos.length >= MAX_MOTIVOS}
-              onChange={(e) => setNuevoMotivo(e.target.value)} onKeyDown={alTeclearMotivo} style={{ flex: 1, minWidth: 0 }}
-            />
+            {/* Dentro de un «form-group» para que lleve el mismo estilo que el resto de los campos de la app. */}
+            <div className="form-group" style={{ flex: 1, minWidth: 0, margin: 0 }}>
+              <input
+                ref={motivoRef} id="seg-motivo-nuevo" value={nuevoMotivo} maxLength={MAX_LARGO_MOTIVO} placeholder="Ej: Gasolinera"
+                aria-label="Nuevo motivo de parada" disabled={form.motivos.length >= MAX_MOTIVOS}
+                onChange={(e) => setNuevoMotivo(e.target.value)} onKeyDown={alTeclearMotivo}
+              />
+            </div>
             <button type="button" className="btn-secondary" onClick={agregarMotivo} disabled={!nuevoMotivo.trim() || form.motivos.length >= MAX_MOTIVOS} style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
               <Plus size={14} /> Agregar
             </button>

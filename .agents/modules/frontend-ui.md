@@ -49,3 +49,6 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 ## Estructura
 `src/pages/<modulo>/` replica los modulos del backend; `src/services/` son envoltorios finos de una sola instancia Axios con interceptor JWT; toda pagina no trivial se carga con `React.lazy` en `App.tsx`; `ThemeContext` (`CompanyProvider`) da la marca por empresa y `PermissionsContext` el gating por seccion.
+
+- **Campos de texto sueltos (2026-12-09):** un `<input>` nuevo dentro de una pantalla de Configuración va siempre dentro de un `form-group` / con las clases de los demás campos; el estilo nativo del navegador se nota (caso: motivos de parada en Configuración → Seguimiento).
+- **Lista libre de elementos con «Agregar» / quitar** (sellos por contenedor): ver `components/custodias/SellosDelContenedor.tsx` como pieza de referencia (tipo + valor opcional + botón de papelera con `aria-label`).

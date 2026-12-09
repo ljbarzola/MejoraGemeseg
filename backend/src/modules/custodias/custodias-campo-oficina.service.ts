@@ -32,7 +32,7 @@ export class CustodiasCampoOficinaService {
   /** Recorrido, fotos, firmas y sellos de un viaje. */
   async campo(id: number, companyId: number) {
     const viaje = await this.exigirViaje(id, companyId);
-    const [eventos, fotos, firmas, observaciones] = await Promise.all([
+    const [eventos, fotos, firmas, observaciones, cambiosGuia] = await Promise.all([
       this.prisma.$queryRaw<
         {
           id: number;
@@ -93,6 +93,13 @@ export class CustodiasCampoOficinaService {
         FROM "CustodiaEvento"
         WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" = 'OBSERVACION'
         ORDER BY "ocurridoEn" ASC, "id" ASC`,
+      // Historial de cambios de los datos de la guía del cliente: quién cambió qué y cuándo (oficina o celular).
+      this.prisma.$queryRaw<
+        { id: number; campo: string; antes: string | null; despues: string | null; origen: string; autorNombre: string | null; cambiadoEn: Date }[]
+      >`
+        SELECT "id", "campo", "antes", "despues", "origen", "autorNombre", "cambiadoEn"
+        FROM "CustodiaCambioGuia" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId}
+        ORDER BY "cambiadoEn" ASC, "id" ASC`,
     ]);
     // Los sellos ya juntos (los de la oficina por confirmar y los del custodio), con la foto de cada uno si la tiene.
     const fotoDe = new Map(fotos.map((f) => [f.clientUuid, f]));
@@ -106,6 +113,7 @@ export class CustodiasCampoOficinaService {
       firmas: firmas.map((f) => ({ ...f, cargo: f.cargo ?? '' })),
       observaciones,
       sellos,
+      cambiosGuia,
     };
   }
 
@@ -116,7 +124,7 @@ export class CustodiasCampoOficinaService {
   async datosParaPdf(id: number, companyId: number): Promise<CampoPdf> {
     const [eventos, firmasFilas, fotosFilas, total] = await Promise.all([
       this.prisma.$queryRaw<CampoPdf['eventos']>`
-        SELECT "tipo", "puntoId", "puntoNombre", "novedadTipo", "texto", "ocurridoEn"
+        SELECT "tipo", "puntoId", "puntoNombre", "novedadTipo", "texto", "ocurridoEn", "lat", "lng", "datos"
         FROM "CustodiaEvento" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" <> 'OBSERVACION'
         ORDER BY "ocurridoEn" ASC, "id" ASC`,
       this.prisma.$queryRaw<

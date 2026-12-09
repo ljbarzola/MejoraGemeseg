@@ -38,7 +38,8 @@ import {
 export const TIPOS_SERVICIO = ['PUERTO', 'HACIENDA', 'VIP', 'TODOS'] as const;
 export const BLOQUES_CAMPO = ['GENERAL', 'CONTENEDOR', 'HACIENDA'] as const;
 export const TIPOS_CAMPO = ['TEXTO', 'NUMERO', 'FECHA', 'LISTA', 'SI_NO'] as const;
-export const LLENA_QUIEN = ['OFICINA', 'CUSTODIO'] as const;
+// AMBOS (2026-12-09): lo pueden llenar y corregir la oficina y el custodio (por ejemplo, los datos de la guía del cliente).
+export const LLENA_QUIEN = ['OFICINA', 'CUSTODIO', 'AMBOS'] as const;
 
 const MAX_PUNTOS_RUTA = 30;
 const MAX_COPIAS = 20;
@@ -207,7 +208,16 @@ export class CustodiasConfigService {
              "paradaMotivos", "controlDocumentos", "envioAutomaticoLlegada", "documentosAutomaticos",
              "incluirNoRealizadasAutomatico"
       FROM "CustodiaConfig" WHERE "companyId" = ${companyId}`;
-    return this.mapearConfig(filas[0]);
+    const cfg = this.mapearConfig(filas[0]);
+    // Sin una lista propia de tipos de sello (hoy no hay pantalla para editarla), los tipos son los campos-sello de
+    // «Campos de la guía» (Sello plástico, Sello botella…): los mismos que ve la oficina al armar el viaje y los que
+    // se leen en el PDF. Así un cambio en esos campos se refleja en la oficina y en el celular a la vez (2026-12-09).
+    if (filas[0]?.tiposSello === null || filas[0]?.tiposSello === undefined) {
+      const campos = await this.listarCampos(companyId);
+      const nombres = campos.filter((c) => c.activo && c.esSello && c.bloque === 'CONTENEDOR').map((c) => c.nombre.trim()).filter(Boolean);
+      if (nombres.length) cfg.tiposSello = resolverTiposSello([...new Set(nombres)]);
+    }
+    return cfg;
   }
 
   async getConfig(companyId: number) {

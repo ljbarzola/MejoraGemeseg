@@ -121,7 +121,7 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
             <button key={s.id} type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'sello', id: s.id })}>
               <Tag size={22} aria-hidden="true" />
               <span className="cp-fila-info">
-                <strong>{s.tipo} · {s.numero}</strong>
+                <strong>{s.numero ? `${s.tipo} · ${s.numero}` : `${s.tipo} · sin número`}</strong>
                 <small>{donde}</small>
                 {chip && <span className={chip.clase}>{chip.texto}</span>}
               </span>
@@ -167,7 +167,8 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
   const [quitando, setQuitando] = useState(false);
 
   const tipoFinal = tipo === MARCA_OTRO ? otro.trim() : tipo;
-  const falta = [...(tipoFinal ? [] : [tipo === MARCA_OTRO ? 'qué tipo de sello es' : 'el tipo']), ...(numero.trim() ? [] : ['el número o código'])];
+  // El número o código es opcional: a veces el sello no tiene uno legible.
+  const falta = tipoFinal ? [] : [tipo === MARCA_OTRO ? 'qué tipo de sello es' : 'el tipo'];
   const sinCambios = !!sello && !foto && tipoFinal === sello.tipo && numero.trim() === sello.numero && (contenedor === '' ? null : Number(contenedor)) === sello.contenedor;
   const urlFotoActual = sello?.fotoUuid ? vista.fotos.find((f) => f.uuid === sello.fotoUuid)?.url ?? null : null;
 
@@ -226,7 +227,7 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
           <CampoTextoDictado id="sello-otro" value={otro} onChange={(t) => control.poner({ otro: t })} maxLength={MAX_TIPO_SELLO} placeholder="Ej: Precinto de seguridad" />
         </Campo>
       )}
-      <Campo id="sello-numero" etiqueta="Número o código" obligatorio>
+      <Campo id="sello-numero" etiqueta="Número o código (opcional)">
         <input id="sello-numero" value={numero} onChange={(e) => control.poner({ numero: e.target.value })} maxLength={MAX_NUMERO_SELLO} placeholder="Ej: 123456" autoComplete="off" autoCapitalize="characters" />
       </Campo>
       {contenedores.length > 0 && (

@@ -52,6 +52,11 @@ export interface CampoPdf {
     novedadTipo: string | null;
     texto: string | null;
     ocurridoEn: Date;
+    /** GPS del momento en que se hizo el registro (si el celular lo dio). */
+    lat?: number | null;
+    lng?: number | null;
+    /** {motivo, autorizada} en las paradas; {intacta} en las marcaciones. */
+    datos?: unknown;
   }[];
   firmas: { momento: string; nombre: string; cedula: string; cargo?: string; firmadaEn: Date; imagen: Buffer | null }[];
   /** Hasta 24 miniaturas; `totalFotos` es cuántas tiene el viaje en total. */
@@ -472,7 +477,7 @@ export class PdfService {
         ];
         const dondeVa = (n: number | null) =>
           n === null ? (tipo === 'PUERTO' && contenedores.length ? 'Todo el viaje' : '') : `${n + 1}. ${contenedores[n]?.numero ?? ''}`.trim();
-        const filasSellos: string[][] = sellosViaje.map((s) => [s.tipo, s.numero, dondeVa(s.contenedor), s.fotoUuid ? 'Sí' : '—']);
+        const filasSellos: string[][] = sellosViaje.map((s) => [s.tipo, s.numero || '—', dondeVa(s.contenedor), s.fotoUuid ? 'Sí' : '—']);
         if (!filasSellos.length) for (let i = 0; i < 3; i++) filasSellos.push(['', '', '', '']);
         y = tabla(doc, y, columnasSellos, filasSellos, { altoMinimo: sellosViaje.length ? 18 : 22 });
       }
@@ -559,11 +564,30 @@ export class PdfService {
       const eventosCampo = campoPdf?.eventos ?? [];
       const marcas = new Map<number, Date>();
       for (const e of eventosCampo) if (e.tipo === 'PUNTO' && e.puntoId) marcas.set(e.puntoId, e.ocurridoEn);
-      const extrasCampo = eventosCampo.filter((e) => (e.tipo === 'PUNTO' && !e.puntoId) || e.tipo === 'NOVEDAD');
-      const textoExtra = (e: (typeof eventosCampo)[number]) =>
-        e.tipo === 'NOVEDAD'
-          ? `Novedad – ${NOVEDAD_LABELS[e.novedadTipo ?? ''] ?? 'Novedad'}${e.texto ? `: ${e.texto}` : ''}`
-          : `Punto no previsto: ${e.puntoNombre || e.texto || ''}`;
+      // Las marcaciones GPS y las paradas también van en el detalle, en orden y con su lugar (coordenadas) y motivo.
+      const extrasCampo = eventosCampo.filter(
+        (e) => (e.tipo === 'PUNTO' && !e.puntoId) || e.tipo === 'NOVEDAD' || e.tipo === 'MARCACION',
+      );
+      const datosEvento = (e: (typeof eventosCampo)[number]): Record<string, unknown> =>
+        e.datos && typeof e.datos === 'object' && !Array.isArray(e.datos) ? (e.datos as Record<string, unknown>) : {};
+      const gpsDe = (e: (typeof eventosCampo)[number]) =>
+        typeof e.lat === 'number' && typeof e.lng === 'number' ? `GPS ${e.lat.toFixed(5)}, ${e.lng.toFixed(5)}` : '';
+      const textoExtra = (e: (typeof eventosCampo)[number]) => {
+        const d = datosEvento(e);
+        let base: string;
+        if (e.tipo === 'MARCACION') {
+          base = `Marcación GPS${d.intacta === false ? ' – carga alterada' : ''}${e.texto ? `: ${e.texto}` : ''}`;
+        } else if (e.tipo === 'NOVEDAD' && e.novedadTipo === 'PARADA') {
+          const motivo = typeof d.motivo === 'string' ? d.motivo : '';
+          base = `Parada${d.autorizada === false ? ' no autorizada' : ''}${motivo ? ` – ${motivo}` : ''}${e.texto ? `: ${e.texto}` : ''}`;
+        } else if (e.tipo === 'NOVEDAD') {
+          base = `Novedad – ${NOVEDAD_LABELS[e.novedadTipo ?? ''] ?? 'Novedad'}${e.texto ? `: ${e.texto}` : ''}`;
+        } else {
+          base = `Punto no previsto: ${e.puntoNombre || e.texto || ''}`;
+        }
+        const gps = gpsDe(e);
+        return gps ? `${base} · ${gps}` : base;
+      };
       if (ruta && ruta.puntos.length) {
         const w = [28, 0, 70, 80, 0];
         w[1] = (ancho - 28 - 70 - 80) * 0.45;
@@ -608,6 +632,25 @@ export class PdfService {
           renglones,
           { altoMinimo: 20 },
         );
+      }
+
+      // Enlace al mapa con los puntos GPS del viaje (un mapa con calles se abre en el navegador; el PDF no lleva imagen de mapa).
+      const puntosGps = eventosCampo
+        .filter((e) => typeof e.lat === 'number' && typeof e.lng === 'number')
+        .map((e) => `${e.lat},${e.lng}`);
+      if (puntosGps.length) {
+        const intermedios = puntosGps.slice(1, -1);
+        const paso = Math.max(1, Math.ceil(intermedios.length / 9));
+        const waypoints = intermedios.filter((_, i) => i % paso === 0).slice(0, 9);
+        const url =
+          puntosGps.length === 1
+            ? `https://www.google.com/maps/search/?api=1&query=${puntosGps[0]}`
+            : `https://www.google.com/maps/dir/?api=1&origin=${puntosGps[0]}&destination=${puntosGps[puntosGps.length - 1]}` +
+              (waypoints.length ? `&waypoints=${waypoints.join('%7C')}` : '');
+        y = asegurar(doc, y + 4, 16);
+        doc.fillColor('#1d4ed8').font('Helvetica').fontSize(8.5);
+        doc.text(`Ver el recorrido en el mapa (${puntosGps.length} puntos GPS)`, M, y, { link: url, underline: true, width: ancho, lineBreak: false });
+        y += 14;
       }
 
       // ── 7. Novedades y observaciones ──

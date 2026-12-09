@@ -11,14 +11,17 @@ export default function PanelConfig({
   acciones,
   estado,
   children,
+  sinMarco,
 }: {
   descripcion: ReactNode;
   acciones?: ReactNode;
   estado?: ReactNode;
   children: ReactNode;
+  /** Dentro de otra tarjeta (por ejemplo, Mi Empresa): sin el marco propio. */
+  sinMarco?: boolean;
 }) {
   return (
-    <div className="admin-section">
+    <div className={sinMarco ? undefined : 'admin-section'}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px 20px', flexWrap: 'wrap', marginBottom: 12 }}>
         <p style={{ flex: '1 1 420px', minWidth: 0, margin: 0, fontSize: '0.86rem', color: '#4a5568', lineHeight: 1.5 }}>{descripcion}</p>
         {acciones && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 'none' }}>{acciones}</div>}

@@ -1,7 +1,7 @@
 // Los campos de la guía que completa el custodio desde el celular: cuáles son, cuáles faltan y cómo se aplican
 // los cambios que todavía no llegaron al servidor (para que la pantalla muestre lo que la persona acaba de escribir).
 
-import type { CampoGuia, GuiaCustodia, SelloGuia, ValorCampo } from '../types/custodiaGuia';
+import { ID_GUIA_CLIENTE, type CampoGuia, type GuiaCustodia, type SelloGuia, type ValorCampo } from '../types/custodiaGuia';
 import type { CambioGuia, OperacionCarga } from '../types/custodiaCampo';
 
 export interface GrupoCampos {
@@ -21,13 +21,21 @@ export const vacio = (v: ValorCampo | undefined): boolean => v === undefined || 
  */
 export function gruposDelCustodio(tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia): GrupoCampos[] {
   const aplicables = definiciones
-    .filter((c) => c.activo !== false && !c.esSello && c.llenaQuien === 'CUSTODIO' && (c.tipoServicio === 'TODOS' || c.tipoServicio === tipo))
+    .filter((c) => c.activo !== false && !c.esSello && c.llenaQuien !== 'OFICINA' && (!c.tipoServicio || c.tipoServicio === 'TODOS' || c.tipoServicio === tipo))
     .sort((a, b) => a.orden - b.orden);
   const de = (bloque: string) => aplicables.filter((c) => c.bloque === bloque);
   const grupos: GrupoCampos[] = [];
 
-  const generales = de('GENERAL');
-  if (generales.length) grupos.push({ clave: 'GENERAL', titulo: 'Datos del viaje', bloque: 'GENERAL', campos: generales, valores: guia.campos ?? {} });
+  // El n.º de guía del cliente va primero: el cliente suele entregar su guía en campo y el custodio la anota (opcional).
+  const guiaCliente: CampoGuia = {
+    id: ID_GUIA_CLIENTE, tipoServicio: 'TODOS', bloque: 'GENERAL', nombre: 'N.º de guía del cliente', tipo: 'TEXTO', opciones: [],
+    obligatorio: false, llenaQuien: 'AMBOS', orden: -1, enPdf: true, esSello: false, activo: true,
+  };
+  const generales = [guiaCliente, ...de('GENERAL')];
+  grupos.push({
+    clave: 'GENERAL', titulo: 'Datos del viaje', bloque: 'GENERAL', campos: generales,
+    valores: { ...(guia.campos ?? {}), [String(ID_GUIA_CLIENTE)]: guia.numeroGuiaCliente ?? '' },
+  });
 
   const deContenedor = de('CONTENEDOR');
   if (deContenedor.length) {
@@ -78,7 +86,9 @@ export function aplicarCambios(guia: GuiaCustodia, cambios: CambioGuia[]): GuiaC
   const g: GuiaCustodia = JSON.parse(JSON.stringify(guia ?? {}));
   for (const c of cambios) {
     const clave = c.campoId;
-    if (c.bloque === 'GENERAL') {
+    if (c.bloque === 'GENERAL' && clave === String(ID_GUIA_CLIENTE)) {
+      g.numeroGuiaCliente = c.valor === null || c.valor === undefined ? '' : String(c.valor);
+    } else if (c.bloque === 'GENERAL') {
       g.campos = { ...(g.campos ?? {}), [clave]: c.valor };
     } else if (c.bloque === 'CONTENEDOR') {
       const x = g.contenedores?.[c.indice ?? -1];
@@ -102,7 +112,7 @@ export function aplicarCarga(guia: GuiaCustodia, operaciones: OperacionCarga[]):
     if (o.op === 'SELLO') {
       const lista = g.sellos ?? [];
       const previo = lista.find((s) => s.id === o.id);
-      const deLaOficina = o.id.startsWith('campo:');
+      const deLaOficina = o.id.startsWith('campo:') || (!!previo && previo.estado !== 'CUSTODIO');
       const igual = !!previo && previo.tipo === o.tipo && previo.numero === o.numero && previo.contenedor === o.contenedor;
       const nuevo: SelloGuia = {
         id: o.id,

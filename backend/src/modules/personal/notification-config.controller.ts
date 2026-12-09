@@ -15,6 +15,25 @@ export class NotificationConfigController {
     return this.configService.get(req.user.companyId);
   }
 
+  // Correo de envío para toda la empresa (2026-12-09): lo mismo que la pestaña de RRHH, pero con el permiso de Mi Empresa,
+  // porque la casilla la usan todos los módulos (Custodias, portal de clientes, RRHH…).
+  @Get('empresa')
+  @Section('COMPANY_SETTINGS', 'view')
+  async getEmpresa(@Req() req: any) {
+    const c = await this.configService.get(req.user.companyId);
+    return { senderEmail: c?.senderEmail ?? null, senderName: c?.senderName ?? null };
+  }
+
+  @Patch('empresa')
+  @Section('COMPANY_SETTINGS', 'write')
+  async upsertEmpresa(@Body() body: any, @Req() req: any) {
+    const c = await this.configService.upsert(req.user.companyId, {
+      senderEmail: typeof body?.senderEmail === 'string' ? body.senderEmail : undefined,
+      senderName: typeof body?.senderName === 'string' ? body.senderName : undefined,
+    });
+    return { senderEmail: c.senderEmail ?? null, senderName: c.senderName ?? null };
+  }
+
   @Patch()
   @Section('RRHH', 'write')
   upsert(@Body() body: any, @Req() req: any) {

@@ -21,6 +21,7 @@ import {
 import { leerJson } from '../custodias/custodias-campo.util';
 import { personasDelViaje } from '../custodias/custodias-dispositivos.service';
 import type { GuiaCustodia } from '../custodias/custodia-guia.types';
+import { sellosEfectivos } from '../custodias/custodias-sellos.util';
 import {
   alcanceDelCliente,
   esEstadoViaje,
@@ -344,13 +345,11 @@ export class CustodiasPortalService {
               choferNombre: guia.furgon.choferNombre ?? '',
             }
           : null,
-        sellos: (guia.sellos ?? [])
-          .filter((s) => !s.eliminado && (s.numero ?? '').trim())
-          .map((s) => ({
-            tipo: s.tipo ?? '',
-            numero: s.numero,
-            contenedor: s.contenedor ?? null,
-          })),
+        sellos: sellosEfectivos(guia).map((s) => ({
+          tipo: s.tipo ?? '',
+          numero: s.numero ?? '',
+          contenedor: s.contenedor ?? null,
+        })),
       },
       rutaPlaneada: v.rutaId
         ? {

@@ -383,4 +383,25 @@ export const CUSTODIAS_CONFIG_DDL: string[] = [
   EXCEPTION
     WHEN duplicate_object THEN NULL;
   END $$`,
+
+  // Historial de cambios de los datos de la guía del cliente (2026-12-09): quién cambió qué y cuándo, desde la oficina o el celular.
+  `CREATE TABLE IF NOT EXISTS "CustodiaCambioGuia" (
+    "id" SERIAL NOT NULL,
+    "custodiaId" INTEGER NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "campo" TEXT NOT NULL,
+    "antes" TEXT,
+    "despues" TEXT,
+    "origen" TEXT NOT NULL,
+    "autorNombre" TEXT,
+    "cambiadoEn" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT "CustodiaCambioGuia_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "CustodiaCambioGuia_custodiaId_idx" ON "CustodiaCambioGuia"("custodiaId", "cambiadoEn")`,
+  `DO $$ BEGIN
+    ALTER TABLE "CustodiaCambioGuia" ADD CONSTRAINT "CustodiaCambioGuia_custodiaId_fkey"
+      FOREIGN KEY ("custodiaId") REFERENCES "Custodia"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$`,
 ];

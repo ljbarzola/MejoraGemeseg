@@ -251,7 +251,7 @@ export class CustodiasService {
   // Editar un viaje (2026-11-16): antes solo se podía crear, cambiar de estado o eliminar. Se corrige lo que llega;
   // el estado NO se toca aquí (tiene su propia ruta). Lo que ya no aplica al tipo final se limpia: un viaje que
   // deja de ser de hacienda pierde la hacienda y los sacos, y uno que deja de ser de puerto, sus contenedores.
-  async update(id: number, dto: UpdateCustodiaDto, companyId: number) {
+  async update(id: number, dto: UpdateCustodiaDto, companyId: number, userId?: number) {
     const actual = await this.findOne(id, companyId);
     const data: Record<string, any> = {};
 
@@ -402,6 +402,17 @@ export class CustodiasService {
     }
 
     const actualizada = await this.prisma.custodia.update({ where: { id }, data });
+    // Historial: qué datos de la guía del cliente cambió la oficina (si el viaje ya está en curso, el custodio también lo ve).
+    if (dto.guia !== undefined) {
+      try {
+        const u = userId ? await this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } }) : null;
+        await this.guias.registrarCambiosGuia(this.prisma, {
+          companyId, custodiaId: id, origen: 'OFICINA', autor: u?.fullName ?? 'Oficina', antes: actual.guia, despues: extra.guia,
+        });
+      } catch (err) {
+        this.logger.warn(`No se pudo anotar el historial de cambios de la guía ${actual.numeroGuia}: ${(err as Error).message}`);
+      }
+    }
     // Cambiar «Marcar cada» con el viaje en camino reajusta la próxima marcación del seguimiento abierto.
     if (dto.intervaloMarcacionMin !== undefined && actualizada.estado === 'EN_CAMINO') {
       await this.seguimiento?.cambiarIntervalo(id, companyId, dto.intervaloMarcacionMin ?? null);

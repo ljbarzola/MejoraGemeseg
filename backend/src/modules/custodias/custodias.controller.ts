@@ -173,7 +173,7 @@ export class CustodiasController {
     @Body() dto: UpdateCustodiaDto,
     @Req() req: any,
   ) {
-    return this.custodiasService.update(id, dto, req.user.companyId);
+    return this.custodiasService.update(id, dto, req.user.companyId, req.user.userId);
   }
 
   @Patch(':id/estado')

@@ -174,7 +174,7 @@ export class CampoDto {
   obligatorio?: boolean;
 
   @IsOptional()
-  @IsIn(['OFICINA', 'CUSTODIO'])
+  @IsIn(['OFICINA', 'CUSTODIO', 'AMBOS'])
   llenaQuien?: string;
 
   @IsOptional()
