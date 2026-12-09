@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { GmailMailService, MENSAJE_SIN_REMITENTE, esErrorSinRemitente } from '../mail/gmail-mail.service';
+import { GmailMailService, esErrorSinRemitente, mensajeSinRemitente } from '../mail/gmail-mail.service';
 import {
   MAX_ACCESOS_POR_CLIENTE,
   VIGENCIA_INVITACION_HORAS,
@@ -335,16 +335,13 @@ export class CustodiasPortalAccesosService {
         enlace: e.enlace,
         horas: e.horas,
       });
-      // Remitente: el que la empresa configuró en «Configurar notificaciones», como el resto de correos del sistema.
-      const notif = await this.prisma.notificationConfig.findUnique({
-        where: { companyId: e.companyId },
-      });
       await this.mail.sendMail({
         to: e.para,
         subject: asunto,
         bodyText: texto,
-        from: notif?.senderEmail ?? null,
-        fromName: notif?.senderName ?? null,
+        // Remitente: la casilla «Operaciones y Custodias» (o la general de la empresa si no hay).
+        companyId: e.companyId,
+        modulo: 'CUSTODIAS',
       });
       return { enviado: true, mensaje: null };
     } catch (err) {
@@ -354,7 +351,7 @@ export class CustodiasPortalAccesosService {
       return {
         enviado: false,
         mensaje: esErrorSinRemitente(err)
-          ? `${MENSAJE_SIN_REMITENTE} Mientras tanto, copia el enlace y envíalo tú.`
+          ? `${mensajeSinRemitente('CUSTODIAS')} Mientras tanto, copia el enlace y envíalo tú.`
           : 'No se pudo enviar el correo. Copia el enlace y envíalo tú.',
       };
     }

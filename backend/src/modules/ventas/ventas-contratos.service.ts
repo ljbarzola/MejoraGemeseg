@@ -37,7 +37,7 @@ import {
 import { normalizarTipoDocumento } from './ventas-documento-tipos.const';
 import { correosPruebaPermitidos } from '../custodias/custodias-documentos.util';
 import { NotificationsService } from '../notifications/notifications.service';
-import { GmailMailService } from '../mail/gmail-mail.service';
+import { GmailMailService, esErrorSinRemitente } from '../mail/gmail-mail.service';
 import {
   camposDelCliente,
   correoEnlaceCliente,
@@ -639,12 +639,6 @@ export class VentasContratosService {
       }
     }
 
-    const notif = await this.prisma.notificationConfig.findUnique({
-      where: { companyId: contract.companyId },
-    });
-    if (!notif?.senderEmail?.trim()) {
-      throw new BadRequestException('Configura el correo de envío en Mi Empresa.');
-    }
     const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
     if (!base) {
       throw new BadRequestException('No se pudo armar el enlace del cliente. Avisa a Sistemas.');
@@ -673,13 +667,16 @@ export class VentasContratosService {
         subject: asunto,
         bodyText: texto,
         bodyHtml: html,
-        from: notif.senderEmail,
-        fromName: notif.senderName ?? null,
+        // Casilla de Ventas (o la general de la empresa si Ventas no tiene la suya).
+        companyId: contract.companyId,
+        modulo: 'VENTAS',
       });
     } catch (err: any) {
       this.logger.error(`No se pudo enviar el enlace del documento ${id} a ${para}: ${err?.message}`);
+      // Sin casilla de envío: se dice dónde configurarla («Ventas → Configuración»), no un error genérico.
+      if (esErrorSinRemitente(err)) throw new BadRequestException(`${err.message} Mientras tanto, copia el enlace y envíalo tú.`);
       throw new BadRequestException(
-        'No se pudo enviar el correo. Revisa el correo de envío en Mi Empresa o copia el enlace y envíalo tú.',
+        'No se pudo enviar el correo. Revisa el correo de envío de Ventas (Ventas → Configuración) o copia el enlace y envíalo tú.',
       );
     }
     return { success: true, enviadoA: para };

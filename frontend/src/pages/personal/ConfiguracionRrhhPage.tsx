@@ -65,7 +65,7 @@ export default function ConfiguracionRrhhPage() {
       />
 
       {pestana === 'avisos' && <VigilanteAvisosPanel onSucio={marcarSucio} />}
-      {pestana === 'correo' && <CorreoEnvioPanel onSucio={marcarSucio} />}
+      {pestana === 'correo' && <CorreoEnvioPanel modulo="RRHH" onSucio={marcarSucio} />}
       {pestana === 'requisitos' && <RequisitosGeneralesPanel />}
 
       {pendiente && (

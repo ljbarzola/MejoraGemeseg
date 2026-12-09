@@ -13,7 +13,6 @@ import { GmailMailService } from '../../mail/gmail-mail.service';
 import { PermissionsService } from '../../permissions/permissions.service';
 import {
   Actor,
-  CORREO_REMITENTE_CP,
   EntregasService,
   NOMBRE_REMITENTE_CP,
 } from './entregas.service';
@@ -692,21 +691,18 @@ describe('EntregasService', () => {
       expect(mail.sendMail).not.toHaveBeenCalled();
     });
 
-    it('los correos salen con el remitente propio de Contratación Pública, sin mirar la configuración de RRHH', async () => {
-      prisma.notificationConfig.findUnique.mockResolvedValue({
-        senderEmail: 'rrhh@x.com',
-        senderName: 'Recursos Humanos',
-      });
+    it('los correos piden la casilla de Contratación pública (el servicio de correo resuelve la del módulo o la general)', async () => {
       prisma.user.findMany.mockResolvedValue([{ email: 'a@x.com', fullName: 'A' }]);
       await service.avisar([4], 1, { titulo: 't', mensaje: 'm', link: '/x', correo: true });
       expect(mail.sendMail).toHaveBeenCalledWith(
         expect.objectContaining({
           to: 'a@x.com',
-          from: CORREO_REMITENTE_CP,
           fromName: NOMBRE_REMITENTE_CP,
+          companyId: 1,
+          modulo: 'CONTRATACION_PUBLICA',
         }),
       );
-      expect(mail.sendMail.mock.calls[0][0].fromName).not.toMatch(/recursos humanos/i);
+      expect(mail.sendMail.mock.calls[0][0].from).toBeUndefined();
       expect(prisma.notificationConfig.findUnique).not.toHaveBeenCalled();
     });
 
