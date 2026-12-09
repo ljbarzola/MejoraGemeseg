@@ -3,7 +3,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CustodiasConfigService, type CampoGuia } from './custodias-config.service';
 import { esMomentoFirma } from './custodias-campo.util';
 import { lineaControlDocumento } from './custodias-documentos.util';
-import { conservarSellos } from './custodias-sellos.util';
+import { conservarSellos, normalizarSellosOficina } from './custodias-sellos.util';
+import { cambiosDeGuia } from './custodias-guia-cambios.util';
 import {
   MAX_CONTENEDORES,
   MAX_GUIA_CLIENTE,
@@ -64,6 +65,29 @@ export class CustodiasGuiaService {
     private readonly prisma: PrismaService,
     private readonly config: CustodiasConfigService,
   ) {}
+
+  /**
+   * Anota en el historial qué datos de la guía cambiaron (quién, cuándo y de qué a qué). `origen`: OFICINA o CAMPO.
+   * Si no se puede anotar, el cambio igual se guarda (el historial no debe impedir trabajar).
+   */
+  async registrarCambiosGuia(
+    exec: Pick<PrismaService, '$executeRaw'>,
+    p: { companyId: number; custodiaId: number; origen: 'OFICINA' | 'CAMPO'; autor: string; antes: unknown; despues: unknown; campos?: CampoGuia[] },
+  ) {
+    const campos = p.campos ?? (await this.config.listarCampos(p.companyId, true));
+    const nombreDe = (id: string) => campos.find((c) => String(c.id) === id)?.nombre ?? null;
+    const lista = cambiosDeGuia(
+      esObjeto(p.antes) ? (p.antes as GuiaCustodia) : null,
+      esObjeto(p.despues) ? (p.despues as GuiaCustodia) : null,
+      nombreDe,
+    );
+    for (const c of lista) {
+      await exec.$executeRaw`
+        INSERT INTO "CustodiaCambioGuia" ("custodiaId", "companyId", "campo", "antes", "despues", "origen", "autorNombre")
+        VALUES (${p.custodiaId}, ${p.companyId}, ${c.campo}, ${c.antes}, ${c.despues}, ${p.origen}, ${p.autor.slice(0, 120)})`;
+    }
+    return lista.length;
+  }
 
   /** El cliente del Directorio, solo si es de la empresa. */
   async clienteDeEmpresa(companyId: number, clienteId: number) {
@@ -164,7 +188,11 @@ export class CustodiasGuiaService {
     const campos = await this.config.listarCampos(companyId, true);
     const { guia, columnas } = this.normalizarGuia(p.guia, p.tipo, campos, p.custodios);
     // Los sellos los registra el custodio en el celular y el formulario de la oficina no los trae: se llevan de la guía anterior.
-    const sellos = conservarSellos(esObjeto(p.actual?.guia) ? (p.actual!.guia as GuiaCustodia) : null, guia.contenedores?.length ?? 0);
+    // Desde 2026-12-09 el formulario manda la lista completa de sellos (`guia.sellos`) y esa manda; si no la manda
+    // (cliente viejo), se llevan los de la guía anterior.
+    const previa = esObjeto(p.actual?.guia) ? (p.actual!.guia as GuiaCustodia) : null;
+    const nCont = guia.contenedores?.length ?? 0;
+    const sellos = Array.isArray(p.guia.sellos) ? normalizarSellosOficina(p.guia.sellos, previa, nCont) : conservarSellos(previa, nCont);
     if (sellos.length) guia.sellos = sellos;
     return { clienteId, cliente, rutaId, guia, columnas };
   }
@@ -256,6 +284,7 @@ export class CustodiasGuiaService {
     this.exigirObligatorios(campos, 'GENERAL', tipo, guia.campos, () => 'Falta');
 
     // Contenedores (solo Puerto)
+    const conSellos = Array.isArray(entrada.sellos);
     guia.contenedores = [];
     if (tipo === 'PUERTO') {
       const lista = Array.isArray(entrada.contenedores) ? entrada.contenedores : [];
@@ -272,7 +301,8 @@ export class CustodiasGuiaService {
           guia: texto(c.guia, 60),
           lote: texto(c.lote, 60),
           cabina: null,
-          campos: this.valoresDeCampos(c.campos, 'CONTENEDOR', tipo, campos, usados),
+          // Con la lista de sellos del formulario, los campos-sello fijos de antes ya no se guardan (pasaron a la lista).
+          campos: this.valoresDeCampos(c.campos, 'CONTENEDOR', tipo, conSellos ? campos.filter((x) => !x.esSello) : campos, usados),
         };
         if (esObjeto(c.cabina)) {
           const ref = c.cabina.custodio;

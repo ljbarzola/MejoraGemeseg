@@ -18,7 +18,7 @@ export default function CampoInput({
   error?: string;
 }) {
   const marca = error ? 'input-error' : undefined;
-  const loLlenaElCustodio = campo.llenaQuien === 'CUSTODIO' || campo.esSello;
+  const loLlenaElCustodio = campo.llenaQuien === 'CUSTODIO' || campo.llenaQuien === 'AMBOS' || campo.esSello;
   const obligatorioEnOficina = campo.obligatorio && !loLlenaElCustodio;
   const texto = valor === null || valor === undefined ? '' : String(valor);
   let entrada;

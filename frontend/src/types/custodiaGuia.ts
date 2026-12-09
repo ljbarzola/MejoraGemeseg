@@ -96,7 +96,8 @@ export interface CampoGuia {
   tipo: TipoDatoCampo;
   opciones: string[];
   obligatorio: boolean;
-  llenaQuien: 'OFICINA' | 'CUSTODIO';
+  /** AMBOS: lo llenan y corrigen la oficina y el custodio (por ejemplo, los datos de la guía del cliente). */
+  llenaQuien: 'OFICINA' | 'CUSTODIO' | 'AMBOS';
   orden: number;
   enPdf: boolean;
   esSello: boolean;
@@ -227,6 +228,8 @@ export const MAX_TIPO_SELLO = 40;
 export const MAX_NUMERO_SELLO = 60;
 
 export const MAX_CONTENEDORES = 4;
+/** Id con el que el celular edita el «N.º de guía del cliente» como un campo más (copia del servidor). */
+export const ID_GUIA_CLIENTE = -1;
 export const MAX_HACIENDAS = 3;
 /** Largo máximo del número de guía del cliente. */
 export const MAX_GUIA_CLIENTE = 40;

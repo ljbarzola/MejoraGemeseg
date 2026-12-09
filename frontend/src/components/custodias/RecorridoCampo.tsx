@@ -227,17 +227,35 @@ function Sellos({ sellos, contenedores }: { sellos: SelloRecorrido[]; contenedor
         return (
           <div key={s.id} style={{ display: 'flex', gap: 10, padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
             {s.fotoId !== null && (
-              <FotoAutenticada fotoId={s.fotoId} miniatura borrada={s.fotoBorrada} alt={`Foto del sello ${s.numero}`} style={{ width: 64, height: 64, borderRadius: 6, flex: 'none' }} />
+              <FotoAutenticada fotoId={s.fotoId} miniatura borrada={s.fotoBorrada} alt={`Foto del sello ${s.tipo} ${s.numero}`.trim()} style={{ width: 64, height: 64, borderRadius: 6, flex: 'none' }} />
             )}
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>{s.tipo}</div>
-              <div style={{ fontSize: '0.92rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{s.numero}</div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 700, overflowWrap: 'anywhere', ...(s.numero ? {} : { color: '#a0aec0', fontWeight: 500 }) }}>{s.numero || 'Sin número'}</div>
               {donde(s.contenedor) && <div style={{ fontSize: '0.76rem', color: '#4a5568' }}>{donde(s.contenedor)}</div>}
               <span style={{ display: 'inline-block', marginTop: 3, padding: '0 7px', borderRadius: 999, background: e.fondo, color: e.color, fontSize: '0.68rem', fontWeight: 700 }}>{e.texto}</span>
             </div>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Quién cambió qué y cuándo en los datos de la guía del cliente (oficina o celular). */
+function CambiosGuia({ cambios }: { cambios: NonNullable<CampoDeViaje['cambiosGuia']> }) {
+  const val = (v: string | null) => (v && v.trim() ? v : '—');
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      {cambios.map((c) => (
+        <div key={c.id} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'baseline', padding: '8px 10px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, fontSize: '0.84rem' }}>
+          <strong style={{ color: '#1e3a5f' }}>{c.campo}</strong>
+          <span><s style={{ color: '#a0aec0' }}>{val(c.antes)}</s> → <strong>{val(c.despues)}</strong></span>
+          <span style={{ marginLeft: 'auto', color: '#718096', fontSize: '0.76rem' }}>
+            {c.autorNombre || 'Sin nombre'} · {c.origen === 'CAMPO' ? 'desde el celular' : 'desde la oficina'} · {fechaHoraEC(c.cambiadoEn)}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -294,7 +312,7 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, contene
     return () => window.clearInterval(t);
   }, [estado, cargar]);
 
-  const hayDatos = !!datos && (datos.eventos.length > 0 || datos.fotos.length > 0 || datos.firmas.length > 0 || (datos.sellos ?? []).length > 0);
+  const hayDatos = !!datos && ((datos.cambiosGuia ?? []).length > 0 || datos.eventos.length > 0 || datos.fotos.length > 0 || datos.firmas.length > 0 || (datos.sellos ?? []).length > 0);
   if (!datos) return error ? <div style={{ fontSize: '0.8rem', color: '#a0aec0' }}>No se pudo cargar el recorrido del celular.</div> : null;
   // Un viaje sin celular y sin nada registrado no necesita estas secciones.
   if (!hayDatos && !conCelular) return null;
@@ -325,6 +343,12 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, contene
         <div style={titulo}>Firmas</div>
         <Firmas firmas={datos.firmas} />
       </div>
+      {(datos.cambiosGuia ?? []).length > 0 && (
+        <div style={caja}>
+          <div style={titulo}>Cambios en los datos de la guía del cliente ({datos.cambiosGuia!.length})</div>
+          <CambiosGuia cambios={datos.cambiosGuia!} />
+        </div>
+      )}
     </>
   );
 }

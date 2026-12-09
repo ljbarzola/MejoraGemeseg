@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { GmailMailService } from '../mail/gmail-mail.service';
+import { GmailMailService, MENSAJE_SIN_REMITENTE, esErrorSinRemitente } from '../mail/gmail-mail.service';
 import {
   MAX_ACCESOS_POR_CLIENTE,
   VIGENCIA_INVITACION_HORAS,
@@ -353,7 +353,9 @@ export class CustodiasPortalAccesosService {
       );
       return {
         enviado: false,
-        mensaje: 'No se pudo enviar el correo. Copia el enlace y envíalo tú.',
+        mensaje: esErrorSinRemitente(err)
+          ? `${MENSAJE_SIN_REMITENTE} Mientras tanto, copia el enlace y envíalo tú.`
+          : 'No se pudo enviar el correo. Copia el enlace y envíalo tú.',
       };
     }
   }

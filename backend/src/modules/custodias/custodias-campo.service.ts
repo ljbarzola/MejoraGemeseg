@@ -24,6 +24,8 @@ import { fotosPedidasDeViaje } from './custodias-fotos-pedidas.util';
 import {
   MAX_CONTENEDORES,
   MAX_HACIENDAS,
+  ID_GUIA_CLIENTE,
+  MAX_GUIA_CLIENTE,
   MAX_NUMERO_SELLO,
   MAX_SELLOS,
   MAX_TIPO_SELLO,
@@ -133,6 +135,7 @@ export function camposFaltantes(guia: GuiaCustodia | null | undefined, tipo: str
   const g = guia ?? {};
   const faltan: string[] = [];
   for (const c of campos) {
+    // AMBOS (oficina y custodio) no se exige al llegar: la oficina también puede completarlo después.
     if (!c.activo || !c.obligatorio || c.llenaQuien !== 'CUSTODIO') continue;
     if (c.tipoServicio !== tipo && c.tipoServicio !== 'TODOS') continue;
     // Los sellos ya no se exigen como campos: el custodio los registra en la lista «Sellos» del celular (2026-12-03).
@@ -301,6 +304,7 @@ export class CustodiasCampoService {
           }
         : null,
       guia: {
+        numeroGuiaCliente: guia.numeroGuiaCliente ?? '',
         campos: guia.campos ?? {},
         // Del chofer del cabezal y del furgón solo el nombre: la cédula se queda en la oficina.
         contenedores: (guia.contenedores ?? []).map((c) => ({
@@ -856,11 +860,18 @@ export class CustodiasCampoService {
       if (!esObjeto(c)) throw new BadRequestException('Un dato no es válido.');
       const bloque = typeof c.bloque === 'string' ? c.bloque : '';
       if (!['GENERAL', 'CONTENEDOR', 'HACIENDA'].includes(bloque)) throw new BadRequestException('Un dato no es válido.');
+      // El n.º de guía del cliente (campoId «-1») lo puede completar el custodio: el cliente suele entregar su guía en campo.
+      if (String(c.campoId) === String(ID_GUIA_CLIENTE)) {
+        if (bloque !== 'GENERAL') throw new BadRequestException('Un dato no es válido.');
+        const t = texto(c.valor, 1000);
+        if (t.length > MAX_GUIA_CLIENTE) throw new BadRequestException(`El número de guía del cliente puede tener hasta ${MAX_GUIA_CLIENTE} caracteres.`);
+        return { campo: null, bloque, indice: null as number | null, valor: (t || null) as ValorCampo };
+      }
       const campo = typeof c.campoId === 'string' || typeof c.campoId === 'number' ? porId.get(String(c.campoId)) : undefined;
       if (!campo) throw new BadRequestException('Un dato no es válido.');
       if (
         !campo.activo ||
-        campo.llenaQuien !== 'CUSTODIO' ||
+        campo.llenaQuien === 'OFICINA' ||
         campo.bloque !== bloque ||
         (campo.tipoServicio !== tipo && campo.tipoServicio !== 'TODOS')
       ) {
@@ -885,9 +896,15 @@ export class CustodiasCampoService {
         SELECT "guia" FROM "Custodia" WHERE "id" = ${v.id} AND "companyId" = ${sesion.companyId} FOR UPDATE`;
       if (!filas[0]) throw new NotFoundException('Viaje no encontrado.');
       const guia = leerJson<GuiaCustodia>(filas[0].guia, {});
+      const antes = JSON.parse(JSON.stringify(guia)) as GuiaCustodia;
       guia.campos = guia.campos ?? {};
       guia.etiquetas = guia.etiquetas ?? {};
       for (const r of revisados) {
+        if (!r.campo) {
+          if (r.valor) guia.numeroGuiaCliente = String(r.valor);
+          else delete guia.numeroGuiaCliente;
+          continue;
+        }
         const id = String(r.campo.id);
         if (r.bloque === 'GENERAL') {
           guia.campos[id] = r.valor;
@@ -912,6 +929,10 @@ export class CustodiasCampoService {
       }
       await tx.$executeRaw`
         UPDATE "Custodia" SET "guia" = ${JSON.stringify(guia)}::jsonb, "updatedAt" = now() WHERE "id" = ${v.id}`;
+      // Historial: quién cambió qué y cuándo (el custodio que usó el celular).
+      await this.guias.registrarCambiosGuia(tx, {
+        companyId: sesion.companyId, custodiaId: v.id, origen: 'CAMPO', autor: sesion.nombre, antes, despues: guia, campos,
+      });
     });
     return { ok: true };
   }
@@ -1015,7 +1036,7 @@ export class CustodiasCampoService {
     const tipoSello = texto(op.tipo, MAX_TIPO_SELLO).replace(/\s+/g, ' ');
     if (!tipoSello) throw new BadRequestException('Elige el tipo de sello.');
     const numero = texto(op.numero, MAX_NUMERO_SELLO);
-    if (!numero) throw new BadRequestException('Escribe el número o código del sello.');
+    // El número es opcional (2026-12-09): un sello puede anotarse solo por su tipo.
     let contenedor: number | null = null;
     if (op.contenedor !== undefined && op.contenedor !== null) {
       if (
@@ -1057,6 +1078,16 @@ export class CustodiasCampoService {
       ...(esIdSelloCampo(id) ? { campoId: id.split(':')[1] } : {}),
       registradoPor: quien,
       registradoEn: previo?.registradoEn ?? new Date().toISOString(),
+      // Un sello que escribió la oficina en el formulario: el custodio lo confirma o lo corrige.
+      ...(previo?.origen === 'OFICINA'
+        ? {
+            origen: 'OFICINA' as const,
+            revision:
+              previo.tipo === tipoSello && previo.numero === numero && previo.contenedor === contenedor
+                ? ('CONFIRMADO' as const)
+                : ('CORREGIDO' as const),
+          }
+        : {}),
     };
     guia.sellos = previo ? lista.map((s) => (s.id === id ? nuevo : s)) : [...lista, nuevo];
   }

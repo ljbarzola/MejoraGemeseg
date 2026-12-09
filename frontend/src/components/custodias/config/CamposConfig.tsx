@@ -22,7 +22,7 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Contenedores', HACIENDA: 'Hacienda', VIP: 'VIP' };
 const BLOQUES: Record<BloqueCampo, string> = { GENERAL: 'General', CONTENEDOR: 'Contenedor', HACIENDA: 'Hacienda' };
 const TIPOS: Record<TipoDatoCampo, string> = { TEXTO: 'Texto', NUMERO: 'Número', FECHA: 'Fecha', LISTA: 'Lista', SI_NO: 'Sí / No' };
-const QUIEN: Record<string, string> = { OFICINA: 'Oficina', CUSTODIO: 'Custodio' };
+const QUIEN: Record<string, string> = { OFICINA: 'Oficina', CUSTODIO: 'Custodio', AMBOS: 'Oficina y custodio' };
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'servicio', label: 'Servicio' },
@@ -56,7 +56,7 @@ function CampoModal({
   const [tipo, setTipo] = useState<TipoDatoCampo>(campo?.tipo ?? 'TEXTO');
   const [opciones, setOpciones] = useState((campo?.opciones ?? []).join('\n'));
   const [obligatorio, setObligatorio] = useState(campo?.obligatorio ?? false);
-  const [llenaQuien, setLlenaQuien] = useState<'OFICINA' | 'CUSTODIO'>(campo?.llenaQuien ?? 'OFICINA');
+  const [llenaQuien, setLlenaQuien] = useState<CampoGuia['llenaQuien']>(campo?.llenaQuien ?? 'OFICINA');
   const [enPdf, setEnPdf] = useState(campo?.enPdf ?? true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -139,9 +139,10 @@ function CampoModal({
         </div>
         <div className="form-group">
           <label htmlFor="campo-llena">Lo llena</label>
-          <select id="campo-llena" value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as 'OFICINA' | 'CUSTODIO')}>
+          <select id="campo-llena" value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as CampoGuia['llenaQuien'])}>
             <option value="OFICINA">La oficina, al registrar el viaje</option>
             <option value="CUSTODIO">El custodio, en campo</option>
+            <option value="AMBOS">Oficina y custodio (se puede corregir desde los dos)</option>
           </select>
         </div>
       </div>

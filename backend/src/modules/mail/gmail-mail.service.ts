@@ -3,6 +3,16 @@ import { google } from 'googleapis';
 import * as fs from 'fs';
 import * as path from 'path';
 
+/**
+ * Lo que se le dice a la persona cuando la empresa no tiene una casilla desde la que enviar (2026-12-09). Es la misma
+ * frase para todos los módulos: la casilla se configura una sola vez en Mi Empresa → Correo de envío.
+ */
+export const MENSAJE_SIN_REMITENTE = 'Configura el correo de envío en Mi Empresa → Correo de envío.';
+
+/** ¿Este error es «no hay casilla de envío»? Para que cada módulo lo muestre corto y accionable, nunca como un 502 genérico. */
+export const esErrorSinRemitente = (err: unknown): boolean =>
+  err instanceof BadRequestException && (err.message ?? '').startsWith(MENSAJE_SIN_REMITENTE);
+
 export interface CorreoAdjunto {
   filename: string;
   contentType: string;
@@ -106,9 +116,7 @@ export class GmailMailService {
   private resolverRemitente(from?: string | null): string {
     const sender = (from || '').trim() || process.env.GMAIL_SENDER_ADDRESS?.trim();
     if (!sender) {
-      throw new BadRequestException(
-        'No hay una casilla de envío configurada. Defínela en "Configurar notificaciones", o pide a Sistemas que configure GMAIL_SENDER_ADDRESS en el servidor.',
-      );
+      throw new BadRequestException(MENSAJE_SIN_REMITENTE);
     }
     return sender;
   }

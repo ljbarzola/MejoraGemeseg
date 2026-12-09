@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import {
+  getCorreoEnvioEmpresa,
   getNotificationConfig,
+  updateCorreoEnvioEmpresa,
   updateNotificationConfig,
 } from '../../services/entidades.service';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -10,10 +12,14 @@ import PanelConfig, { SinGuardar } from './PanelConfig';
  * Correo de envío (pestaña de la Configuración de RRHH): desde qué dirección salen los avisos de la empresa
  * (los recordatorios de documentos a los guardias y el código para recuperar la contraseña). Antes era
  * el engranaje «Notificaciones» de Cumplimiento.
+ *
+ * Desde 2026-12-09 también vive en Mi Empresa (`seccion="COMPANY_SETTINGS"`): la casilla la usan todos los módulos
+ * (guías de Custodias, portal de clientes, RRHH…). Es el mismo panel y el mismo dato; solo cambia el permiso.
  */
-export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolean) => void }) {
+export default function CorreoEnvioPanel({ onSucio, seccion = 'RRHH' }: { onSucio?: (sucio: boolean) => void; seccion?: 'RRHH' | 'COMPANY_SETTINGS' }) {
   const { canWrite } = usePerm();
-  const puedeEditar = canWrite('RRHH');
+  const puedeEditar = canWrite(seccion);
+  const enEmpresa = seccion === 'COMPANY_SETTINGS';
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -42,11 +48,11 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
   }, [sucio, onSucio]);
 
   useEffect(() => {
-    getNotificationConfig()
+    (enEmpresa ? getCorreoEnvioEmpresa() : getNotificationConfig())
       .then((c) => {
         setSenderEmail(c?.senderEmail || '');
         setSenderName(c?.senderName || '');
-        setWhatsappFrom(c?.whatsappFrom || '');
+        setWhatsappFrom((c as { whatsappFrom?: string } | null)?.whatsappFrom || '');
         setGuardadoEmail((c?.senderEmail || '').trim());
         setGuardadoNombre((c?.senderName || '').trim());
       })
@@ -59,12 +65,16 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
     setError('');
     setSuccess('');
     try {
-      await updateNotificationConfig({
-        senderEmail: senderEmail.trim() || undefined,
-        senderName: senderName.trim() || undefined,
-        whatsappFrom: whatsappFrom.trim() || undefined,
-        whatsappProvider: whatsappFrom.trim() ? 'twilio' : undefined,
-      });
+      if (enEmpresa) {
+        await updateCorreoEnvioEmpresa({ senderEmail: senderEmail.trim() || undefined, senderName: senderName.trim() || undefined });
+      } else {
+        await updateNotificationConfig({
+          senderEmail: senderEmail.trim() || undefined,
+          senderName: senderName.trim() || undefined,
+          whatsappFrom: whatsappFrom.trim() || undefined,
+          whatsappProvider: whatsappFrom.trim() ? 'twilio' : undefined,
+        });
+      }
       setGuardadoEmail(senderEmail.trim());
       setGuardadoNombre(senderName.trim());
       setSuccess('Configuración guardada correctamente.');
@@ -81,9 +91,11 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
 
   return (
     <PanelConfig
+      sinMarco={enEmpresa}
       descripcion={<>
-        Desde qué dirección salen los avisos de tu empresa: los recordatorios de documentos a los guardias y el código para
-        recuperar la contraseña. No cambia a quién se le envía: eso sigue siendo el correo de cada persona.
+        Desde qué dirección salen los correos de tu empresa: las guías de custodia que se envían a los clientes, los accesos
+        al portal de clientes, los recordatorios de documentos a los guardias y el código para recuperar la contraseña.
+        No cambia a quién se le envía: eso sigue siendo el correo de cada persona.
       </>}
       acciones={puedeEditar ? (
         <>
@@ -97,7 +109,7 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
         <div ref={errorRef}>{error && <div className="form-error">{error}</div>}</div>
         {!puedeEditar && (
           <div className="form-error" style={{ background: '#fffaf0', borderColor: '#fbd38d', color: '#7b341e' }}>
-            Tu usuario solo puede ver esta configuración. Pide a alguien de RRHH con permiso de escribir que la cambie.
+            Tu usuario solo puede ver esta configuración. Pide a alguien con permiso de escribir {enEmpresa ? 'en Mi Empresa' : 'en RRHH'} que la cambie.
           </div>
         )}
         {success && (
@@ -118,7 +130,7 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
             value={senderEmail}
             disabled={!puedeEditar}
             onChange={(e) => { setSenderEmail(e.target.value); cambio(); }}
-            placeholder="rrhh@gemeseg.com"
+            placeholder={enEmpresa ? 'correo@tuempresa.com' : 'rrhh@gemeseg.com'}
             style={{ fontSize: '0.84rem' }}
           />
           <p style={{ fontSize: '0.74rem', color: '#a0aec0', margin: '4px 0 0' }}>
@@ -134,7 +146,7 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
             value={senderName}
             disabled={!puedeEditar}
             onChange={(e) => { setSenderName(e.target.value); cambio(); }}
-            placeholder="Recursos Humanos - GEMESEG"
+            placeholder={enEmpresa ? 'Nombre de tu empresa' : 'Recursos Humanos - GEMESEG'}
             style={{ fontSize: '0.84rem' }}
           />
           <p style={{ fontSize: '0.74rem', color: '#a0aec0', margin: '4px 0 0' }}>
@@ -147,7 +159,7 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
       {/* WhatsApp: bloqueado hasta tener proveedor y cuenta de WhatsApp Business aprobada por Meta. El campo se deja
           visible (para que se sepa que está previsto) pero sin poder escribirse, en vez de dejar configurar algo
           que no enviaría. */}
-      <div style={{ opacity: 0.65, marginBottom: 14 }}>
+      {!enEmpresa && <div style={{ opacity: 0.65, marginBottom: 14 }}>
         <h4 style={{ fontSize: '0.88rem', color: 'var(--azul-oscuro)', margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
           WhatsApp Business
           <span style={{ fontSize: '0.65rem', background: '#e2e8f0', color: '#718096', borderRadius: 999, padding: '2px 8px', fontWeight: 700 }}>
@@ -169,7 +181,7 @@ export default function CorreoEnvioPanel({ onSucio }: { onSucio?: (sucio: boolea
             aprobada por Meta. Mientras tanto, los recordatorios se envían por correo.
           </p>
         </div>
-      </div>
+      </div>}
     </PanelConfig>
   );
 }

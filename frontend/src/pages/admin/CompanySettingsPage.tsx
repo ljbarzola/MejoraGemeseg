@@ -9,6 +9,7 @@ import {
 import { useCompany, resolveLogoUrl } from '../../contexts/ThemeContext';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
+import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
@@ -335,6 +336,12 @@ export default function CompanySettingsPage() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="admin-section" id="correo-envio" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de envío</h3>
+          {/* Se guarda aparte de «Guardar cambios»: tiene su propio botón y se comprueba contra Google al guardar. */}
+          <CorreoEnvioPanel seccion="COMPANY_SETTINGS" />
         </div>
 
         <div style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>

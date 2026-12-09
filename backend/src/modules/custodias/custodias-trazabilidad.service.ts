@@ -1,4 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { descargarMapaBase } from './custodias-mapa-base.descarga';
+import { planearMapaBase } from './custodias-mapa-base.util';
+import { ALTO_MAPA_PDF, ANCHO_MAPA_PDF } from './custodias-trazabilidad.pdf';
 import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -311,6 +314,13 @@ export class CustodiasTrazabilidadService {
         })),
       },
     };
+
+    // Calles de OpenStreetMap bajo los puntos del mapa; si no se pueden bajar, el PDF sale con la cuadrícula de siempre.
+    const puntosMapa = datos.mapa.puntos;
+    const base = await descargarMapaBase(
+      planearMapaBase(puntosMapa, { ancho: ANCHO_MAPA_PDF, alto: ALTO_MAPA_PDF, margen: 42 }),
+    ).catch(() => null);
+    datos.mapa.base = base;
 
     const buffer = await generarPdfTrazabilidad(datos);
     return {
