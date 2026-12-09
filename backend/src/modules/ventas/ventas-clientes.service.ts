@@ -1997,7 +1997,7 @@ export class VentasClientesService {
           : null,
       },
       contratos: {
-        borrador: nContratos('DRAFT', 'GENERATING', 'READY'),
+        borrador: nContratos('DRAFT', 'DATA_RECEIVED', 'GENERATING', 'READY'),
         enFirma: nContratos('SENT'),
         firmados: nContratos('SIGNED'),
         aceptadosSinContrato,

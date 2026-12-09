@@ -6,7 +6,7 @@ import { getTemplates, getTemplate, getContract, createContract, updateContract,
 import { useToast } from '../../contexts/ToastContext';
 import DateInput from '../../components/common/DateInput';
 import BuscadorSelect from '../../components/common/BuscadorSelect';
-import { claveContratoDe, esCampoContrato, valorDeContrato } from '../../utils/contratoPlantilla';
+import { camposDelCliente, claveContratoDe, esCampoContrato, listaEnTexto, valorDeContrato } from '../../utils/contratoPlantilla';
 import SelectorEtiquetas from '../../components/common/SelectorEtiquetas';
 import { TIPOS_DOCUMENTO, etiquetaTipoDocumento } from '../../utils/documentoTipos';
 import { dineroEnLetras, numeroDeDinero } from '../../utils/numeroEnLetras';
@@ -179,20 +179,6 @@ export default function ContratoForm() {
   const aplicarContrato = (c: ContratoComercial) => {
     // Campos con «Datos del contrato» configurado o que se reconocen por su nombre (plantillas sin esa configuración).
     const camposDeContrato = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType !== 'TABLE' && claveContratoDe(f));
-    // Tabla de servicios (Anexos): si tiene una columna de servicio y está vacía, una fila por servicio del contrato.
-    const tablasServicios = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType === 'TABLE' && columnaServicio(f.tableConfig?.columns));
-    if (tablasServicios.length && c.services.length) {
-      setTableValues((prev) => {
-        const next = { ...prev };
-        tablasServicios.forEach((f) => {
-          if ((prev[f.variableName] || []).length > 0) return;
-          const cols = f.tableConfig!.columns;
-          const colServicio = columnaServicio(cols)!;
-          next[f.variableName] = c.services.slice(0, f.tableConfig!.maxRows).map((sv) => Object.fromEntries(cols.map((col) => [col.key, col.key === colServicio.key ? sv.name : ''])));
-        });
-        return next;
-      });
-    }
     setFieldValues((prev) => {
       const next: Record<string, any> = { ...prev };
       camposDeContrato.forEach((f) => {
@@ -442,7 +428,10 @@ export default function ContratoForm() {
   // Una plantilla clasificada (Contrato, Garantía…) siempre cuelga de un contrato; solo «Otro» y sin clasificar lo dejan opcional.
   const requiereContrato = !!selectedTemplate?.documentType && selectedTemplate.documentType !== 'OTRO';
   const companyTableFields = allFields.filter((f) => !f.isClientField && f.fieldType === 'TABLE');
-  const clientTableFields = allFields.filter((f) => f.isClientField && f.fieldType === 'TABLE');
+  // Todo lo que le toca al cliente, con su etiqueta: las tablas (por enlace, antes de firmar) y los campos de firma.
+  const camposCliente = camposDelCliente(allFields, fieldValues);
+  const clienteEnlace = camposCliente.filter((c) => c.donde === 'ENLACE').map((c) => c.label);
+  const clienteFirma = camposCliente.filter((c) => c.donde === 'FIRMA').map((c) => c.label);
   const hasContractNumber = allFields.some((f) => f.fieldType === 'CONTRACT_NUMBER');
   const requiredCheckFields = allFields.filter((f) => f.fieldType !== 'TABLE' && f.fieldType !== 'CONTRACT_NUMBER');
 
@@ -677,14 +666,7 @@ export default function ContratoForm() {
                     <span />
                     {rows.map((row, i) => (
                       <Fragment key={i}>
-                        {config.columns.map((col) => col.key === columnaServicio(config.columns)?.key ? (
-                          <div key={col.key} className="form-group" style={{ margin: 0 }}>
-                            <select aria-label={`${col.label} (fila ${i + 1})`} value={row[col.key] || ''} onChange={(e) => updateTableCell(field.variableName, i, col.key, e.target.value)}>
-                              <option value="">Elegir servicio…</option>
-                              {[...new Set([...servicios.map((x) => x.name), row[col.key]].filter(Boolean))].map((n) => <option key={n} value={n}>{n}</option>)}
-                            </select>
-                          </div>
-                        ) : (
+                        {config.columns.map((col) => (
                           <Input key={col.key} sinEtiqueta label={`${col.label} (fila ${i + 1})`} value={row[col.key] || ''}
                             onChange={v => updateTableCell(field.variableName, i, col.key, v)}
                             type={col.type === 'DATE' ? 'date' : col.type === 'NUMBER' ? 'number' : 'text'} />
@@ -708,10 +690,11 @@ export default function ContratoForm() {
           })}
 
           {/* Tablas que llenará el cliente (aviso — el link se genera al crear el contrato) */}
-          {clientTableFields.length > 0 && (
+          {camposCliente.length > 0 && (
             <Section title="Información que completará el cliente">
               <p className="form-seccion-ayuda" style={{ margin: 0 }}>
-                {clientTableFields.map((f) => f.label).join(', ')} — al generar el contrato se creará un link para que el cliente complete esta información antes de firmar.
+                {clienteEnlace.length > 0 && <>El cliente completará <strong>{listaEnTexto(clienteEnlace)}</strong> en un enlace que se crea al guardar el documento, antes de firmar. </>}
+                {clienteFirma.length > 0 && <>{clienteEnlace.length > 0 ? 'Después, al firmar, completará ' : 'El cliente completará al firmar '}<strong>{listaEnTexto(clienteFirma)}</strong>.</>}
               </p>
             </Section>
           )}
@@ -727,9 +710,6 @@ export default function ContratoForm() {
     </div>
   );
 }
-
-// Columna de una tabla donde va el nombre del servicio («Servicio», «Servicios contratados»…): se elige del catálogo, no se teclea.
-const columnaServicio = (columns?: TableColumn[]): TableColumn | undefined => columns?.find((c) => c.type === 'TEXT' && /servicio/i.test(`${c.label} ${c.key}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
 
 const estiloTipo: React.CSSProperties = { display: 'inline-block', padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: '#ede9fe', color: '#5b21b6' };
 

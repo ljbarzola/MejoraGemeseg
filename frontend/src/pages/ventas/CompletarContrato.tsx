@@ -1,20 +1,40 @@
-import { Trash2 } from 'lucide-react';
-import { useState, useEffect, Fragment } from 'react';
+import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { getPublicContractFill, submitPublicContractFill, PublicContractFill } from '../../services/ventas.service';
+import { getPublicContractFill, submitPublicContractFill, procesarPublicContractFill, PublicContractFill } from '../../services/ventas.service';
+import { api } from '../../services/auth.service';
 import DateInput from '../../components/common/DateInput';
+import './completarContrato.css';
 
-// Página pública (sin sesión): el cliente llega por un link con un token y
-// completa aquí las tablas que el vendedor marcó como "las llena el
-// cliente" antes de que el contrato se genere y se envíe a firmar.
+// Página pública (sin sesión): el cliente llega por un enlace con un token y completa aquí las tablas que el
+// vendedor marcó como «las llena el cliente». Arriba se le dice quién envía, qué documento es, los servicios,
+// la vigencia y para qué se le pide la información. Al enviar, el servidor guarda y responde de inmediato; el
+// documento se prepara y se manda a firma en un segundo paso (la página espera: «Preparando tu contrato…») y le
+// llega por correo de SignWell. Si ese paso falla o cierra la página, el equipo lo termina desde la app.
+
+const LOGO_GEMESEG_SOBRE_BLANCO = '/resources/logo-gemeseg-bgwhite.png';
+
+function logoDe(e: PublicContractFill['empresa']): { src: string | null; enCaja: boolean } {
+  if (/gemeseg/i.test(e.nombre)) return { src: LOGO_GEMESEG_SOBRE_BLANCO, enCaja: false };
+  if (!e.logoUrl) return { src: null, enCaja: false };
+  const src = e.logoUrl.startsWith('/uploads/') ? `${api.defaults.baseURL}${e.logoUrl}` : e.logoUrl;
+  return { src, enCaja: true };
+}
+
 export default function CompletarContrato() {
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<PublicContractFill | null>(null);
   const [values, setValues] = useState<Record<string, Record<string, string>[]>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [done, setDone] = useState(false);
+  // 'listo' = ya salió a firma; 'pendiente' = recibimos todo pero el equipo termina el envío; 'ya' = ya lo había enviado.
+  const [done, setDone] = useState<null | 'listo' | 'pendiente' | 'ya'>(null);
+  const [preparando, setPreparando] = useState(false);
   const [error, setError] = useState('');
+  const [linkMalo, setLinkMalo] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
 
   useEffect(() => {
     if (!token) return;
@@ -24,9 +44,9 @@ export default function CompletarContrato() {
         const initial: Record<string, Record<string, string>[]> = {};
         res.fields.forEach((f) => { initial[f.variableName] = f.value?.length ? f.value : []; });
         setValues(initial);
-        if (res.alreadySubmitted) setDone(true);
+        if (res.alreadySubmitted) setDone('ya');
       })
-      .catch((err) => setError(err?.response?.data?.message || 'Este link no es válido.'))
+      .catch(() => setLinkMalo(true))
       .finally(() => setLoading(false));
   }, [token]);
 
@@ -54,102 +74,200 @@ export default function CompletarContrato() {
     setError('');
     try {
       const result = await submitPublicContractFill(token, values);
-      if (result.redirectToSign) {
-        // El contrato ya se generó y se mandó a firmar — seguimos en la
-        // misma sesión directo a la página de firma, sin esperar un
-        // segundo correo aparte.
-        window.location.href = result.redirectToSign;
-        return;
+      if (result.alreadySubmitted) { setDone('ya'); return; }
+      // Paso 2: la información ya está guardada; ahora se prepara el documento y se manda a firma.
+      setPreparando(true);
+      try {
+        const r = await procesarPublicContractFill(token);
+        setDone(r.enviado ? 'listo' : 'pendiente');
+      } catch {
+        setDone('pendiente');
+      } finally {
+        setPreparando(false);
       }
-      setDone(true);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || 'No se pudo enviar la información. Intenta de nuevo.');
+    } catch {
+      // Nada técnico al cliente: un mensaje corto y qué hacer.
+      setError('No pudimos enviar tu información. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       setSaving(false);
     }
   };
 
-  const wrap = { minHeight: '100vh', background: '#f1f5f9', display: 'flex', justifyContent: 'center', padding: '40px 20px' } as const;
-  const card = { width: '100%', maxWidth: 640, background: '#fff', borderRadius: 12, padding: 32, boxShadow: '0 12px 28px rgba(0,0,0,0.08)', height: 'fit-content' } as const;
-
-  if (loading) return <div style={wrap}><div style={card}>Cargando...</div></div>;
-  if (error && !data) return <div style={wrap}><div style={card}><p style={{ color: '#c33' }}>{error}</p></div></div>;
-  if (!data) return null;
-
-  if (done) {
+  if (loading) {
     return (
-      <div style={wrap}>
-        <div style={card}>
-          <h2 style={{ margin: '0 0 8px' }}>¡Gracias, {data.clientName}!</h2>
-          <p style={{ color: '#666', fontSize: 14 }}>Ya recibimos tu información. El contrato sigue su proceso normal — no necesitas hacer nada más aquí.</p>
+      <div className="cc-page cc-centro">
+        <div className="cc-cargando" role="status">
+          <RefreshCw size={20} className="cc-girando" aria-hidden="true" /> Abriendo tu documento…
+        </div>
+      </div>
+    );
+  }
+  if (linkMalo || !data) {
+    return (
+      <div className="cc-page cc-centro">
+        <div className="cc-aviso" role="alert">
+          <AlertTriangle size={36} className="cc-mal" aria-hidden="true" />
+          <h1>Este enlace no es válido</h1>
+          <p>Puede que esté incompleto o que ya no esté disponible. Pide a quien te lo envió que te comparta uno nuevo.</p>
         </div>
       </div>
     );
   }
 
-  return (
-    <div style={wrap}>
-      <div style={card}>
-        <h2 style={{ margin: '0 0 4px' }}>Completa tu información</h2>
-        <p style={{ color: '#666', fontSize: 13, margin: '0 0 24px' }}>Hola {data.clientName}, por favor completa lo siguiente para tu contrato.</p>
-
-        {data.fields.map((field) => {
-          const columns = (field.tableConfig?.columns || []) as { key: string; label: string; type: string }[];
-          const maxRows = field.tableConfig?.maxRows || 10;
-          const rows = values[field.variableName] || [];
-          return (
-            <div key={field.variableName} style={{ marginBottom: 24 }}>
-              <h3 className="form-seccion-titulo" style={{ marginBottom: 12 }}>{field.label}</h3>
-              {rows.length > 0 && (
-                // Los nombres de columna salen una sola vez arriba; cada fila nueva solo trae sus campos.
-                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr)) 40px`, gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
-                  {columns.map((col) => (
-                    <span key={col.key} style={{ fontSize: 13, fontWeight: 600 }}>{col.label}</span>
-                  ))}
-                  <span />
-                  {rows.map((row, i) => (
-                    <Fragment key={i}>
-                      {columns.map((col) => (
-                        <div key={col.key} className="form-group" style={{ minWidth: 0, margin: 0 }}>
-                          {col.type === 'DATE' ? (
-                            <DateInput
-                              value={row[col.key] || ''}
-                              onChange={(v) => updateCell(field.variableName, i, col.key, v)}
-                            />
-                          ) : (
-                            <input
-                              type={col.type === 'NUMBER' ? 'number' : 'text'}
-                              {...(col.type === 'NUMBER' ? { step: 'any', inputMode: 'decimal' as const } : {})}
-                              aria-label={`${col.label} (fila ${i + 1})`}
-                              value={row[col.key] || ''}
-                              onChange={(e) => updateCell(field.variableName, i, col.key, e.target.value)}
-                              style={{ width: '100%', boxSizing: 'border-box' }}
-                            />
-                          )}
-                        </div>
-                      ))}
-                      <button type="button" className="btn-secondary icon-btn" onClick={() => removeRow(field.variableName, i)}
-                        style={{ color: '#c53030' }} title="Quitar fila" aria-label={`Quitar fila ${i + 1}`}>
-                        <Trash2 size={14} />
-                      </button>
-                    </Fragment>
-                  ))}
-                </div>
-              )}
-              <button type="button" className="btn-secondary" onClick={() => addRow(field.variableName, columns, maxRows)}>
-                + Agregar fila
-              </button>
-              {rows.length >= maxRows && <span style={{ marginLeft: 10, fontSize: 12, color: '#718096' }}>Máximo {maxRows} filas</span>}
-            </div>
-          );
-        })}
-
-        {error && <p style={{ color: '#c33', fontSize: 13 }}>{error}</p>}
-
-        <button className="auth-btn" onClick={handleSubmit} disabled={saving} style={{ width: '100%', marginTop: 8 }}>
-          {saving ? 'Enviando...' : 'Enviar información'}
-        </button>
+  if (preparando) {
+    return (
+      <div className="cc-page cc-centro">
+        <div className="cc-aviso" role="status" aria-live="polite">
+          <RefreshCw size={36} className="cc-girando" aria-hidden="true" />
+          <h1>Preparando tu contrato…</h1>
+          <p>Recibimos tu información y estamos armando el documento para tu firma. Puede tardar unos segundos; no cierres esta página.</p>
+        </div>
       </div>
+    );
+  }
+
+  if (done) {
+    return (
+      <div className="cc-page cc-centro">
+        <div className="cc-aviso" role="status">
+          <CheckCircle2 size={40} className="cc-ok" aria-hidden="true" />
+          {done === 'ya' ? (
+            <>
+              <h1>Ya recibimos tu información, gracias</h1>
+              <p>No necesitas hacer nada más aquí. Tu documento de {data.empresa.nombre || 'la empresa'} sigue su proceso y te llegará por correo para firmarlo.</p>
+            </>
+          ) : done === 'listo' ? (
+            <>
+              <h1>Listo, {data.clientName}</h1>
+              <p>Te llegará un correo de SignWell para firmar tu documento. Revisa tu bandeja de entrada (y el correo no deseado).</p>
+            </>
+          ) : (
+            <>
+              <h1>¡Gracias, {data.clientName}!</h1>
+              <p>Recibimos tu información completa. {data.empresa.nombre || 'La empresa'} terminará de preparar tu documento y te llegará por correo para firmarlo electrónicamente. No necesitas hacer nada más.</p>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const logo = logoDe(data.empresa);
+  const nombreEmpresa = data.empresa.nombre || 'La empresa';
+  const tituloDoc = data.documento.numero ? `${data.documento.nombre} ${data.documento.numero}` : data.documento.nombre;
+  const plantillaDistinta = data.documento.plantilla && data.documento.plantilla.trim().toLowerCase() !== data.documento.nombre.trim().toLowerCase();
+
+  return (
+    <div className="cc-page">
+      <header className="cc-barra">
+        <div className="cc-barra-in">
+          <div className={`cc-logo${logo.enCaja ? ' en-caja' : ''}`}>
+            {logo.src ? <img src={logo.src} alt={nombreEmpresa} /> : <strong>{nombreEmpresa}</strong>}
+          </div>
+        </div>
+      </header>
+
+      <main className="cc-contenido">
+        <section className="cc-ficha" aria-label="Documento">
+          <p className="cc-ficha-de">{nombreEmpresa} te envía</p>
+          <h1>{tituloDoc}</h1>
+          {plantillaDistinta && <p className="cc-ficha-sub">{data.documento.plantilla}</p>}
+          <dl className="cc-datos">
+            <div>
+              <dt>Para</dt>
+              <dd>{data.clientName}</dd>
+            </div>
+            {data.vigencia && (
+              <div>
+                <dt>Vigencia</dt>
+                <dd>{data.vigencia}</dd>
+              </div>
+            )}
+            {data.servicios.length > 0 && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <dt>Servicios contratados</dt>
+                <dd>
+                  <ul className="cc-servicios">
+                    {data.servicios.map((s) => <li key={s}>{s}</li>)}
+                  </ul>
+                </dd>
+              </div>
+            )}
+          </dl>
+        </section>
+
+        <section className="cc-tarjeta" aria-label="Qué necesitamos de ti">
+          <h2>Qué necesitamos de ti</h2>
+          <p className="cc-proposito">{data.proposito}</p>
+          {data.porCompletar.length > 0 && (
+            <ul className="cc-lista-pide">
+              {data.porCompletar.map((l) => <li key={l}>{l}</li>)}
+              {data.alFirmar.map((l) => <li key={l}>{l} <small>(al firmar)</small></li>)}
+            </ul>
+          )}
+        </section>
+
+        <section className="cc-tarjeta" aria-label="Completa tu información">
+          {data.fields.map((field) => {
+            const columns = (field.tableConfig?.columns || []) as { key: string; label: string; type: string }[];
+            const maxRows = field.tableConfig?.maxRows || 10;
+            const rows = values[field.variableName] || [];
+            return (
+              <div key={field.variableName} className="cc-tabla">
+                <h3>{field.label}</h3>
+                {rows.length === 0 && <p className="cc-vacio">Aún no agregas ninguna fila.</p>}
+                {rows.map((row, i) => (
+                  <div key={i} className="cc-fila">
+                    <div className="cc-fila-cab">
+                      <span>Fila {i + 1}</span>
+                      <button type="button" className="cc-btn cc-btn-sec cc-btn-quitar" onClick={() => removeRow(field.variableName, i)}
+                        aria-label={`Quitar la fila ${i + 1} de ${field.label}`}>
+                        <Trash2 size={14} aria-hidden="true" /> Quitar
+                      </button>
+                    </div>
+                    <div className="cc-fila-campos">
+                      {columns.map((col) => {
+                        const id = `cc-${field.variableName}-${i}-${col.key}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+                        return (
+                          <div key={col.key} className="cc-campo">
+                            <label htmlFor={id}>{col.label}</label>
+                            {col.type === 'DATE' ? (
+                              <DateInput value={row[col.key] || ''} onChange={(v) => updateCell(field.variableName, i, col.key, v)} />
+                            ) : (
+                              <input
+                                id={id}
+                                type={col.type === 'NUMBER' ? 'number' : 'text'}
+                                {...(col.type === 'NUMBER' ? { step: 'any', inputMode: 'decimal' as const } : {})}
+                                value={row[col.key] || ''}
+                                onChange={(e) => updateCell(field.variableName, i, col.key, e.target.value)}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <button type="button" className="cc-btn cc-btn-sec" onClick={() => addRow(field.variableName, columns, maxRows)} disabled={rows.length >= maxRows}>
+                  <Plus size={16} aria-hidden="true" /> Agregar fila
+                </button>
+                {rows.length >= maxRows && <span style={{ marginLeft: 10, fontSize: 13, color: '#636781' }}>Máximo {maxRows} filas</span>}
+              </div>
+            );
+          })}
+
+          {error && (
+            <div ref={errorRef} className="cc-error" role="alert">
+              <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button className="cc-btn cc-btn-pri cc-enviar" onClick={handleSubmit} disabled={saving}>
+            {saving ? 'Enviando…' : 'Enviar información'}
+          </button>
+        </section>
+      </main>
     </div>
   );
 }

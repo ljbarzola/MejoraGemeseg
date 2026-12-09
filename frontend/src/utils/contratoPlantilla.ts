@@ -67,3 +67,36 @@ export function valorDeContrato(key: string, c: ContratoComercial): string | str
       return '';
   }
 }
+
+export interface CampoDelCliente {
+  label: string;
+  /** ENLACE = tabla que llena en la página del enlace; FIRMA = campo que completa al firmar. */
+  donde: 'ENLACE' | 'FIRMA';
+}
+
+const TIPOS_AL_FIRMAR = ['CHECKBOX', 'SIGNATURE', 'INITIAL', 'TEXT', 'EMAIL', 'NUMBER', 'DATE'];
+
+/**
+ * Qué le toca completar al cliente, con la etiqueta de cada campo: las tablas (por el enlace) y los campos de firma
+ * (al firmar). Un campo del cliente que ya trae valor (se autocompletó desde su ficha) no se le pide otra vez.
+ * Misma regla que `camposDelCliente` del backend (`ventas-cliente-completa.util.ts`).
+ */
+export function camposDelCliente(
+  fields: Array<{ variableName: string; label: string; fieldType: string; isClientField?: boolean }>,
+  fieldValues: Record<string, unknown> = {},
+): CampoDelCliente[] {
+  const tieneValor = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && String(v).trim() !== '');
+  const salida: CampoDelCliente[] = [];
+  for (const f of fields) {
+    if (!f.isClientField) continue;
+    if (f.fieldType === 'TABLE') salida.push({ label: f.label, donde: 'ENLACE' });
+    else if (TIPOS_AL_FIRMAR.includes(f.fieldType) && !tieneValor(fieldValues[f.variableName])) salida.push({ label: f.label, donde: 'FIRMA' });
+  }
+  return salida;
+}
+
+/** «A», «A y B», «A, B y C». */
+export function listaEnTexto(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  return `${items.slice(0, -1).join(', ')} y ${items[items.length - 1]}`;
+}

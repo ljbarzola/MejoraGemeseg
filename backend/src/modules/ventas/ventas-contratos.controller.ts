@@ -22,6 +22,7 @@ import { VentasContratosService } from './ventas-contratos.service';
 import type { Response } from 'express';
 import { loadContractPdf } from './ventas-files.util';
 import { SendContractDto } from './dto/send-contract.dto';
+import { EnviarEnlaceClienteDto } from './dto/enviar-enlace-cliente.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Controller('ventas/contratos')
@@ -58,6 +59,12 @@ export class VentasContratosController {
   @Get('public/:token')
   getPublicFill(@Param('token') token: string) {
     return this.contratosService.getPublicContractForFill(token);
+  }
+
+  // Segundo paso del envío del cliente: genera el PDF y lo manda a firma (síncrono, idempotente).
+  @Post('public/:token/procesar')
+  procesarPublicFill(@Param('token') token: string) {
+    return this.contratosService.procesarPublico(token);
   }
 
   @Post('public/:token/submit')
@@ -176,6 +183,22 @@ export class VentasContratosController {
   @Section('VENTAS', 'write')
   send(@Param('id') id: string, @Body() dto: SendContractDto, @Req() req: any) {
     return this.contratosService.sendContract(+id, req.user.companyId, dto);
+  }
+
+  // «Generar y enviar»: genera el PDF y lo manda a firma en un solo paso (respaldo del envío automático).
+  @Post(':id/generar-y-enviar')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('VENTAS', 'write')
+  generarYEnviar(@Param('id') id: string, @Req() req: any) {
+    return this.contratosService.generarYEnviar(+id, req.user.companyId);
+  }
+
+  // Manda por correo el enlace para que el cliente complete su información.
+  @Post(':id/enviar-enlace')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('VENTAS', 'write')
+  enviarEnlace(@Param('id') id: string, @Body() dto: EnviarEnlaceClienteDto, @Req() req: any) {
+    return this.contratosService.enviarEnlaceAlCliente(+id, req.user.companyId, dto?.email);
   }
 
   @Get(':id/signature-status')

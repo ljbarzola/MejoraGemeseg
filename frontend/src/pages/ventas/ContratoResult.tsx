@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Copy, Eye, RefreshCw } from 'lucide-react';
+import { Copy, Eye, Mail, RefreshCw } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
-import { getContract, generateContractPdf, sendContract, getContractDocuments, fetchProtectedFile, uploadSignedContract, getContractSignatureStatus, getEstadoFirmaElectronica, cambiarTipoDocumento, SalesContract, SalesContractDocument, SignatureStatus, EstadoFirmaElectronica } from '../../services/ventas.service';
+import { getContract, generateContractPdf, sendContract, getContractDocuments, fetchProtectedFile, uploadSignedContract, getContractSignatureStatus, getEstadoFirmaElectronica, cambiarTipoDocumento, enviarEnlaceCliente, generarYEnviarContrato, SalesContract, SalesContractDocument, SignatureStatus, EstadoFirmaElectronica } from '../../services/ventas.service';
 import { useToast } from '../../contexts/ToastContext';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import TipoDocumentoSelect from '../../components/ventas/TipoDocumentoSelect';
 import { etiquetaTipoDocumento } from '../../utils/documentoTipos';
+import { camposDelCliente, listaEnTexto } from '../../utils/contratoPlantilla';
 import './contratoResult.css';
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {
@@ -30,7 +31,7 @@ const signwellStatusLabel = (s: string) => {
 };
 // Estado del documento en el sistema (el valor guardado no cambia; solo cómo se muestra).
 const ESTADO_DOCUMENTO_LABELS: Record<string, string> = {
-  DRAFT: 'Borrador', GENERATING: 'Generando', READY: 'Listo', SENT: 'Enviado', SIGNED: 'Firmado', CANCELLED: 'Cancelado',
+  DRAFT: 'Borrador', DATA_RECEIVED: 'Datos recibidos, falta generar', GENERATING: 'Generando', READY: 'Listo', SENT: 'Enviado', SIGNED: 'Firmado', CANCELLED: 'Cancelado',
 };
 
 // Avance del envío: 1 = Enviado, 2 = Visto por el cliente, 3 = Firmado (0 = no enviado / no aplica).
@@ -80,6 +81,14 @@ export default function ContratoResult() {
   const [tipoNuevo, setTipoNuevo] = useState('');
   const [tipoOtroNuevo, setTipoOtroNuevo] = useState('');
   const [guardandoTipo, setGuardandoTipo] = useState(false);
+  // Enviar por correo el enlace para que el cliente complete su información.
+  const [enviandoEnlace, setEnviandoEnlace] = useState(false);
+  const [generandoYEnviando, setGenerandoYEnviando] = useState(false);
+  const [enlaceAbierto, setEnlaceAbierto] = useState(false);
+  const [enlaceCorreo, setEnlaceCorreo] = useState('');
+  const [enlaceError, setEnlaceError] = useState('');
+  const enlaceErrorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (enlaceError) enlaceErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [enlaceError]);
 
   useEffect(() => {
     getEstadoFirmaElectronica().then(setEstadoFirma).catch(() => setEstadoFirma(null));
@@ -163,6 +172,37 @@ export default function ContratoResult() {
     } catch (err: any) {
       showToast(err?.response?.data?.message || 'Error al generar PDF', 'error');
     } finally { setGenerating(false); }
+  };
+
+  // Respaldo cuando el cliente ya completó pero el envío automático no salió: genera el PDF y lo manda a firma.
+  const handleGenerarYEnviar = async () => {
+    if (!contract) return;
+    setGenerandoYEnviando(true);
+    try {
+      await generarYEnviarContrato(contract.id);
+      showToast('PDF generado y enviado a firma', 'success');
+      loadContract(contract.id);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      showToast((Array.isArray(msg) ? msg[0] : msg) || 'No se pudo generar y enviar el documento. Intenta de nuevo.', 'error');
+      loadContract(contract.id);
+    } finally { setGenerandoYEnviando(false); }
+  };
+
+  const handleEnviarEnlace = async () => {
+    if (!contract) return;
+    const correo = enlaceCorreo.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { setEnlaceError('Escribe un correo válido para el cliente.'); return; }
+    setEnviandoEnlace(true);
+    setEnlaceError('');
+    try {
+      const r = await enviarEnlaceCliente(contract.id, correo);
+      setEnlaceAbierto(false);
+      showToast(`Enlace enviado a ${r.enviadoA}`, 'success');
+    } catch (err: any) {
+      const msg = err?.response?.data?.message;
+      setEnlaceError((Array.isArray(msg) ? msg[0] : msg) || 'No se pudo enviar el correo. Intenta de nuevo o copia el enlace.');
+    } finally { setEnviandoEnlace(false); }
   };
 
   const handleGenerateClick = () => {
@@ -264,7 +304,7 @@ export default function ContratoResult() {
   };
 
   const statusColors: Record<string, string> = {
-    DRAFT: '#f59e0b', GENERATING: '#3b82f6', READY: '#10b981',
+    DRAFT: '#f59e0b', DATA_RECEIVED: '#0e7490', GENERATING: '#3b82f6', READY: '#10b981',
     SENT: '#8b5cf6', SIGNED: '#059669', CANCELLED: '#ef4444',
   };
 
@@ -273,7 +313,11 @@ export default function ContratoResult() {
   const subido = !contract.template;
   const nombreDoc = contract.fieldValues?.titulo ? String(contract.fieldValues.titulo) : null;
   const isReady = contract.status === 'READY';
-  const isDraft = contract.status === 'DRAFT';
+  // «Datos recibidos»: el cliente ya envió su parte y falta generar el PDF; se trata como borrador para generarlo.
+  const isDraft = contract.status === 'DRAFT' || contract.status === 'DATA_RECEIVED';
+  const camposCliente = camposDelCliente(contract.template?.fields || [], contract.fieldValues || {});
+  const clienteEnlace = camposCliente.filter((c) => c.donde === 'ENLACE').map((c) => c.label);
+  const clienteFirma = camposCliente.filter((c) => c.donde === 'FIRMA').map((c) => c.label);
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -358,12 +402,30 @@ export default function ContratoResult() {
       )}
 
       {contract.clientFillToken && (
-        <div style={{ padding: '10px 24px', background: contract.clientFilledAt ? '#f0fdf4' : '#fffbeb', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0 }}>
+        <div style={{ padding: '10px 24px', background: contract.clientFilledAt ? '#f0fdf4' : '#fffbeb', borderBottom: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', flexShrink: 0 }}>
           {contract.clientFilledAt ? (
-            <span style={{ fontSize: 13, color: '#166534' }}>✅ El cliente ya envió su información.</span>
+            <>
+            <span style={{ fontSize: 13, color: '#166534' }}>
+              ✅ El cliente ya envió su información.{' '}
+              {contract.status === 'DATA_RECEIVED' && 'Falta generar el PDF y enviarlo a firma.'}
+              {contract.status === 'GENERATING' && 'Se está generando el PDF y enviándolo a firma.'}
+              {contract.status === 'READY' && 'El PDF está listo: envíalo a firma.'}
+            </span>
+            {contract.status === 'DATA_RECEIVED' && (
+              <button type="button" className="auth-btn" onClick={handleGenerarYEnviar} disabled={generandoYEnviando}>
+                {generandoYEnviando ? 'Generando y enviando...' : 'Generar y enviar'}
+              </button>
+            )}
+            </>
           ) : (
             <>
-              <span style={{ fontSize: 13, color: '#92400e' }}>El cliente todavía debe completar información antes de firmar.</span>
+              <span style={{ fontSize: 13, color: '#92400e', flex: '1 1 320px' }}>
+                {clienteEnlace.length > 0
+                  ? <>Falta que el cliente complete <strong>{listaEnTexto(clienteEnlace)}</strong> en el enlace.</>
+                  : 'El cliente todavía debe completar información antes de firmar.'}
+                {clienteFirma.length > 0 && <> Después, al firmar, completará <strong>{listaEnTexto(clienteFirma)}</strong>.</>}
+                {' '}Cuando termine, el documento se envía a firma solo.
+              </span>
               <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                 onClick={() => {
                   const url = `${window.location.origin}/ventas/contratos/completar/${contract.clientFillToken}`;
@@ -372,8 +434,42 @@ export default function ContratoResult() {
                 }}>
                 <Copy size={14} /> Copiar link para el cliente
               </button>
+              <button type="button" className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                onClick={() => { setEnlaceCorreo(contract.clientEmail || ''); setEnlaceError(''); setEnlaceAbierto(true); }}>
+                <Mail size={14} /> Enviar enlace al cliente por correo
+              </button>
             </>
           )}
+        </div>
+      )}
+
+      {enlaceAbierto && (
+        <div className="modal-overlay" onClick={() => !enviandoEnlace && setEnlaceAbierto(false)}>
+          <div className="modal modal-ventas-sm" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Enviar enlace al cliente</h3>
+              <button className="modal-close" onClick={() => setEnlaceAbierto(false)} aria-label="Cerrar" disabled={enviandoEnlace}>✕</button>
+            </div>
+            <div className="modal-body">
+              <p style={{ fontSize: 13, color: '#666', marginTop: 0 }}>
+                Se le envía un correo con el enlace para que complete{clienteEnlace.length > 0 ? <> <strong>{listaEnTexto(clienteEnlace)}</strong></> : ' su información'}.
+                Cuando termine, el documento se envía a firma automáticamente.
+              </p>
+              {enlaceError && (
+                <div ref={enlaceErrorRef} role="alert" style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 12 }}>
+                  {enlaceError}
+                </div>
+              )}
+              <div className="form-group">
+                <label>Correo del cliente</label>
+                <input type="email" value={enlaceCorreo} onChange={(e) => setEnlaceCorreo(e.target.value)} autoFocus />
+              </div>
+            </div>
+            <div className="modal-actions">
+              <button className="btn-secondary" onClick={() => setEnlaceAbierto(false)} disabled={enviandoEnlace}>Cancelar</button>
+              <button className="auth-btn" onClick={handleEnviarEnlace} disabled={enviandoEnlace}>{enviandoEnlace ? 'Enviando...' : 'Enviar enlace'}</button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -585,7 +681,7 @@ export default function ContratoResult() {
                 {sending ? 'Enviando...' : signwellListo === false ? 'Enviar a firma · falta conectar SignWell' : isReady ? 'Enviar a firma electrónica (SignWell)' : contract.status === 'SENT' ? 'Ya se envió a firma' : contract.status === 'SIGNED' ? 'Documento firmado' : 'Genera el PDF primero'}
               </button>
             )}
-            {contract.status !== 'DRAFT' && contract.status !== 'SIGNED' && (
+            {!isDraft && contract.status !== 'SIGNED' && (
               <label className="btn-secondary" style={{ display: 'block', width: '100%', textAlign: 'center', marginTop: subido ? 0 : 8, cursor: uploadingSigned ? 'default' : 'pointer', boxSizing: 'border-box' }}>
                 {uploadingSigned ? 'Subiendo...' : 'Subir PDF firmado'}
                 <input type="file" accept="application/pdf" onChange={handleUploadSigned} disabled={uploadingSigned} style={{ display: 'none' }} />

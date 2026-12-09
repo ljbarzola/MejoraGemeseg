@@ -103,9 +103,16 @@ export interface PublicFillField {
 }
 
 export interface PublicContractFill {
-  contractId: number;
   clientName: string;
   alreadySubmitted: boolean;
+  // Contexto para quien abre el enlace: quién envía, qué documento es y para qué se pide la información.
+  empresa: { nombre: string; logoUrl: string | null };
+  documento: { nombre: string; plantilla: string | null; numero: string | null };
+  servicios: string[];
+  vigencia: string | null;
+  proposito: string;
+  porCompletar: string[]; // tablas que llena aquí
+  alFirmar: string[]; // campos que completará al firmar
   fields: PublicFillField[];
 }
 
@@ -211,14 +218,29 @@ export const deleteContract = (id: number) =>
 export const getPublicContractFill = (token: string): Promise<PublicContractFill> =>
   api.get(`/ventas/contratos/public/${token}`).then(r => r.data);
 
-// `redirectToSign`: si el contrato tiene una tabla para el cliente, el
-// backend genera el PDF y lo manda a SignWell de inmediato tras este
-// submit — este link es a dónde redirigir al cliente para que firme en la
-// misma sesión, sin esperar un segundo correo (ver ventas-contratos.md).
+// El servidor guarda y responde de inmediato; el PDF y el envío a firma son un segundo paso
+// (`procesarPublicContractFill`) y la persona firma desde el correo de SignWell. `alreadySubmitted` = ya había enviado antes (no es un error).
+export interface PublicContractProcesarResult {
+  success: true;
+  enviado: boolean; // true = ya salió a firma (le llega el correo de SignWell); false = el equipo lo termina
+}
+
+// Segundo paso: genera el PDF y lo manda a firma (la respuesta tarda unos segundos). Idempotente.
+export const procesarPublicContractFill = (token: string): Promise<PublicContractProcesarResult> =>
+  api.post(`/ventas/contratos/public/${token}/procesar`).then(r => r.data);
+
+// «Generar y enviar» desde la app (respaldo cuando el envío automático no salió).
+export const generarYEnviarContrato = (contractId: number) =>
+  api.post(`/ventas/contratos/${contractId}/generar-y-enviar`).then(r => r.data);
+
 export interface PublicContractFillResult {
   success: true;
-  redirectToSign?: string | null;
+  alreadySubmitted?: boolean;
 }
+
+// Manda por correo el enlace para que el cliente complete su información.
+export const enviarEnlaceCliente = (contractId: number, email?: string): Promise<{ success: true; enviadoA: string }> =>
+  api.post(`/ventas/contratos/${contractId}/enviar-enlace`, { email }).then(r => r.data);
 
 export const submitPublicContractFill = (token: string, values: Record<string, any>): Promise<PublicContractFillResult> =>
   api.post(`/ventas/contratos/public/${token}/submit`, { values }).then(r => r.data);

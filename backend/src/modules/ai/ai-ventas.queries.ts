@@ -20,6 +20,7 @@ const ZONA = 'America/Guayaquil';
 
 const ESTADOS_CONTRATO: Record<string, string> = {
   DRAFT: 'Borrador',
+  DATA_RECEIVED: 'Datos recibidos, falta generar',
   GENERATING: 'Generando',
   READY: 'Listo',
   SENT: 'En firma',
@@ -364,7 +365,7 @@ export class AiVentasQueries {
   async documentos(companyId: number, estadoParam?: string): Promise<string> {
     const e = normalizar(estadoParam || '');
     const grupo =
-      e.startsWith('borr') ? { etiqueta: 'en borrador', estados: ['DRAFT', 'GENERATING', 'READY'] }
+      e.startsWith('borr') ? { etiqueta: 'en borrador', estados: ['DRAFT', 'DATA_RECEIVED', 'GENERATING', 'READY'] }
       : e.startsWith('firma') && e !== 'firmados' && e !== 'firmado' ? { etiqueta: 'en firma', estados: ['SENT'] }
       : e.startsWith('firmad') ? { etiqueta: 'firmados', estados: ['SIGNED'] }
       : null;

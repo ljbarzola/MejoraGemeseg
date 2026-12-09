@@ -1,0 +1,393 @@
+/* Página pública del enlace para completar un documento (/ventas/contratos/completar/:token).
+   Va fuera del layout de la app: todo con prefijo cc-. Colores de Gemeseg (misma paleta que la cotización pública). */
+
+.cc-page {
+  --cc-principal: #100f31;
+  --cc-azul: #12375f;
+  --cc-acento: #ee3b1b;
+  --cc-fondo: #f3f4f8;
+  --cc-tarjeta: #ffffff;
+  --cc-texto: #1b1d2e;
+  --cc-suave: #636781;
+  --cc-borde: #e3e5ee;
+  --cc-verde: #128c4b;
+  min-height: 100vh;
+  background: var(--cc-fondo);
+  color: var(--cc-texto);
+  font-family: 'Montserrat', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.cc-centro {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.cc-cargando {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--cc-suave);
+}
+
+.cc-girando {
+  animation: cc-girar 1s linear infinite;
+}
+
+@keyframes cc-girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-girando {
+    animation: none;
+  }
+}
+
+/* ---------- Barra superior ---------- */
+.cc-barra {
+  background: var(--cc-tarjeta);
+  border-bottom: 1px solid var(--cc-borde);
+}
+
+.cc-barra-in {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cc-logo img {
+  height: 38px;
+  width: auto;
+  display: block;
+}
+
+.cc-logo.en-caja {
+  background: var(--cc-principal);
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.cc-logo strong {
+  font-size: 1.05rem;
+  color: var(--cc-principal);
+}
+
+/* ---------- Contenido ---------- */
+.cc-contenido {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px 16px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Ficha del documento: lo primero que se ve es qué documento es y quién lo envía. */
+.cc-ficha {
+  background: var(--cc-principal);
+  background-image: radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--cc-acento) 26%, transparent), transparent 55%);
+  color: #fff;
+  border-radius: 18px;
+  padding: 26px 24px 22px;
+  border-left: 6px solid var(--cc-acento);
+}
+
+.cc-ficha-de {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+  opacity: 0.8;
+}
+
+.cc-ficha h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 4.5vw, 2rem);
+  line-height: 1.15;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.cc-ficha-sub {
+  margin: 6px 0 0;
+  font-size: 0.95rem;
+  opacity: 0.85;
+}
+
+.cc-datos {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px 24px;
+}
+
+.cc-datos dt {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin: 0 0 3px;
+}
+
+.cc-datos dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cc-servicios {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cc-servicios li {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* ---------- Tarjetas ---------- */
+.cc-tarjeta {
+  background: var(--cc-tarjeta);
+  border: 1px solid var(--cc-borde);
+  border-radius: 16px;
+  padding: 22px 22px 24px;
+}
+
+.cc-tarjeta h2 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--cc-principal);
+}
+
+.cc-proposito {
+  margin: 0;
+  color: var(--cc-suave);
+  max-width: 62ch;
+}
+
+.cc-lista-pide {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cc-lista-pide li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.cc-lista-pide li::before {
+  content: '';
+  flex: 0 0 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cc-acento);
+  transform: translateY(-1px);
+}
+
+.cc-lista-pide small {
+  color: var(--cc-suave);
+}
+
+/* ---------- Tablas del cliente: cada fila es un bloque con sus campos con nombre ---------- */
+.cc-tabla + .cc-tabla {
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid var(--cc-borde);
+}
+
+.cc-tabla h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.cc-fila {
+  border: 1px solid var(--cc-borde);
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+  margin-bottom: 10px;
+  background: #fafbfd;
+}
+
+.cc-fila-cab {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--cc-azul);
+}
+
+.cc-fila-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px 14px;
+}
+
+.cc-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cc-campo label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--cc-suave);
+}
+
+.cc-campo input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-borde);
+  border-radius: 8px;
+  font: inherit;
+  background: #fff;
+  color: var(--cc-texto);
+}
+
+.cc-campo input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--cc-acento) 35%, transparent);
+  outline-offset: 1px;
+  border-color: var(--cc-azul);
+}
+
+.cc-vacio {
+  margin: 0 0 10px;
+  color: var(--cc-suave);
+  font-size: 0.9rem;
+}
+
+/* ---------- Botones ---------- */
+.cc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.92rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cc-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--cc-acento) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.cc-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.cc-btn-pri {
+  background: var(--cc-principal);
+  color: #fff;
+}
+
+.cc-btn-pri:hover:not(:disabled) {
+  background: var(--cc-azul);
+}
+
+.cc-btn-sec {
+  background: var(--cc-tarjeta);
+  color: var(--cc-principal);
+  border-color: var(--cc-borde);
+}
+
+.cc-btn-sec:hover:not(:disabled) {
+  border-color: var(--cc-principal);
+}
+
+.cc-btn-quitar {
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  color: #b91c1c;
+}
+
+.cc-enviar {
+  width: 100%;
+  margin-top: 22px;
+}
+
+.cc-error {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-top: 16px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Mensajes de estado (gracias, ya recibido, enlace no válido) ---------- */
+.cc-aviso {
+  max-width: 460px;
+  background: var(--cc-tarjeta);
+  border-radius: 16px;
+  padding: 32px 26px;
+  text-align: center;
+  box-shadow: 0 10px 30px rgba(16, 15, 49, 0.08);
+  color: var(--cc-suave);
+}
+
+.cc-aviso h1 {
+  font-size: 1.3rem;
+  margin: 12px 0 8px;
+  color: var(--cc-texto);
+}
+
+.cc-aviso p {
+  margin: 0;
+}
+
+.cc-aviso .cc-ok {
+  color: var(--cc-verde);
+}
+
+.cc-aviso .cc-mal {
+  color: #c05621;
+}
+
+@media (max-width: 520px) {
+  .cc-ficha {
+    padding: 22px 18px 18px;
+  }
+  .cc-tarjeta {
+    padding: 18px 16px 20px;
+  }
+}
