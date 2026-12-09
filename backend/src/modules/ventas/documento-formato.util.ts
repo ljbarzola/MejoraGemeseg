@@ -20,13 +20,32 @@ export function formatearFechaLarga(valor: unknown): string {
   return `${dia} de ${MESES[mes - 1]} de ${anio}`;
 }
 
-/** Número tecleado («1250», «1250.5», «1250,5», «1.250,50») → número, o null si no lo es. */
+/**
+ * Número tecleado → número, o null si no lo es. Entiende «1250», «1250.5», «1250,5», «1.250,50», «1,250.00», «1.250» y «$1250».
+ * Con las dos marcas, la última es la de los decimales; con una sola repetida («1.250.000») es la de los miles;
+ * con una sola vez y tres dígitos después («1.250», «1,250») también es de miles; en otro caso es decimal.
+ * Misma regla que `numeroDeDinero` del frontend (`utils/numeroEnLetras.ts`).
+ */
 function aNumero(valor: unknown): number | null {
-  let t = String(valor ?? '').trim().replace(/\s/g, '').replace(/^USD/i, '').replace(/^\$/, '');
-  if (!t) return null;
-  if (t.includes('.') && t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  else if (t.includes(',')) t = t.replace(',', '.');
-  const n = Number(t);
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
+  const t = String(valor ?? '').trim().replace(/\s/g, '').replace(/^(usd|us\$|\$)+/i, '').replace(/(usd|us\$|\$|d[óo]lares)$/i, '');
+  if (!/^-?\d[\d.,]*$/.test(t)) return null;
+  const ultimoPunto = t.lastIndexOf('.');
+  const ultimaComa = t.lastIndexOf(',');
+  let limpio: string;
+  if (ultimoPunto >= 0 && ultimaComa >= 0) {
+    const decimal = ultimoPunto > ultimaComa ? '.' : ',';
+    const miles = decimal === '.' ? ',' : '.';
+    limpio = t.split(miles).join('').replace(decimal, '.');
+  } else if (ultimoPunto >= 0 || ultimaComa >= 0) {
+    const marca = ultimoPunto >= 0 ? '.' : ',';
+    const veces = t.split(marca).length - 1;
+    const esMiles = veces > 1 || /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(t);
+    limpio = esMiles ? t.split(marca).join('') : t.replace(marca, '.');
+  } else {
+    limpio = t;
+  }
+  const n = Number(limpio);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -51,6 +70,40 @@ export function formatearDinero(valor: unknown, conMoneda = true): string {
 const CLAVES_DINERO = ['contrato:valorMensual', 'contrato:valorTotal'];
 const CLAVES_FECHA = ['contrato:fechaInicio', 'contrato:fechaFin'];
 
+/** Texto sin mayúsculas, tildes, signos ni espacios repetidos. */
+const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+type CampoPlantilla = {
+  variableName?: string | null;
+  label?: string | null;
+  fieldType?: string | null;
+  clientFieldKey?: string | null;
+  isClientField?: boolean | null;
+};
+
+/**
+ * Dato del contrato al que corresponde un campo de la plantilla: la configuración explícita (`clientFieldKey` «contrato:…»)
+ * manda; si no hay ninguna, se reconoce por el nombre de la variable o su etiqueta («Servicios contratados», «Valor mensual…»,
+ * «…(letras)», «Fecha de inicio»). Misma regla que `claveContratoDe` del frontend (`utils/contratoPlantilla.ts`).
+ */
+export function claveContratoDe(f: CampoPlantilla): string | null {
+  if (f.clientFieldKey) return f.clientFieldKey.startsWith('contrato:') ? f.clientFieldKey : null;
+  if (f.isClientField || f.fieldType === 'TABLE' || f.fieldType === 'CONTRACT_NUMBER' || f.fieldType === 'CHECKBOX') return null;
+  for (const texto of [f.variableName, f.label]) {
+    const t = sinAcentos(texto ?? '');
+    if (!t) continue;
+    if (/\bservicios? contratados?\b/.test(t)) return 'contrato:servicios';
+    if (/\bletras\b/.test(t) && /\b(valor|monto|precio|canon|cuota|mensual|total)\b/.test(t)) {
+      return /\bmensual\b/.test(t) || !/\b(total|venta)\b/.test(t) ? 'contrato:valorMensualLetras' : 'contrato:valorTotalLetras';
+    }
+    if (/\b(valor|monto|canon|cuota)\b.*\bmensual\b|\bmensual\b.*\b(valor|monto|canon|cuota)\b/.test(t)) return 'contrato:valorMensual';
+    if (/\b(valor|monto)\b.*\b(total|venta)\b/.test(t)) return 'contrato:valorTotal';
+    if (/\bfecha\b.*\b(inicio|comienzo)\b/.test(t)) return 'contrato:fechaInicio';
+    if (/\bfecha\b.*\b(fin|finalizacion|vencimiento|termino|terminacion)\b/.test(t)) return 'contrato:fechaFin';
+  }
+  return null;
+}
+
 /** Lo que se inserta en el documento: un texto, una lista o una función que decide según el texto que va justo antes del campo. */
 export type ValorPlantilla = string | string[] | ((textoAntes: string) => string);
 
@@ -59,15 +112,17 @@ export type ValorPlantilla = string | string[] | ((textoAntes: string) => string
  * en dólares. Cualquier otro campo (o un valor que no se pueda leer) queda igual.
  */
 export function valorParaDocumento(
-  campo: { fieldType?: string | null; clientFieldKey?: string | null },
+  campo: CampoPlantilla,
   valor: string | string[],
 ): ValorPlantilla {
   if (Array.isArray(valor)) return valor;
-  if (campo.fieldType === 'DATE' || (campo.clientFieldKey && CLAVES_FECHA.includes(campo.clientFieldKey))) {
+  // Clave explícita o reconocida por el nombre del campo (plantillas sin «Datos del contrato» configurado).
+  const clave = claveContratoDe(campo);
+  if (campo.fieldType === 'DATE' || (clave && CLAVES_FECHA.includes(clave))) {
     return formatearFechaLarga(valor);
   }
   // El «USD» se agrega solo si la plantilla no lo escribió ya justo antes del campo («USD [Valor]», «$ [Valor]»).
-  if (campo.clientFieldKey && CLAVES_DINERO.includes(campo.clientFieldKey)) {
+  if (clave && CLAVES_DINERO.includes(clave)) {
     return (textoAntes: string) => formatearDinero(valor, !terminaEnMoneda(textoAntes));
   }
   return valor;

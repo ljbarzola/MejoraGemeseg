@@ -14,7 +14,7 @@ import type {
   EditarContactoClienteDto,
 } from './dto/custodias-clientes-lista.dto';
 import {
-  NOMBRE_SERVICIO_CUSTODIA,
+  NOMBRES_SERVICIOS_A_CUSTODIAS,
   type OrigenClienteCustodias,
 } from './custodias-clientes.util';
 
@@ -103,14 +103,14 @@ export class CustodiasClientesListaService {
         JOIN "SalesOpportunityService" os ON os."opportunityId" = o."id"
         JOIN "SalesService" s ON s."id" = os."serviceId"
        WHERE o."companyId" = ${companyId} AND o."outcome" = 'GANADA'
-         AND lower(s."name") = lower(${NOMBRE_SERVICIO_CUSTODIA}::text)
+         AND lower(s."name") = ANY(${NOMBRES_SERVICIOS_A_CUSTODIAS}::text[])
       UNION
       SELECT a."salesClientId" AS "id"
         FROM "SalesAgreement" a
         JOIN "SalesAgreementService" ags ON ags."agreementId" = a."id"
         JOIN "SalesService" s ON s."id" = ags."serviceId"
        WHERE a."companyId" = ${companyId} AND a."status" <> 'CANCELADO'
-         AND lower(s."name") = lower(${NOMBRE_SERVICIO_CUSTODIA}::text)`;
+         AND lower(s."name") = ANY(${NOMBRES_SERVICIOS_A_CUSTODIAS}::text[])`;
     return new Set(filas.map((f) => f.id));
   }
 

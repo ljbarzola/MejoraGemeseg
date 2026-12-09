@@ -6,10 +6,10 @@ import { getTemplates, getTemplate, getContract, createContract, updateContract,
 import { useToast } from '../../contexts/ToastContext';
 import DateInput from '../../components/common/DateInput';
 import BuscadorSelect from '../../components/common/BuscadorSelect';
-import { esCampoContrato, valorDeContrato } from '../../utils/contratoPlantilla';
+import { claveContratoDe, esCampoContrato, valorDeContrato } from '../../utils/contratoPlantilla';
 import SelectorEtiquetas from '../../components/common/SelectorEtiquetas';
 import { TIPOS_DOCUMENTO, etiquetaTipoDocumento } from '../../utils/documentoTipos';
-import { dineroEnLetras } from '../../utils/numeroEnLetras';
+import { dineroEnLetras, numeroDeDinero } from '../../utils/numeroEnLetras';
 import { diaCorto } from '../../utils/contratoComercial';
 
 export default function ContratoForm() {
@@ -177,11 +177,26 @@ export default function ContratoForm() {
   // Contrato elegido: cliente, datos de envío y campos de la plantilla que vienen del contrato.
   const contratoElegido = contratosCliente.find((c) => c.id === agreementId) ?? null;
   const aplicarContrato = (c: ContratoComercial) => {
-    const camposDeContrato = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType !== 'TABLE' && esCampoContrato(f.clientFieldKey));
+    // Campos con «Datos del contrato» configurado o que se reconocen por su nombre (plantillas sin esa configuración).
+    const camposDeContrato = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType !== 'TABLE' && claveContratoDe(f));
+    // Tabla de servicios (Anexos): si tiene una columna de servicio y está vacía, una fila por servicio del contrato.
+    const tablasServicios = (selectedTemplate?.fields || []).filter((f) => !f.isClientField && f.fieldType === 'TABLE' && columnaServicio(f.tableConfig?.columns));
+    if (tablasServicios.length && c.services.length) {
+      setTableValues((prev) => {
+        const next = { ...prev };
+        tablasServicios.forEach((f) => {
+          if ((prev[f.variableName] || []).length > 0) return;
+          const cols = f.tableConfig!.columns;
+          const colServicio = columnaServicio(cols)!;
+          next[f.variableName] = c.services.slice(0, f.tableConfig!.maxRows).map((sv) => Object.fromEntries(cols.map((col) => [col.key, col.key === colServicio.key ? sv.name : ''])));
+        });
+        return next;
+      });
+    }
     setFieldValues((prev) => {
       const next: Record<string, any> = { ...prev };
       camposDeContrato.forEach((f) => {
-        const v = valorDeContrato(f.clientFieldKey!, c);
+        const v = valorDeContrato(claveContratoDe(f)!, c);
         if (Array.isArray(v)) next[f.variableName] = f.fieldType === 'DROPDOWN' && f.allowMultiple ? v : v.join(', ');
         else if (v !== '') next[f.variableName] = v;
       });
@@ -278,13 +293,20 @@ export default function ContratoForm() {
     setFieldValues((prev) => {
       const next = { ...prev, [varName]: value };
       // Si este campo es el valor mensual (o el total de la venta), los campos «... en letras» se reescriben solos.
-      const clave = allFields.find((f) => f.variableName === varName)?.clientFieldKey;
+      const campo = allFields.find((f) => f.variableName === varName);
+      const clave = campo ? claveContratoDe(campo) : null;
       if (clave === 'contrato:valorMensual' || clave === 'contrato:valorTotal') {
         const claveLetras = `${clave}Letras`;
-        allFields.filter((f) => f.clientFieldKey === claveLetras).forEach((f) => { next[f.variableName] = dineroEnLetras(value); });
+        allFields.filter((f) => claveContratoDe(f) === claveLetras).forEach((f) => { next[f.variableName] = dineroEnLetras(value); });
       }
       return next;
     });
+  };
+  // Al salir del campo del valor se vuelve a escribir el valor en letras (por si el cambio no lo alcanzó a poner).
+  const alSalirDelValor = (f: SalesTemplateField) => {
+    const clave = claveContratoDe(f);
+    if (clave !== 'contrato:valorMensual' && clave !== 'contrato:valorTotal') return;
+    handleFieldChange(f.variableName, String(fieldValues[f.variableName] ?? ''));
   };
 
   // «Servicios contratados»: lista del catálogo de la empresa, marcada con los del contrato (se puede cambiar).
@@ -377,8 +399,8 @@ export default function ContratoForm() {
     }
 
     // Un valor del contrato (mensual o total) en cero o negativo no tiene sentido en un contrato: se avisa y no se guarda.
-    const campoValor = allFields.find((f) => (f.clientFieldKey === 'contrato:valorMensual' || f.clientFieldKey === 'contrato:valorTotal') && !f.isClientField
-      && String(fieldValues[f.variableName] ?? '').trim() !== '' && !(Number(String(fieldValues[f.variableName]).replace(',', '.')) > 0));
+    const campoValor = allFields.find((f) => (claveContratoDe(f) === 'contrato:valorMensual' || claveContratoDe(f) === 'contrato:valorTotal') && !f.isClientField
+      && String(fieldValues[f.variableName] ?? '').trim() !== '' && !((numeroDeDinero(fieldValues[f.variableName]) ?? 0) > 0));
     if (campoValor) {
       showToast(`El campo «${campoValor.label}» debe ser un valor mayor que cero.`, 'error');
       focusField(campoValor.variableName);
@@ -605,7 +627,7 @@ export default function ContratoForm() {
                     <div key={f.variableName} id={`field-${f.variableName}`}>
                       {f.isClientField ? (
                         <ClientField field={f} value={fieldValues[f.variableName]} />
-                      ) : f.clientFieldKey === 'contrato:servicios' ? (
+                      ) : claveContratoDe(f) === 'contrato:servicios' ? (
                         <div className="form-group">
                           <label>{f.label} {f.isRequired ? '*' : ''}</label>
                           <SelectorEtiquetas value={valorServicios(f)} options={opcionesServicios(f)}
@@ -624,6 +646,7 @@ export default function ContratoForm() {
                         <Checkbox label={f.label} checked={fieldValues[f.variableName] === 'true'} onChange={v => handleFieldChange(f.variableName, v ? 'true' : 'false')} />
                       ) : (
                         <Input label={`${f.label} ${f.isRequired ? '*' : ''}`} value={fieldValues[f.variableName] || ''} onChange={v => handleFieldChange(f.variableName, v)}
+                          onBlur={() => alSalirDelValor(f)}
                           type={f.fieldType === 'DATE' ? 'date' : f.fieldType === 'EMAIL' ? 'email' : f.fieldType === 'NUMBER' ? 'number' : 'text'} />
                       )}
                     </div>
@@ -654,7 +677,14 @@ export default function ContratoForm() {
                     <span />
                     {rows.map((row, i) => (
                       <Fragment key={i}>
-                        {config.columns.map((col) => (
+                        {config.columns.map((col) => col.key === columnaServicio(config.columns)?.key ? (
+                          <div key={col.key} className="form-group" style={{ margin: 0 }}>
+                            <select aria-label={`${col.label} (fila ${i + 1})`} value={row[col.key] || ''} onChange={(e) => updateTableCell(field.variableName, i, col.key, e.target.value)}>
+                              <option value="">Elegir servicio…</option>
+                              {[...new Set([...servicios.map((x) => x.name), row[col.key]].filter(Boolean))].map((n) => <option key={n} value={n}>{n}</option>)}
+                            </select>
+                          </div>
+                        ) : (
                           <Input key={col.key} sinEtiqueta label={`${col.label} (fila ${i + 1})`} value={row[col.key] || ''}
                             onChange={v => updateTableCell(field.variableName, i, col.key, v)}
                             type={col.type === 'DATE' ? 'date' : col.type === 'NUMBER' ? 'number' : 'text'} />
@@ -698,6 +728,9 @@ export default function ContratoForm() {
   );
 }
 
+// Columna de una tabla donde va el nombre del servicio («Servicio», «Servicios contratados»…): se elige del catálogo, no se teclea.
+const columnaServicio = (columns?: TableColumn[]): TableColumn | undefined => columns?.find((c) => c.type === 'TEXT' && /servicio/i.test(`${c.label} ${c.key}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '')));
+
 const estiloTipo: React.CSSProperties = { display: 'inline-block', padding: '2px 10px', borderRadius: 999, fontSize: 12, fontWeight: 600, background: '#ede9fe', color: '#5b21b6' };
 
 function Section({ title, headerExtra, children }: { title: string; headerExtra?: React.ReactNode; children: React.ReactNode }) {
@@ -713,7 +746,7 @@ function Section({ title, headerExtra, children }: { title: string; headerExtra?
 }
 
 // Campos con el formato de los formularios de la app (`form-group`), no con estilos sueltos (2026-11-19).
-function Input({ label, value, onChange, type = 'text', sinEtiqueta }: { label: string; value: string; onChange: (v: string) => void; type?: string; sinEtiqueta?: boolean }) {
+function Input({ label, value, onChange, onBlur, type = 'text', sinEtiqueta }: { label: string; value: string; onChange: (v: string) => void; onBlur?: () => void; type?: string; sinEtiqueta?: boolean }) {
   const ariaLabel = sinEtiqueta ? label : undefined;
   return (
     <div className="form-group" style={sinEtiqueta ? { margin: 0 } : undefined}>
@@ -721,7 +754,7 @@ function Input({ label, value, onChange, type = 'text', sinEtiqueta }: { label: 
       {type === 'date' ? (
         <DateInput value={value} onChange={onChange} />
       ) : (
-        <input type={type} value={value} onChange={e => onChange(e.target.value)}
+        <input type={type} value={value} onChange={e => onChange(e.target.value)} onBlur={onBlur}
           {...(type === 'number' ? { step: 'any', inputMode: 'decimal' as const } : {})}
           aria-label={ariaLabel} />
       )}

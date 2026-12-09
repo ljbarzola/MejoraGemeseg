@@ -40,14 +40,43 @@ export function enteroEnLetras(n: number): string {
 }
 
 /**
+ * Valor tecleado → número, o null si no lo es. Entiende «1250», «1250.50», «1.250,00», «1,250.00», «1.250», «$1250» y «USD 1 250».
+ * Con las dos marcas, la última es la de los decimales; con una sola repetida («1.250.000») es la de los miles;
+ * con una sola vez y tres dígitos después («1.250», «1,250») también es de miles; en otro caso es decimal («1250,5»).
+ * Misma regla que `aNumero` del backend (`documento-formato.util.ts`): si una cambia, cambia la otra.
+ */
+export function numeroDeDinero(valor: unknown): number | null {
+  if (typeof valor === 'number') return Number.isFinite(valor) ? valor : null;
+  const t = String(valor ?? '').trim().replace(/\s/g, '').replace(/^(usd|us\$|\$)+/i, '').replace(/(usd|us\$|\$|d[óo]lares)$/i, '');
+  if (!/^-?\d[\d.,]*$/.test(t)) return null;
+  const ultimoPunto = t.lastIndexOf('.');
+  const ultimaComa = t.lastIndexOf(',');
+  let limpio: string;
+  if (ultimoPunto >= 0 && ultimaComa >= 0) {
+    const decimal = ultimoPunto > ultimaComa ? '.' : ',';
+    const miles = decimal === '.' ? ',' : '.';
+    limpio = t.split(miles).join('').replace(decimal, '.');
+  } else if (ultimoPunto >= 0 || ultimaComa >= 0) {
+    const marca = ultimoPunto >= 0 ? '.' : ',';
+    const veces = t.split(marca).length - 1;
+    const esMiles = veces > 1 || /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(t);
+    limpio = esMiles ? t.split(marca).join('') : t.replace(marca, '.');
+  } else {
+    limpio = t;
+  }
+  const n = Number(limpio);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
  * Valor en letras al estilo de un contrato ecuatoriano:
  * 1250 → «UN MIL DOSCIENTOS CINCUENTA 00/100 DÓLARES DE LOS ESTADOS UNIDOS DE AMÉRICA».
  * Devuelve '' si no es un número válido (negativo, vacío o de mil millones en adelante).
  */
 export function dineroEnLetras(valor: number | string | null | undefined): string {
   if (valor === null || valor === undefined || valor === '') return '';
-  const n = typeof valor === 'number' ? valor : Number(String(valor).replace(',', '.'));
-  if (!Number.isFinite(n) || n < 0 || n >= 1_000_000_000) return '';
+  const n = numeroDeDinero(valor);
+  if (n === null || !Number.isFinite(n) || n < 0 || n >= 1_000_000_000) return '';
   const centavos = Math.round(n * 100);
   const enteros = Math.floor(centavos / 100);
   const cts = String(centavos % 100).padStart(2, '0');
