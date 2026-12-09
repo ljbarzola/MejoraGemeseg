@@ -8,7 +8,7 @@ const entidades: EntidadFila[] = [
   { id: 2, nombre: 'Kia', tipo: 'PRIVADA', ruc: null, direccion: null, sector: null, provincia: 'Guayas' },
 ];
 const c = (p: Partial<ContratoPivotFila> & { id: number; entidadId: number }): ContratoPivotFila => ({
-  numero: 'X', estado: 'ACTIVO', fechaInicio: '2026-03-01', fechaFin: '2027-03-01', valorTotal: 1000,
+  numero: 'X', estado: 'ACTIVO', fechaInicio: '2026-03-01', fechaFin: '2027-12-01', valorTotal: 1000,
   administradorNombre: null, puestos: 1, tipoCompra: null, ...p,
 });
 
