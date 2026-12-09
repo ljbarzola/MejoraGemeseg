@@ -8,6 +8,7 @@ import { getContratos } from '../../../services/contratacion-publica.service';
 import EliminarContratoModal from './EliminarContratoModal';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { TIPO_ENTIDAD_LABEL, type CPContrato } from '../../../types/contratacion-publica';
+import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
@@ -177,7 +178,7 @@ export default function ContratosList() {
                 {filas.map((c) => (
                   <tr key={c.id} onClick={() => navigate(`${base}/${c.id}`)} style={{ cursor: 'pointer' }}>
                     <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2b6cb0' }}>{c.numero}</td>
-                    <td><span className="truncate">{c.entidad?.nombre || '—'}</span></td>
+                    <td><EnlaceEntidad entidadId={c.entidadId} nombre={c.entidad?.nombre} /></td>
                     <td>{TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA']}</td>
                     <td><span className="truncate">{c.objeto}</span></td>
                     <td>{c._count?.puestos ?? 0}</td>

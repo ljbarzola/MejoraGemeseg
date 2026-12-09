@@ -4,7 +4,11 @@ import { IsIn, IsOptional, Matches } from 'class-validator';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section } from '../../../common/decorators/section.decorator';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
+import { UserRole } from '@prisma/client';
+import { Roles } from '../../../common/decorators/roles.decorator';
+import { RolesGuard } from '../../../common/guards/roles.guard';
 import { CPDashboardService } from './cp-dashboard.service';
+import { CPPivotService } from './cp-pivot.service';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,5 +44,28 @@ export class CPDashboardController {
       desde: desde <= hasta ? desde : hasta,
       hasta: desde <= hasta ? hasta : desde,
     });
+  }
+}
+
+/**
+ * Tabla dinámica del Dashboard (2026-12-09): la misma de Ventas, sobre los contratos. Solo ADMIN y MANAGER
+ * (decisión de Leidy) además del permiso de la sección.
+ */
+@Controller('contratacion-publica/tabla-dinamica')
+@UseGuards(AuthGuard('jwt'), SectionPermissionGuard, RolesGuard)
+export class CPPivotController {
+  constructor(private readonly service: CPPivotService) {}
+
+  @Get()
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @Section('CONTRATACION_PUBLICA', 'view')
+  tabla(
+    @Req() req: any,
+    @Query('filas') filas?: string,
+    @Query('columna') columna?: string,
+    @Query('medidas') medidas?: string,
+    @Query('filtros') filtros?: string,
+  ) {
+    return this.service.tabla(req.user.companyId, { filas, columna, medidas, filtros });
   }
 }

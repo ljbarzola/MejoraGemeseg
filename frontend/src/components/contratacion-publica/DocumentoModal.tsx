@@ -1,0 +1,172 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
+import type { AdminUser } from '../../services/user.service';
+import type { CPEntregaDocumento } from '../../types/contratacion-publica';
+import ErrorBanner from '../common/ErrorBanner';
+import DateInput from '../common/DateInput';
+import { mensajeError } from '../../utils/entregasCp';
+
+export const ultimoDiaDelMes = (anio: number, mes: number) =>
+  `${anio}-${String(mes).padStart(2, '0')}-${String(new Date(anio, mes, 0).getDate()).padStart(2, '0')}`;
+
+export interface DocumentoPayload {
+  nombre: string;
+  descripcion: string;
+  departmentId: number | null;
+  fechaLimite: string;
+  responsableIds: number[];
+}
+
+/**
+ * Ventana de «Agregar / Editar documento» de una solicitud mensual. La usan dos caminos (2026-12-09):
+ * la vista de una entidad (el documento va a la solicitud abierta) y «Por entregar › Nuevo documento»
+ * (antes se elige la entidad y el mes, que llegan en `destino`). Quien la abre decide qué pasa al guardar
+ * (`onGuardar`): si lanza un error, aquí se muestra en un aviso corto.
+ */
+export default function DocumentoModal({
+  titulo,
+  textoGuardar,
+  editando,
+  anio,
+  mes,
+  enviada,
+  destino,
+  bloqueado = false,
+  usuarios,
+  departamentos,
+  onCancel,
+  onGuardar,
+}: {
+  titulo: string;
+  textoGuardar: string;
+  editando: CPEntregaDocumento | null;
+  /** Mes de la solicitud: de ahí sale la fecha límite sugerida (último día del mes). */
+  anio: number;
+  mes: number;
+  /** La solicitud ya fue enviada: quien se agregue recibe un aviso. */
+  enviada: boolean;
+  /** Bloque que va arriba de los campos (en «Nuevo documento»: entidad y mes). */
+  destino?: ReactNode;
+  /** Impide guardar (falta elegir la entidad, por ejemplo). */
+  bloqueado?: boolean;
+  usuarios: AdminUser[];
+  departamentos: { id: number; name: string }[];
+  onCancel: () => void;
+  onGuardar: (payload: DocumentoPayload) => Promise<void>;
+}) {
+  const sugerida = ultimoDiaDelMes(anio, mes);
+  const [nombre, setNombre] = useState(editando?.nombre ?? '');
+  const [descripcion, setDescripcion] = useState(editando?.descripcion ?? '');
+  const [departmentId, setDepartmentId] = useState<string>(editando?.departmentId ? String(editando.departmentId) : '');
+  const [fechaLimite, setFechaLimite] = useState(editando?.fechaLimite ?? sugerida);
+  const [fechaTocada, setFechaTocada] = useState(!!editando);
+  const [seleccion, setSeleccion] = useState<number[]>(editando?.responsables.map((r) => r.id) ?? []);
+  const [filtroArea, setFiltroArea] = useState('');
+  const [busqueda, setBusqueda] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  // Si todavía no tocó la fecha, sigue al mes elegido arriba.
+  useEffect(() => {
+    if (!fechaTocada) setFechaLimite(sugerida);
+  }, [sugerida, fechaTocada]);
+
+  const visibles = usuarios.filter((u) => {
+    if (seleccion.includes(u.id)) return true;
+    if (filtroArea && String(u.department?.id ?? '') !== filtroArea) return false;
+    const q = busqueda.trim().toLowerCase();
+    return !q || u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+  });
+
+  const alternar = (uid: number) =>
+    setSeleccion((s) => (s.includes(uid) ? s.filter((x) => x !== uid) : [...s, uid]));
+
+  const guardar = async (ev: React.FormEvent) => {
+    ev.preventDefault();
+    if (!nombre.trim()) { setError('El nombre del documento es obligatorio.'); return; }
+    if (seleccion.length === 0) { setError('Elige al menos una persona responsable.'); return; }
+    setGuardando(true);
+    setError('');
+    try {
+      await onGuardar({
+        nombre: nombre.trim(),
+        descripcion: descripcion.trim(),
+        departmentId: departmentId ? Number(departmentId) : null,
+        fechaLimite,
+        responsableIds: seleccion,
+      });
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo guardar el documento.'));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>{titulo}</h3>
+          <button className="modal-close" onClick={onCancel} aria-label="Cerrar"><X size={16} /></button>
+        </div>
+        <form onSubmit={guardar}>
+          <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
+            <ErrorBanner mensaje={error} />
+            {destino}
+            {enviada && (
+              <div style={{ background: '#ebf8ff', color: '#2a4365', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', marginBottom: 12 }}>
+                Esta solicitud ya fue enviada: quien se agregue o cambie de fecha recibirá un aviso.
+              </div>
+            )}
+            <div className="form-group">
+              <label>Documento *</label>
+              <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Planilla de aportes al IESS" required />
+            </div>
+            <div className="form-group">
+              <label>Descripción</label>
+              <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Qué debe contener o cualquier indicación" />
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
+                <label>Área</label>
+                <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+                  <option value="">Sin área</option>
+                  {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
+                <label>Fecha límite *</label>
+                <DateInput value={fechaLimite} onChange={(v) => { setFechaLimite(v); setFechaTocada(true); }} required />
+              </div>
+            </div>
+            <div className="form-group">
+              <label>Responsables * ({seleccion.length} elegido{seleccion.length === 1 ? '' : 's'})</label>
+              <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+                <select value={filtroArea} onChange={(e) => setFiltroArea(e.target.value)} style={{ flex: '0 1 180px' }}>
+                  <option value="">Todas las áreas</option>
+                  {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+                <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar persona..." style={{ flex: '1 1 160px', minWidth: 0 }} />
+              </div>
+              <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                {visibles.length === 0 ? (
+                  <div style={{ padding: 10, fontSize: '0.82rem', color: '#718096' }}>No hay personas con ese filtro.</div>
+                ) : visibles.map((u) => (
+                  <label key={u.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', fontWeight: 400, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={seleccion.includes(u.id)} onChange={() => alternar(u.id)} />
+                    <span>{u.fullName}</span>
+                    <span style={{ color: '#718096', fontSize: '0.75rem' }}>{u.department?.name ?? 'Sin área'}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="modal-actions">
+            <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
+            <button type="submit" className="auth-btn" disabled={guardando || bloqueado}>{guardando ? 'Guardando...' : textoGuardar}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

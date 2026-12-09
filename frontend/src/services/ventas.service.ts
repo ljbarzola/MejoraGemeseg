@@ -1572,8 +1572,8 @@ export const guardarMetas = (dto: {
 
 // Tabla dinámica del Dashboard (2026-11-16): lo vendido en el periodo ordenado en filas, columnas y filtros.
 export type DimensionPivot = 'vendedor' | 'cliente' | 'servicio' | 'provincia' | 'ciudad' | 'mes' | 'tipo' | 'rango';
-export type MedidaPivot = 'monto' | 'ventas' | 'clientes' | 'ticket';
-export interface MedidasPivot { monto: number; ventas: number; clientes: number; ticket: number | null }
+export type MedidaPivot = 'monto' | 'ventas' | 'clientes' | 'ticket' | 'puestos' | 'guardias';
+export interface MedidasPivot { monto: number; ventas: number; clientes: number; ticket: number | null; /** Solo Contratación Pública. */ puestos?: number; guardias?: number }
 export interface FilaPivot {
   clave: string;
   etiqueta: string;

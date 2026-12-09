@@ -45,7 +45,9 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useSortableTable } from '../../../hooks/useSortableTable';
-import DateInput from '../../../components/common/DateInput';
+import PageTabs from '../../../components/common/PageTabs';
+import DocumentoModal from '../../../components/contratacion-publica/DocumentoModal';
+import EntidadResumen from './EntidadResumen';
 
 // Columnas de la tabla de documentos que cada persona puede mostrar u ocultar.
 // "Documento" y "Acciones" son fijas. Área arranca oculta: casi nunca se llena
@@ -66,9 +68,6 @@ const ANCHO_COLUMNA_DOCUMENTO: Record<string, string> = {
   entrega: '22%',
 };
 
-const ultimoDiaDelMes = (anio: number, mes: number) =>
-  `${anio}-${String(mes).padStart(2, '0')}-${String(new Date(anio, mes, 0).getDate()).padStart(2, '0')}`;
-
 export default function EntidadDetail() {
   const { id } = useParams();
   const entidadId = Number(id);
@@ -87,6 +86,9 @@ export default function EntidadDetail() {
   const [usuarios, setUsuarios] = useState<AdminUser[]>([]);
 
   const solicitudId = Number(searchParams.get('solicitud')) || null;
+  // Quien trabaja en Contratación Pública abre la entidad en su «Resumen»; las solicitudes por mes son la otra pestaña
+  // (y se abre sola al llegar con ?solicitud=, p. ej. desde un aviso). Quien solo entrega ve solo las solicitudes.
+  const vista: 'resumen' | 'solicitudes' = !canEdit || solicitudId || searchParams.get('vista') === 'solicitudes' ? 'solicitudes' : 'resumen';
 
   // ---- carga ----
   const cargarLista = useCallback(() => {
@@ -129,7 +131,7 @@ export default function EntidadDetail() {
 
   const abrirSolicitud = (sid: number | null) => {
     if (sid) setSearchParams({ solicitud: String(sid) });
-    else setSearchParams({});
+    else setSearchParams(canEdit ? { vista: 'solicitudes' } : {});
   };
 
   const refrescarTodo = async (sid?: number) => {
@@ -344,7 +346,7 @@ export default function EntidadDetail() {
         </button>
         <CPPageHeader
           title={lista?.entidad.nombre ?? 'Entidad'}
-          description="Los documentos que otras áreas deben entregar cada mes para esta entidad, con su responsable y su fecha límite."
+          description={canEdit ? "Todo sobre esta entidad: sus datos, sus contratos, los documentos que faltan y lo último que pasó. Lo que se pide cada mes está en «Solicitudes por mes»." : "Los documentos que otras áreas deben entregar cada mes para esta entidad, con su responsable y su fecha límite."}
           actions={
             <>
               {canEdit && lista && (
@@ -359,7 +361,7 @@ export default function EntidadDetail() {
                     <FolderOpen size={16} /> Carpeta en Drive
                   </a>
                 ) : (
-                  <button className="btn-secondary" disabled title="Esta entidad todavía no tiene carpeta. Créala desde Entidades Públicas → Sincronizar.">
+                  <button className="btn-secondary" disabled title="Esta entidad todavía no tiene carpeta. Créala desde Entidades → Sincronizar.">
                     <FolderOpen size={16} /> Sin carpeta en Drive
                   </button>
                 )
@@ -378,6 +380,23 @@ export default function EntidadDetail() {
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
       )}
 
+      {canEdit && (
+        <PageTabs
+          label="Vistas de la entidad"
+          value={vista}
+          onChange={(v) => setSearchParams(v === 'resumen' ? {} : { vista: 'solicitudes' })}
+          tabs={[
+            { key: 'resumen', label: 'Resumen', title: 'Datos, contratos, documentos por resolver e historial' },
+            { key: 'solicitudes', label: 'Solicitudes por mes', title: 'Los documentos que se piden cada mes, con su entrega y revisión' },
+          ]}
+        />
+      )}
+
+      {canEdit && vista === 'resumen' && (
+        <EntidadResumen entidadId={entidadId} onAbrirSolicitud={abrirSolicitud} onCambio={() => { void cargarLista(); }} />
+      )}
+
+      {vista === 'solicitudes' && (<>
       {/* ---------------- meses ---------------- */}
       <div className="admin-section" style={{ marginBottom: '16px' }}>
         <h3 style={{ margin: '0 0 12px' }}>Solicitudes por mes</h3>
@@ -560,6 +579,8 @@ export default function EntidadDetail() {
         </div>
       )}
 
+      </>)}
+
       {/* ---------------- modales ---------------- */}
       {mostrarNueva && lista && (
         <NuevaSolicitudModal
@@ -576,12 +597,22 @@ export default function EntidadDetail() {
 
       {docModal && solicitud && (
         <DocumentoModal
-          solicitud={solicitud}
+          titulo={docModal.editando ? 'Editar documento' : 'Agregar documento'}
+          textoGuardar={docModal.editando ? 'Guardar cambios' : 'Agregar documento'}
           editando={docModal.editando}
+          anio={solicitud.anio}
+          mes={solicitud.mes}
+          enviada={solicitud.estado === 'ENVIADA'}
           usuarios={usuarios}
           departamentos={departamentos}
           onCancel={() => setDocModal(null)}
-          onGuardado={(s) => { setDocModal(null); aplicarSolicitud(s); }}
+          onGuardar={async (p) => {
+            const s = docModal.editando
+              ? await updateDocumentoSolicitud(docModal.editando.id, p)
+              : await addDocumentoSolicitud(solicitud.id, { ...p, departmentId: p.departmentId ?? undefined });
+            setDocModal(null);
+            aplicarSolicitud(s);
+          }}
         />
       )}
 
@@ -746,139 +777,6 @@ function NuevaSolicitudModal({
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={guardando}>{guardando ? 'Creando...' : 'Crear solicitud'}</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ============================================================ agregar / editar documento
-
-function DocumentoModal({
-  solicitud,
-  editando,
-  usuarios,
-  departamentos,
-  onCancel,
-  onGuardado,
-}: {
-  solicitud: CPSolicitudMensual;
-  editando: CPEntregaDocumento | null;
-  usuarios: AdminUser[];
-  departamentos: { id: number; name: string }[];
-  onCancel: () => void;
-  onGuardado: (s: CPSolicitudMensual) => void;
-}) {
-  const [nombre, setNombre] = useState(editando?.nombre ?? '');
-  const [descripcion, setDescripcion] = useState(editando?.descripcion ?? '');
-  const [departmentId, setDepartmentId] = useState<string>(editando?.departmentId ? String(editando.departmentId) : '');
-  const [fechaLimite, setFechaLimite] = useState(editando?.fechaLimite ?? ultimoDiaDelMes(solicitud.anio, solicitud.mes));
-  const [seleccion, setSeleccion] = useState<number[]>(editando?.responsables.map((r) => r.id) ?? []);
-  const [filtroArea, setFiltroArea] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState('');
-
-  const visibles = usuarios.filter((u) => {
-    if (seleccion.includes(u.id)) return true;
-    if (filtroArea && String(u.department?.id ?? '') !== filtroArea) return false;
-    const q = busqueda.trim().toLowerCase();
-    return !q || u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-  });
-
-  const alternar = (uid: number) =>
-    setSeleccion((s) => (s.includes(uid) ? s.filter((x) => x !== uid) : [...s, uid]));
-
-  const guardar = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    if (!nombre.trim()) { setError('El nombre del documento es obligatorio.'); return; }
-    if (seleccion.length === 0) { setError('Elige al menos una persona responsable.'); return; }
-    setGuardando(true);
-    setError('');
-    try {
-      const payload = {
-        nombre: nombre.trim(),
-        descripcion: descripcion.trim(),
-        departmentId: departmentId ? Number(departmentId) : null,
-        fechaLimite,
-        responsableIds: seleccion,
-      };
-      onGuardado(
-        editando
-          ? await updateDocumentoSolicitud(editando.id, payload)
-          : await addDocumentoSolicitud(solicitud.id, { ...payload, departmentId: payload.departmentId ?? undefined }),
-      );
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo guardar el documento.'));
-    } finally {
-      setGuardando(false);
-    }
-  };
-
-  const enviada = solicitud.estado === 'ENVIADA';
-
-  return (
-    <div className="modal-overlay" onClick={onCancel}>
-      <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{editando ? 'Editar documento' : 'Agregar documento'}</h3>
-          <button className="modal-close" onClick={onCancel}><X size={16} /></button>
-        </div>
-        <form onSubmit={guardar}>
-          <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-            <ErrorBanner mensaje={error} />
-            {enviada && (
-              <div style={{ background: '#ebf8ff', color: '#2a4365', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', marginBottom: 12 }}>
-                Esta solicitud ya fue enviada: quien se agregue o cambie de fecha recibirá un aviso.
-              </div>
-            )}
-            <div className="form-group">
-              <label>Documento *</label>
-              <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Planilla de aportes al IESS" required />
-            </div>
-            <div className="form-group">
-              <label>Descripción</label>
-              <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Qué debe contener o cualquier indicación" />
-            </div>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>Área</label>
-                <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-                  <option value="">Sin área</option>
-                  {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
-              <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>Fecha límite *</label>
-                <DateInput value={fechaLimite} onChange={setFechaLimite} required />
-              </div>
-            </div>
-            <div className="form-group">
-              <label>Responsables * ({seleccion.length} elegido{seleccion.length === 1 ? '' : 's'})</label>
-              <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-                <select value={filtroArea} onChange={(e) => setFiltroArea(e.target.value)} style={{ flex: '0 1 180px' }}>
-                  <option value="">Todas las áreas</option>
-                  {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-                <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar persona..." style={{ flex: '1 1 160px', minWidth: 0 }} />
-              </div>
-              <div style={{ maxHeight: 180, overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                {visibles.length === 0 ? (
-                  <div style={{ padding: 10, fontSize: '0.82rem', color: '#718096' }}>No hay personas con ese filtro.</div>
-                ) : visibles.map((u) => (
-                  <label key={u.id} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', fontWeight: 400, cursor: 'pointer' }}>
-                    <input type="checkbox" checked={seleccion.includes(u.id)} onChange={() => alternar(u.id)} />
-                    <span>{u.fullName}</span>
-                    <span style={{ color: '#718096', fontSize: '0.75rem' }}>{u.department?.name ?? 'Sin área'}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={guardando}>{guardando ? 'Guardando...' : editando ? 'Guardar cambios' : 'Agregar documento'}</button>
           </div>
         </form>
       </div>

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -85,6 +86,25 @@ export class CPEntidadesController {
   @Section('CONTRATACION_PUBLICA', 'write')
   recrearCarpeta(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.recrearCarpeta(id, req.user.companyId);
+  }
+
+  // Resumen de la vista de una entidad (contratos, documentos por resolver, historial). Es de Contratación Pública.
+  @Get(':id/resumen')
+  @Section('CONTRATACION_PUBLICA', 'view')
+  resumen(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.resumen(id, req.user.companyId);
+  }
+
+  @Get(':id/dependencias')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  dependencias(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.dependencias(id, req.user.companyId);
+  }
+
+  @Delete(':id')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  eliminar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.eliminar(id, req.user.companyId);
   }
 
   @Get(':id')

@@ -13,7 +13,7 @@ import { BadRequestException } from '@nestjs/common';
 export const DIMENSIONES = ['vendedor', 'cliente', 'servicio', 'provincia', 'ciudad', 'mes', 'tipo', 'rango'] as const;
 export type Dimension = (typeof DIMENSIONES)[number];
 
-export const MEDIDAS = ['monto', 'ventas', 'clientes', 'ticket'] as const;
+export const MEDIDAS = ['monto', 'ventas', 'clientes', 'ticket', 'puestos', 'guardias'] as const;
 export type Medida = (typeof MEDIDAS)[number];
 
 export const ETIQUETA_DIMENSION: Record<Dimension, string> = {
@@ -74,14 +74,18 @@ export interface Parte {
   clienteId: number;
   centavos: number;
   sinMonto: boolean;
-  valores: Record<Dimension, string>;
+  /** Solo Contratación Pública: puestos de esta parte y guardias que requieren. */
+  puestos?: number;
+  guardias?: number;
+  /** Una clave por dimensión. Ventas usa las 8 de `DIMENSIONES`; Contratación Pública pasa las suyas (2026-12-09). */
+  valores: Record<string, string>;
 }
 
 export interface Consulta {
-  filas: Dimension[];
-  columna: Dimension | null;
+  filas: string[];
+  columna: string | null;
   medidas: Medida[];
-  filtros: Partial<Record<Dimension, string[]>>;
+  filtros: Record<string, string[]>;
 }
 
 export interface Medidas {
@@ -89,6 +93,9 @@ export interface Medidas {
   ventas: number;
   clientes: number;
   ticket: number | null;
+  /** Solo Contratación Pública (2026-12-09): puestos y guardias requeridos. Ventas no los pide. */
+  puestos: number;
+  guardias: number;
 }
 
 export interface FilaPivot {
@@ -107,8 +114,8 @@ export interface ColumnaPivot {
 }
 
 export interface ResultadoPivot {
-  filas: Dimension[];
-  columna: Dimension | null;
+  filas: string[];
+  columna: string | null;
   medidas: Medida[];
   columnas: ColumnaPivot[];
   datos: FilaPivot[];
@@ -124,9 +131,9 @@ export interface ResultadoPivot {
 // Valores de cada dimensión
 // ---------------------------------------------------------------------------
 
-const ORDENADAS: ReadonlySet<Dimension> = new Set<Dimension>(['mes', 'rango']);
+const ORDENADAS: ReadonlySet<string> = new Set<string>(['mes', 'rango']);
 
-export function etiquetaValor(dim: Dimension, clave: string): string {
+export function etiquetaValor(dim: string, clave: string): string {
   if (clave === CLAVE_OTROS) return 'Otros';
   if (dim === 'mes') {
     const [anio, mes] = clave.split('-');
@@ -190,30 +197,38 @@ interface Acum {
   c: number;
   v: Set<number>;
   k: Set<number>;
+  p: number;
+  g: number;
 }
 
-const acumVacio = (): Acum => ({ c: 0, v: new Set(), k: new Set() });
+const acumVacio = (): Acum => ({ c: 0, v: new Set(), k: new Set(), p: 0, g: 0 });
 
 function sumar(a: Acum, p: Parte) {
   a.c += p.centavos;
   a.v.add(p.ventaId);
   a.k.add(p.clienteId);
+  a.p += p.puestos ?? 0;
+  a.g += p.guardias ?? 0;
 }
 
 function unir(a: Acum, b: Acum) {
   a.c += b.c;
   b.v.forEach((x) => a.v.add(x));
   b.k.forEach((x) => a.k.add(x));
+  a.p += b.p;
+  a.g += b.g;
 }
 
 function aMedidas(a: Acum | undefined): Medidas {
-  if (!a) return { monto: 0, ventas: 0, clientes: 0, ticket: null };
+  if (!a) return { monto: 0, ventas: 0, clientes: 0, ticket: null, puestos: 0, guardias: 0 };
   const ventas = a.v.size;
   return {
     monto: a.c / 100,
     ventas,
     clientes: a.k.size,
     ticket: ventas > 0 ? Math.round(a.c / ventas) / 100 : null,
+    puestos: a.p,
+    guardias: a.g,
   };
 }
 
@@ -246,7 +261,7 @@ function unirNodo(a: Nodo, b: Nodo) {
 
 const comparar = (a: string, b: string) => a.localeCompare(b, 'es');
 
-function ordenar(nodos: Nodo[], dim: Dimension): Nodo[] {
+function ordenar(nodos: Nodo[], dim: string): Nodo[] {
   return [...nodos].sort((x, y) => {
     if (ORDENADAS.has(dim)) return x.clave < y.clave ? -1 : x.clave > y.clave ? 1 : 0;
     return y.total.c - x.total.c || comparar(x.clave, y.clave);
@@ -266,16 +281,25 @@ function plegar(ordenados: Nodo[], max: number): { nodos: Nodo[]; plegados: numb
 // Consulta y filtros
 // ---------------------------------------------------------------------------
 
-const esDimension = (x: string): x is Dimension => (DIMENSIONES as readonly string[]).includes(x);
 const esMedida = (x: string): x is Medida => (MEDIDAS as readonly string[]).includes(x);
 
-export function parsearConsulta(q: { filas?: string; columna?: string; medidas?: string; filtros?: string }): Consulta {
-  const filas = [...new Set((q.filas ?? 'vendedor').split(',').map((s) => s.trim()).filter(Boolean))];
-  if (filas.length === 0) filas.push('vendedor');
+/**
+ * `opciones` permite a otro módulo (Contratación Pública) usar el mismo motor con SUS dimensiones; sin ellas
+ * valen las de Ventas.
+ */
+export function parsearConsulta(
+  q: { filas?: string; columna?: string; medidas?: string; filtros?: string },
+  opciones: { dimensiones?: readonly string[]; filaInicial?: string } = {},
+): Consulta {
+  const validas: readonly string[] = opciones.dimensiones ?? DIMENSIONES;
+  const esDimension = (x: string) => validas.includes(x);
+  const inicial = opciones.filaInicial ?? 'vendedor';
+  const filas = [...new Set((q.filas ?? inicial).split(',').map((s) => s.trim()).filter(Boolean))];
+  if (filas.length === 0) filas.push(inicial);
   if (filas.length > 2) throw new BadRequestException('Solo se pueden agrupar las filas en dos niveles.');
   if (!filas.every(esDimension)) throw new BadRequestException('Alguna de las filas elegidas no es válida.');
 
-  let columna: Dimension | null = null;
+  let columna: string | null = null;
   if (q.columna && q.columna !== 'ninguna') {
     if (!esDimension(q.columna)) throw new BadRequestException('La columna elegida no es válida.');
     if ((filas as string[]).includes(q.columna)) {
@@ -290,7 +314,7 @@ export function parsearConsulta(q: { filas?: string; columna?: string; medidas?:
   // Siempre en el mismo orden, sin importar cómo se marcaron.
   const medidasOrdenadas = MEDIDAS.filter((m) => (medidas as string[]).includes(m));
 
-  const filtros: Partial<Record<Dimension, string[]>> = {};
+  const filtros: Record<string, string[]> = {};
   if (q.filtros) {
     let crudo: unknown;
     try {
@@ -306,21 +330,20 @@ export function parsearConsulta(q: { filas?: string; columna?: string; medidas?:
       if (limpios.length) filtros[dim] = limpios;
     }
   }
-  return { filas: filas as Dimension[], columna, medidas: medidasOrdenadas, filtros };
+  return { filas, columna, medidas: medidasOrdenadas, filtros };
 }
 
 function pasa(p: Parte, filtros: Consulta['filtros']): boolean {
-  for (const dim of DIMENSIONES) {
-    const permitidos = filtros[dim];
-    if (permitidos && !permitidos.includes(p.valores[dim])) return false;
+  for (const [dim, permitidos] of Object.entries(filtros)) {
+    if (permitidos.length && !permitidos.includes(p.valores[dim])) return false;
   }
   return true;
 }
 
 /** Los valores que se pueden elegir en cada filtro, de todo lo vendido en el periodo (antes de filtrar). */
-export function opcionesDeFiltro(partes: Parte[]): Record<Dimension, { valor: string; etiqueta: string }[]> {
-  const out = {} as Record<Dimension, { valor: string; etiqueta: string }[]>;
-  for (const dim of DIMENSIONES) {
+export function opcionesDeFiltro(partes: Parte[], dimensiones: readonly string[] = DIMENSIONES): Record<string, { valor: string; etiqueta: string }[]> {
+  const out: Record<string, { valor: string; etiqueta: string }[]> = {};
+  for (const dim of dimensiones) {
     const peso = new Map<string, number>();
     for (const p of partes) peso.set(p.valores[dim], (peso.get(p.valores[dim]) ?? 0) + p.centavos);
     const claves = [...peso.keys()].sort((a, b) =>
@@ -396,7 +419,7 @@ export function armarPivot(partes: Parte[], c: Consulta): ResultadoPivot {
   };
 
   let filasPlegadas = 0;
-  const aFila = (n: Nodo, dim: Dimension, hijos?: FilaPivot[]): FilaPivot => ({
+  const aFila = (n: Nodo, dim: string, hijos?: FilaPivot[]): FilaPivot => ({
     clave: n.clave,
     etiqueta: etiquetaValor(dim, n.clave),
     celdas: columnas.map((col) => aMedidas(n.celdas.get(col.clave))),

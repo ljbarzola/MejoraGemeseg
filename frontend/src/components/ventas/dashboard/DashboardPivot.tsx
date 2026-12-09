@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import {
   getTablaDinamica,
-  type DimensionPivot,
   type FilaPivot,
   type MedidaPivot,
   type MedidasPivot,
@@ -15,7 +14,11 @@ import { Cargando, SinDatos, Tarjeta, dinero } from './DashboardBits';
 // (oportunidades aceptadas), ordenado como quiera quien mira: qué va en las filas (hasta dos niveles, con subtotal),
 // qué en las columnas, qué datos mostrar y qué filtros aplicar. Siempre termina con una fila de total.
 
-const DIMENSIONES: { clave: DimensionPivot; etiqueta: string }[] = [
+// Las dimensiones se tratan como texto: Contratación Pública (2026-12-09) usa este mismo componente con las suyas
+// pasándole una `ConfigPivot`; sin ella funciona exactamente como siempre (Ventas).
+type DimensionPivot = string;
+
+const DIMENSIONES_VENTAS: { clave: DimensionPivot; etiqueta: string }[] = [
   { clave: 'vendedor', etiqueta: 'Vendedor' },
   { clave: 'cliente', etiqueta: 'Cliente o empresa' },
   { clave: 'servicio', etiqueta: 'Servicio' },
@@ -25,15 +28,50 @@ const DIMENSIONES: { clave: DimensionPivot; etiqueta: string }[] = [
   { clave: 'tipo', etiqueta: 'Tipo de venta' },
   { clave: 'rango', etiqueta: 'Rango de precio' },
 ];
-const ETIQUETA_DIM = Object.fromEntries(DIMENSIONES.map((d) => [d.clave, d.etiqueta])) as Record<DimensionPivot, string>;
-
-const MEDIDAS: { clave: MedidaPivot; etiqueta: string; ayuda: string }[] = [
+const MEDIDAS_VENTAS: { clave: MedidaPivot; etiqueta: string; ayuda: string }[] = [
   { clave: 'monto', etiqueta: 'Monto (USD)', ayuda: 'Dólares cotizados de las ventas aceptadas' },
   { clave: 'ventas', etiqueta: 'Ventas', ayuda: 'Cuántas oportunidades aceptadas (cada una es un impacto)' },
   { clave: 'clientes', etiqueta: 'Clientes', ayuda: 'Cuántas empresas o personas distintas compraron' },
   { clave: 'ticket', etiqueta: 'Ticket promedio', ayuda: 'Monto dividido entre las ventas' },
 ];
-const ETIQUETA_MEDIDA = Object.fromEntries(MEDIDAS.map((m) => [m.clave, m.etiqueta])) as Record<MedidaPivot, string>;
+/** Lo que cambia entre módulos: dimensiones, datos, textos y de dónde salen las cifras. */
+export interface ConfigPivot {
+  llave: string;
+  filaInicial: DimensionPivot;
+  dimensiones: { clave: DimensionPivot; etiqueta: string }[];
+  medidas: { clave: MedidaPivot; etiqueta: string; ayuda: string }[];
+  medidasIniciales: MedidaPivot[];
+  cargar: (p: { filas: string; columna: string; medidas: string; filtros: string }) => Promise<TablaDinamica>;
+  titulo: string;
+  hint: string;
+  tituloResultado: (filas: string, columna: string | null) => string;
+  hintResultado: (n: number, monto: string) => string;
+  vacio: string;
+  vacioFiltros: string;
+  sinMonto: (n: number) => string;
+  /** Nota del reparto entre servicios (solo Ventas). */
+  notaServicios: boolean;
+  /** Palabra para «Otros» en las notas de plegado. */
+  plegadoFilas: string;
+}
+
+const CONFIG_VENTAS = (alcance: string, desde: string, hasta: string): ConfigPivot => ({
+  llave: 'ventas-tabla-dinamica',
+  filaInicial: 'vendedor',
+  dimensiones: DIMENSIONES_VENTAS,
+  medidas: MEDIDAS_VENTAS,
+  medidasIniciales: ['monto', 'ventas'],
+  cargar: (p) => getTablaDinamica({ alcance, desde, hasta, ...p }),
+  titulo: 'Tabla dinámica',
+  hint: 'Ordena lo vendido en el periodo como necesites: elige qué va en las filas, qué en las columnas y qué datos mostrar. Con los filtros te quedas con una parte. «Vendido» es el monto cotizado de las oportunidades aceptadas.',
+  tituloResultado: (filas, columna) => `Ventas por ${filas.toLowerCase()}${columna ? ` y ${columna.toLowerCase()}` : ''}`,
+  hintResultado: (n, monto) => `${n === 1 ? '1 venta aceptada' : `${entero(n)} ventas aceptadas`} en el periodo, ${monto} en total`,
+  vacio: 'No hay ventas aceptadas en este periodo.',
+  vacioFiltros: 'No hay ventas aceptadas en este periodo con esos filtros.',
+  sinMonto: (n) => `${n === 1 ? '1 venta aceptada no tiene' : `${n} ventas aceptadas no tienen`} monto cotizado: cuenta como venta, pero no suma dólares.`,
+  notaServicios: true,
+  plegadoFilas: 'ventas',
+});
 
 type Filtros = Partial<Record<DimensionPivot, string[]>>;
 interface Diseno {
@@ -44,17 +82,16 @@ interface Diseno {
   filtros: Filtros;
 }
 
-const DISENO_INICIAL: Diseno = { fila1: 'vendedor', fila2: '', columna: '', medidas: ['monto', 'ventas'], filtros: {} };
-const LLAVE = 'ventas-tabla-dinamica';
-
-const esDim = (x: unknown): x is DimensionPivot => DIMENSIONES.some((d) => d.clave === x);
-const esMedida = (x: unknown): x is MedidaPivot => MEDIDAS.some((m) => m.clave === x);
+const disenoInicial = (cfg: ConfigPivot): Diseno => ({ fila1: cfg.filaInicial, fila2: '', columna: '', medidas: cfg.medidasIniciales, filtros: {} });
 
 // Lo último que armó la persona se recuerda en este navegador (solo comodidad); lo guardado se valida: cualquier
 // cosa rara vuelve al diseño inicial en vez de romper la pantalla.
-function leerDiseno(): Diseno {
+function leerDiseno(cfg: ConfigPivot): Diseno {
+  const DISENO_INICIAL = disenoInicial(cfg);
+  const esDim = (x: unknown): x is DimensionPivot => cfg.dimensiones.some((d) => d.clave === x);
+  const esMedida = (x: unknown): x is MedidaPivot => cfg.medidas.some((m) => m.clave === x);
   try {
-    const crudo = JSON.parse(localStorage.getItem(LLAVE) ?? 'null');
+    const crudo = JSON.parse(localStorage.getItem(cfg.llave) ?? 'null');
     if (!crudo || typeof crudo !== 'object') return DISENO_INICIAL;
     const fila1 = esDim(crudo.fila1) ? crudo.fila1 : DISENO_INICIAL.fila1;
     const fila2 = esDim(crudo.fila2) && crudo.fila2 !== fila1 ? crudo.fila2 : '';
@@ -82,6 +119,8 @@ function textoMedida(m: MedidaPivot, c: MedidasPivot): string {
   if (m === 'monto') return dinero(c.monto);
   if (m === 'ventas') return entero(c.ventas);
   if (m === 'clientes') return entero(c.clientes);
+  if (m === 'puestos') return entero(c.puestos ?? 0);
+  if (m === 'guardias') return entero(c.guardias ?? 0);
   return dinero(c.ticket);
 }
 
@@ -144,8 +183,17 @@ function PanelFiltro({
 
 // ---------------------------------------------------------------------------
 
-export default function DashboardPivot({ alcance, desde, hasta }: { alcance: string; desde: string; hasta: string }) {
-  const [diseno, setDiseno] = useState<Diseno>(leerDiseno);
+export default function DashboardPivot({ alcance = 'all', desde = '', hasta = '', config }: { alcance?: string; desde?: string; hasta?: string; config?: ConfigPivot }) {
+  // La configuración de Ventas se rehace en cada pintada; lo que se guarda es solo la `llave`, y `cargar` se lee con una ref.
+  const cfg = config ?? CONFIG_VENTAS(alcance, desde, hasta);
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
+  const DIMENSIONES = cfg.dimensiones;
+  const MEDIDAS = cfg.medidas;
+  const ETIQUETA_DIM = Object.fromEntries(DIMENSIONES.map((d) => [d.clave, d.etiqueta])) as Record<DimensionPivot, string>;
+  const ETIQUETA_MEDIDA = Object.fromEntries(MEDIDAS.map((m) => [m.clave, m.etiqueta])) as Record<MedidaPivot, string>;
+  const DISENO_INICIAL = disenoInicial(cfg);
+  const [diseno, setDiseno] = useState<Diseno>(() => leerDiseno(cfg));
   const [datos, setDatos] = useState<TablaDinamica | null>(null);
   const [error, setError] = useState(false);
   const [cargando, setCargando] = useState(true);
@@ -158,22 +206,22 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
   const filtrosTexto = JSON.stringify(diseno.filtros);
 
   useEffect(() => {
-    try { localStorage.setItem(LLAVE, JSON.stringify(diseno)); } catch { /* sin almacenamiento: no pasa nada */ }
-  }, [diseno]);
+    try { localStorage.setItem(cfg.llave, JSON.stringify(diseno)); } catch { /* sin almacenamiento: no pasa nada */ }
+  }, [diseno, cfg.llave]);
 
   const cargar = useCallback(async () => {
     const mio = ++pedido.current;
     setError(false);
     setCargando(true);
     try {
-      const r = await getTablaDinamica({ alcance, desde, hasta, filas, columna: diseno.columna || 'ninguna', medidas, filtros: filtrosTexto });
+      const r = await cfgRef.current.cargar({ filas, columna: diseno.columna || 'ninguna', medidas, filtros: filtrosTexto });
       if (mio === pedido.current) setDatos(r);
     } catch {
       if (mio === pedido.current) setError(true);
     } finally {
       if (mio === pedido.current) setCargando(false);
     }
-  }, [alcance, desde, hasta, filas, diseno.columna, medidas, filtrosTexto]);
+  }, [alcance, desde, hasta, filas, diseno.columna, medidas, filtrosTexto]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { cargar(); }, [cargar]);
 
   // Cambiar una fila o la columna a algo que ya se usa en otro lado lo quita de ahí (no puede repetirse).
@@ -217,10 +265,11 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
 
   if (!datos) return <Cargando error={error} onReintentar={cargar} />;
 
+  const opcionesDe = datos.opciones as Record<string, { valor: string; etiqueta: string }[]>;
   const tieneColumnas = datos.columnas.length > 0;
   const nMedidas = datos.medidas.length;
   const etiquetaFilas = datos.filas.map((d) => ETIQUETA_DIM[d]).join(' › ');
-  const usaServicio = datos.filas.includes('servicio') || datos.columna === 'servicio' || !!diseno.filtros.servicio;
+  const usaServicio = cfg.notaServicios && datos.filas.includes('servicio') || datos.columna === 'servicio' || !!diseno.filtros.servicio;
 
   const celdasDe = (f: { celdas: MedidasPivot[]; total: MedidasPivot }) => (
     <>
@@ -258,8 +307,8 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
   return (
     <div className="dash-pila">
       <Tarjeta
-        titulo="Tabla dinámica"
-        hint="Ordena lo vendido en el periodo como necesites: elige qué va en las filas, qué en las columnas y qué datos mostrar. Con los filtros te quedas con una parte. «Vendido» es el monto cotizado de las oportunidades aceptadas."
+        titulo={cfg.titulo}
+        hint={cfg.hint}
         accion={<button type="button" className="btn-secondary pivot-restablecer" onClick={restablecer} disabled={esInicial}>Restablecer</button>}
       >
         <div className="pivot-controles">
@@ -294,7 +343,7 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
         <div className="pivot-filtros">
           <span className="pivot-filtros-titulo">Filtros</span>
           {filtrosActivos.map((dim) => {
-            const opciones = datos.opciones[dim] ?? [];
+            const opciones = opcionesDe[dim] ?? [];
             const elegidos = diseno.filtros[dim] ?? [];
             return (
               <span key={dim} className="pivot-chip-zona">
@@ -319,7 +368,7 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
             <span className="pivot-chip-zona">
               <span className="pivot-chip pivot-chip--nuevo"><span className="pivot-chip-boton">{ETIQUETA_DIM[filtroAbierto]}</span></span>
               <PanelFiltro
-                etiqueta={ETIQUETA_DIM[filtroAbierto]} opciones={datos.opciones[filtroAbierto] ?? []} elegidos={[]}
+                etiqueta={ETIQUETA_DIM[filtroAbierto]} opciones={opcionesDe[filtroAbierto] ?? []} elegidos={[]}
                 onChange={(v) => ponerFiltro(filtroAbierto, v)} onCerrar={cerrarFiltro}
               />
             </span>
@@ -335,11 +384,11 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
       </Tarjeta>
 
       <Tarjeta
-        titulo={`Ventas por ${etiquetaFilas.toLowerCase()}${datos.columna ? ` y ${ETIQUETA_DIM[datos.columna].toLowerCase()}` : ''}`}
-        hint={`${datos.ventas === 1 ? '1 venta aceptada' : `${entero(datos.ventas)} ventas aceptadas`} en el periodo, ${dinero(datos.total.total.monto)} en total`}
+        titulo={cfg.tituloResultado(etiquetaFilas, datos.columna ? ETIQUETA_DIM[datos.columna] : null)}
+        hint={cfg.hintResultado(datos.ventas, dinero(datos.total.total.monto))}
       >
         {datos.ventas === 0 ? (
-          <SinDatos texto={filtrosActivos.length ? 'No hay ventas aceptadas en este periodo con esos filtros.' : 'No hay ventas aceptadas en este periodo.'} />
+          <SinDatos texto={filtrosActivos.length ? cfg.vacioFiltros : cfg.vacio} />
         ) : (
           <div className="pivot-scroll" style={{ opacity: cargando ? 0.6 : 1, transition: 'opacity 0.15s' }}>
             <table className="tasks-table pivot-tabla">
@@ -386,15 +435,10 @@ export default function DashboardPivot({ alcance, desde, hasta }: { alcance: str
 
         <div className="pivot-notas">
           {!datos.alcance.esGerencia && <p>Aquí solo aparecen tus propias ventas.</p>}
-          {datos.sinMonto > 0 && (
-            <p>
-              {datos.sinMonto === 1 ? '1 venta aceptada no tiene' : `${datos.sinMonto} ventas aceptadas no tienen`} monto cotizado:
-              cuenta como venta, pero no suma dólares.
-            </p>
-          )}
+          {datos.sinMonto > 0 && <p>{cfg.sinMonto(datos.sinMonto)}</p>}
           {usaServicio && <p>Cuando una venta incluye varios servicios, su monto se reparte en partes iguales entre ellos y el total la cuenta una sola vez.</p>}
-          {datos.plegado.columnas > 0 && <p>Para que se lea bien, {datos.plegado.columnas} columnas con menos ventas se juntaron en «Otros».</p>}
-          {datos.plegado.filas > 0 && <p>Para que se lea bien, {datos.plegado.filas} filas con menos ventas se juntaron en «Otros».</p>}
+          {datos.plegado.columnas > 0 && <p>Para que se lea bien, {datos.plegado.columnas} columnas con menos {cfg.plegadoFilas} se juntaron en «Otros».</p>}
+          {datos.plegado.filas > 0 && <p>Para que se lea bien, {datos.plegado.filas} filas con menos {cfg.plegadoFilas} se juntaron en «Otros».</p>}
         </div>
       </Tarjeta>
     </div>

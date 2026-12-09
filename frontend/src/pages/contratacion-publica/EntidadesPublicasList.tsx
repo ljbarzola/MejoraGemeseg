@@ -2,12 +2,14 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
-  Archive, ArchiveRestore,
+  Archive, ArchiveRestore, Trash2,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
   archivarEntidadPublica,
   reactivarEntidadPublica,
+  getEntidadDependencias,
+  eliminarEntidadPublica,
   crearEntidadDesdeCarpeta,
   crearCarpetaEntidad,
   getCamposEntidad,
@@ -24,6 +26,7 @@ import type {
   CPCarpetaEntregas,
   CPSyncEntidadesDrive,
 } from '../../types/contratacion-publica';
+import type { CPEntidadDependencias } from '../../services/contratacion-publica.service';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { usePerm } from '../../contexts/PermissionsContext';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -37,6 +40,7 @@ import { filtroDeValores, type ColumnaFiltro } from '../../utils/columnFilters';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import EntidadFormModal from '../../components/entidades/EntidadFormModal';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import MovidoAConfiguracion from '../../components/common/MovidoAConfiguracion';
 
 // La revisión de Drive es una sola consulta, pero no hace falta repetirla si la
@@ -116,6 +120,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+
+  // Eliminar (2026-12-09): primero se consultan sus dependencias; con contratos o documentos no se borra, se ofrece archivar.
+  const [eliminando, setEliminando] = useState<{ entidad: CPEntidadPublica; dep: CPEntidadDependencias } | null>(null);
 
   // Ventana de crear/editar: la misma de «+ Nueva entidad» en el formulario de contrato.
   const [modal, setModal] = useState<{ entidad: CPEntidadPublica | null } | null>(null);
@@ -275,6 +282,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     filtered,
     {
       nombre: (e) => e.nombre,
+      tipo: (e) => (e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'),
       [COL_SECTOR]: (e) => e.sector,
       [COL_PROVINCIA]: (e) => e.provincia,
       [COL_CANTON]: (e) => e.canton,
@@ -316,6 +324,29 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     }
   };
 
+  const pedirEliminar = async (e: CPEntidadPublica) => {
+    setError('');
+    try {
+      setEliminando({ entidad: e, dep: await getEntidadDependencias(e.id) });
+    } catch (err) {
+      setError(mensaje(err, 'No se pudo revisar si la entidad se puede eliminar.'));
+    }
+  };
+
+  const eliminarConfirmada = async () => {
+    if (!eliminando) return;
+    const { entidad } = eliminando;
+    setEliminando(null);
+    setError('');
+    try {
+      await eliminarEntidadPublica(entidad.id);
+      load(true);
+      if (canEdit) sincronizar(false);
+    } catch (err) {
+      setError(mensaje(err, 'No se pudo eliminar la entidad.'));
+    }
+  };
+
   const reactivar = async (e: CPEntidadPublica) => {
     setError('');
     try {
@@ -353,10 +384,10 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       ) : (
         <CPPageHeader
           pantalla="entidades"
-          title="Entidades Públicas"
+          title="Entidades"
           description={
             <>
-              Las entidades a las que prestamos servicio, cada una con su carpeta en Drive y sus documentos por mes.
+              Los clientes de Contratación Pública, públicos y privados. Abre uno para ver su resumen: datos, contratos, documentos por resolver e historial. Cada uno tiene su carpeta en Drive.
               {canEdit && sync?.configurada && <> Última sincronización con Drive: {formatFechaHoraSync(sync.sincronizadoAt)}.</>}
             </>
           }
@@ -518,24 +549,25 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
           <div className="loading-state">Cargando entidades...</div>
         ) : entidades.length === 0 ? (
           <div className="empty-state">
-            No hay entidades creadas. {canCreate ? <>Haz clic en <strong>"+ Nueva Entidad"</strong> para registrar la primera.</> : 'Quien tiene permiso de escritura puede crear la primera.'}
+            No hay entidades creadas: son los clientes (públicos o privados) a los que les prestamos servicio, y de ellas cuelgan los contratos y los documentos. {canCreate ? <>Haz clic en <strong>"+ Nueva Entidad"</strong> para registrar la primera.</> : 'Quien tiene permiso de escritura puede crear la primera.'}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className={`tasks-table resizable-table tabla-entidades tabla-entidades--cp`} ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /><ColumnFilter cf={cf} col="estado" segundo /><ColumnFilter cf={cf} col="tipo" segundo /></th>
+                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /><ColumnFilter cf={cf} col="estado" segundo /></th>
+                  <th {...thProps('tipo')}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
                   {columnasVisibles.map((c) => (
                     <th key={c.key} {...thProps(c.key)}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
-                  {(!enOperaciones || puedeEscribir) && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
+                  {(!enOperaciones || puedeEscribir) && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {filas.length === 0 && (
                   <FilaSinResultados
-                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 2 : 1)}
+                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 3 : 2)}
                     mensaje="No hay entidades que coincidan con los filtros."
                     onLimpiar={hayFiltros ? limpiarTodo : undefined}
                   />
@@ -553,10 +585,15 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                         )}
                       </div>
                     </td>
+                    <td style={{ opacity: e.archivada ? 0.6 : 1 }}>
+                      <span className="status-badge" style={e.tipo === 'PRIVADA' ? { background: '#fffaf0', color: '#9c4221' } : { background: '#ebf8ff', color: '#2c5282' }}>
+                        {e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
+                      </span>
+                    </td>
                     {columnasVisibles.map((c) => (
                       <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}><span className="truncate">{valorDeColumna(e, c.key) || '—'}</span></td>
                     ))}
-                    {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--ancha" onClick={(ev) => ev.stopPropagation()}>
+                    {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--iconos" onClick={(ev) => ev.stopPropagation()}>
                       <div className="acciones-iconos">
                         {enOperaciones ? null : e.driveFolderId ? (
                           <a
@@ -589,6 +626,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                                 <Archive size={16} />
                               </button>
                             )}
+                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => pedirEliminar(e)}>
+                              <Trash2 size={16} />
+                            </button>
                           </>
                         )}
                       </div>
@@ -600,6 +640,32 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
           </div>
         )}
       </div>
+
+      {eliminando && (eliminando.dep.sePuedeEliminar ? (
+        <ConfirmDialog
+          title="Eliminar entidad"
+          danger
+          message={`¿Eliminar «${eliminando.entidad.nombre}»? No tiene contratos ni documentos, así que no se pierde nada más. Su carpeta en Drive no se borra. Esta acción no se puede deshacer.`}
+          confirmLabel="Eliminar"
+          onCancel={() => setEliminando(null)}
+          onConfirm={eliminarConfirmada}
+        />
+      ) : (
+        <ConfirmDialog
+          title="No se puede eliminar"
+          message={
+            <>
+              <strong>{eliminando.entidad.nombre}</strong> tiene{' '}
+              {[eliminando.dep.contratos ? `${eliminando.dep.contratos} contrato(s)` : '', eliminando.dep.documentos ? `${eliminando.dep.documentos} documento(s) pedidos o entregados` : ''].filter(Boolean).join(' y ')}.
+              Borrarla los dejaría sin dueño. Si ya no trabajas con ella, <strong>archívala</strong>: se oculta de la lista sin perder nada y la puedes reactivar cuando quieras.
+            </>
+          }
+          confirmLabel={eliminando.entidad.archivada ? 'Entendido' : 'Archivar'}
+          hideCancel={eliminando.entidad.archivada}
+          onCancel={() => setEliminando(null)}
+          onConfirm={() => { const e = eliminando.entidad; setEliminando(null); if (!e.archivada) archivarDesdeFila(e); }}
+        />
+      ))}
 
       {modal && <EntidadFormModal entidad={modal.entidad} onClose={() => setModal(null)} onSaved={guardada} />}
     </div>

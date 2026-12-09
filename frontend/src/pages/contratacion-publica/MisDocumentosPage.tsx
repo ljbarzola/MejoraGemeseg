@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Upload } from 'lucide-react';
+import { CheckCircle2, Plus, Search, Upload, X } from 'lucide-react';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { getMisDocumentos } from '../../services/contratacion-publica.service';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import EntregarModal from '../../components/contratacion-publica/EntregarModal';
+import NuevoDocumentoModal, { type DocumentoCreado } from '../../components/contratacion-publica/NuevoDocumentoModal';
 import RevisionPanel, { type DocumentoRevisable } from '../../components/contratacion-publica/RevisionPanel';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -42,6 +44,9 @@ const prioridad = (f: CPDocumentoBandeja) =>
  */
 export default function MisDocumentosPage() {
   const navigate = useNavigate();
+  const { canWrite } = usePerm();
+  // Pedir un documento nuevo es de quien trabaja en Contratación Pública (permiso de escribir).
+  const puedePedir = canWrite('CONTRATACION_PUBLICA');
   const tablaRef = useResizableColumns('cp-mis-documentos');
 
   const [filas, setFilas] = useState<CPDocumentoBandeja[]>([]);
@@ -50,6 +55,8 @@ export default function MisDocumentosPage() {
   const [search, setSearch] = useState('');
   const [entregando, setEntregando] = useState<CPDocumentoBandeja | null>(null);
   const [viendoId, setViendoId] = useState<number | null>(null);
+  const [nuevoAbierto, setNuevoAbierto] = useState(false);
+  const [creado, setCreado] = useState<DocumentoCreado | null>(null);
 
   const load = (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -101,7 +108,7 @@ export default function MisDocumentosPage() {
         title="Por entregar"
         description={
           <>
-            Los documentos que te asignaron, de cualquier entidad, con su fecha límite. Entrégalos con un archivo o un enlace.
+            Aquí están los documentos que te pidieron, de cualquier entidad, con su fecha límite: entrégalos con un archivo o un enlace.{puedePedir && <> Si necesitas pedir uno nuevo a otra área, usa <strong>«Nuevo documento»</strong>.</>}
             {!loading && filas.length > 0 && (
               <>
                 {' '}<strong>{filas.length} por entregar</strong>
@@ -111,7 +118,28 @@ export default function MisDocumentosPage() {
             )}
           </>
         }
+        actions={
+          puedePedir && (
+            <button className="auth-btn" onClick={() => setNuevoAbierto(true)}>
+              <Plus size={16} /> Nuevo documento
+            </button>
+          )
+        }
       />
+
+      {creado && (
+        <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <CheckCircle2 size={16} />
+          <span style={{ flex: '1 1 260px' }}>
+            Documento agregado a la solicitud de <strong>{creado.periodo}</strong> de <strong>{creado.entidadNombre}</strong>.
+            {creado.enviada ? ' Los responsables ya recibieron el aviso.' : ' Sigue en borrador: los responsables lo verán cuando envíes la solicitud desde la entidad.'}
+          </span>
+          <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => navigate(`/contratacion-publica/entidades/${creado.entidadId}?solicitud=${creado.solicitudId}`)}>
+            Abrir la solicitud
+          </button>
+          <button type="button" className="btn-icon-toolbar" title="Cerrar aviso" aria-label="Cerrar aviso" onClick={() => setCreado(null)}><X size={14} /></button>
+        </div>
+      )}
 
       {error && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
@@ -137,7 +165,10 @@ export default function MisDocumentosPage() {
         {loading ? (
           <div className="loading-state">Cargando tus documentos...</div>
         ) : filas.length === 0 ? (
-          <div className="empty-state">No tienes documentos pendientes por entregar.</div>
+          <div className="empty-state">
+            No tienes documentos pendientes por entregar. Cuando otra área o Contratación Pública te pida uno, aparecerá aquí con su fecha límite.
+            {puedePedir && <> Para pedir uno tú, pulsa <strong>«Nuevo documento»</strong>.</>}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table" ref={tablaRef}>
@@ -217,6 +248,13 @@ export default function MisDocumentosPage() {
           onClose={() => setViendoId(null)}
           onAprobar={async () => undefined}
           onRechazar={async () => undefined}
+        />
+      )}
+
+      {nuevoAbierto && (
+        <NuevoDocumentoModal
+          onCancel={() => setNuevoAbierto(false)}
+          onCreado={(r) => { setNuevoAbierto(false); setCreado(r); load(true); }}
         />
       )}
 

@@ -32,6 +32,7 @@ import DateInput from '../../../components/common/DateInput';
 import PuestoFormModal from '../puestos/PuestoFormModal';
 import DotacionPuestoModal from '../puestos/DotacionPuestoModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
+import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 import { textoTurnos } from '../puestos/turnosPuesto';
 import { getInventarioPorContrato } from '../../../services/inventario.service';
 import type { InventarioDePuesto } from '../../../types/inventario';
@@ -355,7 +356,7 @@ export default function ContratoDetail() {
         <OperacionesPageHeader
           eyebrow={modulo}
           title={`Contrato ${contrato.numero}`}
-          description={`Contrato con ${contrato.entidad?.nombre ?? 'la entidad'}: sus puestos con sus turnos y guardias${enCP ? '' : ', las armas y el equipo que tiene'}, adendas, adjuntos${enCP ? '' : ', horarios'} e informes.`}
+          description={<>Contrato con {contrato.entidad?.nombre ? <EnlaceEntidad enLinea entidadId={contrato.entidadId} nombre={contrato.entidad.nombre} /> : 'la entidad'}: sus puestos con sus turnos y guardias{enCP ? '' : ', las armas y el equipo que tiene'}, adendas, adjuntos{enCP ? '' : ', horarios'} e informes.</>}
           actions={
             <>
               {!enCP && (
@@ -399,6 +400,10 @@ export default function ContratoDetail() {
 
       <div className="admin-section" style={{ marginBottom: '18px' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '14px' }}>
+          <div>
+            <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ENTIDAD</div>
+            <div style={{ fontSize: '0.9rem' }}><EnlaceEntidad enLinea entidadId={contrato.entidadId} nombre={contrato.entidad?.nombre} /></div>
+          </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>OBJETO</div>
             <div style={{ fontSize: '0.9rem' }}>{contrato.objeto}</div>
