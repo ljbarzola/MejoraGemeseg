@@ -22,13 +22,21 @@ import { CajaChicaController } from './caja-chica.controller';
 import { CajaChicaService } from './caja-chica.service';
 import { AtsController } from './ats.controller';
 import { AtsService } from './ats.service';
+// 2026-12-09: facturar el mes, recordatorios de cobro y conciliación bancaria.
+import { FacturacionMesService } from './facturacion-mes.service';
+import { CobroRecordatoriosService } from './cobro-recordatorios.service';
+import { CobroRecordatoriosController, CobroRecordatoriosCronController } from './cobro-recordatorios.controller';
+import { ConciliacionService } from './conciliacion.service';
+import { ExtractoLectorService } from './extracto-lector.service';
+import { GoogleAuthService } from '../../common/services/google-auth.service';
+import { ConciliacionController } from './conciliacion.controller';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule],
   controllers: [ContabilidadController, FacturacionController, SriController, GastosController,
-    RetencionesEmitidasController, CajaChicaController, AtsController],
-  providers: [ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
-    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService],
+    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController],
+  providers: [ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
+    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService],
   exports: [FacturacionService],
 })
 export class ContabilidadModule {}

@@ -21,7 +21,7 @@ export type ModuloPanelCorreo = ModuloCorreo | 'GENERAL';
  */
 const TEXTOS: Record<ModuloPanelCorreo, { descripcion: ReactNode; placeholder: string; placeholderNombre: string; permisoEn: string }> = {
   GENERAL: {
-    descripcion: <>Se usa solo cuando el módulo desde el que se envía (Ventas, Operaciones y Custodias, Contratación pública o RRHH) no tiene el suyo en su Configuración.</>,
+    descripcion: <>Se usa solo cuando el módulo desde el que se envía (Ventas, Operaciones y Custodias, Contratación pública, RRHH o Contabilidad) no tiene el suyo en su Configuración.</>,
     placeholder: 'correo@tuempresa.com',
     placeholderNombre: 'Nombre de tu empresa',
     permisoEn: 'en Mi Empresa',
@@ -49,6 +49,12 @@ const TEXTOS: Record<ModuloPanelCorreo, { descripcion: ReactNode; placeholder: s
     placeholder: 'rrhh@tuempresa.com',
     placeholderNombre: 'Recursos Humanos - Tu empresa',
     permisoEn: 'en RRHH',
+  },
+  CONTABILIDAD: {
+    descripcion: <>Desde qué dirección salen los correos de Contabilidad: las facturas que se envían a los clientes y los recordatorios de cobro. No cambia a quién se le envía: eso sigue siendo el correo del cliente.</>,
+    placeholder: 'contabilidad@tuempresa.com',
+    placeholderNombre: 'Contabilidad - Tu empresa',
+    permisoEn: 'en Contabilidad',
   },
 };
 

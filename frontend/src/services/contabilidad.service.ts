@@ -585,3 +585,174 @@ export const getReporteExcel = (
   tipo: 'ventas' | 'cartera' | 'estado-cuenta' | 'notas-credito' | 'retenciones' | 'anexo',
   params?: Record<string, string | undefined>,
 ): Promise<Blob> => api.get(`/contabilidad/reportes/${tipo}/excel`, { params, responseType: 'blob' }).then((r) => r.data);
+
+// ───────────── Facturar el mes (2026-12-09) ─────────────
+export interface ContratoPropuesta {
+  agreementId: number;
+  titulo: string;
+  servicios: string[];
+  valorMensual: number;
+  inicio: string;
+  fin: string | null;
+}
+export interface ClientePropuesta {
+  salesClientId: number;
+  clienteNombre: string;
+  identificacion: string;
+  email: string;
+  contratos: ContratoPropuesta[];
+  yaFacturados: { agreementId: number; facturaId: number; numero: string | null; estado: string }[];
+  avisos: string[];
+}
+export interface PropuestaMes {
+  mes: string;
+  clientes: ClientePropuesta[];
+  sinValor: { agreementId: number; clienteNombre: string; titulo: string }[];
+}
+export interface GenerarMesResultado {
+  mes: string;
+  creadas: { salesClientId: number; clienteNombre: string; facturaId: number; total: number }[];
+  omitidas: { salesClientId: number; clienteNombre: string; motivo: string }[];
+}
+export const getPropuestaMes = (mes: string): Promise<PropuestaMes> =>
+  api.get('/contabilidad/facturas/mes/propuesta', { params: { mes } }).then((r) => r.data);
+export const generarFacturasMes = (
+  mes: string,
+  clientes: { salesClientId: number; contratos: { agreementId: number; valor: number }[] }[],
+): Promise<GenerarMesResultado> =>
+  api.post('/contabilidad/facturas/mes/generar', { mes, clientes }).then((r) => r.data);
+
+// ───────────── Recordatorios de cobro (2026-12-09) ─────────────
+export interface ConfigRecordatorios {
+  activo: boolean;
+  diasAntes: number;
+  diasDespues: string;
+  asuntoPorVencer: string;
+  cuerpoPorVencer: string;
+  asuntoVencida: string;
+  cuerpoVencida: string;
+  variables: string[];
+}
+export interface FacturaPorCobrar {
+  facturaId: number;
+  numero: string | null;
+  clienteNombre: string;
+  clienteEmail: string;
+  fechaVencimiento: string;
+  total: number;
+  saldo: number;
+  /** Positivo = días de atraso; negativo = días que faltan. */
+  diasAtraso: number;
+  situacion: 'VENCIDA' | 'POR_VENCER';
+  ultimoRecordatorio: string | null;
+  recordatorios: number;
+}
+export interface RecordatorioHistorial {
+  id: number;
+  facturaId: number;
+  facturaNumero: string | null;
+  clienteNombre: string;
+  destinatario: string;
+  tipo: 'MANUAL' | 'AUTO';
+  hito: string;
+  diasAtraso: number;
+  estado: 'ENVIADO' | 'ERROR' | 'OMITIDO';
+  error: string;
+  createdAt: string;
+  enviadoPor: string | null;
+}
+export interface ResultadoRecordatorio {
+  facturaId: number;
+  numero: string | null;
+  cliente: string;
+  estado: 'ENVIADO' | 'ERROR' | 'OMITIDO';
+  mensaje: string;
+}
+export interface EnvioRecordatoriosRespuesta { resultados: ResultadoRecordatorio[]; enviados: number; omitidos: number; errores: number }
+export const getConfigRecordatorios = (): Promise<ConfigRecordatorios> =>
+  api.get('/contabilidad/recordatorios/config').then((r) => r.data);
+export const guardarConfigRecordatorios = (data: Partial<Omit<ConfigRecordatorios, 'variables'>>): Promise<ConfigRecordatorios> =>
+  api.put('/contabilidad/recordatorios/config', data).then((r) => r.data);
+export const getFacturasPorCobrar = (ventana?: number): Promise<FacturaPorCobrar[]> =>
+  api.get('/contabilidad/recordatorios/pendientes', { params: ventana === undefined ? undefined : { ventana } }).then((r) => r.data);
+export const getHistorialRecordatorios = (): Promise<RecordatorioHistorial[]> =>
+  api.get('/contabilidad/recordatorios/historial').then((r) => r.data);
+export const enviarRecordatorios = (data: { facturaIds: number[]; asunto?: string; cuerpo?: string }): Promise<EnvioRecordatoriosRespuesta> =>
+  api.post('/contabilidad/recordatorios/enviar', data).then((r) => r.data);
+export interface RevisionAutomatica { activo: boolean; simulacion: boolean; candidatos: FacturaPorCobrar[]; enviados: number; omitidos: number; errores: number }
+export const revisarRecordatoriosAhora = (simular: boolean): Promise<RevisionAutomatica> =>
+  api.post('/contabilidad/recordatorios/automatico/ejecutar', null, { params: simular ? { simular: 'true' } : undefined }).then((r) => r.data);
+
+// ───────────── Conciliación bancaria (2026-12-09) ─────────────
+export type ModoMonto = 'MONTO' | 'DEBITO_CREDITO' | 'MONTO_TIPO';
+export interface MapeoExtracto {
+  filaEncabezado: number;
+  fecha: number;
+  descripcion: number;
+  referencia: number;
+  modo: ModoMonto;
+  monto: number;
+  debito: number;
+  credito: number;
+  tipo: number;
+}
+export interface VistaPreviaExtracto { totalFilas: number; columnas: number; filas: string[][]; mapeoSugerido: MapeoExtracto }
+export interface ImportarExtractoResultado { extractoId: number; importados: number; yaExistian: number; ignoradas: number; ejemplosIgnoradas: { fila: number; motivo: string }[] }
+export interface ExtractoResumen {
+  id: number; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string;
+  movimientos: number; conciliados: number; pendientes: number; sinPareja: number;
+}
+export type TipoPareja = 'COBRO' | 'PAGO_GASTO' | 'PAGO_CUSTODIA' | 'REPOSICION_CAJA';
+export interface PropuestaPareja {
+  clave: string; tipo: TipoPareja; tipoEtiqueta: string; ids: number[]; etiqueta: string; monto: number; fecha: string; referencia: string;
+  puntos: number; confianza: 'ALTA' | 'MEDIA' | 'BAJA'; razones: string[];
+}
+export interface MovimientoExtracto {
+  id: number; fila: number; fecha: string; descripcion: string; referencia: string;
+  /** Con signo: crédito (+) / débito (−). */
+  monto: number;
+  estado: 'PENDIENTE' | 'CONCILIADO' | 'SIN_PAREJA';
+  nota: string; conciliadoAt: string | null;
+  parejas: { tipo: TipoPareja; etiqueta: string; ids: number[]; monto: number }[];
+  propuesta: PropuestaPareja | null;
+  otras: (PropuestaPareja | null)[];
+}
+export interface ExtractoDetalle {
+  extracto: { id: number; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string };
+  resumen: {
+    movimientos: number; creditos: number; debitos: number; conciliadoMov?: number;
+    conciliado: { cantidad: number; monto: number }; pendiente: { cantidad: number; monto: number }; sinPareja: { cantidad: number; monto: number };
+    conPropuesta: number;
+  };
+  movimientos: MovimientoExtracto[];
+}
+export interface CandidatoPareja { clave: string; tipo: TipoPareja; tipoEtiqueta: string; ids: number[]; etiqueta: string; monto: number; fecha: string; referencia: string; exacto: boolean }
+const formExtracto = (archivo: File) => { const f = new FormData(); f.append('archivo', archivo); return f; };
+export const vistaPreviaExtracto = (archivo: File): Promise<VistaPreviaExtracto> =>
+  api.post('/contabilidad/conciliacion/vista-previa', formExtracto(archivo), { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
+export const importarExtracto = (archivo: File, mapeo: MapeoExtracto, meta: { nombre?: string; banco?: string; cuenta?: string }): Promise<ImportarExtractoResultado> => {
+  const f = formExtracto(archivo);
+  f.append('mapeo', JSON.stringify(mapeo));
+  if (meta.nombre) f.append('nombre', meta.nombre);
+  if (meta.banco) f.append('banco', meta.banco);
+  if (meta.cuenta) f.append('cuenta', meta.cuenta);
+  return api.post('/contabilidad/conciliacion/importar', f, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
+};
+/** Estado de cuenta leído con IA (PDF o imagen): solo se muestra para revisar; no se guarda nada hasta importar. */
+export interface MovimientoLeidoIA { fecha: string; descripcion: string; referencia: string; monto: number }
+export interface LecturaExtractoIA { banco: string; cuenta: string; desde: string | null; hasta: string | null; movimientos: MovimientoLeidoIA[]; descartadas: number }
+export const leerExtractoConIA = (archivo: File): Promise<LecturaExtractoIA> =>
+  api.post('/contabilidad/conciliacion/leer-con-ia', formExtracto(archivo), { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 180000 }).then((r) => r.data);
+export const importarExtractoRevisado = (body: { movimientos: MovimientoLeidoIA[]; nombre?: string; banco?: string; cuenta?: string }): Promise<ImportarExtractoResultado> =>
+  api.post('/contabilidad/conciliacion/importar-revisado', body).then((r) => r.data);
+export const getExtractos = (): Promise<ExtractoResumen[]> => api.get('/contabilidad/conciliacion/extractos').then((r) => r.data);
+export const getExtracto = (id: number): Promise<ExtractoDetalle> => api.get(`/contabilidad/conciliacion/extractos/${id}`).then((r) => r.data);
+export const eliminarExtracto = (id: number) => api.delete(`/contabilidad/conciliacion/extractos/${id}`).then((r) => r.data);
+export const confirmarPropuestas = (extractoId: number, items: { movId: number; clave: string }[]): Promise<{ confirmados: number; omitidos: { movId: number; motivo: string }[] }> =>
+  api.post(`/contabilidad/conciliacion/extractos/${extractoId}/confirmar`, { items }).then((r) => r.data);
+export const getCandidatosPareja = (movId: number, q?: string): Promise<CandidatoPareja[]> =>
+  api.get(`/contabilidad/conciliacion/movimientos/${movId}/candidatos`, { params: q ? { q } : undefined }).then((r) => r.data);
+export const conciliarMovimiento = (movId: number, parejas: { tipo: TipoPareja; ids: number[] }[]) =>
+  api.post(`/contabilidad/conciliacion/movimientos/${movId}/conciliar`, { parejas }).then((r) => r.data);
+export const deshacerConciliacion = (movId: number) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/deshacer`).then((r) => r.data);
+export const marcarSinPareja = (movId: number, nota?: string) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/sin-pareja`, { nota }).then((r) => r.data);

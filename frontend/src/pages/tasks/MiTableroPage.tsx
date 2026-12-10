@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Bot,
-  FlaskConical,
   Plus,
 } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
@@ -187,20 +186,6 @@ export default function MiTableroPage() {
             </span>
           </span>
           <span className="tg-fin">
-            {task.status === 'IN_REVIEW' && (
-              <button
-                type="button"
-                className="tg-probar"
-                title="Abrir la tarea en sus pasos de prueba"
-                aria-label={`Probar «${task.title}»`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  abrir(task.id, true);
-                }}
-              >
-                <FlaskConical size={13} aria-hidden /> Probar
-              </button>
-            )}
           <span className="tg-sitio">
             <span className="tg-info">
             {task.endDate && (

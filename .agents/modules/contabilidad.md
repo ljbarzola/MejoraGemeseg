@@ -55,3 +55,14 @@ Dinero de las custodias: tarifas por tipo, pagos por persona y viaje, extras/des
 - La clave de acceso del SRI se guarda al descargar el XML firmado (GET con efecto): moverla a POST. Hoy solo se exige permiso de escritura para `firmar=1`.
 - Idea no construida: que Operaciones vea la entidad de cada custodio (dato de RRHH/Contratación Pública, `AsignacionGuardia`).
 - Otros: `.agents/PENDIENTES_CUSTODIAS_CONTABILIDAD.md`.
+
+## Cobro masivo, recordatorios y conciliación bancaria (2026-12-09)
+Detalle en `contabilidad-facturacion.md`. Resumen: «Facturar el mes» (un borrador por cliente), Cobros → «Por cobrar» con recordatorios manuales/automáticos y registro de envíos, Configuración → «Recordatorios de cobro» y «Correo de envío», y la pantalla «Conciliación bancaria». El Cloud Scheduler de recordatorios no está creado.
+
+## Pendiente: facturar contratos de Contratación Pública
+Los contratos de CP tienen valores variables y plazos de más de un mes; definir con Leidy cómo se facturan. Hoy «Facturar el mes» solo toma contratos de Ventas con valor mensual.
+## Menú lateral de Contabilidad (2026-12-10)
+Submenú agrupado con el `grupo` genérico de Sidebar: Dashboard; «Facturación y cobro» (Facturas, Cobros, Conciliación bancaria); «Pagos y gastos» (Pagos, Gastos, Proveedores, Caja chica); Configuración al final. Notas de crédito, Retenciones, Tarifas, Rol de pago y Reportes son pestañas dentro de otras pantallas, no ítems del menú.
+
+## Ajustes 2026-12-10
+Conciliación: importa PDF/foto con IA (vista previa editable) además de Excel/CSV; botones rediseñados; Configuración con pestañas cortas en una línea. Detalle en `contabilidad-facturacion.md`. La lectura con IA no se pudo probar contra Vertex real en el entorno local (sin `GOOGLE_VERTEX_PROJECT`).

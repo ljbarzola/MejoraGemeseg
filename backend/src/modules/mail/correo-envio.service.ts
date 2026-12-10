@@ -8,7 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
  *
  * Operaciones y Custodias comparten UNA casilla («Operaciones y Custodias»): se guarda bajo OPERACIONES.
  */
-export const MODULOS_CORREO = ['VENTAS', 'OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'] as const;
+export const MODULOS_CORREO = ['VENTAS', 'OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH', 'CONTABILIDAD'] as const;
 export type ModuloAlmacen = (typeof MODULOS_CORREO)[number];
 
 /** Quien llama dice desde qué parte del sistema envía; CUSTODIAS usa la casilla de OPERACIONES. */
@@ -25,6 +25,7 @@ export const PANTALLA_CORREO: Record<ModuloCorreo, string> = {
   CUSTODIAS: 'Custodias → Configuración',
   CONTRATACION_PUBLICA: 'Contratación pública → Configuración',
   RRHH: 'RRHH → Configuración',
+  CONTABILIDAD: 'Contabilidad → Configuración',
 };
 
 // Número arbitrario y fijo (mismo patrón que VentasSchemaService): al arrancar varias instancias a la vez, una sola crea la tabla.

@@ -301,6 +301,8 @@ describe('ContabilidadService', () => {
   describe('pagos registrados (pagado / deshacer)', () => {
     it('registra el pago congelando tarifa, ajuste y total, y se salta el que ya estaba pagado', async () => {
       prisma.custodia.findMany.mockResolvedValue([makeCustodia({ id: 7 })]);
+      // registrarPagos escribe dentro de una transacción: el cliente de la transacción es el mismo mock.
+      (prisma as unknown as { $transaction: jest.Mock }).$transaction = jest.fn((fn: (tx: unknown) => unknown) => fn(prisma));
       pagados = [{ id: 1, custodiaId: 7, rol: 'Chofer', monto: 20, ajuste: 0, total: 20, pagadoEn: '2026-08-02', referencia: null }];
       const r = await service.registrarPagos(1, 9, {
         items: [{ custodiaId: 7, rol: 'Chofer' }, { custodiaId: 7, rol: 'Custodio 1' }],
