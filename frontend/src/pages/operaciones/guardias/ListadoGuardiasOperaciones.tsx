@@ -5,6 +5,7 @@ import OperacionesPageHeader from '../../../components/operaciones/OperacionesPa
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
@@ -47,13 +48,21 @@ const diaLegible = (iso?: string | null) => {
 // «Ingreso» casi siempre está vacío: empieza oculta (se activa en «Columnas») y así «Nombre» se ve completo.
 const COLUMNAS = [
   { key: 'cedula', label: 'Cédula', ancho: 118 },
+  { key: 'cargo', label: 'Cargo', ancho: 140 },
   { key: 'telefono', label: 'Teléfono', ancho: 134 },
   { key: 'area', label: 'Trabaja en', ancho: 150 },
   { key: 'puestos', label: 'Puestos', ancho: 200 },
   { key: 'pin', label: 'PIN app', ancho: 112 },
   { key: 'ingreso', label: 'Ingreso', ancho: 122 },
-  { key: 'estado', label: 'Estado', ancho: 112 },
+  { key: 'estado', label: 'Estado', ancho: 215 },
 ];
+
+/** «Salió el 08/12/2026 · Renuncia» (si falta el motivo o la fecha real, usa lo que haya). */
+const textoSalida = (g: GuardiaListado) => {
+  const fecha = g.fechaSalida ?? g.bajaEn;
+  const motivo = g.motivoSalida ?? g.bajaMotivo;
+  return [fecha ? `Salió el ${diaLegible(fecha)}` : '', motivo ?? ''].filter(Boolean).join(' · ');
+};
 
 const FORM_VACIO: GuardiaListadoForm = { nombre: '', cedula: '', telefono: '', correo: '', area: 'AMBOS', fechaIngreso: '', notas: '' };
 
@@ -64,9 +73,9 @@ const ACCION_IMPORT: Record<string, { texto: string; bg: string; fg: string }> =
 };
 
 /**
- * Listado base de guardias de Operaciones y Custodias (2026-12-08). Es PROPIO: no usa Drive, ni el padrón de RRHH, ni
- * muestra «sin carpeta». La cédula es la clave con la que se unirá con el listado de RRHH en el futuro.
- * Se abre desde /operaciones/guardias y /custodias/guardias; el encabezado dice «Custodias» u «Operaciones» según la ruta.
+ * Listado de personal de seguridad (guardias y supervisores) para Operaciones y Custodias. Desde 2026-12-09 es el MISMO padrón
+ * que mantiene RRHH: el servidor ya filtra el área de seguridad, y la baja pide fecha real y motivo de la lista editable de RRHH.
+ * No usa Drive ni muestra «sin carpeta». Se abre desde /operaciones/guardias y /custodias/guardias; el encabezado dice «Custodias» u «Operaciones» según la ruta.
  */
 export default function ListadoGuardiasOperaciones() {
   const location = useLocation();
@@ -78,7 +87,6 @@ export default function ListadoGuardiasOperaciones() {
   const [search, setSearch] = useState('');
   const [formulario, setFormulario] = useState<{ editando: GuardiaListado | null } | null>(null);
   const [dandoBaja, setDandoBaja] = useState<GuardiaListado | null>(null);
-  const [motivoBaja, setMotivoBaja] = useState('');
   const [importando, setImportando] = useState(false);
   const [confirmandoSembrar, setConfirmandoSembrar] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
@@ -94,6 +102,7 @@ export default function ListadoGuardiasOperaciones() {
   const cf = useColumnFilters<GuardiaListado>(guardias ?? [], [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (g) => g.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (g) => g.cedula ?? '' },
+    { key: 'cargo', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (g) => g.cargo },
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
     { key: 'area', etiqueta: 'Trabaja en', tipo: 'valores', orden: ['PUESTOS', 'CUSTODIAS', 'AMBOS'], getValues: (g) => ({ valor: g.area, etiqueta: AREA_ETIQUETA[g.area] }) },
     { key: 'puestos', etiqueta: 'Puestos actuales', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
@@ -115,6 +124,7 @@ export default function ListadoGuardiasOperaciones() {
     {
       nombre: (g) => g.nombre,
       cedula: (g) => g.cedula ?? '',
+      cargo: (g) => g.cargo ?? '',
       telefono: (g) => g.telefono ?? '',
       area: (g) => AREA_ETIQUETA[g.area],
       puestos: (g) => g.puestos.join(', '),
@@ -129,21 +139,12 @@ export default function ListadoGuardiasOperaciones() {
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns('guardias-listado-operaciones', ['nombre', ...visibles, 'acciones']);
 
-  const confirmarBaja = async () => {
-    const g = dandoBaja;
-    if (!g) return;
-    setTrabajando(true);
-    try {
-      await darDeBajaGuardiaListado(g.id, motivoBaja.trim());
-      setDandoBaja(null);
-      showToast(`${g.nombre} quedó de baja.`, 'success');
-      await cargar();
-    } catch (err) {
-      setDandoBaja(null);
-      setError(mensajeError(err, 'No se pudo dar de baja al guardia.'));
-    } finally {
-      setTrabajando(false);
-    }
+  /** Si falla, el error se relanza y el modal lo muestra dentro (con scrollIntoView). */
+  const confirmarBaja = async (g: GuardiaListado, datos: DatosBaja) => {
+    await darDeBajaGuardiaListado(g.id, datos);
+    setDandoBaja(null);
+    showToast(`${g.nombre} quedó de baja.`, 'success');
+    await cargar();
   };
 
   const reactivar = async (g: GuardiaListado) => {
@@ -178,7 +179,7 @@ export default function ListadoGuardiasOperaciones() {
   const accionesFila = (g: GuardiaListado): RowAction[] => {
     if (!puedeEscribir) return [];
     const a: RowAction[] = [{ label: 'Editar', icon: <Pencil size={16} />, onClick: () => setFormulario({ editando: g }) }];
-    if (g.activo) a.push({ label: 'Dar de baja', icon: <UserMinus size={16} />, danger: true, onClick: () => { setMotivoBaja(''); setDandoBaja(g); }, hint: 'Deja de salir al elegir guardias y no podrá entrar a la app' });
+    if (g.activo) a.push({ label: 'Dar de baja', icon: <UserMinus size={16} />, danger: true, onClick: () => setDandoBaja(g), hint: 'Deja de salir al elegir guardias y no podrá entrar a la app' });
     else a.push({ label: 'Reactivar', icon: <RotateCcw size={16} />, onClick: () => void reactivar(g) });
     return a;
   };
@@ -202,7 +203,7 @@ export default function ListadoGuardiasOperaciones() {
         eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
         title="Guardias"
         pantalla="guardias"
-        description="Lista de los guardias de Operaciones y Custodias. Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario; no depende de las carpetas de RRHH."
+        description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Las altas y bajas quedan registradas con su fecha y motivo."
         actions={acciones}
       />
 
@@ -273,6 +274,7 @@ export default function ListadoGuardiasOperaciones() {
                     <tr key={g.id} style={{ opacity: g.activo ? 1 : 0.6 }}>
                       <td><span className="truncate" title={g.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{g.nombre}</span></td>
                       {visibles.map((k) => {
+                        if (k === 'cargo') return <td key={k}>{g.cargo ? <span className="truncate" title={g.cargo}>{g.cargo}</span> : <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</td>;
                         if (k === 'cedula') return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula || <span style={{ color: '#a0aec0', fontFamily: 'inherit', fontWeight: 400 }}>Sin cédula</span>}</td>;
                         if (k === 'telefono') return <td key={k}>{g.telefono || <span style={{ color: '#a0aec0' }}>—</span>}</td>;
                         if (k === 'area') return <td key={k}>{AREA_ETIQUETA[g.area]}</td>;
@@ -283,11 +285,13 @@ export default function ListadoGuardiasOperaciones() {
                           </td>
                         );
                         if (k === 'ingreso') return <td key={k}>{g.fechaIngreso ? diaLegible(g.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
+                        const salida = g.activo ? '' : textoSalida(g);
                         return (
                           <td key={k}>
-                            <span className="status-badge" title={g.activo ? undefined : g.bajaMotivo ?? undefined} style={g.activo ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>
+                            <span className="status-badge" style={g.activo ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>
                               {g.activo ? 'Activo' : 'De baja'}
                             </span>
+                            {salida && <span className="truncate" title={salida} style={{ display: 'block', marginTop: 2, fontSize: '0.74rem', color: '#718096' }}>{salida}</span>}
                           </td>
                         );
                       })}
@@ -317,22 +321,10 @@ export default function ListadoGuardiasOperaciones() {
       )}
 
       {dandoBaja && (
-        <ConfirmDialog
-          title="Dar de baja"
-          danger
-          confirmLabel="Dar de baja"
-          message={
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <span>{`¿Dar de baja a ${dandoBaja.nombre}? Ya no saldrá al elegir guardias y no podrá entrar a la app. Sus registros anteriores se conservan y puedes reactivarlo cuando quieras.`}</span>
-              <label htmlFor="motivo-baja-guardia" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Motivo (opcional)</label>
-              <input
-                id="motivo-baja-guardia" value={motivoBaja} maxLength={300} onChange={(e) => setMotivoBaja(e.target.value)} placeholder="Ej: renuncia, fin de contrato"
-                style={{ padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: 8 }} autoFocus
-              />
-            </span>
-          }
-          onConfirm={() => { if (!trabajando) void confirmarBaja(); }}
-          onCancel={() => setDandoBaja(null)}
+        <BajaGuardiaModal
+          nombre={dandoBaja.nombre}
+          onClose={() => setDandoBaja(null)}
+          onGuardar={(datos) => confirmarBaja(dandoBaja, datos)}
         />
       )}
 
@@ -386,7 +378,7 @@ function GuardiaFormModal({ editando, onClose, onGuardado }: { editando: Guardia
   return (
     <FormModal
       title={editando ? 'Editar guardia' : 'Nuevo guardia'}
-      descripcion="Solo el nombre es obligatorio. La cédula sirve para unir esta lista con la de RRHH más adelante: si no la tienes a la mano, puedes ponerla después."
+      descripcion="Solo el nombre es obligatorio. Esta persona queda en el mismo listado que mantiene RRHH; si no tienes la cédula a la mano, puedes ponerla después."
       onClose={onClose}
       onSubmit={() => void guardar()}
       submitLabel={editando ? 'Guardar cambios' : 'Agregar guardia'}

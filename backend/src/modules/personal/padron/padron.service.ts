@@ -1,0 +1,554 @@
+import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { GUARDIAS_LISTADO_DDL } from '../../contratacion-publica/guardias-listado/guardias-listado.schema';
+import { claveNombre, texto, validarCorreo, validarDocumentoGuardia, validarFecha, validarNombre } from '../../contratacion-publica/guardias-listado/guardias-listado.service';
+import { separarNombre } from '../utils/separar-nombre.util';
+import { PADRON_DDL } from './padron.schema';
+import { PadronCoreService } from './padron-core.service';
+import { CustodiasPersonalService } from '../../custodias/custodias-personal.service';
+import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
+import { AREAS_ORG, AreaOrg, DocumentoLeido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes } from './padron.util';
+
+export interface ActorPadron {
+  userId: number;
+  companyId: number;
+}
+
+export interface PersonaFila {
+  id: number;
+  nombre: string;
+  apellidos: string;
+  nombres: string;
+  nombreSeparadoExacto: boolean;
+  /** Cédula de verdad (vacía si la persona aún no la tiene). */
+  cedula: string | null;
+  /** Clave con la que se identifica en ficha, documentos y movimientos de RRHH (puede ser interna: no se muestra). */
+  clave: string;
+  cargo: string | null;
+  areaOrg: AreaOrg;
+  telefono: string | null;
+  correo: string | null;
+  /** «Trabaja en»: PUESTOS | CUSTODIAS | AMBOS (lo usa Operaciones). */
+  area: string;
+  fechaIngreso: string | null;
+  activo: boolean;
+  fechaSalida: string | null;
+  motivoSalidaId: number | null;
+  motivoSalida: string | null;
+  motivoCuentaRotacion: boolean | null;
+  provincia: string | null;
+  notas: string | null;
+  origen: string;
+  creadoEn: Date;
+  carpeta: {
+    /** ENCONTRADA | SIN_CARPETA | SIN_LEER */
+    estado: 'ENCONTRADA' | 'SIN_CARPETA' | 'SIN_LEER';
+    folderId: string | null;
+    url: string | null;
+    nombre: string | null;
+    vinculo: string | null;
+    leidaEn: Date | null;
+    documentos: DocumentoLeido[];
+    faltantes: string[];
+  };
+}
+
+type FilaBd = Omit<PersonaFila, 'apellidos' | 'nombres' | 'nombreSeparadoExacto' | 'clave' | 'carpeta' | 'motivoSalida'> & {
+  claveRrhh: string | null;
+  motivoNombre: string | null;
+  driveCarpetaId: string | null;
+  driveVinculo: string | null;
+  carpetaNombre: string | null;
+  carpetaLeidaEn: Date | null;
+  carpetaDocs: DocumentoLeido[] | null;
+};
+
+const URL_CARPETA = (id: string) => `https://drive.google.com/drive/folders/${id}`;
+
+/**
+ * Padrón único de personal, dueño RRHH (2026-12-09). La persona vive en la tabla «OpGuardia» (ver
+ * guardias-listado.schema.ts): Operaciones la lee y la escribe por su API de siempre, sin duplicar. Este servicio es
+ * la cara de RRHH: lista con carpeta de Drive y documentos, alta/edición, salida con motivo, y la unión con los datos
+ * que RRHH ya tenía por cédula (carpetas, fichas, salidas) sin pisar nada: lo que no cuadra queda como «conflicto».
+ */
+@Injectable()
+export class PadronService implements OnModuleInit {
+  private readonly logger = new Logger(PadronService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly core: PadronCoreService,
+    private readonly personalOperaciones: CustodiasPersonalService,
+  ) {}
+
+  // Tablas y columnas nuevas (todo aditivo). Un fallo no tumba el servidor: el módulo queda sin padrón y lo dice el log.
+  async onModuleInit() {
+    try {
+      for (const sql of [...GUARDIAS_LISTADO_DDL, ...PADRON_DDL]) await this.prisma.$executeRawUnsafe(sql);
+    } catch (err) {
+      this.logger.warn(`No se pudo asegurar el esquema del padrón de personal: ${(err as Error).message}`);
+      return;
+    }
+    // La unión con los datos de RRHH se hace en segundo plano y es idempotente: no retrasa el arranque.
+    setTimeout(() => {
+      void this.migrarTodas().catch((err) => this.logger.warn(`Unión del padrón al arrancar: ${(err as Error).message}`));
+    }, 4000);
+  }
+
+  private falla(err: unknown, que: string): never {
+    if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) throw err;
+    this.logger.error(`${que}: ${(err as Error).message}`, (err as Error).stack);
+    throw new InternalServerErrorException(`No se pudo ${que}. Inténtalo de nuevo.`);
+  }
+
+  private esCedulaRepetida(err: unknown): boolean {
+    return /OpGuardia_company_cedula_idx|OpGuardia_company_clave_idx|23505/.test(String((err as Error)?.message ?? ''));
+  }
+
+  // ───────────────────────────── Lectura ─────────────────────────────
+
+  async listar(companyId: number): Promise<{ personas: PersonaFila[]; lecturaCompletaHecha: boolean }> {
+    try {
+      const filas = await this.prisma.$queryRaw<FilaBd[]>`
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."area",
+               to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
+               to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
+               m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
+               g."driveCarpetaId", g."driveVinculo", c."nombre" AS "carpetaNombre", c."leidaEn" AS "carpetaLeidaEn", c."documentos" AS "carpetaDocs"
+          FROM "OpGuardia" g
+          LEFT JOIN "RrhhMotivoSalida" m ON m."id" = g."motivoSalidaId" AND m."companyId" = g."companyId"
+          LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
+         WHERE g."companyId" = ${companyId}
+         ORDER BY lower(g."nombre")`;
+      const hayLectura = (
+        await this.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "RrhhDriveLectura" WHERE "companyId" = ${companyId} AND "estado" = 'LISTA' AND "completa" = true`
+      )[0]?.n > 0;
+      const fichas = await this.prisma.guardiaFichaPersonal.findMany({
+        where: { companyId, cedula: { in: filas.map((f) => f.claveRrhh ?? f.cedula ?? '').filter(Boolean) } },
+        select: { cedula: true, camposPersonalizados: true },
+      });
+      const camposPorClave = new Map(fichas.map((f) => [f.cedula, f.camposPersonalizados as Record<string, unknown> | null]));
+      const personas = filas.map((f) => this.aFila(f, hayLectura, camposPorClave));
+      return { personas, lecturaCompletaHecha: hayLectura };
+    } catch (err) {
+      return this.falla(err, 'cargar el listado de personal');
+    }
+  }
+
+  /**
+   * Poner la cédula a quien aún no la tiene, desde su ficha (2026-12-10; sustituye al botón suelto «Poner cédula»). Hace
+   * EXACTAMENTE lo mismo que hacía ese botón (`CustodiasPersonalService.ponerCedula`, en una transacción): pone la cédula en su fila
+   * del listado y la cambia donde Operaciones la guardaba con la clave interna (puestos, horarios, rotaciones, bitácoras, faltas,
+   * inventario, viajes sin documento y pagos de Contabilidad), y avisa si esa cédula ya es de otra persona. La clave con la que RRHH
+   * guarda su ficha, documentos y movimientos (`claveRrhh`) NO cambia, así que no se mueve ni se pierde nada de RRHH. No escribe en Drive.
+   */
+  async ponerCedula(actor: ActorPadron, id: number, cedulaCruda: unknown): Promise<PersonaFila> {
+    const fila = (
+      await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; claveRrhh: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "claveRrhh" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`
+    )[0];
+    if (!fila) throw new NotFoundException('No se encontró a esa persona.');
+    if (esDocumentoReal(fila.cedula)) throw new BadRequestException('Esa persona ya tiene cédula. La cédula ya puesta no se cambia aquí.');
+    const cedula = validarDocumentoGuardia(typeof cedulaCruda === 'string' ? cedulaCruda : '');
+    if (!cedula) throw new BadRequestException('Escribe la cédula o el documento.');
+    try {
+      // Dos personas con el mismo nombre y sin cédula: la operación busca por nombre y podría escoger a la otra; mejor frenar.
+      const homonimas = (
+        await this.prisma.$queryRaw<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM "OpGuardia" WHERE "companyId" = ${actor.companyId} AND "id" <> ${id} AND "cedula" IS NULL AND lower("nombre") = lower(${fila.nombre})`
+      )[0]?.n;
+      if (homonimas > 0) throw new ConflictException('Hay otra persona con el mismo nombre y también sin cédula. Ponles la cédula desde Operaciones o corrige primero uno de los nombres.');
+      // Una clave interna guardada como cédula (SC-…, TEMP-…) pasa a ser clave de RRHH y la fila queda sin cédula, como las demás.
+      if (fila.cedula && esCedulaSintetica(fila.cedula)) {
+        await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = COALESCE("claveRrhh", ${fila.cedula}), "cedula" = NULL WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`;
+      }
+      const claveActual = fila.claveRrhh ?? fila.cedula ?? `ID-P${id}`;
+      await this.personalOperaciones.ponerCedula(actor.companyId, { nombre: fila.nombre, cedula, ...(esCedulaSintetica(claveActual) ? { claveActual } : {}) });
+      // El nombre de la fila no cambia; si no había clave de RRHH (persona antigua sin ficha) se fija una para que el vínculo no dependa de la cédula.
+      await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = ${cedula} WHERE "id" = ${id} AND "companyId" = ${actor.companyId} AND "claveRrhh" IS NULL`;
+    } catch (err) {
+      return this.falla(err, 'guardar la cédula');
+    }
+    return this.obtener(actor.companyId, id, null);
+  }
+
+  /**
+   * Una sola persona del padrón, por id o por la clave con la que RRHH la conoce (la cédula o una interna «ID-…»). Es lo que usa
+   * la ventana «Ficha de la persona» para abrirse desde cualquier pantalla con solo uno de los dos.
+   */
+  async obtener(companyId: number, id: number | null, clave: string | null): Promise<PersonaFila> {
+    try {
+      if (id === null && !clave) throw new BadRequestException('Indica el id o la clave de la persona.');
+      const filas = await this.prisma.$queryRaw<FilaBd[]>`
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."area",
+               to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
+               to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
+               m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
+               g."driveCarpetaId", g."driveVinculo", c."nombre" AS "carpetaNombre", c."leidaEn" AS "carpetaLeidaEn", c."documentos" AS "carpetaDocs"
+          FROM "OpGuardia" g
+          LEFT JOIN "RrhhMotivoSalida" m ON m."id" = g."motivoSalidaId" AND m."companyId" = g."companyId"
+          LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
+         WHERE g."companyId" = ${companyId}
+           AND (g."id" = ${id}::int OR g."claveRrhh" = ${clave} OR g."cedula" = ${clave})
+         ORDER BY (g."id" = ${id}::int) DESC, g."id"
+         LIMIT 1`;
+      if (!filas[0]) throw new NotFoundException('No se encontró a esa persona.');
+      const f = filas[0];
+      const hayLectura = (
+        await this.prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "RrhhDriveLectura" WHERE "companyId" = ${companyId} AND "estado" = 'LISTA' AND "completa" = true`
+      )[0]?.n > 0;
+      const clavePersona = f.claveRrhh ?? f.cedula ?? `ID-P${f.id}`;
+      const ficha = await this.prisma.guardiaFichaPersonal.findUnique({
+        where: { companyId_cedula: { companyId, cedula: clavePersona } },
+        select: { cedula: true, camposPersonalizados: true },
+      });
+      return this.aFila(f, hayLectura, new Map([[clavePersona, (ficha?.camposPersonalizados as Record<string, unknown> | null) ?? null]]));
+    } catch (err) {
+      return this.falla(err, 'cargar a la persona');
+    }
+  }
+
+  private aFila(f: FilaBd, hayLectura: boolean, camposPorClave: Map<string, Record<string, unknown> | null>): PersonaFila {
+    const clave = f.claveRrhh ?? f.cedula ?? `ID-P${f.id}`;
+    const sep = separarNombre(f.nombre, camposPorClave.get(clave) ?? null);
+    const docs = Array.isArray(f.carpetaDocs) ? f.carpetaDocs : [];
+    const estado: PersonaFila['carpeta']['estado'] = f.driveCarpetaId ? 'ENCONTRADA' : hayLectura ? 'SIN_CARPETA' : 'SIN_LEER';
+    const { claveRrhh: _c, motivoNombre, driveCarpetaId, driveVinculo, carpetaNombre, carpetaLeidaEn, carpetaDocs: _d, ...resto } = f;
+    void _c;
+    void _d;
+    return {
+      ...resto,
+      cedula: esDocumentoReal(f.cedula) ? f.cedula : null,
+      apellidos: sep.apellidos,
+      nombres: sep.nombres,
+      nombreSeparadoExacto: sep.exacto,
+      clave,
+      motivoSalida: motivoNombre,
+      carpeta: {
+        estado,
+        folderId: driveCarpetaId,
+        url: driveCarpetaId ? URL_CARPETA(driveCarpetaId) : null,
+        nombre: carpetaNombre,
+        vinculo: driveVinculo,
+        leidaEn: carpetaLeidaEn,
+        documentos: docs,
+        faltantes: estado === 'ENCONTRADA' ? documentosClaveFaltantes(docs.map((d) => d.tipo)) : [],
+      },
+    };
+  }
+
+  /**
+   * Forma de siempre de `GET /personal/guardias` (la usan RRHH y Operaciones): una fila por persona de SEGURIDAD, con
+   * `cedula` = la clave con la que RRHH la conoce y `fuera` = salió (por su fecha de salida o por un movimiento de salida
+   * completado). Ahora sale del padrón único, así que incluye también a quien Operaciones dio de alta.
+   */
+  async guardiasCompat(companyId: number, cedulasFueraPorMovimiento: Set<string>) {
+    const { personas } = await this.listar(companyId);
+    const carpetas = await this.prisma.employeeDriveFolder.findMany({
+      where: { companyId, folderType: 'CUSTODIAS' },
+      select: { cedula: true, folderId: true, lastSyncAt: true },
+    });
+    const porClave = new Map(carpetas.map((c) => [c.cedula, c]));
+    return personas
+      .filter((p) => p.areaOrg === 'SEGURIDAD')
+      .map((p) => {
+        const edf = porClave.get(p.clave);
+        return {
+          name: p.nombre,
+          apellidos: p.apellidos,
+          nombres: p.nombres,
+          nombreSeparadoExacto: p.nombreSeparadoExacto,
+          cedula: p.clave,
+          lastSyncAt: p.carpeta.leidaEn ?? edf?.lastSyncAt ?? null,
+          sinCarpeta: !(edf?.folderId || p.carpeta.folderId),
+          fechaIngreso: p.fechaIngreso,
+          fuera: !p.activo || cedulasFueraPorMovimiento.has(p.clave),
+          id: p.id,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  // ───────────────────────────── Alta y edición ─────────────────────────────
+
+  private async cargoYArea(companyId: number, cargoCrudo: unknown, areaCruda: unknown): Promise<{ cargo: string | null; areaOrg: AreaOrg }> {
+    const cargo = texto(cargoCrudo, 80) || null;
+    if (cargo) {
+      const area = await this.core.areaDeCargo(companyId, cargo);
+      if (!area) throw new BadRequestException('Ese cargo no está en el catálogo. Elígelo de la lista o créalo en Configuración.');
+      return { cargo, areaOrg: area };
+    }
+    const a = texto(areaCruda, 20).toUpperCase() as AreaOrg;
+    return { cargo: null, areaOrg: AREAS_ORG.includes(a) ? a : 'SEGURIDAD' };
+  }
+
+  async crear(actor: ActorPadron, b: Record<string, unknown>) {
+    try {
+      const nombre = validarNombre(b.nombre);
+      const cedula = validarDocumentoGuardia(b.cedula);
+      const correo = validarCorreo(b.correo);
+      const fechaIngreso = validarFecha(b.fechaIngreso);
+      const telefono = texto(b.telefono, 30) || null;
+      const notas = texto(b.notas, 500) || null;
+      const provincia = texto(b.provincia, 60) || null;
+      // Esta alta es la de «Guardias»: solo personal de seguridad. El área sale del cargo y no se elige aquí; el personal
+      // administrativo se da de alta en su propio submódulo.
+      const { cargo, areaOrg } = await this.cargoYArea(actor.companyId, b.cargo, undefined);
+      if (areaOrg !== 'SEGURIDAD') {
+        throw new BadRequestException('Ese cargo es de personal administrativo. Aquí solo se agrega personal de seguridad: elige un cargo de seguridad o agrégalo en Personal Administrativo.');
+      }
+      await this.exigirLibre(actor.companyId, cedula, nombre, null);
+      const fila = await this.prisma.$queryRaw<{ id: number }[]>`
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "area", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia")
+        VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, 'AMBOS', ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia})
+        RETURNING "id"`;
+      const id = fila[0].id;
+      // Clave con la que RRHH guarda su ficha: la cédula, o una interna fija si aún no la tiene (así la ficha no se
+      // pierde cuando después se le ponga la cédula).
+      const clave = cedula ?? `ID-P${id}`;
+      if (!cedula) {
+        await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = ${clave} WHERE "id" = ${id} AND "companyId" = ${actor.companyId} AND "claveRrhh" IS NULL`;
+      }
+      return { id, clave };
+    } catch (err) {
+      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe una persona con esa cédula.');
+      return this.falla(err, 'guardar a la persona');
+    }
+  }
+
+  async editar(actor: ActorPadron, id: number, b: Record<string, unknown>) {
+    try {
+      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg }[]>`
+        SELECT "id", "nombre", "cedula", "cargo", "areaOrg" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
+      if (!actual) throw new NotFoundException('No se encontró a esa persona.');
+      const nombre = 'nombre' in b ? validarNombre(b.nombre) : actual.nombre;
+      const correo = 'correo' in b ? validarCorreo(b.correo) : undefined;
+      const fechaIngreso = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
+      const telefono = 'telefono' in b ? texto(b.telefono, 30) || null : undefined;
+      const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
+      const provincia = 'provincia' in b ? texto(b.provincia, 60) || null : undefined;
+      let cargo: string | null | undefined;
+      let areaOrg: AreaOrg | undefined;
+      if ('cargo' in b || 'areaOrg' in b) {
+        const r = await this.cargoYArea(actor.companyId, 'cargo' in b ? b.cargo : actual.cargo, 'areaOrg' in b ? b.areaOrg : actual.areaOrg);
+        cargo = r.cargo;
+        areaOrg = r.areaOrg;
+      }
+      if (nombre !== actual.nombre) await this.exigirLibre(actor.companyId, actual.cedula, nombre, id);
+      await this.prisma.$executeRaw`
+        UPDATE "OpGuardia" SET
+          "nombre" = ${nombre},
+          "telefono" = CASE WHEN ${telefono !== undefined} THEN ${telefono ?? null} ELSE "telefono" END,
+          "correo" = CASE WHEN ${correo !== undefined} THEN ${correo ?? null} ELSE "correo" END,
+          "fechaIngreso" = CASE WHEN ${fechaIngreso !== undefined} THEN ${fechaIngreso ?? null}::date ELSE "fechaIngreso" END,
+          "notas" = CASE WHEN ${notas !== undefined} THEN ${notas ?? null} ELSE "notas" END,
+          "provincia" = CASE WHEN ${provincia !== undefined} THEN ${provincia ?? null} ELSE "provincia" END,
+          "cargo" = CASE WHEN ${cargo !== undefined} THEN ${cargo ?? null} ELSE "cargo" END,
+          "areaOrg" = CASE WHEN ${areaOrg !== undefined} THEN ${areaOrg ?? 'SEGURIDAD'} ELSE "areaOrg" END,
+          "actualizadoEn" = now()
+        WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`;
+      return { ok: true };
+    } catch (err) {
+      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe una persona con esa cédula.');
+      return this.falla(err, 'guardar los cambios');
+    }
+  }
+
+  private async exigirLibre(companyId: number, cedula: string | null, nombre: string, excepto: number | null) {
+    if (cedula) {
+      const otro = await this.prisma.$queryRaw<{ id: number }[]>`
+        SELECT "id" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND ("cedula" = ${cedula} OR "claveRrhh" = ${cedula}) AND "id" <> ${excepto ?? 0} LIMIT 1`;
+      if (otro.length) throw new ConflictException('Ya existe una persona con esa cédula.');
+      return;
+    }
+    const nombres = await this.prisma.$queryRaw<{ nombre: string }[]>`
+      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" IS NULL AND "id" <> ${excepto ?? 0}`;
+    const k = claveNombre(nombre);
+    if (nombres.some((x) => claveNombre(x.nombre) === k)) throw new ConflictException('Ya existe una persona con ese nombre y sin cédula.');
+  }
+
+  // ───────────────────────────── Conflictos de la unión ─────────────────────────────
+
+  async listarConflictos(companyId: number, incluirResueltos = false) {
+    try {
+      return await this.prisma.$queryRaw<
+        { id: number; tipo: string; detalle: string; resuelto: boolean; creadoEn: Date; personaId: number | null; personaNombre: string | null; otraPersonaId: number | null; otraPersonaNombre: string | null }[]
+      >`
+        SELECT c."id", c."tipo", c."detalle", c."resuelto", c."creadoEn", c."personaId", p."nombre" AS "personaNombre",
+               c."otraPersonaId", o."nombre" AS "otraPersonaNombre"
+          FROM "RrhhPersonaConflicto" c
+          LEFT JOIN "OpGuardia" p ON p."id" = c."personaId"
+          LEFT JOIN "OpGuardia" o ON o."id" = c."otraPersonaId"
+         WHERE c."companyId" = ${companyId} AND (${incluirResueltos} OR c."resuelto" = false)
+         ORDER BY c."resuelto", c."creadoEn" DESC, c."id" DESC`;
+    } catch (err) {
+      return this.falla(err, 'cargar los conflictos');
+    }
+  }
+
+  async marcarConflicto(companyId: number, id: number, resuelto: boolean) {
+    try {
+      const n = await this.prisma.$executeRaw`UPDATE "RrhhPersonaConflicto" SET "resuelto" = ${resuelto} WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+      if (!n) throw new NotFoundException('No se encontró ese conflicto.');
+      return { ok: true };
+    } catch (err) {
+      return this.falla(err, 'actualizar el conflicto');
+    }
+  }
+
+  private async conflicto(companyId: number, tipo: string, clave: string, personaId: number | null, otraPersonaId: number | null, detalle: string, resuelto = false) {
+    await this.prisma.$executeRaw`
+      INSERT INTO "RrhhPersonaConflicto" ("companyId", "tipo", "clave", "personaId", "otraPersonaId", "detalle", "resuelto")
+      VALUES (${companyId}, ${tipo}, ${clave}, ${personaId}, ${otraPersonaId}, ${detalle}, ${resuelto})
+      ON CONFLICT ("companyId", "tipo", "clave") DO NOTHING`;
+  }
+
+  // ───────────────────────────── Unión con lo que RRHH ya tenía ─────────────────────────────
+
+  async migrarTodas() {
+    const empresas = await this.prisma.$queryRaw<{ companyId: number }[]>`
+      SELECT DISTINCT "companyId" FROM "EmployeeDriveFolder" UNION SELECT DISTINCT "companyId" FROM "OpGuardia"`;
+    for (const e of empresas) await this.migrarEmpresa(e.companyId);
+  }
+
+  /**
+   * Une, por cédula, las personas de las carpetas de RRHH (`EmployeeDriveFolder` + su ficha y sus salidas) con el padrón
+   * (`OpGuardia`). Idempotente: se puede correr las veces que haga falta (al arrancar, tras cada sincronización de RRHH
+   * y a mano). NUNCA pisa un dato ya cargado: lo que no cuadra queda en `RrhhPersonaConflicto`.
+   *  1. Misma clave RRHH o misma cédula real → es la misma persona: se enlaza (`claveRrhh`) y solo se rellenan los vacíos.
+   *  2. Sin coincidencia por cédula → persona nueva (`origen = 'RRHH'`). Si su nombre es igual al de otra persona del
+   *     padrón, NO se unen (la cédula manda): se avisa como posible duplicado.
+   */
+  async migrarEmpresa(companyId: number) {
+    const resumen = { revisadas: 0, enlazadas: 0, creadas: 0, conflictos: 0 };
+    const nuevoConflicto = async (...args: Parameters<PadronService['conflicto']>) => {
+      await this.conflicto(...args);
+      resumen.conflictos++;
+    };
+    try {
+      const carpetas = await this.prisma.employeeDriveFolder.findMany({ where: { companyId } });
+      if (carpetas.length === 0) return resumen;
+      const personas = await this.prisma.$queryRaw<
+        { id: number; cedula: string | null; claveRrhh: string | null; nombre: string; fechaIngreso: string | null; activo: boolean; telefono: string | null; correo: string | null }[]
+      >`
+        SELECT "id", "cedula", "claveRrhh", "nombre", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", "activo", "telefono", "correo"
+          FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
+      const porClave = new Map(personas.filter((p) => p.claveRrhh).map((p) => [p.claveRrhh as string, p]));
+      const porCedula = new Map(personas.filter((p) => p.cedula).map((p) => [p.cedula as string, p]));
+      const porNombre = new Map<string, typeof personas>();
+      for (const p of personas) porNombre.set(claveNombre(p.nombre), [...(porNombre.get(claveNombre(p.nombre)) ?? []), p]);
+
+      const fichas = await this.prisma.guardiaFichaPersonal.findMany({
+        where: { companyId, cedula: { in: carpetas.map((c) => c.cedula) } },
+        select: { cedula: true, camposPersonalizados: true, telefono: true, email: true, puestoFormal: true },
+      });
+      const fichaPorClave = new Map(fichas.map((f) => [f.cedula, f]));
+      const movimientos = await this.prisma.movimientoPersonal.findMany({
+        where: { companyId },
+        orderBy: { createdAt: 'desc' },
+        select: { cedula: true, tipo: true, estado: true, completadoAt: true, createdAt: true },
+      });
+      const ultimo = new Map<string, (typeof movimientos)[number]>();
+      for (const m of movimientos) if (!ultimo.has(m.cedula)) ultimo.set(m.cedula, m);
+      const cargos = await this.core.listarCargos(companyId);
+      const cargoPorNombre = new Map(cargos.map((c) => [c.nombre.toLowerCase(), c]));
+      const diaIngreso = (f?: { camposPersonalizados: unknown } | null) => {
+        const v = (f?.camposPersonalizados as Record<string, unknown> | null)?.fecha_ingreso;
+        return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null;
+      };
+
+      for (const c of carpetas) {
+        resumen.revisadas++;
+        const clave = c.cedula;
+        const real = esDocumentoReal(clave);
+        const ficha = fichaPorClave.get(clave);
+        const fechaFicha = diaIngreso(ficha);
+        const mov = ultimo.get(clave);
+        const fuera = !!mov && mov.tipo === 'SALIDA' && mov.estado === 'COMPLETADO';
+        let existente = porClave.get(clave) ?? (real ? porCedula.get(clave) : undefined);
+
+        // Sin cédula en ninguno de los dos lados (la clave de RRHH es interna, «ID-OP-…» si la creó Operaciones desde un
+        // viaje) y un solo candidato con ese mismo nombre: es la misma persona. No se toca ninguna cédula; solo se enlaza.
+        if (!existente && !real) {
+          const k = claveNombre(c.employeeName);
+          const candidatos = (porNombre.get(k) ?? []).filter((p) => !p.cedula && !p.claveRrhh);
+          const carpetasIgual = carpetas.filter((x) => !esDocumentoReal(x.cedula) && claveNombre(x.employeeName) === k).length;
+          if (candidatos.length === 1 && carpetasIgual === 1) {
+            existente = candidatos[0];
+            await nuevoConflicto(companyId, 'ENLAZADO_POR_NOMBRE', String(existente.id), existente.id, null, `Enlazada por nombre (ninguna de las dos tenía cédula): «${existente.nombre}». Revisa que sea la misma persona.`, true);
+          }
+        }
+
+        if (existente) {
+          // Misma persona: solo se enlaza y se rellenan los vacíos.
+          if (!existente.claveRrhh) {
+            await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = ${clave}, "actualizadoEn" = now() WHERE "id" = ${existente.id} AND "claveRrhh" IS NULL`;
+            existente.claveRrhh = clave;
+            porClave.set(clave, existente);
+            resumen.enlazadas++;
+          }
+          await this.prisma.$executeRaw`
+            UPDATE "OpGuardia" SET
+              "fechaIngreso" = COALESCE("fechaIngreso", ${fechaFicha}::date),
+              "telefono" = COALESCE("telefono", ${ficha?.telefono ?? null}),
+              "correo" = COALESCE("correo", ${ficha?.email ?? null})
+            WHERE "id" = ${existente.id}`;
+          if (parecidoNombres(existente.nombre, c.employeeName) < 0.5) {
+            await nuevoConflicto(companyId, 'NOMBRE_DISTINTO', String(existente.id), existente.id, null, `Misma cédula pero nombre distinto: el padrón dice «${existente.nombre}» y la carpeta de RRHH dice «${c.employeeName}». No se cambió ninguno.`);
+          }
+          if (fechaFicha && existente.fechaIngreso && fechaFicha !== existente.fechaIngreso) {
+            await nuevoConflicto(companyId, 'FECHA_INGRESO_DISTINTA', String(existente.id), existente.id, null, `Fecha de ingreso distinta: el padrón dice ${existente.fechaIngreso} y la ficha de RRHH dice ${fechaFicha}. Se conservó la del padrón.`);
+          }
+          if (fuera && existente.activo) {
+            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', String(existente.id), existente.id, null, 'RRHH tiene registrada su salida, pero en el padrón sigue activo. Revisa si debe darse de baja (se conservó activo).');
+          }
+          if (!fuera && !existente.activo) {
+            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', `${existente.id}-baja`, existente.id, null, 'Operaciones lo dio de baja, pero RRHH no tiene registrada su salida. Se conservó la baja.');
+          }
+          continue;
+        }
+
+        // Persona nueva en el padrón.
+        const cargoCrudo = (c.puesto || ficha?.puestoFormal || '').trim();
+        const cargoCat = cargoPorNombre.get(cargoCrudo.toLowerCase());
+        const esAdmin = c.folderType === 'PERSONAL_ADMIN';
+        const areaOrg: AreaOrg = cargoCat?.area ?? (esAdmin ? 'ADMINISTRATIVO' : 'SEGURIDAD');
+        const cargo = cargoCat?.nombre ?? (esAdmin ? (cargoCrudo || 'Administrativo') : 'Guardia');
+        const nombre = c.employeeName.replace(/\s+/g, ' ').trim();
+        const fechaSalida = fuera ? (mov?.completadoAt ?? mov?.createdAt ?? new Date()).toISOString().slice(0, 10) : null;
+        const ins = await this.prisma.$queryRaw<{ id: number }[]>`
+          INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "area", "fechaIngreso", "activo", "fechaSalida", "bajaEn", "origen", "cargo", "areaOrg")
+          VALUES (${companyId}, ${real ? clave : null}, ${clave}, ${nombre}, ${ficha?.telefono ?? null}, ${ficha?.email ?? null}, 'AMBOS', ${fechaFicha}::date, ${!fuera}, ${fechaSalida}::date,
+                  ${fechaSalida ? `${fechaSalida}T12:00:00-05:00` : null}::timestamptz, 'RRHH', ${cargo}, ${areaOrg})
+          ON CONFLICT DO NOTHING
+          RETURNING "id"`;
+        if (!ins.length) continue; // otra instancia la creó al mismo tiempo
+        resumen.creadas++;
+        const nueva = { id: ins[0].id, cedula: real ? clave : null, claveRrhh: clave, nombre, fechaIngreso: fechaFicha, activo: !fuera, telefono: null, correo: null };
+        porClave.set(clave, nueva);
+        const iguales = (porNombre.get(claveNombre(nombre)) ?? []).filter((p) => p.id !== nueva.id);
+        for (const otra of iguales) {
+          await nuevoConflicto(companyId, 'POSIBLE_DUPLICADO', `${Math.min(nueva.id, otra.id)}-${Math.max(nueva.id, otra.id)}`, nueva.id, otra.id, `Dos personas con el mismo nombre y cédulas distintas (o una sin cédula): «${nombre}». No se unieron. Si son la misma, ponle la cédula a la que no la tiene desde Guardias → «Poner cédula» y da de baja la repetida.`);
+        }
+        porNombre.set(claveNombre(nombre), [...(porNombre.get(claveNombre(nombre)) ?? []), nueva]);
+      }
+      if (resumen.creadas || resumen.enlazadas || resumen.conflictos) {
+        this.logger.log(`Unión del padrón (empresa ${companyId}): ${JSON.stringify(resumen)}`);
+      }
+      return resumen;
+    } catch (err) {
+      this.logger.warn(`Unión del padrón (empresa ${companyId}): ${(err as Error).message}`);
+      return resumen;
+    }
+  }
+
+  // ───────────────────────────── Salida (la usa RRHH) ─────────────────────────────
+
+  registrarSalida(companyId: number, id: number, b: Record<string, unknown>) {
+    return this.core.registrarSalida(companyId, id, b);
+  }
+
+  reactivar(companyId: number, id: number) {
+    return this.core.reactivar(companyId, id);
+  }
+}

@@ -69,3 +69,14 @@ export function validarFormatoEntidad(
 
   return { valido: PROVINCIAS_NORMALIZADAS.has(provincia) };
 }
+
+/**
+ * Provincia que encabeza el nombre de una entidad («Guayas - Zumocacao» → «Guayas», con su ortografía oficial) o
+ * null si el nombre no empieza por una provincia. Solo lee el texto (Dashboard de RRHH); no valida nada más.
+ */
+export function provinciaDeNombreEntidad(nombre: string): string | null {
+  const primera = (nombre || '').split('-')[0]?.trim() ?? '';
+  if (!primera) return null;
+  const k = normalizar(primera);
+  return PROVINCIAS_ECUADOR.find((p) => normalizar(p) === k) ?? null;
+}

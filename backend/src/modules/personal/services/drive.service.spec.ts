@@ -722,18 +722,13 @@ describe('DriveService.syncEntidadesFolder', () => {
     expect(result.entidadesColisionNombre[0]).toContain('Banco Pichincha');
   });
 
-  it('crea datos.json en la carpeta del guardia y lo excluye de EmployeeDocument', async () => {
+  // Desde 2026-12-09 la sincronización NO escribe nada en la carpeta del guardia (antes creaba datos.json).
+  it('NO crea datos.json en la carpeta del guardia y lo excluye de EmployeeDocument', async () => {
     const result = await service.syncEntidadesFolder(1, 1);
 
-    expect(driveFilesCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        requestBody: expect.objectContaining({
-          name: 'datos.json',
-          parents: ['g-1'],
-        }),
-      }),
-    );
-    expect(result.fichasPersonales).toBe(1);
+    expect(driveFilesCreate).not.toHaveBeenCalled();
+    expect(driveFilesUpdate).not.toHaveBeenCalled();
+    expect(result.fichasPersonales).toBe(0);
     // Solo Cedula.pdf debía convertirse en EmployeeDocument, nunca la ficha.
     expect(prisma.employeeDocument.upsert).toHaveBeenCalledTimes(1);
     expect(result.documentos).toBe(1);
@@ -757,7 +752,7 @@ describe('DriveService.syncEntidadesFolder', () => {
     expect(result.documentos).toBe(1);
   });
 
-  it('si Datos_Personales.json ya existe en la carpeta, lo actualiza en vez de crear uno nuevo, y sigue sin contarlo como documento', async () => {
+  it('si Datos_Personales.json ya existe en la carpeta, NO lo toca y sigue sin contarlo como documento', async () => {
     (service as any).listFilesInFolder = jest.fn().mockResolvedValue([
       { id: 'doc-1', name: 'Cedula.pdf', mimeType: 'application/pdf' },
       {
@@ -769,26 +764,19 @@ describe('DriveService.syncEntidadesFolder', () => {
 
     const result = await service.syncEntidadesFolder(1, 1);
 
-    expect(driveFilesUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({ fileId: 'ficha-existente' }),
-    );
+    expect(driveFilesUpdate).not.toHaveBeenCalled();
     expect(driveFilesCreate).not.toHaveBeenCalled();
     expect(result.documentos).toBe(1);
-    expect(result.fichasPersonales).toBe(1);
+    expect(result.fichasPersonales).toBe(0);
   });
 
-  it('un fallo al escribir datos.json (ej. carpeta compartida solo como Lector) no rompe el resto del sync', async () => {
-    driveFilesCreate.mockRejectedValue(
-      new Error('The user does not have sufficient permissions'),
-    );
+  it('la sincronización de guardias no escribe nada en Drive aunque el cliente lo permita (crear, actualizar, borrar, copiar)', async () => {
+    await service.syncEntidadesFolder(1, 1);
 
-    const result = await service.syncEntidadesFolder(1, 1);
-
-    expect(result.fichasPersonales).toBe(0);
-    expect(result.errors[0]).toContain('datos.json');
-    // El resto del sync (entidad, asignación) se completó igual.
-    expect(result.entidadesCreadas).toEqual(['Banco Pichincha']);
-    expect(result.asignacionesAbiertas).toBe(1);
+    expect(driveFilesCreate).not.toHaveBeenCalled();
+    expect(driveFilesUpdate).not.toHaveBeenCalled();
+    // Y el resto del sync se completó igual.
+    expect(prisma.employeeDriveFolder.upsert).toHaveBeenCalled();
   });
 
   it('reporta carpetas de primer nivel no reconocidas sin romper el resto', async () => {
@@ -1212,7 +1200,7 @@ describe('DriveService.syncEntidadesFolder', () => {
       }),
     );
     expect(result.guardiasActualizados).toBe(1);
-    expect(result.fichasPersonales).toBe(1);
+    expect(result.fichasPersonales).toBe(0);
     // Nunca se crea ninguna Entidad ni se abre ninguna asignación para un
     // guardia que vive directamente en "Sin Asignar".
     expect(prisma.entidad.create).not.toHaveBeenCalled();

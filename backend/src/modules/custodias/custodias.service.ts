@@ -549,7 +549,7 @@ export class CustodiasService {
   async getAvailableCustodios(companyId: number) {
     const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null }[]>`
       SELECT "nombre", "cedula" FROM "OpGuardia"
-      WHERE "companyId" = ${companyId} AND "activo" = true AND btrim("nombre") <> ''
+      WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' AND btrim("nombre") <> ''
       ORDER BY lower("nombre")`;
     return filas.map((f) => ({
       name: f.nombre,

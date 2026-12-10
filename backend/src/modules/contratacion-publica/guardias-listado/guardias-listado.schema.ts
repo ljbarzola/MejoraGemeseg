@@ -29,4 +29,28 @@ export const GUARDIAS_LISTADO_DDL: string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_cedula_idx" ON "OpGuardia"("companyId", "cedula") WHERE "cedula" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "OpGuardia_company_idx" ON "OpGuardia"("companyId")`,
+  // ── Padrón único de personal (2026-12-09, dueño RRHH) ─────────────────────────────────────────────────────────
+  // «OpGuardia» sigue siendo la tabla física del padrón (igual que CPEntidadPublica es la de las entidades que usan
+  // Operaciones y Contratación Pública): se amplía solo con columnas NUEVAS y NULABLES (o con valor por defecto), de modo
+  // que una revisión anterior del servidor sigue funcionando sobre ella. Detalle en `.agents/modules/recursos-humanos.md`.
+  //  - `cargo`: texto del catálogo RrhhCargo. `areaOrg`: SEGURIDAD (guardias, supervisores…) | ADMINISTRATIVO.
+  //  - `fechaSalida` + `motivoSalidaId` (RrhhMotivoSalida): salida real y su motivo. `bajaEn`/`bajaMotivo` se conservan.
+  //  - `claveRrhh`: la clave con la que RRHH identificaba a la persona (EmployeeDriveFolder.cedula, a veces «ID-…»):
+  //    ficha, documentos, movimientos y asignaciones siguen colgando de ella. `provincia`: solo para quien no tiene puesto.
+  //  - `driveCarpetaId` / `driveVinculo`: carpeta que la lectura de Drive (solo lectura) emparejó con la persona.
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "cargo" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "areaOrg" TEXT NOT NULL DEFAULT 'SEGURIDAD'`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "fechaSalida" DATE`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "motivoSalidaId" INTEGER`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "claveRrhh" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "provincia" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "driveCarpetaId" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "driveVinculo" TEXT`,
+  // Capacitación por persona (2026-12-10; aditivas y nulas = «sin dato», nunca se inventa): inducción, Nivel I y II completos y
+  // el día en que vence el entrenamiento vigente (con él se sabe si está vencido o por vencer).
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "induccionCompleta" BOOLEAN`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelI" BOOLEAN`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelII" BOOLEAN`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "entrenamientoVence" DATE`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx" ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
 ];

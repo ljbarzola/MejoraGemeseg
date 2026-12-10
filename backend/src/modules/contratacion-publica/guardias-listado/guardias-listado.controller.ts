@@ -28,6 +28,10 @@ export class GuardiasListadoController {
   @Get('opciones') @SectionAny(['OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA'], 'view')
   opciones(@Req() req: AuthedRequest) { return this.service.opciones(req.user.companyId); }
 
+  // Motivos de salida: el catálogo es de RRHH (Configuración); Operaciones lo lee para dar de baja con motivo.
+  @Get('motivos-salida') @SectionAny(['OPERACIONES', 'CUSTODIAS'], 'view')
+  motivos(@Req() req: AuthedRequest) { return this.service.motivosSalida(req.user.companyId); }
+
   @Post() @SectionAny(['OPERACIONES', 'CUSTODIAS'], 'write')
   crear(@Req() req: AuthedRequest, @Body() b: Record<string, unknown>) { return this.service.crear(this.actor(req), b ?? {}); }
 
@@ -41,7 +45,7 @@ export class GuardiasListadoController {
   editar(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) { return this.service.editar(this.actor(req), id, b ?? {}); }
 
   @Post(':id/baja') @HttpCode(200) @SectionAny(['OPERACIONES', 'CUSTODIAS'], 'write')
-  baja(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) { return this.service.darDeBaja(req.user.companyId, id, b?.motivo); }
+  baja(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) { return this.service.darDeBaja(req.user.companyId, id, b ?? {}); }
 
   @Post(':id/reactivar') @HttpCode(200) @SectionAny(['OPERACIONES', 'CUSTODIAS'], 'write')
   reactivar(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) { return this.service.reactivar(req.user.companyId, id); }

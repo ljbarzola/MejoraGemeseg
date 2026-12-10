@@ -5,6 +5,7 @@ import { esCedulaSintetica } from '../../personal/utils/postulacion-validacion.u
 import { normalizarNombrePersona } from '../../personal/utils/nombre-persona.util';
 import { normalizarTexto } from '../horarios/horarios-importar.util';
 import { GUARDIAS_LISTADO_DDL } from './guardias-listado.schema';
+import { PadronCoreService } from '../../personal/padron/padron-core.service';
 
 export const AREAS_GUARDIA = ['PUESTOS', 'CUSTODIAS', 'AMBOS'] as const;
 export type AreaGuardia = (typeof AREAS_GUARDIA)[number];
@@ -26,6 +27,10 @@ export interface OpGuardiaFila {
   activo: boolean;
   bajaEn: Date | null;
   bajaMotivo: string | null;
+  /** Salida real (AAAA-MM-DD) y su motivo del catálogo de RRHH. */
+  fechaSalida: string | null;
+  motivoSalida: string | null;
+  cargo: string | null;
   notas: string | null;
   origen: OrigenGuardia;
   creadoEn: Date;
@@ -53,9 +58,9 @@ export interface DetalleImportacion {
 const MAX_FILAS_IMPORTAR = 2000;
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
-const texto = (v: unknown, max: number): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
+export const texto = (v: unknown, max: number): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, max) : '');
 /** Clave de comparación de nombres sin importar el orden de las palabras, tildes ni mayúsculas. */
-const claveNombre = (n: string): string => normalizarTexto(n).split(' ').filter(Boolean).sort().join(' ');
+export const claveNombre = (n: string): string => normalizarTexto(n).split(' ').filter(Boolean).sort().join(' ');
 
 /**
  * Documento de un guardia: vacío = sin cédula (null). Cédula ecuatoriana de 10 dígitos: se verifica el dígito
@@ -74,14 +79,14 @@ export function validarDocumentoGuardia(valor: unknown): string | null {
   return limpia;
 }
 
-function validarCorreo(valor: unknown): string | null {
+export function validarCorreo(valor: unknown): string | null {
   const c = texto(valor, 120);
   if (!c) return null;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c)) throw new BadRequestException('El correo no es válido.');
   return c;
 }
 
-function validarNombre(valor: unknown): string {
+export function validarNombre(valor: unknown): string {
   const n = normalizarNombrePersona(texto(valor, 120));
   if (n.length < 3) throw new BadRequestException('Escribe los apellidos y nombres.');
   return n;
@@ -97,7 +102,7 @@ function validarArea(valor: unknown): AreaGuardia | null {
 }
 
 /** Acepta 2025-03-01 o 01/03/2025; devuelve ISO o null si viene vacía. */
-function validarFecha(valor: unknown): string | null {
+export function validarFecha(valor: unknown): string | null {
   const t = texto(valor, 30);
   if (!t) return null;
   let iso = t;
@@ -116,7 +121,10 @@ function validarFecha(valor: unknown): string | null {
 export class GuardiasListadoService implements OnModuleInit {
   private readonly logger = new Logger(GuardiasListadoService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly core: PadronCoreService,
+  ) {}
 
   // Tabla nueva (aditiva): se asegura al arrancar y un fallo aquí no tumba el servidor.
   async onModuleInit() {
@@ -142,7 +150,7 @@ export class GuardiasListadoService implements OnModuleInit {
   async lista(companyId: number): Promise<OpGuardiaFila[]> {
     const filas = await this.prisma.$queryRaw<(Omit<OpGuardiaFila, 'puestos'> & { puestos: string[] | null })[]>`
       SELECT g."id", g."cedula", g."nombre", g."telefono", g."correo", g."area", to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
-             g."activo", g."bajaEn", g."bajaMotivo", g."notas", g."origen", g."creadoEn",
+             g."activo", g."bajaEn", g."bajaMotivo", to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", mo."nombre" AS "motivoSalida", g."cargo", g."notas", g."origen", g."creadoEn",
              (SELECT array_agg(DISTINCT ps."nombre" ORDER BY ps."nombre")
                 FROM "CPPuestoGuardia" pg JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
                WHERE ps."companyId" = g."companyId"
@@ -150,7 +158,8 @@ export class GuardiasListadoService implements OnModuleInit {
                       OR (g."cedula" IS NULL AND lower(btrim(pg."nombreGuardia")) = lower(btrim(g."nombre"))))) AS "puestos",
              (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "GuardiaPin" p WHERE p."companyId" = g."companyId" AND p."cedula" = g."cedula")) AS "tienePin"
         FROM "OpGuardia" g
-       WHERE g."companyId" = ${companyId}
+        LEFT JOIN "RrhhMotivoSalida" mo ON mo."id" = g."motivoSalidaId" AND mo."companyId" = g."companyId"
+       WHERE g."companyId" = ${companyId} AND g."areaOrg" = 'SEGURIDAD'
        ORDER BY lower(g."nombre")`;
     return filas.map((f) => ({ ...f, puestos: f.puestos ?? [] }));
   }
@@ -158,7 +167,7 @@ export class GuardiasListadoService implements OnModuleInit {
   /** Activos para los selectores (puestos, viajes, armas…): mismo formato que ya usaban. */
   async opciones(companyId: number) {
     const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; area: string }[]>`
-      SELECT "nombre", "cedula", "area" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true ORDER BY lower("nombre")`;
+      SELECT "nombre", "cedula", "area" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' ORDER BY lower("nombre")`;
     return filas.map((f) => ({
       name: f.nombre,
       cedula: f.cedula ?? '',
@@ -191,8 +200,8 @@ export class GuardiasListadoService implements OnModuleInit {
       const notas = texto(b.notas, 500) || null;
       await this.exigirLibre(actor.companyId, cedula, nombre, null);
       const fila = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "fechaIngreso", "notas", "origen", "creadoPor")
-        VALUES (${actor.companyId}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${area}, ${fechaIngreso}::date, ${notas}, 'MANUAL', ${actor.userId})
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg")
+        VALUES (${actor.companyId}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${area}, ${fechaIngreso}::date, ${notas}, 'MANUAL', ${actor.userId}, 'Guardia', 'SEGURIDAD')
         RETURNING "id"`;
       return { id: fila[0].id };
     } catch (err) {
@@ -244,18 +253,14 @@ export class GuardiasListadoService implements OnModuleInit {
     if (nombres.some((x) => claveNombre(x.nombre) === k)) throw new ConflictException('Ya existe un guardia con ese nombre y sin cédula.');
   }
 
-  async darDeBaja(companyId: number, id: number, motivoCrudo: unknown) {
+  /**
+   * Baja con la fecha REAL de salida y un motivo del catálogo de RRHH (2026-12-09): es la misma salida que registra RRHH,
+   * sobre la misma persona. Si tenía la app abierta en un celular, la sesión se cierra.
+   */
+  async darDeBaja(companyId: number, id: number, b: { fecha?: unknown; motivoId?: unknown; notas?: unknown }) {
     try {
-      const g = await this.porId(companyId, id);
-      const motivo = texto(motivoCrudo, 300) || null;
-      await this.prisma.$executeRaw`
-        UPDATE "OpGuardia" SET "activo" = false, "bajaEn" = now(), "bajaMotivo" = ${motivo}, "actualizadoEn" = now()
-        WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-      // Si tenía la app abierta en algún celular, la sesión se cierra: ya no es parte del equipo.
-      if (g.cedula) {
-        await this.prisma.$executeRaw`
-          UPDATE "GuardiaSesion" SET "cerradaEn" = now() WHERE "companyId" = ${companyId} AND "cedula" = ${g.cedula} AND "cerradaEn" IS NULL`;
-      }
+      await this.porId(companyId, id);
+      await this.core.registrarSalida(companyId, id, b);
       return { ok: true };
     } catch (err) {
       return this.falla(err, 'dar de baja al guardia');
@@ -265,13 +270,16 @@ export class GuardiasListadoService implements OnModuleInit {
   async reactivar(companyId: number, id: number) {
     try {
       await this.porId(companyId, id);
-      await this.prisma.$executeRaw`
-        UPDATE "OpGuardia" SET "activo" = true, "bajaEn" = NULL, "bajaMotivo" = NULL, "actualizadoEn" = now()
-        WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+      await this.core.reactivar(companyId, id);
       return { ok: true };
     } catch (err) {
       return this.falla(err, 'reactivar al guardia');
     }
+  }
+
+  /** Motivos de salida activos (el catálogo lo edita RRHH en su Configuración). */
+  motivosSalida(companyId: number) {
+    return this.core.listarMotivos(companyId, true);
   }
 
   // ───────────────────────────── Importar desde Excel ─────────────────────────────
@@ -322,8 +330,8 @@ export class GuardiasListadoService implements OnModuleInit {
           if (!previo) {
             if (!simular) {
               await this.prisma.$executeRaw`
-                INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "fechaIngreso", "origen", "creadoPor")
-                VALUES (${actor.companyId}, ${doc}, ${nombre}, ${telefono}, ${correo}, ${area ?? 'AMBOS'}, ${fechaIngreso}::date, 'IMPORTADO', ${actor.userId})`;
+                INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "fechaIngreso", "origen", "creadoPor", "cargo")
+                VALUES (${actor.companyId}, ${doc}, ${nombre}, ${telefono}, ${correo}, ${area ?? 'AMBOS'}, ${fechaIngreso}::date, 'IMPORTADO', ${actor.userId}, 'Guardia')`;
             }
             detalle.push({ ...base, nombre, cedula: doc ?? '', accion: 'CREAR' });
           } else if (!doc) {
@@ -424,8 +432,8 @@ export class GuardiasListadoService implements OnModuleInit {
         }
         const area: AreaGuardia = c.puestos && c.custodias ? 'AMBOS' : c.puestos ? 'PUESTOS' : 'CUSTODIAS';
         const n = await this.prisma.$executeRaw`
-          INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "area", "origen", "creadoPor")
-          VALUES (${companyId}, ${c.cedula}, ${c.nombre}, ${area}, 'SEMBRADO', ${actor.userId})
+          INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "area", "origen", "creadoPor", "cargo")
+          VALUES (${companyId}, ${c.cedula}, ${c.nombre}, ${area}, 'SEMBRADO', ${actor.userId}, 'Guardia')
           ON CONFLICT ("companyId", "cedula") WHERE "cedula" IS NOT NULL DO NOTHING`;
         if (n > 0) {
           creados++;

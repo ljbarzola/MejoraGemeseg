@@ -1,0 +1,20 @@
+/* Franja compacta de cifras de Guardias (2026-12-10): una sola línea, blanca, punto de color + número + etiqueta corta. */
+.franja-guardias {
+  display: flex; flex-wrap: wrap; align-items: stretch; margin-bottom: 16px;
+  background: #fff; border: 1px solid var(--v-linea, #e2e8f0); border-radius: 12px; overflow: hidden;
+}
+.franja-guardias-item {
+  display: flex; align-items: center; gap: 8px; padding: 9px 18px; flex: 1 1 0; min-width: 150px; white-space: nowrap;
+  border-left: 1px solid var(--v-linea, #e2e8f0);
+}
+.franja-guardias-item:first-child { border-left: 0; }
+.franja-guardias-item::before { content: ''; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--kpi, #94a3b8); }
+.franja-guardias-v { font-size: 1.15rem; font-weight: 800; color: var(--kpi, var(--v-tinta, #1a202c)); font-variant-numeric: tabular-nums; line-height: 1.2; }
+.franja-guardias-t { font-size: 0.78rem; font-weight: 600; color: var(--v-suave, #64748b); overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) {
+  .franja-guardias-t { white-space: normal; line-height: 1.15; }
+  .franja-guardias-v { font-size: 1.05rem; }
+  .franja-guardias-item { flex: 1 1 50%; min-width: 0; padding: 8px 12px; border-left: 0; border-top: 1px solid var(--v-linea, #e2e8f0); }
+  .franja-guardias-item:nth-child(-n+2) { border-top: 0; }
+  .franja-guardias-item:nth-child(odd) { border-right: 1px solid var(--v-linea, #e2e8f0); }
+}

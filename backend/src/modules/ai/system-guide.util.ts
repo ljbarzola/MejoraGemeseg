@@ -148,12 +148,13 @@ const RRHH = `# Recursos Humanos (gestión) — guía detallada
 6. Capacitaciones registra el plan de capacitación general (no por guardia).
 7. Salida: "Registrar salida" → en Historial se marcan los sistemas (IESS, SUT, etc.) → el caso se completa solo → "Archivar carpeta" → el guardia queda "Fuera" → opcional "Quitar de la lista".
 Quejas y Encuestas son independientes de lo anterior (trabajan con usuarios con cuenta, o con enlace público en encuestas).
-Operaciones y Custodias NO usan este padrón: cada una tiene su propio listado de guardias (Operaciones → "Guardias" y Custodias → "Guardias"), separado del de RRHH (ver más abajo).
+Hay un solo listado de personal, que mantiene RRHH: Operaciones → "Guardias" y Custodias → "Guardias" muestran a las mismas personas de seguridad (guardias, supervisores, custodios) sin duplicarlas; los administrativos solo se ven en RRHH.
 
 ## Dashboard de Personal
 - "Requiere tu atención" (tarjetas en color si hay algo; clic lleva a la pantalla): "Guardias sin asignación", "Documentos vencidos o por vencer", "Movimientos en proceso", "Capacitaciones vencidas", "Capacitaciones por vencer" (próximos 30 días).
 - "Resumen general": "Vacantes Abiertas", "Documentos Pendientes". "Accesos Directos" a las pantallas principales.
 - Si Guardias o Personal Administrativo llevan 7 días o más sin sincronizar con Drive aparece un aviso para abrir ese listado y pulsar Sincronizar.
+- El Dashboard tiene pestañas: "Resumen del mes" (ingresos, salidas, rotación, motivos), "Reparto", "Documentación digital" y "Atención" (lo de arriba).
 
 ## Reclutamiento ("Reclutamiento y Vacantes")
 - Cabecera: "Sincronizar" (trae postulantes desde la carpeta de Drive de Reclutamiento), "Ver carpeta", "Última sincronización". La lista queda guardada entre recargas.
@@ -173,7 +174,7 @@ Operaciones y Custodias NO usan este padrón: cada una tiene su propio listado d
 ## Listado de Guardias
 - Cabecera (con escritura): "Sincronizar Drive", "Última sincronización", ícono "Campos de la ficha personal" (campos personalizados en Datos personales o Datos laborales), ícono "Carpeta de Drive" ("Configurar Carpeta de Drive — Guardias").
 - Estructura obligatoria de la carpeta en Drive: raíz → "Público" / "Privado" → carpeta de entidad "Provincia - Entidad" → carpeta de cada guardia "Apellidos Nombres"; más la carpeta "Sin Asignar". La raíz debe estar compartida como Editor con drive-sync@agentes-504115.iam.gserviceaccount.com. En el modal: "Enlace de la carpeta raíz en Drive *", "Probar Conexión", "Guardar y Sincronizar", y la "Carpeta de archivo (guardias fuera)" para archivar.
-- La sincronización: crea entidades nuevas, abre/cierra asignaciones según en qué carpeta está cada guardia, escribe Datos_Personales.json; nunca borra entidades ni requisitos y nunca renombra carpetas. Al terminar muestra cantidades y avisos ⚠ (tipo distinto al de la carpeta, entidades duplicadas o sin provincia, carpetas no reconocidas o en formato viejo, guardias fuera con carpeta activa, etc.).
+- "Sincronizar" en el Listado de Guardias solo LEE Drive (nombres de carpetas y archivos, nunca abre su contenido ni escribe): marca quién tiene carpeta, qué documentos tiene (cédula, contrato, certificados…) y avisa arriba "Última lectura: … X de Y con carpeta · N sin carpeta" con "Ver detalle". La sincronización completa de entidades (acción secundaria): crea entidades nuevas, abre/cierra asignaciones según en qué carpeta está cada guardia; nunca borra entidades ni requisitos y nunca renombra carpetas. Al terminar muestra cantidades y avisos ⚠ (tipo distinto al de la carpeta, entidades duplicadas o sin provincia, carpetas no reconocidas o en formato viejo, guardias fuera con carpeta activa, etc.).
 - Tarjetas: "Guardias activos (con asignación)", "En entidad pública", "En entidad privada", "Sin asignación activa".
 - Filtros: buscar por nombre o cédula, tipo (Pública/Privada), entidad (o "Sin asignación"), escobita para limpiar, "Mostrar fuera / Ocultar fuera". "📤 Exportar" permite elegir y ordenar columnas y el formato.
 - Acciones por guardia:
@@ -240,7 +241,9 @@ Operaciones y Custodias NO usan este padrón: cada una tiene su propio listado d
 - "Un postulante no aparece": revisar que haya subido a la carpeta correcta y pulsar "Sincronizar"; que la vacante esté sincronizada con Drive.
 - "¿Cómo muevo a un guardia de entidad?": Listado de Guardias → flechas "Mover a otra entidad" → elegir destino → "Confirmar".
 - "¿Cómo sé qué documentos le faltan a un guardia?": Cumplimiento → clic en el guardia; y "Enviar recordatorio a este guardia" para avisarle por correo.
-- "¿Cómo doy de baja a un guardia?": Listado de Guardias → "Registrar salida" → Historial → marcar los sistemas → "Archivar carpeta".
+- "¿Cómo doy de baja a un guardia?": Listado de Guardias → "Registrar salida" → elegir la fecha real y el motivo (renuncia, despido por bajo desempeño, fin de proyecto o contrato con el cliente, abandono, otros) → Historial → marcar los sistemas → "Archivar carpeta". Los motivos y si cuentan para la rotación se editan en Configuración → "Motivos de salida". Operaciones también puede dar de baja con fecha y motivo desde su listado.
+- "¿Cómo agrego a una persona nueva?": Listado de Guardias → "Nueva persona" (apellidos y nombres, cargo, fecha de ingreso; el cargo decide si es personal de seguridad o administrativo; los cargos se editan en Configuración → "Cargos y áreas").
+- "¿Dónde veo la rotación de personal?": Recursos Humanos → Dashboard → pestaña "Resumen del mes": ingresos, salidas, balance, rotación bruta y neta (el fin de proyecto con el cliente no cuenta en la neta), salidas por motivo, reparto por provincia/área/proyecto y avance de la documentación digital; se exporta a Excel.
 - "¿Por qué un documento sale vencido?": su requisito tiene duración y la fecha de vencimiento ya pasó; se actualiza subiendo el nuevo documento y definiendo la nueva fecha.
 - "¿Cómo envío una encuesta a los guardias?": Gestión de Encuestas → "+ Nueva encuesta" → marcar "Generar enlace público" → "Crear y enviar" → "Copiar enlace público" y compartirlo (WhatsApp, correo).
 - "¿Cómo respondo una queja?": abrirla en Gestión de Quejas y moverla de etapa con nota; la "Respuesta" es interna, al empleado no le llega.`;

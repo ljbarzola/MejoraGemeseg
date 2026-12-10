@@ -45,9 +45,18 @@ import { GoogleAuthService } from '../../common/services/google-auth.service';
 import { VigilanteService } from './vigilante/vigilante.service';
 import { VigilanteController, VigilanteCronController } from './vigilante/vigilante.controller';
 
+import { PadronController } from './padron/padron.controller';
+import { PadronService } from './padron/padron.service';
+import { PadronCoreService } from './padron/padron-core.service';
+import { PadronDashboardService } from './padron/padron-dashboard.service';
+import { PadronPuestosService } from './padron/padron-puestos.service';
+import { DriveLecturaService } from './padron/drive-lectura.service';
+import { CustodiasPersonalService } from '../custodias/custodias-personal.service';
+
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule, NotificationsModule],
   controllers: [
+    PadronController,
     PersonalController,
     ContractFileController,
     DriveController,
@@ -62,6 +71,13 @@ import { VigilanteController, VigilanteCronController } from './vigilante/vigila
     VigilanteCronController,
   ],
   providers: [
+    PadronService,
+    // Misma clase que usa Custodias para «poner cédula» (solo depende de PrismaService): así la ficha de RRHH hace lo mismo.
+    CustodiasPersonalService,
+    PadronCoreService,
+    PadronDashboardService,
+    PadronPuestosService,
+    DriveLecturaService,
     PersonalService,
     ContractService,
     DriveService,
@@ -93,6 +109,6 @@ import { VigilanteController, VigilanteCronController } from './vigilante/vigila
     GoogleAuthService,
     VigilanteService,
   ],
-  exports: [PersonalService, DriveService],
+  exports: [PersonalService, DriveService, PadronService, PadronCoreService],
 })
 export class PersonalModule {}

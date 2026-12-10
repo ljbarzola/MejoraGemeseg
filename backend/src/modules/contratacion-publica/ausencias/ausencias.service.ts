@@ -158,7 +158,7 @@ export class AusenciasService {
     const ayer = diaAnterior(dia);
     const [guardias, celdas, codigos, ausencias] = await Promise.all([
       this.prisma.$queryRaw<{ cedula: string | null; nombre: string }[]>`
-        SELECT "cedula", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true ORDER BY lower("nombre")`,
+        SELECT "cedula", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' ORDER BY lower("nombre")`,
       this.prisma.cPHorarioCelda.findMany({
         where: {
           fecha: { gte: aFecha(ayer < desde ? ayer : desde), lte: aFecha(hasta) },
