@@ -11,7 +11,6 @@ import ViajesFacturarTab from '../../components/contabilidad/ViajesFacturarTab';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
-import FiltroFecha from '../../components/common/FiltroFecha';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
@@ -19,13 +18,13 @@ import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
-import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
+import { rangoDeAtajo } from '../../utils/rangoFechas';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
-import { filtroDeValores } from '../../utils/columnFilters';
+import { filtroDeFecha, filtroDeValores } from '../../utils/columnFilters';
 import {
   crearFacturaDesdeOportunidad, eliminarFactura, getFacturaPdf, getFacturas, getPorFacturar,
   type Factura, type PorFacturar,
@@ -43,6 +42,9 @@ const PESTANAS: PageTab<Pestana>[] = [
   { key: 'contratos', label: 'Contratos', icon: FileText, title: 'Facturas mensuales de los contratos de servicio' },
   { key: 'viajes', label: 'Viajes', icon: Truck, title: 'Facturas con los viajes de custodia que ya llegaron' },
 ];
+
+/** Emisión con la que abre la lista: los últimos 90 días (se cambia en la cabecera de la columna «Emisión»). */
+const periodoInicial = () => filtroDeFecha({ atajo: '90', ...rangoDeAtajo('90') });
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -112,9 +114,6 @@ export default function FacturasPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  // Periodo de emisión: los mismos atajos y rango personalizado que el Dashboard y las listas de Ventas. «Cualquier fecha» trae todas.
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
-  const { desde, hasta } = periodo;
   // Sube cada vez que algo cambia: las pestañas que cargan sus propios datos se recargan.
   const [version, setVersion] = useState(0);
 
@@ -127,11 +126,11 @@ export default function FacturasPage() {
 
   const cargar = useCallback(() => {
     setLoading(true);
-    getFacturas({ desde: desde || undefined, hasta: hasta || undefined })
+    getFacturas()
       .then((d) => { setFacturas(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las facturas. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [desde, hasta]);
+  }, []);
   useEffect(cargar, [cargar]);
 
   const cambio = useCallback(() => { cargar(); setVersion((v) => v + 1); }, [cargar]);
@@ -158,7 +157,7 @@ export default function FacturasPage() {
     },
     { key: 'correo', etiqueta: 'Correo', tipo: 'valores', vacio: 'Sin enviar', etiquetasConocidas: CORREO_LABEL, getValues: (f) => (f.ultimoEnvio ? { valor: f.ultimoEnvio, etiqueta: CORREO_LABEL[f.ultimoEnvio] } : null) },
     { key: 'origen', etiqueta: 'Origen', tipo: 'valores', getValues: (f) => ({ valor: f.origen, etiqueta: ORIGEN_LABEL[f.origen] ?? f.origen }) },
-  ]);
+  ], { inicial: { emision: periodoInicial() } });
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
 
@@ -177,7 +176,8 @@ export default function FacturasPage() {
     cf.limpiar();
     if (cobro) cf.fijar('cobro', filtroDeValores(cobro.split(',')));
     if (estado) cf.fijar('estado', filtroDeValores(estado.split(',')));
-    if (params.get('todas') === '1') setPeriodo({ atajo: '', desde: '', hasta: '' });
+    // Sin «todas» se conserva el periodo con el que abre la lista (últimos 90 días de emisión).
+    if (params.get('todas') !== '1') cf.fijar('emision', periodoInicial());
     setBusqueda('');
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -268,7 +268,6 @@ export default function FacturasPage() {
                 placeholder="Buscar por número, cliente o identificación..."
                 style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
               />
-              <FiltroFecha label="Emisión" valor={periodo} onChange={setPeriodo} title="Fecha en que se emitió la factura; en los borradores, la fecha que llevan" />
             </div>
             <div className="filter-bar-actions">
               <ColumnPickerMenu
@@ -296,7 +295,7 @@ export default function FacturasPage() {
             {loading && facturas.length === 0 ? (
               <div className="loading-state">Cargando facturas...</div>
             ) : facturas.length === 0 ? (
-              <div className="empty-state"><div>No hay facturas en estas fechas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
+              <div className="empty-state"><div>Todavía no hay facturas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
             ) : (
               <div className="tasks-table-wrapper">
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>

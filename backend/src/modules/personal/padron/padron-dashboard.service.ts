@@ -114,7 +114,13 @@ export class PadronDashboardService {
           .filter((k): k is string => !!k)
           .flatMap((k) => puestosPorClave.get(k) ?? []);
         const asig = [p.claveRrhh, p.cedula].map((k) => (k ? asigPorClave.get(k) : undefined)).find(Boolean);
-        const provincia = p.provincia || colocaciones.find((c) => c.provincia)?.provincia || (asig ? provinciaDeNombreEntidad(asig.nombre) : null) || null;
+        // Provincia: la propia de la persona; si no tiene, la de la entidad de su puesto (o la que encabeza su nombre) y, al final, la
+        // de la asignación vieja de RRHH. Se deduce al leer: no se escribe nada y «Sin provincia» solo queda para quien no se puede deducir.
+        const provincia = p.provincia
+          || colocaciones.find((c) => c.provincia)?.provincia
+          || (colocaciones[0] ? provinciaDeNombreEntidad(colocaciones[0].entidad) : null)
+          || (asig ? provinciaDeNombreEntidad(asig.nombre) : null)
+          || null;
         const tipo = colocaciones[0]?.tipo ?? asig?.tipo ?? null;
         return { colocaciones, provincia, tipo };
       };

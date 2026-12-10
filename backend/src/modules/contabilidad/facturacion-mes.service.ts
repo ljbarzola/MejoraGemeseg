@@ -5,6 +5,8 @@ import { FacturacionService, inferirTipoId, problemaIdentificacionFiscal, type F
 import { r2 } from '../ventas/cotizador-precios.util';
 
 const IVA_PCT = 15;
+/** Sin RUC o cédula no se factura (no sirve para el SRI); la pantalla lo muestra desmarcado y sin poder marcarse. */
+export const AVISO_SIN_IDENTIFICACION = 'Falta RUC o cédula: complétalo en Ventas → Directorio';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 
@@ -26,7 +28,7 @@ export interface ClientePropuesta {
   contratos: ContratoPropuesta[];
   /** Contratos del cliente que ya tienen factura ese mes. */
   yaFacturados: { agreementId: number; facturaId: number; numero: string | null; estado: string }[];
-  /** Falta algo para poder emitir después (RUC, correo). El borrador se crea igual. */
+  /** Falta algo para facturar (RUC o cédula: no se crea el borrador) o para enviar después (correo: el borrador se crea igual). */
   avisos: string[];
 }
 
@@ -84,7 +86,7 @@ export class FacturacionMesService {
         const identificacion = (sc.ruc || '').trim();
         const avisos: string[] = [];
         const tipo = sc.tipoIdentificacion || inferirTipoId(identificacion);
-        if (!identificacion) avisos.push('Falta el RUC o la cédula');
+        if (!identificacion) avisos.push(AVISO_SIN_IDENTIFICACION);
         else {
           const p = problemaIdentificacionFiscal(tipo, identificacion);
           if (p) avisos.push(p);
@@ -135,6 +137,8 @@ export class FacturacionMesService {
       if (vistos.has(id)) { omitir('Estaba repetido en la lista.'); continue; }
       vistos.add(id);
       if (!cli) { omitir('Ya no tiene contratos por facturar en este mes.'); continue; }
+      // Una factura sin RUC o cédula no sirve para el SRI: no se crea ni siquiera como borrador desde aquí.
+      if (!cli.identificacion) { omitir(AVISO_SIN_IDENTIFICACION); continue; }
       const pedidos = Array.isArray(pedido.contratos) ? pedido.contratos : [];
       const lineas: { agreementId: number; valor: number; c: ContratoPropuesta }[] = [];
       let problema = '';

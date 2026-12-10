@@ -7,6 +7,8 @@ import { PADRON_DDL } from './padron.schema';
 import { PadronCoreService } from './padron-core.service';
 import { CustodiasPersonalService } from '../../custodias/custodias-personal.service';
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
+import { UbicacionPuesto, cargarUbicacionesPuesto, ubicacionesDe } from './padron-ubicacion.util';
+import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
 import { AREAS_ORG, AreaOrg, DocumentoLeido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes } from './padron.util';
 
 export interface ActorPadron {
@@ -36,7 +38,20 @@ export interface PersonaFila {
   motivoSalidaId: number | null;
   motivoSalida: string | null;
   motivoCuentaRotacion: boolean | null;
+  /**
+   * Provincia que se muestra: la propia de la persona o, si no tiene, la de la entidad de su puesto (se deduce al leer, no se guarda).
+   * Lo que la persona tiene guardado de verdad es `provinciaPropia`.
+   */
   provincia: string | null;
+  provinciaPropia: string | null;
+  provinciaDeducida: boolean;
+  /** Sector de la entidad de su puesto (Ministerio, GAD, Salud…); null si no tiene puesto o la entidad no lo indica. */
+  sector: string | null;
+  /**
+   * Dónde trabaja según OPERACIONES: su puesto en un contrato activo (entidad, contrato y tipo público/privado). null si no tiene
+   * puesto; en ese caso la pantalla usa como respaldo la asignación vieja de RRHH.
+   */
+  asignacion: AsignacionPuestoFila | null;
   notas: string | null;
   origen: string;
   creadoEn: Date;
@@ -53,7 +68,20 @@ export interface PersonaFila {
   };
 }
 
-type FilaBd = Omit<PersonaFila, 'apellidos' | 'nombres' | 'nombreSeparadoExacto' | 'clave' | 'carpeta' | 'motivoSalida'> & {
+export interface AsignacionPuestoFila {
+  origen: 'PUESTO';
+  /** Id de la entidad en Operaciones (CPEntidadPublica), no el de la tabla vieja de RRHH. */
+  entidadId: number;
+  entidad: string;
+  tipo: 'PUBLICA' | 'PRIVADA';
+  contratoId: number;
+  contrato: string;
+  puesto: string;
+  /** Cuántos puestos activos tiene (si son varios, aquí va el primero). */
+  puestosTotal: number;
+}
+
+type FilaBd = Omit<PersonaFila, 'apellidos' | 'nombres' | 'nombreSeparadoExacto' | 'clave' | 'carpeta' | 'motivoSalida' | 'provinciaPropia' | 'provinciaDeducida' | 'sector' | 'asignacion'> & {
   claveRrhh: string | null;
   motivoNombre: string | null;
   driveCarpetaId: string | null;
@@ -107,7 +135,7 @@ export class PadronService implements OnModuleInit {
 
   // ───────────────────────────── Lectura ─────────────────────────────
 
-  async listar(companyId: number): Promise<{ personas: PersonaFila[]; lecturaCompletaHecha: boolean }> {
+  async listar(companyId: number, conUbicacion = true): Promise<{ personas: PersonaFila[]; lecturaCompletaHecha: boolean }> {
     try {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."area",
@@ -128,7 +156,8 @@ export class PadronService implements OnModuleInit {
         select: { cedula: true, camposPersonalizados: true },
       });
       const camposPorClave = new Map(fichas.map((f) => [f.cedula, f.camposPersonalizados as Record<string, unknown> | null]));
-      const personas = filas.map((f) => this.aFila(f, hayLectura, camposPorClave));
+      const ubicaciones = conUbicacion ? await cargarUbicacionesPuesto(this.prisma, companyId) : new Map<string, UbicacionPuesto[]>();
+      const personas = filas.map((f) => this.aFila(f, hayLectura, camposPorClave, ubicacionesDe(ubicaciones, [f.claveRrhh, f.cedula])));
       return { personas, lecturaCompletaHecha: hayLectura };
     } catch (err) {
       return this.falla(err, 'cargar el listado de personal');
@@ -202,13 +231,14 @@ export class PadronService implements OnModuleInit {
         where: { companyId_cedula: { companyId, cedula: clavePersona } },
         select: { cedula: true, camposPersonalizados: true },
       });
-      return this.aFila(f, hayLectura, new Map([[clavePersona, (ficha?.camposPersonalizados as Record<string, unknown> | null) ?? null]]));
+      const ubicaciones = await cargarUbicacionesPuesto(this.prisma, companyId);
+      return this.aFila(f, hayLectura, new Map([[clavePersona, (ficha?.camposPersonalizados as Record<string, unknown> | null) ?? null]]), ubicacionesDe(ubicaciones, [f.claveRrhh, f.cedula]));
     } catch (err) {
       return this.falla(err, 'cargar a la persona');
     }
   }
 
-  private aFila(f: FilaBd, hayLectura: boolean, camposPorClave: Map<string, Record<string, unknown> | null>): PersonaFila {
+  private aFila(f: FilaBd, hayLectura: boolean, camposPorClave: Map<string, Record<string, unknown> | null>, puestos: UbicacionPuesto[]): PersonaFila {
     const clave = f.claveRrhh ?? f.cedula ?? `ID-P${f.id}`;
     const sep = separarNombre(f.nombre, camposPorClave.get(clave) ?? null);
     const docs = Array.isArray(f.carpetaDocs) ? f.carpetaDocs : [];
@@ -216,8 +246,19 @@ export class PadronService implements OnModuleInit {
     const { claveRrhh: _c, motivoNombre, driveCarpetaId, driveVinculo, carpetaNombre, carpetaLeidaEn, carpetaDocs: _d, ...resto } = f;
     void _c;
     void _d;
+    // Provincia y sector se toman de la entidad del puesto SOLO al leer (no se escribe nada en la base de datos).
+    const primero = puestos[0] ?? null;
+    const propia = f.provincia?.trim() || null;
+    const deducida = propia ? null : (puestos.find((u) => u.provincia)?.provincia ?? (primero ? provinciaDeNombreEntidad(primero.entidad) : null));
     return {
       ...resto,
+      provincia: propia ?? deducida,
+      provinciaPropia: propia,
+      provinciaDeducida: !propia && !!deducida,
+      sector: puestos.find((u) => u.sector)?.sector ?? null,
+      asignacion: primero
+        ? { origen: 'PUESTO', entidadId: primero.entidadId, entidad: primero.entidad, tipo: primero.tipo, contratoId: primero.contratoId, contrato: primero.contrato, puesto: primero.puesto, puestosTotal: puestos.length }
+        : null,
       cedula: esDocumentoReal(f.cedula) ? f.cedula : null,
       apellidos: sep.apellidos,
       nombres: sep.nombres,
@@ -243,7 +284,7 @@ export class PadronService implements OnModuleInit {
    * completado). Ahora sale del padrón único, así que incluye también a quien Operaciones dio de alta.
    */
   async guardiasCompat(companyId: number, cedulasFueraPorMovimiento: Set<string>) {
-    const { personas } = await this.listar(companyId);
+    const { personas } = await this.listar(companyId, false);
     const carpetas = await this.prisma.employeeDriveFolder.findMany({
       where: { companyId, folderType: 'CUSTODIAS' },
       select: { cedula: true, folderId: true, lastSyncAt: true },
@@ -528,7 +569,7 @@ export class PadronService implements OnModuleInit {
         porClave.set(clave, nueva);
         const iguales = (porNombre.get(claveNombre(nombre)) ?? []).filter((p) => p.id !== nueva.id);
         for (const otra of iguales) {
-          await nuevoConflicto(companyId, 'POSIBLE_DUPLICADO', `${Math.min(nueva.id, otra.id)}-${Math.max(nueva.id, otra.id)}`, nueva.id, otra.id, `Dos personas con el mismo nombre y cédulas distintas (o una sin cédula): «${nombre}». No se unieron. Si son la misma, ponle la cédula a la que no la tiene desde Guardias → «Poner cédula» y da de baja la repetida.`);
+          await nuevoConflicto(companyId, 'POSIBLE_DUPLICADO', `${Math.min(nueva.id, otra.id)}-${Math.max(nueva.id, otra.id)}`, nueva.id, otra.id, `Dos personas con el mismo nombre y cédulas distintas (o una sin cédula): «${nombre}». No se unieron. Si son la misma, abre su ficha en Guardias, revisa la cédula correcta y registra la salida de la repetida.`);
         }
         porNombre.set(claveNombre(nombre), [...(porNombre.get(claveNombre(nombre)) ?? []), nueva]);
       }

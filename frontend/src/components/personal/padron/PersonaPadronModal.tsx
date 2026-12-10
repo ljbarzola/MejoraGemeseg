@@ -62,7 +62,7 @@ export default function PersonaPadronModal({
   const [cedulaPuesta, setCedulaPuesta] = useState(false);
   const [cargo, setCargo] = useState(persona?.cargo ?? '');
   const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? '');
-  const [provincia, setProvincia] = useState(persona?.provincia ?? '');
+  const [provincia, setProvincia] = useState(persona?.provinciaPropia ?? '');
   const [notas, setNotas] = useState(persona?.notas ?? '');
   // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
   const [campos, setCampos] = useState<Record<string, string>>(() => ({
@@ -323,7 +323,7 @@ export default function PersonaPadronModal({
         <div className="form-group">
           <label htmlFor="persona-provincia">Provincia</label>
           <select id="persona-provincia" value={provincia} onChange={(e) => setProvincia(e.target.value)}>
-            <option value="">Sin provincia</option>
+            <option value="">{persona?.provinciaDeducida && persona.provincia ? `Sin provincia propia (se toma de su puesto: ${persona.provincia})` : 'Sin provincia'}</option>
             {provinciaFueraDeLista && <option value={provincia}>{provincia}</option>}
             {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
