@@ -1,19 +1,23 @@
 import { useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BellRing, Mail, Layers } from 'lucide-react';
+import { BellRing, Mail, Layers, DoorOpen, Briefcase } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import VigilanteAvisosPanel from '../../components/personal/VigilanteAvisosPanel';
 import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import RequisitosGeneralesPanel from '../../components/personal/RequisitosGenerales';
+import ConfigMotivosSalidaPanel from '../../components/personal/padron/ConfigMotivosSalidaPanel';
+import ConfigCargosPanel from '../../components/personal/padron/ConfigCargosPanel';
 
-type Pestana = 'avisos' | 'correo' | 'requisitos';
+type Pestana = 'avisos' | 'correo' | 'requisitos' | 'motivos' | 'cargos';
 
 const PESTANAS = [
   { key: 'avisos' as const, label: 'Avisos de vencimientos', icon: BellRing },
   { key: 'correo' as const, label: 'Correo de envío', icon: Mail },
   { key: 'requisitos' as const, label: 'Requisitos generales', icon: Layers },
+  { key: 'motivos' as const, label: 'Motivos de salida', icon: DoorOpen },
+  { key: 'cargos' as const, label: 'Cargos y áreas', icon: Briefcase },
 ];
 
 /**
@@ -54,7 +58,7 @@ export default function ConfiguracionRrhhPage() {
     <div className="page-container">
       <RrhhPageHeader
         title="Configuración"
-        description="Lo que se ajusta una vez y usan el resto de pantallas: cuándo avisa el sistema de los vencimientos, desde qué correo salen los avisos y los documentos mínimos que se exigen a los guardias."
+        description="Lo que se ajusta una vez y usan el resto de pantallas: cuándo avisa el sistema de los vencimientos, desde qué correo salen los avisos, los documentos mínimos que se exigen a los guardias, los motivos con los que se registra una salida y los cargos con el área a la que pertenece cada uno."
       />
 
       <PageTabs
@@ -67,6 +71,8 @@ export default function ConfiguracionRrhhPage() {
       {pestana === 'avisos' && <VigilanteAvisosPanel onSucio={marcarSucio} />}
       {pestana === 'correo' && <CorreoEnvioPanel modulo="RRHH" onSucio={marcarSucio} />}
       {pestana === 'requisitos' && <RequisitosGeneralesPanel />}
+      {pestana === 'motivos' && <ConfigMotivosSalidaPanel />}
+      {pestana === 'cargos' && <ConfigCargosPanel />}
 
       {pendiente && (
         <ConfirmDialog

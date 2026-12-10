@@ -913,11 +913,6 @@ export class DriveService {
           lastSyncAt: new Date(),
         },
       });
-      const fichaFile = files.find(
-        (f: { id?: string; name?: string }) =>
-          f.name === FICHA_PERSONAL_FILENAME ||
-          f.name === FICHA_PERSONAL_FILENAME_LEGACY,
-      );
       for (const file of files) {
         if (NON_DOCUMENT_FILENAMES.includes(file.name)) continue;
         await this.prisma.employeeDocument.upsert({
@@ -943,20 +938,9 @@ export class DriveService {
         result.documentos++;
       }
 
-      try {
-        const fichaSynced = await this.syncFichaPersonal(
-          companyId,
-          cedula,
-          nombreGuardia,
-          guardiaFolder.id,
-          fichaFile?.id,
-        );
-        if (fichaSynced) result.fichasPersonales++;
-      } catch (fichaErr: any) {
-        result.errors.push(
-          `No se pudo guardar ${FICHA_PERSONAL_FILENAME} de ${nombreGuardia}: ${fichaErr.message}`,
-        );
-      }
+      // Desde 2026-12-09 la sincronización YA NO escribe nada en la carpeta del guardia: antes creaba o reescribía ahí
+      // un archivo con su ficha (datos.json / Datos_Personales.json). La base de datos es la fuente de la ficha;
+      // Drive solo se lee (padron/drive-lectura.service.ts, con permiso de solo lectura).
 
       if (entidad) {
         vistos.set(cedula, {
@@ -4403,92 +4387,7 @@ export class DriveService {
     });
   }
 
-  // Crea o sobrescribe Datos_Personales.json dentro de la carpeta del
-  // guardia. La ficha en Drive es un espejo de solo lectura: la fuente de la
-  // verdad es GuardiaFichaPersonal (editable desde la app). Nunca se lee de
-  // vuelta desde Drive. Un fallo aquí (ej. la carpeta solo está compartida
-  // como "Lector") no debe tumbar el resto del sync — el llamador ya
-  // envuelve esto en try/catch.
-  private async syncFichaPersonal(
-    companyId: number,
-    cedula: string,
-    nombreCarpeta: string,
-    folderId: string,
-    existingFileId: string | undefined,
-  ): Promise<boolean> {
-    // Vía el service (no prisma directo) para que los 9 campos "fijos" de
-    // abajo salgan ya resueltos: valor cargado a mano > columna legada >
-    // dato rescatado de la postulación (ver GuardiaFichaPersonalService.get,
-    // resolverCamposConPostulacion).
-    const ficha = await this.guardiaFichaPersonalService.get(companyId, cedula);
-    const campos = ficha.camposPersonalizados || {};
-    const apellidos = String(campos.apellidos || '').trim();
-    const nombres = String(campos.nombres || '').trim();
-
-    const payload = {
-      // La clave interna ID-<folderId> no es una cédula. Si todavía no hay
-      // una de 10 dígitos, el archivo queda con el campo vacío.
-      cedula: /^\d{10}$/.test(cedula) ? cedula : '',
-      apellidos: apellidos || null,
-      nombres: nombres || null,
-      nombreCompleto:
-        apellidos && nombres
-          ? formatNombrePersona(apellidos, nombres)
-          : nombreCarpeta,
-      // Refleja el mismo cálculo que "Activo: Sí/No" en la Ficha Personal de
-      // la app (última SALIDA completada = inactivo) — así RRHH puede ver el
-      // estado del guardia con solo abrir este archivo en Drive.
-      activo: ficha.activo,
-      telefono: campos.telefono || null,
-      email: campos.email || null,
-      puesto: campos.puesto_formal || null,
-      direccion: campos.direccion || null,
-      fechaNacimiento: campos.fecha_nacimiento || null,
-      contactoEmergenciaNombre: campos.contacto_emergencia_nombre || null,
-      contactoEmergenciaTelefono: campos.contacto_emergencia_telefono || null,
-      horario: campos.horario || null,
-      salarioAcordado:
-        campos.salario_acordado != null && campos.salario_acordado !== ''
-          ? Number(campos.salario_acordado)
-          : null,
-      camposPersonalizados: campos,
-      actualizadoEn: new Date().toISOString(),
-    };
-
-    const drive = this.getDriveClient();
-    const jsonPayload = JSON.stringify(payload, null, 2);
-
-    if (existingFileId) {
-      await drive.files.update({
-        fileId: existingFileId,
-        // `name` se manda siempre en el update (no solo al crear) para que
-        // un archivo legado "Datos_Personales.json" quede renombrado a
-        // FICHA_PERSONAL_FILENAME la primera vez que se vuelva a sincronizar.
-        requestBody: { name: FICHA_PERSONAL_FILENAME },
-        media: { mimeType: 'application/json', body: jsonPayload },
-        supportsAllDrives: true,
-      });
-    } else {
-      const clienteCreacion = await this.resolverClienteParaCrear(
-        drive,
-        folderId,
-      );
-      await clienteCreacion.files.create({
-        requestBody: {
-          name: FICHA_PERSONAL_FILENAME,
-          parents: [folderId],
-          mimeType: 'application/json',
-        },
-        media: { mimeType: 'application/json', body: jsonPayload },
-        fields: 'id',
-        supportsAllDrives: true,
-      });
-    }
-
-    return true;
-  }
-
-  // Análoga a syncFichaPersonal pero para Personal Administrativo: misma
+  // Espejo de la ficha de Personal Administrativo (la de guardias se eliminó el 2026-12-09, ver arriba): misma
   // mecánica de archivo espejo de solo lectura (datos.json), usando
   // AdministrativeStaffFicha en vez de GuardiaFichaPersonal — sin los campos
   // exclusivos de Guardias (puesto formal, horario) que no aplican aquí.

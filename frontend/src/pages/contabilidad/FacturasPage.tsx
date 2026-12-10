@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Ban, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Truck, Send, Trash2, Wallet } from 'lucide-react';
+import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Truck, Send, Trash2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -15,6 +15,7 @@ import FiltroFecha from '../../components/common/FiltroFecha';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
+import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
@@ -118,6 +119,7 @@ export default function FacturasPage() {
   const [version, setVersion] = useState(0);
 
   const [nueva, setNueva] = useState(false);
+  const [facturandoMes, setFacturandoMes] = useState(false);
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [cobrando, setCobrando] = useState<Factura | null>(null);
   const [eliminando, setEliminando] = useState<Factura | null>(null);
@@ -238,6 +240,11 @@ export default function FacturasPage() {
         description="Lo que facturas a tus clientes y cuánto te han pagado."
         actions={
           <>
+            {puedeEscribir && (
+              <button className="btn-secondary" onClick={() => setFacturandoMes(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="Propone una factura por cliente con sus contratos mensuales">
+                <CalendarCheck size={16} /> Facturar el mes
+              </button>
+            )}
             {puedeEscribir && (
               <button className="auth-btn" onClick={() => setNueva(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <FilePlus2 size={16} /> Nueva factura
@@ -368,6 +375,7 @@ export default function FacturasPage() {
         <ViajesFacturarTab puedeEscribir={puedeEscribir} version={version} onAbrir={(id) => setDetalleId(id)} onCambio={cambio} />
       )}
 
+      {facturandoMes && <FacturarMesModal onClose={() => setFacturandoMes(false)} onCreado={() => { cambio(); irA('facturas'); }} />}
       {nueva && <FacturaFormModal onClose={() => setNueva(false)} onGuardado={(d) => { setNueva(false); cambio(); setDetalleId(d.id); irA('facturas'); }} />}
       {detalleId !== null && (
         <FacturaDetalleModal facturaId={detalleId} puedeEscribir={puedeEscribir} abrir={abrirPaso ?? undefined} onClose={() => { setDetalleId(null); setAbrirPaso(null); }} onCambio={cambio} />

@@ -179,7 +179,7 @@ export class GuardiaOficinaService {
     // poder darles su PIN antes del primer día. Si la tabla no existe todavía, se sigue sin ellos.
     try {
       const listado = await this.prisma.$queryRaw<{ cedula: string; nombre: string }[]>`
-        SELECT "cedula", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true AND "cedula" IS NOT NULL`;
+        SELECT "cedula", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' AND "cedula" IS NOT NULL`;
       for (const g of listado) {
         const c = normalizarCedula(g.cedula);
         if (esCedulaConPin(c) && !porCedula.has(c)) porCedula.set(c, { cedula: c, nombre: g.nombre, puestos: new Set() });

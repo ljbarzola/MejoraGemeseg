@@ -1,0 +1,341 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Briefcase, User } from 'lucide-react';
+import FormModal, { type FaltaFormulario } from '../../common/FormModal';
+import DateInput from '../../common/DateInput';
+import { mensajeDeError } from '../../custodias/ClienteSelect';
+import { PROVINCIAS } from '../../../utils/entidadClasificacion';
+import {
+  crearPersonaPadron, editarPersonaPadron, getCargos, ponerCedulaPadron,
+  type CargoPersonal, type PersonaPadron,
+} from '../../../services/padron.service';
+import {
+  getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
+} from '../../../services/entidades.service';
+import { hoyEcuador } from './fechas';
+import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
+import AvisoCampo from '../../custodias/AvisoCampo';
+import { avisoCedula } from '../../../utils/validacionDatos';
+
+/** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
+const esClaveInterna = (clave: string) => /^(ID|TEMP|SC)-/i.test(clave.trim());
+
+/** Tarjeta con título e ícono, igual a las de la «Ficha personal» (GuardiaFichaModal). */
+function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode }) {
+  return (
+    <div style={{ background: '#f8fafc', border: '1px solid #dfe3ea', borderRadius: '14px', padding: '16px 18px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: subtitle ? '2px' : '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '26px', height: '26px', borderRadius: '8px', background: 'var(--azul-oscuro)', color: '#fff', flexShrink: 0 }}>
+          {icon}
+        </div>
+        <strong style={{ fontSize: '0.9rem', color: 'var(--azul-oscuro)' }}>{title}</strong>
+      </div>
+      {subtitle && <p style={{ margin: '0 0 12px 34px', fontSize: '0.78rem', color: '#718096' }}>{subtitle}</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px 14px', alignItems: 'start' }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * «Nueva persona» y «Editar datos» del listado de Guardias (RRHH). Guardias es solo personal de seguridad: no se elige
+ * tipo ni área (el área sale del cargo, que se edita en Configuración → «Cargos y áreas»).
+ * Dos tarjetas, con los mismos campos y valores de la «Ficha personal» del guardia (los de siempre más los campos
+ * personalizados de «Campos de la ficha personal»): al guardar, la persona va al padrón y los datos de ficha a su
+ * ficha (por la clave de la persona). En edición la cédula no se toca (se pone con «Poner cédula»).
+ * Los errores del servidor salen dentro de la ventana (FormModal los trae a la vista).
+ */
+export default function PersonaPadronModal({
+  persona, onClose, onGuardado,
+}: {
+  /** Si viene, es edición; si no, alta. */
+  persona?: PersonaPadron | null;
+  onClose: () => void;
+  onGuardado: (r: { nombre: string; edicion: boolean }) => void;
+}) {
+  const edicion = !!persona;
+  const [apellidos, setApellidos] = useState(persona?.apellidos ?? '');
+  const [nombres, setNombres] = useState(persona?.nombres ?? '');
+  // Cédula: en el alta se escribe; en la edición solo se puede escribir si la persona aún no tiene (como en la ficha de siempre).
+  const [cedula, setCedula] = useState('');
+  // La cédula escrita en la edición se pone una sola vez (si luego falla otro paso, al reintentar no se repite).
+  const [cedulaPuesta, setCedulaPuesta] = useState(false);
+  const [cargo, setCargo] = useState(persona?.cargo ?? '');
+  const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? '');
+  const [provincia, setProvincia] = useState(persona?.provincia ?? '');
+  const [notas, setNotas] = useState(persona?.notas ?? '');
+  // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
+  const [campos, setCampos] = useState<Record<string, string>>(() => ({
+    ...(persona?.telefono ? { telefono: persona.telefono } : {}),
+    ...(persona?.correo ? { email: persona.correo } : {}),
+  }));
+  const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
+  const [fichaLista, setFichaLista] = useState(false);
+  const [fichaDisponible, setFichaDisponible] = useState(true);
+  const [fechaInvalida, setFechaInvalida] = useState(false);
+  const [cargos, setCargos] = useState<CargoPersonal[]>([]);
+  const [cargandoCargos, setCargandoCargos] = useState(true);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  // Si la persona ya se agregó pero falló guardar su ficha, al reintentar solo se repite la ficha (sin duplicarla).
+  const [creada, setCreada] = useState<{ id: number; clave: string } | null>(null);
+  const hoy = hoyEcuador();
+
+  useEffect(() => {
+    getCargos()
+      .then((c) => setCargos(Array.isArray(c) ? c : []))
+      .catch(() => setError('No se pudo cargar la lista de cargos. Cierra la ventana e inténtalo de nuevo.'))
+      .finally(() => setCargandoCargos(false));
+  }, []);
+
+  // Definiciones de campos (las de «Campos de la ficha personal») y, al editar, lo ya guardado en la ficha.
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      let defs: PersonalFieldDefinition[] = [];
+      try {
+        defs = await getPersonalFieldDefinitions('GUARDIA');
+      } catch {
+        if (vivo) setError('No se pudieron cargar los campos de la ficha. Cierra la ventana e inténtalo de nuevo.');
+      }
+      if (!vivo) return;
+      setFieldDefs(defs);
+      if (persona) {
+        try {
+          const f = await getGuardiaFicha(persona.clave);
+          if (!vivo) return;
+          const guardados = f?.camposPersonalizados ?? {};
+          setCampos((prev) => {
+            const sig: Record<string, string> = { ...guardados };
+            if (!sig.telefono && prev.telefono) sig.telefono = prev.telefono;
+            if (!sig.email && prev.email) sig.email = prev.email;
+            return sig;
+          });
+          if (guardados.apellidos?.trim() && guardados.nombres?.trim()) {
+            setApellidos(guardados.apellidos);
+            setNombres(guardados.nombres);
+          }
+        } catch {
+          // Sin la ficha cargada no se escribe encima de ella: se guardan solo los datos del listado.
+          if (vivo) setFichaDisponible(false);
+        }
+      }
+      if (vivo) setFichaLista(true);
+    })();
+    return () => { vivo = false; };
+  }, [persona]);
+
+  // Solo personal de seguridad. Un cargo que ya tenía la persona y que se desactivó sigue apareciendo para no perderlo.
+  const cargosSeguridad = useMemo(() => cargos.filter((c) => c.activo && c.area === 'SEGURIDAD'), [cargos]);
+  const cargoActualFueraDeLista = !!cargo && !cargosSeguridad.some((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
+  const provinciaFueraDeLista = !!provincia && !PROVINCIAS.includes(provincia);
+
+  // La fecha de ingreso y el teléfono/correo se piden una sola vez, arriba; el resto sale de la configuración de la ficha.
+  const camposPersonales = fieldDefs.filter((f) => f.category === 'PERSONAL' && f.key !== 'email');
+  const camposLaborales = fieldDefs.filter((f) => f.category === 'LABORAL' && f.key !== 'fecha_ingreso');
+  const correoRequerido = fieldDefs.some((f) => f.key === 'email' && f.required);
+  // Informativo (nunca bloquea): campos marcados «requerido» en la configuración de la ficha que aún no tienen valor.
+  const requeridosSinCompletar = fieldDefs.filter((f) => f.required && !(f.key === 'fecha_ingreso' ? fechaIngreso : (campos[f.key] ?? '').trim())).length;
+  const poner = (key: string, valor: string) => setCampos((prev) => ({ ...prev, [key]: valor }));
+
+  // Cédula que se escribe en la edición (solo si aún no tiene): mismas reglas del antiguo «Poner cédula».
+  const poneCedula = edicion && !persona!.cedula && !cedulaPuesta;
+  const problemaCedula = !poneCedula || !cedula ? null
+    : /^(ID|TEMP|SC)-/i.test(cedula) ? 'No puede empezar con «ID-», «TEMP-» ni «SC-»: son claves internas, no un documento.'
+    : cedula.length < 5 ? `Faltan ${5 - cedula.length} caracteres: debe tener al menos 5.` : null;
+
+  const faltan: FaltaFormulario[] = [];
+  if (problemaCedula) faltan.push({ id: 'persona-cedula', etiqueta: 'Cédula o documento', tipo: 'revisar' });
+  if (!apellidos.trim()) faltan.push({ id: 'persona-apellidos', etiqueta: 'Apellidos' });
+  if (!nombres.trim()) faltan.push({ id: 'persona-nombres', etiqueta: 'Nombres' });
+  if (cargandoCargos || !cargo) faltan.push({ id: 'persona-cargo', etiqueta: 'Cargo' });
+  if (!fechaIngreso && !fechaInvalida && !(edicion && !persona?.fechaIngreso)) faltan.push({ id: 'persona-ingreso', etiqueta: 'Fecha de ingreso' });
+  if (fechaInvalida) faltan.push({ id: 'persona-ingreso', etiqueta: 'Fecha de ingreso', tipo: 'revisar' });
+  if (!fichaLista) faltan.push({ id: 'persona-apellidos', etiqueta: 'Cargando datos…', tipo: 'revisar' });
+
+  async function guardarFicha(clave: string) {
+    await setGuardiaFicha(clave, {
+      camposPersonalizados: {
+        ...campos,
+        apellidos: apellidos.trim(),
+        nombres: nombres.trim(),
+        ...(fechaIngreso ? { fecha_ingreso: fechaIngreso } : {}),
+      },
+      // Igual que la «Ficha personal»: la cédula solo va si es una de verdad (las claves internas no lo son).
+      // La cédula de quien aún no la tiene se pone con ponerCedulaPadron (mueve lo de Operaciones y no cambia la clave de la ficha).
+      cedulaIngresada: esClaveInterna(clave) ? '' : clave,
+    });
+  }
+
+  async function guardar() {
+    setError('');
+    if (fechaIngreso && fechaIngreso > hoy) {
+      setError('La fecha de ingreso no puede ser futura.');
+      return;
+    }
+    const nombre = `${apellidos.trim()} ${nombres.trim()}`.replace(/\s+/g, ' ');
+    const telefono = (campos.telefono ?? '').trim();
+    const correo = (campos.email ?? '').trim();
+    const datosPadron = {
+      cargo: cargo || null,
+      telefono: telefono || null,
+      correo: correo || null,
+      provincia: provincia || null,
+      ...(fechaIngreso ? { fechaIngreso } : {}),
+    };
+    setSaving(true);
+    try {
+      if (persona) {
+        if (poneCedula && cedula.trim()) {
+          const r = await ponerCedulaPadron(persona.id, cedula.trim());
+          setCedulaPuesta(true);
+          window.dispatchEvent(new CustomEvent(EVENTO_PERSONA_ACTUALIZADA, { detail: { name: r.nombre, cedula: r.cedula ?? cedula.trim(), nombreAnterior: persona.nombre } }));
+        }
+        await editarPersonaPadron(persona.id, { nombre, ...datosPadron, notas: notas.trim() || null });
+        if (fichaDisponible) await guardarFicha(persona.clave);
+      } else {
+        let alta = creada;
+        if (alta) {
+          // Reintento: la persona ya está en el listado; se actualiza con lo que se haya corregido y se repite la ficha.
+          await editarPersonaPadron(alta.id, { nombre, ...datosPadron });
+        } else {
+          const r = await crearPersonaPadron({ nombre, cedula: cedula.trim() || null, ...datosPadron, fechaIngreso: fechaIngreso || null });
+          alta = { id: r.id, clave: r.clave };
+          setCreada(alta);
+        }
+        try {
+          await guardarFicha(alta.clave);
+        } catch (err) {
+          setError(`${nombre} ya se agregó al listado, pero no se pudieron guardar los datos de su ficha. ${mensajeDeError(err, 'Pulsa «Agregar al listado» para reintentar.')}`);
+          return;
+        }
+      }
+      onGuardado({ nombre, edicion });
+    } catch (err) {
+      setError(mensajeDeError(err, edicion ? 'No se pudieron guardar los cambios. Inténtalo de nuevo.' : 'No se pudo agregar a la persona. Inténtalo de nuevo.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const renderCampo = (f: PersonalFieldDefinition) => {
+    const id = `persona-ficha-${f.key}`;
+    const rotulo = <>{f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</>;
+    if (f.type === 'BOOLEAN') {
+      return (
+        <div className="form-group" key={f.id}>
+          <label htmlFor={id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <input id={id} type="checkbox" checked={campos[f.key] === 'true'} onChange={(e) => poner(f.key, String(e.target.checked))} style={{ width: '16px', height: '16px' }} />
+            {rotulo}
+          </label>
+        </div>
+      );
+    }
+    return (
+      <div className="form-group" key={f.id}>
+        <label htmlFor={id}>{rotulo}</label>
+        {f.type === 'DATE' ? (
+          <DateInput id={id} value={campos[f.key] ?? ''} onChange={(v) => poner(f.key, v)} min="1900-01-01" />
+        ) : (
+          <input
+            id={id}
+            type={f.type === 'NUMBER' ? 'number' : f.key === 'telefono' ? 'tel' : 'text'}
+            value={campos[f.key] ?? ''}
+            maxLength={f.key === 'telefono' ? 30 : undefined}
+            onChange={(e) => poner(f.key, e.target.value)}
+            autoComplete="off"
+          />
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <FormModal
+      title={edicion ? `Ficha de ${persona!.nombre}` : 'Nueva persona'}
+      descripcion={edicion
+        ? `${persona!.activo ? 'En servicio' : 'Ya salió'}. Aquí están sus datos personales y laborales (los mismos del alta). ${requeridosSinCompletar > 0 ? `Faltan ${requeridosSinCompletar} campo(s) marcados como requeridos. ` : ''}${persona!.cedula ? 'La cédula ya puesta no se cambia.' : 'Aún no tiene cédula: puedes escribirla aquí.'}`
+        : 'Agrega a una persona de seguridad al listado. Operaciones la verá en su propio listado.'}
+      onClose={onClose}
+      onSubmit={guardar}
+      submitLabel={edicion ? 'Guardar cambios' : 'Agregar al listado'}
+      saving={saving}
+      error={error}
+      tamano="lg"
+      faltan={faltan}
+      alineado
+    >
+      {!fichaDisponible && (
+        <p style={{ margin: 0, fontSize: '0.8rem', color: '#975a16' }}>
+          No se pudo leer su ficha personal; se guardarán solo los datos del listado y la ficha quedará como está.
+        </p>
+      )}
+
+      <SeccionCard
+        icon={<User size={14} />}
+        title="Datos personales"
+        subtitle={edicion ? undefined : 'La cédula se puede escribir después, abriendo su ficha. El correo de contacto es el que usa Cumplimiento para los recordatorios.'}
+      >
+        <div className="form-group">
+          <label htmlFor="persona-apellidos">Apellidos *</label>
+          <input id="persona-apellidos" type="text" value={apellidos} maxLength={80} onChange={(e) => setApellidos(e.target.value)} placeholder="Ej. Mendoza Torres" autoComplete="off" />
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-nombres">Nombres *</label>
+          <input id="persona-nombres" type="text" value={nombres} maxLength={80} onChange={(e) => setNombres(e.target.value)} placeholder="Ej. Carlos Andrés" autoComplete="off" />
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-cedula">Cédula o documento</label>
+          <input
+            id="persona-cedula" type="text" maxLength={20} autoComplete="off"
+            value={edicion && persona!.cedula ? persona!.cedula : cedula}
+            // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
+            onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
+            placeholder="Cédula, pasaporte u otro documento"
+            disabled={!!creada || (edicion && (!!persona!.cedula || cedulaPuesta))}
+            aria-invalid={!!problemaCedula}
+          />
+          {problemaCedula && <span style={{ fontSize: '0.75rem', color: '#c53030' }}>{problemaCedula}</span>}
+          {poneCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-ficha-email">
+            Correo de contacto{correoRequerido && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}
+          </label>
+          <input id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} onChange={(e) => poner('email', e.target.value)} autoComplete="off" />
+        </div>
+        {camposPersonales.map(renderCampo)}
+      </SeccionCard>
+
+      <SeccionCard icon={<Briefcase size={14} />} title="Datos laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
+        <div className="form-group">
+          <label htmlFor="persona-cargo">Cargo *</label>
+          <select id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
+            <option value="">{cargandoCargos ? 'Cargando cargos…' : 'Selecciona un cargo…'}</option>
+            {cargoActualFueraDeLista && <option value={cargo}>{cargo}</option>}
+            {cargosSeguridad.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
+          <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max={hoy} min="1950-01-01" onInvalidoChange={setFechaInvalida} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-provincia">Provincia</label>
+          <select id="persona-provincia" value={provincia} onChange={(e) => setProvincia(e.target.value)}>
+            <option value="">Sin provincia</option>
+            {provinciaFueraDeLista && <option value={provincia}>{provincia}</option>}
+            {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </div>
+        {camposLaborales.map(renderCampo)}
+        {edicion && (
+          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+            <label htmlFor="persona-notas">Notas</label>
+            <textarea id="persona-notas" rows={2} value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" />
+          </div>
+        )}
+      </SeccionCard>
+    </FormModal>
+  );
+}

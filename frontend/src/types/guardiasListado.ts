@@ -1,4 +1,4 @@
-/** Listado propio de guardias de Operaciones y Custodias (2026-12-08): separado del padrón de RRHH, sin Drive. */
+/** Listado de personal de seguridad de Operaciones y Custodias: el mismo padrón único que mantiene RRHH (desde 2026-12-09). */
 export type AreaGuardia = 'PUESTOS' | 'CUSTODIAS' | 'AMBOS';
 
 export const AREA_ETIQUETA: Record<AreaGuardia, string> = { PUESTOS: 'Puestos', CUSTODIAS: 'Custodias', AMBOS: 'Ambos' };
@@ -15,8 +15,13 @@ export interface GuardiaListado {
   activo: boolean;
   bajaEn: string | null;
   bajaMotivo: string | null;
+  /** Salida real, 'AAAA-MM-DD' (solo si está de baja). */
+  fechaSalida: string | null;
+  /** Motivo de salida elegido de la lista editable de RRHH. */
+  motivoSalida: string | null;
+  cargo: string | null;
   notas: string | null;
-  origen: 'MANUAL' | 'IMPORTADO' | 'SEMBRADO';
+  origen: 'MANUAL' | 'IMPORTADO' | 'SEMBRADO' | 'RRHH';
   creadoEn: string;
   /** Puestos donde tiene turno hoy (por cédula). */
   puestos: string[];

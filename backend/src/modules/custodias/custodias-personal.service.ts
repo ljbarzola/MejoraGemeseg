@@ -71,8 +71,8 @@ export class CustodiasPersonalService {
 
     try {
       await this.prisma.$executeRaw`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "origen", "creadoPor")
-        VALUES (${companyId}, ${ingresada}, ${nombre}, ${dto.telefono?.trim() || null}, ${dto.email?.trim() || null}, 'CUSTODIAS', 'MANUAL', ${userId})`;
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "origen", "creadoPor", "cargo")
+        VALUES (${companyId}, ${ingresada}, ${nombre}, ${dto.telefono?.trim() || null}, ${dto.email?.trim() || null}, 'CUSTODIAS', 'MANUAL', ${userId}, 'Custodio')`;
     } catch (err) {
       if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe un guardia con esa cédula.');
       this.logger.error(`No se pudo crear a «${nombre}»: ${(err as Error).message}`, (err as Error).stack);

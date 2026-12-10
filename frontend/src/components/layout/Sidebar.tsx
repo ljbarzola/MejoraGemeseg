@@ -238,9 +238,11 @@ export default function Sidebar() {
   // Contabilidad (2026-11-16): el dinero de las custodias, con su propio permiso. Por ahora solo cubre eso.
   const contabilidadSubItems = [
     { label: 'Dashboard', path: '/contabilidad', icon: '📊' },
-    { label: 'Pagos', path: '/contabilidad/pagos', icon: '💰' },
-    { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾' },
+    // Grupos del submenú (2026-12-10): títulos pequeños con el `grupo` genérico de los ítems.
+    { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾', grupo: 'Facturación y cobro' },
     { label: 'Cobros', path: '/contabilidad/cobros', icon: '🏦' },
+    { label: 'Conciliación bancaria', path: '/contabilidad/conciliacion', icon: '⚖️' },
+    { label: 'Pagos', path: '/contabilidad/pagos', icon: '💰', grupo: 'Pagos y gastos' },
     { label: 'Gastos', path: '/contabilidad/gastos', icon: '🧮' },
     { label: 'Proveedores', path: '/contabilidad/proveedores', icon: '🚚' },
     { label: 'Caja chica', path: '/contabilidad/caja-chica', icon: '👛' },

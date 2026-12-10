@@ -12,6 +12,7 @@ import { GuardiaOficinaService } from './guardia-oficina.service';
 import { GUARDIA_DDL } from './guardia.schema';
 import { GuardiasListadoController } from '../guardias-listado/guardias-listado.controller';
 import { GuardiasListadoService } from '../guardias-listado/guardias-listado.service';
+import { PadronCoreService } from '../../personal/padron/padron-core.service';
 
 /**
  * App del guardia (`/guardia`, 2026-12-07). Reutiliza las llegadas (CPLlegada, turnos del horario, tolerancia,
@@ -20,7 +21,7 @@ import { GuardiasListadoService } from '../guardias-listado/guardias-listado.ser
 @Module({
   imports: [PrismaModule, PermissionsModule, NotificationsModule, CPLlegadasModule, CPBitacorasModule],
   controllers: [GuardiaAppController, GuardiaOficinaController, GuardiasListadoController],
-  providers: [GuardiaAuthService, GuardiaCelularGuard, GuardiaSesionGuard, GuardiaAppService, GuardiaOficinaService, GuardiasListadoService],
+  providers: [GuardiaAuthService, GuardiaCelularGuard, GuardiaSesionGuard, GuardiaAppService, GuardiaOficinaService, GuardiasListadoService, PadronCoreService],
 })
 export class GuardiaModule implements OnModuleInit {
   private readonly logger = new Logger(GuardiaModule.name);

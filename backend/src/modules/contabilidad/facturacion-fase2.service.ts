@@ -43,8 +43,11 @@ export class FacturacionFase2Service {
       orderBy: { id: 'asc' },
     });
     const hechas = await this.prisma.$queryRaw<{ agreementId: number; id: number; numero: string | null; estado: string }[]>`
-      SELECT "agreementId", "id", "numero", "estado" FROM "ContabFactura"
-      WHERE "companyId" = ${companyId} AND "periodo" = ${mes} AND "agreementId" IS NOT NULL AND "estado" <> 'ANULADA'`;
+      SELECT x."agreementId", f."id", f."numero", f."estado" FROM (
+        SELECT "agreementId", "facturaId" FROM "ContabFacturaContrato" WHERE "companyId" = ${companyId} AND "periodo" = ${mes}
+        UNION
+        SELECT "agreementId", "id" FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "periodo" = ${mes} AND "agreementId" IS NOT NULL
+      ) x JOIN "ContabFactura" f ON f."id" = x."facturaId" AND f."estado" <> 'ANULADA'`;
     const porContrato = new Map(hechas.map((h) => [h.agreementId, h]));
     return {
       mes,
@@ -209,6 +212,9 @@ export class FacturacionFase2Service {
         subject: `Factura ${factura.numero} — ${empresa.name}`,
         bodyText: `Estimados ${factura.clienteNombre},\n\nAdjuntamos la factura ${factura.numero} por ${factura.total.toFixed(2)} USD.\n\nSaludos,\n${empresa.name}`,
         fromName: empresa.name,
+        // 2026-12-09: sale por la casilla de Contabilidad (Configuración → Correo de envío) y, si no tiene, por la general.
+        companyId,
+        modulo: 'CONTABILIDAD',
         attachments: [{ filename: `factura_${factura.numero}.pdf`, contentType: 'application/pdf', content: pdf }],
       });
       await registrar('ENVIADO');

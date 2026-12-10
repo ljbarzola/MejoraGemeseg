@@ -21,6 +21,7 @@ import { SectionPermissionGuard } from '../../common/guards/section-permission.g
 import { Section } from '../../common/decorators/section.decorator';
 import { FacturacionService, type CobroDto, type FacturaDto } from './facturacion.service';
 import { FacturaPdfService } from './factura-pdf.service';
+import { FacturacionMesService } from './facturacion-mes.service';
 import { FacturacionFase2Service } from './facturacion-fase2.service';
 import { FacturacionFase3Service, type NotaCreditoDto, type RetencionDto } from './facturacion-fase3.service';
 import { excelAnexo, excelCartera, excelEstadoCuenta, excelNotasCredito, excelRetenciones, excelVentas } from './reportes-excel.util';
@@ -36,6 +37,7 @@ export class FacturacionController {
     private readonly pdf: FacturaPdfService,
     private readonly fase2: FacturacionFase2Service,
     private readonly fase3: FacturacionFase3Service,
+    private readonly mes: FacturacionMesService,
   ) {}
 
   private empresa(req: any): number {
@@ -114,6 +116,19 @@ export class FacturacionController {
   @Section('CONTABILIDAD', 'write')
   generarContratos(@Req() req: any, @Body() body: { mes?: string; agreementIds?: number[] }) {
     return this.fase2.generarDeContratos(this.empresa(req), req.user.userId, body?.mes ?? '', body?.agreementIds ?? []);
+  }
+
+  // «Facturar el mes» (2026-12-09): vista previa por cliente y creación de los borradores.
+  @Get('facturas/mes/propuesta')
+  @Section('CONTABILIDAD', 'view')
+  propuestaMes(@Req() req: any, @Query('mes') mes?: string) {
+    return this.mes.propuesta(this.empresa(req), mes ?? '');
+  }
+
+  @Post('facturas/mes/generar')
+  @Section('CONTABILIDAD', 'write')
+  generarMes(@Req() req: any, @Body() body: { mes?: string; clientes?: { salesClientId?: number; contratos?: { agreementId?: number; valor?: number }[] }[] }) {
+    return this.mes.generar(this.empresa(req), req.user.userId, body?.mes ?? '', body?.clientes ?? []);
   }
 
   @Get('facturas/viajes')

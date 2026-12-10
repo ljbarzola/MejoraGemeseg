@@ -70,6 +70,7 @@ const ContabilidadDashboard = lazy(() => import('./pages/contabilidad/Contabilid
 const ContabilidadConfiguracionPage = lazy(() => import('./pages/contabilidad/ContabilidadConfiguracionPage'));
 const FacturasPage = lazy(() => import('./pages/contabilidad/FacturasPage'));
 const CobrosPage = lazy(() => import('./pages/contabilidad/CobrosPage'));
+const ConciliacionPage = lazy(() => import('./pages/contabilidad/ConciliacionPage'));
 const GastosPage = lazy(() => import('./pages/contabilidad/GastosPage'));
 const ProveedoresPage = lazy(() => import('./pages/contabilidad/ProveedoresPage'));
 const CajaChicaPage = lazy(() => import('./pages/contabilidad/CajaChicaPage'));
@@ -593,6 +594,7 @@ function AppInner() {
         <Route path="/contabilidad/trabajador" element={<Navigate to="/contabilidad/pagos" replace />} />
         <Route path="/contabilidad/facturas" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><FacturasPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/cobros" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CobrosPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/conciliacion" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ConciliacionPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/gastos" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><GastosPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/proveedores" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ProveedoresPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/caja-chica" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CajaChicaPage /></SectionRoute></ProtectedLayout>} />

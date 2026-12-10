@@ -259,3 +259,8 @@ export const FACTURACION_DDL: string[] = [
     WHEN duplicate_object THEN NULL;
   END $$`,
 ];
+
+// 2026-12-09: tablas de «Facturar el mes» y de los recordatorios de cobro. Van al final porque tienen FK a ContabFactura.
+import { FACTURACION_MES_DDL } from './facturacion-mes.schema';
+import { RECORDATORIOS_DDL } from './cobro-recordatorios.schema';
+FACTURACION_DDL.push(...FACTURACION_MES_DDL, ...RECORDATORIOS_DDL);

@@ -17,6 +17,7 @@ import {
 import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
 import { DriveService } from './services/drive.service';
+import { PadronService } from './padron/padron.service';
 import { DocumentReviewService } from './services/document-review.service';
 import { DocumentExtractionService } from './services/document-extraction.service';
 import { ReclutamientoIaService } from './services/reclutamiento-ia.service';
@@ -59,6 +60,7 @@ export class DriveController {
     private readonly documentExtractionService: DocumentExtractionService,
     private readonly reclutamientoIaService: ReclutamientoIaService,
     private readonly permissionsService: PermissionsService,
+    private readonly padron: PadronService,
   ) {}
 
   // El controller entero exige @Section('RRHH','view'), pero esta ruta
@@ -105,34 +107,31 @@ export class DriveController {
   // esta misma carpeta configurada con type='CUMPLIMIENTO'.
   @Post('drive/sync-entidades')
   @Section('RRHH', 'write')
-  syncEntidadesFolder(@Req() req: any) {
-    return this.driveService.syncEntidadesFolder(
-      req.user.companyId,
-      req.user.userId,
-    );
+  async syncEntidadesFolder(@Req() req: any) {
+    const r = await this.driveService.syncEntidadesFolder(req.user.companyId, req.user.userId);
+    await this.padron.migrarEmpresa(req.user.companyId);
+    return r;
   }
 
   @Post('drive/sync-personal-admin')
   @Section('RRHH', 'write')
-  syncPersonalAdminFolder(@Req() req: any) {
-    return this.driveService.syncPersonalAdminFolder(
-      req.user.companyId,
-      req.user.userId,
-    );
+  async syncPersonalAdminFolder(@Req() req: any) {
+    const r = await this.driveService.syncPersonalAdminFolder(req.user.companyId, req.user.userId);
+    await this.padron.migrarEmpresa(req.user.companyId);
+    return r;
   }
 
   // Alta manual de personal administrativo: crea su carpeta en Drive, su fila
   // en el listado y su ficha.
   @Post('drive/personal-admin')
   @Section('RRHH', 'write')
-  crearPersonalAdministrativo(
+  async crearPersonalAdministrativo(
     @Body() body: CrearPersonalAdministrativoDto,
     @Req() req: any,
   ) {
-    return this.driveService.crearPersonalAdministrativo(
-      req.user.companyId,
-      body,
-    );
+    const r = await this.driveService.crearPersonalAdministrativo(req.user.companyId, body);
+    await this.padron.migrarEmpresa(req.user.companyId);
+    return r;
   }
 
   @Get('drive/compliance/:cedula')
@@ -547,6 +546,7 @@ export class DriveController {
             req.user.companyId,
             req.user.userId,
           );
+    await this.padron.migrarEmpresa(req.user.companyId);
     return { contratacion, sync };
   }
 

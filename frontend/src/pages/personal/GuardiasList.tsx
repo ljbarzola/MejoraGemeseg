@@ -1,9 +1,8 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RefreshCw, Settings, Settings2, X, Users, Building2, Landmark, UserX, LogOut, IdCard, ArrowRightLeft, CalendarDays } from 'lucide-react';
+import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
-import PonerCedulaModal from '../../components/custodias/PonerCedulaModal';
 import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../components/custodias/EmpleadoSelect';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -33,24 +32,39 @@ import {
 } from '../../services/entidades.service';
 import GuardiasExportModal from '../../components/personal/GuardiasExportModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
+import PersonaFichaModal from '../../components/personal/padron/PersonaFichaModal';
+import FranjaKpisGuardias from '../../components/personal/padron/FranjaKpisGuardias';
+import SalidaPersonaModal from '../../components/personal/padron/SalidaPersonaModal';
+import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/personal/padron/CarpetaDriveCelda';
+import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
+import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
+import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
+import { diaLegible } from '../../components/personal/padron/fechas';
+import { mensajeDeError } from '../../components/custodias/ClienteSelect';
+import {
+  getPadron, reactivarPersonaPadron,
+  type AreaOrg, type PersonaPadron,
+} from '../../services/padron.service';
 import OpenFolderButton from '../../components/common/OpenFolderButton';
 import { getDriveConfig, saveDriveConfig, testDriveConnection, quitarGuardiaFueraDeLista } from '../../services/personal.service';
-import { registrarSalida, getCedulasFuera } from '../../services/movimiento-personal.service';
-import GuardiaFichaModal from '../../components/personal/GuardiaFichaModal';
 import MovimientoDetalleModal from '../../components/personal/MovimientoDetalleModal';
 import PersonalFieldsConfigModal from '../../components/personal/PersonalFieldsConfigModal';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useToast } from '../../contexts/ToastContext';
 import { cedulaVisible } from '../../utils/postulacionValidacion';
 import { extractDriveFolderId, buildDriveFolderLink } from '../../utils/driveLink';
-import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 
 interface GuardiaRow {
   name: string;
   apellidos: string;
   nombres: string;
   nombreSeparadoExacto: boolean;
+  /** Clave con la que RRHH identifica a la persona (ficha, asignaciones, movimientos). Puede ser interna: no se muestra. */
   cedula: string;
+  /** Lo que se MUESTRA: la cédula de verdad o «Sin cédula». */
+  cedulaTexto: string;
+  sinCedula: boolean;
   asignacion: AsignacionGuardia | null;
   entidad: Entidad | null;
   fuera: boolean;
@@ -58,13 +72,14 @@ interface GuardiaRow {
   sinCarpeta: boolean;
   /** Día de ingreso (AAAA-MM-DD) de su ficha; solo lo trae el padrón. */
   fechaIngreso?: string | null;
+  /** Solo en el padrón único de RRHH (no en el modo Operaciones). */
+  persona?: PersonaPadron;
+  cargo?: string | null;
+  areaOrg?: AreaOrg;
+  fechaSalida?: string | null;
+  motivoSalida?: string | null;
+  carpetaEstado?: 'ENCONTRADA' | 'SIN_CARPETA' | 'SIN_LEER';
 }
-
-/** «AAAA-MM-DD» → «03/12/2026» sin pasar por zonas horarias (es un día, no un instante). */
-const diaLegible = (iso?: string | null) => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
-};
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
@@ -72,23 +87,9 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
   PRIVADA: { bg: '#e9d8fd', fg: '#6b46c1' },
 };
 
-function KpiCard({ icon, value, label, color }: { icon: React.ReactNode; value: number; label: string; color: string }) {
-  return (
-    <div style={{
-      background: 'white', borderRadius: '16px', padding: '20px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-      borderLeft: `4px solid ${color}`, display: 'flex', alignItems: 'center', gap: '14px',
-    }}>
-      <div style={{ color, display: 'flex' }}>{icon}</div>
-      <div>
-        <div style={{ fontSize: '1.8rem', fontWeight: 700, color }}>{value}</div>
-        <div style={{ fontSize: '0.85rem', color: '#718096' }}>{label}</div>
-      </div>
-    </div>
-  );
-}
-
 /**
- * Lista de guardias. En RRHH (`/rrhh/guardias`) trae todo: Drive, fichas, asignaciones y salidas. En el modo
+ * Listado de personal. En RRHH (`/rrhh/guardias`) lee el PADRÓN ÚNICO (`getPadron`, con cargo, salida y carpeta de Drive) más asignaciones y fichas, y
+ * muestra SOLO personal de seguridad (los administrativos tienen su submódulo); abre en «En servicio». En el modo
  * Operaciones (`/operaciones/guardias` y `/custodias/guardias`, `modoOperaciones`) no llama a nada de RRHH (el usuario
  * puede no tener esa sección): muestra el padrón con su fecha de ingreso y su estado (solo lectura, lo marca RRHH) y
  * lo único que se puede escribir es la cédula de quien aparece «Sin cédula» y la fecha de ingreso.
@@ -99,9 +100,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const { canWrite } = usePerm();
   const { showToast } = useToast();
   const canEdit = !modoOperaciones && canWrite('RRHH');
-  // «Poner cédula» y «Fecha de ingreso» escriben con el permiso de Operaciones, en el modo Operaciones.
+  // «Fecha de ingreso» escribe con el permiso de Operaciones, en el modo Operaciones. La cédula se pone en la ficha de la persona.
   const puedePonerCedula = canWrite('OPERACIONES');
-  const [poniendoCedula, setPoniendoCedula] = useState<GuardiaRow | null>(null);
   const [editandoIngreso, setEditandoIngreso] = useState<GuardiaRow | null>(null);
 
   // «Columnas»: Apellidos y Acciones van siempre; el resto cada quien lo muestra u oculta. En Operaciones (solo
@@ -109,22 +109,27 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const columnasElegibles = useMemo(
     () => modoOperaciones
       ? [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'ingreso', label: 'Fecha de ingreso' }, { key: 'situacion', label: 'Estado' }]
-      : [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }],
+      : [
+        { key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'cargo', label: 'Cargo' },
+        { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'ingreso', label: 'Fecha de ingreso' },
+        { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
+      ],
     [modoOperaciones],
   );
-  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias', columnasElegibles.map((c) => c.key));
+  // Por defecto (RRHH) se ve lo del día a día; «Tipo» y «Salida» se activan desde «Columnas».
+  const columnasPorDefecto = modoOperaciones
+    ? columnasElegibles.map((c) => c.key)
+    : columnasElegibles.map((c) => c.key).filter((k) => k !== 'tipo' && k !== 'salida');
+  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', columnasPorDefecto);
   const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
-  const hayAcciones = !modoOperaciones || puedePonerCedula;
-  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const hayAcciones = modoOperaciones ? puedePonerCedula : (canEdit || puedePonerCedula);
+  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
-  const ultimaSincronizacion = guardias.reduce<string | undefined>((max, g) => {
-    if (!g.lastSyncAt) return max;
-    if (!max || new Date(g.lastSyncAt) > new Date(max)) return g.lastSyncAt;
-    return max;
-  }, undefined);
+  const [personas, setPersonas] = useState<PersonaPadron[]>([]);
+  const [cargaN, setCargaN] = useState(0);
   const [asignaciones, setAsignaciones] = useState<AsignacionGuardia[]>([]);
   const [entidades, setEntidades] = useState<Entidad[]>([]);
-  const [cedulasFuera, setCedulasFuera] = useState<string[]>([]);
   const [fichas, setFichas] = useState<GuardiaFichaPersonal[]>([]);
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -157,8 +162,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     setFichaGuardia(null);
     if (volverA) navigate(volverA);
   };
-  const [salidaEnCurso, setSalidaEnCurso] = useState<string | null>(null);
-  const [confirmandoSalida, setConfirmandoSalida] = useState<GuardiaRow | null>(null);
+  const [salidaDe, setSalidaDe] = useState<GuardiaRow | null>(null);
+  const [confirmandoReactivar, setConfirmandoReactivar] = useState<GuardiaRow | null>(null);
+  const [reactivando, setReactivando] = useState(false);
+  // Alta / edición de una persona del padrón y lista de documentos de su carpeta.
+  const [modalPersona, setModalPersona] = useState<{ persona: PersonaPadron | null } | null>(null);
+  const [docsDe, setDocsDe] = useState<PersonaPadron | null>(null);
+  const [verDetalleLectura, setVerDetalleLectura] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<GuardiaRow | null>(null);
   const [quitando, setQuitando] = useState(false);
   const [salidaError, setSalidaError] = useState('');
@@ -188,7 +198,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   // "mover" de arriba, que se mantiene abierto detrás mientras se confirma.
   const [confirmarCrearCarpeta, setConfirmarCrearCarpeta] = useState<Pick<MoverGuardiaRequiereConfirmacion, 'entidadNombre' | 'tipoLabel'> | null>(null);
 
-  // Sincronizar Drive
+  // «Sincronizar Drive» = LECTURA de solo lectura (nunca escribe en Drive). La sincronización completa de entidades
+  // (que sí revisa y crea cosas) queda como acción secundaria del menú junto al botón.
+  const lectura = useLecturaDrive(!modoOperaciones, () => load());
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncEntidadesResult | null>(null);
   const [syncError, setSyncError] = useState('');
@@ -222,22 +234,21 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       return;
     }
     Promise.all([
-      getGuardias().then((data) => (Array.isArray(data) ? data : [])),
+      getPadron().then((data) => (Array.isArray(data?.personas) ? data.personas : [])),
       getAsignaciones({ activasOnly: true }),
       getEntidades(),
-      getCedulasFuera(),
       getAllGuardiaFichas().catch(() => []),
       getPersonalFieldDefinitions('GUARDIA').catch(() => []),
     ])
-      .then(([g, a, e, fuera, f, defs]) => {
-        setGuardias(g);
+      .then(([p, a, e, f, defs]) => {
+        setPersonas(p);
         setAsignaciones(a || []);
         setEntidades(e || []);
-        setCedulasFuera(fuera || []);
         setFichas(f || []);
         setFieldDefs(defs || []);
+        setCargaN((n) => n + 1);
       })
-      .catch((err: any) => setError(err.response?.data?.message || 'No se pudo cargar el listado de guardias.'))
+      .catch((err: any) => setError(mensajeDeError(err, 'No se pudo cargar el listado de personal.')))
       .finally(() => setLoading(false));
   };
 
@@ -249,11 +260,27 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     return () => window.removeEventListener(EVENTO_PERSONA_ACTUALIZADA, load);
   }, []);
 
-  // Doble validación antes de dar de baja: modal de confirmación propio (no
-  // formulario) — cédula/nombre ya se conocen por la fila.
+  // «Registrar salida» abre un formulario propio con la fecha real y el motivo (SalidaPersonaModal).
   const handleRegistrarSalida = (r: GuardiaRow) => {
     setSalidaError('');
-    setConfirmandoSalida(r);
+    setSalidaDe(r);
+  };
+
+  const confirmarReactivar = async () => {
+    const r = confirmandoReactivar;
+    if (!r?.persona) return;
+    setConfirmandoReactivar(null);
+    setReactivando(true);
+    setSalidaError('');
+    try {
+      await reactivarPersonaPadron(r.persona.id);
+      showToast(`${r.name} volvió a estar en servicio.`, 'success');
+      load();
+    } catch (err: any) {
+      setSalidaError(mensajeDeError(err, 'No se pudo reactivar a la persona. Inténtalo de nuevo.'));
+    } finally {
+      setReactivando(false);
+    }
   };
 
   const confirmarQuitarDeLista = async () => {
@@ -266,24 +293,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       await quitarGuardiaFueraDeLista(r.cedula);
       load();
     } catch (err: any) {
-      setQuitarError(err.response?.data?.message || 'No se pudo quitar de la lista.');
+      setQuitarError(mensajeDeError(err, 'No se pudo quitar de la lista.'));
     } finally {
       setQuitando(false);
-    }
-  };
-
-  const confirmarRegistrarSalida = async () => {
-    const r = confirmandoSalida;
-    if (!r) return;
-    setConfirmandoSalida(null);
-    setSalidaEnCurso(r.cedula);
-    try {
-      const movimiento = await registrarSalida({ cedula: r.cedula, nombreGuardia: r.name });
-      setMovimientoDetalleId(movimiento.id);
-    } catch (err: any) {
-      setSalidaError(err.response?.data?.message || 'No se pudo registrar la salida.');
-    } finally {
-      setSalidaEnCurso(null);
     }
   };
 
@@ -296,7 +308,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       setSyncResult(result);
       load();
     } catch (err: any) {
-      setSyncError(err.response?.data?.message || 'No se pudo sincronizar con Drive.');
+      setSyncError(mensajeDeError(err, 'No se pudo hacer la sincronización completa con Drive.'));
     } finally {
       setSyncing(false);
     }
@@ -403,7 +415,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       const saved = await saveDriveConfig({ driveFolderId: cleanId });
       setDriveConfig(saved);
       setShowConfigModal(false);
-      await handleSync();
+      // La carpeta raíz cambió: se vuelve a leer TODO (solo lectura; no escribe en Drive).
+      lectura.iniciar(true);
     } catch (err: any) {
       setConfigError(err.response?.data?.message || 'Error al guardar.');
     } finally {
@@ -413,31 +426,57 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
 
   const entidadPorId = useMemo(() => new Map(entidades.map((e) => [e.id, e])), [entidades]);
   const asignacionPorCedula = useMemo(() => new Map(asignaciones.map((a) => [a.cedula, a])), [asignaciones]);
-  const fueraSet = useMemo(() => new Set(cedulasFuera), [cedulasFuera]);
 
-  const rows: GuardiaRow[] = useMemo(
-    () =>
-      guardias.map((g) => {
-        const asignacion = asignacionPorCedula.get(g.cedula) || null;
-        const entidad = asignacion ? entidadPorId.get(asignacion.entidadId) || asignacion.entidad || null : null;
-        // En el modo Operaciones el padrón ya dice si salió (no se piden las salidas de RRHH).
-        return { ...g, asignacion, entidad, fuera: modoOperaciones ? !!g.fuera : fueraSet.has(g.cedula), sinCarpeta: !!g.sinCarpeta };
-      }),
-    [guardias, asignacionPorCedula, entidadPorId, fueraSet, modoOperaciones],
-  );
+  const rows: GuardiaRow[] = useMemo(() => {
+    if (modoOperaciones) {
+      // En el modo Operaciones el padrón viejo ya dice si salió (no se piden las salidas de RRHH).
+      return guardias.map((g) => {
+        const cedulaTexto = cedulaVisible(g.cedula);
+        return { ...g, cedulaTexto, sinCedula: cedulaTexto === 'Sin cédula', asignacion: null, entidad: null, fuera: !!g.fuera, sinCarpeta: !!g.sinCarpeta };
+      });
+    }
+    // Guardias es solo personal de seguridad: el personal administrativo tiene su propio submódulo.
+    return personas.filter((p) => p.areaOrg === 'SEGURIDAD').map((p) => {
+      const asignacion = asignacionPorCedula.get(p.clave) || null;
+      const entidad = asignacion ? entidadPorId.get(asignacion.entidadId) || asignacion.entidad || null : null;
+      return {
+        name: p.nombre,
+        apellidos: p.apellidos,
+        nombres: p.nombres,
+        nombreSeparadoExacto: p.nombreSeparadoExacto,
+        cedula: p.clave,
+        cedulaTexto: p.cedula || 'Sin cédula',
+        sinCedula: !p.cedula,
+        asignacion,
+        entidad,
+        fuera: !p.activo,
+        // En RRHH el estado de la carpeta tiene su propia columna; el icono junto al apellido es solo de Operaciones.
+        sinCarpeta: false,
+        fechaIngreso: p.fechaIngreso,
+        persona: p,
+        cargo: p.cargo,
+        areaOrg: p.areaOrg,
+        fechaSalida: p.fechaSalida,
+        motivoSalida: p.motivoSalida,
+        carpetaEstado: p.carpeta.estado,
+      };
+    });
+  }, [guardias, personas, asignacionPorCedula, entidadPorId, modoOperaciones]);
 
   const rowsEnServicio = useMemo(() => rows.filter((r) => !r.fuera), [rows]);
 
+  // Las cifras de arriba son de los guardias (personal de seguridad): los administrativos no se asignan a entidades.
   const kpis = useMemo(() => {
-    const activos = rowsEnServicio.filter((r) => r.asignacion).length;
-    const publicas = rowsEnServicio.filter((r) => r.entidad?.tipo === 'PUBLICA').length;
-    const privadas = rowsEnServicio.filter((r) => r.entidad?.tipo === 'PRIVADA').length;
-    const sinAsignar = rowsEnServicio.length - activos;
+    const base = rowsEnServicio.filter((r) => modoOperaciones || r.areaOrg === 'SEGURIDAD');
+    const activos = base.filter((r) => r.asignacion).length;
+    const publicas = base.filter((r) => r.entidad?.tipo === 'PUBLICA').length;
+    const privadas = base.filter((r) => r.entidad?.tipo === 'PRIVADA').length;
+    const sinAsignar = base.length - activos;
     return { activos, publicas, privadas, sinAsignar };
-  }, [rowsEnServicio]);
+  }, [rowsEnServicio, modoOperaciones]);
 
-  // Quien no tiene cédula de verdad (clave interna ID-…/SC-…) aparece «Sin cédula» y se le puede poner.
-  const esSinCedula = (r: GuardiaRow) => cedulaVisible(r.cedula) === 'Sin cédula';
+  // Quien no tiene cédula de verdad aparece «Sin cédula» y se le puede poner.
+  const esSinCedula = (r: GuardiaRow) => r.sinCedula;
 
   // Los filtros viven en la cabecera de cada columna (useColumnFilters); el buscador general se suma después.
   const cf = useColumnFilters<GuardiaRow>(rows, [
@@ -450,7 +489,20 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (r) => r.fechaIngreso ?? null },
     { key: 'nombres', etiqueta: 'Nombres', tipo: 'texto', getValue: (r) => r.nombres },
-    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (r) => cedulaVisible(r.cedula) },
+    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (r) => r.cedulaTexto },
+    ...(modoOperaciones ? [] : [
+      {
+        key: 'cargo', etiqueta: 'Cargo', tipo: 'valores' as const, vacio: 'Sin cargo',
+        getValues: (r: GuardiaRow) => (r.cargo ? { valor: r.cargo, etiqueta: r.cargo } : null),
+      },
+      { key: 'salida', etiqueta: 'Salida', tipo: 'fecha' as const, soloDia: true, getValue: (r: GuardiaRow) => r.fechaSalida ?? null },
+      {
+        key: 'carpeta', etiqueta: 'Carpeta en Drive', tipo: 'valores' as const, orden: ['CON', 'SIN', 'SIN_LEER'],
+        getValues: (r: GuardiaRow) => (r.carpetaEstado === 'ENCONTRADA' ? { valor: 'CON', etiqueta: 'Con carpeta' }
+          : r.carpetaEstado === 'SIN_CARPETA' ? { valor: 'SIN', etiqueta: 'Sin carpeta' }
+          : { valor: 'SIN_LEER', etiqueta: 'Sin leer' }),
+      },
+    ]),
     {
       key: 'entidad', etiqueta: 'Entidad actual', tipo: 'valores', vacio: 'Sin asignación',
       getValues: (r) => (r.asignacion
@@ -464,7 +516,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   ], { inicial: filtrosIniciales });
 
   const filtered = cf.filas.filter((r) =>
-    r.name.toLowerCase().includes(search.toLowerCase()) || (r.cedula && r.cedula.includes(search)));
+    r.name.toLowerCase().includes(search.toLowerCase()) || (!r.sinCedula && r.cedula.includes(search)));
   const hayFiltros = !!search || cf.hayFiltros;
   const limpiarTodo = () => { setSearch(''); cf.limpiar(); };
 
@@ -474,7 +526,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     {
       apellidos: (r) => r.apellidos,
       nombres: (r) => r.nombres,
-      cedula: (r) => r.cedula,
+      cedula: (r) => r.cedulaTexto,
+      cargo: (r) => r.cargo,
+      salida: (r) => r.fechaSalida,
+      carpeta: (r) => ({ ENCONTRADA: 0, SIN_CARPETA: 1, SIN_LEER: 2 }[r.carpetaEstado ?? 'SIN_LEER']),
       entidad: (r) => r.entidad?.nombre,
       tipo: (r) => (r.entidad ? TIPO_LABEL[r.entidad.tipo] : ''),
       ingreso: (r) => r.fechaIngreso,
@@ -493,11 +548,16 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     // En Operaciones solo hay padrón: sin entidad ni ficha (son datos de RRHH que esa pantalla no carga).
     if (modoOperaciones) return [{ key: 'name', label: 'Guardia' }, { key: 'cedula', label: 'Cédula' }, { key: 'fechaIngreso', label: 'Fecha de ingreso' }, { key: 'estado', label: 'Estado' }];
     const base = [
-      { key: 'name', label: 'Guardia' },
+      { key: 'name', label: 'Nombre' },
       { key: 'cedula', label: 'Cédula' },
+      { key: 'cargo', label: 'Cargo' },
       { key: 'entidad', label: 'Entidad actual' },
       { key: 'tipo', label: 'Tipo' },
       { key: 'estado', label: 'Estado' },
+      { key: 'fechaIngreso', label: 'Fecha de ingreso' },
+      { key: 'fechaSalida', label: 'Fecha de salida' },
+      { key: 'motivoSalida', label: 'Motivo de salida' },
+      { key: 'carpeta', label: 'Carpeta en Drive' },
       { key: 'telefono', label: 'Teléfono' },
       { key: 'email', label: 'Correo electrónico' },
       { key: 'direccion', label: 'Dirección' },
@@ -518,13 +578,17 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         const ficha = fichaPorCedula.get(r.cedula);
         const row: Record<string, string | number | null> = {
           name: r.name,
-          cedula: cedulaVisible(r.cedula),
+          cedula: r.cedulaTexto,
+          cargo: r.cargo || '',
+          fechaSalida: r.fechaSalida ? diaLegible(r.fechaSalida) : '',
+          motivoSalida: r.motivoSalida || '',
+          carpeta: r.carpetaEstado === 'ENCONTRADA' ? 'Con carpeta' : r.carpetaEstado === 'SIN_CARPETA' ? 'Sin carpeta' : r.carpetaEstado ? 'Sin leer' : '',
           entidad: r.entidad?.nombre || '',
           tipo: r.entidad ? TIPO_LABEL[r.entidad.tipo] : '',
           estado: r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : 'Activo',
           fechaIngreso: r.fechaIngreso ? diaLegible(r.fechaIngreso) : '',
-          telefono: ficha?.telefono || '',
-          email: ficha?.email || '',
+          telefono: ficha?.telefono || r.persona?.telefono || '',
+          email: ficha?.email || r.persona?.correo || '',
           direccion: ficha?.direccion || '',
           fechaNacimiento: ficha?.fechaNacimiento ? new Date(ficha.fechaNacimiento).toLocaleDateString('es-EC') : '',
           contactoEmergenciaNombre: ficha?.contactoEmergenciaNombre || '',
@@ -541,6 +605,48 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     [filtered, fichaPorCedula, fieldDefs, modoOperaciones],
   );
 
+  // Botón «Sincronizar Drive»: muestra el avance de la lectura sin bloquear la pantalla.
+  const leyendo = lectura.enCurso || lectura.iniciando;
+  const progreso = lectura.estado?.actual?.estado === 'EN_CURSO' ? lectura.estado.actual : null;
+  const textoBotonSync = syncing
+    ? 'Sincronizando...'
+    : leyendo
+      ? `Leyendo Drive… ${progreso && progreso.carpetasTotal > 0 ? `${progreso.carpetasLeidas + progreso.carpetasSinCambios} de ${progreso.carpetasTotal}` : ''}`.trim()
+      : 'Sincronizar Drive';
+  const accionesSync: RowAction[] = [
+    {
+      label: 'Volver a leer todas las carpetas',
+      icon: <RefreshCw size={14} />,
+      hint: 'Lee de nuevo todas las carpetas, no solo las que cambiaron. Solo lectura: no escribe en Drive.',
+      disabled: leyendo || syncing,
+      onClick: () => lectura.iniciar(true),
+    },
+    {
+      label: 'Actualizar entidades y documentos de cumplimiento (sincronización completa)',
+      icon: <FolderSync size={14} />,
+      hint: 'Esta acción sí revisa todos los documentos de cada carpeta',
+      disabled: leyendo || syncing,
+      onClick: handleSync,
+    },
+  ];
+
+  // Acciones de una fila: el siguiente paso (poner cédula, ficha) va visible; lo demás, en este menú.
+  const accionesDeFila = (r: GuardiaRow): RowAction[] => {
+    const acciones: RowAction[] = [];
+    if (!r.fuera && r.areaOrg === 'SEGURIDAD') {
+      acciones.push({
+        label: r.entidad ? 'Mover a otra entidad' : 'Asignar a una entidad',
+        icon: <ArrowRightLeft size={14} />,
+        disabled: !r.cedula,
+        onClick: () => openMoverModal(r),
+      });
+    }
+    if (!r.fuera && r.persona) acciones.push({ label: 'Registrar salida', icon: <LogOut size={14} />, danger: true, onClick: () => handleRegistrarSalida(r) });
+    if (r.fuera && r.persona) acciones.push({ label: 'Reactivar', icon: <RotateCcw size={14} />, disabled: reactivando, onClick: () => { setSalidaError(''); setConfirmandoReactivar(r); } });
+    if (r.fuera) acciones.push({ label: 'Quitar de la lista', icon: <X size={14} />, danger: true, disabled: quitando, onClick: () => { setQuitarError(''); setConfirmandoQuitar(r); } });
+    return acciones;
+  };
+
   return (
     <div className="page-container">
       {modoOperaciones && (
@@ -552,7 +658,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       )}
       {!modoOperaciones && <RrhhPageHeader
         title="Guardias"
-        description="Lista de los guardias de seguridad con su ficha, sus documentos y la entidad donde trabajan."
+        description="Personal de seguridad de la empresa (guardias, supervisores, custodios…); por defecto se ve el que está en servicio. El personal administrativo está en su propio submódulo."
         actions={
           canEdit ? (
             <>
@@ -574,17 +680,34 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
               >
                 <Settings size={18} />
               </button>
-              <button className="btn-secondary" onClick={handleSync} disabled={syncing}>
-                <RefreshCw size={16} className={syncing ? 'spin' : undefined} /> {syncing ? 'Sincronizando...' : 'Sincronizar Drive'}
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => lectura.iniciar(false)}
+                disabled={leyendo || syncing}
+                title={leyendo && lectura.estado?.actual ? `Leyendo Drive… ${progresoLectura(lectura.estado.actual)}` : 'Lee Drive (solo lectura) para saber quién tiene carpeta y qué documentos hay'}
+              >
+                <RefreshCw size={16} className={leyendo || syncing ? 'spin' : undefined} /> {textoBotonSync}
+              </button>
+              <RowActionsMenu label="Más opciones de sincronización" actions={accionesSync} />
+              <button type="button" className="auth-btn" onClick={() => setModalPersona({ persona: null })}>
+                <UserPlus size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Nueva persona
               </button>
             </>
           ) : undefined
         }
       />}
-      {canEdit && ultimaSincronizacion && (
-        <p style={{ fontSize: '0.75rem', color: '#718096', textAlign: 'right', margin: '4px 0 0' }}>
-          Última sincronización: {formatFechaHoraSync(ultimaSincronizacion)}
-        </p>
+      {!modoOperaciones && (
+        <LecturaDriveAviso
+          estado={lectura.estado}
+          puedeLeer={canEdit}
+          leyendo={leyendo}
+          onVerDetalle={() => setVerDetalleLectura(true)}
+          onReintentar={() => lectura.iniciar(false)}
+        />
+      )}
+      {lectura.errorInicio && (
+        <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{lectura.errorInicio}</div>
       )}
 
       {error && (
@@ -604,7 +727,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
 
       {syncResult && (
         <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: '8px', padding: '12px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>
-          <strong>Sincronización completada.</strong> {syncResult.guardiasActualizados} guardia(s) · {syncResult.documentos} documento(s) · {syncResult.fichasPersonales} ficha(s) personal(es)
+          <strong>Sincronización completa terminada.</strong> {syncResult.guardiasActualizados} guardia(s) · {syncResult.documentos} documento(s) · {syncResult.fichasPersonales} ficha(s) personal(es)
           {syncResult.entidadesCreadas.length > 0 && <> · {syncResult.entidadesCreadas.length} entidad(es) nueva(s): {syncResult.entidadesCreadas.join(', ')}</>}
           {syncResult.entidadesRenombradas.length > 0 && <> · {syncResult.entidadesRenombradas.length} entidad(es) renombrada(s): {syncResult.entidadesRenombradas.join(', ')}</>}
           {syncResult.asignacionesAbiertas > 0 && <> · {syncResult.asignacionesAbiertas} asignación(es) nueva(s)</>}
@@ -657,12 +780,16 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         </div>
       )}
 
-      {!modoOperaciones && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
-        <KpiCard icon={<Users size={26} />} value={kpis.activos} label="Guardias activos (con asignación)" color="#276749" />
-        <KpiCard icon={<Landmark size={26} />} value={kpis.publicas} label="En entidad pública" color="#1d4ed8" />
-        <KpiCard icon={<Building2 size={26} />} value={kpis.privadas} label="En entidad privada" color="#6b46c1" />
-        <KpiCard icon={<UserX size={26} />} value={kpis.sinAsignar} label="Sin asignación activa" color="#c53030" />
-      </div>}
+      {!modoOperaciones && (
+        <FranjaKpisGuardias cifras={[
+          { valor: kpis.activos, etiqueta: 'Con asignación', color: '#276749', titulo: 'Guardias activos con una entidad asignada' },
+          { valor: kpis.publicas, etiqueta: 'En entidad pública', color: '#1d4ed8' },
+          { valor: kpis.privadas, etiqueta: 'En entidad privada', color: '#6b46c1' },
+          { valor: kpis.sinAsignar, etiqueta: 'Sin asignación', color: '#c53030', titulo: 'Guardias activos sin una entidad asignada' },
+        ]} />
+      )}
+
+      {!modoOperaciones && <ConflictosPadronAviso version={cargaN} puedeEscribir={canEdit} />}
 
       <div className="admin-section">
         {/* Filtros a la izquierda, acciones SIEMPRE a la derecha. "Limpiar"
@@ -699,9 +826,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         <ChipsFiltros cf={cf} />
 
         {loading ? (
-          <div className="loading-state">Cargando guardias...</div>
+          <div className="loading-state">Cargando personal...</div>
         ) : rows.length === 0 ? (
-          <div className="empty-state">No se encontraron guardias.</div>
+          <div className="empty-state">Aún no hay personas en el listado.</div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
@@ -709,14 +836,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                 <tr>
                   <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos {!modoOperaciones && <ColumnFilter cf={cf} col="situacion" segundo />}<ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} {...thProps(k)}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
+                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
                   ))}
                   {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
                 </tr>
               </thead>
               <tbody>
                 {filasOrdenadas.length === 0 && (
-                  <FilaSinResultados columnas={visibles.length + 1 + Number(hayAcciones)} mensaje="No se encontraron guardias con estos filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                  <FilaSinResultados columnas={visibles.length + 1 + Number(hayAcciones)} mensaje="No se encontró personal con estos filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
                 {filasOrdenadas.map((r) => (
                   <tr key={r.cedula || r.name} style={{ opacity: r.fuera ? 0.6 : 1 }}>
@@ -757,7 +884,22 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                       if (k === 'cedula') return (
-                        <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }} title={esSinCedula(r) ? 'Esta carpeta no tiene una cédula de 10 dígitos. El identificador interno no es una cédula.' : undefined}>{cedulaVisible(r.cedula)}</td>
+                        <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }} title={esSinCedula(r) ? 'Esta persona aún no tiene cédula. Se escribe en Datos personales de su ficha.' : undefined}>{r.cedulaTexto}</td>
+                      );
+                      if (k === 'cargo') return (
+                        <td key={k}><span className="truncate" title={r.cargo ?? undefined}>{r.cargo || <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</span></td>
+                      );
+                      if (k === 'salida') return (
+                        <td key={k}>
+                          {r.fechaSalida || r.fuera ? (
+                            <span className="truncate" title={r.motivoSalida ?? undefined}>
+                              {r.fechaSalida ? diaLegible(r.fechaSalida) : 'Sin fecha'}{r.motivoSalida && ` (${r.motivoSalida})`}
+                            </span>
+                          ) : <span style={{ color: '#a0aec0' }}>—</span>}
+                        </td>
+                      );
+                      if (k === 'carpeta') return (
+                        <td key={k}>{r.persona ? <CarpetaDriveCelda persona={r.persona} onVerDocumentos={setDocsDe} /> : '—'}</td>
                       );
                       if (k === 'ingreso') return (
                         <td key={k}>{r.fechaIngreso ? diaLegible(r.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>
@@ -770,7 +912,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                       if (k === 'entidad') return (
-                        <td key={k}><span className="truncate" title={r.entidad?.nombre}>{r.entidad ? r.entidad.nombre : <span style={{ color: '#a0aec0' }}>Sin asignación</span>}</span></td>
+                        <td key={k}><span className="truncate" title={r.entidad?.nombre}>{r.entidad ? r.entidad.nombre : <span style={{ color: '#a0aec0' }}>{r.areaOrg === 'ADMINISTRATIVO' ? '—' : 'Sin asignación'}</span>}</span></td>
                       );
                       return (
                         <td key={k}>
@@ -784,17 +926,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                     })}
                     {hayAcciones && <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                        {puedePonerCedula && esSinCedula(r) && (
-                          <button
-                            type="button"
-                            onClick={() => setPoniendoCedula(r)}
-                            title="Poner la cédula de esta persona"
-                            className="btn-secondary"
-                            style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', fontSize: '0.78rem', fontWeight: 700, whiteSpace: 'nowrap' }}
-                          >
-                            Poner cédula
-                          </button>
-                        )}
                         {modoOperaciones && puedePonerCedula && (
                           <button
                             type="button"
@@ -809,48 +940,17 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         )}
                         {canEdit && (
                           <button
-                            onClick={() => setFichaGuardia({ name: r.name, cedula: r.cedula })}
-                            disabled={!r.cedula}
-                            title="Ficha personal"
+                            onClick={() => (r.persona ? setModalPersona({ persona: r.persona }) : setFichaGuardia({ name: r.name, cedula: r.cedula }))}
+                            disabled={!r.persona && !r.cedula}
+                            title="Ficha de la persona: datos personales y laborales"
+                            aria-label={`Ficha de ${r.name}`}
                             className="btn-secondary"
                             style={{ padding: '6px 8px', display: 'flex', alignItems: 'center' }}
                           >
                             <IdCard size={15} />
                           </button>
                         )}
-                        {canEdit && !r.fuera && (
-                          <button
-                            onClick={() => openMoverModal(r)}
-                            disabled={!r.cedula}
-                            title={r.entidad ? 'Mover a otra entidad' : 'Asignar a una entidad'}
-                            className="btn-secondary"
-                            style={{ padding: '6px 8px', display: 'flex', alignItems: 'center' }}
-                          >
-                            <ArrowRightLeft size={15} />
-                          </button>
-                        )}
-                        {!modoOperaciones && !r.fuera && (
-                          <button
-                            onClick={() => handleRegistrarSalida(r)}
-                            disabled={!r.cedula || salidaEnCurso === r.cedula}
-                            title="Registrar salida"
-                            className="btn-secondary"
-                            style={{ padding: '6px 8px', display: 'flex', alignItems: 'center', color: '#c53030' }}
-                          >
-                            <LogOut size={15} />
-                          </button>
-                        )}
-                        {canEdit && r.fuera && (
-                          <button
-                            onClick={() => { setQuitarError(''); setConfirmandoQuitar(r); }}
-                            disabled={quitando}
-                            title="Quitar de la lista"
-                            className="btn-secondary"
-                            style={{ padding: '6px 8px', display: 'flex', alignItems: 'center', color: '#c53030' }}
-                          >
-                            <X size={15} />
-                          </button>
-                        )}
+                        {canEdit && <RowActionsMenu label={`Más acciones de ${r.name}`} actions={accionesDeFila(r)} />}
                       </div>
                     </td>}
                   </tr>
@@ -861,18 +961,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         )}
       </div>
 
-      {poniendoCedula && (
-        <PonerCedulaModal
-          nombre={poniendoCedula.name}
-          claveActual={poniendoCedula.cedula}
-          onClose={() => setPoniendoCedula(null)}
-          onGuardada={(p) => {
-            setPoniendoCedula(null);
-            // Recarga esta lista y avisa a los selectores de personal que haya abiertos.
-            window.dispatchEvent(new CustomEvent(EVENTO_PERSONA_ACTUALIZADA, { detail: p }));
-          }}
-        />
-      )}
       {editandoIngreso && (
         <GuardiaFechaIngresoModal
           nombre={editandoIngreso.name}
@@ -887,8 +975,42 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           }}
         />
       )}
-      {!modoOperaciones && <GuardiaFichaModal guardia={fichaGuardia} onClose={cerrarFicha} onSaved={load} />}
+      {!modoOperaciones && fichaGuardia && (
+        <PersonaFichaModal clave={fichaGuardia.cedula} onClose={cerrarFicha} onGuardado={() => { cerrarFicha(); load(); }} />
+      )}
       {!modoOperaciones && <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />}
+      {modalPersona && (
+        <PersonaFichaModal
+          persona={modalPersona.persona}
+          onClose={() => setModalPersona(null)}
+          onGuardado={({ nombre, edicion }) => {
+            setModalPersona(null);
+            if (edicion) {
+              showToast(`Los datos de ${nombre} quedaron guardados.`, 'success');
+            } else {
+              showToast(`${nombre} quedó en el listado.`, 'success');
+            }
+            load();
+          }}
+        />
+      )}
+      {salidaDe?.persona && (
+        <SalidaPersonaModal
+          persona={{ id: salidaDe.persona.id, nombre: salidaDe.name, fechaIngreso: salidaDe.fechaIngreso ?? null }}
+          onClose={() => setSalidaDe(null)}
+          onRegistrada={({ movimientoId }) => {
+            showToast(`Salida de ${salidaDe.name} registrada.`, 'success');
+            setSalidaDe(null);
+            setMovimientoDetalleId(movimientoId);
+            load();
+          }}
+        />
+      )}
+      {docsDe && <DocumentosCarpetaModal persona={docsDe} onClose={() => setDocsDe(null)} />}
+      {verDetalleLectura && (() => {
+        const ultima = lectura.estado?.actual?.estado === 'LISTA' ? lectura.estado.actual : lectura.estado?.ultimaLista;
+        return ultima ? <LecturaDriveDetalleModal lectura={ultima} onClose={() => setVerDetalleLectura(false)} /> : null;
+      })()}
       {showFieldsConfig && (
         <PersonalFieldsConfigModal scope="GUARDIA" onClose={() => setShowFieldsConfig(false)} onChanged={() => {}} />
       )}
@@ -937,13 +1059,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                   Si el nombre de una carpeta de entidad no existe todavía en "Entidades y Requisitos", se crea automáticamente al sincronizar. Nunca se borra una entidad ni sus requisitos por borrar o mover una carpeta — el guardia solo queda "sin asignación" hasta que la carpeta reaparezca con el mismo nombre.
                 </p>
                 <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#718096' }}>
-                  Cada sincronización también crea o actualiza, dentro de la carpeta de cada guardia, un archivo <code>Datos_Personales.json</code> con su ficha (editable con el ícono <IdCard size={12} style={{ verticalAlign: 'middle' }} /> "Ficha personal" de cada fila).
-                </p>
-                <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#718096' }}>
                   Abre la carpeta raíz en Drive y copia el enlace completo desde la barra de direcciones o con "Compartir → Copiar enlace".
                 </p>
-                <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#c53030', fontWeight: 600 }}>
-                  IMPORTANTE: comparte esa carpeta como Editor (no solo Lector) con <code>drive-sync@agentes-504115.iam.gserviceaccount.com</code> — la sincronización necesita poder crear el archivo Datos_Personales.json en cada carpeta de guardia.
+                <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#2b6cb0', fontWeight: 600 }}>
+                  La lectura solo lee nombres de carpetas y de archivos (nunca abre ni descarga su contenido y no puede escribir). Basta compartirla como Lector con la cuenta <code>drive-sync@agentes-504115.iam.gserviceaccount.com</code>. Mover o archivar carpetas desde la app sí requiere Editor.
                 </p>
               </div>
 
@@ -1094,14 +1213,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         />
       )}
 
-      {confirmandoSalida && (
+      {confirmandoReactivar && (
         <ConfirmDialog
-          title="Registrar salida"
-          message={`¿Seguro que deseas registrar la salida de ${confirmandoSalida.name}?`}
-          confirmLabel="Sí, registrar salida"
-          danger
-          onConfirm={confirmarRegistrarSalida}
-          onCancel={() => setConfirmandoSalida(null)}
+          title="Reactivar persona"
+          message={`¿Reactivar a ${confirmandoReactivar.name}? Volverá a figurar en servicio y se quitará su fecha y motivo de salida.`}
+          confirmLabel="Sí, reactivar"
+          onConfirm={confirmarReactivar}
+          onCancel={() => setConfirmandoReactivar(null)}
         />
       )}
       {confirmandoQuitar && (
