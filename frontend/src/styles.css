@@ -6265,3 +6265,11 @@ textarea.chat-input {
 
 /* Entidades: el nombre se muestra completo (2026-12-08) */
 .tasks-table td .truncate.entidad-nombre-completo { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* Pestañas en UNA sola línea (Configuración de Contabilidad, 2026-12-10): no se parten en filas; si no caben (móvil) se
+   desplazan de lado dentro de su caja. Se activa envolviendo <PageTabs> en .tabs-una-linea; no cambia las demás pantallas. */
+.tabs-una-linea { max-width: 100%; overflow-x: auto; scrollbar-width: thin; margin: 0 0 16px; }
+.tabs-una-linea .page-tabs { display: flex; flex-wrap: nowrap; width: max-content; min-width: 100%; margin: 0; }
+.tabs-una-linea .page-tabs .admin-tab { white-space: nowrap; padding: 11px 16px; }
+@media (min-width: 769px) { .tabs-una-linea { width: fit-content; } .tabs-una-linea .page-tabs { min-width: 0; } }
+

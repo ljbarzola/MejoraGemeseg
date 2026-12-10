@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Undo2, Wallet } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { BellRing, History, Undo2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
+import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
+import { PorCobrarTab, RecordatoriosEnviadosTab } from '../../components/contabilidad/RecordatoriosCobro';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
@@ -20,6 +23,13 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerCobro, getCobros, getFacturas, type Cobro, type CobroForma, type Factura } from '../../services/contabilidad.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { FORMA_LABEL, hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
+
+type Pestana = 'cobros' | 'por-cobrar' | 'enviados';
+const PESTANAS: PageTab<Pestana>[] = [
+  { key: 'cobros', label: 'Cobros', icon: Wallet, title: 'Los abonos que ya hicieron tus clientes' },
+  { key: 'por-cobrar', label: 'Por cobrar', icon: BellRing, title: 'Facturas vencidas o por vencer, con el botón para enviar recordatorios' },
+  { key: 'enviados', label: 'Recordatorios enviados', icon: History, title: 'Cuándo se envió cada recordatorio de cobro' },
+];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -58,6 +68,12 @@ export default function CobrosPage() {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
   const { showToast } = useToast();
+  const [params, setParams] = useSearchParams();
+  const p = params.get('pestana');
+  const pestana: Pestana = p === 'por-cobrar' || p === 'enviados' ? p : 'cobros';
+  const irA = (k: Pestana) => setParams(k === 'cobros' ? {} : { pestana: k }, { replace: true });
+  // Sube cuando se envía un recordatorio: «Recordatorios enviados» se recarga.
+  const [versionRec, setVersionRec] = useState(0);
 
   const [cobros, setCobros] = useState<Cobro[]>([]);
   const [loading, setLoading] = useState(true);
@@ -148,6 +164,13 @@ export default function CobrosPage() {
         }
       />
 
+      <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Cobros" />
+
+      {pestana === 'por-cobrar' && <PorCobrarTab puedeEscribir={puedeEscribir} version={versionRec} onCambio={() => setVersionRec((v) => v + 1)} />}
+      {pestana === 'enviados' && <RecordatoriosEnviadosTab version={versionRec} />}
+
+      {pestana === 'cobros' && (
+      <>
       <ErrorBanner mensaje={error} />
 
       <div style={{ marginTop: 16 }}>
@@ -232,6 +255,9 @@ export default function CobrosPage() {
           </div>
         )}
       </div>
+
+      </>
+      )}
 
       {eligiendo && (
         <ElegirFacturaModal onClose={() => setEligiendo(false)} onElegida={(f) => { setEligiendo(false); setCobrando(f); }} />

@@ -1,31 +1,35 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileCheck2, Hash, Percent, Tag } from 'lucide-react';
+import { BellRing, FileCheck2, Hash, Mail, Percent, Tag } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ConfigFacturacionModal from '../../components/contabilidad/ConfigFacturacionModal';
 import SriConfigPanel from '../../components/contabilidad/SriConfigPanel';
 import CodigosRetencionPanel from '../../components/contabilidad/CodigosRetencionPanel';
+import RecordatoriosConfigPanel from '../../components/contabilidad/RecordatoriosConfigPanel';
+import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import TarifasPage from './TarifasPage';
 import { getFacturacionConfig, type FacturacionConfig } from '../../services/contabilidad.service';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { mensajeDe } from '../../utils/facturacion';
 
-type Pestana = 'tarifas' | 'numeracion' | 'sri' | 'retenciones';
+type Pestana = 'tarifas' | 'numeracion' | 'sri' | 'retenciones' | 'recordatorios' | 'correo';
 const PESTANAS: PageTab<Pestana>[] = [
-  { key: 'tarifas', label: 'Tarifas de custodia', icon: Tag, title: 'Lo que se paga a chofer y custodios por cada viaje' },
-  { key: 'numeracion', label: 'Numeración de facturas', icon: Hash, title: 'Cómo se numeran las facturas al emitirlas' },
-  { key: 'sri', label: 'Facturación electrónica', icon: FileCheck2, title: 'Datos del emisor y certificado para el SRI (ambiente de pruebas)' },
+  { key: 'tarifas', label: 'Tarifas', icon: Tag, title: 'Lo que se paga a chofer y custodios por cada viaje' },
+  { key: 'numeracion', label: 'Numeración', icon: Hash, title: 'Cómo se numeran las facturas al emitirlas' },
+  { key: 'sri', label: 'Factura electrónica', icon: FileCheck2, title: 'Datos del emisor y certificado para el SRI (ambiente de pruebas)' },
   { key: 'retenciones', label: 'Retenciones', icon: Percent, title: 'Numeración y códigos de las retenciones que se emiten a proveedores' },
+  { key: 'recordatorios', label: 'Recordatorios', icon: BellRing, title: 'Aviso al cliente cuando una factura está por vencer o vencida' },
+  { key: 'correo', label: 'Correo', icon: Mail, title: 'Desde qué dirección salen las facturas y los recordatorios' },
 ];
 
 /** Configuración de Contabilidad: las reglas que usan las demás pantallas (tarifas de los viajes y numeración de las facturas). */
 export default function ContabilidadConfiguracionPage() {
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
-  const pestana: Pestana = p === 'numeracion' || p === 'sri' || p === 'retenciones' ? p : 'tarifas';
+  const pestana: Pestana = p === 'numeracion' || p === 'sri' || p === 'retenciones' || p === 'recordatorios' || p === 'correo' ? p : 'tarifas';
   const { canWrite } = usePermissions();
   const irA = (p: Pestana) => setParams({ pestana: p }, { replace: true });
 
@@ -34,10 +38,10 @@ export default function ContabilidadConfiguracionPage() {
       <PageHeader
         eyebrow="Contabilidad"
         title="Configuración"
-        description="Las reglas que usa Contabilidad: cuánto se paga por cada viaje, cómo se numeran las facturas y los códigos de las retenciones."
+        description="Las reglas que usa Contabilidad: cuánto se paga por cada viaje, cómo se numeran las facturas, los recordatorios de cobro y desde qué correo se envían."
       />
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Configuración" />
-      {pestana === 'tarifas' ? <TarifasPage embebida /> : pestana === 'sri' ? <SriConfigPanel /> : pestana === 'retenciones' ? <CodigosRetencionPanel puedeEscribir={canWrite('CONTABILIDAD')} /> : <NumeracionFacturas />}
+      <div className="tabs-una-linea"><PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Configuración" /></div>
+      {pestana === 'tarifas' ? <TarifasPage embebida /> : pestana === 'sri' ? <SriConfigPanel /> : pestana === 'retenciones' ? <CodigosRetencionPanel puedeEscribir={canWrite('CONTABILIDAD')} /> : pestana === 'recordatorios' ? <RecordatoriosConfigPanel puedeEscribir={canWrite('CONTABILIDAD')} /> : pestana === 'correo' ? <div style={{ marginTop: 16 }}><CorreoEnvioPanel modulo="CONTABILIDAD" /></div> : <NumeracionFacturas />}
     </div>
   );
 }
