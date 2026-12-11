@@ -6,7 +6,7 @@
 //     proceso (el «tipo de compra» que se escribe a mano en el contrato; sin dato = «Sin dato») y tipo de turno de
 //     los puestos (8, 12 o 24 horas). Datos extra: «Puestos» y «Guardias requeridos» (solo tienen sentido por turno).
 // Lógica pura, sin base de datos.
-import { cajaDeContrato, etiquetaTurno, ETIQUETAS_ESTADO, type ContratoFila, type EntidadFila } from './cp-dashboard.util';
+import { cajaDeContrato, esPorCompletar, etiquetaTurno, ETIQUETAS_ESTADO, type ContratoFila, type EntidadFila } from './cp-dashboard.util';
 import type { Parte } from '../../ventas/ventas-pivot.util';
 
 export const DIMENSIONES_CP = ['entidad', 'tipo', 'sector', 'provincia', 'estado', 'mes', 'proceso', 'turno'] as const;
@@ -63,7 +63,8 @@ export function partesDeContratos(
         sector: e.sector?.trim() || 'Sin sector',
         provincia: e.provincia?.trim() || 'Sin provincia',
         estado: ETIQUETAS_ESTADO[cajaDeContrato(c, hoy)],
-        mes: c.fechaInicio.slice(0, 7),
+        // Los «por completar» tienen fechas provisionales: no se reparten por mes de inicio.
+        mes: esPorCompletar(c) ? 'Por completar' : c.fechaInicio.slice(0, 7),
         proceso: c.tipoCompra?.trim() || 'Sin dato',
         turno,
       },

@@ -24,6 +24,8 @@ export interface ContratoFila {
   fechaFin: string;
   valorTotal: number | null;
   administradorNombre: string | null;
+  /** Objeto del contrato: los de relleno dicen «fechas provisionales» aunque ya tengan un número real. */
+  objeto?: string | null;
   puestos: number;
   /** Puestos del contrato con su tipo de turno (8H, 12H, 24H) y guardias que requieren (opcional: sin él no hay desglose). */
   puestosDetalle?: { tipoTurno: string; guardias: number }[];
@@ -67,12 +69,23 @@ export const NUMERO_POR_COMPLETAR = 'POR COMPLETAR';
 const diasEntre = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
-/** Vigente = activo y la fecha de hoy cae entre su inicio y su fin. */
-export const esVigente = (c: ContratoFila, hoy: string) =>
-  c.estado === 'ACTIVO' && c.fechaInicio <= hoy && hoy <= c.fechaFin;
-
-export const esPorCompletar = (c: ContratoFila) =>
+/** El número es el de relleno («POR COMPLETAR - …»). */
+export const tieneNumeroProvisional = (c: ContratoFila) =>
   c.numero.trim().toUpperCase().startsWith(NUMERO_POR_COMPLETAR);
+
+/**
+ * Un contrato cargado como relleno: número «POR COMPLETAR - …» o, si ya le pusieron el número real, un objeto que sigue
+ * diciendo «fechas provisionales» (caso «Hospital Móvil No. 2»). Sus fechas son provisionales: no cuenta como vigente ni vencido.
+ */
+export const esPorCompletar = (c: ContratoFila) =>
+  tieneNumeroProvisional(c) || /fechas provisionales/i.test(c.objeto ?? '');
+
+/** Vigente = activo, con número real y la fecha de hoy entre su inicio y su fin. Los «por completar» NUNCA son vigentes. */
+export const esVigente = (c: ContratoFila, hoy: string) =>
+  c.estado === 'ACTIVO' && !esPorCompletar(c) && c.fechaInicio <= hoy && hoy <= c.fechaFin;
+
+/** Un vigente «vence pronto» si le quedan de 0 a 90 días (el último día cuenta). */
+export const DIAS_POR_VENCER = 90;
 
 /** Qué le falta a una entidad, en palabras de la pantalla. */
 export function faltantesDe(e: EntidadFila, contratos: ContratoFila[]): string[] {
@@ -86,10 +99,22 @@ export function faltantesDe(e: EntidadFila, contratos: ContratoFila[]): string[]
     f.push('Contrato');
     return f;
   }
-  if (activos.some(esPorCompletar)) f.push('Número del contrato');
+  if (activos.some(tieneNumeroProvisional)) f.push('Número del contrato');
+  if (activos.some((c) => esPorCompletar(c) && !tieneNumeroProvisional(c))) f.push('Fechas del contrato');
   if (activos.some((c) => c.valorTotal === null || c.valorTotal === 0)) f.push('Valor del contrato');
   if (activos.some((c) => !c.administradorNombre?.trim())) f.push('Administrador del contrato');
   return f;
+}
+
+/** El contrato activo que explica lo que falta: primero el «por completar», luego el que no tiene valor o administrador. */
+export function contratoPendienteDe(contratos: ContratoFila[]): ContratoFila | null {
+  const activos = contratos.filter((c) => c.estado === 'ACTIVO');
+  return (
+    activos.find(esPorCompletar) ??
+    activos.find((c) => !c.valorTotal || !c.administradorNombre?.trim()) ??
+    activos[0] ??
+    null
+  );
 }
 
 /** Una entrega en una sola de cuatro cajas, en este orden. */
@@ -109,24 +134,28 @@ export const TIPOS_TURNO = [
 ] as const;
 export const etiquetaTurno = (clave: string) => TIPOS_TURNO.find((t) => t.clave === clave)?.etiqueta ?? 'Otro turno';
 
-export type CajaContrato = 'vigentes' | 'porVencer' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados';
+export type CajaContrato = 'vigentes' | 'porCompletar' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados';
 export const ETIQUETAS_ESTADO: Record<CajaContrato, string> = {
   vigentes: 'Vigentes',
-  porVencer: 'Vencen en 90 días',
+  porCompletar: 'Por completar',
   vencidosSinCerrar: 'Vencidos sin cerrar',
   porIniciar: 'Por iniciar',
   finalizados: 'Finalizados',
 };
 
 /**
- * Un contrato en UNA sola caja de estado (2026-12-09). «Vencido sin cerrar» = sigue ACTIVO pero su fecha de fin ya
- * pasó (hay que finalizarlo o renovarlo); «Por iniciar» = ACTIVO con inicio futuro.
+ * Un contrato en UNA sola caja de estado (2026-12-09; ajustada 2026-12-11). La caja «Vigentes» incluye a los que vencen
+ * en los próximos 90 días («vencen en 90 días» es un detalle de esa caja, no una caja aparte: así «Vigentes» coincide
+ * con «Con contrato vigente» y con el valor vigente). «Por completar» = ACTIVO cargado como relleno, con fechas
+ * provisionales: ni vigente ni vencido. «Vencido sin cerrar» = ACTIVO con fin ya pasado (hay que finalizarlo o
+ * renovarlo); «Por iniciar» = ACTIVO con inicio futuro; cualquier otro estado = «Finalizado».
  */
 export function cajaDeContrato(c: ContratoFila, hoy: string): CajaContrato {
   if (c.estado !== 'ACTIVO') return 'finalizados';
+  if (esPorCompletar(c)) return 'porCompletar';
   if (c.fechaFin < hoy) return 'vencidosSinCerrar';
   if (c.fechaInicio > hoy) return 'porIniciar';
-  return diasEntre(hoy, c.fechaFin) <= 90 ? 'porVencer' : 'vigentes';
+  return 'vigentes';
 }
 
 /** Puestos y guardias requeridos por tipo de turno (8H, 12H, 24H; cualquier otro valor va en «Otro turno»). */
@@ -161,17 +190,19 @@ export function armarDashboard(d: EntradaDashboard) {
   }
   const entidadDe = new Map(d.entidades.map((e) => [e.id, e]));
   const contratoDe = new Map(d.contratos.map((c) => [c.id, c]));
-  const vigentes = d.contratos.filter((c) => esVigente(c, hoy));
+  const vigentes = d.contratos.filter((c) => entidadDe.has(c.entidadId) && esVigente(c, hoy));
 
   // ---------------------------------------------------------------- cifras de arriba
   const porVencer = vigentes
     .map((c) => ({ c, dias: diasEntre(hoy, c.fechaFin) }))
-    .filter((x) => x.dias >= 0 && x.dias <= 90);
+    .filter((x) => x.dias >= 0 && x.dias <= DIAS_POR_VENCER);
   const kpis = {
     entidades: d.entidades.length,
     publicas: d.entidades.filter((e) => e.tipo !== 'PRIVADA').length,
     privadas: d.entidades.filter((e) => e.tipo === 'PRIVADA').length,
     conContratoVigente: new Set(vigentes.map((c) => c.entidadId)).size,
+    contratosVigentes: vigentes.length,
+    contratosPorCompletar: d.contratos.filter((c) => entidadDe.has(c.entidadId) && cajaDeContrato(c, hoy) === 'porCompletar').length,
     porVencer30: porVencer.filter((x) => x.dias <= 30).length,
     porVencer60: porVencer.filter((x) => x.dias <= 60).length,
     porVencer90: porVencer.length,
@@ -183,7 +214,7 @@ export function armarDashboard(d: EntradaDashboard) {
   const datosPorCompletar = d.entidades
     .map((e) => {
       const contratos = porEntidad.get(e.id) ?? [];
-      const activo = contratos.find((c) => c.estado === 'ACTIVO') ?? null;
+      const activo = contratoPendienteDe(contratos);
       return { entidadId: e.id, nombre: e.nombre, tipo: e.tipo, contratoId: activo?.id ?? null, faltan: faltantesDe(e, contratos) };
     })
     .filter((x) => x.faltan.length > 0)
@@ -199,7 +230,14 @@ export function armarDashboard(d: EntradaDashboard) {
     .sort((a, b) => b.valor - a.valor);
   const porEstado = (Object.keys(ETIQUETAS_ESTADO) as CajaContrato[]).map((clave) => {
     const cs = d.contratos.filter((c) => entidadDe.has(c.entidadId) && cajaDeContrato(c, hoy) === clave);
-    return { clave, etiqueta: ETIQUETAS_ESTADO[clave], contratos: cs.length, valor: cs.reduce((s, c) => s + (c.valorTotal ?? 0), 0) };
+    return {
+      clave,
+      etiqueta: ETIQUETAS_ESTADO[clave],
+      contratos: cs.length,
+      valor: cs.reduce((s, c) => s + (c.valorTotal ?? 0), 0),
+      // Solo en «Vigentes»: cuántos de ellos vencen en los próximos 90 días (ya están contados dentro).
+      vencenEn90: clave === 'vigentes' ? cs.filter((c) => diasEntre(hoy, c.fechaFin) <= DIAS_POR_VENCER).length : 0,
+    };
   });
   const contratos = {
     porEstado,
