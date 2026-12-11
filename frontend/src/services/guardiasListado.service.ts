@@ -2,7 +2,6 @@ import { api } from './auth.service';
 import type {
   FilaImportarGuardia,
   GuardiaListado,
-  GuardiaListadoForm,
   ResultadoImportacionGuardias,
   ResultadoSembrado,
 } from '../types/guardiasListado';
@@ -22,13 +21,6 @@ export const getGuardiasListado = (): Promise<GuardiaListado[]> => api.get(BASE)
 
 /** Guardias activos para los selectores (puestos, viajes, armas…). */
 export const getOpcionesGuardias = (): Promise<OpcionGuardia[]> => api.get(`${BASE}/opciones`).then((r) => r.data);
-
-const cuerpo = (f: Partial<GuardiaListadoForm>) => ({ ...f });
-
-export const crearGuardiaListado = (f: GuardiaListadoForm): Promise<{ id: number }> => api.post(BASE, cuerpo(f)).then((r) => r.data);
-
-export const editarGuardiaListado = (id: number, f: Partial<GuardiaListadoForm>): Promise<{ ok: boolean }> =>
-  api.patch(`${BASE}/${id}`, cuerpo(f)).then((r) => r.data);
 
 /** Salida con fecha real (AAAA-MM-DD, no futura) y motivo de la lista de RRHH. */
 export const darDeBajaGuardiaListado = (id: number, b: { fecha: string; motivoId: number; notas?: string }): Promise<{ ok: boolean }> =>

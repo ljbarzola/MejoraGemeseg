@@ -29,16 +29,6 @@ export interface GuardiaListado {
   tienePin: boolean;
 }
 
-export interface GuardiaListadoForm {
-  nombre: string;
-  cedula: string;
-  telefono: string;
-  correo: string;
-  area: AreaGuardia;
-  fechaIngreso: string;
-  notas: string;
-}
-
 export interface FilaImportarGuardia {
   nombre: string;
   cedula: string;
@@ -69,4 +59,6 @@ export interface ResultadoSembrado {
   creados: number;
   yaExistian: number;
   revisados: number;
+  /** Personas con cédula en puestos o viajes cuyo nombre ya está SIN cédula en la lista: no se crearon, hay que ponerle la cédula a la que ya existe. */
+  parecidos?: string[];
 }

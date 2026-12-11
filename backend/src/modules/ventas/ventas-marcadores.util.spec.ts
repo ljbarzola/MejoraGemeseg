@@ -34,7 +34,8 @@ describe('ventas-marcadores.util', () => {
       `<w:tr>${celda('MEGAMONT')}${celda('EL CLIENTE')}</w:tr></w:tbl>`;
     const bloques = encontrarBloquesFirmaCliente(xml);
     expect(bloques).toHaveLength(1);
-    expect(bloques[0].sangria).toBe(4800);
+    // columna 2 empieza en 4680; el campo (2400 twips) se centra en sus 4680: 4680 + (4680-2400)/2
+    expect(bloques[0].sangria).toBe(5820);
     const r = insertarFirmasCliente(xml, (n) => `{{signature:1:y:::firmacliente${n}:160:36}}`);
     expect(r.firmas).toBe(1);
     expect(r.xml.indexOf('firmacliente1')).toBeLessThan(r.xml.indexOf('<w:tbl>'));

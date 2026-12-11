@@ -62,8 +62,19 @@ export class CustodiasPersonalService {
 
     const mismos = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; activo: boolean }[]>`
       SELECT "nombre", "cedula", "activo" FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
-    // Sin documento no hay con qué reconocer a la persona, así que se compara por nombre para no duplicarla.
-    const existente = ingresada ? mismos.find((g) => g.cedula === ingresada) : mismos.find((g) => !g.cedula && igualNombre(g.nombre, nombre));
+    // Sin documento no hay con qué reconocer a la persona, así que se compara por nombre para no duplicarla. Se compara con TODA
+    // la lista (con o sin cédula) y sin importar el orden ni si faltan palabras: «Jefferson Alvarado» es «ALVARADO SERNAQUE
+    // JEFFERSON BLADIMIR», no una persona nueva (depuración 2026-12-11).
+    let existente: (typeof mismos)[number] | undefined;
+    if (ingresada) existente = mismos.find((g) => g.cedula === ingresada);
+    else {
+      const parecidos = mismos.filter((g) => igualNombre(g.nombre, nombre));
+      const exacto = parecidos.filter((g) => normalizarTexto(g.nombre) === normalizarTexto(nombre));
+      if (parecidos.length > 1 && exacto.length !== 1) {
+        throw new ConflictException('Hay varias personas con un nombre parecido en Guardias. Elígela de la lista en lugar de crear una nueva.');
+      }
+      existente = exacto[0] ?? parecidos[0];
+    }
     if (existente) {
       if (!existente.activo) throw new ConflictException('Ese guardia está de baja. Reactívalo en Guardias.');
       return this.comoPersona(existente);

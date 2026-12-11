@@ -17,7 +17,7 @@ describe('tabla dinámica de Contratación Pública', () => {
     entidades,
     [
       c({ id: 1, entidadId: 1, valorTotal: 300, tipoCompra: 'Catálogo electrónico' }),
-      c({ id: 2, entidadId: 1, valorTotal: 200, fechaFin: '2026-12-20' }),
+      c({ id: 2, entidadId: 1, valorTotal: 200, fechaFin: '2026-12-01' }), // ya venció sin cerrar
       c({ id: 3, entidadId: 2, valorTotal: null }),
       c({ id: 4, entidadId: 9, valorTotal: 5 }), // entidad que no está: se ignora
     ],
@@ -40,7 +40,7 @@ describe('tabla dinámica de Contratación Pública', () => {
   });
 
   it('filtra por una dimensión propia y rechaza las de Ventas', () => {
-    const q = parsearConsulta({ filas: 'entidad', filtros: JSON.stringify({ estado: ['Vencen en 90 días'] }) }, { dimensiones: DIMENSIONES_CP });
+    const q = parsearConsulta({ filas: 'entidad', filtros: JSON.stringify({ estado: ['Vencidos sin cerrar'] }) }, { dimensiones: DIMENSIONES_CP });
     expect(armarPivot(partes, q).ventas).toBe(1);
     expect(() => parsearConsulta({ filas: 'vendedor' }, { dimensiones: DIMENSIONES_CP })).toThrow();
   });
