@@ -458,11 +458,39 @@ export const updateCorreoEnvioEmpresa = (data: { senderEmail?: string; senderNam
 // Correo de envío de cada módulo (2026-12-09): Ventas, Operaciones (y Custodias), Contratación pública y RRHH. Si un módulo no
 // tiene el suyo se usa el general de Mi Empresa, que viene en `general` para poder mostrarlo.
 export type ModuloCorreo = 'VENTAS' | 'OPERACIONES' | 'CONTRATACION_PUBLICA' | 'RRHH' | 'CONTABILIDAD';
-export interface CorreoEnvioModulo extends CorreoEnvioEmpresa { general: CorreoEnvioEmpresa }
-export const getCorreoEnvioModulo = (modulo: ModuloCorreo): Promise<CorreoEnvioModulo> =>
+// 2026-12-10: la casilla puede ser de Google Workspace o de un servidor de correo (SMTP / DirectAdmin). La contraseña NUNCA
+// llega al front: solo `tienePassword`. `GENERAL` es la casilla general de Mi Empresa (mismo endpoint).
+export type TipoCorreo = 'GOOGLE' | 'SMTP';
+export interface SmtpCorreo { host: string; port: number; usuario: string; tienePassword: boolean }
+export interface CorreoEnvioModulo {
+  senderEmail: string | null;
+  senderName: string | null;
+  tipo: TipoCorreo;
+  smtp: SmtpCorreo | null;
+  general: { senderEmail: string | null; senderName: string | null; tipo: TipoCorreo };
+  /** El servidor tiene la llave para cifrar contraseñas (sin ella no se puede guardar una casilla SMTP). */
+  cifradoDisponible: boolean;
+}
+export interface GuardarCorreoEnvio {
+  tipo: TipoCorreo;
+  senderEmail: string;
+  senderName: string;
+  /** Servidor y puerto vacíos = automáticos (MX del dominio; 465 y luego 587). */
+  smtp?: { host?: string; port?: number; usuario?: string; password?: string };
+}
+export const getCorreoEnvioModulo = (modulo: ModuloCorreo | 'GENERAL'): Promise<CorreoEnvioModulo> =>
   api.get(`/correo-envio/${modulo}`).then((r) => r.data);
-export const updateCorreoEnvioModulo = (modulo: ModuloCorreo, data: { senderEmail: string; senderName: string }): Promise<CorreoEnvioModulo> =>
+export const updateCorreoEnvioModulo = (modulo: ModuloCorreo | 'GENERAL', data: GuardarCorreoEnvio): Promise<CorreoEnvioModulo> =>
   api.patch(`/correo-envio/${modulo}`, data).then((r) => r.data);
+/**
+ * Tipo de casilla detectado (no guarda nada): GOOGLE = usuario de nuestro Workspace (Gmail API, sin contraseña); GMAIL_PERSONAL =
+ * @gmail.com (SMTP de Google con contraseña de aplicación); SMTP = servidor de correo según el MX; SIN_MX / NO_WORKSPACE = avisar.
+ */
+export interface DeteccionCorreoEnvio { tipo: 'GOOGLE' | 'GMAIL_PERSONAL' | 'SMTP' | 'SIN_MX' | 'NO_WORKSPACE'; host: string | null; mensaje: string | null }
+export const detectarCorreoEnvio = (modulo: ModuloCorreo | 'GENERAL', email: string): Promise<DeteccionCorreoEnvio> =>
+  api.post(`/correo-envio/${modulo}/detectar`, { email }).then((r) => r.data);
+export const probarCorreoEnvio = (modulo: ModuloCorreo | 'GENERAL', para: string): Promise<{ ok: boolean; enviadoA: string[]; desde: string }> =>
+  api.post(`/correo-envio/${modulo}/probar`, { para }).then((r) => r.data);
 
 export const updateNotificationConfig = (data: Partial<NotificationConfig>): Promise<NotificationConfig> =>
   api.patch('/personal/notification-config', data).then((r) => r.data);

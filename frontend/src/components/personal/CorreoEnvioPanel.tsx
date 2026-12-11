@@ -1,14 +1,16 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import {
-  getCorreoEnvioEmpresa,
+  detectarCorreoEnvio,
   getCorreoEnvioModulo,
-  updateCorreoEnvioEmpresa,
   updateCorreoEnvioModulo,
-  type CorreoEnvioEmpresa,
+  type CorreoEnvioModulo,
+  type DeteccionCorreoEnvio,
   type ModuloCorreo,
+  type TipoCorreo,
 } from '../../services/entidades.service';
 import { usePerm } from '../../contexts/PermissionsContext';
 import PanelConfig, { SinGuardar } from './PanelConfig';
+import PruebaCorreoModal from './PruebaCorreoModal';
 
 /** `GENERAL` es la casilla de toda la empresa (Mi Empresa); las demás son la de cada módulo. */
 export type ModuloPanelCorreo = ModuloCorreo | 'GENERAL';
@@ -58,6 +60,10 @@ const TEXTOS: Record<ModuloPanelCorreo, { descripcion: ReactNode; placeholder: s
   },
 };
 
+/** Qué tipo de casilla se guarda según lo detectado (null = no se puede guardar todavía). */
+const tipoDeDeteccion = (d: DeteccionCorreoEnvio | null): TipoCorreo | null =>
+  d?.tipo === 'GOOGLE' ? 'GOOGLE' : d?.tipo === 'SMTP' || d?.tipo === 'GMAIL_PERSONAL' ? 'SMTP' : null;
+
 export default function CorreoEnvioPanel({
   onSucio,
   modulo = 'GENERAL',
@@ -78,18 +84,44 @@ export default function CorreoEnvioPanel({
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [probando, setProbando] = useState(false); // diálogo «Enviar correo de prueba» abierto
+  const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
   const [senderEmail, setSenderEmail] = useState('');
   const [senderName, setSenderName] = useState('');
-  // Lo último guardado, para saber si hay cambios pendientes.
-  const [guardadoEmail, setGuardadoEmail] = useState('');
-  const [guardadoNombre, setGuardadoNombre] = useState('');
+  // Lo que se detectó para un correo concreto (por el registro MX de su dominio). Si el correo cambia, deja de valer.
+  const [deteccion, setDeteccion] = useState<(DeteccionCorreoEnvio & { de: string }) | null>(null);
+  // Opciones avanzadas: vacío = automático (servidor del MX, puerto 465 y luego 587, usuario = el correo).
+  const [avanzadas, setAvanzadas] = useState(false);
+  const [host, setHost] = useState('');
+  const [puerto, setPuerto] = useState('');
+  const [usuario, setUsuario] = useState('');
+  // La contraseña guardada NUNCA llega aquí: solo se sabe si existe.
+  const [password, setPassword] = useState('');
+  const [tienePassword, setTienePassword] = useState(false);
+  const [cambiandoPassword, setCambiandoPassword] = useState(false);
+  const [cifradoDisponible, setCifradoDisponible] = useState(true);
+  // Lo último guardado, para saber si hay cambios pendientes y qué servidor se está usando.
+  const [guardado, setGuardado] = useState({ email: '', nombre: '', tipo: 'GOOGLE' as TipoCorreo, servidor: '' });
   // La casilla general de la empresa: es la que usa el módulo si deja la suya vacía.
-  const [general, setGeneral] = useState<CorreoEnvioEmpresa | null>(null);
+  const [general, setGeneral] = useState<CorreoEnvioModulo['general'] | null>(null);
 
-  const sucio = senderEmail.trim() !== guardadoEmail || senderName.trim() !== guardadoNombre;
+  const email = senderEmail.trim();
+  const detec = deteccion && deteccion.de === email ? deteccion : null;
+  // Con servidor escrito a mano en «Opciones avanzadas» manda el servidor; si no, lo detectado.
+  const tipo: TipoCorreo | null = !email ? null : host.trim() ? 'SMTP' : tipoDeDeteccion(detec);
+  const esSmtp = tipo === 'SMTP';
+  const passGuardada = tienePassword && email === guardado.email && guardado.tipo === 'SMTP';
+  const sucio =
+    email !== guardado.email ||
+    senderName.trim() !== guardado.nombre ||
+    host.trim() !== '' ||
+    puerto !== '' ||
+    usuario.trim() !== '' ||
+    password !== '';
+  const sinLlave = esSmtp && !cifradoDisponible;
 
   const errorRef = useRef<HTMLDivElement>(null);
   // El aviso puede quedar fuera de vista si la persona ya bajó en la pantalla.
@@ -103,46 +135,113 @@ export default function CorreoEnvioPanel({
     return () => onSucio?.(false);
   }, [sucio, onSucio]);
 
-  const aplicar = (c: { senderEmail: string | null; senderName: string | null; general?: CorreoEnvioEmpresa }) => {
-    setSenderEmail(c?.senderEmail || '');
-    setSenderName(c?.senderName || '');
-    setGuardadoEmail((c?.senderEmail || '').trim());
-    setGuardadoNombre((c?.senderName || '').trim());
-    if (c?.general) setGeneral(c.general);
+  const aplicar = (c: CorreoEnvioModulo) => {
+    const smtp = c.smtp;
+    const correo = (c.senderEmail || '').trim();
+    setSenderEmail(c.senderEmail || '');
+    setSenderName(c.senderName || '');
+    setDeteccion(correo ? { de: correo, tipo: c.tipo !== 'SMTP' ? 'GOOGLE' : smtp?.host === 'smtp.gmail.com' ? 'GMAIL_PERSONAL' : 'SMTP', host: smtp?.host ?? null, mensaje: null } : null);
+    setHost('');
+    setPuerto('');
+    setUsuario('');
+    setPassword('');
+    setCambiandoPassword(false);
+    setTienePassword(!!smtp?.tienePassword);
+    setCifradoDisponible(c.cifradoDisponible !== false);
+    setGuardado({
+      email: correo,
+      nombre: (c.senderName || '').trim(),
+      tipo: c.tipo || 'GOOGLE',
+      servidor: c.tipo === 'SMTP' && smtp ? `${smtp.host}:${smtp.port}` : '',
+    });
+    if (c.general) setGeneral(c.general);
   };
 
   useEffect(() => {
-    (esGeneral ? getCorreoEnvioEmpresa() : getCorreoEnvioModulo(modulo))
+    getCorreoEnvioModulo(modulo)
       .then((c) => aplicar(c))
       .catch(() => setError('No se pudo cargar la configuración del correo.'))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modulo]);
 
+  const mensajeDe = (err: any, porDefecto: string) => {
+    const m = err.response?.data?.message;
+    return (Array.isArray(m) ? m[0] : m) || porDefecto;
+  };
+
+  /** Pregunta al servidor de qué tipo es ese correo (registro MX del dominio). Devuelve lo detectado. */
+  const comprobar = async (correo: string): Promise<(DeteccionCorreoEnvio & { de: string }) | null> => {
+    if (!correo) return null;
+    setBuscando(true);
+    try {
+      const d = await detectarCorreoEnvio(modulo, correo);
+      const r = { ...d, de: correo };
+      setDeteccion(r);
+      return r;
+    } catch (err: any) {
+      const r = { tipo: 'SIN_MX' as const, host: null, mensaje: mensajeDe(err, 'No se pudo comprobar el correo. Inténtalo de nuevo.'), de: correo };
+      setDeteccion(r);
+      return r;
+    } finally {
+      setBuscando(false);
+    }
+  };
+
+  const alSalirDelCorreo = () => {
+    if (!puedeEditar || !email || buscando || saving) return;
+    if (detec) return;
+    void comprobar(email);
+  };
+
   const handleSave = async () => {
-    setSaving(true);
     setError('');
     setSuccess('');
+    let d = detec;
+    if (email && !host.trim() && !d) {
+      setSaving(true);
+      d = await comprobar(email);
+      setSaving(false);
+    }
+    const tipoFinal: TipoCorreo | null = !email ? 'GOOGLE' : host.trim() ? 'SMTP' : tipoDeDeteccion(d);
+    if (!tipoFinal) {
+      setError(d?.mensaje || 'No encontramos el servidor de correo de ese dominio; revisa el correo o abre Opciones avanzadas.');
+      return;
+    }
+    if (tipoFinal === 'SMTP' && !passGuardada && !password) {
+      setError('Escribe la contraseña del correo.');
+      return;
+    }
+    setSaving(true);
     try {
-      if (esGeneral) {
-        await updateCorreoEnvioEmpresa({ senderEmail: senderEmail.trim() || undefined, senderName: senderName.trim() || undefined });
-        setGuardadoEmail(senderEmail.trim());
-        setGuardadoNombre(senderName.trim());
-      } else {
-        aplicar(await updateCorreoEnvioModulo(modulo, { senderEmail: senderEmail.trim(), senderName: senderName.trim() }));
-      }
-      setSuccess('Configuración guardada correctamente.');
+      aplicar(await updateCorreoEnvioModulo(modulo, {
+        tipo: tipoFinal,
+        senderEmail: email,
+        senderName: senderName.trim(),
+        smtp: tipoFinal === 'SMTP'
+          ? { host: host.trim() || undefined, port: puerto ? Number(puerto) : undefined, usuario: usuario.trim() || undefined, password: password || undefined }
+          : undefined,
+      }));
+      setSuccess(tipoFinal === 'SMTP' && email ? 'Conexión comprobada y configuración guardada correctamente.' : 'Configuración guardada correctamente.');
     } catch (err: any) {
-      const m = err.response?.data?.message;
-      setError((Array.isArray(m) ? m[0] : m) || 'No se pudo guardar la configuración.');
+      setError(mensajeDe(err, 'No se pudo guardar la configuración.'));
     } finally {
       setSaving(false);
     }
   };
 
+  const handleProbar = () => {
+    setError('');
+    setSuccess('');
+    setProbando(true);
+  };
+
   const cambio = () => setSuccess('');
 
   if (loading) return <div className="admin-section"><div className="loading-state">Cargando configuración...</div></div>;
+
+  const guardadoCompleto = !sucio && !!guardado.email;
+  const ayuda = { fontSize: '0.74rem', color: '#a0aec0', margin: '4px 0 0' } as const;
 
   return (
     <PanelConfig
@@ -151,8 +250,17 @@ export default function CorreoEnvioPanel({
       acciones={puedeEditar ? (
         <>
           <SinGuardar visible={sucio} />
-          <button type="button" className="auth-btn" onClick={handleSave} disabled={saving || !sucio}>
-            {saving ? 'Guardando...' : 'Guardar'}
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleProbar}
+            disabled={probando || saving || !guardadoCompleto}
+            title={guardadoCompleto ? 'Envía un correo de prueba con la casilla guardada' : 'Guarda primero el correo de envío para probarlo'}
+          >
+            Enviar correo de prueba
+          </button>
+          <button type="button" className="auth-btn" onClick={handleSave} disabled={saving || probando || !sucio || sinLlave}>
+            {saving ? (esSmtp ? 'Comprobando y guardando...' : 'Guardando...') : 'Guardar'}
           </button>
         </>
       ) : undefined}
@@ -163,6 +271,12 @@ export default function CorreoEnvioPanel({
             Tu usuario solo puede ver esta configuración. Pide a alguien con permiso de escribir {t.permisoEn} que la cambie.
           </div>
         )}
+        {sinLlave && (
+          <div className="form-error" style={{ background: '#fffaf0', borderColor: '#fbd38d', color: '#7b341e' }}>
+            El servidor todavía no tiene configurada la llave para guardar contraseñas de correo, así que por ahora no se puede
+            guardar una casilla por servidor de correo. Pide a Sistemas que la configure.
+          </div>
+        )}
         {success && (
           <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: '0.84rem', fontWeight: 600 }}>
             {success}
@@ -171,25 +285,55 @@ export default function CorreoEnvioPanel({
       </>}
     >
       <h4 style={{ fontSize: '0.88rem', color: 'var(--azul-oscuro)', margin: '0 0 10px' }}>
-        Correo electrónico (Gmail)
+        Correo de envío
       </h4>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginBottom: 18 }}>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor={`correo-envio-${modulo}`} style={{ fontSize: '0.8rem' }}>Correo de envío</label>
-          <input
-            id={`correo-envio-${modulo}`}
-            type="text"
-            inputMode="email"
-            value={senderEmail}
-            disabled={!puedeEditar}
-            onChange={(e) => { setSenderEmail(e.target.value); cambio(); }}
-            placeholder={t.placeholder}
-            style={{ fontSize: '0.84rem' }}
-          />
-          <p style={{ fontSize: '0.74rem', color: '#a0aec0', margin: '4px 0 0' }}>
-            Google exige que sea un usuario real de tu dominio, con buzón propio: los alias y los grupos no sirven. Al guardar se
-            comprueba contra Google; si no existe, te avisa aquí mismo y no se guarda.
-          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input
+              id={`correo-envio-${modulo}`}
+              type="text"
+              inputMode="email"
+              value={senderEmail}
+              disabled={!puedeEditar}
+              onChange={(e) => { setSenderEmail(e.target.value); cambio(); setError(''); }}
+              onBlur={alSalirDelCorreo}
+              placeholder={t.placeholder}
+              style={{ fontSize: '0.84rem', flex: 1, minWidth: 0 }}
+            />
+            {puedeEditar && (
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: '0.75rem', padding: '7px 12px', whiteSpace: 'nowrap' }}
+                onClick={() => void comprobar(email)}
+                disabled={!email || buscando || saving}
+              >
+                {buscando ? 'Comprobando...' : 'Comprobar'}
+              </button>
+            )}
+          </div>
+          {buscando && <p style={ayuda}>Comprobando el servidor de correo...</p>}
+          {!buscando && email && !host.trim() && detec?.tipo === 'GOOGLE' && (
+            <p style={{ ...ayuda, color: '#276749', fontWeight: 600 }}>Google Workspace. Se envía con Google, no necesitas contraseña.</p>
+          )}
+          {!buscando && email && !host.trim() && detec?.tipo === 'SMTP' && (
+            <p style={{ ...ayuda, color: '#276749', fontWeight: 600 }}>
+              Servidor de correo{detec.host ? ` (${detec.host})` : ''}. Escribe la contraseña de esta casilla.
+            </p>
+          )}
+          {!buscando && email && !host.trim() && detec?.tipo === 'GMAIL_PERSONAL' && (
+            <p style={{ ...ayuda, color: '#276749', fontWeight: 600 }}>
+              Cuenta Gmail personal: usa una contraseña de aplicación (Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicación).
+            </p>
+          )}
+          {!buscando && email && !host.trim() && (detec?.tipo === 'SIN_MX' || detec?.tipo === 'NO_WORKSPACE') && (
+            <p style={{ ...ayuda, color: '#c05621', fontWeight: 600 }}>
+              {detec.mensaje || 'No encontramos el servidor de correo de ese dominio; revisa el correo o abre Opciones avanzadas.'}
+            </p>
+          )}
+          {!detec && !buscando && <p style={ayuda}>Escribe el correo y sal del campo: detectamos solos cómo enviarlo.</p>}
           {!esGeneral && !senderEmail.trim() && (
             <p style={{ fontSize: '0.74rem', color: '#4a5568', margin: '4px 0 0' }}>
               {general?.senderEmail
@@ -211,16 +355,117 @@ export default function CorreoEnvioPanel({
             placeholder={t.placeholderNombre}
             style={{ fontSize: '0.84rem' }}
           />
-          <p style={{ fontSize: '0.74rem', color: '#a0aec0', margin: '4px 0 0' }}>
+          <p style={ayuda}>
             Opcional. Es el nombre que ve quien recibe el correo
-            {senderName.trim() && senderEmail.trim() ? `: "${senderName.trim()} <${senderEmail.trim()}>"` : '.'}
+            {senderName.trim() && email ? `: "${senderName.trim()} <${email}>"` : '.'}
           </p>
         </div>
+        {esSmtp && (
+          <div className="form-group" style={{ margin: 0 }}>
+            <label htmlFor={`correo-clave-${modulo}`} style={{ fontSize: '0.8rem' }}>Contraseña</label>
+            {passGuardada && !cambiandoPassword ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 38 }}>
+                <span id={`correo-clave-${modulo}`} style={{ fontSize: '0.84rem', color: '#276749', fontWeight: 600 }}>••• guardada</span>
+                {puedeEditar && (
+                  <button type="button" className="btn-secondary" style={{ fontSize: '0.75rem', padding: '5px 10px' }} onClick={() => { setCambiandoPassword(true); cambio(); }}>
+                    Cambiar
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <input
+                  id={`correo-clave-${modulo}`}
+                  type="password"
+                  value={password}
+                  disabled={!puedeEditar}
+                  onChange={(e) => { setPassword(e.target.value); cambio(); }}
+                  placeholder={detec?.tipo === 'GMAIL_PERSONAL' ? 'Contraseña de aplicación' : 'Contraseña de la casilla'}
+                  autoComplete="new-password"
+                  style={{ fontSize: '0.84rem', flex: 1, minWidth: 0 }}
+                />
+                {passGuardada && (
+                  <button type="button" className="btn-secondary" style={{ fontSize: '0.75rem', padding: '5px 10px' }} onClick={() => { setCambiandoPassword(false); setPassword(''); }}>
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            )}
+            <p style={ayuda}>
+              Se guarda cifrada y no se vuelve a mostrar. Al guardar se comprueba la conexión (sin enviar ningún correo); si algo falla, te avisa aquí y no se guarda.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div style={{ marginBottom: 18 }}>
+        <button
+          type="button"
+          onClick={() => setAvanzadas((v) => !v)}
+          aria-expanded={avanzadas}
+          aria-controls={`correo-avanzadas-${modulo}`}
+          style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: 'var(--azul-oscuro)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <span aria-hidden="true" style={{ display: 'inline-block', transform: avanzadas ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>▸</span>
+          Opciones avanzadas
+        </button>
+        {avanzadas && (
+          <div id={`correo-avanzadas-${modulo}`} style={{ marginTop: 10 }}>
+            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label htmlFor={`correo-host-${modulo}`} style={{ fontSize: '0.8rem' }}>Servidor</label>
+                <input
+                  id={`correo-host-${modulo}`}
+                  type="text"
+                  value={host}
+                  disabled={!puedeEditar}
+                  onChange={(e) => { setHost(e.target.value); cambio(); }}
+                  placeholder={detec?.host || guardado.servidor.split(':')[0] || 'mail.tuempresa.com'}
+                  style={{ fontSize: '0.84rem' }}
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label htmlFor={`correo-puerto-${modulo}`} style={{ fontSize: '0.8rem' }}>Puerto</label>
+                <select
+                  id={`correo-puerto-${modulo}`}
+                  value={puerto}
+                  disabled={!puedeEditar}
+                  onChange={(e) => { setPuerto(e.target.value); cambio(); }}
+                  style={{ fontSize: '0.84rem' }}
+                >
+                  <option value="">Automático (465 y luego 587)</option>
+                  <option value="465">465 (SSL)</option>
+                  <option value="587">587 (STARTTLS)</option>
+                </select>
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label htmlFor={`correo-usuario-${modulo}`} style={{ fontSize: '0.8rem' }}>Usuario</label>
+                <input
+                  id={`correo-usuario-${modulo}`}
+                  type="text"
+                  value={usuario}
+                  disabled={!puedeEditar}
+                  onChange={(e) => { setUsuario(e.target.value); cambio(); }}
+                  placeholder={email || 'el mismo correo de envío'}
+                  autoComplete="off"
+                  style={{ fontSize: '0.84rem' }}
+                />
+              </div>
+            </div>
+            <p style={ayuda}>
+              Solo si la detección falla. Déjalos vacíos para usar el servidor del correo, el puerto que funcione y el mismo correo como usuario.
+              Si escribes un servidor, el correo se envía por servidor de correo y pide contraseña.
+              {guardado.servidor ? ` Hoy se usa ${guardado.servidor}.` : ''}
+            </p>
+          </div>
+        )}
       </div>
 
       {/* WhatsApp: bloqueado hasta tener proveedor y cuenta de WhatsApp Business aprobada por Meta. El campo se deja
           visible (para que se sepa que está previsto) pero sin poder escribirse, en vez de dejar configurar algo
           que no enviaría. */}
+      {probando && <PruebaCorreoModal modulo={modulo} onCerrar={() => setProbando(false)} />}
+
       {modulo === 'RRHH' && <div style={{ opacity: 0.65, marginBottom: 14 }}>
         <h4 style={{ fontSize: '0.88rem', color: 'var(--azul-oscuro)', margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: 8 }}>
           WhatsApp Business

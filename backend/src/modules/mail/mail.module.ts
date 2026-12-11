@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { GmailMailService } from './gmail-mail.service';
 import { CorreoEnvioService } from './correo-envio.service';
+import { SmtpMailService } from './smtp-mail.service';
 import { CorreoEnvioController } from './correo-envio.controller';
 import { PermissionsModule } from '../permissions/permissions.module';
 
@@ -14,12 +15,13 @@ import { PermissionsModule } from '../permissions/permissions.module';
  * GmailMailService.loadServiceAccountKey.
  *
  * Desde 2026-12-09 cada módulo (Ventas, Operaciones y Custodias, Contratación pública, RRHH) puede tener su propia
- * casilla de envío; ver CorreoEnvioService.
+ * casilla de envío; ver CorreoEnvioService. Desde 2026-12-10 esa casilla puede ser de Google Workspace (Gmail API) o de un
+ * servidor de correo propio (SMTP / DirectAdmin, SmtpMailService); GmailMailService.sendMail elige por dónde sale.
  */
 @Module({
   imports: [PermissionsModule],
   controllers: [CorreoEnvioController],
-  providers: [GmailMailService, CorreoEnvioService],
-  exports: [GmailMailService, CorreoEnvioService],
+  providers: [GmailMailService, CorreoEnvioService, SmtpMailService],
+  exports: [GmailMailService, CorreoEnvioService, SmtpMailService],
 })
 export class MailModule {}
