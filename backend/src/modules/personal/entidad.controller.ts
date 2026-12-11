@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -27,6 +28,7 @@ import type { UpdateGuardiaFichaPersonalInput } from './services/guardia-ficha-p
 import { PersonalFieldDefinitionService } from './services/personal-field-definition.service';
 import { AdministrativeStaffFichaService } from './services/administrative-staff-ficha.service';
 import type { UpdateAdministrativeStaffFichaInput } from './services/administrative-staff-ficha.service';
+import { EntidadCatalogoService } from './services/entidad-catalogo.service';
 import { GuardiasExportService } from './services/guardias-export.service';
 import { ExportGuardiasPdfDto } from './dto/export-guardias-pdf.dto';
 import { GuardiaFechaIngresoDto } from './dto/guardia-fecha-ingreso.dto';
@@ -67,6 +69,7 @@ import {
 export class EntidadController {
   constructor(
     private readonly entidadService: EntidadService,
+    private readonly entidadCatalogo: EntidadCatalogoService,
     private readonly requisitoDocumentoService: RequisitoDocumentoService,
     private readonly asignacionGuardiaService: AsignacionGuardiaService,
     private readonly cumplimientoEntidadService: CumplimientoEntidadService,
@@ -88,6 +91,21 @@ export class EntidadController {
   @Section('RRHH', 'view')
   findAllEntidades(@Req() req: any) {
     return this.entidadService.findAll(req.user.companyId);
+  }
+
+  // Entidades de Contratación Pública a las que se puede enlazar una entidad vieja de RRHH (catálogo único, 2026-12-11).
+  @Get('entidades/catalogo-cp')
+  @Section('RRHH', 'view')
+  entidadesParaEnlazar(@Req() req: any) {
+    return this.entidadCatalogo.opcionesParaEnlazar(req.user.companyId);
+  }
+
+  @Post('entidades/:id/enlazar')
+  @Section('RRHH', 'write')
+  enlazarEntidad(@Param('id') id: string, @Body() body: { cpEntidadId?: unknown }, @Req() req: any) {
+    const cp = Number(body?.cpEntidadId);
+    if (!Number.isInteger(cp) || cp <= 0) throw new BadRequestException('Elige la entidad de Contratación Pública.');
+    return this.entidadCatalogo.enlazar(+id, req.user.companyId, cp);
   }
 
   @Post('entidades')
@@ -301,14 +319,16 @@ export class EntidadController {
     res.end(pdfBuffer);
   }
 
+  // La ficha y sus campos los usa el formulario único de alta/edición de personas, que también se abre desde
+  // Operaciones y Custodias (2026-12-11): manda el permiso del módulo desde el que se trabaja (X-Modulo).
   @Get('guardia-ficha/:cedula')
-  @Section('RRHH', 'view')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS'], 'view')
   getGuardiaFicha(@Param('cedula') cedula: string, @Req() req: any) {
     return this.guardiaFichaPersonalService.get(req.user.companyId, cedula);
   }
 
   @Patch('guardia-ficha/:cedula')
-  @Section('RRHH', 'write')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS'], 'write')
   setGuardiaFicha(
     @Param('cedula') cedula: string,
     @Body() body: UpdateGuardiaFichaPersonalInput,
@@ -325,7 +345,7 @@ export class EntidadController {
   // cualquier usuario con acceso al módulo, sin requerir cambio de código)
 
   @Get('personal-field-definitions')
-  @Section('RRHH', 'view')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS'], 'view')
   findAllPersonalFieldDefinitions(
     @Req() req: any,
     @Query('scope') scope?: string,

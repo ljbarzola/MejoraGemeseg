@@ -142,10 +142,6 @@ export class GuardiasListadoService implements OnModuleInit {
     throw new InternalServerErrorException(`No se pudo ${que}. Inténtalo de nuevo.`);
   }
 
-  private esCedulaRepetida(err: unknown): boolean {
-    return /OpGuardia_company_cedula_idx|23505/.test(String((err as Error)?.message ?? ''));
-  }
-
   // ───────────────────────────── Lectura ─────────────────────────────
 
   async lista(companyId: number): Promise<OpGuardiaFila[]> {
@@ -190,72 +186,9 @@ export class GuardiasListadoService implements OnModuleInit {
 
   // ───────────────────────────── Alta, edición, baja ─────────────────────────────
 
-  async crear(actor: ActorListado, b: Record<string, unknown>) {
-    try {
-      const nombre = validarNombre(b.nombre);
-      const cedula = validarDocumentoGuardia(b.cedula);
-      const correo = validarCorreo(b.correo);
-      const area = validarArea(b.area) ?? 'AMBOS';
-      const fechaIngreso = validarFecha(b.fechaIngreso);
-      const telefono = texto(b.telefono, 30) || null;
-      const notas = texto(b.notas, 500) || null;
-      await this.exigirLibre(actor.companyId, cedula, nombre, null);
-      const fila = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg")
-        VALUES (${actor.companyId}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${area}, ${fechaIngreso}::date, ${notas}, 'MANUAL', ${actor.userId}, 'Guardia', 'SEGURIDAD')
-        RETURNING "id"`;
-      return { id: fila[0].id };
-    } catch (err) {
-      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe un guardia con esa cédula.');
-      return this.falla(err, 'guardar al guardia');
-    }
-  }
-
-  async editar(actor: ActorListado, id: number, b: Record<string, unknown>) {
-    try {
-      const actual = await this.porId(actor.companyId, id);
-      const nombre = 'nombre' in b ? validarNombre(b.nombre) : actual.nombre;
-      const cedula = 'cedula' in b ? validarDocumentoGuardia(b.cedula) : actual.cedula;
-      const correo = 'correo' in b ? validarCorreo(b.correo) : undefined;
-      const area = 'area' in b ? (validarArea(b.area) ?? 'AMBOS') : undefined;
-      const fechaIngreso = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
-      const telefono = 'telefono' in b ? texto(b.telefono, 30) || null : undefined;
-      const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
-      // Solo si cambia el nombre o la cédula: editar el teléfono de alguien ya repetido no debe bloquearse.
-      if (nombre !== actual.nombre || cedula !== actual.cedula) await this.exigirLibre(actor.companyId, cedula, nombre, id);
-      await this.prisma.$executeRaw`
-        UPDATE "OpGuardia" SET
-          "nombre" = ${nombre},
-          "cedula" = ${cedula},
-          "telefono" = CASE WHEN ${telefono !== undefined} THEN ${telefono ?? null} ELSE "telefono" END,
-          "correo" = CASE WHEN ${correo !== undefined} THEN ${correo ?? null} ELSE "correo" END,
-          "area" = CASE WHEN ${area !== undefined} THEN ${area ?? 'AMBOS'} ELSE "area" END,
-          "fechaIngreso" = CASE WHEN ${fechaIngreso !== undefined} THEN ${fechaIngreso ?? null}::date ELSE "fechaIngreso" END,
-          "notas" = CASE WHEN ${notas !== undefined} THEN ${notas ?? null} ELSE "notas" END,
-          "actualizadoEn" = now()
-        WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`;
-      return { ok: true };
-    } catch (err) {
-      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe un guardia con esa cédula.');
-      return this.falla(err, 'guardar los cambios');
-    }
-  }
-
-  /** Cédula repetida (o, sin cédula, mismo nombre) dentro de la empresa; `excepto` = el guardia que se está editando. */
-  private async exigirLibre(companyId: number, cedula: string | null, nombre: string, excepto: number | null) {
-    if (cedula) {
-      const otro = await this.prisma.$queryRaw<{ id: number }[]>`
-        SELECT "id" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" = ${cedula} AND "id" <> ${excepto ?? 0} LIMIT 1`;
-      if (otro.length) throw new ConflictException('Ya existe un guardia con esa cédula.');
-      return;
-    }
-    // Sin cédula se compara por nombre contra TODO el listado (con o sin cédula) y aunque falten palabras o vengan en otro
-    // orden: crear a «JEFFERSON ALVARADO» cuando ya existe «ALVARADO SERNAQUE JEFFERSON BLADIMIR» deja a la misma persona dos veces.
-    const nombres = await this.prisma.$queryRaw<{ nombre: string }[]>`
-      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "id" <> ${excepto ?? 0}`;
-    const parecida = personasParecidas(nombre, nombres)[0];
-    if (parecida) throw new ConflictException(`Ya existe «${parecida.nombre}» en el listado y parece ser la misma persona. Búscala en la lista y ponle su cédula en lugar de crearla otra vez.`);
-  }
+  // El alta y la edición de una persona ya no son de este servicio (2026-12-11): Operaciones y Custodias usan el mismo
+  // formulario y el mismo servicio que RRHH (PadronService.crear/editar, ruta `personal/padron`), con la misma prevención
+  // de duplicados (personasParecidas). Aquí quedan la baja, la reactivación, la importación y «Traer de puestos y viajes».
 
   /**
    * Baja con la fecha REAL de salida y un motivo del catálogo de RRHH (2026-12-09): es la misma salida que registra RRHH,

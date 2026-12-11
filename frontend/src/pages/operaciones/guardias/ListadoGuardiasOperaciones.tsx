@@ -5,9 +5,9 @@ import OperacionesPageHeader from '../../../components/operaciones/OperacionesPa
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
 import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
-import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import FormModal from '../../../components/common/FormModal';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
@@ -20,9 +20,7 @@ import { mensajeError } from '../../../utils/entregasCp';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
 import {
-  crearGuardiaListado,
   darDeBajaGuardiaListado,
-  editarGuardiaListado,
   getGuardiasListado,
   importarGuardiasListado,
   reactivarGuardiaListado,
@@ -30,10 +28,8 @@ import {
 } from '../../../services/guardiasListado.service';
 import {
   AREA_ETIQUETA,
-  type AreaGuardia,
   type FilaImportarGuardia,
   type GuardiaListado,
-  type GuardiaListadoForm,
   type ResultadoImportacionGuardias,
 } from '../../../types/guardiasListado';
 
@@ -63,8 +59,6 @@ const textoSalida = (g: GuardiaListado) => {
   const motivo = g.motivoSalida ?? g.bajaMotivo;
   return [fecha ? `Salió el ${diaLegible(fecha)}` : '', motivo ?? ''].filter(Boolean).join(' · ');
 };
-
-const FORM_VACIO: GuardiaListadoForm = { nombre: '', cedula: '', telefono: '', correo: '', area: 'AMBOS', fechaIngreso: '', notas: '' };
 
 const ACCION_IMPORT: Record<string, { texto: string; bg: string; fg: string }> = {
   CREAR: { texto: 'Se creará', bg: '#c6f6d5', fg: '#276749' },
@@ -196,7 +190,7 @@ export default function ListadoGuardiasOperaciones() {
   const acciones: ReactNode = puedeEscribir ? (
     <>
       <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Importar y traer', className: 'btn-secondary' }} />
-      <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nuevo guardia</button>
+      <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nueva persona</button>
     </>
   ) : undefined;
 
@@ -246,7 +240,7 @@ export default function ListadoGuardiasOperaciones() {
             {puedeEscribir && (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Traer de puestos y viajes</button>
-                <button type="button" className="btn-secondary" onClick={() => setFormulario({ editando: null })}>Nuevo guardia</button>
+                <button type="button" className="btn-secondary" onClick={() => setFormulario({ editando: null })}>Nueva persona</button>
                 <button type="button" className="btn-secondary" onClick={() => setImportando(true)}>Importar Excel</button>
               </div>
             )}
@@ -309,10 +303,11 @@ export default function ListadoGuardiasOperaciones() {
       </div>
 
       {formulario && (
-        <GuardiaFormModal
-          editando={formulario.editando}
+        // El MISMO formulario y servicio de RRHH (ficha de la persona): alta y edición con los mismos campos y reglas.
+        <PersonaFichaModal
+          id={formulario.editando?.id}
           onClose={() => setFormulario(null)}
-          onGuardado={(mensaje) => { setFormulario(null); showToast(mensaje, 'success'); void cargar(); }}
+          onGuardado={({ nombre, edicion }) => { setFormulario(null); showToast(edicion ? 'Cambios guardados.' : `${nombre} se agregó a la lista.`, 'success'); void cargar(); }}
         />
       )}
 
@@ -341,97 +336,6 @@ export default function ListadoGuardiasOperaciones() {
         />
       )}
     </div>
-  );
-}
-
-// ───────────────────────────── Nuevo / editar ─────────────────────────────
-
-function GuardiaFormModal({ editando, onClose, onGuardado }: { editando: GuardiaListado | null; onClose: () => void; onGuardado: (mensaje: string) => void }) {
-  const [form, setForm] = useState<GuardiaListadoForm>(
-    editando
-      ? { nombre: editando.nombre, cedula: editando.cedula ?? '', telefono: editando.telefono ?? '', correo: editando.correo ?? '', area: editando.area, fechaIngreso: editando.fechaIngreso ?? '', notas: editando.notas ?? '' }
-      : FORM_VACIO,
-  );
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState('');
-  const set = <K extends keyof GuardiaListadoForm>(k: K, v: GuardiaListadoForm[K]) => setForm((f) => ({ ...f, [k]: v }));
-
-  const cedulaCorta = !!form.cedula && form.cedula.length < 5;
-  const correoInvalido = !!form.correo.trim() && !/^\S+@\S+\.\S+$/.test(form.correo.trim());
-  const faltan = [
-    ...(form.nombre.trim().length < 3 ? [{ id: 'guardia-nombre', etiqueta: 'Apellidos y nombres' }] : []),
-    ...(cedulaCorta ? [{ id: 'guardia-cedula', etiqueta: 'Cédula', tipo: 'revisar' as const }] : []),
-    ...(correoInvalido ? [{ id: 'guardia-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
-  ];
-
-  const guardar = async () => {
-    setGuardando(true);
-    setError('');
-    try {
-      const datos = { ...form, nombre: form.nombre.trim(), correo: form.correo.trim(), telefono: form.telefono.trim() };
-      if (editando) await editarGuardiaListado(editando.id, datos);
-      else await crearGuardiaListado(datos);
-      onGuardado(editando ? 'Cambios guardados.' : `${datos.nombre} se agregó a la lista.`);
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo guardar al guardia. Inténtalo de nuevo.'));
-      setGuardando(false);
-    }
-  };
-
-  return (
-    <FormModal
-      title={editando ? 'Editar guardia' : 'Nuevo guardia'}
-      descripcion="Solo el nombre es obligatorio. Esta persona queda en el mismo listado que mantiene RRHH; si no tienes la cédula a la mano, puedes ponerla después."
-      onClose={onClose}
-      onSubmit={() => void guardar()}
-      submitLabel={editando ? 'Guardar cambios' : 'Agregar guardia'}
-      saving={guardando}
-      error={error}
-      ancho={560}
-      faltan={faltan}
-      alineado
-    >
-      <div className="form-group">
-        <label htmlFor="guardia-nombre">Apellidos y nombres *</label>
-        <input id="guardia-nombre" value={form.nombre} maxLength={120} placeholder="Ej: Pérez Gómez Juan Carlos" onChange={(e) => set('nombre', e.target.value)} />
-      </div>
-      <div className="form-row">
-        <div className="form-group">
-          <label htmlFor="guardia-cedula">Cédula o documento</label>
-          <input
-            id="guardia-cedula" value={form.cedula} maxLength={20} placeholder="Ej: 0912345678" className={cedulaCorta ? 'input-error' : undefined}
-            onChange={(e) => set('cedula', e.target.value.replace(/[^A-Za-z0-9-]/g, '').toUpperCase())}
-          />
-          {cedulaCorta && <span className="field-error" role="alert">Debe tener al menos 5 caracteres, o déjala vacía.</span>}
-        </div>
-        <div className="form-group">
-          <label htmlFor="guardia-telefono">Teléfono</label>
-          <input id="guardia-telefono" value={form.telefono} maxLength={30} placeholder="Ej: 0991234567" onChange={(e) => set('telefono', e.target.value)} />
-        </div>
-      </div>
-      <div className="form-row">
-        <div className="form-group">
-          <label htmlFor="guardia-correo">Correo</label>
-          <input id="guardia-correo" value={form.correo} maxLength={120} placeholder="Ej: juan@empresa.com" className={correoInvalido ? 'input-error' : undefined} onChange={(e) => set('correo', e.target.value)} />
-          {correoInvalido && <span className="field-error" role="alert">El correo no parece válido.</span>}
-        </div>
-        <div className="form-group">
-          <label htmlFor="guardia-area">Trabaja en</label>
-          <select id="guardia-area" value={form.area} onChange={(e) => set('area', e.target.value as AreaGuardia)}>
-            {(['PUESTOS', 'CUSTODIAS', 'AMBOS'] as AreaGuardia[]).map((a) => <option key={a} value={a}>{AREA_ETIQUETA[a]}</option>)}
-          </select>
-          <small style={{ color: '#718096' }}>Solo informativo: no limita dónde se le puede asignar.</small>
-        </div>
-      </div>
-      <div className="form-group">
-        <label htmlFor="guardia-ingreso">Fecha de ingreso</label>
-        <DateInput id="guardia-ingreso" value={form.fechaIngreso} onChange={(v) => set('fechaIngreso', v)} />
-      </div>
-      <div className="form-group">
-        <label htmlFor="guardia-notas">Notas</label>
-        <textarea id="guardia-notas" rows={2} value={form.notas} maxLength={500} onChange={(e) => set('notas', e.target.value)} />
-      </div>
-    </FormModal>
   );
 }
 

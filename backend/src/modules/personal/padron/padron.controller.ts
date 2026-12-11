@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
-import { Section } from '../../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { MovimientoPersonalService } from '../services/movimiento-personal.service';
 import { PadronService } from './padron.service';
 import { PadronCoreService } from './padron-core.service';
@@ -16,7 +16,13 @@ interface AuthedRequest {
 /**
  * Padrón único de personal (RRHH es el dueño). Ver = leer; escribir = altas, cambios, salidas, catálogos y lectura de Drive.
  * Operaciones usa el mismo listado por `operaciones/guardias-listado` (misma tabla). Las rutas fijas van ANTES de `:id`.
+ *
+ * Alta y edición de una persona (2026-12-11): UN solo formulario y UN solo servicio para RRHH, Operaciones y Custodias.
+ * Las rutas que usa ese formulario (`persona`, `cargos`, crear, editar y poner cédula) mandan con el permiso del módulo desde
+ * donde se abre (cabecera X-Modulo, ver sectionParaPeticion); sin cabecera, con el de RRHH.
  */
+const PERSONA_SECCIONES = ['RRHH', 'OPERACIONES', 'CUSTODIAS'];
+
 @Controller('personal/padron')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class PadronController {
@@ -40,19 +46,19 @@ export class PadronController {
   }
 
   /** Una persona por id o por clave (`?id=12` o `?clave=0912345678`): para abrir su ficha desde cualquier pantalla. */
-  @Get('persona') @Section('RRHH', 'view')
+  @Get('persona') @SectionAny(PERSONA_SECCIONES, 'view')
   persona(@Req() req: AuthedRequest, @Query('id') id?: string, @Query('clave') clave?: string) {
     const n = id !== undefined && /^\d+$/.test(id) ? Number(id) : null;
     return this.padron.obtener(req.user.companyId, n, clave?.trim() || null);
   }
 
   /** Poner la cédula a quien aún no la tiene (desde su ficha). Misma lógica que el antiguo botón «Poner cédula»; ver PadronService.ponerCedula. */
-  @Post(':id/cedula') @HttpCode(200) @Section('RRHH', 'write')
+  @Post(':id/cedula') @HttpCode(200) @SectionAny(PERSONA_SECCIONES, 'write')
   ponerCedula(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
     return this.padron.ponerCedula(this.actor(req), id, b?.cedula);
   }
 
-  @Post() @Section('RRHH', 'write')
+  @Post() @SectionAny(PERSONA_SECCIONES, 'write')
   crear(@Req() req: AuthedRequest, @Body() b: Record<string, unknown>) {
     return this.padron.crear(this.actor(req), b ?? {});
   }
@@ -87,7 +93,7 @@ export class PadronController {
     return this.core.quitarMotivo(req.user.companyId, id);
   }
 
-  @Get('cargos') @Section('RRHH', 'view')
+  @Get('cargos') @SectionAny(PERSONA_SECCIONES, 'view')
   cargos(@Req() req: AuthedRequest) {
     return this.core.listarCargos(req.user.companyId);
   }
@@ -135,7 +141,7 @@ export class PadronController {
   }
 
   // ── Una persona ──
-  @Patch(':id') @Section('RRHH', 'write')
+  @Patch(':id') @SectionAny(PERSONA_SECCIONES, 'write')
   editar(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
     return this.padron.editar(this.actor(req), id, b ?? {});
   }

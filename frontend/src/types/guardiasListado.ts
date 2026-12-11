@@ -29,16 +29,6 @@ export interface GuardiaListado {
   tienePin: boolean;
 }
 
-export interface GuardiaListadoForm {
-  nombre: string;
-  cedula: string;
-  telefono: string;
-  correo: string;
-  area: AreaGuardia;
-  fechaIngreso: string;
-  notas: string;
-}
-
 export interface FilaImportarGuardia {
   nombre: string;
   cedula: string;
