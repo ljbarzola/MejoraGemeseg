@@ -39,8 +39,8 @@ export interface PersonaFila {
   motivoSalida: string | null;
   motivoCuentaRotacion: boolean | null;
   /**
-   * Provincia que se muestra: la propia de la persona o, si no tiene, la de la entidad de su puesto (se deduce al leer, no se guarda).
-   * Lo que la persona tiene guardado de verdad es `provinciaPropia`.
+   * Provincia que se muestra: la de la entidad de su puesto en Operaciones (se deduce al leer, no se guarda) y, si no tiene puesto,
+   * la que se le escribió a mano (`provinciaPropia`, solo respaldo: el formulario ya no la pide).
    */
   provincia: string | null;
   provinciaPropia: string | null;
@@ -77,6 +77,9 @@ export interface AsignacionPuestoFila {
   contratoId: number;
   contrato: string;
   puesto: string;
+  /** Provincia y cantón de la entidad (null si no los tiene). */
+  provincia: string | null;
+  canton: string | null;
   /** Cuántos puestos activos tiene (si son varios, aquí va el primero). */
   puestosTotal: number;
 }
@@ -249,15 +252,16 @@ export class PadronService implements OnModuleInit {
     // Provincia y sector se toman de la entidad del puesto SOLO al leer (no se escribe nada en la base de datos).
     const primero = puestos[0] ?? null;
     const propia = f.provincia?.trim() || null;
-    const deducida = propia ? null : (puestos.find((u) => u.provincia)?.provincia ?? (primero ? provinciaDeNombreEntidad(primero.entidad) : null));
+    // La de la entidad manda; la escrita a mano solo vale cuando la persona no tiene puesto (o su entidad no indica provincia).
+    const deducida = puestos.find((u) => u.provincia)?.provincia ?? (primero ? provinciaDeNombreEntidad(primero.entidad) : null);
     return {
       ...resto,
-      provincia: propia ?? deducida,
+      provincia: deducida ?? propia,
       provinciaPropia: propia,
-      provinciaDeducida: !propia && !!deducida,
+      provinciaDeducida: !!deducida,
       sector: puestos.find((u) => u.sector)?.sector ?? null,
       asignacion: primero
-        ? { origen: 'PUESTO', entidadId: primero.entidadId, entidad: primero.entidad, tipo: primero.tipo, contratoId: primero.contratoId, contrato: primero.contrato, puesto: primero.puesto, puestosTotal: puestos.length }
+        ? { origen: 'PUESTO', entidadId: primero.entidadId, entidad: primero.entidad, tipo: primero.tipo, contratoId: primero.contratoId, contrato: primero.contrato, puesto: primero.puesto, provincia: deducida, canton: primero.canton, puestosTotal: puestos.length }
         : null,
       cedula: esDocumentoReal(f.cedula) ? f.cedula : null,
       apellidos: sep.apellidos,

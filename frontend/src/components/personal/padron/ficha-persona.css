@@ -1,0 +1,43 @@
+/* Ficha de la persona (2026-12-11): las etiquetas se ven COMPLETAS (pueden ocupar dos líneas) y los campos de una misma fila
+   siguen alineados. Cada campo usa 3 filas de la rejilla compartida (etiqueta / campo / aviso), así que si una etiqueta del
+   renglón ocupa dos líneas, todos los campos del renglón bajan por igual y lo que salga bajo un campo no mueve a los vecinos. */
+.modal-body.form-alineado .ficha-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  column-gap: 14px;
+  row-gap: 0;
+  align-items: start;
+}
+.modal-body.form-alineado .ficha-grid > .form-group {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 3;
+  row-gap: 0;
+  align-content: start;
+  min-width: 0;
+  padding-bottom: 12px;
+}
+.modal-body.form-alineado .ficha-grid > .form-group > label {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.25;
+  align-self: end;
+  margin-bottom: 6px;
+}
+.modal-body.form-alineado .ficha-grid > .form-group > :nth-child(n + 3) { margin-top: 4px; }
+/* Bloques que ocupan todo el renglón (notas, asignación): una sola fila propia. */
+.modal-body.form-alineado .ficha-grid > .ficha-ancho { grid-column: 1 / -1; }
+.ficha-asignacion-vacia {
+  grid-column: 1 / -1;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px dashed #cbd5e0;
+  border-radius: 10px;
+  background: #fff;
+  color: #4a5568;
+  font-size: 0.88rem;
+}
+.ficha-asignacion-nota { grid-column: 1 / -1; margin: -4px 0 8px; font-size: 0.78rem; color: #718096; }
+/* Subtítulo de un grupo de campos (p. ej. «Contacto de emergencia»): ocupa su propia fila y encabeza la fila siguiente. */
+.ficha-subtitulo { grid-column: 1 / -1; margin: 4px 0 6px; font-size: 0.8rem; font-weight: 700; color: var(--azul-oscuro); border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
