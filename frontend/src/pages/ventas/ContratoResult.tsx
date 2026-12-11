@@ -124,8 +124,9 @@ export default function ContratoResult() {
       const c = await getContract(cid);
       setContract(c);
       setEmailTo(c.clientEmail);
-      setEmailSubject(c.template?.emailSubject?.replace('{{contractId}}', String(c.id)) || `Contrato #${c.id}`);
-      setEmailBody(c.template?.emailBody?.replace('{{clientName}}', c.clientName)?.replace('{{contractId}}', String(c.id)) || `Estimado(a) ${c.clientName},\n\nAdjuntamos el contrato #${c.id} para su revisión y firma.\n\nSaludos cordiales.`);
+      const numeroContrato = c.contractNumber || `#${c.id}`;
+      setEmailSubject(c.template?.emailSubject?.replace(/#?\{\{contractId\}\}/g, (m: string) => (c.contractNumber ? c.contractNumber : m.startsWith('#') ? `#${c.id}` : String(c.id))) || `Contrato ${numeroContrato}`);
+      setEmailBody(c.template?.emailBody?.replace('{{clientName}}', c.clientName)?.replace(/#?\{\{contractId\}\}/g, (m: string) => (c.contractNumber ? c.contractNumber : m.startsWith('#') ? `#${c.id}` : String(c.id))) || `Estimado(a) ${c.clientName},\n\nAdjuntamos el contrato ${numeroContrato} para su revisión y firma.\n\nSaludos cordiales.`);
       setSigningUrl(null);
       setSignatureStatus(null);
       // Un documento ya enviado y sin firmar muestra su avance real (enviado / visto / firmado) sin tener que pulsar nada.

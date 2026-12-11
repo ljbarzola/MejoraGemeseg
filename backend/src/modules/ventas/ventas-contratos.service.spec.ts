@@ -278,6 +278,23 @@ describe('VentasContratosService', () => {
       );
     });
 
+    it('uses the visible contract number (MG-00006), not the internal id, in the subject', async () => {
+      process.env.SIGNWELL_API_KEY = 'test-key';
+      prisma.salesContract.findFirst.mockResolvedValue(
+        makeContract({
+          contractNumber: 'MG-00006',
+          template: { fields: [], emailSubject: 'Contrato #{{contractId}}', emailBody: null },
+        }),
+      );
+      (axios.post as jest.Mock).mockResolvedValue({ data: { id: 'doc-4' } });
+      await service.sendContract(10, 1);
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ subject: 'Contrato MG-00006' }),
+        expect.any(Object),
+      );
+    });
+
     it('sends the contract via SignWell and marks it SENT', async () => {
       process.env.SIGNWELL_API_KEY = 'test-key';
       prisma.salesContract.findFirst.mockResolvedValue(makeContract());

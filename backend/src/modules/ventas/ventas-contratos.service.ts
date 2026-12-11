@@ -54,14 +54,21 @@ import {
 import {
   claveDeMarcador,
   encontrarBloquesFirmaCliente,
+  FIRMA_ALTO_PX,
+  FIRMA_ANCHO_PX,
   insertarFirmasCliente,
   unirMarcadoresPartidos,
 } from './ventas-marcadores.util';
 
 /** Reemplaza las variables del asunto/cuerpo de la plantilla, igual que la vista previa de la ficha. */
-function renderEmailText(text: string, contract: { id: number; clientName: string }): string {
+function renderEmailText(
+  text: string,
+  contract: { id: number; contractNumber?: string | null; clientName: string },
+): string {
+  // Con número visible (MG-00006) se usa ese, sin el «#» de la plantilla; sin número, el id interno como antes.
+  const numero = contract.contractNumber;
   return text
-    .replace(/\{\{contractId\}\}/g, String(contract.id))
+    .replace(/#?\{\{contractId\}\}/g, (m) => (numero ? numero : m.startsWith('#') ? `#${contract.id}` : String(contract.id)))
     .replace(/\{\{clientName\}\}/g, contract.clientName);
 }
 
@@ -1048,7 +1055,7 @@ export class VentasContratosService {
         // SignWell assigns its own id when option 6 is omitted.
         return `{{check:1:y:::${apiId}:18:18}}`;
       case 'SIGNATURE':
-        return `{{signature:1:y:::${apiId}:160:36}}`;
+        return `{{signature:1:y:::${apiId}:${FIRMA_ANCHO_PX}:${FIRMA_ALTO_PX}}}`;
       case 'INITIAL':
         return `{{initial:1:y:::${apiId}}}`;
       case 'TEXT':
@@ -1657,7 +1664,9 @@ export class VentasContratosService {
             email.subject?.trim() ||
             (contract.template.emailSubject
               ? renderEmailText(contract.template.emailSubject, contract)
-              : `Contrato #${contract.contractNumber || contract.id}`),
+              : contract.contractNumber
+                ? `Contrato ${contract.contractNumber}`
+                : `Contrato #${contract.id}`),
           message:
             email.message?.trim() ||
             (contract.template.emailBody

@@ -117,6 +117,11 @@ function textoPlano(parrafoXml: string): string {
     .toUpperCase();
 }
 
+/** Tamaño del campo de firma del cliente en SignWell (px, 96 por pulgada). 1 px = 15 twips. */
+export const FIRMA_ANCHO_PX = 160;
+export const FIRMA_ALTO_PX = 36;
+const FIRMA_ANCHO_TWIPS = FIRMA_ANCHO_PX * 15;
+
 interface BloqueFirma {
   /** Posición donde se inserta el párrafo con la etiqueta de firma. */
   insertarEn: number;
@@ -158,8 +163,12 @@ export function encontrarBloquesFirmaCliente(xml: string): BloqueFirma[] {
       Math.round(parseFloat(x[1])),
     );
     const tblInd = xml.slice(tblOpen, xml.indexOf('</w:tblPr>', tblOpen)).match(/<w:tblInd w:w="([\d.]+)"/);
-    let sangria = 120 + (tblInd ? Math.round(parseFloat(tblInd[1])) : 0);
-    for (let i = 0; i < celdasAntes && i < anchos.length; i++) sangria += anchos[i];
+    let izquierdaColumna = tblInd ? Math.round(parseFloat(tblInd[1])) : 0;
+    for (let i = 0; i < celdasAntes && i < anchos.length; i++) izquierdaColumna += anchos[i];
+    // El campo nace en la sangría y mide FIRMA_ANCHO_TWIPS: se centra en la columna del cliente (como su nombre y
+    // la raya) para que no se corra hacia la columna de Megamont. Si la columna es más angosta que el campo, al borde.
+    const anchoColumna = celdasAntes < anchos.length ? anchos[celdasAntes] : 0;
+    const sangria = izquierdaColumna + Math.max(120, Math.round((anchoColumna - FIRMA_ANCHO_TWIPS) / 2));
     const yaPuesto = bloques.some((b) => b.insertarEn === tblOpen);
     if (!yaPuesto) bloques.push({ insertarEn: tblOpen, sangria });
   }
