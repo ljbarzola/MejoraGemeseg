@@ -4,6 +4,7 @@ import { cedulaValida } from '../../contabilidad/gastos.util';
 import { esCedulaSintetica } from '../../personal/utils/postulacion-validacion.util';
 import { normalizarNombrePersona } from '../../personal/utils/nombre-persona.util';
 import { normalizarTexto } from '../horarios/horarios-importar.util';
+import { personasParecidas } from '../shared/personas-parecidas.util';
 import { GUARDIAS_LISTADO_DDL } from './guardias-listado.schema';
 import { PadronCoreService } from '../../personal/padron/padron-core.service';
 
@@ -220,7 +221,8 @@ export class GuardiasListadoService implements OnModuleInit {
       const fechaIngreso = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
       const telefono = 'telefono' in b ? texto(b.telefono, 30) || null : undefined;
       const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
-      await this.exigirLibre(actor.companyId, cedula, nombre, id);
+      // Solo si cambia el nombre o la cédula: editar el teléfono de alguien ya repetido no debe bloquearse.
+      if (nombre !== actual.nombre || cedula !== actual.cedula) await this.exigirLibre(actor.companyId, cedula, nombre, id);
       await this.prisma.$executeRaw`
         UPDATE "OpGuardia" SET
           "nombre" = ${nombre},
@@ -247,10 +249,12 @@ export class GuardiasListadoService implements OnModuleInit {
       if (otro.length) throw new ConflictException('Ya existe un guardia con esa cédula.');
       return;
     }
+    // Sin cédula se compara por nombre contra TODO el listado (con o sin cédula) y aunque falten palabras o vengan en otro
+    // orden: crear a «JEFFERSON ALVARADO» cuando ya existe «ALVARADO SERNAQUE JEFFERSON BLADIMIR» deja a la misma persona dos veces.
     const nombres = await this.prisma.$queryRaw<{ nombre: string }[]>`
-      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" IS NULL AND "id" <> ${excepto ?? 0}`;
-    const k = claveNombre(nombre);
-    if (nombres.some((x) => claveNombre(x.nombre) === k)) throw new ConflictException('Ya existe un guardia con ese nombre y sin cédula.');
+      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "id" <> ${excepto ?? 0}`;
+    const parecida = personasParecidas(nombre, nombres)[0];
+    if (parecida) throw new ConflictException(`Ya existe «${parecida.nombre}» en el listado y parece ser la misma persona. Búscala en la lista y ponle su cédula en lugar de crearla otra vez.`);
   }
 
   /**
@@ -326,7 +330,9 @@ export class GuardiasListadoService implements OnModuleInit {
           if (doc) vistasCedula.add(doc);
           else vistasNombre.add(k);
 
-          const previo = doc ? porCedula.get(doc) : porNombre.get(k);
+          // Sin cédula se reconoce por nombre contra TODO el listado (aunque falten palabras o vengan en otro orden).
+          const parecida = doc ? undefined : (porNombre.get(k) ?? personasParecidas(nombre, existentes)[0]);
+          const previo = doc ? porCedula.get(doc) : parecida;
           if (!previo) {
             if (!simular) {
               await this.prisma.$executeRaw`
@@ -335,7 +341,7 @@ export class GuardiasListadoService implements OnModuleInit {
             }
             detalle.push({ ...base, nombre, cedula: doc ?? '', accion: 'CREAR' });
           } else if (!doc) {
-            detalle.push({ ...base, nombre, accion: 'OMITIR', motivo: 'Ya existe un guardia con ese nombre' });
+            detalle.push({ ...base, nombre, accion: 'OMITIR', motivo: `Ya existe un guardia con ese nombre: «${previo.nombre}»` });
           } else {
             if (!simular) {
               // Solo se pisa lo que el archivo trae: una celda vacía no borra el dato guardado.
@@ -424,11 +430,23 @@ export class GuardiasListadoService implements OnModuleInit {
 
       let creados = 0;
       let yaExistian = 0;
+      const parecidos: string[] = [];
       for (const c of candidatos.values()) {
-        // Sin cédula, el mismo nombre (aunque sea de alguien con cédula) cuenta como ya existente.
-        if (!c.cedula && nombresYa.has(claveNombre(c.nombre))) {
+        // Sin cédula, el mismo nombre (aunque sea de alguien con cédula) cuenta como ya existente; también si al nombre le
+        // faltan palabras o vienen en otro orden («JEFFERSON ALVARADO» ya está como «ALVARADO SERNAQUE JEFFERSON BLADIMIR»).
+        if (!c.cedula && (nombresYa.has(claveNombre(c.nombre)) || personasParecidas(c.nombre, existentes).length > 0)) {
           yaExistian++;
           continue;
+        }
+        // Con cédula que no está en el listado pero su nombre ya está SIN cédula: es la misma persona que ya figura; no se
+        // crea otra. Se avisa para ponerle la cédula a la que ya existe (Guardias → editar).
+        if (c.cedula && !existentes.some((e) => e.cedula === c.cedula)) {
+          const mismaSinCedula = personasParecidas(c.nombre, existentes.filter((e) => !e.cedula))[0];
+          if (mismaSinCedula) {
+            parecidos.push(`${mismaSinCedula.nombre} (cédula ${c.cedula})`);
+            yaExistian++;
+            continue;
+          }
         }
         const area: AreaGuardia = c.puestos && c.custodias ? 'AMBOS' : c.puestos ? 'PUESTOS' : 'CUSTODIAS';
         const n = await this.prisma.$executeRaw`
@@ -440,7 +458,7 @@ export class GuardiasListadoService implements OnModuleInit {
           nombresYa.add(claveNombre(c.nombre));
         } else yaExistian++;
       }
-      return { creados, yaExistian, revisados: candidatos.size };
+      return { creados, yaExistian, revisados: candidatos.size, parecidos };
     } catch (err) {
       return this.falla(err, 'traer a los guardias de puestos y viajes');
     }

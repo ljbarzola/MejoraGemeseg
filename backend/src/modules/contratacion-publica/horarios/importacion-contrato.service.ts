@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CPHorariosImportarService } from './horarios-importar.service';
 import { createHash } from 'crypto';
 import { mismoNombre, normalizarCedula, normalizarTexto, periodoDeHoja, type BloqueExcel } from './horarios-importar.util';
+import { personasParecidas } from '../shared/personas-parecidas.util';
 
 export type TipoTurnoSugerido = '8H' | '12H' | '24H';
 
@@ -181,6 +182,11 @@ export class ImportacionContratoService {
       where: { companyId: actor.companyId },
       select: { cedula: true, employeeName: true },
     });
+    // Y el listado único de guardias ("OpGuardia"): quien ya está ahí (con cédula, con clave de RRHH o sin nada) se reutiliza
+    // en vez de crearlo otra vez con un identificador temporal (depuración 2026-12-11: las personas sin cédula de los
+    // horarios quedaban repetidas respecto a «Apellidos Nombres» del listado).
+    const enListado = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; claveRrhh: string | null }[]>`
+      SELECT "nombre", "cedula", "claveRrhh" FROM "OpGuardia" WHERE "companyId" = ${actor.companyId}`;
 
     // Contrato, puestos, guardias y horario vacío: todo o nada.
     const creado = await this.prisma.$transaction(async (tx) => {
@@ -205,17 +211,27 @@ export class ImportacionContratoService {
         const guardias = new Map<string, string>();
         for (const p of bloque.personas) {
           let ced = normalizarCedula(p.cedula);
+          let nombreGuardado = p.nombre;
           if (!ced) {
             const conocida = enRrhh.find((e) => mismoNombre(e.employeeName, p.nombre));
+            // Una sola persona del listado con ese nombre (si hay varias parecidas no se adivina cuál es).
+            const delListado = personasParecidas(p.nombre, enListado);
             if (conocida) {
               ced = normalizarCedula(conocida.cedula) ?? conocida.cedula;
               enlazadasPorNombre++;
+            } else if (delListado.length === 1) {
+              const e = delListado[0];
+              // Con cédula o clave de RRHH se usa esa; sin nada, el identificador temporal de su nombre ya guardado.
+              ced = e.cedula ?? e.claveRrhh ?? cedulaTemporal(e.nombre);
+              nombreGuardado = e.nombre;
+              if (e.cedula) enlazadasPorNombre++;
+              else sinCedula.push({ puesto: bloque.titulo, nombre: e.nombre });
             } else {
               ced = cedulaTemporal(p.nombre);
               sinCedula.push({ puesto: bloque.titulo, nombre: p.nombre });
             }
           }
-          if (!guardias.has(ced)) guardias.set(ced, p.nombre);
+          if (!guardias.has(ced)) guardias.set(ced, nombreGuardado);
         }
         const puesto = await tx.cPPuestoServicio.create({
           data: {

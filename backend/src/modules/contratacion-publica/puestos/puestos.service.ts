@@ -10,6 +10,7 @@ import { UpdatePuestoDto } from './dto/update-puesto.dto';
 import { AsignarGuardiaDto } from './dto/asignar-guardia.dto';
 import type { TurnoPuestoDto } from './dto/create-puesto.dto';
 import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
+import { personasParecidas } from '../shared/personas-parecidas.util';
 
 /** Turnos limpios para guardar y el mínimo diario que suman (null = sin turnos: se usa el número a mano). */
 function normalizarTurnos(turnos: TurnoPuestoDto[] | undefined) {
@@ -97,8 +98,24 @@ export class CPPuestosService {
     companyId: number,
   ) {
     await this.findOne(puestoId, companyId);
+    // Se reutiliza a la persona del listado único de guardias: si la cédula/clave ya es de alguien, el nombre guardado es el
+    // suyo (no el que llegó escrito); si no está pero el nombre coincide con UNA sola persona del listado, se usa su clave.
+    // Así no se vuelve a crear a la misma persona con otro nombre (depuración 2026-12-11).
+    const listado = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; claveRrhh: string | null }[]>`
+      SELECT "nombre", "cedula", "claveRrhh" FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
+    let cedula = dto.cedula;
+    let nombreGuardia = dto.nombreGuardia;
+    const porClave = listado.find((p) => p.cedula === dto.cedula || p.claveRrhh === dto.cedula);
+    if (porClave) nombreGuardia = porClave.nombre;
+    else {
+      const parecidas = personasParecidas(dto.nombreGuardia, listado).filter((p) => p.cedula || p.claveRrhh);
+      if (parecidas.length === 1) {
+        cedula = (parecidas[0].cedula ?? parecidas[0].claveRrhh) as string;
+        nombreGuardia = parecidas[0].nombre;
+      }
+    }
     const yaAsignado = await this.prisma.cPPuestoGuardia.findFirst({
-      where: { puestoId, cedula: dto.cedula },
+      where: { puestoId, cedula },
     });
     if (yaAsignado) {
       throw new BadRequestException(
@@ -106,7 +123,7 @@ export class CPPuestosService {
       );
     }
     return this.prisma.cPPuestoGuardia.create({
-      data: { puestoId, cedula: dto.cedula, nombreGuardia: dto.nombreGuardia },
+      data: { puestoId, cedula, nombreGuardia },
     });
   }
 

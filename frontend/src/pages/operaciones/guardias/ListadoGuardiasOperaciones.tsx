@@ -168,6 +168,9 @@ export default function ListadoGuardiasOperaciones() {
           : 'No había nadie nuevo: todos los de puestos y viajes ya están en la lista.',
         'success',
       );
+      if (r.parecidos?.length) {
+        showToast(`${r.parecidos.length} ya estaban en la lista sin cédula (${r.parecidos.slice(0, 3).join('; ')}${r.parecidos.length > 3 ? '…' : ''}). Ponles la cédula en esa fila en lugar de crearlas otra vez.`, 'info');
+      }
       await cargar();
     } catch (err) {
       setError(mensajeError(err, 'No se pudo traer a los guardias de puestos y viajes.'));
