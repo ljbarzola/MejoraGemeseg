@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Bot, Inbox, ListX, Mail, Package, Plug, Target, Truck } from 'lucide-react';
+import { Bot, Hash, Inbox, ListX, Mail, Package, Plug, Target, Truck } from 'lucide-react';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import PageTabs from '../../components/common/PageTabs';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import ConexionesConfigSection from '../../components/ventas/ConexionesConfigSection';
 import MotivosCatalogo from '../../components/ventas/MotivosCatalogo';
+import SucursalesNumeracionSection from '../../components/ventas/SucursalesNumeracionSection';
 import ServiciosConfigSection from '../../components/ventas/ServiciosConfigSection';
 import CustodiaTarifasSection from '../../components/ventas/CustodiaTarifasSection';
 import BotWhatsappConfigSection from '../../components/ventas/BotWhatsappConfigSection';
@@ -31,8 +32,8 @@ const mensajeDe = (err: any, porDefecto: string) => {
 
 // `?tab=` se conserva tal cual: hay enlaces guardados. `descartes`, `perdidas` y `contratos`
 // eran listas de motivos aparte; hoy las tres se ven a la vez bajo «Motivos de cierre».
-type Seccion = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'descartes' | 'perdidas' | 'contratos';
-type Pestana = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'motivos';
+type Seccion = 'conexiones' | 'fuentes' | 'servicios' | 'numeracion' | 'custodia' | 'bot' | 'metas' | 'correo' | 'descartes' | 'perdidas' | 'contratos';
+type Pestana = 'conexiones' | 'fuentes' | 'servicios' | 'numeracion' | 'custodia' | 'bot' | 'metas' | 'correo' | 'motivos';
 
 type Icono = ComponentType<{ size?: number }>;
 
@@ -40,6 +41,7 @@ const PESTANAS: { key: Pestana; label: string; icono: Icono; primera: Seccion }[
   { key: 'conexiones', label: 'Cómo llegan los posibles clientes', icono: Plug, primera: 'conexiones' },
   { key: 'fuentes', label: 'Fuentes', icono: Inbox, primera: 'fuentes' },
   { key: 'servicios', label: 'Servicios', icono: Package, primera: 'servicios' },
+  { key: 'numeracion', label: 'Numeración', icono: Hash, primera: 'numeracion' },
   { key: 'custodia', label: 'Tarifas de custodia', icono: Truck, primera: 'custodia' },
   { key: 'bot', label: 'Bot de WhatsApp', icono: Bot, primera: 'bot' },
   { key: 'metas', label: 'Metas', icono: Target, primera: 'metas' },
@@ -47,7 +49,7 @@ const PESTANAS: { key: Pestana; label: string; icono: Icono; primera: Seccion }[
   { key: 'motivos', label: 'Motivos de cierre', icono: ListX, primera: 'descartes' },
 ];
 
-const SECCIONES: Seccion[] = ['conexiones', 'fuentes', 'servicios', 'custodia', 'bot', 'metas', 'correo', 'descartes', 'perdidas', 'contratos'];
+const SECCIONES: Seccion[] = ['conexiones', 'fuentes', 'servicios', 'numeracion', 'custodia', 'bot', 'metas', 'correo', 'descartes', 'perdidas', 'contratos'];
 const SECCIONES_MOTIVOS: Seccion[] = ['descartes', 'perdidas', 'contratos'];
 
 const pestanaDe = (s: Seccion): Pestana => (SECCIONES_MOTIVOS.includes(s) ? 'motivos' : (s as Pestana));
@@ -100,6 +102,12 @@ export default function ConfiguracionVentasPage() {
           titulo: 'Tarifas de custodia',
           ayuda: 'Los costos con los que el Cotizador calcula una custodia móvil. El margen y el IVA se eligen en cada cotización.',
           detalle: 'Son costos internos: solo los cambia un administrador o gerente. Las cotizaciones ya hechas no cambian.',
+        }
+      : pestana === 'numeracion'
+        ? {
+          titulo: 'Numeración por sucursal',
+          ayuda: 'El prefijo con el que empieza el número de cada documento según la sucursal (por ejemplo ML para Megamont Loja y MG para Megamont Guayaquil). Cada sucursal lleva su propia secuencia.',
+          detalle: 'Al crear un documento con una de estas plantillas se elige la sucursal. Los números ya emitidos no cambian.',
         }
       : pestana === 'bot'
         ? {
@@ -172,6 +180,10 @@ export default function ConfiguracionVentasPage() {
 
             {seccion === 'servicios' && (
               <ServiciosConfigSection puedeEditar={puedeEditar} onChanged={() => getServicios().then(setServicios).catch(() => {})} />
+            )}
+
+            {seccion === 'numeracion' && (
+              <SucursalesNumeracionSection puedeEditar={puedeEditar} />
             )}
 
             {seccion === 'custodia' && <CustodiaTarifasSection puedeEditar={puedeEditar} />}
