@@ -459,7 +459,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       const ubic: UbicacionFila | null = p.asignacion
         ? { clave: `op-${p.asignacion.entidadId}`, nombre: p.asignacion.entidad, tipo: p.asignacion.tipo, contrato: p.asignacion.contrato, origen: 'PUESTO' }
         : asignacion
-          ? { clave: `rrhh-${asignacion.entidadId}`, nombre: entidad?.nombre ?? `Entidad ${asignacion.entidadId}`, tipo: entidad?.tipo ?? 'PUBLICA', contrato: null, origen: 'RRHH' }
+          // Una entidad vieja de RRHH enlazada al catálogo de Contratación Pública ES esa misma entidad: usa su misma clave que
+          // la de los puestos, para que el filtro «Entidad actual» no la muestre dos veces (p. ej. «Kia»).
+          ? { clave: entidad?.cpEntidadId != null ? `op-${entidad.cpEntidadId}` : `rrhh-${asignacion.entidadId}`, nombre: entidad?.nombre ?? `Entidad ${asignacion.entidadId}`, tipo: entidad?.tipo ?? 'PUBLICA', contrato: null, origen: 'RRHH' }
           : null;
       return {
         name: p.nombre,
@@ -907,7 +909,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                       if (k === 'cedula') return (
-                        <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }} title={esSinCedula(r) ? 'Esta persona aún no tiene cédula. Se escribe en Datos personales de su ficha.' : undefined}>{r.cedulaTexto}</td>
+                        esSinCedula(r)
+                          ? <td key={k} title="Esta persona aún no tiene cédula. Se escribe en Datos personales de su ficha."><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>
+                          : <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.cedulaTexto}</td>
                       );
                       if (k === 'cargo') return (
                         <td key={k}><span className="truncate" title={r.cargo ?? undefined}>{r.cargo || <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</span></td>
