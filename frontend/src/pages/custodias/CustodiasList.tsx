@@ -22,6 +22,7 @@ import { filtroDeValores } from '../../utils/columnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
+import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 import '../../components/custodias/listas/listas.css';
 
 const TYPE_COLORS: Record<string, string> = { HACIENDA: '#276749', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
@@ -331,9 +332,12 @@ export default function CustodiasList() {
         eyebrow="Custodias"
         title="Viajes"
         description="Todos los viajes de custodia. Cada uno está «Programado» hasta su hora de salida, pasa a «Listo para salir», luego a «En camino» y a «Llegó»; solo los que llegaron se pagan en Contabilidad."
-        actions={puedeEscribir ? (
-          <button className="auth-btn" onClick={() => setFormAbierto(true)}><Plus size={16} /> Nueva custodia</button>
-        ) : undefined}
+        actions={(
+          <>
+            <CustodiasComoFunciona pantalla="viajes" />
+            {puedeEscribir && <button className="auth-btn" onClick={() => setFormAbierto(true)}><Plus size={16} /> Nueva custodia</button>}
+          </>
+        )}
       />
 
       <ErrorBanner mensaje={error} />

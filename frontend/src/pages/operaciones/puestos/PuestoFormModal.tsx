@@ -286,7 +286,7 @@ export default function PuestoFormModal({
           )}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
           <button type="submit" form="puesto-form" className="auth-btn" disabled={saving}>
             {saving ? 'Guardando...' : current ? 'Guardar Cambios' : 'Crear Puesto'}
           </button>

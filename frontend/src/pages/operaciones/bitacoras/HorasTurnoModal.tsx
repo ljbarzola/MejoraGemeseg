@@ -150,7 +150,7 @@ export default function HorasTurnoModal({
         </div>
         <div className="modal-body">{cuerpo}</div>
         <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, padding: '0 24px 20px' }}>
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={onClose}>{puedeEditar ? 'Cancelar' : 'Cerrar'}</button>
           {botonGuardar}
         </div>
       </div>

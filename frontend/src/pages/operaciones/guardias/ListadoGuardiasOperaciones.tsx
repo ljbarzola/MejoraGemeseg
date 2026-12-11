@@ -50,8 +50,8 @@ const COLUMNAS = [
   { key: 'cedula', label: 'Cédula', ancho: 118 },
   { key: 'cargo', label: 'Cargo', ancho: 140 },
   { key: 'telefono', label: 'Teléfono', ancho: 134 },
-  { key: 'area', label: 'Trabaja en', ancho: 150 },
-  { key: 'puestos', label: 'Puestos', ancho: 200 },
+  { key: 'area', label: 'Área', ancho: 150 },
+  { key: 'puestos', label: 'Puesto actual', ancho: 200 },
   { key: 'pin', label: 'PIN app', ancho: 112 },
   { key: 'ingreso', label: 'Ingreso', ancho: 122 },
   { key: 'estado', label: 'Estado', ancho: 215 },
@@ -104,8 +104,8 @@ export default function ListadoGuardiasOperaciones() {
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (g) => g.cedula ?? '' },
     { key: 'cargo', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (g) => g.cargo },
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
-    { key: 'area', etiqueta: 'Trabaja en', tipo: 'valores', orden: ['PUESTOS', 'CUSTODIAS', 'AMBOS'], getValues: (g) => ({ valor: g.area, etiqueta: AREA_ETIQUETA[g.area] }) },
-    { key: 'puestos', etiqueta: 'Puestos actuales', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
+    { key: 'area', etiqueta: 'Área', tipo: 'valores', orden: ['PUESTOS', 'CUSTODIAS', 'AMBOS'], getValues: (g) => ({ valor: g.area, etiqueta: AREA_ETIQUETA[g.area] }) },
+    { key: 'puestos', etiqueta: 'Puesto actual', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
     { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.tienePin ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaIngreso },
     {
@@ -413,7 +413,7 @@ function GuardiaFormModal({ editando, onClose, onGuardado }: { editando: Guardia
           {correoInvalido && <span className="field-error" role="alert">El correo no parece válido.</span>}
         </div>
         <div className="form-group">
-          <label htmlFor="guardia-area">Trabaja en</label>
+          <label htmlFor="guardia-area">Área</label>
           <select id="guardia-area" value={form.area} onChange={(e) => set('area', e.target.value as AreaGuardia)}>
             {(['PUESTOS', 'CUSTODIAS', 'AMBOS'] as AreaGuardia[]).map((a) => <option key={a} value={a}>{AREA_ETIQUETA[a]}</option>)}
           </select>
