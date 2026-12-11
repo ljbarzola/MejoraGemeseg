@@ -69,6 +69,9 @@ export interface PersonaPadron {
     contratoId: number;
     contrato: string;
     puesto: string;
+    /** Provincia y cantón de la entidad (null si no los tiene). */
+    provincia: string | null;
+    canton: string | null;
     puestosTotal: number;
   } | null;
   notas: string | null;

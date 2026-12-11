@@ -3,7 +3,6 @@ import { Briefcase, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import DateInput from '../../common/DateInput';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
-import { PROVINCIAS } from '../../../utils/entidadClasificacion';
 import {
   crearPersonaPadron, editarPersonaPadron, getCargos, ponerCedulaPadron,
   type CargoPersonal, type PersonaPadron,
@@ -15,9 +14,14 @@ import { hoyEcuador } from './fechas';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
 import AvisoCampo from '../../custodias/AvisoCampo';
 import { avisoCedula } from '../../../utils/validacionDatos';
+import './ficha-persona.css';
 
 /** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
 const esClaveInterna = (clave: string) => /^(ID|TEMP|SC)-/i.test(clave.trim());
+
+/** Campos de la ficha que se muestran agrupados como «Contacto de emergencia». */
+const CLAVES_EMERGENCIA = ['contacto_emergencia_nombre', 'contacto_emergencia_telefono'];
+const ETIQUETA_EMERGENCIA: Record<string, string> = { contacto_emergencia_nombre: 'Nombre', contacto_emergencia_telefono: 'Teléfono' };
 
 /** Tarjeta con título e ícono, igual a las de la «Ficha personal» (GuardiaFichaModal). */
 function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode }) {
@@ -30,7 +34,7 @@ function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; tit
         <strong style={{ fontSize: '0.9rem', color: 'var(--azul-oscuro)' }}>{title}</strong>
       </div>
       {subtitle && <p style={{ margin: '0 0 12px 34px', fontSize: '0.78rem', color: '#718096' }}>{subtitle}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px 14px', alignItems: 'start' }}>
+      <div className="ficha-grid">
         {children}
       </div>
     </div>
@@ -62,7 +66,6 @@ export default function PersonaPadronModal({
   const [cedulaPuesta, setCedulaPuesta] = useState(false);
   const [cargo, setCargo] = useState(persona?.cargo ?? '');
   const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? '');
-  const [provincia, setProvincia] = useState(persona?.provinciaPropia ?? '');
   const [notas, setNotas] = useState(persona?.notas ?? '');
   // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
   const [campos, setCampos] = useState<Record<string, string>>(() => ({
@@ -128,10 +131,13 @@ export default function PersonaPadronModal({
   // Solo personal de seguridad. Un cargo que ya tenía la persona y que se desactivó sigue apareciendo para no perderlo.
   const cargosSeguridad = useMemo(() => cargos.filter((c) => c.activo && c.area === 'SEGURIDAD'), [cargos]);
   const cargoActualFueraDeLista = !!cargo && !cargosSeguridad.some((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
-  const provinciaFueraDeLista = !!provincia && !PROVINCIAS.includes(provincia);
+  // Dónde trabaja según Operaciones (puesto → contrato → entidad). Solo se lee: la provincia y el cantón son los de la entidad.
+  const asig = persona?.asignacion ?? null;
 
   // La fecha de ingreso y el teléfono/correo se piden una sola vez, arriba; el resto sale de la configuración de la ficha.
-  const camposPersonales = fieldDefs.filter((f) => f.category === 'PERSONAL' && f.key !== 'email');
+  const camposPersonales = fieldDefs.filter((f) => f.category === 'PERSONAL' && f.key !== 'email' && !CLAVES_EMERGENCIA.includes(f.key));
+  // El contacto de emergencia va junto, bajo su subtítulo, con etiquetas cortas («Nombre» y «Teléfono»).
+  const camposEmergencia = CLAVES_EMERGENCIA.map((k) => fieldDefs.find((f) => f.category === 'PERSONAL' && f.key === k)).filter((f): f is PersonalFieldDefinition => !!f);
   const camposLaborales = fieldDefs.filter((f) => f.category === 'LABORAL' && f.key !== 'fecha_ingreso');
   const correoRequerido = fieldDefs.some((f) => f.key === 'email' && f.required);
   // Informativo (nunca bloquea): campos marcados «requerido» en la configuración de la ficha que aún no tienen valor.
@@ -180,7 +186,6 @@ export default function PersonaPadronModal({
       cargo: cargo || null,
       telefono: telefono || null,
       correo: correo || null,
-      provincia: provincia || null,
       ...(fechaIngreso ? { fechaIngreso } : {}),
     };
     setSaving(true);
@@ -218,9 +223,9 @@ export default function PersonaPadronModal({
     }
   }
 
-  const renderCampo = (f: PersonalFieldDefinition) => {
+  const renderCampo = (f: PersonalFieldDefinition, etiqueta?: string) => {
     const id = `persona-ficha-${f.key}`;
-    const rotulo = <>{f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</>;
+    const rotulo = <>{etiqueta ?? f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</>;
     if (f.type === 'BOOLEAN') {
       return (
         <div className="form-group" key={f.id}>
@@ -304,7 +309,13 @@ export default function PersonaPadronModal({
           </label>
           <input id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} onChange={(e) => poner('email', e.target.value)} autoComplete="off" />
         </div>
-        {camposPersonales.map(renderCampo)}
+        {camposPersonales.map((f) => renderCampo(f))}
+        {camposEmergencia.length > 0 && (
+          <>
+            <p className="ficha-subtitulo">Contacto de emergencia</p>
+            {camposEmergencia.map((f) => renderCampo(f, ETIQUETA_EMERGENCIA[f.key]))}
+          </>
+        )}
       </SeccionCard>
 
       <SeccionCard icon={<Briefcase size={14} />} title="Datos laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
@@ -320,17 +331,42 @@ export default function PersonaPadronModal({
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
           <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max={hoy} min="1950-01-01" onInvalidoChange={setFechaInvalida} />
         </div>
-        <div className="form-group">
-          <label htmlFor="persona-provincia">Provincia</label>
-          <select id="persona-provincia" value={provincia} onChange={(e) => setProvincia(e.target.value)}>
-            <option value="">{persona?.provinciaDeducida && persona.provincia ? `Sin provincia propia (se toma de su puesto: ${persona.provincia})` : 'Sin provincia'}</option>
-            {provinciaFueraDeLista && <option value={provincia}>{provincia}</option>}
-            {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-        </div>
-        {camposLaborales.map(renderCampo)}
+        {asig ? (
+          <>
+            <div className="form-group ficha-ancho">
+              <label htmlFor="persona-entidad">Entidad</label>
+              <input id="persona-entidad" type="text" value={asig.entidad} disabled readOnly />
+            </div>
+            <div className="form-group ficha-ancho">
+              <label htmlFor="persona-puesto">Contrato y puesto</label>
+              <input id="persona-puesto" type="text" value={`${asig.contrato} · ${asig.puesto}`} disabled readOnly />
+            </div>
+            <div className="form-group">
+              <label htmlFor="persona-provincia">Provincia de la entidad</label>
+              <input id="persona-provincia" type="text" value={asig.provincia ?? 'No indicada'} disabled readOnly />
+            </div>
+            <div className="form-group">
+              <label htmlFor="persona-canton">Cantón de la entidad</label>
+              <input id="persona-canton" type="text" value={asig.canton ?? 'No indicado'} disabled readOnly />
+            </div>
+            {asig.puestosTotal > 1 && (
+              <p className="ficha-asignacion-nota">Tiene {asig.puestosTotal} puestos activos; aquí se muestra el primero. Se asignan y cambian desde Operaciones.</p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="ficha-asignacion-vacia"><strong>Entidad:</strong> Sin asignación en Operaciones. Se asigna desde un puesto de Operaciones.</p>
+            {persona?.provinciaPropia && (
+              <div className="form-group">
+                <label htmlFor="persona-provincia">Provincia (anotada antes)</label>
+                <input id="persona-provincia" type="text" value={persona.provinciaPropia} disabled readOnly />
+              </div>
+            )}
+          </>
+        )}
+        {camposLaborales.map((f) => renderCampo(f))}
         {edicion && (
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+          <div className="form-group ficha-ancho">
             <label htmlFor="persona-notas">Notas</label>
             <textarea id="persona-notas" rows={2} value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" />
           </div>
