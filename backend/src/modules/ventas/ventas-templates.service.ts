@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TIPOS_DOCUMENTO } from './ventas-documento-tipos.const';
+import { sucursalesDeColumna, validarSucursales } from './ventas-sucursales.util';
 import * as path from 'path';
 import * as fs from 'fs';
 import axios from 'axios';
@@ -45,7 +46,15 @@ export class VentasTemplatesService {
       include: { fields: { orderBy: { order: 'asc' } } },
     });
     if (!template) throw new NotFoundException('Plantilla no encontrada');
-    return template;
+    // Sucursales de la numeración: columna fuera del modelo de Prisma (ver sales-template-sucursales.schema.ts).
+    return { ...template, numberingBranches: await this.leerSucursales(id) };
+  }
+
+  /** Sucursales de la numeración de la plantilla; lista vacía = usa su prefijo único. */
+  async leerSucursales(templateId: number) {
+    const filas = await this.prisma.$queryRaw<{ numberingBranches: unknown }[]>`
+      SELECT "numberingBranches" FROM "SalesTemplate" WHERE "id" = ${templateId}`;
+    return sucursalesDeColumna(filas[0]?.numberingBranches);
   }
 
   /** Tipo de documento de la plantilla: una clave de la lista o vacío (sin clasificar). */
@@ -91,7 +100,20 @@ export class VentasTemplatesService {
     if (dto.numberingDigits !== undefined) data.numberingDigits = dto.numberingDigits;
     if (dto.numberingNext !== undefined) data.numberingNext = dto.numberingNext;
 
-    return this.prisma.salesTemplate.update({ where: { id }, data });
+    // La lista de sucursales se valida antes de tocar nada: si es inválida no se guarda ningún cambio.
+    let sucursales: ReturnType<typeof sucursalesDeColumna> | null = null;
+    if (dto.numberingBranches !== undefined) {
+      const v = validarSucursales(dto.numberingBranches ?? []);
+      if ('error' in v) throw new BadRequestException(v.error);
+      sucursales = v.sucursales;
+    }
+
+    const actualizada = await this.prisma.salesTemplate.update({ where: { id }, data });
+    if (sucursales) {
+      await this.prisma.$executeRaw`
+        UPDATE "SalesTemplate" SET "numberingBranches" = ${JSON.stringify(sucursales)}::jsonb WHERE "id" = ${id}`;
+    }
+    return actualizada;
   }
 
   async deleteTemplate(id: number, companyId: number | null) {
@@ -278,13 +300,18 @@ export class VentasTemplatesService {
         fileName.startsWith('word/footer')
       ) {
         const content = await file.async('string');
-        // Remove XML tags to get plain text
-        const text = content.replace(/<[^>]+>/g, ' ');
+        // Texto plano por párrafo. Las etiquetas se quitan SIN dejar espacio: un marcador partido en dos
+        // trozos de Word («[Contrato.» + «Dirección…]») debe leerse completo, no con espacios en medio
+        // (así salían nombres de campo que luego no coincidían con el documento).
+        const text = content
+          .replace(/<\/w:p>/g, '\n')
+          .replace(/<w:(?:tab|br|cr)\b[^>]*\/>/g, ' ')
+          .replace(/<[^>]+>/g, '');
         allTexts.push(text);
       }
     }
 
-    const fullText = allTexts.join(' ');
+    const fullText = allTexts.join('\n');
     const detected = new Set<string>();
 
     // Support both <<Variable>> and [Variable] formats. The bracket form also

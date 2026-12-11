@@ -347,7 +347,7 @@ describe('VentasContratosService', () => {
       });
     });
 
-    it('omits with_signature_page when the template has its own client SIGNATURE/CHECKBOX field (embedded as a text tag instead)', async () => {
+    it('omits with_signature_page when the template has its own client SIGNATURE field (embedded as a text tag instead)', async () => {
       process.env.SIGNWELL_API_KEY = 'test-key';
       prisma.salesContract.findFirst.mockResolvedValue(
         makeContract({
@@ -522,7 +522,7 @@ describe('VentasContratosService', () => {
       expect(tag).not.toMatch(/Razón|Nombre| |\/|á|é|í|ó|ú/i);
     });
 
-    it('keeps the checkbox tag short so it stays on the same line, and autofills the signing date', () => {
+    it('uses a sized checkbox tag (required) and autofills the signing date', () => {
       expect(
         (service as any).buildSignWellTextTag({
           id: 7,
@@ -530,7 +530,7 @@ describe('VentasContratosService', () => {
           isRequired: true,
           label: 'Acepto los términos',
         }),
-      ).toBe('{{c}}');
+      ).toBe('{{check:1:y:::f7:18:18}}');
       expect(
         (service as any).buildSignWellTextTag({
           id: 8,
@@ -539,6 +539,12 @@ describe('VentasContratosService', () => {
           label: 'Fecha de firma',
         }),
       ).toBe('{{date:1:n:::f8:80:16:y:dd/mm/yyyy}}');
+    });
+
+    it('signature tag is required and takes a fixed size (the 1pt tag text no longer sets it)', () => {
+      expect(
+        (service as any).buildSignWellTextTag({ fieldType: 'SIGNATURE', isRequired: true }, 0, 'firmacliente1'),
+      ).toBe('{{signature:1:y:::firmacliente1:160:36}}');
     });
 
     it('gives each repeated placeholder a unique API id (SignWell rejects duplicates)', () => {

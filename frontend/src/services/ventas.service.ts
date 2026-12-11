@@ -44,6 +44,8 @@ export interface SalesTemplate {
   numberingNext: number;
   driveFolderId?: string | null;
   documentType?: string | null;
+  // Sucursales de la numeración (solo viene al abrir una plantilla). Vacío = usa el prefijo único.
+  numberingBranches?: SucursalNumeracion[];
   companyId: number;
   createdBy: number;
   createdAt: string;
@@ -1400,7 +1402,12 @@ export interface ConfiguracionVentas {
   // Conexiones que la empresa añadió (cada una con su clave). Las cuatro básicas no van aquí.
   conexiones: ConexionPropia[];
 }
+// Sucursal de la numeración de una plantilla (ML = Loja, MG = Guayaquil): solo pone el prefijo; el número sale del contador de la plantilla.
+export interface SucursalNumeracion { clave: string; nombre: string; prefijo: string; ciudades: string[] }
+export interface SucursalDePlantilla { clave: string; nombre: string; prefijo: string; ciudades: string[]; proximo: string }
 export interface ConexionPropia { id: string; nombre: string; apiKeyId: number }
+export const getSucursalesDePlantilla = (templateId: number): Promise<{ aplica: boolean; sucursales: SucursalDePlantilla[] }> =>
+  api.get(`/ventas/configuracion/sucursales/plantilla/${templateId}`).then(r => r.data);
 export const getConfiguracionVentas = (): Promise<ConfiguracionVentas> =>
   api.get('/ventas/configuracion').then(r => r.data);
 export const guardarAjustesGoogleAds = (data: Partial<AjustesGoogleAds>): Promise<AjustesGoogleAds> =>

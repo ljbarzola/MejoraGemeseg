@@ -8,6 +8,7 @@ import {
   type ConfigGoogleAds,
 } from './google-ads-conversiones.util';
 import { limpiarSlug, type LandingDef } from './lead-landing.util';
+import { numeroConPrefijo, sucursalesDeColumna } from './ventas-sucursales.util';
 
 // Ajustes de Ventas por empresa (tabla SalesSetting). Antes de 2026-10-15 esto estaba
 // fijo en el código (landings) o en variables de entorno (Google Ads): una empresa
@@ -237,6 +238,38 @@ export class VentasConfigService {
     const clave = await this.prisma.salesApiKey.findFirst({ where: { id, companyId: cid } });
     if (!clave) throw new NotFoundException('Clave no encontrada');
     return this.prisma.salesApiKey.update({ where: { id }, data: { isActive } });
+  }
+
+  // ---------------- Numeración por sucursal (ML / MG) ----------------
+  // Las sucursales se editan por plantilla, en su editor de numeración (VentasTemplatesService).
+
+  // Lo que necesita el formulario de un documento nuevo: si la plantilla pide sucursal y cuál sería el próximo número.
+  async sucursalesParaPlantilla(companyId: number | null, templateId: number) {
+    const cid = this.requireCompany(companyId);
+    const plantilla = await this.prisma.salesTemplate.findFirst({
+      where: { id: templateId, companyId: cid },
+      select: { id: true, name: true, numberingDigits: true, numberingNext: true, fields: { select: { fieldType: true } } },
+    });
+    if (!plantilla) throw new NotFoundException('Plantilla no encontrada');
+    const filas = await this.prisma.$queryRaw<{ numberingBranches: unknown }[]>`
+      SELECT "numberingBranches" FROM "SalesTemplate" WHERE "id" = ${templateId}`;
+    const lista = sucursalesDeColumna(filas[0]?.numberingBranches);
+    const tieneNumero = plantilla.fields.some((f) => f.fieldType === 'CONTRACT_NUMBER');
+    const aplica = tieneNumero && lista.length > 0;
+    const digitos = plantilla.numberingDigits ?? 5;
+    return {
+      aplica,
+      sucursales: aplica
+        ? lista.map((s) => ({
+            clave: s.clave,
+            nombre: s.nombre,
+            prefijo: s.prefijo,
+            ciudades: s.ciudades,
+            // El número sale del contador de la plantilla; la sucursal solo pone el prefijo.
+            proximo: numeroConPrefijo(s.prefijo, plantilla.numberingNext ?? 1, digitos),
+          }))
+        : [],
+    };
   }
 
   // ---------------- Pantalla ----------------

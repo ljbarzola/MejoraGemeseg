@@ -20,6 +20,8 @@ export interface UbicacionPuesto {
   sector: string | null;
   /** Provincia de la entidad (su campo o, si no, la que encabeza su nombre). */
   provincia: string | null;
+  /** Cantón de la entidad (null si no lo tiene cargado). */
+  canton: string | null;
 }
 
 interface FilaBd {
@@ -33,13 +35,14 @@ interface FilaBd {
   tipo: string | null;
   sector: string | null;
   provincia: string | null;
+  canton: string | null;
 }
 
 /** Puestos de contratos ACTIVOS por clave de persona (en el orden en que se la puso en cada puesto). */
 export async function cargarUbicacionesPuesto(prisma: PrismaService, companyId: number): Promise<Map<string, UbicacionPuesto[]>> {
   const filas = await prisma.$queryRaw<FilaBd[]>`
     SELECT pg."cedula" AS "clave", ps."id" AS "puestoId", ps."nombre" AS "puesto", ct."id" AS "contratoId", ct."numero" AS "contrato",
-           e."id" AS "entidadId", e."nombre" AS "entidad", e."tipo", e."sector", e."provincia"
+           e."id" AS "entidadId", e."nombre" AS "entidad", e."tipo", e."sector", e."provincia", e."canton"
       FROM "CPPuestoGuardia" pg
       JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
       JOIN "CPContrato" ct ON ct."id" = ps."contratoId"
@@ -59,6 +62,7 @@ export async function cargarUbicacionesPuesto(prisma: PrismaService, companyId: 
       tipo: f.tipo === 'PRIVADA' ? 'PRIVADA' : 'PUBLICA',
       sector: f.sector?.trim() || null,
       provincia: f.provincia?.trim() || provinciaDeNombreEntidad(f.entidad),
+      canton: f.canton?.trim() || null,
     };
     mapa.set(f.clave, [...(mapa.get(f.clave) ?? []), u]);
   }

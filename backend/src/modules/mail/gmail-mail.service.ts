@@ -2,7 +2,8 @@ import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { google } from 'googleapis';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CorreoEnvioService, PANTALLA_CORREO, type ModuloCorreo } from './correo-envio.service';
+import { CorreoEnvioService, PANTALLA_CORREO, type ModuloEnvio, type RemitenteResuelto } from './correo-envio.service';
+import { SmtpMailService } from './smtp-mail.service';
 
 const PREFIJO_SIN_REMITENTE = 'Configura el correo de envío en ';
 
@@ -10,8 +11,8 @@ const PREFIJO_SIN_REMITENTE = 'Configura el correo de envío en ';
  * Lo que se le dice a la persona cuando no hay una casilla desde la que enviar (2026-12-09): ahora cada módulo tiene la
  * suya, así que el aviso dice dónde configurarla («Ventas → Configuración»). Sin módulo, apunta a la general de Mi Empresa.
  */
-export const mensajeSinRemitente = (modulo?: ModuloCorreo): string =>
-  `${PREFIJO_SIN_REMITENTE}${modulo ? PANTALLA_CORREO[modulo] : 'Mi Empresa → Correo de envío'}.`;
+export const mensajeSinRemitente = (modulo?: ModuloEnvio): string =>
+  `${PREFIJO_SIN_REMITENTE}${modulo && modulo !== 'GENERAL' ? PANTALLA_CORREO[modulo] : 'Mi Empresa → Correo de envío'}.`;
 
 /** Aviso genérico (sin módulo). */
 export const MENSAJE_SIN_REMITENTE = mensajeSinRemitente();
@@ -38,7 +39,10 @@ export interface CorreoAdjunto {
 export class GmailMailService {
   private readonly logger = new Logger(GmailMailService.name);
 
-  constructor(private readonly correoEnvio: CorreoEnvioService) {}
+  constructor(
+    private readonly correoEnvio: CorreoEnvioService,
+    private readonly smtp: SmtpMailService,
+  ) {}
 
   // UN cliente POR REMITENTE. La delegación de dominio funciona
   // impersonando a una persona concreta (el `subject` del cliente de auth),
@@ -123,7 +127,7 @@ export class GmailMailService {
    * (NotificationConfig.senderEmail); `GMAIL_SENDER_ADDRESS` queda solo como
    * valor por defecto para lo que no es de una empresa concreta.
    */
-  private resolverRemitente(from?: string | null, modulo?: ModuloCorreo): string {
+  private resolverRemitente(from?: string | null, modulo?: ModuloEnvio): string {
     const sender = (from || '').trim() || process.env.GMAIL_SENDER_ADDRESS?.trim();
     if (!sender) {
       throw new BadRequestException(mensajeSinRemitente(modulo));
@@ -180,6 +184,21 @@ export class GmailMailService {
       await cliente.getAccessToken();
     } catch (err) {
       throw new BadRequestException(this.explicarErrorGoogle(err, sender));
+    }
+  }
+
+  /**
+   * ¿Se puede enviar por Gmail API como esta dirección (delegación de dominio)? Es el mismo paso de `verificarRemitente`
+   * (pedir el token impersonándola; no envía ni lee nada: el scope es solo gmail.send), pero devuelve sí/no en vez de lanzar.
+   * Falla —y da false— si la dirección no es un usuario de nuestro Workspace, si es un alias/grupo o si no se puede delegar.
+   */
+  async esUsuarioWorkspace(senderAddress: string): Promise<boolean> {
+    try {
+      await this.verificarRemitente(senderAddress);
+      return true;
+    } catch (err) {
+      this.logger.log(`${senderAddress} no se puede usar por Gmail API: ${(err as Error).message}`);
+      return false;
     }
   }
 
@@ -365,13 +384,15 @@ export class GmailMailService {
     fromName?: string | null;
     /** Empresa y módulo que envían: de ahí sale la casilla (la del módulo, o la general si el módulo no tiene). */
     companyId?: number | null;
-    modulo?: ModuloCorreo;
+    modulo?: ModuloEnvio;
   }): Promise<void> {
     let from = params.from;
     let fromName = params.fromName;
     let origen = 'indicada por quien llama';
+    let resuelto: RemitenteResuelto | null = null;
     if (!(from || '').trim() && params.companyId && params.modulo) {
       const r = await this.correoEnvio.resolver(params.companyId, params.modulo);
+      resuelto = r;
       from = r.from;
       fromName = r.fromName || fromName;
       origen =
@@ -384,6 +405,15 @@ export class GmailMailService {
               : 'GMAIL_SENDER_ADDRESS';
     }
     const remitente = this.resolverRemitente(from, params.modulo);
+
+    // Casilla creada en el servidor de correo (DirectAdmin): sale por SMTP, no por Gmail API.
+    if (resuelto?.tipo === 'SMTP') {
+      if (!resuelto.smtp) throw new BadRequestException(resuelto.smtpError ?? 'Esta casilla no se puede usar para enviar.');
+      await this.smtp.enviar(resuelto.smtp, { ...params, from: remitente, fromName });
+      this.logger.log(`Correo enviado por SMTP a ${Array.isArray(params.to) ? params.to.join(', ') : params.to} desde ${remitente} (${origen}, ${resuelto.smtp.host})`);
+      return;
+    }
+
     const gmail = this.getGmailClient(remitente);
     const raw = this.buildRawMessage({ ...params, from: remitente, fromName });
     try {

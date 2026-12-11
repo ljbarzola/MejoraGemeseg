@@ -27,6 +27,13 @@ export class VentasConfigController {
     return this.config.guardarGoogleAds(req.user.companyId, req.user.userId, dto);
   }
 
+  // Para el formulario de un documento nuevo: ¿la plantilla pide sucursal? y los próximos números.
+  @Get('sucursales/plantilla/:templateId')
+  @Section('VENTAS', 'view')
+  sucursalesDePlantilla(@Req() req: any, @Param('templateId', ParseIntPipe) templateId: number) {
+    return this.config.sucursalesParaPlantilla(req.user.companyId, templateId);
+  }
+
   @Put('landings')
   @Section('VENTAS', 'write')
   guardarLandings(@Req() req: any, @Body() dto: LandingsConfigDto) {

@@ -29,7 +29,9 @@ const mensajeDe = (err: any, porDefecto: string) => {
   return (Array.isArray(m) ? m[0] : m) || porDefecto;
 };
 
-// `?tab=` se conserva tal cual: hay enlaces guardados. `descartes`, `perdidas` y `contratos`
+// `?tab=` se conserva tal cual: hay enlaces guardados. `numeracion` ya no es una pestaña: las sucursales y el
+// prefijo se configuran en cada plantilla (Documentación → plantilla → Numeración) y ese enlace lleva allá.
+// `descartes`, `perdidas` y `contratos`
 // eran listas de motivos aparte; hoy las tres se ven a la vez bajo «Motivos de cierre».
 type Seccion = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'descartes' | 'perdidas' | 'contratos';
 type Pestana = 'conexiones' | 'fuentes' | 'servicios' | 'custodia' | 'bot' | 'metas' | 'correo' | 'motivos';
@@ -65,6 +67,8 @@ export default function ConfiguracionVentasPage() {
   const esGerencia = rol === 'ADMIN' || rol === 'MANAGER';
   const [params, setParams] = useSearchParams();
   const pedida = params.get('tab') as Seccion | null;
+  const numeracionMovida = params.get('tab') === 'numeracion';
+  useEffect(() => { if (numeracionMovida) navigate('/ventas/documentacion', { replace: true }); }, [numeracionMovida, navigate]);
   const seccion: Seccion = pedida && SECCIONES.includes(pedida) && (pedida !== 'metas' || esGerencia) ? pedida : 'conexiones';
   const pestana = pestanaDe(seccion);
   const elegir = (s: Seccion) => setParams(s === 'conexiones' ? {} : { tab: s }, { replace: true });
