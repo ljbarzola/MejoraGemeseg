@@ -86,38 +86,28 @@ describe('CustodiasService', () => {
   });
 
   describe('getAvailableCustodios', () => {
-    it('ofrece a todos los guardias; a quien no tiene documento lo marca «sin cédula» y no entrega la clave interna', async () => {
-      prisma.employeeDriveFolder.findMany.mockResolvedValue([
-        { employeeName: 'Ana Mora', cedula: '0912345678', lastSyncAt: null },
-        { employeeName: 'John Smith', cedula: 'AB123456', lastSyncAt: null },
-        { employeeName: 'Luis Corto', cedula: '12345', lastSyncAt: null },
-        { employeeName: 'Sin Documento', cedula: 'ID-1AbCdEfGh', lastSyncAt: null },
-        { employeeName: 'Temporal', cedula: 'TEMP-9', lastSyncAt: null },
+    it('ofrece al personal de seguridad activo del listado único; sin cédula lo marca «sin cédula»', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { nombre: 'MORA ANA', cedula: '0912345678' },
+        { nombre: 'PEREZ LUIS', cedula: null },
       ]);
       const lista = await service.getAvailableCustodios(1);
-      expect(lista).toHaveLength(5);
-      expect(lista.filter((p) => p.sinCedula).map((p) => p.name).sort()).toEqual(['Sin Documento', 'Temporal']);
-      // La clave interna (ID-…, TEMP-…) nunca sale del servidor.
-      expect(lista.every((p) => !/^(ID|TEMP)-/i.test(p.cedula))).toBe(true);
-      expect(lista.find((p) => p.name === 'John Smith')).toMatchObject({ cedula: 'AB123456', sinCedula: false });
+      expect(lista).toEqual([
+        { name: 'MORA ANA', cedula: '0912345678', sinCedula: false, status: 'Inscrito', lastSyncAt: null },
+        { name: 'PEREZ LUIS', cedula: '', sinCedula: true, status: 'Inscrito', lastSyncAt: null },
+      ]);
     });
 
-    it('ofrece también a las personas de los horarios de Operaciones, sin repetir a las de RRHH ni entregar su clave interna', async () => {
-      prisma.employeeDriveFolder.findMany.mockResolvedValue([
-        { employeeName: 'Mora Ana', cedula: '0912345678', lastSyncAt: null },
-      ]);
-      prisma.cPPuestoGuardia.findMany.mockResolvedValue([
-        { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, // ya está en RRHH (misma cédula)
-        { cedula: 'SC-ABCDEF1234', nombreGuardia: 'ana mora' }, // ya está en RRHH (mismo nombre, otro orden/mayúsculas)
-        { cedula: 'SC-1111111111', nombreGuardia: 'PEREZ LUIS' }, // solo en horarios, sin cédula
-        { cedula: 'SC-2222222222', nombreGuardia: 'luis perez' }, // la misma persona en otro puesto
-        { cedula: '0999999999', nombreGuardia: 'RUIZ SOFIA' }, // solo en horarios, con cédula
-      ]);
-      const lista = await service.getAvailableCustodios(1);
-      expect(lista.map((p) => p.name).sort()).toEqual(['Mora Ana', 'PEREZ LUIS', 'RUIZ SOFIA']);
-      expect(lista.find((p) => p.name === 'PEREZ LUIS')).toMatchObject({ cedula: '', sinCedula: true });
-      expect(lista.find((p) => p.name === 'RUIZ SOFIA')).toMatchObject({ cedula: '0999999999', sinCedula: false });
-      expect(lista.every((p) => !/^(ID|TEMP|SC)-/i.test(p.cedula))).toBe(true);
+    it('no entrega la clave interna (claveRrhh): solo lee nombre y cédula, de la empresa, activos y de seguridad', async () => {
+      prisma.$queryRaw.mockResolvedValueOnce([]);
+      await service.getAvailableCustodios(7);
+      const [partes, ...valores] = prisma.$queryRaw.mock.calls.at(-1);
+      const sql = (partes as string[]).join('?');
+      expect(sql).toContain('SELECT "nombre", "cedula" FROM "OpGuardia"');
+      expect(sql).not.toContain('claveRrhh');
+      expect(sql).toContain('"activo" = true');
+      expect(sql).toContain("\"areaOrg\" = 'SEGURIDAD'");
+      expect(valores).toEqual([7]);
     });
   });
 
