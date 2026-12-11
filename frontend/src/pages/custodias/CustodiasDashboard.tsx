@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
+import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 import SelectorMes, { mesDeHoy, nombreMes } from '../../components/custodias/listas/SelectorMes';
 import { getCustodiasDashboard } from '../../services/custodia.service';
 import { ETIQUETA_CLAVE_ESTADO_VIAJE, type ClaveEstadoViaje } from '../../utils/estadoViaje';
@@ -41,6 +42,7 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
           eyebrow="Custodias"
           title="Resumen"
           description="Cómo van los viajes de custodia: cuántos hay, en qué estado, para qué clientes y con qué personal."
+          actions={<CustodiasComoFunciona pantalla="resumen" />}
         />
       )}
 
