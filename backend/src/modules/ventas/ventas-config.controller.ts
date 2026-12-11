@@ -4,7 +4,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import { VentasConfigService } from './ventas-config.service';
-import { CambiarClaveDto, GoogleAdsConfigDto, LandingsConfigDto, NuevaConexionDto, SucursalesConfigDto } from './dto/configuracion.dto';
+import { CambiarClaveDto, GoogleAdsConfigDto, LandingsConfigDto, NuevaConexionDto } from './dto/configuracion.dto';
 
 // Configuración de Ventas y CRM por empresa. Ver y cambiar: cualquiera con acceso al
 // módulo Ventas (cambiar pide «puede editar»). Ventas la maneja sin depender de
@@ -25,13 +25,6 @@ export class VentasConfigController {
   @Section('VENTAS', 'write')
   guardarGoogleAds(@Req() req: any, @Body() dto: GoogleAdsConfigDto) {
     return this.config.guardarGoogleAds(req.user.companyId, req.user.userId, dto);
-  }
-
-  // Numeración por sucursal (ML / MG): lista editable y qué plantillas la usan.
-  @Put('sucursales')
-  @Section('VENTAS', 'write')
-  guardarSucursales(@Req() req: any, @Body() dto: SucursalesConfigDto) {
-    return this.config.guardarSucursales(req.user.companyId, req.user.userId, dto);
   }
 
   // Para el formulario de un documento nuevo: ¿la plantilla pide sucursal? y los próximos números.

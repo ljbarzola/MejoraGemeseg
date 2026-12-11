@@ -44,6 +44,8 @@ export interface SalesTemplate {
   numberingNext: number;
   driveFolderId?: string | null;
   documentType?: string | null;
+  // Sucursales de la numeración (solo viene al abrir una plantilla). Vacío = usa el prefijo único.
+  numberingBranches?: SucursalNumeracion[];
   companyId: number;
   createdBy: number;
   createdAt: string;
@@ -1399,15 +1401,11 @@ export interface ConfiguracionVentas {
   landings: LandingConfig[];
   // Conexiones que la empresa añadió (cada una con su clave). Las cuatro básicas no van aquí.
   conexiones: ConexionPropia[];
-  // Numeración por sucursal (ML / MG): lista y plantillas que la usan (null = sin guardar → las «Megamont»).
-  sucursales: SucursalNumeracion[];
-  plantillasConSucursal: number[] | null;
 }
-export interface SucursalNumeracion { clave: string; nombre: string; prefijo: string; siguiente: number; ciudades: string[] }
+// Sucursal de la numeración de una plantilla (ML = Loja, MG = Guayaquil): solo pone el prefijo; el número sale del contador de la plantilla.
+export interface SucursalNumeracion { clave: string; nombre: string; prefijo: string; ciudades: string[] }
 export interface SucursalDePlantilla { clave: string; nombre: string; prefijo: string; ciudades: string[]; proximo: string }
 export interface ConexionPropia { id: string; nombre: string; apiKeyId: number }
-export const guardarSucursalesNumeracion = (data: { sucursales: Partial<SucursalNumeracion>[]; plantillas: number[] }) =>
-  api.put('/ventas/configuracion/sucursales', data).then(r => r.data);
 export const getSucursalesDePlantilla = (templateId: number): Promise<{ aplica: boolean; sucursales: SucursalDePlantilla[] }> =>
   api.get(`/ventas/configuracion/sucursales/plantilla/${templateId}`).then(r => r.data);
 export const getConfiguracionVentas = (): Promise<ConfiguracionVentas> =>

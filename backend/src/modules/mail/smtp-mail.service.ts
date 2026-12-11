@@ -43,9 +43,10 @@ export class SmtpMailService {
       secure: cfg.port === 465,
       requireTLS: cfg.port === 587,
       auth: { user: cfg.user, pass: cfg.pass },
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 30_000,
+      // mail.gemeseg.com (Exim/DirectAdmin) tarda ~20 s en saludar a las IP de Google Cloud; desde la oficina responde al instante.
+      connectionTimeout: 45_000,
+      greetingTimeout: 45_000,
+      socketTimeout: 60_000,
       logger: false,
       debug: false,
     });

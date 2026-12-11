@@ -3,7 +3,6 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
-  IsNumber,
   IsOptional,
   IsString,
   MaxLength,
@@ -35,24 +34,6 @@ export class LandingsConfigDto {
   @ValidateNested({ each: true })
   @Type(() => LandingItemDto)
   landings!: LandingItemDto[];
-}
-
-export class SucursalItemDto {
-  @IsOptional() @IsString() @MaxLength(60) clave?: string;
-  @IsString() @MaxLength(60) nombre!: string;
-  @IsString() @MaxLength(20) prefijo!: string;
-  @IsNumber() siguiente!: number;
-  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true }) ciudades?: string[];
-}
-
-export class SucursalesConfigDto {
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => SucursalItemDto)
-  sucursales!: SucursalItemDto[];
-
-  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsNumber({}, { each: true }) plantillas?: number[];
 }
 
 export class NuevaConexionDto {
