@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { HelpCircle, Trash2 } from 'lucide-react';
+import { HelpCircle, Plus, Trash2 } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import { getTemplate, createTemplate, updateTemplate, downloadFromDrive, uploadTemplateDocx, detectVariables, saveTemplateFields, getSalesClientFields, SalesTemplateField, TableColumn, SalesClientField } from '../../services/ventas.service';
@@ -9,6 +9,8 @@ import { useToast } from '../../contexts/ToastContext';
 import TemplateHelpModal from '../../components/ventas/TemplateHelpModal';
 import { TIPOS_DOCUMENTO } from '../../utils/documentoTipos';
 import { CAMPOS_CONTRATO } from '../../utils/contratoPlantilla';
+
+interface FilaSucursal { clave: string; nombre: string; prefijo: string; ciudades: string }
 
 export default function TemplateConfig() {
   const { id } = useParams<{ id: string }>();
@@ -40,6 +42,8 @@ export default function TemplateConfig() {
   const [numberingPrefix, setNumberingPrefix] = useState('');
   const [numberingDigits, setNumberingDigits] = useState(5);
   const [numberingNext, setNumberingNext] = useState(1);
+  // Sucursales de esta plantilla (cada una pone su prefijo: ML = Loja, MG = Guayaquil). Sin ninguna, rige el prefijo único.
+  const [sucursales, setSucursales] = useState<FilaSucursal[]>([]);
 
   useEffect(() => { if (isEdit && id) loadTemplate(+id); }, [id]);
   useEffect(() => {
@@ -62,6 +66,7 @@ export default function TemplateConfig() {
       setNumberingPrefix(t.numberingPrefix || '');
       setNumberingDigits(t.numberingDigits ?? 5);
       setNumberingNext(t.numberingNext ?? 1);
+      setSucursales((t.numberingBranches ?? []).map((b: { clave: string; nombre: string; prefijo: string; ciudades: string[] }) => ({ clave: b.clave, nombre: b.nombre, prefijo: b.prefijo, ciudades: b.ciudades.join(', ') })));
       if (t.driveUrl) setStep(2);
       if (t.fields?.length) setStep(3);
     } catch (err: unknown) {
@@ -227,6 +232,10 @@ export default function TemplateConfig() {
     }));
   };
 
+  const cambiarSucursal = (i: number, campo: keyof FilaSucursal, valor: string) =>
+    setSucursales(prev => prev.map((f, k) => (k === i ? { ...f, [campo]: valor } : f)));
+  const numeroDe = (prefijo: string) => `${prefijo || 'PREFIJO'}-${String(numberingNext).padStart(numberingDigits, '0')}`;
+
   const handleSave = async () => {
     if (!id) return;
     if (!name.trim()) { showToast('El nombre es requerido', 'error'); return; }
@@ -236,6 +245,12 @@ export default function TemplateConfig() {
         name, description, documentType, emailSubject, emailBody,
         numberingPrefix: numberingPrefix.trim() || null,
         numberingDigits, numberingNext,
+        numberingBranches: sucursales.map(f => ({
+          clave: f.clave || undefined,
+          nombre: f.nombre,
+          prefijo: f.prefijo,
+          ciudades: f.ciudades.split(',').map(c => c.trim()).filter(Boolean),
+        })),
       });
       await saveTemplateFields(+id, fields.map((f, i) => ({ ...f, order: i })));
       showToast('Plantilla guardada', 'success');
@@ -582,12 +597,17 @@ export default function TemplateConfig() {
               <h3 className="form-seccion-titulo">Numeración de contrato</h3>
             </div>
             <p className="form-seccion-ayuda">
-              Aplica al campo marcado como "Número de Contrato (automático)". Ejemplo: <strong>{numberingPrefix || 'PREFIJO'}-{String(numberingNext).padStart(numberingDigits, '0')}</strong>
+              Aplica al campo marcado como "Número de Contrato (automático)". El número es uno solo para toda la plantilla; las sucursales solo cambian el prefijo.
+            </p>
+            <p style={{ margin: '0 0 14px', fontSize: 14 }}>
+              Próximo número: <strong>{sucursales.length > 0
+                ? sucursales.map(f => numeroDe(f.prefijo.trim().toUpperCase())).join(' / ')
+                : numeroDe(numberingPrefix.trim())}</strong>
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))', gap: '14px 16px' }}>
               <div className="form-group" style={{ minWidth: 0 }}>
-                <label>Prefijo</label>
-                <input value={numberingPrefix} onChange={e => setNumberingPrefix(e.target.value)} placeholder="Ej: MEGAMONT" />
+                <label htmlFor="numeracion-prefijo">Prefijo</label>
+                <input id="numeracion-prefijo" value={numberingPrefix} onChange={e => setNumberingPrefix(e.target.value)} placeholder="Ej: MEGAMONT" />
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label>Cantidad de dígitos</label>
@@ -598,6 +618,36 @@ export default function TemplateConfig() {
                 <input type="number" min={1} value={numberingNext} onChange={e => setNumberingNext(Math.max(1, +e.target.value || 1))} />
               </div>
             </div>
+
+            <h4 style={{ fontSize: 14, margin: '20px 0 4px' }}>Sucursales</h4>
+            <p className="form-seccion-ayuda" style={{ marginTop: 0 }}>
+              {sucursales.length === 0
+                ? 'Sin sucursales, todos los documentos de esta plantilla usan el prefijo de arriba. Agrega una si el prefijo depende de la sucursal (por ejemplo ML = Loja, MG = Guayaquil).'
+                : 'Al crear un documento con esta plantilla se elige la sucursal y de ella sale el prefijo (el de arriba deja de usarse). Los números ya emitidos no cambian.'}
+            </p>
+            {sucursales.map((f, i) => (
+              <div key={f.clave || `nueva-${i}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(130px, 1.2fr) minmax(90px, 0.6fr) minmax(170px, 1.8fr) auto', gap: '10px 16px', alignItems: 'end', marginBottom: 10 }}>
+                <div className="form-group" style={{ minWidth: 0, margin: 0 }}>
+                  <label htmlFor={`suc-nombre-${i}`}>Sucursal</label>
+                  <input id={`suc-nombre-${i}`} value={f.nombre} maxLength={60} placeholder="Ej: Loja" onChange={e => cambiarSucursal(i, 'nombre', e.target.value)} />
+                </div>
+                <div className="form-group" style={{ minWidth: 0, margin: 0 }}>
+                  <label htmlFor={`suc-prefijo-${i}`}>Prefijo</label>
+                  <input id={`suc-prefijo-${i}`} value={f.prefijo} maxLength={10} placeholder="Ej: ML" onChange={e => cambiarSucursal(i, 'prefijo', e.target.value.toUpperCase())} />
+                </div>
+                <div className="form-group" style={{ minWidth: 0, margin: 0 }}>
+                  <label htmlFor={`suc-ciudades-${i}`}>Ciudades que la proponen</label>
+                  <input id={`suc-ciudades-${i}`} value={f.ciudades} placeholder="Ej: Loja, Catamayo" onChange={e => cambiarSucursal(i, 'ciudades', e.target.value)} />
+                </div>
+                <button type="button" className="btn-secondary" aria-label={`Quitar la sucursal ${f.nombre || i + 1}`} onClick={() => setSucursales(prev => prev.filter((_, k) => k !== i))}>
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              onClick={() => setSucursales(prev => [...prev, { clave: '', nombre: '', prefijo: '', ciudades: '' }])}>
+              <Plus size={14} /> Agregar sucursal
+            </button>
           </div>
           <div className="admin-section" style={{ marginBottom: 16 }}>
             <div className="form-seccion-cab">

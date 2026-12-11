@@ -48,10 +48,8 @@ import {
 import { formatearFechaLarga, valorParaDocumento, type ValorPlantilla } from './documento-formato.util';
 import {
   CAMPO_SUCURSAL,
-  CLAVE_SUCURSALES,
-  configSucursalesDe,
   numeroConPrefijo,
-  plantillaUsaSucursales,
+  sucursalesDeColumna,
 } from './ventas-sucursales.util';
 import {
   claveDeMarcador,
@@ -211,14 +209,13 @@ export class VentasContratosService {
     delete fieldValues[CAMPO_SUCURSAL];
 
     // Plantillas con numeración por sucursal (Megamont: ML = Loja, MG = Guayaquil): hay que elegir una.
+    // Las sucursales son de la plantilla (SalesTemplate.numberingBranches); sin ellas rige su prefijo único.
     let sucursalElegida: string | null = null;
     if (numberField) {
-      const cfgFila = await this.prisma.salesSetting.findUnique({
-        where: { companyId_key: { companyId, key: CLAVE_SUCURSALES } },
-      });
-      const cfg = configSucursalesDe(cfgFila?.value);
-      if (plantillaUsaSucursales(cfg, template)) {
-        const elegida = cfg.sucursales.find((s) => s.clave === String(dto.sucursalClave ?? ''));
+      const filasSuc = await this.prisma.$queryRaw<{ numberingBranches: unknown }[]>`SELECT "numberingBranches" FROM "SalesTemplate" WHERE id = ${dto.templateId}`;
+      const sucursales = sucursalesDeColumna(filasSuc[0]?.numberingBranches);
+      if (sucursales.length > 0) {
+        const elegida = sucursales.find((s) => s.clave === String(dto.sucursalClave ?? ''));
         if (!elegida) throw new BadRequestException('Elige la sucursal del documento (por ejemplo Loja o Guayaquil): de ella sale el prefijo del número.');
         sucursalElegida = elegida.clave;
       }
@@ -265,9 +262,8 @@ export class VentasContratosService {
       if (sucursalElegida) {
         // La sucursal solo pone el prefijo (ML = Loja, MG = Guayaquil). El número sigue el contador de la plantilla
         // (Ventas → Plantillas → Numeración), el mismo que Leidy define en producción: una sola secuencia.
-        const filas = await tx.$queryRaw<{ value: any }[]>`SELECT value FROM "SalesSetting" WHERE "companyId" = ${companyId} AND key = ${CLAVE_SUCURSALES}`;
-        const cfg = configSucursalesDe(filas[0]?.value);
-        const suc = cfg.sucursales.find((s) => s.clave === sucursalElegida);
+        const filas = await tx.$queryRaw<{ numberingBranches: unknown }[]>`SELECT "numberingBranches" FROM "SalesTemplate" WHERE id = ${dto.templateId}`;
+        const suc = sucursalesDeColumna(filas[0]?.numberingBranches).find((s) => s.clave === sucursalElegida);
         if (!suc) throw new BadRequestException('La sucursal elegida ya no existe. Elige otra.');
         // Se bloquea la plantilla para que dos documentos creados a la vez no reciban el mismo número.
         const bloq = await tx.$queryRaw<{ numberingNext: number | null }[]>`SELECT "numberingNext" FROM "SalesTemplate" WHERE id = ${dto.templateId} FOR UPDATE`;

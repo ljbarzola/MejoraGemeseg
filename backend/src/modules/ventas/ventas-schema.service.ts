@@ -14,6 +14,13 @@ import {
 } from './sales-pipeline.schema';
 import { SALES_CONTACT_DDL } from './sales-contact.schema';
 import { SALES_VISIT_COLUMNS_DDL } from './sales-visit.schema';
+import { SALES_TEMPLATE_SUCURSALES_DDL } from './sales-template-sucursales.schema';
+import {
+  CLAVE_SUCURSALES,
+  configSucursalesDe,
+  sinTildes,
+  type Sucursal,
+} from './ventas-sucursales.util';
 import { SALES_AGREEMENT_INCIDENT_DDL } from './sales-agreement-incident.schema';
 import { SALES_WHATSAPP_CLICK_DDL } from './whatsapp-clics.schema';
 import { SALES_META_DDL } from './ventas-metas.schema';
@@ -88,6 +95,7 @@ export class VentasSchemaService implements OnModuleInit {
       await this.mapearServiciosMigrados();
       await this.actualizarEtapasDeFabrica();
       await this.sembrarLandingsDeEmpresasExistentes();
+      await this.copiarSucursalesAPlantillas();
       this.listo = true;
     } catch (err) {
       this.logger.error(
@@ -107,6 +115,7 @@ export class VentasSchemaService implements OnModuleInit {
       { nombre: 'SalesOpportunity (renovaciones y ubicación)', sentencias: SALES_OPPORTUNITY_COLUMNS_DDL },
       { nombre: 'ClientVisit (cliente y ubicación)', sentencias: SALES_VISIT_COLUMNS_DDL },
       { nombre: 'SalesConversionEvent (verificación con Google)', sentencias: SALES_CONVERSION_COLUMNS_DDL },
+      { nombre: 'SalesTemplate (sucursales de la numeración)', sentencias: SALES_TEMPLATE_SUCURSALES_DDL },
     ];
     for (const { nombre, sentencias } of listas) {
       try {
@@ -165,6 +174,37 @@ export class VentasSchemaService implements OnModuleInit {
       this.logger.warn(
         `No se pudieron copiar las landings a las empresas existentes: ${(err as Error).message}`,
       );
+    }
+  }
+
+  // 2026-12-11: las sucursales de la numeración (ML / MG) pasaron de una lista global de la empresa
+  // (SalesSetting «sucursales_numeracion») a cada plantilla (SalesTemplate.numberingBranches). A cada
+  // plantilla que aún no tiene la suya (NULL) se le copia la lista que ya le aplicaba: la global de su empresa
+  // (o ML/MG si nunca se guardó) para las plantillas que esa config nombraba o, sin lista de plantillas, las
+  // «Megamont». Solo escribe donde la columna es NULL: idempotente, y una plantilla a la que se le quitaron
+  // todas a propósito (queda `[]`) no vuelve a recibirlas. Los documentos ya emitidos no cambian de número.
+  private async copiarSucursalesAPlantillas() {
+    try {
+      const plantillas = await this.prisma.$queryRaw<{ id: number; name: string; companyId: number }[]>`
+        SELECT "id", "name", "companyId" FROM "SalesTemplate" WHERE "numberingBranches" IS NULL`;
+      if (plantillas.length === 0) return;
+      const filas = await this.prisma.$queryRaw<{ companyId: number; value: unknown }[]>`
+        SELECT "companyId", "value" FROM "SalesSetting" WHERE "key" = ${CLAVE_SUCURSALES}`;
+      const globales = new Map(filas.map((f) => [f.companyId, configSucursalesDe(f.value)]));
+      let copiadas = 0;
+      for (const t of plantillas) {
+        const cfg = globales.get(t.companyId) ?? configSucursalesDe(null);
+        const aplica = cfg.plantillas ? cfg.plantillas.includes(t.id) : sinTildes(t.name).includes('megamont');
+        if (!aplica || cfg.sucursales.length === 0) continue;
+        const lista: Sucursal[] = cfg.sucursales;
+        const n = await this.prisma.$executeRaw`
+          UPDATE "SalesTemplate" SET "numberingBranches" = ${JSON.stringify(lista)}::jsonb
+          WHERE "id" = ${t.id} AND "numberingBranches" IS NULL`;
+        copiadas += n;
+      }
+      if (copiadas > 0) this.logger.log(`Sucursales de la numeración copiadas a ${copiadas} plantilla(s).`);
+    } catch (err) {
+      this.logger.warn(`No se pudieron copiar las sucursales a las plantillas: ${(err as Error).message}`);
     }
   }
 

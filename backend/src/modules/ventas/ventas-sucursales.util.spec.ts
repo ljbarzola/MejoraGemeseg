@@ -1,23 +1,22 @@
 import {
   configSucursalesDe,
   numeroConPrefijo,
-  plantillaUsaSucursales,
+  sucursalesDeColumna,
   sucursalPorCiudad,
   validarSucursales,
 } from './ventas-sucursales.util';
 
 describe('ventas-sucursales.util', () => {
-  it('sin nada guardado ofrece Loja = ML y Guayaquil = MG', () => {
+  it('la config global antigua sin nada guardado ofrece Loja = ML y Guayaquil = MG', () => {
     const c = configSucursalesDe(null);
     expect(c.sucursales.map((s) => s.prefijo)).toEqual(['ML', 'MG']);
     expect(c.plantillas).toBeNull();
   });
 
-  it('sin nada guardado aplica a las plantillas Megamont; guardado, solo a las elegidas', () => {
-    const c = configSucursalesDe(null);
-    expect(plantillaUsaSucursales(c, { id: 1, name: 'Contrato Megamont' })).toBe(true);
-    expect(plantillaUsaSucursales(c, { id: 2, name: 'Garantía Gemeseg' })).toBe(false);
-    expect(plantillaUsaSucursales({ ...c, plantillas: [2] }, { id: 2, name: 'Garantía Gemeseg' })).toBe(true);
+  it('lee las sucursales de la plantilla; sin nada o vacío, no hay sucursales', () => {
+    expect(sucursalesDeColumna(null)).toEqual([]);
+    expect(sucursalesDeColumna([])).toEqual([]);
+    expect(sucursalesDeColumna([{ clave: 'quito', nombre: 'Quito', prefijo: 'MQ', ciudades: ['Quito'] }]).map((s) => s.prefijo)).toEqual(['MQ']);
   });
 
   it('formatea el número con el prefijo y los dígitos de la plantilla', () => {
@@ -30,10 +29,11 @@ describe('ventas-sucursales.util', () => {
     expect(sucursalPorCiudad(c.sucursales, ['Quito'])).toBeNull();
   });
 
-  it('rechaza prefijos repetidos o inválidos', () => {
-    expect('error' in validarSucursales([{ nombre: 'A', prefijo: 'ML', siguiente: 1 }, { nombre: 'B', prefijo: 'ml', siguiente: 1 }])).toBe(true);
-    expect('error' in validarSucursales([{ nombre: 'A', prefijo: 'M L', siguiente: 1 }])).toBe(true);
-    expect('error' in validarSucursales([{ nombre: 'A', prefijo: 'ML', siguiente: 0 }])).toBe(true);
-    expect('sucursales' in validarSucursales([{ nombre: 'Loja', prefijo: 'ml', siguiente: 3, ciudades: ['Loja'] }])).toBe(true);
+  it('rechaza prefijos repetidos o inválidos y acepta una sucursal nueva', () => {
+    expect('error' in validarSucursales([{ nombre: 'A', prefijo: 'ML' }, { nombre: 'B', prefijo: 'ml' }])).toBe(true);
+    expect('error' in validarSucursales([{ nombre: 'A', prefijo: 'M L' }])).toBe(true);
+    expect('error' in validarSucursales([{ nombre: '', prefijo: 'ML' }])).toBe(true);
+    const ok = validarSucursales([{ nombre: 'Quito', prefijo: 'mq', ciudades: ['Quito', 'Quito', ' '] }]);
+    expect('sucursales' in ok && ok.sucursales[0]).toEqual({ clave: 'quito', nombre: 'Quito', prefijo: 'MQ', ciudades: ['Quito'] });
   });
 });

@@ -8,15 +8,7 @@ import {
   type ConfigGoogleAds,
 } from './google-ads-conversiones.util';
 import { limpiarSlug, type LandingDef } from './lead-landing.util';
-import {
-  CLAVE_SUCURSALES,
-  configSucursalesDe,
-  numeroConPrefijo,
-  plantillaUsaSucursales,
-  validarSucursales,
-  type ConfigSucursales,
-  type Sucursal,
-} from './ventas-sucursales.util';
+import { numeroConPrefijo, sucursalesDeColumna } from './ventas-sucursales.util';
 
 // Ajustes de Ventas por empresa (tabla SalesSetting). Antes de 2026-10-15 esto estaba
 // fijo en el código (landings) o en variables de entorno (Google Ads): una empresa
@@ -249,25 +241,7 @@ export class VentasConfigService {
   }
 
   // ---------------- Numeración por sucursal (ML / MG) ----------------
-
-  async sucursalesDe(companyId: number): Promise<ConfigSucursales> {
-    return configSucursalesDe(await this.leer<unknown>(companyId, CLAVE_SUCURSALES));
-  }
-
-  async guardarSucursales(
-    companyId: number | null,
-    userId: number,
-    dto: { sucursales?: Array<Partial<Sucursal>>; plantillas?: number[] },
-  ): Promise<ConfigSucursales> {
-    const cid = this.requireCompany(companyId);
-    const validada = validarSucursales(dto.sucursales ?? []);
-    if ('error' in validada) throw new BadRequestException(validada.error);
-    const ids = [...new Set((dto.plantillas ?? []).map((n) => Number(n)).filter((n) => Number.isInteger(n)))];
-    const propias = await this.prisma.salesTemplate.findMany({ where: { companyId: cid, id: { in: ids } }, select: { id: true } });
-    const nuevo: ConfigSucursales = { sucursales: validada.sucursales, plantillas: propias.map((t) => t.id) };
-    await this.guardar(cid, userId, CLAVE_SUCURSALES, nuevo);
-    return nuevo;
-  }
+  // Las sucursales se editan por plantilla, en su editor de numeración (VentasTemplatesService).
 
   // Lo que necesita el formulario de un documento nuevo: si la plantilla pide sucursal y cuál sería el próximo número.
   async sucursalesParaPlantilla(companyId: number | null, templateId: number) {
@@ -277,14 +251,16 @@ export class VentasConfigService {
       select: { id: true, name: true, numberingDigits: true, numberingNext: true, fields: { select: { fieldType: true } } },
     });
     if (!plantilla) throw new NotFoundException('Plantilla no encontrada');
-    const config = await this.sucursalesDe(cid);
+    const filas = await this.prisma.$queryRaw<{ numberingBranches: unknown }[]>`
+      SELECT "numberingBranches" FROM "SalesTemplate" WHERE "id" = ${templateId}`;
+    const lista = sucursalesDeColumna(filas[0]?.numberingBranches);
     const tieneNumero = plantilla.fields.some((f) => f.fieldType === 'CONTRACT_NUMBER');
-    const aplica = tieneNumero && plantillaUsaSucursales(config, plantilla);
+    const aplica = tieneNumero && lista.length > 0;
     const digitos = plantilla.numberingDigits ?? 5;
     return {
       aplica,
       sucursales: aplica
-        ? config.sucursales.map((s) => ({
+        ? lista.map((s) => ({
             clave: s.clave,
             nombre: s.nombre,
             prefijo: s.prefijo,
@@ -300,11 +276,10 @@ export class VentasConfigService {
 
   async resumen(companyId: number | null) {
     const cid = this.requireCompany(companyId);
-    const [googleAds, landings, conexiones, numeracion] = await Promise.all([
+    const [googleAds, landings, conexiones] = await Promise.all([
       this.ajustesGoogleAds(cid),
       this.landingsDe(cid),
       this.conexionesDe(cid),
-      this.sucursalesDe(cid),
     ]);
     return {
       googleAds,
@@ -313,9 +288,6 @@ export class VentasConfigService {
       cuentaDeServicio: (process.env.GOOGLE_ADS_SERVICE_ACCOUNT ?? '').trim() || CUENTA_ADS_POR_DEFECTO,
       landings,
       conexiones,
-      sucursales: numeracion.sucursales,
-      // null = sin guardar: aplica a las plantillas «Megamont» (ver plantillaUsaSucursales).
-      plantillasConSucursal: numeracion.plantillas,
     };
   }
 }
