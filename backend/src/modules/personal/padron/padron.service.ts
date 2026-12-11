@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, InternalServerError
 import { PrismaService } from '../../../prisma/prisma.service';
 import { GUARDIAS_LISTADO_DDL } from '../../contratacion-publica/guardias-listado/guardias-listado.schema';
 import { claveNombre, texto, validarCorreo, validarDocumentoGuardia, validarFecha, validarNombre } from '../../contratacion-publica/guardias-listado/guardias-listado.service';
+import { personasParecidas } from '../../contratacion-publica/shared/personas-parecidas.util';
 import { separarNombre } from '../utils/separar-nombre.util';
 import { PADRON_DDL } from './padron.schema';
 import { PadronCoreService } from './padron-core.service';
@@ -406,10 +407,12 @@ export class PadronService implements OnModuleInit {
       if (otro.length) throw new ConflictException('Ya existe una persona con esa cédula.');
       return;
     }
+    // Sin cédula se compara por nombre contra TODO el listado (con o sin cédula) y aunque falten palabras o vengan en otro
+    // orden: es la misma regla (personasParecidas) que tenía el alta de Operaciones, ahora única para RRHH, Operaciones y Custodias.
     const nombres = await this.prisma.$queryRaw<{ nombre: string }[]>`
-      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "cedula" IS NULL AND "id" <> ${excepto ?? 0}`;
-    const k = claveNombre(nombre);
-    if (nombres.some((x) => claveNombre(x.nombre) === k)) throw new ConflictException('Ya existe una persona con ese nombre y sin cédula.');
+      SELECT "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "id" <> ${excepto ?? 0}`;
+    const parecida = personasParecidas(nombre, nombres)[0];
+    if (parecida) throw new ConflictException(`Ya existe «${parecida.nombre}» en el listado y parece ser la misma persona. Búscala en la lista y ponle su cédula en lugar de crearla otra vez.`);
   }
 
   // ───────────────────────────── Conflictos de la unión ─────────────────────────────

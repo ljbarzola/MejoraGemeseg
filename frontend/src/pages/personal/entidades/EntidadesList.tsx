@@ -1,15 +1,17 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Plus, Pencil, Trash2, X, Building2, Check, GitMerge, AlertTriangle } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Building2, Check, GitMerge, AlertTriangle, Link2, ExternalLink } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import CedulaMergeModal from './CedulaMergeModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import FormModal from '../../../components/common/FormModal';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import { DuracionRequisitoField, RequisitoRow } from '../../../components/personal/RequisitosGenerales';
 import {
   getEntidades,
-  createEntidad,
+  enlazarEntidad,
+  getEntidadesCpParaEnlazar,
   updateEntidad,
   deleteEntidad,
   getRequisitos,
@@ -17,6 +19,7 @@ import {
   updateRequisito,
   deleteRequisito,
   type Entidad,
+  type EntidadCpOpcion,
   type EntidadTipo,
   type RequisitoDocumento,
   type DuracionUnidad,
@@ -78,6 +81,13 @@ export default function EntidadesList() {
   const [savingEntidad, setSavingEntidad] = useState(false);
   const [entidadError, setEntidadError] = useState('');
 
+  // Enlazar una entidad vieja de RRHH con una de Contratación Pública (catálogo único)
+  const [enlazando, setEnlazando] = useState<Entidad | null>(null);
+  const [opcionesCp, setOpcionesCp] = useState<EntidadCpOpcion[]>([]);
+  const [cpElegida, setCpElegida] = useState('');
+  const [enlazandoError, setEnlazandoError] = useState('');
+  const [guardandoEnlace, setGuardandoEnlace] = useState(false);
+
   // Panel de requisitos específicos de una entidad
   const [detailEntidad, setDetailEntidad] = useState<Entidad | null>(null);
   const [editingReqId, setEditingReqId] = useState<number | null>(null);
@@ -117,6 +127,10 @@ export default function EntidadesList() {
   // solo las entidades activas: el filtro «Estado: Activa» reemplaza al botón «Mostrar inactivas».
   const cf = useColumnFilters<Entidad>(entidades, [
     { key: 'nombre', etiqueta: 'Entidad', tipo: 'texto', getValue: (e) => e.nombre },
+    {
+      key: 'catalogo', etiqueta: 'Catálogo', tipo: 'valores', orden: ['CP', 'SIN_ENLAZAR'],
+      getValues: (e) => (e.enlazada === false ? { valor: 'SIN_ENLAZAR', etiqueta: 'Sin enlazar' } : { valor: 'CP', etiqueta: 'Contratación Pública' }),
+    },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (e) => ({ valor: e.tipo, etiqueta: TIPO_LABEL[e.tipo] }) },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA'],
@@ -132,11 +146,30 @@ export default function EntidadesList() {
     setEntidadError('');
   };
 
-  const openCreateEntidad = () => {
-    setEditingEntidad(null);
-    resetEntidadForm();
-    setShowEntidadModal(true);
+  const abrirEnlazar = (e: Entidad) => {
+    setEnlazando(e);
+    setCpElegida('');
+    setEnlazandoError('');
+    getEntidadesCpParaEnlazar()
+      .then((o) => setOpcionesCp(Array.isArray(o) ? o : []))
+      .catch((err: any) => setEnlazandoError(err.response?.data?.message || 'No se pudo cargar la lista de Contratación Pública. Cierra la ventana e inténtalo de nuevo.'));
   };
+
+  const confirmarEnlace = async () => {
+    if (!enlazando || !cpElegida) return;
+    setGuardandoEnlace(true);
+    setEnlazandoError('');
+    try {
+      await enlazarEntidad(enlazando.id, Number(cpElegida));
+      setEnlazando(null);
+      load();
+    } catch (err: any) {
+      setEnlazandoError(err.response?.data?.message || 'No se pudo enlazar la entidad. Inténtalo de nuevo.');
+    } finally {
+      setGuardandoEnlace(false);
+    }
+  };
+
 
   const openEditEntidad = (e: Entidad) => {
     setEditingEntidad(e);
@@ -155,11 +188,7 @@ export default function EntidadesList() {
     setSavingEntidad(true);
     setEntidadError('');
     try {
-      if (editingEntidad) {
-        await updateEntidad(editingEntidad.id, { nombre: formNombre.trim(), tipo: formTipo });
-      } else {
-        await createEntidad({ nombre: formNombre.trim(), tipo: formTipo });
-      }
+      if (editingEntidad) await updateEntidad(editingEntidad.id, { nombre: formNombre.trim(), tipo: formTipo });
       setShowEntidadModal(false);
       resetEntidadForm();
       load();
@@ -303,7 +332,7 @@ export default function EntidadesList() {
       )}
 
       <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.82rem', color: '#2b6cb0' }}>
-        Las entidades también pueden aparecer solas al sincronizar Drive desde <button onClick={() => navigate('/rrhh/guardias', { state: { from: location.pathname } })} style={{ background: 'none', border: 'none', padding: 0, color: '#1d4ed8', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', fontSize: 'inherit' }}>Listado de Guardias</button> (una carpeta nueva bajo Público/Privado crea su Entidad automáticamente). Editar nombre, tipo y requisitos sigue siendo manual, aquí.
+        Este es el <strong>mismo catálogo de entidades</strong> de Contratación Pública y Operaciones: el nombre, el tipo y si está activa se cambian allí, y aquí aparecen solas. En RRHH solo se agregan los <strong>requisitos de documentos</strong> de cada entidad. Las entidades marcadas <strong>«Sin enlazar»</strong> son las que RRHH ya tenía y no coinciden con ninguna de Contratación Pública: no se perdió nada, enlázalas con su entidad para que quede un solo catálogo. Una carpeta nueva de Drive (Público/Privado) también puede crear una entidad vieja sin enlazar.
       </div>
 
       <div className="admin-section">
@@ -313,11 +342,9 @@ export default function EntidadesList() {
           </h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
-            {canEdit && (
-              <button className="auth-btn" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={openCreateEntidad}>
-                <Plus size={15} /> Nueva Entidad
-              </button>
-            )}
+            <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={() => navigate('/contratacion-publica/entidades', { state: { from: location.pathname } })} title="Las entidades nuevas se crean en Contratación Pública">
+              <ExternalLink size={15} /> Crear entidad en Contratación Pública
+            </button>
           </div>
         </div>
 
@@ -327,7 +354,7 @@ export default function EntidadesList() {
           <div className="loading-state">Cargando entidades...</div>
         ) : entidades.length === 0 ? (
           <div className="empty-state">
-            No hay entidades creadas. Haz clic en <strong>"+ Nueva Entidad"</strong> para registrar la primera.
+            No hay entidades. Se crean en <strong>Contratación Pública &gt; Entidades</strong> y aquí aparecen solas.
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -335,6 +362,7 @@ export default function EntidadesList() {
               <thead>
                 <tr>
                   <th>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th>Catálogo<ColumnFilter cf={cf} col="catalogo" orden={cf.ordenDe('catalogo')} /></th>
                   <th>Tipo<ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
                   <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                   <th>Requisitos específicos<ColumnFilter cf={cf} col="requisitos" orden={cf.ordenDe('requisitos')} /></th>
@@ -343,7 +371,7 @@ export default function EntidadesList() {
               </thead>
               <tbody>
                 {visibleEntidades.length === 0 && (
-                  <FilaSinResultados columnas={5} mensaje="No hay entidades que coincidan con los filtros." onLimpiar={cf.limpiar} />
+                  <FilaSinResultados columnas={6} mensaje="No hay entidades que coincidan con los filtros." onLimpiar={cf.limpiar} />
                 )}
                 {visibleEntidades.map((e) => {
                   const reqCount = requisitosPorEntidad.get(e.id)?.length || 0;
@@ -363,18 +391,25 @@ export default function EntidadesList() {
                         </span>
                       </td>
                       <td>
+                        {e.enlazada === false ? (
+                          <span className="status-badge" style={{ background: '#feebc8', color: '#975a16' }} title="RRHH ya la tenía y no coincide con ninguna entidad de Contratación Pública">Sin enlazar</span>
+                        ) : (
+                          <span className="status-badge" style={{ background: '#e6fffa', color: '#2c7a7b' }} title={e.nombreRrhh ? `En RRHH (Drive) se llamaba «${e.nombreRrhh}»` : 'Es la misma entidad de Contratación Pública y Operaciones'}>Contratación Pública</span>
+                        )}
+                      </td>
+                      <td>
                         <span className="status-badge" style={{ background: TIPO_COLOR[e.tipo].bg, color: TIPO_COLOR[e.tipo].fg }}>
                           {TIPO_LABEL[e.tipo]}
                         </span>
                       </td>
                       <td>
                         <button
-                          onClick={() => canEdit && handleToggleActivo(e)}
-                          disabled={!canEdit}
-                          title={canEdit ? 'Clic para cambiar el estado' : undefined}
+                          onClick={() => canEdit && e.enlazada === false && handleToggleActivo(e)}
+                          disabled={!canEdit || e.enlazada !== false}
+                          title={e.enlazada !== false ? 'El estado se cambia en Contratación Pública (archivar o reactivar)' : canEdit ? 'Clic para cambiar el estado' : undefined}
                           className="status-badge"
                           style={{
-                            border: 'none', cursor: canEdit ? 'pointer' : 'default', fontFamily: 'inherit',
+                            border: 'none', cursor: canEdit && e.enlazada === false ? 'pointer' : 'default', fontFamily: 'inherit',
                             background: e.activo ? '#c6f6d5' : '#fed7d7',
                             color: e.activo ? '#276749' : '#c53030',
                           }}
@@ -391,8 +426,11 @@ export default function EntidadesList() {
                         </button>
                       </td>
                       <td style={{ textAlign: 'right' }}>
-                        {canEdit && (
+                        {canEdit && e.enlazada === false && (
                           <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                            <button onClick={() => abrirEnlazar(e)} style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '8px', color: 'var(--azul-oscuro)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '3px 8px', fontSize: '0.78rem', fontWeight: 600 }} title="Enlazar con una entidad de Contratación Pública">
+                              <Link2 size={14} /> Enlazar
+                            </button>
                             <button onClick={() => openEditEntidad(e)} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Editar entidad">
                               <Pencil size={15} />
                             </button>
@@ -416,7 +454,7 @@ export default function EntidadesList() {
         <div className="modal-overlay" onClick={() => setShowEntidadModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editingEntidad ? 'Editar Entidad' : 'Nueva Entidad'}</h3>
+              <h3>Editar Entidad</h3>
               <button className="modal-close" onClick={() => setShowEntidadModal(false)}>
                 <X size={16} />
               </button>
@@ -442,7 +480,7 @@ export default function EntidadesList() {
               <div className="modal-actions">
                 <button type="button" className="btn-secondary" onClick={() => setShowEntidadModal(false)}>Cancelar</button>
                 <button type="submit" className="auth-btn" disabled={savingEntidad}>
-                  {savingEntidad ? 'Guardando...' : editingEntidad ? 'Guardar Cambios' : 'Crear Entidad'}
+                  {savingEntidad ? 'Guardando...' : 'Guardar Cambios'}
                 </button>
               </div>
             </form>
@@ -526,6 +564,29 @@ export default function EntidadesList() {
             </div>
           </div>
         </div>
+      )}
+
+      {enlazando && (
+        <FormModal
+          title={`Enlazar «${enlazando.nombre}»`}
+          descripcion="Elige la entidad de Contratación Pública que es la misma. Esta entidad conserva sus requisitos y el historial de sus guardias; desde ahora su nombre, tipo y estado serán los de Contratación Pública."
+          onClose={() => setEnlazando(null)}
+          onSubmit={() => void confirmarEnlace()}
+          submitLabel="Enlazar"
+          saving={guardandoEnlace}
+          error={enlazandoError}
+          faltan={cpElegida ? [] : [{ id: 'enlace-cp', etiqueta: 'Entidad de Contratación Pública' }]}
+        >
+          <div className="form-group">
+            <label htmlFor="enlace-cp">Entidad de Contratación Pública *</label>
+            <select id="enlace-cp" value={cpElegida} onChange={(ev) => setCpElegida(ev.target.value)}>
+              <option value="">Selecciona una entidad…</option>
+              {opcionesCp.map((o) => (
+                <option key={o.id} value={o.id} disabled={!o.libre}>{o.nombre}{o.archivada ? ' (archivada)' : ''}{o.libre ? '' : ' — ya tiene requisitos o guardias en RRHH'}</option>
+              ))}
+            </select>
+          </div>
+        </FormModal>
       )}
 
       {showMergeModal && <CedulaMergeModal onClose={() => setShowMergeModal(false)} />}

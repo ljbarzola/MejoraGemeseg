@@ -17,6 +17,7 @@ import { SistemaVerificacionService } from './services/sistema-verificacion.serv
 import { MovimientoPersonalService } from './services/movimiento-personal.service';
 import { DocumentReviewService } from './services/document-review.service';
 import { EntidadService } from './services/entidad.service';
+import { EntidadCatalogoService } from './services/entidad-catalogo.service';
 import { RequisitoDocumentoService } from './services/requisito-documento.service';
 import { AsignacionGuardiaService } from './services/asignacion-guardia.service';
 import { CumplimientoEntidadService } from './services/cumplimiento-entidad.service';
@@ -87,6 +88,7 @@ import { CustodiasPersonalService } from '../custodias/custodias-personal.servic
     MovimientoPersonalService,
     DocumentReviewService,
     EntidadService,
+    EntidadCatalogoService,
     RequisitoDocumentoService,
     AsignacionGuardiaService,
     CumplimientoEntidadService,

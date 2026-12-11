@@ -15,7 +15,14 @@ export interface Entidad {
   // guion no importa. Solo viene en
   // la respuesta de getEntidades(); puramente informativo.
   formatoValido?: boolean;
+  /** Catálogo único (2026-12-11): true = es una entidad del catálogo de Contratación Pública (nombre, tipo y estado salen de allí). false = entidad vieja de RRHH sin enlazar. */
+  enlazada?: boolean;
+  cpEntidadId?: number | null;
+  /** Nombre con el que RRHH la tenía (carpeta de Drive), solo si es distinto del oficial. */
+  nombreRrhh?: string | null;
 }
+
+export interface EntidadCpOpcion { id: number; nombre: string; tipo: EntidadTipo; archivada: boolean; libre: boolean }
 
 export type RequisitoAplicaA = 'GLOBAL' | 'PUBLICA' | 'PRIVADA' | 'ENTIDAD';
 export type DuracionUnidad = 'DIAS' | 'MESES' | 'ANIOS';
@@ -93,8 +100,12 @@ export interface ComplianceOverviewItem {
 export const getEntidades = (): Promise<Entidad[]> =>
   api.get('/personal/entidades').then((r) => r.data);
 
-export const createEntidad = (data: { nombre: string; tipo: EntidadTipo; activo?: boolean }): Promise<Entidad> =>
-  api.post('/personal/entidades', data).then((r) => r.data);
+/** Entidades de Contratación Pública a las que se puede enlazar una entidad vieja de RRHH. */
+export const getEntidadesCpParaEnlazar = (): Promise<EntidadCpOpcion[]> =>
+  api.get('/personal/entidades/catalogo-cp').then((r) => r.data);
+
+export const enlazarEntidad = (id: number, cpEntidadId: number): Promise<{ ok: true }> =>
+  api.post(`/personal/entidades/${id}/enlazar`, { cpEntidadId }).then((r) => r.data);
 
 export const updateEntidad = (
   id: number,

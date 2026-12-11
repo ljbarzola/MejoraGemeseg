@@ -126,7 +126,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       ? [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'ingreso', label: 'Fecha de ingreso' }, { key: 'situacion', label: 'Estado' }]
       : [
         { key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'cargo', label: 'Cargo' },
-        { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'ingreso', label: 'Fecha de ingreso' },
+        { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'situacion', label: 'Situación' }, { key: 'ingreso', label: 'Fecha de ingreso' },
         { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
       ],
     [modoOperaciones],
@@ -135,10 +135,11 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const columnasPorDefecto = modoOperaciones
     ? columnasElegibles.map((c) => c.key)
     : columnasElegibles.map((c) => c.key).filter((k) => k !== 'tipo' && k !== 'salida');
-  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', columnasPorDefecto);
+  // v3: la columna «Situación» es nueva; con la preferencia anterior guardada no aparecería sola.
+  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', columnasPorDefecto);
   const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const hayAcciones = modoOperaciones ? puedePonerCedula : (canEdit || puedePonerCedula);
-  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
@@ -856,7 +857,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos {!modoOperaciones && <ColumnFilter cf={cf} col="situacion" segundo />}<ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
+                  <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
                     <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
                   ))}
@@ -878,7 +879,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         >
                           {r.apellidos || '—'}
                         </span>
-                        {r.fuera && (
+                        {r.fuera && !visibles.includes('situacion') && (
                           <span className="status-badge" style={{ background: '#edf2f7', color: '#718096', fontSize: '0.68rem', flex: '0 0 auto' }}>Fuera</span>
                         )}
                         {r.sinCarpeta && (
@@ -929,7 +930,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                       if (k === 'situacion') return (
                         <td key={k}>
                           <span className="status-badge" style={r.fuera ? { background: '#edf2f7', color: '#718096' } : { background: '#c6f6d5', color: '#276749' }}>
-                            {r.fuera ? 'Inactivo' : 'Activo'}
+                            {r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : (modoOperaciones ? 'Activo' : 'En servicio')}
                           </span>
                         </td>
                       );
