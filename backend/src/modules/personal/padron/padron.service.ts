@@ -417,7 +417,29 @@ export class PadronService implements OnModuleInit {
 
   // ───────────────────────────── Conflictos de la unión ─────────────────────────────
 
+  /**
+   * Cierra solos los conflictos que ya no tienen qué revisar (2026-12-11): una de las personas ya no existe (se unió con otra y
+   * se borró la repetida) o, en un «posible duplicado», una de las dos ya está dada de baja. Antes el aviso «N conflictos por
+   * revisar» seguía mostrando esos casos aunque ya estuvieran resueltos, porque nada los volvía a mirar. Solo marca; no borra.
+   */
+  private async cerrarConflictosResueltos(companyId: number) {
+    try {
+      await this.prisma.$executeRaw`
+        UPDATE "RrhhPersonaConflicto" c SET "resuelto" = true
+         WHERE c."companyId" = ${companyId} AND c."resuelto" = false
+           AND (
+             (c."personaId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "OpGuardia" g WHERE g."id" = c."personaId" AND g."companyId" = c."companyId"))
+             OR (c."otraPersonaId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "OpGuardia" g WHERE g."id" = c."otraPersonaId" AND g."companyId" = c."companyId"))
+             OR (c."tipo" = 'POSIBLE_DUPLICADO' AND EXISTS (
+                  SELECT 1 FROM "OpGuardia" g WHERE g."companyId" = c."companyId" AND g."activo" = false AND g."id" IN (c."personaId", c."otraPersonaId")))
+           )`;
+    } catch (err) {
+      this.logger.warn(`No se pudieron cerrar los conflictos ya resueltos: ${(err as Error).message}`);
+    }
+  }
+
   async listarConflictos(companyId: number, incluirResueltos = false) {
+    await this.cerrarConflictosResueltos(companyId);
     try {
       return await this.prisma.$queryRaw<
         { id: number; tipo: string; detalle: string; resuelto: boolean; creadoEn: Date; personaId: number | null; personaNombre: string | null; otraPersonaId: number | null; otraPersonaNombre: string | null }[]

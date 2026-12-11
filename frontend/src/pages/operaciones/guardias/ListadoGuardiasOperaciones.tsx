@@ -272,7 +272,7 @@ export default function ListadoGuardiasOperaciones() {
                       <td><span className="truncate" title={g.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{g.nombre}</span></td>
                       {visibles.map((k) => {
                         if (k === 'cargo') return <td key={k}>{g.cargo ? <span className="truncate" title={g.cargo}>{g.cargo}</span> : <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</td>;
-                        if (k === 'cedula') return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula || <span style={{ color: '#a0aec0', fontFamily: 'inherit', fontWeight: 400 }}>Sin cédula</span>}</td>;
+                        if (k === 'cedula') return g.cedula ? <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula}</td> : <td key={k}><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>;
                         if (k === 'telefono') return <td key={k}>{g.telefono || <span style={{ color: '#a0aec0' }}>—</span>}</td>;
                         if (k === 'area') return <td key={k}>{AREA_ETIQUETA[g.area]}</td>;
                         if (k === 'puestos') return <td key={k}><span className="truncate" title={g.puestos.join(', ')}>{g.puestos.length === 0 ? <span style={{ color: '#a0aec0' }}>—</span> : g.puestos.length === 1 ? g.puestos[0] : `${g.puestos[0]} +${g.puestos.length - 1}`}</span></td>;

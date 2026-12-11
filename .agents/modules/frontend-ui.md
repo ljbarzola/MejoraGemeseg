@@ -52,3 +52,5 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 - **Campos de texto sueltos (2026-12-09):** un `<input>` nuevo dentro de una pantalla de Configuración va siempre dentro de un `form-group` / con las clases de los demás campos; el estilo nativo del navegador se nota (caso: motivos de parada en Configuración → Seguimiento).
 - **Lista libre de elementos con «Agregar» / quitar** (sellos por contenedor): ver `components/custodias/SellosDelContenedor.tsx` como pieza de referencia (tipo + valor opcional + botón de papelera con `aria-label`).
+
+- **Arrastrar el ancho no ordena (2026-12-11):** si el puntero se suelta dentro del mismo encabezado (sobre su flecha de ordenar/filtro), el navegador manda el clic al `<th>` y ordenaba. `useResizableColumns` ahora traga, en captura, ese único clic al terminar un arrastre; vale para todas las tablas que usan el hook (no hay copias de esa lógica).
