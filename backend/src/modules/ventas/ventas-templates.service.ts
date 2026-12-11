@@ -278,13 +278,18 @@ export class VentasTemplatesService {
         fileName.startsWith('word/footer')
       ) {
         const content = await file.async('string');
-        // Remove XML tags to get plain text
-        const text = content.replace(/<[^>]+>/g, ' ');
+        // Texto plano por párrafo. Las etiquetas se quitan SIN dejar espacio: un marcador partido en dos
+        // trozos de Word («[Contrato.» + «Dirección…]») debe leerse completo, no con espacios en medio
+        // (así salían nombres de campo que luego no coincidían con el documento).
+        const text = content
+          .replace(/<\/w:p>/g, '\n')
+          .replace(/<w:(?:tab|br|cr)\b[^>]*\/>/g, ' ')
+          .replace(/<[^>]+>/g, '');
         allTexts.push(text);
       }
     }
 
-    const fullText = allTexts.join(' ');
+    const fullText = allTexts.join('\n');
     const detected = new Set<string>();
 
     // Support both <<Variable>> and [Variable] formats. The bracket form also

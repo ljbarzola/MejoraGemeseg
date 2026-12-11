@@ -65,8 +65,14 @@ interface GuardiaRow {
   /** Lo que se MUESTRA: la cédula de verdad o «Sin cédula». */
   cedulaTexto: string;
   sinCedula: boolean;
+  /** Asignación VIEJA de RRHH (tabla de entidades por carpeta de Drive). Solo sirve para «Mover a otra entidad» y como respaldo. */
   asignacion: AsignacionGuardia | null;
   entidad: Entidad | null;
+  /**
+   * Dónde trabaja HOY, lo que muestran la franja, la columna Entidad y los filtros: el puesto que Operaciones le dio (entidad,
+   * contrato y tipo público/privado); si no tiene puesto, la asignación vieja de RRHH.
+   */
+  ubic: UbicacionFila | null;
   fuera: boolean;
   /** Creada por Operaciones desde un viaje: todavía sin carpeta en Drive. */
   sinCarpeta: boolean;
@@ -79,6 +85,15 @@ interface GuardiaRow {
   fechaSalida?: string | null;
   motivoSalida?: string | null;
   carpetaEstado?: 'ENCONTRADA' | 'SIN_CARPETA' | 'SIN_LEER';
+}
+
+interface UbicacionFila {
+  /** Clave del filtro: «op-<id>» (entidad de Operaciones) o «rrhh-<id>» (entidad de la tabla vieja). */
+  clave: string;
+  nombre: string;
+  tipo: EntidadTipo;
+  contrato: string | null;
+  origen: 'PUESTO' | 'RRHH';
 }
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
@@ -432,13 +447,19 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       // En el modo Operaciones el padrón viejo ya dice si salió (no se piden las salidas de RRHH).
       return guardias.map((g) => {
         const cedulaTexto = cedulaVisible(g.cedula);
-        return { ...g, cedulaTexto, sinCedula: cedulaTexto === 'Sin cédula', asignacion: null, entidad: null, fuera: !!g.fuera, sinCarpeta: !!g.sinCarpeta };
+        return { ...g, cedulaTexto, sinCedula: cedulaTexto === 'Sin cédula', asignacion: null, entidad: null, ubic: null, fuera: !!g.fuera, sinCarpeta: !!g.sinCarpeta };
       });
     }
     // Guardias es solo personal de seguridad: el personal administrativo tiene su propio submódulo.
     return personas.filter((p) => p.areaOrg === 'SEGURIDAD').map((p) => {
       const asignacion = asignacionPorCedula.get(p.clave) || null;
       const entidad = asignacion ? entidadPorId.get(asignacion.entidadId) || asignacion.entidad || null : null;
+      // La asignación es la de Operaciones (el puesto); la de RRHH solo entra si la persona no tiene puesto.
+      const ubic: UbicacionFila | null = p.asignacion
+        ? { clave: `op-${p.asignacion.entidadId}`, nombre: p.asignacion.entidad, tipo: p.asignacion.tipo, contrato: p.asignacion.contrato, origen: 'PUESTO' }
+        : asignacion
+          ? { clave: `rrhh-${asignacion.entidadId}`, nombre: entidad?.nombre ?? `Entidad ${asignacion.entidadId}`, tipo: entidad?.tipo ?? 'PUBLICA', contrato: null, origen: 'RRHH' }
+          : null;
       return {
         name: p.nombre,
         apellidos: p.apellidos,
@@ -449,6 +470,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         sinCedula: !p.cedula,
         asignacion,
         entidad,
+        ubic,
         fuera: !p.activo,
         // En RRHH el estado de la carpeta tiene su propia columna; el icono junto al apellido es solo de Operaciones.
         sinCarpeta: false,
@@ -468,9 +490,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   // Las cifras de arriba son de los guardias (personal de seguridad): los administrativos no se asignan a entidades.
   const kpis = useMemo(() => {
     const base = rowsEnServicio.filter((r) => modoOperaciones || r.areaOrg === 'SEGURIDAD');
-    const activos = base.filter((r) => r.asignacion).length;
-    const publicas = base.filter((r) => r.entidad?.tipo === 'PUBLICA').length;
-    const privadas = base.filter((r) => r.entidad?.tipo === 'PRIVADA').length;
+    const activos = base.filter((r) => r.ubic).length;
+    const publicas = base.filter((r) => r.ubic?.tipo === 'PUBLICA').length;
+    const privadas = base.filter((r) => r.ubic?.tipo === 'PRIVADA').length;
     const sinAsignar = base.length - activos;
     return { activos, publicas, privadas, sinAsignar };
   }, [rowsEnServicio, modoOperaciones]);
@@ -505,13 +527,11 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     ]),
     {
       key: 'entidad', etiqueta: 'Entidad actual', tipo: 'valores', vacio: 'Sin asignación',
-      getValues: (r) => (r.asignacion
-        ? { valor: String(r.asignacion.entidadId), etiqueta: r.entidad?.nombre ?? `Entidad ${r.asignacion.entidadId}` }
-        : null),
+      getValues: (r) => (r.ubic ? { valor: r.ubic.clave, etiqueta: r.ubic.nombre } : null),
     },
     {
       key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], vacio: 'Sin entidad',
-      getValues: (r) => (r.entidad ? { valor: r.entidad.tipo, etiqueta: TIPO_LABEL[r.entidad.tipo] } : null),
+      getValues: (r) => (r.ubic ? { valor: r.ubic.tipo, etiqueta: TIPO_LABEL[r.ubic.tipo] } : null),
     },
   ], { inicial: filtrosIniciales });
 
@@ -530,8 +550,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       cargo: (r) => r.cargo,
       salida: (r) => r.fechaSalida,
       carpeta: (r) => ({ ENCONTRADA: 0, SIN_CARPETA: 1, SIN_LEER: 2 }[r.carpetaEstado ?? 'SIN_LEER']),
-      entidad: (r) => r.entidad?.nombre,
-      tipo: (r) => (r.entidad ? TIPO_LABEL[r.entidad.tipo] : ''),
+      entidad: (r) => r.ubic?.nombre,
+      tipo: (r) => (r.ubic ? TIPO_LABEL[r.ubic.tipo] : ''),
       ingreso: (r) => r.fechaIngreso,
       situacion: (r) => (r.fuera ? 1 : 0),
     },
@@ -552,6 +572,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'cedula', label: 'Cédula' },
       { key: 'cargo', label: 'Cargo' },
       { key: 'entidad', label: 'Entidad actual' },
+      { key: 'contrato', label: 'Contrato' },
       { key: 'tipo', label: 'Tipo' },
       { key: 'estado', label: 'Estado' },
       { key: 'fechaIngreso', label: 'Fecha de ingreso' },
@@ -583,8 +604,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           fechaSalida: r.fechaSalida ? diaLegible(r.fechaSalida) : '',
           motivoSalida: r.motivoSalida || '',
           carpeta: r.carpetaEstado === 'ENCONTRADA' ? 'Con carpeta' : r.carpetaEstado === 'SIN_CARPETA' ? 'Sin carpeta' : r.carpetaEstado ? 'Sin leer' : '',
-          entidad: r.entidad?.nombre || '',
-          tipo: r.entidad ? TIPO_LABEL[r.entidad.tipo] : '',
+          entidad: r.ubic?.nombre || '',
+          contrato: r.ubic?.contrato || '',
+          tipo: r.ubic ? TIPO_LABEL[r.ubic.tipo] : '',
           estado: r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : 'Activo',
           fechaIngreso: r.fechaIngreso ? diaLegible(r.fechaIngreso) : '',
           telefono: ficha?.telefono || r.persona?.telefono || '',
@@ -912,13 +934,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                       if (k === 'entidad') return (
-                        <td key={k}><span className="truncate" title={r.entidad?.nombre}>{r.entidad ? r.entidad.nombre : <span style={{ color: '#a0aec0' }}>{r.areaOrg === 'ADMINISTRATIVO' ? '—' : 'Sin asignación'}</span>}</span></td>
+                        <td key={k}><span className="truncate" title={r.ubic ? (r.ubic.origen === 'PUESTO' ? `${r.ubic.nombre} · contrato ${r.ubic.contrato} (puesto en Operaciones)` : `${r.ubic.nombre} (asignación de RRHH)`) : undefined}>{r.ubic ? r.ubic.nombre : <span style={{ color: '#a0aec0' }}>{r.areaOrg === 'ADMINISTRATIVO' ? '—' : 'Sin asignación'}</span>}</span></td>
                       );
                       return (
                         <td key={k}>
-                          {r.entidad ? (
-                            <span className="status-badge" style={{ background: TIPO_COLOR[r.entidad.tipo].bg, color: TIPO_COLOR[r.entidad.tipo].fg }}>
-                              {TIPO_LABEL[r.entidad.tipo]}
+                          {r.ubic ? (
+                            <span className="status-badge" style={{ background: TIPO_COLOR[r.ubic.tipo].bg, color: TIPO_COLOR[r.ubic.tipo].fg }}>
+                              {TIPO_LABEL[r.ubic.tipo]}
                             </span>
                           ) : '—'}
                         </td>

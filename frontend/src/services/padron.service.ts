@@ -52,7 +52,25 @@ export interface PersonaPadron {
   motivoSalidaId: number | null;
   motivoSalida: string | null;
   motivoCuentaRotacion: boolean | null;
+  /** Provincia que se muestra: la propia o, si no tiene, la de la entidad de su puesto (deducida al leer). */
   provincia: string | null;
+  /** La que la persona tiene guardada de verdad (null si no tiene propia). El formulario de edición usa esta. */
+  provinciaPropia: string | null;
+  provinciaDeducida: boolean;
+  /** Sector de la entidad de su puesto, si lo tiene. */
+  sector: string | null;
+  /** Dónde trabaja según Operaciones (su puesto en un contrato activo); null si no tiene puesto. */
+  asignacion: {
+    origen: 'PUESTO';
+    /** Id de la entidad en Operaciones (no el de la tabla vieja de RRHH). */
+    entidadId: number;
+    entidad: string;
+    tipo: 'PUBLICA' | 'PRIVADA';
+    contratoId: number;
+    contrato: string;
+    puesto: string;
+    puestosTotal: number;
+  } | null;
   notas: string | null;
   origen: string;
   creadoEn: string;

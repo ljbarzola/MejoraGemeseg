@@ -24,8 +24,11 @@ function ultimosMeses(): string[] {
   });
 }
 
-type EstadoFila = 'PARA_FACTURAR' | 'YA_FACTURADO' | 'QUITADO';
-const ESTADO_LABEL: Record<EstadoFila, string> = { PARA_FACTURAR: 'Se factura', QUITADO: 'Quitado', YA_FACTURADO: 'Ya facturado' };
+type EstadoFila = 'PARA_FACTURAR' | 'YA_FACTURADO' | 'QUITADO' | 'SIN_IDENTIFICACION';
+const ESTADO_LABEL: Record<EstadoFila, string> = { PARA_FACTURAR: 'Se factura', QUITADO: 'Quitado', YA_FACTURADO: 'Ya facturado', SIN_IDENTIFICACION: 'Sin RUC o cédula' };
+/** Una factura sin identificación no sirve para el SRI: ese cliente sale desmarcado y no se puede marcar hasta completarla. */
+const AVISO_SIN_IDENTIFICACION = 'Falta RUC o cédula: complétalo en Ventas → Directorio';
+const sinIdentificacion = (c: ClientePropuesta) => !(c.identificacion ?? '').trim();
 
 /**
  * «Facturar el mes»: propone un borrador por cliente con los contratos de servicio vigentes del mes (el valor mensual
@@ -67,7 +70,7 @@ export default function FacturarMesModal({
   useEffect(cargar, [cargar]);
 
   const estadoDe = useCallback((c: ClientePropuesta): EstadoFila =>
-    c.contratos.length === 0 ? 'YA_FACTURADO' : quitados.has(c.salesClientId) ? 'QUITADO' : 'PARA_FACTURAR', [quitados]);
+    c.contratos.length === 0 ? 'YA_FACTURADO' : sinIdentificacion(c) ? 'SIN_IDENTIFICACION' : quitados.has(c.salesClientId) ? 'QUITADO' : 'PARA_FACTURAR', [quitados]);
 
   const valorDe = (id: number) => Number(valores[id]);
   const subtotalDe = (c: ClientePropuesta) => r2(c.contratos.reduce((s, k) => s + (valorDe(k.agreementId) > 0 ? valorDe(k.agreementId) : 0), 0));
@@ -191,11 +194,15 @@ export default function FacturarMesModal({
                     return (
                       <tr key={c.salesClientId} style={apagado ? { opacity: 0.6 } : undefined}>
                         <td>
-                          <input type="checkbox" checked={est === 'PARA_FACTURAR'} disabled={est === 'YA_FACTURADO' || creando} onChange={() => alternar(c.salesClientId)} aria-label={`Facturar a ${c.clienteNombre}`} />
+                          <input
+                            type="checkbox" checked={est === 'PARA_FACTURAR'} disabled={est === 'YA_FACTURADO' || est === 'SIN_IDENTIFICACION' || creando}
+                            title={est === 'SIN_IDENTIFICACION' ? AVISO_SIN_IDENTIFICACION : undefined}
+                            onChange={() => alternar(c.salesClientId)} aria-label={`Facturar a ${c.clienteNombre}`}
+                          />
                         </td>
                         <td style={{ minWidth: 150 }}>
                           <span style={{ fontWeight: 600 }}>{c.clienteNombre}</span>
-                          {c.avisos.map((a) => (
+                          {[...new Set([...(est === 'SIN_IDENTIFICACION' ? [AVISO_SIN_IDENTIFICACION] : []), ...c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a))])].map((a) => (
                             <div key={a} style={{ fontSize: 11.5, color: '#b7791f' }}><AlertTriangle size={11} style={{ verticalAlign: -1 }} /> {a}</div>
                           ))}
                         </td>
@@ -224,7 +231,7 @@ export default function FacturarMesModal({
                         <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{c.contratos.length ? dinero(sub) : '—'}</td>
                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.contratos.length ? dinero(r2(sub * (1 + IVA))) : '—'}</td>
                         <td>
-                          <span className="status-badge" style={{ background: est === 'PARA_FACTURAR' ? '#2f855a1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
+                          <span className="status-badge" style={{ background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
                         </td>
                       </tr>
                     );

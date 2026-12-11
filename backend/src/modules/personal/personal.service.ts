@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MovimientoPersonalService } from './services/movimiento-personal.service';
 import { CumplimientoEntidadService } from './services/cumplimiento-entidad.service';
+import { cargarUbicacionesPuesto } from './padron/padron-ubicacion.util';
 
 @Injectable()
 export class PersonalService {
@@ -21,6 +22,8 @@ export class PersonalService {
       movimientosEnProceso,
       complianceOverview,
       carpetasSync,
+      puestosActivos,
+      personasPadron,
     ] = await Promise.all([
       // Antes contaba filas de `Candidate` (el Kanban de Sistema B, que no es
       // el flujo real de contratación — ver .agents/modules/reclutamiento.md
@@ -49,6 +52,11 @@ export class PersonalService {
         },
         select: { folderType: true, lastSyncAt: true },
       }),
+      // La asignación sale de los PUESTOS de Operaciones (contratos activos); la tabla vieja de RRHH es solo respaldo.
+      cargarUbicacionesPuesto(this.prisma, companyId).catch(() => new Map<string, unknown[]>()),
+      this.prisma
+        .$queryRaw<{ cedula: string | null; claveRrhh: string | null }[]>`SELECT "cedula", "claveRrhh" FROM "OpGuardia" WHERE "companyId" = ${companyId}`
+        .catch(() => [] as { cedula: string | null; claveRrhh: string | null }[]),
     ]);
 
     const ultimaSync = (tipo: string) => {
@@ -69,6 +77,14 @@ export class PersonalService {
     driveCustodios.forEach((f) => guardiaCedulas.add(f.cedula));
     fueraSet.forEach((c) => guardiaCedulas.delete(c));
     const asignadasSet = new Set(asignacionesActivas.map((a) => a.cedula));
+    // Quien tiene un puesto en Operaciones está asignado, lo conozca RRHH por su cédula o por su clave interna.
+    for (const p of personasPadron) {
+      if ((p.claveRrhh && puestosActivos.has(p.claveRrhh)) || (p.cedula && puestosActivos.has(p.cedula))) {
+        if (p.claveRrhh) asignadasSet.add(p.claveRrhh);
+        if (p.cedula) asignadasSet.add(p.cedula);
+      }
+    }
+    for (const clave of puestosActivos.keys()) asignadasSet.add(clave);
     const guardiasSinAsignacion = Array.from(guardiaCedulas).filter(
       (c) => !asignadasSet.has(c),
     ).length;

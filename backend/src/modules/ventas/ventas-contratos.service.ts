@@ -46,6 +46,19 @@ import {
   propositoParaCliente,
 } from './ventas-cliente-completa.util';
 import { formatearFechaLarga, valorParaDocumento, type ValorPlantilla } from './documento-formato.util';
+import {
+  CAMPO_SUCURSAL,
+  CLAVE_SUCURSALES,
+  configSucursalesDe,
+  numeroConPrefijo,
+  plantillaUsaSucursales,
+} from './ventas-sucursales.util';
+import {
+  claveDeMarcador,
+  encontrarBloquesFirmaCliente,
+  insertarFirmasCliente,
+  unirMarcadoresPartidos,
+} from './ventas-marcadores.util';
 
 /** Reemplaza las variables del asunto/cuerpo de la plantilla, igual que la vista previa de la ficha. */
 function renderEmailText(text: string, contract: { id: number; clientName: string }): string {
@@ -194,6 +207,22 @@ export class VentasContratosService {
     );
     const fieldValues: Record<string, any> = { ...(dto.fieldValues || {}) };
     if (numberField) delete fieldValues[numberField.variableName];
+    // La sucursal solo se elige al crear y nunca llega de fuera como dato libre.
+    delete fieldValues[CAMPO_SUCURSAL];
+
+    // Plantillas con numeración por sucursal (Megamont: ML = Loja, MG = Guayaquil): hay que elegir una.
+    let sucursalElegida: string | null = null;
+    if (numberField) {
+      const cfgFila = await this.prisma.salesSetting.findUnique({
+        where: { companyId_key: { companyId, key: CLAVE_SUCURSALES } },
+      });
+      const cfg = configSucursalesDe(cfgFila?.value);
+      if (plantillaUsaSucursales(cfg, template)) {
+        const elegida = cfg.sucursales.find((s) => s.clave === String(dto.sucursalClave ?? ''));
+        if (!elegida) throw new BadRequestException('Elige la sucursal del documento (por ejemplo Loja o Guayaquil): de ella sale el prefijo del número.');
+        sucursalElegida = elegida.clave;
+      }
+    }
 
     const createData = {
       templateId: dto.templateId,
@@ -232,15 +261,39 @@ export class VentasContratosService {
         where: { id: dto.templateId },
       });
       const digits = fresh.numberingDigits ?? 5;
-      const next = fresh.numberingNext ?? 1;
-      const code = fresh.numberingPrefix
-        ? `${fresh.numberingPrefix}-${String(next).padStart(digits, '0')}`
-        : String(next).padStart(digits, '0');
-
-      await tx.salesTemplate.update({
-        where: { id: dto.templateId },
-        data: { numberingNext: { increment: 1 } },
-      });
+      let code: string;
+      if (sucursalElegida) {
+        // La sucursal solo pone el prefijo (ML = Loja, MG = Guayaquil). El número sigue el contador de la plantilla
+        // (Ventas → Plantillas → Numeración), el mismo que Leidy define en producción: una sola secuencia.
+        const filas = await tx.$queryRaw<{ value: any }[]>`SELECT value FROM "SalesSetting" WHERE "companyId" = ${companyId} AND key = ${CLAVE_SUCURSALES}`;
+        const cfg = configSucursalesDe(filas[0]?.value);
+        const suc = cfg.sucursales.find((s) => s.clave === sucursalElegida);
+        if (!suc) throw new BadRequestException('La sucursal elegida ya no existe. Elige otra.');
+        // Se bloquea la plantilla para que dos documentos creados a la vez no reciban el mismo número.
+        const bloq = await tx.$queryRaw<{ numberingNext: number | null }[]>`SELECT "numberingNext" FROM "SalesTemplate" WHERE id = ${dto.templateId} FOR UPDATE`;
+        let n = bloq[0]?.numberingNext ?? 1;
+        // Si ese número ya existe con este prefijo, se salta al siguiente libre.
+        for (let i = 0; i < 1000; i++) {
+          const ocupado = await tx.salesContract.findFirst({
+            where: { companyId, contractNumber: numeroConPrefijo(suc.prefijo, n, digits) },
+            select: { id: true },
+          });
+          if (!ocupado) break;
+          n++;
+        }
+        code = numeroConPrefijo(suc.prefijo, n, digits);
+        await tx.salesTemplate.update({ where: { id: dto.templateId }, data: { numberingNext: n + 1 } });
+        fieldValues[CAMPO_SUCURSAL] = suc.clave;
+      } else {
+        const next = fresh.numberingNext ?? 1;
+        code = fresh.numberingPrefix
+          ? `${fresh.numberingPrefix}-${String(next).padStart(digits, '0')}`
+          : String(next).padStart(digits, '0');
+        await tx.salesTemplate.update({
+          where: { id: dto.templateId },
+          data: { numberingNext: { increment: 1 } },
+        });
+      }
 
       return tx.salesContract.create({
         data: {
@@ -301,7 +354,14 @@ export class VentasContratosService {
     if (dto.clientCompany !== undefined) data.clientCompany = dto.clientCompany;
     if (dto.clientRuc !== undefined) data.clientRuc = dto.clientRuc;
     if (dto.clientAddress !== undefined) data.clientAddress = dto.clientAddress;
-    if (dto.fieldValues !== undefined) data.fieldValues = dto.fieldValues;
+    if (dto.fieldValues !== undefined) {
+      // El formulario no conoce la sucursal elegida al crear: se conserva (y el número ya emitido no cambia).
+      const previos = (contract.fieldValues as Record<string, any>) || {};
+      const nuevos: Record<string, any> = { ...dto.fieldValues };
+      delete nuevos[CAMPO_SUCURSAL];
+      if (previos[CAMPO_SUCURSAL] !== undefined) nuevos[CAMPO_SUCURSAL] = previos[CAMPO_SUCURSAL];
+      data.fieldValues = nuevos;
+    }
     if (dto.annexA !== undefined) data.annexA = dto.annexA;
     if (dto.annexB !== undefined) data.annexB = dto.annexB;
     if (dto.annexC !== undefined) data.annexC = dto.annexC;
@@ -749,11 +809,19 @@ export class VentasContratosService {
       if (!docXml)
         throw new BadRequestException('No se pudo leer el documento');
 
-      const fieldValues = (contract.fieldValues as Record<string, any>) || {};
-      const tableFields = template.fields.filter(
-        (f: any) => f.fieldType === 'TABLE',
-      );
+      // Los nombres guardados pueden traer espacios de más (el detector antiguo unía con espacios un marcador
+      // partido en dos trozos de Word): el documento y la sustitución usan siempre el nombre canónico.
+      const fieldValuesCrudos = (contract.fieldValues as Record<string, any>) || {};
+      const fieldValues: Record<string, any> = {};
+      for (const [k, v] of Object.entries(fieldValuesCrudos)) fieldValues[claveDeMarcador(k)] = v;
+      const camposPlantilla: any[] = template.fields.map((f: any) => ({
+        ...f,
+        variableName: claveDeMarcador(f.variableName),
+      }));
+      const tableFields = camposPlantilla.filter((f: any) => f.fieldType === 'TABLE');
       const tableFieldNames = new Set(tableFields.map((f: any) => f.variableName));
+      const clavesPlantilla = camposPlantilla.map((f: any) => f.variableName);
+      const firmaAutomatica = !camposPlantilla.some((f: any) => f.isClientField && f.fieldType === 'SIGNATURE');
 
       // Client fields (not TABLE) that become SignWell "text tags" embedded
       // directly in the document — the client fills/signs these inside the
@@ -770,7 +838,7 @@ export class VentasContratosService {
       // value — if the vendedor mapped them from a SalesClient (or filled
       // them in the form), they are stamped like any other field, so the
       // name/RUC can appear in every copy of the placeholder.
-      const clientTagFields = template.fields.filter(
+      const clientTagFields = camposPlantilla.filter(
         (f: any) =>
           f.isClientField &&
           this.buildSignWellTextTag(f) !== null &&
@@ -805,7 +873,7 @@ export class VentasContratosService {
 
       // Fechas en palabras («1 de diciembre de 2026») y valores en dólares («USD 1.250,00») solo al imprimir:
       // lo guardado en fieldValues no cambia.
-      for (const f of template.fields) {
+      for (const f of camposPlantilla) {
         const v = templateData[f.variableName];
         if (v !== undefined && !tableFieldNames.has(f.variableName)) {
           templateData[f.variableName] = valorParaDocumento(f, v as string | string[]);
@@ -830,6 +898,10 @@ export class VentasContratosService {
           continue;
         }
         let content = await file.async('string');
+        // Marcadores partidos en dos trozos de texto (o con espacios de más): se reúnen antes de sustituir.
+        if (/^word\/.*\.xml$/i.test(fileName) && content.includes('<w:t')) {
+          content = unirMarcadoresPartidos(content, clavesPlantilla);
+        }
         // Replace both <<Variable>> and [Variable] patterns. Every inserted
         // value is rendered in its own bold run (regardless of the run
         // formatting the placeholder happened to have) so it's visually
@@ -850,6 +922,12 @@ export class VentasContratosService {
           };
           content = this.spliceSignWellTag(content, `[${field.variableName}]`, nextTag);
           content = this.spliceSignWellTag(content, `<<${field.variableName}>>`, nextTag);
+        }
+
+        // Firma del cliente: si la plantilla no trae su propio campo de firma, se coloca en cada bloque
+        // «EL CLIENTE» de la plantilla (sin tocar el .docx guardado).
+        if (fileName === 'word/document.xml' && firmaAutomatica) {
+          content = insertarFirmasCliente(content, (n) => this.buildSignWellTextTag({ fieldType: 'SIGNATURE', isRequired: true }, 0, `firmacliente${n}`) as string).xml;
         }
 
         // Table-type variables must become a real Word table (<w:tbl>), not
@@ -962,18 +1040,19 @@ export class VentasContratosService {
       variableName?: string;
     },
     occurrence = 0,
+    apiIdForzado?: string,
   ): string | null {
     const required = field.isRequired ? 'y' : 'n';
-    const apiId = this.signWellApiId(field, occurrence);
+    const apiId = apiIdForzado ?? this.signWellApiId(field, occurrence);
     // type:signer:required:label:prefill:apiId:width:height[:dateLock:dateFormat]
     switch (field.fieldType) {
       case 'CHECKBOX':
         // Shortest valid tag so it stays on the same line as "Acepto...".
         // A long `{{check:1:y:::f7:16:16}}` wrapped below the heading.
         // SignWell assigns its own id when option 6 is omitted.
-        return `{{c}}`;
+        return `{{check:1:y:::${apiId}:18:18}}`;
       case 'SIGNATURE':
-        return `{{signature:1:y:::${apiId}}}`;
+        return `{{signature:1:y:::${apiId}:160:36}}`;
       case 'INITIAL':
         return `{{initial:1:y:::${apiId}}}`;
       case 'TEXT':
@@ -1081,9 +1160,9 @@ export class VentasContratosService {
         : '';
       // Keep the original run's font size/position so a heading-sized
       // "Acepto..." line doesn't drop a 10pt checkbox onto the next line.
-      const tagRPr = rPr
-        ? rPr.replace('</w:rPr>', '<w:color w:val="FFFFFF"/></w:rPr>')
-        : '<w:rPr><w:color w:val="FFFFFF"/></w:rPr>';
+      // Texto blanco de 1 pt: no se ve y no puede partirse en dos líneas (el tamaño del campo lo fijan
+      // las opciones de ancho y alto de la etiqueta, no el texto).
+      const tagRPr = '<w:rPr><w:color w:val="FFFFFF"/><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr>';
       const tagRun = `<w:r>${tagRPr}<w:t xml:space="preserve">${escapedTag}</w:t></w:r>`;
 
       result += content.slice(searchFrom, rOpenStart);
@@ -1497,6 +1576,25 @@ export class VentasContratosService {
   }
 
   /**
+   * ¿El documento ya lleva un campo de firma del cliente en línea? Sí si la plantilla tiene un campo
+   * SIGNATURE del cliente o si el .docx trae un bloque «EL CLIENTE» donde se coloca la firma automática
+   * (misma regla que `generatePdfInternal`). Si no, SignWell agrega su página de firma.
+   */
+  private async documentoTieneFirmaDelCliente(template: any): Promise<boolean> {
+    const campos: any[] = template?.fields || [];
+    if (campos.some((f) => f.isClientField && f.fieldType === 'SIGNATURE')) return true;
+    try {
+      const docx = await loadTemplateDocx(this.prisma, template);
+      if (!docx) return false;
+      const xml = await (await JSZip.loadAsync(docx)).file('word/document.xml')?.async('string');
+      return !!xml && encontrarBloquesFirmaCliente(xml).length > 0;
+    } catch (err: any) {
+      this.logger.warn(`No se pudo revisar el bloque de firma de la plantilla ${template?.id}: ${err?.message}`);
+      return false;
+    }
+  }
+
+  /**
    * The actual SignWell send, shared by the `POST .../send` endpoint above
    * and by the auto-send-on-client-submit path (`submitPublicFill`).
    *
@@ -1546,10 +1644,8 @@ export class VentasContratosService {
       }
     }
 
-    const SIGNATURE_TAG_TYPES = ['SIGNATURE', 'INITIAL', 'CHECKBOX'];
-    const hasOwnSignatureTag = (contract.template.fields || []).some(
-      (f: any) => f.isClientField && SIGNATURE_TAG_TYPES.includes(f.fieldType),
-    );
+    // Antes la casilla de aceptación contaba como «firma» y el cliente solo veía un check, sin nada que firmar.
+    const hasOwnSignatureTag = await this.documentoTieneFirmaDelCliente(contract.template);
 
     try {
       const response = await axios.post(

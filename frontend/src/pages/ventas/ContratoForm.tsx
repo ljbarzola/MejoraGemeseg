@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, Fragment } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Trash2, Plus, FileText, Upload, Check } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
-import { getTemplates, getTemplate, getContract, createContract, updateContract, getSalesClients, getContratosComerciales, getContratoComercial, ContratoComercialDocumento, getServicios, SalesServicio, salesClientValue, ContratoComercial, SalesTemplate, SalesTemplateField, TableColumn, SalesClient } from '../../services/ventas.service';
+import { getTemplates, getTemplate, getContract, createContract, updateContract, getSalesClients, getSucursalesDePlantilla, type SucursalDePlantilla, getContratosComerciales, getContratoComercial, ContratoComercialDocumento, getServicios, SalesServicio, salesClientValue, ContratoComercial, SalesTemplate, SalesTemplateField, TableColumn, SalesClient } from '../../services/ventas.service';
 import { useToast } from '../../contexts/ToastContext';
 import DateInput from '../../components/common/DateInput';
 import BuscadorSelect from '../../components/common/BuscadorSelect';
@@ -47,6 +47,10 @@ export default function ContratoForm() {
   // DROPDOWN de selección múltiple guarda un arreglo de opciones marcadas
   // en vez de un string — de ahí el tipo `any`.
   const [fieldValues, setFieldValues] = useState<Record<string, any>>({});
+  // Plantillas con numeración por sucursal (Megamont: ML = Loja, MG = Guayaquil): se elige al crear el documento.
+  const [sucursales, setSucursales] = useState<SucursalDePlantilla[]>([]);
+  const [sucursalClave, setSucursalClave] = useState('');
+  const [sucursalManual, setSucursalManual] = useState(false);
 
   // Tabla dinámica por cada campo tipo TABLE que llena el vendedor aquí
   // (isClientField = false) — { [variableName]: filas }
@@ -366,12 +370,41 @@ export default function ContratoForm() {
     return v === undefined || v === null || String(v).trim() === '';
   };
 
+  useEffect(() => {
+    setSucursales([]); setSucursalClave(''); setSucursalManual(false);
+    if (isEditMode || !selectedTemplate?.id) return;
+    let vigente = true;
+    getSucursalesDePlantilla(selectedTemplate.id)
+      .then((r) => { if (vigente && r.aplica) setSucursales(r.sucursales); })
+      .catch(() => { /* sin sucursales: el documento usa la numeración de su plantilla */ });
+    return () => { vigente = false; };
+  }, [selectedTemplate?.id, isEditMode]);
+
+  // Propuesta según la ciudad del documento (editable): mientras nadie haya elegido a mano, sigue al campo de ciudad.
+  useEffect(() => {
+    if (sucursalManual || sucursales.length === 0) return;
+    const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const valores = (selectedTemplate?.fields || [])
+      .filter((f) => /ciudad/i.test(f.label) || /ciudad/i.test(f.variableName))
+      .map((f) => sinTildes(String(fieldValues[f.variableName] ?? '')))
+      .filter(Boolean);
+    for (const v of valores) {
+      const hallada = sucursales.find((x) => sinTildes(x.nombre) === v || x.ciudades.some((c) => sinTildes(c) === v));
+      if (hallada) { setSucursalClave(hallada.clave); return; }
+    }
+  }, [fieldValues, sucursales, sucursalManual, selectedTemplate]);
+
   const handleGenerate = async () => {
     if (!selectedTemplate) { showToast('Selecciona una plantilla', 'error'); return; }
     if (!isEditMode && requiereContrato && !agreementId) { showToast(`Un documento tipo «${etiquetaTipoDocumento(selectedTemplate.documentType)}» pertenece a un contrato: elige cuál arriba.`, 'error'); document.getElementById('paso-contrato')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
     if (!selectedClientId) { showToast('Elige el cliente de este documento', 'error'); return; }
     if (!clientName.trim()) { showToast('El nombre es requerido', 'error'); return; }
     if (!clientEmail.trim()) { showToast('El email es requerido', 'error'); return; }
+    if (!isEditMode && sucursales.length > 0 && !sucursalClave) {
+      showToast('Elige la sucursal del documento: de ella sale el prefijo del número.', 'error');
+      document.getElementById('paso-sucursal')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
 
     // Los campos del cliente (isClientField) quedan fuera de esta validación:
     // si el asesor no puede llenarlos, el backend los deja como campo que el
@@ -409,6 +442,7 @@ export default function ContratoForm() {
           clientName, clientEmail,
           salesClientId: selectedClientId || undefined,
           agreementId: agreementId || undefined,
+          sucursalClave: sucursalClave || undefined,
           fieldValues: { ...fieldValues, ...tableValues },
         });
         navigate(`/ventas/documentacion/${contract.id}`);
@@ -647,7 +681,23 @@ export default function ContratoForm() {
 
           {hasContractNumber && (
             <Section title="Número de contrato">
-              <p className="form-seccion-ayuda" style={{ margin: 0 }}>Se asignará automáticamente al generar el contrato (numeración configurada en la plantilla).</p>
+              {!isEditMode && sucursales.length > 0 ? (
+                <div id="paso-sucursal" className="form-group" style={{ margin: 0, maxWidth: 420 }}>
+                  <label htmlFor="sucursal-documento">Sucursal *</label>
+                  <select id="sucursal-documento" value={sucursalClave} onChange={(e) => { setSucursalClave(e.target.value); setSucursalManual(true); }}>
+                    <option value="">Elegir sucursal...</option>
+                    {sucursales.map((x) => <option key={x.clave} value={x.clave}>{x.nombre} ({x.prefijo})</option>)}
+                  </select>
+                  <small>
+                    {sucursalClave
+                      ? `El número será ${sucursales.find((x) => x.clave === sucursalClave)?.proximo}. `
+                      : ''}
+                    Se propone según la ciudad del documento, pero la puedes cambiar. Se asigna al crear el documento y ya no cambia.
+                  </small>
+                </div>
+              ) : (
+                <p className="form-seccion-ayuda" style={{ margin: 0 }}>{isEditMode ? 'El número ya está asignado y no cambia al editar.' : 'Se asignará automáticamente al generar el contrato (numeración configurada en la plantilla).'}</p>
+              )}
             </Section>
           )}
 
