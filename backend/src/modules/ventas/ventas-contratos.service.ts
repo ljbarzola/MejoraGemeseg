@@ -72,6 +72,23 @@ function renderEmailText(
     .replace(/\{\{clientName\}\}/g, contract.clientName);
 }
 
+/** Asunto por defecto del correo de firma cuando la plantilla no define uno. */
+export function asuntoPorDefectoFirma(empresa: string, numero: string): string {
+  return empresa ? `${empresa} — Contrato ${numero} listo para firmar` : `Contrato ${numero} listo para firmar`;
+}
+
+/** Mensaje por defecto (español, breve y cordial) cuando la plantilla no define cuerpo. */
+export function mensajePorDefectoFirma(empresa: string, numero: string, cliente: string): string {
+  const quien = empresa || 'Nuestro equipo';
+  return `Estimado/a ${cliente}:\n\n${quien} le envía el contrato ${numero} para su firma electrónica. Puede revisarlo y firmarlo desde cualquier dispositivo en pocos minutos.\n\nGracias por su confianza.`;
+}
+
+/** Días de vigencia del enlace de firma: 30 por defecto; SIGNWELL_EXPIRES_IN_DAYS lo cambia (1 a 180). */
+export function diasVigenciaFirma(): number {
+  const n = Number(process.env.SIGNWELL_EXPIRES_IN_DAYS);
+  return Number.isInteger(n) && n >= 1 && n <= 180 ? n : 30;
+}
+
 export interface SendContractOverrides {
   email?: string;
   subject?: string;
@@ -1647,6 +1664,25 @@ export class VentasContratosService {
       }
     }
 
+    // Nombre de la empresa dueña del contrato para el asunto/mensaje por defecto (si falla, se usa un texto neutro).
+    let empresa = '';
+    try {
+      const company = await this.prisma.company.findUnique({ where: { id: contract.companyId }, select: { name: true } });
+      empresa = company?.name?.trim() || '';
+    } catch (err: any) {
+      this.logger.warn(`No se pudo leer el nombre de la empresa del contrato ${contract.id}: ${err?.message}`);
+    }
+    const numeroVisible = String(contract.contractNumber || `#${contract.id}`);
+    const redirectUrl = process.env.SIGNWELL_REDIRECT_URL?.trim();
+    const apiApplicationId = process.env.SIGNWELL_API_APPLICATION_ID?.trim();
+    // Remitente visible en el correo: solo si se configura (aún sin probar que el plan Light lo acepte).
+    const requesterNombre = process.env.SIGNWELL_REQUESTER_NAME?.trim();
+    const requesterCorreo = process.env.SIGNWELL_REQUESTER_EMAIL?.trim();
+    const requester = {
+      ...(requesterNombre ? { custom_requester_name: requesterNombre } : {}),
+      ...(requesterNombre && requesterCorreo ? { custom_requester_email: requesterCorreo } : {}),
+    };
+
     // Antes la casilla de aceptación contaba como «firma» y el cliente solo veía un check, sin nada que firmar.
     const hasOwnSignatureTag = await this.documentoTieneFirmaDelCliente(contract.template);
 
@@ -1664,14 +1700,19 @@ export class VentasContratosService {
             email.subject?.trim() ||
             (contract.template.emailSubject
               ? renderEmailText(contract.template.emailSubject, contract)
-              : contract.contractNumber
-                ? `Contrato ${contract.contractNumber}`
-                : `Contrato #${contract.id}`),
+              : asuntoPorDefectoFirma(empresa, numeroVisible)),
           message:
             email.message?.trim() ||
             (contract.template.emailBody
               ? renderEmailText(contract.template.emailBody, contract)
-              : undefined),
+              : mensajePorDefectoFirma(empresa, numeroVisible, contract.clientName)),
+          // Correo y página de firma en español (SignWell los manda en inglés si no se indica).
+          language: 'es',
+          expires_in: diasVigenciaFirma(),
+          ...(redirectUrl ? { redirect_url: redirectUrl } : {}),
+          ...requester,
+          // Marca (logo y colores) del correo de firma: se crea una «API Application» en SignWell y su id se pone aquí.
+          ...(apiApplicationId ? { api_application_id: apiApplicationId } : {}),
           files: [
             {
               name: `contrato_${contract.contractNumber || contract.id}.pdf`,
@@ -1787,13 +1828,19 @@ export class VentasContratosService {
       return { received: false };
     }
 
-    const expectedHash = createHmac('sha256', webhookId)
-      .update(`${event.type}@${event.time}`)
-      .digest('hex');
+    // Los documentos enviados con la «API Application» (marca Megamont) llegan por su callback_url y SignWell
+    // no documenta con qué clave firma ese hash: se acepta el id del webhook o el de la API Application.
+    const claves = [webhookId, process.env.SIGNWELL_API_APPLICATION_ID].filter((c): c is string => !!c);
     const receivedHash = String(event.hash);
-    const isValid =
-      expectedHash.length === receivedHash.length &&
-      timingSafeEqual(Buffer.from(expectedHash), Buffer.from(receivedHash));
+    const isValid = claves.some((clave) => {
+      const expectedHash = createHmac('sha256', clave)
+        .update(`${event.type}@${event.time}`)
+        .digest('hex');
+      return (
+        expectedHash.length === receivedHash.length &&
+        timingSafeEqual(Buffer.from(expectedHash), Buffer.from(receivedHash))
+      );
+    });
     if (!isValid) {
       this.logger.warn('Webhook de SignWell con hash inválido, se ignora.');
       return { received: false };
