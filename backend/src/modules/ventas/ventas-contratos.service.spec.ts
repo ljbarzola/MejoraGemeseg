@@ -666,8 +666,9 @@ describe('VentasContratosService', () => {
       expect(prisma.salesContract.findFirst).not.toHaveBeenCalled();
     });
 
-    it('ignores the event when the hash does not match', async () => {
+    it('con hash inválido de un documento desconocido, lo ignora', async () => {
       process.env.SIGNWELL_WEBHOOK_ID = 'hook-secret';
+      (prisma.salesContract.findFirst as jest.Mock).mockResolvedValueOnce(null);
 
       const result = await service.handleSignWellWebhook({
         event: { type: 'document_completed', time: 1700000000, hash: 'bad-hash' },
@@ -675,7 +676,21 @@ describe('VentasContratosService', () => {
       });
 
       expect(result).toEqual({ received: false });
-      expect(prisma.salesContract.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('con hash inválido de un contrato nuestro, confirma el estado con SignWell en vez de confiar en el aviso', async () => {
+      process.env.SIGNWELL_WEBHOOK_ID = 'hook-secret';
+      (prisma.salesContract.findFirst as jest.Mock).mockResolvedValueOnce({ id: 7, companyId: 1, status: 'SENT' });
+      const spy = jest.spyOn(service, 'getSignatureStatus').mockResolvedValue({} as any);
+
+      const result = await service.handleSignWellWebhook({
+        event: { type: 'document_completed', time: 1700000000, hash: 'bad-hash' },
+        data: { object: { id: 'doc-1' } },
+      });
+
+      expect(result).toEqual({ received: true });
+      expect(spy).toHaveBeenCalledWith(7, 1);
+      spy.mockRestore();
     });
 
     it('accepts a validly-signed event but no-ops for event types other than document_completed', async () => {

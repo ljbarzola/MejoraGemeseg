@@ -1842,8 +1842,26 @@ export class VentasContratosService {
       );
     });
     if (!isValid) {
-      this.logger.warn('Webhook de SignWell con hash inválido, se ignora.');
-      return { received: false };
+      // Los documentos enviados con la «API Application» (marca Megamont) llegan con un hash firmado con una
+      // clave que SignWell no documenta (probado 2026-12-11: no es el id del webhook ni el de la API Application).
+      // No se confía en el contenido del aviso: si el documento es de un contrato nuestro, se consulta su estado
+      // directamente a SignWell con nuestra clave (misma lógica que el botón manual de «Comprobar firma»).
+      const conocido = await this.prisma.salesContract.findFirst({
+        where: { signwellDocumentId: documentId },
+        select: { id: true, companyId: true, status: true },
+      });
+      if (!conocido) {
+        this.logger.warn('Webhook de SignWell con hash inválido de un documento desconocido, se ignora.');
+        return { received: false };
+      }
+      if (conocido.status !== 'SIGNED') {
+        try {
+          await this.getSignatureStatus(conocido.id, conocido.companyId);
+        } catch (err: any) {
+          this.logger.warn(`Webhook de SignWell: no se pudo confirmar el contrato ${conocido.id} con SignWell: ${err?.message ?? err}`);
+        }
+      }
+      return { received: true };
     }
 
     if (event.type !== 'document_completed') {
