@@ -48,6 +48,25 @@ export interface TareaAvance {
   author: { id: number; fullName: string };
 }
 
+/** En qué calidad participa una persona en una tarea. */
+export type PapelEnTarea = 'CREADOR' | 'RESPONSABLE' | 'EN_COPIA';
+export const PAPEL_LABELS: Record<PapelEnTarea, string> = {
+  CREADOR: 'La creé',
+  RESPONSABLE: 'Responsable',
+  EN_COPIA: 'En copia',
+};
+export const PAPEL_ORDEN: PapelEnTarea[] = ['CREADOR', 'RESPONSABLE', 'EN_COPIA'];
+
+/** Los papeles de `userId` en la tarea (puede tener varios: «La creé · Responsable»); vacío = no participa. */
+export function papelesDe(t: Task, userId: number | undefined): PapelEnTarea[] {
+  if (userId === undefined) return [];
+  const salida: PapelEnTarea[] = [];
+  if (t.createdBy?.id === userId || t.createdById === userId) salida.push('CREADOR');
+  const mio = (t.assignees || []).find((a) => a.user.id === userId);
+  if (mio) salida.push(mio.role === 'EN_COPIA' ? 'EN_COPIA' : 'RESPONSABLE');
+  return salida;
+}
+
 /** Quienes deben hacer la tarea. */
 export const responsablesDe = (t: Task) => (t.assignees || []).filter((a) => a.role !== 'EN_COPIA');
 /** Quienes solo están al tanto (como el CC de un correo). */

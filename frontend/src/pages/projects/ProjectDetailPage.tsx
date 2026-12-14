@@ -8,8 +8,8 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe } from '../../types/task';
-import { CeldaPersonas, CeldaAvance } from '../../components/tasks/TareaCeldas';
+import { responsablesDe, enCopiaDe, papelesDe, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
+import { CeldaPersonas, CeldaAvance, CeldaPapeles } from '../../components/tasks/TareaCeldas';
 import type { AdminUser } from '../../services/user.service';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -28,6 +28,7 @@ import { Trash2 } from 'lucide-react';
 const COLUMNAS_TAREAS = [
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
+  { key: 'miPapel', label: 'Mi papel' },
   { key: 'createdBy', label: 'Creado por' },
   { key: 'assignee', label: 'Responsables' },
   { key: 'enCopia', label: 'En copia' },
@@ -128,12 +129,29 @@ export default function ProjectDetailPage() {
   // Van aquí arriba porque los hooks no pueden quedar detrás de los `return`
   // tempranos de más abajo.
   const { showToast } = useToast();
-  const columnPrefs = useColumnPreferences('proyecto-tareas-v2', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
+  const columnPrefs = useColumnPreferences('proyecto-tareas', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
+  // Quien ya había elegido columnas conserva su elección: una sola vez se le suman «Creado por» y «Avance».
+  useEffect(() => {
+    const marca = `columnas-proyecto-tareas-2026-12:${getUser()?.id ?? 0}`;
+    if (localStorage.getItem(marca)) return;
+    const nuevas = ['createdBy', 'progress', 'miPapel', 'enCopia'];
+    if (columnPrefs.visible.some((k) => nuevas.includes(k))) {
+      localStorage.setItem(marca, '1');
+      return;
+    }
+    localStorage.setItem(marca, '1');
+    void columnPrefs.set([...columnPrefs.visible, 'createdBy', 'progress']);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columnPrefs.visible]);
   // Filtros en la cabecera de cada columna (las tareas del proyecto ya vienen todas del servidor).
   const cf = useColumnFilters<Task>(tasks, [
     { key: 'title', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.title },
     { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
+    {
+      key: 'miPapel', etiqueta: 'Mi papel', tipo: 'valores', orden: PAPEL_ORDEN, vacio: 'Sin papel',
+      getValues: (t) => papelesDe(t, getUser()?.id).map((x) => ({ valor: x, etiqueta: PAPEL_LABELS[x] })),
+    },
     {
       key: 'createdBy', etiqueta: 'Creado por', tipo: 'valores', vacio: 'Sin dato',
       getValues: (t) => (t.createdBy ? { valor: String(t.createdBy.id), etiqueta: t.createdBy.fullName } : null),
@@ -164,6 +182,7 @@ export default function ProjectDetailPage() {
       title: (t) => t.title,
       status: (t) => STATUS_ORDER[t.status] ?? 99,
       priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
+      miPapel: (t) => PAPEL_ORDEN.findIndex((x) => papelesDe(t, getUser()?.id).includes(x)),
       createdBy: (t) => t.createdBy?.fullName ?? null,
       assignee: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
       enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
@@ -340,6 +359,8 @@ export default function ProjectDetailPage() {
             {PRIORITY_LABELS[task.priority]}
           </span>
         );
+      case 'miPapel':
+        return <CeldaPapeles papeles={papelesDe(task, getUser()?.id)} />;
       case 'createdBy':
         return <CeldaPersonas personas={task.createdBy ? [task.createdBy] : []} />;
       case 'assignee':

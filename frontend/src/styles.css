@@ -1193,13 +1193,13 @@ a.enlace-tabla:hover {
 }
 /* «Tarea» no lleva ancho: en `table-layout: fixed` se queda con lo que sobra,
    que es lo que más necesita (los títulos son largos). */
-.resizable-table.dashboard-tasks-table th.col-estado { width: 140px; }
-.resizable-table.dashboard-tasks-table th.col-prioridad { width: 122px; }
+.resizable-table.dashboard-tasks-table th.col-estado { width: 136px; }
+.resizable-table.dashboard-tasks-table th.col-prioridad { width: 118px; }
 .resizable-table.dashboard-tasks-table th.col-complejidad { width: 112px; }
-.resizable-table.dashboard-tasks-table th.col-proyecto { width: 140px; }
+.resizable-table.dashboard-tasks-table th.col-proyecto { width: 112px; }
 .resizable-table.dashboard-tasks-table th.col-asignados { width: 118px; }
 .resizable-table.dashboard-tasks-table th.col-creada { width: 112px; }
-.resizable-table.dashboard-tasks-table th.col-fecha { width: 116px; }
+.resizable-table.dashboard-tasks-table th.col-fecha { width: 108px; }
 .resizable-table.dashboard-tasks-table th.col-horas { width: 100px; }
 
 /* Complejidad: barra de 1 a 5, para leerla de un vistazo sin ocupar más ancho. */
@@ -6328,8 +6328,9 @@ textarea.chat-input {
   background: #22c55e;
 }
 .avance-numero { font-size: 0.8rem; white-space: nowrap; }
-.resizable-table.dashboard-tasks-table th.col-persona { width: 184px; }
-.resizable-table.dashboard-tasks-table th.col-avance { width: 118px; }
+.resizable-table.dashboard-tasks-table th.col-persona { width: 128px; }
+.resizable-table.dashboard-tasks-table th.col-papel { width: 124px; }
+.resizable-table.dashboard-tasks-table th.col-avance { width: 96px; }
 
 /* Bloque «Avance» de la ventana de tarea. */
 .avance-bloque {
@@ -6411,5 +6412,20 @@ textarea.chat-input {
 /* Anchos de las columnas de personas y avance en la tabla de tareas del proyecto. */
 .resizable-table th.col-proy-createdBy,
 .resizable-table th.col-proy-assignee,
-.resizable-table th.col-proy-enCopia { width: 184px; }
+.resizable-table th.col-proy-enCopia { width: 148px; }
+.resizable-table th.col-proy-miPapel { width: 124px; }
 .resizable-table th.col-proy-progress { width: 118px; }
+
+/* «Mi papel»: una píldora por cada calidad en que participo en la tarea. */
+.papel-pildoras { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.papel-pildora {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.papel-pildora--creador { background: #fef3c7; color: #92400e; }
+.papel-pildora--responsable { background: #dbeafe; color: #1e40af; }
+.papel-pildora--en_copia { background: #ede9fe; color: #5b21b6; }

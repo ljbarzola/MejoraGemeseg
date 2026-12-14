@@ -1,4 +1,5 @@
-import type { TaskAssignee } from '../../types/task';
+import type { TaskAssignee, PapelEnTarea } from '../../types/task';
+import { PAPEL_LABELS } from '../../types/task';
 
 /** Personas en una celda de tabla: la primera con avatar y nombre, y «+N» (con todos los nombres al pasar el mouse). */
 export function CeldaPersonas({ personas, vacio = '—' }: { personas: { id: number; fullName: string }[] | TaskAssignee[]; vacio?: string }) {
@@ -22,6 +23,18 @@ export function CeldaAvance({ progress }: { progress?: number | null }) {
         <span style={{ width: `${progress}%` }} />
       </span>
       <span className="avance-numero">{progress} %</span>
+    </span>
+  );
+}
+
+/** «Mi papel»: una píldora por cada calidad en que la persona participa en la tarea. */
+export function CeldaPapeles({ papeles }: { papeles: PapelEnTarea[] }) {
+  if (papeles.length === 0) return <span className="persona-celda-vacia">—</span>;
+  return (
+    <span className="papel-pildoras">
+      {papeles.map((p) => (
+        <span key={p} className={`papel-pildora papel-pildora--${p.toLowerCase()}`}>{PAPEL_LABELS[p]}</span>
+      ))}
     </span>
   );
 }
