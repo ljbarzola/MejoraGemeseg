@@ -74,7 +74,7 @@ export class CPPuestosController {
   @Delete(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
   remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.remove(id, req.user.companyId);
+    return this.service.remove(id, req.user.companyId, req.user.userId);
   }
 
   // RRHH también puede asignar y quitar guardias (2026-12-14), solo estas dos rutas: NO crear ni editar puestos.
@@ -85,7 +85,7 @@ export class CPPuestosController {
     @Body() dto: AsignarGuardiaDto,
     @Req() req: any,
   ) {
-    return this.service.asignarGuardia(id, dto, req.user.companyId);
+    return this.service.asignarGuardia(id, dto, req.user.companyId, { userId: req.user.userId ?? req.user.id, origen: 'EDITAR_ASIGNAR' });
   }
 
   @Delete(':id/guardias/:guardiaId')
@@ -95,7 +95,7 @@ export class CPPuestosController {
     @Param('guardiaId', ParseIntPipe) guardiaId: number,
     @Req() req: any,
   ) {
-    return this.service.removeGuardia(id, guardiaId, req.user.companyId);
+    return this.service.removeGuardia(id, guardiaId, req.user.companyId, [], { userId: req.user.userId ?? req.user.id, origen: 'EDITAR_ASIGNAR' });
   }
 
   @Get(':id/patron-rotacion')

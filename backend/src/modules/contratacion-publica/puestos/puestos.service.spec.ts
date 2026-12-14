@@ -28,13 +28,35 @@ describe('CPPuestosService: quitar guardia y turnos por reasignar', () => {
   it('borra solo la asignación, marca sus turnos futuros y dice cuántos quedaron por reasignar', async () => {
     const r = await service.removeGuardia(5, 7, 1, ['ID-P3']);
     expect(prisma.cPPuestoGuardia.delete).toHaveBeenCalledWith({ where: { id: 7 } });
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+    // Dos escrituras: el historial de puestos se cierra y los turnos futuros se marcan.
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+    const historial = prisma.$executeRaw.mock.calls[0] as unknown[];
+    expect((historial[0] as string[]).join('?')).toContain('"PersonaPuestoHistorial"');
+    expect(historial).toContainEqual(['0912345678']);
     // Las dos claves (la de la asignación y la extra de RRHH) viajan a la consulta; ningún DELETE sobre CPHorarioCelda.
-    const llamada = prisma.$executeRaw.mock.calls[0] as unknown[];
+    const llamada = prisma.$executeRaw.mock.calls[1] as unknown[];
     expect((llamada[0] as string[]).join('?')).toContain('"porReasignar" = true');
     expect((llamada[0] as string[]).join('?')).not.toMatch(/DELETE/i);
     expect(llamada).toContainEqual(['0912345678', 'ID-P3']);
     expect(r.turnosPorReasignar).toBe(12);
+  });
+
+  it('quitar de un puesto con otro origen guarda ese origen en el cierre del historial', async () => {
+    await service.removeGuardia(5, 7, 1, [], { userId: 3, origen: 'FICHA_RRHH' });
+    const historial = prisma.$executeRaw.mock.calls[0] as unknown[];
+    expect(historial).toContain('FICHA_RRHH');
+    expect(historial).toContain(3);
+  });
+
+  it('asignar a alguien abre su fila de historial con el origen recibido', async () => {
+    prisma.cPPuestoGuardia.findFirst.mockResolvedValue(null);
+    (prisma as unknown as { cPPuestoGuardia: { create: jest.Mock } }).cPPuestoGuardia.create = jest.fn().mockResolvedValue({ id: 8, puestoId: 5, cedula: '0912345678', nombreGuardia: 'ANA MORA' });
+    prisma.$queryRaw.mockResolvedValue([]);
+    await service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { userId: 4, origen: 'FICHA_OPERACIONES' });
+    const abrir = prisma.$executeRaw.mock.calls.map((c) => c as unknown[]).find((c) => (c[0] as string[]).join('?').includes('INSERT INTO "PersonaPuestoHistorial"'));
+    expect(abrir).toBeDefined();
+    expect(abrir).toContain('0912345678');
+    expect(abrir).toContain('FICHA_OPERACIONES');
   });
 
   it('si la asignación no es de ese puesto, no toca nada', async () => {

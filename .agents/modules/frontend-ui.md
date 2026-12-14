@@ -57,3 +57,6 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 ### Nombre que abre la ficha y celdas «por reasignar» (2026-12-14)
 - `NombreFichaEnlace` (`components/personal/padron/`): el nombre de una persona se ve como enlace (cursor de mano + subrayado punteado) y abre `PersonaFichaModal`. `FormModal` acepta `soloLectura` (oculta guardar, «Cancelar» pasa a «Cerrar»). Colores de «Por reasignar» en el horario: fondo `#fde68a`, borde `#d69e2e`, texto `#744210`.
+
+### Historial de puestos en la ficha (2026-12-14)
+- `HistorialPuestosBloque`: tabla al formato de las otras (`tasks-table`) con «aprox.» en gris pequeño junto a las fechas deducidas y «Sigue» en verde cuando no hay «Hasta». `duracionLegible` (en `fechas.ts`) da «12 días», «5 meses», «2 años 2 meses».

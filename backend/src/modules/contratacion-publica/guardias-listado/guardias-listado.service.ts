@@ -6,6 +6,7 @@ import { normalizarNombrePersona } from '../../personal/utils/nombre-persona.uti
 import { normalizarTexto } from '../horarios/horarios-importar.util';
 import { personasParecidas } from '../shared/personas-parecidas.util';
 import { GUARDIAS_LISTADO_DDL } from './guardias-listado.schema';
+import { PERSONA_PUESTO_HISTORIAL_CARGA_INICIAL } from '../../../prisma/persona-puesto-historial.schema';
 import { PadronCoreService } from '../../personal/padron/padron-core.service';
 import { MovimientoPersonalService } from '../../personal/services/movimiento-personal.service';
 
@@ -107,6 +108,12 @@ export class GuardiasListadoService implements OnModuleInit {
       for (const sql of GUARDIAS_LISTADO_DDL) await this.prisma.$executeRawUnsafe(sql);
     } catch (err) {
       this.logger.warn(`No se pudo asegurar la tabla del listado de guardias: ${(err as Error).message}`);
+    }
+    // Historial de puestos: carga inicial de las asignaciones que ya existen (idempotente; necesita el listado para el id de la persona).
+    try {
+      await this.prisma.$executeRawUnsafe(PERSONA_PUESTO_HISTORIAL_CARGA_INICIAL);
+    } catch (err) {
+      this.logger.warn(`No se pudo cargar el historial inicial de puestos: ${(err as Error).message}`);
     }
   }
 

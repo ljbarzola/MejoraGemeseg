@@ -41,7 +41,7 @@ import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/pers
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
 import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
-import { diaLegible } from '../../components/personal/padron/fechas';
+import { CAMPOS_FICHA_RETIRADOS, diaLegible } from '../../components/personal/padron/fechas';
 import { mensajeDeError } from '../../components/custodias/ClienteSelect';
 import {
   getPadron, reactivarPersonaPadron,
@@ -589,11 +589,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'fechaNacimiento', label: 'Fecha de nacimiento' },
       { key: 'contactoEmergenciaNombre', label: 'Contacto de emergencia' },
       { key: 'contactoEmergenciaTelefono', label: 'Teléfono de emergencia' },
-      { key: 'horario', label: 'Horario' },
-      { key: 'puestoFormal', label: 'Puesto' },
       { key: 'salarioAcordado', label: 'Salario acordado' },
     ];
-    const custom = fieldDefs.map((d) => ({ key: `custom_${d.key}`, label: d.label }));
+    // «Horario» y «Puesto formal» ya no son datos de la ficha (el contrato los saca del turno y del cargo): tampoco salen en el Excel.
+    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key)).map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
   }, [fieldDefs, modoOperaciones]);
 
@@ -619,8 +618,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           fechaNacimiento: ficha?.fechaNacimiento ? new Date(ficha.fechaNacimiento).toLocaleDateString('es-EC') : '',
           contactoEmergenciaNombre: ficha?.contactoEmergenciaNombre || '',
           contactoEmergenciaTelefono: ficha?.contactoEmergenciaTelefono || '',
-          horario: ficha?.horario || '',
-          puestoFormal: ficha?.puestoFormal || '',
           salarioAcordado: ficha?.salarioAcordado ?? '',
         };
         for (const d of fieldDefs) {

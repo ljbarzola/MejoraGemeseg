@@ -76,6 +76,12 @@ export class PadronController {
     return this.puestosFicha.asignables(req.user.companyId);
   }
 
+  /** Historial de puestos de la persona (también lo ve Contratación Pública y Custodias: es solo lectura). */
+  @Get(':id/historial-puestos') @SectionAny(PERSONA_VER, 'view')
+  historialPuestos(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.puestosFicha.historial(req.user.companyId, id);
+  }
+
   @Post(':id/puestos') @HttpCode(200) @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
   asignarPuesto(
     @Req() req: AuthedRequest,

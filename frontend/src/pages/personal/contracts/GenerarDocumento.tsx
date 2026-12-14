@@ -457,7 +457,7 @@ export default function GenerarDocumento() {
             </div>
             <p style={{ fontSize: '0.78rem', color: '#718096', margin: '0 0 14px' }}>
               {modo === 'GUARDIA'
-                ? 'Sus datos (cédula, entidad, horario, salario) se traen solos de su ficha, junto con los del contrato y la empresa (fecha, ciudad de firma, representante). Todo lo puedes corregir antes de generar.'
+                ? 'Sus datos (cédula, entidad, salario) se traen solos de su ficha, y el puesto y el horario salen de su cargo y de su puesto asignado, junto con los del contrato y la empresa (fecha, ciudad de firma, representante). Todo lo puedes corregir antes de generar.'
                 : 'Para alguien que no está en el listado de guardias. Los datos del contrato y de la empresa (fecha, ciudad de firma, representante) se llenan solos; lo demás se escribe a mano. La cédula no es obligatoria.'}
             </p>
 

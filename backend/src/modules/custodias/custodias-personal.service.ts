@@ -14,6 +14,7 @@ import { esCedulaSintetica } from '../personal/utils/postulacion-validacion.util
 import { mismoNombre, normalizarTexto } from '../contratacion-publica/horarios/horarios-importar.util';
 import { cedulaTemporal } from '../contratacion-publica/horarios/importacion-contrato.service';
 import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
+import { renombrarClaveHistorial } from '../contratacion-publica/puestos/persona-puesto-historial.util';
 
 export interface PersonaCustodia {
   name: string;
@@ -138,6 +139,8 @@ export class CustodiasPersonalService {
           // 4) Operaciones (horarios, bitácoras, faltas, inventario).
           if (filasPuesto.length) {
             await tx.cPPuestoGuardia.updateMany({ where: { id: { in: filasPuesto.map((g) => g.id) } }, data: { cedula } });
+            // El historial de puestos de la persona sigue a su clave nueva.
+            await renombrarClaveHistorial(tx, companyId, filasPuesto.map((g) => g.cedula), cedula);
           }
           await tx.cPHorarioCelda.updateMany({ where: { cedula: { in: listaClaves }, puesto: { companyId } }, data: { cedula } });
           await tx.cPBitacoraRegistro.updateMany({

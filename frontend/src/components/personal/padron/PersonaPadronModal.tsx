@@ -10,8 +10,9 @@ import {
 import {
   getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
-import { hoyEcuador } from './fechas';
+import { CAMPOS_FICHA_RETIRADOS, hoyEcuador } from './fechas';
 import PuestosPersonaBloque from './PuestosPersonaBloque';
+import HistorialPuestosBloque from './HistorialPuestosBloque';
 import { moduloDeLaRuta } from '../../../services/auth.service';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
@@ -88,6 +89,8 @@ export default function PersonaPadronModal({
     ...(persona?.correo ? { email: persona.correo } : {}),
   }));
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
+  // Sube cada vez que se asigna o quita un puesto: recarga el «Historial de puestos».
+  const [refrescoHistorial, setRefrescoHistorial] = useState(0);
   const [fichaLista, setFichaLista] = useState(false);
   const [fichaDisponible, setFichaDisponible] = useState(true);
   const [fechaInvalida, setFechaInvalida] = useState(false);
@@ -117,7 +120,7 @@ export default function PersonaPadronModal({
         if (vivo) setError('No se pudieron cargar los campos de la ficha. Cierra la ventana e inténtalo de nuevo.');
       }
       if (!vivo) return;
-      setFieldDefs(defs);
+      setFieldDefs(defs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key)));
       if (persona) {
         try {
           const f = await getGuardiaFicha(persona.clave);
@@ -361,11 +364,12 @@ export default function PersonaPadronModal({
           <PuestosPersonaBloque
             persona={persona}
             puedeEditar={puedeEditarPuestos}
-            onCambio={(_actualizada, mensaje) => { showToast(mensaje, 'success'); onPuestosCambiados?.(); }}
+            onCambio={(_actualizada, mensaje) => { showToast(mensaje, 'success'); setRefrescoHistorial((n) => n + 1); onPuestosCambiados?.(); }}
           />
         ) : (
           <p className="ficha-asignacion-vacia"><strong>Puestos:</strong> Agrega primero a la persona; después, desde su ficha, podrás asignarle un puesto.</p>
         )}
+        {persona && <HistorialPuestosBloque personaId={persona.id} refresco={refrescoHistorial} />}
         {persona?.provinciaPropia && !(persona.puestos?.length) && (
           <div className="form-group">
             <label htmlFor="persona-provincia">Provincia (anotada antes)</label>

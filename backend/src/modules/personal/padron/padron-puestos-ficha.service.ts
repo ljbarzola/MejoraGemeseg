@@ -5,6 +5,7 @@ import { NotificationsService } from '../../notifications/notifications.service'
 import { PermissionsService } from '../../permissions/permissions.service';
 import { PadronService } from './padron.service';
 import { cargarUbicacionesPuesto, ubicacionesDe, UbicacionPuesto } from './padron-ubicacion.util';
+import { FilaHistorialPuesto, listarHistorialPuestos, OrigenHistorial } from '../../contratacion-publica/puestos/persona-puesto-historial.util';
 
 export interface ActorFicha {
   userId: number;
@@ -86,6 +87,20 @@ export class PadronPuestosFichaService {
     return p;
   }
 
+  private origenDe(modulo: ModuloFicha): OrigenHistorial {
+    return modulo === 'OPERACIONES' ? 'FICHA_OPERACIONES' : 'FICHA_RRHH';
+  }
+
+  /** «Historial de puestos» de la ficha: todos los puestos en que estuvo (entidad, contrato, puesto, desde, hasta). Solo lectura. */
+  async historial(companyId: number, personaId: number): Promise<FilaHistorialPuesto[]> {
+    try {
+      const p = await this.persona(companyId, personaId);
+      return await listarHistorialPuestos(this.prisma, { companyId, personaId: p.id, claves: this.clavesDe(p) });
+    } catch (err) {
+      return this.falla(err, 'cargar el historial de puestos');
+    }
+  }
+
   private clavesDe(p: { id: number; cedula: string | null; claveRrhh: string | null }): string[] {
     return [...new Set([p.claveRrhh, p.cedula].filter((c): c is string => !!c))];
   }
@@ -135,7 +150,7 @@ export class PadronPuestosFichaService {
         await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = ${clave} WHERE "id" = ${p.id} AND "companyId" = ${actor.companyId} AND "claveRrhh" IS NULL`;
       }
       // Misma lógica y validaciones que «Editar / asignar guardias» de Operaciones.
-      await this.puestos.asignarGuardia(puestoId, { cedula: clave, nombreGuardia: p.nombre }, actor.companyId);
+      await this.puestos.asignarGuardia(puestoId, { cedula: clave, nombreGuardia: p.nombre }, actor.companyId, { userId: actor.userId, origen: this.origenDe(modulo) });
       await this.avisar(actor, modulo, {
         asigno: true, nombre: p.nombre, puesto: destino.puesto, entidad: destino.entidad, turnos: 0, link: `/operaciones/contratos/${destino.contratoId}`,
       });
@@ -149,7 +164,7 @@ export class PadronPuestosFichaService {
     try {
       const p = await this.persona(actor.companyId, personaId);
       const { u, claves } = await this.asignacionDe(actor.companyId, p, asignacionId);
-      const r = await this.puestos.removeGuardia(u.puestoId, asignacionId, actor.companyId, [u.clave, ...claves]);
+      const r = await this.puestos.removeGuardia(u.puestoId, asignacionId, actor.companyId, [u.clave, ...claves], { userId: actor.userId, origen: this.origenDe(modulo) });
       const horario = r.turnosPorReasignar > 0 ? (await this.puestos.turnosFuturos(actor.companyId, u.puestoId, [u.clave, ...claves])).porHorario[0] : undefined;
       // `turnosFuturos` ya no cuenta con la persona fuera del puesto? Sí cuenta: las celdas siguen ahí (marcadas), solo cambia la marca.
       await this.avisar(actor, modulo, {
