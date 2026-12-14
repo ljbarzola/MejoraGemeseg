@@ -5,7 +5,6 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { diaEcuador } from '../../../common/utils/viaje-fechas.util';
 import { MovimientoPersonalService } from './movimiento-personal.service';
 import { PersonalFieldDefinitionService } from './personal-field-definition.service';
 import {
@@ -226,9 +225,9 @@ export class GuardiaFichaPersonalService {
       ) {
         throw new BadRequestException('La fecha de ingreso no es válida.');
       }
-      if (texto > diaEcuador(new Date())) {
+      if (texto > '2100-12-31') {
         throw new BadRequestException(
-          'La fecha de ingreso no puede ser futura.',
+          'La fecha de ingreso no puede ser posterior a 2100.',
         );
       }
       if (texto < '1950-01-01') {

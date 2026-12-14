@@ -10,7 +10,7 @@ import {
 import {
   getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
-import { CAMPOS_FICHA_RETIRADOS, hoyEcuador } from './fechas';
+import { CAMPOS_FICHA_RETIRADOS } from './fechas';
 import PuestosPersonaBloque from './PuestosPersonaBloque';
 import HistorialPuestosBloque from './HistorialPuestosBloque';
 import { moduloDeLaRuta } from '../../../services/auth.service';
@@ -100,7 +100,6 @@ export default function PersonaPadronModal({
   const [saving, setSaving] = useState(false);
   // Si la persona ya se agregó pero falló guardar su ficha, al reintentar solo se repite la ficha (sin duplicarla).
   const [creada, setCreada] = useState<{ id: number; clave: string } | null>(null);
-  const hoy = hoyEcuador();
 
   useEffect(() => {
     getCargos()
@@ -191,8 +190,8 @@ export default function PersonaPadronModal({
 
   async function guardar() {
     setError('');
-    if (fechaIngreso && fechaIngreso > hoy) {
-      setError('La fecha de ingreso no puede ser futura.');
+    if (fechaIngreso && fechaIngreso > '2100-12-31') {
+      setError('La fecha de ingreso no puede ser posterior a 2100.');
       return;
     }
     const nombre = `${apellidos.trim()} ${nombres.trim()}`.replace(/\s+/g, ' ');
@@ -350,7 +349,7 @@ export default function PersonaPadronModal({
         </div>
         <div className="form-group">
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
-          <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max={hoy} min="1950-01-01" onInvalidoChange={setFechaInvalida} />
+          <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max="2100-12-31" min="1950-01-01" onInvalidoChange={setFechaInvalida} />
         </div>
         <div className="form-group ficha-ancho">
           <label htmlFor="persona-es-custodio" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>

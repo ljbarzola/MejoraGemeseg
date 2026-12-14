@@ -36,12 +36,12 @@ export default function PuestosPersonaBloque({
   const [quitando, setQuitando] = useState<{ puesto: PuestoPersona; aviso: AvisoQuitarPuesto | null } | null>(null);
   // Fechas del pasado: la plataforma es nueva, así que se puede registrar cuándo empezó y cuándo terminó en un puesto.
   const hoy = hoyEcuador();
-  const minimo = persona.fechaIngreso?.slice(0, 10) || '1950-01-01';
+  // Libertad total de fechas (pasadas y futuras) por ahora: solo 1950-2100. Si «Desde» es anterior al ingreso solo se avisa, no se bloquea.
+  const ingreso = persona.fechaIngreso?.slice(0, 10) || '';
+  const avisoAntesDelIngreso = (f: string) => (ingreso && f && f < ingreso ? `Es anterior a su ingreso a la empresa (${diaLegible(ingreso)}). Puedes guardarlo igual.` : '');
   const [desde, setDesde] = useState(hoy);
   const [hasta, setHasta] = useState(hoy);
   const [errorQuitar, setErrorQuitar] = useState('');
-  const mensajeAnterior = (campo: 'Desde' | 'Hasta', f: string) =>
-    `La fecha «${campo}» (${diaLegible(f)}) es anterior a su ingreso a la empresa (${diaLegible(minimo)}). Corrige primero su fecha de ingreso o elige una fecha posterior.`;
 
   useEffect(() => { setPuestos(persona.puestos ?? []); }, [persona.puestos]);
 
@@ -80,8 +80,6 @@ export default function PuestosPersonaBloque({
   const asignar = async () => {
     if (!puestoId) return;
     if (!desde) { setError('Elige desde qué día está en el puesto.'); return; }
-    if (desde > hoy) { setError('La fecha «Desde» no puede ser futura.'); return; }
-    if (desde < minimo) { setError(mensajeAnterior('Desde', desde)); return; }
     setTrabajando(true);
     setError('');
     try {
@@ -115,8 +113,6 @@ export default function PuestosPersonaBloque({
     if (!quitando) return;
     const { puesto } = quitando;
     if (!hasta) { setErrorQuitar('Elige hasta qué día estuvo en el puesto.'); return; }
-    if (hasta > hoy) { setErrorQuitar('La fecha «Hasta» no puede ser futura.'); return; }
-    if (hasta < minimo) { setErrorQuitar(mensajeAnterior('Hasta', hasta)); return; }
     setTrabajando(true);
     setError('');
     setErrorQuitar('');
@@ -209,8 +205,8 @@ export default function PuestosPersonaBloque({
               </div>
               <div className="form-group" style={{ margin: 0 }}>
                 <label htmlFor="asignar-desde">Desde</label>
-                <DateInput id="asignar-desde" value={desde} onChange={setDesde} min={minimo} max={hoy} />
-                <span style={{ fontSize: '0.72rem', color: '#718096' }}>Hoy, o un día anterior si ya estaba en el puesto.</span>
+                <DateInput id="asignar-desde" value={desde} onChange={setDesde} min="1950-01-01" max="2100-12-31" />
+                <span style={{ fontSize: '0.72rem', color: avisoAntesDelIngreso(desde) ? '#b7791f' : '#718096' }}>{avisoAntesDelIngreso(desde) || 'Hoy por defecto; puede ser un día pasado o futuro.'}</span>
               </div>
             </div>
           )}
@@ -231,7 +227,8 @@ export default function PuestosPersonaBloque({
               <p style={{ margin: '0 0 8px' }}>¿Quitar a <strong>{persona.nombre}</strong> del puesto <strong>{quitando.puesto.puesto}</strong> ({quitando.puesto.entidad})?</p>
               <div className="form-group" style={{ margin: '0 0 10px' }}>
                 <label htmlFor="quitar-hasta">Hasta (último día en el puesto)</label>
-                <DateInput id="quitar-hasta" value={hasta} onChange={setHasta} min={minimo} max={hoy} />
+                <DateInput id="quitar-hasta" value={hasta} onChange={setHasta} min="1950-01-01" max="2100-12-31" />
+                {avisoAntesDelIngreso(hasta) && <span style={{ fontSize: '0.72rem', color: '#b7791f' }}>{avisoAntesDelIngreso(hasta)}</span>}
               </div>
               {errorQuitar && <ErrorBanner mensaje={errorQuitar} />}
               {quitando.aviso.total > 0 ? (
