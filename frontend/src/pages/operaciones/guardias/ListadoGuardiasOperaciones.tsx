@@ -255,7 +255,9 @@ export default function ListadoGuardiasOperaciones() {
               </thead>
               <tbody>
                 {filas.length === 0 && (
-                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No se encontraron guardias con estos filtros." onLimpiar={hayFiltros ? limpiar : undefined} />
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje={enCustodias && !(guardias ?? []).some((g) => g.esCustodio)
+                    ? 'Todavía nadie está marcado como custodio. Marca «Es custodio» en la ficha de cada persona, o limpia los filtros para ver a todo el personal.'
+                    : 'No se encontraron guardias con estos filtros.'} onLimpiar={hayFiltros ? limpiar : undefined} />
                 )}
                 {filas.map((g) => {
                   const acc = accionesFila(g);
