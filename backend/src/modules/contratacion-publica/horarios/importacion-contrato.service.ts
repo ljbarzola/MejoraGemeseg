@@ -4,6 +4,7 @@ import { CPHorariosImportarService } from './horarios-importar.service';
 import { createHash } from 'crypto';
 import { mismoNombre, normalizarCedula, normalizarTexto, periodoDeHoja, type BloqueExcel } from './horarios-importar.util';
 import { personasParecidas } from '../shared/personas-parecidas.util';
+import { abrirHistorialPuesto } from '../puestos/persona-puesto-historial.util';
 
 export type TipoTurnoSugerido = '8H' | '12H' | '24H';
 
@@ -247,6 +248,8 @@ export class ImportacionContratoService {
           await tx.cPPuestoGuardia.createMany({
             data: [...guardias.entries()].map(([cedula, nombreGuardia]) => ({ puestoId: puesto.id, cedula, nombreGuardia })),
           });
+          // Historial de puestos de cada persona (entran hoy a este puesto).
+          await abrirHistorialPuesto(tx, { companyId: actor.companyId, puestoId: puesto.id, claves: [...guardias.keys()], origen: 'IMPORTACION', userId: actor.userId });
         }
         totalGuardias += guardias.size;
       }

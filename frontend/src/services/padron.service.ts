@@ -357,6 +357,20 @@ export const getPuestosAsignables = (): Promise<PuestoAsignable[]> => api.get('/
 /** Mismo guardado y mismas validaciones que «Editar / asignar guardias» de Operaciones. Devuelve la ficha actualizada. */
 export const asignarPuestoPersona = (id: number, puestoId: number): Promise<PersonaPadron> =>
   api.post(`/personal/padron/${id}/puestos`, { puestoId }).then((r) => r.data);
+export interface FilaHistorialPuesto {
+  id: number;
+  entidad: string;
+  contrato: string;
+  puesto: string;
+  desde: string;
+  /** null = sigue en ese puesto. */
+  hasta: string | null;
+  /** La fecha de entrada se dedujo de sus horarios (asignaciones que ya existían antes del historial). */
+  desdeAproximado: boolean;
+  origen: string;
+}
+/** Todos los puestos en que estuvo la persona (el actual primero). Solo lectura. */
+export const getHistorialPuestos = (id: number): Promise<FilaHistorialPuesto[]> => api.get(`/personal/padron/${id}/historial-puestos`).then((r) => r.data);
 export interface AvisoQuitarPuesto {
   puesto: string;
   entidad: string;

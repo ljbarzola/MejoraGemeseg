@@ -12,6 +12,13 @@ import type { TurnoPuestoDto } from './dto/create-puesto.dto';
 import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
 import { personasParecidas } from '../shared/personas-parecidas.util';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
+import { abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial } from './persona-puesto-historial.util';
+
+/** Quién y desde dónde se asigna o quita a alguien de un puesto (para el historial de puestos de la persona). */
+export interface ContextoCambioPuesto {
+  userId?: number | null;
+  origen?: OrigenHistorial;
+}
 
 /**
  * Turnos de una persona en un puesto desde hoy (día de Ecuador) en adelante, agrupados por horario mensual.
@@ -99,8 +106,10 @@ export class CPPuestosService {
     return this.prisma.cPPuestoServicio.update({ where: { id }, data });
   }
 
-  async remove(id: number, companyId: number) {
+  async remove(id: number, companyId: number, userId?: number | null) {
     await this.findOne(id, companyId);
+    // Sus asignaciones se borran en cascada: el historial de quienes estaban ahí se cierra hoy.
+    await cerrarHistorialDePuestos(this.prisma, { companyId, puestoId: id, userId });
     return this.prisma.cPPuestoServicio.delete({ where: { id } });
   }
 
@@ -108,6 +117,7 @@ export class CPPuestosService {
     puestoId: number,
     dto: AsignarGuardiaDto,
     companyId: number,
+    ctx: ContextoCambioPuesto = {},
   ) {
     await this.findOne(puestoId, companyId);
     // Se reutiliza a la persona del listado único de guardias: si la cédula/clave ya es de alguien, el nombre guardado es el
@@ -139,6 +149,8 @@ export class CPPuestosService {
     });
     // Si vuelve a un puesto del que lo habían quitado, sus turnos de hoy en adelante dejan de estar «por reasignar».
     await this.limpiarPorReasignar(companyId, puestoId, [cedula]);
+    // Historial de puestos de la persona (siempre; la clave es la que quedó guardada en el puesto).
+    await abrirHistorialPuesto(this.prisma, { companyId, puestoId, claves: [creada.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId });
     return creada;
   }
 
@@ -147,13 +159,14 @@ export class CPPuestosService {
    * el horario (2026-12-14). Los turnos pasados no se tocan. `clavesExtra`: otras claves con las que la misma persona pueda
    * figurar en los horarios (p. ej. su clave de RRHH además de la cédula). Devuelve la asignación borrada y cuántos turnos quedaron marcados.
    */
-  async removeGuardia(puestoId: number, guardiaId: number, companyId: number, clavesExtra: string[] = []) {
+  async removeGuardia(puestoId: number, guardiaId: number, companyId: number, clavesExtra: string[] = [], ctx: ContextoCambioPuesto = {}) {
     await this.findOne(puestoId, companyId);
     const guardia = await this.prisma.cPPuestoGuardia.findFirst({
       where: { id: guardiaId, puestoId },
     });
     if (!guardia) throw new NotFoundException('Asignación no encontrada');
     const borrada = await this.prisma.cPPuestoGuardia.delete({ where: { id: guardiaId } });
+    await cerrarHistorialPuesto(this.prisma, { companyId, puestoId, claves: [guardia.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId });
     const turnosPorReasignar = await this.marcarPorReasignar(companyId, puestoId, [guardia.cedula, ...clavesExtra]);
     return { ...borrada, turnosPorReasignar };
   }

@@ -210,3 +210,6 @@ Ver «Informe mensual en Word con la plantilla de la empresa».
 - `CPPuestosService.removeGuardia(puestoId, guardiaId, companyId, clavesExtra?)` ya NO deja huérfanos los turnos: devuelve `{…, turnosPorReasignar}` y marca `CPHorarioCelda."porReasignar"` (hoy de Ecuador en adelante, sin días de descanso). `asignarGuardia` limpia la marca de esa persona en ese puesto. `turnosFuturos()` alimenta el aviso del diálogo de la ficha. `HorariosService.findOne` expone `porReasignar` por celda; `upsertCelda` lo limpia y `replaceCeldasPuestoTx` lo conserva.
 - `POST puestos/:id/guardias` y `DELETE puestos/:id/guardias/:guardiaId` aceptan OPERACIONES, CONTRATACION_PUBLICA y RRHH (escritura). El resto de rutas de puestos no cambia.
 - Contratación Pública ve la ficha de una persona en solo lectura (`guardia-ficha/:cedula` y `personal-field-definitions` ahora admiten vista de CONTRATACION_PUBLICA); los nombres de «Editar / asignar guardias» y del informe abren esa ficha.
+
+### Historial de puestos (2026-12-14)
+- `asignarGuardia`, `removeGuardia` y `remove` de `CPPuestosService` y la importación de contratos escriben el historial de puestos de cada persona (ver operaciones.md). `asignarGuardia/removeGuardia` reciben `{ userId, origen }` como último parámetro.
