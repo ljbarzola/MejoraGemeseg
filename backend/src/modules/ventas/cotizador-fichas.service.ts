@@ -387,7 +387,20 @@ export class CotizadorFichasService {
     let textos: TextosFicha;
     try {
       const modelo = this.vertex.modeloPara('fuerte');
-      const r = await this.vertex.sendChat(sistema, [], mensaje, { nivel: 'fuerte', maxOutputTokens: 1800 });
+      const r = await this.vertex.sendChat(sistema, [], mensaje, {
+        nivel: 'fuerte',
+        maxOutputTokens: 1800,
+        // Sin fila en la tabla Agent: clave fija en la Oficina de agentes.
+        registro: {
+          agenteClave: 'cotizador-fichas',
+          agenteNombre: NOMBRE_AGENTE_FICHAS,
+          area: 'Ventas',
+          accion: 'Redactando una ficha comercial',
+          companyId,
+          userId,
+          modelo,
+        },
+      });
       const json = parsearJson(r.reply) as Record<string, unknown> | null;
       const t = Object.fromEntries(CAMPOS_FICHA.map((c) => [c, limpiarTexto(json?.[c])])) as TextosFicha;
       if (!t.queEs) throw new Error('Respuesta sin contenido');

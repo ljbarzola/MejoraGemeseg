@@ -87,12 +87,13 @@ Rutas y traslados de escoltas de seguridad. Estados `LISTO_PARA_CUSTODIAR → EN
 Contratos de seguridad privada con entidades del sector publico. Hoy esta visible **Entidades Publicas**, con una carpeta de Google Drive para todo el modulo y una subcarpeta por entidad (la sincronización avisa de lo que falta en cada lado y deja decidir), entidades que se pueden archivar, campos extra configurables por empresa y vista previa de PDF, imágenes, Word (convertido a PDF) y Excel (como hoja de cálculo con pestañas, parecida a la de Drive) en la revisión de entregas, donde al volver a entregar un documento se pregunta si se reemplaza el archivo anterior o se conservan ambos; contratos, puestos, horarios con generador de rotacion e informes mensuales estan construidos pero ocultos hasta reactivarlos (ver `.agents/modules/contratacion-publica.md`).
 
 ### Sistemas
-Agrupa lo tecnico: dashboard, **Herramientas** (inventario y asignacion con auditoria), **Agentes** de IA, **Base de Conocimiento** de la empresa (en el menu de Sistemas) y **Soporte Tecnico** (tabla con busqueda y filtros de reportes de errores, mejoras y permisos enviados con el boton de la llave inglesa; quien reporta recibe aviso del avance y el equipo de Sistemas, el de cada reporte nuevo en las notificaciones de la app). El dashboard junta en una sola vista los tickets (por tipo, ultimos y tiempo promedio de resolucion), la actividad de los agentes de IA, las herramientas asignadas, las ultimas novedades y el estado de la base de conocimiento. **Novedades** permite publicar un aviso de cambio en la app que llega por las notificaciones de la app (no por correo) a quienes tienen acceso a los modulos afectados.
+Agrupa lo tecnico: dashboard, **Herramientas** (inventario y asignacion con auditoria), **Agentes** de IA, **Base de Conocimiento** de la empresa (en el menu de Sistemas) y **Soporte Tecnico** (tabla con busqueda y filtros de reportes de errores, mejoras y permisos enviados con el boton de la llave inglesa; quien reporta recibe aviso del avance y el equipo de Sistemas, el de cada reporte nuevo en las notificaciones de la app). El dashboard junta en una sola vista los tickets (por tipo, ultimos y tiempo promedio de resolucion), la actividad de los agentes de IA, las herramientas asignadas, las ultimas novedades y el estado de la base de conocimiento. **Novedades** permite publicar un aviso de cambio en la app que llega por las notificaciones de la app (no por correo) a quienes tienen acceso a los modulos afectados. En Agentes, la pestaña **Oficina** dibuja una oficina con una sala por area y cada agente o funcion de IA como una personita (trabajando, te espera, fallo, libre): al hacer clic se ve su ficha de solo lectura con llamadas, errores, tokens y costo estimado de los ultimos 30 dias; la ven Sistemas, el administrador de empresa y el gerente (este sin contenido de conversaciones).
 
 ### Asistente de IA — "Agente Gemeseg"
 - **Chat flotante**: boton + panel lateral, con conversaciones guardadas por agente y por usuario.
 - **Motor**: Google Vertex AI (Gemini); sin configurar responde en modo mock. Ver `.agents/modules/agents-ai.md`.
 - **Agentes**: catalogo con instrucciones y alcance, asignables a varios usuarios.
+- **Registro de uso de la IA**: cada llamada a la IA queda anotada 30 dias (quien, que hacia, tokens, si fallo) y alimenta la pestaña Oficina de Sistemas → Agentes.
 - **Agente de Cacao**: asistente aparte, para quien tiene acceso a Cacao, que explica como se hace cada cosa (liquidaciones, anticipos, aprobaciones, pagos) y consulta los datos de la empresa (cuanto se le debe a un proveedor, liquidaciones por aprobar, cuentas vencidas, precios, inventario). Solo consulta y explica.
 - **Manual de uso integrado**: el agente conoce las pantallas del sistema, pero solo las de los modulos que el usuario puede ver.
 - **Base de Conocimiento**: documento por empresa (politicas, contactos, procesos) que el agente usa como contexto, filtrado por permisos.
@@ -237,6 +238,7 @@ MejoraGemeseg/
 │           └── cache/ queue/                       # Redis (opcional) y colas
 ├── extension-bitacora/                         # Extensión de Chrome y Edge de la Bitácora (ver su README)
 ├── app-custodio-android/                       # App de Android del custodio (Capacitor, abre /campo; ver su README)
+├── monitor-agentes/                            # Monitor local de desarrollo: oficina de agentes de Claude Code (ver su README)
 ├── frontend/
 │   ├── vite.config.ts
 │   └── src/
@@ -259,7 +261,7 @@ La API completa se explora en Swagger (`/docs`). El detalle por modulo, con sus 
 | `/users` | Usuarios, perfil propio, ubicaciones y preferencias personales |
 | `/projects`, `/tasks` | Proyectos, miembros y tareas |
 | `/companies`, `/permissions`, `/admin/...` | Empresas, branding y permisos por seccion |
-| `/chat`, `/admin/agents`, `/agents`, `/company-knowledge-base` | Agente Gemeseg, agentes y base de conocimiento |
+| `/chat`, `/admin/agents`, `/agents`, `/company-knowledge-base` | Agente Gemeseg, agentes, oficina de agentes y base de conocimiento |
 | `/notifications` | Bandeja de notificaciones |
 | `/cacao/...` | Proveedores, recepciones, lotes, liquidaciones, embarques, cuentas, kardex |
 | `/custodias` | Custodias (viajes, guia digital, orden y reporte de trazabilidad en PDF, monitoreo y mapa, configuracion, procedimientos, envio al cliente; sin dinero) |

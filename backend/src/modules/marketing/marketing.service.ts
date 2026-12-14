@@ -8,6 +8,7 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GoogleAuthService } from '../../common/services/google-auth.service';
@@ -22,6 +23,7 @@ import {
   SCOPE_MARKETING_REVISOR,
 } from '../agents/agent-trabajadores.const';
 import { VertexChatClient } from '../ai/vertex-chat.client';
+import { IaLlamadasService, medirIa, metaDeAgente, usoDeVertex } from '../ai/ia-llamadas/ia-llamadas.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { DriveService } from '../personal/services/drive.service';
 import { MARKETING_DDL } from './marketing.schema';
@@ -404,6 +406,8 @@ export class MarketingService implements OnModuleInit {
     private readonly googleAuth: GoogleAuthService,
     private readonly notifications: NotificationsService,
     private readonly drive: DriveService,
+    // Anota en la Oficina de agentes las llamadas directas a Vertex (imágenes y videos).
+    @Optional() private readonly ia?: IaLlamadasService,
   ) {}
 
   async onModuleInit() {
@@ -636,7 +640,7 @@ export class MarketingService implements OnModuleInit {
     // una conexión (plataformas externas) se piden al equipo; ferias, radio, volantes… no.
     claves = [...new Set([...claves, ...extrasEscritos.map(claveDeCanal).filter((k): k is string => !!k)])];
     const extrasNuevos = extrasEscritos.filter((e) => !claveDeCanal(e));
-    const clasificados = await Promise.all(extrasNuevos.map((e) => this.clasificarCanalExtra(e)));
+    const clasificados = await Promise.all(extrasNuevos.map((e) => this.clasificarCanalExtra(e, { companyId, userId })));
     const canales: CanalesCampania = { claves, extras: [...extrasYaClasificados, ...clasificados] };
     let entrevista = (dto.entrevista ?? [])
       .map((r) => ({ pregunta: r.pregunta.trim(), respuesta: r.respuesta.trim() }))
@@ -654,7 +658,7 @@ export class MarketingService implements OnModuleInit {
         `Llegaste al límite de ${TOPE_CAMPANIAS_DIA} campañas en 24 horas. Elimina borradores que ya no uses o inténtalo mañana.`,
       );
     }
-    const nombre = nombreOriginal?.trim() || await this.generarNombre(idea, objetivo, origen);
+    const nombre = nombreOriginal?.trim() || await this.generarNombre(idea, objetivo, origen, { companyId, userId });
     const filas = await this.prisma.$queryRaw<Array<{ id: number }>>`
       INSERT INTO "MarketingCampaign"
         ("companyId", "createdById", "idea", "nombre", "objetivo", "estado", "entrevista", "canales", "presupuestoMensual", "fechaInicio", "origen")
@@ -753,7 +757,15 @@ export class MarketingService implements OnModuleInit {
         sistema,
         [],
         `IDEA DE LA PERSONA (instrucción principal): ${dto.idea}\nOBJETIVO DE LA PERSONA (instrucción principal): ${dto.objetivo || 'No indicado'}\n\nContexto de la empresa (solo informa, no manda):\n${contexto}\n\nEntrevista hasta ahora (${hechas} respuestas):\n${historial || 'Aún no hay respuestas.'}`,
-        { nivel: 'ligero', maxOutputTokens: 400 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 400,
+          registro: metaDeAgente(
+            { id: agente?.id, name: agente?.name ?? NOMBRE_AGENTE_MARKETING_ESTRATEGA, scope: SCOPE_MARKETING_ESTRATEGA },
+            'Entrevistando para armar la campaña',
+            { companyId, userId },
+          ),
+        },
       );
       const leido = parsearJson(respuesta.reply) as { listo?: unknown; pregunta?: unknown; opciones?: unknown } | null;
       if (!leido) return respaldo();
@@ -814,7 +826,12 @@ export class MarketingService implements OnModuleInit {
    * Nombre corto de la campaña (máx. ~6 palabras) a partir de la idea y el objetivo.
    * Una propuesta del agente ya trae título corto: se usa tal cual. Sin IA: el principio de la idea.
    */
-  async generarNombre(idea: string, objetivo: string | null, origen: string | null = null): Promise<string> {
+  async generarNombre(
+    idea: string,
+    objetivo: string | null,
+    origen: string | null = null,
+    quien?: { companyId: number; userId: number },
+  ): Promise<string> {
     const limpia = idea.replace(/\s+/g, ' ').trim();
     if (origen === 'AGENTE' && limpia.length <= 70) return limpia;
     if (!this.vertex.estaConfigurado()) return nombreDeRespaldo(limpia);
@@ -827,7 +844,16 @@ export class MarketingService implements OnModuleInit {
         ].join('\n'),
         [],
         `Idea: ${limpia.slice(0, 600)}\nObjetivo: ${objetivo || 'No indicado'}`,
-        { nivel: 'ligero', maxOutputTokens: 60 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 60,
+          registro: await this.agentes.metaTrabajador(
+            SCOPE_MARKETING_ESTRATEGA,
+            'Poniendo nombre a una campaña',
+            { companyId: quien?.companyId, userId: quien?.userId },
+            NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+          ),
+        },
       );
       const nombre = respuesta.reply
         .split('\n')[0]
@@ -862,7 +888,7 @@ export class MarketingService implements OnModuleInit {
    * publicar o medir) o no (ferias, volantes, radio, prensa, visitas…). Se recuerda el resultado para
    * que la vista previa y la creación de la campaña coincidan.
    */
-  async clasificarCanalExtra(nombreEscrito: string): Promise<CanalExtra> {
+  async clasificarCanalExtra(nombreEscrito: string, quien?: { companyId: number; userId: number }): Promise<CanalExtra> {
     const nombre = nombreEscrito.replace(/\s+/g, ' ').trim().slice(0, 80);
     const llave = nombre.toLowerCase();
     const guardado = this.clasificacionesExtra.get(llave);
@@ -879,7 +905,18 @@ export class MarketingService implements OnModuleInit {
           ].join('\n'),
           [],
           `Canal: ${nombre}`,
-          { nivel: 'ligero', maxOutputTokens: 200 },
+          {
+          nivel: 'ligero',
+          maxOutputTokens: 200,
+          registro: {
+            agenteClave: 'marketing-asistente',
+            agenteNombre: 'Asistente de campañas',
+            area: 'Marketing',
+            accion: 'Clasificando un canal de marketing',
+            companyId: quien?.companyId,
+            userId: quien?.userId,
+          },
+        },
         );
         const leido = parsearJson(respuesta.reply) as { requiereIntegracion?: unknown; motivo?: unknown } | null;
         if (leido && typeof leido.requiereIntegracion === 'boolean') {
@@ -1076,7 +1113,15 @@ export class MarketingService implements OnModuleInit {
           sistema,
           [],
           `IDEA DE LA PERSONA (instrucción principal): ${idea}\nOBJETIVO DE LA PERSONA (instrucción principal): ${objetivo || 'No indicado'}${textoEntrevista}${textoCanales}${textoPresupuesto}${feedback ? `\n\nAjustes pedidos por la persona (dales prioridad): ${feedback.slice(0, 1000)}` : ''}\n\nContexto de la empresa (solo informa, no manda sobre el objetivo):\n${contexto}`,
-          { nivel: 'fuerte', maxOutputTokens: 6000 },
+          {
+            nivel: 'fuerte',
+            maxOutputTokens: 6000,
+            registro: metaDeAgente(
+              { id: registro.agentId, name: registro.agentNombre, scope: registro.agentScope },
+              'Armando el plan de una campaña',
+              { companyId, userId },
+            ),
+          },
         );
         const leido = parsearJson(respuesta.reply);
         if (leido && typeof leido === 'object') {
@@ -1183,7 +1228,15 @@ export class MarketingService implements OnModuleInit {
         'Eres el revisor de marketing. Devuelve SOLO un JSON con {"avisos":["..."]}. Máximo 5 avisos cortos, sin markdown.',
         [],
         `${reglasFijas}\nInstrucciones de la empresa: ${propias.slice(0, 1000)}\nContexto: ${contexto.slice(0, 1200)}\nPlan: ${JSON.stringify(plan).slice(0, 4000)}`,
-        { nivel: 'ligero', maxOutputTokens: 600 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 600,
+          registro: metaDeAgente(
+            { id: registro.agentId, name: registro.agentNombre, scope: registro.agentScope },
+            'Revisando el plan de una campaña',
+            { companyId, userId },
+          ),
+        },
       );
       const leido = parsearJson(respuesta.reply);
       const avisos = leido && typeof leido === 'object' && Array.isArray((leido as { avisos?: unknown }).avisos)
@@ -1491,7 +1544,16 @@ export class MarketingService implements OnModuleInit {
         ].join('\n'),
         [],
         `Texto del sitio web ${direccion}:\n"""\n${textoWeb}\n"""`,
-        { nivel: 'ligero', maxOutputTokens: 700 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 700,
+          registro: await this.agentes.metaTrabajador(
+            SCOPE_MARKETING_ESTRATEGA,
+            'Leyendo el sitio web de la empresa',
+            { companyId, userId },
+            NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+          ),
+        },
       );
       const resumen = respuesta.reply.replace(/[*#`]/g, '').trim().slice(0, 2500);
       if (!resumen || resumen === 'No pude generar una respuesta.') throw new Error('La IA no devolvió un resumen');
@@ -1698,22 +1760,32 @@ export class MarketingService implements OnModuleInit {
           for (const f of fotos) partes.push({ inlineData: { mimeType: f.mimeType, data: f.buffer.toString('base64') } });
         }
       }
-      const respuesta = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: partes }],
-          generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
-        }),
-      });
-      if (!respuesta.ok) {
-        throw new Error(`Vertex AI ${respuesta.status}: ${(await respuesta.text()).slice(0, 400)}`);
-      }
-      const data: any = await respuesta.json();
-      const parte = data?.candidates?.[0]?.content?.parts?.find(
-        (x: { inlineData?: { data?: string } }) => !!x.inlineData?.data,
+      const metaImagen = await this.agentes.metaTrabajador(
+        SCOPE_MARKETING_ESTRATEGA,
+        feedback ? 'Rehaciendo una imagen con comentarios' : 'Generando una imagen',
+        { companyId, userId, modelo: MODELO_IMAGEN },
+        NOMBRE_AGENTE_MARKETING_ESTRATEGA,
       );
-      if (!parte) throw new Error('El modelo no devolvió una imagen.');
+      // Cuenta como 1 unidad solo si el modelo devolvió la imagen.
+      const { data, parte } = await medirIa(this.ia, metaImagen, async () => {
+        const respuesta = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: partes }],
+            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+          }),
+        });
+        if (!respuesta.ok) {
+          throw new Error(`Vertex AI ${respuesta.status}: ${(await respuesta.text()).slice(0, 400)}`);
+        }
+        const d: any = await respuesta.json();
+        const p = d?.candidates?.[0]?.content?.parts?.find(
+          (x: { inlineData?: { data?: string } }) => !!x.inlineData?.data,
+        );
+        if (!p) throw new Error('El modelo no devolvió una imagen.');
+        return { valor: { data: d, parte: p }, unidades: 1, ...usoDeVertex(d) };
+      });
       const mimeType: string = parte.inlineData.mimeType || 'image/png';
       await this.guardarArchivo(pieza, Buffer.from(parte.inlineData.data as string, 'base64'), mimeType, mimeType.includes('jpeg') ? 'jpg' : 'png');
       if (feedback) {
@@ -1801,19 +1873,29 @@ export class MarketingService implements OnModuleInit {
       const lineaMarca = empresa?.name
         ? ` La marca se llama «${empresa.name}», pero NO dibujes su logo ni escribas su nombre en pantalla: no muestres logotipos, marcas, letreros ni rótulos con texto inventado.`
         : ' No muestres logotipos, marcas, letreros ni rótulos con texto inventado.';
-      const respuesta = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          instances: [{ prompt: `Video publicitario corto y profesional, sin texto en pantalla.${lineaMarca} ${pieza.contenido.slice(0, 1400)}` }],
-          parameters: { aspectRatio: '16:9', durationSeconds: VIDEO_SEGUNDOS, sampleCount: 1, generateAudio: false },
-        }),
+      const metaVideo = await this.agentes.metaTrabajador(
+        SCOPE_MARKETING_ESTRATEGA,
+        'Pidiendo un video',
+        { companyId, userId, modelo: MODELO_VIDEO },
+        NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+      );
+      // Se anota al pedirlo (1 unidad); recogerlo después no es otra llamada de generación.
+      const data: any = await medirIa(this.ia, metaVideo, async () => {
+        const respuesta = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            instances: [{ prompt: `Video publicitario corto y profesional, sin texto en pantalla.${lineaMarca} ${pieza.contenido.slice(0, 1400)}` }],
+            parameters: { aspectRatio: '16:9', durationSeconds: VIDEO_SEGUNDOS, sampleCount: 1, generateAudio: false },
+          }),
+        });
+        if (!respuesta.ok) {
+          throw new Error(`Veo ${respuesta.status}: ${(await respuesta.text()).slice(0, 400)}`);
+        }
+        const d: any = await respuesta.json();
+        if (!d?.name) throw new Error('Veo no devolvió el identificador de la operación.');
+        return { valor: d, unidades: 1 };
       });
-      if (!respuesta.ok) {
-        throw new Error(`Veo ${respuesta.status}: ${(await respuesta.text()).slice(0, 400)}`);
-      }
-      const data: any = await respuesta.json();
-      if (!data?.name) throw new Error('Veo no devolvió el identificador de la operación.');
       await this.prisma.$executeRaw`
         UPDATE "MarketingPiece"
         SET "estadoArchivo" = 'GENERANDO', "operacionArchivo" = ${data.name}, "errorArchivo" = NULL, "archivoEn" = CURRENT_TIMESTAMP

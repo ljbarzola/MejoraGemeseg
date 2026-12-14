@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GoogleAuthService } from '../../common/services/google-auth.service';
 import { vertexLocation, vertexUrl } from '../../common/utils/vertex-endpoint.util';
 import { VertexChatClient } from '../ai/vertex-chat.client';
+import { IaLlamadasService, medirIa, usoDeVertex } from '../ai/ia-llamadas/ia-llamadas.service';
 import { AgentRunService } from '../agents/agent-run.service';
 import { NOMBRE_AGENTE_MARKETING_ESTRATEGA, SCOPE_MARKETING_ESTRATEGA } from '../agents/agent-trabajadores.const';
 import { CANALES_DISPONIBLES, CANALES_MARKETING, CLAVES_CANALES_DISPONIBLES, canalPorClave, claveDeCanal } from './marketing-canales.const';
@@ -66,6 +67,8 @@ export class MarketingCrecimientoService {
     private readonly vertex: VertexChatClient,
     private readonly googleAuth: GoogleAuthService,
     private readonly agentes: AgentRunService,
+    // Anota las llamadas directas a Vertex (el radar) en la Oficina de agentes.
+    @Optional() private readonly ia?: IaLlamadasService,
   ) {}
 
   private async iaDisponible(): Promise<boolean> {
@@ -126,7 +129,16 @@ export class MarketingCrecimientoService {
         `Catálogo:\n${catalogo}\n\nContexto de la empresa:\n${contexto}\n\nIdea: ${dto.idea}\nObjetivo: ${dto.objetivo || 'No indicado'}\nEntrevista:\n${dto.respuestas
           .map((r) => `- ${r.pregunta} → ${r.respuesta}`)
           .join('\n') || 'Sin respuestas.'}`,
-        { nivel: 'ligero', maxOutputTokens: 1200 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 1200,
+          registro: await this.agentes.metaTrabajador(
+            SCOPE_MARKETING_ESTRATEGA,
+            'Sugiriendo canales para una campaña',
+            { companyId, userId },
+            NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+          ),
+        },
       );
       const leido = parsearJson(respuesta.reply);
       const sugeridos = (Array.isArray(leido?.sugeridos) ? leido.sugeridos : [])
@@ -461,7 +473,16 @@ export class MarketingCrecimientoService {
             '',
             `Contexto de la empresa:\n${contexto}`,
           ].join('\n'),
-          { nivel: 'ligero', maxOutputTokens: 1500 },
+          {
+            nivel: 'ligero',
+            maxOutputTokens: 1500,
+            registro: await this.agentes.metaTrabajador(
+              SCOPE_MARKETING_ESTRATEGA,
+              'Proponiendo campañas a partir de los datos',
+              { companyId, userId },
+              NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+            ),
+          },
         );
         const leido = parsearJson(respuesta.reply);
         const ia = (Array.isArray(leido?.propuestas) ? leido.propuestas : [])
@@ -602,6 +623,7 @@ export class MarketingCrecimientoService {
   private async interpretarPedidoRadar(
     texto: string,
     contexto: string,
+    quien?: { companyId: number; userId: number },
   ): Promise<{ valido: boolean; motivo: string; nombres: string[]; criterio: string; enfoque: string }> {
     try {
       const respuesta = await this.vertex.sendChat(
@@ -617,7 +639,16 @@ export class MarketingCrecimientoService {
         ].join('\n'),
         [],
         `Empresa que usa el radar:\n${contexto.slice(0, 1200)}\n\n<texto>${texto}</texto>`,
-        { nivel: 'ligero', maxOutputTokens: 600 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 600,
+          registro: await this.agentes.metaTrabajador(
+            SCOPE_MARKETING_ESTRATEGA,
+            'Entendiendo el pedido del radar de competencia',
+            { companyId: quien?.companyId, userId: quien?.userId },
+            NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+          ),
+        },
       );
       const leido = parsearJson(respuesta.reply);
       if (!leido || typeof leido.valido !== 'boolean') throw new Error('Respuesta sin formato.');
@@ -650,7 +681,7 @@ export class MarketingCrecimientoService {
     const contexto = await this.marketing.contexto(companyId);
     // El texto puede traer nombres de empresas, un objetivo o ambos; se interpreta antes de gastar la búsqueda.
     const texto = (competidores !== undefined ? competidores : (await this.marketing.obtenerSetting(companyId)).competidores || '').trim();
-    const entendido = texto ? await this.interpretarPedidoRadar(texto, contexto) : null;
+    const entendido = texto ? await this.interpretarPedidoRadar(texto, contexto, { companyId, userId }) : null;
     if (entendido && !entendido.valido) {
       throw new BadRequestException(
         entendido.motivo ||
@@ -693,18 +724,27 @@ export class MarketingCrecimientoService {
     const modelo = this.vertex.modeloPara('fuerte');
     try {
       const token = await this.googleAuth.getAccessToken();
-      const respuesta = await fetch(vertexUrl(process.env.GOOGLE_VERTEX_PROJECT || '', vertexLocation(), modelo), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: sistema }] },
-          contents: [{ role: 'user', parts: [{ text: pedido }] }],
-          tools: [{ googleSearch: {} }],
-          generationConfig: { temperature: 0.4, maxOutputTokens: 5000 },
-        }),
+      const metaRadar = await this.agentes.metaTrabajador(
+        SCOPE_MARKETING_ESTRATEGA,
+        'Armando el radar de competencia',
+        { companyId, userId, modelo },
+        NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+      );
+      const data: any = await medirIa(this.ia, metaRadar, async () => {
+        const respuesta = await fetch(vertexUrl(process.env.GOOGLE_VERTEX_PROJECT || '', vertexLocation(), modelo), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: sistema }] },
+            contents: [{ role: 'user', parts: [{ text: pedido }] }],
+            tools: [{ googleSearch: {} }],
+            generationConfig: { temperature: 0.4, maxOutputTokens: 5000 },
+          }),
+        });
+        if (!respuesta.ok) throw new Error(`Vertex AI ${respuesta.status}: ${(await respuesta.text()).slice(0, 300)}`);
+        const d: any = await respuesta.json();
+        return { valor: d, ...usoDeVertex(d) };
       });
-      if (!respuesta.ok) throw new Error(`Vertex AI ${respuesta.status}: ${(await respuesta.text()).slice(0, 300)}`);
-      const data: any = await respuesta.json();
       const candidato = data?.candidates?.[0];
       const textoRespuesta = (candidato?.content?.parts ?? []).map((p: { text?: string }) => p.text || '').join('');
       const informe = parsearJson(textoRespuesta);

@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AGENT_RUN_DDL } from './agent-run.schema';
+import { MetaLlamada, metaDeAgente } from '../ai/ia-llamadas/ia-llamadas.service';
 import {
   INSTRUCCIONES_BITACORA_RESUMEN_POR_DEFECTO,
   INSTRUCCIONES_BITACORAS_POR_DEFECTO,
@@ -213,6 +214,33 @@ export class AgentRunService implements OnModuleInit {
         instructions: true,
         scope: true,
       },
+    });
+  }
+
+  /**
+   * Meta para anotar en la Oficina de agentes una llamada de IA de un agente trabajador (clave `agente:<id>`).
+   * Nunca falla: si no se puede leer el agente o la persona, se anota con lo que haya.
+   */
+  async metaTrabajador(
+    scope: string,
+    accion: string,
+    extra: { companyId?: number | null; userId?: number | null; userNombre?: string | null; modelo?: string | null } = {},
+    nombreSiFalta?: string,
+  ): Promise<MetaLlamada> {
+    let userNombre = extra.userNombre ?? null;
+    let agente: AgenteTrabajador | null = null;
+    try {
+      agente = await this.obtenerTrabajador(scope);
+      if (!userNombre && extra.userId) {
+        const u = await this.prisma.user.findUnique({ where: { id: extra.userId }, select: { fullName: true } });
+        userNombre = u?.fullName ?? null;
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudo leer el agente para anotar la llamada: ${(err as Error).message}`);
+    }
+    return metaDeAgente({ id: agente?.id, name: agente?.name ?? nombreSiFalta, scope }, accion, {
+      ...extra,
+      userNombre,
     });
   }
 

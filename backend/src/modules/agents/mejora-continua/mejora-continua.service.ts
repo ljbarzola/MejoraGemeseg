@@ -5,12 +5,14 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { GmailMailService } from '../../mail/gmail-mail.service';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { AgentRunService } from '../agent-run.service';
+import { IaLlamadasService } from '../../ai/ia-llamadas/ia-llamadas.service';
 import { MEJORA_CONTINUA_DDL } from './mejora-continua.schema';
 import {
   ACCIONES_DECISION,
@@ -103,7 +105,25 @@ export class MejoraContinuaService implements OnModuleInit {
     private readonly notificaciones: NotificationsService,
     private readonly mail: GmailMailService,
     private readonly permisos: PermissionsService,
+    // Anota las rutinas en la Oficina de agentes (opcional: el registro nunca frena nada).
+    @Optional() private readonly ia?: IaLlamadasService,
   ) {}
+
+  /**
+   * Las rutinas corren fuera de la app (en Claude) y solo avisan al terminar: se anota una fila ya cerrada
+   * en la Oficina de agentes, con inicio = ahora − duración si la rutina la manda (`duracionSegundos` o `duracionMs`).
+   */
+  private anotarEnOficina(accion: string, companyId: number | null, body: Record<string, unknown>, modelo: string | null) {
+    const seg = typeof body.duracionSegundos === 'number' ? body.duracionSegundos * 1000 : null;
+    const ms = typeof body.duracionMs === 'number' ? body.duracionMs : seg;
+    void this.ia
+      ?.registrarTerminada(
+        { agenteClave: 'mejora-continua', agenteNombre: 'Mejora continua', area: 'Sistemas', accion, companyId, modelo },
+        { ok: true },
+        ms,
+      )
+      .catch(() => undefined);
+  }
 
   async onModuleInit() {
     try {
@@ -512,6 +532,7 @@ export class MejoraContinuaService implements OnModuleInit {
       exito: true,
       detalle: { semana, ids: creadas, modelosUsados: informe.modelosUsados },
     });
+    this.anotarEnOficina('Proponiendo las mejoras de la semana', companyId, body, this.modeloPrincipal(informe.modelosUsados));
     return { semana, creadas, omitidas };
   }
 
@@ -565,6 +586,7 @@ export class MejoraContinuaService implements OnModuleInit {
       exito: true,
       detalle: { semana, modelosUsados: contenido.modelosUsados },
     });
+    this.anotarEnOficina('Resumiendo la semana', companyId, body, this.modeloPrincipal(contenido.modelosUsados));
     return { semana, guardado: true };
   }
 

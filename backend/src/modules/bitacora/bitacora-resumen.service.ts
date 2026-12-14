@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { VertexChatClient } from '../ai/vertex-chat.client';
+import { metaDeAgente } from '../ai/ia-llamadas/ia-llamadas.service';
 import { AgentRunService } from '../agents/agent-run.service';
 import {
   INSTRUCCIONES_BITACORA_RESUMEN_POR_DEFECTO,
@@ -169,7 +170,15 @@ export class BitacoraResumenService {
         sistema,
         [],
         mensajeParaModelo(cifras, base),
-        { nivel: 'ligero', maxOutputTokens: 700 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 700,
+          registro: metaDeAgente(
+            { id: agente?.id, name: registro.agentNombre, scope: SCOPE_BITACORA_RESUMEN },
+            'Redactando el resumen del día',
+            { companyId: ctx.companyId, userId: ctx.userId, userNombre: ctx.nombre, modelo },
+          ),
+        },
       );
       const leido = leerRespuestaModelo(r.reply);
       if (!leido) {

@@ -9,6 +9,8 @@ import type {
   PreguntaAgente,
   ResumenPreguntasAgentes,
   PromptReal,
+  OficinaAgentes,
+  PrecioModelo,
 } from '../types/agent';
 
 export async function getAgents(): Promise<UserWithAgent[]> {
@@ -112,4 +114,20 @@ export async function getAgentHistorySummary(dias = 30): Promise<ResumenPregunta
 export async function getAgentPrompt(agentId: number): Promise<PromptReal> {
   const res = await api.get(`/admin/agents/prompt/${agentId}`);
   return res.data;
+}
+
+/** Oficina de agentes: quién hace qué ahora, por área. Solo lectura. */
+export async function getOficinaAgentes(): Promise<OficinaAgentes> {
+  const res = await api.get('/admin/agents/oficina');
+  return res.data;
+}
+
+export async function getPreciosModelos(): Promise<PrecioModelo[]> {
+  const res = await api.get('/admin/agents/oficina/precios');
+  return res.data.precios;
+}
+
+export async function guardarPreciosModelos(precios: PrecioModelo[]): Promise<PrecioModelo[]> {
+  const res = await api.put('/admin/agents/oficina/precios', { precios });
+  return res.data.precios ?? precios;
 }

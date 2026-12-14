@@ -15,6 +15,7 @@ import {
   SCOPE_VENTAS_PLANIFICADOR,
 } from '../agents/agent-trabajadores.const';
 import { VertexChatClient } from '../ai/vertex-chat.client';
+import { metaDeAgente } from '../ai/ia-llamadas/ia-llamadas.service';
 import { filterKnowledgeBase, parseKnowledgeBase } from '../ai/knowledge-base.util';
 import { ALL_SECTIONS } from '../permissions/permissions.service';
 import { hoyEcuador } from './agreement-status.util';
@@ -799,7 +800,15 @@ export class VentasPlanificadorService implements OnModuleInit {
     const t0 = Date.now();
     try {
       const modelo = this.vertex.modeloPara('fuerte');
-      const respuesta = await this.vertex.sendChat(sistema, [], mensaje, { nivel: 'fuerte', maxOutputTokens: 3000 });
+      const respuesta = await this.vertex.sendChat(sistema, [], mensaje, {
+        nivel: 'fuerte',
+        maxOutputTokens: 3000,
+        registro: metaDeAgente(
+          { id: registro.agentId, name: registro.agentNombre, scope: registro.agentScope },
+          'Armando la semana de visitas',
+          { companyId: registro.companyId, userId: registro.userId, modelo },
+        ),
+      });
       const parsed = parsearJson(respuesta.reply);
       const pedidosNuevos = (parsed as { prospecciones?: unknown } | null)?.prospecciones;
       const nombresPedidos = Array.isArray(pedidosNuevos)
@@ -1075,7 +1084,16 @@ export class VentasPlanificadorService implements OnModuleInit {
         .map((p) => `- ${p.nombre} (${[p.ciudad, p.provincia].filter(Boolean).join(', ') || base?.ciudad || 'Ecuador'})${p.direccion ? `; dirección en el mapa: ${p.direccion}` : ''}`)
         .join('\n');
       const respuesta = await Promise.race([
-        this.vertex.sendChat(sistema, [], `Investiga estos negocios:\n${lista}`, { nivel: 'fuerte', maxOutputTokens: 2500, busquedaWeb: true }),
+        this.vertex.sendChat(sistema, [], `Investiga estos negocios:\n${lista}`, {
+          nivel: 'fuerte',
+          maxOutputTokens: 2500,
+          busquedaWeb: true,
+          registro: metaDeAgente(
+            { id: registro.agentId, name: registro.agentNombre, scope: registro.agentScope },
+            'Investigando negocios nuevos en internet',
+            { companyId: registro.companyId, userId: registro.userId },
+          ),
+        }),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 40_000)),
       ]);
       if (!respuesta) throw new Error('La búsqueda en internet tardó demasiado.');

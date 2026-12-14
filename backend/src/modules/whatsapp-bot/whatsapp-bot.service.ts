@@ -271,7 +271,7 @@ export class WhatsappBotService implements OnModuleInit {
         // Audio o imagen: se transcribe/describe para que el bot y las personas lo entiendan. Si no se
         // pudo leer, el mensaje queda guardado con aviso y pasa a una persona.
         if (m.media) {
-          const leido = await this.media.leer(m.media);
+          const leido = await this.media.leer(m.media, companyId);
           if (leido) {
             texto = leido;
             esTexto = true;
@@ -504,7 +504,19 @@ export class WhatsappBotService implements OnModuleInit {
           faltantes,
           faltaDetalle,
         });
-        const r = await this.vertex.sendChat(system, historial, ultimo, { nivel: 'ligero', maxOutputTokens: 900 });
+        const r = await this.vertex.sendChat(system, historial, ultimo, {
+          nivel: 'ligero',
+          maxOutputTokens: 900,
+          registro: {
+          agenteClave: 'whatsapp-bot',
+          agenteNombre: 'Bot de WhatsApp',
+          area: 'Ventas',
+          accion: 'Atendiendo a un posible cliente',
+          // Sin teléfono ni nombre del cliente: la oficina solo cuenta cuántas personas atiende.
+          companyId: companyId,
+          userNombre: null,
+        },
+        });
         const separado = separarEscalado(r.reply);
         motivo = separado.motivo;
         const conListo = separarListo(separado.texto);
@@ -527,7 +539,7 @@ export class WhatsappBotService implements OnModuleInit {
         // («Cotización fuera de horario»): la lectura devuelve NINGUNA si de verdad faltan datos.
         const pideCotizar = /cotiz|precio|valor|cu[aá]nto|presupuesto|costo|tarifa/i.test(`${ultimo} ${motivo ?? ''}`);
         if (!ext.pedido && !ext.ilegible && contexto && (resumenListo !== null || (!!motivo && pideCotizar))) {
-          const delCierre = await this.pedidoDelCierre(contexto, ajustes.guion, historial, ultimo, resumenListo ?? motivo ?? '');
+          const delCierre = await this.pedidoDelCierre(contexto, ajustes.guion, historial, ultimo, resumenListo ?? motivo ?? '', companyId);
           if (delCierre) ext = { ...ext, pedido: delCierre };
         }
 
@@ -706,6 +718,7 @@ export class WhatsappBotService implements OnModuleInit {
     historial: { role: 'user' | 'assistant'; content: string }[],
     ultimo: string,
     resumen: string,
+    companyId: number,
   ): Promise<PedidoCotizacion | null> {
     try {
       const conversacion = [...historial, { role: 'user' as const, content: ultimo }]
@@ -715,7 +728,19 @@ export class WhatsappBotService implements OnModuleInit {
         construirPromptExtraccion({ cotizacion: contexto, guion }),
         [],
         `CONVERSACIÓN:\n${conversacion}\n\nRESUMEN DEL ASISTENTE: ${resumen}`,
-        { nivel: 'ligero', maxOutputTokens: 700 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 700,
+          registro: {
+          agenteClave: 'whatsapp-bot',
+          agenteNombre: 'Bot de WhatsApp',
+          area: 'Ventas',
+          accion: 'Armando la cotización',
+          // Sin teléfono ni nombre del cliente: la oficina solo cuenta cuántas personas atiende.
+          companyId: companyId,
+          userNombre: null,
+        },
+        },
       );
       return extraerPedidoCotizacion(r.reply).pedido;
     } catch (err) {

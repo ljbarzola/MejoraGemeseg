@@ -29,6 +29,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { BitacoraModule } from './modules/bitacora/bitacora.module';
 import { ContabilidadModule } from './modules/contabilidad/contabilidad.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
+import { IaLlamadasModule } from './modules/ai/ia-llamadas/ia-llamadas.module';
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { MarketingModule } from './modules/marketing/marketing.module';
     BitacoraModule,
     ContabilidadModule,
     MarketingModule,
+    IaLlamadasModule,
   ],
   controllers: [AppController],
   providers: [AppService],

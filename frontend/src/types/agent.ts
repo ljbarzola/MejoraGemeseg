@@ -131,3 +131,43 @@ export interface PromptReal {
   avisos: string[];
   partes: ParteDelPrompt[];
 }
+
+// ---------- Oficina de agentes (Sistemas → Agentes → pestaña «Oficina») ----------
+
+export type EstadoAgente = 'trabajando' | 'espera' | 'fallo' | 'libre';
+
+export interface AgenteOficina {
+  clave: string;
+  nombre: string;
+  area: string;
+  tipo: 'CHAT' | 'TRABAJADOR' | 'FUNCION' | 'RUTINA';
+  estado: EstadoAgente;
+  /** Texto corto de lo que hace ahora: «Atendiendo a 3 personas», «Falló: Vertex respondió 429». */
+  haciendo: string | null;
+  enCurso: number;
+  desde: string | null;
+  ultima: { inicio: string; accion: string; ok: boolean; error: string | null; duracionMs: number | null } | null;
+  modelo: string | null;
+  hoy: { llamadas: number; errores: number };
+  mes: { llamadas: number; errores: number; tokensEntrada: number; tokensSalida: number; unidades: number; costoUsd: number | null };
+  esperando: { cantidad: number; texto: string; enlace: string } | null;
+  enlaceDetalle: string | null;
+}
+
+export interface OficinaAgentes {
+  generado: string;
+  puedeVerContenido: boolean;
+  puedeEditarPrecios: boolean;
+  areas: string[];
+  agentes: AgenteOficina[];
+  resumen: { trabajando: number; esperando: number; fallaronHoy: number; costoMesUsd: number | null; modelosSinPrecio: string[] };
+}
+
+export interface PrecioModelo {
+  modelo: string;
+  entradaPorMillon: number | null;
+  salidaPorMillon: number | null;
+  porUnidad: number | null;
+  actualizadoPor?: string | null;
+  updatedAt?: string | null;
+}

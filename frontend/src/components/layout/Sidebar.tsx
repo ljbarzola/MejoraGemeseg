@@ -310,14 +310,24 @@ export default function Sidebar() {
       : []),
   ];
 
-  const sistemasSubItems = [
-    { label: 'Dashboard', path: '/sistemas/dashboard', icon: '📊' },
-    { label: 'Herramientas', path: '/sistemas/herramientas', icon: '🔧' },
-    { label: 'Agentes', path: '/sistemas/agentes', icon: '🤖' },
-    { label: 'Mejora continua', path: '/sistemas/mejora-continua', icon: '🔄' },
-    { label: 'Base de Conocimiento', path: '/sistemas/base-conocimiento', icon: '📚' },
-    { label: 'Soporte Técnico', path: '/sistemas/soporte', icon: '🛠️' },
-    { label: 'Novedades', path: '/sistemas/novedades', icon: '📣' },
+  // La pestaña «Oficina» de Agentes la ve también el administrador de empresa y el gerente (MANAGER) aunque no
+  // tengan la sección SISTEMAS: a ellos el bloque Sistemas les muestra solo «Agentes». Mismo criterio que OficinaRoute (App.tsx).
+  const verSistemas = canView('SISTEMAS');
+  const verOficina = verSistemas || user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const sistemasInicio = verSistemas ? '/sistemas/dashboard' : '/sistemas/agentes';
+  const sistemasSubItems: SubItem[] = [
+    ...(verOficina && !verSistemas ? [{ label: 'Agentes', path: '/sistemas/agentes', icon: '🤖' }] : []),
+    ...(verSistemas
+      ? [
+          { label: 'Dashboard', path: '/sistemas/dashboard', icon: '📊' },
+          { label: 'Herramientas', path: '/sistemas/herramientas', icon: '🔧' },
+          { label: 'Agentes', path: '/sistemas/agentes', icon: '🤖' },
+          { label: 'Mejora continua', path: '/sistemas/mejora-continua', icon: '🔄' },
+          { label: 'Base de Conocimiento', path: '/sistemas/base-conocimiento', icon: '📚' },
+          { label: 'Soporte Técnico', path: '/sistemas/soporte', icon: '🛠️' },
+          { label: 'Novedades', path: '/sistemas/novedades', icon: '📣' },
+        ]
+      : []),
   ];
 
   const marketingSubItems: SubItem[] = [
@@ -675,16 +685,16 @@ export default function Sidebar() {
           </>
         )}
 
-        {canView('SISTEMAS') && (
+        {verOficina && (
           <>
             <button
               className={`sidebar-link ${isSistemasActive ? 'sidebar-link-active' : ''}`}
               onClick={() => {
                 if (collapsed) {
-                  navigate('/sistemas/dashboard');
+                  navigate(sistemasInicio);
                 } else {
                   setSistemasOpen(!sistemasOpen);
-                  if (!sistemasOpen) navigate('/sistemas/dashboard');
+                  if (!sistemasOpen) navigate(sistemasInicio);
                 }
               }}
               title={collapsed ? 'Sistemas' : undefined}

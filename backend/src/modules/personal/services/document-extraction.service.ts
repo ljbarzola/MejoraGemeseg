@@ -1,7 +1,8 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import { GoogleAuthService } from '../../../common/services/google-auth.service';
+import { IaLlamadasService, medirIa, usoDeVertex } from '../../ai/ia-llamadas/ia-llamadas.service';
 import {
   modeloVertex,
   vertexLocation,
@@ -68,6 +69,8 @@ export class DocumentExtractionService {
     private readonly prisma: PrismaService,
     private readonly driveService: DriveService,
     private readonly googleAuth: GoogleAuthService,
+    // Anota cada lectura en la Oficina de agentes (opcional: el registro nunca frena la lectura).
+    @Optional() private readonly ia?: IaLlamadasService,
   ) {}
 
   private get project(): string {
@@ -81,6 +84,7 @@ export class DocumentExtractionService {
   async extractExpiry(
     driveFileId: string,
     companyId: number,
+    userId?: number,
   ): Promise<ExtractExpiryResult> {
     if (!companyId)
       throw new BadRequestException('Usuario sin empresa asociada');
@@ -139,7 +143,7 @@ export class DocumentExtractionService {
       };
     }
 
-    const guess = await this.callAiForDates(truncated);
+    const guess = await this.callAiForDates(truncated, { companyId, userId });
     if (!guess) {
       return {
         success: false,
@@ -191,39 +195,63 @@ ${text}
 """`;
   }
 
-  private async callAiForDates(text: string): Promise<AiDateGuess | null> {
+  private async callAiForDates(
+    text: string,
+    quien: { companyId: number; userId?: number },
+  ): Promise<AiDateGuess | null> {
     const prompt = this.buildPrompt(text);
 
     try {
       const token = await this.googleAuth.getAccessToken();
-      const url = vertexUrl(this.project, this.location, modelo());
+      const modeloUsado = modelo();
+      const url = vertexUrl(this.project, this.location, modeloUsado);
 
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const data: any = await medirIa(
+        this.ia,
+        {
+          agenteClave: 'rrhh-documentos',
+          agenteNombre: 'Lector de fechas de documentos',
+          area: 'RRHH',
+          accion: 'Leyendo fechas de un documento',
+          companyId: quien.companyId,
+          userId: quien.userId,
+          modelo: modeloUsado,
         },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json',
-            maxOutputTokens: 400,
-            // Clasificación de un solo disparo, no razonamiento — igual
-            // criterio que reclutamiento-ia.service.ts.
-            thinkingConfig: { thinkingBudget: 0 },
-          },
-        }),
+        async () => {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: 0.1,
+                responseMimeType: 'application/json',
+                maxOutputTokens: 400,
+                // Clasificación de un solo disparo, no razonamiento — igual
+                // criterio que reclutamiento-ia.service.ts.
+                thinkingConfig: { thinkingBudget: 0 },
+              },
+            }),
+          });
+
+          if (!response.ok) {
+            const errorBody = await response.text();
+            this.logger.error(`Vertex AI ${response.status}: ${errorBody}`);
+            throw new Error(`Vertex respondió ${response.status}`);
+          }
+
+          const d: any = await response.json();
+          return { valor: d, ...usoDeVertex(d) };
+        },
+      ).catch((err: Error) => {
+        // Una respuesta de error de Vertex ya quedó en el log arriba: se devuelve null como siempre.
+        if (/^Vertex respondi/.test(err.message)) return null;
+        throw err;
       });
-
-      if (!response.ok) {
-        const errorBody = await response.text();
-        this.logger.error(`Vertex AI ${response.status}: ${errorBody}`);
-        return null;
-      }
-
-      const data: any = await response.json();
+      if (!data) return null;
       const raw: string =
         data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
       return this.parseAiJson(raw);

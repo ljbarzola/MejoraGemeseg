@@ -259,7 +259,16 @@ export class MarketingProspectosService {
           ].join('\n'),
           [],
           `Datos de Ventas: ${resumenDatos}\n\nContexto de la empresa:\n${contexto.slice(0, 3500)}`,
-          { nivel: 'ligero', maxOutputTokens: 700 },
+          {
+            nivel: 'ligero',
+            maxOutputTokens: 700,
+            registro: await this.agentes.metaTrabajador(
+              SCOPE_MARKETING_ESTRATEGA,
+              'Sugiriendo el cliente ideal',
+              { companyId, userId },
+              NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+            ),
+          },
         );
         const leido = parsearJson(respuesta.reply);
         if (leido) {
@@ -495,7 +504,16 @@ export class MarketingProspectosService {
           '',
           `Contexto de la empresa:\n${contexto.slice(0, 2500)}`,
         ].join('\n'),
-        { nivel: 'ligero', maxOutputTokens: 1200 },
+        {
+          nivel: 'ligero',
+          maxOutputTokens: 1200,
+          registro: await this.agentes.metaTrabajador(
+            SCOPE_MARKETING_ESTRATEGA,
+            'Buscando prospectos parecidos a los clientes',
+            { companyId, userId },
+            NOMBRE_AGENTE_MARKETING_ESTRATEGA,
+          ),
+        },
       );
       const leido = parsearJson(respuesta.reply);
       const segmentos: Segmento[] = (Array.isArray(leido?.segmentos) ? leido.segmentos : [])

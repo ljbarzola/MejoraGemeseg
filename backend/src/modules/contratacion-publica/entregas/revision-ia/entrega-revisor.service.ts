@@ -9,6 +9,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service';
 import { AgentRunService } from '../../../agents/agent-run.service';
+import { metaDeAgente } from '../../../ai/ia-llamadas/ia-llamadas.service';
 import {
   INSTRUCCIONES_ENTREGAS_POR_DEFECTO,
   NOMBRE_AGENTE_ENTREGAS,
@@ -204,6 +205,11 @@ export class EntregaRevisorService implements OnModuleInit {
         mime,
         hoy,
         sinInstruccionesPropias(agente?.instructions ?? '') ? '' : agente!.instructions,
+        metaDeAgente(
+          { id: base.agentId, name: base.agentNombre, scope: SCOPE_ENTREGAS },
+          'Revisando un documento entregado',
+          { companyId: actor.companyId, userId: actor.userId },
+        ),
       );
       const ciclo = await this.entregas.cicloDeSolicitud(actor.companyId, e.solicitud.entidadId, e.solicitud.anio, e.solicitud.mes);
       const ev = evaluarEntrega(r.lectura, hoy, {

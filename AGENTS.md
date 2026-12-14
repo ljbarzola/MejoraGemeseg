@@ -44,6 +44,7 @@ Login `POST /auth/login` devuelve JWT `{ sub, email, role }` (7 dias, bcrypt sal
 - **Proyectos:** cualquier usuario autenticado crea; OWNER y MEMBER editan; solo OWNER/ADMIN eliminan. Owners agregan/quitan miembros, no pueden quitar al ultimo OWNER ni a si mismos. Viewers ven los botones deshabilitados (no ocultos) y no crean ni editan tareas. Detalle en `proyectos-tareas.md`.
 - **Empresas (white-label):** nombre, slug, logo, colores, dominio de correo; usuarios ligados por `companyId`; proyectos y datos se filtran por membresia. `GET /companies/slug/:slug` es publico (branding del login). El logo se guarda en `StoredFile` y se sirve en `GET /api/uploads/logos/:archivo`; toda pantalla que muestre un logo usa `resolveLogoUrl` de `ThemeContext`.
 - **Agentes de IA:** solo ADMIN los gestiona; el `agentId` del chat se valida en cada mensaje (asignacion o creador; el de Ventas exige ademas permiso de Ventas). Ver `agents-ai.md`.
+- **Oficina de agentes** (pestaña «Oficina» de Sistemas → Agentes, `/sistemas/agentes?pestana=oficina`, 2026-12-14): vista de solo lectura con lo que hace cada agente o funcion de IA y su costo estimado; la ven Sistemas (ver), ADMIN de empresa y MANAGER (este ultimo sin contenido de conversaciones). Toda llamada nueva a la IA debe anotarse en `IaLlamada` (ver `agents-ai.md` punto 10).
 
 ### Permisos: dos capas independientes (revisar ambas en toda ruta nueva)
 1. **RolesGuard** (`@Roles(...)`): rol grueso ADMIN/MANAGER/EMPLOYEE por endpoint.
@@ -67,8 +68,8 @@ Cada modulo tiene sus reglas, decisiones y trampas en su archivo de `.agents/mod
 |---|---|
 | Auth, Users, perfil, sesiones | `users.md` |
 | Proyectos y tareas | `proyectos-tareas.md` |
-| Sistemas: herramientas, notificaciones, correo, base de conocimiento | `sistemas.md` |
-| Agentes de IA: chat, Agente Gemeseg, Ventas, Cacao, Custodia | `agents-ai.md` (qué agentes construir después: `../PLAN_AGENTES_IA.md`) |
+| Sistemas: herramientas, notificaciones, correo, base de conocimiento, Oficina de agentes (menu y permisos) | `sistemas.md` |
+| Agentes de IA: chat, Agente Gemeseg, Ventas, Cacao, Custodia, Oficina de agentes y registro de llamadas de IA | `agents-ai.md` (qué agentes construir después: `../PLAN_AGENTES_IA.md`) |
 | Mejora continua (agente semanal) | `mejora-continua.md` |
 | Recursos Humanos (Personal, Guardias, quejas, encuestas) | `recursos-humanos.md` |
 | Reclutamiento | `reclutamiento.md` |
