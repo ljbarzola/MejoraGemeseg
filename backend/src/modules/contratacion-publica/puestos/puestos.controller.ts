@@ -77,8 +77,9 @@ export class CPPuestosController {
     return this.service.remove(id, req.user.companyId);
   }
 
+  // RRHH también puede asignar y quitar guardias (2026-12-14), solo estas dos rutas: NO crear ni editar puestos.
   @Post(':id/guardias')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'write')
   asignarGuardia(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: AsignarGuardiaDto,
@@ -88,7 +89,7 @@ export class CPPuestosController {
   }
 
   @Delete(':id/guardias/:guardiaId')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'write')
   removeGuardia(
     @Param('id', ParseIntPipe) id: number,
     @Param('guardiaId', ParseIntPipe) guardiaId: number,

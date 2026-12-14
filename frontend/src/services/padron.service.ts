@@ -28,6 +28,17 @@ export interface DocumentoCarpeta {
   modificadoEn?: string | null;
 }
 
+export interface PuestoPersona {
+  /** Id de la asignación (se usa para quitarla). */
+  asignacionId: number;
+  puestoId: number;
+  puesto: string;
+  contratoId: number;
+  contrato: string;
+  entidadId: number;
+  entidad: string;
+}
+
 export type EstadoCarpeta = 'ENCONTRADA' | 'SIN_CARPETA' | 'SIN_LEER';
 
 export interface PersonaPadron {
@@ -44,8 +55,8 @@ export interface PersonaPadron {
   areaOrg: AreaOrg;
   telefono: string | null;
   correo: string | null;
-  /** «Trabaja en»: PUESTOS | CUSTODIAS | AMBOS (de Operaciones). */
-  area: string;
+  /** Casilla «Es custodio» de los datos laborales. */
+  esCustodio: boolean;
   fechaIngreso: string | null;
   activo: boolean;
   fechaSalida: string | null;
@@ -74,6 +85,8 @@ export interface PersonaPadron {
     canton: string | null;
     puestosTotal: number;
   } | null;
+  /** TODOS sus puestos actuales (contratos activos): entidad, contrato y puesto. */
+  puestos: PuestoPersona[];
   notas: string | null;
   origen: string;
   creadoEn: string;
@@ -106,6 +119,7 @@ export interface PersonaNueva {
   correo?: string | null;
   provincia?: string | null;
   notas?: string | null;
+  esCustodio?: boolean;
 }
 export const crearPersonaPadron = (b: PersonaNueva): Promise<{ id: number; clave: string }> => api.post('/personal/padron', b).then((r) => r.data);
 /** Poner la cédula a quien aún no la tiene (desde su ficha): la misma operación del antiguo «Poner cédula». */
@@ -325,3 +339,34 @@ export interface DetalleLecturaDrive {
   sinAcceso: { carpetaId: string; carpeta: string; entidadCarpeta: string | null; motivo: string }[];
 }
 export const getDetalleLecturaDrive = (): Promise<DetalleLecturaDrive> => api.get('/personal/padron/drive/detalle').then((r) => r.data);
+
+// ───────────── Puestos de una persona (ficha) ─────────────
+/** Un puesto de un contrato ACTIVO que se puede elegir en «Asignar puesto» (la pantalla arma entidad → contrato → puesto). */
+export interface PuestoAsignable {
+  entidadId: number;
+  entidad: string;
+  contratoId: number;
+  contrato: string;
+  puestoId: number;
+  puesto: string;
+  tipoTurno: string;
+  requeridos: number;
+  asignados: number;
+}
+export const getPuestosAsignables = (): Promise<PuestoAsignable[]> => api.get('/personal/padron/puestos-asignables').then((r) => r.data);
+/** Mismo guardado y mismas validaciones que «Editar / asignar guardias» de Operaciones. Devuelve la ficha actualizada. */
+export const asignarPuestoPersona = (id: number, puestoId: number): Promise<PersonaPadron> =>
+  api.post(`/personal/padron/${id}/puestos`, { puestoId }).then((r) => r.data);
+export interface AvisoQuitarPuesto {
+  puesto: string;
+  entidad: string;
+  contrato: string;
+  /** Turnos de trabajo de hoy en adelante (día de Ecuador) que tiene en ese puesto. */
+  total: number;
+  /** Frase lista para el diálogo («Tiene 12 turnos desde el 15/12 en el horario de diciembre de 2026»); vacía si no tiene. */
+  texto: string;
+}
+export const getAvisoQuitarPuesto = (id: number, asignacionId: number): Promise<AvisoQuitarPuesto> =>
+  api.get(`/personal/padron/${id}/puestos/${asignacionId}/aviso-quitar`).then((r) => r.data);
+export const quitarPuestoPersona = (id: number, asignacionId: number): Promise<{ persona: PersonaPadron; turnosPorReasignar: number }> =>
+  api.delete(`/personal/padron/${id}/puestos/${asignacionId}`).then((r) => r.data);

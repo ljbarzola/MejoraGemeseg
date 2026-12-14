@@ -547,14 +547,19 @@ export class CustodiasService {
    * tiene llega con la cédula vacía y `sinCedula: true`. El `status` fijo 'Inscrito' conserva el formato de siempre.
    */
   async getAvailableCustodios(companyId: number) {
-    const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null }[]>`
-      SELECT "nombre", "cedula" FROM "OpGuardia"
+    // Primero quienes tienen marcada la casilla «Es custodio» de su ficha y después el resto del personal, cada grupo por nombre.
+    // Nunca se bloquea armar un viaje: cualquiera de los dos grupos se puede elegir (2026-12-14).
+    const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; esCustodio: boolean }[]>`
+      SELECT "nombre", "cedula", "esCustodio" FROM "OpGuardia"
       WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' AND btrim("nombre") <> ''
-      ORDER BY lower("nombre")`;
-    return filas.map((f) => ({
+      ORDER BY "esCustodio" DESC, lower("nombre")`;
+    // La base ya los trae en ese orden; se separa también aquí para que el orden no dependa de ella.
+    const ordenadas = [...filas.filter((f) => f.esCustodio), ...filas.filter((f) => !f.esCustodio)];
+    return ordenadas.map((f) => ({
       name: f.nombre,
       cedula: f.cedula ?? '',
       sinCedula: !f.cedula,
+      esCustodio: !!f.esCustodio,
       status: 'Inscrito',
       lastSyncAt: null as Date | null,
     }));

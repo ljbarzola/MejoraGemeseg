@@ -54,3 +54,6 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - **Lista libre de elementos con «Agregar» / quitar** (sellos por contenedor): ver `components/custodias/SellosDelContenedor.tsx` como pieza de referencia (tipo + valor opcional + botón de papelera con `aria-label`).
 
 - **Arrastrar el ancho no ordena (2026-12-11):** si el puntero se suelta dentro del mismo encabezado (sobre su flecha de ordenar/filtro), el navegador manda el clic al `<th>` y ordenaba. `useResizableColumns` ahora traga, en captura, ese único clic al terminar un arrastre; vale para todas las tablas que usan el hook (no hay copias de esa lógica).
+
+### Nombre que abre la ficha y celdas «por reasignar» (2026-12-14)
+- `NombreFichaEnlace` (`components/personal/padron/`): el nombre de una persona se ve como enlace (cursor de mano + subrayado punteado) y abre `PersonaFichaModal`. `FormModal` acepta `soloLectura` (oculta guardar, «Cancelar» pasa a «Cerrar»). Colores de «Por reasignar» en el horario: fondo `#fde68a`, borde `#d69e2e`, texto `#744210`.

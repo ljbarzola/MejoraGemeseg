@@ -31,8 +31,8 @@ export interface PersonaFila {
   areaOrg: AreaOrg;
   telefono: string | null;
   correo: string | null;
-  /** «Trabaja en»: PUESTOS | CUSTODIAS | AMBOS (lo usa Operaciones). */
-  area: string;
+  /** Casilla «Es custodio» de la ficha: Custodias filtra por ella y los selectores de viaje ponen primero a los marcados. */
+  esCustodio: boolean;
   fechaIngreso: string | null;
   activo: boolean;
   fechaSalida: string | null;
@@ -53,6 +53,8 @@ export interface PersonaFila {
    * puesto; en ese caso la pantalla usa como respaldo la asignación vieja de RRHH.
    */
   asignacion: AsignacionPuestoFila | null;
+  /** TODOS sus puestos actuales (contratos activos): el bloque «Puestos» de la ficha. Se asignan y quitan desde la ficha (RRHH y Operaciones). */
+  puestos: PuestoFichaFila[];
   notas: string | null;
   origen: string;
   creadoEn: Date;
@@ -67,6 +69,17 @@ export interface PersonaFila {
     documentos: DocumentoLeido[];
     faltantes: string[];
   };
+}
+
+export interface PuestoFichaFila {
+  /** Id de la asignación (CPPuestoGuardia). */
+  asignacionId: number;
+  puestoId: number;
+  puesto: string;
+  contratoId: number;
+  contrato: string;
+  entidadId: number;
+  entidad: string;
 }
 
 export interface AsignacionPuestoFila {
@@ -85,7 +98,7 @@ export interface AsignacionPuestoFila {
   puestosTotal: number;
 }
 
-type FilaBd = Omit<PersonaFila, 'apellidos' | 'nombres' | 'nombreSeparadoExacto' | 'clave' | 'carpeta' | 'motivoSalida' | 'provinciaPropia' | 'provinciaDeducida' | 'sector' | 'asignacion'> & {
+type FilaBd = Omit<PersonaFila, 'apellidos' | 'nombres' | 'nombreSeparadoExacto' | 'clave' | 'carpeta' | 'motivoSalida' | 'provinciaPropia' | 'provinciaDeducida' | 'sector' | 'asignacion' | 'puestos'> & {
   claveRrhh: string | null;
   motivoNombre: string | null;
   driveCarpetaId: string | null;
@@ -142,7 +155,7 @@ export class PadronService implements OnModuleInit {
   async listar(companyId: number, conUbicacion = true): Promise<{ personas: PersonaFila[]; lecturaCompletaHecha: boolean }> {
     try {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
-        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."area",
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
                m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
@@ -213,7 +226,7 @@ export class PadronService implements OnModuleInit {
     try {
       if (id === null && !clave) throw new BadRequestException('Indica el id o la clave de la persona.');
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
-        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."area",
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
                m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
@@ -261,6 +274,7 @@ export class PadronService implements OnModuleInit {
       provinciaPropia: propia,
       provinciaDeducida: !!deducida,
       sector: puestos.find((u) => u.sector)?.sector ?? null,
+      puestos: puestos.map((u) => ({ asignacionId: u.asignacionId, puestoId: u.puestoId, puesto: u.puesto, contratoId: u.contratoId, contrato: u.contrato, entidadId: u.entidadId, entidad: u.entidad })),
       asignacion: primero
         ? { origen: 'PUESTO', entidadId: primero.entidadId, entidad: primero.entidad, tipo: primero.tipo, contratoId: primero.contratoId, contrato: primero.contrato, puesto: primero.puesto, provincia: deducida, canton: primero.canton, puestosTotal: puestos.length }
         : null,
@@ -337,6 +351,7 @@ export class PadronService implements OnModuleInit {
       const telefono = texto(b.telefono, 30) || null;
       const notas = texto(b.notas, 500) || null;
       const provincia = texto(b.provincia, 60) || null;
+      const esCustodio = b.esCustodio === true;
       // Esta alta es la de «Guardias»: solo personal de seguridad. El área sale del cargo y no se elige aquí; el personal
       // administrativo se da de alta en su propio submódulo.
       const { cargo, areaOrg } = await this.cargoYArea(actor.companyId, b.cargo, undefined);
@@ -345,8 +360,8 @@ export class PadronService implements OnModuleInit {
       }
       await this.exigirLibre(actor.companyId, cedula, nombre, null);
       const fila = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "area", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia")
-        VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, 'AMBOS', ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia})
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia", "esCustodio")
+        VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia}, ${esCustodio})
         RETURNING "id"`;
       const id = fila[0].id;
       // Clave con la que RRHH guarda su ficha: la cédula, o una interna fija si aún no la tiene (así la ficha no se
@@ -373,6 +388,7 @@ export class PadronService implements OnModuleInit {
       const telefono = 'telefono' in b ? texto(b.telefono, 30) || null : undefined;
       const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
       const provincia = 'provincia' in b ? texto(b.provincia, 60) || null : undefined;
+      const esCustodio = 'esCustodio' in b ? b.esCustodio === true : undefined;
       let cargo: string | null | undefined;
       let areaOrg: AreaOrg | undefined;
       if ('cargo' in b || 'areaOrg' in b) {
@@ -389,6 +405,7 @@ export class PadronService implements OnModuleInit {
           "fechaIngreso" = CASE WHEN ${fechaIngreso !== undefined} THEN ${fechaIngreso ?? null}::date ELSE "fechaIngreso" END,
           "notas" = CASE WHEN ${notas !== undefined} THEN ${notas ?? null} ELSE "notas" END,
           "provincia" = CASE WHEN ${provincia !== undefined} THEN ${provincia ?? null} ELSE "provincia" END,
+          "esCustodio" = CASE WHEN ${esCustodio !== undefined} THEN ${esCustodio ?? false} ELSE "esCustodio" END,
           "cargo" = CASE WHEN ${cargo !== undefined} THEN ${cargo ?? null} ELSE "cargo" END,
           "areaOrg" = CASE WHEN ${areaOrg !== undefined} THEN ${areaOrg ?? 'SEGURIDAD'} ELSE "areaOrg" END,
           "actualizadoEn" = now()
@@ -587,8 +604,8 @@ export class PadronService implements OnModuleInit {
         const nombre = c.employeeName.replace(/\s+/g, ' ').trim();
         const fechaSalida = fuera ? (mov?.completadoAt ?? mov?.createdAt ?? new Date()).toISOString().slice(0, 10) : null;
         const ins = await this.prisma.$queryRaw<{ id: number }[]>`
-          INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "area", "fechaIngreso", "activo", "fechaSalida", "bajaEn", "origen", "cargo", "areaOrg")
-          VALUES (${companyId}, ${real ? clave : null}, ${clave}, ${nombre}, ${ficha?.telefono ?? null}, ${ficha?.email ?? null}, 'AMBOS', ${fechaFicha}::date, ${!fuera}, ${fechaSalida}::date,
+          INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "activo", "fechaSalida", "bajaEn", "origen", "cargo", "areaOrg")
+          VALUES (${companyId}, ${real ? clave : null}, ${clave}, ${nombre}, ${ficha?.telefono ?? null}, ${ficha?.email ?? null}, ${fechaFicha}::date, ${!fuera}, ${fechaSalida}::date,
                   ${fechaSalida ? `${fechaSalida}T12:00:00-05:00` : null}::timestamptz, 'RRHH', ${cargo}, ${areaOrg})
           ON CONFLICT DO NOTHING
           RETURNING "id"`;
