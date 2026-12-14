@@ -6,7 +6,7 @@ import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import FacturarMesModal from './FacturarMesModal';
 import { getContratosDelMes, type ContratoDelMes } from '../../services/contabilidad.service';
 import { ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, hoyIso, mensajeDe } from '../../utils/facturacion';
@@ -120,7 +120,7 @@ export default function ContratosMesTab({
                       {variasMarcadas && (
                         <td>
                           {c.emisorNombre
-                            ? <span className="truncate" title={c.empresaSugerida ? `Sugerida por la línea de servicio: ${c.emisorNombre}` : c.emisorNombre} style={c.empresaSugerida ? { fontStyle: 'italic' } : undefined}>{c.emisorNombre}</span>
+                            ? <span className="truncate" title={c.empresaSugerida ? `Sugerida por la línea de servicio: ${c.emisorNombre}` : c.emisorNombre} style={c.empresaSugerida ? { fontStyle: 'italic' } : undefined}>{empresaCorta(c.emisorNombre)}</span>
                             : <span style={{ color: '#a0aec0' }}>Por asignar</span>}
                         </td>
                       )}

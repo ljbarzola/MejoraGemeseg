@@ -139,14 +139,16 @@ export class CobroRecordatoriosService {
       });
   }
 
-  async historial(companyId: number, facturaId?: number) {
+  async historial(companyId: number, facturaId?: number, emisorIds?: number[]) {
     return this.prisma.$queryRaw<unknown[]>`
-      SELECT r."id", r."facturaId", f."numero" AS "facturaNumero", f."clienteNombre", r."destinatario", r."tipo", r."hito",
+      SELECT r."id", r."facturaId", f."numero" AS "facturaNumero", f."clienteNombre", f."emisorId",
+        (SELECT e."nombre" FROM "ContabEmisor" e WHERE e."id" = f."emisorId") AS "emisorNombre", r."destinatario", r."tipo", r."hito",
         r."diasAtraso", r."estado", r."error", r."createdAt"::text AS "createdAt", u."fullName" AS "enviadoPor"
       FROM "ContabRecordatorio" r
       JOIN "ContabFactura" f ON f."id" = r."facturaId"
       LEFT JOIN "User" u ON u."id" = r."enviadoPor"
       WHERE r."companyId" = ${companyId} AND (${facturaId ?? null}::int IS NULL OR r."facturaId" = ${facturaId ?? null}::int)
+        AND (${emisorIds ?? null}::int[] IS NULL OR f."emisorId" IS NULL OR f."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY r."id" DESC LIMIT 500`;
   }
 

@@ -106,7 +106,7 @@ export default function EmpresasEmisorasPanel() {
       <p style={{ margin: '0 0 12px', color: '#718096', fontSize: 14, maxWidth: 780 }}>
         Las empresas que emiten documentos. Cada una lleva su RUC, su numeración ante el SRI, su certificado y su logo. Facturas, notas de crédito,
         retenciones, cobros, gastos, caja chica, bancos, pagos de custodia y rol de pago son de <strong>una</strong> empresa; todas las personas con
-        Contabilidad ven todas. El filtro «Empresas» de arriba a la derecha de cada pantalla decide cuáles se ven.
+        Contabilidad ven todas. Aquí se ven siempre todas las empresas; el filtro «Empresas» está en las demás pantallas de Contabilidad y decide cuáles se ven en sus listas y reportes.
       </p>
       <div className="filter-bar">
         <div className="filter-bar-fields" />
@@ -130,11 +130,11 @@ export default function EmpresasEmisorasPanel() {
               <thead>
                 <tr>
                   <th style={{ width: 200 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>
-                  <th style={{ width: 150 }}>Línea de servicio <ColumnFilter cf={cf} col="pilar" orden={cf.ordenDe('pilar')} /></th>
+                  <th style={{ width: 130 }}>Línea de servicio <ColumnFilter cf={cf} col="pilar" orden={cf.ordenDe('pilar')} /></th>
                   <th style={{ width: 130 }}>RUC <ColumnFilter cf={cf} col="ruc" orden={cf.ordenDe('ruc')} /></th>
                   <th style={{ width: 170 }}>Próxima factura <ColumnFilter cf={cf} col="proxima" orden={cf.ordenDe('proxima')} /></th>
-                  <th style={{ width: 230 }}>Certificado <ColumnFilter cf={cf} col="certificado" orden={cf.ordenDe('certificado')} /></th>
-                  <th style={{ width: 130, textAlign: 'right' }}>Documentos <ColumnFilter cf={cf} col="docs" orden={cf.ordenDe('docs')} /></th>
+                  <th style={{ width: 205 }}>Certificado <ColumnFilter cf={cf} col="certificado" orden={cf.ordenDe('certificado')} /></th>
+                  <th style={{ width: 115, textAlign: 'right' }}>Documentos <ColumnFilter cf={cf} col="docs" orden={cf.ordenDe('docs')} /></th>
                   <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                   {puedeEscribir && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
@@ -205,7 +205,7 @@ export default function EmpresasEmisorasPanel() {
 function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | null; onClose: () => void; onGuardado: (nombre: string) => void }) {
   const e = emisor;
   const [v, setV] = useState({
-    nombre: e?.nombre ?? '', pilar: e?.pilar ?? '', razonSocial: e?.razonSocial ?? '', nombreComercial: e?.nombreComercial ?? '', ruc: e?.ruc ?? '',
+    nombre: e?.nombre ?? '', nombreCorto: e?.nombreCorto ?? '', pilar: e?.pilar ?? '', razonSocial: e?.razonSocial ?? '', nombreComercial: e?.nombreComercial ?? '', ruc: e?.ruc ?? '',
     dirMatriz: e?.dirMatriz ?? '', dirEstablecimiento: e?.dirEstablecimiento ?? '', obligadoContabilidad: e?.obligadoContabilidad ?? false,
     contribuyenteEspecial: e?.contribuyenteEspecial ?? '', contribuyenteRimpe: e?.contribuyenteRimpe ?? '', agenteRetencion: e?.agenteRetencion ?? '',
     establecimiento: e?.establecimiento ?? '001', puntoEmision: e?.puntoEmision ?? '001', siguienteSecuencial: String(e?.siguienteSecuencial ?? 1),
@@ -232,7 +232,7 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
       if (!(Number(v[k]) >= 1)) { setError(`${t} debe ser un número desde 1.`); return; }
     }
     const body: EmisorForm = {
-      nombre: v.nombre.trim(), pilar: v.pilar || null, razonSocial: v.razonSocial.trim(), nombreComercial: v.nombreComercial.trim(), ruc: v.ruc.trim(),
+      nombre: v.nombre.trim(), nombreCorto: v.nombreCorto.trim(), pilar: v.pilar || null, razonSocial: v.razonSocial.trim(), nombreComercial: v.nombreComercial.trim(), ruc: v.ruc.trim(),
       dirMatriz: v.dirMatriz.trim(), dirEstablecimiento: v.dirEstablecimiento.trim(), obligadoContabilidad: v.obligadoContabilidad,
       contribuyenteEspecial: v.contribuyenteEspecial, contribuyenteRimpe: v.contribuyenteRimpe, agenteRetencion: v.agenteRetencion,
       establecimiento: v.establecimiento, puntoEmision: v.puntoEmision, siguienteSecuencial: Number(v.siguienteSecuencial),
@@ -271,6 +271,13 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
             {PILARES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
           </select>
           <small style={{ color: '#718096' }}>Con esto se propone la empresa al facturar contratos y cotizaciones de esa línea.</small>
+        </div>
+      </div>
+      <div className="form-row">
+        <div className="form-group">
+          <label>Nombre corto</label>
+          <input value={v.nombreCorto} onChange={campo('nombreCorto')} maxLength={20} placeholder="Megamont" />
+          <small style={{ color: '#718096' }}>Opcional. Es el que se ve en la columna «Empresa» de las tablas; si lo dejas vacío se usa el nombre completo.</small>
         </div>
       </div>
       <div className="form-row">

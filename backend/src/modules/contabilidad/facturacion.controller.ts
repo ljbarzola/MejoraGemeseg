@@ -129,8 +129,8 @@ export class FacturacionController {
 
   @Get('facturas/viajes')
   @Section('CONTABILIDAD', 'view')
-  viajes(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('cliente') cliente?: string) {
-    return this.fase2.viajesPorFacturar(this.empresa(req), desde, hasta, cliente);
+  async viajes(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('cliente') cliente?: string, @Query('emisores') emisores?: string) {
+    return this.fase2.viajesPorFacturar(this.empresa(req), desde, hasta, cliente, await this.ids(req, emisores));
   }
 
   @Post('facturas/viajes')

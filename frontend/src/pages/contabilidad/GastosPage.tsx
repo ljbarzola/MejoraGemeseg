@@ -19,7 +19,7 @@ import CuentasPorPagarTab from '../../components/contabilidad/CuentasPorPagarTab
 import ReporteGastosTab from '../../components/contabilidad/ReporteGastosTab';
 import RetencionesEmitidasTab from '../../components/contabilidad/RetencionesEmitidasTab';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -172,7 +172,7 @@ export default function GastosPage() {
   const valor = (g: Gasto, k: string): string | number => {
     switch (k) {
       case 'fecha': return textoDia(g.fechaEmision);
-      case 'empresa': return g.emisorNombre ?? '';
+      case 'empresa': return empresaCorta(g.emisorNombre);
       case 'proveedor': return g.proveedorNombre;
       case 'ruc': return g.proveedorIdentificacion;
       case 'numero': return g.numero;

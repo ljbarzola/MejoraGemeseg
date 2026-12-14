@@ -62,9 +62,11 @@ export interface Pago {
   /** Día del pago (YYYY-MM-DD). */
   pagadoEn: string | null;
   referencia: string | null;
-  /** Empresa a la que se pagó; null = todavía sin pagar (sin empresa: «Por asignar»). */
+  /** Empresa a la que se pagó; si aún no se paga, la sugerida por la línea de servicio del cliente; null = «Por asignar». */
   emisorId: number | null;
   emisorNombre: string | null;
+  /** true = la empresa es solo una sugerencia (se confirma al registrar el pago). */
+  empresaSugerida?: boolean;
 }
 
 /** Extra (suma) o descuento (resta) a una persona al liquidar, ligado a un viaje o suelto en una fecha. */
@@ -364,6 +366,9 @@ export interface ViajePorFacturar {
   origen: string;
   destino: string;
   fecha: string;
+  /** Empresa sugerida por la línea de servicio del cliente; null = por asignar. */
+  emisorSugeridoId: number | null;
+  emisorSugeridoNombre: string | null;
 }
 export const getViajesPorFacturar = (params: { desde?: string; hasta?: string; cliente?: string }): Promise<ViajePorFacturar[]> =>
   api.get('/contabilidad/facturas/viajes', { params }).then((r) => r.data);
@@ -643,6 +648,7 @@ export interface RecordatorioHistorial {
   facturaId: number;
   facturaNumero: string | null;
   clienteNombre: string;
+  emisorNombre?: string | null;
   destinatario: string;
   tipo: 'MANUAL' | 'AUTO';
   hito: string;

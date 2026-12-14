@@ -15,7 +15,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { getRetencionesEmitidas, type EstadoRetencion, type RetencionResumen } from '../../services/contabilidad-retenciones.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -111,7 +111,7 @@ export default function RetencionesEmitidasTab({
   const valor = (r: RetencionResumen, k: string): string | number => {
     switch (k) {
       case 'fecha': return textoDia(r.fecha);
-      case 'empresa': return r.emisorNombre ?? '';
+      case 'empresa': return empresaCorta(r.emisorNombre);
       case 'numero': return r.numero;
       case 'proveedor': return r.proveedorNombre;
       case 'ruc': return r.proveedorIdentificacion;

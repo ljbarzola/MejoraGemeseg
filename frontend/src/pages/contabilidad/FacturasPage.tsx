@@ -18,7 +18,7 @@ import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { rangoDeAtajo } from '../../utils/rangoFechas';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -341,7 +341,7 @@ export default function FacturasPage() {
                         {visibles.map((k) => {
                           switch (k) {
                             case 'cliente': return <td key={k}><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>;
-                            case 'empresa': return <td key={k}><span className="truncate" title={f.emisorNombre ?? ''}>{f.emisorNombre ?? '—'}</span></td>;
+                            case 'empresa': return <td key={k}><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>;
                             case 'identificacion': return <td key={k} style={{ fontFamily: 'monospace' }} title={TIPO_ID_LABEL[f.clienteTipoId]}>{f.clienteIdentificacion || '—'}</td>;
                             case 'emision': return <td key={k}>{textoDia(f.fechaEmision)}</td>;
                             case 'vence': return <td key={k}>{f.fechaVencimiento ? textoDia(f.fechaVencimiento) : '—'}</td>;

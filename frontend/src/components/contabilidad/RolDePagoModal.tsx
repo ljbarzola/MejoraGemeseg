@@ -158,7 +158,7 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
     >
       <p style={{ margin: 0, padding: '8px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: '0.8rem', color: '#4a5568' }}>
         <strong>{empresasTexto}.</strong> Lo pagado y los extras o descuentos son solo de {todas ? 'todas las empresas' : 'esas empresas'};
-        los viajes por pagar aún no tienen empresa: se cuentan siempre. Para cambiarlo, usa el filtro «Empresas» de la pantalla.
+        los viajes por pagar entran con la empresa sugerida por la línea de servicio de su cliente y, si no se puede deducir, como «Por asignar». Para cambiarlo, usa el filtro «Empresas» de la pantalla.
       </p>
 
       <div className="form-group">

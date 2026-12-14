@@ -30,6 +30,8 @@ export interface Emisor {
   ambiente: number;
   razonSocial: string;
   nombreComercial: string;
+  /** Nombre corto para las columnas «Empresa» (vacío = el nombre completo). */
+  nombreCorto: string;
   ruc: string;
   dirMatriz: string;
   dirEstablecimiento: string;
@@ -84,12 +86,14 @@ interface Estado {
   cargado: boolean;
   /** null = todas marcadas. */
   marcadas: number[] | null;
+  /** Aviso de que se limpió un filtro guardado con empresas que ya no existen (se muestra una vez). */
+  aviso: string;
 }
 
 const CLAVE_PREF = 'columnas:contabilidad-empresas';
 const CLAVE_CACHE = 'contab-empresas-filtro';
 
-let estado: Estado = { emisores: [], cargado: false, marcadas: leerCache() };
+let estado: Estado = { emisores: [], cargado: false, marcadas: leerCache(), aviso: '' };
 const oyentes = new Set<() => void>();
 let cargando: Promise<void> | null = null;
 
@@ -139,14 +143,29 @@ export function recargarEmisores(): Promise<void> {
         }
       }
       const n = normalizar(marcadas, emisores);
+      // Si lo guardado traía empresas que ya no existen, se limpia (vuelven todas, o quedan solo las que sí existen) y se avisa.
+      const existentes = new Set(emisores.map((e) => e.id));
+      const habiaInvalidas = !!marcadas && marcadas.some((id) => !existentes.has(id));
+      let aviso = '';
+      if (habiaInvalidas) {
+        aviso = n
+          ? 'El filtro de Empresas traía una empresa que ya no existe: se quitó y se muestran solo las que siguen.'
+          : 'El filtro de Empresas guardado ya no aplicaba: se muestran todas las empresas.';
+        setUserPreference(CLAVE_PREF, n ? n.map(String) : ['todas']).catch(() => { /* ya quedó corregido en pantalla */ });
+      }
       guardarCache(n);
-      publicar({ emisores, cargado: true, marcadas: n });
+      publicar({ emisores, cargado: true, marcadas: n, aviso });
     })
     .catch(() => {
       // Sin respuesta: la pantalla sigue con lo que tenga; las consultas no llevan filtro (muestran todo).
       publicar({ cargado: true });
     });
   return p;
+}
+
+/** Descarta el aviso de filtro limpiado (ya se mostró). */
+export function descartarAvisoEmpresas() {
+  if (estado.aviso) publicar({ aviso: '' });
 }
 
 /** Marca las empresas que se quieren VER (vacío = todas). Se recuerda en la cuenta. */
@@ -183,6 +202,17 @@ export interface EmpresasContab {
   /** Nombre de una empresa por su id (para las columnas «Empresa»). */
   nombreDe: (id: number | null | undefined) => string;
   recargar: () => Promise<void>;
+  aviso: string;
+}
+
+/**
+ * Nombre para mostrar en una columna «Empresa»: el nombre corto de la empresa si lo tiene; si no, el completo.
+ * Recibe el nombre completo que trae cada fila (`emisorNombre`).
+ */
+export function empresaCorta(nombre: string | null | undefined): string {
+  if (!nombre) return '';
+  const e = estado.emisores.find((x) => x.nombre === nombre);
+  return e?.nombreCorto || nombre;
 }
 
 export function useEmpresasContab(): EmpresasContab {
@@ -202,6 +232,7 @@ export function useEmpresasContab(): EmpresasContab {
     variasMarcadas: ids.length > 1,
     nombreDe: (id) => e.emisores.find((x) => x.id === id)?.nombre ?? '',
     recargar: recargarEmisores,
+    aviso: e.aviso,
   };
 }
 
@@ -209,8 +240,14 @@ export function useEmpresasContab(): EmpresasContab {
 const marca = '__contabEmpresasInterceptor';
 if (!(api as unknown as Record<string, unknown>)[marca]) {
   (api as unknown as Record<string, unknown>)[marca] = true;
-  api.interceptors.request.use((config) => {
+  api.interceptors.request.use(async (config) => {
     const url = config.url ?? '';
+    // Las primeras consultas esperan a saber qué empresas hay marcadas (lo recordado en la cuenta): así la lista que llega
+    // primero ya viene filtrada y no puede pisar, al llegar tarde, a la que se pidió con el filtro bueno.
+    if (!estado.cargado && url.startsWith('/contabilidad') && !url.startsWith(BASE)) {
+      if (!cargando) cargando = recargarEmisores().finally(() => { cargando = null; });
+      await cargando;
+    }
     const sel = estado.marcadas;
     if ((config.method ?? 'get') === 'get' && sel && url.startsWith('/contabilidad') && !url.startsWith(BASE)) {
       const params = (config.params ?? {}) as Record<string, unknown>;

@@ -12,7 +12,7 @@ import {
   enviarRecordatorios, getConfigRecordatorios, getFacturasPorCobrar, getHistorialRecordatorios,
   type ConfigRecordatorios, type EnvioRecordatoriosRespuesta, type FacturaPorCobrar, type RecordatorioHistorial,
 } from '../../services/contabilidad.service';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -162,7 +162,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                       <td><input type="checkbox" checked={elegidas.has(f.facturaId)} onChange={() => alternar(f.facturaId)} aria-label={`Elegir ${f.numero ?? 'factura'}`} /></td>
                     )}
                     <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{f.numero ?? '—'}</td>
-                    {variasMarcadas && <td><span className="truncate" title={f.emisorNombre ?? ''}>{f.emisorNombre ?? '—'}</span></td>}
+                    {variasMarcadas && <td><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>}
                     <td><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>
                     <td>{f.clienteEmail ? <span className="truncate" title={f.clienteEmail}>{f.clienteEmail}</span> : <span style={{ color: '#c05621', fontSize: 12.5 }}>Sin correo</span>}</td>
                     <td>{textoDia(f.fechaVencimiento)}</td>
@@ -322,6 +322,7 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   useEffect(() => {
     setLoading(true);
@@ -329,7 +330,7 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
       .then((d) => { setFilas(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar el historial. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [version]);
+  }, [version, claveEmpresas]);
 
   const tablaRef = useResizableColumns('contabilidad-recordatorios-enviados', ['fecha', 'factura', 'cliente', 'destino', 'tipo', 'resultado', 'quien']);
   const ESTADO: Record<RecordatorioHistorial['estado'], string> = { ENVIADO: 'Enviado', OMITIDO: 'No enviado', ERROR: 'Falló' };
@@ -388,7 +389,10 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
                 {visibles.map((f) => (
                   <tr key={f.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{fechaHora(f.createdAt)}</td>
-                    <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{f.facturaNumero ?? '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <span style={{ fontFamily: 'monospace' }}>{f.facturaNumero ?? '—'}</span>
+                      {variasMarcadas && f.emisorNombre && <div style={{ fontSize: 11, color: '#718096' }}>{f.emisorNombre}</div>}
+                    </td>
                     <td><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>
                     <td><span className="truncate" title={f.destinatario}>{f.destinatario || '—'}</span></td>
                     <td>{f.tipo === 'AUTO' ? 'Automático' : 'Manual'}</td>
