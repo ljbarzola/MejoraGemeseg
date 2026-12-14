@@ -9,10 +9,8 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
-import { LayoutGrid, Plus, Search, ClipboardCheck, Send, Eye } from 'lucide-react';
-import PageTabs from '../../components/common/PageTabs';
-import type { PageTab } from '../../components/common/PageTabs';
-import { CeldaPersonas, CeldaAvance } from '../../components/tasks/TareaCeldas';
+import { LayoutGrid, Plus, Search } from 'lucide-react';
+import { CeldaPersonas, CeldaAvance, CeldaPapeles } from '../../components/tasks/TareaCeldas';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -25,11 +23,12 @@ import type { ControlOrden } from '../../hooks/useSortableTable';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe } from '../../types/task';
+import { responsablesDe, enCopiaDe, papelesDe, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
 import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
 // Columnas elegibles de «Mis tareas» (además de «Tarea», que va siempre).
 const COLUMNAS_TAREAS = [
+  { key: 'miPapel', label: 'Mi papel' },
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
   { key: 'complexity', label: 'Complejidad' },
@@ -45,12 +44,13 @@ const COLUMNAS_TAREAS = [
 ];
 // Por defecto, siete columnas: las que se miran a diario (quién la pidió, quién la hace y cómo va). «En copia»,
 // «Complejidad», «Creada», «Inicio» y «Horas est.» se activan desde «Columnas»; con todas, la tabla no cabe en una pantalla normal.
-const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'project', 'createdBy', 'responsables', 'progress', 'endDate'];
+const COLUMNAS_TAREAS_POR_DEFECTO = ['miPapel', 'status', 'priority', 'project', 'createdBy', 'responsables', 'progress', 'endDate'];
 
 // Ancho de cada columna (clases en styles.css). Sin esto la tabla de columnas
 // redimensionables reparte el ancho por igual y los encabezados se cortan.
 const CLASE_COLUMNA: Record<string, string> = {
   title: 'col-tarea',
+  miPapel: 'col-papel',
   status: 'col-estado',
   priority: 'col-prioridad',
   complexity: 'col-complejidad',
@@ -68,6 +68,7 @@ const CLASE_COLUMNA: Record<string, string> = {
 /** Cómo se compara cada columna al ordenar. Los vacíos van al final (lo hace `filasOrdenadas`). */
 const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefined> = {
   title: (t) => t.title,
+  miPapel: (t) => PAPEL_ORDEN.findIndex((p) => papelesDe(t, getUser()?.id).includes(p)),
   status: (t) => STATUS_ORDER[t.status] ?? 99,
   priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
   complexity: (t) => t.complexity ?? null,
@@ -88,6 +89,7 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
  */
 const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
   title: ['A → Z', 'Z → A'],
+  miPapel: ['La creé primero', 'En copia primero'],
   status: ['Por hacer primero', 'Completado primero'],
   priority: ['Urgente primero', 'Baja primero'],
   complexity: ['Menos compleja primero', 'Más compleja primero'],
@@ -111,9 +113,6 @@ function diasParaVencer(fin: string): number {
   return Math.round((finDia.getTime() - hoyDia.getTime()) / 86_400_000);
 }
 
-type Vista = 'pendientes' | 'asignadas' | 'copia';
-const CLAVE_VISTA = 'dashboard_vista_tareas';
-
 const fechaCorta = (valor: string | null) => (valor ? new Date(valor).toLocaleDateString('es-EC') : '—');
 
 export default function DashboardPage() {
@@ -125,15 +124,6 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState('');
-  // Tres vistas de la misma lista: lo que me toca hacer, lo que yo creé y aquello donde solo estoy en copia.
-  const [vista, setVista] = useState<Vista>(() => {
-    const guardada = localStorage.getItem(CLAVE_VISTA);
-    return guardada === 'asignadas' || guardada === 'copia' ? guardada : 'pendientes';
-  });
-  const elegirVista = (v: Vista) => {
-    setVista(v);
-    localStorage.setItem(CLAVE_VISTA, v);
-  };
   // Si la persona salió con el formulario abierto (p. ej. al Perfil a configurar sus avisos), al volver se reabre con su borrador.
   const [showCreateTask, setShowCreateTask] = useState(() => formularioEstabaAbierto());
   const [tareaAbierta, setTareaAbierta] = useState<number | null>(null);
@@ -183,28 +173,22 @@ export default function DashboardPage() {
     }
   }
 
-  const columnPrefs = useColumnPreferences('mis-tareas-v2', COLUMNAS_TAREAS_POR_DEFECTO);
+  const columnPrefs = useColumnPreferences('mis-tareas', COLUMNAS_TAREAS_POR_DEFECTO);
 
-  // Una tarea puede salir en más de una vista (p. ej. la creé yo y además la hago yo).
+  // Quien ya había elegido columnas (la clave vieja era «assignees» = Asignados) no pierde su elección: se renombra
+  // a «Responsables» y se le suman, una sola vez, las columnas nuevas (Mi papel, Creado por, Avance).
+  useEffect(() => {
+    if (!columnPrefs.visible.includes('assignees')) return;
+    const base = columnPrefs.visible.map((k) => (k === 'assignees' ? 'responsables' : k));
+    const nuevas = ['miPapel', 'createdBy', 'progress'].filter((k) => !base.includes(k));
+    void columnPrefs.set([...nuevas.slice(0, 1), ...base, ...nuevas.slice(1)]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columnPrefs.visible]);
+
+  // Una sola tabla con TODAS las tareas donde participo (la creé, soy Responsable o estoy En copia); la columna
+  // «Mi papel» permite filtrar por calidad. No hay otra regla: las Completadas se ocultan con el filtro de Estado.
   const miId = user?.id;
-  const enVista = useMemo(() => {
-    const abierta = (t: Task) => t.status !== 'DONE' && !esEstadoRetirado(t.status);
-    const pendientes = tasks.filter((t) => abierta(t) && responsablesDe(t).some((a) => a.user.id === miId));
-    const asignadas = tasks.filter((t) => t.createdBy?.id === miId || t.createdById === miId);
-    const copia = tasks.filter((t) => enCopiaDe(t).some((a) => a.user.id === miId));
-    return { pendientes, asignadas, copia };
-  }, [tasks, miId]);
-  const tareasDeVista = enVista[vista];
-  const pestanas: PageTab<Vista>[] = [
-    { key: 'pendientes', label: `Mis pendientes (${enVista.pendientes.length})`, icon: ClipboardCheck, title: 'Tareas abiertas de las que eres responsable' },
-    { key: 'asignadas', label: `Asignadas por mí (${enVista.asignadas.length})`, icon: Send, title: 'Tareas que creaste tú' },
-    { key: 'copia', label: `En copia (${enVista.copia.length})`, icon: Eye, title: 'Tareas donde solo estás al tanto' },
-  ];
-  const mensajeVacio: Record<Vista, string> = {
-    pendientes: 'No tienes tareas pendientes como responsable.',
-    asignadas: 'Todavía no has creado tareas.',
-    copia: 'No estás en copia de ninguna tarea.',
-  };
+  const tareasDeVista = useMemo(() => tasks.filter((t) => papelesDe(t, miId).length > 0), [tasks, miId]);
 
   // Buscador general: título, descripción, proyecto, quien la creó y personas asignadas.
   const tareasBuscadas = useMemo(() => {
@@ -219,6 +203,13 @@ export default function DashboardPage() {
   // Filtros en la cabecera de cada columna (también Estado: se pueden marcar varios).
   const cf = useColumnFilters<Task>(tareasBuscadas, [
     { key: 'title', etiqueta: 'Tarea', tipo: 'texto', getValue: (t) => t.title },
+    {
+      key: 'miPapel',
+      etiqueta: 'Mi papel',
+      tipo: 'valores',
+      orden: PAPEL_ORDEN,
+      getValues: (t) => papelesDe(t, miId).map((p) => ({ valor: p, etiqueta: PAPEL_LABELS[p] })),
+    },
     {
       key: 'status',
       etiqueta: 'Estado',
@@ -359,6 +350,8 @@ export default function DashboardPage() {
 
   const celdaTarea = (key: string, task: Task): ReactNode => {
     switch (key) {
+      case 'miPapel':
+        return <CeldaPapeles papeles={papelesDe(task, miId)} />;
       case 'project':
         return (
           task.projectId == null ? (
@@ -475,8 +468,6 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <PageTabs tabs={pestanas} value={vista} onChange={elegirVista} label="Vistas de mis tareas" />
-
         <div className="filter-bar">
           <div className="filter-bar-fields">
             <label className="tabla-buscador">
@@ -551,7 +542,7 @@ export default function DashboardPage() {
                   {filasOrdenadas.length === 0 && (
                     <FilaSinResultados
                       columnas={columnasVisibles.length + 1}
-                      mensaje={tareasDeVista.length === 0 ? mensajeVacio[vista] : 'No hay tareas que coincidan con los filtros.'}
+                      mensaje={tareasDeVista.length === 0 ? 'Todavía no participas en ninguna tarea.' : 'No hay tareas que coincidan con los filtros.'}
                       onLimpiar={hayFiltros ? limpiarTodo : undefined}
                     />
                   )}
