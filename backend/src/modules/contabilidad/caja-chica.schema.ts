@@ -26,7 +26,7 @@ export const CAJA_CHICA_DDL: string[] = [
     CONSTRAINT "ContabCajaChica_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "ContabCajaChica_monto_check" CHECK ("montoFondo" > 0)
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "ContabCajaChica_nombre_key" ON "ContabCajaChica"("companyId", "nombre")`,
+  // "ContabCajaChica_nombre_key" (sin emisor) ya no se crea: lo reemplaza ContabCajaChica_emisor_nombre_key (emisores.schema.ts).
   `DO $$ BEGIN
     ALTER TABLE "ContabCajaChica" ADD CONSTRAINT "ContabCajaChica_companyId_fkey"
       FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
