@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes } from 'crypto';
@@ -25,9 +26,26 @@ function getISOWeekNumber(d: Date): { year: number; weekNumber: number } {
   return { year: date.getUTCFullYear(), weekNumber: weekNo };
 }
 
+/** Quién pide (viene de la sesión, nunca del navegador): decide qué visitas puede ver y tocar. */
+export type ActorVisitas = { userId: number; role: string };
+
+/** ADMIN y MANAGER (gerencia) miran las visitas de todos los vendedores de su empresa; el resto, solo las suyas. */
+export const esGerenciaVisitas = (actor: ActorVisitas): boolean =>
+  actor.role === 'ADMIN' || actor.role === 'MANAGER';
+
 @Injectable()
 export class VentasService {
   constructor(private readonly prisma: PrismaService) {}
+
+  // Filtro de UNA visita: de su empresa (el super admin, sin empresa, las ve de todas) y, si quien pide no es
+  // gerencia, solo si es suya. Sin `actor` (llamadas internas, como el Planificador) solo filtra por empresa.
+  private filtroVisita(id: number, companyId: number | null, actor?: ActorVisitas) {
+    return {
+      id,
+      ...(companyId ? { companyId } : {}),
+      ...(actor && !esGerenciaVisitas(actor) ? { userId: actor.userId } : {}),
+    };
+  }
 
   // ==================== METAS Y SEMÁFORO ====================
   async getGoals(companyId: number, year?: number, weekNumber?: number) {
@@ -112,17 +130,21 @@ export class VentasService {
   }
 
   // ==================== VISITAS EN CAMPO ====================
+  // Un vendedor recibe SOLO sus visitas, mande lo que mande en `userId`. Gerencia (ADMIN/MANAGER) recibe las de
+  // todos los vendedores de su empresa y puede acotar a uno con `userId`. Sin `actor` (uso interno) no limita por persona.
   async getVisits(
-    companyId: number,
+    companyId: number | null,
     filters?: {
       userId?: number;
       status?: string;
       startDate?: string;
       endDate?: string;
     },
+    actor?: ActorVisitas,
   ) {
-    const where: any = { companyId };
-    if (filters?.userId) where.userId = filters.userId;
+    const where: any = companyId ? { companyId } : {};
+    if (actor && !esGerenciaVisitas(actor)) where.userId = actor.userId;
+    else if (filters?.userId && Number.isInteger(filters.userId)) where.userId = filters.userId;
     if (filters?.status) where.status = filters.status;
     if (filters?.startDate || filters?.endDate) {
       where.visitDate = {};
@@ -140,6 +162,31 @@ export class VentasService {
     return this.conCrm(companyId, filas);
   }
 
+  // Personas entre las que gerencia elige en el filtro «Vendedor» de Planificación y Campo: las de su empresa
+  // con acceso a Ventas (activas y sin el módulo negado) más quienes ya tienen visitas aunque hoy no tengan
+  // acceso. Un vendedor solo recibe a sí mismo (no se le da la lista del equipo).
+  async getVendedoresVisitas(companyId: number | null, actor: ActorVisitas) {
+    if (!esGerenciaVisitas(actor)) {
+      const yo = await this.prisma.user.findUnique({ where: { id: actor.userId }, select: { id: true, fullName: true } });
+      return yo ? [{ id: yo.id, nombre: yo.fullName }] : [];
+    }
+    const deEmpresa = companyId ? { companyId } : {};
+    const [conVisitas, conAcceso] = await Promise.all([
+      this.prisma.clientVisit.groupBy({ by: ['userId'], where: deEmpresa }),
+      this.prisma.user.findMany({
+        where: { ...deEmpresa, isActive: true, NOT: { permissions: { some: { section: 'VENTAS', canView: false } } } },
+        select: { id: true },
+      }),
+    ]);
+    const ids = [...new Set([...conVisitas.map((v) => v.userId), ...conAcceso.map((u) => u.id)])];
+    const usuarios = await this.prisma.user.findMany({
+      where: { id: { in: ids }, ...deEmpresa },
+      select: { id: true, fullName: true },
+      orderBy: { fullName: 'asc' },
+    });
+    return usuarios.map((u) => ({ id: u.id, nombre: u.fullName }));
+  }
+
   // Cliente del Directorio y oportunidad de cada visita (por id, sin FK) y la ubicación como un solo
   // objeto. Las visitas de antes de conectarse al CRM no tienen nada de eso: salen con null.
   private async conCrm<
@@ -154,7 +201,7 @@ export class VentasService {
       locationProvince: string | null;
       locationOsmId: string | null;
     },
-  >(companyId: number, filas: T[]) {
+  >(companyId: number | null, filas: T[]) {
     const clienteIds = [
       ...new Set(filas.map((f) => f.salesClientId).filter((x): x is number => x !== null)),
     ];
@@ -164,13 +211,13 @@ export class VentasService {
     const [clientes, opps] = await Promise.all([
       clienteIds.length
         ? this.prisma.salesClient.findMany({
-            where: { companyId, id: { in: clienteIds } },
+            where: { ...(companyId ? { companyId } : {}), id: { in: clienteIds } },
             select: { id: true, name: true },
           })
         : [],
       oppIds.length
         ? this.prisma.salesOpportunity.findMany({
-            where: { companyId, id: { in: oppIds } },
+            where: { ...(companyId ? { companyId } : {}), id: { in: oppIds } },
             select: { id: true, title: true },
           })
         : [],
@@ -291,7 +338,7 @@ export class VentasService {
   // que ya se registró en la visita (check-in, oferta, resultado).
   async updateVisit(
     id: number,
-    companyId: number,
+    companyIdSesion: number | null,
     data: {
       salesClientId?: number | null;
       opportunityId?: number | null;
@@ -299,9 +346,13 @@ export class VentasService {
       notes?: string | null;
       ubicacion?: UbicacionInput | null;
     },
+    actor?: ActorVisitas,
   ) {
-    const visita = await this.prisma.clientVisit.findFirst({ where: { id, companyId } });
+    const visita = await this.prisma.clientVisit.findFirst({
+      where: this.filtroVisita(id, companyIdSesion, actor),
+    });
     if (!visita) throw new NotFoundException('Visita no encontrada');
+    const companyId = visita.companyId;
     const cambiaCliente =
       data.salesClientId !== undefined && data.salesClientId !== visita.salesClientId;
     const clienteId = data.salesClientId === undefined ? visita.salesClientId : data.salesClientId;
@@ -353,16 +404,22 @@ export class VentasService {
   // «Cancelar» / «Registrar de todos modos». Ya confirmado, queda guardado como no verificado.
   async checkInVisit(
     id: number,
-    companyId: number,
-    _userId: number,
+    companyIdSesion: number | null,
+    userId: number,
     lat?: number,
     lng?: number,
     confirmado = false,
+    actor?: ActorVisitas,
   ) {
     const visit = await this.prisma.clientVisit.findFirst({
-      where: { id, companyId },
+      where: this.filtroVisita(id, companyIdSesion, actor),
     });
     if (!visit) throw new NotFoundException('Visita no encontrada');
+    // El check-in es la prueba de dónde estuvo QUIEN visita: gerencia ve el de todos pero no registra el de otro.
+    if (actor && visit.userId !== userId) {
+      throw new ForbiddenException('Solo quien tiene agendada la visita puede registrar su check-in.');
+    }
+    const companyId = visit.companyId;
 
     // Lugar de la visita: el suyo; si no, el de su oportunidad.
     let destino: { lat: number | null; lng: number | null } = {
@@ -411,7 +468,7 @@ export class VentasService {
 
   async completeVisit(
     id: number,
-    companyId: number,
+    companyIdSesion: number | null,
     userId: number,
     data: {
       commercialOffer?: string;
@@ -422,11 +479,13 @@ export class VentasService {
       // `commercialOffer` se arma con sus nombres y, si la visita tiene oportunidad, se suman a ella.
       serviceIds?: number[];
     },
+    actor?: ActorVisitas,
   ) {
     const visit = await this.prisma.clientVisit.findFirst({
-      where: { id, companyId },
+      where: this.filtroVisita(id, companyIdSesion, actor),
     });
     if (!visit) throw new NotFoundException('Visita no encontrada');
+    const companyId = visit.companyId;
 
     const ids = [...new Set((data.serviceIds ?? []).filter((n) => Number.isInteger(n)))];
     const servicios = ids.length
@@ -485,9 +544,15 @@ export class VentasService {
    * por qué no se cumplen las rutas): una opción de la lista fija o lo escrito en «Otro». `notes` es el
    * detalle opcional y se sigue añadiendo a las notas como antes.
    */
-  async cancelVisit(id: number, companyId: number, motivo: string | undefined, notes?: string) {
+  async cancelVisit(
+    id: number,
+    companyId: number | null,
+    motivo: string | undefined,
+    notes?: string,
+    actor?: ActorVisitas,
+  ) {
     const visit = await this.prisma.clientVisit.findFirst({
-      where: { id, companyId },
+      where: this.filtroVisita(id, companyId, actor),
     });
     if (!visit) throw new NotFoundException('Visita no encontrada');
     const m = (motivo ?? '').trim().slice(0, 200);
@@ -506,9 +571,9 @@ export class VentasService {
     });
   }
 
-  async deleteVisit(id: number, companyId: number) {
+  async deleteVisit(id: number, companyId: number | null, actor?: ActorVisitas) {
     const visit = await this.prisma.clientVisit.findFirst({
-      where: { id, companyId },
+      where: this.filtroVisita(id, companyId, actor),
     });
     if (!visit) throw new NotFoundException('Visita no encontrada');
     return this.prisma.clientVisit.delete({ where: { id } });
