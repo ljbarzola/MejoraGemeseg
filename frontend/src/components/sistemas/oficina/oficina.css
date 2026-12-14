@@ -1,0 +1,50 @@
+/* Sistemas › Oficina de agentes: página, ficha y precios. El dibujo de la planta y los puestos está en
+   dibujo/oficina-dibujo.css (compartido con el monitor local de desarrollo). */
+
+.of-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; margin-top: 16px; }
+@media (max-width: 1100px) { .of-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ficha lateral fija */
+.of-ficha {
+  position: sticky; top: 16px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px;
+  font-size: 0.82rem; max-height: calc(100vh - 32px); overflow-y: auto; color: #2d3748;
+}
+.of-ficha-vacia { color: #718096; margin: 0; }
+.of-ficha-cab { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.of-ficha-cab strong { font-size: 0.95rem; color: var(--azul-oscuro); overflow-wrap: anywhere; }
+.of-estado { font-size: 0.7rem; font-weight: 600; padding: 2px 8px; border: 1px solid; border-radius: 10px; white-space: nowrap; }
+.of-ficha-area { margin: 2px 0 0; font-size: 0.75rem; color: #718096; }
+.of-ficha-tarea { margin: 8px 0 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.of-ficha-datos { margin: 0; display: grid; gap: 4px; }
+.of-ficha-datos > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.of-ficha-datos dt { color: #718096; }
+.of-ficha-datos dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.of-ficha-datos dd.of-malo { color: #c53030; font-weight: 600; }
+.of-ficha-sub { margin: 12px 0 4px; font-weight: 700; font-size: 0.72rem; color: #718096; text-transform: uppercase; letter-spacing: 0.03em; }
+.of-ficha-espera { margin-top: 12px; padding: 8px 10px; border: 1px solid #f6d9a8; background: #fffaf0; border-radius: 10px; }
+.of-ficha-pie { margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+.of-ficha-enlace { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; padding: 7px 14px; font-size: 0.82rem; }
+
+/* Controles de la página */
+.of-barra { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.of-barra .casilla { display: inline-flex; align-items: center; gap: 8px; font-size: 0.85rem; color: #2d3748; cursor: pointer; }
+.of-barra .casilla input { accent-color: var(--azul-claro); width: auto; }
+.of-barra-der { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+/* Mismo tamaño que los botones de la cabecera (styles.css, .header-actions): 42 px de alto. */
+.of-barra-der .btn-secondary { height: 42px; padding: 0 18px; font-size: 0.9rem; white-space: nowrap; }
+.of-barra-der .btn-icon-toolbar { width: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.of-leyenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.75rem; color: #718096; }
+.of-leyenda i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+.of-aviso { margin-top: 12px; }
+
+/* Modal de precios */
+.of-precios-tabla { width: 100%; }
+.of-precios-tabla th { white-space: normal; }
+.of-precios-tabla td:first-child { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+.of-precios-tabla input {
+  width: 100%; min-width: 90px; padding: 8px 10px; border: 2px solid var(--borde-input); border-radius: 10px;
+  font-size: 0.9rem; font-family: inherit; outline: none; transition: border-color 0.2s; box-sizing: border-box;
+}
+.of-precios-tabla input:focus { border-color: var(--azul-claro); }
+.of-precios-tabla input.input-error { border-color: #e53e3e; }
+.of-precios-nota { margin: 10px 0 0; font-size: 0.78rem; color: #718096; }

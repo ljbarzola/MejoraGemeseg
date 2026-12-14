@@ -204,6 +204,7 @@ export class DriveController {
     return this.documentExtractionService.extractExpiry(
       driveFileId,
       req.user.companyId,
+      req.user.userId,
     );
   }
 

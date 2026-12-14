@@ -5,11 +5,13 @@ import {
   HttpStatus,
   ForbiddenException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AiProcessor, INTENT_SECTION } from './ai.processor';
 import { AgentesHistorialService } from './agentes-historial.service';
 import { VertexChatClient, ChatTurn } from './vertex-chat.client';
+import { IaLlamadasService, MetaLlamada } from './ia-llamadas/ia-llamadas.service';
 import {
   ALL_SECTIONS,
   PermissionsService,
@@ -176,6 +178,8 @@ export class AiService implements OnModuleInit {
     private permissionsService: PermissionsService,
     // Opcional para que las pruebas que arman AiService a mano no tengan que pasarlo.
     private historial?: AgentesHistorialService,
+    // Registro de llamadas para la Oficina de agentes; opcional por las pruebas que arman la clase a mano.
+    @Optional() private ia?: IaLlamadasService,
   ) {
     if (this.vertexChat.estaConfigurado()) {
       this.logger.log('Usando Google Vertex AI para Agente Gemeseg');
@@ -741,6 +745,10 @@ export class AiService implements OnModuleInit {
     auditoria?: Record<string, unknown>;
   }> {
     const basePrompt = await this.getSystemPromptForAgent(agentId);
+    // Quién pregunta y a qué agente: la Oficina de agentes anota cada llamada (la segunda, con los datos, también).
+    const registro = this.ia
+      ? await this.ia.metaAgentePorId(agentId, 'Respondiendo una pregunta', { companyId, userId })
+      : undefined;
     const allowedKeys =
       allowedKeysParam ?? (await this.getAllowedSectionKeys(companyId, userId));
     const esVentas = perfil === 'VENTAS';
@@ -788,6 +796,7 @@ export class AiService implements OnModuleInit {
         perfil,
         message,
         chatHistory,
+        registro,
         dataResult: datosCliente,
         tokensPrevios: 0,
         auditoria: {
@@ -804,8 +813,8 @@ export class AiService implements OnModuleInit {
       chatHistory,
       `[Contexto: ${context}] ${message}`,
       seccion
-        ? { maxOutputTokens: 4096, nivel: 'fuerte' }
-        : { nivel: 'ligero' },
+        ? { maxOutputTokens: 4096, nivel: 'fuerte', registro }
+        : { nivel: 'ligero', registro },
     );
 
     const intentMatch = result.reply.match(
@@ -864,6 +873,7 @@ export class AiService implements OnModuleInit {
       perfil,
       message,
       chatHistory,
+      registro,
       dataResult,
       tokensPrevios: result.tokensUsed,
       auditoria: {
@@ -883,6 +893,7 @@ export class AiService implements OnModuleInit {
     perfil: PerfilAgente;
     message: string;
     chatHistory: ChatTurn[];
+    registro?: MetaLlamada;
     dataResult: string;
     tokensPrevios: number;
     auditoria: Record<string, unknown>;
@@ -895,14 +906,15 @@ export class AiService implements OnModuleInit {
     const esVentas = perfil === 'VENTAS';
     const especializado = perfil !== 'GENERAL';
     const historial = especializado ? historialParaDatos(p.chatHistory) : [];
+    const registroDatos = p.registro ? { ...p.registro, accion: 'Redactando respuesta con datos' } : undefined;
     try {
       const finalResult = await this.vertexChat.sendChat(
         this.systemRedaccion(perfil),
         historial,
         `Datos del sistema:\n${dataResult}\n\nPregunta original: ${message}`,
         especializado
-          ? { maxOutputTokens: 4096, nivel: 'fuerte' }
-          : { nivel: 'ligero' },
+          ? { maxOutputTokens: 4096, nivel: 'fuerte', registro: registroDatos }
+          : { nivel: 'ligero', registro: registroDatos },
       );
       let reply = finalResult.reply || dataResult;
       let extra: Record<string, unknown> = {};

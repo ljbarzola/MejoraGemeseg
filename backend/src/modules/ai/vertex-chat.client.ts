@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { GoogleAuthService } from '../../common/services/google-auth.service';
 import {
   modeloVertex,
@@ -6,6 +6,7 @@ import {
   vertexLocation,
   vertexUrl,
 } from '../../common/utils/vertex-endpoint.util';
+import { IaLlamadasService, MetaLlamada, medirIa } from './ia-llamadas/ia-llamadas.service';
 
 export interface ChatTurn {
   role: 'user' | 'assistant';
@@ -24,7 +25,11 @@ export interface ChatTurn {
 export class VertexChatClient {
   private readonly logger = new Logger(VertexChatClient.name);
 
-  constructor(private readonly googleAuth: GoogleAuthService) {}
+  // IaLlamadasService es opcional: las pruebas arman la clase a mano y el registro nunca debe frenar la llamada.
+  constructor(
+    private readonly googleAuth: GoogleAuthService,
+    @Optional() private readonly ia?: IaLlamadasService,
+  ) {}
 
   private get project(): string {
     return process.env.GOOGLE_VERTEX_PROJECT || '';
@@ -43,12 +48,39 @@ export class VertexChatClient {
     return modeloVertex(nivel, 'chat');
   }
 
+  /**
+   * `registro`: si viene, la llamada queda anotada en la Oficina de agentes (quién, qué hacía, tokens,
+   * si salió bien). Sin él la llamada funciona igual y no se anota.
+   */
   async sendChat(
     systemPrompt: string,
     history: ChatTurn[],
     newMessage: string,
+    opciones?: {
+      maxOutputTokens?: number;
+      nivel?: NivelModelo;
+      busquedaWeb?: boolean;
+      registro?: MetaLlamada;
+    },
+  ): Promise<{ reply: string; tokensUsed: number; tokensEntrada: number; tokensSalida: number }> {
+    const registro = opciones?.registro;
+    if (!registro) return this.ejecutarChat(systemPrompt, history, newMessage, opciones);
+    const meta: MetaLlamada = {
+      ...registro,
+      modelo: registro.modelo ?? this.modeloPara(opciones?.nivel ?? 'ligero'),
+    };
+    return medirIa(this.ia, meta, async () => {
+      const r = await this.ejecutarChat(systemPrompt, history, newMessage, opciones);
+      return { valor: r, tokensEntrada: r.tokensEntrada, tokensSalida: r.tokensSalida };
+    });
+  }
+
+  private async ejecutarChat(
+    systemPrompt: string,
+    history: ChatTurn[],
+    newMessage: string,
     opciones?: { maxOutputTokens?: number; nivel?: NivelModelo; busquedaWeb?: boolean },
-  ): Promise<{ reply: string; tokensUsed: number }> {
+  ): Promise<{ reply: string; tokensUsed: number; tokensEntrada: number; tokensSalida: number }> {
     const token = await this.googleAuth.getAccessToken();
     const url = vertexUrl(
       this.project,
@@ -104,7 +136,9 @@ export class VertexChatClient {
       ? partes.map((p) => p.text ?? '').join('').trim()
       : partes[0]?.text?.trim();
     const tokensUsed: number = data?.usageMetadata?.totalTokenCount || 0;
+    const tokensEntrada: number = data?.usageMetadata?.promptTokenCount || 0;
+    const tokensSalida: number = data?.usageMetadata?.candidatesTokenCount || 0;
 
-    return { reply: text || 'No pude generar una respuesta.', tokensUsed };
+    return { reply: text || 'No pude generar una respuesta.', tokensUsed, tokensEntrada, tokensSalida };
   }
 }

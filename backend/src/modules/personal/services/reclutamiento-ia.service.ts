@@ -1,8 +1,9 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import { GoogleAuthService } from '../../../common/services/google-auth.service';
+import { IaLlamadasService, medirIa, usoDeVertex } from '../../ai/ia-llamadas/ia-llamadas.service';
 import {
   modeloVertex,
   vertexLocation,
@@ -179,7 +180,43 @@ export class ReclutamientoIaService {
     private readonly prisma: PrismaService,
     private readonly driveService: DriveService,
     private readonly googleAuth: GoogleAuthService,
+    // Anota cada llamada en la Oficina de agentes (opcional: el registro nunca frena el análisis).
+    @Optional() private readonly ia?: IaLlamadasService,
   ) {}
+
+  /**
+   * Hace la llamada a Vertex y la anota en la Oficina de agentes (clave rrhh-reclutamiento). Devuelve el JSON de
+   * la respuesta; si Vertex responde con error lanza «el servicio respondió N» (el detalle crudo solo va al log).
+   */
+  private async llamarVertex(
+    accion: string,
+    companyId: number,
+    hacerFetch: () => Promise<Response>,
+  ): Promise<any> {
+    return medirIa(
+      this.ia,
+      {
+        agenteClave: 'rrhh-reclutamiento',
+        agenteNombre: 'Reclutamiento con IA',
+        area: 'RRHH',
+        accion,
+        companyId,
+        modelo: modelo(),
+      },
+      async () => {
+        const response = await hacerFetch();
+        if (!response.ok) {
+          const errorBody = await response.text();
+          // El detalle crudo del API queda en el log; hacia arriba solo viaja el
+          // código, para no filtrar rutas internas del proyecto de GCP a la UI.
+          this.logger.error(`Vertex AI ${response.status}: ${errorBody}`);
+          throw new Error(`el servicio respondió ${response.status}`);
+        }
+        const d: any = await response.json();
+        return { valor: d, ...usoDeVertex(d) };
+      },
+    );
+  }
 
   private get project(): string {
     return process.env.GOOGLE_VERTEX_PROJECT || '';
@@ -286,6 +323,7 @@ export class ReclutamientoIaService {
         buffer,
         requisitos,
         totalPaginas,
+        companyId,
       );
       documentos = resultado.documentos;
       finishReason = resultado.finishReason;
@@ -462,12 +500,12 @@ export class ReclutamientoIaService {
 
     const filasRequeridos = await Promise.all(
       requeridos.map((item) =>
-        this.revisarUnRequerido(porId.get(item.driveFileId), item),
+        this.revisarUnRequerido(porId.get(item.driveFileId), item, companyId),
       ),
     );
     const filasAdicionales = await Promise.all(
       adicionales.map((item) =>
-        this.revisarUnAdicional(porId.get(item.driveFileId), item.driveFileId),
+        this.revisarUnAdicional(porId.get(item.driveFileId), item.driveFileId, companyId),
       ),
     );
 
@@ -490,6 +528,7 @@ export class ReclutamientoIaService {
   private async revisarUnRequerido(
     archivo: { id: string; name: string; mimeType?: string } | undefined,
     item: { requisito: string; driveFileId: string },
+    companyId: number,
   ): Promise<RevisionRequerido> {
     const base = {
       requisito: item.requisito,
@@ -531,6 +570,7 @@ Dime si el contenido ES realmente ese documento y no otro parecido.
 "probabilidad" es un entero 0-100. "confianza" es "alta" solo desde 85 y si puedes citar una frase visible; "media" entre 55 y 84; "baja" por debajo de 55.
 "notas" es una frase corta en español: por qué sí o por qué no.
 Responde ÚNICAMENTE con un objeto JSON: {"probabilidad": <0-100>, "confianza": "alta"|"media"|"baja", "evidencia": "<frase visible>" o null, "notas": "<frase>"}`,
+        { companyId, accion: 'Revisando un documento de un postulante' },
       );
       if (!obj) {
         return {
@@ -567,6 +607,7 @@ Responde ÚNICAMENTE con un objeto JSON: {"probabilidad": <0-100>, "confianza": 
   private async revisarUnAdicional(
     archivo: { id: string; name: string; mimeType?: string } | undefined,
     driveFileId: string,
+    companyId: number,
   ): Promise<RevisionAdicional> {
     const base = { driveFileId, fileName: archivo?.name || '' };
     if (!archivo) {
@@ -586,6 +627,7 @@ Responde ÚNICAMENTE con un objeto JSON: {"probabilidad": <0-100>, "confianza": 
         mime,
         `Mira este archivo y di en una sola frase en español qué documento es (por ejemplo "cédula de ciudadanía", "papeleta de votación", "foto personal", "contrato de trabajo"). Si no se puede saber, dilo.
 Responde ÚNICAMENTE con un objeto JSON: {"descripcion": "<una frase>"}`,
+        { companyId, accion: 'Identificando un archivo de un postulante' },
       );
       const descripcion =
         typeof obj?.descripcion === 'string' && obj.descripcion.trim()
@@ -619,10 +661,11 @@ Responde ÚNICAMENTE con un objeto JSON: {"descripcion": "<una frase>"}`,
     buffer: Buffer,
     mime: string,
     prompt: string,
+    quien: { companyId: number; accion: string },
   ): Promise<any | null> {
     const token = await this.getAccessToken();
     const url = vertexUrl(this.project, this.location, modelo());
-    const response = await fetch(url, {
+    const data: any = await this.llamarVertex(quien.accion, quien.companyId, () => fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -645,13 +688,7 @@ Responde ÚNICAMENTE con un objeto JSON: {"descripcion": "<una frase>"}`,
           thinkingConfig: { thinkingBudget: 0 },
         },
       }),
-    });
-    if (!response.ok) {
-      const errorBody = await response.text();
-      this.logger.error(`Vertex AI ${response.status}: ${errorBody}`);
-      throw new Error(`el servicio respondió ${response.status}`);
-    }
-    const data: any = await response.json();
+    }));
     const texto: string = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
     if (!texto) return null;
     let limpio = texto;
@@ -790,12 +827,13 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
     buffer: Buffer,
     requisitos: string[],
     totalPaginas: number,
+    companyId: number,
   ): Promise<{ documentos: DocumentoDetectado[] | null; finishReason?: string }> {
     const token = await this.getAccessToken();
     const prompt = await this.buildPrompt(requisitos, totalPaginas);
     const url = vertexUrl(this.project, this.location, modelo());
 
-    const response = await fetch(url, {
+    const data: any = await this.llamarVertex('Buscando documentos dentro de un PDF', companyId, () => fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -836,17 +874,8 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
           thinkingConfig: { thinkingBudget: 0 },
         },
       }),
-    });
+    }));
 
-    if (!response.ok) {
-      const errorBody = await response.text();
-      // El detalle crudo del API queda en el log; hacia arriba solo viaja el
-      // código, para no filtrar rutas internas del proyecto de GCP a la UI.
-      this.logger.error(`Vertex AI ${response.status}: ${errorBody}`);
-      throw new Error(`el servicio respondió ${response.status}`);
-    }
-
-    const data: any = await response.json();
     const candidato = data?.candidates?.[0];
     const finishReason: string | undefined = candidato?.finishReason;
     const texto: string = candidato?.content?.parts?.[0]?.text?.trim() || '';

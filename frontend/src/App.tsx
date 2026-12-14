@@ -24,7 +24,7 @@ import { usePerm } from './contexts/PermissionsContext';
 import { PermissionsProvider } from './contexts/PermissionsContext';
 import { SidebarProvider, useSidebar } from './contexts/SidebarContext';
 import { usePermissions } from './hooks/usePermissions';
-import { isAuthenticated } from './services/auth.service';
+import { isAuthenticated, getUser } from './services/auth.service';
 import { esDominioDeQuejas } from './services/publicComplaint.service';
 
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
@@ -218,6 +218,19 @@ function SectionRoute({ section, children }: { section: string; children: React.
     // quien la tuviera en "no" lo dejaba en un bucle de redirecciones con la
     // pantalla en blanco (reportado por el usuario: "a unas cuentas les sale
     // el bienvenido y a otras no").
+    if (!landingRoute) return <SinSeccionesDisponibles />;
+    return <Navigate to={landingRoute} replace />;
+  }
+  return <>{children}</>;
+}
+
+// Sistemas → Agentes: la ve quien tenga SISTEMAS; el administrador de empresa y el gerente (rol MANAGER) entran
+// aunque no tengan Sistemas, pero AgentsPage les muestra solo la pestaña «Oficina» (el servidor aplica la misma regla).
+function OficinaRoute({ children }: { children: React.ReactNode }) {
+  const { canView, loading, landingRoute } = usePerm();
+  if (loading) return <LoadingFallback />;
+  const rol = getUser()?.role;
+  if (!canView('SISTEMAS') && rol !== 'ADMIN' && rol !== 'MANAGER') {
     if (!landingRoute) return <SinSeccionesDisponibles />;
     return <Navigate to={landingRoute} replace />;
   }
@@ -715,9 +728,11 @@ function AppInner() {
         <Route path="/ventas/contratos/configuracion" element={<RedirectTo to="/ventas/documentacion/configuracion" />} />
         <Route path="/ventas/contratos/configuracion/:id" element={<RedirectTo to="/ventas/documentacion/configuracion/:id" />} />
         <Route path="/ventas/contratos/plantillas" element={<RedirectTo to="/ventas/documentacion/plantillas" />} />
+        {/* La oficina fue una página propia unas horas (2026-12-14); hoy es una pestaña de Agentes. */}
+        <Route path="/sistemas/oficina" element={<Navigate to="/sistemas/agentes?pestana=oficina" replace />} />
         <Route path="/sistemas/dashboard" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><SistemasDashboardPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/sistemas/herramientas" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><ToolsPage /></SectionRoute></ProtectedLayout>} />
-        <Route path="/sistemas/agentes" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><AgentsPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/sistemas/agentes" element={<ProtectedLayout><OficinaRoute><AgentsPage /></OficinaRoute></ProtectedLayout>} />
         <Route path="/sistemas/mejora-continua" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><MejoraContinuaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/sistemas/base-conocimiento" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><KnowledgeBasePage /></SectionRoute></ProtectedLayout>} />
         <Route path="/sistemas/soporte" element={<ProtectedLayout><SectionRoute section="SISTEMAS"><SoporteTecnicoPage /></SectionRoute></ProtectedLayout>} />

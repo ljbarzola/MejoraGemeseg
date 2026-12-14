@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { GoogleAuthService } from '../../../../common/services/google-auth.service';
 import {
   modeloVertex,
@@ -10,6 +10,7 @@ import {
   normalizarLecturaEntrega,
   type LecturaEntrega,
 } from './entrega-revision.util';
+import { IaLlamadasService, MetaLlamada, medirIa } from '../../../ai/ia-llamadas/ia-llamadas.service';
 
 export const TIPOS_LEIBLES_ENTREGA = [
   'image/jpeg',
@@ -53,7 +54,11 @@ export class LecturaEntregaError extends Error {
 export class EntregaLectorService {
   private readonly logger = new Logger(EntregaLectorService.name);
 
-  constructor(private readonly googleAuth: GoogleAuthService) {}
+  constructor(
+    private readonly googleAuth: GoogleAuthService,
+    // Anota cada lectura en la Oficina de agentes (opcional: el registro nunca frena la lectura).
+    @Optional() private readonly ia?: IaLlamadasService,
+  ) {}
 
   private get project(): string {
     return process.env.GOOGLE_VERTEX_PROJECT || '';
@@ -64,6 +69,20 @@ export class EntregaLectorService {
   }
 
   async leer(
+    buffer: Buffer,
+    mime: string,
+    hoy: string,
+    instruccionesDeLaEmpresa: string,
+    registro?: MetaLlamada,
+  ): Promise<ResultadoLecturaEntrega> {
+    if (!registro) return this.leerSinRegistro(buffer, mime, hoy, instruccionesDeLaEmpresa);
+    return medirIa(this.ia, { ...registro, modelo: registro.modelo ?? modeloVertex('fuerte') }, async () => {
+      const r = await this.leerSinRegistro(buffer, mime, hoy, instruccionesDeLaEmpresa);
+      return { valor: r, tokensEntrada: r.tokensEntrada ?? undefined, tokensSalida: r.tokensSalida ?? undefined };
+    });
+  }
+
+  private async leerSinRegistro(
     buffer: Buffer,
     mime: string,
     hoy: string,

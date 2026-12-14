@@ -52,8 +52,8 @@ export class ConciliacionController {
   @Post('leer-con-ia')
   @Section('CONTABILIDAD', 'write')
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: MAX_BYTES_EXTRACTO_IA } }))
-  leerConIa(@UploadedFile() archivo?: Archivo) {
-    return this.lector.leer(archivo?.buffer);
+  leerConIa(@Req() req: any, @UploadedFile() archivo?: Archivo) {
+    return this.lector.leer(archivo?.buffer, { companyId: this.empresa(req), userId: req.user.userId });
   }
 
   /** Importa los movimientos que la persona revisó (y pudo corregir o quitar) en la vista previa de la lectura con IA. */

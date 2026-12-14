@@ -13,6 +13,7 @@ import {
   saveStoredFile,
 } from '../../../common/utils/stored-file.util';
 import { AgentRunService } from '../../agents/agent-run.service';
+import { metaDeAgente } from '../../ai/ia-llamadas/ia-llamadas.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PermissionsService } from '../../permissions/permissions.service';
 import {
@@ -416,6 +417,11 @@ export class BitacorasService {
           : agente!.instructions,
         pistaDeLaPersona,
         tipoEntidad,
+        metaDeAgente(
+          { id: agentId, name: agentNombre, scope: SCOPE_BITACORAS },
+          'Leyendo la foto de una bitácora',
+          { companyId: actor.companyId, userId: actor.userId, userNombre: actor.nombre },
+        ),
       );
       if (r.lectura.dotacion) {
         r.lectura.dotacion = await this.aplicarAmbitosRecordados(

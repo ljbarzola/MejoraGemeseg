@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { Activity, BookOpen, FileText, MessagesSquare, Trash2, Pencil, Bot } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Activity, BookOpen, Building2, FileText, MessagesSquare, Trash2, Pencil, Bot } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import {
@@ -16,6 +17,8 @@ import AgenteDocModal from '../../components/sistemas/AgenteDocModal';
 import ActividadAgentes from '../../components/sistemas/ActividadAgentes';
 import HistorialPreguntasAgentes from '../../components/sistemas/HistorialPreguntasAgentes';
 import PromptRealModal from '../../components/sistemas/PromptRealModal';
+import OficinaPanel from '../../components/sistemas/oficina/OficinaPanel';
+import { usePerm } from '../../contexts/PermissionsContext';
 
 const SCOPE_OPTIONS = [
   { value: 'GLOBAL', label: 'Global', desc: 'Accede a toda la informacion del sistema' },
@@ -61,10 +64,20 @@ function quienLoVe(agent: Agent): string {
   return 'todas las personas de la empresa';
 }
 
+type Pestana = 'agentes' | 'preguntas' | 'actividad' | 'oficina';
+const PESTANAS: Pestana[] = ['agentes', 'preguntas', 'actividad', 'oficina'];
+
 export default function AgentsPage() {
+  // El administrador de empresa y el gerente entran aquí sin la sección SISTEMAS: para ellos la página es solo la
+  // pestaña «Oficina» (el resto del módulo y sus endpoints siguen cerrados). Mismo criterio que OficinaRoute (App.tsx).
+  const { canView } = usePerm();
+  const soloOficina = !canView('SISTEMAS');
+  const [params, setParams] = useSearchParams();
+  const pedida = params.get('pestana') as Pestana | null;
+  const pestana: Pestana = soloOficina ? 'oficina' : pedida && PESTANAS.includes(pedida) ? pedida : 'agentes';
+  const setPestana = (p: Pestana) => setParams(p === 'agentes' ? {} : { pestana: p }, { replace: true });
   const [catalog, setCatalog] = useState<(Agent & { _count: { userLinks: number } })[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [pestana, setPestana] = useState<'agentes' | 'preguntas' | 'actividad'>('agentes');
+  const [loading, setLoading] = useState(!soloOficina);
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -89,8 +102,11 @@ export default function AgentsPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadData(); }, []);
-  useEffect(() => { getAgentDocs().then(setDocs).catch(() => setDocs([])); }, []);
+  useEffect(() => {
+    if (soloOficina) return;
+    loadData();
+    getAgentDocs().then(setDocs).catch(() => setDocs([]));
+  }, [soloOficina]);
 
   function openCreateModal() {
     setCreateForm({ name: '', systemMsg: '', scope: 'GLOBAL' });
@@ -159,25 +175,30 @@ export default function AgentsPage() {
       <PageHeader
         eyebrow="Sistemas"
         title="Agentes de IA"
-        description="Qué agentes hay, quién los ve (quien tiene el módulo ve sus agentes), qué se les ha preguntado, su prompt real y qué han hecho los que trabajan solos."
-        actions={
-          <button className="auth-btn" onClick={openCreateModal}>+ Nuevo agente</button>
-        }
+        description={soloOficina
+          ? 'Qué está haciendo ahora cada agente de IA de la empresa, por área.'
+          : 'Qué agentes hay, quién los ve (quien tiene el módulo ve sus agentes), qué se les ha preguntado, su prompt real, qué han hecho los que trabajan solos y qué hacen ahora en la oficina.'}
+        actions={!soloOficina && pestana !== 'oficina' ? <button className="auth-btn" onClick={openCreateModal}>+ Nuevo agente</button> : undefined}
       />
 
-      <PageTabs
-        label="Secciones de Agentes de IA"
-        value={pestana}
-        onChange={setPestana}
-        tabs={[
-          { key: 'agentes', label: `Agentes (${catalog.length})`, icon: Bot },
-          { key: 'preguntas', label: 'Historial de preguntas', icon: MessagesSquare },
-          { key: 'actividad', label: 'Actividad automática', icon: Activity, title: 'Lo que han hecho los agentes que trabajan solos' },
-        ]}
-      />
+      {!soloOficina && (
+        <PageTabs
+          label="Secciones de Agentes de IA"
+          value={pestana}
+          onChange={setPestana}
+          tabs={[
+            { key: 'agentes', label: `Agentes (${catalog.length})`, icon: Bot },
+            { key: 'preguntas', label: 'Historial de preguntas', icon: MessagesSquare },
+            { key: 'actividad', label: 'Actividad automática', icon: Activity, title: 'Lo que han hecho los agentes que trabajan solos' },
+            { key: 'oficina', label: 'Oficina', icon: Building2, title: 'Qué está haciendo ahora cada agente, por área' },
+          ]}
+        />
+      )}
 
       <div className="admin-section">
-        {loading ? (
+        {pestana === 'oficina' ? (
+          <OficinaPanel />
+        ) : loading ? (
           <div className="loading-state">Cargando agentes...</div>
         ) : pestana === 'preguntas' ? (
           <HistorialPreguntasAgentes />

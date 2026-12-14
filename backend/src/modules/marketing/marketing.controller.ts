@@ -135,8 +135,8 @@ export class MarketingController {
   @Post('canales/clasificar-extra')
   @HttpCode(200)
   @Section('MARKETING', 'write')
-  clasificarCanalExtra(@Body() dto: ClasificarCanalExtraDto) {
-    return this.service.clasificarCanalExtra(dto.nombre);
+  clasificarCanalExtra(@Req() req: any, @Body() dto: ClasificarCanalExtraDto) {
+    return this.service.clasificarCanalExtra(dto.nombre, { companyId: this.empresa(req), userId: req.user.userId });
   }
 
   @Get('conexiones')

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficina de agentes · Desarrollo</title>
+<link rel="stylesheet" href="/dibujo/oficina-dibujo.css">
+<link rel="stylesheet" href="/estilos.css">
+</head>
+<body>
+<main class="marco">
+  <header class="cabecera">
+    <div>
+      <p class="eyebrow">Desarrollo · solo en este equipo</p>
+      <h1>Oficina de agentes</h1>
+      <p class="ayuda">Agentes de Claude Code trabajando en este PC, por área del sistema. No incluye rutinas en la nube (Mejora continua se ve en la app).</p>
+    </div>
+    <div class="cabecera-lado">
+      <div class="leyenda" id="leyenda"></div>
+      <div class="controles">
+        <label class="check"><input type="checkbox" id="ocultarLibres"> Ocultar libres</label>
+        <button type="button" id="limpiar" class="btn-sec">Quitar terminados</button>
+        <span id="conexion" class="conexion">Conectando…</span>
+      </div>
+    </div>
+  </header>
+  <div class="cuerpo">
+    <div id="oficina" class="pz-planta"></div>
+    <aside id="ficha" class="ficha"></aside>
+  </div>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
