@@ -244,5 +244,5 @@ th:hover > .cf-btn,
 .tasks-table.tabla-compacta .cf-btn { right: 6px; }
 
 /* Panel con dos filtros en un mismo botón (columna «Personas»): cada sección lleva su subtítulo. */
-.cf-subtitulo { margin: 0; padding: 10px 14px 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--azul-claro); }
-.cf-subtitulo ~ .cf-subtitulo { border-top: 1px solid #edf2f7; margin-top: 6px; padding-top: 10px; }
+.cf-seccion-titulo { margin: 0; padding: 10px 14px 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--azul-claro); }
+.cf-seccion-titulo ~ .cf-seccion-titulo { border-top: 1px solid #edf2f7; margin-top: 6px; padding-top: 10px; }

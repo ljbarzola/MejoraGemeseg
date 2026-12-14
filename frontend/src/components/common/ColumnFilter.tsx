@@ -357,7 +357,7 @@ function PanelValores({ cf, col, subtitulo, simple = false }: { cf: ControlFiltr
 
   return (
     <>
-      {subtitulo && <p className="cf-subtitulo">{subtitulo}</p>}
+      {subtitulo && <p className="cf-seccion-titulo">{subtitulo}</p>}
       {opciones.length > 6 && (
         <div className="cf-buscador">
           <Search size={14} aria-hidden />
