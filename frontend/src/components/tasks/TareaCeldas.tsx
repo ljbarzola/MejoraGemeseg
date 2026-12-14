@@ -29,7 +29,6 @@ export function CeldaAvance({ progress }: { progress?: number | null }) {
 
 /** «Mi papel»: una píldora por cada calidad en que la persona participa en la tarea. */
 export function CeldaPapeles({ papeles }: { papeles: PapelEnTarea[] }) {
-  if (papeles.length === 0) return <span className="persona-celda-vacia">—</span>;
   return (
     <span className="papel-pildoras">
       {papeles.map((p) => (

@@ -29,7 +29,7 @@ export class TasksController {
     @Query('assignedToMe') assignedToMe?: string,
     @Query('projectId') projectId?: string,
   ) {
-    return this.tasksService.findMyTasks(req.user.userId, {
+    return this.tasksService.findMyTasks(req.user.userId, req.user.role, {
       status,
       assignedToMe: assignedToMe === 'true',
       sinProyecto: projectId === 'none',

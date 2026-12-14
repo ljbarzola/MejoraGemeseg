@@ -8,7 +8,7 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe, papelesDe, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
+import { responsablesDe, enCopiaDe, papelesDe, rangoDePapeles, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
 import { CeldaPersonas, CeldaAvance, CeldaPapeles } from '../../components/tasks/TareaCeldas';
 import type { AdminUser } from '../../services/user.service';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
@@ -149,7 +149,7 @@ export default function ProjectDetailPage() {
     { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
     {
-      key: 'miPapel', etiqueta: 'Mi papel', tipo: 'valores', orden: PAPEL_ORDEN, vacio: 'Sin papel',
+      key: 'miPapel', etiqueta: 'Mi papel', tipo: 'valores', orden: PAPEL_ORDEN, 
       getValues: (t) => papelesDe(t, getUser()?.id).map((x) => ({ valor: x, etiqueta: PAPEL_LABELS[x] })),
     },
     {
@@ -182,7 +182,7 @@ export default function ProjectDetailPage() {
       title: (t) => t.title,
       status: (t) => STATUS_ORDER[t.status] ?? 99,
       priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
-      miPapel: (t) => PAPEL_ORDEN.findIndex((x) => papelesDe(t, getUser()?.id).includes(x)),
+      miPapel: (t) => rangoDePapeles(papelesDe(t, getUser()?.id)),
       createdBy: (t) => t.createdBy?.fullName ?? null,
       assignee: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
       enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],

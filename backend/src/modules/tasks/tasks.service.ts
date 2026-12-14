@@ -874,6 +874,7 @@ export class TasksService implements OnModuleInit {
 
   async findMyTasks(
     userId: number,
+    role: UserRole,
     filters: {
       status?: string;
       assignedToMe?: boolean;
@@ -881,17 +882,17 @@ export class TasksService implements OnModuleInit {
       sinProyecto?: boolean;
     },
   ) {
-    // Mis tareas = las de los proyectos donde soy miembro + las «Sin proyecto» que
-    // creé o que me asignaron (como Responsable o En copia).
-    const sinProyectoMias = {
-      projectId: null,
-      OR: [{ createdById: userId }, { assignees: { some: { userId } } }],
-    };
-    const and: any[] = [
-      {
-        OR: [{ project: { members: { some: { userId } } } }, sinProyectoMias],
-      },
+    // Mis tareas = TODAS las de los proyectos donde soy miembro (participe o no en cada una) + las «Sin proyecto»
+    // que creé o que me asignaron (como Responsable o En copia) + las de OTROS proyectos donde aparezco como
+    // creador, Responsable o En copia. Un administrador ve exactamente lo de antes (no se le amplía nada).
+    const mias = [{ createdById: userId }, { assignees: { some: { userId } } }];
+    const sinProyectoMias = { projectId: null, OR: mias };
+    const alcance: any[] = [
+      { project: { members: { some: { userId } } } },
+      sinProyectoMias,
     ];
+    if (role !== UserRole.ADMIN) alcance.push(...mias);
+    const and: any[] = [{ OR: alcance }];
 
     if (filters.status) {
       and.push({ status: filters.status });
