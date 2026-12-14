@@ -4,7 +4,6 @@ import { mensajeDeError } from '../custodias/ClienteSelect';
 import { setFechaIngresoGuardia } from '../../services/entidades.service';
 
 /** Hoy en Ecuador (UTC-5) como AAAA-MM-DD: la fecha de ingreso no puede ser posterior. */
-const hoyEcuador = () => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
 
 /**
  * «Editar fecha de ingreso» (Operaciones): corrige SOLO el día en que entró el guardia. El estado (activo o fuera)
@@ -24,15 +23,14 @@ export default function GuardiaFechaIngresoModal({
   const [fecha, setFecha] = useState(fechaActual ?? '');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const hoy = hoyEcuador();
 
   // Obligatoria: el botón queda apagado mientras esté vacía y «Falta: …» lleva hasta el campo.
   const faltan = fecha ? [] : [{ id: 'guardia-fecha-ingreso', etiqueta: 'Fecha de ingreso' }];
 
   async function guardar() {
     setError('');
-    if (fecha > hoy) {
-      setError('La fecha de ingreso no puede ser futura.');
+    if (fecha > '2100-12-31') {
+      setError('La fecha de ingreso no puede ser posterior a 2100.');
       return;
     }
     setSaving(true);
@@ -61,7 +59,7 @@ export default function GuardiaFechaIngresoModal({
     >
       <div className="form-group">
         <label htmlFor="guardia-fecha-ingreso">Fecha de ingreso *</label>
-        <input id="guardia-fecha-ingreso" type="date" value={fecha} max={hoy} min="1950-01-01" onChange={(e) => setFecha(e.target.value)} />
+        <input id="guardia-fecha-ingreso" type="date" value={fecha} max="2100-12-31" min="1950-01-01" onChange={(e) => setFecha(e.target.value)} />
       </div>
       <div className="form-group">
         <label>Estado</label>

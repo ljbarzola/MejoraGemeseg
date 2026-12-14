@@ -1,9 +1,8 @@
 import {
   abrirHistorialPuesto, borrarFilaManual, cerrarHistorialDePuestos, cerrarHistorialPuesto, listarHistorialPuestos, renombrarClaveHistorial,
-  validarCierre, validarDesdeIngreso, validarDiaHistorial, validarHastaDesde, validarSinSuperponer,
+  validarCierre, validarDiaHistorial, validarHastaDesde, validarSinSuperponer,
 } from './persona-puesto-historial.util';
 import { BadRequestException } from '@nestjs/common';
-import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import { PERSONA_PUESTO_HISTORIAL_CARGA_INICIAL } from '../../../prisma/persona-puesto-historial.schema';
 
 describe('historial de puestos por persona', () => {
@@ -43,19 +42,16 @@ describe('historial de puestos por persona', () => {
   });
 
   describe('fechas del pasado', () => {
-    it('acepta un día pasado real y rechaza futuro, anterior a 1950 y fechas inventadas', () => {
+    it('acepta días pasados y futuros (1950-2100) y rechaza lo anterior a 1950, lo posterior a 2100 y fechas inventadas', () => {
       expect(validarDiaHistorial('2024-03-15', 'Desde')).toBe('2024-03-15');
-      expect(() => validarDiaHistorial('2999-01-01', 'Hasta')).toThrow('no puede ser futura');
+      expect(validarDiaHistorial('2031-06-01', 'Hasta')).toBe('2031-06-01');
+      expect(() => validarDiaHistorial('2101-01-01', 'Hasta')).toThrow('posterior a 2100');
       expect(() => validarDiaHistorial('1949-12-31', 'Desde')).toThrow('anterior a 1950');
       expect(() => validarDiaHistorial('2024-02-31', 'Desde')).toThrow('no es válida');
       expect(() => validarDiaHistorial('', 'Desde')).toThrow(BadRequestException);
-      expect(validarDiaHistorial(hoyEcuador(), 'Hasta')).toBe(hoyEcuador());
     });
 
-    it('«Desde» no puede ser anterior al ingreso a la empresa y «Hasta» no puede ser anterior a «Desde»', () => {
-      expect(() => validarDesdeIngreso('2023-01-01', '2024-05-10')).toThrow('es anterior a su ingreso a la empresa (10/05/2024)');
-      expect(() => validarDesdeIngreso('2024-05-10', '2024-05-10')).not.toThrow();
-      expect(() => validarDesdeIngreso('1999-01-01', null)).not.toThrow();
+    it('«Hasta» no puede ser anterior a «Desde»', () => {
       expect(() => validarHastaDesde('2024-05-10', '2024-05-09')).toThrow('no puede ser anterior a la fecha «Desde»');
     });
 

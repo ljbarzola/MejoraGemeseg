@@ -59,15 +59,16 @@ describe('CPPuestosService: quitar guardia y turnos por reasignar', () => {
     expect(abrir).toContain('FICHA_OPERACIONES');
   });
 
-  it('asignar con un «Desde» anterior al ingreso se rechaza antes de guardar nada', async () => {
+  it('asignar con un «Desde» anterior al ingreso o futuro NO se bloquea; solo una fecha fuera de 1950-2100 se rechaza antes de guardar', async () => {
     prisma.cPPuestoGuardia.findFirst.mockResolvedValue(null);
-    const crear = jest.fn();
+    const crear = jest.fn().mockResolvedValue({ id: 1, cedula: '0912345678' });
     (prisma as unknown as { cPPuestoGuardia: { create: jest.Mock } }).cPPuestoGuardia.create = crear;
     prisma.$queryRaw.mockResolvedValue([]);
-    await expect(
-      service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { desde: '2023-01-01', fechaIngreso: '2024-05-10' }),
-    ).rejects.toThrow('anterior a su ingreso');
+    await expect(service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { desde: '2101-01-01' })).rejects.toThrow('posterior a 2100');
     expect(crear).not.toHaveBeenCalled();
+    await service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { desde: '2023-01-01', fechaIngreso: '2024-05-10' });
+    await service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { desde: '2031-01-01' });
+    expect(crear).toHaveBeenCalledTimes(2);
   });
 
   it('quitar con un «Hasta» anterior al «Desde» del puesto se rechaza y no borra la asignación', async () => {

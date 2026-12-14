@@ -14,7 +14,7 @@ import { personasParecidas } from '../shared/personas-parecidas.util';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import {
   abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial,
-  validarCierre, validarDesdeIngreso, validarDiaHistorial, validarSinSuperponer,
+  validarCierre, validarDiaHistorial, validarSinSuperponer,
 } from './persona-puesto-historial.util';
 
 /** Quién y desde dónde se asigna o quita a alguien de un puesto (para el historial de puestos de la persona). */
@@ -159,7 +159,6 @@ export class CPPuestosService {
     let desde: string | undefined;
     if (ctx.desde) {
       desde = validarDiaHistorial(ctx.desde, 'Desde');
-      validarDesdeIngreso(desde, ctx.fechaIngreso);
       const ubic = (
         await this.prisma.$queryRaw<{ entidad: string; contrato: string; puesto: string }[]>`
           SELECT e."nombre" AS "entidad", c."numero" AS "contrato", ps."nombre" AS "puesto"

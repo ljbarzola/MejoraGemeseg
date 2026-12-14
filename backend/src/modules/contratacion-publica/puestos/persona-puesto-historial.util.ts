@@ -100,32 +100,25 @@ export async function listarHistorialPuestos(
 }
 
 // ───────────────────── Fechas del pasado: validaciones y cambios a mano (2026-12-14) ─────────────────────
-// La plataforma es nueva: el historial admite cargar lo que pasó antes. Las fechas no pueden ser futuras, ni anteriores a 1950, ni
-// anteriores a la fecha de ingreso de la persona, y los períodos de un mismo puesto no se superponen.
+// La plataforma es nueva: el historial admite cargar lo que pasó antes (y, por ahora, también fechas futuras: libertad total, se irá
+// restringiendo). Solo hay un límite de cordura (día real entre 1950 y 2100); «Hasta» no puede ser anterior a «Desde» y los períodos de
+// un mismo puesto no se superponen. Ya NO se bloquea «Desde» anterior al ingreso de la persona: la pantalla solo lo avisa.
 
 export const FECHA_MINIMA_HISTORIAL = '1950-01-01';
+export const FECHA_MAXIMA_HISTORIAL = '2100-12-31';
 const ES_ISO = /^\d{4}-\d{2}-\d{2}$/;
 const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-/** Un día AAAA-MM-DD real, entre 1950 y hoy (día de Ecuador). `etiqueta` es el nombre del campo en el mensaje. */
+/** Un día AAAA-MM-DD real, entre 1950 y 2100. `etiqueta` es el nombre del campo en el mensaje. */
 export function validarDiaHistorial(valor: unknown, etiqueta: 'Desde' | 'Hasta'): string {
   const t = typeof valor === 'string' ? valor.trim().slice(0, 10) : '';
   const d = new Date(`${t}T00:00:00Z`);
   if (!ES_ISO.test(t) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) {
     throw new BadRequestException(`La fecha «${etiqueta}» no es válida. Usa día/mes/año.`);
   }
-  if (t > hoyEcuador()) throw new BadRequestException(`La fecha «${etiqueta}» no puede ser futura.`);
   if (t < FECHA_MINIMA_HISTORIAL) throw new BadRequestException(`La fecha «${etiqueta}» no puede ser anterior a 1950.`);
+  if (t > FECHA_MAXIMA_HISTORIAL) throw new BadRequestException(`La fecha «${etiqueta}» no puede ser posterior a 2100.`);
   return t;
-}
-
-/** «Desde» no puede ser anterior al ingreso de la persona a la empresa (si se conoce). */
-export function validarDesdeIngreso(desde: string, fechaIngreso: string | null | undefined): void {
-  if (fechaIngreso && desde < fechaIngreso) {
-    throw new BadRequestException(
-      `La fecha «Desde» (${dmy(desde)}) es anterior a su ingreso a la empresa (${dmy(fechaIngreso)}). Corrige primero su fecha de ingreso o elige una fecha posterior.`,
-    );
-  }
 }
 
 export function validarHastaDesde(desde: string, hasta: string): void {

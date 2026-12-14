@@ -8,7 +8,7 @@ import {
   agregarFilaHistorialPuestos, borrarFilaHistorialPuestos, editarFilaHistorialPuestos, getHistorialPuestos, getPuestosAsignables,
   type FilaHistorialPuesto, type PuestoAsignable,
 } from '../../../services/padron.service';
-import { diaLegible, duracionLegible, hoyEcuador } from './fechas';
+import { diaLegible, duracionLegible } from './fechas';
 
 /**
  * «Historial de puestos» de la ficha (2026-12-14): todos los puestos en que estuvo la persona, con entidad, contrato, puesto, desde,
@@ -16,7 +16,7 @@ import { diaLegible, duracionLegible, hoyEcuador } from './fechas';
  * (al asignar o quitar un puesto en el bloque de arriba). «aprox.»: la fecha de entrada se dedujo de sus horarios (asignaciones anteriores).
  * Como la plataforma es nueva, quien puede escribir (RRHH, y Operaciones con permiso) carga el pasado: corrige las fechas de una fila
  * (al corregir el «Desde» deja de ser aproximado), anota a mano un puesto pasado (del catálogo o con texto libre) y borra los anotados a mano.
- * Las fechas no pueden ser futuras ni anteriores a su ingreso, y los períodos de un mismo puesto no se superponen (lo valida el servidor).
+ * Por ahora las fechas son libres (pasadas o futuras, entre 1950 y 2100; antes del ingreso solo avisa); «Hasta» no puede ser anterior a «Desde» y los períodos de un mismo puesto no se superponen (lo valida el servidor).
  */
 const celda = { padding: '10px 8px' } as const;
 const botonIcono = { padding: '6px 8px', minWidth: 0 } as const;
@@ -127,14 +127,14 @@ export default function HistorialPuestosBloque({
       {editando && (
         <EditarFechas
           fila={editando}
-          minimo={fechaIngreso?.slice(0, 10) || '1950-01-01'}
+          ingreso={fechaIngreso?.slice(0, 10) || ''}
           onClose={() => setEditando(null)}
           onGuardar={async (desde, hasta) => { setFilas(await editarFilaHistorialPuestos(personaId, editando.id, { desde, hasta })); setEditando(null); }}
         />
       )}
       {agregando && (
         <AgregarPuestoPasado
-          minimo={fechaIngreso?.slice(0, 10) || '1950-01-01'}
+          ingreso={fechaIngreso?.slice(0, 10) || ''}
           onClose={() => setAgregando(false)}
           onGuardar={async (datos) => { setFilas(await agregarFilaHistorialPuestos(personaId, datos)); setAgregando(false); }}
         />
@@ -192,10 +192,13 @@ function Dialogo({ titulo, descripcion, onClose, onGuardar, guardando, children,
   );
 }
 
-function EditarFechas({ fila, minimo, onClose, onGuardar }: {
-  fila: FilaHistorialPuesto; minimo: string; onClose: () => void; onGuardar: (desde: string, hasta: string | null) => Promise<void>;
+/** Aviso suave (no bloquea): «Desde» anterior al ingreso a la empresa. */
+const avisoIngreso = (desde: string, ingreso: string) => (ingreso && desde && desde < ingreso ? `Es anterior a su ingreso a la empresa (${diaLegible(ingreso)}). Puedes guardarlo igual.` : '');
+const AvisoDesde = ({ texto }: { texto: string }) => (texto ? <span style={{ display: 'block', fontSize: '0.72rem', color: '#b7791f', marginTop: 4 }}>{texto}</span> : null);
+
+function EditarFechas({ fila, ingreso, onClose, onGuardar }: {
+  fila: FilaHistorialPuesto; ingreso: string; onClose: () => void; onGuardar: (desde: string, hasta: string | null) => Promise<void>;
 }) {
-  const hoy = hoyEcuador();
   const [desde, setDesde] = useState(fila.desde);
   const [hasta, setHasta] = useState(fila.hasta ?? '');
   const [error, setError] = useState('');
@@ -206,7 +209,6 @@ function EditarFechas({ fila, minimo, onClose, onGuardar }: {
     if (!desde) { setError('Elige la fecha «Desde».'); return; }
     if (!sigue && !hasta) { setError('Un puesto que ya dejó necesita su fecha «Hasta».'); return; }
     if (!sigue && hasta < desde) { setError(`La fecha «Hasta» (${diaLegible(hasta)}) no puede ser anterior a la fecha «Desde» (${diaLegible(desde)}).`); return; }
-    if (desde < minimo) { setError(`La fecha «Desde» (${diaLegible(desde)}) es anterior a su ingreso a la empresa (${diaLegible(minimo)}). Corrige primero su fecha de ingreso o elige una fecha posterior.`); return; }
     setGuardando(true);
     setError('');
     try {
@@ -223,13 +225,14 @@ function EditarFechas({ fila, minimo, onClose, onGuardar }: {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor="hist-desde">Desde</label>
-          <DateInput id="hist-desde" value={desde} onChange={setDesde} min={minimo} max={hoy} />
+          <DateInput id="hist-desde" value={desde} onChange={setDesde} min="1950-01-01" max="2100-12-31" />
+          <AvisoDesde texto={avisoIngreso(desde, ingreso)} />
         </div>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor="hist-hasta">Hasta</label>
           {sigue
             ? <input id="hist-hasta" type="text" value="Sigue en el puesto" disabled readOnly />
-            : <DateInput id="hist-hasta" value={hasta} onChange={setHasta} min={desde || minimo} max={hoy} />}
+            : <DateInput id="hist-hasta" value={hasta} onChange={setHasta} min={desde || '1950-01-01'} max="2100-12-31" />}
         </div>
       </div>
       {sigue && <p style={{ fontSize: '0.78rem', color: '#718096', margin: '10px 0 0' }}>Todavía está en este puesto: para cerrarlo usa «Quitar» en el bloque «Puestos».</p>}
@@ -240,11 +243,10 @@ function EditarFechas({ fila, minimo, onClose, onGuardar }: {
 
 const OTRO = 'otro';
 
-function AgregarPuestoPasado({ minimo, onClose, onGuardar }: {
-  minimo: string; onClose: () => void;
+function AgregarPuestoPasado({ ingreso, onClose, onGuardar }: {
+  ingreso: string; onClose: () => void;
   onGuardar: (datos: { puestoId?: number | null; entidad?: string; contrato?: string; puesto?: string; desde: string; hasta: string }) => Promise<void>;
 }) {
-  const hoy = hoyEcuador();
   const [catalogo, setCatalogo] = useState<PuestoAsignable[] | null>(null);
   const [eleccion, setEleccion] = useState(OTRO);
   const [entidad, setEntidad] = useState('');
@@ -265,7 +267,6 @@ function AgregarPuestoPasado({ minimo, onClose, onGuardar }: {
     if (!delCatalogo && (!entidad.trim() || !puesto.trim())) { setError('Escribe la entidad y el puesto (o elige uno del catálogo).'); return; }
     if (!desde || !hasta) { setError('Elige las fechas «Desde» y «Hasta»: es un puesto que ya dejó.'); return; }
     if (hasta < desde) { setError(`La fecha «Hasta» (${diaLegible(hasta)}) no puede ser anterior a la fecha «Desde» (${diaLegible(desde)}).`); return; }
-    if (desde < minimo) { setError(`La fecha «Desde» (${diaLegible(desde)}) es anterior a su ingreso a la empresa (${diaLegible(minimo)}). Corrige primero su fecha de ingreso o elige una fecha posterior.`); return; }
     setGuardando(true);
     setError('');
     try {
@@ -305,11 +306,12 @@ function AgregarPuestoPasado({ minimo, onClose, onGuardar }: {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginTop: 12 }}>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor="hist-nuevo-desde">Desde *</label>
-          <DateInput id="hist-nuevo-desde" value={desde} onChange={setDesde} min={minimo} max={hoy} />
+          <DateInput id="hist-nuevo-desde" value={desde} onChange={setDesde} min="1950-01-01" max="2100-12-31" />
+          <AvisoDesde texto={avisoIngreso(desde, ingreso)} />
         </div>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor="hist-nuevo-hasta">Hasta *</label>
-          <DateInput id="hist-nuevo-hasta" value={hasta} onChange={setHasta} min={desde || minimo} max={hoy} />
+          <DateInput id="hist-nuevo-hasta" value={hasta} onChange={setHasta} min={desde || '1950-01-01'} max="2100-12-31" />
         </div>
       </div>
     </Dialogo>

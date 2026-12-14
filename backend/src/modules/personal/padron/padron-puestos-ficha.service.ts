@@ -7,7 +7,7 @@ import { PadronService } from './padron.service';
 import { cargarUbicacionesPuesto, ubicacionesDe, UbicacionPuesto } from './padron-ubicacion.util';
 import {
   actualizarFechasHistorial, borrarFilaManual, crearFilaManual, FilaHistorialPuesto, listarHistorialPuestos, obtenerFilaHistorial, OrigenHistorial,
-  validarDesdeIngreso, validarDiaHistorial, validarHastaDesde, validarSinSuperponer,
+  validarDiaHistorial, validarHastaDesde, validarSinSuperponer,
 } from '../../contratacion-publica/puestos/persona-puesto-historial.util';
 
 export interface ActorFicha {
@@ -111,7 +111,6 @@ export class PadronPuestosFichaService {
       const claves = this.clavesDe(p);
       const fila = await obtenerFilaHistorial(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, filaId });
       const desde = validarDiaHistorial(b.desde, 'Desde');
-      validarDesdeIngreso(desde, p.fechaIngreso);
       let hasta: string | null = null;
       if (fila.hasta === null) {
         if (b.hasta !== null && b.hasta !== undefined && b.hasta !== '') {
@@ -143,7 +142,6 @@ export class PadronPuestosFichaService {
       const p = await this.persona(actor.companyId, personaId);
       const claves = this.clavesDe(p);
       const desde = validarDiaHistorial(b.desde, 'Desde');
-      validarDesdeIngreso(desde, p.fechaIngreso);
       const hasta = validarDiaHistorial(b.hasta, 'Hasta');
       validarHastaDesde(desde, hasta);
       const texto = (v: unknown, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
