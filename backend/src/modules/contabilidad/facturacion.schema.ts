@@ -54,9 +54,7 @@ export const FACTURACION_DDL: string[] = [
     "anuladaMotivo" TEXT,
     CONSTRAINT "ContabFactura_pkey" PRIMARY KEY ("id")
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "ContabFactura_numero_key"
-     ON "ContabFactura"("companyId", "establecimiento", "puntoEmision", "secuencial")
-     WHERE "secuencial" IS NOT NULL`,
+  // "ContabFactura_numero_key" (sin emisor) ya no se crea: lo reemplaza el índice por emisor de emisores.schema.ts (INDICES_POR_EMISOR).
   // Una oportunidad no puede tener dos facturas vivas (evita duplicar borradores).
   `CREATE UNIQUE INDEX IF NOT EXISTS "ContabFactura_oportunidad_key"
      ON "ContabFactura"("companyId", "opportunityId")
@@ -171,8 +169,7 @@ export const FACTURACION_DDL: string[] = [
     "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "ContabNotaCredito_pkey" PRIMARY KEY ("id")
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "ContabNotaCredito_numero_key"
-     ON "ContabNotaCredito"("companyId", "establecimiento", "puntoEmision", "secuencial")`,
+  // "ContabNotaCredito_numero_key" (sin emisor) ya no se crea: lo reemplaza el índice por emisor de emisores.schema.ts (INDICES_POR_EMISOR).
   `CREATE INDEX IF NOT EXISTS "ContabNotaCredito_factura_idx" ON "ContabNotaCredito"("facturaId")`,
   `CREATE INDEX IF NOT EXISTS "ContabNotaCredito_company_fecha_idx" ON "ContabNotaCredito"("companyId", "fecha")`,
   `DO $$ BEGIN
