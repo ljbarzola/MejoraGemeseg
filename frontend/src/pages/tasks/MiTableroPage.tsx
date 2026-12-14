@@ -5,6 +5,7 @@ import { getMyTasks, updateTask } from '../../services/task.service';
 import { getAllProjects } from '../../services/project.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
+import { responsablesDe } from '../../types/task';
 import { STATUS_LABELS, STATUS_COLORS, PRIORITY_LABELS, PRIORITY_COLORS } from '../../types/task';
 import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import CreateTaskModal from '../../components/tasks/CreateTaskModal';
@@ -92,7 +93,7 @@ export default function MiTableroPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key]);
 
-  const esMia = (t: Task) => (t.assignees || []).some((a) => a.user.id === currentUser?.id);
+  const esMia = (t: Task) => responsablesDe(t).some((a) => a.user.id === currentUser?.id);
 
   const filtradas = useMemo(() => {
     const q = normalizar(busqueda.trim());
@@ -193,14 +194,14 @@ export default function MiTableroPage() {
                 {fechaCorta(task.endDate)}
               </span>
             )}
-            {task.assignees.length > 0 ? (
+            {responsablesDe(task).length > 0 ? (
               <span className="tg-avatares">
-                {task.assignees.slice(0, 3).map((a) => (
+                {responsablesDe(task).slice(0, 3).map((a) => (
                   <span key={a.user.id} className="tg-avatar" title={a.user.fullName}>
                     {a.user.fullName.charAt(0)}
                   </span>
                 ))}
-                {task.assignees.length > 3 && <span className="tg-avatares-mas">+{task.assignees.length - 3}</span>}
+                {responsablesDe(task).length > 3 && <span className="tg-avatares-mas">+{responsablesDe(task).length - 3}</span>}
               </span>
             ) : (
               <span className="tg-claude" title="Sin responsable: la trabaja Claude">

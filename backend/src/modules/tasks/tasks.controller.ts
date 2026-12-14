@@ -15,6 +15,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { TasksService } from './tasks.service';
 import { UpdateTaskDto } from './dto/update-task.dto';
 import { CreateTaskDto } from './dto/create-task.dto';
+import { CrearAvanceDto } from './dto/crear-avance.dto';
 
 @Controller('tasks')
 export class TasksController {
@@ -60,6 +61,33 @@ export class TasksController {
   @UseGuards(AuthGuard('jwt'))
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.tasksService.findOne(id, {
+      userId: req.user.userId,
+      role: req.user.role,
+      companyId: req.user.companyId ?? null,
+    });
+  }
+
+
+  // Historial de la tarea: comentarios, avance y cambios.
+  @Get(':id/avance')
+  @UseGuards(AuthGuard('jwt'))
+  listarAvance(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.tasksService.listarAvance(id, {
+      userId: req.user.userId,
+      role: req.user.role,
+      companyId: req.user.companyId ?? null,
+    });
+  }
+
+  // Un avance nuevo: comentario, porcentaje (0-100) o ambos.
+  @Post(':id/avance')
+  @UseGuards(AuthGuard('jwt'))
+  registrarAvance(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CrearAvanceDto,
+    @Req() req: any,
+  ) {
+    return this.tasksService.registrarAvance(id, dto, {
       userId: req.user.userId,
       role: req.user.role,
       companyId: req.user.companyId ?? null,

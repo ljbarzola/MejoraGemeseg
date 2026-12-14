@@ -15,6 +15,7 @@ import { SALES_SERVICE_PILAR_DDL } from './sales-service-pilar.schema';
 import { SALES_TEMPLATE_TIPO_DDL } from './sales-template-tipo.schema';
 import { TASK_SIN_PROYECTO_DDL } from './task-sin-proyecto.schema';
 import { TASK_COMPLEJIDAD_DDL } from './task-complejidad.schema';
+import { TASK_AVANCE_DDL } from './task-avance.schema';
 import { INV_ARMA_CAMPOS_DDL } from './inv-arma-campos.schema';
 import { CUSTODIA_CAMPO_DDL } from './custodia-campo.schema';
 import { RRHH_PLANTILLAS_DATOS_DDL } from './rrhh-plantillas-datos.schema';
@@ -111,6 +112,7 @@ export class PrismaService
       ...SALES_TEMPLATE_TIPO_DDL,
       ...TASK_SIN_PROYECTO_DDL,
       ...TASK_COMPLEJIDAD_DDL,
+      ...TASK_AVANCE_DDL,
       ...INV_ARMA_CAMPOS_DDL,
       ...CUSTODIA_CAMPO_DDL,
       ...RRHH_PLANTILLAS_DATOS_DDL,

@@ -9,7 +9,10 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
-import { LayoutGrid, Plus, Search } from 'lucide-react';
+import { LayoutGrid, Plus, Search, ClipboardCheck, Send, Eye } from 'lucide-react';
+import PageTabs from '../../components/common/PageTabs';
+import type { PageTab } from '../../components/common/PageTabs';
+import { CeldaPersonas, CeldaAvance } from '../../components/tasks/TareaCeldas';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -22,6 +25,7 @@ import type { ControlOrden } from '../../hooks/useSortableTable';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
+import { responsablesDe, enCopiaDe } from '../../types/task';
 import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
 // Columnas elegibles de «Mis tareas» (además de «Tarea», que va siempre).
@@ -30,15 +34,18 @@ const COLUMNAS_TAREAS = [
   { key: 'priority', label: 'Prioridad' },
   { key: 'complexity', label: 'Complejidad' },
   { key: 'project', label: 'Proyecto' },
-  { key: 'assignees', label: 'Asignados' },
+  { key: 'createdBy', label: 'Creado por' },
+  { key: 'responsables', label: 'Responsables' },
+  { key: 'enCopia', label: 'En copia' },
+  { key: 'progress', label: 'Avance' },
   { key: 'createdAt', label: 'Creada' },
   { key: 'startDate', label: 'Inicio' },
   { key: 'endDate', label: 'Fin' },
   { key: 'estimatedHours', label: 'Horas est.' },
 ];
-// Por defecto, seis columnas: las que se miran a diario. «Creada», «Inicio» y «Horas est.» se
-// activan desde «Columnas»; con todas, la tabla no cabe en una pantalla normal.
-const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'complexity', 'project', 'assignees', 'endDate'];
+// Por defecto, siete columnas: las que se miran a diario (quién la pidió, quién la hace y cómo va). «En copia»,
+// «Complejidad», «Creada», «Inicio» y «Horas est.» se activan desde «Columnas»; con todas, la tabla no cabe en una pantalla normal.
+const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'project', 'createdBy', 'responsables', 'progress', 'endDate'];
 
 // Ancho de cada columna (clases en styles.css). Sin esto la tabla de columnas
 // redimensionables reparte el ancho por igual y los encabezados se cortan.
@@ -48,7 +55,10 @@ const CLASE_COLUMNA: Record<string, string> = {
   priority: 'col-prioridad',
   complexity: 'col-complejidad',
   project: 'col-proyecto',
-  assignees: 'col-asignados',
+  createdBy: 'col-persona',
+  responsables: 'col-persona',
+  enCopia: 'col-persona',
+  progress: 'col-avance',
   createdAt: 'col-creada',
   startDate: 'col-fecha',
   endDate: 'col-fecha',
@@ -62,7 +72,10 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
   priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
   complexity: (t) => t.complexity ?? null,
   project: (t) => t.project?.name ?? (t.projectId == null ? 'Sin proyecto' : `Proyecto #${t.projectId}`),
-  assignees: (t) => (t.assignees || []).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+  createdBy: (t) => t.createdBy?.fullName ?? null,
+  responsables: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+  enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+  progress: (t) => t.progress ?? null,
   createdAt: (t) => (t.createdAt ? new Date(t.createdAt).getTime() : null),
   startDate: (t) => (t.startDate ? new Date(t.startDate).getTime() : null),
   endDate: (t) => (t.endDate ? new Date(t.endDate).getTime() : null),
@@ -79,7 +92,10 @@ const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
   priority: ['Urgente primero', 'Baja primero'],
   complexity: ['Menos compleja primero', 'Más compleja primero'],
   project: ['A → Z', 'Z → A'],
-  assignees: ['A → Z', 'Z → A'],
+  createdBy: ['A → Z', 'Z → A'],
+  responsables: ['A → Z', 'Z → A'],
+  enCopia: ['A → Z', 'Z → A'],
+  progress: ['Menos avance primero', 'Más avance primero'],
   createdAt: ['Antigua primero', 'Reciente primero'],
   startDate: ['Antigua primero', 'Reciente primero'],
   endDate: ['Próxima primero', 'Lejana primero'],
@@ -95,6 +111,9 @@ function diasParaVencer(fin: string): number {
   return Math.round((finDia.getTime() - hoyDia.getTime()) / 86_400_000);
 }
 
+type Vista = 'pendientes' | 'asignadas' | 'copia';
+const CLAVE_VISTA = 'dashboard_vista_tareas';
+
 const fechaCorta = (valor: string | null) => (valor ? new Date(valor).toLocaleDateString('es-EC') : '—');
 
 export default function DashboardPage() {
@@ -106,6 +125,15 @@ export default function DashboardPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [busqueda, setBusqueda] = useState('');
+  // Tres vistas de la misma lista: lo que me toca hacer, lo que yo creé y aquello donde solo estoy en copia.
+  const [vista, setVista] = useState<Vista>(() => {
+    const guardada = localStorage.getItem(CLAVE_VISTA);
+    return guardada === 'asignadas' || guardada === 'copia' ? guardada : 'pendientes';
+  });
+  const elegirVista = (v: Vista) => {
+    setVista(v);
+    localStorage.setItem(CLAVE_VISTA, v);
+  };
   // Si la persona salió con el formulario abierto (p. ej. al Perfil a configurar sus avisos), al volver se reabre con su borrador.
   const [showCreateTask, setShowCreateTask] = useState(() => formularioEstabaAbierto());
   const [tareaAbierta, setTareaAbierta] = useState<number | null>(null);
@@ -155,17 +183,38 @@ export default function DashboardPage() {
     }
   }
 
-  const columnPrefs = useColumnPreferences('mis-tareas', COLUMNAS_TAREAS_POR_DEFECTO);
+  const columnPrefs = useColumnPreferences('mis-tareas-v2', COLUMNAS_TAREAS_POR_DEFECTO);
 
-  // Buscador general: título, descripción, proyecto y personas asignadas.
+  // Una tarea puede salir en más de una vista (p. ej. la creé yo y además la hago yo).
+  const miId = user?.id;
+  const enVista = useMemo(() => {
+    const abierta = (t: Task) => t.status !== 'DONE' && !esEstadoRetirado(t.status);
+    const pendientes = tasks.filter((t) => abierta(t) && responsablesDe(t).some((a) => a.user.id === miId));
+    const asignadas = tasks.filter((t) => t.createdBy?.id === miId || t.createdById === miId);
+    const copia = tasks.filter((t) => enCopiaDe(t).some((a) => a.user.id === miId));
+    return { pendientes, asignadas, copia };
+  }, [tasks, miId]);
+  const tareasDeVista = enVista[vista];
+  const pestanas: PageTab<Vista>[] = [
+    { key: 'pendientes', label: `Mis pendientes (${enVista.pendientes.length})`, icon: ClipboardCheck, title: 'Tareas abiertas de las que eres responsable' },
+    { key: 'asignadas', label: `Asignadas por mí (${enVista.asignadas.length})`, icon: Send, title: 'Tareas que creaste tú' },
+    { key: 'copia', label: `En copia (${enVista.copia.length})`, icon: Eye, title: 'Tareas donde solo estás al tanto' },
+  ];
+  const mensajeVacio: Record<Vista, string> = {
+    pendientes: 'No tienes tareas pendientes como responsable.',
+    asignadas: 'Todavía no has creado tareas.',
+    copia: 'No estás en copia de ninguna tarea.',
+  };
+
+  // Buscador general: título, descripción, proyecto, quien la creó y personas asignadas.
   const tareasBuscadas = useMemo(() => {
     const q = normalizar(busqueda.trim());
-    if (!q) return tasks;
-    return tasks.filter((t) =>
-      [t.title, t.description ?? '', t.project?.name ?? '', ...(t.assignees || []).map((a) => a.user.fullName)]
+    if (!q) return tareasDeVista;
+    return tareasDeVista.filter((t) =>
+      [t.title, t.description ?? '', t.project?.name ?? '', t.createdBy?.fullName ?? '', ...(t.assignees || []).map((a) => a.user.fullName)]
         .some((texto) => normalizar(texto).includes(q)),
     );
-  }, [tasks, busqueda]);
+  }, [tareasDeVista, busqueda]);
 
   // Filtros en la cabecera de cada columna (también Estado: se pueden marcar varios).
   const cf = useColumnFilters<Task>(tareasBuscadas, [
@@ -205,12 +254,27 @@ export default function DashboardPage() {
           : { valor: String(t.projectId), etiqueta: t.project?.name ?? `Proyecto #${t.projectId}` },
     },
     {
-      key: 'assignees',
-      etiqueta: 'Asignados',
+      key: 'createdBy',
+      etiqueta: 'Creado por',
       tipo: 'valores',
-      vacio: 'Sin asignar',
-      getValues: (t) => (t.assignees || []).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+      vacio: 'Sin dato',
+      getValues: (t) => (t.createdBy ? { valor: String(t.createdBy.id), etiqueta: t.createdBy.fullName } : null),
     },
+    {
+      key: 'responsables',
+      etiqueta: 'Responsables',
+      tipo: 'valores',
+      vacio: 'Sin responsable',
+      getValues: (t) => responsablesDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+    },
+    {
+      key: 'enCopia',
+      etiqueta: 'En copia',
+      tipo: 'valores',
+      vacio: 'Nadie en copia',
+      getValues: (t) => enCopiaDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+    },
+    { key: 'progress', etiqueta: 'Avance', tipo: 'numero', getValue: (t) => t.progress ?? null },
     { key: 'createdAt', etiqueta: 'Creada', tipo: 'fecha', getValue: (t) => t.createdAt },
     { key: 'startDate', etiqueta: 'Inicio', tipo: 'fecha', getValue: (t) => t.startDate },
     { key: 'endDate', etiqueta: 'Fin', tipo: 'fecha', getValue: (t) => t.endDate },
@@ -332,19 +396,14 @@ export default function DashboardPage() {
         ) : (
           <span className="complejidad-sin">—</span>
         );
-      case 'assignees':
-        return (
-          <div className="tasks-table-assignees">
-            {task.assignees?.slice(0, 3).map((a) => (
-              <span key={a.user.id} className="tasks-table-assignee-item" title={a.user.fullName}>
-                <span className="kanban-avatar">{a.user.fullName.charAt(0)}</span>
-              </span>
-            ))}
-            {task.assignees?.length > 3 && (
-              <span className="tasks-table-assignee-item">+{task.assignees.length - 3}</span>
-            )}
-          </div>
-        );
+      case 'createdBy':
+        return <CeldaPersonas personas={task.createdBy ? [task.createdBy] : []} />;
+      case 'responsables':
+        return <CeldaPersonas personas={responsablesDe(task).map((a) => a.user)} vacio="Sin responsable" />;
+      case 'enCopia':
+        return <CeldaPersonas personas={enCopiaDe(task).map((a) => a.user)} />;
+      case 'progress':
+        return <CeldaAvance progress={task.progress} />;
       case 'createdAt':
         return fechaCorta(task.createdAt);
       case 'startDate':
@@ -415,6 +474,8 @@ export default function DashboardPage() {
             </button>
           </div>
         </div>
+
+        <PageTabs tabs={pestanas} value={vista} onChange={elegirVista} label="Vistas de mis tareas" />
 
         <div className="filter-bar">
           <div className="filter-bar-fields">
@@ -490,7 +551,7 @@ export default function DashboardPage() {
                   {filasOrdenadas.length === 0 && (
                     <FilaSinResultados
                       columnas={columnasVisibles.length + 1}
-                      mensaje={tasks.length === 0 ? 'No hay tareas con este estado.' : 'No hay tareas que coincidan con los filtros.'}
+                      mensaje={tareasDeVista.length === 0 ? mensajeVacio[vista] : 'No hay tareas que coincidan con los filtros.'}
                       onLimpiar={hayFiltros ? limpiarTodo : undefined}
                     />
                   )}

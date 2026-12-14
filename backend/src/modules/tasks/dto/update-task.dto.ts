@@ -50,7 +50,14 @@ export class UpdateTaskDto {
   @IsOptional()
   @IsArray()
   @IsNumber({}, { each: true })
+  /** Responsables: quienes deben hacer la tarea (uno o varios). */
   assigneeIds?: number[];
+
+  /** En copia: solo están al tanto (avisos y comentarios). */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  ccIds?: number[];
 
   /** Días respecto a la fecha fin en que se avisa a los asignados (0 = el mismo día; positivo = antes; negativo = avisar una vez, esos días después, si sigue sin terminar). */
   @IsOptional()

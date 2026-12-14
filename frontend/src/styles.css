@@ -6273,3 +6273,143 @@ textarea.chat-input {
 .tabs-una-linea .page-tabs .admin-tab { white-space: nowrap; padding: 11px 16px; }
 @media (min-width: 769px) { .tabs-una-linea { width: fit-content; } .tabs-una-linea .page-tabs { min-width: 0; } }
 
+
+/* Responsables y En copia de una tarea (PersonasTarea). */
+.personas-tarea-ayuda {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  color: #718096;
+}
+
+/* Celdas de personas y de avance (Creado por, Responsables, En copia, Avance). */
+.persona-celda {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.persona-celda-nombre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+.persona-celda-mas {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--azul-oscuro);
+  background: #edf2f7;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.persona-celda-vacia { color: #a0aec0; }
+.avance-celda {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--azul-oscuro);
+}
+.avance-barra {
+  width: 54px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.avance-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #22c55e;
+}
+.avance-numero { font-size: 0.8rem; white-space: nowrap; }
+.resizable-table.dashboard-tasks-table th.col-persona { width: 184px; }
+.resizable-table.dashboard-tasks-table th.col-avance { width: 118px; }
+
+/* Bloque «Avance» de la ventana de tarea. */
+.avance-bloque {
+  border: 1px solid var(--gris-claro);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: #fafbfc;
+}
+.avance-bloque-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.avance-bloque-cabecera h4 { margin: 0; font-size: 0.95rem; color: var(--azul-oscuro); }
+.avance-bloque-barra {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.avance-bloque-barra > span { display: block; height: 100%; background: #22c55e; border-radius: 999px; }
+.avance-bloque-valor { font-weight: 700; color: var(--azul-oscuro); font-size: 0.9rem; min-width: 70px; text-align: right; }
+.avance-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.avance-form-fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.avance-form-fila label { font-size: 0.82rem; color: #4a5568; margin: 0; }
+.avance-form-fila input[type='number'] { width: 80px; }
+.avance-historial {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.avance-item { display: flex; gap: 10px; align-items: flex-start; }
+.avance-item-avatar { flex: 0 0 auto; }
+.avance-item-cuerpo { min-width: 0; flex: 1; }
+.avance-item-meta { font-size: 0.76rem; color: #718096; }
+.avance-item-meta strong { color: var(--azul-oscuro); }
+.avance-item-texto { font-size: 0.88rem; color: #2d3748; white-space: pre-wrap; overflow-wrap: anywhere; }
+.avance-item-sistema .avance-item-texto { color: #718096; font-style: italic; }
+.avance-item-pct {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.avance-vacio { font-size: 0.85rem; color: #a0aec0; font-style: italic; }
+.tarea-solo-lectura-aviso {
+  padding: 10px 12px;
+  background: #f8f8f8;
+  border-radius: 8px;
+  color: #718096;
+  font-size: 0.82rem;
+  margin-bottom: 14px;
+}
+
+/* Tarjeta del tablero del proyecto: quién la creó y el avance. */
+.kanban-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 8px;
+  font-size: 0.76rem;
+  color: #718096;
+}
+.kanban-card-creador { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.kanban-card-creador strong { color: var(--azul-oscuro); font-weight: 600; }
+/* Anchos de las columnas de personas y avance en la tabla de tareas del proyecto. */
+.resizable-table th.col-proy-createdBy,
+.resizable-table th.col-proy-assignee,
+.resizable-table th.col-proy-enCopia { width: 184px; }
+.resizable-table th.col-proy-progress { width: 118px; }

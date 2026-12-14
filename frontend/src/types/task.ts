@@ -4,6 +4,8 @@
   email: string;
 }
 
+export type RolTarea = 'RESPONSABLE' | 'EN_COPIA';
+
 export interface Task {
   id: number;
   title: string;
@@ -19,7 +21,15 @@ export interface Task {
   createdAt: string;
   /** Última modificación; en una tarea Completada se usa como «fecha en que se completó» (tablero global). */
   updatedAt?: string;
-  assignees: { user: TaskAssignee }[];
+  /** Responsables (los que la hacen) y En copia (solo al tanto); sin `role` = Responsable (tareas viejas). */
+  assignees: { role?: RolTarea; user: TaskAssignee }[];
+  /** Quién la creó; nulo en las tareas anteriores al 2026-11-18 (no se puede reconstruir). */
+  createdBy?: { id: number; fullName: string } | null;
+  createdById?: number | null;
+  /** Avance 0-100; nulo = sin avance reportado. */
+  progress?: number | null;
+  /** Qué puede hacer quien pidió la ficha (lo decide el servidor): solo viene en `GET /tasks/:id`. */
+  permisos?: { mover: boolean; comentar: boolean; editarCampos: boolean };
   /** Días antes de la fecha fin en que se avisa a los asignados (0 = el mismo día, positivo = antes, negativo = aviso único esos días después si sigue sin terminar). */
   reminderDays?: number[];
   /** Nulo = tarea «Sin proyecto». */
@@ -27,6 +37,21 @@ export interface Task {
   /** El backend lo incluye en los listados y en la ficha. */
   project?: { id: number; name: string } | null;
 }
+
+/** Una línea del historial de la tarea: comentario, avance o cambio anotado por el sistema. */
+export interface TareaAvance {
+  id: number;
+  kind: 'COMMENT' | 'PROGRESS' | 'STATUS' | 'ASSIGNEES' | 'DUE_DATE';
+  text: string | null;
+  progress: number | null;
+  createdAt: string;
+  author: { id: number; fullName: string };
+}
+
+/** Quienes deben hacer la tarea. */
+export const responsablesDe = (t: Task) => (t.assignees || []).filter((a) => a.role !== 'EN_COPIA');
+/** Quienes solo están al tanto (como el CC de un correo). */
+export const enCopiaDe = (t: Task) => (t.assignees || []).filter((a) => a.role === 'EN_COPIA');
 
 export interface TaskGrouped {
   TODO: Task[];

@@ -9,8 +9,10 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
+import { CrearAvanceDto } from './dto/crear-avance.dto';
 import { UserRole } from '@prisma/client';
 import { TASK_REMINDER_DDL } from './task-reminder.schema';
+import { TASK_COMMENT_DDL } from '../../prisma/task-avance.schema';
 import {
   normalizarRecordatorios,
   RECORDATORIOS_POR_DEFECTO,
@@ -22,21 +24,39 @@ import {
   AVISOS_CLAVES,
   personasConCorreo,
 } from '../../common/utils/avisos-correo.util';
+import {
+  ActorTarea,
+  MENSAJE_SOLO_CREADOR,
+  PermisosTarea,
+  ROL_EN_COPIA,
+  ROL_RESPONSABLE,
+  RolTarea,
+  mismosPapeles,
+  papelesDeseados,
+  permisosDeTarea,
+} from './tareas-permisos.util';
 
-/** Quién pide la operación (viene del token). */
-export interface ActorTarea {
-  userId: number;
-  role: UserRole;
-  companyId: number | null;
-}
+export type { ActorTarea } from './tareas-permisos.util';
 
 const ETIQUETA_ESTADO: Record<string, string> = {
   TODO: 'Por hacer',
   IN_PROGRESS: 'En progreso',
   IN_REVIEW: 'En revisión',
-  DONE: 'Hecha',
-  CANCELLED: 'Cancelada',
+  DONE: 'Completado',
+  CANCELLED: 'Cancelado',
 };
+
+/** AAAA-MM-DD → DD/MM/AAAA, para los textos del historial. */
+function fechaLegible(texto: string): string {
+  const [a, m, d] = texto.slice(0, 10).split('-');
+  return `${d}/${m}/${a}`;
+}
+
+/** Recorta un comentario para mostrarlo dentro de un aviso. */
+function resumen(texto: string, max = 120): string {
+  const limpio = texto.replace(/\s+/g, ' ').trim();
+  return limpio.length > max ? `${limpio.slice(0, max - 1)}…` : limpio;
+}
 
 @Injectable()
 export class TasksService implements OnModuleInit {
@@ -56,6 +76,15 @@ export class TasksService implements OnModuleInit {
     } catch (err) {
       this.logger.warn(
         `No se pudo asegurar la tabla TaskReminder: ${(err as Error).message}`,
+      );
+    }
+    try {
+      for (const sql of TASK_COMMENT_DDL) {
+        await this.prisma.$executeRawUnsafe(sql);
+      }
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo asegurar la tabla TaskComment: ${(err as Error).message}`,
       );
     }
   }
@@ -105,24 +134,92 @@ export class TasksService implements OnModuleInit {
     }
   }
 
-  /**
-   * Una tarea «Sin proyecto» solo la ven y gestionan quien la creó, sus asignados
-   * y un administrador de la misma empresa que quien la creó (o el super admin).
-   */
-  private async puedeGestionarSinProyecto(
-    task: { createdById: number | null; assignees: { userId: number }[] },
-    actor: ActorTarea,
-  ): Promise<boolean> {
-    if (task.createdById === actor.userId) return true;
-    if (task.assignees.some((a) => a.userId === actor.userId)) return true;
-    if (actor.role !== UserRole.ADMIN) return false;
-    if (actor.companyId == null) return true;
-    if (task.createdById == null) return false;
-    const creador = await this.prisma.user.findUnique({
-      where: { id: task.createdById },
-      select: { companyId: true },
+  /** La tarea con lo necesario para decidir permisos (papel del actor en la tarea y en el proyecto). */
+  private async cargarConPermisos(id: number, actor: ActorTarea) {
+    const task = await this.prisma.task.findUnique({
+      where: { id },
+      include: {
+        assignees: { select: { userId: true, role: true } },
+        project: {
+          select: {
+            id: true,
+            createdBy: { select: { companyId: true } },
+            members: {
+              where: { userId: actor.userId },
+              select: { role: true },
+            },
+          },
+        },
+      },
     });
-    return creador?.companyId === actor.companyId;
+    if (!task) {
+      throw new NotFoundException(`Tarea con id ${id} no encontrada`);
+    }
+    const permisos = await this.permisosDe(task, actor);
+    return { task, permisos };
+  }
+
+  /** Qué puede hacer `actor` con la tarea. Es la ÚNICA fuente de permisos: la pantalla solo la refleja. */
+  private async permisosDe(
+    task: {
+      createdById: number | null;
+      projectId: number | null;
+      assignees: { userId: number; role: string }[];
+      project?: {
+        createdBy: { companyId: number | null };
+        members: { role: string }[];
+      } | null;
+    },
+    actor: ActorTarea,
+  ): Promise<PermisosTarea> {
+    let companyIdTarea: number | null = null;
+    if (task.project) {
+      companyIdTarea = task.project.createdBy.companyId;
+    } else if (task.createdById != null) {
+      const creador = await this.prisma.user.findUnique({
+        where: { id: task.createdById },
+        select: { companyId: true },
+      });
+      companyIdTarea = creador?.companyId ?? null;
+    }
+    const asignado = task.assignees.find((a) => a.userId === actor.userId);
+    return permisosDeTarea(
+      {
+        createdById: task.createdById,
+        projectId: task.projectId,
+        rolEnTarea: asignado
+          ? asignado.role === ROL_EN_COPIA
+            ? ROL_EN_COPIA
+            : ROL_RESPONSABLE
+          : null,
+        rolEnProyecto:
+          (task.project?.members[0]?.role as
+            | 'OWNER'
+            | 'MEMBER'
+            | 'VIEWER'
+            | undefined) ?? null,
+        companyIdTarea,
+      },
+      actor,
+    );
+  }
+
+  /** Corta si el actor no puede mover/editar la tarea (con el mensaje de siempre según el caso). */
+  private exigirMover(
+    task: { projectId: number | null; project?: { members: unknown[] } | null },
+    permisos: PermisosTarea,
+    accion: 'editar' | 'eliminar',
+  ) {
+    if (permisos.mover) return;
+    if (task.projectId == null) {
+      throw new ForbiddenException(`No puedes ${accion} esta tarea`);
+    }
+    if (!task.project?.members[0]) {
+      throw new ForbiddenException('No eres miembro de este proyecto');
+    }
+    throw new ForbiddenException(
+      `Los observadores no pueden ${accion} tareas`,
+    );
   }
 
   /** Avisa en la app a las personas indicadas (nunca a quien hizo el cambio). Un fallo no corta la operación. */
@@ -132,6 +229,7 @@ export class TasksService implements OnModuleInit {
     title: string,
     message: string,
     taskId: number | null,
+    opciones: { correo?: boolean } = {},
   ) {
     const destinos = [...new Set(userIds)].filter((id) => id !== actorId);
     if (destinos.length === 0) return;
@@ -141,11 +239,15 @@ export class TasksService implements OnModuleInit {
         select: { id: true, companyId: true, email: true, fullName: true },
       });
       // Correo solo a quien lo pidió en su Perfil (por defecto, solo la notificación en la app).
-      const conCorreo = await personasConCorreo(
-        this.prisma,
-        usuarios.map((u) => u.id),
-        AVISOS_CLAVES.TAREAS,
-      );
+      // Los avisos de avance (comentarios, % y etapa) van solo a la app.
+      const conCorreo =
+        opciones.correo === false
+          ? new Set<number>()
+          : await personasConCorreo(
+              this.prisma,
+              usuarios.map((u) => u.id),
+              AVISOS_CLAVES.TAREAS,
+            );
       const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
       for (const u of usuarios) {
         if (conCorreo.has(u.id) && u.email) {
@@ -179,6 +281,61 @@ export class TasksService implements OnModuleInit {
     }
   }
 
+  /** Avisa a quien la creó, a los Responsables y a los En copia, menos a quien hizo el cambio. Solo en la app. */
+  private async avisarAvance(
+    task: {
+      id: number;
+      createdById: number | null;
+      assignees: { userId: number }[];
+    },
+    actorId: number,
+    mensaje: (quien: string) => string,
+  ) {
+    const destinos = [
+      ...(task.createdById != null ? [task.createdById] : []),
+      ...task.assignees.map((a) => a.userId),
+    ];
+    if (destinos.filter((d) => d !== actorId).length === 0) return;
+    const quien = await this.nombreDe(actorId);
+    await this.avisar(
+      destinos,
+      actorId,
+      'Avance en una tarea',
+      mensaje(quien),
+      task.id,
+      { correo: false },
+    );
+  }
+
+  private async nombreDe(userId: number): Promise<string> {
+    const u = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { fullName: true },
+    });
+    return u?.fullName ?? 'Alguien';
+  }
+
+  /** Anota en el historial de la tarea. Un fallo no corta la operación principal. */
+  private async anotar(
+    taskId: number,
+    authorId: number,
+    kind: 'COMMENT' | 'PROGRESS' | 'STATUS' | 'ASSIGNEES' | 'DUE_DATE',
+    text: string | null,
+    progress: number | null = null,
+  ) {
+    try {
+      return await this.prisma.taskComment.create({
+        data: { taskId, authorId, kind, text, progress },
+        include: { author: { select: { id: true, fullName: true } } },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `No se pudo anotar en el historial de la tarea ${taskId}: ${(err as Error).message}`,
+      );
+      return null;
+    }
+  }
+
   /** Solo se puede asignar a gente de la misma empresa (en tareas sin proyecto no hay equipo que filtre). */
   private async validarAsignados(ids: number[], companyId: number | null) {
     if (ids.length === 0) return;
@@ -205,16 +362,42 @@ export class TasksService implements OnModuleInit {
     select: { id: true, fullName: true, email: true },
   };
 
+  /** Responsables y En copia de la tarea, cada uno con su papel. */
+  private asignadosSelect = {
+    select: { role: true, user: this.assigneeSelect },
+  };
+
+  /** Agrega `createdBy` (nombre de quien creó la tarea; nulo en las tareas anteriores al 2026-11-18). */
+  private async conCreador<T extends { createdById: number | null }>(
+    tareas: T[],
+  ): Promise<(T & { createdBy: { id: number; fullName: string } | null })[]> {
+    const ids = [
+      ...new Set(
+        tareas.map((t) => t.createdById).filter((x): x is number => x != null),
+      ),
+    ];
+    const usuarios = ids.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, fullName: true },
+        })
+      : [];
+    const porId = new Map(usuarios.map((u) => [u.id, u]));
+    return tareas.map((t) => ({
+      ...t,
+      createdBy: t.createdById != null ? (porId.get(t.createdById) ?? null) : null,
+    }));
+  }
+
   async findByProject(projectId: number) {
-    return this.prisma.task.findMany({
+    const tareas = await this.prisma.task.findMany({
       where: { projectId },
       orderBy: { createdAt: 'desc' },
       include: {
-        assignees: {
-          select: { user: this.assigneeSelect },
-        },
+        assignees: this.asignadosSelect,
       },
     });
+    return this.conCreador(tareas);
   }
 
   async findOne(id: number, actor?: ActorTarea) {
@@ -222,10 +405,18 @@ export class TasksService implements OnModuleInit {
       where: { id },
       include: {
         assignees: {
-          select: { userId: true, user: this.assigneeSelect },
+          select: { userId: true, role: true, user: this.assigneeSelect },
         },
         project: {
-          select: { id: true, name: true },
+          select: {
+            id: true,
+            name: true,
+            createdBy: { select: { companyId: true } },
+            members: {
+              where: { userId: actor?.userId ?? -1 },
+              select: { role: true },
+            },
+          },
         },
         reminders: { select: { daysBefore: true } },
       },
@@ -235,19 +426,25 @@ export class TasksService implements OnModuleInit {
       throw new NotFoundException(`Tarea con id ${id} no encontrada`);
     }
 
-    if (
-      task.projectId == null &&
-      (!actor || !(await this.puedeGestionarSinProyecto(task, actor)))
-    ) {
+    const permisos = actor ? await this.permisosDe(task, actor) : null;
+
+    if (task.projectId == null && (!permisos || !permisos.mover)) {
       throw new NotFoundException(`Tarea con id ${id} no encontrada`);
     }
 
-    const { reminders, ...resto } = task;
+    const { reminders, project, ...resto } = task;
+    const [conCreador] = await this.conCreador([resto]);
     return {
-      ...resto,
-      reminderDays: reminders
-        .map((r) => r.daysBefore)
-        .sort((a, b) => b - a),
+      ...conCreador,
+      project: project ? { id: project.id, name: project.name } : null,
+      reminderDays: reminders.map((r) => r.daysBefore).sort((a, b) => b - a),
+      permisos: permisos
+        ? {
+            mover: permisos.mover,
+            comentar: permisos.comentar,
+            editarCampos: permisos.editarCampos,
+          }
+        : undefined,
     };
   }
 
@@ -258,11 +455,14 @@ export class TasksService implements OnModuleInit {
     userRole: UserRole,
     companyId: number | null = null,
   ) {
-    const assigneeIds = dto.assigneeIds || [];
+    const personas = papelesDeseados([], dto.assigneeIds, dto.ccIds);
     this.validarFechas(dto.startDate, dto.endDate);
 
     if (projectId == null) {
-      await this.validarAsignados(assigneeIds, companyId);
+      await this.validarAsignados(
+        personas.map((p) => p.userId),
+        companyId,
+      );
     } else {
       const membership = await this.prisma.projectMember.findUnique({
         where: {
@@ -294,14 +494,17 @@ export class TasksService implements OnModuleInit {
         projectId,
         createdById: userId,
         assignees:
-          assigneeIds.length > 0
-            ? { create: assigneeIds.map((userId) => ({ userId })) }
+          personas.length > 0
+            ? {
+                create: personas.map((p) => ({
+                  userId: p.userId,
+                  role: p.role,
+                })),
+              }
             : undefined,
       },
       include: {
-        assignees: {
-          select: { user: this.assigneeSelect },
-        },
+        assignees: this.asignadosSelect,
       },
     });
 
@@ -312,15 +515,33 @@ export class TasksService implements OnModuleInit {
       teniaFecha: false,
     });
 
-    await this.avisar(
-      assigneeIds,
-      userId,
-      'Te asignaron una tarea',
-      `Te asignaron la tarea "${task.title}".`,
-      task.id,
-    );
+    await this.avisarPapeles(personas, userId, task.title, task.id);
 
-    return task;
+    const [conCreador] = await this.conCreador([task]);
+    return conCreador;
+  }
+
+  /** «Te asignaron» a los Responsables y «Te pusieron en copia» a los En copia. */
+  private async avisarPapeles(
+    personas: { userId: number; role: RolTarea }[],
+    actorId: number,
+    titulo: string,
+    taskId: number,
+  ) {
+    await this.avisar(
+      personas.filter((p) => p.role === ROL_RESPONSABLE).map((p) => p.userId),
+      actorId,
+      'Te asignaron una tarea',
+      `Te asignaron la tarea "${titulo}".`,
+      taskId,
+    );
+    await this.avisar(
+      personas.filter((p) => p.role === ROL_EN_COPIA).map((p) => p.userId),
+      actorId,
+      'Te pusieron en copia de una tarea',
+      `Te pusieron en copia de la tarea "${titulo}". Solo estás al tanto: puedes ver el avance y comentar.`,
+      taskId,
+    );
   }
 
   async update(
@@ -330,46 +551,29 @@ export class TasksService implements OnModuleInit {
     userRole: UserRole,
     companyId: number | null = null,
   ) {
-    const task = await this.prisma.task.findUnique({
-      where: { id },
-      include: {
-        assignees: { select: { userId: true } },
-        project: {
-          select: {
-            id: true,
-            members: {
-              where: { userId },
-              select: { role: true },
-            },
-          },
-        },
-      },
-    });
+    const actor: ActorTarea = { userId, role: userRole, companyId };
+    const { task, permisos } = await this.cargarConPermisos(id, actor);
 
-    if (!task) {
-      throw new NotFoundException(`Tarea con id ${id} no encontrada`);
-    }
+    this.exigirMover(task, permisos, 'editar');
 
-    if (task.projectId == null) {
-      const actor = { userId, role: userRole, companyId };
-      if (!(await this.puedeGestionarSinProyecto(task, actor))) {
-        throw new ForbiddenException('No puedes editar esta tarea');
-      }
-    } else {
-      const membership = task.project?.members[0];
-
-      if (!membership && userRole !== UserRole.ADMIN) {
-        throw new ForbiddenException('No eres miembro de este proyecto');
-      }
-
-      if (
-        membership?.role === ('VIEWER' as any) &&
-        userRole !== UserRole.ADMIN
-      ) {
-        throw new ForbiddenException(
-          'Los observadores no pueden editar tareas',
-        );
-      }
+    // Reglas de edición validadas en el servidor (la pantalla solo las refleja): todos los miembros
+    // mueven la tarea de etapa y cambian la prioridad, pero título, descripción, fecha límite y
+    // personas son de quien la creó (o un administrador). Solo cuenta lo que DE VERDAD cambia: un
+    // formulario que reenvía el mismo título no es un intento de edición.
+    const fechaFinActual = task.endDate ? textoDesdeFecha(task.endDate) : null;
+    const personasNuevas =
+      dto.assigneeIds !== undefined || dto.ccIds !== undefined
+        ? papelesDeseados(task.assignees, dto.assigneeIds, dto.ccIds)
+        : null;
+    const tocaCamposDelCreador =
+      (dto.title !== undefined && dto.title !== task.title) ||
+      (dto.description !== undefined &&
+        (dto.description ?? '') !== (task.description ?? '')) ||
+      (dto.endDate !== undefined &&
+        (dto.endDate ? dto.endDate.slice(0, 10) : null) !== fechaFinActual) ||
+      (personasNuevas !== null && !mismosPapeles(task.assignees, personasNuevas));
+    if (tocaCamposDelCreador && !permisos.editarCampos) {
+      throw new ForbiddenException(MENSAJE_SOLO_CREADOR);
     }
 
     this.validarFechas(
@@ -378,11 +582,7 @@ export class TasksService implements OnModuleInit {
         : task.startDate
           ? textoDesdeFecha(task.startDate)
           : null,
-      dto.endDate !== undefined
-        ? dto.endDate
-        : task.endDate
-          ? textoDesdeFecha(task.endDate)
-          : null,
+      dto.endDate !== undefined ? dto.endDate : fechaFinActual,
     );
 
     const data: any = {};
@@ -402,14 +602,50 @@ export class TasksService implements OnModuleInit {
     if (dto.estimatedHours !== undefined)
       data.estimatedHours = dto.estimatedHours;
 
-    if (dto.assigneeIds !== undefined) {
-      if (task.projectId == null)
-        await this.validarAsignados(dto.assigneeIds, companyId);
-      await this.prisma.taskAssignee.deleteMany({ where: { taskId: id } });
-      if (dto.assigneeIds.length > 0) {
-        data.assignees = {
-          create: dto.assigneeIds.map((userId) => ({ userId })),
-        };
+    // Personas: solo se tocan las que cambian (agregar, quitar o cambiar de papel).
+    const antes = new Map(task.assignees.map((a) => [a.userId, a.role]));
+    let ahora = task.assignees.map((a) => ({
+      userId: a.userId,
+      role: (a.role === ROL_EN_COPIA ? ROL_EN_COPIA : ROL_RESPONSABLE) as RolTarea,
+    }));
+    const agregados: { userId: number; role: RolTarea }[] = [];
+    const cambiadosDePapel: { userId: number; role: RolTarea }[] = [];
+    let quitados: number[] = [];
+    if (personasNuevas && !mismosPapeles(task.assignees, personasNuevas)) {
+      ahora = personasNuevas;
+      for (const p of personasNuevas) {
+        if (!antes.has(p.userId)) agregados.push(p);
+        else if (antes.get(p.userId) !== p.role) cambiadosDePapel.push(p);
+      }
+      quitados = [...antes.keys()].filter(
+        (u) => !personasNuevas.some((p) => p.userId === u),
+      );
+      if (task.projectId == null) {
+        await this.validarAsignados(
+          agregados.map((p) => p.userId),
+          companyId,
+        );
+      }
+      if (quitados.length > 0) {
+        await this.prisma.taskAssignee.deleteMany({
+          where: { taskId: id, userId: { in: quitados } },
+        });
+      }
+      for (const p of cambiadosDePapel) {
+        await this.prisma.taskAssignee.updateMany({
+          where: { taskId: id, userId: p.userId },
+          data: { role: p.role },
+        });
+      }
+      if (agregados.length > 0) {
+        await this.prisma.taskAssignee.createMany({
+          data: agregados.map((p) => ({
+            taskId: id,
+            userId: p.userId,
+            role: p.role,
+          })),
+          skipDuplicates: true,
+        });
       }
     }
 
@@ -417,44 +653,91 @@ export class TasksService implements OnModuleInit {
       where: { id },
       data,
       include: {
-        assignees: {
-          select: { user: this.assigneeSelect },
-        },
+        assignees: this.asignadosSelect,
       },
     });
 
     if (dto.endDate !== undefined || dto.reminderDays !== undefined) {
-      const fechaAntes = task.endDate ? textoDesdeFecha(task.endDate) : null;
       const fechaAhora = updated.endDate
         ? textoDesdeFecha(updated.endDate)
         : null;
       await this.sincronizarRecordatorios(id, {
         dias: dto.reminderDays,
         tieneFecha: !!updated.endDate,
-        fechaCambio: fechaAntes !== fechaAhora,
+        fechaCambio: fechaFinActual !== fechaAhora,
         teniaFecha: !!task.endDate,
       });
     }
 
-    // Avisos: a los recién asignados, y a los que ya estaban si cambió algo de la tarea.
-    const antes = new Set(task.assignees.map((a) => a.userId));
-    const ahora = (dto.assigneeIds ?? [...antes]) as number[];
-    const nuevos = ahora.filter((u) => !antes.has(u));
-    await this.avisar(
-      nuevos,
+    // Historial: etapa, fecha límite y personas (lo que escribe cada quien va por `registrarAvance`).
+    const estadoCambio = dto.status !== undefined && dto.status !== task.status;
+    if (estadoCambio) {
+      await this.anotar(
+        id,
+        userId,
+        'STATUS',
+        `Cambió la etapa de «${ETIQUETA_ESTADO[task.status] ?? task.status}» a «${ETIQUETA_ESTADO[dto.status as string] ?? dto.status}».`,
+      );
+    }
+    const fechaAhora = updated.endDate ? textoDesdeFecha(updated.endDate) : null;
+    if (dto.endDate !== undefined && fechaAhora !== fechaFinActual) {
+      await this.anotar(
+        id,
+        userId,
+        'DUE_DATE',
+        fechaAhora && fechaFinActual
+          ? `Cambió la fecha límite de ${fechaLegible(fechaFinActual)} a ${fechaLegible(fechaAhora)}.`
+          : fechaAhora
+            ? `Puso la fecha límite el ${fechaLegible(fechaAhora)}.`
+            : 'Quitó la fecha límite.',
+      );
+    }
+    if (
+      agregados.length + cambiadosDePapel.length + quitados.length > 0
+    ) {
+      const ids = [
+        ...agregados.map((p) => p.userId),
+        ...cambiadosDePapel.map((p) => p.userId),
+        ...quitados,
+      ];
+      const nombres = new Map(
+        (
+          await this.prisma.user.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, fullName: true },
+          })
+        ).map((u) => [u.id, u.fullName]),
+      );
+      const n = (uid: number) => nombres.get(uid) ?? 'una persona';
+      const etiqueta = (r: RolTarea) =>
+        r === ROL_EN_COPIA ? 'en copia' : 'como responsable';
+      const frases = [
+        ...agregados.map((p) => `Agregó a ${n(p.userId)} ${etiqueta(p.role)}`),
+        ...cambiadosDePapel.map(
+          (p) => `Pasó a ${n(p.userId)} ${etiqueta(p.role)}`,
+        ),
+        ...quitados.map((u) => `Quitó a ${n(u)} de la tarea`),
+      ];
+      await this.anotar(id, userId, 'ASSIGNEES', `${frases.join('. ')}.`);
+    }
+
+    // Avisos: a los recién asignados o en copia, y a los que ya estaban si cambió algo de la tarea.
+    await this.avisarPapeles(
+      [...agregados, ...cambiadosDePapel],
       userId,
-      'Te asignaron una tarea',
-      `Te asignaron la tarea "${updated.title}".`,
+      updated.title,
       id,
     );
-    const siguen = ahora.filter((u) => antes.has(u));
-    if (dto.status !== undefined && dto.status !== task.status) {
-      await this.avisar(
-        siguen,
+    const siguen = ahora
+      .map((p) => p.userId)
+      .filter((u) => antes.has(u) && !cambiadosDePapel.some((c) => c.userId === u));
+    if (estadoCambio) {
+      // Cambio de etapa = un avance: le llega a quien la creó, a los Responsables y a los En copia.
+      await this.avisarAvance(
+        { id, createdById: task.createdById, assignees: ahora },
         userId,
-        'Cambió el estado de una tarea',
-        `La tarea "${updated.title}" pasó a ${ETIQUETA_ESTADO[dto.status] ?? dto.status}.`,
-        id,
+        (quien) =>
+          `${quien} pasó la tarea "${updated.title}" a ${ETIQUETA_ESTADO[dto.status as string] ?? dto.status}.`,
       );
     } else if (
       dto.title !== undefined ||
@@ -472,7 +755,6 @@ export class TasksService implements OnModuleInit {
         id,
       );
     }
-    const quitados = [...antes].filter((u) => !ahora.includes(u));
     await this.avisar(
       quitados,
       userId,
@@ -481,7 +763,8 @@ export class TasksService implements OnModuleInit {
       id,
     );
 
-    return updated;
+    const [conCreador] = await this.conCreador([updated]);
+    return conCreador;
   }
 
   async remove(
@@ -490,57 +773,92 @@ export class TasksService implements OnModuleInit {
     userRole: UserRole,
     companyId: number | null = null,
   ) {
-    const task = await this.prisma.task.findUnique({
-      where: { id },
-      include: {
-        assignees: { select: { userId: true } },
-        project: {
-          select: {
-            id: true,
-            members: {
-              where: { userId },
-              select: { role: true },
-            },
-          },
-        },
-      },
-    });
+    const actor: ActorTarea = { userId, role: userRole, companyId };
+    const { task, permisos } = await this.cargarConPermisos(id, actor);
 
-    if (!task) {
-      throw new NotFoundException(`Tarea con id ${id} no encontrada`);
-    }
-
-    if (task.projectId == null) {
-      const actor = { userId, role: userRole, companyId };
-      if (!(await this.puedeGestionarSinProyecto(task, actor))) {
-        throw new ForbiddenException('No puedes eliminar esta tarea');
-      }
-    } else {
-      const membership = task.project?.members[0];
-
-      if (!membership && userRole !== UserRole.ADMIN) {
-        throw new ForbiddenException('No eres miembro de este proyecto');
-      }
-
-      if (
-        membership?.role === ('VIEWER' as any) &&
-        userRole !== UserRole.ADMIN
-      ) {
-        throw new ForbiddenException(
-          'Los observadores no pueden eliminar tareas',
-        );
-      }
+    this.exigirMover(task, permisos, 'eliminar');
+    // Borrar es solo de quien la creó o un administrador (o, en tareas viejas sin creador, un dueño del proyecto).
+    if (!permisos.editarCampos) {
+      throw new ForbiddenException(MENSAJE_SOLO_CREADOR);
     }
 
     await this.prisma.task.delete({ where: { id } });
     await this.avisar(
-      task.assignees.map((a) => a.userId),
+      [
+        ...task.assignees.map((a) => a.userId),
+        ...(task.createdById != null ? [task.createdById] : []),
+      ],
       userId,
       'Se eliminó una tarea',
       `Se eliminó la tarea "${task.title}".`,
       null,
     );
     return { message: 'Tarea eliminada' };
+  }
+
+  /** Historial de la tarea (comentarios, avance y cambios), lo más nuevo primero. */
+  async listarAvance(id: number, actor: ActorTarea) {
+    const { permisos } = await this.cargarConPermisos(id, actor);
+    if (!permisos.ver) {
+      throw new ForbiddenException('No tienes acceso a esta tarea');
+    }
+    return this.prisma.taskComment.findMany({
+      where: { taskId: id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 200,
+      include: { author: { select: { id: true, fullName: true } } },
+    });
+  }
+
+  /**
+   * Un avance nuevo: comentario, porcentaje o ambos. Pueden hacerlo los miembros del proyecto
+   * (no observadores) y cualquiera que esté en la tarea (Responsable o En copia). Avisa en la app a quien
+   * la creó, a los Responsables y a los En copia, nunca a quien lo escribió.
+   */
+  async registrarAvance(id: number, dto: CrearAvanceDto, actor: ActorTarea) {
+    const texto = dto.comment?.trim() || null;
+    if (!texto && dto.progress === undefined) {
+      throw new BadRequestException(
+        'Escribe un comentario o indica el porcentaje de avance.',
+      );
+    }
+    const { task, permisos } = await this.cargarConPermisos(id, actor);
+    if (!permisos.comentar) {
+      throw new ForbiddenException(
+        'No puedes comentar ni poner el avance de esta tarea',
+      );
+    }
+    const cambiaPorcentaje =
+      dto.progress !== undefined && dto.progress !== task.progress;
+    if (!texto && !cambiaPorcentaje) {
+      throw new BadRequestException(
+        'La tarea ya tiene ese porcentaje. Escribe un comentario o cambia el porcentaje.',
+      );
+    }
+    if (cambiaPorcentaje) {
+      await this.prisma.task.update({
+        where: { id },
+        data: { progress: dto.progress },
+      });
+    }
+    const entrada = await this.prisma.taskComment.create({
+      data: {
+        taskId: id,
+        authorId: actor.userId,
+        kind: texto ? 'COMMENT' : 'PROGRESS',
+        text: texto,
+        progress: dto.progress ?? null,
+      },
+      include: { author: { select: { id: true, fullName: true } } },
+    });
+
+    await this.avisarAvance(task, actor.userId, (quien) => {
+      const pct = dto.progress !== undefined ? ` (${dto.progress} %)` : '';
+      return texto
+        ? `${quien} comentó en "${task.title}"${pct}: «${resumen(texto)}»`
+        : `${quien} puso el avance de "${task.title}" en ${dto.progress} %.`;
+    });
+    return entrada;
   }
 
   async getProjectMembers(projectId: number) {
@@ -564,7 +882,7 @@ export class TasksService implements OnModuleInit {
     },
   ) {
     // Mis tareas = las de los proyectos donde soy miembro + las «Sin proyecto» que
-    // creé o que me asignaron.
+    // creé o que me asignaron (como Responsable o En copia).
     const sinProyectoMias = {
       projectId: null,
       OR: [{ createdById: userId }, { assignees: { some: { userId } } }],
@@ -589,17 +907,16 @@ export class TasksService implements OnModuleInit {
       and.push({ projectId: filters.projectId });
     }
 
-    return this.prisma.task.findMany({
+    const tareas = await this.prisma.task.findMany({
       where: { AND: and },
       orderBy: { createdAt: 'desc' },
       include: {
-        assignees: {
-          select: { user: this.assigneeSelect },
-        },
+        assignees: this.asignadosSelect,
         project: {
           select: { id: true, name: true },
         },
       },
     });
+    return this.conCreador(tareas);
   }
 }
