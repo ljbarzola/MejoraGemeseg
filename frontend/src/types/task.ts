@@ -49,22 +49,26 @@ export interface TareaAvance {
 }
 
 /** En qué calidad participa una persona en una tarea. */
-export type PapelEnTarea = 'CREADOR' | 'RESPONSABLE' | 'EN_COPIA';
+export type PapelEnTarea = 'CREADOR' | 'RESPONSABLE' | 'EN_COPIA' | 'DEL_PROYECTO';
 export const PAPEL_LABELS: Record<PapelEnTarea, string> = {
   CREADOR: 'La creé',
   RESPONSABLE: 'Responsable',
   EN_COPIA: 'En copia',
+  DEL_PROYECTO: 'Del proyecto',
 };
-export const PAPEL_ORDEN: PapelEnTarea[] = ['CREADOR', 'RESPONSABLE', 'EN_COPIA'];
+/** Orden de importancia para la persona: lo que le toca hacer, lo que creó, lo que solo sigue y, al final, lo que es de su proyecto. */
+export const PAPEL_ORDEN: PapelEnTarea[] = ['RESPONSABLE', 'CREADOR', 'EN_COPIA', 'DEL_PROYECTO'];
+/** Qué tan «mía» es la tarea (0 = la mejor): para ordenar por defecto y al ordenar la columna «Mi papel». */
+export const rangoDePapeles = (p: PapelEnTarea[]): number => Math.min(...p.map((x) => PAPEL_ORDEN.indexOf(x)));
 
-/** Los papeles de `userId` en la tarea (puede tener varios: «La creé · Responsable»); vacío = no participa. */
+/** Los papeles de `userId` en la tarea (puede tener varios: «La creé · Responsable»); si no participa, «Del proyecto». */
 export function papelesDe(t: Task, userId: number | undefined): PapelEnTarea[] {
-  if (userId === undefined) return [];
+  if (userId === undefined) return ['DEL_PROYECTO'];
   const salida: PapelEnTarea[] = [];
   if (t.createdBy?.id === userId || t.createdById === userId) salida.push('CREADOR');
   const mio = (t.assignees || []).find((a) => a.user.id === userId);
   if (mio) salida.push(mio.role === 'EN_COPIA' ? 'EN_COPIA' : 'RESPONSABLE');
-  return salida;
+  return salida.length > 0 ? salida : ['DEL_PROYECTO'];
 }
 
 /** Quienes deben hacer la tarea. */

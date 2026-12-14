@@ -23,7 +23,7 @@ import type { ControlOrden } from '../../hooks/useSortableTable';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe, papelesDe, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
+import { responsablesDe, enCopiaDe, papelesDe, rangoDePapeles, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
 import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
 // Columnas elegibles de «Mis tareas» (además de «Tarea», que va siempre).
@@ -68,7 +68,7 @@ const CLASE_COLUMNA: Record<string, string> = {
 /** Cómo se compara cada columna al ordenar. Los vacíos van al final (lo hace `filasOrdenadas`). */
 const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefined> = {
   title: (t) => t.title,
-  miPapel: (t) => PAPEL_ORDEN.findIndex((p) => papelesDe(t, getUser()?.id).includes(p)),
+  miPapel: (t) => rangoDePapeles(papelesDe(t, getUser()?.id)),
   status: (t) => STATUS_ORDER[t.status] ?? 99,
   priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
   complexity: (t) => t.complexity ?? null,
@@ -89,7 +89,7 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
  */
 const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
   title: ['A → Z', 'Z → A'],
-  miPapel: ['La creé primero', 'En copia primero'],
+  miPapel: ['Responsable primero', 'Del proyecto primero'],
   status: ['Por hacer primero', 'Completado primero'],
   priority: ['Urgente primero', 'Baja primero'],
   complexity: ['Menos compleja primero', 'Más compleja primero'],
@@ -185,10 +185,10 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnPrefs.visible]);
 
-  // Una sola tabla con TODAS las tareas donde participo (la creé, soy Responsable o estoy En copia); la columna
-  // «Mi papel» permite filtrar por calidad. No hay otra regla: las Completadas se ocultan con el filtro de Estado.
+  // Una sola tabla con TODAS mis tareas: las de mis proyectos (participe o no) y las mías de otros lados. «Mi papel»
+  // dice en qué calidad estoy (Responsable, La creé, En copia o Del proyecto) y se filtra desde su cabecera.
   const miId = user?.id;
-  const tareasDeVista = useMemo(() => tasks.filter((t) => papelesDe(t, miId).length > 0), [tasks, miId]);
+  const tareasDeVista = tasks;
 
   // Buscador general: título, descripción, proyecto, quien la creó y personas asignadas.
   const tareasBuscadas = useMemo(() => {
@@ -315,7 +315,13 @@ export default function DashboardPage() {
 
   const filasOrdenadas = useMemo(() => {
     const activos = ordenes.filter((o) => CAMPOS_ORDEN[o.campo]);
-    if (activos.length === 0) return cf.filas;
+    // Sin orden elegido: primero las mías (Responsable), luego La creé, En copia y Del proyecto; dentro de cada grupo,
+    // por fecha límite (las que no tienen, al final). Si la persona ordena por una columna, manda su orden.
+    if (activos.length === 0) {
+      const rango = (t: Task) => rangoDePapeles(papelesDe(t, miId));
+      const fin = (t: Task) => (t.endDate ? new Date(t.endDate).getTime() : Number.POSITIVE_INFINITY);
+      return [...cf.filas].sort((a, b) => rango(a) - rango(b) || fin(a) - fin(b));
+    }
     const vacio = (v: unknown) => v === null || v === undefined || v === '';
     return [...cf.filas].sort((a, b) => {
       for (const o of activos) {
@@ -334,7 +340,7 @@ export default function DashboardPage() {
       }
       return 0;
     });
-  }, [cf.filas, ordenes]);
+  }, [cf.filas, ordenes, miId]);
 
   // «Limpiar filtros» deja la tabla mostrando todo: buscador y filtros de columna.
   const limpiarTodo = () => {
@@ -542,7 +548,7 @@ export default function DashboardPage() {
                   {filasOrdenadas.length === 0 && (
                     <FilaSinResultados
                       columnas={columnasVisibles.length + 1}
-                      mensaje={tareasDeVista.length === 0 ? 'Todavía no participas en ninguna tarea.' : 'No hay tareas que coincidan con los filtros.'}
+                      mensaje={tareasDeVista.length === 0 ? 'Todavía no tienes tareas.' : 'No hay tareas que coincidan con los filtros.'}
                       onLimpiar={hayFiltros ? limpiarTodo : undefined}
                     />
                   )}

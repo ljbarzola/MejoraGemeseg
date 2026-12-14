@@ -314,3 +314,36 @@ describe('tareas-permisos.util', () => {
     expect(permisosDeTarea({ ...ctx, rolEnProyecto: 'OWNER' }, X).editarCampos).toBe(true);
   });
 });
+
+describe('TasksService.findMyTasks: alcance de «Mis tareas»', () => {
+  const armar = () => {
+    const prisma: any = {
+      task: { findMany: jest.fn(async () => []) },
+      user: { findMany: jest.fn(async () => []) },
+    };
+    const service = new TasksService(
+      prisma as unknown as PrismaService,
+      { create: jest.fn() } as unknown as NotificationsService,
+      { sendMail: jest.fn() } as unknown as GmailMailService,
+    );
+    return { prisma, service };
+  };
+
+  it('un usuario normal ve las de sus proyectos, las sueltas suyas y las de otros proyectos donde aparece', async () => {
+    const { prisma, service } = armar();
+    await service.findMyTasks(7, UserRole.EMPLOYEE, {});
+    const or = prisma.task.findMany.mock.calls[0][0].where.AND[0].OR;
+    expect(or).toHaveLength(4);
+    expect(or[0]).toEqual({ project: { members: { some: { userId: 7 } } } });
+    expect(or).toContainEqual({ createdById: 7 });
+    expect(or).toContainEqual({ assignees: { some: { userId: 7 } } });
+  });
+
+  it('un administrador ve lo mismo que antes: proyectos donde es miembro y sueltas suyas, sin ampliar', async () => {
+    const { prisma, service } = armar();
+    await service.findMyTasks(1, UserRole.ADMIN, {});
+    const or = prisma.task.findMany.mock.calls[0][0].where.AND[0].OR;
+    expect(or).toHaveLength(2);
+    expect(or[1].projectId).toBeNull();
+  });
+});
