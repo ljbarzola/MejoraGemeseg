@@ -10,7 +10,7 @@ export const PERSONA_PUESTO_HISTORIAL_DDL = [
     "companyId" INTEGER NOT NULL,
     "clave" TEXT NOT NULL,
     "opGuardiaId" INTEGER,
-    "puestoId" INTEGER NOT NULL,
+    "puestoId" INTEGER,
     "contratoId" INTEGER,
     "entidadId" INTEGER,
     "entidad" TEXT NOT NULL DEFAULT '',
@@ -25,6 +25,8 @@ export const PERSONA_PUESTO_HISTORIAL_DDL = [
     "cerradoPor" INTEGER,
     "creadoEn" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
+  // Los puestos pasados que ya no existen en el sistema se anotan a mano (origen MANUAL): sin id de puesto, con el texto libre.
+  `ALTER TABLE "PersonaPuestoHistorial" ALTER COLUMN "puestoId" DROP NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "PersonaPuestoHistorial_company_clave_idx" ON "PersonaPuestoHistorial"("companyId", "clave")`,
   `CREATE INDEX IF NOT EXISTS "PersonaPuestoHistorial_puesto_idx" ON "PersonaPuestoHistorial"("puestoId")`,
   `CREATE INDEX IF NOT EXISTS "PersonaPuestoHistorial_opGuardia_idx" ON "PersonaPuestoHistorial"("opGuardiaId")`,

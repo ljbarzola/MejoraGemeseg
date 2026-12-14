@@ -4,6 +4,7 @@ import { GUARDIAS_LISTADO_DDL } from '../../contratacion-publica/guardias-listad
 import { claveNombre, texto, validarCorreo, validarDocumentoGuardia, validarFecha, validarNombre } from '../../contratacion-publica/guardias-listado/guardias-listado.service';
 import { personasParecidas } from '../../contratacion-publica/shared/personas-parecidas.util';
 import { separarNombre } from '../utils/separar-nombre.util';
+import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import { PADRON_DDL } from './padron.schema';
 import { PadronCoreService } from './padron-core.service';
 import { CustodiasPersonalService } from '../../custodias/custodias-personal.service';
@@ -116,6 +117,15 @@ const URL_CARPETA = (id: string) => `https://drive.google.com/drive/folders/${id
  * la cara de RRHH: lista con carpeta de Drive y documentos, alta/edición, salida con motivo, y la unión con los datos
  * que RRHH ya tenía por cédula (carpetas, fichas, salidas) sin pisar nada: lo que no cuadra queda como «conflicto».
  */
+/** Fecha de ingreso a la empresa: un día real, entre 1950 y hoy (día de Ecuador). Vacía = sin fecha. */
+export function validarFechaIngreso(valor: unknown): string | null {
+  const f = validarFecha(valor);
+  if (!f) return null;
+  if (f < '1950-01-01') throw new BadRequestException('La fecha de ingreso no puede ser anterior a 1950.');
+  if (f > hoyEcuador()) throw new BadRequestException('La fecha de ingreso no puede ser futura.');
+  return f;
+}
+
 @Injectable()
 export class PadronService implements OnModuleInit {
   private readonly logger = new Logger(PadronService.name);
@@ -347,7 +357,7 @@ export class PadronService implements OnModuleInit {
       const nombre = validarNombre(b.nombre);
       const cedula = validarDocumentoGuardia(b.cedula);
       const correo = validarCorreo(b.correo);
-      const fechaIngreso = validarFecha(b.fechaIngreso);
+      const fechaIngreso = validarFechaIngreso(b.fechaIngreso);
       const telefono = texto(b.telefono, 30) || null;
       const notas = texto(b.notas, 500) || null;
       const provincia = texto(b.provincia, 60) || null;
@@ -379,12 +389,14 @@ export class PadronService implements OnModuleInit {
 
   async editar(actor: ActorPadron, id: number, b: Record<string, unknown>) {
     try {
-      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg }[]>`
-        SELECT "id", "nombre", "cedula", "cargo", "areaOrg" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
+      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; fechaIngreso: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
       if (!actual) throw new NotFoundException('No se encontró a esa persona.');
       const nombre = 'nombre' in b ? validarNombre(b.nombre) : actual.nombre;
       const correo = 'correo' in b ? validarCorreo(b.correo) : undefined;
-      const fechaIngreso = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
+      let fechaIngreso: string | null | undefined = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
+      // El rango (1950 a hoy) se exige al cambiar la fecha; una fecha vieja ya guardada no impide corregir otros datos.
+      if (fechaIngreso && fechaIngreso !== actual.fechaIngreso) fechaIngreso = validarFechaIngreso(fechaIngreso);
       const telefono = 'telefono' in b ? texto(b.telefono, 30) || null : undefined;
       const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
       const provincia = 'provincia' in b ? texto(b.provincia, 60) || null : undefined;

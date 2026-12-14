@@ -82,6 +82,31 @@ export class PadronController {
     return this.puestosFicha.historial(req.user.companyId, id);
   }
 
+  // Corregir o cargar el pasado: las fechas de una fila, un puesto pasado a mano y borrar uno anotado a mano.
+  @Post(':id/historial-puestos') @HttpCode(200) @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  agregarHistorial(@Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.agregarFila(this.actor(req), id, b ?? {});
+  }
+
+  @Patch(':id/historial-puestos/:filaId') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  editarHistorial(
+    @Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number, @Param('filaId', ParseIntPipe) filaId: number, @Body() b: Record<string, unknown>,
+  ) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.editarFila(this.actor(req), id, filaId, b ?? {});
+  }
+
+  @Delete(':id/historial-puestos/:filaId') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  borrarHistorial(
+    @Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number, @Param('filaId', ParseIntPipe) filaId: number,
+  ) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.borrarFila(this.actor(req), id, filaId);
+  }
+
   @Post(':id/puestos') @HttpCode(200) @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
   asignarPuesto(
     @Req() req: AuthedRequest,
@@ -92,7 +117,7 @@ export class PadronController {
     const m = PadronPuestosFichaService.moduloDeEscritura(modulo);
     const puestoId = Number(b?.puestoId);
     if (!Number.isInteger(puestoId) || puestoId <= 0) throw new BadRequestException('Elige el puesto.');
-    return this.puestosFicha.asignar(this.actor(req), m, id, puestoId);
+    return this.puestosFicha.asignar(this.actor(req), m, id, puestoId, typeof b?.desde === 'string' && b.desde.trim() ? b.desde : undefined);
   }
 
   /** Antes de quitar: cuántos turnos de hoy en adelante tiene en ese puesto (para el diálogo de confirmación). */
@@ -113,9 +138,10 @@ export class PadronController {
     @Headers('x-modulo') modulo: string | undefined,
     @Param('id', ParseIntPipe) id: number,
     @Param('asignacionId', ParseIntPipe) asignacionId: number,
+    @Query('hasta') hasta?: string,
   ) {
     const m = PadronPuestosFichaService.moduloDeEscritura(modulo);
-    return this.puestosFicha.quitar(this.actor(req), m, id, asignacionId);
+    return this.puestosFicha.quitar(this.actor(req), m, id, asignacionId, typeof hasta === 'string' && hasta.trim() ? hasta : undefined);
   }
 
   // ── Dashboard ──

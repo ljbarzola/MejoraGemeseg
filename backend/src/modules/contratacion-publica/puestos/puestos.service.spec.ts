@@ -59,6 +59,30 @@ describe('CPPuestosService: quitar guardia y turnos por reasignar', () => {
     expect(abrir).toContain('FICHA_OPERACIONES');
   });
 
+  it('asignar con un «Desde» anterior al ingreso se rechaza antes de guardar nada', async () => {
+    prisma.cPPuestoGuardia.findFirst.mockResolvedValue(null);
+    const crear = jest.fn();
+    (prisma as unknown as { cPPuestoGuardia: { create: jest.Mock } }).cPPuestoGuardia.create = crear;
+    prisma.$queryRaw.mockResolvedValue([]);
+    await expect(
+      service.asignarGuardia(5, { cedula: '0912345678', nombreGuardia: 'ANA MORA' }, 1, { desde: '2023-01-01', fechaIngreso: '2024-05-10' }),
+    ).rejects.toThrow('anterior a su ingreso');
+    expect(crear).not.toHaveBeenCalled();
+  });
+
+  it('quitar con un «Hasta» anterior al «Desde» del puesto se rechaza y no borra la asignación', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ desde: '2024-05-10' }]);
+    await expect(service.removeGuardia(5, 7, 1, [], { hasta: '2024-05-01' })).rejects.toThrow('no puede ser anterior');
+    expect(prisma.cPPuestoGuardia.delete).not.toHaveBeenCalled();
+  });
+
+  it('quitar con un «Hasta» pasado cierra el historial en ese día', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([{ desde: '2024-05-10' }]);
+    await service.removeGuardia(5, 7, 1, [], { hasta: '2024-12-31', userId: 2, origen: 'FICHA_RRHH' });
+    const cierre = prisma.$executeRaw.mock.calls[0] as unknown[];
+    expect(cierre).toContain('2024-12-31');
+  });
+
   it('si la asignación no es de ese puesto, no toca nada', async () => {
     prisma.cPPuestoGuardia.findFirst.mockResolvedValue(null);
     await expect(service.removeGuardia(5, 99, 1)).rejects.toBeInstanceOf(NotFoundException);
