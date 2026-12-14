@@ -58,8 +58,8 @@ describe('UsersService.create — permisos por defecto', () => {
     expect(sections).toContain('ADMIN');
     expect(sections).toContain('SISTEMAS');
     expect(sections).toContain('CACAO');
-    // Custodias dejó de ser una sección (2026-11-18): sus viajes los gobierna OPERACIONES.
-    expect(sections).not.toContain('CUSTODIAS');
+    // Custodias volvió a ser sección propia (2026-12-08): también nace denegada.
+    expect(sections).toContain('CUSTODIAS');
     expect(sections).toContain('OPERACIONES');
     expect(sections).toContain('RRHH');
     expect(sections).toContain('VENTAS');

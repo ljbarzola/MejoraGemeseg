@@ -10,6 +10,37 @@ import { UpdatePuestoDto } from './dto/update-puesto.dto';
 import { AsignarGuardiaDto } from './dto/asignar-guardia.dto';
 import type { TurnoPuestoDto } from './dto/create-puesto.dto';
 import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
+import { personasParecidas } from '../shared/personas-parecidas.util';
+import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
+import {
+  abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial,
+  validarCierre, validarDiaHistorial, validarSinSuperponer,
+} from './persona-puesto-historial.util';
+
+/** Quién y desde dónde se asigna o quita a alguien de un puesto (para el historial de puestos de la persona). */
+export interface ContextoCambioPuesto {
+  userId?: number | null;
+  origen?: OrigenHistorial;
+  /** Al asignar: desde cuándo estuvo (día pasado o hoy; por defecto hoy). Al quitar no se usa. */
+  desde?: string;
+  /** Al quitar: hasta cuándo estuvo (día pasado o hoy; por defecto hoy). Al asignar no se usa. */
+  hasta?: string;
+  /** Al asignar: fecha de ingreso de la persona a la empresa; «desde» no puede ser anterior. */
+  fechaIngreso?: string | null;
+  /** Id de la persona en el listado (para comparar con sus otros períodos). */
+  personaId?: number | null;
+}
+
+/**
+ * Turnos de una persona en un puesto desde hoy (día de Ecuador) en adelante, agrupados por horario mensual.
+ * Solo cuentan los turnos que se trabajan: los días de descanso no hay que reasignarlos.
+ */
+export interface TurnosFuturos {
+  total: number;
+  /** Primer día (AAAA-MM-DD) con turno, o null si no hay ninguno. */
+  desde: string | null;
+  porHorario: { horarioId: number; anio: number; mes: number; turnos: number; desde: string }[];
+}
 
 /** Turnos limpios para guardar y el mínimo diario que suman (null = sin turnos: se usa el número a mano). */
 function normalizarTurnos(turnos: TurnoPuestoDto[] | undefined) {
@@ -86,8 +117,10 @@ export class CPPuestosService {
     return this.prisma.cPPuestoServicio.update({ where: { id }, data });
   }
 
-  async remove(id: number, companyId: number) {
+  async remove(id: number, companyId: number, userId?: number | null) {
     await this.findOne(id, companyId);
+    // Sus asignaciones se borran en cascada: el historial de quienes estaban ahí se cierra hoy.
+    await cerrarHistorialDePuestos(this.prisma, { companyId, puestoId: id, userId });
     return this.prisma.cPPuestoServicio.delete({ where: { id } });
   }
 
@@ -95,28 +128,125 @@ export class CPPuestosService {
     puestoId: number,
     dto: AsignarGuardiaDto,
     companyId: number,
+    ctx: ContextoCambioPuesto = {},
   ) {
     await this.findOne(puestoId, companyId);
+    // Se reutiliza a la persona del listado único de guardias: si la cédula/clave ya es de alguien, el nombre guardado es el
+    // suyo (no el que llegó escrito); si no está pero el nombre coincide con UNA sola persona del listado, se usa su clave.
+    // Así no se vuelve a crear a la misma persona con otro nombre (depuración 2026-12-11).
+    const listado = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; claveRrhh: string | null }[]>`
+      SELECT "nombre", "cedula", "claveRrhh" FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
+    let cedula = dto.cedula;
+    let nombreGuardia = dto.nombreGuardia;
+    const porClave = listado.find((p) => p.cedula === dto.cedula || p.claveRrhh === dto.cedula);
+    if (porClave) nombreGuardia = porClave.nombre;
+    else {
+      const parecidas = personasParecidas(dto.nombreGuardia, listado).filter((p) => p.cedula || p.claveRrhh);
+      if (parecidas.length === 1) {
+        cedula = (parecidas[0].cedula ?? parecidas[0].claveRrhh) as string;
+        nombreGuardia = parecidas[0].nombre;
+      }
+    }
     const yaAsignado = await this.prisma.cPPuestoGuardia.findFirst({
-      where: { puestoId, cedula: dto.cedula },
+      where: { puestoId, cedula },
     });
     if (yaAsignado) {
       throw new BadRequestException(
         'Este guardia ya está asignado a este puesto',
       );
     }
-    return this.prisma.cPPuestoGuardia.create({
-      data: { puestoId, cedula: dto.cedula, nombreGuardia: dto.nombreGuardia },
+    // Una fecha «Desde» del pasado se revisa ANTES de guardar nada.
+    let desde: string | undefined;
+    if (ctx.desde) {
+      desde = validarDiaHistorial(ctx.desde, 'Desde');
+      const ubic = (
+        await this.prisma.$queryRaw<{ entidad: string; contrato: string; puesto: string }[]>`
+          SELECT e."nombre" AS "entidad", c."numero" AS "contrato", ps."nombre" AS "puesto"
+            FROM "CPPuestoServicio" ps JOIN "CPContrato" c ON c."id" = ps."contratoId" JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
+           WHERE ps."id" = ${puestoId} AND ps."companyId" = ${companyId}`
+      )[0];
+      await validarSinSuperponer(this.prisma, {
+        companyId, personaId: ctx.personaId, claves: [cedula], desde, hasta: null,
+        puesto: { puestoId, entidad: ubic?.entidad ?? '', contrato: ubic?.contrato ?? '', puesto: ubic?.puesto ?? '' },
+      });
+    }
+    const creada = await this.prisma.cPPuestoGuardia.create({
+      data: { puestoId, cedula, nombreGuardia },
     });
+    // Si vuelve a un puesto del que lo habían quitado, sus turnos de hoy en adelante dejan de estar «por reasignar».
+    await this.limpiarPorReasignar(companyId, puestoId, [cedula]);
+    // Historial de puestos de la persona (siempre; la clave es la que quedó guardada en el puesto).
+    await abrirHistorialPuesto(this.prisma, { companyId, puestoId, claves: [creada.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId, desde });
+    return creada;
   }
 
-  async removeGuardia(puestoId: number, guardiaId: number, companyId: number) {
+  /**
+   * Quita a una persona del puesto. Sus turnos de hoy en adelante (día de Ecuador) NO se borran: quedan marcados «por reasignar» en
+   * el horario (2026-12-14). Los turnos pasados no se tocan. `clavesExtra`: otras claves con las que la misma persona pueda
+   * figurar en los horarios (p. ej. su clave de RRHH además de la cédula). Devuelve la asignación borrada y cuántos turnos quedaron marcados.
+   */
+  async removeGuardia(puestoId: number, guardiaId: number, companyId: number, clavesExtra: string[] = [], ctx: ContextoCambioPuesto = {}) {
     await this.findOne(puestoId, companyId);
     const guardia = await this.prisma.cPPuestoGuardia.findFirst({
       where: { id: guardiaId, puestoId },
     });
     if (!guardia) throw new NotFoundException('Asignación no encontrada');
-    return this.prisma.cPPuestoGuardia.delete({ where: { id: guardiaId } });
+    // Una fecha «Hasta» del pasado se revisa ANTES de quitar nada.
+    let hasta: string | undefined;
+    if (ctx.hasta) {
+      hasta = validarDiaHistorial(ctx.hasta, 'Hasta');
+      await validarCierre(this.prisma, { companyId, puestoId, claves: [guardia.cedula], hasta });
+    }
+    const borrada = await this.prisma.cPPuestoGuardia.delete({ where: { id: guardiaId } });
+    await cerrarHistorialPuesto(this.prisma, { companyId, puestoId, claves: [guardia.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId, hasta });
+    const turnosPorReasignar = await this.marcarPorReasignar(companyId, puestoId, [guardia.cedula, ...clavesExtra]);
+    return { ...borrada, turnosPorReasignar };
+  }
+
+  private limpiarClaves(claves: (string | null | undefined)[]): string[] {
+    return [...new Set(claves.map((c) => (c ?? '').trim()).filter(Boolean))];
+  }
+
+  /** Cuántos turnos (de trabajo) tiene la persona en el puesto desde hoy, por horario mensual. No cambia nada. */
+  async turnosFuturos(companyId: number, puestoId: number, claves: (string | null | undefined)[]): Promise<TurnosFuturos> {
+    const lista = this.limpiarClaves(claves);
+    if (lista.length === 0) return { total: 0, desde: null, porHorario: [] };
+    const filas = await this.prisma.$queryRaw<{ horarioId: number; anio: number; mes: number; turnos: number; desde: string }[]>`
+      SELECT c."horarioId", h."anio", h."mes", count(*)::int AS "turnos", to_char(min(c."fecha"), 'YYYY-MM-DD') AS "desde"
+        FROM "CPHorarioCelda" c
+        JOIN "CPPuestoServicio" ps ON ps."id" = c."puestoId"
+        JOIN "CPHorarioMensual" h ON h."id" = c."horarioId" AND h."companyId" = ps."companyId"
+        LEFT JOIN "CPCodigoTurno" t ON t."companyId" = ps."companyId" AND t."codigo" = c."codigoTurno"
+       WHERE c."puestoId" = ${puestoId} AND ps."companyId" = ${companyId}
+         AND c."cedula" = ANY(${lista}::text[]) AND c."fecha" >= ${hoyEcuador()}::date
+         AND COALESCE(t."esDescanso", false) = false
+       GROUP BY c."horarioId", h."anio", h."mes"
+       ORDER BY h."anio", h."mes"`;
+    const total = filas.reduce((n, f) => n + f.turnos, 0);
+    return { total, desde: filas.length ? filas.map((f) => f.desde).sort()[0] : null, porHorario: filas };
+  }
+
+  /** Marca «por reasignar» los turnos de trabajo de la persona en el puesto desde hoy. Devuelve cuántos marcó. */
+  async marcarPorReasignar(companyId: number, puestoId: number, claves: (string | null | undefined)[]): Promise<number> {
+    const lista = this.limpiarClaves(claves);
+    if (lista.length === 0) return 0;
+    return this.prisma.$executeRaw`
+      UPDATE "CPHorarioCelda" c SET "porReasignar" = true
+       WHERE c."puestoId" = ${puestoId}
+         AND EXISTS (SELECT 1 FROM "CPPuestoServicio" ps WHERE ps."id" = c."puestoId" AND ps."companyId" = ${companyId})
+         AND c."cedula" = ANY(${lista}::text[]) AND c."fecha" >= ${hoyEcuador()}::date
+         AND NOT EXISTS (SELECT 1 FROM "CPCodigoTurno" t WHERE t."companyId" = ${companyId} AND t."codigo" = c."codigoTurno" AND t."esDescanso" = true)`;
+  }
+
+  /** Quita la marca «por reasignar» de los turnos de la persona en el puesto (vuelve a estar asignada). */
+  async limpiarPorReasignar(companyId: number, puestoId: number, claves: (string | null | undefined)[]): Promise<void> {
+    const lista = this.limpiarClaves(claves);
+    if (lista.length === 0) return;
+    await this.prisma.$executeRaw`
+      UPDATE "CPHorarioCelda" c SET "porReasignar" = false
+       WHERE c."puestoId" = ${puestoId} AND c."porReasignar" = true
+         AND EXISTS (SELECT 1 FROM "CPPuestoServicio" ps WHERE ps."id" = c."puestoId" AND ps."companyId" = ${companyId})
+         AND c."cedula" = ANY(${lista}::text[])`;
   }
 
   private async assertContrato(contratoId: number, companyId: number) {

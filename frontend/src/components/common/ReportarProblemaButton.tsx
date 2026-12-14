@@ -198,15 +198,15 @@ export default function ReportarProblemaButton() {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Titulo</label>
+                    <label>Título</label>
                     <input type="text" value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Resumen breve" required />
                   </div>
                   <div className="form-group">
-                    <label>Descripcion</label>
+                    <label>Descripción</label>
                     <textarea
                       value={descripcion}
                       onChange={(e) => setDescripcion(e.target.value)}
-                      placeholder="Que paso, donde, y que esperabas que pasara"
+                      placeholder="Qué pasó, dónde y qué esperabas que pasara"
                       rows={4}
                       required
                     />
@@ -306,7 +306,7 @@ export default function ReportarProblemaButton() {
                               <p style={{ fontSize: '0.75rem', color: '#718096', margin: '4px 0 0' }}>
                                 {subiendo > 0
                                   ? 'Subiendo...'
-                                  : 'Selecciona un archivo (max 10MB) o toma una captura con Win+Shift+S y pulsa "Pegar última captura"'}
+                                  : 'Selecciona un archivo (máx. 10 MB) o toma una captura con Win+Shift+S y pulsa "Pegar última captura"'}
                               </p>
                             )}
                             {adj.url && (

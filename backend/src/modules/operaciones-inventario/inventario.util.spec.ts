@@ -1,13 +1,16 @@
 import {
   claveTenedor,
   cruzaMinimo,
+  estadoMantenimiento,
   estadoPermiso,
   estadoStock,
+  fechaMantenimientoValida,
   motivoNoSePuede,
   reposicionSugerida,
   requiereCorreccion,
   saldoBodega,
   saldosPorTenedor,
+  sumarMeses,
   totalEntregado,
   type MovimientoCalculo,
 } from './inventario.util';
@@ -120,5 +123,38 @@ describe('motivoNoSePuede', () => {
     expect(motivoNoSePuede('BAJA', 'DISPONIBLE', 'VIGENTE')).toBeNull();
     expect(motivoNoSePuede('REACTIVAR', 'MANTENIMIENTO', 'VIGENTE')).toBeNull();
     expect(motivoNoSePuede('DEVOLVER', 'BAJA', 'VIGENTE')).toMatch(/baja/);
+  });
+});
+
+describe('mantenimiento de armas', () => {
+  it('suma meses sin pasarse del último día del mes', () => {
+    expect(sumarMeses('2026-01-31', 1)).toBe('2026-02-28');
+    expect(sumarMeses('2026-08-15', 6)).toBe('2027-02-15');
+    expect(sumarMeses('2026-12-14', 6)).toBe('2027-06-14');
+  });
+
+  it('valida la fecha: día real entre 1950 y 2100', () => {
+    expect(fechaMantenimientoValida('2026-12-14')).toBe(true);
+    expect(fechaMantenimientoValida('1949-12-31')).toBe(false);
+    expect(fechaMantenimientoValida('2101-01-01')).toBe(false);
+    expect(fechaMantenimientoValida('2026-02-30')).toBe(false);
+    expect(fechaMantenimientoValida('14/12/2026')).toBe(false);
+  });
+
+  it('calcula el estado con el plazo de 6 meses', () => {
+    const hoy = '2026-12-14';
+    expect(estadoMantenimiento(null, 6, hoy)).toBe('SIN_REGISTRO');
+    expect(estadoMantenimiento('2026-10-01', 6, hoy)).toBe('AL_DIA');
+    // plazo cumple 2027-01-10: faltan 27 días
+    expect(estadoMantenimiento('2026-07-10', 6, hoy)).toBe('POR_VENCER');
+    // plazo cumple hoy: aún no vence
+    expect(estadoMantenimiento('2026-06-14', 6, hoy)).toBe('POR_VENCER');
+    expect(estadoMantenimiento('2026-06-13', 6, hoy)).toBe('VENCIDO');
+    // una fecha futura cuenta como al día
+    expect(estadoMantenimiento('2027-01-05', 6, hoy)).toBe('AL_DIA');
+  });
+
+  it('respeta el plazo que se configure', () => {
+    expect(estadoMantenimiento('2026-06-13', 12, '2026-12-14')).toBe('AL_DIA');
   });
 });

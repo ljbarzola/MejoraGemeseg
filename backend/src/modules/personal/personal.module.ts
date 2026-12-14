@@ -17,6 +17,7 @@ import { SistemaVerificacionService } from './services/sistema-verificacion.serv
 import { MovimientoPersonalService } from './services/movimiento-personal.service';
 import { DocumentReviewService } from './services/document-review.service';
 import { EntidadService } from './services/entidad.service';
+import { EntidadCatalogoService } from './services/entidad-catalogo.service';
 import { RequisitoDocumentoService } from './services/requisito-documento.service';
 import { AsignacionGuardiaService } from './services/asignacion-guardia.service';
 import { CumplimientoEntidadService } from './services/cumplimiento-entidad.service';
@@ -52,6 +53,9 @@ import { PadronDashboardService } from './padron/padron-dashboard.service';
 import { PadronPuestosService } from './padron/padron-puestos.service';
 import { DriveLecturaService } from './padron/drive-lectura.service';
 import { CustodiasPersonalService } from '../custodias/custodias-personal.service';
+import { PadronPuestosFichaService } from './padron/padron-puestos-ficha.service';
+// Misma clase que usa Operaciones en «Editar / asignar guardias» (solo depende de PrismaService): la ficha asigna y quita con la misma lógica.
+import { CPPuestosService } from '../contratacion-publica/puestos/puestos.service';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule, NotificationsModule],
@@ -77,6 +81,8 @@ import { CustodiasPersonalService } from '../custodias/custodias-personal.servic
     PadronCoreService,
     PadronDashboardService,
     PadronPuestosService,
+    PadronPuestosFichaService,
+    CPPuestosService,
     DriveLecturaService,
     PersonalService,
     ContractService,
@@ -87,6 +93,7 @@ import { CustodiasPersonalService } from '../custodias/custodias-personal.servic
     MovimientoPersonalService,
     DocumentReviewService,
     EntidadService,
+    EntidadCatalogoService,
     RequisitoDocumentoService,
     AsignacionGuardiaService,
     CumplimientoEntidadService,

@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -36,7 +37,7 @@ const TRANSICIONES: Record<string, string[]> = {
 };
 
 @Injectable()
-export class CPHorariosService {
+export class CPHorariosService implements OnModuleInit {
   private readonly logger = new Logger(CPHorariosService.name);
 
   constructor(
@@ -47,9 +48,44 @@ export class CPHorariosService {
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
+  /**
+   * «Enviado por» y «Aprobado por» (2026-12-14): dos columnas aditivas y nullables que NO están en el modelo
+   * Prisma (así no se toca schema.prisma ni se rompe una consulta si el deploy se revierte). Se leen y
+   * escriben con SQL directo. Un horario aprobado antes de este cambio no las tiene: se muestra sin nombre.
+   */
+  async onModuleInit() {
+    try {
+      await this.prisma.$executeRawUnsafe(
+        'ALTER TABLE "CPHorarioMensual" ADD COLUMN IF NOT EXISTS "enviadoPorId" INTEGER, ADD COLUMN IF NOT EXISTS "aprobadoPorId" INTEGER',
+      );
+    } catch (err) {
+      this.logger.warn(`No se pudieron preparar las columnas de «aprobado por»: ${(err as Error).message}`);
+    }
+  }
+
+  /** Agrega `enviadoPor` / `aprobadoPor` ({ id, nombre } o null) a cada horario. Nunca rompe la lectura. */
+  private async anexarActores<T extends { id: number }>(horarios: T[]): Promise<Array<T & { enviadoPor: { id: number; nombre: string } | null; aprobadoPor: { id: number; nombre: string } | null }>> {
+    const vacio = horarios.map((h) => ({ ...h, enviadoPor: null, aprobadoPor: null }));
+    if (horarios.length === 0) return vacio;
+    try {
+      const filas = await this.prisma.$queryRaw<Array<{ id: number; enviadoPorId: number | null; aprobadoPorId: number | null }>>`
+        SELECT "id", "enviadoPorId", "aprobadoPorId" FROM "CPHorarioMensual" WHERE "id" = ANY(${horarios.map((h) => h.id)}::int[])`;
+      const userIds = [...new Set(filas.flatMap((f) => [f.enviadoPorId, f.aprobadoPorId]).filter((x): x is number => x != null))];
+      if (userIds.length === 0) return vacio;
+      const users = await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } });
+      const nombre = new Map(users.map((u) => [u.id, u.fullName]));
+      const porId = new Map(filas.map((f) => [f.id, f]));
+      const quien = (uid: number | null | undefined) => (uid != null && nombre.has(uid) ? { id: uid, nombre: nombre.get(uid)! } : null);
+      return horarios.map((h) => ({ ...h, enviadoPor: quien(porId.get(h.id)?.enviadoPorId), aprobadoPor: quien(porId.get(h.id)?.aprobadoPorId) }));
+    } catch (err) {
+      this.logger.warn(`No se pudo leer quién envió o aprobó el horario: ${(err as Error).message}`);
+      return vacio;
+    }
+  }
+
   /** Horarios de todos los contratos de la empresa, con el número del contrato y su entidad. */
   async findAll(companyId: number) {
-    return this.prisma.cPHorarioMensual.findMany({
+    const horarios = await this.prisma.cPHorarioMensual.findMany({
       where: { companyId },
       orderBy: [{ fechaInicio: 'desc' }],
       include: {
@@ -58,14 +94,16 @@ export class CPHorariosService {
         },
       },
     });
+    return this.anexarActores(horarios);
   }
 
   async findAllByContrato(contratoId: number, companyId: number) {
     await this.assertContrato(contratoId, companyId);
-    return this.prisma.cPHorarioMensual.findMany({
+    const horarios = await this.prisma.cPHorarioMensual.findMany({
       where: { contratoId, companyId },
       orderBy: [{ fechaInicio: 'desc' }],
     });
+    return this.anexarActores(horarios);
   }
 
   async findOne(id: number, companyId: number) {
@@ -79,7 +117,13 @@ export class CPHorariosService {
       },
     });
     if (!horario) throw new NotFoundException('Horario mensual no encontrado');
-    return horario;
+    // «Por reasignar» (2026-12-14): turnos de quien salió de un puesto desde su ficha. La marca no está en el modelo Prisma
+    // (se lee con SQL), así que se agrega a cada celda aquí.
+    const marcadas = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "CPHorarioCelda" WHERE "horarioId" = ${id} AND "porReasignar" = true`;
+    const ids = new Set(marcadas.map((m) => m.id));
+    const conMarca = { ...horario, celdas: horario.celdas.map((c) => ({ ...c, porReasignar: ids.has(c.id) })) };
+    return (await this.anexarActores([conMarca]))[0];
   }
 
   async create(dto: CreateHorarioDto, companyId: number, createdBy: number) {
@@ -157,7 +201,7 @@ export class CPHorariosService {
     await this.assertPuestoDeContrato(dto.puestoId, horario.contratoId);
 
     const fecha = new Date(dto.fecha);
-    return this.prisma.cPHorarioCelda.upsert({
+    const celda = await this.prisma.cPHorarioCelda.upsert({
       where: {
         horarioId_puestoId_cedula_fecha: {
           horarioId: id,
@@ -179,6 +223,9 @@ export class CPHorariosService {
         codigoTurno: dto.codigoTurno,
       },
     });
+    // Quien edita el turno ya decidió qué pasa con él: deja de estar «por reasignar».
+    await this.prisma.$executeRaw`UPDATE "CPHorarioCelda" SET "porReasignar" = false WHERE "id" = ${celda.id} AND "porReasignar" = true`;
+    return celda;
   }
 
   /**
@@ -266,6 +313,11 @@ export class CPHorariosService {
     }[],
     hasta?: string,
   ) {
+    // La marca «por reasignar» sobrevive al reemplazo (que borra y vuelve a crear las celdas): se guarda por persona y día y se
+    // reaplica solo a las celdas que siguen con la misma persona y el mismo día.
+    const marcadas = await tx.$queryRaw`
+      SELECT "cedula", to_char("fecha", 'YYYY-MM-DD') AS "fecha" FROM "CPHorarioCelda"
+       WHERE "horarioId" = ${horarioId} AND "puestoId" = ${puestoId} AND "porReasignar" = true` as { cedula: string; fecha: string }[];
     await tx.cPHorarioCelda.deleteMany({
       where: { horarioId, puestoId, ...(hasta ? { fecha: { lte: new Date(`${hasta}T00:00:00.000Z`) } } : {}) },
     });
@@ -281,9 +333,16 @@ export class CPHorariosService {
         })),
       });
     }
-    return tx.cPHorarioCelda.findMany({
+    for (const m of marcadas) {
+      await tx.$executeRaw`
+        UPDATE "CPHorarioCelda" SET "porReasignar" = true
+         WHERE "horarioId" = ${horarioId} AND "puestoId" = ${puestoId} AND "cedula" = ${m.cedula} AND "fecha" = ${m.fecha}::date`;
+    }
+    const celdasFinal = await tx.cPHorarioCelda.findMany({
       where: { horarioId, puestoId },
     });
+    const ids = new Set<string>(marcadas.map((m) => `${m.cedula}|${m.fecha}`));
+    return celdasFinal.map((c: { cedula: string; fecha: Date }) => ({ ...c, porReasignar: ids.has(`${c.cedula}|${c.fecha.toISOString().slice(0, 10)}`) }));
   }
 
   /**
@@ -374,9 +433,25 @@ export class CPHorariosService {
     }
 
     const actualizado = await this.prisma.cPHorarioMensual.update({ where: { id }, data });
+    await this.guardarActor(id, dto.estado, actorId);
     // «Pedir aprobación» (2026-11-16): avisa por la campana a quien puede escribir en Operaciones.
     if (dto.estado === 'ENVIADO') await this.avisarPedidoAprobacion(id, companyId, actorId);
     return actualizado;
+  }
+
+  /** Guarda quién envió / aprobó (y borra el dato al volver a Borrador). Si falla, el cambio de estado ya quedó. */
+  private async guardarActor(id: number, estado: string, actorId?: number) {
+    try {
+      if (estado === 'ENVIADO') {
+        await this.prisma.$executeRaw`UPDATE "CPHorarioMensual" SET "enviadoPorId" = ${actorId ?? null} WHERE "id" = ${id}`;
+      } else if (estado === 'APROBADO') {
+        await this.prisma.$executeRaw`UPDATE "CPHorarioMensual" SET "aprobadoPorId" = ${actorId ?? null} WHERE "id" = ${id}`;
+      } else if (estado === 'BORRADOR') {
+        await this.prisma.$executeRaw`UPDATE "CPHorarioMensual" SET "enviadoPorId" = NULL, "aprobadoPorId" = NULL WHERE "id" = ${id}`;
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudo guardar quién cambió el horario ${id} a ${estado}: ${(err as Error).message}`);
+    }
   }
 
   /** Aviso de que un horario espera aprobación. Si falla, el cambio de estado ya quedó: solo se registra. */

@@ -18,6 +18,8 @@ import RegistrarPagoGastoModal from '../../components/contabilidad/RegistrarPago
 import CuentasPorPagarTab from '../../components/contabilidad/CuentasPorPagarTab';
 import ReporteGastosTab from '../../components/contabilidad/ReporteGastosTab';
 import RetencionesEmitidasTab from '../../components/contabilidad/RetencionesEmitidasTab';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -41,6 +43,7 @@ const PESTANAS: PageTab<Pestana>[] = [
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const COLUMNAS: { key: string; label: string }[] = [
+  { key: 'empresa', label: 'Empresa' },
   { key: 'proveedor', label: 'Proveedor' },
   { key: 'numero', label: 'Número' },
   { key: 'tipo', label: 'Comprobante' },
@@ -59,9 +62,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'origen', label: 'Registrado' },
   { key: 'adjunto', label: 'Archivo' },
 ];
-const POR_DEFECTO = ['proveedor', 'numero', 'categoria', 'total', 'vence', 'saldo', 'estado'];
+const POR_DEFECTO = ['empresa', 'proveedor', 'numero', 'categoria', 'total', 'vence', 'saldo', 'estado'];
 const ANCHO: Record<string, number> = {
-  proveedor: 190, numero: 172, tipo: 130, categoria: 150, centro: 120, subtotal: 100, iva: 90, total: 100, forma: 100, vence: 100, saldo: 100,
+  empresa: 100, proveedor: 170, numero: 172, tipo: 130, categoria: 150, centro: 120, subtotal: 100, iva: 90, total: 100, forma: 100, vence: 100, saldo: 100,
   estado: 100, sustento: 90, autorizacion: 170, descripcion: 200, origen: 100, adjunto: 90,
 };
 const NUM = new Set(['subtotal', 'iva', 'total', 'saldo']);
@@ -76,6 +79,8 @@ export default function GastosPage() {
   const puedeEscribir = canWrite('CONTABILIDAD');
   const { showToast } = useToast();
   const cat = useCatalogosGastos();
+  // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí solo se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
   const pestana: Pestana = p === 'por-pagar' || p === 'reporte' || p === 'retenciones' ? p : 'gastos';
@@ -110,7 +115,7 @@ export default function GastosPage() {
       .then((d) => { setGastos(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los gastos. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [periodo.desde, periodo.hasta, proveedorFiltro]);
+  }, [periodo.desde, periodo.hasta, proveedorFiltro, claveEmpresas]);
   useEffect(() => { if (pestana === 'gastos') cargar(); }, [cargar, pestana, recarga]);
   useEffect(() => { if (proveedorFiltro) getProveedores().then(setProveedores).catch(() => undefined); }, [proveedorFiltro]);
   const refrescar = (msg?: string) => { if (msg) showToast(msg, msg.includes('no se pudo') ? 'error' : 'success'); setRecarga((n) => n + 1); };
@@ -118,11 +123,14 @@ export default function GastosPage() {
   const etiquetaCat = (k: string) => cat?.categorias[k] ?? k;
   const etiquetaTipo = (k: string) => cat?.tiposComprobante[k] ?? k;
   const columnPrefs = useColumnPreferences('contabilidad-gastos', POR_DEFECTO);
-  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  // La columna «Empresa» solo aparece cuando hay más de una empresa marcada en el filtro.
+  const columnasDisponibles = useMemo(() => COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas), [variasMarcadas]);
+  const visibles = columnPrefs.visible.filter((k) => columnasDisponibles.some((c) => c.key === k));
   const tablaRef = useResizableColumns('contabilidad-gastos', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Gasto>(gastos, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaEmision },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (g) => g.emisorNombre || null, vacio: 'Sin empresa' },
     { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', getValues: (g) => g.proveedorNombre },
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (g) => g.numero },
     { key: 'tipo', etiqueta: 'Comprobante', tipo: 'valores', getValues: (g) => ({ valor: g.tipoComprobante, etiqueta: etiquetaTipo(g.tipoComprobante) }) },
@@ -164,6 +172,7 @@ export default function GastosPage() {
   const valor = (g: Gasto, k: string): string | number => {
     switch (k) {
       case 'fecha': return textoDia(g.fechaEmision);
+      case 'empresa': return empresaCorta(g.emisorNombre);
       case 'proveedor': return g.proveedorNombre;
       case 'ruc': return g.proveedorIdentificacion;
       case 'numero': return g.numero;
@@ -199,16 +208,19 @@ export default function GastosPage() {
         eyebrow="Contabilidad"
         title="Gastos"
         description="Las facturas de lo que compras y pagas, lo que debes a cada proveedor y en qué se va el dinero."
-        actions={puedeEscribir ? (
+        actions={(
           <>
+            <FiltroEmpresas />
+            {puedeEscribir && (<>
             <button className="btn-secondary" onClick={() => setImportando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileCode2 size={16} /> Importar XML
             </button>
             <button className="auth-btn" onClick={() => setNuevo(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ReceiptText size={16} /> Registrar gasto
             </button>
+            </>)}
           </>
-        ) : undefined}
+        )}
       />
 
       <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Gastos" />
@@ -238,10 +250,10 @@ export default function GastosPage() {
               )}
             </div>
             <div className="filter-bar-actions">
-              <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+              <ColumnPickerMenu columns={columnasDisponibles} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                 fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-              <ExportTableButton titulo="Gastos" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...COLUMNAS]}
+              <ExportTableButton titulo="Gastos" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...columnasDisponibles]}
                 defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />
             </div>
           </div>
@@ -260,7 +272,7 @@ export default function GastosPage() {
                       <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
                       {visibles.map((k) => (
                         <th key={k} style={{ width: ANCHO[k], textAlign: NUM.has(k) ? 'right' : undefined }}>
-                          {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                          {columnasDisponibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                         </th>
                       ))}
                       <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>

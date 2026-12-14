@@ -103,7 +103,7 @@ steps:
       # lectura, con la cuenta de CORREO y su permiso admin.reports.audit.readonly; ver
       # AGENTS.md, «Bitácora del equipo»). Sin ella, «Leer Google ahora» y el job horario
       # responden con un mensaje claro y no leen nada.
-      - '--set-env-vars=NODE_ENV=production,SIGNWELL_TEST_MODE=false,REDIS_HOST=,REDIS_PORT=6379,GOOGLE_VERTEX_PROJECT=agentes-504115,GOOGLE_VERTEX_LOCATION=global,GOOGLE_VERTEX_MODEL_FUERTE=gemini-3.8-flash,GOOGLE_VERTEX_MODEL_LIGERO=gemini-3.5-flash-lite,GOOGLE_WORKSPACE_ADMIN_EMAIL=sistemas@gemeseg.com,MEJORA_CONTINUA_CORREO=sistemas@gemeseg.com,CUSTODIAS_FOTOS_BUCKET=mejora-gemeseg-custodias-fotos'
+      - '--set-env-vars=NODE_ENV=production,SIGNWELL_TEST_MODE=false,SIGNWELL_API_APPLICATION_ID=cacb5a58-bd12-4612-b6b6-a29d533c7bb8,REDIS_HOST=,REDIS_PORT=6379,GOOGLE_VERTEX_PROJECT=agentes-504115,GOOGLE_VERTEX_LOCATION=global,GOOGLE_VERTEX_MODEL_FUERTE=gemini-3.8-flash,GOOGLE_VERTEX_MODEL_LIGERO=gemini-3.5-flash-lite,GOOGLE_WORKSPACE_ADMIN_EMAIL=sistemas@gemeseg.com,MEJORA_CONTINUA_CORREO=sistemas@gemeseg.com,CUSTODIAS_FOTOS_BUCKET=mejora-gemeseg-custodias-fotos'
       # Correo por SMTP (2026-12-10): la contraseña de las casillas se cifra con una llave derivada de JWT_SECRET
       # (HKDF, info «mail-cred-v1»), así que NO hay secreto nuevo. Si algún día se define MAIL_CRED_KEY, esa tiene
       # prioridad. Cambiar JWT_SECRET obliga a reescribir las contraseñas de correo guardadas.

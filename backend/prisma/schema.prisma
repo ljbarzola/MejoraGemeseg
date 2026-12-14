@@ -136,6 +136,7 @@ model User {
   createdProjects                    Project[]
   projectMemberships                 ProjectMember[]
   taskAssignees                      TaskAssignee[]
+  taskComments                       TaskComment[]
   toolAssignments                    ToolAssignment[]
   toolAudits                         ToolAuditLog[]
   activeAgent                        Agent?                   @relation("UserActiveAgent", fields: [activeAgentId], references: [id])
@@ -230,18 +231,42 @@ model Task {
   endDate        DateTime?
   startDate      DateTime?
   project        Project?       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Avance de 0 a 100 (nulo = sin avance reportado). Ver task-avance.schema.ts.
+  progress       Int?
   assignees      TaskAssignee[]
   reminders      TaskReminder[]
+  comments       TaskComment[]
 }
 
 model TaskAssignee {
-  id     Int  @id @default(autoincrement())
+  id     Int    @id @default(autoincrement())
   taskId Int
   userId Int
-  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  user   User @relation(fields: [userId], references: [id])
+  /// RESPONSABLE (la hace) o EN_COPIA (solo está al tanto). Ver task-avance.schema.ts.
+  role   String @default("RESPONSABLE")
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
 
   @@unique([taskId, userId])
+}
+
+// Historial de una tarea (2026-12-14): comentarios y avance escritos por las personas
+// (COMMENT, PROGRESS) y los cambios que el sistema anota solo (STATUS, ASSIGNEES,
+// DUE_DATE). El despliegue no corre migraciones: la tabla se crea al arrancar
+// (task-avance.schema.ts, desde TasksService.onModuleInit).
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  taskId    Int
+  authorId  Int
+  kind      String   @default("COMMENT")
+  text      String?
+  /// Avance (0-100) puesto en este momento, si lo hubo.
+  progress  Int?
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author    User     @relation(fields: [authorId], references: [id])
+
+  @@index([taskId, createdAt])
 }
 
 // Recordatorios de una tarea (2026-10-07): cuántos días antes de `endDate` se

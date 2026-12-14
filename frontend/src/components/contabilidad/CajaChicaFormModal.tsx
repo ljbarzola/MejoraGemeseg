@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
+import CampoEmpresa from './CampoEmpresa';
 import {
   actualizarCajaChica, crearCajaChica, getResponsablesCaja, type CajaChica, type Responsable,
 } from '../../services/contabilidad-caja-chica.service';
@@ -14,6 +15,7 @@ export default function CajaChicaFormModal({
   caja, onClose, onGuardado,
 }: { caja?: CajaChica | null; onClose: () => void; onGuardado: (c: CajaChica) => void }) {
   const hoy = hoyIso();
+  const [emisorId, setEmisorId] = useState<number | null>(caja?.emisorId ?? null);
   const [nombre, setNombre] = useState(caja?.nombre ?? '');
   const [responsable, setResponsable] = useState(caja ? String(caja.responsableUserId) : '');
   const [fondo, setFondo] = useState(caja ? String(caja.montoFondo) : '');
@@ -31,6 +33,7 @@ export default function CajaChicaFormModal({
   const monto = numeroDe(fondo);
   const faltan = useMemo(() => {
     const f: FaltaFormulario[] = [];
+    if (!emisorId) f.push({ id: 'caja-empresa', etiqueta: 'Empresa' });
     if (!nombre.trim()) f.push({ id: 'caja-nombre', etiqueta: 'Nombre' });
     if (!responsable) f.push({ id: 'caja-responsable', etiqueta: 'Responsable' });
     if (monto === null) f.push({ id: 'caja-fondo', etiqueta: 'Fondo', tipo: 'revisar' });
@@ -40,14 +43,14 @@ export default function CajaChicaFormModal({
       else if (!apertura) f.push({ id: 'caja-apertura', etiqueta: 'Fecha de apertura' });
     }
     return f;
-  }, [nombre, responsable, monto, caja, aperturaInvalida, apertura, hoy]);
+  }, [emisorId, nombre, responsable, monto, caja, aperturaInvalida, apertura, hoy]);
   const marca = (id: string) => (intentado && faltan.some((x) => x.id === id) ? 'gasto-campo-error' : undefined);
 
   async function guardar() {
     setError('');
     setGuardando(true);
     try {
-      const dto = { nombre: nombre.trim(), responsableUserId: Number(responsable), montoFondo: monto ?? 0 };
+      const dto = { emisorId, nombre: nombre.trim(), responsableUserId: Number(responsable), montoFondo: monto ?? 0 };
       const c = caja ? await actualizarCajaChica(caja.id, dto) : await crearCajaChica({ ...dto, fechaApertura: apertura });
       onGuardado(c);
     } catch (e) {
@@ -62,6 +65,10 @@ export default function CajaChicaFormModal({
       onClose={onClose} onSubmit={guardar} submitLabel={caja ? 'Guardar cambios' : 'Crear caja'} saving={guardando} error={error}
       tamano="sm" alineado faltan={faltan} onIrACampo={() => setIntentado(true)}
     >
+      <div id="caja-empresa" className={marca('caja-empresa')}>
+        <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa" soloLectura={!!caja}
+          ayuda={caja ? 'La empresa de una caja no se cambia.' : 'Los gastos y reposiciones de esta caja serán de esta empresa.'} />
+      </div>
       <div className="form-group">
         <label htmlFor="caja-nombre">Nombre *</label>
         <input id="caja-nombre" className={marca('caja-nombre')} value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} placeholder="Ej: Caja chica Guayaquil" autoComplete="off" />

@@ -4,10 +4,12 @@ import type {
   Articulo,
   DatosArma,
   DatosArticulo,
+  DatosMantenimiento,
   EstadoArma,
   EventoArma,
   InventarioDePuesto,
   InventarioPorContratos,
+  MantenimientoArma,
   MovimientoInventario,
   NuevoMovimiento,
   ResultadoImportacion,
@@ -70,6 +72,22 @@ export const devolverArma = (id: number, motivo?: string): Promise<Arma> =>
   api.post(`${BASE}/armas/${id}/devolver`, { motivo }).then((r) => r.data);
 export const mantenimientoArma = (id: number, motivo: string): Promise<Arma> =>
   api.post(`${BASE}/armas/${id}/mantenimiento`, { motivo }).then((r) => r.data);
-export const reactivarArma = (id: number): Promise<Arma> => api.post(`${BASE}/armas/${id}/reactivar`).then((r) => r.data);
+/** «Volvió del mantenimiento»: con `vuelta` queda también el registro del mantenimiento (si no, con la fecha de hoy). */
+export const reactivarArma = (id: number, vuelta?: Partial<DatosMantenimiento>): Promise<Arma> =>
+  api.post(`${BASE}/armas/${id}/reactivar`, vuelta ?? {}).then((r) => r.data);
+
+export const getMantenimientosArma = (id: number): Promise<MantenimientoArma[]> =>
+  api.get(`${BASE}/armas/${id}/mantenimientos`).then((r) => r.data);
+export const registrarMantenimientoArma = (id: number, d: DatosMantenimiento): Promise<Arma> =>
+  api.post(`${BASE}/armas/${id}/mantenimientos`, d).then((r) => r.data);
+export const corregirMantenimientoArma = (id: number, mid: number, d: DatosMantenimiento): Promise<Arma> =>
+  api.patch(`${BASE}/armas/${id}/mantenimientos/${mid}`, d).then((r) => r.data);
+export const borrarMantenimientoArma = (id: number, mid: number): Promise<Arma> =>
+  api.delete(`${BASE}/armas/${id}/mantenimientos/${mid}`).then((r) => r.data);
+
+export const getConfigInventario = (): Promise<{ mantenimientoMeses: number }> =>
+  api.get(`${BASE}/config`).then((r) => r.data);
+export const guardarConfigInventario = (mantenimientoMeses: number): Promise<{ mantenimientoMeses: number }> =>
+  api.put(`${BASE}/config`, { mantenimientoMeses }).then((r) => r.data);
 export const bajaArma = (id: number, motivo: string): Promise<Arma> =>
   api.post(`${BASE}/armas/${id}/baja`, { motivo }).then((r) => r.data);

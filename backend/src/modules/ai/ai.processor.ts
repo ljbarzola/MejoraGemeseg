@@ -390,7 +390,7 @@ export class AiProcessor {
 
   private async listMyTasks(userId: number): Promise<string> {
     const taskAssignees = await this.prisma.taskAssignee.findMany({
-      where: { userId },
+      where: { userId, role: 'RESPONSABLE' },
       include: {
         task: {
           include: { project: { select: { name: true } } },

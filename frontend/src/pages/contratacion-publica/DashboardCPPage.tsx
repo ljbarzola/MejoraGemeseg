@@ -25,7 +25,7 @@ const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes')
 const MAX_FILAS = 8;
 
 // Lo que le falta a una entidad se completa en la entidad o en su contrato.
-const DATOS_DE_CONTRATO = ['Número del contrato', 'Valor del contrato', 'Administrador del contrato'];
+const DATOS_DE_CONTRATO = ['Número del contrato', 'Fechas del contrato', 'Valor del contrato', 'Administrador del contrato'];
 
 // Tabla dinámica de contratos (2026-12-09): el mismo componente de Ventas con las dimensiones de Contratación Pública.
 const CONFIG_PIVOT_CP: ConfigPivot = {
@@ -64,7 +64,7 @@ const CONFIG_PIVOT_CP: ConfigPivot = {
 
 const COLOR_ESTADO: Record<DashboardCP['contratos']['porEstado'][number]['clave'], string> = {
   vigentes: '#2f855a',
-  porVencer: '#d97706',
+  porCompletar: '#d97706',
   vencidosSinCerrar: '#c53030',
   porIniciar: '#2b6cb0',
   finalizados: '#a0aec0',
@@ -167,7 +167,7 @@ export default function DashboardCPPage() {
             <>
               <KpiFila>
                 <Contador titulo="Entidades" valor={data.kpis.entidades} color="#2b6cb0" detalle={`${data.kpis.publicas} públicas · ${data.kpis.privadas} privadas`} onClick={() => navigate('/contratacion-publica/entidades')} />
-                <Contador titulo="Con contrato vigente" valor={data.kpis.conContratoVigente} color="#2f855a" detalle="Entidades con un contrato activo hoy" />
+                <Contador titulo="Con contrato vigente" valor={data.kpis.conContratoVigente} color="#2f855a" detalle={`${data.kpis.contratosVigentes} contrato(s) vigente(s) hoy`} />
                 <Contador titulo="Vencen en 30 días" valor={data.kpis.porVencer30} color={data.kpis.porVencer30 > 0 ? '#c53030' : '#718096'} detalle={`${data.kpis.porVencer60} en 60 · ${data.kpis.porVencer90} en 90 días`} />
                 <Contador titulo="Valor contratado vigente" valor={dinero(data.kpis.valorVigente)} color="#6b46c1" detalle={data.kpis.vigentesSinValor ? `${data.kpis.vigentesSinValor} contrato(s) vigente(s) sin valor` : 'Suma de los contratos vigentes'} />
                 <Contador
@@ -182,7 +182,7 @@ export default function DashboardCPPage() {
                 <Tarjeta
                   hoy
                   titulo="Contratos por estado"
-                  hint="Cuántos contratos hay en cada situación y cuánto valen. «Vencidos sin cerrar» siguen activos aunque su fecha de fin ya pasó: hay que finalizarlos o renovarlos."
+                  hint="Cada contrato está en una sola situación. «Vigentes» incluye los que vencen en 90 días. «Por completar» son contratos cargados como relleno (con fechas provisionales): no cuentan como vigentes ni como vencidos hasta que se complete su número y sus fechas. «Vencidos sin cerrar» siguen activos aunque su fecha de fin ya pasó: hay que finalizarlos o renovarlos."
                   accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
                 >
                   {data.contratos.porEstado.every((x) => x.contratos === 0) ? (
@@ -195,7 +195,7 @@ export default function DashboardCPPage() {
                         valor={x.contratos}
                         max={Math.max(1, ...data.contratos.porEstado.map((y) => y.contratos))}
                         color={COLOR_ESTADO[x.clave]}
-                        detalle={`${x.contratos} contrato(s) · ${dinero(x.valor)}`}
+                        detalle={`${x.contratos} contrato(s) · ${dinero(x.valor)}${x.clave === 'vigentes' && x.vencenEn90 > 0 ? ` · ${x.vencenEn90} vence(n) en 90 días` : ''}`}
                       />
                     ))
                   )}
@@ -401,7 +401,7 @@ export default function DashboardCPPage() {
                 <Tarjeta
                   hoy
                   titulo="Puestos por tipo de turno"
-                  hint="Cuántos puestos de 8, 12 y 24 horas tienen los contratos activos y cuántos guardias requieren en total."
+                  hint="Cuántos puestos de 8, 12 y 24 horas tienen los contratos activos (también los «por completar», cuyos puestos ya existen) y cuántos guardias requieren en total."
                   accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
                 >
                   <PuestosPorTurno tipos={data.turnos.tipos} puestos={data.turnos.puestos} guardias={data.turnos.guardias} />
@@ -409,7 +409,7 @@ export default function DashboardCPPage() {
                 <Tarjeta
                   hoy
                   titulo="Puestos por provincia"
-                  hint="Puestos de servicio de los contratos activos, según la provincia de la entidad."
+                  hint="Puestos de servicio de los contratos activos (también los «por completar»), según la provincia de la entidad."
                 >
                   {data.mapa.provincias.filter((p) => p.puestos > 0).length === 0 ? (
                     <SinDatos texto="Todavía no hay puestos en contratos activos de entidades con provincia." />

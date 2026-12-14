@@ -265,6 +265,8 @@ export default function GenerarDocumento() {
   // Datos obligatorios que siguen vacíos; se recalcula con cada tecla.
   const faltantes = fields.filter((f) => f.isRequired !== false && !(values[f.variableName] || '').trim());
   const faltanSet = new Set(faltantes.map((f) => f.variableName));
+  // PUESTO y HORARIO ya no están en la ficha (salen del cargo y del turno del puesto): se escriben aquí mismo, no en la ficha.
+  const faltanEnLaFicha = faltantes.some((f) => f.systemField !== 'PUESTO' && f.systemField !== 'HORARIO');
 
   // Despliega el grupo del campo (si estaba recogido) y lleva la vista y el cursor hasta él.
   const irAlCampo = (variableName: string) => {
@@ -457,7 +459,7 @@ export default function GenerarDocumento() {
             </div>
             <p style={{ fontSize: '0.78rem', color: '#718096', margin: '0 0 14px' }}>
               {modo === 'GUARDIA'
-                ? 'Sus datos (cédula, entidad, horario, salario) se traen solos de su ficha, junto con los del contrato y la empresa (fecha, ciudad de firma, representante). Todo lo puedes corregir antes de generar.'
+                ? 'Sus datos (cédula, entidad, salario) se traen solos de su ficha, y el puesto y el horario salen de su cargo y de su puesto asignado, junto con los del contrato y la empresa (fecha, ciudad de firma, representante). Todo lo puedes corregir antes de generar.'
                 : 'Para alguien que no está en el listado de guardias. Los datos del contrato y de la empresa (fecha, ciudad de firma, representante) se llenan solos; lo demás se escribe a mano. La cédula no es obligatoria.'}
             </p>
 
@@ -562,7 +564,7 @@ export default function GenerarDocumento() {
                       </button>
                     ))}
                   </div>
-                  {modo === 'GUARDIA' && guardia.cedula && (
+                  {modo === 'GUARDIA' && guardia.cedula && faltanEnLaFicha && (
                     <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <button type="button" className="btn-secondary" onClick={completarEnFicha} style={{ padding: '5px 14px', fontSize: '0.8rem' }}>
                         Completar en la ficha del guardia

@@ -29,7 +29,7 @@ export class CPPivotService {
             where: { companyId, entidad: { archivada: false } },
             select: {
               id: true, entidadId: true, numero: true, estado: true, fechaInicio: true, fechaFin: true,
-              valorTotal: true, administradorNombre: true, tipoCompra: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } },
+              valorTotal: true, administradorNombre: true, objeto: true, tipoCompra: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } },
             },
             take: 20000,
           }),
@@ -40,7 +40,7 @@ export class CPPivotService {
       contratos.map((c) => ({
         id: c.id, entidadId: c.entidadId, numero: c.numero, estado: c.estado,
         fechaInicio: diaDeMomento(c.fechaInicio), fechaFin: diaDeMomento(c.fechaFin),
-        valorTotal: c.valorTotal, administradorNombre: c.administradorNombre, puestos: c.puestos.length,
+        valorTotal: c.valorTotal, administradorNombre: c.administradorNombre, objeto: c.objeto, puestos: c.puestos.length,
         puestosDetalle: c.puestos.map((p) => ({ tipoTurno: p.tipoTurno, guardias: p.cantidadGuardias })),
         tipoCompra: c.tipoCompra,
       })),

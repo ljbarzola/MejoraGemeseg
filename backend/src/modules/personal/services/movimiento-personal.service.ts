@@ -84,6 +84,24 @@ export class MovimientoPersonalService {
     return this.crear('SALIDA', input);
   }
 
+  /**
+   * Trámite de salida de una persona del padrón dada de baja (IESS, SUT…). Es el MISMO que abre la baja de RRHH y ahora también la
+   * de Operaciones y Custodias (2026-12-14): un solo lugar para armar la clave y el origen. Idempotente (ya hay uno abierto → lo devuelve).
+   */
+  async crearSalidaDePadron(
+    companyId: number,
+    userId: number,
+    persona: { id: number; nombre: string; cedula: string | null; claveRrhh: string | null },
+  ) {
+    return this.crearSalida({
+      cedula: persona.claveRrhh ?? persona.cedula ?? `ID-P${persona.id}`,
+      nombreGuardia: persona.nombre,
+      companyId,
+      userId,
+      origen: 'PADRON_SALIDA',
+    });
+  }
+
   private async crear(
     tipo: TipoMovimientoPersonal,
     input: CrearMovimientoInput,

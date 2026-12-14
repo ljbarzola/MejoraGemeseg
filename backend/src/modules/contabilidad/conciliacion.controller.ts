@@ -10,6 +10,7 @@ import { ConciliacionService } from './conciliacion.service';
 import { MAX_BYTES_EXTRACTO, type Mapeo } from './conciliacion.util';
 import { ExtractoLectorService } from './extracto-lector.service';
 import { MAX_BYTES_EXTRACTO_IA } from './extracto-lector.util';
+import { EmisoresService } from './emisores.service';
 
 type Archivo = { buffer: Buffer; originalname?: string };
 
@@ -19,7 +20,7 @@ type Archivo = { buffer: Buffer; originalname?: string };
 export class ConciliacionController {
   private readonly logger = new Logger(ConciliacionController.name);
 
-  constructor(private readonly service: ConciliacionService, private readonly lector: ExtractoLectorService) {}
+  constructor(private readonly service: ConciliacionService, private readonly lector: ExtractoLectorService, private readonly emisores: EmisoresService) {}
 
   private empresa(req: any): number {
     if (!req.user.companyId) throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
@@ -36,7 +37,7 @@ export class ConciliacionController {
   @Post('importar')
   @Section('CONTABILIDAD', 'write')
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: MAX_BYTES_EXTRACTO } }))
-  importar(@Req() req: any, @Body() body: { mapeo?: string; nombre?: string; banco?: string; cuenta?: string }, @UploadedFile() archivo?: Archivo) {
+  importar(@Req() req: any, @Body() body: { mapeo?: string; nombre?: string; banco?: string; cuenta?: string; emisorId?: string }, @UploadedFile() archivo?: Archivo) {
     let mapeo: Partial<Mapeo> | undefined;
     try {
       mapeo = body?.mapeo ? JSON.parse(body.mapeo) : undefined;
@@ -44,7 +45,7 @@ export class ConciliacionController {
       throw new BadRequestException('El mapeo de columnas no es válido.');
     }
     return this.service.importar(this.empresa(req), req.user.userId, archivo?.buffer, mapeo, {
-      nombre: body?.nombre || archivo?.originalname, banco: body?.banco, cuenta: body?.cuenta,
+      nombre: body?.nombre || archivo?.originalname, banco: body?.banco, cuenta: body?.cuenta, emisorId: body?.emisorId,
     });
   }
 
@@ -59,14 +60,15 @@ export class ConciliacionController {
   /** Importa los movimientos que la persona revisó (y pudo corregir o quitar) en la vista previa de la lectura con IA. */
   @Post('importar-revisado')
   @Section('CONTABILIDAD', 'write')
-  importarRevisado(@Req() req: any, @Body() body: { movimientos?: unknown; nombre?: string; banco?: string; cuenta?: string }) {
+  importarRevisado(@Req() req: any, @Body() body: { movimientos?: unknown; nombre?: string; banco?: string; cuenta?: string; emisorId?: unknown }) {
     return this.service.importarRevisado(this.empresa(req), req.user.userId, body);
   }
 
   @Get('extractos')
   @Section('CONTABILIDAD', 'view')
-  extractos(@Req() req: any) {
-    return this.service.listarExtractos(this.empresa(req));
+  async extractos(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.listarExtractos(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('extractos/:id')

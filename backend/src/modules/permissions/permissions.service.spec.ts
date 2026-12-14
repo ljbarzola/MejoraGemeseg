@@ -165,6 +165,8 @@ describe('PermissionsService', () => {
         // Contratación Pública y Operaciones (2026-12-08): sin fila se ve, pero no se escribe.
         { section: 'CONTRATACION_PUBLICA', canView: true, canWrite: false },
         { section: 'OPERACIONES', canView: true, canWrite: false },
+        // Custodias es sección propia desde 2026-12-08 y también es «solo ver» sin fila.
+        { section: 'CUSTODIAS', canView: true, canWrite: false },
       ]);
     });
   });

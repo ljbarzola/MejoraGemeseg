@@ -662,12 +662,12 @@ export interface ResumenTurnos {
 export interface DashboardCP {
   hoy: string;
   kpis: {
-    entidades: number; publicas: number; privadas: number; conContratoVigente: number;
+    entidades: number; publicas: number; privadas: number; conContratoVigente: number; contratosVigentes: number; contratosPorCompletar: number;
     porVencer30: number; porVencer60: number; porVencer90: number; valorVigente: number; vigentesSinValor: number;
   };
   datosPorCompletar: { entidadId: number; nombre: string; tipo: string; contratoId: number | null; faltan: string[] }[];
   contratos: {
-    porEstado: { clave: 'vigentes' | 'porVencer' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados'; etiqueta: string; contratos: number; valor: number }[];
+    porEstado: { clave: 'vigentes' | 'porCompletar' | 'vencidosSinCerrar' | 'porIniciar' | 'finalizados'; etiqueta: string; contratos: number; valor: number; /** Solo en «Vigentes»: los que vencen en 90 días (ya contados dentro). */ vencenEn90: number }[];
     valorPorEntidad: { entidadId: number; nombre: string; tipo: string; contratos: number; valor: number }[];
     valorPublicas: number;
     valorPrivadas: number;

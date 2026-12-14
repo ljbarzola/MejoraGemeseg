@@ -13,7 +13,11 @@ export interface PersonaFichaModalProps {
   persona?: PersonaPadron | null;
   onClose: () => void;
   /** Se llama tras guardar (alta o edición); sirve para recargar la lista desde la que se abrió. */
-  onGuardado?: (r: { nombre: string; edicion: boolean }) => void;
+  onGuardado?: (r: { nombre: string; edicion: boolean; id?: number; cedula?: string | null }) => void;
+  /** Alta: marca «Es custodio» desde el inicio (Custodias → «Nueva persona»). Se puede desmarcar. */
+  esCustodioInicial?: boolean;
+  /** Se llamó a poner o quitar un puesto desde la ficha (se guarda al momento): sirve para recargar la lista desde la que se abrió. */
+  onPuestosCambiados?: () => void;
 }
 
 /**
@@ -22,7 +26,7 @@ export interface PersonaFichaModalProps {
  * personal» y a «Editar datos»: se guardan los mismos datos de siempre, solo cambió la pantalla.
  * Se abre con solo el id o la clave: `<PersonaFichaModal clave="0912345678" onClose={…} />`.
  */
-export default function PersonaFichaModal({ id, clave, persona, onClose, onGuardado }: PersonaFichaModalProps) {
+export default function PersonaFichaModal({ id, clave, persona, onClose, onGuardado, esCustodioInicial, onPuestosCambiados }: PersonaFichaModalProps) {
   const [cargada, setCargada] = useState<PersonaPadron | null>(persona ?? null);
   const [error, setError] = useState('');
   const [intento, setIntento] = useState(0);
@@ -58,5 +62,5 @@ export default function PersonaFichaModal({ id, clave, persona, onClose, onGuard
       </div>
     );
   }
-  return <PersonaPadronModal persona={cargada} onClose={onClose} onGuardado={(r) => onGuardado?.(r)} />;
+  return <PersonaPadronModal persona={cargada} onClose={onClose} onGuardado={(r) => onGuardado?.(r)} esCustodioInicial={esCustodioInicial} onPuestosCambiados={onPuestosCambiados} />;
 }

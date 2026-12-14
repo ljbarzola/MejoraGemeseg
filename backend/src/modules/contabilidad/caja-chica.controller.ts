@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Patch, Post, Req, Res, UploadedFile, UseGuards, UseInterceptors,
+  BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Patch, Post, Query, Req, Res, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -8,6 +8,7 @@ import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import { CajaChicaService, type CajaDto, type MovimientoDto, type ReposicionDto } from './caja-chica.service';
+import { EmisoresService } from './emisores.service';
 
 type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 
@@ -17,7 +18,7 @@ type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: n
 export class CajaChicaController {
   private readonly logger = new Logger(CajaChicaController.name);
 
-  constructor(private readonly service: CajaChicaService) {}
+  constructor(private readonly service: CajaChicaService, private readonly emisores: EmisoresService) {}
 
   private empresa(req: any): number {
     if (!req.user.companyId) throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
@@ -39,8 +40,9 @@ export class CajaChicaController {
 
   @Get('caja-chica')
   @Section('CONTABILIDAD', 'view')
-  listar(@Req() req: any) {
-    return this.service.listar(this.empresa(req));
+  async listar(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.listar(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   @Post('caja-chica')

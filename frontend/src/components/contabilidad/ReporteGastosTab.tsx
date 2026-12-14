@@ -1,3 +1,4 @@
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -41,6 +42,8 @@ const celdas = (a: { gastos: number; subtotal: number; iva: number; total: numbe
  * «resultado de gestión» de un mes: lo facturado sin IVA menos los gastos sin IVA. No es el estado de resultados contable.
  */
 export default function ReporteGastosTab({ recarga }: { recarga: number }) {
+  // El filtro «Empresas» viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas } = useEmpresasContab();
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesActual());
   const [resultado, setResultado] = useState<ResultadoGestion | null>(null);
@@ -52,12 +55,12 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
 
   useEffect(() => {
     getResultadoGestion(mes).then(setResultado).catch((e) => setError(mensajeDe(e, 'No se pudo calcular el resultado del mes.')));
-  }, [mes, recarga]);
+  }, [mes, recarga, claveEmpresas]);
   useEffect(() => {
     if (!valido) return;
     getReporteGastos({ desde: periodo.desde, hasta: periodo.hasta }).then((d) => { setDatos(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar el reporte. Inténtalo de nuevo.')));
-  }, [periodo.desde, periodo.hasta, valido, recarga]);
+  }, [periodo.desde, periodo.hasta, valido, recarga, claveEmpresas]);
 
   async function excel() {
     setBajando(true);
@@ -69,6 +72,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
   return (
     <div className="dash-pila" style={{ marginTop: 16 }}>
       <ErrorBanner mensaje={error} />
+      {datos?.empresas && datos.empresas.length > 0 && <p className="gasto-ayuda" style={{ margin: 0 }}>Empresas incluidas: {datos.empresas.join(', ')}.</p>}
       <div className="dash-barra" style={{ justifyContent: 'space-between' }}>
         <h4 style={{ margin: 0 }}>Resultado de gestión del mes</h4>
         <FilterField label="Mes">

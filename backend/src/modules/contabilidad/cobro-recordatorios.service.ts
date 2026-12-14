@@ -101,13 +101,14 @@ export class CobroRecordatoriosService {
   // ───────────── Lista de facturas por cobrar ─────────────
 
   /** Facturas emitidas con saldo que ya vencieron o vencen dentro de `ventana` días, con su último recordatorio. */
-  async pendientes(companyId: number, ventanaIn?: number) {
+  async pendientes(companyId: number, ventanaIn?: number, emisorIds?: number[]) {
     const ventana = Number.isInteger(ventanaIn) && (ventanaIn as number) >= 0 && (ventanaIn as number) <= 90 ? (ventanaIn as number) : 15;
     const hoy = diaEcuador(new Date());
     const filas = await this.prisma.$queryRaw<FacturaFila[]>`
       SELECT ${COLUMNAS}
       FROM "ContabFactura" f
       WHERE f."companyId" = ${companyId} AND f."estado" = 'EMITIDA' AND f."fechaVencimiento" IS NOT NULL
+        AND (${emisorIds ?? null}::int[] IS NULL OR f."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY f."fechaVencimiento" ASC, f."id" ASC`;
     const ultimos = await this.prisma.$queryRaw<{ facturaId: number; ultimo: string; cuantos: number }[]>`
       SELECT "facturaId", MAX("createdAt")::text AS "ultimo", COUNT(*)::int AS "cuantos"
@@ -124,6 +125,8 @@ export class CobroRecordatoriosService {
           numero: f.numero,
           clienteNombre: f.clienteNombre,
           clienteEmail: f.clienteEmail,
+          emisorId: f.emisorId,
+          emisorNombre: f.emisorNombre,
           fechaVencimiento: f.fechaVencimiento as string,
           total: f.total,
           saldo: d.saldo,
@@ -136,14 +139,16 @@ export class CobroRecordatoriosService {
       });
   }
 
-  async historial(companyId: number, facturaId?: number) {
+  async historial(companyId: number, facturaId?: number, emisorIds?: number[]) {
     return this.prisma.$queryRaw<unknown[]>`
-      SELECT r."id", r."facturaId", f."numero" AS "facturaNumero", f."clienteNombre", r."destinatario", r."tipo", r."hito",
+      SELECT r."id", r."facturaId", f."numero" AS "facturaNumero", f."clienteNombre", f."emisorId",
+        (SELECT e."nombre" FROM "ContabEmisor" e WHERE e."id" = f."emisorId") AS "emisorNombre", r."destinatario", r."tipo", r."hito",
         r."diasAtraso", r."estado", r."error", r."createdAt"::text AS "createdAt", u."fullName" AS "enviadoPor"
       FROM "ContabRecordatorio" r
       JOIN "ContabFactura" f ON f."id" = r."facturaId"
       LEFT JOIN "User" u ON u."id" = r."enviadoPor"
       WHERE r."companyId" = ${companyId} AND (${facturaId ?? null}::int IS NULL OR r."facturaId" = ${facturaId ?? null}::int)
+        AND (${emisorIds ?? null}::int[] IS NULL OR f."emisorId" IS NULL OR f."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY r."id" DESC LIMIT 500`;
   }
 

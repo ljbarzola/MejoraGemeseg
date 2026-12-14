@@ -57,6 +57,7 @@ function encabezado(
   titulo: string,
   periodo?: { fecha_inicio: string; fecha_fin: string },
   aviso?: string | null,
+  empresas?: string | null,
 ) {
   doc
     .fillColor(NAVY)
@@ -86,6 +87,8 @@ function encabezado(
       )
       .text(`Generado: ${formatFechaHoraEC(new Date().toISOString())}`)
       .text(`Criterio: Solo custodias en estado "${ESTADO_LABELS.LLEGO}"`);
+    // Empresas que abarca el documento (los pagos por hacer aún no tienen empresa y entran siempre).
+    if (empresas) doc.text(empresas);
     doc.moveDown(0.6);
   }
   dibujarAviso(doc, aviso ?? null, doc.page.width - doc.page.margins.left - doc.page.margins.right);
@@ -352,7 +355,7 @@ export class NominaPdfService {
     const empleados: any[] = nominaData.empleados_detalle ?? [];
     if (!empleados.length) throw new Error('No hay datos para exportar en el período.');
     const { doc, listo } = this.nuevoDoc({ margin: 30, size: 'LETTER', layout: 'landscape' });
-    encabezado(doc, 'Liquidación de Nómina — Matriz de todo el personal', nominaData.periodo, avisoDelPeriodo(nominaData));
+    encabezado(doc, 'Liquidación de Nómina — Matriz de todo el personal', nominaData.periodo, avisoDelPeriodo(nominaData), nominaData.empresas?.texto);
     const columnas: ColumnaTabla[] = [
       { titulo: 'PERSONA', ancho: 150 },
       { titulo: 'CÉDULA', ancho: 70 },
@@ -389,18 +392,23 @@ export class NominaPdfService {
     const empleados: any[] = nominaData.empleados_detalle ?? [];
     const filas: string[][] = [];
     let total = 0;
+    // Con más de una empresa marcada, cada pago lleva su empresa (columna igual a la del Excel).
+    const varias = !!nominaData.empresas?.varias;
     for (const e of empleados) {
       for (const v of e.detalle ?? []) {
         total += v.monto ?? 0;
-        filas.push([
+        const fila = [
           e.nombre, e.cedula || '—', formatFechaHoraEC(v.fecha_hora_salida ?? v.fecha_registro).slice(0, 10),
-          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto),
-        ]);
+          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—',
+        ];
+        if (varias) fila.push(v.empresa || 'Por asignar');
+        fila.push(v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto));
+        filas.push(fila);
       }
     }
     if (!filas.length) throw new Error('No hay datos para exportar en el período.');
     const { doc, listo } = this.nuevoDoc({ margin: 30, size: 'LEGAL', layout: 'landscape' });
-    encabezado(doc, 'Liquidación de Nómina — Detalle de viajes', nominaData.periodo, avisoDelPeriodo(nominaData));
+    encabezado(doc, 'Liquidación de Nómina — Detalle de viajes', nominaData.periodo, avisoDelPeriodo(nominaData), nominaData.empresas?.texto);
     const columnas: ColumnaTabla[] = [
       { titulo: 'PERSONA', ancho: 150 },
       { titulo: 'CÉDULA', ancho: 70 },
@@ -410,9 +418,10 @@ export class NominaPdfService {
       { titulo: 'TIPO', ancho: 60 },
       { titulo: 'CLIENTE', ancho: 190 },
       { titulo: 'PLACA', ancho: 65 },
-      { titulo: 'MONTO', ancho: 65, align: 'right' },
+      ...(varias ? [{ titulo: 'EMPRESA', ancho: 90 }] : []),
+      { titulo: 'MONTO', ancho: 65, align: 'right' as const },
     ];
-    dibujarTabla(doc, columnas, filas, ['TOTAL', '', '', '', '', '', '', '', usd(total)], 30);
+    dibujarTabla(doc, columnas, filas, ['TOTAL', '', '', '', '', '', '', '', ...(varias ? [''] : []), usd(total)], 30);
     doc.end();
     return listo;
   }
@@ -436,6 +445,7 @@ export class NominaPdfService {
         'Liquidación de Nómina — Matriz por Fecha',
         nominaData.periodo,
         avisoDelPeriodo(nominaData),
+        nominaData.empresas?.texto,
       );
       doc
         .fillColor(NAVY)
@@ -474,7 +484,7 @@ export class NominaPdfService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
 
-      encabezado(doc, 'Rol de Pago / Liquidación Personal', nominaData.periodo, avisoDePersona(emp));
+      encabezado(doc, 'Rol de Pago / Liquidación Personal', nominaData.periodo, avisoDePersona(emp), nominaData.empresas?.texto);
       doc
         .fillColor(NAVY)
         .fontSize(12)
@@ -503,22 +513,26 @@ export class NominaPdfService {
       doc.moveDown(0.6);
       doc.fillColor(NAVY).fontSize(10).font('Helvetica-Bold').text('Detalle de Viajes');
       const subtotal = Number(emp.subtotal_viajes_usd ?? emp.total_usd);
+      const varias = !!nominaData.empresas?.varias;
       dibujarTabla(
         doc,
         [
-          { titulo: 'FECHA', ancho: 62 },
-          { titulo: 'GUÍA', ancho: 70 },
-          { titulo: 'ROL', ancho: 64 },
-          { titulo: 'TIPO', ancho: 58 },
-          { titulo: 'CLIENTE', ancho: 138 },
-          { titulo: 'PLACA', ancho: 62 },
-          { titulo: 'MONTO', ancho: 58, align: 'right' },
+          { titulo: 'FECHA', ancho: 56 },
+          { titulo: 'GUÍA', ancho: varias ? 62 : 70 },
+          { titulo: 'ROL', ancho: varias ? 56 : 64 },
+          { titulo: 'TIPO', ancho: varias ? 50 : 58 },
+          { titulo: 'CLIENTE', ancho: varias ? 100 : 138 },
+          { titulo: 'PLACA', ancho: varias ? 52 : 62 },
+          ...(varias ? [{ titulo: 'EMPRESA', ancho: 80 }] : []),
+          { titulo: 'MONTO', ancho: 58, align: 'right' as const },
         ],
         (emp.detalle || []).map((v: any) => [
           formatFechaHoraEC(v.fecha_hora_salida ?? v.fecha_registro).slice(0, 10),
-          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—', v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto),
+          v.numero_guia, v.rol, v.tipo_custodia, v.cliente || '—', v.placa || '—',
+          ...(varias ? [v.empresa || 'Por asignar'] : []),
+          v.sin_tarifa ? 'SIN TARIFA' : usd(v.monto),
         ]),
-        ['', '', '', '', 'Subtotal de viajes', '', usd(subtotal)],
+        ['', '', '', '', 'Subtotal de viajes', '', ...(varias ? [''] : []), usd(subtotal)],
         40,
       );
 
@@ -530,8 +544,9 @@ export class NominaPdfService {
         for (const a of ajustes) {
           const signo = a.tipo === 'DESCUENTO' ? '-' : '+';
           const guia = a.numeroGuia ? ` (guía ${a.numeroGuia})` : '';
+          const empresa = varias && a.emisorNombre ? ` · ${a.emisorNombre}` : '';
           doc.text(
-            `${signo} $${Number(a.monto).toFixed(2)}  ${a.tipo === 'DESCUENTO' ? 'Descuento' : 'Extra'} · ${formatFechaEC(a.fecha)} · ${a.concepto}${guia}`,
+            `${signo} $${Number(a.monto).toFixed(2)}  ${a.tipo === 'DESCUENTO' ? 'Descuento' : 'Extra'} · ${formatFechaEC(a.fecha)} · ${a.concepto}${guia}${empresa}`,
             40,
           );
         }

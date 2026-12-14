@@ -10,6 +10,7 @@ import { SectionPermissionGuard } from '../../common/guards/section-permission.g
 import { Section } from '../../common/decorators/section.decorator';
 import { GastosService, type GastoDto, type PagoGastoDto, type ProveedorDto } from './gastos.service';
 import { excelCuentasPorPagar, excelGastos } from './gastos-excel.util';
+import { EmisoresService } from './emisores.service';
 
 type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 
@@ -19,7 +20,7 @@ type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: n
 export class GastosController {
   private readonly logger = new Logger(GastosController.name);
 
-  constructor(private readonly service: GastosService) {}
+  constructor(private readonly service: GastosService, private readonly emisores: EmisoresService) {}
 
   private empresa(req: any): number {
     if (!req.user.companyId) throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
@@ -43,8 +44,9 @@ export class GastosController {
   // ───────── Proveedores ─────────
   @Get('proveedores')
   @Section('CONTABILIDAD', 'view')
-  proveedores(@Req() req: any) {
-    return this.service.listarProveedores(this.empresa(req));
+  async proveedores(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.listarProveedores(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   @Post('proveedores')
@@ -75,21 +77,23 @@ export class GastosController {
   @Post('gastos/importar-xml')
   @Section('CONTABILIDAD', 'write')
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }))
-  importarXml(@Req() req: any, @UploadedFile() archivo?: Archivo) {
-    return this.service.vistaPreviaXml(this.empresa(req), archivo?.buffer);
+  importarXml(@Req() req: any, @UploadedFile() archivo?: Archivo, @Body('emisorId') emisorId?: string) {
+    return this.service.vistaPreviaXml(this.empresa(req), archivo?.buffer, Number(emisorId) || undefined);
   }
 
   @Get('gastos/por-pagar')
   @Section('CONTABILIDAD', 'view')
-  porPagar(@Req() req: any) {
-    return this.service.cuentasPorPagar(this.empresa(req));
+  async porPagar(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.cuentasPorPagar(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('gastos/por-pagar/excel')
   @Section('CONTABILIDAD', 'view')
-  async porPagarExcel(@Req() req: any, @Res() res: Response) {
+  async porPagarExcel(@Req() req: any, @Res() res: Response, @Query('emisores') emisores?: string) {
     try {
-      this.enviarExcel(res, await excelCuentasPorPagar(await this.service.cuentasPorPagar(this.empresa(req))), 'cuentas-por-pagar');
+      const companyId = this.empresa(req);
+      this.enviarExcel(res, await excelCuentasPorPagar(await this.service.cuentasPorPagar(companyId, await this.emisores.resolver(companyId, emisores))), 'cuentas-por-pagar');
     } catch (err) {
       this.fallo(res, err, 'No se pudo generar el Excel de cuentas por pagar', 'No se pudo generar el archivo. Inténtalo de nuevo.');
     }
@@ -97,15 +101,17 @@ export class GastosController {
 
   @Get('gastos/reporte')
   @Section('CONTABILIDAD', 'view')
-  reporte(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.service.reporteGastos(this.empresa(req), desde, hasta);
+  async reporte(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.reporteGastos(companyId, desde, hasta, await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('gastos/reporte/excel')
   @Section('CONTABILIDAD', 'view')
-  async reporteExcel(@Req() req: any, @Res() res: Response, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
+  async reporteExcel(@Req() req: any, @Res() res: Response, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
     try {
-      const r = await this.service.reporteGastos(this.empresa(req), desde, hasta);
+      const companyId = this.empresa(req);
+      const r = await this.service.reporteGastos(companyId, desde, hasta, await this.emisores.resolver(companyId, emisores));
       this.enviarExcel(res, await excelGastos(r), `gastos_${r.periodo.desde}_${r.periodo.hasta}`);
     } catch (err) {
       this.fallo(res, err, 'No se pudo generar el Excel de gastos', 'No se pudo generar el archivo. Inténtalo de nuevo.');
@@ -114,15 +120,17 @@ export class GastosController {
 
   @Get('gastos/resultado')
   @Section('CONTABILIDAD', 'view')
-  resultado(@Req() req: any, @Query('mes') mes?: string) {
-    return this.service.resultadoGestion(this.empresa(req), mes);
+  async resultado(@Req() req: any, @Query('mes') mes?: string, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.resultadoGestion(companyId, mes, await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('gastos')
   @Section('CONTABILIDAD', 'view')
-  listar(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('proveedorId') proveedorId?: string) {
+  async listar(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('proveedorId') proveedorId?: string, @Query('emisores') emisores?: string) {
     const p = Number(proveedorId);
-    return this.service.listarGastos(this.empresa(req), desde || undefined, hasta || undefined, Number.isInteger(p) && p > 0 ? p : undefined);
+    const companyId = this.empresa(req);
+    return this.service.listarGastos(companyId, desde || undefined, hasta || undefined, Number.isInteger(p) && p > 0 ? p : undefined, await this.emisores.resolver(companyId, emisores));
   }
 
   @Post('gastos')

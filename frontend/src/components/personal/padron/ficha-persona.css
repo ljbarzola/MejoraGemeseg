@@ -41,3 +41,11 @@
 .ficha-asignacion-nota { grid-column: 1 / -1; margin: -4px 0 8px; font-size: 0.78rem; color: #718096; }
 /* Subtítulo de un grupo de campos (p. ej. «Contacto de emergencia»): ocupa su propia fila y encabeza la fila siguiente. */
 .ficha-subtitulo { grid-column: 1 / -1; margin: 4px 0 6px; font-size: 0.8rem; font-weight: 700; color: var(--azul-oscuro); border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+/* Nombre que abre la ficha de la persona (NombreFichaEnlace): se ve como enlace, con subrayado punteado. */
+.nombre-ficha-enlace {
+  background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left;
+  cursor: pointer; border-bottom: 1px dotted #94a3b8; max-width: 100%; display: inline-block; line-height: 1.25;
+}
+.nombre-ficha-enlace:hover:not(:disabled) { color: var(--azul-claro); border-bottom-color: var(--azul-claro); }
+.nombre-ficha-enlace:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; border-radius: 3px; }
+.nombre-ficha-enlace:disabled { cursor: default; border-bottom-color: transparent; }

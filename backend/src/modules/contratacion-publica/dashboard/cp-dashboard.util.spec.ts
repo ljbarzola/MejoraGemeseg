@@ -93,9 +93,9 @@ describe('armarDashboard', () => {
   it('las cifras de arriba cuentan solo contratos vigentes, y los por vencer por tramos', () => {
     const { kpis } = armarDashboard(base);
     expect(kpis).toMatchObject({
-      entidades: 3, publicas: 2, privadas: 1, conContratoVigente: 3,
-      porVencer30: 2, porVencer60: 2, porVencer90: 2,
-      valorVigente: 320624, vigentesSinValor: 1,
+      entidades: 3, publicas: 2, privadas: 1, conContratoVigente: 2, contratosVigentes: 2, contratosPorCompletar: 1,
+      porVencer30: 1, porVencer60: 1, porVencer90: 1,
+      valorVigente: 320624, vigentesSinValor: 0,
     });
   });
 
@@ -110,7 +110,7 @@ describe('armarDashboard', () => {
     expect(contratos.valorPorEntidad.map((x) => x.nombre)).toEqual(['Ministerio', 'Kia']);
     expect(contratos.valorPublicas).toBe(315624);
     expect(contratos.valorPrivadas).toBe(5000);
-    expect(contratos.porVencer.map((x) => x.dias)).toEqual([12, 22]);
+    expect(contratos.porVencer.map((x) => x.dias)).toEqual([22]);
   });
 
   it('entregas: ignora las de entidades fuera del filtro', () => {
@@ -145,8 +145,8 @@ describe('armarDashboard', () => {
       ],
     });
     const caja = (k: string) => contratos.porEstado.find((x) => x.clave === k)!;
-    expect(caja('vigentes')).toMatchObject({ contratos: 1, valor: 5000 });
-    expect(caja('porVencer')).toMatchObject({ contratos: 2, valor: 315624 });
+    expect(caja('vigentes')).toMatchObject({ contratos: 2, valor: 320624, vencenEn90: 1 });
+    expect(caja('porCompletar')).toMatchObject({ contratos: 1, valor: 0 });
     expect(caja('vencidosSinCerrar')).toMatchObject({ contratos: 1, valor: 700 });
     expect(caja('porIniciar')).toMatchObject({ contratos: 1, valor: 300 });
     expect(caja('finalizados')).toMatchObject({ contratos: 1, valor: 99999 });

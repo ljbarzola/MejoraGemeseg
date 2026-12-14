@@ -5,7 +5,8 @@
  * Todo es aditivo (CREATE TABLE / INDEX IF NOT EXISTS); ninguna tabla existente cambia.
  *
  * - `cedula` es opcional (hay guardias que aún no tienen documento): único por empresa solo cuando existe.
- * - `area`: PUESTOS | CUSTODIAS | AMBOS (informativo y filtrable; no restringe a dónde se puede asignar).
+ * - `area`: PUESTOS | CUSTODIAS | AMBOS. YA NO SE USA (2026-12-14: «Trabaja en» salió de pantallas, filtros y Excel; la columna sigue
+ *   en la base y nadie la lee). Lo que dice si alguien es custodio es `esCustodio`.
  * - `origen`: MANUAL (alta a mano) | IMPORTADO (Excel) | SEMBRADO («Traer de puestos y viajes»).
  */
 export const GUARDIAS_LISTADO_DDL: string[] = [
@@ -52,5 +53,8 @@ export const GUARDIAS_LISTADO_DDL: string[] = [
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelI" BOOLEAN`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelII" BOOLEAN`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "entrenamientoVence" DATE`,
+  // «Es custodio» (2026-12-14): casilla de los datos laborales de la ficha. Nadie queda marcado al crear la columna (sin backfill); el cargo
+  // sigue siendo Guardia o Supervisor. Custodias filtra por defecto a los marcados y los selectores de viaje los ponen primero.
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "esCustodio" BOOLEAN NOT NULL DEFAULT false`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx" ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
 ];

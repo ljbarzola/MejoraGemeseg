@@ -14,18 +14,7 @@ export const deleteCustodia = (id: number) => api.delete(`/custodias/${id}`);
 export const updateCustodiaEstado = (id: number, estado: string, fecha?: string) => api.patch(`/custodias/${id}/estado`, { estado, fecha }).then(r => r.data);
 export const getAvailableCustodios = () => api.get('/custodias/available-custodios').then(r => r.data);
 
-export interface NuevaPersonaCustodia {
-  nombre: string;
-  cedula?: string;
-  telefono?: string;
-  email?: string;
-  direccion?: string;
-  contactoEmergenciaNombre?: string;
-  contactoEmergenciaTelefono?: string;
-}
-/** Persona nueva desde el formulario del viaje: entra a los Guardias de RRHH (sin carpeta de Drive todavía). */
-export const crearPersonaCustodia = (data: NuevaPersonaCustodia) =>
-  api.post('/custodias/personal', data).then(r => r.data as { name: string; cedula: string; sinCedula: boolean; status: string; yaExistia: boolean });
+// «Nueva persona» ya no tiene camino propio (2026-12-14): se crea con la ficha única (components/personal/padron/PersonaFichaModal).
 
 /** Poner la cédula a quien aparece «Sin cédula»: la cambia en su ficha, en los horarios y en sus viajes. */
 export const ponerCedulaPersona = (data: { nombre: string; cedula: string; claveActual?: string }) =>

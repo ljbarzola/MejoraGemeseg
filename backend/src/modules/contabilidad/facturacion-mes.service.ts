@@ -3,6 +3,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { diasDelMes, diaEcuador, esMesValido } from '../../common/utils/viaje-fechas.util';
 import { FacturacionService, inferirTipoId, problemaIdentificacionFiscal, type FacturaDto } from './facturacion.service';
 import { r2 } from '../ventas/cotizador-precios.util';
+import { EmisoresService } from './emisores.service';
+import { empresaSugerida, pilarUnico } from './emisores.util';
 
 const IVA_PCT = 15;
 /** Sin RUC o cédula no se factura (no sirve para el SRI); la pantalla lo muestra desmarcado y sin poder marcarse. */
@@ -30,6 +32,9 @@ export interface ClientePropuesta {
   yaFacturados: { agreementId: number; facturaId: number; numero: string | null; estado: string }[];
   /** Falta algo para facturar (RUC o cédula: no se crea el borrador) o para enviar después (correo: el borrador se crea igual). */
   avisos: string[];
+  /** Empresa que se propone para facturarle (la del pilar de sus servicios, o la única marcada en el filtro); null = elegirla a mano. */
+  emisorSugeridoId: number | null;
+  emisorSugeridoNombre: string | null;
 }
 
 /**
@@ -41,12 +46,12 @@ export interface ClientePropuesta {
 export class FacturacionMesService {
   private readonly logger = new Logger(FacturacionMesService.name);
 
-  constructor(private readonly prisma: PrismaService, private readonly facturas: FacturacionService) {}
+  constructor(private readonly prisma: PrismaService, private readonly facturas: FacturacionService, private readonly emisores: EmisoresService) {}
 
   /** Contratos ya cubiertos por una factura viva (no anulada) del mes: los de la tabla nueva y los de `agreementId`. */
   async cubiertosDelMes(companyId: number, mes: string) {
-    const filas = await this.prisma.$queryRaw<{ agreementId: number; facturaId: number; numero: string | null; estado: string }[]>`
-      SELECT x."agreementId", f."id" AS "facturaId", f."numero", f."estado" FROM (
+    const filas = await this.prisma.$queryRaw<{ agreementId: number; facturaId: number; numero: string | null; estado: string; emisorId: number | null }[]>`
+      SELECT x."agreementId", f."id" AS "facturaId", f."numero", f."estado", f."emisorId" FROM (
         SELECT "agreementId", "facturaId" FROM "ContabFacturaContrato" WHERE "companyId" = ${companyId} AND "periodo" = ${mes}
         UNION
         SELECT "agreementId", "id" FROM "ContabFactura"
@@ -55,7 +60,7 @@ export class FacturacionMesService {
     return new Map(filas.map((f) => [f.agreementId, f]));
   }
 
-  async propuesta(companyId: number, mesIn: string) {
+  async propuesta(companyId: number, mesIn: string, emisorIds?: number[]) {
     if (!esMesValido(mesIn)) throw new BadRequestException('El mes no es válido.');
     const { desde, hasta } = diasDelMes(mesIn);
     const contratos = await this.prisma.salesAgreement.findMany({
@@ -66,12 +71,13 @@ export class FacturacionMesService {
       },
       include: {
         salesClient: true,
-        services: { include: { service: { select: { name: true } } } },
+        services: { include: { service: { select: { name: true, pilar: true } } } },
       },
       orderBy: { id: 'asc' },
     });
     const cubiertos = await this.cubiertosDelMes(companyId, mesIn);
     const clientes = new Map<number, ClientePropuesta>();
+    const pilaresDe = new Map<number, (string | null)[]>();
     const sinValor: { agreementId: number; clienteNombre: string; titulo: string }[] = [];
     for (const c of contratos) {
       const sc = c.salesClient;
@@ -93,11 +99,14 @@ export class FacturacionMesService {
         }
         const email = (sc.emailFacturacion || sc.email || '').trim();
         if (!email) avisos.push('Falta el correo para enviar la factura');
-        cli = { salesClientId: sc.id, clienteNombre: nombre, identificacion, email, contratos: [], yaFacturados: [], avisos };
+        cli = { salesClientId: sc.id, clienteNombre: nombre, identificacion, email, contratos: [], yaFacturados: [], avisos, emisorSugeridoId: null, emisorSugeridoNombre: null };
         clientes.set(sc.id, cli);
       }
+      pilaresDe.set(sc.id, [...(pilaresDe.get(sc.id) ?? []), ...c.services.map((s) => s.service.pilar)]);
       const hecha = cubiertos.get(c.id);
       if (hecha) {
+        // «Ya facturado» solo se muestra si lo facturó una de las empresas marcadas; de todos modos el contrato no se vuelve a ofrecer (una factura por contrato y mes, de cualquier empresa).
+        if (emisorIds && hecha.emisorId !== null && !emisorIds.includes(hecha.emisorId)) continue;
         cli.yaFacturados.push({ agreementId: c.id, facturaId: hecha.facturaId, numero: hecha.numero, estado: hecha.estado });
       } else {
         cli.contratos.push({
@@ -106,9 +115,20 @@ export class FacturacionMesService {
         });
       }
     }
+    // Cada cliente se propone con la empresa del pilar de sus servicios (si todos son del mismo pilar); siempre se puede cambiar.
+    const basicos = await this.emisores.basicos(companyId);
+    const nombres = new Map(basicos.map((e) => [e.id, e.nombre]));
+    for (const cli of clientes.values()) {
+      cli.emisorSugeridoId = empresaSugerida(basicos, [], pilarUnico(pilaresDe.get(cli.salesClientId) ?? []));
+      cli.emisorSugeridoNombre = cli.emisorSugeridoId ? nombres.get(cli.emisorSugeridoId) ?? null : null;
+    }
+    // Con el filtro de empresas: los clientes de las empresas marcadas y los que no tienen una sugerida clara.
+    const visibles = [...clientes.values()]
+      .filter((c) => c.contratos.length > 0 || c.yaFacturados.length > 0)
+      .filter((c) => !emisorIds || c.emisorSugeridoId === null || emisorIds.includes(c.emisorSugeridoId));
     return {
       mes: mesIn,
-      clientes: [...clientes.values()].sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es')),
+      clientes: visibles.sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es')),
       sinValor,
     };
   }
@@ -119,7 +139,7 @@ export class FacturacionMesService {
    */
   async generar(
     companyId: number, userId: number, mesIn: string,
-    clientesIn: { salesClientId?: number; contratos?: { agreementId?: number; valor?: number }[] }[],
+    clientesIn: { salesClientId?: number; emisorId?: number | null; contratos?: { agreementId?: number; valor?: number }[] }[],
   ) {
     if (!esMesValido(mesIn)) throw new BadRequestException('El mes no es válido.');
     if (!Array.isArray(clientesIn) || !clientesIn.length) throw new BadRequestException('Deja al menos un cliente para facturar.');
@@ -137,6 +157,14 @@ export class FacturacionMesService {
       if (vistos.has(id)) { omitir('Estaba repetido en la lista.'); continue; }
       vistos.add(id);
       if (!cli) { omitir('Ya no tiene contratos por facturar en este mes.'); continue; }
+      // Cada factura es de UNA empresa: la que se eligió para ese cliente (validada contra la cuenta y activa).
+      let emisorId: number;
+      try {
+        emisorId = (await this.emisores.exigir(companyId, pedido.emisorId, 'la empresa que factura')).id;
+      } catch (e) {
+        omitir(e instanceof BadRequestException ? String(e.message) : 'Elige la empresa que factura.');
+        continue;
+      }
       // Una factura sin RUC o cédula no sirve para el SRI: no se crea ni siquiera como borrador desde aquí.
       if (!cli.identificacion) { omitir(AVISO_SIN_IDENTIFICACION); continue; }
       const pedidos = Array.isArray(pedido.contratos) ? pedido.contratos : [];
@@ -156,6 +184,7 @@ export class FacturacionMesService {
       if (!sc) { omitir('El cliente ya no existe.'); continue; }
       const identificacion = (sc.ruc || '').trim();
       const dto: FacturaDto = {
+        emisorId,
         salesClientId: sc.id,
         clienteTipoId: sc.tipoIdentificacion || inferirTipoId(identificacion),
         clienteIdentificacion: identificacion,

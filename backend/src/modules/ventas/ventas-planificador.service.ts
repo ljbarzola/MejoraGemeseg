@@ -6,6 +6,7 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AgentRunService, type RegistroDeAgente } from '../agents/agent-run.service';
 import {
@@ -157,22 +158,31 @@ export class VentasPlanificadorService implements OnModuleInit {
 
   // ───────────────────────── Lectura ─────────────────────────
 
-  /** Propuestas de una persona en una semana (la actual si no se indica). */
-  async listar(companyId: number, userId: number, semana?: string) {
+  /**
+   * Propuestas de una persona en una semana (la actual si no se indica). Con `userId` null (solo lo pide la
+   * pantalla de gerencia, ya validado en el controlador) trae las de TODOS los vendedores de la empresa.
+   */
+  async listar(companyId: number | null, userId: number | null, semana?: string) {
     const lunes = lunesDe(semana && esDia(semana) ? semana : hoyEcuador());
-    const filas = await this.prisma.$queryRaw<PropuestaFila[]>`
-      SELECT * FROM "VentasPlanPropuesta"
-      WHERE "companyId" = ${companyId} AND "userId" = ${userId} AND "semanaInicio" = ${lunes}::date
-        AND "estado" NOT IN ('VENCIDA', 'ELIMINADA')
-      ORDER BY "visitaDia" ASC, "id" ASC
+    // El super admin no tiene empresa (companyId null): ve las de todas.
+    const deLaEmpresa = companyId ? Prisma.sql`AND p."companyId" = ${companyId}` : Prisma.empty;
+    const deLaPersona = userId === null ? Prisma.empty : Prisma.sql`AND p."userId" = ${userId}`;
+    const filas = await this.prisma.$queryRaw<(PropuestaFila & { vendedorNombre: string | null })[]>`
+      SELECT p.*, u."fullName" AS "vendedorNombre"
+      FROM "VentasPlanPropuesta" p
+      LEFT JOIN "User" u ON u."id" = p."userId"
+      WHERE TRUE ${deLaEmpresa} ${deLaPersona} AND p."semanaInicio" = ${lunes}::date
+        AND p."estado" NOT IN ('VENCIDA', 'ELIMINADA')
+      ORDER BY p."visitaDia" ASC, p."id" ASC
     `;
     return { semanaInicio: lunes, semanaFin: sumarDias(lunes, 4), propuestas: filas.map((f) => this.salida(f)) };
   }
 
-  private salida(f: PropuestaFila) {
+  private salida(f: PropuestaFila & { vendedorNombre?: string | null }) {
     return {
       id: f.id,
       userId: f.userId,
+      vendedorNombre: f.vendedorNombre ?? null,
       semanaInicio: dia(f.semanaInicio),
       visitaDia: dia(f.visitaDia),
       salesClientId: f.salesClientId,

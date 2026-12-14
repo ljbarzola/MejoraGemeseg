@@ -34,13 +34,14 @@ import GuardiasExportModal from '../../components/personal/GuardiasExportModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import PersonaFichaModal from '../../components/personal/padron/PersonaFichaModal';
+import NombreFichaEnlace from '../../components/personal/padron/NombreFichaEnlace';
 import FranjaKpisGuardias from '../../components/personal/padron/FranjaKpisGuardias';
 import SalidaPersonaModal from '../../components/personal/padron/SalidaPersonaModal';
 import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/personal/padron/CarpetaDriveCelda';
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
 import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
-import { diaLegible } from '../../components/personal/padron/fechas';
+import { CAMPOS_FICHA_RETIRADOS, diaLegible } from '../../components/personal/padron/fechas';
 import { mensajeDeError } from '../../components/custodias/ClienteSelect';
 import {
   getPadron, reactivarPersonaPadron,
@@ -126,7 +127,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       ? [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'ingreso', label: 'Fecha de ingreso' }, { key: 'situacion', label: 'Estado' }]
       : [
         { key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'cargo', label: 'Cargo' },
-        { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'ingreso', label: 'Fecha de ingreso' },
+        { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'situacion', label: 'Situación' }, { key: 'ingreso', label: 'Fecha de ingreso' },
         { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
       ],
     [modoOperaciones],
@@ -135,10 +136,11 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const columnasPorDefecto = modoOperaciones
     ? columnasElegibles.map((c) => c.key)
     : columnasElegibles.map((c) => c.key).filter((k) => k !== 'tipo' && k !== 'salida');
-  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', columnasPorDefecto);
+  // v3: la columna «Situación» es nueva; con la preferencia anterior guardada no aparecería sola.
+  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', columnasPorDefecto);
   const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const hayAcciones = modoOperaciones ? puedePonerCedula : (canEdit || puedePonerCedula);
-  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v2', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
@@ -458,7 +460,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       const ubic: UbicacionFila | null = p.asignacion
         ? { clave: `op-${p.asignacion.entidadId}`, nombre: p.asignacion.entidad, tipo: p.asignacion.tipo, contrato: p.asignacion.contrato, origen: 'PUESTO' }
         : asignacion
-          ? { clave: `rrhh-${asignacion.entidadId}`, nombre: entidad?.nombre ?? `Entidad ${asignacion.entidadId}`, tipo: entidad?.tipo ?? 'PUBLICA', contrato: null, origen: 'RRHH' }
+          // Una entidad vieja de RRHH enlazada al catálogo de Contratación Pública ES esa misma entidad: usa su misma clave que
+          // la de los puestos, para que el filtro «Entidad actual» no la muestre dos veces (p. ej. «Kia»).
+          ? { clave: entidad?.cpEntidadId != null ? `op-${entidad.cpEntidadId}` : `rrhh-${asignacion.entidadId}`, nombre: entidad?.nombre ?? `Entidad ${asignacion.entidadId}`, tipo: entidad?.tipo ?? 'PUBLICA', contrato: null, origen: 'RRHH' }
           : null;
       return {
         name: p.nombre,
@@ -585,11 +589,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'fechaNacimiento', label: 'Fecha de nacimiento' },
       { key: 'contactoEmergenciaNombre', label: 'Contacto de emergencia' },
       { key: 'contactoEmergenciaTelefono', label: 'Teléfono de emergencia' },
-      { key: 'horario', label: 'Horario' },
-      { key: 'puestoFormal', label: 'Puesto' },
       { key: 'salarioAcordado', label: 'Salario acordado' },
     ];
-    const custom = fieldDefs.map((d) => ({ key: `custom_${d.key}`, label: d.label }));
+    // «Horario» y «Puesto formal» ya no son datos de la ficha (el contrato los saca del turno y del cargo): tampoco salen en el Excel.
+    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key)).map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
   }, [fieldDefs, modoOperaciones]);
 
@@ -615,8 +618,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           fechaNacimiento: ficha?.fechaNacimiento ? new Date(ficha.fechaNacimiento).toLocaleDateString('es-EC') : '',
           contactoEmergenciaNombre: ficha?.contactoEmergenciaNombre || '',
           contactoEmergenciaTelefono: ficha?.contactoEmergenciaTelefono || '',
-          horario: ficha?.horario || '',
-          puestoFormal: ficha?.puestoFormal || '',
           salarioAcordado: ficha?.salarioAcordado ?? '',
         };
         for (const d of fieldDefs) {
@@ -856,7 +857,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos {!modoOperaciones && <ColumnFilter cf={cf} col="situacion" segundo />}<ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
+                  <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
                     <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
                   ))}
@@ -871,14 +872,15 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                   <tr key={r.cedula || r.name} style={{ opacity: r.fuera ? 0.6 : 1 }}>
                     <td>
                       <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span
-                          className="truncate"
-                          title={r.nombreSeparadoExacto ? r.apellidos : `${r.name} — la separación en apellidos y nombres es aproximada: esta persona no tiene guardado el formulario de postulación, así que se asumieron dos apellidos.`}
-                          style={!r.nombreSeparadoExacto ? { borderBottom: '1px dotted #cbd5e1' } : undefined}
+                        {/* Un clic en el nombre abre la ficha (el botón de la derecha se queda). */}
+                        <NombreFichaEnlace
+                          disabled={!r.persona && !r.cedula}
+                          onClick={() => (r.persona ? setModalPersona({ persona: r.persona }) : setFichaGuardia({ name: r.name, cedula: r.cedula }))}
+                          title={r.nombreSeparadoExacto ? `Abrir la ficha de ${r.name}` : `${r.name} — la separación en apellidos y nombres es aproximada: esta persona no tiene guardado el formulario de postulación, así que se asumieron dos apellidos. Clic para abrir su ficha.`}
                         >
                           {r.apellidos || '—'}
-                        </span>
-                        {r.fuera && (
+                        </NombreFichaEnlace>
+                        {r.fuera && !visibles.includes('situacion') && (
                           <span className="status-badge" style={{ background: '#edf2f7', color: '#718096', fontSize: '0.68rem', flex: '0 0 auto' }}>Fuera</span>
                         )}
                         {r.sinCarpeta && (
@@ -906,7 +908,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                       if (k === 'cedula') return (
-                        <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }} title={esSinCedula(r) ? 'Esta persona aún no tiene cédula. Se escribe en Datos personales de su ficha.' : undefined}>{r.cedulaTexto}</td>
+                        esSinCedula(r)
+                          ? <td key={k} title="Esta persona aún no tiene cédula. Se escribe en Datos personales de su ficha."><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>
+                          : <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.cedulaTexto}</td>
                       );
                       if (k === 'cargo') return (
                         <td key={k}><span className="truncate" title={r.cargo ?? undefined}>{r.cargo || <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</span></td>
@@ -929,7 +933,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                       if (k === 'situacion') return (
                         <td key={k}>
                           <span className="status-badge" style={r.fuera ? { background: '#edf2f7', color: '#718096' } : { background: '#c6f6d5', color: '#276749' }}>
-                            {r.fuera ? 'Inactivo' : 'Activo'}
+                            {r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : (modoOperaciones ? 'Activo' : 'En servicio')}
                           </span>
                         </td>
                       );
@@ -998,12 +1002,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         />
       )}
       {!modoOperaciones && fichaGuardia && (
-        <PersonaFichaModal clave={fichaGuardia.cedula} onClose={cerrarFicha} onGuardado={() => { cerrarFicha(); load(); }} />
+        <PersonaFichaModal clave={fichaGuardia.cedula} onClose={cerrarFicha} onGuardado={() => { cerrarFicha(); load(); }} onPuestosCambiados={() => load()} />
       )}
       {!modoOperaciones && <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />}
       {modalPersona && (
         <PersonaFichaModal
           persona={modalPersona.persona}
+          onPuestosCambiados={() => load()}
           onClose={() => setModalPersona(null)}
           onGuardado={({ nombre, edicion }) => {
             setModalPersona(null);

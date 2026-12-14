@@ -10,6 +10,7 @@ import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { TIPO_ENTIDAD_LABEL, type CPContrato } from '../../../types/contratacion-publica';
 import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
+import CPComoFunciona from '../../../components/contratacion-publica/CPComoFunciona';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
@@ -112,16 +113,19 @@ export default function ContratosList() {
         title="Contratos"
         description="Los contratos de seguridad con cada entidad. Dentro de cada uno están sus puestos con los guardias, adendas, adjuntos, horarios e informes."
         actions={
-          canEdit && (
+          (enCP || canEdit) && (
             <>
-              {!enCP && (
+              {enCP && <CPComoFunciona pantalla="contratos" />}
+              {canEdit && !enCP && (
                 <button className="btn-secondary" onClick={() => setImportando(true)}>
                   <FileSpreadsheet size={16} /> Importar desde Excel
                 </button>
               )}
-              <button className="auth-btn" onClick={() => setFormAbierto(true)}>
-                <Plus size={16} /> Nuevo Contrato
-              </button>
+              {canEdit && (
+                <button className="auth-btn" onClick={() => setFormAbierto(true)}>
+                  <Plus size={16} /> Nuevo Contrato
+                </button>
+              )}
             </>
           )
         }

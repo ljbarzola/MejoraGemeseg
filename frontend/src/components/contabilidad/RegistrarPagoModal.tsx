@@ -3,6 +3,7 @@ import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { editarPagoRegistrado, registrarPagos, type Pago } from '../../services/contabilidad.service';
+import CampoEmpresa from './CampoEmpresa';
 
 const hoyIso = () => {
   const d = new Date();
@@ -34,6 +35,8 @@ export default function RegistrarPagoModal({
 }) {
   const [fecha, setFecha] = useState(editar?.pagadoEn ?? hoyIso());
   const [referencia, setReferencia] = useState(editar?.referencia ?? '');
+  // La empresa que paga es obligatoria (se propone sola según el filtro de arriba; siempre se puede cambiar).
+  const [emisorId, setEmisorId] = useState<number | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
@@ -46,6 +49,7 @@ export default function RegistrarPagoModal({
     setError('');
     if (!fecha) { setError('Indica el día en que se pagó.'); return; }
     if (fecha > hoyIso()) { setError('El día del pago no puede ser futuro.'); return; }
+    if (!editar && !emisorId) { setError('Elige la empresa que paga.'); return; }
     setGuardando(true);
     try {
       if (editar?.pagoId) {
@@ -55,6 +59,7 @@ export default function RegistrarPagoModal({
           items: lista.map((p) => ({ custodiaId: p.custodiaId, rol: p.rol })),
           fecha,
           referencia: referencia.trim() || undefined,
+          emisorId: emisorId as number,
         });
       }
       onHecho();
@@ -78,6 +83,14 @@ export default function RegistrarPagoModal({
       error={error}
       ancho={520}
     >
+      {editar ? (
+        <p style={{ margin: 0, fontSize: '0.85rem', color: '#4a5568' }}>
+          Empresa: <strong>{editar.emisorNombre || '—'}</strong> (no se cambia: para eso, deshaz el pago y regístralo de nuevo).
+        </p>
+      ) : (
+        <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que paga"
+          ayuda="Todos los pagos de esta lista quedan a nombre de esta empresa." />
+      )}
       {!editar && (
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: '10px 14px', background: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 10, fontSize: '0.85rem', color: '#22543d' }}>
           <span><strong>{lista.length}</strong> pago(s)</span>

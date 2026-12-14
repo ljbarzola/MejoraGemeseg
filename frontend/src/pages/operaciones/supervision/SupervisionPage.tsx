@@ -60,6 +60,7 @@ export default function SupervisionPage() {
   return (
     <div className="page-container">
       <OperacionesPageHeader
+        pantalla="supervision"
         title="Supervisión"
         description="Qué puntos visita cada supervisor y cuándo, y el registro de lo que realmente se visitó."
         actions={

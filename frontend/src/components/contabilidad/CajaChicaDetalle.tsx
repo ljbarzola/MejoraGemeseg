@@ -11,6 +11,7 @@ import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
+import FiltroEmpresas from './FiltroEmpresas';
 import CajaChicaFormModal from './CajaChicaFormModal';
 import CajaChicaMovimientoModal from './CajaChicaMovimientoModal';
 import CajaChicaReponerModal from './CajaChicaReponerModal';
@@ -179,9 +180,12 @@ export default function CajaChicaDetalle({
         eyebrow="Contabilidad · Caja chica"
         onVolver={onVolver}
         title={caja?.nombre ?? 'Caja chica'}
-        description={caja ? `Responsable: ${caja.responsableNombre}${abierta ? '' : ' · Caja cerrada'}` : undefined}
-        actions={puedeEscribir && caja ? (
+        description={caja ? `${caja.emisorNombre ? `Empresa: ${caja.emisorNombre} · ` : ''}Responsable: ${caja.responsableNombre}${abierta ? '' : ' · Caja cerrada'}` : undefined}
+        actions={(
           <>
+            {/* Esta caja es de una sola empresa: el filtro no la cambia, pero queda a mano como en el resto de Contabilidad. */}
+            <FiltroEmpresas />
+            {puedeEscribir && caja && (<>
             {masCaja.length > 0 && <RowActionsMenu actions={masCaja} boton={{ texto: 'Más acciones', className: 'btn-secondary' }} />}
             {abierta && (
               <button type="button" className="btn-secondary" onClick={() => setReponiendo(true)} disabled={pendientes.length === 0}
@@ -194,8 +198,9 @@ export default function CajaChicaDetalle({
                 <HandCoins size={16} /> Registrar gasto menor
               </button>
             )}
+            </>)}
           </>
-        ) : undefined}
+        )}
       />
       <ErrorBanner mensaje={error} />
       {!caja && !error && <div className="loading-state">Cargando caja chica...</div>}

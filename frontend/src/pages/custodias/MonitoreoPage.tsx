@@ -24,6 +24,7 @@ import {
 } from '../../utils/monitoreoCustodias';
 import { ETIQUETA_ALERTA, type ViajeMonitoreo } from '../../types/custodiaSeguimiento';
 import '../../styles/custodiaMonitoreo.css';
+import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 
 interface FilaMonitoreo extends ViajeMonitoreo {
   estadoMarcacion: EstadoMarcacion;
@@ -248,6 +249,7 @@ export default function MonitoreoPage() {
         description="Los viajes que van en camino: cuánto falta para su próxima marcación, dónde fue su última ubicación y las alertas que siguen abiertas. Se actualiza solo."
         actions={(
           <>
+            <CustodiasComoFunciona pantalla="monitoreo" />
             <button type="button" className="btn-secondary" onClick={probar} title="Hace sonar la sirena un momento, para comprobar que se oye">
               <Volume2 size={16} /> Probar sonido
             </button>

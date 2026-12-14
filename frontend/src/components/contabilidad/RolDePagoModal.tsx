@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { getNominaArchivo, type Pago } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 
 const hoyIso = () => {
@@ -100,6 +101,9 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
   const [bajando, setBajando] = useState(false);
   const [error, setError] = useState('');
   const contenido = CONTENIDOS.find((c) => c.clave === documento)!;
+  // Los archivos respetan el filtro «Empresas» de arriba (viaja solo en la descarga) y lo dicen en su cabecera.
+  const { todas, ids, emisores } = useEmpresasContab();
+  const empresasTexto = todas ? 'Todas las empresas' : `Empresas: ${ids.map((id) => emisores.find((e) => e.id === id)?.nombre).filter(Boolean).join(', ')}`;
 
   // Personas con pagos en el período. Se reconocen por la cédula y, quien no la tiene, por su nombre (clave «n:nombre»):
   // la misma regla de toda la contabilidad, así nadie queda sin rol de pago ni sale duplicado.
@@ -152,6 +156,11 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
       error={error}
       ancho={680}
     >
+      <p style={{ margin: 0, padding: '8px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: '0.8rem', color: '#4a5568' }}>
+        <strong>{empresasTexto}.</strong> Lo pagado y los extras o descuentos son solo de {todas ? 'todas las empresas' : 'esas empresas'};
+        los viajes por pagar entran con la empresa sugerida por la línea de servicio de su cliente y, si no se puede deducir, como «Por asignar». Para cambiarlo, usa el filtro «Empresas» de la pantalla.
+      </p>
+
       <div className="form-group">
         <label>¿Qué necesitas? *</label>
         <div style={{ display: 'grid', gap: 8 }}>

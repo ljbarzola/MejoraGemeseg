@@ -16,7 +16,6 @@ import { AuthGuard } from '@nestjs/passport';
 import type { Response } from 'express';
 import { CustodiasService } from './custodias.service';
 import { CustodiasPersonalService } from './custodias-personal.service';
-import { CreatePersonaCustodiaDto } from './dto/create-persona.dto';
 import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
 import { CustodiasEnvioService } from './custodias-envio.service';
 import { EnviarGuiaDto } from './dto/custodias-config.dto';
@@ -35,15 +34,11 @@ export class CustodiasController {
     private readonly envioService: CustodiasEnvioService,
   ) {}
 
-  // Persona nueva desde el formulario del viaje («No existe, créalo aquí»): entra a la lista de Guardias de RRHH.
-  @Post('personal')
-  @SectionAny(['CUSTODIAS', 'OPERACIONES'], 'write')
-  crearPersona(@Body() dto: CreatePersonaCustodiaDto, @Req() req: any) {
-    return this.personalService.crear(req.user.companyId, req.user.userId, dto);
-  }
+  // «Nueva persona» ya no tiene camino propio aquí (2026-12-14): el formulario del viaje («¿No existe? Créalo aquí»), Guardias de
+  // Operaciones, Guardias de Custodias y RRHH usan la MISMA ficha y el mismo servicio (POST /personal/padron).
 
-  // Poner la cédula a quien aparece «Sin cédula» (selector del viaje y Guardias de Operaciones). Es lo único de la
-  // ficha de una persona que Operaciones puede escribir; el resto sigue siendo de RRHH.
+  // Poner la cédula a quien aparece «Sin cédula» (selector del viaje y Guardias de Operaciones). Atajo: la ficha completa
+  // se edita desde Guardias (Operaciones, Custodias y RRHH usan la misma).
   @Post('personal/cedula')
   @SectionAny(['CUSTODIAS', 'OPERACIONES'], 'write')
   ponerCedulaPersona(@Body() dto: PonerCedulaPersonaDto, @Req() req: any) {

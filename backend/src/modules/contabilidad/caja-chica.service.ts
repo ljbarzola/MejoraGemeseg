@@ -10,6 +10,8 @@ import { CAJA_CHICA_DDL } from './caja-chica.schema';
 import { GastosService } from './gastos.service';
 import { CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, normalizarNumero } from './gastos.util';
 import { ADJUNTO_MAX, ADJUNTO_TIPOS, dinero, saldoCaja, totalesMovimiento } from './caja-chica.util';
+import { asegurarEsquemaContabilidad } from './emisores.schema';
+import { EmisoresService } from './emisores.service';
 
 type Db = Prisma.TransactionClient;
 
@@ -18,6 +20,8 @@ export interface CajaDto {
   responsableUserId?: number;
   montoFondo?: number;
   fechaApertura?: string;
+  /** Empresa de la caja (obligatoria al crear; no se cambia después). */
+  emisorId?: number;
 }
 
 export interface MovimientoDto {
@@ -43,11 +47,11 @@ export interface ReposicionDto {
 
 type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 
-interface CajaBase { id: number; estado: string; montoFondo: number; fechaApertura: string; nombre: string }
+interface CajaBase { id: number; emisorId: number | null; estado: string; montoFondo: number; fechaApertura: string; nombre: string }
 
 const UPLOADS = path.resolve(process.cwd(), 'uploads');
 
-const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."responsableUserId", c."responsableNombre", c."montoFondo"::float8 AS "montoFondo",
+const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", c."montoFondo"::float8 AS "montoFondo",
   c."estado", c."fechaApertura"::text AS "fechaApertura",
   COALESCE((SELECT SUM(m."total") FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE'), 0)::float8 AS "gastado",
   (SELECT COUNT(*) FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE')::int AS "pendientes",
@@ -70,11 +74,11 @@ const DESDE_MOV = Prisma.sql`FROM "ContabCajaChicaMovimiento" m
 @Injectable()
 export class CajaChicaService implements OnModuleInit {
   private readonly logger = new Logger(CajaChicaService.name);
-  constructor(private readonly prisma: PrismaService, private readonly gastos: GastosService) {}
+  constructor(private readonly prisma: PrismaService, private readonly gastos: GastosService, private readonly emisores: EmisoresService) {}
 
   async onModuleInit() {
     try {
-      for (const ddl of CAJA_CHICA_DDL) await this.prisma.$executeRawUnsafe(ddl);
+      await asegurarEsquemaContabilidad(this.prisma);
     } catch (err) {
       this.logger.warn(`No se pudieron asegurar las tablas de Caja chica: ${(err as Error).message}`);
     }
@@ -104,7 +108,7 @@ export class CajaChicaService implements OnModuleInit {
   /** Bloquea la fila de la caja dentro de la transacción (evita que dos gastos a la vez pasen el saldo). */
   private async bloquearCaja(tx: Db, companyId: number, cajaId: number): Promise<CajaBase & { gastado: number }> {
     const [c] = await tx.$queryRaw<CajaBase[]>`
-      SELECT "id", "estado", "montoFondo"::float8 AS "montoFondo", "fechaApertura"::text AS "fechaApertura", "nombre"
+      SELECT "id", "emisorId", "estado", "montoFondo"::float8 AS "montoFondo", "fechaApertura"::text AS "fechaApertura", "nombre"
       FROM "ContabCajaChica" WHERE "id" = ${cajaId} AND "companyId" = ${companyId} FOR UPDATE`;
     if (!c) throw new NotFoundException('No se encontró la caja chica.');
     const [{ gastado }] = await tx.$queryRaw<{ gastado: number }[]>`
@@ -125,16 +129,17 @@ export class CajaChicaService implements OnModuleInit {
     return { ...c, gastado: r2(c.gastado), saldo: saldoCaja(c.montoFondo, c.gastado) };
   }
 
-  async listar(companyId: number) {
+  async listar(companyId: number, emisorIds?: number[]) {
     const filas = await this.prisma.$queryRaw<{ montoFondo: number; gastado: number }[]>`
-      SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c WHERE c."companyId" = ${companyId}
+      SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c LEFT JOIN "ContabEmisor" e ON e."id" = c."emisorId"
+      WHERE c."companyId" = ${companyId} AND (${emisorIds ?? null}::int[] IS NULL OR c."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY (c."estado" = 'ABIERTA') DESC, c."nombre"`;
     return filas.map((c) => this.conSaldo(c));
   }
 
   private async cajaCompleta(companyId: number, id: number, db: Db = this.prisma) {
     const [c] = await db.$queryRaw<{ montoFondo: number; gastado: number }[]>`
-      SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c WHERE c."id" = ${id} AND c."companyId" = ${companyId}`;
+      SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c LEFT JOIN "ContabEmisor" e ON e."id" = c."emisorId" WHERE c."id" = ${id} AND c."companyId" = ${companyId}`;
     if (!c) throw new NotFoundException('No se encontró la caja chica.');
     return this.conSaldo(c);
   }
@@ -156,6 +161,8 @@ export class CajaChicaService implements OnModuleInit {
   }
 
   async crear(companyId: number, userId: number, dto: CajaDto) {
+    // La empresa es obligatoria y se valida contra la cuenta de la sesión.
+    const emisor = await this.emisores.exigir(companyId, dto?.emisorId);
     const nombre = texto(dto.nombre, 120);
     if (nombre.length < 2) throw new BadRequestException('Escribe el nombre de la caja (ejemplo: Caja chica Oficina Quito).');
     const resp = await this.responsable(companyId, dto.responsableUserId);
@@ -167,11 +174,11 @@ export class CajaChicaService implements OnModuleInit {
     if (fecha < '2015-01-01') throw new BadRequestException('La fecha de apertura es demasiado antigua: revisa el año.');
     try {
       const [c] = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "ContabCajaChica" ("companyId", "nombre", "responsableUserId", "responsableNombre", "montoFondo", "fechaApertura", "createdBy")
-        VALUES (${companyId}, ${nombre}, ${resp.id}, ${resp.fullName}, ${monto}, ${fecha}::date, ${userId}) RETURNING "id"`;
+        INSERT INTO "ContabCajaChica" ("companyId", "emisorId", "nombre", "responsableUserId", "responsableNombre", "montoFondo", "fechaApertura", "createdBy")
+        VALUES (${companyId}, ${emisor.id}, ${nombre}, ${resp.id}, ${resp.fullName}, ${monto}, ${fecha}::date, ${userId}) RETURNING "id"`;
       return this.cajaCompleta(companyId, c.id);
     } catch (err) {
-      if (this.esDuplicadoBd(err)) throw new ConflictException('Ya existe una caja con ese nombre.');
+      if (this.esDuplicadoBd(err)) throw new ConflictException('Ya existe una caja con ese nombre en esa empresa.');
       throw err;
     }
   }
@@ -181,6 +188,9 @@ export class CajaChicaService implements OnModuleInit {
       await this.prisma.$transaction(async (tx) => {
         const c = await this.bloquearCaja(tx, companyId, id);
         if (c.estado !== 'ABIERTA') throw new BadRequestException('Una caja cerrada no se puede modificar.');
+        if (dto.emisorId !== undefined && dto.emisorId !== null && Number(dto.emisorId) !== c.emisorId) {
+          throw new BadRequestException('La empresa de una caja no se puede cambiar. Cierra esta caja y abre otra con la empresa correcta.');
+        }
         const sets: Prisma.Sql[] = [];
         if (dto.nombre !== undefined) {
           const nombre = texto(dto.nombre, 120);
@@ -301,9 +311,9 @@ export class CajaChicaService implements OnModuleInit {
         throw new BadRequestException(`Este gasto (${dinero(total)}) supera lo que queda en la caja (${dinero(saldo)}). Repón el fondo primero.`);
       }
       const [m] = await tx.$queryRaw<{ id: number }[]>`
-        INSERT INTO "ContabCajaChicaMovimiento" ("companyId", "cajaId", "fecha", "descripcion", "categoria", "conComprobante", "proveedorId",
+        INSERT INTO "ContabCajaChicaMovimiento" ("companyId", "emisorId", "cajaId", "fecha", "descripcion", "categoria", "conComprobante", "proveedorId",
           "tipoComprobante", "numero", "autorizacion", "sustento", "subtotal15", "subtotal0", "iva", "total", "createdBy")
-        VALUES (${companyId}, ${cajaId}, ${fecha}::date, ${descripcion}, ${categoria}, ${conComprobante}, ${proveedorId}::int,
+        VALUES (${companyId}, ${caja.emisorId}::int, ${cajaId}, ${fecha}::date, ${descripcion}, ${categoria}, ${conComprobante}, ${proveedorId}::int,
           ${tipo}, ${numero}, ${autorizacion}, ${sustento}, ${subtotal15}, ${subtotal0}, ${iva}, ${total}, ${userId}) RETURNING "id"`;
       return m.id;
     });
@@ -354,13 +364,15 @@ export class CajaChicaService implements OnModuleInit {
         FROM "ContabCajaChicaMovimiento" WHERE "cajaId" = ${cajaId} AND "estado" = 'PENDIENTE' ORDER BY "fecha", "id"`;
       if (!movs.length) throw new BadRequestException('No hay gastos menores pendientes por reponer.');
 
+      // Los gastos que nacen de la reposición son de la empresa de la caja.
+      const emisorGastos = caja.emisorId ?? (await this.emisores.principal(companyId)).id;
       const [{ numero }] = await tx.$queryRaw<{ numero: number }[]>`
         SELECT COALESCE(MAX("numero"), 0)::int + 1 AS "numero" FROM "ContabCajaChicaReposicion" WHERE "cajaId" = ${cajaId}`;
       const total = r2(movs.reduce((s, m) => s + m.total, 0));
       const conComp = r2(movs.filter((m) => m.conComprobante).reduce((s, m) => s + m.total, 0));
       const [rep] = await tx.$queryRaw<{ id: number }[]>`
-        INSERT INTO "ContabCajaChicaReposicion" ("companyId", "cajaId", "numero", "fecha", "total", "totalConComprobante", "totalSinComprobante", "medio", "referencia", "createdBy")
-        VALUES (${companyId}, ${cajaId}, ${numero}, ${fecha}::date, ${total}, ${conComp}, ${r2(total - conComp)}, ${medio}, ${referencia}, ${userId}) RETURNING "id"`;
+        INSERT INTO "ContabCajaChicaReposicion" ("companyId", "emisorId", "cajaId", "numero", "fecha", "total", "totalConComprobante", "totalSinComprobante", "medio", "referencia", "createdBy")
+        VALUES (${companyId}, ${caja.emisorId}::int, ${cajaId}, ${numero}, ${fecha}::date, ${total}, ${conComp}, ${r2(total - conComp)}, ${medio}, ${referencia}, ${userId}) RETURNING "id"`;
 
       for (const m of movs) {
         let gastoId: number | null = null;
@@ -372,7 +384,7 @@ export class CajaChicaService implements OnModuleInit {
               subtotal15: m.subtotal15, subtotal0: m.subtotal0, iva: m.iva,
               medioPago: 'EFECTIVO', fechaPago: fecha > m.fecha ? fecha : m.fecha,
               referenciaPago: `Caja chica ${caja.nombre} · reposición N.º ${numero}`,
-            });
+            }, emisorGastos);
           } catch (err) {
             const [, mes, dia] = m.fecha.split('-');
             const cuando = `${dia}/${mes}`;

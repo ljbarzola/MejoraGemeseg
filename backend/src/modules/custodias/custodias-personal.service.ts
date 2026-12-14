@@ -13,8 +13,8 @@ import { normalizarNombrePersona } from '../personal/utils/nombre-persona.util';
 import { esCedulaSintetica } from '../personal/utils/postulacion-validacion.util';
 import { mismoNombre, normalizarTexto } from '../contratacion-publica/horarios/horarios-importar.util';
 import { cedulaTemporal } from '../contratacion-publica/horarios/importacion-contrato.service';
-import { CreatePersonaCustodiaDto } from './dto/create-persona.dto';
 import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
+import { renombrarClaveHistorial } from '../contratacion-publica/puestos/persona-puesto-historial.util';
 
 export interface PersonaCustodia {
   name: string;
@@ -54,40 +54,13 @@ export class CustodiasPersonalService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async crear(companyId: number, userId: number, dto: CreatePersonaCustodiaDto): Promise<PersonaCustodia> {
-    const nombre = normalizarNombrePersona(dto.nombre);
-    if (nombre.length < 3) throw new BadRequestException('Escribe los apellidos y nombres.');
-    // Cédula o documento (cédula ecuatoriana con su dígito verificador, o pasaporte): OPCIONAL.
-    const ingresada = validarDocumentoGuardia(dto.cedula || '');
-
-    const mismos = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; activo: boolean }[]>`
-      SELECT "nombre", "cedula", "activo" FROM "OpGuardia" WHERE "companyId" = ${companyId}`;
-    // Sin documento no hay con qué reconocer a la persona, así que se compara por nombre para no duplicarla.
-    const existente = ingresada ? mismos.find((g) => g.cedula === ingresada) : mismos.find((g) => !g.cedula && igualNombre(g.nombre, nombre));
-    if (existente) {
-      if (!existente.activo) throw new ConflictException('Ese guardia está de baja. Reactívalo en Guardias.');
-      return this.comoPersona(existente);
-    }
-
-    try {
-      await this.prisma.$executeRaw`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "nombre", "telefono", "correo", "area", "origen", "creadoPor", "cargo")
-        VALUES (${companyId}, ${ingresada}, ${nombre}, ${dto.telefono?.trim() || null}, ${dto.email?.trim() || null}, 'CUSTODIAS', 'MANUAL', ${userId}, 'Custodio')`;
-    } catch (err) {
-      if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe un guardia con esa cédula.');
-      this.logger.error(`No se pudo crear a «${nombre}»: ${(err as Error).message}`, (err as Error).stack);
-      throw new InternalServerErrorException('No se pudo guardar a la persona. Inténtalo de nuevo.');
-    }
-    return { name: nombre, cedula: ingresada ?? '', sinCedula: !ingresada, status: 'Inscrito', yaExistia: false };
-  }
-
   private esCedulaRepetida(err: unknown): boolean {
     return /OpGuardia_company_cedula_idx|23505/.test(String((err as Error)?.message ?? ''));
   }
 
   /**
-   * Poner la cédula a quien aparece «Sin cédula» (2026-12-02). Operaciones no edita fichas de RRHH, pero sí puede
-   * completar este dato para que el viaje, el horario y Contabilidad dejen de identificar a la persona por su nombre.
+   * Poner la cédula a quien aparece «Sin cédula» (2026-12-02). Es un atajo desde el selector del viaje: Operaciones y
+   * Custodias editan TODA la ficha (como RRHH) desde su listado de Guardias; esto solo evita abrirla para completar este dato para que el viaje, el horario y Contabilidad dejen de identificar a la persona por su nombre.
    * Desde 2026-12-08 la persona vive en el listado propio ("OpGuardia"); ya no se toca la ficha de RRHH.
    *
    * Todo en UNA transacción y de la empresa del usuario:
@@ -166,6 +139,8 @@ export class CustodiasPersonalService {
           // 4) Operaciones (horarios, bitácoras, faltas, inventario).
           if (filasPuesto.length) {
             await tx.cPPuestoGuardia.updateMany({ where: { id: { in: filasPuesto.map((g) => g.id) } }, data: { cedula } });
+            // El historial de puestos de la persona sigue a su clave nueva.
+            await renombrarClaveHistorial(tx, companyId, filasPuesto.map((g) => g.cedula), cedula);
           }
           await tx.cPHorarioCelda.updateMany({ where: { cedula: { in: listaClaves }, puesto: { companyId } }, data: { cedula } });
           await tx.cPBitacoraRegistro.updateMany({
@@ -290,9 +265,5 @@ export class CustodiasPersonalService {
       await tx.$executeRaw`
         UPDATE "ContabAjusteCustodia" SET "cedula" = ${cedula} WHERE "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])`;
     }
-  }
-
-  private comoPersona(fila: { nombre: string; cedula: string | null }): PersonaCustodia {
-    return { name: fila.nombre, cedula: fila.cedula ?? '', sinCedula: !fila.cedula, status: 'Inscrito', yaExistia: true };
   }
 }

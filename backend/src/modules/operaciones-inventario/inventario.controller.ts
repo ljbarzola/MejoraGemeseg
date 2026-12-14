@@ -1,11 +1,13 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UploadedFile,
@@ -25,12 +27,15 @@ import {
   ActualizarArmaDto,
   ActualizarArticuloDto,
   AsignarArmaDto,
+  ConfigInventarioDto,
   CrearArmaDto,
   CrearArticuloDto,
   CrearMovimientoDto,
   ListarArmasQueryDto,
   ListarMovimientosQueryDto,
+  MantenimientoArmaDto,
   MotivoArmaDto,
+  ReactivarArmaDto,
   TenenciasQueryDto,
 } from './dto/inventario.dto';
 
@@ -192,8 +197,51 @@ export class InventarioController {
 
   @Post('armas/:id/reactivar')
   @Section(SECCION, 'write')
-  async reactivarArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
-    return this.service.cambiarEstadoArma(await this.actor(req), id, 'REACTIVAR');
+  async reactivarArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: ReactivarArmaDto) {
+    return this.service.cambiarEstadoArma(await this.actor(req), id, 'REACTIVAR', undefined, dto);
+  }
+
+  // ── Mantenimientos de armas (la revisión a fondo; no cambian el estado del arma) ──
+  @Get('armas/:id/mantenimientos')
+  @Section(SECCION, 'view')
+  mantenimientosArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.service.mantenimientosArma(req.user.companyId, id);
+  }
+
+  @Post('armas/:id/mantenimientos')
+  @Section(SECCION, 'write')
+  async registrarMantenimiento(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: MantenimientoArmaDto) {
+    return this.service.registrarMantenimiento(await this.actor(req), id, dto);
+  }
+
+  @Patch('armas/:id/mantenimientos/:mid')
+  @Section(SECCION, 'write')
+  async corregirMantenimiento(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('mid', ParseIntPipe) mid: number,
+    @Body() dto: MantenimientoArmaDto,
+  ) {
+    return this.service.corregirMantenimiento(await this.actor(req), id, mid, dto);
+  }
+
+  @Delete('armas/:id/mantenimientos/:mid')
+  @Section(SECCION, 'write')
+  async borrarMantenimiento(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Param('mid', ParseIntPipe) mid: number) {
+    return this.service.borrarMantenimiento(await this.actor(req), id, mid);
+  }
+
+  // ── Ajustes del inventario (plazo del mantenimiento) ──
+  @Get('config')
+  @Section(SECCION, 'view')
+  config(@Req() req: AuthedRequest) {
+    return this.service.configInventario(req.user.companyId);
+  }
+
+  @Put('config')
+  @Section(SECCION, 'write')
+  guardarConfig(@Req() req: AuthedRequest, @Body() dto: ConfigInventarioDto) {
+    return this.service.guardarConfigInventario(req.user.companyId, dto.mantenimientoMeses);
   }
 
   @Post('armas/:id/baja')

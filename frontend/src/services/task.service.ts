@@ -1,5 +1,5 @@
 ﻿import { api } from './auth.service';
-import type { Task, ProjectMember } from '../types/task';
+import type { Task, ProjectMember, TareaAvance } from '../types/task';
 import { getUsers } from './user.service';
 
 export async function getMyTasks(filters?: {
@@ -38,7 +38,10 @@ export async function createTask(
     startDate?: string;
     endDate?: string;
     estimatedHours?: number;
+    /** Responsables. */
     assigneeIds?: number[];
+    /** En copia. */
+    ccIds?: number[];
     reminderDays?: number[];
   },
 ): Promise<Task> {
@@ -61,7 +64,10 @@ export async function updateTask(
     startDate?: string;
     endDate?: string;
     estimatedHours?: number;
+    /** Responsables. */
     assigneeIds?: number[];
+    /** En copia. */
+    ccIds?: number[];
     reminderDays?: number[];
   },
 ): Promise<Task> {
@@ -90,5 +96,17 @@ export async function getAssignableUsers(): Promise<ProjectMember[]> {
 
 export async function getProject(id: number) {
   const res = await api.get(`/projects/${id}`);
+  return res.data;
+}
+
+/** Historial de la tarea (comentarios, avance y cambios), lo más nuevo primero. */
+export async function getAvanceTarea(id: number): Promise<TareaAvance[]> {
+  const res = await api.get(`/tasks/${id}/avance`);
+  return res.data;
+}
+
+/** Un avance nuevo: comentario, porcentaje (0-100) o ambos. */
+export async function publicarAvance(id: number, data: { comment?: string; progress?: number }): Promise<TareaAvance> {
+  const res = await api.post(`/tasks/${id}/avance`, data);
   return res.data;
 }

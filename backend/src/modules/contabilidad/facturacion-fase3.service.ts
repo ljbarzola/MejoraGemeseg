@@ -10,10 +10,11 @@ import {
   calcularTotalesFactura,
   derivar,
   fechaValida,
-  numeroFactura,
   texto,
   type FacturaFila,
 } from './facturacion.service';
+import { EmisoresService } from './emisores.service';
+import { empresaHeredada, proximoNumero } from './emisores.util';
 
 export interface NotaCreditoDto {
   fecha?: string;
@@ -70,7 +71,14 @@ export class FacturacionFase3Service {
   constructor(
     private readonly prisma: PrismaService,
     private readonly facturas: FacturacionService,
+    private readonly emisores: EmisoresService,
   ) {}
+
+  /** Nombres de las empresas incluidas en un reporte (para el encabezado de la pantalla y del Excel). */
+  async nombresEmpresas(companyId: number, emisorIds?: number[]): Promise<string[]> {
+    const todas = await this.emisores.basicos(companyId);
+    return todas.filter((e) => !emisorIds || emisorIds.includes(e.id)).map((e) => e.nombre);
+  }
 
   // ───────────── Notas de crédito ─────────────
 
@@ -92,8 +100,8 @@ export class FacturacionFase3Service {
 
     try {
       const id = await this.prisma.$transaction(async (tx) => {
-        const [f] = await tx.$queryRaw<{ estado: string; total: number; cobrado: number; acreditado: number; emision: string | null }[]>`
-          SELECT f."estado", f."total"::float8 AS "total", f."fechaEmision"::text AS "emision",
+        const [f] = await tx.$queryRaw<{ estado: string; total: number; cobrado: number; acreditado: number; emision: string | null; emisorId: number | null }[]>`
+          SELECT f."estado", f."emisorId", f."total"::float8 AS "total", f."fechaEmision"::text AS "emision",
             COALESCE((SELECT SUM(c."monto") FROM "ContabCobro" c WHERE c."facturaId" = f."id"), 0)::float8 AS "cobrado",
             COALESCE((SELECT SUM(x."total") FROM "ContabNotaCredito" x WHERE x."facturaId" = f."id"), 0)::float8 AS "acreditado"
           FROM "ContabFactura" f WHERE f."id" = ${facturaId} AND f."companyId" = ${companyId} FOR UPDATE OF f`;
@@ -109,17 +117,18 @@ export class FacturacionFase3Service {
           );
         }
         await this.validarContraFactura(tx, facturaId, n, (dto?.lineas ?? []).map((l) => (Number.isInteger(l?.facturaLineaId) ? (l.facturaLineaId as number) : null)));
-        await tx.$executeRaw`INSERT INTO "ContabFacturaConfig" ("companyId") VALUES (${companyId}) ON CONFLICT DO NOTHING`;
-        const [cfg] = await tx.$queryRaw<{ establecimiento: string; puntoEmision: string; siguienteNotaCredito: number }[]>`
-          SELECT "establecimiento", "puntoEmision", "siguienteNotaCredito"
-          FROM "ContabFacturaConfig" WHERE "companyId" = ${companyId} FOR UPDATE`;
-        const secuencial = cfg.siguienteNotaCredito;
-        if (secuencial > 999999999) throw new BadRequestException('Se agotó la numeración de notas de crédito.');
-        const numero = numeroFactura(cfg.establecimiento, cfg.puntoEmision, secuencial);
+        // La nota de crédito es de la MISMA empresa que su factura y toma el número de la serie de notas de crédito de ESA empresa.
+        const emisorId = empresaHeredada(f.emisorId);
+        const [cfg] = await tx.$queryRaw<{ establecimiento: string; puntoEmision: string; retEstablecimiento: string; retPuntoEmision: string;
+          siguienteSecuencial: number; siguienteNotaCredito: number; siguienteRetencion: number }[]>`
+          SELECT "establecimiento", "puntoEmision", "retEstablecimiento", "retPuntoEmision", "siguienteSecuencial", "siguienteNotaCredito", "siguienteRetencion"
+          FROM "ContabEmisor" WHERE "id" = ${emisorId} AND "companyId" = ${companyId} FOR UPDATE`;
+        if (!cfg) throw new BadRequestException('La empresa de la factura ya no existe.');
+        const { secuencial, numero } = proximoNumero(cfg, 'NOTA_CREDITO');
         const [{ id }] = await tx.$queryRaw<{ id: number }[]>`
-          INSERT INTO "ContabNotaCredito" ("companyId", "facturaId", "establecimiento", "puntoEmision", "secuencial", "numero", "fecha", "motivo",
+          INSERT INTO "ContabNotaCredito" ("companyId", "emisorId", "facturaId", "establecimiento", "puntoEmision", "secuencial", "numero", "fecha", "motivo",
             "descuentoTipo", "descuentoValor", "subtotalBruto", "descuento", "baseImponible", "iva", "total", "createdBy")
-          VALUES (${companyId}, ${facturaId}, ${cfg.establecimiento}, ${cfg.puntoEmision}, ${secuencial}, ${numero}, ${fecha}::date, ${motivo},
+          VALUES (${companyId}, ${emisorId}, ${facturaId}, ${cfg.establecimiento}, ${cfg.puntoEmision}, ${secuencial}, ${numero}, ${fecha}::date, ${motivo},
             ${n.descuentoTipo}, ${n.descuentoValor}, ${totales.subtotalBruto}, ${totales.descuento}, ${totales.baseImponible}, ${totales.iva}, ${totales.total}, ${userId})
           RETURNING "id"`;
         let orden = 0;
@@ -128,7 +137,7 @@ export class FacturacionFase3Service {
             INSERT INTO "ContabNotaCreditoLinea" ("notaCreditoId", "orden", "codigo", "descripcion", "cantidad", "precioUnitario", "ivaPct", "total")
             VALUES (${id}, ${orden++}, ${l.codigo}, ${l.descripcion}, ${l.cantidad}, ${l.precioUnitario}, ${l.ivaPct}, ${r2(l.cantidad * l.precioUnitario)})`;
         }
-        await tx.$executeRaw`UPDATE "ContabFacturaConfig" SET "siguienteNotaCredito" = ${secuencial + 1} WHERE "companyId" = ${companyId}`;
+        await tx.$executeRaw`UPDATE "ContabEmisor" SET "siguienteNotaCredito" = ${secuencial + 1} WHERE "id" = ${emisorId}`;
         return id;
       });
       this.logger.log(`Nota de crédito ${id} sobre la factura ${facturaId} (empresa ${companyId}).`);
@@ -258,15 +267,17 @@ export class FacturacionFase3Service {
     tope('IVA', ahoraB.iva, total.iva, prevIva);
   }
 
-  async listarNotasCredito(companyId: number, desde?: string, hasta?: string) {
+  async listarNotasCredito(companyId: number, desde?: string, hasta?: string, emisorIds?: number[]) {
     if (desde && !fechaValida(desde)) throw new BadRequestException('La fecha «desde» no es válida.');
     if (hasta && !fechaValida(hasta)) throw new BadRequestException('La fecha «hasta» no es válida.');
     return this.prisma.$queryRaw<unknown[]>`
       SELECT n."id", n."facturaId", n."numero", n."fecha"::text AS "fecha", n."motivo",
         f."numero" AS "facturaNumero", f."clienteNombre", f."clienteIdentificacion",
-        n."baseImponible"::float8 AS "baseImponible", n."iva"::float8 AS "iva", n."total"::float8 AS "total"
-      FROM "ContabNotaCredito" n JOIN "ContabFactura" f ON f."id" = n."facturaId"
+        n."baseImponible"::float8 AS "baseImponible", n."iva"::float8 AS "iva", n."total"::float8 AS "total",
+        n."emisorId", e."nombre" AS "emisorNombre"
+      FROM "ContabNotaCredito" n JOIN "ContabFactura" f ON f."id" = n."facturaId" LEFT JOIN "ContabEmisor" e ON e."id" = n."emisorId"
       WHERE n."companyId" = ${companyId}
+        AND (${emisorIds ?? null}::int[] IS NULL OR n."emisorId" = ANY(${emisorIds ?? null}::int[]))
         AND (${desde ?? null}::date IS NULL OR n."fecha" >= ${desde ?? null}::date)
         AND (${hasta ?? null}::date IS NULL OR n."fecha" <= ${hasta ?? null}::date)
       ORDER BY n."fecha" DESC, n."id" DESC`;
@@ -286,11 +297,10 @@ export class FacturacionFase3Service {
         "ivaPct"::float8 AS "ivaPct", "total"::float8 AS "total"
       FROM "ContabNotaCreditoLinea" WHERE "notaCreditoId" = ${id} ORDER BY "orden", "id"`;
     const factura = await this.facturas.detalle(companyId, n.facturaId);
-    const empresa = await this.prisma.company.findFirst({ where: { id: companyId }, select: { name: true, domain: true } });
     return {
       nota: { ...n, lineas },
       factura,
-      empresa: { name: empresa?.name ?? '', domain: empresa?.domain ?? '' },
+      empresa: await this.facturas.empresaParaPdf(companyId, factura.emisorId),
     };
   }
 
@@ -322,8 +332,8 @@ export class FacturacionFase3Service {
 
     try {
       await this.prisma.$transaction(async (tx) => {
-        const [f] = await tx.$queryRaw<{ estado: string; total: number; base: number; iva: number; pagado: number; acreditado: number; emision: string | null }[]>`
-          SELECT f."estado", f."total"::float8 AS "total", f."baseImponible"::float8 AS "base", f."iva"::float8 AS "iva",
+        const [f] = await tx.$queryRaw<{ estado: string; total: number; base: number; iva: number; pagado: number; acreditado: number; emision: string | null; emisorId: number | null }[]>`
+          SELECT f."estado", f."emisorId", f."total"::float8 AS "total", f."baseImponible"::float8 AS "base", f."iva"::float8 AS "iva",
             f."fechaEmision"::text AS "emision",
             COALESCE((SELECT SUM(c."monto") FROM "ContabCobro" c WHERE c."facturaId" = f."id"), 0)::float8 AS "pagado",
             COALESCE((SELECT SUM(x."total") FROM "ContabNotaCredito" x WHERE x."facturaId" = f."id"), 0)::float8 AS "acreditado"
@@ -350,14 +360,14 @@ export class FacturacionFase3Service {
           LIMIT 1`;
         if (repetida) throw new BadRequestException('Ese comprobante de retención ya está registrado para este cliente.');
         const [{ id: cobroId }] = await tx.$queryRaw<{ id: number }[]>`
-          INSERT INTO "ContabCobro" ("companyId", "facturaId", "fecha", "monto", "forma", "referencia", "banco", "observaciones", "createdBy")
-          VALUES (${companyId}, ${facturaId}, ${fecha}::date, ${total}, 'RETENCION', ${numeroComprobante}, '',
+          INSERT INTO "ContabCobro" ("companyId", "emisorId", "facturaId", "fecha", "monto", "forma", "referencia", "banco", "observaciones", "createdBy")
+          VALUES (${companyId}, ${empresaHeredada(f.emisorId)}, ${facturaId}, ${fecha}::date, ${total}, 'RETENCION', ${numeroComprobante}, '',
             ${`IVA ${ivaPct}% = ${ivaValor.toFixed(2)} · Renta ${rentaPct}% = ${rentaValor.toFixed(2)}`}, ${userId})
           RETURNING "id"`;
         await tx.$executeRaw`
-          INSERT INTO "ContabRetencion" ("companyId", "facturaId", "cobroId", "fecha", "numeroComprobante", "autorizacion",
+          INSERT INTO "ContabRetencion" ("companyId", "emisorId", "facturaId", "cobroId", "fecha", "numeroComprobante", "autorizacion",
             "ivaPct", "ivaBase", "ivaValor", "rentaPct", "rentaBase", "rentaValor", "total", "createdBy")
-          VALUES (${companyId}, ${facturaId}, ${cobroId}, ${fecha}::date, ${numeroComprobante}, ${autorizacion},
+          VALUES (${companyId}, ${empresaHeredada(f.emisorId)}, ${facturaId}, ${cobroId}, ${fecha}::date, ${numeroComprobante}, ${autorizacion},
             ${ivaPct}, ${ivaBase}, ${ivaValor}, ${rentaPct}, ${rentaBase}, ${rentaValor}, ${total}, ${userId})`;
       });
     } catch (err) {
@@ -379,7 +389,7 @@ export class FacturacionFase3Service {
     return { ivaBase: r2(f.iva * factor), rentaBase: r2(f.base * factor) };
   }
 
-  async listarRetenciones(companyId: number, desde?: string, hasta?: string) {
+  async listarRetenciones(companyId: number, desde?: string, hasta?: string, emisorIds?: number[]) {
     if (desde && !fechaValida(desde)) throw new BadRequestException('La fecha «desde» no es válida.');
     if (hasta && !fechaValida(hasta)) throw new BadRequestException('La fecha «hasta» no es válida.');
     return this.prisma.$queryRaw<unknown[]>`
@@ -387,9 +397,10 @@ export class FacturacionFase3Service {
         r."fecha"::text AS "fecha", r."numeroComprobante", r."autorizacion",
         r."ivaPct"::float8 AS "ivaPct", r."ivaBase"::float8 AS "ivaBase", r."ivaValor"::float8 AS "ivaValor",
         r."rentaPct"::float8 AS "rentaPct", r."rentaBase"::float8 AS "rentaBase", r."rentaValor"::float8 AS "rentaValor",
-        r."total"::float8 AS "total"
-      FROM "ContabRetencion" r JOIN "ContabFactura" f ON f."id" = r."facturaId"
+        r."total"::float8 AS "total", r."emisorId", e."nombre" AS "emisorNombre"
+      FROM "ContabRetencion" r JOIN "ContabFactura" f ON f."id" = r."facturaId" LEFT JOIN "ContabEmisor" e ON e."id" = r."emisorId"
       WHERE r."companyId" = ${companyId}
+        AND (${emisorIds ?? null}::int[] IS NULL OR r."emisorId" = ANY(${emisorIds ?? null}::int[]))
         AND (${desde ?? null}::date IS NULL OR r."fecha" >= ${desde ?? null}::date)
         AND (${hasta ?? null}::date IS NULL OR r."fecha" <= ${hasta ?? null}::date)
       ORDER BY r."fecha" DESC, r."id" DESC`;
@@ -397,17 +408,18 @@ export class FacturacionFase3Service {
 
   // ───────────── Reportes ─────────────
 
-  private async emitidas(companyId: number): Promise<FacturaFila[]> {
+  private async emitidas(companyId: number, emisorIds?: number[]): Promise<FacturaFila[]> {
     return this.prisma.$queryRaw<FacturaFila[]>`
-      SELECT ${COLUMNAS} FROM "ContabFactura" f WHERE f."companyId" = ${companyId} AND f."estado" = 'EMITIDA'`;
+      SELECT ${COLUMNAS} FROM "ContabFactura" f WHERE f."companyId" = ${companyId} AND f."estado" = 'EMITIDA'
+        AND (${emisorIds ?? null}::int[] IS NULL OR f."emisorId" = ANY(${emisorIds ?? null}::int[]))`;
   }
 
   /** Ventas del periodo: facturas emitidas menos notas de crédito, por mes y por cliente. */
-  async reporteVentas(companyId: number, desdeIn?: string, hastaIn?: string) {
+  async reporteVentas(companyId: number, desdeIn?: string, hastaIn?: string, emisorIds?: number[]) {
     const { desde, hasta } = resolverPeriodo(undefined, desdeIn, hastaIn);
-    const todas = await this.emitidas(companyId);
+    const todas = await this.emitidas(companyId, emisorIds);
     const enPeriodo = todas.filter((f) => f.fechaEmision && f.fechaEmision >= desde && f.fechaEmision <= hasta);
-    const notas = (await this.listarNotasCredito(companyId, desde, hasta)) as {
+    const notas = (await this.listarNotasCredito(companyId, desde, hasta, emisorIds)) as {
       fecha: string; clienteNombre: string; clienteIdentificacion: string; baseImponible: number; iva: number; total: number;
     }[];
 
@@ -444,6 +456,7 @@ export class FacturacionFase3Service {
     const suma = (k: 'base' | 'iva' | 'total' | 'notasCredito' | 'neto' | 'facturas') => r2(meses.reduce((s, m) => s + (m as any)[k], 0));
     return {
       periodo: { desde, hasta },
+      empresas: await this.nombresEmpresas(companyId, emisorIds),
       totales: { facturas: suma('facturas'), base: suma('base'), iva: suma('iva'), total: suma('total'), notasCredito: suma('notasCredito'), neto: suma('neto') },
       meses,
       clientes,
@@ -451,9 +464,9 @@ export class FacturacionFase3Service {
   }
 
   /** Cartera: lo que se debe hoy, por cliente y por antigüedad (días de vencida). */
-  async reporteCartera(companyId: number) {
+  async reporteCartera(companyId: number, emisorIds?: number[]) {
     const hoy = diaEcuador(new Date());
-    const conSaldo = (await this.emitidas(companyId)).map((f) => ({ f, ...derivar(f, hoy) })).filter((e) => e.saldo > TOLERANCIA);
+    const conSaldo = (await this.emitidas(companyId, emisorIds)).map((f) => ({ f, ...derivar(f, hoy) })).filter((e) => e.saldo > TOLERANCIA);
     const rangos = ['alDia', 'd1a30', 'd31a60', 'd61a90', 'masDe90'] as const;
     const rangoDe = (d: number | null): (typeof rangos)[number] =>
       d === null ? 'alDia' : d <= 30 ? 'd1a30' : d <= 60 ? 'd31a60' : d <= 90 ? 'd61a90' : 'masDe90';
@@ -475,11 +488,12 @@ export class FacturacionFase3Service {
     const redondea = (a: Fila): Fila => ({ ...a, total: r2(a.total), alDia: r2(a.alDia), d1a30: r2(a.d1a30), d31a60: r2(a.d31a60), d61a90: r2(a.d61a90), masDe90: r2(a.masDe90) });
     return {
       hoy,
+      empresas: await this.nombresEmpresas(companyId, emisorIds),
       clientes: [...porCliente.values()].map(redondea).sort((a, b) => b.total - a.total),
       totales: redondea(totales),
       facturas: conSaldo
         .map((e) => ({
-          id: e.f.id, numero: e.f.numero, clienteNombre: e.f.clienteNombre, fechaEmision: e.f.fechaEmision,
+          id: e.f.id, numero: e.f.numero, clienteNombre: e.f.clienteNombre, fechaEmision: e.f.fechaEmision, emisorNombre: e.f.emisorNombre,
           fechaVencimiento: e.f.fechaVencimiento, total: e.f.total, saldo: e.saldo, diasVencida: e.diasVencida,
         }))
         .sort((a, b) => (b.diasVencida ?? -1) - (a.diasVencida ?? -1)),
@@ -487,15 +501,16 @@ export class FacturacionFase3Service {
   }
 
   /** Clientes que tienen facturas emitidas (para elegir en el estado de cuenta). */
-  async clientesConFacturas(companyId: number) {
+  async clientesConFacturas(companyId: number, emisorIds?: number[]) {
     return this.prisma.$queryRaw<{ clienteNombre: string; identificacion: string; facturas: number }[]>`
       SELECT "clienteNombre", "clienteIdentificacion" AS "identificacion", COUNT(*)::int AS "facturas"
       FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "estado" = 'EMITIDA'
+        AND (${emisorIds ?? null}::int[] IS NULL OR "emisorId" = ANY(${emisorIds ?? null}::int[]))
       GROUP BY "clienteNombre", "clienteIdentificacion" ORDER BY "clienteNombre"`;
   }
 
   /** Estado de cuenta de un cliente: facturas (cargo) y cobros, retenciones y notas de crédito (abonos) con saldo corrido. */
-  async estadoCuenta(companyId: number, clienteNombre: string, identificacion?: string) {
+  async estadoCuenta(companyId: number, clienteNombre: string, identificacion?: string, emisorIds?: number[]) {
     const nombre = texto(clienteNombre, 300);
     if (!nombre) throw new BadRequestException('Elige un cliente.');
     const ident = identificacion ?? null;
@@ -503,9 +518,11 @@ export class FacturacionFase3Service {
       SELECT "id", "numero", "fechaEmision"::text AS "fecha", "total"::float8 AS "total"
       FROM "ContabFactura"
       WHERE "companyId" = ${companyId} AND "estado" = 'EMITIDA' AND "clienteNombre" = ${nombre}
+        AND (${emisorIds ?? null}::int[] IS NULL OR "emisorId" = ANY(${emisorIds ?? null}::int[]))
         AND (${ident}::text IS NULL OR "clienteIdentificacion" = ${ident}::text)`;
     const ids = facturas.map((f) => f.id);
-    if (!ids.length) return { cliente: nombre, identificacion: ident ?? '', movimientos: [], cargos: 0, abonos: 0, saldo: 0 };
+    const empresas = await this.nombresEmpresas(companyId, emisorIds);
+    if (!ids.length) return { cliente: nombre, identificacion: ident ?? '', empresas, movimientos: [], cargos: 0, abonos: 0, saldo: 0 };
     const cobros = await this.prisma.$queryRaw<{ fecha: string; monto: number; forma: string; referencia: string; numero: string | null; id: number }[]>`
       SELECT c."id", c."fecha"::text AS "fecha", c."monto"::float8 AS "monto", c."forma", c."referencia", f."numero"
       FROM "ContabCobro" c JOIN "ContabFactura" f ON f."id" = c."facturaId" WHERE c."facturaId" = ANY(${ids}::int[])`;
@@ -530,6 +547,7 @@ export class FacturacionFase3Service {
     return {
       cliente: nombre,
       identificacion: ident ?? '',
+      empresas,
       movimientos,
       cargos: r2(movs.reduce((s, m) => s + m.cargo, 0)),
       abonos: r2(movs.reduce((s, m) => s + m.abono, 0)),
@@ -544,12 +562,12 @@ export class FacturacionFase3Service {
    * identificación (códigos del SRI), la base a 0% y a tarifa, el IVA, y las retenciones que los clientes nos hicieron.
    * Es un apoyo para armar la declaración: mientras las facturas sean internas no reemplaza lo que se declara.
    */
-  async anexoMensual(companyId: number, mesIn?: string) {
+  async anexoMensual(companyId: number, mesIn?: string, emisorIds?: number[]) {
     const { desde, hasta } = resolverPeriodo(mesIn, undefined, undefined);
     const mes = hasta.slice(0, 7);
     const codigoId = (tipo: string) => ({ RUC: '04', CEDULA: '05', PASAPORTE: '06', CONSUMIDOR_FINAL: '07', EXTERIOR: '08' })[tipo] ?? '05';
 
-    const facturas = (await this.emitidas(companyId)).filter((f) => f.fechaEmision && f.fechaEmision >= desde && f.fechaEmision <= hasta);
+    const facturas = (await this.emitidas(companyId, emisorIds)).filter((f) => f.fechaEmision && f.fechaEmision >= desde && f.fechaEmision <= hasta);
     const lineasDe = async (tabla: 'f' | 'n', ids: number[]) => {
       if (!ids.length) return new Map<number, { cantidad: number; precioUnitario: number; ivaPct: number }[]>();
       const filas = tabla === 'f'
@@ -581,6 +599,7 @@ export class FacturacionFase3Service {
         n."iva"::float8 AS "iva", n."total"::float8 AS "total", f."clienteTipoId", f."clienteIdentificacion", f."clienteNombre", f."numero" AS "facturaNumero"
       FROM "ContabNotaCredito" n JOIN "ContabFactura" f ON f."id" = n."facturaId"
       WHERE n."companyId" = ${companyId} AND n."fecha" >= ${desde}::date AND n."fecha" <= ${hasta}::date
+        AND (${emisorIds ?? null}::int[] IS NULL OR n."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY n."numero"`;
     const lineasNotas = await lineasDe('n', notasFilas.map((n) => n.id));
     const notasCredito = notasFilas.map((n) => {
@@ -591,7 +610,7 @@ export class FacturacionFase3Service {
       };
     });
 
-    const retenciones = (await this.listarRetenciones(companyId, desde, hasta)) as {
+    const retenciones = (await this.listarRetenciones(companyId, desde, hasta, emisorIds)) as {
       fecha: string; numeroComprobante: string; autorizacion: string; facturaNumero: string | null; clienteNombre: string;
       clienteIdentificacion: string; ivaValor: number; rentaValor: number; total: number;
     }[];
@@ -609,6 +628,6 @@ export class FacturacionFase3Service {
       retencionesIva: suma(retenciones.map((v) => v.ivaValor)),
       retencionesRenta: suma(retenciones.map((v) => v.rentaValor)),
     };
-    return { mes, periodo: { desde, hasta }, ventas, notasCredito, retenciones, resumen };
+    return { mes, periodo: { desde, hasta }, empresas: await this.nombresEmpresas(companyId, emisorIds), ventas, notasCredito, retenciones, resumen };
   }
 }

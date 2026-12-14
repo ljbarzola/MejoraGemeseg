@@ -15,12 +15,16 @@ export interface CodigoRetencion {
   orden: number;
 }
 
-export interface SerieRetencion { establecimiento: string; puntoEmision: string; siguiente: number }
-export interface ConfigRetenciones { serie: SerieRetencion; codigos: CodigoRetencion[] }
+/** Numeración de retenciones de UNA empresa: vive en la empresa (Configuración → Empresas), no en Retenciones. */
+export interface SerieRetencion { emisorId: number; emisorNombre: string; establecimiento: string; puntoEmision: string; siguiente: number }
+export interface ConfigRetenciones { series: SerieRetencion[]; codigos: CodigoRetencion[] }
 
 export interface RetencionResumen {
   id: number;
   numero: string;
+  /** Empresa que emitió la retención (la del gasto). */
+  emisorId?: number | null;
+  emisorNombre?: string;
   fecha: string;
   estado: EstadoRetencion;
   gastoId: number;
@@ -55,6 +59,9 @@ export interface PropuestaRetencion {
   baseRenta: number;
   baseIva: number;
   codigos: CodigoRetencion[];
+  emisorId?: number | null;
+  emisorNombre?: string;
+  /** Serie de la empresa del gasto (cada empresa numera con la suya). */
   serie: SerieRetencion;
   siguienteNumero: string;
   retencionVigente: RetencionResumen | null;
@@ -67,7 +74,6 @@ export interface EmitirRetencionDto { fecha: string; autorizacion?: string; line
 const R = '/contabilidad/retenciones-emitidas';
 
 export const getConfigRetenciones = (): Promise<ConfigRetenciones> => api.get(`${R}/config`).then((r) => r.data);
-export const guardarSerieRetenciones = (dto: SerieRetencion): Promise<ConfigRetenciones> => api.put(`${R}/serie`, dto).then((r) => r.data);
 export const crearCodigoRetencion = (dto: { impuesto: ImpuestoRetencion; codigo: string; descripcion: string; porcentaje: number }): Promise<CodigoRetencion> =>
   api.post(`${R}/codigos`, dto).then((r) => r.data);
 export const actualizarCodigoRetencion = (id: number, dto: { descripcion?: string; porcentaje?: number; activo?: boolean }): Promise<CodigoRetencion> =>

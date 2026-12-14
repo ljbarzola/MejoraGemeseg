@@ -116,6 +116,14 @@ export function useResizableColumns(storageKey: string, columnKeys?: string[]) {
         document.body.style.cursor = '';
         tabla.classList.remove('resizing');
         if (arrastro) {
+          // Al arrastrar para achicar, el puntero suele soltarse DENTRO del mismo encabezado (sobre su flecha de ordenar o su
+          // filtro). El clic que el navegador dispara entonces no llega al tirador sino al <th> y ordenaba la columna. Se traga
+          // ese único clic, en captura, antes de que lo reciba el encabezado.
+          const tragar = (ev: MouseEvent) => {
+            if (ev.target instanceof Node && tabla.contains(ev.target)) { ev.stopPropagation(); ev.preventDefault(); }
+          };
+          document.addEventListener('click', tragar, { capture: true, once: true });
+          setTimeout(() => document.removeEventListener('click', tragar, true), 0);
           const actuales = leerGuardado();
           actuales[idDeColumna(index)] = el.getBoundingClientRect().width;
           guardar(actuales);
