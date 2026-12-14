@@ -10,13 +10,20 @@ import {
   CrearArticuloDto,
   CrearMovimientoDto,
   ListarMovimientosQueryDto,
+  MantenimientoArmaDto,
+  ReactivarArmaDto,
 } from './dto/inventario.dto';
 import {
   claveTenedor,
   cruzaMinimo,
   diasEntre,
   efectoBodega,
+  estadoMantenimiento,
   estadoPermiso,
+  fechaMantenimientoValida,
+  MAX_PIEZAS_MANTENIMIENTO,
+  MESES_MANTENIMIENTO_DEFECTO,
+  proximoMantenimiento,
   estadoStock,
   motivoNoSePuede,
   requiereCorreccion,
@@ -25,6 +32,7 @@ import {
   saldoBodega,
   saldosPorTenedor,
   totalEntregado,
+  type EstadoMantenimiento,
   type MovimientoCalculo,
 } from './inventario.util';
 import { claseEquipo, indicePuestosPorNombre, puestoDeRegistro, puestoDeTenedor, type ClaseEquipo } from './inventario-puestos.util';
@@ -435,9 +443,13 @@ export class InventarioService {
       uso: string | null;
     },
     hoy: string,
+    mant?: { ultimo: string | null; ultimoResultado?: string | null; meses: number },
   ) {
     const vence = aISO(a.permisoVence);
     const permiso = estadoPermiso(vence, hoy);
+    const ultimo = mant?.ultimo ?? null;
+    const meses = mant?.meses ?? MESES_MANTENIMIENTO_DEFECTO;
+    const proximo = proximoMantenimiento(ultimo, meses);
     return {
       id: a.id,
       serie: a.serie,
@@ -461,7 +473,21 @@ export class InventarioService {
       municiones: a.municiones,
       ciudad: a.ciudad,
       uso: a.uso,
+      // Mantenimiento (revisión a fondo): separado de la vigencia del permiso.
+      ultimoMantenimiento: ultimo,
+      /** Cómo salió el último mantenimiento (APTA, APTA_OBSERVACIONES, NO_APTA) o null si no se anotó. */
+      ultimoResultadoMantenimiento: mant?.ultimoResultado ?? null,
+      proximoMantenimiento: proximo,
+      mantenimiento: estadoMantenimiento(ultimo, meses, hoy) as EstadoMantenimiento,
+      diasParaMantenimiento: proximo ? diasEntre(hoy, proximo) : null,
     };
+  }
+
+  /** La vista de un arma con su último mantenimiento (para lo que devuelven las acciones sobre un arma). */
+  private async vistaArmaCompleta(a: Parameters<InventarioService['vistaArma']>[0] & { companyId: number }) {
+    const [ultimos, meses] = await Promise.all([this.ultimosMantenimientos(a.companyId, [a.id]), this.mesesMantenimiento(a.companyId)]);
+    const u = ultimos.get(a.id);
+    return this.vistaArma(a, hoyEcuador(), { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses });
   }
 
   async listarArmas(companyId: number, estado?: string) {
@@ -470,7 +496,145 @@ export class InventarioService {
       where: { companyId, ...(estado ? { estado } : {}) },
       orderBy: [{ estado: 'asc' }, { serie: 'asc' }],
     });
-    return armas.map((a) => this.vistaArma(a, hoy));
+    const [ultimos, meses] = await Promise.all([this.ultimosMantenimientos(companyId), this.mesesMantenimiento(companyId)]);
+    return armas.map((a) => {
+      const u = ultimos.get(a.id);
+      return this.vistaArma(a, hoy, { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses });
+    });
+  }
+
+  // ───────────────────────── Mantenimientos de armas ─────────────────────────
+
+  /** Cada cuántos meses toca el mantenimiento en esta empresa (6 si nunca lo cambió). */
+  async mesesMantenimiento(companyId: number): Promise<number> {
+    const filas = await this.prisma.$queryRaw<{ mantenimientoMeses: number }[]>`
+      SELECT "mantenimientoMeses" FROM "InvConfig" WHERE "companyId" = ${companyId}`;
+    return filas[0]?.mantenimientoMeses ?? MESES_MANTENIMIENTO_DEFECTO;
+  }
+
+  async configInventario(companyId: number) {
+    return { mantenimientoMeses: await this.mesesMantenimiento(companyId) };
+  }
+
+  async guardarConfigInventario(companyId: number, mantenimientoMeses: number) {
+    await this.prisma.$executeRaw`
+      INSERT INTO "InvConfig" ("companyId", "mantenimientoMeses", "updatedAt")
+      VALUES (${companyId}, ${mantenimientoMeses}, NOW())
+      ON CONFLICT ("companyId") DO UPDATE SET "mantenimientoMeses" = EXCLUDED."mantenimientoMeses", "updatedAt" = NOW()`;
+    return this.configInventario(companyId);
+  }
+
+  /** El mantenimiento más reciente de cada arma (fecha y resultado): todas las de la empresa, o solo las indicadas. */
+  private async ultimosMantenimientos(companyId: number, armaIds?: number[]): Promise<Map<number, { fecha: string; resultado: string | null }>> {
+    const filas = armaIds
+      ? await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null }[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado" FROM "InvArmaMantenimiento"
+          WHERE "companyId" = ${companyId} AND "armaId" = ANY(${armaIds}::int[])
+          ORDER BY "armaId", "fecha" DESC, "id" DESC`
+      : await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null }[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado" FROM "InvArmaMantenimiento"
+          WHERE "companyId" = ${companyId}
+          ORDER BY "armaId", "fecha" DESC, "id" DESC`;
+    return new Map(filas.map((f) => [f.armaId, { fecha: aISO(f.fecha)!, resultado: f.resultado }]));
+  }
+
+  /**
+   * Valida y limpia lo que se anota de un mantenimiento. `exigirDetalle`: al registrar o corregir se piden el tipo y
+   * el resultado; al volver del mantenimiento (reactivar) son opcionales.
+   */
+  private datosMantenimiento(
+    dto: {
+      fecha: string;
+      realizadoPor?: string | null;
+      observaciones?: string | null;
+      tipo?: string | null;
+      trabajos?: string[] | null;
+      piezas?: string[] | null;
+      resultado?: string | null;
+      costo?: number | null;
+    },
+    exigirDetalle = true,
+  ) {
+    if (!fechaMantenimientoValida(dto.fecha))
+      throw new BadRequestException('La fecha del mantenimiento no es válida: debe ser un día real entre 1950 y 2100.');
+    const realizadoPor = limpiar(dto.realizadoPor);
+    if (!realizadoPor) throw new BadRequestException('Escribe quién hizo el mantenimiento.');
+    const tipo = limpiar(dto.tipo);
+    const resultado = limpiar(dto.resultado);
+    if (exigirDetalle && !tipo) throw new BadRequestException('Elige el tipo de mantenimiento.');
+    if (exigirDetalle && !resultado) throw new BadRequestException('Elige el resultado del mantenimiento.');
+    const trabajos = [...new Set(dto.trabajos ?? [])];
+    // Las piezas solo cuentan si se marcó «Cambio de piezas»; entonces hace falta al menos una.
+    const piezas = trabajos.includes('CAMBIO_PIEZAS') ? (dto.piezas ?? []).map((p) => p.trim()).filter(Boolean).slice(0, MAX_PIEZAS_MANTENIMIENTO) : [];
+    if (trabajos.includes('CAMBIO_PIEZAS') && piezas.length === 0)
+      throw new BadRequestException('Escribe qué piezas se cambiaron, o desmarca «Cambio de piezas».');
+    const costo = dto.costo == null ? null : Math.round(dto.costo * 100) / 100;
+    return { fecha: dto.fecha, realizadoPor, observaciones: limpiar(dto.observaciones), tipo, trabajos, piezas, resultado, costo };
+  }
+
+  /** Un mantenimiento solo se registra, corrige o borra en un arma vigente (no dada de baja). */
+  private async armaVigente(companyId: number, id: number) {
+    const arma = await this.armaDe(companyId, id);
+    if (arma.estado === 'BAJA') throw new BadRequestException('Esta arma está dada de baja: ya no se registran mantenimientos.');
+    return arma;
+  }
+
+  async mantenimientosArma(companyId: number, armaId: number) {
+    await this.armaDe(companyId, armaId);
+    const filas = await this.prisma.$queryRaw<
+      {
+        id: number;
+        fecha: Date;
+        realizadoPor: string;
+        observaciones: string | null;
+        registradoPorNombre: string;
+        createdAt: Date;
+        tipo: string | null;
+        trabajos: string[];
+        piezas: string[];
+        resultado: string | null;
+        costo: unknown;
+      }[]
+    >`
+      SELECT "id", "fecha", "realizadoPor", "observaciones", "registradoPorNombre", "createdAt",
+             "tipo", "trabajos", "piezas", "resultado", "costo"
+      FROM "InvArmaMantenimiento" WHERE "companyId" = ${companyId} AND "armaId" = ${armaId}
+      ORDER BY "fecha" DESC, "id" DESC`;
+    return filas.map((f) => ({ ...f, fecha: aISO(f.fecha)!, costo: f.costo == null ? null : Number(f.costo) }));
+  }
+
+  async registrarMantenimiento(actor: ActorInventario, armaId: number, dto: MantenimientoArmaDto) {
+    await this.armaVigente(actor.companyId, armaId);
+    const d = this.datosMantenimiento(dto);
+    await this.prisma.$executeRaw`
+      INSERT INTO "InvArmaMantenimiento" ("companyId", "armaId", "fecha", "realizadoPor", "observaciones", "registradoPorId", "registradoPorNombre",
+                                          "tipo", "trabajos", "piezas", "resultado", "costo")
+      VALUES (${actor.companyId}, ${armaId}, ${d.fecha}::date, ${d.realizadoPor}, ${d.observaciones}, ${actor.userId}, ${actor.nombre},
+              ${d.tipo}, ${d.trabajos}::text[], ${d.piezas}::text[], ${d.resultado}, ${d.costo})`;
+    return this.armaActualizada(actor.companyId, armaId);
+  }
+
+  async corregirMantenimiento(actor: ActorInventario, armaId: number, id: number, dto: MantenimientoArmaDto) {
+    await this.armaVigente(actor.companyId, armaId);
+    const d = this.datosMantenimiento(dto);
+    const n = await this.prisma.$executeRaw`
+      UPDATE "InvArmaMantenimiento" SET "fecha" = ${d.fecha}::date, "realizadoPor" = ${d.realizadoPor}, "observaciones" = ${d.observaciones},
+             "tipo" = ${d.tipo}, "trabajos" = ${d.trabajos}::text[], "piezas" = ${d.piezas}::text[], "resultado" = ${d.resultado}, "costo" = ${d.costo}
+      WHERE "id" = ${id} AND "armaId" = ${armaId} AND "companyId" = ${actor.companyId}`;
+    if (!n) throw new NotFoundException('Mantenimiento no encontrado.');
+    return this.armaActualizada(actor.companyId, armaId);
+  }
+
+  async borrarMantenimiento(actor: ActorInventario, armaId: number, id: number) {
+    await this.armaVigente(actor.companyId, armaId);
+    const n = await this.prisma.$executeRaw`
+      DELETE FROM "InvArmaMantenimiento" WHERE "id" = ${id} AND "armaId" = ${armaId} AND "companyId" = ${actor.companyId}`;
+    if (!n) throw new NotFoundException('Mantenimiento no encontrado.');
+    return this.armaActualizada(actor.companyId, armaId);
+  }
+
+  private async armaActualizada(companyId: number, armaId: number) {
+    return this.vistaArmaCompleta(await this.armaDe(companyId, armaId));
   }
 
   /**
@@ -678,7 +842,7 @@ export class InventarioService {
           eventos: { create: { tipo: 'ALTA', detalle: 'Arma registrada.', porNombre: actor.nombre } },
         },
       });
-      return this.vistaArma(arma, hoyEcuador());
+      return this.vistaArmaCompleta(arma);
     } catch (err) {
       if (codigoPrisma(err) === 'P2002') throw new BadRequestException('Ya hay un arma registrada con esa serie.');
       throw err;
@@ -707,7 +871,7 @@ export class InventarioService {
           eventos: { create: { tipo: 'EDICION', detalle: 'Datos del arma actualizados.', porNombre: actor.nombre } },
         },
       });
-      return this.vistaArma(arma, hoyEcuador());
+      return this.vistaArmaCompleta(arma);
     } catch (err) {
       if (codigoPrisma(err) === 'P2002') throw new BadRequestException('Ya hay un arma registrada con esa serie.');
       throw err;
@@ -762,7 +926,7 @@ export class InventarioService {
         eventos: { create: { tipo: 'ASIGNACION', detalle: `Asignada a ${quien}.`, puestoNombre, guardiaNombre, porNombre: actor.nombre } },
       },
     });
-    return this.vistaArma(actualizada, hoyEcuador());
+    return this.vistaArmaCompleta(actualizada);
   }
 
   async devolverArma(actor: ActorInventario, id: number, motivo?: string) {
@@ -788,30 +952,60 @@ export class InventarioService {
         },
       },
     });
-    return this.vistaArma(actualizada, hoyEcuador());
+    return this.vistaArmaCompleta(actualizada);
   }
 
-  async cambiarEstadoArma(actor: ActorInventario, id: number, accion: 'MANTENIMIENTO' | 'REACTIVAR' | 'BAJA', motivo?: string) {
+  async cambiarEstadoArma(
+    actor: ActorInventario,
+    id: number,
+    accion: 'MANTENIMIENTO' | 'REACTIVAR' | 'BAJA',
+    motivo?: string,
+    vuelta?: ReactivarArmaDto,
+  ) {
     const arma = await this.armaDe(actor.companyId, id);
     this.validarAccionArma(accion, arma);
     if (accion !== 'REACTIVAR' && !limpiar(motivo))
       throw new BadRequestException(accion === 'BAJA' ? 'Explica el motivo de la baja.' : 'Explica qué mantenimiento necesita.');
     const nuevo = accion === 'MANTENIMIENTO' ? 'MANTENIMIENTO' : accion === 'REACTIVAR' ? 'DISPONIBLE' : 'BAJA';
     const tipo = accion === 'MANTENIMIENTO' ? 'MANTENIMIENTO' : accion === 'REACTIVAR' ? 'REACTIVACION' : 'BAJA';
-    const actualizada = await this.prisma.invArma.update({
-      where: { id },
-      data: {
-        estado: nuevo,
-        eventos: {
-          create: {
-            tipo,
-            detalle: limpiar(motivo) ?? (accion === 'REACTIVAR' ? 'Volvió del mantenimiento.' : null),
-            porNombre: actor.nombre,
+    // Al volver del mantenimiento queda también el registro de la revisión (fecha de hoy si no se indica otra),
+    // para no perderla del historial de mantenimientos.
+    let mant: ReturnType<InventarioService['datosMantenimiento']> | null = null;
+    if (accion === 'REACTIVAR') {
+      mant = this.datosMantenimiento(
+        {
+          ...vuelta,
+          fecha: vuelta?.fecha ?? hoyEcuador(),
+          realizadoPor: limpiar(vuelta?.realizadoPor) ?? 'Sin indicar',
+          observaciones: limpiar(vuelta?.observaciones) ?? 'Registrado al volver del mantenimiento.',
+        },
+        false,
+      );
+    }
+    const actualizada = await this.prisma.$transaction(async (tx) => {
+      const a = await tx.invArma.update({
+        where: { id },
+        data: {
+          estado: nuevo,
+          eventos: {
+            create: {
+              tipo,
+              detalle: limpiar(motivo) ?? (accion === 'REACTIVAR' ? 'Volvió del mantenimiento.' : null),
+              porNombre: actor.nombre,
+            },
           },
         },
-      },
+      });
+      if (mant) {
+        await tx.$executeRaw`
+          INSERT INTO "InvArmaMantenimiento" ("companyId", "armaId", "fecha", "realizadoPor", "observaciones", "registradoPorId", "registradoPorNombre",
+                                              "tipo", "trabajos", "piezas", "resultado", "costo")
+          VALUES (${actor.companyId}, ${id}, ${mant.fecha}::date, ${mant.realizadoPor}, ${mant.observaciones}, ${actor.userId}, ${actor.nombre},
+                  ${mant.tipo}, ${mant.trabajos}::text[], ${mant.piezas}::text[], ${mant.resultado}, ${mant.costo})`;
+      }
+      return a;
     });
-    return this.vistaArma(actualizada, hoyEcuador());
+    return this.vistaArmaCompleta(actualizada);
   }
 
   async eventosArma(companyId: number, id: number) {
