@@ -68,7 +68,7 @@ export class TaskRemindersService {
         task: {
           status: { notIn: ['DONE', 'CANCELLED'] },
           endDate: { not: null },
-          assignees: { some: {} },
+          assignees: { some: { role: 'RESPONSABLE' } },
         },
       },
       include: {
@@ -80,6 +80,7 @@ export class TaskRemindersService {
             endDate: true,
             project: { select: { name: true } },
             assignees: {
+              where: { role: 'RESPONSABLE' },
               select: {
                 user: {
                   select: {

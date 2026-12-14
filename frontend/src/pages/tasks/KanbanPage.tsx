@@ -3,6 +3,8 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { getTasksByProject, getProject, updateTask } from '../../services/task.service';
 import { getUser } from '../../services/auth.service';
 import type { Task, TaskGrouped } from '../../types/task';
+import { responsablesDe } from '../../types/task';
+import { CeldaAvance } from '../../components/tasks/TareaCeldas';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_COLORS } from '../../types/task';
 import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import CreateTaskModal from '../../components/tasks/CreateTaskModal';
@@ -143,10 +145,16 @@ export default function KanbanPage() {
                   {task.description && (
                     <p className="kanban-card-desc">{task.description}</p>
                   )}
+                  <div className="kanban-card-meta">
+                    <span className="kanban-card-creador" title="Quién creó la tarea">
+                      Creado por <strong>{task.createdBy?.fullName ?? '—'}</strong>
+                    </span>
+                    {task.progress != null && <CeldaAvance progress={task.progress} />}
+                  </div>
                   <div className="kanban-card-footer">
-                    {task.assignees.length > 0 ? (
+                    {responsablesDe(task).length > 0 ? (
                       <span className="kanban-assignees">
-                        {task.assignees.map((a) => (
+                        {responsablesDe(task).map((a) => (
                           <span key={a.user.id} className="kanban-assignee">
                             <span className="kanban-avatar">
                               {a.user.fullName.charAt(0)}
@@ -156,7 +164,7 @@ export default function KanbanPage() {
                         ))}
                       </span>
                     ) : (
-                      <span className="kanban-unassigned">Sin asignar</span>
+                      <span className="kanban-unassigned">Sin responsable</span>
                     )}
                     {(PREV_STATUS[task.status] || NEXT_STATUS[task.status]) && !isViewer && (
                       <span className="kanban-card-acciones">

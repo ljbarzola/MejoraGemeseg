@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { getTask, updateTask, getProjectMembers, getAssignableUsers, deleteTask } from '../../services/task.service';
-import { getUser } from '../../services/auth.service';
+
 import type { Task, ProjectMember } from '../../types/task';
+import { responsablesDe, enCopiaDe } from '../../types/task';
 import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../common/ConfirmDialog';
 import DateInput from '../common/DateInput';
+import PersonasTarea from './PersonasTarea';
+import AvanceTarea from './AvanceTarea';
 import ReminderPicker, { RECORDATORIOS_POR_DEFECTO } from './ReminderPicker';
 import { errorFechasTarea } from '../../utils/fechasTarea';
 
@@ -38,7 +41,6 @@ const FORM_VACIO = {
  * Cerrar con cambios sin guardar pregunta antes; guardar cierra y refresca la lista de atrás.
  */
 export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPasos }: Props) {
-  const currentUser = getUser();
   const [task, setTask] = useState<Task | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,13 +64,20 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
     el.style.overflowY = deseada > DESCRIPCION_ALTURA_MAX ? 'auto' : 'hidden';
   }, [form.description, loading]);
   const [selectedAssignees, setSelectedAssignees] = useState<number[]>([]);
+  const [selectedCc, setSelectedCc] = useState<number[]>([]);
   const [reminderDays, setReminderDays] = useState<number[]>([]);
   const [hoursFocused, setHoursFocused] = useState(false);
-  const inicial = useRef<{ form: typeof FORM_VACIO; assignees: number[]; reminders: number[] } | null>(null);
+  const inicial = useRef<{ form: typeof FORM_VACIO; assignees: number[]; cc: number[]; reminders: number[] } | null>(null);
   const [pidiendoDescartar, setPidiendoDescartar] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
 
-  const isViewer = members.some((m) => m.user.email === currentUser?.email && m.role === 'VIEWER');
+  // Lo que esta persona puede hacer lo decide el servidor (viene en la ficha); aquí solo se refleja.
+  // Mover de etapa, prioridad y demás campos libres: miembros del proyecto. Título, descripción, fecha límite,
+  // responsables, En copia y borrar: solo quien la creó o un administrador.
+  const puedeMover = task?.permisos?.mover ?? false;
+  const puedeEditarCampos = task?.permisos?.editarCampos ?? false;
+  const puedeComentar = task?.permisos?.comentar ?? false;
+  const isViewer = !puedeMover;
 
   useEffect(() => {
     setLoading(true);
@@ -84,13 +93,15 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
           estimatedHours: t.estimatedHours ?? 0,
           status: t.status,
         };
-        const asignados = t.assignees.map((a) => a.user.id);
+        const asignados = responsablesDe(t).map((a) => a.user.id);
+        const copias = enCopiaDe(t).map((a) => a.user.id);
         const recordatorios = t.reminderDays ?? [];
         setTask(t);
         setForm(f);
         setSelectedAssignees(asignados);
+        setSelectedCc(copias);
         setReminderDays(recordatorios);
-        inicial.current = { form: f, assignees: asignados, reminders: recordatorios };
+        inicial.current = { form: f, assignees: asignados, cc: copias, reminders: recordatorios };
         setMembers(t.projectId == null ? await getAssignableUsers() : await getProjectMembers(t.projectId));
       })
       .catch(() => setLoadError(true))
@@ -100,7 +111,8 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
   const dirty =
     !!inicial.current &&
     (JSON.stringify(form) !== JSON.stringify(inicial.current.form) ||
-      JSON.stringify(selectedAssignees) !== JSON.stringify(inicial.current.assignees) ||
+      JSON.stringify([...selectedAssignees].sort()) !== JSON.stringify([...inicial.current.assignees].sort()) ||
+      JSON.stringify([...selectedCc].sort()) !== JSON.stringify([...inicial.current.cc].sort()) ||
       JSON.stringify([...reminderDays].sort()) !== JSON.stringify([...inicial.current.reminders].sort()));
 
   // «Probar»: al terminar de cargar, la descripción (con los pasos) queda a la vista.
@@ -136,11 +148,6 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const toggleAssignee = (userId: number) => {
-    if (isViewer) return;
-    setSelectedAssignees((prev) => (prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]));
-  };
-
   const guardar = async (): Promise<boolean> => {
     if (!task) return false;
     const errorFechas = errorFechasTarea(form.startDate, form.endDate);
@@ -151,20 +158,27 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
     setSaving(true);
     setError('');
     try {
+      // Quien no la creó solo manda lo que sí puede cambiar (etapa, prioridad, complejidad, horas, inicio):
+      // el servidor igual lo valida y respondería 403 si se intentara cambiar el título, la fecha límite o las personas.
       await updateTask(task.id, {
-        title: form.title,
-        description: form.description || undefined,
+        ...(puedeEditarCampos
+          ? {
+              title: form.title,
+              description: form.description || undefined,
+              endDate: form.endDate || undefined,
+              assigneeIds: selectedAssignees,
+              ccIds: selectedCc,
+              reminderDays: form.endDate ? reminderDays : undefined,
+            }
+          : {}),
         priority: form.priority,
         complexity: form.complexity,
         startDate: form.startDate || undefined,
-        endDate: form.endDate || undefined,
         estimatedHours: form.estimatedHours,
-        assigneeIds: selectedAssignees,
         // Una tarea vieja con un estado retirado («Cancelado») no lo reenvía: el servidor ya no lo
         // acepta y, si se mandara, no se podría ni corregir su título. Se queda como está hasta que
         // alguien le elija uno de los cuatro estados.
         status: esEstadoRetirado(form.status) ? undefined : form.status,
-        reminderDays: form.endDate ? reminderDays : undefined,
       });
       onChanged?.();
       onClose();
@@ -216,7 +230,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
               )}
 
               <p className="tarea-meta">
-                Creada el{' '}
+                Creada por <strong>{task.createdBy?.fullName ?? '—'}</strong> el{' '}
                 {new Date(task.createdAt).toLocaleDateString('es-EC', {
                   day: '2-digit',
                   month: 'long',
@@ -231,7 +245,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                   type="text"
                   value={form.title}
                   onChange={(e) => handleChange('title', e.target.value)}
-                  disabled={isViewer}
+                  disabled={!puedeEditarCampos}
                 />
               </div>
 
@@ -245,7 +259,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                   ref={descripcionRef}
                   rows={3}
                   style={{ resize: 'none' }}
-                  disabled={isViewer}
+                  disabled={!puedeEditarCampos}
                 />
               </div>
 
@@ -305,7 +319,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                 </div>
                 <div className="form-group">
                   <label htmlFor="tm-end">Fecha fin</label>
-                  <DateInput id="tm-end" value={form.endDate} onChange={(v) => handleChange('endDate', v)} disabled={isViewer} />
+                  <DateInput id="tm-end" value={form.endDate} onChange={(v) => handleChange('endDate', v)} disabled={!puedeEditarCampos} />
                   {errorFechasTarea(form.startDate, form.endDate) && (
                     <span className="field-error">{errorFechasTarea(form.startDate, form.endDate)}</span>
                   )}
@@ -317,35 +331,28 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                   value={reminderDays}
                   onChange={setReminderDays}
                   hasDate
-                  disabled={isViewer}
+                  disabled={!puedeEditarCampos}
                   compacto
                 />
               ) : (
                 <div className="form-group reminder-picker">
                   <label>Recordatorios</label>
                   <p className="tarea-recordatorios-aviso">
-                    Pon una fecha fin para poder elegir recordatorios de aviso a los asignados.
+                    Pon una fecha fin para poder elegir recordatorios de aviso a los responsables.
                   </p>
                 </div>
               )}
 
-              <div className="form-group">
-                <label>Asignar a</label>
-                <div className="assignee-chips">
-                  {members.map((m) => (
-                    <button
-                      key={m.user.id}
-                      type="button"
-                      className={`assignee-chip ${selectedAssignees.includes(m.user.id) ? 'assignee-chip-active' : ''}`}
-                      onClick={() => toggleAssignee(m.user.id)}
-                      disabled={isViewer}
-                    >
-                      <span className="assignee-chip-avatar">{m.user.fullName.charAt(0)}</span>
-                      {m.user.fullName}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <PersonasTarea
+                members={members}
+                responsables={selectedAssignees}
+                enCopia={selectedCc}
+                onChange={({ responsables, enCopia }) => {
+                  setSelectedAssignees(responsables);
+                  setSelectedCc(enCopia);
+                }}
+                soloLectura={!puedeEditarCampos}
+              />
 
               <div className="form-group">
                 <label>Estado</label>
@@ -371,15 +378,31 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                 </div>
               </div>
 
+              <AvanceTarea
+                taskId={task.id}
+                progress={task.progress ?? null}
+                puedeComentar={puedeComentar}
+                onPublicado={(p) => {
+                  setTask((prev) => (prev ? { ...prev, progress: p } : prev));
+                  onChanged?.();
+                }}
+              />
+
               {isViewer && (
-                <div style={{ padding: 12, background: '#f8f8f8', borderRadius: 8, color: '#888', fontSize: '0.85rem', textAlign: 'center' }}>
-                  Solo lectura — los observadores no pueden modificar tareas
+                <div className="tarea-solo-lectura-aviso">
+                  Solo lectura: los observadores del proyecto no pueden modificar tareas, pero sí comentar si están en ella.
+                </div>
+              )}
+              {!isViewer && !puedeEditarCampos && (
+                <div className="tarea-solo-lectura-aviso">
+                  Puedes mover la tarea de etapa, cambiar la prioridad, poner el avance y comentar. El título, la descripción, la fecha límite
+                  y las personas solo las cambia quien la creó o un administrador.
                 </div>
               )}
             </div>
 
             <div className="modal-actions">
-              {!isViewer && (
+              {puedeEditarCampos && (
                 <button
                   className="btn-secondary"
                   onClick={() => setConfirmandoEliminar(true)}

@@ -8,6 +8,8 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
+import { responsablesDe, enCopiaDe } from '../../types/task';
+import { CeldaPersonas, CeldaAvance } from '../../components/tasks/TareaCeldas';
 import type { AdminUser } from '../../services/user.service';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -26,11 +28,14 @@ import { Trash2 } from 'lucide-react';
 const COLUMNAS_TAREAS = [
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
-  { key: 'assignee', label: 'Asignado' },
+  { key: 'createdBy', label: 'Creado por' },
+  { key: 'assignee', label: 'Responsables' },
+  { key: 'enCopia', label: 'En copia' },
+  { key: 'progress', label: 'Avance' },
   { key: 'startDate', label: 'Fecha inicio' },
   { key: 'endDate', label: 'Fecha fin' },
 ];
-const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'assignee', 'startDate', 'endDate'];
+const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'createdBy', 'assignee', 'progress', 'startDate', 'endDate'];
 
 const PROJECT_STATUS_COLORS: Record<string, string> = {
   ACTIVE: '#22c55e',
@@ -123,16 +128,25 @@ export default function ProjectDetailPage() {
   // Van aquí arriba porque los hooks no pueden quedar detrás de los `return`
   // tempranos de más abajo.
   const { showToast } = useToast();
-  const columnPrefs = useColumnPreferences('proyecto-tareas', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
+  const columnPrefs = useColumnPreferences('proyecto-tareas-v2', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
   // Filtros en la cabecera de cada columna (las tareas del proyecto ya vienen todas del servidor).
   const cf = useColumnFilters<Task>(tasks, [
     { key: 'title', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.title },
     { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
     {
-      key: 'assignee', etiqueta: 'Asignado', tipo: 'valores', vacio: 'Sin asignar',
-      getValues: (t) => t.assignees.map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+      key: 'createdBy', etiqueta: 'Creado por', tipo: 'valores', vacio: 'Sin dato',
+      getValues: (t) => (t.createdBy ? { valor: String(t.createdBy.id), etiqueta: t.createdBy.fullName } : null),
     },
+    {
+      key: 'assignee', etiqueta: 'Responsables', tipo: 'valores', vacio: 'Sin responsable',
+      getValues: (t) => responsablesDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+    },
+    {
+      key: 'enCopia', etiqueta: 'En copia', tipo: 'valores', vacio: 'Nadie en copia',
+      getValues: (t) => enCopiaDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+    },
+    { key: 'progress', etiqueta: 'Avance', tipo: 'numero', getValue: (t) => t.progress ?? null },
     { key: 'startDate', etiqueta: 'Fecha inicio', tipo: 'fecha', getValue: (t) => t.startDate },
     { key: 'endDate', etiqueta: 'Fecha fin', tipo: 'fecha', getValue: (t) => t.endDate },
   ]);
@@ -150,7 +164,10 @@ export default function ProjectDetailPage() {
       title: (t) => t.title,
       status: (t) => STATUS_ORDER[t.status] ?? 99,
       priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
-      assignee: (t) => t.assignees.map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      createdBy: (t) => t.createdBy?.fullName ?? null,
+      assignee: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      progress: (t) => t.progress ?? null,
       startDate: (t) => (t.startDate ? new Date(t.startDate).getTime() : null),
       endDate: (t) => (t.endDate ? new Date(t.endDate).getTime() : null),
     },
@@ -323,19 +340,14 @@ export default function ProjectDetailPage() {
             {PRIORITY_LABELS[task.priority]}
           </span>
         );
+      case 'createdBy':
+        return <CeldaPersonas personas={task.createdBy ? [task.createdBy] : []} />;
       case 'assignee':
-        return task.assignees.length > 0 ? (
-          <div className="tasks-table-assignees">
-            {task.assignees.map((a) => (
-              <span key={a.user.id} className="tasks-table-assignee-item">
-                <span className="kanban-avatar">{a.user.fullName.charAt(0)}</span>
-                {a.user.fullName}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className="kanban-unassigned">Sin asignar</span>
-        );
+        return <CeldaPersonas personas={responsablesDe(task).map((a) => a.user)} vacio="Sin responsable" />;
+      case 'enCopia':
+        return <CeldaPersonas personas={enCopiaDe(task).map((a) => a.user)} />;
+      case 'progress':
+        return <CeldaAvance progress={task.progress} />;
       case 'startDate':
         return task.startDate ? new Date(task.startDate).toLocaleDateString('es-EC') : '—';
       case 'endDate':
@@ -549,7 +561,7 @@ export default function ProjectDetailPage() {
                     {columnasVisibles.map((k) => {
                       const col = COLUMNAS_TAREAS.find((c) => c.key === k)!;
                       return (
-                        <th key={k} {...thProps(k)}>
+                        <th key={k} {...thProps(k)} className={`sortable-th col-proy-${k}`}>
                           {col.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
                         </th>
                       );
@@ -572,9 +584,7 @@ export default function ProjectDetailPage() {
                         <td
                           key={k}
                           className={
-                            k === 'assignee'
-                              ? 'tasks-table-assignee'
-                              : k === 'startDate' || k === 'endDate'
+                            k === 'startDate' || k === 'endDate'
                                 ? 'tasks-table-date'
                                 : undefined
                           }

@@ -8,6 +8,7 @@ import { getAllProjects, createProject, addMember } from '../../services/project
 import { STATUS_LABELS, STATUS_COLORS, COMPLEJIDAD_LABELS, COMPLEJIDAD_MAX } from '../../types/task';
 import type { ProjectMember } from '../../types/task';
 import DateInput from '../common/DateInput';
+import PersonasTarea from './PersonasTarea';
 import ReminderPicker, { RECORDATORIOS_POR_DEFECTO } from './ReminderPicker';
 import { errorFechasTarea } from '../../utils/fechasTarea';
 import {
@@ -67,6 +68,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
         borrador.form.description?.trim() ||
         borrador.nuevo.nombre.trim() ||
         borrador.assignees.length > 0 ||
+        (borrador.enCopia?.length ?? 0) > 0 ||
         borrador.proyecto !== 'none'
       ),
   );
@@ -74,6 +76,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
   const [loading, setLoading] = useState(false);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [selectedAssignees, setSelectedAssignees] = useState<number[]>(borrador?.assignees ?? []);
+  const [selectedCc, setSelectedCc] = useState<number[]>(borrador?.enCopia ?? []);
   const [reminderDays, setReminderDays] = useState<number[]>(borrador?.reminderDays ?? RECORDATORIOS_POR_DEFECTO);
   const [hoursFocused, setHoursFocused] = useState(false);
   const [projects, setProjects] = useState<{ id: number; name: string }[]>([]);
@@ -126,7 +129,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
   // Se guarda el borrador a cada cambio (barato: sessionStorage).
   const valoresForm = watch();
   const firmaBorrador = JSON.stringify([
-    valoresForm, reminderDays, selectedAssignees, selectedProjectId, nuevoNombre, nuevoDescripcion, nuevoInicio, nuevoFin,
+    valoresForm, reminderDays, selectedAssignees, selectedCc, selectedProjectId, nuevoNombre, nuevoDescripcion, nuevoInicio, nuevoFin,
   ]);
   useEffect(() => {
     if (projectId) return;
@@ -134,6 +137,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
       form: valoresForm as any,
       reminderDays,
       assignees: selectedAssignees,
+      enCopia: selectedCc,
       proyecto: selectedProjectId,
       nuevo: { nombre: nuevoNombre, descripcion: nuevoDescripcion, inicio: nuevoInicio, fin: nuevoFin },
     });
@@ -153,6 +157,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
     borrarBorrador();
     reset({ priority: 'MEDIUM', complexity: null, estimatedHours: 0, status: 'TODO', title: '', description: '', startDate: '', endDate: '' });
     setSelectedAssignees([]);
+    setSelectedCc([]);
     setReminderDays(RECORDATORIOS_POR_DEFECTO);
     setSelectedProjectId(projectId ? String(projectId) : 'none');
     setNuevoNombre('');
@@ -168,7 +173,10 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
   useEffect(() => {
     setMembers([]);
     // Al cambiar de proyecto cambia el equipo: se limpia la selección (no al abrir con un borrador).
-    if (proyectoAnterior.current !== effectiveProjectId) setSelectedAssignees([]);
+    if (proyectoAnterior.current !== effectiveProjectId) {
+      setSelectedAssignees([]);
+      setSelectedCc([]);
+    }
     proyectoAnterior.current = effectiveProjectId;
     // Sin proyecto o con proyecto nuevo aún no hay equipo: se puede elegir a cualquier persona activa
     // de la empresa (en el proyecto nuevo, quien se asigne pasa a ser miembro al crearlo).
@@ -191,12 +199,6 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
       setNuevoFin('');
       setNuevoError('');
     }
-  };
-
-  const toggleAssignee = (userId: number) => {
-    setSelectedAssignees((prev) =>
-      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId],
-    );
   };
 
   const onSubmit = async (data: TaskForm) => {
@@ -234,10 +236,10 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
         destino = creado.id;
         // Quien recibe la tarea tiene que ser parte del proyecto para verla.
         await Promise.all(
-          selectedAssignees.map((uid) => addMember(creado.id, uid, 'MEMBER').catch(() => null)),
+          [...selectedAssignees, ...selectedCc].map((uid) => addMember(creado.id, uid, 'MEMBER').catch(() => null)),
         );
       }
-      const payload: any = { ...data, assigneeIds: selectedAssignees };
+      const payload: any = { ...data, assigneeIds: selectedAssignees, ccIds: selectedCc };
       if (!payload.startDate) delete payload.startDate;
       if (!payload.endDate) delete payload.endDate;
       else payload.reminderDays = reminderDays;
@@ -460,33 +462,21 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
               <div className="form-group reminder-picker">
                 <label>Recordatorios</label>
                 <p className="tarea-recordatorios-aviso">
-                  Pon una fecha fin para poder elegir recordatorios de aviso a los asignados.
+                  Pon una fecha fin para poder elegir recordatorios de aviso a los responsables.
                 </p>
               </div>
             )}
 
-            <div className="form-group">
-              <label>Asignar a</label>
-              <div className="assignee-chips">
-                {members.length === 0 ? (
-                  <span className="assignee-empty">
-                    {sinProyecto ? 'No hay personas disponibles' : 'No hay miembros en el proyecto'}
-                  </span>
-                ) : (
-                  members.map((m) => (
-                    <button
-                      key={m.user.id}
-                      type="button"
-                      className={`assignee-chip ${selectedAssignees.includes(m.user.id) ? 'assignee-chip-active' : ''}`}
-                      onClick={() => toggleAssignee(m.user.id)}
-                    >
-                      <span className="assignee-chip-avatar">{m.user.fullName.charAt(0)}</span>
-                      {m.user.fullName}
-                    </button>
-                  ))
-                )}
-              </div>
-            </div>
+            <PersonasTarea
+              members={members}
+              responsables={selectedAssignees}
+              enCopia={selectedCc}
+              onChange={({ responsables, enCopia }) => {
+                setSelectedAssignees(responsables);
+                setSelectedCc(enCopia);
+              }}
+              vacio={sinProyecto ? 'No hay personas disponibles' : 'No hay miembros en el proyecto'}
+            />
 
             <div className="form-group">
               <label>Estado</label>

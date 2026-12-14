@@ -19,6 +19,8 @@ export interface BorradorTarea {
   };
   reminderDays: number[];
   assignees: number[];
+  /** Personas En copia (los borradores viejos no lo traen). */
+  enCopia?: number[];
   proyecto: string;
   nuevo: { nombre: string; descripcion: string; inicio: string; fin: string };
 }
