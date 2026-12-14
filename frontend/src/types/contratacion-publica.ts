@@ -227,6 +227,8 @@ export interface CPHorarioCelda {
   codigoTurno: string;
   createdAt: string;
   updatedAt: string;
+  /** Turno de alguien a quien se quitó del puesto desde su ficha: Operaciones debe decidir quién lo cubre (2026-12-14). */
+  porReasignar?: boolean;
 }
 
 // Horario ejecutado: lo que realmente pasó (programado + faltas/reemplazos + cruce con Custodias)
@@ -297,6 +299,9 @@ export interface CPHorarioMensual {
   motivoRechazo: string | null;
   enviadoAt: string | null;
   aprobadoAt: string | null;
+  /** Quién envió / aprobó (2026-12-14). null en horarios anteriores a ese cambio. */
+  enviadoPor?: { id: number; nombre: string } | null;
+  aprobadoPor?: { id: number; nombre: string } | null;
   createdBy: number;
   createdAt: string;
   updatedAt: string;

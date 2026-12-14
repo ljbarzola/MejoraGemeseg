@@ -8,6 +8,8 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
+import { responsablesDe, personasDeTarea, papelesDe, PAPEL_ORDEN } from '../../types/task';
+import { CeldaPersonasTarea, CeldaAvance, LeyendaPersonas } from '../../components/tasks/TareaCeldas';
 import type { AdminUser } from '../../services/user.service';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -26,11 +28,21 @@ import { Trash2 } from 'lucide-react';
 const COLUMNAS_TAREAS = [
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
-  { key: 'assignee', label: 'Asignado' },
+  { key: 'people', label: 'Personas' },
+  { key: 'progress', label: 'Avance' },
   { key: 'startDate', label: 'Fecha inicio' },
   { key: 'endDate', label: 'Fecha fin' },
 ];
-const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'assignee', 'startDate', 'endDate'];
+const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'people', 'progress', 'startDate', 'endDate'];
+// Las columnas que existían antes de «Personas»: quien las tenía elegidas ahora ve «Personas» en su lugar.
+const COLUMNAS_DE_PERSONAS_ANTIGUAS = ['miPapel', 'createdBy', 'assignee', 'enCopia'];
+// Cómo se llama cada papel en el filtro «Yo soy» de la cabecera de Personas.
+const YO_SOY_ETIQUETAS: Record<string, string> = {
+  RESPONSABLE: 'Responsable',
+  CREADOR: 'La creé',
+  EN_COPIA: 'En copia',
+  DEL_PROYECTO: 'Del proyecto, sin participar',
+};
 
 const PROJECT_STATUS_COLORS: Record<string, string> = {
   ACTIVE: '#22c55e',
@@ -124,22 +136,45 @@ export default function ProjectDetailPage() {
   // tempranos de más abajo.
   const { showToast } = useToast();
   const columnPrefs = useColumnPreferences('proyecto-tareas', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
+  // Quien ya había elegido columnas conserva su elección: «Mi papel», «Creado por», «Responsables» y «En copia» se funden
+  // en «Personas», que ocupa el lugar de la primera de ellas; el resto de sus columnas no se toca.
+  useEffect(() => {
+    if (!columnPrefs.visible.some((k) => COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k))) return;
+    const nuevas: string[] = [];
+    for (const k of columnPrefs.visible) {
+      if (COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k)) {
+        if (!nuevas.includes('people')) nuevas.push('people');
+      } else if (!nuevas.includes(k)) {
+        nuevas.push(k);
+      }
+    }
+    if (!nuevas.includes('progress')) nuevas.push('progress');
+    void columnPrefs.set(nuevas);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columnPrefs.visible]);
   // Filtros en la cabecera de cada columna (las tareas del proyecto ya vienen todas del servidor).
   const cf = useColumnFilters<Task>(tasks, [
     { key: 'title', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.title },
     { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
+    // «Personas» lleva DOS filtros en un solo botón: «Yo soy» (mi papel en la tarea) y «Persona» (quién participa).
     {
-      key: 'assignee', etiqueta: 'Asignado', tipo: 'valores', vacio: 'Sin asignar',
-      getValues: (t) => t.assignees.map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+      key: 'yoSoy', etiqueta: 'Yo soy', tipo: 'valores', orden: PAPEL_ORDEN, etiquetasConocidas: YO_SOY_ETIQUETAS,
+      getValues: (t) => papelesDe(t, getUser()?.id).map((x) => ({ valor: x, etiqueta: YO_SOY_ETIQUETAS[x] })),
     },
+    {
+      key: 'persona', etiqueta: 'Persona', tipo: 'valores', vacio: 'Nadie',
+      getValues: (t) => personasDeTarea(t).map((p) => ({ valor: String(p.id), etiqueta: p.id === getUser()?.id ? `${p.fullName} (tú)` : p.fullName })),
+    },
+    { key: 'progress', etiqueta: 'Avance', tipo: 'numero', getValue: (t) => t.progress ?? null },
     { key: 'startDate', etiqueta: 'Fecha inicio', tipo: 'fecha', getValue: (t) => t.startDate },
     { key: 'endDate', etiqueta: 'Fecha fin', tipo: 'fecha', getValue: (t) => t.endDate },
   ]);
   // Una columna oculta con filtro activo se muestra igual: si no, la tabla quedaría filtrada por algo que no se ve.
   const columnasVisibles = (() => {
     const elegidas = columnPrefs.visible.filter((k) => COLUMNAS_TAREAS.some((c) => c.key === k));
-    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => cf.filtro(k) && !elegidas.includes(k));
+    const filtrada = (k: string) => (k === 'people' ? !!(cf.filtro('yoSoy') || cf.filtro('persona')) : !!cf.filtro(k));
+    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => filtrada(k) && !elegidas.includes(k));
     return [...elegidas, ...forzadas];
   })();
   const tablaRef = useResizableColumns('proyecto-tareas', ['id', 'title', ...columnasVisibles]);
@@ -150,7 +185,8 @@ export default function ProjectDetailPage() {
       title: (t) => t.title,
       status: (t) => STATUS_ORDER[t.status] ?? 99,
       priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
-      assignee: (t) => t.assignees.map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      people: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      progress: (t) => t.progress ?? null,
       startDate: (t) => (t.startDate ? new Date(t.startDate).getTime() : null),
       endDate: (t) => (t.endDate ? new Date(t.endDate).getTime() : null),
     },
@@ -323,19 +359,10 @@ export default function ProjectDetailPage() {
             {PRIORITY_LABELS[task.priority]}
           </span>
         );
-      case 'assignee':
-        return task.assignees.length > 0 ? (
-          <div className="tasks-table-assignees">
-            {task.assignees.map((a) => (
-              <span key={a.user.id} className="tasks-table-assignee-item">
-                <span className="kanban-avatar">{a.user.fullName.charAt(0)}</span>
-                {a.user.fullName}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <span className="kanban-unassigned">Sin asignar</span>
-        );
+      case 'people':
+        return <CeldaPersonasTarea task={task} />;
+      case 'progress':
+        return <CeldaAvance progress={task.progress} />;
       case 'startDate':
         return task.startDate ? new Date(task.startDate).toLocaleDateString('es-EC') : '—';
       case 'endDate':
@@ -549,8 +576,11 @@ export default function ProjectDetailPage() {
                     {columnasVisibles.map((k) => {
                       const col = COLUMNAS_TAREAS.find((c) => c.key === k)!;
                       return (
-                        <th key={k} {...thProps(k)}>
-                          {col.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
+                        <th key={k} {...thProps(k)} className={`sortable-th col-proy-${k}`}>
+                          {col.label}{' '}
+                          {k === 'people'
+                            ? <ColumnFilter cf={cf} col="persona" tambien="yoSoy" etiqueta={col.label} orden={ordenDe(k)} />
+                            : <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />}
                         </th>
                       );
                     })}
@@ -572,9 +602,7 @@ export default function ProjectDetailPage() {
                         <td
                           key={k}
                           className={
-                            k === 'assignee'
-                              ? 'tasks-table-assignee'
-                              : k === 'startDate' || k === 'endDate'
+                            k === 'startDate' || k === 'endDate'
                                 ? 'tasks-table-date'
                                 : undefined
                           }
@@ -588,6 +616,7 @@ export default function ProjectDetailPage() {
               </table>
             </div>
           )}
+          {tasks.length > 0 && columnasVisibles.includes('people') && <LeyendaPersonas />}
         </div>
       </div>
 

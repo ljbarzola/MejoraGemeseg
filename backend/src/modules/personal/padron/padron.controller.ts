@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section, SectionAny } from '../../../common/decorators/section.decorator';
@@ -8,6 +8,7 @@ import { PadronCoreService } from './padron-core.service';
 import { PadronDashboardService } from './padron-dashboard.service';
 import { PadronPuestosService } from './padron-puestos.service';
 import { DriveLecturaService } from './drive-lectura.service';
+import { PadronPuestosFichaService } from './padron-puestos-ficha.service';
 
 interface AuthedRequest {
   user: { userId: number; email: string; role: string; companyId: number };
@@ -22,6 +23,10 @@ interface AuthedRequest {
  * donde se abre (cabecera X-Modulo, ver sectionParaPeticion); sin cabecera, con el de RRHH.
  */
 const PERSONA_SECCIONES = ['RRHH', 'OPERACIONES', 'CUSTODIAS'];
+/** Quien solo consulta la ficha (Contratación Pública abre la ficha desde sus pantallas, sin poder cambiar nada). */
+const PERSONA_VER = [...PERSONA_SECCIONES, 'CONTRATACION_PUBLICA'];
+/** Poner o quitar puestos desde la ficha: escritura de RRHH u Operaciones según el módulo desde donde se abre. */
+const PUESTOS_FICHA_SECCIONES = ['RRHH', 'OPERACIONES'];
 
 @Controller('personal/padron')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -32,6 +37,7 @@ export class PadronController {
     private readonly dashboard: PadronDashboardService,
     private readonly puestos: PadronPuestosService,
     private readonly lectura: DriveLecturaService,
+    private readonly puestosFicha: PadronPuestosFichaService,
     private readonly movimientos: MovimientoPersonalService,
   ) {}
 
@@ -46,7 +52,7 @@ export class PadronController {
   }
 
   /** Una persona por id o por clave (`?id=12` o `?clave=0912345678`): para abrir su ficha desde cualquier pantalla. */
-  @Get('persona') @SectionAny(PERSONA_SECCIONES, 'view')
+  @Get('persona') @SectionAny(PERSONA_VER, 'view')
   persona(@Req() req: AuthedRequest, @Query('id') id?: string, @Query('clave') clave?: string) {
     const n = id !== undefined && /^\d+$/.test(id) ? Number(id) : null;
     return this.padron.obtener(req.user.companyId, n, clave?.trim() || null);
@@ -61,6 +67,81 @@ export class PadronController {
   @Post() @SectionAny(PERSONA_SECCIONES, 'write')
   crear(@Req() req: AuthedRequest, @Body() b: Record<string, unknown>) {
     return this.padron.crear(this.actor(req), b ?? {});
+  }
+
+  // ── Puestos de una persona (ficha): RRHH y Operaciones ponen y quitan; Custodias y Contratación Pública solo ven ──
+  /** Entidades → contratos activos → puestos, para el botón «Asignar puesto». */
+  @Get('puestos-asignables') @SectionAny(PERSONA_VER, 'view')
+  puestosAsignables(@Req() req: AuthedRequest) {
+    return this.puestosFicha.asignables(req.user.companyId);
+  }
+
+  /** Historial de puestos de la persona (también lo ve Contratación Pública y Custodias: es solo lectura). */
+  @Get(':id/historial-puestos') @SectionAny(PERSONA_VER, 'view')
+  historialPuestos(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.puestosFicha.historial(req.user.companyId, id);
+  }
+
+  // Corregir o cargar el pasado: las fechas de una fila, un puesto pasado a mano y borrar uno anotado a mano.
+  @Post(':id/historial-puestos') @HttpCode(200) @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  agregarHistorial(@Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.agregarFila(this.actor(req), id, b ?? {});
+  }
+
+  @Patch(':id/historial-puestos/:filaId') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  editarHistorial(
+    @Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number, @Param('filaId', ParseIntPipe) filaId: number, @Body() b: Record<string, unknown>,
+  ) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.editarFila(this.actor(req), id, filaId, b ?? {});
+  }
+
+  @Delete(':id/historial-puestos/:filaId') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  borrarHistorial(
+    @Req() req: AuthedRequest, @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number, @Param('filaId', ParseIntPipe) filaId: number,
+  ) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.borrarFila(this.actor(req), id, filaId);
+  }
+
+  @Post(':id/puestos') @HttpCode(200) @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  asignarPuesto(
+    @Req() req: AuthedRequest,
+    @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() b: Record<string, unknown>,
+  ) {
+    const m = PadronPuestosFichaService.moduloDeEscritura(modulo);
+    const puestoId = Number(b?.puestoId);
+    if (!Number.isInteger(puestoId) || puestoId <= 0) throw new BadRequestException('Elige el puesto.');
+    return this.puestosFicha.asignar(this.actor(req), m, id, puestoId, typeof b?.desde === 'string' && b.desde.trim() ? b.desde : undefined);
+  }
+
+  /** Antes de quitar: cuántos turnos de hoy en adelante tiene en ese puesto (para el diálogo de confirmación). */
+  @Get(':id/puestos/:asignacionId/aviso-quitar') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  avisoQuitarPuesto(
+    @Req() req: AuthedRequest,
+    @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('asignacionId', ParseIntPipe) asignacionId: number,
+  ) {
+    PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.avisoQuitar(this.actor(req), id, asignacionId);
+  }
+
+  @Delete(':id/puestos/:asignacionId') @SectionAny(PUESTOS_FICHA_SECCIONES, 'write')
+  quitarPuesto(
+    @Req() req: AuthedRequest,
+    @Headers('x-modulo') modulo: string | undefined,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('asignacionId', ParseIntPipe) asignacionId: number,
+    @Query('hasta') hasta?: string,
+  ) {
+    const m = PadronPuestosFichaService.moduloDeEscritura(modulo);
+    return this.puestosFicha.quitar(this.actor(req), m, id, asignacionId, typeof hasta === 'string' && hasta.trim() ? hasta : undefined);
   }
 
   // ── Dashboard ──
@@ -93,7 +174,7 @@ export class PadronController {
     return this.core.quitarMotivo(req.user.companyId, id);
   }
 
-  @Get('cargos') @SectionAny(PERSONA_SECCIONES, 'view')
+  @Get('cargos') @SectionAny(PERSONA_VER, 'view')
   cargos(@Req() req: AuthedRequest) {
     return this.core.listarCargos(req.user.companyId);
   }
@@ -153,13 +234,7 @@ export class PadronController {
   @Post(':id/salida') @HttpCode(200) @Section('RRHH', 'write')
   async salida(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
     const r = await this.padron.registrarSalida(req.user.companyId, id, b ?? {});
-    const movimiento = await this.movimientos.crearSalida({
-      cedula: r.persona.claveRrhh ?? r.persona.cedula ?? `ID-P${r.persona.id}`,
-      nombreGuardia: r.persona.nombre,
-      companyId: req.user.companyId,
-      userId: req.user.userId,
-      origen: 'PADRON_SALIDA',
-    });
+    const movimiento = await this.movimientos.crearSalidaDePadron(req.user.companyId, req.user.userId, r.persona);
     return { ok: true, movimientoId: movimiento.id };
   }
 

@@ -1,5 +1,5 @@
 import { fechaCorta } from '../../../utils/bitacoras';
-import type { EstadoArma, EstadoPermiso, EstadoStock, TipoMovimiento } from '../../../types/inventario';
+import type { EstadoArma, EstadoMantenimiento, EstadoPermiso, ResultadoMantenimiento, EstadoStock, TipoMovimiento } from '../../../types/inventario';
 
 // Colores de las insignias del inventario, en un solo sitio para que todas las pestañas se vean igual.
 export const COLOR_STOCK: Record<EstadoStock, { bg: string; fg: string }> = {
@@ -21,6 +21,21 @@ export const COLOR_PERMISO: Record<EstadoPermiso, { bg: string; fg: string }> = 
   POR_VENCER: { bg: '#feebc8', fg: '#c05621' },
   VENCIDO: { bg: '#fed7d7', fg: '#c53030' },
   SIN_PERMISO: { bg: '#e2e8f0', fg: '#4a5568' },
+};
+
+/** Mismos colores que la vigencia del permiso: verde al día, naranja por vencer, rojo vencido. */
+export const COLOR_MANTENIMIENTO: Record<EstadoMantenimiento, { bg: string; fg: string }> = {
+  AL_DIA: COLOR_PERMISO.VIGENTE,
+  POR_VENCER: COLOR_PERMISO.POR_VENCER,
+  VENCIDO: COLOR_PERMISO.VENCIDO,
+  SIN_REGISTRO: COLOR_PERMISO.SIN_PERMISO,
+};
+
+/** Cómo quedó el arma tras un mantenimiento. */
+export const COLOR_RESULTADO: Record<ResultadoMantenimiento, { bg: string; fg: string }> = {
+  APTA: COLOR_PERMISO.VIGENTE,
+  APTA_OBSERVACIONES: COLOR_PERMISO.POR_VENCER,
+  NO_APTA: COLOR_PERMISO.VENCIDO,
 };
 
 export const COLOR_MOVIMIENTO: Record<TipoMovimiento, { bg: string; fg: string }> = {

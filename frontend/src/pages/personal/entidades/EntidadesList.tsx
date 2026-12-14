@@ -40,8 +40,10 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
 export default function EntidadesList() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { canWrite } = usePerm();
+  const { canWrite, canView } = usePerm();
   const canEdit = canWrite('RRHH');
+  // El botón lleva a Contratación Pública: sin acceso ahí la ruta lo rechaza.
+  const puedeIrACP = canView('CONTRATACION_PUBLICA');
   const isAdmin = getUser()?.role === 'ADMIN';
   const [showMergeModal, setShowMergeModal] = useState(false);
 
@@ -342,9 +344,11 @@ export default function EntidadesList() {
           </h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
-            <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={() => navigate('/contratacion-publica/entidades', { state: { from: location.pathname } })} title="Las entidades nuevas se crean en Contratación Pública">
-              <ExternalLink size={15} /> Crear entidad en Contratación Pública
-            </button>
+            {puedeIrACP && (
+              <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={() => navigate('/contratacion-publica/entidades', { state: { from: location.pathname } })} title="Las entidades nuevas se crean en Contratación Pública">
+                <ExternalLink size={15} /> Crear entidad en Contratación Pública
+              </button>
+            )}
           </div>
         </div>
 

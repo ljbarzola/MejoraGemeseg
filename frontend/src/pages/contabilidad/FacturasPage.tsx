@@ -17,6 +17,8 @@ import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
 import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { rangoDeAtajo } from '../../utils/rangoFechas';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -56,6 +58,7 @@ const CORREO_LABEL: Record<string, string> = { ENVIADO: 'Enviado', ERROR: 'Fall�
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cliente', label: 'Cliente' },
+  { key: 'empresa', label: 'Empresa' },
   { key: 'identificacion', label: 'Identificación' },
   { key: 'emision', label: 'Emisión' },
   { key: 'vence', label: 'Vence' },
@@ -70,7 +73,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'correo', label: 'Correo' },
 ];
 const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'vence', 'total', 'saldo', 'estado', 'cobro'];
-const ANCHO: Record<string, number> = { cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
+const ANCHO: Record<string, number> = { empresa: 120, cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
+// Con la columna «Empresa» (varias empresas marcadas) las demás se estrechan para que la tabla siga cabiendo a 1530 px sin scroll.
+const ANCHO_CON_EMPRESA: Record<string, number> = { ...ANCHO, empresa: 105, cliente: 140, identificacion: 115, emision: 105, vence: 105, subtotal: 95, iva: 80, total: 95, cobrado: 95, saldo: 95, estado: 95, cobro: 100, origen: 95, correo: 90 };
 const NUMERICAS = ['subtotal', 'iva', 'total', 'cobrado', 'saldo'];
 const COLUMNAS_EXPORTAR = [{ key: 'numero', label: 'Número' }, ...COLUMNAS];
 
@@ -80,6 +85,7 @@ function valorExportar(f: Factura, key: string): string | number {
   switch (key) {
     case 'numero': return numeroTexto(f);
     case 'cliente': return f.clienteNombre;
+    case 'empresa': return f.emisorNombre ?? '';
     case 'identificacion': return f.clienteIdentificacion;
     case 'emision': return textoDia(f.fechaEmision);
     case 'vence': return textoDia(f.fechaVencimiento);
@@ -124,24 +130,33 @@ export default function FacturasPage() {
   const [eliminando, setEliminando] = useState<Factura | null>(null);
   const [abrirPaso, setAbrirPaso] = useState<'emitir' | 'anular' | null>(null);
 
+  // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
+
   const cargar = useCallback(() => {
     setLoading(true);
     getFacturas()
       .then((d) => { setFacturas(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las facturas. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   const cambio = useCallback(() => { cargar(); setVersion((v) => v + 1); }, [cargar]);
 
   const columnPrefs = useColumnPreferences('contabilidad-facturas', COLUMNAS_POR_DEFECTO);
-  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  // Con más de una empresa marcada cada factura dice de cuál es: la columna «Empresa» sale sola (con una sola se pide en «Columnas»).
+  const visibles = useMemo(() => {
+    const lista = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+    if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('cliente') + 1), 0, 'empresa');
+    return lista;
+  }, [columnPrefs.visible, variasMarcadas]);
   const tablaRef = useResizableColumns('contabilidad-facturas', ['numero', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Factura>(facturas, [
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: numeroTexto },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (f) => f.clienteNombre },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (f) => f.emisorNombre ?? 'Sin empresa' },
     { key: 'identificacion', etiqueta: 'Identificación', tipo: 'texto', getValue: (f) => f.clienteIdentificacion },
     { key: 'emision', etiqueta: 'Emisión', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaEmision.slice(0, 10) },
     { key: 'vence', etiqueta: 'Vence', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaVencimiento?.slice(0, 10) },
@@ -240,6 +255,7 @@ export default function FacturasPage() {
         description="Lo que facturas a tus clientes y cuánto te han pagado."
         actions={
           <>
+            <FiltroEmpresas />
             {puedeEscribir && (
               <button className="btn-secondary" onClick={() => setFacturandoMes(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="Propone una factura por cliente con sus contratos mensuales">
                 <CalendarCheck size={16} /> Facturar el mes
@@ -301,9 +317,9 @@ export default function FacturasPage() {
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
-                      <th style={{ width: 175 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
+                      <th style={{ width: variasMarcadas ? 160 : 175 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
                       {visibles.map((k) => (
-                        <th key={k} style={{ width: ANCHO[k], textAlign: NUMERICAS.includes(k) ? 'right' : undefined }}>
+                        <th key={k} style={{ width: (variasMarcadas ? ANCHO_CON_EMPRESA : ANCHO)[k], textAlign: NUMERICAS.includes(k) ? 'right' : undefined }}>
                           {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                         </th>
                       ))}
@@ -325,6 +341,7 @@ export default function FacturasPage() {
                         {visibles.map((k) => {
                           switch (k) {
                             case 'cliente': return <td key={k}><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>;
+                            case 'empresa': return <td key={k}><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>;
                             case 'identificacion': return <td key={k} style={{ fontFamily: 'monospace' }} title={TIPO_ID_LABEL[f.clienteTipoId]}>{f.clienteIdentificacion || '—'}</td>;
                             case 'emision': return <td key={k}>{textoDia(f.fechaEmision)}</td>;
                             case 'vence': return <td key={k}>{f.fechaVencimiento ? textoDia(f.fechaVencimiento) : '—'}</td>;
@@ -398,11 +415,12 @@ export default function FacturasPage() {
 
 const COLUMNAS_PF: { key: string; label: string }[] = [
   { key: 'cliente', label: 'Cliente' },
+  { key: 'empresa', label: 'Empresa propuesta' },
   { key: 'monto', label: 'Monto' },
   { key: 'ganada', label: 'Ganada el' },
   { key: 'cotizacion', label: 'Cotización' },
 ];
-const ANCHO_PF: Record<string, number> = { cliente: 220, monto: 110, ganada: 110, cotizacion: 130 };
+const ANCHO_PF: Record<string, number> = { empresa: 140, cliente: 220, monto: 110, ganada: 110, cotizacion: 130 };
 const COLUMNAS_PF_EXPORTAR = [{ key: 'oportunidad', label: 'Oportunidad' }, ...COLUMNAS_PF];
 
 /** Pestaña Por facturar: oportunidades ganadas sin factura emitida. Se crea el borrador desde su cotización aceptada. */
@@ -422,6 +440,7 @@ function PorFacturarTabla({
   const [creando, setCreando] = useState<number | null>(null);
   const [aMano, setAMano] = useState<PorFacturar | null>(null);
   const [detalleOp, setDetalleOp] = useState<PorFacturar | null>(null);
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
     setLoading(true);
@@ -429,7 +448,7 @@ function PorFacturarTabla({
       .then((d) => { setFilasBase(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las oportunidades por facturar. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar, version]);
 
   const columnPrefs = useColumnPreferences('contabilidad-por-facturar', COLUMNAS_PF.map((c) => c.key));
@@ -439,6 +458,7 @@ function PorFacturarTabla({
   const cf = useColumnFilters<PorFacturar>(filasBase, [
     { key: 'oportunidad', etiqueta: 'Oportunidad', tipo: 'texto', getValue: (p) => p.nombre },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (p) => p.clienteNombre },
+    { key: 'empresa', etiqueta: 'Empresa propuesta', tipo: 'valores', getValues: (p) => p.emisorSugeridoNombre ?? 'Por elegir' },
     { key: 'monto', etiqueta: 'Monto', tipo: 'numero', getValue: (p) => p.monto, formato: (n) => dinero(n) },
     { key: 'ganada', etiqueta: 'Ganada el', tipo: 'fecha', soloDia: true, getValue: (p) => p.ganadaEn.slice(0, 10) },
     { key: 'cotizacion', etiqueta: 'Cotización', tipo: 'valores', getValues: (p) => (p.tieneCotizacion ? 'Sí' : 'No') },
@@ -454,7 +474,7 @@ function PorFacturarTabla({
   async function crearBorrador(p: PorFacturar) {
     setCreando(p.opportunityId);
     try {
-      const d = await crearFacturaDesdeOportunidad(p.opportunityId);
+      const d = await crearFacturaDesdeOportunidad(p.opportunityId, p.emisorSugeridoId);
       showToast('Borrador creado desde la cotización', 'success');
       onCambio();
       onAbrir(d.id);
@@ -469,6 +489,7 @@ function PorFacturarTabla({
     switch (key) {
       case 'oportunidad': return p.nombre;
       case 'cliente': return p.clienteNombre;
+      case 'empresa': return p.emisorSugeridoNombre ?? 'Por elegir';
       case 'monto': return p.monto;
       case 'ganada': return textoDia(p.ganadaEn);
       case 'cotizacion': return p.tieneCotizacion ? 'Sí' : 'No';
@@ -537,6 +558,7 @@ function PorFacturarTabla({
                     {visibles.map((k) => {
                       switch (k) {
                         case 'cliente': return <td key={k}><span className="truncate">{p.clienteNombre}</span></td>;
+                        case 'empresa': return <td key={k}>{p.emisorSugeridoNombre ?? <span style={{ color: '#a0aec0' }} title="Se elige al crear la factura">Por elegir</span>}</td>;
                         case 'monto': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(p.monto)}</td>;
                         case 'ganada': return <td key={k}>{textoDia(p.ganadaEn)}</td>;
                         case 'cotizacion':

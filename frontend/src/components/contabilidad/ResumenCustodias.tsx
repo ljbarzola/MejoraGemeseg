@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getContabilidadDashboard } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { AreaGrafico, Dona } from '../ventas/dashboard/DashboardGraficos';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -21,6 +22,8 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
   const [error, setError] = useState(false);
   const [tipo, setTipo] = useState('');
   const [cliente, setCliente] = useState('');
+  // El filtro «Empresas» (arriba a la derecha) viaja solo en la consulta; aquí solo hay que volver a cargar cuando cambia.
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -32,7 +35,7 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
     } catch {
       setError(true);
     }
-  }, [desde, hasta, tipo, cliente, segmento.sector, segmento.tipoNegocio]);
+  }, [desde, hasta, tipo, cliente, segmento.sector, segmento.tipoNegocio, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const barra = (
@@ -42,6 +45,11 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
       <SelectFiltro etiqueta="Cliente" valor={cliente} onChange={setCliente} todos="Todos los clientes"
         opciones={(data?.clientes_opciones ?? []).map((c: string) => ({ valor: c, etiqueta: c }))} ayuda="Clientes con viajes que llegaron en estas fechas" />
       <ClearFiltersButton onClear={() => { setTipo(''); setCliente(''); }} disabled={!tipo && !cliente} />
+      {data?.empresas && (
+        <p className="dash-barra-nota" title="Lo pagado y los extras o descuentos son de la empresa que los registró; los viajes aún sin pagar no tienen empresa">
+          <strong>{data.empresas.texto}.</strong> Los viajes por pagar se reparten según la línea de servicio de su cliente; lo que no se puede asignar se suma aparte («por asignar»).
+        </p>
+      )}
     </div>
   );
 
@@ -65,7 +73,7 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
 
       <KpiFila className={KPIS_SEIS}>
         <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
-        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : 'Todo registrado como pagado'} />
+        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={[(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : '', (k.por_asignar_usd ?? 0) > 0 ? `+ ${dinero(k.por_asignar_usd)} por asignar` : ''].filter(Boolean).join(' · ') || 'Todo registrado como pagado'} />
         <Contador
           titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del periodo"
           valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}

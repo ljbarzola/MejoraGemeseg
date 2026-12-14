@@ -8,6 +8,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import AjusteFormModal from './AjusteFormModal';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { usePermissions } from '../../hooks/usePermissions';
 import { eliminarAjuste, getAjustes, type Ajuste, type Pago } from '../../services/contabilidad.service';
 
@@ -43,13 +44,16 @@ export default function AjustesModal({
   const [formulario, setFormulario] = useState<{ ajuste?: Ajuste } | null>(null);
   const [aBorrar, setABorrar] = useState<Ajuste | null>(null);
 
+  // Se ven los ajustes de las empresas marcadas arriba (el filtro viaja solo en la consulta); la columna sale con más de una.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
+
   const cargar = useCallback(() => {
     setLoading(true);
     getAjustes()
       .then((a) => { setAjustes(a.ajustes); setError(''); })
       .catch((e) => setError(e?.response?.data?.message || 'No se pudieron cargar los ajustes. Inténtalo de nuevo.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   // Escape cierra esta ventana solo si no hay otra encima (el formulario y la confirmación se cierran a sí mismos).
@@ -61,6 +65,7 @@ export default function AjustesModal({
 
   const cf = useColumnFilters<Ajuste>(ajustes, [
     { key: 'persona', etiqueta: 'Persona', tipo: 'valores', getValues: (a) => ({ valor: a.cedula || a.persona, etiqueta: a.persona }) },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', vacio: 'Sin empresa', getValues: (a) => a.emisorNombre },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TIPO_LABEL), getValues: (a) => ({ valor: a.tipo, etiqueta: TIPO_LABEL[a.tipo] ?? a.tipo }) },
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', getValue: (a) => a.fecha },
     { key: 'monto', etiqueta: 'Monto', tipo: 'numero', getValue: (a) => a.firmado, formato: (n) => conSigno(n) },
@@ -148,6 +153,7 @@ export default function AjustesModal({
                   <thead>
                     <tr>
                       <th>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
+                      {variasMarcadas && <th>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
                       <th>Tipo <ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
                       <th>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
                       <th style={{ textAlign: 'right' }}>Monto <ColumnFilter cf={cf} col="monto" orden={cf.ordenDe('monto')} /></th>
@@ -158,11 +164,12 @@ export default function AjustesModal({
                   </thead>
                   <tbody>
                     {filas.length === 0 && (
-                      <FilaSinResultados columnas={puedeEscribir ? 7 : 6} mensaje="No hay ajustes que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                      <FilaSinResultados columnas={(puedeEscribir ? 7 : 6) + (variasMarcadas ? 1 : 0)} mensaje="No hay ajustes que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                     )}
                     {filas.map((a) => (
                       <tr key={a.id}>
                         <td><span style={{ fontWeight: 600 }}>{a.persona}</span></td>
+                        {variasMarcadas && <td>{empresaCorta(a.emisorNombre) || '—'}</td>}
                         <td><span className="status-badge" style={{ background: `${TIPO_COLOR[a.tipo]}1f`, color: TIPO_COLOR[a.tipo] }}>{TIPO_LABEL[a.tipo] ?? a.tipo}</span></td>
                         <td>{formatoDia(a.fecha)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: TIPO_COLOR[a.tipo] }}>

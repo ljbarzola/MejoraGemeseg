@@ -15,9 +15,12 @@ import { SALES_SERVICE_PILAR_DDL } from './sales-service-pilar.schema';
 import { SALES_TEMPLATE_TIPO_DDL } from './sales-template-tipo.schema';
 import { TASK_SIN_PROYECTO_DDL } from './task-sin-proyecto.schema';
 import { TASK_COMPLEJIDAD_DDL } from './task-complejidad.schema';
+import { TASK_AVANCE_DDL } from './task-avance.schema';
 import { INV_ARMA_CAMPOS_DDL } from './inv-arma-campos.schema';
 import { CUSTODIA_CAMPO_DDL } from './custodia-campo.schema';
 import { RRHH_PLANTILLAS_DATOS_DDL } from './rrhh-plantillas-datos.schema';
+import { CP_HORARIO_REASIGNAR_DDL } from './cp-horario-reasignar.schema';
+import { PERSONA_PUESTO_HISTORIAL_DDL } from './persona-puesto-historial.schema';
 
 /** Default pg pool size. Cloud SQL db-f1-micro allows ~25 connections; Cloud Run max-instances=10 would blow that with pg's default of 10. */
 const DEFAULT_POOL_MAX = 3;
@@ -110,9 +113,12 @@ export class PrismaService
       ...SALES_TEMPLATE_TIPO_DDL,
       ...TASK_SIN_PROYECTO_DDL,
       ...TASK_COMPLEJIDAD_DDL,
+      ...TASK_AVANCE_DDL,
       ...INV_ARMA_CAMPOS_DDL,
       ...CUSTODIA_CAMPO_DDL,
       ...RRHH_PLANTILLAS_DATOS_DDL,
+      ...CP_HORARIO_REASIGNAR_DDL,
+      ...PERSONA_PUESTO_HISTORIAL_DDL,
     ]) {
       try {
         await this.$executeRawUnsafe(ddl);

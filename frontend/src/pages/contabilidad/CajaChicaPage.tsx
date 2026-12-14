@@ -5,6 +5,8 @@ import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import CajaChicaFormModal from '../../components/contabilidad/CajaChicaFormModal';
 import CajaChicaDetalle from '../../components/contabilidad/CajaChicaDetalle';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -21,6 +23,8 @@ export default function CajaChicaPage() {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
   const { showToast } = useToast();
+  // Filtro «Empresas»: viaja solo en la consulta; aquí se vuelve a cargar cuando cambia. Cada caja es de UNA empresa.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [params, setParams] = useSearchParams();
   const abierta = Number(params.get('caja')) || null;
   const [cajas, setCajas] = useState<CajaChica[]>([]);
@@ -32,7 +36,7 @@ export default function CajaChicaPage() {
     getCajasChicas().then((d) => { setCajas(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cajas chicas. Inténtalo de nuevo.')))
       .finally(() => setCargando(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   if (abierta) {
@@ -45,11 +49,16 @@ export default function CajaChicaPage() {
         eyebrow="Contabilidad"
         title="Caja chica"
         description="El efectivo para gastos menores. Cada gasto baja el saldo; al reponer el fondo, los que tienen factura pasan a Gastos."
-        actions={puedeEscribir ? (
-          <button className="auth-btn" onClick={() => setNueva(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Plus size={16} /> Nueva caja chica
-          </button>
-        ) : undefined}
+        actions={(
+          <>
+            <FiltroEmpresas />
+            {puedeEscribir && (
+              <button className="auth-btn" onClick={() => setNueva(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Plus size={16} /> Nueva caja chica
+              </button>
+            )}
+          </>
+        )}
       />
       <ErrorBanner mensaje={error} />
 
@@ -72,6 +81,7 @@ export default function CajaChicaPage() {
                   <div>
                     <h3>{c.nombre}</h3>
                     <p className="cc-card-resp">{c.responsableNombre}</p>
+                    {variasMarcadas && c.emisorNombre && <p className="cc-card-resp" title="Empresa de la caja"><strong>{c.emisorNombre}</strong></p>}
                   </div>
                   <span className="gasto-pastilla" style={{ background: c.estado === 'ABIERTA' ? '#2f855a' : '#718096' }}>{c.estado === 'ABIERTA' ? 'Abierta' : 'Cerrada'}</span>
                 </div>

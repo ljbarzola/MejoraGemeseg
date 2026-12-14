@@ -32,6 +32,7 @@ import {
 import { DEFAULT_FIELDS_BY_SCOPE } from '../dto/personal-field-definition.dto';
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
 import { diaEcuador } from '../../../common/utils/viaje-fechas.util';
+import { puestoYHorarioDelContrato } from './contrato-puesto-horario.util';
 import {
   fechaEnLetras,
   mesEnLetras,
@@ -897,6 +898,8 @@ export class ContractService {
     ]);
 
     const salario = ficha?.salarioAcordado ?? null;
+    // PUESTO y HORARIO ya no se escriben en la ficha: salen del cargo y del turno del puesto asignado (el texto viejo es respaldo).
+    const puestoHorario = await this.puestoYHorarioAutomaticos(companyId, cedulaLimpia, ficha);
     const personalizados = await this.valoresCamposPersonalizados(
       companyId,
       ficha?.camposPersonalizados,
@@ -942,9 +945,9 @@ export class ContractService {
       // como si fuera la cédula. Mismo criterio que `cedulaVisible` usa en
       // el listado de Guardias (frontend/src/utils/postulacionValidacion.ts).
       CEDULA: esCedulaSintetica(cedulaLimpia) ? 'Sin cédula' : cedulaLimpia,
-      PUESTO: ficha?.puestoFormal || '',
+      PUESTO: puestoHorario.puesto,
       ENTIDAD: asignacion?.entidad?.nombre || '',
-      HORARIO: ficha?.horario || '',
+      HORARIO: puestoHorario.horario,
       SALARIO: salario != null ? String(salario) : '',
       ...datosDeFecha(),
       CIUDAD_FIRMA: ciudad,
@@ -967,6 +970,35 @@ export class ContractService {
       CONTACTO_EMERGENCIA_NOMBRE: ficha?.contactoEmergenciaNombre || '',
       CONTACTO_EMERGENCIA_TELEFONO: ficha?.contactoEmergenciaTelefono || '',
     } as Record<string, string>;
+  }
+
+  private async puestoYHorarioAutomaticos(
+    companyId: number,
+    clave: string,
+    ficha: { puestoFormal?: string | null; horario?: string | null; camposPersonalizados?: unknown } | null,
+  ): Promise<{ puesto: string; horario: string }> {
+    const campos = (ficha?.camposPersonalizados ?? {}) as Record<string, unknown>;
+    const textoViejo = {
+      puesto: String(campos.puesto_formal ?? '').trim() || ficha?.puestoFormal,
+      horario: String(campos.horario ?? '').trim() || ficha?.horario,
+    };
+    if (!clave) return puestoYHorarioDelContrato(null, null, textoViejo);
+    const persona = (
+      await this.prisma.$queryRaw<{ cargo: string | null; cedula: string | null; claveRrhh: string | null }[]>`
+        SELECT "cargo", "cedula", "claveRrhh" FROM "OpGuardia"
+         WHERE "companyId" = ${companyId} AND ("cedula" = ${clave} OR "claveRrhh" = ${clave}) ORDER BY "id" LIMIT 1`
+    )?.[0];
+    const claves = [...new Set([clave, persona?.cedula, persona?.claveRrhh].filter((c): c is string => !!c))];
+    // El puesto de un contrato activo primero; si hay varios, el más reciente.
+    const turno = (
+      await this.prisma.$queryRaw<{ tipoTurno: string }[]>`
+        SELECT ps."tipoTurno" FROM "CPPuestoGuardia" pg
+          JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
+          JOIN "CPContrato" c ON c."id" = ps."contratoId"
+         WHERE ps."companyId" = ${companyId} AND pg."cedula" = ANY(${claves}::text[])
+         ORDER BY (c."estado" = 'ACTIVO') DESC, pg."createdAt" DESC LIMIT 1`
+    )?.[0];
+    return puestoYHorarioDelContrato(persona?.cargo, turno?.tipoTurno, textoViejo);
   }
 
   // Devuelve, por cada campo de la plantilla, el valor sugerido (si su

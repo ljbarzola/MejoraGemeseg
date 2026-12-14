@@ -64,8 +64,7 @@ export const RETENCIONES_EMITIDAS_DDL: string[] = [
     CONSTRAINT "ContabRetencionEmitida_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "ContabRetencionEmitida_total_check" CHECK ("total" > 0)
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "ContabRetencionEmitida_numero_key"
-     ON "ContabRetencionEmitida"("companyId", "establecimiento", "puntoEmision", "secuencial")`,
+  // "ContabRetencionEmitida_numero_key" (sin emisor) ya no se crea: lo reemplaza el índice por emisor de emisores.schema.ts (INDICES_POR_EMISOR).
   // Una sola retención vigente por gasto.
   `CREATE UNIQUE INDEX IF NOT EXISTS "ContabRetencionEmitida_gasto_key"
      ON "ContabRetencionEmitida"("gastoId") WHERE "estado" = 'EMITIDA'`,

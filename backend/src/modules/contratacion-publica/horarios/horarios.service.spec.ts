@@ -48,6 +48,9 @@ describe('CPHorariosService', () => {
     };
     cPPatronRotacion: { upsert: jest.Mock };
     $transaction: jest.Mock;
+    // «Por reasignar» (2026-12-14): la marca se lee y escribe con SQL (la columna no está en el modelo Prisma).
+    $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
   };
 
   beforeEach(() => {
@@ -75,6 +78,8 @@ describe('CPHorariosService', () => {
       },
       cPPatronRotacion: { upsert: jest.fn() },
       $transaction: jest.fn(),
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     patronRotacionService = {
       assertGuardiasDelPuesto: jest.fn().mockResolvedValue(undefined),
@@ -304,7 +309,7 @@ describe('CPHorariosService', () => {
     it('upserts the celda when the horario is editable', async () => {
       prisma.cPHorarioMensual.findFirst.mockResolvedValue(makeHorario());
       prisma.cPPuestoServicio.findFirst.mockResolvedValue({ id: 1 });
-      prisma.cPHorarioCelda.upsert.mockResolvedValue({});
+      prisma.cPHorarioCelda.upsert.mockResolvedValue({ id: 9 });
 
       await service.upsertCelda(
         1,
@@ -319,6 +324,8 @@ describe('CPHorariosService', () => {
       );
 
       expect(prisma.cPHorarioCelda.upsert).toHaveBeenCalled();
+      // Quien edita el turno ya decidió qué pasa con él: se quita la marca «por reasignar».
+      expect(prisma.$executeRaw).toHaveBeenCalled();
     });
   });
 
@@ -415,6 +422,41 @@ describe('CPHorariosService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
     });
 
+    it('al reemplazar las celdas del puesto, la marca «por reasignar» de cada persona y día se conserva', async () => {
+      prisma.cPHorarioMensual.findFirst.mockResolvedValue(makeHorario());
+      prisma.cPPuestoServicio.findFirst.mockResolvedValue({ id: 1 });
+      patronRotacionService.calcular.mockReturnValue({
+        ok: true,
+        celdas: [
+          { cedula: '111', nombreGuardia: 'Juan', fecha: '2026-09-01', codigoTurno: 'D' },
+          { cedula: '111', nombreGuardia: 'Juan', fecha: '2026-09-02', codigoTurno: 'D' },
+        ],
+        cicloLongitud: 2,
+        numGrupos: 1,
+        desfaseDias: 2,
+      });
+      const tx = {
+        cPPatronRotacion: { upsert: jest.fn() },
+        cPHorarioCelda: {
+          deleteMany: jest.fn(),
+          createMany: jest.fn(),
+          findMany: jest.fn().mockResolvedValue([
+            { cedula: '111', fecha: new Date('2026-09-01T00:00:00.000Z') },
+            { cedula: '111', fecha: new Date('2026-09-02T00:00:00.000Z') },
+          ]),
+        },
+        // Antes de borrar, el 2 de septiembre estaba marcado «por reasignar».
+        $queryRaw: jest.fn().mockResolvedValue([{ cedula: '111', fecha: '2026-09-02' }]),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      prisma.$transaction.mockImplementation((cb: any) => cb(tx));
+
+      await service.generarPatron(1, dto, 1);
+
+      // Solo el día marcado se vuelve a marcar, para la misma persona.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('guarda el patrón y reemplaza las celdas cuando el cálculo es válido', async () => {
       prisma.cPHorarioMensual.findFirst.mockResolvedValue(makeHorario());
       prisma.cPPuestoServicio.findFirst.mockResolvedValue({ id: 1 });
@@ -439,6 +481,8 @@ describe('CPHorariosService', () => {
           createMany: jest.fn(),
           findMany: jest.fn().mockResolvedValue([]),
         },
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        $executeRaw: jest.fn().mockResolvedValue(0),
       };
       prisma.$transaction.mockImplementation((cb: any) => cb(tx));
 
@@ -468,6 +512,8 @@ describe('CPHorariosService', () => {
           createMany: jest.fn(),
           findMany: jest.fn().mockResolvedValue([]),
         },
+        $queryRaw: jest.fn().mockResolvedValue([]),
+        $executeRaw: jest.fn().mockResolvedValue(0),
       };
       prisma.$transaction.mockImplementation((cb: any) => cb(tx));
 

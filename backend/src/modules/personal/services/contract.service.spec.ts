@@ -108,6 +108,7 @@ describe('ContractService', () => {
     personalFieldDefinition: { findMany: jest.Mock };
     contractDataDefinition: Record<string, jest.Mock>;
     $executeRaw: jest.Mock;
+    $queryRaw: jest.Mock;
     asignacionGuardia: { findFirst: jest.Mock };
     company: { findUnique: jest.Mock };
     employeeDriveFolder: { findFirst: jest.Mock };
@@ -157,6 +158,8 @@ describe('ContractService', () => {
       personalFieldDefinition: { findMany: jest.fn().mockResolvedValue([]) },
       contractDataDefinition: defsStore.delegate,
       $executeRaw: jest.fn().mockResolvedValue(0),
+      // PUESTO (por cargo) y HORARIO (por turno del puesto) salen de consultas al listado y a los puestos; por defecto no hay nada.
+      $queryRaw: jest.fn().mockResolvedValue([]),
       asignacionGuardia: { findFirst: jest.fn() },
       company: { findUnique: jest.fn() },
       employeeDriveFolder: { findFirst: jest.fn() },
@@ -738,6 +741,39 @@ describe('ContractService', () => {
       await service.getAutofill(1, 1, '   ', 'Alguien');
 
       expect(prisma.guardiaFichaPersonal.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('PUESTO sale del cargo y HORARIO del turno del puesto asignado, sin escribirlos en la ficha', async () => {
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({ fields: [campo('PUESTO'), campo('HORARIO')] }),
+      );
+      prisma.guardiaFichaPersonal.findUnique.mockResolvedValue({ puestoFormal: 'Vigilante viejo', horario: 'Lunes a viernes' });
+      prisma.asignacionGuardia.findFirst.mockResolvedValue(null);
+      prisma.company.findUnique.mockResolvedValue(null);
+      // Cada consulta responde según su texto (otras consultas del autollenado también usan $queryRaw).
+      prisma.$queryRaw.mockImplementation((partes: TemplateStringsArray) => {
+        const sql = partes.join('?');
+        if (sql.includes('"OpGuardia"')) return Promise.resolve([{ cargo: 'Supervisor', cedula: '0912345678', claveRrhh: null }]);
+        if (sql.includes('"tipoTurno"')) return Promise.resolve([{ tipoTurno: '12H' }]);
+        return Promise.resolve([]);
+      });
+
+      const result = await service.getAutofill(1, 1, '0912345678', 'Juan');
+
+      expect(result.map((r: any) => r.value)).toEqual(['Supervisor de seguridad', 'turnos rotativos de 12 horas']);
+    });
+
+    it('sin cargo ni turno conocidos, PUESTO y HORARIO usan el texto viejo de la ficha y, si no hay, quedan vacíos', async () => {
+      prisma.contractTemplate.findFirst.mockResolvedValue(
+        makeTemplate({ fields: [campo('PUESTO'), campo('HORARIO')] }),
+      );
+      prisma.guardiaFichaPersonal.findUnique.mockResolvedValue({ puestoFormal: 'Vigilante viejo' });
+      prisma.asignacionGuardia.findFirst.mockResolvedValue(null);
+      prisma.company.findUnique.mockResolvedValue(null);
+
+      const result = await service.getAutofill(1, 1, '0912345678', 'Juan');
+
+      expect(result.map((r: any) => r.value)).toEqual(['Vigilante viejo', '']);
     });
 
     it('la fecha de nacimiento sale dd/mm/aaaa sin retroceder un día', async () => {

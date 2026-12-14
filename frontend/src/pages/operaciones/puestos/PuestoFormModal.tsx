@@ -11,6 +11,8 @@ import { turnosSugeridos } from './turnosPuesto';
 import { TIPOS_TURNO_PUESTO } from '../../../types/contratacion-publica';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
+import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import { cedulaMostrable } from '../../../utils/postulacionValidacion';
 
 const HORA_VALIDA = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -64,6 +66,8 @@ export default function PuestoFormModal({
   }, [error]);
 
   const [nuevoGuardia, setNuevoGuardia] = useState({ nombre: '', cedula: '' });
+  // Clic en el nombre de un guardia asignado: abre su ficha.
+  const [fichaClave, setFichaClave] = useState<string | null>(null);
   const [assignError, setAssignError] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null);
@@ -271,7 +275,7 @@ export default function PuestoFormModal({
                 ) : asignados.map((g) => (
                   <div key={g.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{g.nombreGuardia}</div>
+                      <div style={{ fontWeight: 600, fontSize: '0.85rem' }}><NombreFichaEnlace onClick={() => setFichaClave(g.cedula)}>{g.nombreGuardia}</NombreFichaEnlace></div>
                       <div style={{ fontSize: '0.72rem', color: '#718096' }}>{cedulaMostrable(g.cedula) ? `Cédula: ${cedulaMostrable(g.cedula)}` : 'Sin cédula'}</div>
                     </div>
                     <div className="acciones-iconos">
@@ -293,6 +297,8 @@ export default function PuestoFormModal({
         </div>
       </div>
     </div>
+
+      {fichaClave && <PersonaFichaModal clave={fichaClave} onClose={() => setFichaClave(null)} />}
 
       {confirmandoQuitar != null && (
         <ConfirmDialog

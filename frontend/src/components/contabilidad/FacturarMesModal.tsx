@@ -10,6 +10,7 @@ import {
   type ClientePropuesta, type GenerarMesResultado, type PropuestaMes,
 } from '../../services/contabilidad.service';
 import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe } from '../../utils/facturacion';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
@@ -48,6 +49,9 @@ export default function FacturarMesModal({
   const [propuesta, setPropuesta] = useState<PropuestaMes | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
+  const { activos, ids: marcadas } = useEmpresasContab();
+  // Empresa de cada cliente: la propuesta por sus contratos; si no hay, la única marcada en el filtro; si no, se elige.
+  const [empresas, setEmpresas] = useState<Record<number, number | null>>({});
   const [quitados, setQuitados] = useState<Set<number>>(new Set());
   const [valores, setValores] = useState<Record<number, string>>({});
   const [creando, setCreando] = useState(false);
@@ -61,8 +65,14 @@ export default function FacturarMesModal({
         setPropuesta(p);
         setQuitados(new Set());
         const v: Record<number, string> = {};
-        for (const c of p.clientes) for (const k of c.contratos) v[k.agreementId] = String(k.valorMensual);
+        const e: Record<number, number | null> = {};
+        const unica = marcadas.length === 1 ? marcadas[0] : activos.length === 1 ? activos[0].id : null;
+        for (const c of p.clientes) {
+          for (const k of c.contratos) v[k.agreementId] = String(k.valorMensual);
+          e[c.salesClientId] = c.emisorSugeridoId ?? unica;
+        }
         setValores(v);
+        setEmpresas(e);
       })
       .catch((e) => { setPropuesta(null); setError(mensajeDe(e, 'No se pudo preparar la facturación del mes. Inténtalo de nuevo.')); })
       .finally(() => setCargando(false));
@@ -85,6 +95,7 @@ export default function FacturarMesModal({
   ]);
 
   const aFacturar = cf.filas.filter((c) => estadoDe(c) === 'PARA_FACTURAR');
+  const sinEmpresa = aFacturar.filter((c) => !empresas[c.salesClientId]);
   const subtotal = r2(aFacturar.reduce((s, c) => s + subtotalDe(c), 0));
   const iva = r2(subtotal * IVA);
   const hayMalos = aFacturar.some(hayValorMalo);
@@ -94,11 +105,13 @@ export default function FacturarMesModal({
   async function crear() {
     if (!aFacturar.length) { setError('No hay ningún cliente marcado para facturar.'); return; }
     if (hayMalos) { setError('Revisa los valores en rojo: deben ser mayores que cero.'); return; }
+    if (sinEmpresa.length) { setError(`Elige la empresa que factura de cada cliente marcado (falta en ${sinEmpresa.length}).`); return; }
     setCreando(true);
     setError('');
     try {
       const r = await generarFacturasMes(mes, aFacturar.map((c) => ({
         salesClientId: c.salesClientId,
+        emisorId: empresas[c.salesClientId] as number,
         contratos: c.contratos.map((k) => ({ agreementId: k.agreementId, valor: valorDe(k.agreementId) })),
       })));
       setResultado(r);
@@ -200,11 +213,22 @@ export default function FacturarMesModal({
                             onChange={() => alternar(c.salesClientId)} aria-label={`Facturar a ${c.clienteNombre}`}
                           />
                         </td>
-                        <td style={{ minWidth: 150 }}>
+                        <td style={{ minWidth: 170 }}>
                           <span style={{ fontWeight: 600 }}>{c.clienteNombre}</span>
                           {[...new Set([...(est === 'SIN_IDENTIFICACION' ? [AVISO_SIN_IDENTIFICACION] : []), ...c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a))])].map((a) => (
                             <div key={a} style={{ fontSize: 11.5, color: '#b7791f' }}><AlertTriangle size={11} style={{ verticalAlign: -1 }} /> {a}</div>
                           ))}
+                          {c.contratos.length > 0 && (
+                            <select
+                              value={empresas[c.salesClientId] ?? ''} disabled={apagado || creando} aria-label={`Empresa que factura a ${c.clienteNombre}`}
+                              title="Empresa que factura a este cliente"
+                              onChange={(e) => setEmpresas((m) => ({ ...m, [c.salesClientId]: e.target.value ? Number(e.target.value) : null }))}
+                              style={{ width: '100%', marginTop: 6, borderColor: !apagado && !empresas[c.salesClientId] ? '#c53030' : undefined }}
+                            >
+                              <option value="">Empresa…</option>
+                              {activos.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+                            </select>
+                          )}
                         </td>
                         <td style={{ minWidth: 250 }}>
                           {c.contratos.map((k) => {

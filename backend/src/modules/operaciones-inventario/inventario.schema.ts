@@ -88,4 +88,41 @@ export const INVENTARIO_DDL: string[] = [
     CONSTRAINT "InvArmaEvento_armaId_fkey" FOREIGN KEY ("armaId") REFERENCES "InvArma"("id") ON DELETE CASCADE ON UPDATE CASCADE
   )`,
   `CREATE INDEX IF NOT EXISTS "InvArmaEvento_armaId_idx" ON "InvArmaEvento"("armaId")`,
+
+  // Mantenimientos de armas (2026-12-14): la revisión a fondo de cada arma. Sin modelo Prisma: se lee y
+  // escribe con SQL. No cambia el estado del arma ni la vigencia del permiso.
+  `CREATE TABLE IF NOT EXISTS "InvArmaMantenimiento" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "armaId" INTEGER NOT NULL,
+    "fecha" DATE NOT NULL,
+    "realizadoPor" TEXT NOT NULL,
+    "observaciones" TEXT,
+    "registradoPorId" INTEGER NOT NULL,
+    "registradoPorNombre" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "tipo" TEXT,
+    "trabajos" TEXT[] NOT NULL DEFAULT '{}',
+    "piezas" TEXT[] NOT NULL DEFAULT '{}',
+    "resultado" TEXT,
+    "costo" NUMERIC(12,2),
+    CONSTRAINT "InvArmaMantenimiento_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "InvArmaMantenimiento_armaId_fkey" FOREIGN KEY ("armaId") REFERENCES "InvArma"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  // Qué se le hizo (tipo, trabajos, piezas cambiadas, resultado y costo): aditivas, por si la tabla ya existía.
+  `ALTER TABLE "InvArmaMantenimiento" ADD COLUMN IF NOT EXISTS "tipo" TEXT`,
+  `ALTER TABLE "InvArmaMantenimiento" ADD COLUMN IF NOT EXISTS "trabajos" TEXT[] NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE "InvArmaMantenimiento" ADD COLUMN IF NOT EXISTS "piezas" TEXT[] NOT NULL DEFAULT '{}'`,
+  `ALTER TABLE "InvArmaMantenimiento" ADD COLUMN IF NOT EXISTS "resultado" TEXT`,
+  `ALTER TABLE "InvArmaMantenimiento" ADD COLUMN IF NOT EXISTS "costo" NUMERIC(12,2)`,
+  `CREATE INDEX IF NOT EXISTS "InvArmaMantenimiento_armaId_fecha_idx" ON "InvArmaMantenimiento"("armaId", "fecha")`,
+  `CREATE INDEX IF NOT EXISTS "InvArmaMantenimiento_companyId_idx" ON "InvArmaMantenimiento"("companyId")`,
+
+  // Ajustes del inventario por empresa: cada cuántos meses toca el mantenimiento de un arma (6 por defecto).
+  `CREATE TABLE IF NOT EXISTS "InvConfig" (
+    "companyId" INTEGER NOT NULL,
+    "mantenimientoMeses" INTEGER NOT NULL DEFAULT 6,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "InvConfig_pkey" PRIMARY KEY ("companyId")
+  )`,
 ];

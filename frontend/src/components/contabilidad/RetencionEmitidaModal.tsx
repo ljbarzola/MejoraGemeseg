@@ -141,7 +141,7 @@ function Formulario({ p, onClose, onEmitida }: { p: PropuestaRetencion; onClose:
   return (
     <FormModal
       title="Emitir retención"
-      descripcion={`Retención ${p.siguienteNumero} sobre el comprobante ${g.numero}.`}
+      descripcion={`Retención ${p.siguienteNumero}${p.emisorNombre ? ` de ${p.emisorNombre}` : ''} sobre el comprobante ${g.numero}. La empresa es la del gasto.`}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Emitir retención"

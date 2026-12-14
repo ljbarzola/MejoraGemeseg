@@ -53,10 +53,10 @@ export const DEFAULT_FIELDS_BY_SCOPE: Record<
     { key: 'fecha_nacimiento', label: 'Fecha de nacimiento', type: 'DATE', category: 'PERSONAL' },
     { key: 'contacto_emergencia_nombre', label: 'Contacto de emergencia — nombre', type: 'TEXT', category: 'PERSONAL' },
     { key: 'contacto_emergencia_telefono', label: 'Contacto de emergencia — teléfono', type: 'TEXT', category: 'PERSONAL' },
-    { key: 'horario', label: 'Horario', type: 'TEXT', category: 'LABORAL' },
+    // «Horario» y «Puesto formal» salieron de la ficha (2026-12-14): en el contrato de trabajo, PUESTO sale del cargo y HORARIO del
+    // turno del puesto asignado (services/contrato-puesto-horario.util.ts). Quien ya los tenía conserva el texto como respaldo.
     // Lo puede corregir Operaciones desde su lista de Guardias (PATCH /personal/guardias/:cedula/fecha-ingreso).
     { key: 'fecha_ingreso', label: 'Fecha de ingreso', type: 'DATE', category: 'LABORAL' },
-    { key: 'puesto_formal', label: 'Puesto formal', type: 'TEXT', category: 'LABORAL' },
     { key: 'salario_acordado', label: 'Salario acordado', type: 'NUMBER', category: 'LABORAL' },
   ],
 };

@@ -11,7 +11,7 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - **Marco:** en escritorio (≥769px) `.main-content` tiene un marco claro (`--marco`) alrededor del panel gris `.page-container` (1480px); los botones flotantes quedan dentro del marco y el panel deja 64px abajo. Inicio es la unica excepcion de layout (bloque azul de bienvenida dentro de su propio panel gris); las demas pantallas usan `<PageHeader>`.
 - **«Volver» solo en pantallas de detalle, formularios o de segundo nivel**; las que se abren desde el menu no lo llevan.
 - Los controles que aparecen/desaparecen no van a media fila: se renderizan siempre (deshabilitados) o van en `RowActionsMenu`.
-- Tareas: `TaskDetailModal` / `CreateTaskModal` abren como modal; el estado se cambia desde la lista con `TaskStatusMenu` y la prioridad con `TaskPriorityMenu` (optimistas, revierten si falla). `/tasks/:id` solo redirige a `/projects/:id?tarea=<id>`. El tablero global de Inicio vive en `/kanban` y se abre con «Ver tablero», sin entrada en el menú.
+- Tareas: Inicio → «Mis tareas» es UNA sola tabla (sin pestañas); las personas de una tarea se muestran en la columna «Personas» (`CeldaPersonasTarea`: círculos con iniciales de tamaño fijo, por color según el papel) y el avance con `CeldaAvance`; `TaskDetailModal` / `CreateTaskModal` abren como modal; el estado se cambia desde la lista con `TaskStatusMenu` y la prioridad con `TaskPriorityMenu` (optimistas, revierten si falla). `/tasks/:id` solo redirige a `/projects/:id?tarea=<id>`. El tablero global de Inicio vive en `/kanban` y se abre con «Ver tablero», sin entrada en el menú.
 - Cotizador: el catalogo (izquierda) es un panel de alto fijo (`position: sticky`, `height: calc(100vh - 24px)`, solo `.cot-prod-list` hace scroll); la cotizacion (derecha) scrollea con la pagina. Sin `max-height` con numeros magicos.
 
 ## Acciones de fila
@@ -54,3 +54,10 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - **Lista libre de elementos con «Agregar» / quitar** (sellos por contenedor): ver `components/custodias/SellosDelContenedor.tsx` como pieza de referencia (tipo + valor opcional + botón de papelera con `aria-label`).
 
 - **Arrastrar el ancho no ordena (2026-12-11):** si el puntero se suelta dentro del mismo encabezado (sobre su flecha de ordenar/filtro), el navegador manda el clic al `<th>` y ordenaba. `useResizableColumns` ahora traga, en captura, ese único clic al terminar un arrastre; vale para todas las tablas que usan el hook (no hay copias de esa lógica).
+
+### Nombre que abre la ficha y celdas «por reasignar» (2026-12-14)
+- `NombreFichaEnlace` (`components/personal/padron/`): el nombre de una persona se ve como enlace (cursor de mano + subrayado punteado) y abre `PersonaFichaModal`. `FormModal` acepta `soloLectura` (oculta guardar, «Cancelar» pasa a «Cerrar»). Colores de «Por reasignar» en el horario: fondo `#fde68a`, borde `#d69e2e`, texto `#744210`.
+
+### Historial de puestos en la ficha (2026-12-14)
+- Fechas del pasado (v3): «Asignar puesto» lleva «Desde» y el diálogo «Quitar del puesto» lleva «Hasta» (`DateInput`, por defecto hoy, `min` 1950, `max` 2100: pasado y futuro libres; si «Desde» es anterior al ingreso solo sale un aviso ámbar, no bloquea). `HistorialPuestosBloque` (props `puedeEditar`, `fechaIngreso`): lápiz por fila («Corregir fechas del puesto»), «Agregar puesto pasado» (catálogo o «Otro» con texto libre) y papelera solo en filas anotadas a mano (`ConfirmDialog`). Tabla con `tableLayout: fixed` + `colgroup` para caber en la ficha sin barra horizontal. Los diálogos propios usan `type="button"` y capturan Escape para no cerrar la ficha.
+- `HistorialPuestosBloque`: tabla al formato de las otras (`tasks-table`) con «aprox.» en gris pequeño junto a las fechas deducidas y «Sigue» en verde cuando no hay «Hasta». `duracionLegible` (en `fechas.ts`) da «12 días», «5 meses», «2 años 2 meses».

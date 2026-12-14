@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, History, Pencil, UserPlus } from 'lucide-react';
-import { getArmas, reactivarArma } from '../../../services/inventario.service';
+import { AlertTriangle, ClipboardCheck, History, Pencil, UserPlus } from 'lucide-react';
+import { getArmas } from '../../../services/inventario.service';
 import type { Arma } from '../../../types/inventario';
-import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_ARMA_LABEL, ESTADO_PERMISO_LABEL } from '../../../types/inventario';
+import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_ARMA_LABEL, ESTADO_MANTENIMIENTO_LABEL, ESTADO_PERMISO_LABEL } from '../../../types/inventario';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
@@ -10,11 +10,12 @@ import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
-import { AccionArmaModal, ArmaModal, AsignarArmaModal, HistorialArmaModal, type AccionArma } from './ArmaModales';
-import { COLOR_ARMA, COLOR_PERMISO, formatoFecha, mensajeError } from './inventarioUi';
+import { AccionArmaModal, ArmaModal, AsignarArmaModal, HistorialArmaModal, MantenimientoArmaModal, type AccionArma } from './ArmaModales';
+import { COLOR_ARMA, COLOR_MANTENIMIENTO, COLOR_PERMISO, COLOR_RESULTADO, formatoFecha, mensajeError } from './inventarioUi';
 
 const ORDEN_ESTADO = ['DISPONIBLE', 'ASIGNADA', 'MANTENIMIENTO', 'BAJA'];
 const ORDEN_PERMISO = ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'SIN_PERMISO'];
+const ORDEN_MANTENIMIENTO = ['VENCIDO', 'POR_VENCER', 'AL_DIA', 'SIN_REGISTRO'];
 const ORDEN_CATEGORIA = ['LETAL', 'LETAL_MOVIL', 'TRAUMATICA', 'FOGUEO'];
 
 // La serie siempre se ve (columna fija); el resto lo elige cada persona con «Columnas».
@@ -25,14 +26,16 @@ const COLUMNAS = [
   { key: 'uso', label: 'Se usa para' },
   { key: 'tiene', label: 'La tiene' },
   { key: 'permiso', label: 'Permiso' },
+  { key: 'mantenimiento', label: 'Último mantenimiento' },
   { key: 'municiones', label: 'Municiones' },
   { key: 'ciudad', label: 'Ciudad' },
   { key: 'revision', label: 'Revisión' },
 ];
 // Ancho de cada columna (en %): sin esto todas se reparten igual y «La tiene» y el estado quedaban cortados.
-const ANCHO_COLUMNA: Record<string, string> = { clase: '9.5%', estado: '11.5%', categoria: '12.5%', uso: '13%', tiene: '17%', permiso: '11.5%', municiones: '10%', ciudad: '11%', revision: '11.5%' };
-// «Se usa para» casi siempre está vacío: se puede agregar con «Columnas».
-const DEFAULT_VISIBLE = ['clase', 'estado', 'categoria', 'tiene', 'permiso', 'revision'];
+const ANCHO_COLUMNA: Record<string, string> = { clase: '9.5%', estado: '12.3%', categoria: '12.3%', uso: '13%', tiene: '10.5%', permiso: '12.5%', mantenimiento: '20.5%', municiones: '10%', ciudad: '11%', revision: '11%' };
+// «Se usa para» casi siempre está vacío y «Revisión» solo marca las armas por corregir: se agregan con «Columnas».
+// Con «Último mantenimiento» (cabecera larga) no caben más a 1530 px sin cortar los títulos.
+const DEFAULT_VISIBLE = ['clase', 'estado', 'categoria', 'tiene', 'permiso', 'mantenimiento'];
 
 /** Armas por número de serie: quién la tiene, si el permiso está vigente y todo lo que le ha pasado. */
 export default function ArmasTab({
@@ -50,8 +53,9 @@ export default function ArmasTab({
   onCrearCerrado: () => void;
   onCambio: () => void;
 }) {
-  const tablaRef = useResizableColumns('op-inventario-armas');
   const columnPrefs = useColumnPreferences('op-inventario-armas', DEFAULT_VISIBLE);
+  // Los anchos guardados se ligan a la clave de cada columna (no a su posición): las columnas se pueden quitar y poner.
+  const tablaRef = useResizableColumns('op-inventario-armas', ['serie', ...columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k))]);
   const [armas, setArmas] = useState<Arma[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -60,6 +64,7 @@ export default function ArmasTab({
   const [asignando, setAsignando] = useState<Arma | null>(null);
   const [accion, setAccion] = useState<{ arma: Arma; tipo: AccionArma } | null>(null);
   const [historial, setHistorial] = useState<Arma | null>(null);
+  const [mantenimiento, setMantenimiento] = useState<{ arma: Arma; modo: 'REGISTRO' | 'VUELTA' } | null>(null);
 
   const cargar = () => {
     setLoading(true);
@@ -81,6 +86,10 @@ export default function ArmasTab({
     { key: 'uso', etiqueta: 'Se usa para', tipo: 'valores', vacio: 'Sin uso indicado', getValues: (a) => (a.uso ? { valor: a.uso, etiqueta: a.uso } : null) },
     { key: 'tiene', etiqueta: 'La tiene', tipo: 'texto', getValue: (a) => `${a.guardiaNombre ?? ''} ${a.puestoNombre ?? ''}` },
     { key: 'permiso', etiqueta: 'Permiso', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
+    {
+      key: 'mantenimiento', etiqueta: 'Último mantenimiento', tipo: 'valores', orden: ORDEN_MANTENIMIENTO,
+      getValues: (a) => ({ valor: a.mantenimiento, etiqueta: ESTADO_MANTENIMIENTO_LABEL[a.mantenimiento] }),
+    },
     { key: 'municiones', etiqueta: 'Municiones', tipo: 'numero', getValue: (a) => a.municiones },
     { key: 'ciudad', etiqueta: 'Ciudad', tipo: 'valores', vacio: 'Sin ciudad', getValues: (a) => (a.ciudad ? { valor: a.ciudad, etiqueta: a.ciudad } : null) },
     {
@@ -103,18 +112,10 @@ export default function ArmasTab({
     setEditando(null);
     setAsignando(null);
     setAccion(null);
+    setMantenimiento(null);
     onCrearCerrado();
     cargar();
     onCambio();
-  };
-
-  const reactivar = async (a: Arma) => {
-    try {
-      await reactivarArma(a.id);
-      terminado();
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo reactivar el arma.'));
-    }
   };
 
   const celda = (k: string, a: Arma) => {
@@ -141,7 +142,7 @@ export default function ArmasTab({
       case 'permiso':
         return (
           <>
-            <span className="status-badge" style={{ background: COLOR_PERMISO[a.permiso].bg, color: COLOR_PERMISO[a.permiso].fg }}>{ESTADO_PERMISO_LABEL[a.permiso]}</span>
+            <span className="status-badge" title={ESTADO_PERMISO_LABEL[a.permiso]} style={{ background: COLOR_PERMISO[a.permiso].bg, color: COLOR_PERMISO[a.permiso].fg }}>{a.permiso === 'SIN_PERMISO' ? 'Sin registro' : ESTADO_PERMISO_LABEL[a.permiso]}</span>
             {a.permisoVence && (
               <div style={{ fontSize: '0.75rem', color: '#718096', marginTop: 2 }}>
                 {formatoFecha(a.permisoVence)}
@@ -150,6 +151,27 @@ export default function ArmasTab({
             )}
           </>
         );
+      case 'mantenimiento': {
+        if (!a.ultimoMantenimiento) return '—';
+        const c = COLOR_MANTENIMIENTO[a.mantenimiento];
+        const dias = a.diasParaMantenimiento;
+        return (
+          <>
+            <span style={{ fontWeight: 700, color: a.mantenimiento === 'AL_DIA' ? undefined : c.fg }}>{formatoFecha(a.ultimoMantenimiento)}</span>
+            <div style={{ marginTop: 3, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              <span className="status-badge" style={{ background: c.bg, color: c.fg }}>{ESTADO_MANTENIMIENTO_LABEL[a.mantenimiento]}</span>
+              {a.ultimoResultadoMantenimiento === 'NO_APTA' && (
+                <span className="status-badge" title="El último mantenimiento salió «No apta, requiere reparación»" style={{ background: COLOR_RESULTADO.NO_APTA.bg, color: COLOR_RESULTADO.NO_APTA.fg }}>No apta</span>
+              )}
+            </div>
+            {a.mantenimiento !== 'AL_DIA' && dias != null && (
+              <div style={{ fontSize: '0.75rem', color: c.fg, marginTop: 2 }}>
+                {a.mantenimiento === 'VENCIDO' ? `Vencido hace ${-dias} día${dias === -1 ? '' : 's'}` : `Faltan ${dias} día${dias === 1 ? '' : 's'}`}
+              </div>
+            )}
+          </>
+        );
+      }
       case 'municiones':
         return a.municiones ?? '—';
       case 'ciudad':
@@ -212,11 +234,11 @@ export default function ArmasTab({
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: '13%' }}>Serie <ColumnFilter cf={cf} col="serie" orden={cf.ordenDe('serie')} /></th>
+                  <th style={{ width: '11.5%' }}>Serie <ColumnFilter cf={cf} col="serie" orden={cf.ordenDe('serie')} /></th>
                   {columnasVisibles.map((k) => (
                     <th key={k} style={{ width: ANCHO_COLUMNA[k] }}>{etiqueta(k)} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>
                   ))}
-                  <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
+                  <th className="col-acciones col-acciones--dos" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -230,26 +252,27 @@ export default function ArmasTab({
                       <div style={{ fontSize: '0.78rem', color: '#718096' }}>{[a.marca, a.modelo, a.calibre].filter(Boolean).join(' · ') || '—'}</div>
                     </td>
                     {columnasVisibles.map((k) => <td key={k}>{celda(k, a)}</td>)}
-                    <td className="col-acciones col-acciones--ancha">
+                    <td className="col-acciones col-acciones--dos">
                       <div className="acciones-iconos">
                         {puedeEscribir && a.estado === 'DISPONIBLE' ? (
                           <button type="button" className="btn-secondary icon-btn" title="Asignar" aria-label="Asignar" onClick={() => setAsignando(a)}>
                             <UserPlus size={16} />
                           </button>
                         ) : (
-                          <button type="button" className="btn-secondary icon-btn" title="Ver historial" aria-label="Ver historial" onClick={() => setHistorial(a)}>
+                          <button type="button" className="btn-secondary icon-btn" title="Ver ficha e historial" aria-label="Ver ficha e historial" onClick={() => setHistorial(a)}>
                             <History size={16} />
                           </button>
                         )}
                         <RowActionsMenu
                           actions={[
-                            { label: 'Ver historial', icon: <History size={14} />, onClick: () => setHistorial(a) },
+                            { label: 'Ver ficha e historial', icon: <History size={14} />, onClick: () => setHistorial(a) },
                             ...(puedeEscribir && a.estado !== 'BAJA'
                               ? [
+                                  { label: 'Registrar mantenimiento', icon: <ClipboardCheck size={14} />, onClick: () => setMantenimiento({ arma: a, modo: 'REGISTRO' }) },
                                   { label: 'Editar datos', icon: <Pencil size={14} />, onClick: () => setEditando(a) },
                                   ...(a.estado === 'ASIGNADA' ? [{ label: 'Devolver al rastrillo', onClick: () => setAccion({ arma: a, tipo: 'DEVOLVER' as AccionArma }) }] : []),
                                   ...(a.estado === 'DISPONIBLE' ? [{ label: 'Enviar a mantenimiento', onClick: () => setAccion({ arma: a, tipo: 'MANTENIMIENTO' as AccionArma }) }] : []),
-                                  ...(a.estado === 'MANTENIMIENTO' ? [{ label: 'Volvió del mantenimiento', onClick: () => reactivar(a) }] : []),
+                                  ...(a.estado === 'MANTENIMIENTO' ? [{ label: 'Volvió del mantenimiento', onClick: () => setMantenimiento({ arma: a, modo: 'VUELTA' }) }] : []),
                                   ...(a.estado !== 'ASIGNADA' ? [{ label: 'Dar de baja', danger: true, onClick: () => setAccion({ arma: a, tipo: 'BAJA' as AccionArma }) }] : []),
                                 ]
                               : []),
@@ -268,7 +291,8 @@ export default function ArmasTab({
       {(crearAbierto || editando) && <ArmaModal arma={editando} onClose={() => { setEditando(null); onCrearCerrado(); }} onSaved={terminado} />}
       {asignando && <AsignarArmaModal arma={asignando} puestos={puestos} onClose={() => setAsignando(null)} onSaved={terminado} />}
       {accion && <AccionArmaModal arma={accion.arma} accion={accion.tipo} onClose={() => setAccion(null)} onSaved={terminado} />}
-      {historial && <HistorialArmaModal arma={historial} onClose={() => setHistorial(null)} />}
+      {mantenimiento && <MantenimientoArmaModal arma={mantenimiento.arma} modo={mantenimiento.modo} onClose={() => setMantenimiento(null)} onSaved={terminado} />}
+      {historial && <HistorialArmaModal arma={historial} puedeEscribir={puedeEscribir} onClose={() => setHistorial(null)} onCambio={() => { cargar(); onCambio(); }} />}
     </>
   );
 }

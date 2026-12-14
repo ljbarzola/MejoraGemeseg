@@ -1193,10 +1193,10 @@ a.enlace-tabla:hover {
 }
 /* «Tarea» no lleva ancho: en `table-layout: fixed` se queda con lo que sobra,
    que es lo que más necesita (los títulos son largos). */
-.resizable-table.dashboard-tasks-table th.col-estado { width: 140px; }
-.resizable-table.dashboard-tasks-table th.col-prioridad { width: 122px; }
+.resizable-table.dashboard-tasks-table th.col-estado { width: 166px; }
+.resizable-table.dashboard-tasks-table th.col-prioridad { width: 138px; }
 .resizable-table.dashboard-tasks-table th.col-complejidad { width: 112px; }
-.resizable-table.dashboard-tasks-table th.col-proyecto { width: 140px; }
+.resizable-table.dashboard-tasks-table th.col-proyecto { width: 136px; }
 .resizable-table.dashboard-tasks-table th.col-asignados { width: 118px; }
 .resizable-table.dashboard-tasks-table th.col-creada { width: 112px; }
 .resizable-table.dashboard-tasks-table th.col-fecha { width: 116px; }
@@ -1211,7 +1211,7 @@ a.enlace-tabla:hover {
   color: var(--azul-oscuro);
 }
 .complejidad-barra {
-  width: 54px;
+  width: 46px;
   height: 6px;
   border-radius: 999px;
   background: #e2e8f0;
@@ -1945,6 +1945,9 @@ select.campo-tabla {
 .kanban-avatar {
   width: 24px;
   height: 24px;
+  min-width: 24px;
+  flex: 0 0 24px;
+  box-sizing: border-box;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--azul-oscuro), var(--azul-claro));
   color: white;
@@ -2083,6 +2086,9 @@ select.campo-tabla {
 .assignee-chip-avatar {
   width: 22px;
   height: 22px;
+  min-width: 22px;
+  flex: 0 0 22px;
+  box-sizing: border-box;
   border-radius: 50%;
   background: var(--gris-claro);
   color: var(--azul-oscuro);
@@ -6273,3 +6279,246 @@ textarea.chat-input {
 .tabs-una-linea .page-tabs .admin-tab { white-space: nowrap; padding: 11px 16px; }
 @media (min-width: 769px) { .tabs-una-linea { width: fit-content; } .tabs-una-linea .page-tabs { min-width: 0; } }
 
+
+/* Responsables y En copia de una tarea (PersonasTarea). */
+.personas-tarea-ayuda {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  color: #718096;
+}
+
+/* Celda de avance. */
+.avance-celda {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--azul-oscuro);
+}
+.avance-barra {
+  width: 54px;
+  height: 6px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.avance-barra > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #22c55e;
+}
+.avance-numero { font-size: 0.8rem; white-space: nowrap; }
+.resizable-table.dashboard-tasks-table th.col-personas { width: 192px; }
+.resizable-table.dashboard-tasks-table th.col-avance { width: 128px; }
+
+/* Bloque «Avance» de la ventana de tarea. */
+.avance-bloque {
+  border: 1px solid var(--gris-claro);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: #fafbfc;
+}
+.avance-bloque-cabecera {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.avance-bloque-cabecera h4 { margin: 0; font-size: 0.95rem; color: var(--azul-oscuro); }
+.avance-bloque-barra {
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.avance-bloque-barra > span { display: block; height: 100%; background: #22c55e; border-radius: 999px; }
+.avance-bloque-valor { font-weight: 700; color: var(--azul-oscuro); font-size: 0.9rem; min-width: 70px; text-align: right; }
+.avance-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.avance-form-fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.avance-form-fila label { font-size: 0.82rem; color: #4a5568; margin: 0; }
+.avance-form-fila input[type='number'] { width: 80px; }
+.avance-historial {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.avance-item { display: flex; gap: 10px; align-items: flex-start; }
+.avance-item-avatar { flex: 0 0 auto; }
+.avance-item-cuerpo { min-width: 0; flex: 1; }
+.avance-item-meta { font-size: 0.76rem; color: #718096; }
+.avance-item-meta strong { color: var(--azul-oscuro); }
+.avance-item-texto { font-size: 0.88rem; color: #2d3748; white-space: pre-wrap; overflow-wrap: anywhere; }
+.avance-item-sistema .avance-item-texto { color: #718096; font-style: italic; }
+.avance-item-pct {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.avance-vacio { font-size: 0.85rem; color: #a0aec0; font-style: italic; }
+.tarea-solo-lectura-aviso {
+  padding: 10px 12px;
+  background: #f8f8f8;
+  border-radius: 8px;
+  color: #718096;
+  font-size: 0.82rem;
+  margin-bottom: 14px;
+}
+
+/* Tarjeta del tablero del proyecto: quién la creó y el avance. */
+.kanban-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 8px;
+  font-size: 0.76rem;
+  color: #718096;
+}
+.kanban-card-creador { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.kanban-card-creador strong { color: var(--azul-oscuro); font-weight: 600; }
+/* Anchos de las columnas «Personas» y «Avance» en la tabla de tareas del proyecto. */
+.resizable-table th.tasks-table-id { width: 64px; }
+.resizable-table th.col-proy-status { width: 166px; }
+.resizable-table th.col-proy-priority { width: 142px; }
+.resizable-table th.col-proy-people { width: 192px; }
+.resizable-table th.col-proy-progress { width: 128px; }
+.resizable-table th.col-proy-startDate,
+.resizable-table th.col-proy-endDate { width: 156px; }
+
+/* ---------- Columna «Personas» de las tablas de tareas ----------
+   Círculos con iniciales de tamaño FIJO (26 px, flex: 0 0 26px): una celda estrecha nunca los aplasta en óvalos.
+   El papel se distingue SOLO por el color de relleno, sin bordes: Responsable = azul oscuro, La creó = naranja suave,
+   En copia = gris claro. Quien tiene dos papeles sale una vez, con el color más fuerte. */
+.pt-pila {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  padding: 4px 3px 4px 4px;
+  border-radius: 999px;
+  cursor: default;
+  outline-offset: 1px;
+}
+.pt-pila:focus-visible { outline: 2px solid var(--azul-claro); }
+.pt-av {
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  flex: 0 0 26px;
+  margin-left: 4px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  position: relative;
+  user-select: none;
+}
+.pt-av:first-child { margin-left: 0; }
+/* Responsable: azul oscuro Gemeseg y letras blancas (lo más fuerte: quien hace la tarea). */
+.pt-av--resp,
+.pt-punto--resp {
+  background: linear-gradient(135deg, var(--azul-oscuro), var(--azul-claro));
+  color: #fff;
+}
+/* La creó: naranja Gemeseg suavizado (fondo claro, letras del mismo tono; contraste 6:1), como las píldoras de Prioridad. */
+.pt-av--creo,
+.pt-punto--creo {
+  background: #f9cdbf;
+  color: #8f2209;
+}
+/* En copia: gris claro con letras grises (contraste 5:1). */
+.pt-av--copia,
+.pt-punto--copia {
+  background: #dfe5ec;
+  color: #4f5b6b;
+}
+.pt-av--nadie {
+  background: #f5f7fa;
+  color: #8a96a6;
+}
+.pt-mas {
+  flex: 0 0 auto;
+  margin-left: 5px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--azul-oscuro);
+  background: #edf2f7;
+  border-radius: 999px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.pt-tip {
+  position: fixed;
+  z-index: 3000;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--azul-oscuro);
+  color: #fff;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  box-shadow: 0 8px 24px rgba(16, 15, 49, 0.28);
+  pointer-events: none;
+}
+.pt-tip p { margin: 0; }
+.pt-tip p + p { margin-top: 4px; }
+.pt-tip strong { font-weight: 700; color: #cbd5e0; }
+
+/* Leyenda de una línea bajo la tabla. */
+.pt-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 10px 2px 0;
+  font-size: 0.78rem;
+  color: #718096;
+}
+.pt-leyenda-titulo { font-weight: 700; color: var(--azul-oscuro); }
+.pt-leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
+.pt-punto {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  flex: 0 0 12px;
+  border-radius: 50%;
+}
+/* Fila del tooltip: punto de color, nombre y papel. */
+.pt-tip-fila { display: flex; align-items: center; gap: 8px; }
+.pt-tip-fila .pt-punto { width: 10px; height: 10px; min-width: 10px; flex-basis: 10px; }
+.pt-tip .pt-punto--resp { background: #7aa7e0; }
+.pt-tip-nombre { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pt-tip-papel { margin-left: auto; padding-left: 8px; color: #cbd5e0; font-size: 0.74rem; white-space: nowrap; }
+
+/* «Tarea»: el proyecto va debajo del título, en letra chica y gris. */
+.tarea-titulo-bloque { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tarea-proyecto {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: #8693a5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tarea-proyecto--sin { font-style: italic; }

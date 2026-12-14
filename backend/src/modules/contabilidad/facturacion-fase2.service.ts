@@ -3,6 +3,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GmailMailService } from '../mail/gmail-mail.service';
 import { FacturacionService, inferirTipoId, type FacturaDto } from './facturacion.service';
 import { FacturaPdfService } from './factura-pdf.service';
+import { EmisoresService } from './emisores.service';
+import { empresaSugerida, pilarUnico } from './emisores.util';
 import { diasDelMes, dondeFechaViaje, esMesValido, fechaDeViaje, diaEcuador, rangoDiasEcuador } from '../../common/utils/viaje-fechas.util';
 
 const IVA_PCT = 15;
@@ -25,12 +27,13 @@ export class FacturacionFase2Service {
     private readonly facturas: FacturacionService,
     private readonly pdf: FacturaPdfService,
     private readonly mail: GmailMailService,
+    private readonly emisores: EmisoresService,
   ) {}
 
   // ───────────── Contratos del mes ─────────────
 
   /** Contratos de servicio vigentes en el mes, con la factura de ese mes si ya existe. */
-  async contratosDelMes(companyId: number, mesIn?: string) {
+  async contratosDelMes(companyId: number, mesIn?: string, emisorIds?: number[]) {
     const mes = esMesValido(mesIn) ? mesIn : diaEcuador(new Date()).slice(0, 7);
     const { desde, hasta } = diasDelMes(mes);
     const contratos = await this.prisma.salesAgreement.findMany({
@@ -39,20 +42,23 @@ export class FacturacionFase2Service {
         startDate: { lte: new Date(`${hasta}T00:00:00Z`) },
         OR: [{ endDate: null }, { endDate: { gte: new Date(`${desde}T00:00:00Z`) } }],
       },
-      include: { salesClient: { select: { id: true, name: true, razonSocial: true } }, services: { include: { service: { select: { name: true } } } } },
+      include: { salesClient: { select: { id: true, name: true, razonSocial: true } }, services: { include: { service: { select: { name: true, pilar: true } } } } },
       orderBy: { id: 'asc' },
     });
-    const hechas = await this.prisma.$queryRaw<{ agreementId: number; id: number; numero: string | null; estado: string }[]>`
-      SELECT x."agreementId", f."id", f."numero", f."estado" FROM (
+    // «Ya facturado» NO se filtra por empresa: un contrato cubierto por la factura de cualquier empresa no se vuelve a ofrecer.
+    const hechas = await this.prisma.$queryRaw<{ agreementId: number; id: number; numero: string | null; estado: string; emisorId: number | null; emisorNombre: string | null }[]>`
+      SELECT x."agreementId", f."id", f."numero", f."estado", f."emisorId", (SELECT e."nombre" FROM "ContabEmisor" e WHERE e."id" = f."emisorId") AS "emisorNombre" FROM (
         SELECT "agreementId", "facturaId" FROM "ContabFacturaContrato" WHERE "companyId" = ${companyId} AND "periodo" = ${mes}
         UNION
         SELECT "agreementId", "id" FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "periodo" = ${mes} AND "agreementId" IS NOT NULL
       ) x JOIN "ContabFactura" f ON f."id" = x."facturaId" AND f."estado" <> 'ANULADA'`;
     const porContrato = new Map(hechas.map((h) => [h.agreementId, h]));
-    return {
-      mes,
-      contratos: contratos.map((c) => {
+    // Empresa de cada contrato: la de su factura del mes; si no hay, la del pilar de sus servicios; si no se sabe, queda «Por asignar».
+    const basicos = await this.emisores.basicos(companyId);
+    const nombres = new Map(basicos.map((e) => [e.id, e.nombre]));
+    const filas = contratos.map((c) => {
         const f = porContrato.get(c.id);
+        const empresaId = f ? f.emisorId : empresaSugerida(basicos, [], pilarUnico(c.services.map((s) => s.service.pilar)));
         return {
           agreementId: c.id,
           titulo: c.title ?? '',
@@ -62,15 +68,21 @@ export class FacturacionFase2Service {
           valorMensual: c.monthlyValue === null ? null : Number(c.monthlyValue),
           inicio: c.startDate.toISOString().slice(0, 10),
           fin: c.endDate ? c.endDate.toISOString().slice(0, 10) : null,
-          factura: f ? { id: f.id, numero: f.numero, estado: f.estado } : null,
+          factura: f ? { id: f.id, numero: f.numero, estado: f.estado, emisorNombre: f.emisorNombre } : null,
+          emisorId: empresaId,
+          emisorNombre: empresaId ? nombres.get(empresaId) ?? null : null,
+          empresaSugerida: !f,
         };
-      }),
-    };
+    });
+    // Con el filtro de empresas: los contratos de las empresas marcadas y los que aún no tienen una clara («Por asignar»).
+    return { mes, contratos: filas.filter((c) => !emisorIds || c.emisorId === null || emisorIds.includes(c.emisorId)) };
   }
 
   /** Crea el borrador del mes de cada contrato pedido. Nada se emite: el borrador se revisa y se emite aparte. */
-  async generarDeContratos(companyId: number, userId: number, mesIn: string, ids: number[]) {
+  async generarDeContratos(companyId: number, userId: number, mesIn: string, ids: number[], emisorId?: number | null) {
     if (!esMesValido(mesIn)) throw new BadRequestException('El mes no es válido.');
+    // Todas las facturas de este lote son de la misma empresa: se valida una vez, antes de crear nada.
+    const emisor = await this.emisores.exigir(companyId, emisorId, 'la empresa que factura');
     const lista = [...new Set((ids ?? []).filter((n) => Number.isInteger(n)))];
     if (!lista.length) throw new BadRequestException('Elige al menos un contrato.');
     const { contratos } = await this.contratosDelMes(companyId, mesIn);
@@ -86,6 +98,7 @@ export class FacturacionFase2Service {
       if (!sc) { omitir('El cliente ya no existe.'); continue; }
       const identificacion = (sc.ruc || '').trim();
       const dto: FacturaDto = {
+        emisorId: emisor.id,
         salesClientId: sc.id,
         clienteTipoId: sc.tipoIdentificacion || inferirTipoId(identificacion),
         clienteIdentificacion: identificacion,
@@ -114,7 +127,7 @@ export class FacturacionFase2Service {
   // ───────────── Viajes de custodia ─────────────
 
   /** Viajes que llegaron en el rango, sin facturar. Con `cliente` solo los de ese cliente; sin él, agrupa por cliente. */
-  async viajesPorFacturar(companyId: number, desdeIn?: string, hastaIn?: string, cliente?: string) {
+  async viajesPorFacturar(companyId: number, desdeIn?: string, hastaIn?: string, cliente?: string, emisorIds?: number[]) {
     if (desdeIn && !esDia(desdeIn)) throw new BadRequestException('La fecha «desde» no es válida.');
     if (hastaIn && !esDia(hastaIn)) throw new BadRequestException('La fecha «hasta» no es válida.');
     const viajes = await this.prisma.custodia.findMany({
@@ -123,26 +136,35 @@ export class FacturacionFase2Service {
         ...(cliente ? { cliente: { equals: cliente, mode: 'insensitive' as const } } : {}),
         ...dondeFechaViaje(rangoDiasEcuador(desdeIn, hastaIn)),
       },
-      select: { id: true, numeroGuia: true, tipoCustodia: true, cliente: true, direccionSalida: true, direccionLlegada: true, fechaHoraSalida: true, createdAt: true },
+      select: { id: true, clienteId: true, numeroGuia: true, tipoCustodia: true, cliente: true, direccionSalida: true, direccionLlegada: true, fechaHoraSalida: true, createdAt: true },
       orderBy: { id: 'asc' },
     });
     const ya = new Set(
       (await this.prisma.$queryRaw<{ custodiaId: number }[]>`SELECT "custodiaId" FROM "ContabFacturaViaje" WHERE "companyId" = ${companyId}`)
         .map((r) => r.custodiaId),
     );
-    return viajes
-      .filter((v) => !ya.has(v.id))
-      .map((v) => ({
-        id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
-        origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
-      }));
+    // Empresa sugerida de cada viaje: la de la línea de servicio de su cliente; si no se puede deducir, «Por asignar» (siempre visible).
+    const pendientes = viajes.filter((v) => !ya.has(v.id));
+    const sugeridas = await this.emisores.sugeridasDeViajes(companyId, pendientes);
+    const nombres = new Map((await this.emisores.basicos(companyId)).map((e) => [e.id, e.nombre]));
+    return pendientes
+      .map((v) => {
+        const sugerido = sugeridas.get(v.id) ?? null;
+        return {
+          id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
+          origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
+          emisorSugeridoId: sugerido, emisorSugeridoNombre: sugerido ? nombres.get(sugerido) ?? null : null,
+        };
+      })
+      .filter((v) => !emisorIds || v.emisorSugeridoId === null || emisorIds.includes(v.emisorSugeridoId));
   }
 
   /** Un borrador con los viajes elegidos de UN cliente: una línea por tipo de custodia, con el precio que se escriba. */
   async facturarViajes(
     companyId: number, userId: number,
-    body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number> },
+    body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number>; emisorId?: number | null },
   ) {
+    const emisor = await this.emisores.exigir(companyId, body?.emisorId, 'la empresa que factura');
     const cliente = (body?.cliente ?? '').trim();
     const ids = [...new Set((body?.custodiaIds ?? []).filter((n) => Number.isInteger(n)))];
     if (!cliente || !ids.length) throw new BadRequestException('Elige el cliente y al menos un viaje.');
@@ -165,6 +187,7 @@ export class FacturacionFase2Service {
     const identificacion = (sc.ruc || '').trim();
     const guias = elegidos.map((v) => `${v.numeroGuia} (${v.fecha.split('-').reverse().join('/')})`).join(', ');
     const f = await this.facturas.crear(companyId, userId, {
+      emisorId: emisor.id,
       salesClientId: sc.id,
       clienteTipoId: sc.tipoIdentificacion || inferirTipoId(identificacion),
       clienteIdentificacion: identificacion,

@@ -69,7 +69,8 @@ describe('seccionDePerfil', () => {
   it('cada agente especializado exige la sección de su módulo; el general ninguna', () => {
     expect(seccionDePerfil('VENTAS')).toBe('VENTAS');
     expect(seccionDePerfil('CACAO')).toBe('CACAO');
-    expect(seccionDePerfil('CUSTODIA')).toBe('OPERACIONES');
+    // Desde 2026-12-08 Custodias vuelve a ser sección propia (CUSTODIAS).
+    expect(seccionDePerfil('CUSTODIA')).toBe('CUSTODIAS');
     expect(seccionDePerfil('GENERAL')).toBeNull();
   });
 });
@@ -108,9 +109,9 @@ describe('Agente de Operaciones (2026-11-19)', () => {
 });
 
 describe('contrato entre perfiles, intenciones y permisos', () => {
-  it('toda intención de Custodias existe en INTENT_SECTION y la gobierna la sección OPERACIONES (Custodias ya no es una sección)', () => {
+  it('toda intención de Custodias existe en INTENT_SECTION y la gobierna la sección CUSTODIAS (sección propia desde 2026-12-08)', () => {
     for (const intent of INTENCIONES_CUSTODIA) {
-      expect(INTENT_SECTION[intent]).toBe('OPERACIONES');
+      expect(INTENT_SECTION[intent]).toBe('CUSTODIAS');
     }
   });
 

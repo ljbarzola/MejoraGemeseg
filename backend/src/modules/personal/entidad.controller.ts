@@ -321,8 +321,9 @@ export class EntidadController {
 
   // La ficha y sus campos los usa el formulario único de alta/edición de personas, que también se abre desde
   // Operaciones y Custodias (2026-12-11): manda el permiso del módulo desde el que se trabaja (X-Modulo).
+  // Contratación Pública también la ve (solo lectura): abre la ficha de una persona desde sus pantallas (2026-12-14).
   @Get('guardia-ficha/:cedula')
-  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS'], 'view')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA'], 'view')
   getGuardiaFicha(@Param('cedula') cedula: string, @Req() req: any) {
     return this.guardiaFichaPersonalService.get(req.user.companyId, cedula);
   }
@@ -345,7 +346,7 @@ export class EntidadController {
   // cualquier usuario con acceso al módulo, sin requerir cambio de código)
 
   @Get('personal-field-definitions')
-  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS'], 'view')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA'], 'view')
   findAllPersonalFieldDefinitions(
     @Req() req: any,
     @Query('scope') scope?: string,

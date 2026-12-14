@@ -7,6 +7,8 @@ import {
   TIPOS_PAREJA, aTexto, esEntrada, extraerMovimientos, huellaMovimiento, leerMatriz, montoIgual, normalizarMapeo,
   proponerCoincidencias, sugerirMapeo, type Mapeo, type MovimientoLeido, type MovimientoParaPareja, type Propuesta, type TipoPareja, type UnidadPareja,
 } from './conciliacion.util';
+import { asegurarEsquemaContabilidad } from './emisores.schema';
+import { EmisoresService } from './emisores.service';
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const MARGEN_DIAS = 45;
@@ -34,11 +36,11 @@ export const ETIQUETA_TIPO: Record<TipoPareja, string> = {
 export class ConciliacionService implements OnModuleInit {
   private readonly logger = new Logger(ConciliacionService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
 
   async onModuleInit() {
     try {
-      for (const ddl of CONCILIACION_DDL) await this.prisma.$executeRawUnsafe(ddl);
+      await asegurarEsquemaContabilidad(this.prisma);
     } catch (err) {
       this.logger.warn(`No se pudieron asegurar las tablas de Conciliación: ${(err as Error).message}`);
     }
@@ -60,8 +62,10 @@ export class ConciliacionService implements OnModuleInit {
 
   async importar(
     companyId: number, userId: number, buffer: Buffer | undefined,
-    mapeoIn: Partial<Mapeo> | undefined, meta: { nombre?: string; banco?: string; cuenta?: string },
+    mapeoIn: Partial<Mapeo> | undefined, meta: { nombre?: string; banco?: string; cuenta?: string; emisorId?: unknown },
   ) {
+    // Cada estado de cuenta es de UNA empresa (su cuenta bancaria): obligatoria y validada contra la cuenta de la sesión.
+    const emisor = await this.emisores.exigir(companyId, meta.emisorId);
     const matriz = await leerMatriz(buffer as Buffer);
     const columnas = Math.max(...matriz.slice(0, 200).map((f) => f.length), 1);
     const mapeo = normalizarMapeo(mapeoIn, columnas);
@@ -69,7 +73,7 @@ export class ConciliacionService implements OnModuleInit {
     if (!movimientos.length) {
       throw new BadRequestException('No se encontró ningún movimiento con ese mapeo de columnas. Revisa la fila de títulos y las columnas de fecha y monto.');
     }
-    return this.guardarMovimientos(companyId, userId, movimientos, meta, ignoradas);
+    return this.guardarMovimientos(companyId, userId, movimientos, meta, ignoradas, emisor.id);
   }
 
   /**
@@ -78,17 +82,18 @@ export class ConciliacionService implements OnModuleInit {
    */
   async importarRevisado(
     companyId: number, userId: number,
-    body: { movimientos?: unknown; nombre?: string; banco?: string; cuenta?: string },
+    body: { movimientos?: unknown; nombre?: string; banco?: string; cuenta?: string; emisorId?: unknown },
   ) {
+    const emisor = await this.emisores.exigir(companyId, body?.emisorId);
     const lectura = normalizarLecturaExtracto({ movimientos: body?.movimientos });
     if (!lectura.movimientos.length) throw new BadRequestException('No hay movimientos válidos para importar. Cada fila necesita fecha y un monto distinto de cero.');
     const movimientos: MovimientoLeido[] = lectura.movimientos.map((m, i) => ({ ...m, fila: i + 1 }));
-    return this.guardarMovimientos(companyId, userId, movimientos, body, []);
+    return this.guardarMovimientos(companyId, userId, movimientos, body, [], emisor.id);
   }
 
   private async guardarMovimientos(
     companyId: number, userId: number, movimientos: MovimientoLeido[],
-    meta: { nombre?: string; banco?: string; cuenta?: string }, ignoradas: { fila: number; motivo: string }[],
+    meta: { nombre?: string; banco?: string; cuenta?: string }, ignoradas: { fila: number; motivo: string }[], emisorId: number,
   ) {
     const fechas = movimientos.map((m) => m.fecha).sort();
     const nombre = (meta.nombre ?? '').trim().slice(0, 200);
@@ -97,8 +102,8 @@ export class ConciliacionService implements OnModuleInit {
     const repetidos = new Map<string, number>();
     const r = await this.prisma.$transaction(async (tx) => {
       const [{ id }] = await tx.$queryRaw<{ id: number }[]>`
-        INSERT INTO "ContabExtracto" ("companyId", "nombre", "banco", "cuenta", "desde", "hasta", "createdBy")
-        VALUES (${companyId}, ${nombre}, ${banco}, ${cuenta}, ${fechas[0]}::date, ${fechas[fechas.length - 1]}::date, ${userId}) RETURNING "id"`;
+        INSERT INTO "ContabExtracto" ("companyId", "emisorId", "nombre", "banco", "cuenta", "desde", "hasta", "createdBy")
+        VALUES (${companyId}, ${emisorId}, ${nombre}, ${banco}, ${cuenta}, ${fechas[0]}::date, ${fechas[fechas.length - 1]}::date, ${userId}) RETURNING "id"`;
       let nuevos = 0;
       for (const m of movimientos) {
         const base = `${m.fecha}|${m.monto}|${m.referencia}|${m.descripcion}`;
@@ -106,8 +111,8 @@ export class ConciliacionService implements OnModuleInit {
         repetidos.set(base, ordinal + 1);
         const huella = huellaMovimiento(m, ordinal);
         const ins = await tx.$executeRaw`
-          INSERT INTO "ContabExtractoMov" ("companyId", "extractoId", "fila", "fecha", "descripcion", "referencia", "monto", "huella")
-          VALUES (${companyId}, ${id}, ${m.fila}, ${m.fecha}::date, ${m.descripcion}, ${m.referencia}, ${m.monto}, ${huella})
+          INSERT INTO "ContabExtractoMov" ("companyId", "emisorId", "extractoId", "fila", "fecha", "descripcion", "referencia", "monto", "huella")
+          VALUES (${companyId}, ${emisorId}, ${id}, ${m.fila}, ${m.fecha}::date, ${m.descripcion}, ${m.referencia}, ${m.monto}, ${huella})
           ON CONFLICT ("companyId", "huella") DO NOTHING`;
         nuevos += ins;
       }
@@ -125,19 +130,21 @@ export class ConciliacionService implements OnModuleInit {
 
   // ───────────── Lista y detalle ─────────────
 
-  async listarExtractos(companyId: number) {
+  async listarExtractos(companyId: number, emisorIds?: number[]) {
     return this.prisma.$queryRaw<unknown[]>`
-      SELECT e."id", e."nombre", e."banco", e."cuenta", e."desde"::text AS "desde", e."hasta"::text AS "hasta", e."createdAt"::text AS "createdAt",
+      SELECT e."id", e."emisorId", COALESCE(em."nombre", '') AS "emisorNombre", e."nombre", e."banco", e."cuenta", e."desde"::text AS "desde", e."hasta"::text AS "hasta", e."createdAt"::text AS "createdAt",
         COUNT(m."id")::int AS "movimientos",
         COUNT(m."id") FILTER (WHERE m."estado" = 'CONCILIADO')::int AS "conciliados",
         COUNT(m."id") FILTER (WHERE m."estado" = 'PENDIENTE')::int AS "pendientes",
         COUNT(m."id") FILTER (WHERE m."estado" = 'SIN_PAREJA')::int AS "sinPareja"
-      FROM "ContabExtracto" e LEFT JOIN "ContabExtractoMov" m ON m."extractoId" = e."id"
-      WHERE e."companyId" = ${companyId} GROUP BY e."id" ORDER BY e."createdAt" DESC, e."id" DESC`;
+      FROM "ContabExtracto" e LEFT JOIN "ContabExtractoMov" m ON m."extractoId" = e."id" LEFT JOIN "ContabEmisor" em ON em."id" = e."emisorId"
+      WHERE e."companyId" = ${companyId} AND (${emisorIds ?? null}::int[] IS NULL OR e."emisorId" = ANY(${emisorIds ?? null}::int[]))
+      GROUP BY e."id", em."nombre" ORDER BY e."createdAt" DESC, e."id" DESC`;
   }
 
   /** Cobros y pagos que todavía no están emparejados, en el rango de fechas (con margen). */
-  private async unidadesLibres(companyId: number, desde: string, hasta: string): Promise<UnidadPareja[]> {
+  private async unidadesLibres(companyId: number, emisorId: number | null, desde: string, hasta: string): Promise<UnidadPareja[]> {
+    // Solo cobros y pagos de la MISMA empresa del estado de cuenta: las empresas no se cruzan.
     const d = sumarDias(desde, -MARGEN_DIAS);
     const h = sumarDias(hasta, MARGEN_DIAS);
     const libre = (tipo: TipoPareja, col: string) =>
@@ -145,21 +152,21 @@ export class ConciliacionService implements OnModuleInit {
     const cobros = await this.prisma.$queryRaw<{ id: number; fecha: string; monto: number; referencia: string; numero: string | null; cliente: string }[]>`
       SELECT c."id", c."fecha"::text AS "fecha", c."monto"::float8 AS "monto", c."referencia", f."numero", f."clienteNombre" AS "cliente"
       FROM "ContabCobro" c JOIN "ContabFactura" f ON f."id" = c."facturaId"
-      WHERE c."companyId" = ${companyId} AND c."forma" <> 'RETENCION' AND c."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('COBRO', 'c."id"')}`;
+      WHERE c."companyId" = ${companyId} AND c."emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND c."forma" <> 'RETENCION' AND c."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('COBRO', 'c."id"')}`;
     const gastos = await this.prisma.$queryRaw<{ id: number; fecha: string; monto: number; referencia: string; numero: string; proveedor: string; comercial: string }[]>`
       SELECT g."id", g."fecha"::text AS "fecha", g."monto"::float8 AS "monto", g."referencia", ga."numero", p."razonSocial" AS "proveedor", p."nombreComercial" AS "comercial"
       FROM "ContabPagoGasto" g JOIN "ContabGasto" ga ON ga."id" = g."gastoId" JOIN "ContabProveedor" p ON p."id" = ga."proveedorId"
-      WHERE g."companyId" = ${companyId} AND g."medio" <> 'EFECTIVO' AND g."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('PAGO_GASTO', 'g."id"')}`;
+      WHERE g."companyId" = ${companyId} AND g."emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND g."medio" <> 'EFECTIVO' AND g."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('PAGO_GASTO', 'g."id"')}`;
     const custodias = await this.prisma.$queryRaw<{ ids: number[]; monto: number; fecha: string; persona: string; referencia: string; viajes: number }[]>`
       SELECT array_agg(p."id" ORDER BY p."id") AS "ids", SUM(p."total")::float8 AS "monto", p."pagadoEn"::text AS "fecha", p."persona",
         COALESCE(p."referencia", '') AS "referencia", COUNT(*)::int AS "viajes"
       FROM "ContabPagoCustodia" p
-      WHERE p."companyId" = ${companyId} AND p."total" > 0 AND p."pagadoEn" BETWEEN ${d}::date AND ${h}::date AND ${libre('PAGO_CUSTODIA', 'p."id"')}
+      WHERE p."companyId" = ${companyId} AND p."emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND p."total" > 0 AND p."pagadoEn" BETWEEN ${d}::date AND ${h}::date AND ${libre('PAGO_CUSTODIA', 'p."id"')}
       GROUP BY p."clave", p."persona", p."pagadoEn", COALESCE(p."referencia", '')`;
     const reposiciones = await this.prisma.$queryRaw<{ id: number; fecha: string; monto: number; referencia: string; numero: number; caja: string }[]>`
       SELECT r."id", r."fecha"::text AS "fecha", r."total"::float8 AS "monto", r."referencia", r."numero", c."nombre" AS "caja"
       FROM "ContabCajaChicaReposicion" r JOIN "ContabCajaChica" c ON c."id" = r."cajaId"
-      WHERE r."companyId" = ${companyId} AND r."medio" <> 'EFECTIVO' AND r."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('REPOSICION_CAJA', 'r."id"')}`;
+      WHERE r."companyId" = ${companyId} AND r."emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND r."medio" <> 'EFECTIVO' AND r."fecha" BETWEEN ${d}::date AND ${h}::date AND ${libre('REPOSICION_CAJA', 'r."id"')}`;
     return [
       ...cobros.map<UnidadPareja>((c) => ({
         clave: `COBRO:${c.id}`, tipo: 'COBRO', ids: [c.id], monto: r2(c.monto), fecha: c.fecha, referencia: c.referencia,
@@ -241,15 +248,15 @@ export class ConciliacionService implements OnModuleInit {
   }
 
   async detalle(companyId: number, extractoId: number) {
-    const [e] = await this.prisma.$queryRaw<{ id: number; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string }[]>`
-      SELECT "id", "nombre", "banco", "cuenta", "desde"::text AS "desde", "hasta"::text AS "hasta", "createdAt"::text AS "createdAt"
-      FROM "ContabExtracto" WHERE "id" = ${extractoId} AND "companyId" = ${companyId}`;
+    const [e] = await this.prisma.$queryRaw<{ id: number; emisorId: number | null; emisorNombre: string; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string }[]>`
+      SELECT x."id", x."emisorId", COALESCE(em."nombre", '') AS "emisorNombre", x."nombre", x."banco", x."cuenta", x."desde"::text AS "desde", x."hasta"::text AS "hasta", x."createdAt"::text AS "createdAt"
+      FROM "ContabExtracto" x LEFT JOIN "ContabEmisor" em ON em."id" = x."emisorId" WHERE x."id" = ${extractoId} AND x."companyId" = ${companyId}`;
     if (!e) throw new NotFoundException('Estado de cuenta no encontrado.');
     const movs = await this.movimientos(companyId, extractoId);
     const pendientes = movs.filter((m) => m.estado === 'PENDIENTE');
     let propuestas = new Map<number, { mejor: Propuesta | null; otras: Propuesta[] }>();
     if (pendientes.length && e.desde && e.hasta) {
-      const unidades = await this.unidadesLibres(companyId, e.desde, e.hasta);
+      const unidades = await this.unidadesLibres(companyId, e.emisorId, e.desde, e.hasta);
       propuestas = proponerCoincidencias(pendientes, unidades);
     }
     const parejas = await this.parejasDe(companyId, movs.filter((m) => m.estado === 'CONCILIADO').map((m) => m.id));
@@ -281,21 +288,27 @@ export class ConciliacionService implements OnModuleInit {
   // ───────────── Confirmar, deshacer, sin pareja ─────────────
 
   /** Carga cobros/pagos por id y devuelve sus datos. Falla si no existen, no son de la empresa o ya están emparejados. */
-  private async resolverParejas(db: Prisma.TransactionClient, companyId: number, parejas: { tipo: TipoPareja; ids: number[] }[]) {
+  private async resolverParejas(db: Prisma.TransactionClient, companyId: number, emisorId: number | null, parejas: { tipo: TipoPareja; ids: number[] }[]) {
     const salida: { tipo: TipoPareja; id: number; monto: number }[] = [];
     for (const p of parejas) {
       const ids = [...new Set(p.ids)];
       let filas: { id: number; monto: number }[] = [];
       if (p.tipo === 'COBRO') {
-        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "monto"::float8 AS "monto" FROM "ContabCobro" WHERE "companyId" = ${companyId} AND "forma" <> 'RETENCION' AND "id" = ANY(${ids}::int[])`;
+        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "monto"::float8 AS "monto" FROM "ContabCobro" WHERE "companyId" = ${companyId} AND "emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND "forma" <> 'RETENCION' AND "id" = ANY(${ids}::int[])`;
       } else if (p.tipo === 'PAGO_GASTO') {
-        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "monto"::float8 AS "monto" FROM "ContabPagoGasto" WHERE "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])`;
+        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "monto"::float8 AS "monto" FROM "ContabPagoGasto" WHERE "companyId" = ${companyId} AND "emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND "id" = ANY(${ids}::int[])`;
       } else if (p.tipo === 'PAGO_CUSTODIA') {
-        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "total"::float8 AS "monto" FROM "ContabPagoCustodia" WHERE "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])`;
+        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "total"::float8 AS "monto" FROM "ContabPagoCustodia" WHERE "companyId" = ${companyId} AND "emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND "id" = ANY(${ids}::int[])`;
       } else {
-        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "total"::float8 AS "monto" FROM "ContabCajaChicaReposicion" WHERE "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])`;
+        filas = await db.$queryRaw<{ id: number; monto: number }[]>`SELECT "id", "total"::float8 AS "monto" FROM "ContabCajaChicaReposicion" WHERE "companyId" = ${companyId} AND "emisorId" IS NOT DISTINCT FROM ${emisorId}::int AND "id" = ANY(${ids}::int[])`;
       }
-      if (filas.length !== ids.length) throw new BadRequestException('Alguno de los cobros o pagos elegidos ya no existe. Actualiza la pantalla.');
+      if (filas.length !== ids.length) {
+        // ¿Existen pero son de otra empresa? (las empresas no se cruzan)
+        const tabla = { COBRO: 'ContabCobro', PAGO_GASTO: 'ContabPagoGasto', PAGO_CUSTODIA: 'ContabPagoCustodia', REPOSICION_CAJA: 'ContabCajaChicaReposicion' }[p.tipo];
+        const [{ n }] = await db.$queryRawUnsafe<{ n: number }[]>(`SELECT COUNT(*)::int AS "n" FROM "${tabla}" WHERE "companyId" = $1 AND "id" = ANY($2::int[])`, companyId, ids);
+        if (n === ids.length) throw new BadRequestException('Ese cobro o pago es de otra empresa. Un movimiento del banco solo se concilia con cobros y pagos de su misma empresa.');
+        throw new BadRequestException('Alguno de los cobros o pagos elegidos ya no existe. Actualiza la pantalla.');
+      }
       for (const f of filas) salida.push({ tipo: p.tipo, id: f.id, monto: r2(f.monto) });
     }
     return salida;
@@ -312,11 +325,13 @@ export class ConciliacionService implements OnModuleInit {
     });
     try {
       await this.prisma.$transaction(async (tx) => {
-        const [m] = await tx.$queryRaw<{ id: number; monto: number; estado: string }[]>`
-          SELECT "id", "monto"::float8 AS "monto", "estado" FROM "ContabExtractoMov" WHERE "id" = ${movId} AND "companyId" = ${companyId} FOR UPDATE`;
+        const [m] = await tx.$queryRaw<{ id: number; monto: number; estado: string; emisorId: number | null }[]>`
+          SELECT m."id", m."monto"::float8 AS "monto", m."estado", COALESCE(m."emisorId", x."emisorId") AS "emisorId"
+          FROM "ContabExtractoMov" m JOIN "ContabExtracto" x ON x."id" = m."extractoId"
+          WHERE m."id" = ${movId} AND m."companyId" = ${companyId} FOR UPDATE OF m`;
         if (!m) throw new NotFoundException('Movimiento no encontrado.');
         if (m.estado === 'CONCILIADO') throw new BadRequestException('Ese movimiento ya está conciliado. Deshazlo primero para cambiarlo.');
-        const filas = await this.resolverParejas(tx, companyId, parejas);
+        const filas = await this.resolverParejas(tx, companyId, m.emisorId, parejas);
         const entrada = m.monto > 0;
         if (parejas.some((p) => esEntrada(p.tipo) !== entrada)) {
           throw new BadRequestException(entrada ? 'Un crédito del banco solo se concilia con cobros.' : 'Un débito del banco solo se concilia con pagos.');
@@ -345,11 +360,11 @@ export class ConciliacionService implements OnModuleInit {
   async confirmarPropuestas(companyId: number, userId: number, extractoId: number, items: { movId?: number; clave?: string }[]) {
     if (!Array.isArray(items) || !items.length) throw new BadRequestException('Elige al menos un movimiento.');
     if (items.length > 1000) throw new BadRequestException('Confirma hasta 1000 movimientos por vez.');
-    const [e] = await this.prisma.$queryRaw<{ desde: string | null; hasta: string | null }[]>`
-      SELECT "desde"::text AS "desde", "hasta"::text AS "hasta" FROM "ContabExtracto" WHERE "id" = ${extractoId} AND "companyId" = ${companyId}`;
+    const [e] = await this.prisma.$queryRaw<{ emisorId: number | null; desde: string | null; hasta: string | null }[]>`
+      SELECT "emisorId", "desde"::text AS "desde", "hasta"::text AS "hasta" FROM "ContabExtracto" WHERE "id" = ${extractoId} AND "companyId" = ${companyId}`;
     if (!e) throw new NotFoundException('Estado de cuenta no encontrado.');
     const pendientes = (await this.movimientos(companyId, extractoId)).filter((m) => m.estado === 'PENDIENTE');
-    const unidades = e.desde && e.hasta ? await this.unidadesLibres(companyId, e.desde, e.hasta) : [];
+    const unidades = e.desde && e.hasta ? await this.unidadesLibres(companyId, e.emisorId, e.desde, e.hasta) : [];
     const propuestas = proponerCoincidencias(pendientes as MovimientoParaPareja[], unidades);
     let confirmados = 0;
     const omitidos: { movId: number; motivo: string }[] = [];
@@ -399,10 +414,11 @@ export class ConciliacionService implements OnModuleInit {
 
   /** Cobros o pagos libres del lado que corresponde al movimiento (crédito → cobros; débito → pagos), con buscador. */
   async candidatos(companyId: number, movId: number, q?: string) {
-    const [m] = await this.prisma.$queryRaw<{ fecha: string; monto: number }[]>`
-      SELECT "fecha"::text AS "fecha", "monto"::float8 AS "monto" FROM "ContabExtractoMov" WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
+    const [m] = await this.prisma.$queryRaw<{ fecha: string; monto: number; emisorId: number | null }[]>`
+      SELECT m."fecha"::text AS "fecha", m."monto"::float8 AS "monto", COALESCE(m."emisorId", x."emisorId") AS "emisorId"
+      FROM "ContabExtractoMov" m JOIN "ContabExtracto" x ON x."id" = m."extractoId" WHERE m."id" = ${movId} AND m."companyId" = ${companyId}`;
     if (!m) throw new NotFoundException('Movimiento no encontrado.');
-    const unidades = (await this.unidadesLibres(companyId, sumarDias(m.fecha, -180), sumarDias(m.fecha, 180)))
+    const unidades = (await this.unidadesLibres(companyId, m.emisorId, sumarDias(m.fecha, -180), sumarDias(m.fecha, 180)))
       .filter((u) => esEntrada(u.tipo) === m.monto > 0);
     const texto = (q ?? '').trim().toLowerCase();
     const dist = (a: string) => Math.abs(new Date(`${a}T00:00:00Z`).getTime() - new Date(`${m.fecha}T00:00:00Z`).getTime());

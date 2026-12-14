@@ -44,7 +44,14 @@ export class CreateTaskDto {
   @IsOptional()
   @IsArray()
   @IsNumber({}, { each: true })
+  /** Responsables: quienes deben hacer la tarea (uno o varios). */
   assigneeIds?: number[];
+
+  /** En copia: solo están al tanto (avisos y comentarios). */
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  ccIds?: number[];
 
   @IsOptional()
   // «CANCELLED» se retiró: ya no se ofrece ni se acepta. Sigue en el enum de la base solo para las tareas viejas.

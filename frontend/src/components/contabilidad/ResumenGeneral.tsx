@@ -3,6 +3,7 @@ import { Dona } from '../ventas/dashboard/DashboardGraficos';
 import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
@@ -12,6 +13,12 @@ import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
  * Vista de todo Contabilidad en un vistazo: lo que se factura y se cobra (clientes) junto a lo que se paga
  * a chofer y custodios (personal). Cada pestaña del Dashboard tiene el detalle.
  */
+/** «Falta pagar $X · + $Y por asignar»: lo por asignar (viajes sin empresa deducible) va aparte, sin mezclarse con la cifra de la empresa. */
+function textoFaltaPagar(porPagar: number, porAsignar: number): string | null {
+  const partes = [porPagar > 0 ? `Falta pagar ${dinero(porPagar)}` : '', porAsignar > 0 ? `+ ${dinero(porAsignar)} por asignar` : ''].filter(Boolean);
+  return partes.length ? partes.join(' · ') : null;
+}
+
 export default function ResumenGeneral({
   desde, hasta, segmento, opciones, onVerLista, onPorFacturar, onDetalle,
 }: {
@@ -26,6 +33,7 @@ export default function ResumenGeneral({
   const [fact, setFact] = useState<FacturacionDashboard | null>(null);
   const [cust, setCust] = useState<any>(null);
   const [error, setError] = useState(false);
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -37,7 +45,7 @@ export default function ResumenGeneral({
     } catch {
       setError(true);
     }
-  }, [desde, hasta, segmento.sector, segmento.tipoNegocio]);
+  }, [desde, hasta, segmento.sector, segmento.tipoNegocio, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar]);
 
   if (!fact || !cust) return <Cargando error={error} onReintentar={cargar} />;
@@ -63,7 +71,7 @@ export default function ResumenGeneral({
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
-        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={porPagar > 0 ? `Falta pagar ${dinero(porPagar)}` : `${k.viajes_finalizados} viaje(s), todo pagado`} onClick={() => onDetalle('custodias')} />
+        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={textoFaltaPagar(porPagar, k.por_asignar_usd ?? 0) ?? `${k.viajes_finalizados} viaje(s), todo pagado`} onClick={() => onDetalle('custodias')} />
         <Contador titulo="Por facturar" valor={fact.nPorFacturar} color="#718096" detalle="Ventas ganadas sin factura" onClick={onPorFacturar} />
       </KpiFila>
 

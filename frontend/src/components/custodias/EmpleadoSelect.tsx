@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
 import { getGuardias } from '../../services/entidades.service';
 import { getOpcionesGuardias } from '../../services/guardiasListado.service';
-import NuevaPersonaModal from './NuevaPersonaModal';
+import PersonaFichaModal from '../personal/padron/PersonaFichaModal';
+import { getPersonaPadron } from '../../services/padron.service';
 import PonerCedulaModal from './PonerCedulaModal';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -15,6 +16,8 @@ interface Empleado {
   status?: string;
   /** Aún no tiene cédula o documento cargado en RRHH (la cédula llega vacía). */
   sinCedula?: boolean;
+  /** Tiene marcada «Es custodio» en su ficha (solo lo informa el selector de viajes). */
+  esCustodio?: boolean;
 }
 
 // Cada selector carga su propia lista al abrirse, así que una persona creada en uno no la vería el de al lado
@@ -160,13 +163,19 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   // elegido: por eso solo cuenta como selección exacta si la persona todavía no ha tecleado en este cuadro.
   const isExactSelection = value.nombre && search.trim().toLowerCase() === value.nombre.trim().toLowerCase() && (permitirCrear || !tecleado);
   
-  const filtered = empleados.filter((e) => {
+  const coincidentes = empleados.filter((e) => {
     if (e.cedula && excludeCedulas.includes(e.cedula)) return false;
     if (excludeNombres.some((n) => n && n.trim().toLowerCase() === e.name.trim().toLowerCase())) return false;
     if (!search.trim() || isExactSelection) return true;
     const term = sinTildes(search.trim());
     return sinTildes(e.name).includes(term) || (cedulaMostrable(e.cedula) !== '' && e.cedula.toLowerCase().includes(term));
   });
+
+  // Primero los marcados «Es custodio» y después el resto (una persona recién creada entra al final de la lista local).
+  const filtered = source === 'CUSTODIAS' ? [...coincidentes.filter((e) => e.esCustodio), ...coincidentes.filter((e) => !e.esCustodio)] : coincidentes;
+  // Solo el selector de viajes (CUSTODIAS) informa «Es custodio»; si nadie está marcado no hay grupos que separar.
+  const nCustodios = filtered.filter((e) => e.esCustodio).length;
+  const agrupar = source === 'CUSTODIAS' && nCustodios > 0;
 
   // La fila resaltada vuelve a la primera cuando cambia lo escrito, y se mantiene a la vista al moverse con el teclado.
   useEffect(() => { setActivo(0); setNavegado(false); }, [search, open]);
@@ -207,9 +216,21 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     if (!permitirCrear) onChange({ nombre: v, cedula: '' });
   }
 
-  // La persona recién creada entra a la lista local y queda elegida.
-  function alCrear(p: { name: string; cedula: string; sinCedula?: boolean }) {
-    const nueva: Empleado = { name: p.name, cedula: p.cedula, sinCedula: p.sinCedula, status: 'Inscrito' };
+  // La persona recién creada (con la ficha única, la misma de RRHH) entra a la lista local y queda elegida. Se pide al servidor tal
+  // como quedó guardada para usar su nombre y su cédula exactos.
+  async function alCrearConFicha(r: { nombre: string; id?: number; cedula?: string | null }) {
+    let creada = { name: r.nombre, cedula: r.cedula ?? '', sinCedula: !r.cedula, esCustodio: source === 'CUSTODIAS' };
+    if (r.id !== undefined) {
+      try {
+        const p = await getPersonaPadron({ id: r.id });
+        creada = { name: p.nombre, cedula: p.cedula ?? '', sinCedula: !p.cedula, esCustodio: p.esCustodio };
+      } catch { /* se usa lo que devolvió el formulario */ }
+    }
+    alCrear(creada);
+  }
+
+  function alCrear(p: { name: string; cedula: string; sinCedula?: boolean; esCustodio?: boolean }) {
+    const nueva: Empleado = { name: p.name, cedula: p.cedula, sinCedula: p.sinCedula, esCustodio: p.esCustodio, status: 'Inscrito' };
     setEmpleados((prev) => unirPersona(prev, nueva));
     window.dispatchEvent(new CustomEvent(EVENTO_PERSONA_CREADA, { detail: nueva }));
     setCreando(false);
@@ -326,12 +347,21 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               </div>
             ) : (
               filtered.map((e, idx) => {
+                // Con personal marcado «Es custodio», la lista se parte en dos grupos con su etiqueta; nunca se bloquea elegir a nadie.
+                const encabezado = agrupar && (idx === 0 || !!filtered[idx - 1].esCustodio !== !!e.esCustodio)
+                  ? (e.esCustodio ? `Custodios (${nCustodios})` : `Otro personal (${filtered.length - nCustodios})`)
+                  : null;
                 const documento = cedulaMostrable(e.cedula);
                 const elegido = !!value.nombre && value.nombre.trim().toLowerCase() === e.name.trim().toLowerCase();
                 const resaltada = idx === activo;
                 return (
+                  <Fragment key={`${e.cedula}|${e.name}`}>
+                  {encabezado && (
+                    <div data-testid="empleado-grupo" style={{ padding: '5px 14px', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: e.esCustodio ? '#1e3a5f' : '#94a3b8', background: e.esCustodio ? '#e8f0fb' : '#f8fafc', borderTop: idx === 0 ? 'none' : '1px solid #e2e8f0', borderBottom: '1px solid #eef2f7' }}>
+                      {encabezado}
+                    </div>
+                  )}
                   <div
-                    key={`${e.cedula}|${e.name}`}
                     role="option"
                     aria-selected={elegido}
                     data-activo={resaltada ? 'true' : undefined}
@@ -380,6 +410,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
                       </span>
                     )}
                   </div>
+                  </Fragment>
                 );
               })
             )}
@@ -412,10 +443,11 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         // Los eventos de React suben por el árbol aunque la ventana se pinte en <body>: sin esto, Enter dentro de «Crear
         // persona» también enviaba el formulario del viaje que está debajo.
         <div onSubmit={(e) => e.stopPropagation()}>
-          <NuevaPersonaModal
-            nombreInicial={isExactSelection ? '' : search.trim()}
+          <PersonaFichaModal
+            // Desde viajes de Custodias la casilla «Es custodio» nace marcada (se puede desmarcar); desde Operaciones, desmarcada.
+            esCustodioInicial={source === 'CUSTODIAS'}
             onClose={() => setCreando(false)}
-            onCreada={alCrear}
+            onGuardado={(r) => void alCrearConFicha(r)}
           />
         </div>,
         document.body,

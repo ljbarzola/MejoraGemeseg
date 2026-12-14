@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarCheck, Check, MapPin, RefreshCw, ShieldAlert, Sparkles, X } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
+import FilterField from '../common/FilterField';
+import { getUser } from '../../services/auth.service';
 import {
   aceptarPropuestaVisita,
   generarSemanaPropuesta,
   getFueraDeZona,
   getSemanaPropuesta,
+  getVendedoresVisitas,
   incluirEnSemana,
   rechazarPropuestaVisita,
   type FueraDeZona,
@@ -54,6 +57,13 @@ const etiqueta: React.CSSProperties = { fontSize: 11.5, fontWeight: 700, color: 
  * (lo lee el agente la próxima vez). Nada se agenda solo.
  */
 export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada: () => void }) {
+  const yo = getUser();
+  const esGerencia = yo?.role === 'ADMIN' || yo?.role === 'MANAGER';
+  // Quién se mira. Un vendedor solo ve lo suyo (el servidor lo impone). Gerencia arranca viendo a todo el equipo
+  // y puede elegir «Mi semana» (para planificar la suya) o a un vendedor. Valores: 'todos' | 'mine' | id de la persona.
+  const [vista, setVista] = useState<string>(esGerencia ? 'todos' : 'mine');
+  const [vendedores, setVendedores] = useState<{ id: number; nombre: string }[]>([]);
+  const esMia = vista === 'mine' || vista === String(yo?.id);
   const [semana, setSemana] = useState<SemanaPropuesta | null>(null);
   const [cargando, setCargando] = useState(true);
   const [generando, setGenerando] = useState(false);
@@ -91,15 +101,22 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
 
   const cargar = useCallback(() => {
     setCargando(true);
-    getSemanaPropuesta()
+    // Gerencia siempre manda a quién mira (si no, el servidor le devuelve a todo el equipo); un vendedor no manda nada.
+    const quien = !esGerencia ? undefined : vista === 'todos' ? 'todos' : vista === 'mine' ? yo?.id : Number(vista);
+    getSemanaPropuesta(undefined, quien)
       .then(setSemana)
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar la semana propuesta. Intenta de nuevo.')))
       .finally(() => setCargando(false));
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `yo` no cambia mientras la pantalla está abierta.
+  }, [esGerencia, vista]);
   const cargarFuera = useCallback(() => {
     getFueraDeZona().then(setFuera).catch(() => setFuera(null));
   }, []);
-  useEffect(() => { cargar(); cargarFuera(); }, [cargar, cargarFuera]);
+  useEffect(() => { cargar(); }, [cargar]);
+  useEffect(() => { cargarFuera(); }, [cargarFuera]);
+  useEffect(() => {
+    if (esGerencia) getVendedoresVisitas().then(setVendedores).catch(() => setVendedores([]));
+  }, [esGerencia]);
 
   const planificar = async (regenerar: boolean, ajuste?: string) => {
     setGenerando(true);
@@ -224,6 +241,20 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
     <div style={{ marginTop: 16 }}>
       <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
 
+      {esGerencia && (
+        <div className="filter-bar" style={{ marginBottom: 12 }}>
+          <div className="filter-bar-fields filter-bar-fields--etiquetas">
+            <FilterField label="Vendedor">
+              <select className="filter-select" value={vista} onChange={(e) => setVista(e.target.value)} aria-label="Vendedor">
+                <option value="todos">Todos los vendedores</option>
+                <option value="mine">Mi semana</option>
+                {vendedores.filter((v) => v.id !== yo?.id).map((v) => <option key={v.id} value={String(v.id)}>{v.nombre}</option>)}
+              </select>
+            </FilterField>
+          </div>
+        </div>
+      )}
+
       <div style={{ ...caja, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontWeight: 700, color: '#2d3748', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -231,9 +262,11 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
             {semana && <span className="cot-muted" style={{ fontWeight: 400 }}>· {diaLargo(semana.semanaInicio)} al {diaLargo(semana.semanaFin)}</span>}
           </div>
           <div className="cot-muted" style={{ fontSize: 13, marginTop: 2 }}>
-            El Agente Planificador de Visitas revisa tus oportunidades, cotizaciones y metas, y aprende de tus ventas ganadas para sugerirte también negocios nuevos cerca de ti (verificados en el mapa). Tú decides cuáles sí.
+            {esMia
+              ? 'El Agente Planificador de Visitas revisa tus oportunidades, cotizaciones y metas, y aprende de tus ventas ganadas para sugerirte también negocios nuevos cerca de ti (verificados en el mapa). Tú decides cuáles sí.'
+              : 'Estás mirando las ideas del Agente Planificador de Visitas de tu equipo. Cada vendedor aprueba o rechaza las suyas; aquí solo puedes verlas.'}
           </div>
-          {base && (
+          {esMia && base && (
             <div className="cot-muted" style={{ fontSize: 12.5, marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
               <MapPin size={12} aria-hidden /> Planificado desde: <strong>{[base.ciudad, base.provincia].filter(Boolean).join(', ') || 'tu ubicación'}</strong>
               {base.fuente === 'PERFIL' ? ' (la Ubicación de tu usuario)' : ' (el lugar de tu última visita; tu usuario no tiene Ubicación)'}
@@ -241,12 +274,12 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
           )}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          {propuestas.length > 0 && (
+          {esMia && propuestas.length > 0 && (
             <button className="btn-secondary" onClick={() => { setFeedback(''); setReproponer(true); }} disabled={generando}>
               <RefreshCw size={14} aria-hidden /> {generando ? 'Armando...' : 'Volver a proponer'}
             </button>
           )}
-          {propuestas.length === 0 && (
+          {esMia && propuestas.length === 0 && (
             <button className="auth-btn" onClick={() => planificar(false)} disabled={generando || cargando}>
               <Sparkles size={14} aria-hidden /> {generando ? 'Armando tu semana...' : 'Planificar mi semana'}
             </button>
@@ -265,7 +298,7 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
         <div style={{ background: '#ebf8ff', border: '1px solid #90cdf4', color: '#2b6cb0', borderRadius: 10, padding: '10px 14px', marginTop: 12, fontSize: '0.85rem' }}>{aviso}</div>
       )}
 
-      {fuera && fuera.lejos.length + fuera.sinUbicacion.length > 0 && (
+      {esMia && fuera && fuera.lejos.length + fuera.sinUbicacion.length > 0 && (
         <div style={{ ...caja, marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', justifyContent: 'space-between' }}>
           <div style={{ fontSize: 13.5, color: '#4a5568' }}>
             <strong>Quedaron fuera de tu semana {textoCuantos([...fuera.lejos, ...fuera.sinUbicacion])}.</strong>{' '}
@@ -283,12 +316,18 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
       ) : propuestas.length === 0 ? (
         <div className="empty-state" style={{ marginTop: 16 }}>
           <div style={{ fontSize: 36, marginBottom: 8 }}>🗓️</div>
-          <div>Todavía no hay una semana propuesta. Pulsa «Planificar mi semana» y revisa lo que te sugiero.</div>
+          <div>
+            {esMia
+              ? 'Todavía no hay una semana propuesta. Pulsa «Planificar mi semana» y revisa lo que te sugiero.'
+              : 'Todavía no hay ideas propuestas esta semana para esta selección. Cada vendedor pulsa «Planificar mi semana» en su pantalla.'}
+          </div>
         </div>
       ) : (
         <>
           <p className="cot-muted" style={{ margin: '12px 0 0', fontSize: 13 }}>
-            {pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? 'idea' : 'ideas'} por decidir.` : 'Ya decidiste todas las ideas de esta semana.'}
+            {esMia
+              ? (pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? 'idea' : 'ideas'} por decidir.` : 'Ya decidiste todas las ideas de esta semana.')
+              : (pendientes > 0 ? `Hay ${pendientes} ${pendientes === 1 ? 'idea pendiente' : 'ideas pendientes'} de decidir por el equipo.` : 'El equipo ya decidió todas las ideas de esta semana.')}
           </p>
           <div style={{ display: 'grid', gap: 18, marginTop: 10 }}>
             {dias.map((d) => (
@@ -312,6 +351,11 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
                           </span>
                         )}
                       </div>
+                      {p.userId !== yo?.id && (
+                        <div className="cot-muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                          Vendedor: <strong>{p.vendedorNombre || 'Sin nombre'}</strong>
+                        </div>
+                      )}
                       {p.tipo === 'NUEVO' && (
                         <div style={{ marginTop: 6 }}>
                           <span
@@ -349,9 +393,9 @@ export default function PlanSemanaPropuesta({ onVisitaCreada }: { onVisitaCreada
                         <div><div style={etiqueta}>Por qué ahora</div>{p.motivo}</div>
                         {p.ofrecer && <div><div style={etiqueta}>Qué ofrecer</div>{p.ofrecer}</div>}
                         {p.preguntar && <div><div style={etiqueta}>Qué preguntar</div>{p.preguntar}</div>}
-                        {p.estado === 'RECHAZADA' && p.motivoRechazo && <div><div style={etiqueta}>Tu motivo</div>{p.motivoRechazo}</div>}
+                        {p.estado === 'RECHAZADA' && p.motivoRechazo && <div><div style={etiqueta}>{p.userId === yo?.id ? 'Tu motivo' : 'Motivo del rechazo'}</div>{p.motivoRechazo}</div>}
                       </div>
-                      {p.estado === 'PENDIENTE' && (
+                      {p.estado === 'PENDIENTE' && p.userId === yo?.id && (
                         <div style={{ display: 'flex', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
                           <button className="btn-secondary" onClick={() => abrirRechazo(p)} disabled={trabajando === p.id}>
                             <X size={14} aria-hidden /> Rechazar

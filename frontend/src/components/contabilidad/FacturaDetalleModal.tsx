@@ -208,6 +208,7 @@ export default function FacturaDetalleModal({
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px 16px' }}>
+                {dato('Empresa que factura', f.emisorNombre ?? 'Sin empresa')}
                 {dato('Cliente', f.clienteNombre)}
                 {dato(TIPO_ID_LABEL[f.clienteTipoId] ?? 'Identificación', f.clienteIdentificacion || 'Sin identificación')}
                 {dato('Correo', f.clienteEmail)}
