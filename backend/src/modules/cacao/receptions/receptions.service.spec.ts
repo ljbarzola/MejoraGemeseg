@@ -23,6 +23,8 @@ function armar() {
     cacaoReception: { findFirst: jest.fn().mockResolvedValue(null) },
     // Cuántas pesadas tiene cada entrega (la lista lo consulta aparte).
     cacaoReceptionWeighing: { groupBy: jest.fn().mockResolvedValue([]) },
+    // Cuántas correcciones tiene cada entrega protegida (la lista también lo consulta aparte).
+    cacaoReceptionCorrection: { groupBy: jest.fn().mockResolvedValue([]) },
     cacaoPunto: {
       findFirst: jest.fn(),
       count: jest.fn().mockResolvedValue(0),
