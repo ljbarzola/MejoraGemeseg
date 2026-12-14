@@ -12,6 +12,9 @@ import {
   TOLERANCIA_IVA, ivaCalculado, leerFacturaXml, normalizarNumero, problemaIdentificacionProveedor, totalesGasto,
   type SubtotalesGasto,
 } from './gastos.util';
+import { asegurarEsquemaContabilidad } from './emisores.schema';
+import { EmisoresService } from './emisores.service';
+import { nombresEmisores } from './emisores-nombres.util';
 
 type Db = Prisma.TransactionClient;
 
@@ -51,6 +54,8 @@ export interface GastoDto {
   fechaPago?: string;
   referenciaPago?: string;
   origen?: string;
+  /** Empresa a la que pertenece el gasto (obligatoria al crear; no se cambia después). */
+  emisorId?: number;
 }
 
 export interface PagoGastoDto {
@@ -67,6 +72,8 @@ export interface GastoFila {
   proveedorId: number;
   proveedorNombre: string;
   proveedorIdentificacion: string;
+  emisorId: number | null;
+  emisorNombre: string;
   tipoComprobante: string;
   numero: string;
   autorizacion: string;
@@ -100,7 +107,7 @@ export interface GastoFila {
 type GastoFilaBd = Omit<GastoFila, 'retencion'>;
 
 const COLUMNAS_GASTO = Prisma.sql`g."id", g."proveedorId", p."razonSocial" AS "proveedorNombre", p."identificacion" AS "proveedorIdentificacion",
-  g."tipoComprobante", g."numero", g."autorizacion", g."fechaEmision"::text AS "fechaEmision", g."sustento", g."categoria",
+  g."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", g."tipoComprobante", g."numero", g."autorizacion", g."fechaEmision"::text AS "fechaEmision", g."sustento", g."categoria",
   g."centroCosto", g."descripcion",
   g."subtotal15"::float8 AS "subtotal15", g."subtotal5"::float8 AS "subtotal5", g."subtotal0"::float8 AS "subtotal0",
   g."subtotalNoObjeto"::float8 AS "subtotalNoObjeto", g."subtotalExento"::float8 AS "subtotalExento",
@@ -150,11 +157,11 @@ const TIPOS_ADJUNTO: Record<string, string> = {
 export class GastosService implements OnModuleInit {
   private readonly logger = new Logger(GastosService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
 
   async onModuleInit() {
     try {
-      for (const ddl of GASTOS_DDL) await this.prisma.$executeRawUnsafe(ddl);
+      await asegurarEsquemaContabilidad(this.prisma);
     } catch (err) {
       this.logger.warn(`No se pudieron asegurar las tablas de Gastos: ${(err as Error).message}`);
     }
@@ -169,7 +176,8 @@ export class GastosService implements OnModuleInit {
 
   // ───────────── Proveedores ─────────────
 
-  async listarProveedores(companyId: number) {
+  /** Los proveedores son de TODA la cuenta; solo sus cifras (gastos, saldo, vencido) respetan las empresas marcadas. */
+  async listarProveedores(companyId: number, emisorIds?: number[]) {
     const hoy = diaEcuador(new Date());
     return this.prisma.$queryRaw<unknown[]>`
       SELECT p."id", p."tipoIdentificacion", p."identificacion", p."razonSocial", p."nombreComercial", p."email", p."telefono",
@@ -184,6 +192,7 @@ export class GastosService implements OnModuleInit {
                 THEN g."total" - COALESCE((SELECT SUM(x."monto") FROM "ContabPagoGasto" x WHERE x."gastoId" = g."id"), 0) ELSE 0 END) AS "vencido",
           MAX(g."fechaEmision")::text AS "ultimoGasto"
         FROM "ContabGasto" g WHERE g."proveedorId" = p."id" AND g."estado" <> 'ANULADO'
+          AND (${emisorIds ?? null}::int[] IS NULL OR g."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ) s ON TRUE
       WHERE p."companyId" = ${companyId}
       ORDER BY p."razonSocial"`;
@@ -289,13 +298,14 @@ export class GastosService implements OnModuleInit {
 
   // ───────────── Gastos ─────────────
 
-  async listarGastos(companyId: number, desde?: string, hasta?: string, proveedorId?: number) {
+  async listarGastos(companyId: number, desde?: string, hasta?: string, proveedorId?: number, emisorIds?: number[]) {
     if (desde && !fechaValida(desde)) throw new BadRequestException('La fecha «desde» no es válida.');
     if (hasta && !fechaValida(hasta)) throw new BadRequestException('La fecha «hasta» no es válida.');
     const filasBd = await this.prisma.$queryRaw<GastoFilaBd[]>`
       SELECT ${COLUMNAS_GASTO}
-      FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId"
+      FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId" LEFT JOIN "ContabEmisor" e ON e."id" = g."emisorId"
       WHERE g."companyId" = ${companyId}
+        AND (${emisorIds ?? null}::int[] IS NULL OR g."emisorId" = ANY(${emisorIds ?? null}::int[]))
         AND (${desde ?? null}::date IS NULL OR g."fechaEmision" >= ${desde ?? null}::date)
         AND (${hasta ?? null}::date IS NULL OR g."fechaEmision" <= ${hasta ?? null}::date)
         AND (${proveedorId ?? null}::int IS NULL OR g."proveedorId" = ${proveedorId ?? null}::int)
@@ -314,7 +324,7 @@ export class GastosService implements OnModuleInit {
   async detalleGasto(companyId: number, id: number, db: Db = this.prisma) {
     const [gBd] = await db.$queryRaw<GastoFilaBd[]>`
       SELECT ${COLUMNAS_GASTO}
-      FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId"
+      FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId" LEFT JOIN "ContabEmisor" e ON e."id" = g."emisorId"
       WHERE g."id" = ${id} AND g."companyId" = ${companyId}`;
     if (!gBd) throw new NotFoundException('No se encontró el gasto.');
     const [ret = null] = await db.$queryRaw<{ id: number; numero: string; total: number }[]>`
@@ -420,10 +430,12 @@ export class GastosService implements OnModuleInit {
   }
 
   async crearGasto(companyId: number, userId: number, dto: GastoDto) {
+    // La empresa es obligatoria y se valida contra la cuenta de la sesión (nunca se confía en el cuerpo).
+    const emisor = await this.emisores.exigir(companyId, dto?.emisorId);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const d = await this.limpiarGasto(tx, companyId, dto ?? {});
-        return this.insertarGasto(tx, companyId, userId, d, d.origen);
+        return this.insertarGasto(tx, companyId, userId, d, d.origen, emisor.id);
       });
       return this.detalleGasto(companyId, id);
     } catch (err) {
@@ -433,18 +445,18 @@ export class GastosService implements OnModuleInit {
   }
 
   private async insertarGasto(tx: Db, companyId: number, userId: number,
-    d: Awaited<ReturnType<GastosService['limpiarGasto']>>, origen: string): Promise<number> {
+    d: Awaited<ReturnType<GastosService['limpiarGasto']>>, origen: string, emisorId: number): Promise<number> {
     await this.exigirNoDuplicado(tx, companyId, d.proveedorId, d.numero);
     const [g] = await tx.$queryRaw<{ id: number }[]>`
-      INSERT INTO "ContabGasto" ("companyId", "proveedorId", "tipoComprobante", "numero", "autorizacion", "fechaEmision", "sustento",
+      INSERT INTO "ContabGasto" ("companyId", "emisorId", "proveedorId", "tipoComprobante", "numero", "autorizacion", "fechaEmision", "sustento",
         "categoria", "centroCosto", "descripcion", "subtotal15", "subtotal5", "subtotal0", "subtotalNoObjeto", "subtotalExento",
         "subtotal", "iva", "total", "formaPago", "fechaVencimiento", "origen", "createdBy")
-      VALUES (${companyId}, ${d.proveedorId}, ${d.tipo}, ${d.numero}, ${d.autorizacion}, ${d.fechaEmision}::date, ${d.sustento},
+      VALUES (${companyId}, ${emisorId}, ${d.proveedorId}, ${d.tipo}, ${d.numero}, ${d.autorizacion}, ${d.fechaEmision}::date, ${d.sustento},
         ${d.categoria}, ${d.centroCosto}, ${d.descripcion}, ${d.montos.subtotal15}, ${d.montos.subtotal5}, ${d.montos.subtotal0},
         ${d.montos.subtotalNoObjeto}, ${d.montos.subtotalExento}, ${d.subtotal}, ${d.iva}, ${d.total}, ${d.formaPago},
         ${d.fechaVencimiento}::date, ${origen}, ${userId})
       RETURNING "id"`;
-    if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, g.id, d);
+    if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, g.id, d, emisorId);
     return g.id;
   }
 
@@ -452,16 +464,17 @@ export class GastosService implements OnModuleInit {
    * Etapa 2 · Caja chica: la reposición del fondo crea, dentro de SU transacción, un gasto de contado por cada gasto menor
    * con comprobante (origen CAJA_CHICA). Valida igual que un gasto normal (duplicados, autorización, IVA...).
    */
-  async crearGastoEnTx(tx: Db, companyId: number, userId: number, dto: GastoDto): Promise<number> {
+  async crearGastoEnTx(tx: Db, companyId: number, userId: number, dto: GastoDto, emisorId: number): Promise<number> {
+    // La empresa del gasto es la de la caja que se repone: nunca viene del cuerpo.
     const d = await this.limpiarGasto(tx, companyId, { ...dto, formaPago: 'CONTADO' });
-    return this.insertarGasto(tx, companyId, userId, d, 'CAJA_CHICA');
+    return this.insertarGasto(tx, companyId, userId, d, 'CAJA_CHICA', emisorId);
   }
 
   private async pagoContado(tx: Db, companyId: number, userId: number, gastoId: number,
-    d: { total: number; medioPago: string; fechaPago: string; referenciaPago: string }) {
+    d: { total: number; medioPago: string; fechaPago: string; referenciaPago: string }, emisorId: number | null) {
     await tx.$executeRaw`
-      INSERT INTO "ContabPagoGasto" ("companyId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico", "createdBy")
-      VALUES (${companyId}, ${gastoId}, ${d.fechaPago}::date, ${d.total}, ${d.medioPago}, ${d.referenciaPago}, TRUE, ${userId})`;
+      INSERT INTO "ContabPagoGasto" ("companyId", "emisorId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico", "createdBy")
+      VALUES (${companyId}, ${emisorId}::int, ${gastoId}, ${d.fechaPago}::date, ${d.total}, ${d.medioPago}, ${d.referenciaPago}, TRUE, ${userId})`;
   }
 
   /** Editar: solo un gasto vigente sin abonos registrados a mano (si los tiene, primero se deshacen). */
@@ -473,6 +486,10 @@ export class GastosService implements OnModuleInit {
         if (actual.retencion) throw new BadRequestException(`Este gasto tiene la retención ${actual.retencion.numero}: anúlala antes de editar el gasto.`);
         if (actual.pagosManuales > 0) throw new BadRequestException('Este gasto ya tiene pagos registrados: deshazlos antes de editarlo.');
         if (actual.origen === 'CAJA_CHICA') throw new BadRequestException('Este gasto viene de una reposición de caja chica: corrígelo desde Caja chica.');
+        // La empresa de un gasto no se cambia al editar (sus pagos y su retención ya cuelgan de ella).
+        if (dto?.emisorId !== undefined && dto.emisorId !== null && Number(dto.emisorId) !== actual.emisorId) {
+          throw new BadRequestException('La empresa de un gasto no se puede cambiar. Anula el gasto y regístralo con la empresa correcta.');
+        }
         const d = await this.limpiarGasto(tx, companyId, { ...dto, origen: actual.origen });
         await this.exigirNoDuplicado(tx, companyId, d.proveedorId, d.numero, id);
         await tx.$executeRaw`
@@ -485,7 +502,7 @@ export class GastosService implements OnModuleInit {
             "fechaVencimiento" = ${d.fechaVencimiento}::date, "updatedAt" = NOW()
           WHERE "id" = ${id} AND "companyId" = ${companyId}`;
         await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`;
-        if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, id, d);
+        if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, id, d, actual.emisorId);
       });
     } catch (err) {
       if (this.esDuplicadoBd(err)) throw new ConflictException('Ese comprobante de este proveedor ya está registrado.');
@@ -559,7 +576,7 @@ export class GastosService implements OnModuleInit {
 
   // ───────────── Importar XML (vista previa, no guarda nada) ─────────────
 
-  async vistaPreviaXml(companyId: number, buffer?: Buffer) {
+  async vistaPreviaXml(companyId: number, buffer?: Buffer, emisorId?: number) {
     if (!buffer?.length) throw new BadRequestException('Elige el archivo XML de la factura.');
     if (buffer.length > 2 * 1024 * 1024) throw new BadRequestException('El XML pesa más de 2 MB: no parece una factura.');
     let datos;
@@ -580,9 +597,18 @@ export class GastosService implements OnModuleInit {
     }
     const problemaRuc = problemaIdentificacionProveedor('RUC', datos.proveedor.identificacion);
     if (!prov && problemaRuc) avisos.push(`El RUC del proveedor en el XML no pasa la validación: ${problemaRuc}`);
-    const [sri] = await this.prisma.$queryRaw<{ ruc: string | null }[]>`SELECT "ruc" FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`.catch(() => []);
-    if (sri?.ruc && datos.compradorIdentificacion && sri.ruc !== datos.compradorIdentificacion) {
-      avisos.push(`Esta factura no está a nombre de tu empresa: el comprador es ${datos.compradorRazonSocial || datos.compradorIdentificacion}.`);
+    // La factura recibida debe estar a nombre de la empresa que la registra: se sugiere la empresa cuyo RUC es el del comprador.
+    const empresas = await this.prisma.$queryRaw<{ id: number; nombre: string; ruc: string }[]>`
+      SELECT "id", "nombre", "ruc" FROM "ContabEmisor" WHERE "companyId" = ${companyId} AND "activo" = TRUE ORDER BY "esPrincipal" DESC, "id"`;
+    const delComprador = datos.compradorIdentificacion ? empresas.find((e) => e.ruc && e.ruc === datos.compradorIdentificacion) : undefined;
+    const elegida = emisorId ? empresas.find((e) => e.id === Number(emisorId)) : undefined;
+    const conRuc = empresas.some((e) => e.ruc);
+    if (datos.compradorIdentificacion && conRuc) {
+      if (!delComprador) {
+        avisos.push(`Esta factura no está a nombre de ninguna de tus empresas: el comprador es ${datos.compradorRazonSocial || datos.compradorIdentificacion}.`);
+      } else if (elegida && elegida.id !== delComprador.id && elegida.ruc) {
+        avisos.push(`Esta factura está a nombre de ${delComprador.nombre} (RUC ${delComprador.ruc}), no de ${elegida.nombre}: elige la empresa correcta.`);
+      }
     }
     if (datos.fechaEmision > diaEcuador(new Date())) avisos.push('La fecha de emisión del XML es futura: revísala.');
     const dias = datos.plazoDias ?? prov?.diasCredito ?? null;
@@ -594,6 +620,8 @@ export class GastosService implements OnModuleInit {
       formaPagoSugerida: dias && dias > 0 ? 'CREDITO' : 'CONTADO',
       fechaVencimientoSugerida: dias && dias > 0 ? sumarDias(datos.fechaEmision, dias) : null,
       duplicado: duplicado ? { id: duplicado.id, fechaEmision: duplicado.fechaEmision } : null,
+      /** Empresa cuyo RUC es el del comprador del XML (null si ninguna coincide). */
+      emisorSugeridoId: delComprador?.id ?? null,
     };
   }
 
@@ -609,8 +637,8 @@ export class GastosService implements OnModuleInit {
     const medio = texto(dto?.medio, 20).toUpperCase() || 'TRANSFERENCIA';
     if (!MEDIOS_PAGO_GASTO[medio]) throw new BadRequestException('El medio de pago no es válido.');
     await this.prisma.$transaction(async (tx) => {
-      const [g] = await tx.$queryRaw<{ estado: string; total: number; emision: string }[]>`
-        SELECT "estado", "total"::float8 AS "total", "fechaEmision"::text AS "emision"
+      const [g] = await tx.$queryRaw<{ estado: string; total: number; emision: string; emisorId: number | null }[]>`
+        SELECT "estado", "total"::float8 AS "total", "fechaEmision"::text AS "emision", "emisorId"
         FROM "ContabGasto" WHERE "id" = ${gastoId} AND "companyId" = ${companyId} FOR UPDATE`;
       if (!g) throw new NotFoundException('No se encontró el gasto.');
       if (g.estado === 'ANULADO') throw new BadRequestException('No se registran pagos en un gasto anulado.');
@@ -621,8 +649,8 @@ export class GastosService implements OnModuleInit {
       if (saldo <= TOLERANCIA) throw new BadRequestException('Este gasto ya está pagado por completo.');
       if (r2(monto) > saldo + TOLERANCIA) throw new BadRequestException(`El pago supera el saldo pendiente ($${saldo.toFixed(2)}).`);
       await tx.$executeRaw`
-        INSERT INTO "ContabPagoGasto" ("companyId", "gastoId", "fecha", "monto", "medio", "referencia", "banco", "observaciones", "createdBy")
-        VALUES (${companyId}, ${gastoId}, ${fecha}::date, ${r2(monto)}, ${medio}, ${texto(dto?.referencia, 200)},
+        INSERT INTO "ContabPagoGasto" ("companyId", "emisorId", "gastoId", "fecha", "monto", "medio", "referencia", "banco", "observaciones", "createdBy")
+        VALUES (${companyId}, ${g.emisorId}::int, ${gastoId}, ${fecha}::date, ${r2(monto)}, ${medio}, ${texto(dto?.referencia, 200)},
           ${texto(dto?.banco, 100)}, ${texto(dto?.observaciones, 1000)}, ${userId})`;
     });
     return this.detalleGasto(companyId, gastoId);
@@ -643,9 +671,9 @@ export class GastosService implements OnModuleInit {
   }
 
   /** Cuentas por pagar a hoy: documentos con saldo, resumen por proveedor y antigüedad (como la cartera de clientes). */
-  async cuentasPorPagar(companyId: number) {
+  async cuentasPorPagar(companyId: number, emisorIds?: number[]) {
     const hoy = diaEcuador(new Date());
-    const todos = await this.listarGastos(companyId);
+    const todos = await this.listarGastos(companyId, undefined, undefined, undefined, emisorIds);
     const documentos = todos.filter((g) => g.estado !== 'ANULADO' && g.saldo > TOLERANCIA);
     const porProveedor = new Map<number, {
       proveedorId: number; proveedorNombre: string; proveedorIdentificacion: string; documentos: number;
@@ -680,6 +708,7 @@ export class GastosService implements OnModuleInit {
     const total = r2(documentos.reduce((s, g) => s + g.saldo, 0));
     return {
       hoy,
+      empresas: await this.empresasIncluidas(companyId, emisorIds),
       totales: {
         total, documentos: documentos.length, proveedores: proveedores.length,
         vencido: r2(tramos.d1a30 + tramos.d31a60 + tramos.d61a90 + tramos.mas90), porVencer: r2(tramos.alDia), venceEn7: r2(venceEn7),
@@ -692,9 +721,14 @@ export class GastosService implements OnModuleInit {
 
   // ───────────── Reportes ─────────────
 
-  async reporteGastos(companyId: number, desdeIn?: string, hastaIn?: string) {
+  /** Nombres de las empresas que cubre un reporte (los Excel y la pantalla dicen qué empresas incluyen). */
+  async empresasIncluidas(companyId: number, emisorIds?: number[]): Promise<string[]> {
+    return nombresEmisores(this.prisma, companyId, emisorIds ?? (await this.emisores.ids(companyId)));
+  }
+
+  async reporteGastos(companyId: number, desdeIn?: string, hastaIn?: string, emisorIds?: number[]) {
     const { desde, hasta } = resolverPeriodo(undefined, desdeIn, hastaIn);
-    const filas = (await this.listarGastos(companyId, desde, hasta)).filter((g) => g.estado !== 'ANULADO');
+    const filas = (await this.listarGastos(companyId, desde, hasta, undefined, emisorIds)).filter((g) => g.estado !== 'ANULADO');
     type Acum = { gastos: number; subtotal: number; iva: number; total: number; saldo: number };
     const nuevo = (): Acum => ({ gastos: 0, subtotal: 0, iva: 0, total: 0, saldo: 0 });
     const meses = new Map<string, Acum & { mes: string }>();
@@ -718,6 +752,7 @@ export class GastosService implements OnModuleInit {
     const totales = cierra(filas.reduce((a, g) => { sumar(a, g); return a; }, nuevo()));
     return {
       periodo: { desde, hasta },
+      empresas: await this.empresasIncluidas(companyId, emisorIds),
       totales,
       meses: [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes)).map(cierra),
       categorias: [...categorias.values()].map(cierra).sort((a, b) => b.subtotal - a.subtotal),
@@ -730,17 +765,19 @@ export class GastosService implements OnModuleInit {
    * Resultado de gestión de un mes (NO es el estado de resultados contable): lo facturado sin IVA, menos las notas de crédito
    * sin IVA, menos los gastos sin IVA. El IVA no es ingreso ni gasto de la empresa, por eso se compara sin él.
    */
-  async resultadoGestion(companyId: number, mesIn?: string) {
+  async resultadoGestion(companyId: number, mesIn?: string, emisorIds?: number[]) {
     const mes = typeof mesIn === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(mesIn) ? mesIn : mesActualEcuador();
     const { desde, hasta } = diasDelMes(mes);
     const [fac] = await this.prisma.$queryRaw<{ facturas: number; base: number }[]>`
       SELECT COUNT(*)::int AS "facturas", COALESCE(SUM("baseImponible"), 0)::float8 AS "base"
       FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "estado" = 'EMITIDA'
+        AND (${emisorIds ?? null}::int[] IS NULL OR "emisorId" = ANY(${emisorIds ?? null}::int[]))
         AND "fechaEmision" BETWEEN ${desde}::date AND ${hasta}::date`.catch(() => [{ facturas: 0, base: 0 }]);
     const [nc] = await this.prisma.$queryRaw<{ base: number }[]>`
       SELECT COALESCE(SUM("baseImponible"), 0)::float8 AS "base" FROM "ContabNotaCredito"
-      WHERE "companyId" = ${companyId} AND "fecha" BETWEEN ${desde}::date AND ${hasta}::date`.catch(() => [{ base: 0 }]);
-    const rep = await this.reporteGastos(companyId, desde, hasta);
+      WHERE "companyId" = ${companyId} AND "fecha" BETWEEN ${desde}::date AND ${hasta}::date
+        AND (${emisorIds ?? null}::int[] IS NULL OR "emisorId" = ANY(${emisorIds ?? null}::int[]))`.catch(() => [{ base: 0 }]);
+    const rep = await this.reporteGastos(companyId, desde, hasta, emisorIds);
     const ventasNetas = r2(fac.base - nc.base);
     const gastos = rep.totales.subtotal;
     return {

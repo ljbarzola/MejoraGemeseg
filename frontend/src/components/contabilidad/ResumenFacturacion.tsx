@@ -4,6 +4,7 @@ import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import { getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { COLOR_SECTOR, SelectFiltro, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
 import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
@@ -35,6 +36,7 @@ export default function ResumenFacturacion({
   const [error, setError] = useState(false);
   const [clienteId, setClienteId] = useState('');
   const [origen, setOrigen] = useState('');
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -46,7 +48,7 @@ export default function ResumenFacturacion({
     } catch {
       setError(true);
     }
-  }, [desde, hasta, segmento.sector, segmento.tipoNegocio, origen, clienteId]);
+  }, [desde, hasta, segmento.sector, segmento.tipoNegocio, origen, clienteId, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar]);
 
   const hayFiltros = !!(clienteId || origen);
@@ -100,6 +102,15 @@ function Contenido({
             ]}
           />
         </Tarjeta>
+
+        {(data.porEmisor?.length ?? 0) > 1 && (
+          <Tarjeta titulo="Por empresa" hint="Lo facturado y cobrado en el periodo y lo que se debe hoy, de cada empresa marcada" className="dash-span2">
+            {data.porEmisor!.map((e) => (
+              <BarraH key={e.emisorId} etiqueta={`${e.nombre} (${e.nFacturas})`} valor={Math.max(0, e.facturado)} max={Math.max(1, ...data.porEmisor!.map((x) => x.facturado))} color="#2b6cb0"
+                detalle={`Facturado ${dinero(e.facturado)} · Cobrado ${dinero(e.cobrado)} · Por cobrar ${dinero(e.porCobrar)}`} />
+            ))}
+          </Tarjeta>
+        )}
 
         <Tarjeta titulo="Estado de cobro" hint="Facturas emitidas, por su valor total">
           <Dona

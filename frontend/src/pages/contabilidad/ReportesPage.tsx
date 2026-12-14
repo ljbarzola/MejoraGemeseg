@@ -13,6 +13,7 @@ import {
   getReporteVentas, getRetenciones,
   type AnexoMensual, type EstadoCuenta, type NotaCreditoFila, type ReporteCartera, type ReporteVentas, type RetencionFila,
 } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -70,10 +71,15 @@ export default function ReportesPage() {
   const p = params.get('reporte');
   const pestana: Pestana = PESTANAS.some((t) => t.key === p) ? (p as Pestana) : 'ventas';
   const irA = (t: Pestana) => setParams({ pestana: 'reportes', ...(t === 'ventas' ? {} : { reporte: t }) }, { replace: true });
+  const { emisores, ids, todas } = useEmpresasContab();
+  const nombres = emisores.filter((e) => ids.includes(e.id)).map((e) => e.nombre).join(', ');
 
   return (
     <div className="dash-pila">
-      <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>Lo vendido, lo que se debe, los movimientos de cada cliente y lo que pide el SRI. Cada reporte se baja a Excel.</p>
+      <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>
+        Lo vendido, lo que se debe, los movimientos de cada cliente y lo que pide el SRI. Cada reporte se baja a Excel.
+        {emisores.length > 1 && <> Empresas incluidas: <strong>{todas ? 'todas' : nombres || 'ninguna'}</strong> (se cambian arriba a la derecha; el ATS se presenta por RUC y se elige una).</>}
+      </p>
       <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Reportes" />
       {pestana === 'ventas' && <VentasTab />}
       {pestana === 'cartera' && <CarteraTab />}
@@ -90,8 +96,10 @@ export default function ReportesPage() {
 function useCarga<T>(pedir: () => Promise<T>, dependencias: unknown[]) {
   const [datos, setDatos] = useState<T | null>(null);
   const [error, setError] = useState('');
+  // Todo reporte se vuelve a pedir cuando cambia el filtro «Empresas» de arriba (el servidor ya recibe lo marcado).
+  const { clave: claveEmpresas } = useEmpresasContab();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const cargar = useCallback(pedir, dependencias);
+  const cargar = useCallback(pedir, [...dependencias, claveEmpresas]);
   useEffect(() => {
     let vigente = true;
     setError('');
@@ -221,6 +229,9 @@ function EstadoCuentaTab() {
   const [clave, setClave] = useState('');
   const [estado, setEstado] = useState<EstadoCuenta | null>(null);
   const [error, setError] = useState('');
+  const { clave: claveEmpresas } = useEmpresasContab();
+  // La lista de clientes cambia con las empresas marcadas: se vuelve a elegir.
+  useEffect(() => { setClave(''); }, [claveEmpresas]);
   const elegido = clientes && clave ? clientes[Number(clave)] : null;
   const excel = useExcel((m) => { setError(m); setErrorLista(m); });
 
@@ -233,7 +244,7 @@ function EstadoCuentaTab() {
       .then((d) => { if (vigente) setEstado(d); })
       .catch((e) => { if (vigente) setError(mensajeDe(e, 'No se pudo cargar el estado de cuenta. Inténtalo de nuevo.')); });
     return () => { vigente = false; };
-  }, [elegido?.clienteNombre, elegido?.identificacion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [elegido?.clienteNombre, elegido?.identificacion, claveEmpresas]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="dash-pila">
@@ -281,6 +292,7 @@ function NotasTab() {
     [periodo.desde, periodo.hasta, valido],
   );
   const excel = useExcel(setError);
+  const { variasMarcadas } = useEmpresasContab();
   const [ocupado, setOcupado] = useState(false);
   async function pdf(n: NotaCreditoFila) {
     setOcupado(true);
@@ -299,17 +311,17 @@ function NotasTab() {
         <Tabla vacio={datos.length === 0 ? 'No hay notas de crédito en este periodo.' : undefined}>
           {datos.length > 0 && (
             <>
-              <thead><tr><th style={{ width: 100 }}>Fecha</th><th style={{ width: 170 }}>Número</th><th>Cliente</th><th style={{ width: 170 }}>Factura</th><th>Motivo</th><th style={num}>Total</th><th className="col-acciones"><span className="visually-hidden">PDF</span></th></tr></thead>
+              <thead><tr><th style={{ width: 100 }}>Fecha</th><th style={{ width: 170 }}>Número</th>{variasMarcadas && <th style={{ width: 120 }}>Empresa</th>}<th>Cliente</th><th style={{ width: 170 }}>Factura</th><th>Motivo</th><th style={num}>Total</th><th className="col-acciones"><span className="visually-hidden">PDF</span></th></tr></thead>
               <tbody>
                 {datos.map((n) => (
                   <tr key={n.id}>
-                    <td>{textoDia(n.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{n.numero}</td><td><span className="truncate">{n.clienteNombre}</span></td>
+                    <td>{textoDia(n.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{n.numero}</td>{variasMarcadas && <td>{n.emisorNombre ?? '—'}</td>}<td><span className="truncate">{n.clienteNombre}</span></td>
                     <td style={{ fontFamily: 'monospace' }}>{n.facturaNumero ?? '—'}</td><td><span className="truncate">{n.motivo}</span></td>
                     <td style={{ ...num, fontWeight: 600, color: '#0e7490' }}>−{dinero(n.total)}</td>
                     <td className="col-acciones"><button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => pdf(n)} disabled={ocupado}><Download size={13} /> PDF</button></td>
                   </tr>
                 ))}
-                <tr style={{ fontWeight: 700 }}><td colSpan={5}>Total</td><td style={num}>−{dinero(total)}</td><td /></tr>
+                <tr style={{ fontWeight: 700 }}><td colSpan={variasMarcadas ? 6 : 5}>Total</td><td style={num}>−{dinero(total)}</td><td /></tr>
               </tbody>
             </>
           )}
@@ -328,6 +340,7 @@ function RetencionesTab() {
     [periodo.desde, periodo.hasta, valido],
   );
   const excel = useExcel(setError);
+  const { variasMarcadas } = useEmpresasContab();
   const iva = (datos ?? []).reduce((s, r) => s + r.ivaValor, 0);
   const renta = (datos ?? []).reduce((s, r) => s + r.rentaValor, 0);
   return (
@@ -348,11 +361,11 @@ function RetencionesTab() {
           <Tabla vacio={datos.length === 0 ? 'No hay retenciones en este periodo. Se registran desde el detalle de una factura.' : undefined}>
             {datos.length > 0 && (
               <>
-                <thead><tr><th style={{ width: 100 }}>Fecha</th><th style={{ width: 170 }}>Comprobante</th><th>Cliente</th><th style={{ width: 170 }}>Factura</th><th style={num}>IVA</th><th style={num}>Renta</th><th style={num}>Total</th></tr></thead>
+                <thead><tr><th style={{ width: 100 }}>Fecha</th><th style={{ width: 170 }}>Comprobante</th>{variasMarcadas && <th style={{ width: 120 }}>Empresa</th>}<th>Cliente</th><th style={{ width: 170 }}>Factura</th><th style={num}>IVA</th><th style={num}>Renta</th><th style={num}>Total</th></tr></thead>
                 <tbody>
                   {datos.map((r) => (
                     <tr key={r.id}>
-                      <td>{textoDia(r.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{r.numeroComprobante}</td><td><span className="truncate">{r.clienteNombre}</span></td><td style={{ fontFamily: 'monospace' }}>{r.facturaNumero ?? '—'}</td>
+                      <td>{textoDia(r.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{r.numeroComprobante}</td>{variasMarcadas && <td>{r.emisorNombre ?? '—'}</td>}<td><span className="truncate">{r.clienteNombre}</span></td><td style={{ fontFamily: 'monospace' }}>{r.facturaNumero ?? '—'}</td>
                       <td style={num}>{r.ivaValor ? `${dinero(r.ivaValor)} (${r.ivaPct}%)` : '—'}</td><td style={num}>{r.rentaValor ? `${dinero(r.rentaValor)} (${r.rentaPct}%)` : '—'}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(r.total)}</td>
                     </tr>
                   ))}

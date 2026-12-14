@@ -27,17 +27,30 @@ const marcarSinTarifa = (cell: ExcelJS.Cell) => {
   cell.alignment = { horizontal: 'right' };
   cell.note = 'Sin tarifa definida: este viaje salió con $0.00';
 };
-/** M5: pone el aviso en la primera fila de la hoja (en rojo, ocupando todo el ancho) y baja el encabezado a la fila 2. */
-function ponerAviso(ws: ExcelJS.Worksheet, texto: string) {
+/**
+ * Textos de arriba de cada hoja, ocupando todo el ancho: el aviso de viajes sin tarifa (M5, en rojo) y las empresas que
+ * abarca el documento. El encabezado de la tabla baja debajo de ellos.
+ */
+function ponerTextos(ws: ExcelJS.Worksheet, aviso: string | null, empresas: string | null) {
   const cols = Math.max(ws.columnCount, 2);
-  ws.spliceRows(1, 0, [texto]);
-  ws.mergeCells(1, 1, 1, cols);
-  const fila = ws.getRow(1);
-  fila.height = 34;
-  fila.font = { bold: true, color: { argb: 'FFB91C1C' } };
-  fila.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
-  fila.alignment = { wrapText: true, vertical: 'middle' };
-  ws.views = [{ state: 'frozen', ySplit: 2 }];
+  const lineas: { texto: string; rojo: boolean }[] = [];
+  if (aviso) lineas.push({ texto: aviso, rojo: true });
+  if (empresas) lineas.push({ texto: empresas, rojo: false });
+  if (!lineas.length) return;
+  ws.spliceRows(1, 0, ...lineas.map((l) => [l.texto]));
+  lineas.forEach((l, i) => {
+    ws.mergeCells(i + 1, 1, i + 1, cols);
+    const fila = ws.getRow(i + 1);
+    if (l.rojo) {
+      fila.height = 34;
+      fila.font = { bold: true, color: { argb: 'FFB91C1C' } };
+      fila.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+      fila.alignment = { wrapText: true, vertical: 'middle' };
+    } else {
+      fila.font = { bold: true, color: { argb: 'FF1E3A5F' } };
+    }
+  });
+  ws.views = [{ state: 'frozen', ySplit: lineas.length + 1 }];
 }
 const suma = (xs: any[], f: (e: any) => number) => xs.reduce((s, e) => s + (f(e) ?? 0), 0);
 
@@ -83,7 +96,7 @@ function hojaResumen(wb: ExcelJS.Workbook, empleados: any[]) {
 }
 
 /** «Detalle»: una fila por persona y viaje. Mismas columnas que el PDF «Detalle de viajes». */
-function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
+function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[], varias: boolean) {
   const ws = wb.addWorksheet('Detalle');
   ws.columns = [
     { header: 'Persona', key: 'nombre', width: 32 },
@@ -94,6 +107,7 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
     { header: 'Tipo', key: 'tipo', width: 11 },
     { header: 'Cliente', key: 'cliente', width: 26 },
     { header: 'Placa', key: 'placa', width: 11 },
+    ...(varias ? [{ header: 'Empresa', key: 'empresa', width: 16 }] : []),
     { header: 'Monto (USD)', key: 'monto', width: 13 },
   ];
   encabezado(ws);
@@ -110,6 +124,7 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
         tipo: v.tipo_custodia,
         cliente: v.cliente,
         placa: v.placa,
+        empresa: v.empresa || 'Por asignar',
         monto: v.sin_tarifa ? SIN_TARIFA : (v.monto ?? 0),
       });
       if (v.sin_tarifa) marcarSinTarifa(fila.getCell('monto'));
@@ -120,7 +135,7 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[]) {
 }
 
 /** «Ajustes»: extras y descuentos del período (con signo, el descuento resta). */
-function hojaAjustes(wb: ExcelJS.Workbook, empleados: any[]) {
+function hojaAjustes(wb: ExcelJS.Workbook, empleados: any[], varias: boolean) {
   const ws = wb.addWorksheet('Ajustes');
   ws.columns = [
     { header: 'Persona', key: 'nombre', width: 32 },
@@ -130,6 +145,7 @@ function hojaAjustes(wb: ExcelJS.Workbook, empleados: any[]) {
     { header: 'Monto (USD)', key: 'monto', width: 13 },
     { header: 'Motivo', key: 'motivo', width: 40 },
     { header: 'Viaje', key: 'viaje', width: 14 },
+    ...(varias ? [{ header: 'Empresa', key: 'empresa', width: 16 }] : []),
   ];
   encabezado(ws);
   for (const e of empleados) {
@@ -142,6 +158,7 @@ function hojaAjustes(wb: ExcelJS.Workbook, empleados: any[]) {
         monto: a.tipo === 'DESCUENTO' ? -a.monto : a.monto,
         motivo: a.concepto,
         viaje: a.numeroGuia ?? '',
+        empresa: a.emisorNombre ?? '',
       });
     }
   }
@@ -149,7 +166,7 @@ function hojaAjustes(wb: ExcelJS.Workbook, empleados: any[]) {
 }
 
 /** «Rol de pago» de UNA persona: sus viajes, luego subtotal, cada extra o descuento y el total neto. Igual que el PDF. */
-function hojaRol(wb: ExcelJS.Workbook, emp: any) {
+function hojaRol(wb: ExcelJS.Workbook, emp: any, varias: boolean) {
   const ws = wb.addWorksheet('Rol de pago');
   ws.columns = [
     { header: 'Fecha', key: 'fecha', width: 12 },
@@ -158,6 +175,7 @@ function hojaRol(wb: ExcelJS.Workbook, emp: any) {
     { header: 'Tipo', key: 'tipo', width: 11 },
     { header: 'Cliente', key: 'cliente', width: 28 },
     { header: 'Placa', key: 'placa', width: 11 },
+    ...(varias ? [{ header: 'Empresa', key: 'empresa', width: 16 }] : []),
     { header: 'Monto (USD)', key: 'monto', width: 14 },
   ];
   encabezado(ws);
@@ -169,6 +187,7 @@ function hojaRol(wb: ExcelJS.Workbook, emp: any) {
       tipo: v.tipo_custodia,
       cliente: v.cliente,
       placa: v.placa,
+      empresa: v.empresa || 'Por asignar',
       monto: v.sin_tarifa ? SIN_TARIFA : (v.monto ?? 0),
     });
     if (v.sin_tarifa) marcarSinTarifa(fila.getCell('monto'));
@@ -181,6 +200,7 @@ function hojaRol(wb: ExcelJS.Workbook, emp: any) {
       guia: a.numeroGuia ?? '',
       rol: a.tipo === 'DESCUENTO' ? 'Descuento' : 'Extra',
       cliente: a.concepto,
+      empresa: a.emisorNombre ?? '',
       monto: a.tipo === 'DESCUENTO' ? -a.monto : a.monto,
     });
   }
@@ -227,26 +247,30 @@ export async function generarExcelNomina(
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'GEMESEG';
+  // Con más de una empresa marcada, cada pago y cada ajuste lleva su empresa (columna igual a la del PDF).
+  const varias = !!nomina.empresas?.varias;
 
   if (documento === 'persona') {
-    if (empleados[0]) hojaRol(wb, empleados[0]);
-    hojaAjustes(wb, empleados);
+    if (empleados[0]) hojaRol(wb, empleados[0], varias);
+    hojaAjustes(wb, empleados, varias);
   } else if (documento === 'detalle') {
-    hojaDetalle(wb, empleados);
+    hojaDetalle(wb, empleados, varias);
     hojaResumen(wb, empleados);
-    hojaAjustes(wb, empleados);
+    hojaAjustes(wb, empleados, varias);
   } else if (documento === 'cronologica') {
     hojaMatriz(wb, nomina.matriz);
     hojaResumen(wb, empleados);
   } else {
     hojaResumen(wb, empleados);
-    hojaDetalle(wb, empleados);
-    hojaAjustes(wb, empleados);
+    hojaDetalle(wb, empleados, varias);
+    hojaAjustes(wb, empleados, varias);
   }
 
   // M5: con viajes sin tarifa, las hojas con importes llevan el aviso arriba (la de ajustes no lleva tarifas).
+  // Todas las hojas dicen qué empresas abarcan («Todas las empresas» / «Empresas: Megamont, Adasmeg»).
   const aviso = documento === 'persona' ? avisoDePersona(empleados[0]) : avisoDelPeriodo(nomina);
-  if (aviso) wb.eachSheet((ws) => { if (ws.name !== 'Ajustes') ponerAviso(ws, aviso); });
+  const empresas: string | null = nomina.empresas?.texto ?? null;
+  wb.eachSheet((ws) => ponerTextos(ws, ws.name !== 'Ajustes' ? aviso : null, empresas));
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

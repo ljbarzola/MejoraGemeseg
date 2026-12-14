@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import FormModal from '../common/FormModal';
+import CampoEmpresa from './CampoEmpresa';
 import {
   importarExtracto, importarExtractoRevisado, leerExtractoConIA, vistaPreviaExtracto,
   type ImportarExtractoResultado, type MapeoExtracto, type ModoMonto, type VistaPreviaExtracto,
@@ -20,6 +21,8 @@ const letra = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `${String.f
  * EDITABLE para corregir o quitar filas; nada se guarda hasta confirmar. Importar solo guarda los movimientos del banco; no toca ningún cobro ni pago.
  */
 export default function ImportarExtractoModal({ onClose, onImportado }: { onClose: () => void; onImportado: (extractoId: number) => void }) {
+  // Cada estado de cuenta es de UNA empresa (su cuenta bancaria): solo se concilia con cobros y pagos de esa empresa.
+  const [emisorId, setEmisorId] = useState<number | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [previa, setPrevia] = useState<VistaPreviaExtracto | null>(null);
   const [mapeo, setMapeo] = useState<MapeoExtracto | null>(null);
@@ -88,6 +91,7 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
     setImportando(true);
     try {
       setResultado(await importarExtractoRevisado({
+        emisorId,
         movimientos: filasIA.map((f) => ({ fecha: f.fecha, descripcion: f.descripcion.trim(), referencia: f.referencia.trim(), monto: f.tipo === 'DEBITO' ? -Math.abs(Number(f.monto)) : Math.abs(Number(f.monto)) })),
         nombre: archivo.name, banco: banco.trim(), cuenta: cuenta.trim(),
       }));
@@ -99,6 +103,7 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
   }
 
   async function importar() {
+    if (!emisorId) { setError('Elige la empresa a la que pertenece este estado de cuenta.'); return; }
     if (filasIA) { await importarIA(); return; }
     if (!archivo || !mapeo) return;
     setError('');
@@ -107,7 +112,7 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
     if (mapeo.modo === 'MONTO_TIPO' && mapeo.tipo < 0) { setError('Elige la columna que indica si es débito o crédito.'); return; }
     setImportando(true);
     try {
-      setResultado(await importarExtracto(archivo, mapeo, { banco: banco.trim(), cuenta: cuenta.trim() }));
+      setResultado(await importarExtracto(archivo, mapeo, { emisorId, banco: banco.trim(), cuenta: cuenta.trim() }));
     } catch (e) {
       setError(mensajeDe(e, 'No se pudo importar el archivo. Revisa el mapeo de columnas e inténtalo de nuevo.'));
     } finally {
@@ -146,10 +151,17 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
       saving={importando}
       error={error}
       tamano="lg"
-      faltan={filasIA
-        ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} fila(s) sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
-        : !previa ? [{ id: 'ex-archivo', etiqueta: 'Elegir el archivo' }] : []}
+      faltan={[
+        ...(emisorId ? [] : [{ id: 'ex-empresa', etiqueta: 'Empresa' }]),
+        ...(filasIA
+          ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} fila(s) sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
+          : !previa ? [{ id: 'ex-archivo', etiqueta: 'Elegir el archivo' }] : []),
+      ]}
     >
+      <div id="ex-empresa">
+        <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa" disabled={importando}
+          ayuda="El estado de cuenta se concilia solo con los cobros y pagos de esta empresa." />
+      </div>
       <div className="form-group">
         <label htmlFor="ex-archivo">Archivo del banco *</label>
         <input id="ex-archivo" type="file" accept=".xlsx,.csv,text/csv,.pdf,application/pdf,image/*" onChange={(e) => elegir(e.target.files?.[0] ?? null)} disabled={importando} />

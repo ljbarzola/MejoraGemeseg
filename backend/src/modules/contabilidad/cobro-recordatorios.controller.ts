@@ -7,12 +7,13 @@ import { timingSafeEqual } from 'crypto';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import { CobroRecordatoriosService } from './cobro-recordatorios.service';
+import { EmisoresService } from './emisores.service';
 
 /** Recordatorios de cobro (2026-12-09). Sección CONTABILIDAD: ver = lista e historial; escribir = enviar y configurar. */
 @Controller('contabilidad/recordatorios')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class CobroRecordatoriosController {
-  constructor(private readonly service: CobroRecordatoriosService) {}
+  constructor(private readonly service: CobroRecordatoriosService, private readonly emisores: EmisoresService) {}
 
   private empresa(req: any): number {
     if (!req.user.companyId) throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
@@ -33,8 +34,9 @@ export class CobroRecordatoriosController {
 
   @Get('pendientes')
   @Section('CONTABILIDAD', 'view')
-  pendientes(@Req() req: any, @Query('ventana') ventana?: string) {
-    return this.service.pendientes(this.empresa(req), ventana === undefined || ventana === '' ? undefined : Number(ventana));
+  async pendientes(@Req() req: any, @Query('ventana') ventana?: string, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.pendientes(companyId, ventana === undefined || ventana === '' ? undefined : Number(ventana), await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('historial')

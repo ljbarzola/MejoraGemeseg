@@ -8,6 +8,7 @@ import {
   type ClienteBusqueda, type DescuentoTipo, type FacturaDetalle, type FacturaForm, type FacturaTipoId, type PorFacturar,
 } from '../../services/contabilidad.service';
 import { TIPO_ID_LABEL, calcularTotales, hoyIso, mensajeDe } from '../../utils/facturacion';
+import CampoEmpresa from './CampoEmpresa';
 
 interface LineaEditable { codigo: string; descripcion: string; cantidad: string; precioUnitario: string; ivaPct: number }
 const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0 };
@@ -41,6 +42,8 @@ export default function FacturaFormModal({
   const [listaAbierta, setListaAbierta] = useState(false);
   const pickerRef = useRef<HTMLDivElement>(null);
 
+  // Empresa que factura (obligatoria): la del borrador, la propuesta por la cotización o, si no, la que sugiere CampoEmpresa.
+  const [emisorId, setEmisorId] = useState<number | null>(editar?.emisorId ?? desdeOportunidad?.emisorSugeridoId ?? null);
   const [salesClientId, setSalesClientId] = useState<number | null>(editar?.salesClientId ?? desdeOportunidad?.salesClientId ?? null);
   const [tipoId, setTipoId] = useState<FacturaTipoId>(editar?.clienteTipoId ?? 'RUC');
   const [identificacion, setIdentificacion] = useState(editar?.clienteIdentificacion ?? '');
@@ -109,6 +112,7 @@ export default function FacturaFormModal({
 
   async function guardar() {
     setError('');
+    if (!emisorId) { setError('Elige la empresa que factura.'); return; }
     if (!nombre.trim()) { setError('Escribe el nombre o razón social del cliente.'); return; }
     if (!identificacion.trim() && tipoId !== 'CONSUMIDOR_FINAL') { setError('Escribe la identificación del cliente.'); return; }
     if (!fechaEmision) { setError('Indica la fecha de emisión.'); return; }
@@ -123,6 +127,7 @@ export default function FacturaFormModal({
     if (descTipo === 'percent' && (Number(descValor) < 0 || Number(descValor) > 100)) { setError('El descuento en porcentaje va de 0 a 100.'); return; }
     if (descTipo === 'fixed' && Number(descValor) > calc.bruto) { setError('El descuento no puede superar el subtotal.'); return; }
     const body: FacturaForm = {
+      emisorId,
       salesClientId,
       opportunityId: desdeOportunidad?.opportunityId ?? null,
       clienteTipoId: tipoId,
@@ -165,6 +170,11 @@ export default function FacturaFormModal({
       error={error}
       tamano="lg"
     >
+      <CampoEmpresa
+        valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que factura"
+        ayuda={editar ? 'Se puede cambiar mientras sea borrador; al emitirla queda fija y toma el número de esa empresa.' : 'Cada empresa tiene su RUC y su propia numeración. Se propone según el filtro de arriba o la línea de servicio.'}
+      />
+
       <div className="form-group" ref={pickerRef} style={{ position: 'relative' }}>
         <label>Buscar cliente del Directorio (opcional)</label>
         <input

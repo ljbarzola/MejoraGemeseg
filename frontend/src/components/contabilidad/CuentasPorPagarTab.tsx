@@ -10,6 +10,7 @@ import { getCuentasPorPagar, getCuentasPorPagarExcel, type CuentasPorPagar, type
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, situacionVencimiento } from '../../utils/gastos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -21,6 +22,8 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 export default function CuentasPorPagarTab({
   puedeEscribir, recarga, onVer, onPagar,
 }: { puedeEscribir: boolean; recarga: number; onVer: (id: number) => void; onPagar: (g: Gasto) => void }) {
+  // El filtro «Empresas» viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [datos, setDatos] = useState<CuentasPorPagar | null>(null);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
@@ -28,9 +31,10 @@ export default function CuentasPorPagarTab({
 
   useEffect(() => {
     getCuentasPorPagar().then((d) => { setDatos(d); setError(''); }).catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cuentas por pagar. Inténtalo de nuevo.')));
-  }, [recarga]);
+  }, [recarga, claveEmpresas]);
 
   const cf = useColumnFilters<Gasto>(datos?.documentos ?? [], [
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', vacio: 'Sin empresa', getValues: (g) => g.emisorNombre || null },
     { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', getValues: (g) => g.proveedorNombre },
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (g) => g.numero },
     { key: 'emision', etiqueta: 'Emisión', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaEmision },
@@ -52,6 +56,7 @@ export default function CuentasPorPagarTab({
 
   if (!datos) return <div style={{ marginTop: 16 }}><ErrorBanner mensaje={error} />{!error && <div className="loading-state">Cargando...</div>}</div>;
   const t = datos.totales;
+  const cols = variasMarcadas ? 9 : 8;
   const acciones = (g: Gasto): RowAction[] => [
     { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => onVer(g.id) },
     ...(puedeEscribir ? [{ label: 'Registrar pago', icon: <Wallet size={14} />, onClick: () => onPagar(g) }] : []),
@@ -60,6 +65,7 @@ export default function CuentasPorPagarTab({
   return (
     <div className="dash-pila" style={{ marginTop: 16 }}>
       <ErrorBanner mensaje={error} />
+      {datos.empresas && datos.empresas.length > 0 && <p className="gasto-ayuda" style={{ margin: 0 }}>Empresas incluidas: {datos.empresas.join(', ')}.</p>}
       <KpiFila>
         <Contador titulo="Se debe" valor={dinero(t.total)} color="#b7791f" detalle={`${t.documentos} documentos de ${t.proveedores} proveedores`} />
         <Contador titulo="Vencido" valor={dinero(t.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
@@ -111,6 +117,7 @@ export default function CuentasPorPagarTab({
         <table className="tasks-table tabla-compacta">
           <thead>
             <tr>
+              {variasMarcadas && <th style={{ width: 130 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
               <th style={{ width: 220 }}>Proveedor <ColumnFilter cf={cf} col="proveedor" orden={cf.ordenDe('proveedor')} /></th>
               <th style={{ width: 160 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
               <th style={{ width: 105 }}>Emisión <ColumnFilter cf={cf} col="emision" orden={cf.ordenDe('emision')} /></th>
@@ -122,10 +129,11 @@ export default function CuentasPorPagarTab({
             </tr>
           </thead>
           <tbody>
-            {datos.documentos.length === 0 && <tr><td colSpan={8} style={{ color: '#a0aec0' }}>No hay documentos pendientes de pago.</td></tr>}
-            {datos.documentos.length > 0 && filas.length === 0 && <FilaSinResultados columnas={8} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={() => { setBusqueda(''); cf.limpiar(); }} />}
+            {datos.documentos.length === 0 && <tr><td colSpan={cols} style={{ color: '#a0aec0' }}>No hay documentos pendientes de pago.</td></tr>}
+            {datos.documentos.length > 0 && filas.length === 0 && <FilaSinResultados columnas={cols} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={() => { setBusqueda(''); cf.limpiar(); }} />}
             {filas.map((g) => (
               <tr key={g.id}>
+                {variasMarcadas && <td><span className="truncate" title={g.emisorNombre}>{g.emisorNombre || '—'}</span></td>}
                 <td><button type="button" className="gasto-inline-btn" style={{ fontSize: 13, textDecoration: 'none', color: '#2b6cb0', fontWeight: 600, textAlign: 'left', display: 'block', maxWidth: '100%' }} onClick={() => onVer(g.id)}><span className="truncate">{g.proveedorNombre}</span></button></td>
                 <td style={{ fontFamily: 'monospace' }}>{g.numero}</td>
                 <td>{textoDia(g.fechaEmision)}</td>

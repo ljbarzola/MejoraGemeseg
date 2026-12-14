@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Download, ShieldCheck } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -9,6 +9,7 @@ import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getXmlAts, validarAts, type ProblemaAts, type SeccionAts, type ValidacionAts } from '../../services/contabilidad-ats.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob } from '../../utils/archivos';
 import { mensajeDe } from '../../utils/facturacion';
 import '../../pages/contabilidad/gastos.css';
@@ -46,6 +47,15 @@ export default function AtsPanel() {
   const navigate = useNavigate();
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesActual());
+  // El ATS se presenta por RUC: se elige UNA empresa (la única marcada en el filtro de arriba o, si hay varias, la principal).
+  const { emisores, ids, cargado } = useEmpresasContab();
+  const [emisorId, setEmisorId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!cargado || emisorId) return;
+    const marcada = ids.length === 1 ? ids[0] : null;
+    setEmisorId(marcada ?? emisores.find((e) => e.esPrincipal)?.id ?? emisores[0]?.id ?? null);
+  }, [cargado, emisorId, ids, emisores]);
+  const empresaElegida = emisores.find((e) => e.id === emisorId);
   const [datos, setDatos] = useState<ValidacionAts | null>(null);
   const [validando, setValidando] = useState(false);
   const [bajando, setBajando] = useState(false);
@@ -66,14 +76,15 @@ export default function AtsPanel() {
   async function validar() {
     setValidando(true);
     setError('');
-    try { setDatos(await validarAts(mes)); } catch (e) { setDatos(null); setError(mensajeDe(e, 'No se pudo validar el ATS. Inténtalo de nuevo.')); } finally { setValidando(false); }
+    try { setDatos(await validarAts(mes, emisorId)); } catch (e) { setDatos(null); setError(mensajeDe(e, 'No se pudo validar el ATS. Inténtalo de nuevo.')); } finally { setValidando(false); }
   }
   async function descargar() {
     setBajando(true);
     setError('');
-    try { descargarBlob(await getXmlAts(mes), `ATS-${mes}.xml`); } catch (e) { setError(await mensajeDeBlob(e, 'No se pudo generar el XML. Inténtalo de nuevo.')); } finally { setBajando(false); }
+    try { descargarBlob(await getXmlAts(mes, emisorId), `ATS-${empresaElegida?.ruc || emisorId}-${mes}.xml`); } catch (e) { setError(await mensajeDeBlob(e, 'No se pudo generar el XML. Inténtalo de nuevo.')); } finally { setBajando(false); }
   }
   const cambiarMes = (m: string) => { setMes(m); setDatos(null); setError(''); cf.limpiar(); };
+  const cambiarEmpresa = (id: number) => { setEmisorId(id); setDatos(null); setError(''); cf.limpiar(); };
 
   const c = datos?.resumen.compras;
   const v = datos?.resumen.ventas;
@@ -85,12 +96,18 @@ export default function AtsPanel() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
+        <FilterField label="Empresa (RUC)">
+          <select className="filter-select" value={emisorId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del ATS"
+            title="El ATS se presenta por RUC: se arma solo con lo de esta empresa">
+            {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.ruc ? ` · ${e.ruc}` : ''}</option>)}
+          </select>
+        </FilterField>
         <FilterField label="Mes">
           <select className="filter-select" value={mes} onChange={(e) => cambiarMes(e.target.value)} aria-label="Mes del ATS">
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
           </select>
         </FilterField>
-        <button type="button" className="btn-secondary" onClick={validar} disabled={validando} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <button type="button" className="btn-secondary" onClick={validar} disabled={validando || !emisorId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <ShieldCheck size={15} /> {validando ? 'Validando…' : 'Validar'}
         </button>
         <button type="button" className={puede ? 'auth-btn' : 'btn-secondary'} onClick={descargar} disabled={!puede || bajando}

@@ -29,5 +29,8 @@ export interface ValidacionAts {
   puedeGenerar: boolean;
 }
 
-export const validarAts = (mes: string): Promise<ValidacionAts> => api.get('/contabilidad/ats/validar', { params: { mes } }).then((r) => r.data);
-export const getXmlAts = (mes: string): Promise<Blob> => api.get('/contabilidad/ats/xml', { params: { mes }, responseType: 'blob' }).then((r) => r.data);
+/** El ATS es por RUC: siempre de UNA empresa emisora (`emisorId`); nunca mezcla dos RUC. */
+export const validarAts = (mes: string, emisorId?: number | null): Promise<ValidacionAts> =>
+  api.get('/contabilidad/ats/validar', { params: { mes, emisorId: emisorId ?? undefined } }).then((r) => r.data);
+export const getXmlAts = (mes: string, emisorId?: number | null): Promise<Blob> =>
+  api.get('/contabilidad/ats/xml', { params: { mes, emisorId: emisorId ?? undefined }, responseType: 'blob' }).then((r) => r.data);

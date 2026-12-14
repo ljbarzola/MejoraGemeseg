@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { diasDelMes, mesActualEcuador } from '../../common/utils/viaje-fechas.util';
 import { r2 } from '../ventas/cotizador-precios.util';
 import { basesPorTarifa } from './facturacion-fase3.service';
+import { EmisoresService } from './emisores.service';
 import { TIPOS_CON_AUTORIZACION, problemaIdentificacionProveedor } from './gastos.util';
 import {
   CASILLA_IVA, construirXmlAts, razonSocialAts, totalRetIva, totalRetRenta,
@@ -20,7 +21,7 @@ export interface ProblemaAts {
 /** Tipos de comprobante que el ATS acepta en compras (tabla 4 del SRI). */
 const TIPOS_ATS_COMPRAS = ['01', '02', '03', '04', '05', '08', '09', '11', '12', '20', '41'];
 const NUMERO_SERIE = /^(\d{3})-(\d{3})-(\d{1,9})$/;
-const ENLACE_SRI = '/contabilidad/configuracion?pestana=sri';
+const ENLACE_SRI = '/contabilidad/configuracion?pestana=empresas';
 const ENLACE_FACTURAS = '/contabilidad/facturas';
 
 const CODIGO_ID_CLIENTE: Record<string, string> = { RUC: '04', CEDULA: '05', PASAPORTE: '06', CONSUMIDOR_FINAL: '07', EXTERIOR: '08' };
@@ -43,7 +44,7 @@ interface LineaRetFila { retencionId: number; impuesto: string; codigo: string; 
  */
 @Injectable()
 export class AtsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
 
   private mesValido(mes?: string): string {
     const m = (mes ?? '').trim() || mesActualEcuador();
@@ -52,7 +53,7 @@ export class AtsService {
   }
 
   /** Junta los datos del mes y los problemas. Lo comparten la validación y el XML. */
-  private async preparar(companyId: number, mesIn?: string) {
+  private async preparar(companyId: number, emisorId: number, mesIn?: string) {
     const mes = this.mesValido(mesIn);
     const { desde, hasta } = diasDelMes(mes);
     const problemas: ProblemaAts[] = [];
@@ -62,12 +63,12 @@ export class AtsService {
       problemas.push({ nivel: 'AVISO', seccion, documento, detalle, enlace });
 
     // ───── Informante ─────
-    const [sri] = await this.prisma.$queryRaw<{ ruc: string; razonSocial: string }[]>`
-      SELECT "ruc", "razonSocial" FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`.catch(() => []);
+    // El ATS es una declaración por RUC: se arma SOLO con lo de la empresa elegida, nunca mezclando dos RUC.
+    const sri = await this.emisores.fila(companyId, emisorId);
     const ruc = (sri?.ruc ?? '').trim();
     const razonSocial = (sri?.razonSocial ?? '').trim();
-    if (!/^\d{13}$/.test(ruc)) error('INFORMANTE', 'Datos de la empresa', 'Falta el RUC de la empresa (13 dígitos). Escríbelo en Configuración, pestaña «Facturación electrónica».', ENLACE_SRI);
-    if (!razonSocialAts(razonSocial)) error('INFORMANTE', 'Datos de la empresa', 'Falta la razón social de la empresa. Escríbela en Configuración, pestaña «Facturación electrónica».', ENLACE_SRI);
+    if (!/^\d{13}$/.test(ruc)) error('INFORMANTE', `Datos de ${sri.nombre}`, `Falta el RUC de ${sri.nombre} (13 dígitos). Escríbelo en Configuración → Empresas.`, ENLACE_SRI);
+    if (!razonSocialAts(razonSocial)) error('INFORMANTE', `Datos de ${sri.nombre}`, `Falta la razón social de ${sri.nombre}. Escríbela en Configuración → Empresas.`, ENLACE_SRI);
 
     // ───── Compras ─────
     const gastos = await this.prisma.$queryRaw<GastoAts[]>`
@@ -77,7 +78,7 @@ export class AtsService {
         g."iva"::float8 AS "iva", g."total"::float8 AS "total", g."proveedorId", p."razonSocial" AS "proveedorNombre",
         p."tipoIdentificacion" AS "proveedorTipoId", p."identificacion" AS "proveedorIdentificacion"
       FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId"
-      WHERE g."companyId" = ${companyId} AND g."estado" <> 'ANULADO' AND g."fechaEmision" >= ${desde}::date AND g."fechaEmision" <= ${hasta}::date
+      WHERE g."companyId" = ${companyId} AND g."emisorId" = ${emisorId} AND g."estado" <> 'ANULADO' AND g."fechaEmision" >= ${desde}::date AND g."fechaEmision" <= ${hasta}::date
       ORDER BY g."fechaEmision", g."numero", g."id"`;
     const gastoIds = gastos.map((g) => g.id);
     const retenciones = gastoIds.length
@@ -174,7 +175,7 @@ export class AtsService {
     const sinComprobante = await this.prisma.$queryRaw<{ id: number; nombre: string; n: number; total: number }[]>`
       SELECT c."id", c."nombre", COUNT(*)::int AS "n", SUM(m."total")::float8 AS "total"
       FROM "ContabCajaChicaMovimiento" m JOIN "ContabCajaChica" c ON c."id" = m."cajaId"
-      WHERE m."companyId" = ${companyId} AND NOT m."conComprobante" AND m."estado" <> 'ANULADO'
+      WHERE m."companyId" = ${companyId} AND m."emisorId" = ${emisorId} AND NOT m."conComprobante" AND m."estado" <> 'ANULADO'
         AND m."fecha" >= ${desde}::date AND m."fecha" <= ${hasta}::date
       GROUP BY c."id", c."nombre" ORDER BY c."nombre"`.catch(() => []);
     for (const c of sinComprobante) {
@@ -189,7 +190,7 @@ export class AtsService {
       SELECT "id", COALESCE("numero", '') AS "numero", "establecimiento", "clienteTipoId", "clienteIdentificacion", "clienteNombre",
         "descuentoTipo", "descuentoValor"::float8 AS "descuentoValor", "iva"::float8 AS "iva", "total"::float8 AS "total"
       FROM "ContabFactura"
-      WHERE "companyId" = ${companyId} AND "estado" = 'EMITIDA' AND "fechaEmision" >= ${desde}::date AND "fechaEmision" <= ${hasta}::date
+      WHERE "companyId" = ${companyId} AND "emisorId" = ${emisorId} AND "estado" = 'EMITIDA' AND "fechaEmision" >= ${desde}::date AND "fechaEmision" <= ${hasta}::date
       ORDER BY "numero"`;
     const notas = await this.prisma.$queryRaw<{
       id: number; numero: string; establecimiento: string; clienteTipoId: string; clienteIdentificacion: string; clienteNombre: string;
@@ -198,7 +199,7 @@ export class AtsService {
       SELECT n."id", n."numero", n."establecimiento", f."clienteTipoId", f."clienteIdentificacion", f."clienteNombre",
         n."descuentoTipo", n."descuentoValor"::float8 AS "descuentoValor", n."iva"::float8 AS "iva", n."total"::float8 AS "total"
       FROM "ContabNotaCredito" n JOIN "ContabFactura" f ON f."id" = n."facturaId"
-      WHERE n."companyId" = ${companyId} AND n."fecha" >= ${desde}::date AND n."fecha" <= ${hasta}::date
+      WHERE n."companyId" = ${companyId} AND n."emisorId" = ${emisorId} AND n."fecha" >= ${desde}::date AND n."fecha" <= ${hasta}::date
       ORDER BY n."numero"`;
     type Linea = { cantidad: number; precioUnitario: number; ivaPct: number };
     const lineasFacturas = new Map<number, Linea[]>();
@@ -218,7 +219,7 @@ export class AtsService {
     const retRecibidas = await this.prisma.$queryRaw<{ clienteTipoId: string; clienteIdentificacion: string; clienteNombre: string; ivaValor: number; rentaValor: number }[]>`
       SELECT f."clienteTipoId", f."clienteIdentificacion", f."clienteNombre", r."ivaValor"::float8 AS "ivaValor", r."rentaValor"::float8 AS "rentaValor"
       FROM "ContabRetencion" r JOIN "ContabFactura" f ON f."id" = r."facturaId"
-      WHERE r."companyId" = ${companyId} AND r."fecha" >= ${desde}::date AND r."fecha" <= ${hasta}::date`;
+      WHERE r."companyId" = ${companyId} AND r."emisorId" = ${emisorId} AND r."fecha" >= ${desde}::date AND r."fecha" <= ${hasta}::date`;
 
     const filasVenta = new Map<string, VentaAts & { nombre: string }>();
     const clientesMalos = new Map<string, { documento: string; prob: string }>();
@@ -287,7 +288,7 @@ export class AtsService {
     // ───── Anulados (retenciones emitidas anuladas en el mes con autorización) ─────
     const anuladas = await this.prisma.$queryRaw<{ id: number; establecimiento: string; puntoEmision: string; secuencial: number; autorizacion: string }[]>`
       SELECT "id", "establecimiento", "puntoEmision", "secuencial", "autorizacion" FROM "ContabRetencionEmitida"
-      WHERE "companyId" = ${companyId} AND "estado" = 'ANULADA' AND "autorizacion" <> ''
+      WHERE "companyId" = ${companyId} AND "emisorId" = ${emisorId} AND "estado" = 'ANULADA' AND "autorizacion" <> ''
         AND ("anuladoAt" AT TIME ZONE 'America/Guayaquil')::date >= ${desde}::date AND ("anuladoAt" AT TIME ZONE 'America/Guayaquil')::date <= ${hasta}::date
       ORDER BY "establecimiento", "puntoEmision", "secuencial"`;
     const anulados: AnuladoAts[] = anuladas.map((a) => ({
@@ -298,7 +299,7 @@ export class AtsService {
     // ───── Establecimientos ─────
     const estabsRet = await this.prisma.$queryRaw<{ establecimiento: string }[]>`
       SELECT DISTINCT "establecimiento" FROM "ContabRetencionEmitida"
-      WHERE "companyId" = ${companyId} AND "estado" = 'EMITIDA' AND "fecha" >= ${desde}::date AND "fecha" <= ${hasta}::date`;
+      WHERE "companyId" = ${companyId} AND "emisorId" = ${emisorId} AND "estado" = 'EMITIDA' AND "fecha" >= ${desde}::date AND "fecha" <= ${hasta}::date`;
     for (const e of estabsRet) estabsUsados.add(e.establecimiento);
     for (const c of compras) if (c.retencion) estabsUsados.add(c.retencion.establecimiento);
     const numEstabRuc = Math.max(1, estabsUsados.size);
@@ -342,8 +343,17 @@ export class AtsService {
     return { mes, datos, resumen, problemas, numEstabRuc };
   }
 
-  async validar(companyId: number, mes?: string) {
-    const p = await this.preparar(companyId, mes);
+  /** El emisor del ATS: el pedido (`emisorId`) o, si no, el único marcado en el filtro de empresas. Nunca varios a la vez. */
+  async emisorDelAts(companyId: number, emisorId?: string, filtro?: string): Promise<number> {
+    const pedido = Number(emisorId);
+    if (Number.isInteger(pedido) && pedido > 0) return (await this.emisores.fila(companyId, pedido)).id;
+    const ids = await this.emisores.resolver(companyId, filtro);
+    if (ids.length === 1) return ids[0];
+    throw new BadRequestException('El ATS se presenta por RUC: elige UNA empresa. No se mezclan dos RUC en el mismo archivo.');
+  }
+
+  async validar(companyId: number, emisorId: number, mes?: string) {
+    const p = await this.preparar(companyId, emisorId, mes);
     return {
       mes: p.mes,
       informante: { ruc: p.datos.ruc, razonSocial: p.datos.razonSocial, establecimientos: p.numEstabRuc },
@@ -353,12 +363,12 @@ export class AtsService {
     };
   }
 
-  async generarXml(companyId: number, mes?: string) {
-    const p = await this.preparar(companyId, mes);
+  async generarXml(companyId: number, emisorId: number, mes?: string) {
+    const p = await this.preparar(companyId, emisorId, mes);
     const errores = p.problemas.filter((x) => x.nivel === 'ERROR').length;
     if (errores > 0) {
       throw new BadRequestException(errores === 1 ? 'Corrige primero el problema que marca la validación.' : `Corrige primero los ${errores} problemas que marca la validación.`);
     }
-    return { nombre: `ATS-${p.mes}.xml`, xml: construirXmlAts(p.datos) };
+    return { nombre: `ATS-${p.datos.ruc || emisorId}-${p.mes}.xml`, xml: construirXmlAts(p.datos) };
   }
 }

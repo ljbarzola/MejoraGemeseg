@@ -9,6 +9,8 @@ import {
   CODIGOS_RETENCION_POR_DEFECTO, DIAS_LEY_RETENCION, MAX_LINEAS_RETENCION, TOLERANCIA_BASE, autorizacionValida, diferenciaDias,
   etiquetaImpuesto, numeroRetencion, r2, resumenCodigos, totalesRetencion, valorLinea, type LineaCalculada,
 } from './retenciones-emitidas.util';
+import { asegurarEsquemaContabilidad } from './emisores.schema';
+import { EmisoresService } from './emisores.service';
 
 type Db = Prisma.TransactionClient;
 
@@ -22,7 +24,10 @@ export interface CodigoRetencion {
   orden: number;
 }
 
+/** Serie de retenciones de UNA empresa emisora (vive en ContabEmisor y se edita en Configuración → Empresas). */
 export interface SerieRetencion {
+  emisorId: number;
+  emisorNombre: string;
   establecimiento: string;
   puntoEmision: string;
   siguiente: number;
@@ -31,6 +36,8 @@ export interface SerieRetencion {
 export interface RetencionResumen {
   id: number;
   numero: string;
+  emisorId: number | null;
+  emisorNombre: string;
   fecha: string;
   estado: 'EMITIDA' | 'ANULADA';
   gastoId: number;
@@ -54,11 +61,11 @@ export interface EmitirRetencionDto {
 const COLUMNAS_CODIGO = Prisma.sql`"id", "impuesto", "codigo", "descripcion", "porcentaje"::float8 AS "porcentaje", "activo", "orden"`;
 const ORDEN_CODIGOS = Prisma.sql`ORDER BY CASE "impuesto" WHEN 'RENTA' THEN 0 ELSE 1 END, "orden", "id"`;
 
-const COLUMNAS_RESUMEN = Prisma.sql`r."id", r."numero", r."fecha"::text AS "fecha", r."estado", r."gastoId", g."numero" AS "gastoNumero",
+const COLUMNAS_RESUMEN = Prisma.sql`r."id", r."numero", r."emisorId", COALESCE(ee."nombre", '') AS "emisorNombre", r."fecha"::text AS "fecha", r."estado", r."gastoId", g."numero" AS "gastoNumero",
   g."proveedorId", p."razonSocial" AS "proveedorNombre", p."identificacion" AS "proveedorIdentificacion",
   r."totalRenta"::float8 AS "totalRenta", r."totalIva"::float8 AS "totalIva", r."total"::float8 AS "total", r."autorizacion"`;
 const DESDE_RESUMEN = Prisma.sql`"ContabRetencionEmitida" r JOIN "ContabGasto" g ON g."id" = r."gastoId"
-  JOIN "ContabProveedor" p ON p."id" = g."proveedorId"`;
+  JOIN "ContabProveedor" p ON p."id" = g."proveedorId" LEFT JOIN "ContabEmisor" ee ON ee."id" = r."emisorId"`;
 
 const dinero = (n: number) => n.toFixed(2);
 
@@ -69,11 +76,11 @@ const dinero = (n: number) => n.toFixed(2);
 @Injectable()
 export class RetencionesEmitidasService implements OnModuleInit {
   private readonly logger = new Logger(RetencionesEmitidasService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
 
   async onModuleInit() {
     try {
-      for (const ddl of RETENCIONES_EMITIDAS_DDL) await this.prisma.$executeRawUnsafe(ddl);
+      await asegurarEsquemaContabilidad(this.prisma);
     } catch (err) {
       this.logger.warn(`No se pudieron asegurar las tablas de Retenciones emitidas: ${(err as Error).message}`);
     }
@@ -86,7 +93,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
 
   // ───────────── Configuración: códigos y serie ─────────────
 
-  /** Siembra los códigos por defecto si la empresa no tiene ninguno y crea la serie 001-900-1 si falta. */
+  /** Siembra los códigos por defecto si la empresa no tiene ninguno (la serie de cada empresa emisora vive en ContabEmisor). */
   private async sembrar(db: Db, companyId: number) {
     const [{ n }] = await db.$queryRaw<{ n: number }[]>`SELECT COUNT(*)::int AS "n" FROM "ContabRetencionCodigo" WHERE "companyId" = ${companyId}`;
     if (n === 0) {
@@ -99,42 +106,21 @@ export class RetencionesEmitidasService implements OnModuleInit {
           ON CONFLICT DO NOTHING`;
       }
     }
-    await db.$executeRaw`INSERT INTO "ContabRetencionSerie" ("companyId") VALUES (${companyId}) ON CONFLICT DO NOTHING`;
   }
 
   private async leerConfig(db: Db, companyId: number) {
-    const [serie] = await db.$queryRaw<SerieRetencion[]>`
-      SELECT "establecimiento", "puntoEmision", "siguiente" FROM "ContabRetencionSerie" WHERE "companyId" = ${companyId}`;
+    await this.emisores.asegurarPrimero(companyId);
+    const series = await db.$queryRaw<SerieRetencion[]>`
+      SELECT "id" AS "emisorId", "nombre" AS "emisorNombre", "retEstablecimiento" AS "establecimiento", "retPuntoEmision" AS "puntoEmision",
+        "siguienteRetencion" AS "siguiente"
+      FROM "ContabEmisor" WHERE "companyId" = ${companyId} ORDER BY "esPrincipal" DESC, "orden", "id"`;
     const codigos = await db.$queryRaw<CodigoRetencion[]>`
       SELECT ${COLUMNAS_CODIGO} FROM "ContabRetencionCodigo" WHERE "companyId" = ${companyId} ${ORDEN_CODIGOS}`;
-    return { serie, codigos };
+    return { series, codigos };
   }
 
   async config(companyId: number) {
     await this.sembrar(this.prisma, companyId);
-    return this.leerConfig(this.prisma, companyId);
-  }
-
-  async guardarSerie(companyId: number, dto: { establecimiento?: unknown; puntoEmision?: unknown; siguiente?: unknown }) {
-    const est = texto(dto?.establecimiento as string, 3);
-    const pto = texto(dto?.puntoEmision as string, 3);
-    if (!/^\d{3}$/.test(est) || est === '000') throw new BadRequestException('El establecimiento tiene 3 dígitos (por ejemplo 001) y no puede ser 000.');
-    if (!/^\d{3}$/.test(pto) || pto === '000') throw new BadRequestException('El punto de emisión tiene 3 dígitos (por ejemplo 900) y no puede ser 000.');
-    const sig = Number(dto?.siguiente);
-    if (!Number.isInteger(sig) || sig < 1 || sig > 999999999) throw new BadRequestException('El siguiente número debe ser un entero de 1 a 999999999.');
-    await this.prisma.$transaction(async (tx) => {
-      await this.sembrar(tx, companyId);
-      await tx.$queryRaw`SELECT 1 FROM "ContabRetencionSerie" WHERE "companyId" = ${companyId} FOR UPDATE`;
-      const [{ max }] = await tx.$queryRaw<{ max: number }[]>`
-        SELECT COALESCE(MAX("secuencial"), 0)::int AS "max" FROM "ContabRetencionEmitida"
-        WHERE "companyId" = ${companyId} AND "establecimiento" = ${est} AND "puntoEmision" = ${pto}`;
-      if (sig <= max) {
-        throw new BadRequestException(`El siguiente número debe ser el ${max + 1} o más: la serie ${est}-${pto} ya usó hasta el ${max}.`);
-      }
-      await tx.$executeRaw`
-        UPDATE "ContabRetencionSerie" SET "establecimiento" = ${est}, "puntoEmision" = ${pto}, "siguiente" = ${sig}, "updatedAt" = NOW()
-        WHERE "companyId" = ${companyId}`;
-    });
     return this.leerConfig(this.prisma, companyId);
   }
 
@@ -204,7 +190,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
     return filas.map((f) => ({ ...f, codigos: resumenCodigos(porRet.get(f.id) ?? []) }));
   }
 
-  async listar(companyId: number, desdeIn?: string, hastaIn?: string): Promise<RetencionResumen[]> {
+  async listar(companyId: number, desdeIn?: string, hastaIn?: string, emisorIds?: number[]): Promise<RetencionResumen[]> {
     const anio = diaEcuador(new Date()).slice(0, 4);
     const desde = desdeIn || `${anio}-01-01`;
     const hasta = hastaIn || `${anio}-12-31`;
@@ -213,6 +199,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
     const filas = await this.prisma.$queryRaw<Omit<RetencionResumen, 'codigos'>[]>`
       SELECT ${COLUMNAS_RESUMEN} FROM ${DESDE_RESUMEN}
       WHERE r."companyId" = ${companyId} AND r."fecha" >= ${desde}::date AND r."fecha" <= ${hasta}::date
+        AND (${emisorIds ?? null}::int[] IS NULL OR r."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY r."fecha" DESC, r."id" DESC`;
     return this.conCodigos(this.prisma, filas);
   }
@@ -239,15 +226,14 @@ export class RetencionesEmitidasService implements OnModuleInit {
     };
   }
 
-  /** Datos del emisor para el PDF: ContabSriConfig y, si faltan, el nombre de la empresa. */
-  async datosEmisor(companyId: number) {
-    const [sri] = await this.prisma.$queryRaw<{ razonSocial: string; ruc: string; dirMatriz: string }[]>`
-      SELECT "razonSocial", "ruc", "dirMatriz" FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`.catch(() => []);
+  /** Datos del emisor para el PDF: los de la EMPRESA que emitió la retención (razón social, RUC, matriz y logo). */
+  async datosEmisor(companyId: number, emisorId?: number | null) {
+    const e = await this.emisores.fila(companyId, emisorId ?? (await this.emisores.principal(companyId)).id);
     const empresa = await this.prisma.company.findFirst({ where: { id: companyId }, select: { name: true } });
     return {
-      razonSocial: sri?.razonSocial || empresa?.name || 'Empresa',
-      ruc: sri?.ruc || '',
-      direccion: sri?.dirMatriz || '',
+      razonSocial: e.razonSocial || e.nombre || empresa?.name || 'Empresa',
+      ruc: e.ruc || '',
+      direccion: e.dirMatriz || '',
     };
   }
 
@@ -256,11 +242,11 @@ export class RetencionesEmitidasService implements OnModuleInit {
   private async cargarGasto(db: Db, companyId: number, gastoId: number, bloquear = false) {
     const filas = await db.$queryRaw<{
       id: number; numero: string; fechaEmision: string; proveedorId: number; proveedorNombre: string; proveedorIdentificacion: string;
-      tipoComprobante: string; subtotal: number; iva: number; total: number; formaPago: string; estado: string;
+      tipoComprobante: string; subtotal: number; iva: number; total: number; formaPago: string; estado: string; emisorId: number | null;
     }[]>`
       SELECT g."id", g."numero", g."fechaEmision"::text AS "fechaEmision", g."proveedorId", p."razonSocial" AS "proveedorNombre",
         p."identificacion" AS "proveedorIdentificacion", g."tipoComprobante", g."subtotal"::float8 AS "subtotal", g."iva"::float8 AS "iva",
-        g."total"::float8 AS "total", g."formaPago", g."estado"
+        g."total"::float8 AS "total", g."formaPago", g."estado", g."emisorId"
       FROM "ContabGasto" g JOIN "ContabProveedor" p ON p."id" = g."proveedorId"
       WHERE g."id" = ${gastoId} AND g."companyId" = ${companyId} ${bloquear ? Prisma.sql`FOR UPDATE OF g` : Prisma.empty}`;
     if (!filas[0]) throw new NotFoundException('No se encontró el gasto.');
@@ -285,13 +271,15 @@ export class RetencionesEmitidasService implements OnModuleInit {
   async propuesta(companyId: number, gastoId: number) {
     const config = await this.config(companyId);
     const g = await this.cargarGasto(this.prisma, companyId, gastoId);
+    // La numeración es la de la empresa del gasto: la retención de un gasto es de SU empresa.
+    const serie = config.series.find((x) => x.emisorId === g.emisorId) ?? config.series[0];
     const vigente = await this.retencionVigente(this.prisma, companyId, gastoId);
     const saldo = await this.saldoSinRetencion(this.prisma, gastoId, g.total, g.formaPago);
     let motivo: string | null = null;
     if (g.estado === 'ANULADO') motivo = 'Este gasto está anulado.';
     else if (vigente) motivo = `Este gasto ya tiene la retención ${vigente.numero}.`;
     else if (g.formaPago !== 'CONTADO' && saldo <= TOLERANCIA) motivo = 'Este gasto ya está pagado por completo: no queda nada de lo que descontar.';
-    const siguienteNumero = numeroRetencion(config.serie.establecimiento, config.serie.puntoEmision, config.serie.siguiente);
+    const siguienteNumero = numeroRetencion(serie.establecimiento, serie.puntoEmision, serie.siguiente);
     return {
       gasto: {
         id: g.id, numero: g.numero, fechaEmision: g.fechaEmision, proveedorNombre: g.proveedorNombre,
@@ -301,7 +289,9 @@ export class RetencionesEmitidasService implements OnModuleInit {
       baseRenta: g.subtotal,
       baseIva: g.iva,
       codigos: config.codigos.filter((c) => c.activo),
-      serie: config.serie,
+      emisorId: g.emisorId,
+      emisorNombre: serie.emisorNombre,
+      serie,
       siguienteNumero,
       retencionVigente: vigente,
       puedeRetener: motivo === null,
@@ -375,19 +365,27 @@ export class RetencionesEmitidasService implements OnModuleInit {
           }
         }
 
-        // Numeración: la fila de la serie se bloquea hasta terminar.
-        await this.sembrar(tx, companyId);
-        const [serie] = await tx.$queryRaw<SerieRetencion[]>`
-          SELECT "establecimiento", "puntoEmision", "siguiente" FROM "ContabRetencionSerie" WHERE "companyId" = ${companyId} FOR UPDATE`;
-        const numero = numeroRetencion(serie.establecimiento, serie.puntoEmision, serie.siguiente);
+        // Numeración: la fila de la EMPRESA del gasto se bloquea hasta terminar (cada empresa tiene su serie y su RUC).
+        const emisorId = g.emisorId ?? (await this.emisores.principal(companyId)).id;
+        const [serie] = await tx.$queryRaw<{ establecimiento: string; puntoEmision: string; siguiente: number }[]>`
+          SELECT "retEstablecimiento" AS "establecimiento", "retPuntoEmision" AS "puntoEmision", "siguienteRetencion" AS "siguiente"
+          FROM "ContabEmisor" WHERE "id" = ${emisorId} AND "companyId" = ${companyId} FOR UPDATE`;
+        if (!serie) throw new BadRequestException('No se encontró la empresa del gasto.');
+        // El número nunca baja de lo ya emitido en esa serie y esa empresa.
+        const [{ max }] = await tx.$queryRaw<{ max: number }[]>`
+          SELECT COALESCE(MAX("secuencial"), 0)::int AS "max" FROM "ContabRetencionEmitida"
+          WHERE "emisorId" = ${emisorId} AND "establecimiento" = ${serie.establecimiento} AND "puntoEmision" = ${serie.puntoEmision}`;
+        const secuencial = Math.max(serie.siguiente, max + 1);
+        if (secuencial > 999999999) throw new BadRequestException('Se agotó la numeración de las retenciones de esta empresa.');
+        const numero = numeroRetencion(serie.establecimiento, serie.puntoEmision, secuencial);
         const [ret] = await tx.$queryRaw<{ id: number }[]>`
-          INSERT INTO "ContabRetencionEmitida" ("companyId", "gastoId", "proveedorId", "establecimiento", "puntoEmision", "secuencial", "numero",
+          INSERT INTO "ContabRetencionEmitida" ("companyId", "emisorId", "gastoId", "proveedorId", "establecimiento", "puntoEmision", "secuencial", "numero",
             "fecha", "autorizacion", "totalRenta", "totalIva", "total", "createdBy")
-          VALUES (${companyId}, ${gastoId}, ${g.proveedorId}, ${serie.establecimiento}, ${serie.puntoEmision}, ${serie.siguiente}, ${numero},
+          VALUES (${companyId}, ${emisorId}, ${gastoId}, ${g.proveedorId}, ${serie.establecimiento}, ${serie.puntoEmision}, ${secuencial}, ${numero},
             ${fecha}::date, ${autorizacion}, ${tot.totalRenta}, ${tot.totalIva}, ${tot.total}, ${userId})
           RETURNING "id"`;
         await tx.$executeRaw`
-          UPDATE "ContabRetencionSerie" SET "siguiente" = ${serie.siguiente + 1}, "updatedAt" = NOW() WHERE "companyId" = ${companyId}`;
+          UPDATE "ContabEmisor" SET "siguienteRetencion" = ${secuencial + 1}, "updatedAt" = NOW() WHERE "id" = ${emisorId} AND "companyId" = ${companyId}`;
         let orden = 0;
         for (const l of lineas) {
           orden += 1;
@@ -402,8 +400,8 @@ export class RetencionesEmitidasService implements OnModuleInit {
           else await tx.$executeRaw`UPDATE "ContabPagoGasto" SET "monto" = ${nuevo} WHERE "id" = ${pagoAuto.id}`;
         }
         await tx.$executeRaw`
-          INSERT INTO "ContabPagoGasto" ("companyId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico", "retencionId", "createdBy")
-          VALUES (${companyId}, ${gastoId}, ${fecha}::date, ${tot.total}, 'RETENCION', ${`Retención ${numero}`}, FALSE, ${ret.id}, ${userId})`;
+          INSERT INTO "ContabPagoGasto" ("companyId", "emisorId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico", "retencionId", "createdBy")
+          VALUES (${companyId}, ${emisorId}, ${gastoId}, ${fecha}::date, ${tot.total}, 'RETENCION', ${`Retención ${numero}`}, FALSE, ${ret.id}, ${userId})`;
 
         const avisos: string[] = [];
         if (diferenciaDias(g.fechaEmision, fecha) > DIAS_LEY_RETENCION) {
@@ -414,7 +412,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
       return { ...(await this.detalle(companyId, id)), avisos };
     } catch (err) {
       if (this.esDuplicadoBd(err)) {
-        throw new ConflictException('No se pudo numerar la retención o el gasto ya la tiene. Revisa la serie en Configuración e inténtalo de nuevo.');
+        throw new ConflictException('No se pudo numerar la retención o el gasto ya la tiene. Revisa la numeración de la empresa en Configuración e inténtalo de nuevo.');
       }
       throw err;
     }
@@ -443,8 +441,8 @@ export class RetencionesEmitidasService implements OnModuleInit {
           if (auto) await tx.$executeRaw`UPDATE "ContabPagoGasto" SET "monto" = ${monto} WHERE "id" = ${auto.id}`;
           else {
             await tx.$executeRaw`
-              INSERT INTO "ContabPagoGasto" ("companyId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico")
-              VALUES (${companyId}, ${g.id}, ${g.fechaEmision}::date, ${monto}, 'TRANSFERENCIA', ${`Restituido al anular la retención ${r.numero}`}, TRUE)`;
+              INSERT INTO "ContabPagoGasto" ("companyId", "emisorId", "gastoId", "fecha", "monto", "medio", "referencia", "automatico")
+              VALUES (${companyId}, ${g.emisorId}::int, ${g.id}, ${g.fechaEmision}::date, ${monto}, 'TRANSFERENCIA', ${`Restituido al anular la retención ${r.numero}`}, TRUE)`;
           }
         }
       }

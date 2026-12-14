@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
+import CampoEmpresa from './CampoEmpresa';
 import { actualizarAjuste, crearAjuste, type Ajuste, type Pago } from '../../services/contabilidad.service';
 
 const hoyIso = () => {
@@ -65,6 +66,8 @@ export default function AjusteFormModal({
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [monto, setMonto] = useState<string>(ajuste ? String(ajuste.monto) : '');
   const [concepto, setConcepto] = useState<string>(ajuste?.concepto ?? '');
+  // Empresa obligatoria: al editar se muestra la que ya tenía; un ajuste ligado a un viaje ya pagado no se puede tocar (lo dice el servidor).
+  const [emisorId, setEmisorId] = useState<number | null>(ajuste?.emisorId ?? null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
@@ -95,6 +98,7 @@ export default function AjusteFormModal({
     const num = Number(monto.replace(',', '.'));
     if (!Number.isFinite(num) || num <= 0) { setError('Escribe un monto mayor a 0.'); return; }
     if (!concepto.trim()) { setError('Escribe el motivo del ajuste.'); return; }
+    if (!emisorId) { setError('Elige la empresa del ajuste.'); return; }
     if (!ligado && fechaInvalida) { setError('La fecha del ajuste no existe en el calendario. Revisa el día y el mes.'); return; }
     if (!ligado && !fecha) { setError('Indica la fecha del ajuste.'); return; }
     setGuardando(true);
@@ -107,6 +111,7 @@ export default function AjusteFormModal({
         monto: num,
         concepto: concepto.trim(),
         custodiaId: ligado ? Number(custodiaId) : null,
+        emisorId,
       };
       if (ajuste) await actualizarAjuste(ajuste.id, datos);
       else await crearAjuste(datos);
@@ -143,6 +148,9 @@ export default function AjusteFormModal({
           <input type="text" inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="Ej: 5" />
         </div>
       </div>
+
+      <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa"
+        ayuda="El ajuste cuenta en la empresa elegida. Si el viaje ya tiene un pago de otra empresa, deben coincidir." />
 
       <div className="form-group">
         <label>Persona *</label>

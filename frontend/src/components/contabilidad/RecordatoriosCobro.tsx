@@ -12,6 +12,7 @@ import {
   enviarRecordatorios, getConfigRecordatorios, getFacturasPorCobrar, getHistorialRecordatorios,
   type ConfigRecordatorios, type EnvioRecordatoriosRespuesta, type FacturaPorCobrar, type RecordatorioHistorial,
 } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -41,6 +42,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
   const [busqueda, setBusqueda] = useState('');
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
   const [enviando, setEnviando] = useState<FacturaPorCobrar[] | null>(null);
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
     setLoading(true);
@@ -48,13 +50,14 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
       .then((d) => { setFilas(d); setError(''); setElegidas(new Set()); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las facturas por cobrar. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [ventana]);
+  }, [ventana, claveEmpresas]);
   useEffect(cargar, [cargar, version]);
 
-  const tablaRef = useResizableColumns('contabilidad-por-cobrar', ['sel', 'factura', 'cliente', 'correo', 'vence', 'dias', 'saldo', 'ultimo', 'acciones']);
+  const tablaRef = useResizableColumns('contabilidad-por-cobrar', ['sel', 'factura', ...(variasMarcadas ? ['empresa'] : []), 'cliente', 'correo', 'vence', 'dias', 'saldo', 'ultimo', 'acciones']);
 
   const cf = useColumnFilters<FacturaPorCobrar>(filas, [
     { key: 'factura', etiqueta: 'Factura', tipo: 'texto', getValue: (f) => f.numero },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (f) => f.emisorNombre ?? 'Sin empresa' },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (f) => f.clienteNombre },
     { key: 'correo', etiqueta: 'Correo', tipo: 'valores', vacio: 'Sin correo', getValues: (f) => f.clienteEmail || null },
     { key: 'vence', etiqueta: 'Vence', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaVencimiento.slice(0, 10) },
@@ -138,13 +141,14 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                       <input type="checkbox" checked={todasMarcadas} onChange={alternarTodas} aria-label="Marcar todas las facturas de la lista" />
                     </th>
                   )}
-                  <th style={{ width: 150 }}>Factura <ColumnFilter cf={cf} col="factura" orden={cf.ordenDe('factura')} /></th>
-                  <th style={{ width: 170 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
-                  <th style={{ width: 170 }}>Correo <ColumnFilter cf={cf} col="correo" orden={cf.ordenDe('correo')} /></th>
-                  <th style={{ width: 100 }}>Vence <ColumnFilter cf={cf} col="vence" orden={cf.ordenDe('vence')} /></th>
-                  <th style={{ width: 160 }}>Situación <ColumnFilter cf={cf} col="dias" orden={cf.ordenDe('dias')} /></th>
+                  <th style={{ width: 140 }}>Factura <ColumnFilter cf={cf} col="factura" orden={cf.ordenDe('factura')} /></th>
+                  {variasMarcadas && <th style={{ width: 100 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
+                  <th style={{ width: 150 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
+                  <th style={{ width: 130 }}>Correo <ColumnFilter cf={cf} col="correo" orden={cf.ordenDe('correo')} /></th>
+                  <th style={{ width: 95 }}>Vence <ColumnFilter cf={cf} col="vence" orden={cf.ordenDe('vence')} /></th>
+                  <th style={{ width: 140 }}>Situación <ColumnFilter cf={cf} col="dias" orden={cf.ordenDe('dias')} /></th>
                   <th style={{ width: 100, textAlign: 'right' }}>Saldo <ColumnFilter cf={cf} col="saldo" orden={cf.ordenDe('saldo')} /></th>
-                  <th style={{ width: 130 }}>Último recordatorio <ColumnFilter cf={cf} col="ultimo" orden={cf.ordenDe('ultimo')} /></th>
+                  <th style={{ width: 120 }}>Último recordatorio <ColumnFilter cf={cf} col="ultimo" orden={cf.ordenDe('ultimo')} /></th>
                   {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
@@ -158,6 +162,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                       <td><input type="checkbox" checked={elegidas.has(f.facturaId)} onChange={() => alternar(f.facturaId)} aria-label={`Elegir ${f.numero ?? 'factura'}`} /></td>
                     )}
                     <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{f.numero ?? '—'}</td>
+                    {variasMarcadas && <td><span className="truncate" title={f.emisorNombre ?? ''}>{f.emisorNombre ?? '—'}</span></td>}
                     <td><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>
                     <td>{f.clienteEmail ? <span className="truncate" title={f.clienteEmail}>{f.clienteEmail}</span> : <span style={{ color: '#c05621', fontSize: 12.5 }}>Sin correo</span>}</td>
                     <td>{textoDia(f.fechaVencimiento)}</td>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import ProveedorFormModal from './ProveedorFormModal';
+import CampoEmpresa from './CampoEmpresa';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import {
   actualizarGasto, crearGasto, getProveedores, subirAdjuntoGasto,
@@ -42,6 +43,8 @@ export default function GastoFormModal({
   const [proveedores, setProveedores] = useState<Proveedor[] | null>(null);
   const [nuevoProveedor, setNuevoProveedor] = useState(false);
 
+  // Empresa del gasto: se elige al crear (el XML propone la empresa cuyo RUC es el comprador); al editar no se cambia.
+  const [emisorId, setEmisorId] = useState<number | null>(gasto?.emisorId ?? xml?.emisorSugeridoId ?? null);
   const [proveedorId, setProveedorId] = useState<string>(String(gasto?.proveedorId ?? xml?.proveedorExistente?.id ?? proveedorIdInicial ?? ''));
   const [tipo, setTipo] = useState(gasto?.tipoComprobante ?? xml?.tipoComprobante ?? '01');
   const [numero, setNumero] = useState(gasto?.numero ?? xml?.numero ?? '');
@@ -108,6 +111,7 @@ export default function GastoFormModal({
 
   const faltan = useMemo(() => {
     const f: FaltaFormulario[] = [];
+    if (!emisorId) f.push({ id: 'gasto-empresa', etiqueta: 'Empresa' });
     if (!proveedorId) f.push({ id: 'gasto-proveedor', etiqueta: 'Proveedor' });
     if (!numero.trim()) f.push({ id: 'gasto-numero', etiqueta: 'Número' });
     else if (!numeroOk) f.push({ id: 'gasto-numero', etiqueta: 'Número', tipo: 'revisar' });
@@ -125,7 +129,7 @@ export default function GastoFormModal({
       else if (!vence) f.push({ id: 'gasto-vence', etiqueta: 'Vencimiento' });
     } else if (fechaPagoInvalida || pagoFuera) f.push({ id: 'gasto-fechapago', etiqueta: 'Fecha del pago', tipo: 'revisar' });
     return f;
-  }, [proveedorId, numero, numeroOk, pideAutorizacion, autLimpia, autMala, fecha, fechaInvalida, fechaFutura, categoria, montosMalos, subtotal,
+  }, [emisorId, proveedorId, numero, numeroOk, pideAutorizacion, autLimpia, autMala, fecha, fechaInvalida, fechaFutura, categoria, montosMalos, subtotal,
     ivaNum, ivaFuera, formaPago, vence, venceInvalido, venceAntes, fechaPagoInvalida, pagoFuera]);
   const marcar = (id: string) => intentado && faltan.some((f) => f.id === id);
   const clase = (id: string, extra = false) => (marcar(id) || extra ? 'gasto-campo-error' : undefined);
@@ -134,6 +138,7 @@ export default function GastoFormModal({
     setError('');
     setGuardando(true);
     const dto: GastoForm = {
+      emisorId: gasto ? gasto.emisorId : emisorId,
       proveedorId: Number(proveedorId), tipoComprobante: tipo, numero: numeroOk ?? numero.trim(), autorizacion: autLimpia, fechaEmision: fecha,
       sustento, categoria, centroCosto: centro.trim(), descripcion: descripcion.trim(),
       subtotal15: val('subtotal15'), subtotal5: val('subtotal5'), subtotal0: val('subtotal0'), subtotalNoObjeto: val('subtotalNoObjeto'), subtotalExento: val('subtotalExento'),
@@ -188,6 +193,16 @@ export default function GastoFormModal({
             {xml.avisos.length > 0 && <ul>{xml.avisos.map((a) => <li key={a}>{a}</li>)}</ul>}
           </div>
         )}
+
+        <div className="form-row">
+          <div id="gasto-empresa" className={clase('gasto-empresa') ? 'gasto-campo-error' : undefined} style={{ flex: 1 }}>
+            <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa" soloLectura={!!gasto}
+              ayuda={gasto ? 'La empresa de un gasto no se cambia.' : 'Los pagos y la retención de este gasto serán de esta empresa.'} />
+          </div>
+          {xml?.emisorSugeridoId && !gasto && emisorId !== null && emisorId !== xml.emisorSugeridoId && (
+            <div className="gasto-nota gasto-nota--aviso" style={{ flex: 2, alignSelf: 'center' }}>El comprador del XML es otra de tus empresas. Revisa que sea la correcta.</div>
+          )}
+        </div>
 
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>

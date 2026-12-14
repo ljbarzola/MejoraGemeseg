@@ -30,13 +30,16 @@ import { ConciliacionService } from './conciliacion.service';
 import { ExtractoLectorService } from './extracto-lector.service';
 import { GoogleAuthService } from '../../common/services/google-auth.service';
 import { ConciliacionController } from './conciliacion.controller';
+// 2026-12-14: empresas emisoras (Gemeseg, Megamont, Adasmeg).
+import { EmisoresService } from './emisores.service';
+import { EmisoresController } from './emisores.controller';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule],
   controllers: [ContabilidadController, FacturacionController, SriController, GastosController,
-    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController],
-  providers: [ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
+    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController],
+  providers: [EmisoresService, ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
     RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService],
-  exports: [FacturacionService],
+  exports: [FacturacionService, EmisoresService],
 })
 export class ContabilidadModule {}
