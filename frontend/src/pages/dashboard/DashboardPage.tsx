@@ -42,9 +42,9 @@ const COLUMNAS_TAREAS = [
   { key: 'endDate', label: 'Fin' },
   { key: 'estimatedHours', label: 'Horas est.' },
 ];
-// Por defecto, siete columnas: las que se miran a diario (quién la pidió, quién la hace y cómo va). «En copia»,
+// Por defecto, siete columnas (sin «Proyecto», que se activa desde «Columnas»: con él las cabeceras no caben a 1530 px): las que se miran a diario (quién la pidió, quién la hace y cómo va). «En copia»,
 // «Complejidad», «Creada», «Inicio» y «Horas est.» se activan desde «Columnas»; con todas, la tabla no cabe en una pantalla normal.
-const COLUMNAS_TAREAS_POR_DEFECTO = ['miPapel', 'status', 'priority', 'project', 'createdBy', 'responsables', 'progress', 'endDate'];
+const COLUMNAS_TAREAS_POR_DEFECTO = ['miPapel', 'status', 'priority', 'createdBy', 'responsables', 'progress', 'endDate'];
 
 // Ancho de cada columna (clases en styles.css). Sin esto la tabla de columnas
 // redimensionables reparte el ancho por igual y los encabezados se cortan.
@@ -56,7 +56,7 @@ const CLASE_COLUMNA: Record<string, string> = {
   complexity: 'col-complejidad',
   project: 'col-proyecto',
   createdBy: 'col-persona',
-  responsables: 'col-persona',
+  responsables: 'col-responsables',
   enCopia: 'col-persona',
   progress: 'col-avance',
   createdAt: 'col-creada',
