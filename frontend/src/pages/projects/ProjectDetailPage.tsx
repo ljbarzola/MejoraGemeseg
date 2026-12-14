@@ -360,7 +360,7 @@ export default function ProjectDetailPage() {
           </span>
         );
       case 'people':
-        return <CeldaPersonasTarea task={task} miId={getUser()?.id} />;
+        return <CeldaPersonasTarea task={task} />;
       case 'progress':
         return <CeldaAvance progress={task.progress} />;
       case 'startDate':

@@ -16,22 +16,24 @@ export function inicialesDe(nombre: string): string {
   return (a + b).toLocaleUpperCase('es');
 }
 
-/** Cómo se dibuja la persona: relleno azul si es Responsable, gris punteado si solo está En copia; borde naranja si la creó. */
-function claseCirculo(p: PersonaDeTarea, esYo: boolean): string {
-  const base = p.responsable ? 'pt-av--resp' : p.creo ? 'pt-av--solo-creo' : 'pt-av--copia';
-  return `pt-av ${base}${p.creo ? ' pt-av--creo' : ''}${esYo ? ' pt-av--yo' : ''}`;
+/** El papel de la persona, de más a menos fuerte: quien la hace (Responsable) manda sobre quien solo la creó o está En copia. */
+function papelPrincipal(p: PersonaDeTarea): 'resp' | 'creo' | 'copia' {
+  return p.responsable ? 'resp' : p.creo ? 'creo' : 'copia';
 }
 
-/** Texto de un círculo suelto, para lectores de pantalla: «Tú · Responsable · La creaste». */
-function descripcionPersona(p: PersonaDeTarea, esYo: boolean): string {
-  const papeles = [p.responsable ? 'Responsable' : '', p.creo ? (esYo ? 'La creaste' : 'La creó') : '', p.enCopia ? 'En copia' : ''].filter(Boolean);
-  return `${esYo ? 'Tú' : p.fullName} · ${papeles.join(' · ')}`;
+/** Cómo se llama el papel en el tooltip: «Responsable · la creó» si tiene los dos. */
+function textoPapeles(p: PersonaDeTarea): string {
+  const partes: string[] = [];
+  if (p.responsable) partes.push('Responsable');
+  if (p.creo) partes.push(p.responsable ? 'la creó' : 'La creó');
+  if (p.enCopia && !p.responsable) partes.push(p.creo ? 'en copia' : 'En copia');
+  return partes.join(' · ');
 }
 
-/** Un círculo con iniciales. De tamaño fijo y sin encogerse: nunca sale ovalado, por estrecha que sea la celda. */
-export function CirculoPersona({ persona, esYo }: { persona: PersonaDeTarea; esYo: boolean }) {
+/** Un círculo con iniciales; el papel se distingue SOLO por el color de relleno. De tamaño fijo y sin encogerse: nunca sale ovalado, por estrecha que sea la celda. */
+export function CirculoPersona({ persona }: { persona: PersonaDeTarea }) {
   return (
-    <span className={claseCirculo(persona, esYo)} aria-label={descripcionPersona(persona, esYo)}>
+    <span className={`pt-av pt-av--${papelPrincipal(persona)}`} aria-label={`${persona.fullName} · ${textoPapeles(persona)}`}>
       {inicialesDe(persona.fullName)}
     </span>
   );
@@ -40,11 +42,11 @@ export function CirculoPersona({ persona, esYo }: { persona: PersonaDeTarea; esY
 interface Posicion { top: number; left: number; arriba: boolean }
 
 /**
- * Columna «Personas»: círculos con iniciales y el papel de cada quien por color y por orden. Primero los
- * Responsables (azul), luego quien la creó (borde naranja) y al final los que están En copia (gris punteado).
- * Tu círculo lleva un aro y dice «Tú». Al pasar el mouse (o tocar, en el celular) sale la lista completa con nombres.
+ * Columna «Personas»: círculos con iniciales; el papel de cada quien se ve por el color de relleno y por el orden. Primero los
+ * Responsables (azul oscuro), luego quien la creó (naranja suave) y al final los En copia (gris). Una persona con dos papeles
+ * sale una sola vez, con el color más fuerte. Al pasar el mouse (o tocar, en el celular) sale la lista con nombres y papeles.
  */
-export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }) {
+export function CeldaPersonasTarea({ task }: { task: Task }) {
   const personas = personasDeTarea(task);
   const [pos, setPos] = useState<Posicion | null>(null);
   const raiz = useRef<HTMLSpanElement>(null);
@@ -53,8 +55,9 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
     const r = raiz.current?.getBoundingClientRect();
     if (!r) return;
     // Si no cabe debajo (la fila está al pie de la pantalla), se abre hacia arriba.
-    const abajo = window.innerHeight - r.bottom > 150;
-    setPos({ top: abajo ? r.bottom + 6 : r.top - 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), arriba: !abajo });
+    // Alto aproximado de la lista (una fila por persona); si no cabe debajo, se abre hacia arriba.
+    const abajo = window.innerHeight - r.bottom > personas.length * 26 + 30;
+    setPos({ top: abajo ? r.bottom + 6 : r.top - 6, left: Math.max(8, Math.min(r.left, window.innerWidth - 328)), arriba: !abajo });
   };
   const ocultar = () => setPos(null);
 
@@ -65,11 +68,6 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
     return () => window.removeEventListener('scroll', ocultar, true);
   }, [pos]);
 
-  const nombre = (p: PersonaDeTarea) => (p.id === miId ? 'Tú' : p.fullName);
-  const responsables = personas.filter((p) => p.responsable);
-  const creador = personas.find((p) => p.creo);
-  const enCopia = personas.filter((p) => p.enCopia && !p.responsable);
-
   const visibles = personas.slice(0, MAX_CIRCULOS);
   const ocultas = personas.length - visibles.length;
 
@@ -79,7 +77,7 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
       className="pt-pila"
       tabIndex={0}
       role="group"
-      aria-label={`Personas de la tarea: ${personas.map((p) => descripcionPersona(p, p.id === miId)).join('; ')}`}
+      aria-label={`Personas de la tarea: ${personas.map((p) => `${p.fullName} (${textoPapeles(p)})`).join('; ')}`}
       onMouseEnter={mostrar}
       onMouseLeave={ocultar}
       onFocus={mostrar}
@@ -93,9 +91,9 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
         }
       }}
     >
-      {responsables.length === 0 && <span className="pt-av pt-av--nadie" aria-hidden>?</span>}
+      {!personas.some((p) => p.responsable) && <span className="pt-av pt-av--nadie" aria-hidden>?</span>}
       {visibles.map((p) => (
-        <CirculoPersona key={p.id} persona={p} esYo={p.id === miId} />
+        <CirculoPersona key={p.id} persona={p} />
       ))}
       {ocultas > 0 && <span className="pt-mas" aria-hidden>+{ocultas}</span>}
 
@@ -105,9 +103,14 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
           role="tooltip"
           style={{ top: pos.top, left: pos.left, transform: pos.arriba ? 'translateY(-100%)' : undefined }}
         >
-          <p><strong>Responsables:</strong> {responsables.length > 0 ? responsables.map(nombre).join(', ') : 'nadie todavía'}</p>
-          <p><strong>Creada por:</strong> {creador ? nombre(creador) : 'sin dato'}</p>
-          <p><strong>En copia:</strong> {enCopia.length > 0 ? enCopia.map(nombre).join(', ') : 'nadie'}</p>
+          {personas.length === 0 && <p>Nadie todavía</p>}
+          {personas.map((p) => (
+            <p key={p.id} className="pt-tip-fila">
+              <span className={`pt-punto pt-punto--${papelPrincipal(p)}`} aria-hidden />
+              <span className="pt-tip-nombre">{p.fullName}</span>
+              <span className="pt-tip-papel">{textoPapeles(p)}</span>
+            </p>
+          ))}
         </div>,
         document.body,
       )}
@@ -115,16 +118,14 @@ export function CeldaPersonasTarea({ task, miId }: { task: Task; miId?: number }
   );
 }
 
-/** Mini leyenda de la columna «Personas», para ponerla bajo la tabla. */
+/** Mini leyenda de la columna «Personas», para ponerla bajo la tabla: tres puntos de color, uno por papel. */
 export function LeyendaPersonas() {
-  const ejemplo = (clase: string, letras: string) => <span className={`pt-av ${clase}`} aria-hidden>{letras}</span>;
   return (
     <p className="pt-leyenda">
       <span className="pt-leyenda-titulo">Personas:</span>
-      <span className="pt-leyenda-item">{ejemplo('pt-av--resp', 'AB')} Responsable (la hace)</span>
-      <span className="pt-leyenda-item">{ejemplo('pt-av--solo-creo pt-av--creo', 'AB')} Quien la creó</span>
-      <span className="pt-leyenda-item">{ejemplo('pt-av--copia', 'AB')} En copia (solo está al tanto)</span>
-      <span className="pt-leyenda-item">{ejemplo('pt-av--resp pt-av--yo', 'Tú')} Aro azul: eres tú</span>
+      <span className="pt-leyenda-item"><span className="pt-punto pt-punto--resp" aria-hidden /> Responsable (la hace)</span>
+      <span className="pt-leyenda-item"><span className="pt-punto pt-punto--creo" aria-hidden /> La creó</span>
+      <span className="pt-leyenda-item"><span className="pt-punto pt-punto--copia" aria-hidden /> En copia (solo está al tanto)</span>
     </p>
   );
 }
