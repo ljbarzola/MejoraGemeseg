@@ -74,7 +74,7 @@ const MARGEN = 8;
 const SEPARACION = 6;
 
 export default function ColumnFilter({
-  cf, col, segundo = false, orden, etiqueta: etiquetaColumna,
+  cf, col, segundo = false, orden, etiqueta: etiquetaColumna, tambien,
 }: {
   cf: ControlFiltros;
   col: string;
@@ -83,6 +83,11 @@ export default function ColumnFilter({
   orden?: ControlOrden;
   /** Nombre de la columna cuando no se declaró en useColumnFilters (solo ordena). */
   etiqueta?: string;
+  /**
+   * Otro filtro de 'valores' que vive en el MISMO botón (p. ej. «Personas» = «Yo soy» + «Persona»). Sale como una primera
+   * sección del panel, con su botón de limpiar compartido. Los dos se combinan (los dos deben cumplirse).
+   */
+  tambien?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
@@ -92,7 +97,9 @@ export default function ColumnFilter({
 
   const existe = cf.tiene(col);
   const filtro = existe ? cf.filtro(col) : undefined;
-  const activo = !!filtro;
+  const hayTambien = !!tambien && cf.tiene(tambien);
+  const filtroTambien = hayTambien ? cf.filtro(tambien as string) : undefined;
+  const activo = !!filtro || !!filtroTambien;
 
   // Posición: debajo de la celda de cabecera, alineado a su borde izquierdo; si no cabe, arriba.
   useLayoutEffect(() => {
@@ -181,10 +188,14 @@ export default function ColumnFilter({
 
   if (!existe && !orden) return null;
 
-  const etiqueta = existe ? cf.etiqueta(col) : (etiquetaColumna ?? col);
+  const etiqueta = tambien && etiquetaColumna ? etiquetaColumna : existe ? cf.etiqueta(col) : (etiquetaColumna ?? col);
   const tipo = existe ? cf.tipo(col) : 'texto';
-  const contador = filtro?.tipo === 'valores' && filtro.incluir.length >= 2 ? filtro.incluir.length : null;
-  const resumen = activo ? cf.describir(col) : '';
+  const cuenta = (f: typeof filtro) => (f?.tipo === 'valores' ? f.incluir.length : f ? 1 : 0);
+  const suma = cuenta(filtro) + cuenta(filtroTambien);
+  const contador = suma >= 2 ? suma : null;
+  const resumen = activo
+    ? [filtroTambien ? `${cf.etiqueta(tambien as string)}: ${cf.describir(tambien as string)}` : '', filtro ? (hayTambien ? `${cf.etiqueta(col)}: ` : '') + cf.describir(col) : ''].filter(Boolean).join('; ')
+    : '';
   const direccion = orden?.activo ?? null;
   // Cómo se llaman las dos direcciones según lo que hay en la columna (si la pantalla no lo dice).
   // Son textos CORTOS: las dos direcciones van lado a lado en una sola línea para que «Ordenar» ocupe poco del panel.
@@ -289,14 +300,15 @@ export default function ColumnFilter({
             </div>
           )}
 
-          {existe && tipo === 'valores' && <PanelValores cf={cf} col={col} />}
+          {existe && tipo === 'valores' && hayTambien && <PanelValores cf={cf} col={tambien as string} subtitulo={cf.etiqueta(tambien as string)} simple />}
+          {existe && tipo === 'valores' && <PanelValores cf={cf} col={col} subtitulo={hayTambien ? cf.etiqueta(col) : undefined} />}
           {existe && tipo === 'fecha' && <PanelFecha cf={cf} col={col} etiqueta={etiqueta} />}
           {existe && tipo === 'numero' && <PanelNumero cf={cf} col={col} etiqueta={etiqueta} />}
           {existe && tipo === 'texto' && <PanelTexto cf={cf} col={col} etiqueta={etiqueta} cerrar={() => { setAbierto(false); botonRef.current?.focus(); }} />}
 
           <div className="cf-pie">
             {existe ? (
-              <button type="button" className="cf-link" onClick={() => cf.fijar(col, null)} disabled={!activo}>
+              <button type="button" className="cf-link" onClick={() => { cf.fijar(col, null); if (hayTambien) cf.fijar(tambien as string, null); }} disabled={!activo}>
                 Limpiar filtro
               </button>
             ) : <span />}
@@ -313,7 +325,7 @@ export default function ColumnFilter({
 
 // ---------------- 'valores': casillas ----------------
 
-function PanelValores({ cf, col }: { cf: ControlFiltros; col: string }) {
+function PanelValores({ cf, col, subtitulo, simple = false }: { cf: ControlFiltros; col: string; subtitulo?: string; simple?: boolean }) {
   const [busqueda, setBusqueda] = useState('');
   const opciones = cf.opciones(col);
   const filtro = cf.filtro(col);
@@ -345,6 +357,7 @@ function PanelValores({ cf, col }: { cf: ControlFiltros; col: string }) {
 
   return (
     <>
+      {subtitulo && <p className="cf-subtitulo">{subtitulo}</p>}
       {opciones.length > 6 && (
         <div className="cf-buscador">
           <Search size={14} aria-hidden />
@@ -358,7 +371,7 @@ function PanelValores({ cf, col }: { cf: ControlFiltros; col: string }) {
           />
         </div>
       )}
-      <div className="cf-acciones-lista">
+      {!simple && <div className="cf-acciones-lista">
         <button type="button" className="cf-link" onClick={() => marcarVisibles(true)} disabled={visibles.length === 0}>
           Seleccionar todo
         </button>
@@ -366,7 +379,7 @@ function PanelValores({ cf, col }: { cf: ControlFiltros; col: string }) {
         <button type="button" className="cf-link" onClick={() => marcarVisibles(false)} disabled={visibles.length === 0}>
           Ninguno
         </button>
-      </div>
+      </div>}
       <div className="cf-lista" role="group" aria-label={`Valores de ${cf.etiqueta(col)}`}>
         {opciones.length === 0 && <p className="cf-vacio">No hay valores para elegir.</p>}
         {opciones.length > 0 && visibles.length === 0 && <p className="cf-vacio">Nada coincide con «{busqueda}».</p>}

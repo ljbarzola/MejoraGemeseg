@@ -167,3 +167,30 @@ export const COMPLEJIDAD_LABELS: Record<number, string> = {
   4: 'Compleja',
   5: 'Muy compleja',
 };
+
+/** Una persona de la tarea con todas las calidades en que participa (puede ser Responsable y además quien la creó). */
+export interface PersonaDeTarea {
+  id: number;
+  fullName: string;
+  responsable: boolean;
+  creo: boolean;
+  enCopia: boolean;
+}
+
+/**
+ * Todas las personas de la tarea, SIN repetir y en el orden en que se muestran: primero los Responsables, luego quien la
+ * creó (si no es ya uno de ellos) y al final los que están En copia.
+ */
+export function personasDeTarea(t: Task): PersonaDeTarea[] {
+  const mapa = new Map<number, PersonaDeTarea>();
+  const poner = (id: number, fullName: string, cambios: Partial<PersonaDeTarea>) => {
+    const previo = mapa.get(id) ?? { id, fullName, responsable: false, creo: false, enCopia: false };
+    mapa.set(id, { ...previo, ...cambios });
+  };
+  for (const a of responsablesDe(t)) poner(a.user.id, a.user.fullName, { responsable: true });
+  if (t.createdBy) poner(t.createdBy.id, t.createdBy.fullName, { creo: true });
+  for (const a of enCopiaDe(t)) poner(a.user.id, a.user.fullName, { enCopia: true });
+  const lista = [...mapa.values()];
+  const rango = (p: PersonaDeTarea) => (p.responsable ? 0 : p.creo ? 1 : 2);
+  return lista.sort((a, b) => rango(a) - rango(b));
+}

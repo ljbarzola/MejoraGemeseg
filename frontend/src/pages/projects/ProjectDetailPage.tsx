@@ -8,8 +8,8 @@ import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import { getUsers } from '../../services/user.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe, papelesDe, rangoDePapeles, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
-import { CeldaPersonas, CeldaAvance, CeldaPapeles } from '../../components/tasks/TareaCeldas';
+import { responsablesDe, personasDeTarea, papelesDe, PAPEL_ORDEN } from '../../types/task';
+import { CeldaPersonasTarea, CeldaAvance, LeyendaPersonas } from '../../components/tasks/TareaCeldas';
 import type { AdminUser } from '../../services/user.service';
 import { STATUS_LABELS, PRIORITY_LABELS, PRIORITY_COLORS, STATUS_ORDER, PRIORITY_ORDER, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -28,15 +28,21 @@ import { Trash2 } from 'lucide-react';
 const COLUMNAS_TAREAS = [
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
-  { key: 'miPapel', label: 'Mi papel' },
-  { key: 'createdBy', label: 'Creado por' },
-  { key: 'assignee', label: 'Responsables' },
-  { key: 'enCopia', label: 'En copia' },
+  { key: 'people', label: 'Personas' },
   { key: 'progress', label: 'Avance' },
   { key: 'startDate', label: 'Fecha inicio' },
   { key: 'endDate', label: 'Fecha fin' },
 ];
-const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'createdBy', 'assignee', 'progress', 'startDate', 'endDate'];
+const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'people', 'progress', 'startDate', 'endDate'];
+// Las columnas que existían antes de «Personas»: quien las tenía elegidas ahora ve «Personas» en su lugar.
+const COLUMNAS_DE_PERSONAS_ANTIGUAS = ['miPapel', 'createdBy', 'assignee', 'enCopia'];
+// Cómo se llama cada papel en el filtro «Yo soy» de la cabecera de Personas.
+const YO_SOY_ETIQUETAS: Record<string, string> = {
+  RESPONSABLE: 'Responsable',
+  CREADOR: 'La creé',
+  EN_COPIA: 'En copia',
+  DEL_PROYECTO: 'Del proyecto, sin participar',
+};
 
 const PROJECT_STATUS_COLORS: Record<string, string> = {
   ACTIVE: '#22c55e',
@@ -130,17 +136,20 @@ export default function ProjectDetailPage() {
   // tempranos de más abajo.
   const { showToast } = useToast();
   const columnPrefs = useColumnPreferences('proyecto-tareas', COLUMNAS_TAREAS_POR_DEFECTO, { columnasBase: 2 });
-  // Quien ya había elegido columnas conserva su elección: una sola vez se le suman «Creado por» y «Avance».
+  // Quien ya había elegido columnas conserva su elección: «Mi papel», «Creado por», «Responsables» y «En copia» se funden
+  // en «Personas», que ocupa el lugar de la primera de ellas; el resto de sus columnas no se toca.
   useEffect(() => {
-    const marca = `columnas-proyecto-tareas-2026-12:${getUser()?.id ?? 0}`;
-    if (localStorage.getItem(marca)) return;
-    const nuevas = ['createdBy', 'progress', 'miPapel', 'enCopia'];
-    if (columnPrefs.visible.some((k) => nuevas.includes(k))) {
-      localStorage.setItem(marca, '1');
-      return;
+    if (!columnPrefs.visible.some((k) => COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k))) return;
+    const nuevas: string[] = [];
+    for (const k of columnPrefs.visible) {
+      if (COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k)) {
+        if (!nuevas.includes('people')) nuevas.push('people');
+      } else if (!nuevas.includes(k)) {
+        nuevas.push(k);
+      }
     }
-    localStorage.setItem(marca, '1');
-    void columnPrefs.set([...columnPrefs.visible, 'createdBy', 'progress']);
+    if (!nuevas.includes('progress')) nuevas.push('progress');
+    void columnPrefs.set(nuevas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnPrefs.visible]);
   // Filtros en la cabecera de cada columna (las tareas del proyecto ya vienen todas del servidor).
@@ -148,21 +157,14 @@ export default function ProjectDetailPage() {
     { key: 'title', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.title },
     { key: 'status', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(STATUS_LABELS), getValues: (t) => ({ valor: t.status, etiqueta: etiquetaEstado(t.status) }) },
     { key: 'priority', etiqueta: 'Prioridad', tipo: 'valores', orden: ['URGENT', 'HIGH', 'MEDIUM', 'LOW'], getValues: (t) => ({ valor: t.priority, etiqueta: PRIORITY_LABELS[t.priority] || t.priority }) },
+    // «Personas» lleva DOS filtros en un solo botón: «Yo soy» (mi papel en la tarea) y «Persona» (quién participa).
     {
-      key: 'miPapel', etiqueta: 'Mi papel', tipo: 'valores', orden: PAPEL_ORDEN, 
-      getValues: (t) => papelesDe(t, getUser()?.id).map((x) => ({ valor: x, etiqueta: PAPEL_LABELS[x] })),
+      key: 'yoSoy', etiqueta: 'Yo soy', tipo: 'valores', orden: PAPEL_ORDEN, etiquetasConocidas: YO_SOY_ETIQUETAS,
+      getValues: (t) => papelesDe(t, getUser()?.id).map((x) => ({ valor: x, etiqueta: YO_SOY_ETIQUETAS[x] })),
     },
     {
-      key: 'createdBy', etiqueta: 'Creado por', tipo: 'valores', vacio: 'Sin dato',
-      getValues: (t) => (t.createdBy ? { valor: String(t.createdBy.id), etiqueta: t.createdBy.fullName } : null),
-    },
-    {
-      key: 'assignee', etiqueta: 'Responsables', tipo: 'valores', vacio: 'Sin responsable',
-      getValues: (t) => responsablesDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
-    },
-    {
-      key: 'enCopia', etiqueta: 'En copia', tipo: 'valores', vacio: 'Nadie en copia',
-      getValues: (t) => enCopiaDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+      key: 'persona', etiqueta: 'Persona', tipo: 'valores', vacio: 'Nadie',
+      getValues: (t) => personasDeTarea(t).map((p) => ({ valor: String(p.id), etiqueta: p.id === getUser()?.id ? `${p.fullName} (tú)` : p.fullName })),
     },
     { key: 'progress', etiqueta: 'Avance', tipo: 'numero', getValue: (t) => t.progress ?? null },
     { key: 'startDate', etiqueta: 'Fecha inicio', tipo: 'fecha', getValue: (t) => t.startDate },
@@ -171,7 +173,8 @@ export default function ProjectDetailPage() {
   // Una columna oculta con filtro activo se muestra igual: si no, la tabla quedaría filtrada por algo que no se ve.
   const columnasVisibles = (() => {
     const elegidas = columnPrefs.visible.filter((k) => COLUMNAS_TAREAS.some((c) => c.key === k));
-    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => cf.filtro(k) && !elegidas.includes(k));
+    const filtrada = (k: string) => (k === 'people' ? !!(cf.filtro('yoSoy') || cf.filtro('persona')) : !!cf.filtro(k));
+    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => filtrada(k) && !elegidas.includes(k));
     return [...elegidas, ...forzadas];
   })();
   const tablaRef = useResizableColumns('proyecto-tareas', ['id', 'title', ...columnasVisibles]);
@@ -182,10 +185,7 @@ export default function ProjectDetailPage() {
       title: (t) => t.title,
       status: (t) => STATUS_ORDER[t.status] ?? 99,
       priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
-      miPapel: (t) => rangoDePapeles(papelesDe(t, getUser()?.id)),
-      createdBy: (t) => t.createdBy?.fullName ?? null,
-      assignee: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
-      enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+      people: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
       progress: (t) => t.progress ?? null,
       startDate: (t) => (t.startDate ? new Date(t.startDate).getTime() : null),
       endDate: (t) => (t.endDate ? new Date(t.endDate).getTime() : null),
@@ -359,14 +359,8 @@ export default function ProjectDetailPage() {
             {PRIORITY_LABELS[task.priority]}
           </span>
         );
-      case 'miPapel':
-        return <CeldaPapeles papeles={papelesDe(task, getUser()?.id)} />;
-      case 'createdBy':
-        return <CeldaPersonas personas={task.createdBy ? [task.createdBy] : []} />;
-      case 'assignee':
-        return <CeldaPersonas personas={responsablesDe(task).map((a) => a.user)} vacio="Sin responsable" />;
-      case 'enCopia':
-        return <CeldaPersonas personas={enCopiaDe(task).map((a) => a.user)} />;
+      case 'people':
+        return <CeldaPersonasTarea task={task} miId={getUser()?.id} />;
       case 'progress':
         return <CeldaAvance progress={task.progress} />;
       case 'startDate':
@@ -583,7 +577,10 @@ export default function ProjectDetailPage() {
                       const col = COLUMNAS_TAREAS.find((c) => c.key === k)!;
                       return (
                         <th key={k} {...thProps(k)} className={`sortable-th col-proy-${k}`}>
-                          {col.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
+                          {col.label}{' '}
+                          {k === 'people'
+                            ? <ColumnFilter cf={cf} col="persona" tambien="yoSoy" etiqueta={col.label} orden={ordenDe(k)} />
+                            : <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />}
                         </th>
                       );
                     })}
@@ -619,6 +616,7 @@ export default function ProjectDetailPage() {
               </table>
             </div>
           )}
+          {tasks.length > 0 && columnasVisibles.includes('people') && <LeyendaPersonas />}
         </div>
       </div>
 
