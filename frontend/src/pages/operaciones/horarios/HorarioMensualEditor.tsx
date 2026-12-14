@@ -75,7 +75,12 @@ interface FilaGuardia {
   puestoNombre: string;
   cedula: string;
   nombreGuardia: string;
+  /** Ya no está en el puesto (se la quitó desde su ficha) pero conserva turnos de hoy en adelante «por reasignar». */
+  yaNoEstaEnElPuesto?: boolean;
 }
+
+/** Fondo de los turnos «por reasignar» (de quien salió del puesto): Operaciones decide quién los cubre. */
+const FONDO_POR_REASIGNAR = '#fde68a';
 
 /** Ancho de cada columna de día en la grilla: cabe un código corto (D, N, L, D/8); el nombre completo sale al pasar el mouse. */
 const ANCHO_DIA = 44;
@@ -98,6 +103,10 @@ export default function HorarioMensualEditor() {
   const errorRef = useRef<HTMLDivElement>(null);
   // matriz[`${puestoId}|${cedula}|${fecha}`] = código de turno
   const [matriz, setMatriz] = useState<Record<string, string>>({});
+  // Claves `${puestoId}|${cedula}|${fecha}` de los turnos marcados «por reasignar».
+  const [reasignar, setReasignar] = useState<Set<string>>(new Set());
+  // Quienes tienen turnos por reasignar y ya no están en el puesto: se muestran como filas para no perderlos de vista.
+  const [filasHuerfanas, setFilasHuerfanas] = useState<FilaGuardia[]>([]);
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [showRechazarForm, setShowRechazarForm] = useState(false);
@@ -130,11 +139,22 @@ export default function HorarioMensualEditor() {
         setPuestos(p);
         setCodigos(c);
         const mat: Record<string, string> = {};
+        const marcadas = new Set<string>();
+        const huerfanas = new Map<string, FilaGuardia>();
         (h.celdas || []).forEach((celda) => {
           const fecha = celda.fecha.slice(0, 10);
           mat[`${celda.puestoId}|${celda.cedula}|${fecha}`] = celda.codigoTurno;
+          if (celda.porReasignar) {
+            marcadas.add(`${celda.puestoId}|${celda.cedula}|${fecha}`);
+            const puesto = p.find((x) => x.id === celda.puestoId);
+            if (puesto && !(puesto.guardias || []).some((g) => g.cedula === celda.cedula)) {
+              huerfanas.set(`${celda.puestoId}|${celda.cedula}`, { puestoId: puesto.id, puestoNombre: puesto.nombre, cedula: celda.cedula, nombreGuardia: celda.nombreGuardia, yaNoEstaEnElPuesto: true });
+            }
+          }
         });
         setMatriz(mat);
+        setReasignar(marcadas);
+        setFilasHuerfanas([...huerfanas.values()]);
       })
       .catch((err) => setError(err.response?.data?.message || 'No se pudo cargar el horario.'))
       .finally(() => setLoading(false));
@@ -161,8 +181,9 @@ export default function HorarioMensualEditor() {
         out.push({ puestoId: p.id, puestoNombre: p.nombre, cedula: g.cedula, nombreGuardia: g.nombreGuardia });
       });
     });
-    return out;
-  }, [puestos]);
+    // Quien salió del puesto sigue con su fila mientras tenga turnos por reasignar (así tampoco se pierden al guardar otra celda del puesto).
+    return [...out, ...filasHuerfanas];
+  }, [puestos, filasHuerfanas]);
 
   const filasPorPuesto = useMemo(() => {
     const map = new Map<number, FilaGuardia[]>();
@@ -181,6 +202,8 @@ export default function HorarioMensualEditor() {
     if (nuevoCodigo) {
       // ruta rápida: upsert de una sola celda
       setMatriz((m) => ({ ...m, [key]: nuevoCodigo }));
+      // Quien edita el turno ya decidió qué pasa con él: deja de estar «por reasignar» (el servidor también lo quita).
+      setReasignar((r) => { if (!r.has(key)) return r; const n = new Set(r); n.delete(key); return n; });
       try {
         await upsertCeldaHorario(horario.id, {
           puestoId: fila.puestoId,
@@ -209,6 +232,7 @@ export default function HorarioMensualEditor() {
       .map((c) => ({ cedula: c.cedula, nombreGuardia: c.nombreGuardia, fecha: c.fecha, codigoTurno: c.codigo! }));
 
     setMatriz((m) => { const next = { ...m }; delete next[key]; return next; });
+    setReasignar((r) => { if (!r.has(key)) return r; const n = new Set(r); n.delete(key); return n; });
     try {
       await reemplazarCeldasPuestoHorario(horario.id, { puestoId: fila.puestoId, celdas: celdasRestantes });
     } catch (err: any) {
@@ -411,6 +435,14 @@ export default function HorarioMensualEditor() {
         </form>
       )}
 
+      {reasignar.size > 0 && (
+        <div data-testid="leyenda-por-reasignar" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 0 10px', fontSize: '0.82rem', color: '#4a5568', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-block', width: 16, height: 16, borderRadius: 4, background: FONDO_POR_REASIGNAR, border: '1px solid #d69e2e' }} aria-hidden="true" />
+          <strong>Por reasignar</strong>
+          <span>({reasignar.size} {reasignar.size === 1 ? 'turno' : 'turnos'}): eran de una persona que ya no está en el puesto. Elige otro código o limpia la celda cuando alguien los cubra.</span>
+        </div>
+      )}
+
       <div className="admin-section" style={{ padding: 0, overflow: 'hidden' }}>
         {filas.length === 0 ? (
           <div className="empty-state">Este contrato no tiene guardias asignados a sus puestos todavía.</div>
@@ -459,14 +491,18 @@ export default function HorarioMensualEditor() {
                         <tr key={`${fila.puestoId}-${fila.cedula}`}>
                           <td style={{ position: 'sticky', left: 0, zIndex: 1, background: '#fff', border: '1px solid #e2e8f0', padding: '6px 10px', whiteSpace: 'nowrap' }}>
                             <div style={{ fontWeight: 600 }}>{fila.nombreGuardia}</div>
-                            <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{cedulaMostrable(fila.cedula)}</div>
+                            {fila.yaNoEstaEnElPuesto
+                              ? <div style={{ fontSize: '0.68rem', color: '#975a16', fontWeight: 700 }}>Por reasignar · ya no está en el puesto</div>
+                              : <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>{cedulaMostrable(fila.cedula)}</div>}
                           </td>
                           {fechas.map((f) => {
                             const key = `${fila.puestoId}|${fila.cedula}|${f}`;
                             const valor = matriz[key] || '';
                             const codigoInfo = valor ? codigoPorCodigo.get(valor) : undefined;
+                            const porReasignar = reasignar.has(key);
+                            const titulo = codigoInfo ? `${formatFechaCorta(f)} · ${valor} = ${codigoInfo.nombre}` : formatFechaCorta(f);
                             return (
-                              <td key={f} title={codigoInfo ? `${formatFechaCorta(f)} · ${valor} = ${codigoInfo.nombre}` : formatFechaCorta(f)} style={{ border: '1px solid #e2e8f0', padding: 0, textAlign: 'center', width: ANCHO_DIA, minWidth: ANCHO_DIA, maxWidth: ANCHO_DIA }}>
+                              <td key={f} data-por-reasignar={porReasignar ? 'true' : undefined} title={porReasignar ? `${titulo} · Por reasignar` : titulo} style={{ border: porReasignar ? '1px solid #d69e2e' : '1px solid #e2e8f0', padding: 0, textAlign: 'center', width: ANCHO_DIA, minWidth: ANCHO_DIA, maxWidth: ANCHO_DIA, background: porReasignar ? FONDO_POR_REASIGNAR : undefined }}>
                                 {editable ? (
                                   <select
                                     value={valor}
@@ -484,8 +520,8 @@ export default function HorarioMensualEditor() {
                                       textAlign: 'center',
                                       fontSize: '0.76rem',
                                       fontWeight: 700,
-                                      background: codigoInfo?.color ? `${codigoInfo.color}33` : 'transparent',
-                                      color: codigoInfo?.color || '#2d3748',
+                                      background: porReasignar ? FONDO_POR_REASIGNAR : codigoInfo?.color ? `${codigoInfo.color}33` : 'transparent',
+                                      color: porReasignar ? '#744210' : codigoInfo?.color || '#2d3748',
                                     }}
                                   >
                                     <option value="">·</option>
@@ -494,7 +530,7 @@ export default function HorarioMensualEditor() {
                                     ))}
                                   </select>
                                 ) : (
-                                  <div style={{ padding: '6px 1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 700, background: codigoInfo?.color ? `${codigoInfo.color}33` : 'transparent', color: codigoInfo?.color || '#2d3748' }}>
+                                  <div style={{ padding: '6px 1px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 700, background: porReasignar ? FONDO_POR_REASIGNAR : codigoInfo?.color ? `${codigoInfo.color}33` : 'transparent', color: porReasignar ? '#744210' : codigoInfo?.color || '#2d3748' }}>
                                     {valor || '·'}
                                   </div>
                                 )}

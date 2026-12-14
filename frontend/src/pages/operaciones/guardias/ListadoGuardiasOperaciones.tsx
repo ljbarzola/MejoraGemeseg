@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Download, FileSpreadsheet, Pencil, RotateCcw, UserMinus, Workflow } from 'lucide-react';
+import { Pencil, RotateCcw, UserMinus, Workflow } from 'lucide-react';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
+import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import FormModal from '../../../components/common/FormModal';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -22,16 +22,10 @@ import { useToast } from '../../../contexts/ToastContext';
 import {
   darDeBajaGuardiaListado,
   getGuardiasListado,
-  importarGuardiasListado,
   reactivarGuardiaListado,
   sembrarGuardiasListado,
 } from '../../../services/guardiasListado.service';
-import {
-  AREA_ETIQUETA,
-  type FilaImportarGuardia,
-  type GuardiaListado,
-  type ResultadoImportacionGuardias,
-} from '../../../types/guardiasListado';
+import type { GuardiaListado } from '../../../types/guardiasListado';
 
 /** «AAAA-MM-DD» → «03/12/2026» sin pasar por zonas horarias (es un día, no un instante). */
 const diaLegible = (iso?: string | null) => {
@@ -46,7 +40,7 @@ const COLUMNAS = [
   { key: 'cedula', label: 'Cédula', ancho: 118 },
   { key: 'cargo', label: 'Cargo', ancho: 140 },
   { key: 'telefono', label: 'Teléfono', ancho: 134 },
-  { key: 'area', label: 'Área', ancho: 150 },
+  { key: 'custodio', label: 'Custodio', ancho: 140 },
   { key: 'puestos', label: 'Puesto actual', ancho: 200 },
   { key: 'pin', label: 'PIN app', ancho: 112 },
   { key: 'ingreso', label: 'Ingreso', ancho: 122 },
@@ -60,12 +54,6 @@ const textoSalida = (g: GuardiaListado) => {
   return [fecha ? `Salió el ${diaLegible(fecha)}` : '', motivo ?? ''].filter(Boolean).join(' · ');
 };
 
-const ACCION_IMPORT: Record<string, { texto: string; bg: string; fg: string }> = {
-  CREAR: { texto: 'Se creará', bg: '#c6f6d5', fg: '#276749' },
-  ACTUALIZAR: { texto: 'Se actualizará', bg: '#bfdbfe', fg: '#1d4ed8' },
-  OMITIR: { texto: 'Se omitirá', bg: '#fed7d7', fg: '#9b2c2c' },
-};
-
 /**
  * Listado de personal de seguridad (guardias y supervisores) para Operaciones y Custodias. Desde 2026-12-09 es el MISMO padrón
  * que mantiene RRHH: el servidor ya filtra el área de seguridad, y la baja pide fecha real y motivo de la lista editable de RRHH.
@@ -75,13 +63,14 @@ export default function ListadoGuardiasOperaciones() {
   const location = useLocation();
   const { showToast } = useToast();
   // Misma pantalla en dos módulos: escribe con el permiso del módulo desde donde se abre.
-  const puedeEscribir = usePerm().canWrite(location.pathname.startsWith('/custodias') ? 'CUSTODIAS' : 'OPERACIONES');
+  const enCustodias = location.pathname.startsWith('/custodias');
+  const puedeEscribir = usePerm().canWrite(enCustodias ? 'CUSTODIAS' : 'OPERACIONES');
   const [guardias, setGuardias] = useState<GuardiaListado[] | null>(null);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  // `editando` = ficha de esa persona (clic en su nombre o «Editar»); null = «Nueva persona».
   const [formulario, setFormulario] = useState<{ editando: GuardiaListado | null } | null>(null);
   const [dandoBaja, setDandoBaja] = useState<GuardiaListado | null>(null);
-  const [importando, setImportando] = useState(false);
   const [confirmandoSembrar, setConfirmandoSembrar] = useState(false);
   const [trabajando, setTrabajando] = useState(false);
 
@@ -91,14 +80,18 @@ export default function ListadoGuardiasOperaciones() {
       .catch((err) => setError(mensajeError(err, 'No se pudo cargar la lista de guardias.')));
   useEffect(() => { void cargar(); }, []);
 
-  // Abre sin los guardias dados de baja (Estado = Activo), igual que el listado de RRHH.
-  const [filtrosIniciales] = useState<FiltrosColumna>({ estado: filtroDeValores(['ACTIVO']) });
+  // Abre sin los guardias dados de baja (Estado = Activo), igual que el listado de RRHH. En Custodias abre además con «Custodio = Sí»
+  // (quien tiene marcada la casilla de su ficha): se quita como cualquier filtro (✕ del chip o «Limpiar filtros»). En Operaciones no hay filtro de custodio.
+  const [filtrosIniciales] = useState<FiltrosColumna>({
+    estado: filtroDeValores(['ACTIVO']),
+    ...(enCustodias ? { custodio: filtroDeValores(['SI']) } : {}),
+  });
   const cf = useColumnFilters<GuardiaListado>(guardias ?? [], [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (g) => g.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (g) => g.cedula ?? '' },
     { key: 'cargo', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (g) => g.cargo },
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
-    { key: 'area', etiqueta: 'Área', tipo: 'valores', orden: ['PUESTOS', 'CUSTODIAS', 'AMBOS'], getValues: (g) => ({ valor: g.area, etiqueta: AREA_ETIQUETA[g.area] }) },
+    { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.esCustodio ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }) },
     { key: 'puestos', etiqueta: 'Puesto actual', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
     { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.tienePin ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaIngreso },
@@ -120,7 +113,7 @@ export default function ListadoGuardiasOperaciones() {
       cedula: (g) => g.cedula ?? '',
       cargo: (g) => g.cargo ?? '',
       telefono: (g) => g.telefono ?? '',
-      area: (g) => AREA_ETIQUETA[g.area],
+      custodio: (g) => (g.esCustodio ? 1 : 0),
       puestos: (g) => g.puestos.join(', '),
       pin: (g) => (g.tienePin ? 1 : 0),
       ingreso: (g) => g.fechaIngreso ?? '',
@@ -129,15 +122,16 @@ export default function ListadoGuardiasOperaciones() {
     'nombre',
   );
 
-  const columnPrefs = useColumnPreferences('guardias-listado-operaciones', COLUMNAS.map((c) => c.key).filter((k) => k !== 'ingreso'));
+  const columnPrefs = useColumnPreferences('guardias-listado-operaciones-v2', COLUMNAS.map((c) => c.key).filter((k) => k !== 'ingreso'));
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
-  const tablaRef = useResizableColumns('guardias-listado-operaciones', ['nombre', ...visibles, 'acciones']);
+  const tablaRef = useResizableColumns('guardias-listado-operaciones-v2', ['nombre', ...visibles, 'acciones']);
 
   /** Si falla, el error se relanza y el modal lo muestra dentro (con scrollIntoView). */
   const confirmarBaja = async (g: GuardiaListado, datos: DatosBaja) => {
     await darDeBajaGuardiaListado(g.id, datos);
     setDandoBaja(null);
-    showToast(`${g.nombre} quedó de baja.`, 'success');
+    // La baja abre el mismo trámite de salida (IESS, SUT…) que abre la de RRHH.
+    showToast(`${g.nombre} quedó de baja. Se abrió su trámite de salida en RRHH.`, 'success');
     await cargar();
   };
 
@@ -182,14 +176,13 @@ export default function ListadoGuardiasOperaciones() {
   };
 
   const accionesSecundarias: RowAction[] = [
-    { label: 'Importar Excel', icon: <FileSpreadsheet size={16} />, onClick: () => setImportando(true), hint: 'Carga o actualiza guardias desde un archivo' },
     { label: 'Traer de puestos y viajes', icon: <Workflow size={16} />, onClick: () => setConfirmandoSembrar(true), hint: 'Agrega a quienes ya figuran en puestos, horarios y viajes' },
   ];
 
   const total = guardias?.length ?? 0;
   const acciones: ReactNode = puedeEscribir ? (
     <>
-      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Importar y traer', className: 'btn-secondary' }} />
+      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Traer de puestos y viajes', className: 'btn-secondary' }} />
       <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nueva persona</button>
     </>
   ) : undefined;
@@ -200,7 +193,7 @@ export default function ListadoGuardiasOperaciones() {
         eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
         title="Guardias"
         pantalla="guardias"
-        description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Las altas y bajas quedan registradas con su fecha y motivo."
+        description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Aquí puedes editar toda la ficha de una persona (haz clic en su nombre). Las altas y bajas quedan registradas con su fecha y motivo, y cada baja abre su trámite de salida igual que en RRHH."
         actions={acciones}
       />
 
@@ -241,7 +234,6 @@ export default function ListadoGuardiasOperaciones() {
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
                 <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Traer de puestos y viajes</button>
                 <button type="button" className="btn-secondary" onClick={() => setFormulario({ editando: null })}>Nueva persona</button>
-                <button type="button" className="btn-secondary" onClick={() => setImportando(true)}>Importar Excel</button>
               </div>
             )}
           </div>
@@ -269,12 +261,16 @@ export default function ListadoGuardiasOperaciones() {
                   const acc = accionesFila(g);
                   return (
                     <tr key={g.id} style={{ opacity: g.activo ? 1 : 0.6 }}>
-                      <td><span className="truncate" title={g.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{g.nombre}</span></td>
+                      <td><span style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'block', minWidth: 0 }}><NombreFichaEnlace onClick={() => setFormulario({ editando: g })} title={`Abrir la ficha de ${g.nombre}`}>{g.nombre}</NombreFichaEnlace></span></td>
                       {visibles.map((k) => {
                         if (k === 'cargo') return <td key={k}>{g.cargo ? <span className="truncate" title={g.cargo}>{g.cargo}</span> : <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</td>;
                         if (k === 'cedula') return g.cedula ? <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula}</td> : <td key={k}><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>;
                         if (k === 'telefono') return <td key={k}>{g.telefono || <span style={{ color: '#a0aec0' }}>—</span>}</td>;
-                        if (k === 'area') return <td key={k}>{AREA_ETIQUETA[g.area]}</td>;
+                        if (k === 'custodio') return (
+                          <td key={k}>
+                            <span className="status-badge" style={g.esCustodio ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{g.esCustodio ? 'Sí' : 'No'}</span>
+                          </td>
+                        );
                         if (k === 'puestos') return <td key={k}><span className="truncate" title={g.puestos.join(', ')}>{g.puestos.length === 0 ? <span style={{ color: '#a0aec0' }}>—</span> : g.puestos.length === 1 ? g.puestos[0] : `${g.puestos[0]} +${g.puestos.length - 1}`}</span></td>;
                         if (k === 'pin') return (
                           <td key={k}>
@@ -306,15 +302,11 @@ export default function ListadoGuardiasOperaciones() {
         // El MISMO formulario y servicio de RRHH (ficha de la persona): alta y edición con los mismos campos y reglas.
         <PersonaFichaModal
           id={formulario.editando?.id}
+          // «Nueva persona» desde Custodias abre con «Es custodio» marcado (se puede desmarcar); desde Operaciones, desmarcado.
+          esCustodioInicial={enCustodias}
+          onPuestosCambiados={() => void cargar()}
           onClose={() => setFormulario(null)}
           onGuardado={({ nombre, edicion }) => { setFormulario(null); showToast(edicion ? 'Cambios guardados.' : `${nombre} se agregó a la lista.`, 'success'); void cargar(); }}
-        />
-      )}
-
-      {importando && (
-        <ImportarModal
-          onClose={() => setImportando(false)}
-          onImportado={(mensaje) => { setImportando(false); showToast(mensaje, 'success'); void cargar(); }}
         />
       )}
 
@@ -336,190 +328,5 @@ export default function ListadoGuardiasOperaciones() {
         />
       )}
     </div>
-  );
-}
-
-// ───────────────────────────── Importar Excel ─────────────────────────────
-
-const normalizar = (t: string) => t.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const ENCABEZADOS: Record<keyof FilaImportarGuardia, string[]> = {
-  nombre: ['nombre', 'nombres', 'apellidos y nombres', 'guardia'],
-  cedula: ['cedula', 'cedula o documento', 'documento', 'identificacion'],
-  telefono: ['telefono', 'celular', 'movil'],
-  correo: ['correo', 'email', 'correo electronico'],
-  area: ['trabaja en', 'area'],
-  fechaIngreso: ['fecha de ingreso', 'fecha ingreso', 'ingreso'],
-};
-
-/** Valor de una celda de Excel como texto simple (fechas → AAAA-MM-DD, enlaces y fórmulas → su texto). */
-function textoDeCelda(v: unknown): string {
-  if (v == null) return '';
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  if (typeof v === 'object') {
-    const o = v as { text?: unknown; result?: unknown; richText?: { text: string }[] };
-    if (o.richText) return o.richText.map((r) => r.text).join('').trim();
-    if (o.text != null) return String(o.text).trim();
-    if (o.result != null) return textoDeCelda(o.result);
-    return '';
-  }
-  return String(v).trim();
-}
-
-async function descargarPlantilla() {
-  const { default: ExcelJS } = await import('exceljs');
-  const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet('Guardias');
-  ws.columns = [
-    { header: 'Nombre', key: 'nombre', width: 36 },
-    { header: 'Cédula', key: 'cedula', width: 16 },
-    { header: 'Teléfono', key: 'telefono', width: 16 },
-    { header: 'Correo', key: 'correo', width: 28 },
-    { header: 'Trabaja en', key: 'area', width: 14 },
-    { header: 'Fecha de ingreso', key: 'fecha', width: 18 },
-  ];
-  ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF12375F' } };
-  ws.getColumn('cedula').numFmt = '@';
-  ws.getColumn('telefono').numFmt = '@';
-  const ayuda = wb.addWorksheet('Cómo llenarla');
-  ayuda.columns = [{ width: 110 }];
-  [
-    'Llena la hoja «Guardias», una fila por guardia (no borres la fila de encabezados).',
-    'Nombre: apellidos y nombres. Es lo único obligatorio.',
-    'Cédula: 10 dígitos (se revisa el dígito verificador) o un pasaporte. Si ya existe en la lista, esa fila ACTUALIZA al guardia; si está vacía, se reconoce por el nombre y no se duplica.',
-    'Trabaja en: Puestos, Custodias o Ambos (si se deja vacío queda en Ambos).',
-    'Fecha de ingreso: día/mes/año, por ejemplo 15/03/2026.',
-    'Antes de guardar verás qué se creará, qué se actualizará y qué se omitirá.',
-  ].forEach((t) => ayuda.addRow([t]));
-  const buf = await wb.xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'plantilla-guardias.xlsx';
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-async function leerExcel(archivo: File): Promise<FilaImportarGuardia[]> {
-  const { default: ExcelJS } = await import('exceljs');
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await archivo.arrayBuffer());
-  const hoja = wb.worksheets[0];
-  if (!hoja) throw new Error('vacio');
-  const columnas: Partial<Record<keyof FilaImportarGuardia, number>> = {};
-  hoja.getRow(1).eachCell((celda, n) => {
-    const t = normalizar(textoDeCelda(celda.value));
-    for (const [campo, nombres] of Object.entries(ENCABEZADOS)) {
-      if (nombres.includes(t) && !columnas[campo as keyof FilaImportarGuardia]) columnas[campo as keyof FilaImportarGuardia] = n;
-    }
-  });
-  if (!columnas.nombre) throw new Error('sin-nombre');
-  const filas: FilaImportarGuardia[] = [];
-  hoja.eachRow((row, i) => {
-    if (i === 1) return;
-    const g = (c?: number) => (c ? textoDeCelda(row.getCell(c).value) : '');
-    filas.push({ nombre: g(columnas.nombre), cedula: g(columnas.cedula), telefono: g(columnas.telefono), correo: g(columnas.correo), area: g(columnas.area), fechaIngreso: g(columnas.fechaIngreso) });
-  });
-  return filas;
-}
-
-function ImportarModal({ onClose, onImportado }: { onClose: () => void; onImportado: (mensaje: string) => void }) {
-  const [archivo, setArchivo] = useState('');
-  const [filas, setFilas] = useState<FilaImportarGuardia[]>([]);
-  const [vista, setVista] = useState<ResultadoImportacionGuardias | null>(null);
-  const [leyendo, setLeyendo] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const elegir = async (f: File | undefined) => {
-    if (!f) return;
-    setError('');
-    setVista(null);
-    setLeyendo(true);
-    try {
-      const leidas = await leerExcel(f);
-      if (leidas.length === 0) throw new Error('vacio');
-      setFilas(leidas);
-      setVista(await importarGuardiasListado(leidas, true));
-      setArchivo(f.name);
-    } catch (err) {
-      setArchivo('');
-      const m = (err as Error)?.message;
-      setError(
-        m === 'sin-nombre' ? 'No encontré la columna «Nombre» en la primera fila. Descarga la plantilla y úsala como base.'
-          : m === 'vacio' ? 'El archivo no tiene filas para importar.'
-            : (err as { response?: unknown })?.response ? mensajeError(err, 'No se pudo revisar el archivo.')
-              : 'No se pudo leer el archivo. Usa un Excel (.xlsx), por ejemplo el de la plantilla.',
-      );
-    } finally {
-      setLeyendo(false);
-      if (inputRef.current) inputRef.current.value = '';
-    }
-  };
-
-  const confirmar = async () => {
-    setGuardando(true);
-    setError('');
-    try {
-      const r = await importarGuardiasListado(filas, false);
-      onImportado(`Importación lista: ${r.creados} nuevos, ${r.actualizados} actualizados y ${r.omitidos} omitidos.`);
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo importar el archivo. Inténtalo de nuevo.'));
-      setGuardando(false);
-    }
-  };
-
-  const aplicables = (vista?.creados ?? 0) + (vista?.actualizados ?? 0);
-  const resumen = useMemo(() => vista?.detalle ?? [], [vista]);
-
-  return (
-    <FormModal
-      title="Importar guardias desde Excel"
-      descripcion="Sube un archivo con una fila por guardia. Antes de guardar verás qué se creará, qué se actualizará y qué se omitirá."
-      onClose={onClose}
-      onSubmit={() => void confirmar()}
-      submitLabel={aplicables > 0 ? `Importar ${aplicables} ${aplicables === 1 ? 'guardia' : 'guardias'}` : 'Importar'}
-      saving={guardando}
-      error={error}
-      tamano="lg"
-      faltan={!vista ? [{ id: 'importar-archivo', etiqueta: 'Archivo de Excel' }] : aplicables === 0 ? [{ id: 'importar-archivo', etiqueta: 'Al menos una fila válida', tipo: 'revisar' }] : []}
-    >
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <input ref={inputRef} type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => void elegir(e.target.files?.[0])} data-testid="guardias-importar-archivo" />
-        <button id="importar-archivo" type="button" className="btn-secondary" disabled={leyendo || guardando} onClick={() => inputRef.current?.click()}>
-          <FileSpreadsheet size={16} /> {leyendo ? 'Revisando…' : archivo ? 'Elegir otro archivo' : 'Elegir archivo (.xlsx)'}
-        </button>
-        <button type="button" className="btn-secondary" onClick={() => void descargarPlantilla()}><Download size={16} /> Descargar plantilla</button>
-        {archivo && <span style={{ fontSize: '0.82rem', color: '#4a5568' }}>{archivo}</span>}
-      </div>
-
-      {vista && (
-        <>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-            {(['CREAR', 'ACTUALIZAR', 'OMITIR'] as const).map((a) => {
-              const n = a === 'CREAR' ? vista.creados : a === 'ACTUALIZAR' ? vista.actualizados : vista.omitidos;
-              return <span key={a} className="status-badge" style={{ background: ACCION_IMPORT[a].bg, color: ACCION_IMPORT[a].fg }}>{n} {ACCION_IMPORT[a].texto.toLowerCase()}</span>;
-            })}
-          </div>
-          <div className="tasks-table-wrapper" style={{ maxHeight: 280, overflowY: 'auto' }}>
-            <table className="tasks-table" data-testid="guardias-importar-vista">
-              <thead><tr><th style={{ width: 54 }}>Fila</th><th>Nombre</th><th style={{ width: 120 }}>Cédula</th><th style={{ width: 130 }}>Qué pasará</th><th>Motivo</th></tr></thead>
-              <tbody>
-                {resumen.map((d) => (
-                  <tr key={d.fila}>
-                    <td>{d.fila}</td>
-                    <td><span className="truncate" title={d.nombre}>{d.nombre || '—'}</span></td>
-                    <td style={{ fontFamily: 'monospace' }}>{d.cedula || '—'}</td>
-                    <td><span className="status-badge" style={{ background: ACCION_IMPORT[d.accion].bg, color: ACCION_IMPORT[d.accion].fg }}>{ACCION_IMPORT[d.accion].texto}</span></td>
-                    <td style={{ whiteSpace: 'normal', fontSize: '0.82rem', lineHeight: 1.3 }}>{d.motivo || ''}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </FormModal>
   );
 }

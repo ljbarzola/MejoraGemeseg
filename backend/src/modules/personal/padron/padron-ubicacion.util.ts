@@ -10,6 +10,8 @@ import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
 export interface UbicacionPuesto {
   /** Clave con la que Operaciones guarda a la persona en el puesto (la cédula o la clave interna). */
   clave: string;
+  /** Id de la asignación (fila de CPPuestoGuardia): con él se la quita desde la ficha. */
+  asignacionId: number;
   puestoId: number;
   puesto: string;
   contratoId: number;
@@ -26,6 +28,7 @@ export interface UbicacionPuesto {
 
 interface FilaBd {
   clave: string;
+  asignacionId: number;
   puestoId: number;
   puesto: string;
   contratoId: number;
@@ -41,7 +44,7 @@ interface FilaBd {
 /** Puestos de contratos ACTIVOS por clave de persona (en el orden en que se la puso en cada puesto). */
 export async function cargarUbicacionesPuesto(prisma: PrismaService, companyId: number): Promise<Map<string, UbicacionPuesto[]>> {
   const filas = await prisma.$queryRaw<FilaBd[]>`
-    SELECT pg."cedula" AS "clave", ps."id" AS "puestoId", ps."nombre" AS "puesto", ct."id" AS "contratoId", ct."numero" AS "contrato",
+    SELECT pg."cedula" AS "clave", pg."id" AS "asignacionId", ps."id" AS "puestoId", ps."nombre" AS "puesto", ct."id" AS "contratoId", ct."numero" AS "contrato",
            e."id" AS "entidadId", e."nombre" AS "entidad", e."tipo", e."sector", e."provincia", e."canton"
       FROM "CPPuestoGuardia" pg
       JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
@@ -53,6 +56,7 @@ export async function cargarUbicacionesPuesto(prisma: PrismaService, companyId: 
   for (const f of filas) {
     const u: UbicacionPuesto = {
       clave: f.clave,
+      asignacionId: f.asignacionId,
       puestoId: f.puestoId,
       puesto: f.puesto,
       contratoId: f.contratoId,

@@ -11,6 +11,10 @@ import {
   getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
 import { hoyEcuador } from './fechas';
+import PuestosPersonaBloque from './PuestosPersonaBloque';
+import { moduloDeLaRuta } from '../../../services/auth.service';
+import { usePerm } from '../../../contexts/PermissionsContext';
+import { useToast } from '../../../contexts/ToastContext';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
 import AvisoCampo from '../../custodias/AvisoCampo';
 import { avisoCedula } from '../../../utils/validacionDatos';
@@ -50,14 +54,25 @@ function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; tit
  * Los errores del servidor salen dentro de la ventana (FormModal los trae a la vista).
  */
 export default function PersonaPadronModal({
-  persona, onClose, onGuardado,
+  persona, onClose, onGuardado, esCustodioInicial = false, onPuestosCambiados,
 }: {
   /** Si viene, es edición; si no, alta. */
   persona?: PersonaPadron | null;
   onClose: () => void;
-  onGuardado: (r: { nombre: string; edicion: boolean }) => void;
+  onGuardado: (r: { nombre: string; edicion: boolean; id?: number; cedula?: string | null }) => void;
+  /** Alta: la casilla «Es custodio» empieza marcada (Custodias → «Nueva persona»); se puede desmarcar. */
+  esCustodioInicial?: boolean;
+  onPuestosCambiados?: () => void;
 }) {
   const edicion = !!persona;
+  const { showToast } = useToast();
+  // Módulo desde el que se abre (por la ruta, igual que la cabecera X-Modulo): manda SU permiso de escritura. Sin módulo conocido se
+  // trata como RRHH. Contratación Pública solo consulta. Poner o quitar puestos: solo RRHH y Operaciones.
+  const { canWrite } = usePerm();
+  const modulo = moduloDeLaRuta(window.location.pathname) ?? 'RRHH';
+  const soloLectura = modulo === 'CONTRATACION_PUBLICA' || !canWrite(modulo);
+  const puedeEditarPuestos = !soloLectura && (modulo === 'RRHH' || modulo === 'OPERACIONES');
+  const [esCustodio, setEsCustodio] = useState(persona?.esCustodio ?? esCustodioInicial);
   const [apellidos, setApellidos] = useState(persona?.apellidos ?? '');
   const [nombres, setNombres] = useState(persona?.nombres ?? '');
   // Cédula: en el alta se escribe; en la edición solo se puede escribir si la persona aún no tiene (como en la ficha de siempre).
@@ -131,8 +146,6 @@ export default function PersonaPadronModal({
   // Solo personal de seguridad. Un cargo que ya tenía la persona y que se desactivó sigue apareciendo para no perderlo.
   const cargosSeguridad = useMemo(() => cargos.filter((c) => c.activo && c.area === 'SEGURIDAD'), [cargos]);
   const cargoActualFueraDeLista = !!cargo && !cargosSeguridad.some((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
-  // Dónde trabaja según Operaciones (puesto → contrato → entidad). Solo se lee: la provincia y el cantón son los de la entidad.
-  const asig = persona?.asignacion ?? null;
 
   // La fecha de ingreso y el teléfono/correo se piden una sola vez, arriba; el resto sale de la configuración de la ficha.
   const camposPersonales = fieldDefs.filter((f) => f.category === 'PERSONAL' && f.key !== 'email' && !CLAVES_EMERGENCIA.includes(f.key));
@@ -184,11 +197,13 @@ export default function PersonaPadronModal({
     const correo = (campos.email ?? '').trim();
     const datosPadron = {
       cargo: cargo || null,
+      esCustodio,
       telefono: telefono || null,
       correo: correo || null,
       ...(fechaIngreso ? { fechaIngreso } : {}),
     };
     setSaving(true);
+    let idGuardado: number | undefined = persona?.id;
     try {
       if (persona) {
         if (poneCedula && cedula.trim()) {
@@ -208,6 +223,7 @@ export default function PersonaPadronModal({
           alta = { id: r.id, clave: r.clave };
           setCreada(alta);
         }
+        idGuardado = alta.id;
         try {
           await guardarFicha(alta.clave);
         } catch (err) {
@@ -215,7 +231,7 @@ export default function PersonaPadronModal({
           return;
         }
       }
-      onGuardado({ nombre, edicion });
+      onGuardado({ nombre, edicion, id: idGuardado, cedula: persona?.cedula ?? (cedula.trim() || null) });
     } catch (err) {
       setError(mensajeDeError(err, edicion ? 'No se pudieron guardar los cambios. Inténtalo de nuevo.' : 'No se pudo agregar a la persona. Inténtalo de nuevo.'));
     } finally {
@@ -269,7 +285,9 @@ export default function PersonaPadronModal({
       tamano="lg"
       faltan={faltan}
       alineado
+      soloLectura={soloLectura}
     >
+      <fieldset disabled={soloLectura} style={{ display: 'contents', border: 0, padding: 0, margin: 0 }}>
       {!fichaDisponible && (
         <p style={{ margin: 0, fontSize: '0.8rem', color: '#975a16' }}>
           No se pudo leer su ficha personal; se guardarán solo los datos del listado y la ficha quedará como está.
@@ -331,38 +349,28 @@ export default function PersonaPadronModal({
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
           <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max={hoy} min="1950-01-01" onInvalidoChange={setFechaInvalida} />
         </div>
-        {asig ? (
-          <>
-            <div className="form-group ficha-ancho">
-              <label htmlFor="persona-entidad">Entidad</label>
-              <input id="persona-entidad" type="text" value={asig.entidad} disabled readOnly />
-            </div>
-            <div className="form-group ficha-ancho">
-              <label htmlFor="persona-puesto">Contrato y puesto</label>
-              <input id="persona-puesto" type="text" value={`${asig.contrato} · ${asig.puesto}`} disabled readOnly />
-            </div>
-            <div className="form-group">
-              <label htmlFor="persona-provincia">Provincia de la entidad</label>
-              <input id="persona-provincia" type="text" value={asig.provincia ?? 'No indicada'} disabled readOnly />
-            </div>
-            <div className="form-group">
-              <label htmlFor="persona-canton">Cantón de la entidad</label>
-              <input id="persona-canton" type="text" value={asig.canton ?? 'No indicado'} disabled readOnly />
-            </div>
-            {asig.puestosTotal > 1 && (
-              <p className="ficha-asignacion-nota">Tiene {asig.puestosTotal} puestos activos; aquí se muestra el primero. Se asignan y cambian desde Operaciones.</p>
-            )}
-          </>
+        <div className="form-group ficha-ancho">
+          <label htmlFor="persona-es-custodio" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <input id="persona-es-custodio" type="checkbox" checked={esCustodio} onChange={(e) => setEsCustodio(e.target.checked)} style={{ width: '16px', height: '16px' }} />
+            Es custodio
+          </label>
+          <span style={{ fontSize: '0.75rem', color: '#718096' }}>Aparece primero al armar un viaje y es lo que muestra por defecto el listado de Guardias de Custodias. El cargo sigue siendo el mismo.</span>
+        </div>
+        {persona ? (
+          // Entidad, contrato y puesto: se ponen y quitan aquí mismo (RRHH y Operaciones); se guardan al momento.
+          <PuestosPersonaBloque
+            persona={persona}
+            puedeEditar={puedeEditarPuestos}
+            onCambio={(_actualizada, mensaje) => { showToast(mensaje, 'success'); onPuestosCambiados?.(); }}
+          />
         ) : (
-          <>
-            <p className="ficha-asignacion-vacia"><strong>Entidad:</strong> Sin asignación en Operaciones. Se asigna desde un puesto de Operaciones.</p>
-            {persona?.provinciaPropia && (
-              <div className="form-group">
-                <label htmlFor="persona-provincia">Provincia (anotada antes)</label>
-                <input id="persona-provincia" type="text" value={persona.provinciaPropia} disabled readOnly />
-              </div>
-            )}
-          </>
+          <p className="ficha-asignacion-vacia"><strong>Puestos:</strong> Agrega primero a la persona; después, desde su ficha, podrás asignarle un puesto.</p>
+        )}
+        {persona?.provinciaPropia && !(persona.puestos?.length) && (
+          <div className="form-group">
+            <label htmlFor="persona-provincia">Provincia (anotada antes)</label>
+            <input id="persona-provincia" type="text" value={persona.provinciaPropia} disabled readOnly />
+          </div>
         )}
         {camposLaborales.map((f) => renderCampo(f))}
         {edicion && (
@@ -372,6 +380,7 @@ export default function PersonaPadronModal({
           </div>
         )}
       </SeccionCard>
+      </fieldset>
     </FormModal>
   );
 }

@@ -34,6 +34,7 @@ import GuardiasExportModal from '../../components/personal/GuardiasExportModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import PersonaFichaModal from '../../components/personal/padron/PersonaFichaModal';
+import NombreFichaEnlace from '../../components/personal/padron/NombreFichaEnlace';
 import FranjaKpisGuardias from '../../components/personal/padron/FranjaKpisGuardias';
 import SalidaPersonaModal from '../../components/personal/padron/SalidaPersonaModal';
 import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/personal/padron/CarpetaDriveCelda';
@@ -874,13 +875,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                   <tr key={r.cedula || r.name} style={{ opacity: r.fuera ? 0.6 : 1 }}>
                     <td>
                       <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span
-                          className="truncate"
-                          title={r.nombreSeparadoExacto ? r.apellidos : `${r.name} — la separación en apellidos y nombres es aproximada: esta persona no tiene guardado el formulario de postulación, así que se asumieron dos apellidos.`}
-                          style={!r.nombreSeparadoExacto ? { borderBottom: '1px dotted #cbd5e1' } : undefined}
+                        {/* Un clic en el nombre abre la ficha (el botón de la derecha se queda). */}
+                        <NombreFichaEnlace
+                          disabled={!r.persona && !r.cedula}
+                          onClick={() => (r.persona ? setModalPersona({ persona: r.persona }) : setFichaGuardia({ name: r.name, cedula: r.cedula }))}
+                          title={r.nombreSeparadoExacto ? `Abrir la ficha de ${r.name}` : `${r.name} — la separación en apellidos y nombres es aproximada: esta persona no tiene guardado el formulario de postulación, así que se asumieron dos apellidos. Clic para abrir su ficha.`}
                         >
                           {r.apellidos || '—'}
-                        </span>
+                        </NombreFichaEnlace>
                         {r.fuera && !visibles.includes('situacion') && (
                           <span className="status-badge" style={{ background: '#edf2f7', color: '#718096', fontSize: '0.68rem', flex: '0 0 auto' }}>Fuera</span>
                         )}
@@ -1003,12 +1005,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         />
       )}
       {!modoOperaciones && fichaGuardia && (
-        <PersonaFichaModal clave={fichaGuardia.cedula} onClose={cerrarFicha} onGuardado={() => { cerrarFicha(); load(); }} />
+        <PersonaFichaModal clave={fichaGuardia.cedula} onClose={cerrarFicha} onGuardado={() => { cerrarFicha(); load(); }} onPuestosCambiados={() => load()} />
       )}
       {!modoOperaciones && <MovimientoDetalleModal movimientoId={movimientoDetalleId} onClose={() => setMovimientoDetalleId(null)} />}
       {modalPersona && (
         <PersonaFichaModal
           persona={modalPersona.persona}
+          onPuestosCambiados={() => load()}
           onClose={() => setModalPersona(null)}
           onGuardado={({ nombre, edicion }) => {
             setModalPersona(null);

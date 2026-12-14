@@ -79,7 +79,12 @@ export class CPHorariosService {
       },
     });
     if (!horario) throw new NotFoundException('Horario mensual no encontrado');
-    return horario;
+    // «Por reasignar» (2026-12-14): turnos de quien salió de un puesto desde su ficha. La marca no está en el modelo Prisma
+    // (se lee con SQL), así que se agrega a cada celda aquí.
+    const marcadas = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "CPHorarioCelda" WHERE "horarioId" = ${id} AND "porReasignar" = true`;
+    const ids = new Set(marcadas.map((m) => m.id));
+    return { ...horario, celdas: horario.celdas.map((c) => ({ ...c, porReasignar: ids.has(c.id) })) };
   }
 
   async create(dto: CreateHorarioDto, companyId: number, createdBy: number) {
@@ -157,7 +162,7 @@ export class CPHorariosService {
     await this.assertPuestoDeContrato(dto.puestoId, horario.contratoId);
 
     const fecha = new Date(dto.fecha);
-    return this.prisma.cPHorarioCelda.upsert({
+    const celda = await this.prisma.cPHorarioCelda.upsert({
       where: {
         horarioId_puestoId_cedula_fecha: {
           horarioId: id,
@@ -179,6 +184,9 @@ export class CPHorariosService {
         codigoTurno: dto.codigoTurno,
       },
     });
+    // Quien edita el turno ya decidió qué pasa con él: deja de estar «por reasignar».
+    await this.prisma.$executeRaw`UPDATE "CPHorarioCelda" SET "porReasignar" = false WHERE "id" = ${celda.id} AND "porReasignar" = true`;
+    return celda;
   }
 
   /**
@@ -266,6 +274,11 @@ export class CPHorariosService {
     }[],
     hasta?: string,
   ) {
+    // La marca «por reasignar» sobrevive al reemplazo (que borra y vuelve a crear las celdas): se guarda por persona y día y se
+    // reaplica solo a las celdas que siguen con la misma persona y el mismo día.
+    const marcadas = await tx.$queryRaw`
+      SELECT "cedula", to_char("fecha", 'YYYY-MM-DD') AS "fecha" FROM "CPHorarioCelda"
+       WHERE "horarioId" = ${horarioId} AND "puestoId" = ${puestoId} AND "porReasignar" = true` as { cedula: string; fecha: string }[];
     await tx.cPHorarioCelda.deleteMany({
       where: { horarioId, puestoId, ...(hasta ? { fecha: { lte: new Date(`${hasta}T00:00:00.000Z`) } } : {}) },
     });
@@ -281,9 +294,16 @@ export class CPHorariosService {
         })),
       });
     }
-    return tx.cPHorarioCelda.findMany({
+    for (const m of marcadas) {
+      await tx.$executeRaw`
+        UPDATE "CPHorarioCelda" SET "porReasignar" = true
+         WHERE "horarioId" = ${horarioId} AND "puestoId" = ${puestoId} AND "cedula" = ${m.cedula} AND "fecha" = ${m.fecha}::date`;
+    }
+    const celdasFinal = await tx.cPHorarioCelda.findMany({
       where: { horarioId, puestoId },
     });
+    const ids = new Set<string>(marcadas.map((m) => `${m.cedula}|${m.fecha}`));
+    return celdasFinal.map((c: { cedula: string; fecha: Date }) => ({ ...c, porReasignar: ids.has(`${c.cedula}|${c.fecha.toISOString().slice(0, 10)}`) }));
   }
 
   /**

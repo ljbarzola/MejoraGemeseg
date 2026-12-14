@@ -56,7 +56,7 @@ export default function BajaGuardiaModal({ nombre, onClose, onGuardar }: { nombr
   return (
     <FormModal
       title="Dar de baja"
-      descripcion={`Registra la salida de ${nombre}. Ya no saldrá al elegir personal y no podrá entrar a la app; sus registros anteriores se conservan y se puede reactivar.`}
+      descripcion={`Registra la salida de ${nombre}. Ya no saldrá al elegir personal y no podrá entrar a la app; sus registros anteriores se conservan y se puede reactivar. Se abre su trámite de salida en RRHH (el mismo que si lo diera de baja RRHH).`}
       onClose={onClose}
       onSubmit={() => void guardar()}
       submitLabel="Dar de baja"

@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
+import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, FileDown, FileText } from 'lucide-react';
 import {
@@ -29,6 +31,8 @@ export default function InformeForm() {
   const [generando, setGenerando] = useState(false);
   const [bajandoWord, setBajandoWord] = useState(false);
   const [error, setError] = useState('');
+  // Clic en el nombre de una persona del personal del mes: abre su ficha (solo consulta desde Contratación Pública).
+  const [fichaClave, setFichaClave] = useState<string | null>(null);
 
   const now = new Date();
   const [anio, setAnio] = useState(now.getFullYear());
@@ -252,7 +256,7 @@ export default function InformeForm() {
             <div style={{ flex: '1 1 240px' }}>
               <h4 style={{ fontSize: '0.82rem', margin: '0 0 8px' }}>Personal del mes ({datos.personal.length})</h4>
               {datos.personal.map((p, i) => (
-                <div key={i} style={{ fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}>{p.nombreGuardia} · {p.puesto}</div>
+                <div key={i} style={{ fontSize: '0.8rem', padding: '4px 0', borderBottom: '1px solid #f1f5f9' }}><NombreFichaEnlace onClick={() => setFichaClave(p.cedula)}>{p.nombreGuardia}</NombreFichaEnlace> · {p.puesto}</div>
               ))}
             </div>
           </div>
@@ -301,6 +305,7 @@ export default function InformeForm() {
           <button className="auth-btn" onClick={handleGuardar} disabled={saving}>{saving ? 'Guardando...' : 'Guardar'}</button>
         </div>
       </div>
+      {fichaClave && <PersonaFichaModal clave={fichaClave} onClose={() => setFichaClave(null)} />}
     </div>
   );
 }
