@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Download, Printer } from 'lucide-react';
-import { getVisits, ClientVisit } from '../../services/ventas.service';
+import { getVisits, getVendedoresVisitas, ClientVisit } from '../../services/ventas.service';
+import { getUser } from '../../services/auth.service';
 import DateInput from '../../components/common/DateInput';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import FilterField from '../../components/common/FilterField';
@@ -16,10 +17,18 @@ export default function ResultadosVisitas() {
   const [loading, setLoading] = useState(true);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  // Solo gerencia (ADMIN/MANAGER) elige vendedor; «Todos» por defecto. Un vendedor recibe solo sus visitas del servidor.
+  const yo = getUser();
+  const esGerencia = yo?.role === 'ADMIN' || yo?.role === 'MANAGER';
+  const [vendedor, setVendedor] = useState('');
+  const [vendedores, setVendedores] = useState<{ id: number; nombre: string }[]>([]);
+  useEffect(() => {
+    if (esGerencia) getVendedoresVisitas().then(setVendedores).catch(() => setVendedores([]));
+  }, [esGerencia]);
 
   const loadData = () => {
     setLoading(true);
-    getVisits({ startDate, endDate })
+    getVisits({ startDate, endDate, userId: esGerencia && vendedor ? Number(vendedor) : undefined })
       .then(setVisits)
       .catch((err: any) => {
         showToast(err?.response?.data?.message || 'No se pudo cargar el reporte', 'error');
@@ -27,7 +36,7 @@ export default function ResultadosVisitas() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { loadData(); }, [startDate, endDate]);
+  useEffect(() => { loadData(); }, [startDate, endDate, vendedor]);
 
   const completedVisits = visits.filter((v) => v.status === 'COMPLETED');
   // Solo cuenta el check-in comparado con el lugar de la visita y a menos de 500 m (2026-10-20). Los de antes
@@ -84,9 +93,17 @@ export default function ResultadosVisitas() {
           <FilterField label="Hasta">
             <DateInput value={endDate} onChange={(v) => { setEndDate(v); if (startDate && v && v < startDate) setStartDate(v); }} min={startDate || undefined} />
           </FilterField>
+          {esGerencia && (
+            <FilterField label="Vendedor">
+              <select className="filter-select" value={vendedor} onChange={(e) => setVendedor(e.target.value)} aria-label="Vendedor">
+                <option value="">Todos</option>
+                {vendedores.map((v) => <option key={v.id} value={String(v.id)}>{v.nombre}</option>)}
+              </select>
+            </FilterField>
+          )}
         </div>
         <div className="filter-bar-actions">
-          <ClearFiltersButton onClear={() => { setStartDate(''); setEndDate(''); }} disabled={!startDate && !endDate} />
+          <ClearFiltersButton onClear={() => { setStartDate(''); setEndDate(''); setVendedor(''); }} disabled={!startDate && !endDate && !vendedor} />
         </div>
       </div>
 

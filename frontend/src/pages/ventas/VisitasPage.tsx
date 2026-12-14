@@ -21,6 +21,7 @@ import ClienteFormModal from '../../components/ventas/ClienteFormModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import VisitaNoCumplidaModal from '../../components/ventas/VisitaNoCumplidaModal';
 import { useToast } from '../../contexts/ToastContext';
+import { getUser } from '../../services/auth.service';
 import { RESULTADO_VISITA_LABEL } from '../../utils/visitasVentas';
 
 const OUTCOME_LABELS = RESULTADO_VISITA_LABEL;
@@ -56,6 +57,11 @@ const COLUMNAS_EXPORTAR_VISITA = [
 ];
 const ANCHO_COLUMNA_VISITA: Record<string, number> = {
   vendedor: 125, fecha: 105, checkin: 165, estado: 112, oferta: 190, resultado: 125, motivo: 170,
+};
+// Con la columna «Vendedor» (gerencia) la tabla se pasaba del ancho a 1530 px y «Check-in / ⋯» quedaba fuera de
+// la vista: se estrechan las columnas más anchas para que las acciones sigan visibles sin desplazarse.
+const ANCHO_COLUMNA_VISITA_GERENCIA: Record<string, number> = {
+  ...ANCHO_COLUMNA_VISITA, vendedor: 135, fecha: 112, checkin: 140, motivo: 120,
 };
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -134,6 +140,12 @@ function EstadoCheckIn({ v }: { v: ClientVisit }) {
 
 export default function VisitasPage() {
   const { showToast } = useToast();
+  // ADMIN y MANAGER ven las visitas de todos los vendedores de su empresa (el servidor lo decide, no este
+  // front); un vendedor solo recibe las suyas y no necesita la columna «Vendedor».
+  const yo = getUser();
+  const esGerencia = yo?.role === 'ADMIN' || yo?.role === 'MANAGER';
+  const columnasElegibles = useMemo(() => (esGerencia ? COLUMNAS_VISITA : COLUMNAS_VISITA.filter((c) => c.key !== 'vendedor')), [esGerencia]);
+  const columnasExportables = useMemo(() => (esGerencia ? COLUMNAS_EXPORTAR_VISITA : COLUMNAS_EXPORTAR_VISITA.filter((c) => c.key !== 'vendedor')), [esGerencia]);
   const [visits, setVisits] = useState<ClientVisit[]>([]);
   const [loading, setLoading] = useState(true);
   const [pestana, setPestana] = useState<'visitas' | 'semana' | 'resultados'>('visitas');
@@ -261,7 +273,7 @@ export default function VisitasPage() {
   // ---- Lista: filtros, orden, columnas y acciones de cada visita ----
   const [busqueda, setBusqueda] = useState('');
   const columnPrefs = useColumnPreferences('ventas-visitas', COLUMNAS_POR_DEFECTO);
-  const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS_VISITA.some((c) => c.key === k));
+  const columnasVisibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const tablaRef = useResizableColumns('ventas-visitas', ['cliente', ...columnasVisibles, 'acciones']);
 
   // Filtros en la cabecera de cada columna (useColumnFilters). La fecha agendada es un día sin hora: no se corre por zona horaria.
@@ -306,7 +318,9 @@ export default function VisitasPage() {
 
   // La acción visible de cada fila es el SIGUIENTE PASO de la visita; el resto va en el menú «⋯».
   const accionPrincipal = (v: ClientVisit) => {
+    // El check-in lo hace quien visita: gerencia ve el de todos pero no lo registra por otra persona.
     if (v.status === 'PLANNED') {
+      if (v.user?.id !== yo?.id) return null;
       const ocupado = checkingInId === v.id;
       return { texto: ocupado ? 'Verificando...' : 'Check-in', icono: <MapPin size={14} />, ocupado, onClick: () => handleCheckIn(v) };
     }
@@ -389,7 +403,9 @@ export default function VisitasPage() {
     <div className="page-container">
       <VentasPageHeader
         title="Visitas"
-        description="Planifica las visitas de campo, registra tu llegada con el check-in y cierra cada una con su oferta y resultado."
+        description={esGerencia
+          ? 'Mira las visitas de campo de todo el equipo (filtra por vendedor en la columna «Vendedor»), su check-in y sus resultados. Cada vendedor registra su llegada y cierra sus visitas.'
+          : 'Planifica las visitas de campo, registra tu llegada con el check-in y cierra cada una con su oferta y resultado.'}
         actions={
           <button className="auth-btn" onClick={() => setVisitaModal({ visita: null })}>
             <Plus size={16} /> Nueva visita
@@ -426,7 +442,7 @@ export default function VisitasPage() {
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
-            columns={COLUMNAS_VISITA}
+            columns={columnasElegibles}
             visible={columnPrefs.visible}
             pinned={columnPrefs.pinned}
             maxPinned={columnPrefs.maxPinned}
@@ -439,7 +455,7 @@ export default function VisitasPage() {
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton
             titulo="Visitas"
-            columns={COLUMNAS_EXPORTAR_VISITA}
+            columns={columnasExportables}
             defaultKeys={['cliente', ...columnasVisibles]}
             rows={filas}
             getValue={valorExportarVisita}
@@ -463,11 +479,11 @@ export default function VisitasPage() {
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('cliente')} style={{ width: 220 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={ordenDe('cliente')} /></th>
+                  <th {...thProps('cliente')} style={{ width: esGerencia ? 190 : 220 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={ordenDe('cliente')} /></th>
                   {columnasVisibles.map((k) => {
-                    const col = COLUMNAS_VISITA.find((c) => c.key === k)!;
+                    const col = columnasElegibles.find((c) => c.key === k)!;
                     return (
-                      <th key={k} {...thProps(k)} style={{ width: ANCHO_COLUMNA_VISITA[k] }}>
+                      <th key={k} {...thProps(k)} style={{ width: (esGerencia ? ANCHO_COLUMNA_VISITA_GERENCIA : ANCHO_COLUMNA_VISITA)[k] }}>
                         {col.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
                       </th>
                     );

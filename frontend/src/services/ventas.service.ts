@@ -339,7 +339,12 @@ export interface VisitaInput {
   // Sin enviar no se toca; null la quita.
   ubicacion?: UbicacionOportunidad | null;
 }
+// El servidor decide el alcance: un vendedor recibe solo sus visitas; ADMIN/MANAGER las de todo su equipo
+// (y pueden acotar a uno con `userId`).
 export const getVisits = (params?: any) => api.get('/ventas/visits', { params }).then(r => r.data);
+/** Opciones del filtro «Vendedor» de Planificación y Campo (gerencia: el equipo; un vendedor: solo él). */
+export const getVendedoresVisitas = (): Promise<{ id: number; nombre: string }[]> =>
+  api.get('/ventas/visits/vendedores').then(r => r.data);
 export const createVisit = (data: VisitaInput): Promise<ClientVisit> => api.post('/ventas/visits', data).then(r => r.data);
 export const updateVisit = (id: number, data: VisitaInput): Promise<ClientVisit> => api.patch(`/ventas/visits/${id}`, data).then(r => r.data);
 // EN_SITIO = a menos de 500 m del lugar (única que cuenta como verificada); FUERA_DEL_SITIO = más lejos;
@@ -373,6 +378,8 @@ export const deleteVisit = (id: number) => api.delete(`/ventas/visits/${id}`).th
 export interface PropuestaVisita {
   id: number;
   userId: number;
+  /** De quién es la idea (la pantalla de gerencia la muestra en cada tarjeta). */
+  vendedorNombre?: string | null;
   semanaInicio: string;
   visitaDia: string;
   salesClientId: number | null;
@@ -416,8 +423,9 @@ export interface SemanaPropuesta {
   /** Desde dónde se planificó (null = no se pudo ubicar a la persona). */
   base?: { ciudad: string | null; provincia: string | null; fuente: 'PERFIL' | 'ULTIMA_VISITA' } | null;
 }
-export const getSemanaPropuesta = (semana?: string): Promise<SemanaPropuesta> =>
-  api.get('/ventas/planificador', { params: { semana } }).then(r => r.data);
+/** `userId`: solo lo respeta el servidor para ADMIN/MANAGER ('todos' = todo el equipo; un número = esa persona). */
+export const getSemanaPropuesta = (semana?: string, userId?: number | 'todos'): Promise<SemanaPropuesta> =>
+  api.get('/ventas/planificador', { params: { semana, userId } }).then(r => r.data);
 /** Lo que quedó fuera de la semana por la zona de la persona (lejos de su Ubicación o sin forma de ubicarlo). */
 export interface FueraDeZonaItem {
   salesClientId: number;

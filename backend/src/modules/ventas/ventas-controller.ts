@@ -11,7 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { VentasService } from './ventas.service';
+import { VentasService, type ActorVisitas } from './ventas.service';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import type { UbicacionInput } from './ubicacion.util';
@@ -20,6 +20,10 @@ import type { UbicacionInput } from './ubicacion.util';
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class VentasController {
   constructor(private readonly ventasService: VentasService) {}
+
+  private actor(req: any): ActorVisitas {
+    return { userId: req.user.userId, role: req.user.role };
+  }
 
   // ==================== METAS Y SEMÁFORO ====================
   @Get('goals')
@@ -67,12 +71,20 @@ export class VentasController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
-    return this.ventasService.getVisits(req.user.companyId, {
-      userId: userId ? +userId : undefined,
-      status,
-      startDate,
-      endDate,
-    });
+    // Quién pide sale de la sesión: un vendedor solo recibe sus visitas aunque mande otro `userId`; gerencia
+    // (ADMIN/MANAGER) recibe las de todos los vendedores de su empresa y puede acotar a uno con `userId`.
+    return this.ventasService.getVisits(
+      req.user.companyId,
+      { userId: userId ? +userId : undefined, status, startDate, endDate },
+      this.actor(req),
+    );
+  }
+
+  // Opciones del filtro «Vendedor» (gerencia: el equipo de su empresa; un vendedor: solo él).
+  @Get('visits/vendedores')
+  @Section('VENTAS', 'view')
+  getVendedoresVisitas(@Req() req: any) {
+    return this.ventasService.getVendedoresVisitas(req.user.companyId, this.actor(req));
   }
 
   @Post('visits')
@@ -108,7 +120,7 @@ export class VentasController {
       ubicacion?: UbicacionInput | null;
     },
   ) {
-    return this.ventasService.updateVisit(+id, req.user.companyId, body);
+    return this.ventasService.updateVisit(+id, req.user.companyId, body, this.actor(req));
   }
 
   @Post('visits/:id/checkin')
@@ -125,6 +137,7 @@ export class VentasController {
       body.lat,
       body.lng,
       body.confirmado === true,
+      this.actor(req),
     );
   }
 
@@ -147,6 +160,7 @@ export class VentasController {
       req.user.companyId,
       req.user.userId,
       body,
+      this.actor(req),
     );
   }
 
@@ -160,13 +174,13 @@ export class VentasController {
     // `motivo` (2026-11-17) es el motivo elegido; `notes`/`reason` el detalle opcional.
     const motivo = typeof body?.motivo === 'string' ? body.motivo : undefined;
     const detalle = typeof body?.notes === 'string' ? body.notes : typeof body?.reason === 'string' ? body.reason : undefined;
-    return this.ventasService.cancelVisit(+id, req.user.companyId, motivo, detalle);
+    return this.ventasService.cancelVisit(+id, req.user.companyId, motivo, detalle, this.actor(req));
   }
 
   @Delete('visits/:id')
   @Section('VENTAS', 'write')
   deleteVisit(@Param('id') id: string, @Req() req: any) {
-    return this.ventasService.deleteVisit(+id, req.user.companyId);
+    return this.ventasService.deleteVisit(+id, req.user.companyId, this.actor(req));
   }
 
   // ==================== CRM LEADS ====================

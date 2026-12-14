@@ -4,8 +4,9 @@ import { SectionPermissionGuard } from '../../common/guards/section-permission.g
 import { Section } from '../../common/decorators/section.decorator';
 import { VentasPlanificadorService } from './ventas-planificador.service';
 
-// Agente Planificador de Visitas (2026-11-27). Cada vendedor ve y decide SUS propuestas; gerencia puede mirar
-// las de otra persona con ?userId=. Nada se agenda solo: aceptar crea la visita, rechazar pide un motivo.
+// Agente Planificador de Visitas (2026-11-27). Cada vendedor ve y decide SUS propuestas; gerencia (ADMIN/MANAGER)
+// mira las de todos los vendedores de su empresa (por defecto) o las de uno con ?userId=. Un vendedor que mande
+// ?userId= ajeno no cambia nada: el servidor lo ignora. Nada se agenda solo: aceptar crea la visita, rechazar pide un motivo.
 @Controller('ventas/planificador')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class VentasPlanificadorController {
@@ -18,7 +19,10 @@ export class VentasPlanificadorController {
   @Get()
   @Section('VENTAS', 'view')
   listar(@Req() req: any, @Query('semana') semana?: string, @Query('userId') userId?: string) {
-    const otro = userId && this.esGerencia(req) ? Number(userId) : req.user.userId;
+    // Vendedor: siempre lo suyo. Gerencia: sin `userId` (o «todos») las de todo el equipo; con `userId`, las de esa persona.
+    if (!this.esGerencia(req)) return this.planificador.listar(req.user.companyId, req.user.userId, semana);
+    if (!userId || userId === 'todos') return this.planificador.listar(req.user.companyId, null, semana);
+    const otro = Number(userId);
     return this.planificador.listar(req.user.companyId, Number.isInteger(otro) ? otro : req.user.userId, semana);
   }
 
