@@ -10,7 +10,7 @@ import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
 import { LayoutGrid, Plus, Search } from 'lucide-react';
-import { CeldaPersonas, CeldaAvance, CeldaPapeles } from '../../components/tasks/TareaCeldas';
+import { CeldaPersonasTarea, CeldaAvance, LeyendaPersonas } from '../../components/tasks/TareaCeldas';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -23,41 +23,46 @@ import type { ControlOrden } from '../../hooks/useSortableTable';
 import { useToast } from '../../contexts/ToastContext';
 import { normalizar } from '../../utils/columnFilters';
 import type { Task } from '../../types/task';
-import { responsablesDe, enCopiaDe, papelesDe, rangoDePapeles, PAPEL_LABELS, PAPEL_ORDEN } from '../../types/task';
+import { responsablesDe, personasDeTarea, papelesDe, rangoDePapeles, PAPEL_ORDEN } from '../../types/task';
 import { PRIORITY_LABELS, STATUS_ORDER, PRIORITY_ORDER, COMPLEJIDAD_MAX, COMPLEJIDAD_LABELS, etiquetaEstado, colorEstado, esEstadoRetirado } from '../../types/task';
 
 // Columnas elegibles de «Mis tareas» (además de «Tarea», que va siempre).
 const COLUMNAS_TAREAS = [
-  { key: 'miPapel', label: 'Mi papel' },
   { key: 'status', label: 'Estado' },
   { key: 'priority', label: 'Prioridad' },
+  { key: 'people', label: 'Personas' },
   { key: 'complexity', label: 'Complejidad' },
   { key: 'project', label: 'Proyecto' },
-  { key: 'createdBy', label: 'Creado por' },
-  { key: 'responsables', label: 'Responsables' },
-  { key: 'enCopia', label: 'En copia' },
   { key: 'progress', label: 'Avance' },
   { key: 'createdAt', label: 'Creada' },
   { key: 'startDate', label: 'Inicio' },
   { key: 'endDate', label: 'Fin' },
   { key: 'estimatedHours', label: 'Horas est.' },
 ];
-// Por defecto, siete columnas (sin «Proyecto», que se activa desde «Columnas»: con él las cabeceras no caben a 1530 px): las que se miran a diario (quién la pidió, quién la hace y cómo va). «En copia»,
-// «Complejidad», «Creada», «Inicio» y «Horas est.» se activan desde «Columnas»; con todas, la tabla no cabe en una pantalla normal.
-const COLUMNAS_TAREAS_POR_DEFECTO = ['miPapel', 'status', 'priority', 'createdBy', 'responsables', 'progress', 'endDate'];
+// Por defecto, seis columnas: Tarea (con su proyecto debajo del título), Estado, Prioridad, Personas (quién la hace, quién la
+// creó y quién está en copia, en una sola columna de círculos), Avance y Fin. «Proyecto», «Complejidad», «Creada», «Inicio» y
+// «Horas est.» se activan desde «Columnas»: con todas, la tabla no cabe en una pantalla normal.
+const COLUMNAS_TAREAS_POR_DEFECTO = ['status', 'priority', 'people', 'progress', 'endDate'];
+// Las columnas que existían antes de «Personas»: quien las tenía elegidas ahora ve «Personas» en su lugar.
+const COLUMNAS_DE_PERSONAS_ANTIGUAS = ['miPapel', 'createdBy', 'responsables', 'enCopia', 'assignees'];
+
+// Cómo se llama cada papel en el filtro «Yo soy» de la cabecera de Personas.
+const YO_SOY_ETIQUETAS: Record<string, string> = {
+  RESPONSABLE: 'Responsable',
+  CREADOR: 'La creé',
+  EN_COPIA: 'En copia',
+  DEL_PROYECTO: 'Del proyecto, sin participar',
+};
 
 // Ancho de cada columna (clases en styles.css). Sin esto la tabla de columnas
 // redimensionables reparte el ancho por igual y los encabezados se cortan.
 const CLASE_COLUMNA: Record<string, string> = {
   title: 'col-tarea',
-  miPapel: 'col-papel',
   status: 'col-estado',
   priority: 'col-prioridad',
   complexity: 'col-complejidad',
   project: 'col-proyecto',
-  createdBy: 'col-persona',
-  responsables: 'col-responsables',
-  enCopia: 'col-persona',
+  people: 'col-personas',
   progress: 'col-avance',
   createdAt: 'col-creada',
   startDate: 'col-fecha',
@@ -68,14 +73,11 @@ const CLASE_COLUMNA: Record<string, string> = {
 /** Cómo se compara cada columna al ordenar. Los vacíos van al final (lo hace `filasOrdenadas`). */
 const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefined> = {
   title: (t) => t.title,
-  miPapel: (t) => rangoDePapeles(papelesDe(t, getUser()?.id)),
   status: (t) => STATUS_ORDER[t.status] ?? 99,
   priority: (t) => PRIORITY_ORDER[t.priority] ?? 99,
   complexity: (t) => t.complexity ?? null,
   project: (t) => t.project?.name ?? (t.projectId == null ? 'Sin proyecto' : `Proyecto #${t.projectId}`),
-  createdBy: (t) => t.createdBy?.fullName ?? null,
-  responsables: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
-  enCopia: (t) => enCopiaDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
+  people: (t) => responsablesDe(t).map((a) => a.user.fullName).sort((a, b) => a.localeCompare(b, 'es'))[0],
   progress: (t) => t.progress ?? null,
   createdAt: (t) => (t.createdAt ? new Date(t.createdAt).getTime() : null),
   startDate: (t) => (t.startDate ? new Date(t.startDate).getTime() : null),
@@ -89,14 +91,11 @@ const CAMPOS_ORDEN: Record<string, (t: Task) => string | number | null | undefin
  */
 const ETIQUETAS_ORDEN: Record<string, [string, string]> = {
   title: ['A → Z', 'Z → A'],
-  miPapel: ['Responsable primero', 'Del proyecto primero'],
   status: ['Por hacer primero', 'Completado primero'],
   priority: ['Urgente primero', 'Baja primero'],
   complexity: ['Menos compleja primero', 'Más compleja primero'],
   project: ['A → Z', 'Z → A'],
-  createdBy: ['A → Z', 'Z → A'],
-  responsables: ['A → Z', 'Z → A'],
-  enCopia: ['A → Z', 'Z → A'],
+  people: ['Responsable A → Z', 'Responsable Z → A'],
   progress: ['Menos avance primero', 'Más avance primero'],
   createdAt: ['Antigua primero', 'Reciente primero'],
   startDate: ['Antigua primero', 'Reciente primero'],
@@ -175,13 +174,20 @@ export default function DashboardPage() {
 
   const columnPrefs = useColumnPreferences('mis-tareas', COLUMNAS_TAREAS_POR_DEFECTO);
 
-  // Quien ya había elegido columnas (la clave vieja era «assignees» = Asignados) no pierde su elección: se renombra
-  // a «Responsables» y se le suman, una sola vez, las columnas nuevas (Mi papel, Creado por, Avance).
+  // Quien ya había elegido columnas conserva su elección: «Mi papel», «Creado por», «Responsables» y «En copia» (y la clave
+  // vieja «Asignados») se funden en «Personas», que ocupa el lugar de la primera de ellas; el resto de sus columnas no se toca.
   useEffect(() => {
-    if (!columnPrefs.visible.includes('assignees')) return;
-    const base = columnPrefs.visible.map((k) => (k === 'assignees' ? 'responsables' : k));
-    const nuevas = ['miPapel', 'createdBy', 'progress'].filter((k) => !base.includes(k));
-    void columnPrefs.set([...nuevas.slice(0, 1), ...base, ...nuevas.slice(1)]);
+    if (!columnPrefs.visible.some((k) => COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k))) return;
+    const nuevas: string[] = [];
+    for (const k of columnPrefs.visible) {
+      if (COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(k)) {
+        if (!nuevas.includes('people')) nuevas.push('people');
+      } else if (!nuevas.includes(k)) {
+        nuevas.push(k);
+      }
+    }
+    if (!nuevas.includes('progress')) nuevas.push('progress');
+    void columnPrefs.set(nuevas);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnPrefs.visible]);
 
@@ -203,13 +209,6 @@ export default function DashboardPage() {
   // Filtros en la cabecera de cada columna (también Estado: se pueden marcar varios).
   const cf = useColumnFilters<Task>(tareasBuscadas, [
     { key: 'title', etiqueta: 'Tarea', tipo: 'texto', getValue: (t) => t.title },
-    {
-      key: 'miPapel',
-      etiqueta: 'Mi papel',
-      tipo: 'valores',
-      orden: PAPEL_ORDEN,
-      getValues: (t) => papelesDe(t, miId).map((p) => ({ valor: p, etiqueta: PAPEL_LABELS[p] })),
-    },
     {
       key: 'status',
       etiqueta: 'Estado',
@@ -244,26 +243,21 @@ export default function DashboardPage() {
           ? { valor: 'none', etiqueta: 'Sin proyecto' }
           : { valor: String(t.projectId), etiqueta: t.project?.name ?? `Proyecto #${t.projectId}` },
     },
+    // «Personas» lleva DOS filtros en un solo botón: «Yo soy» (mi papel en la tarea) y «Persona» (quién participa).
     {
-      key: 'createdBy',
-      etiqueta: 'Creado por',
+      key: 'yoSoy',
+      etiqueta: 'Yo soy',
       tipo: 'valores',
-      vacio: 'Sin dato',
-      getValues: (t) => (t.createdBy ? { valor: String(t.createdBy.id), etiqueta: t.createdBy.fullName } : null),
+      orden: PAPEL_ORDEN,
+      etiquetasConocidas: YO_SOY_ETIQUETAS,
+      getValues: (t) => papelesDe(t, miId).map((p) => ({ valor: p, etiqueta: YO_SOY_ETIQUETAS[p] })),
     },
     {
-      key: 'responsables',
-      etiqueta: 'Responsables',
+      key: 'persona',
+      etiqueta: 'Persona',
       tipo: 'valores',
-      vacio: 'Sin responsable',
-      getValues: (t) => responsablesDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
-    },
-    {
-      key: 'enCopia',
-      etiqueta: 'En copia',
-      tipo: 'valores',
-      vacio: 'Nadie en copia',
-      getValues: (t) => enCopiaDe(t).map((a) => ({ valor: String(a.user.id), etiqueta: a.user.fullName })),
+      vacio: 'Nadie',
+      getValues: (t) => personasDeTarea(t).map((p) => ({ valor: String(p.id), etiqueta: p.id === miId ? `${p.fullName} (tú)` : p.fullName })),
     },
     { key: 'progress', etiqueta: 'Avance', tipo: 'numero', getValue: (t) => t.progress ?? null },
     { key: 'createdAt', etiqueta: 'Creada', tipo: 'fecha', getValue: (t) => t.createdAt },
@@ -275,7 +269,8 @@ export default function DashboardPage() {
   // Una columna oculta con filtro activo se muestra igual: si no, la tabla quedaría filtrada por algo que no se ve.
   const columnasVisibles = (() => {
     const elegidas = columnPrefs.visible.filter((k) => COLUMNAS_TAREAS.some((c) => c.key === k));
-    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => cf.filtro(k) && !elegidas.includes(k));
+    const filtrada = (k: string) => (k === 'people' ? !!(cf.filtro('yoSoy') || cf.filtro('persona')) : !!cf.filtro(k));
+    const forzadas = COLUMNAS_TAREAS.map((c) => c.key).filter((k) => filtrada(k) && !elegidas.includes(k));
     return [...elegidas, ...forzadas];
   })();
   const tablaRef = useResizableColumns('mis-tareas', ['title', ...columnasVisibles]);
@@ -283,6 +278,17 @@ export default function DashboardPage() {
   // El orden se recuerda por persona en su cuenta (`orden:mis-tareas`). Es una lista: la primera columna manda
   // y las siguientes ordenan dentro de ella («prioridad y luego estado»).
   const { ordenes, setOrdenes } = useOrdenRecordado('mis-tareas', []);
+  // Quien ordenaba por «Mi papel», «Creado por», «Responsables» o «En copia» pasa a ordenar por «Personas».
+  useEffect(() => {
+    if (!ordenes.some((o) => COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(o.campo))) return;
+    const nuevos: typeof ordenes = [];
+    for (const o of ordenes) {
+      const campo = COLUMNAS_DE_PERSONAS_ANTIGUAS.includes(o.campo) ? 'people' : o.campo;
+      if (!nuevos.some((n) => n.campo === campo)) nuevos.push({ ...o, campo });
+    }
+    setOrdenes(nuevos);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordenes]);
 
   // El botón de la cabecera: pulsar una dirección AÑADE la columna al final del orden (así el orden de los clics
   // es el orden de prioridad); pulsarla otra vez la quita, y pulsar la contraria le cambia la dirección sin
@@ -356,8 +362,6 @@ export default function DashboardPage() {
 
   const celdaTarea = (key: string, task: Task): ReactNode => {
     switch (key) {
-      case 'miPapel':
-        return <CeldaPapeles papeles={papelesDe(task, miId)} />;
       case 'project':
         return (
           task.projectId == null ? (
@@ -395,12 +399,8 @@ export default function DashboardPage() {
         ) : (
           <span className="complejidad-sin">—</span>
         );
-      case 'createdBy':
-        return <CeldaPersonas personas={task.createdBy ? [task.createdBy] : []} />;
-      case 'responsables':
-        return <CeldaPersonas personas={responsablesDe(task).map((a) => a.user)} vacio="Sin responsable" />;
-      case 'enCopia':
-        return <CeldaPersonas personas={enCopiaDe(task).map((a) => a.user)} />;
+      case 'people':
+        return <CeldaPersonasTarea task={task} miId={miId} />;
       case 'progress':
         return <CeldaAvance progress={task.progress} />;
       case 'createdAt':
@@ -538,7 +538,10 @@ export default function DashboardPage() {
                       const col = COLUMNAS_TAREAS.find((c) => c.key === k)!;
                       return (
                         <th key={k} className={`sortable-th ${CLASE_COLUMNA[k] ?? ''}`}>
-                          {col.label} <ColumnFilter cf={cf} col={k} etiqueta={col.label} orden={controlOrden(k)} />
+                          {col.label}{' '}
+                          {k === 'people'
+                            ? <ColumnFilter cf={cf} col="persona" tambien="yoSoy" etiqueta={col.label} orden={controlOrden(k)} />
+                            : <ColumnFilter cf={cf} col={k} etiqueta={col.label} orden={controlOrden(k)} />}
                         </th>
                       );
                     })}
@@ -560,7 +563,15 @@ export default function DashboardPage() {
                       style={{ cursor: 'pointer' }}
                     >
                       <td className="tasks-table-title">
-                        <span className="tools-name">{task.title}</span>
+                        <span className="tarea-titulo-bloque">
+                          <span className="tools-name">{task.title}</span>
+                          {/* El proyecto va bajo el título, salvo que la columna «Proyecto» ya esté a la vista. */}
+                          {!columnasVisibles.includes('project') && (
+                            <span className={`tarea-proyecto${task.projectId == null ? ' tarea-proyecto--sin' : ''}`} title={task.project?.name}>
+                              {task.projectId == null ? 'Sin proyecto' : task.project?.name || `Proyecto #${task.projectId}`}
+                            </span>
+                          )}
+                        </span>
                       </td>
                       {columnasVisibles.map((k) => (
                         <td key={k} className={k === 'startDate' || k === 'endDate' || k === 'createdAt' ? 'tasks-table-date' : undefined}>
@@ -573,6 +584,7 @@ export default function DashboardPage() {
               </table>
             </div>
           )}
+          {!loading && columnasVisibles.includes('people') && <LeyendaPersonas />}
         </div>
       </main>
     </div>
