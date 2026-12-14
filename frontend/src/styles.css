@@ -1,4 +1,4 @@
-﻿:root {
+﻿﻿﻿﻿:root {
   --azul-oscuro: #100F31;
   --azul-claro: #12375F;
   --naranja: #EE3B1B;
@@ -6392,7 +6392,7 @@ textarea.chat-input {
 .kanban-card-creador strong { color: var(--azul-oscuro); font-weight: 600; }
 /* Anchos de las columnas «Personas» y «Avance» en la tabla de tareas del proyecto. */
 .resizable-table th.tasks-table-id { width: 64px; }
-.resizable-table th.col-proy-status { width: 138px; }
+.resizable-table th.col-proy-status { width: 166px; }
 .resizable-table th.col-proy-priority { width: 142px; }
 .resizable-table th.col-proy-people { width: 192px; }
 .resizable-table th.col-proy-progress { width: 128px; }
@@ -6401,8 +6401,8 @@ textarea.chat-input {
 
 /* ---------- Columna «Personas» de las tablas de tareas ----------
    Círculos con iniciales de tamaño FIJO (26 px, flex: 0 0 26px): una celda estrecha nunca los aplasta en óvalos.
-   Papel por color: Responsable = relleno azul; quien creó = borde naranja; En copia = gris con borde punteado.
-   Tú = aro azul por fuera. */
+   El papel se distingue SOLO por el color de relleno, sin bordes: Responsable = azul oscuro, La creó = naranja suave,
+   En copia = gris claro. Quien tiene dos papeles sale una vez, con el color más fuerte. */
 .pt-pila {
   display: inline-flex;
   align-items: center;
@@ -6421,7 +6421,6 @@ textarea.chat-input {
   flex: 0 0 26px;
   margin-left: 4px;
   border-radius: 50%;
-  border: 2px solid transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6433,28 +6432,27 @@ textarea.chat-input {
   user-select: none;
 }
 .pt-av:first-child { margin-left: 0; }
-.pt-av--resp {
+/* Responsable: azul oscuro Gemeseg y letras blancas (lo más fuerte: quien hace la tarea). */
+.pt-av--resp,
+.pt-punto--resp {
   background: linear-gradient(135deg, var(--azul-oscuro), var(--azul-claro));
   color: #fff;
 }
-.pt-av--solo-creo {
-  background: #fff;
-  color: var(--azul-oscuro);
+/* La creó: naranja Gemeseg suavizado (fondo claro, letras del mismo tono; contraste 6:1), como las píldoras de Prioridad. */
+.pt-av--creo,
+.pt-punto--creo {
+  background: #f9cdbf;
+  color: #8f2209;
 }
-.pt-av--copia {
-  background: #f1f5f9;
-  color: #8693a5;
-  border: 2px dashed #b4bfcd;
-}
-.pt-av--creo { border: 2px solid var(--naranja); }
-.pt-av--yo {
-  outline: 2px solid var(--azul-claro);
-  outline-offset: 1px;
+/* En copia: gris claro con letras grises (contraste 5:1). */
+.pt-av--copia,
+.pt-punto--copia {
+  background: #dfe5ec;
+  color: #4f5b6b;
 }
 .pt-av--nadie {
-  background: #fff;
-  color: #a0aec0;
-  border: 2px dashed #cbd5e0;
+  background: #f5f7fa;
+  color: #8a96a6;
 }
 .pt-mas {
   flex: 0 0 auto;
@@ -6470,7 +6468,7 @@ textarea.chat-input {
 .pt-tip {
   position: fixed;
   z-index: 3000;
-  width: 260px;
+  width: 320px;
   max-width: calc(100vw - 16px);
   padding: 10px 12px;
   border-radius: 10px;
@@ -6497,7 +6495,21 @@ textarea.chat-input {
 }
 .pt-leyenda-titulo { font-weight: 700; color: var(--azul-oscuro); }
 .pt-leyenda-item { display: inline-flex; align-items: center; gap: 6px; }
-.pt-leyenda .pt-av { margin-left: 0; }
+.pt-punto {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  flex: 0 0 12px;
+  border-radius: 50%;
+}
+/* Fila del tooltip: punto de color, nombre y papel. */
+.pt-tip-fila { display: flex; align-items: center; gap: 8px; }
+.pt-tip-fila .pt-punto { width: 10px; height: 10px; min-width: 10px; flex-basis: 10px; }
+.pt-tip .pt-punto--resp { background: #7aa7e0; }
+.pt-tip-nombre { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.pt-tip-papel { margin-left: auto; padding-left: 8px; color: #cbd5e0; font-size: 0.74rem; white-space: nowrap; }
 
 /* «Tarea»: el proyecto va debajo del título, en letra chica y gris. */
 .tarea-titulo-bloque { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

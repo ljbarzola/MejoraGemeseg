@@ -400,7 +400,7 @@ export default function DashboardPage() {
           <span className="complejidad-sin">—</span>
         );
       case 'people':
-        return <CeldaPersonasTarea task={task} miId={miId} />;
+        return <CeldaPersonasTarea task={task} />;
       case 'progress':
         return <CeldaAvance progress={task.progress} />;
       case 'createdAt':
