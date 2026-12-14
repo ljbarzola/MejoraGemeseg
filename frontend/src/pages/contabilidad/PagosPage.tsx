@@ -11,6 +11,8 @@ import RolDePagoModal from '../../components/contabilidad/RolDePagoModal';
 import AjusteFormModal from '../../components/contabilidad/AjusteFormModal';
 import AjustesModal from '../../components/contabilidad/AjustesModal';
 import RegistrarPagoModal from '../../components/contabilidad/RegistrarPagoModal';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -26,6 +28,7 @@ const SIN_PAGOS: Pago[] = [];
 // Se pueden mostrar u ocultar; la persona va siempre primera y fija.
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'estado', label: 'Estado' },
+  { key: 'empresa', label: 'Empresa' },
   { key: 'cedula', label: 'Cédula' },
   { key: 'fecha', label: 'Fecha' },
   { key: 'guia', label: 'Guía' },
@@ -40,7 +43,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'referencia', label: 'Referencia' },
 ];
 const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'tipo', 'cliente', 'monto', 'ajuste', 'total'];
-const ANCHO: Record<string, number> = { estado: 100, cedula: 115, fecha: 100, guia: 95, rol: 110, tipo: 100, cliente: 110, placa: 100, monto: 95, ajuste: 105, total: 95, pagadoEn: 110, referencia: 150 };
+const ANCHO: Record<string, number> = { estado: 95, empresa: 100, cedula: 115, fecha: 100, guia: 95, rol: 90, tipo: 90, cliente: 110, placa: 100, monto: 85, ajuste: 90, total: 85, pagadoEn: 110, referencia: 150 };
 const COLUMNAS_EXPORTAR = [{ key: 'persona', label: 'Persona' }, ...COLUMNAS];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -56,6 +59,8 @@ function causaSinTarifa(p: Pago): string {
 }
 const textoDia = (dia: string | null) => (dia ? dia.split('-').reverse().join('/') : '');
 const ESTADO_PAGO = (p: Pago) => (p.pagado ? 'Pagado' : 'Pendiente');
+/** Un viaje todavía sin pagar no tiene empresa: se elige al registrar el pago. */
+const POR_ASIGNAR = 'Por asignar';
 
 function valorExportar(p: Pago, key: string): string | number {
   switch (key) {
@@ -71,6 +76,7 @@ function valorExportar(p: Pago, key: string): string | number {
     case 'ajuste': return p.ajuste;
     case 'total': return p.total;
     case 'estado': return ESTADO_PAGO(p);
+    case 'empresa': return p.emisorNombre || POR_ASIGNAR;
     case 'pagadoEn': return textoDia(p.pagadoEn);
     case 'referencia': return p.referencia || '';
     default: return '';
@@ -99,22 +105,31 @@ export default function PagosPage() {
   const [corrigiendo, setCorrigiendo] = useState<Pago | null>(null);
   const [deshaciendo, setDeshaciendo] = useState<Pago | null>(null);
 
+  // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas, todas, ids, emisores } = useEmpresasContab();
+
   const cargar = useCallback(() => {
     setLoading(true);
     getPagos()
       .then((d) => { setPagos(d.pagos); setError(''); })
       .catch((e) => setError(e?.response?.data?.message || 'No se pudieron cargar los pagos. Inténtalo de nuevo.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   const columnPrefs = useColumnPreferences('contabilidad-pagos', COLUMNAS_POR_DEFECTO);
-  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  // Con más de una empresa marcada cada pago dice de cuál es: la columna «Empresa» sale sola (con una sola se puede pedir en «Columnas»).
+  const visibles = useMemo(() => {
+    const lista = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+    if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('estado') + 1), 0, 'empresa');
+    return lista;
+  }, [columnPrefs.visible, variasMarcadas]);
   const tablaRef = useResizableColumns('contabilidad-pagos', ['persona', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Pago>(pagos, [
     { key: 'persona', etiqueta: 'Persona', tipo: 'valores', getValues: (p) => ({ valor: p.cedula || p.persona, etiqueta: p.persona }) },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['Pendiente', 'Pagado'], getValues: (p) => ESTADO_PAGO(p) },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (p) => p.emisorNombre || POR_ASIGNAR },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (p) => p.cedula },
     { key: 'fecha', etiqueta: 'Fecha del viaje', tipo: 'fecha', getValue: (p) => p.fecha },
     { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (p) => p.numeroGuia },
@@ -202,6 +217,7 @@ export default function PagosPage() {
         description="Lo que cobra cada persona por cada viaje que llegó a su destino, y si ya se le pagó. Filtra por fecha, persona o estado en la cabecera de las columnas."
         actions={
           <>
+            <FiltroEmpresas />
             <button className="btn-secondary" onClick={() => setRolAbierto(true)} disabled={pagos.length === 0} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileText size={16} /> Rol de pago y matriz
             </button>
@@ -219,6 +235,13 @@ export default function PagosPage() {
       />
 
       <ErrorBanner mensaje={error} />
+
+      {!todas && (
+        <p style={{ margin: '12px 0 0', fontSize: '0.8rem', color: '#4a5568' }}>
+          Se ven los pagos ya registrados de {ids.map((id) => emisores.find((e) => e.id === id)?.nombre).filter(Boolean).join(', ')}.
+          Los viajes por pagar aún no tienen empresa: se ven siempre y la eliges al registrar el pago.
+        </p>
+      )}
 
       {faltanTarifas.length > 0 && (
         <div role="alert" style={{ marginTop: 16, padding: '12px 16px', background: '#fffaf0', border: '1px solid #f6ad55', borderRadius: 10, color: '#7b341e', fontSize: '0.85rem' }}>
@@ -323,6 +346,15 @@ export default function PagosPage() {
                             <td key={k}>
                               <span className="status-badge" style={p.pagado ? { background: '#2f855a1f', color: '#2f855a' } : { background: '#b7791f1f', color: '#b7791f' }}>
                                 {ESTADO_PAGO(p)}
+                              </span>
+                            </td>
+                          );
+                        case 'empresa':
+                          return (
+                            <td key={k}>
+                              <span className="truncate" style={p.emisorNombre ? { fontWeight: 600 } : { color: '#a0aec0' }}
+                                title={p.emisorNombre ? undefined : 'Se elige la empresa al registrar el pago'}>
+                                {p.emisorNombre || POR_ASIGNAR}
                               </span>
                             </td>
                           );

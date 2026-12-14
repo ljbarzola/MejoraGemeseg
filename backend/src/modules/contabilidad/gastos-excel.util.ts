@@ -19,6 +19,15 @@ function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: Cols, filas: Recor
   return ws;
 }
 
+/** Hoja que dice de qué empresas son las cifras (el filtro «Empresas» de la pantalla). */
+function hojaEmpresas(wb: ExcelJS.Workbook, empresas: string[] | undefined) {
+  if (!empresas?.length) return;
+  const ws = wb.addWorksheet('Empresas incluidas');
+  ws.columns = [{ header: 'Empresa', key: 'e', width: 34 }];
+  ws.getRow(1).font = { bold: true };
+  empresas.forEach((e) => ws.addRow({ e }));
+}
+
 const ACUM: Cols = [
   { header: 'Gastos', key: 'gastos', width: 9 }, { header: 'Subtotal sin IVA', key: 'subtotal', width: 16 },
   { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total', key: 'total', width: 14 }, { header: 'Saldo por pagar', key: 'saldo', width: 16 },
@@ -27,13 +36,14 @@ const DIN = ['subtotal', 'iva', 'total', 'saldo'];
 
 export async function excelGastos(r: any): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
+  hojaEmpresas(wb, r.empresas);
   hoja(wb, 'Por mes', [{ header: 'Mes', key: 'mes', width: 12 }, ...ACUM], r.meses, DIN, { mes: 'Total', ...r.totales });
   hoja(wb, 'Por categoría', [{ header: 'Categoría', key: 'etiqueta', width: 30 }, ...ACUM], r.categorias, DIN, { etiqueta: 'Total', ...r.totales });
   hoja(wb, 'Por proveedor', [
     { header: 'Proveedor', key: 'proveedorNombre', width: 38 }, { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 }, ...ACUM,
   ], r.proveedores, DIN, { proveedorNombre: 'Total', ...r.totales });
   hoja(wb, 'Detalle', [
-    { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Proveedor', key: 'proveedorNombre', width: 34 },
+    { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Empresa', key: 'emisorNombre', width: 16 }, { header: 'Proveedor', key: 'proveedorNombre', width: 34 },
     { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 }, { header: 'Comprobante', key: 'tipo', width: 18 },
     { header: 'Número', key: 'numero', width: 20 }, { header: 'Autorización', key: 'autorizacion', width: 52 },
     { header: 'Sustento', key: 'sustento', width: 12 }, { header: 'Categoría', key: 'categoria', width: 24 },
@@ -52,6 +62,7 @@ export async function excelGastos(r: any): Promise<Buffer> {
 
 export async function excelCuentasPorPagar(r: any): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
+  hojaEmpresas(wb, r.empresas);
   hoja(wb, 'Por proveedor', [
     { header: 'Proveedor', key: 'proveedorNombre', width: 38 }, { header: 'RUC o cédula', key: 'proveedorIdentificacion', width: 16 },
     { header: 'Documentos', key: 'documentos', width: 11 }, { header: 'Vencido', key: 'vencido', width: 13 },
@@ -59,7 +70,7 @@ export async function excelCuentasPorPagar(r: any): Promise<Buffer> {
   ], r.proveedores.map((p: any) => ({ ...p, vence: dia(p.venceProximo) })), ['vencido', 'porVencer', 'saldo'],
   { proveedorNombre: 'Total', documentos: r.totales.documentos, vencido: r.totales.vencido, porVencer: r.totales.porVencer, saldo: r.totales.total });
   hoja(wb, 'Documentos', [
-    { header: 'Proveedor', key: 'proveedorNombre', width: 34 }, { header: 'Número', key: 'numero', width: 20 },
+    { header: 'Empresa', key: 'emisorNombre', width: 16 }, { header: 'Proveedor', key: 'proveedorNombre', width: 34 }, { header: 'Número', key: 'numero', width: 20 },
     { header: 'Emisión', key: 'emision', width: 12 }, { header: 'Vence', key: 'vence', width: 12 }, { header: 'Total', key: 'total', width: 12 },
     { header: 'Pagado', key: 'pagado', width: 12 }, { header: 'Saldo', key: 'saldo', width: 12 }, { header: 'Situación', key: 'situacion', width: 22 },
   ], r.documentos.map((g: any) => ({

@@ -9,6 +9,9 @@ export interface Responsable { id: number; nombre: string }
 
 export interface CajaChica {
   id: number;
+  /** Empresa de la caja: sus movimientos, reposiciones y los gastos que crea al reponer son de esa empresa. */
+  emisorId?: number | null;
+  emisorNombre?: string;
   nombre: string;
   responsableUserId: number;
   responsableNombre: string;
@@ -68,7 +71,7 @@ export interface CajaChicaDetalle extends CajaChica {
   reposicionesLista: ReposicionCaja[];
 }
 
-export interface CajaForm { nombre: string; responsableUserId: number; montoFondo: number; fechaApertura?: string }
+export interface CajaForm { emisorId?: number | null; nombre: string; responsableUserId: number; montoFondo: number; fechaApertura?: string }
 
 export interface MovimientoForm {
   fecha: string;

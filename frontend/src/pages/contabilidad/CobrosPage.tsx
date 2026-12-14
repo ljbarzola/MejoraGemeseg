@@ -14,6 +14,8 @@ import FormModal from '../../components/common/FormModal';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -35,6 +37,7 @@ const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLo
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'factura', label: 'Factura' },
+  { key: 'empresa', label: 'Empresa' },
   { key: 'cliente', label: 'Cliente' },
   { key: 'monto', label: 'Monto' },
   { key: 'forma', label: 'Forma de pago' },
@@ -43,13 +46,14 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'observaciones', label: 'Observaciones' },
 ];
 const COLUMNAS_POR_DEFECTO = ['factura', 'cliente', 'monto', 'forma', 'banco', 'referencia'];
-const ANCHO: Record<string, number> = { factura: 165, cliente: 210, monto: 105, forma: 130, banco: 130, referencia: 160, observaciones: 200 };
+const ANCHO: Record<string, number> = { empresa: 100, factura: 165, cliente: 190, monto: 105, forma: 130, banco: 130, referencia: 160, observaciones: 200 };
 const COLUMNAS_EXPORTAR = [{ key: 'fecha', label: 'Fecha' }, ...COLUMNAS];
 
 function valorExportar(c: Cobro, key: string): string | number {
   switch (key) {
     case 'fecha': return textoDia(c.fecha);
     case 'factura': return c.facturaNumero ?? '';
+    case 'empresa': return c.emisorNombre ?? '';
     case 'cliente': return c.clienteNombre;
     case 'monto': return c.monto;
     case 'forma': return FORMA_LABEL[c.forma] ?? c.forma;
@@ -85,22 +89,31 @@ export default function CobrosPage() {
   const [cobrando, setCobrando] = useState<Factura | null>(null);
   const [deshaciendo, setDeshaciendo] = useState<Cobro | null>(null);
 
+  // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
+
   const cargar = useCallback(() => {
     setLoading(true);
     getCobros({ desde: desde || undefined, hasta: hasta || undefined })
       .then((d) => { setCobros(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los cobros. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [desde, hasta]);
+  }, [desde, hasta, claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   const columnPrefs = useColumnPreferences('contabilidad-cobros', COLUMNAS_POR_DEFECTO);
-  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  // Con más de una empresa marcada cada cobro dice de cuál es: la columna «Empresa» sale sola.
+  const visibles = useMemo(() => {
+    const lista = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+    if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('factura') + 1), 0, 'empresa');
+    return lista;
+  }, [columnPrefs.visible, variasMarcadas]);
   const tablaRef = useResizableColumns('contabilidad-cobros', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Cobro>(cobros, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (c) => c.fecha.slice(0, 10) },
     { key: 'factura', etiqueta: 'Factura', tipo: 'texto', getValue: (c) => c.facturaNumero },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (c) => c.emisorNombre ?? 'Sin empresa' },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (c) => c.clienteNombre },
     { key: 'monto', etiqueta: 'Monto', tipo: 'numero', getValue: (c) => c.monto, formato: (n) => dinero(n) },
     { key: 'forma', etiqueta: 'Forma de pago', tipo: 'valores', etiquetasConocidas: FORMA_LABEL, getValues: (c) => ({ valor: c.forma, etiqueta: FORMA_LABEL[c.forma] ?? c.forma }) },
@@ -156,11 +169,14 @@ export default function CobrosPage() {
         title="Cobros"
         description="Los abonos que han hecho tus clientes a sus facturas. Filtra por fecha, cliente o forma de pago."
         actions={
-          puedeEscribir ? (
-            <button className="auth-btn" onClick={() => setEligiendo(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Wallet size={16} /> Registrar cobro
-            </button>
-          ) : undefined
+          <>
+            <FiltroEmpresas />
+            {puedeEscribir && (
+              <button className="auth-btn" onClick={() => setEligiendo(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Wallet size={16} /> Registrar cobro
+              </button>
+            )}
+          </>
         }
       />
 
@@ -238,6 +254,7 @@ export default function CobrosPage() {
                     {visibles.map((k) => {
                       switch (k) {
                         case 'factura': return <td key={k} style={{ fontFamily: 'monospace' }}>{c.facturaNumero ?? '—'}</td>;
+                        case 'empresa': return <td key={k}><span className="truncate" title={c.emisorNombre ?? ''}>{c.emisorNombre ?? '—'}</span></td>;
                         case 'cliente': return <td key={k}><span className="truncate" title={c.clienteNombre}>{c.clienteNombre}</span></td>;
                         case 'monto': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#2f855a' }}>{dinero(c.monto)}</td>;
                         case 'forma': return <td key={k}>{FORMA_LABEL[c.forma] ?? c.forma}</td>;
@@ -318,7 +335,7 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
           <select value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
             <option value="">Elegir...</option>
             {lista.map((f) => (
-              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'} · ${f.clienteNombre} · saldo ${dinero(f.saldo)}`}</option>
+              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre} · saldo ${dinero(f.saldo)}`}</option>
             ))}
           </select>
         </div>

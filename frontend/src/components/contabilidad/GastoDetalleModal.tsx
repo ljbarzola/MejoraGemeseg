@@ -104,6 +104,7 @@ export default function GastoDetalleModal({
                 {g.estado === 'ANULADO' && <div className="gasto-nota gasto-nota--error">Anulado. Motivo: {g.anuladoMotivo}</div>}
                 {g.estadoPago === 'VENCIDO' && <div className="gasto-nota gasto-nota--error">{situacionVencimiento(g.diasParaVencer)}: quedan {dinero(g.saldo)} por pagar.</div>}
                 <dl className="gasto-ficha" style={{ margin: 0 }}>
+                  {g.emisorNombre ? fila('Empresa', g.emisorNombre) : null}
                   {fila('Proveedor', <>{g.proveedorNombre}<div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div></>)}
                   {fila('Fecha de emisión', textoDia(g.fechaEmision))}
                   {fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}

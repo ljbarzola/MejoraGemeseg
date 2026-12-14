@@ -6,6 +6,7 @@ import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import FacturarMesModal from './FacturarMesModal';
 import { getContratosDelMes, type ContratoDelMes } from '../../services/contabilidad.service';
 import { ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, hoyIso, mensajeDe } from '../../utils/facturacion';
@@ -44,6 +45,7 @@ export default function ContratosMesTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [facturando, setFacturando] = useState(false);
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
     setLoading(true);
@@ -51,11 +53,12 @@ export default function ContratosMesTab({
       .then((d) => { setFilas(d.contratos); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los contratos. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [mes]);
+  }, [mes, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar, version]);
 
   const cf = useColumnFilters<ContratoDelMes>(filas, [
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (c) => c.clienteNombre },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (c) => c.emisorNombre ?? 'Por asignar' },
     { key: 'contrato', etiqueta: 'Contrato', tipo: 'texto', getValue: (c) => `${c.titulo} ${c.servicios.join(' ')}` },
     { key: 'valor', etiqueta: 'Valor mensual', tipo: 'numero', getValue: (c) => c.valorMensual ?? 0, formato: (n) => dinero(n) },
     { key: 'estado', etiqueta: 'Factura', tipo: 'valores', etiquetasConocidas: ESTADO_LABEL, getValues: (c) => ({ valor: estadoDe(c), etiqueta: ESTADO_LABEL[estadoDe(c)] }) },
@@ -98,6 +101,7 @@ export default function ContratosMesTab({
               <thead>
                 <tr>
                   <th>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
+                  {variasMarcadas && <th style={{ width: 150 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
                   <th>Contrato <ColumnFilter cf={cf} col="contrato" orden={cf.ordenDe('contrato')} /></th>
                   <th style={{ textAlign: 'right' }}>Valor mensual <ColumnFilter cf={cf} col="valor" orden={cf.ordenDe('valor')} /></th>
                   <th>Factura <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
@@ -106,13 +110,20 @@ export default function ContratosMesTab({
               </thead>
               <tbody>
                 {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={5} mensaje="No hay contratos que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                  <FilaSinResultados columnas={variasMarcadas ? 6 : 5} mensaje="No hay contratos que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
                 )}
                 {cf.filas.map((c) => {
                   const est = estadoDe(c);
                   return (
                     <tr key={c.agreementId}>
                       <td><span className="truncate" style={{ fontWeight: 600 }} title={c.clienteNombre}>{c.clienteNombre}</span></td>
+                      {variasMarcadas && (
+                        <td>
+                          {c.emisorNombre
+                            ? <span className="truncate" title={c.empresaSugerida ? `Sugerida por la línea de servicio: ${c.emisorNombre}` : c.emisorNombre} style={c.empresaSugerida ? { fontStyle: 'italic' } : undefined}>{c.emisorNombre}</span>
+                            : <span style={{ color: '#a0aec0' }}>Por asignar</span>}
+                        </td>
+                      )}
                       <td><span className="truncate" title={c.servicios.join(', ')}>{c.titulo || c.servicios.join(', ') || `Contrato #${c.agreementId}`}</span></td>
                       <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.valorMensual ? dinero(c.valorMensual) : '—'}</td>
                       <td>

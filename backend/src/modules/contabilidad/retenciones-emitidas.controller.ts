@@ -1,10 +1,11 @@
-import { BadRequestException, Body, Controller, Get, Logger, Param, ParseIntPipe, Patch, Post, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Logger, Param, ParseIntPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import { RetencionesEmitidasService, type EmitirRetencionDto } from './retenciones-emitidas.service';
 import { RetencionPdfService } from './retencion-pdf.service';
+import { EmisoresService } from './emisores.service';
 
 /** Etapa 2 · Retenciones emitidas a proveedores. Sección CONTABILIDAD: lectura `view`, escritura `write`; todo por companyId. */
 @Controller('contabilidad')
@@ -15,6 +16,7 @@ export class RetencionesEmitidasController {
   constructor(
     private readonly service: RetencionesEmitidasService,
     private readonly pdf: RetencionPdfService,
+    private readonly emisores: EmisoresService,
   ) {}
 
   private empresa(req: any): number {
@@ -34,12 +36,6 @@ export class RetencionesEmitidasController {
   @Section('CONTABILIDAD', 'view')
   config(@Req() req: any) {
     return this.service.config(this.empresa(req));
-  }
-
-  @Put('retenciones-emitidas/serie')
-  @Section('CONTABILIDAD', 'write')
-  serie(@Req() req: any, @Body() dto: { establecimiento?: string; puntoEmision?: string; siguiente?: number }) {
-    return this.service.guardarSerie(this.empresa(req), dto ?? {});
   }
 
   @Post('retenciones-emitidas/codigos')
@@ -70,8 +66,9 @@ export class RetencionesEmitidasController {
   // ───────── Retenciones ─────────
   @Get('retenciones-emitidas')
   @Section('CONTABILIDAD', 'view')
-  listar(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.service.listar(this.empresa(req), desde || undefined, hasta || undefined);
+  async listar(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.listar(companyId, desde || undefined, hasta || undefined, await this.emisores.resolver(companyId, emisores));
   }
 
   @Get('retenciones-emitidas/:id')
@@ -86,7 +83,7 @@ export class RetencionesEmitidasController {
     try {
       const empresa = this.empresa(req);
       const ret = await this.service.detalle(empresa, id);
-      const emisor = await this.service.datosEmisor(empresa);
+      const emisor = await this.service.datosEmisor(empresa, ret.emisorId);
       const buffer = await this.pdf.generar(ret, emisor, this.service.nombreTipoComprobante(ret.gasto.tipoComprobante));
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Length', buffer.length.toString());

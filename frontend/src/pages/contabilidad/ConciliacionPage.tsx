@@ -8,6 +8,8 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import ImportarExtractoModal from '../../components/contabilidad/ImportarExtractoModal';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import AsignarManualModal from '../../components/contabilidad/AsignarManualModal';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -41,6 +43,8 @@ export default function ConciliacionPage() {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
   const { showToast } = useToast();
+  // Filtro «Empresas»: viaja solo en la consulta (lista de estados de cuenta); cada estado de cuenta es de UNA empresa.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [params, setParams] = useSearchParams();
   const extractoUrl = Number(params.get('extracto')) || null;
 
@@ -63,10 +67,12 @@ export default function ConciliacionPage() {
     .catch((e) => { setExtractos([]); setError(mensajeDe(e, 'No se pudieron cargar los estados de cuenta. Inténtalo de nuevo.')); return [] as ExtractoResumen[]; }), []);
   useEffect(() => {
     cargarLista().then((l) => {
-      if (!extractoUrl && l.length) setParams({ extracto: String(l[0].id) }, { replace: true });
+      // Sin estado elegido, o el elegido quedó fuera del filtro de empresas: se abre el primero que se ve.
+      if (l.length && (!extractoUrl || !l.some((x) => x.id === extractoUrl))) setParams({ extracto: String(l[0].id) }, { replace: true });
+      else if (!l.length && extractoUrl) setParams({}, { replace: true });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [claveEmpresas]);
 
   const cargarDetalle = useCallback(() => {
     if (!extractoUrl) { setDetalle(null); return Promise.resolve(); }
@@ -183,7 +189,7 @@ export default function ConciliacionPage() {
   const r = detalle?.resumen;
   const pct = r && r.movimientos ? Math.round(((r.conciliado.cantidad + r.sinPareja.cantidad) / r.movimientos) * 100) : 0;
   const ext = detalle?.extracto;
-  const tituloExtracto = (e: ExtractoResumen) => `${e.nombre || 'Estado de cuenta'} · ${e.banco ? `${e.banco} · ` : ''}${e.desde ? `${textoDia(e.desde)} al ${textoDia(e.hasta)}` : ''}`;
+  const tituloExtracto = (e: ExtractoResumen) => `${variasMarcadas && e.emisorNombre ? `${e.emisorNombre} · ` : ''}${e.nombre || 'Estado de cuenta'} · ${e.banco ? `${e.banco} · ` : ''}${e.desde ? `${textoDia(e.desde)} al ${textoDia(e.hasta)}` : ''}`;
 
   return (
     <div className="page-container">
@@ -191,11 +197,16 @@ export default function ConciliacionPage() {
         eyebrow="Contabilidad"
         title="Conciliación bancaria"
         description="Compara el estado de cuenta del banco con los cobros y pagos registrados. Confirma las coincidencias, asigna a mano las que no cuadran y marca las que no tienen pareja."
-        actions={puedeEscribir ? (
-          <button className="auth-btn" onClick={() => setSubiendo(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Upload size={16} /> Importar estado de cuenta
-          </button>
-        ) : undefined}
+        actions={(
+          <>
+            <FiltroEmpresas />
+            {puedeEscribir && (
+              <button className="auth-btn" onClick={() => setSubiendo(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Upload size={16} /> Importar estado de cuenta
+              </button>
+            )}
+          </>
+        )}
       />
       <ErrorBanner mensaje={error} />
 
@@ -224,6 +235,7 @@ export default function ConciliacionPage() {
                 {extractos.map((e) => <option key={e.id} value={e.id}>{tituloExtracto(e)} ({e.pendientes} pendientes)</option>)}
               </select>
             </div>
+            {ext?.emisorNombre && <span className="status-badge" style={{ background: '#2b6cb01f', color: '#2b6cb0', flex: 'none' }} title="Solo se concilia con cobros y pagos de esta empresa">{ext.emisorNombre}</span>}
             {puedeEscribir && ext && (
               <div style={{ flex: 'none' }}><RowActionsMenu
                 label="Más acciones de este estado de cuenta"

@@ -8,7 +8,7 @@ import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section } from '../../../common/decorators/section.decorator';
 import { PermissionsService } from '../../permissions/permissions.service';
-import { SriService, type SriConfigDto } from './sri.service';
+import { SriService } from './sri.service';
 
 /** Facturación electrónica (SRI), Fase 4: datos del emisor y XML de las facturas. Sección CONTABILIDAD. */
 @Controller('contabilidad')
@@ -21,30 +21,25 @@ export class SriController {
     return req.user.companyId;
   }
 
-  @Get('facturacion/sri/config')
+  /** Estado del certificado de firma de UNA empresa emisora (cada una tiene el suyo). */
+  @Get('emisores/:id/certificado')
   @Section('CONTABILIDAD', 'view')
-  config(@Req() req: any) {
-    return this.sri.getConfig(this.empresa(req));
+  estadoCertificado(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.sri.estadoCertificado(this.empresa(req), id);
   }
 
-  @Put('facturacion/sri/config')
-  @Section('CONTABILIDAD', 'write')
-  guardarConfig(@Req() req: any, @Body() dto: SriConfigDto) {
-    return this.sri.setConfig(this.empresa(req), dto ?? {});
-  }
-
-  /** Sube el certificado .p12 de la empresa (se guarda cifrado) con su contraseña. */
-  @Post('facturacion/sri/certificado')
+  /** Sube el certificado .p12 de una empresa emisora (se guarda cifrado) con su contraseña. */
+  @Post('emisores/:id/certificado')
   @Section('CONTABILIDAD', 'write')
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 512 * 1024 } }))
-  subirCertificado(@Req() req: any, @UploadedFile() archivo: { buffer: Buffer; originalname?: string } | undefined, @Body('clave') clave?: string) {
-    return this.sri.subirCertificado(this.empresa(req), archivo, clave);
+  subirCertificado(@Req() req: any, @Param('id', ParseIntPipe) id: number, @UploadedFile() archivo: { buffer: Buffer; originalname?: string } | undefined, @Body('clave') clave?: string) {
+    return this.sri.subirCertificado(this.empresa(req), id, archivo, clave);
   }
 
-  @Delete('facturacion/sri/certificado')
+  @Delete('emisores/:id/certificado')
   @Section('CONTABILIDAD', 'write')
-  quitarCertificado(@Req() req: any) {
-    return this.sri.quitarCertificado(this.empresa(req));
+  quitarCertificado(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.sri.quitarCertificado(this.empresa(req), id);
   }
 
   /** Estado del comprobante ante el SRI (pruebas) y si hay certificado para enviarlo. */

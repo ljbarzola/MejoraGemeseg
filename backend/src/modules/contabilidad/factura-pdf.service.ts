@@ -32,7 +32,7 @@ export class FacturaPdfService {
    */
   async generar(
     factura: any,
-    empresa: { name: string; domain?: string },
+    empresa: { name: string; domain?: string; razonSocial?: string; ruc?: string; dirMatriz?: string; logo?: Buffer | null },
     opciones?: { titulo: string; numero: string; estado: string; modifica: string; motivo: string },
   ): Promise<Buffer> {
     const doc: any = new (PDFDocument as any)({ margin: 40, size: 'LETTER' });
@@ -47,14 +47,28 @@ export class FacturaPdfService {
     const derecha = izq + ancho;
 
     // Encabezado: empresa a la izquierda, número y estado a la derecha.
+    // La empresa que emite (2026-12-14): su logo, nombre, razón social, RUC y dirección; cada empresa tiene los suyos.
+    let xTexto = izq;
+    if (empresa.logo) {
+      try {
+        doc.image(empresa.logo, izq, 38, { fit: [78, 46] });
+        xTexto = izq + 88;
+      } catch {
+        xTexto = izq; // un logo ilegible no debe impedir el PDF
+      }
+    }
+    const anchoEmisor = ancho * 0.58 - (xTexto - izq);
     doc
       .fillColor(NAVY)
       .font('Helvetica-Bold')
-      .fontSize(18)
-      .text((empresa.name || 'Empresa').toUpperCase(), izq, 40, { width: ancho * 0.55 });
-    if (empresa.domain) {
-      doc.fillColor(GRIS).font('Helvetica').fontSize(9).text(empresa.domain, izq, doc.y, { width: ancho * 0.55 });
-    }
+      .fontSize(empresa.logo ? 15 : 18)
+      .text((empresa.name || 'Empresa').toUpperCase(), xTexto, 40, { width: anchoEmisor });
+    const detalle = [
+      empresa.razonSocial && empresa.razonSocial.toUpperCase() !== (empresa.name || '').toUpperCase() ? empresa.razonSocial : '',
+      empresa.ruc ? `RUC ${empresa.ruc}` : '',
+      empresa.dirMatriz || empresa.domain || '',
+    ].filter(Boolean);
+    for (const linea of detalle) doc.fillColor(GRIS).font('Helvetica').fontSize(9).text(linea, xTexto, doc.y, { width: anchoEmisor });
     const yTitulo = 40;
     const xDer = izq + ancho * 0.6;
     doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(14).text(opciones?.titulo ?? 'FACTURA', xDer, yTitulo, { width: ancho * 0.4, align: 'right' });

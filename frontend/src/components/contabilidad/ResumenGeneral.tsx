@@ -3,6 +3,7 @@ import { Dona } from '../ventas/dashboard/DashboardGraficos';
 import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
@@ -26,6 +27,7 @@ export default function ResumenGeneral({
   const [fact, setFact] = useState<FacturacionDashboard | null>(null);
   const [cust, setCust] = useState<any>(null);
   const [error, setError] = useState(false);
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -37,7 +39,7 @@ export default function ResumenGeneral({
     } catch {
       setError(true);
     }
-  }, [desde, hasta, segmento.sector, segmento.tipoNegocio]);
+  }, [desde, hasta, segmento.sector, segmento.tipoNegocio, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar]);
 
   if (!fact || !cust) return <Cargando error={error} onReintentar={cargar} />;

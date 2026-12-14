@@ -26,6 +26,17 @@ export async function leerDatosSriEmpresa(
   companyId: number,
 ): Promise<DatosSriEmpresa> {
   try {
+    // Desde 2026-12-14 las empresas emisoras viven en ContabEmisor: se usa la principal; si no existe todavía, la config antigua.
+    const [hayEmisor] = await prisma.$queryRaw<{ t: string | null }[]>`
+      SELECT to_regclass('"ContabEmisor"')::text AS t`;
+    if (hayEmisor?.t) {
+      const [principal] = await prisma.$queryRaw<{ razonSocial: string | null; ruc: string | null }[]>`
+        SELECT "razonSocial", "ruc" FROM "ContabEmisor"
+        WHERE "companyId" = ${companyId} ORDER BY "esPrincipal" DESC, "orden", "id" LIMIT 1`;
+      if (principal && ((principal.razonSocial || '').trim() || (principal.ruc || '').trim())) {
+        return { razonSocial: (principal.razonSocial || '').trim(), ruc: (principal.ruc || '').trim() };
+      }
+    }
     const [existe] = await prisma.$queryRaw<{ t: string | null }[]>`
       SELECT to_regclass('"ContabSriConfig"')::text AS t`;
     if (!existe?.t) return { razonSocial: '', ruc: '' };

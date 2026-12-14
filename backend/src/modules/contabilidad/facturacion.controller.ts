@@ -25,6 +25,7 @@ import { FacturacionMesService } from './facturacion-mes.service';
 import { FacturacionFase2Service } from './facturacion-fase2.service';
 import { FacturacionFase3Service, type NotaCreditoDto, type RetencionDto } from './facturacion-fase3.service';
 import { excelAnexo, excelCartera, excelEstadoCuenta, excelNotasCredito, excelRetenciones, excelVentas } from './reportes-excel.util';
+import { EmisoresService } from './emisores.service';
 
 /** Facturación propia (Fase 1, 2026-11-27): facturas internas, cobros y dashboard. Sección CONTABILIDAD. */
 @Controller('contabilidad')
@@ -38,7 +39,13 @@ export class FacturacionController {
     private readonly fase2: FacturacionFase2Service,
     private readonly fase3: FacturacionFase3Service,
     private readonly mes: FacturacionMesService,
+    private readonly emisores: EmisoresService,
   ) {}
+
+  /** Lo marcado en el filtro «Empresas» (`?emisores=1,2`); sin nada = todas las de la cuenta. Solo ids de la cuenta de la sesión. */
+  private ids(req: any, emisores?: string): Promise<number[]> {
+    return this.emisores.resolver(this.empresa(req), emisores);
+  }
 
   private empresa(req: any): number {
     if (!req.user.companyId) {
@@ -47,35 +54,24 @@ export class FacturacionController {
     return req.user.companyId;
   }
 
-  @Get('facturacion/config')
-  @Section('CONTABILIDAD', 'view')
-  config(@Req() req: any) {
-    return this.service.getConfig(this.empresa(req));
-  }
-
-  @Put('facturacion/config')
-  @Section('CONTABILIDAD', 'write')
-  guardarConfig(@Req() req: any, @Body() dto: any) {
-    return this.service.setConfig(this.empresa(req), dto ?? {});
-  }
-
   @Get('facturacion/dashboard')
   @Section('CONTABILIDAD', 'view')
-  dashboard(
+  async dashboard(
     @Req() req: any, @Query('mes') mes?: string, @Query('desde') desde?: string, @Query('hasta') hasta?: string,
     @Query('sector') sector?: string, @Query('tipoNegocio') tipoNegocio?: string, @Query('origen') origen?: string, @Query('clienteId') clienteId?: string,
+    @Query('emisores') emisores?: string,
   ) {
     const id = Number(clienteId);
     return this.service.dashboard(this.empresa(req), mes, desde, hasta, {
       sector: sector || undefined, tipoNegocio: tipoNegocio || undefined, origen: origen || undefined, clienteId: Number.isInteger(id) && id > 0 ? id : undefined,
-    });
+    }, await this.ids(req, emisores));
   }
 
   // Las rutas fijas van antes que `facturas/:id`.
   @Get('facturas/por-facturar')
   @Section('CONTABILIDAD', 'view')
-  porFacturar(@Req() req: any) {
-    return this.service.porFacturar(this.empresa(req));
+  async porFacturar(@Req() req: any, @Query('emisores') emisores?: string) {
+    return this.service.porFacturar(this.empresa(req), await this.ids(req, emisores));
   }
 
   // Datos del cliente del Directorio (RUC, razón social, público/privado, tipo de negocio…). Son LOS MISMOS datos que
@@ -108,26 +104,26 @@ export class FacturacionController {
   // Fase 2: contratos del mes, viajes de custodia y correo.
   @Get('facturas/contratos')
   @Section('CONTABILIDAD', 'view')
-  contratos(@Req() req: any, @Query('mes') mes?: string) {
-    return this.fase2.contratosDelMes(this.empresa(req), mes);
+  async contratos(@Req() req: any, @Query('mes') mes?: string, @Query('emisores') emisores?: string) {
+    return this.fase2.contratosDelMes(this.empresa(req), mes, await this.ids(req, emisores));
   }
 
   @Post('facturas/contratos/generar')
   @Section('CONTABILIDAD', 'write')
-  generarContratos(@Req() req: any, @Body() body: { mes?: string; agreementIds?: number[] }) {
-    return this.fase2.generarDeContratos(this.empresa(req), req.user.userId, body?.mes ?? '', body?.agreementIds ?? []);
+  generarContratos(@Req() req: any, @Body() body: { mes?: string; agreementIds?: number[]; emisorId?: number }) {
+    return this.fase2.generarDeContratos(this.empresa(req), req.user.userId, body?.mes ?? '', body?.agreementIds ?? [], body?.emisorId);
   }
 
   // «Facturar el mes» (2026-12-09): vista previa por cliente y creación de los borradores.
   @Get('facturas/mes/propuesta')
   @Section('CONTABILIDAD', 'view')
-  propuestaMes(@Req() req: any, @Query('mes') mes?: string) {
-    return this.mes.propuesta(this.empresa(req), mes ?? '');
+  async propuestaMes(@Req() req: any, @Query('mes') mes?: string, @Query('emisores') emisores?: string) {
+    return this.mes.propuesta(this.empresa(req), mes ?? '', await this.ids(req, emisores));
   }
 
   @Post('facturas/mes/generar')
   @Section('CONTABILIDAD', 'write')
-  generarMes(@Req() req: any, @Body() body: { mes?: string; clientes?: { salesClientId?: number; contratos?: { agreementId?: number; valor?: number }[] }[] }) {
+  generarMes(@Req() req: any, @Body() body: { mes?: string; clientes?: { salesClientId?: number; emisorId?: number; contratos?: { agreementId?: number; valor?: number }[] }[] }) {
     return this.mes.generar(this.empresa(req), req.user.userId, body?.mes ?? '', body?.clientes ?? []);
   }
 
@@ -139,15 +135,15 @@ export class FacturacionController {
 
   @Post('facturas/viajes')
   @Section('CONTABILIDAD', 'write')
-  facturarViajes(@Req() req: any, @Body() body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number> }) {
+  facturarViajes(@Req() req: any, @Body() body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number>; emisorId?: number }) {
     return this.fase2.facturarViajes(this.empresa(req), req.user.userId, body ?? {});
   }
 
   // ───────── Fase 3: notas de crédito, retenciones recibidas, reportes y anexo ─────────
   @Get('notas-credito')
   @Section('CONTABILIDAD', 'view')
-  notasCredito(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.fase3.listarNotasCredito(this.empresa(req), desde, hasta);
+  async notasCredito(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    return this.fase3.listarNotasCredito(this.empresa(req), desde, hasta, await this.ids(req, emisores));
   }
 
   @Post('facturas/:id/notas-credito')
@@ -196,38 +192,38 @@ export class FacturacionController {
 
   @Get('retenciones')
   @Section('CONTABILIDAD', 'view')
-  retenciones(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.fase3.listarRetenciones(this.empresa(req), desde, hasta);
+  async retenciones(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    return this.fase3.listarRetenciones(this.empresa(req), desde, hasta, await this.ids(req, emisores));
   }
 
   @Get('reportes/ventas')
   @Section('CONTABILIDAD', 'view')
-  reporteVentas(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.fase3.reporteVentas(this.empresa(req), desde, hasta);
+  async reporteVentas(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    return this.fase3.reporteVentas(this.empresa(req), desde, hasta, await this.ids(req, emisores));
   }
 
   @Get('reportes/cartera')
   @Section('CONTABILIDAD', 'view')
-  reporteCartera(@Req() req: any) {
-    return this.fase3.reporteCartera(this.empresa(req));
+  async reporteCartera(@Req() req: any, @Query('emisores') emisores?: string) {
+    return this.fase3.reporteCartera(this.empresa(req), await this.ids(req, emisores));
   }
 
   @Get('reportes/clientes')
   @Section('CONTABILIDAD', 'view')
-  reporteClientes(@Req() req: any) {
-    return this.fase3.clientesConFacturas(this.empresa(req));
+  async reporteClientes(@Req() req: any, @Query('emisores') emisores?: string) {
+    return this.fase3.clientesConFacturas(this.empresa(req), await this.ids(req, emisores));
   }
 
   @Get('reportes/estado-cuenta')
   @Section('CONTABILIDAD', 'view')
-  estadoCuenta(@Req() req: any, @Query('cliente') cliente?: string, @Query('identificacion') identificacion?: string) {
-    return this.fase3.estadoCuenta(this.empresa(req), cliente ?? '', identificacion);
+  async estadoCuenta(@Req() req: any, @Query('cliente') cliente?: string, @Query('identificacion') identificacion?: string, @Query('emisores') emisores?: string) {
+    return this.fase3.estadoCuenta(this.empresa(req), cliente ?? '', identificacion, await this.ids(req, emisores));
   }
 
   @Get('reportes/anexo')
   @Section('CONTABILIDAD', 'view')
-  anexo(@Req() req: any, @Query('mes') mes?: string) {
-    return this.fase3.anexoMensual(this.empresa(req), mes);
+  async anexo(@Req() req: any, @Query('mes') mes?: string, @Query('emisores') emisores?: string) {
+    return this.fase3.anexoMensual(this.empresa(req), mes, await this.ids(req, emisores));
   }
 
   /** Excel de un reporte: ventas, cartera, estado-cuenta, notas-credito, retenciones o anexo (mismos filtros que la pantalla). */
@@ -235,17 +231,20 @@ export class FacturacionController {
   @Section('CONTABILIDAD', 'view')
   async reporteExcel(
     @Req() req: any, @Res() res: Response, @Param('tipo') tipo: string, @Query('desde') desde?: string, @Query('hasta') hasta?: string,
-    @Query('mes') mes?: string, @Query('cliente') cliente?: string, @Query('identificacion') identificacion?: string,
+    @Query('mes') mes?: string, @Query('cliente') cliente?: string, @Query('identificacion') identificacion?: string, @Query('emisores') emisores?: string,
   ) {
     try {
       const empresa = this.empresa(req);
+      // El Excel respeta el filtro de empresas de la pantalla y lo dice dentro del archivo.
+      const ids = await this.emisores.resolver(empresa, emisores);
+      const nombres = await this.fase3.nombresEmpresas(empresa, ids);
       let buffer: Buffer;
-      if (tipo === 'ventas') buffer = await excelVentas(await this.fase3.reporteVentas(empresa, desde, hasta));
-      else if (tipo === 'cartera') buffer = await excelCartera(await this.fase3.reporteCartera(empresa));
-      else if (tipo === 'estado-cuenta') buffer = await excelEstadoCuenta(await this.fase3.estadoCuenta(empresa, cliente ?? '', identificacion));
-      else if (tipo === 'notas-credito') buffer = await excelNotasCredito((await this.fase3.listarNotasCredito(empresa, desde, hasta)) as any[]);
-      else if (tipo === 'retenciones') buffer = await excelRetenciones((await this.fase3.listarRetenciones(empresa, desde, hasta)) as any[]);
-      else if (tipo === 'anexo') buffer = await excelAnexo(await this.fase3.anexoMensual(empresa, mes));
+      if (tipo === 'ventas') buffer = await excelVentas(await this.fase3.reporteVentas(empresa, desde, hasta, ids));
+      else if (tipo === 'cartera') buffer = await excelCartera(await this.fase3.reporteCartera(empresa, ids));
+      else if (tipo === 'estado-cuenta') buffer = await excelEstadoCuenta(await this.fase3.estadoCuenta(empresa, cliente ?? '', identificacion, ids));
+      else if (tipo === 'notas-credito') buffer = await excelNotasCredito((await this.fase3.listarNotasCredito(empresa, desde, hasta, ids)) as any[], nombres);
+      else if (tipo === 'retenciones') buffer = await excelRetenciones((await this.fase3.listarRetenciones(empresa, desde, hasta, ids)) as any[], nombres);
+      else if (tipo === 'anexo') buffer = await excelAnexo(await this.fase3.anexoMensual(empresa, mes, ids));
       else throw new BadRequestException('Ese reporte no existe.');
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       res.setHeader('Content-Length', buffer.length.toString());
@@ -273,19 +272,20 @@ export class FacturacionController {
 
   @Post('facturas/desde-oportunidad/:opportunityId')
   @Section('CONTABILIDAD', 'write')
-  desdeOportunidad(@Req() req: any, @Param('opportunityId', ParseIntPipe) opportunityId: number) {
-    return this.service.crearBorradorDesdeOportunidad(this.empresa(req), opportunityId, req.user.userId);
+  desdeOportunidad(@Req() req: any, @Param('opportunityId', ParseIntPipe) opportunityId: number, @Body() body?: { emisorId?: number }) {
+    return this.service.crearBorradorDesdeOportunidad(this.empresa(req), opportunityId, req.user.userId, body?.emisorId);
   }
 
   @Get('facturas')
   @Section('CONTABILIDAD', 'view')
-  listar(
+  async listar(
     @Req() req: any,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
     @Query('estado') estado?: string,
+    @Query('emisores') emisores?: string,
   ) {
-    return this.service.listar(this.empresa(req), desde, hasta, estado);
+    return this.service.listar(this.empresa(req), desde, hasta, estado, await this.ids(req, emisores));
   }
 
   @Post('facturas')
@@ -357,7 +357,7 @@ export class FacturacionController {
 
   @Get('cobros')
   @Section('CONTABILIDAD', 'view')
-  cobros(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string) {
-    return this.service.listarCobros(this.empresa(req), desde, hasta);
+  async cobros(@Req() req: any, @Query('desde') desde?: string, @Query('hasta') hasta?: string, @Query('emisores') emisores?: string) {
+    return this.service.listarCobros(this.empresa(req), desde, hasta, await this.ids(req, emisores));
   }
 }

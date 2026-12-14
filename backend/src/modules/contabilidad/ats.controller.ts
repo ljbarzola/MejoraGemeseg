@@ -13,6 +13,8 @@ export class AtsController {
 
   constructor(private readonly service: AtsService) {}
 
+  // El ATS es por RUC: `emisorId` (o el filtro con UNA sola empresa marcada). Nunca mezcla empresas.
+
   private empresa(req: any): number {
     if (!req.user.companyId) throw new BadRequestException('Entra con un usuario de una empresa para ver Contabilidad.');
     return req.user.companyId;
@@ -20,15 +22,17 @@ export class AtsController {
 
   @Get('ats/validar')
   @Section('CONTABILIDAD', 'view')
-  validar(@Req() req: any, @Query('mes') mes?: string) {
-    return this.service.validar(this.empresa(req), mes);
+  async validar(@Req() req: any, @Query('mes') mes?: string, @Query('emisorId') emisorId?: string, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.validar(companyId, await this.service.emisorDelAts(companyId, emisorId, emisores), mes);
   }
 
   @Get('ats/xml')
   @Section('CONTABILIDAD', 'view')
-  async xml(@Req() req: any, @Res() res: Response, @Query('mes') mes?: string) {
+  async xml(@Req() req: any, @Res() res: Response, @Query('mes') mes?: string, @Query('emisorId') emisorId?: string, @Query('emisores') emisores?: string) {
     try {
-      const { nombre, xml } = await this.service.generarXml(this.empresa(req), mes);
+      const companyId = this.empresa(req);
+      const { nombre, xml } = await this.service.generarXml(companyId, await this.service.emisorDelAts(companyId, emisorId, emisores), mes);
       const buffer = Buffer.from(xml, 'utf8');
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
       res.setHeader('Content-Length', buffer.length.toString());

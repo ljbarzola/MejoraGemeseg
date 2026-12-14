@@ -9,6 +9,8 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import ProveedorFormModal from '../../components/contabilidad/ProveedorFormModal';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -39,13 +41,18 @@ const ANCHO: Record<string, number> = {
 };
 const NUM = new Set(['gastos', 'totalGastado', 'saldo', 'vencido', 'diasCredito']);
 
-/** Proveedores (Contabilidad, Lote 1): maestro propio con RUC validado, lo que se le ha comprado y lo que se le debe. */
+/**
+ * Proveedores (Contabilidad, Lote 1): maestro propio con RUC validado, lo que se le ha comprado y lo que se le debe.
+ * Los proveedores son de TODA la cuenta (no de una empresa): la lista siempre es completa. El filtro «Empresas» solo
+ * cambia las cifras de compras y saldo (gastos de las empresas marcadas), por eso no hay columna «Empresa».
+ */
 export default function ProveedoresPage() {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
   const { showToast } = useToast();
   const navigate = useNavigate();
   const cat = useCatalogosGastos();
+  const { clave: claveEmpresas } = useEmpresasContab();
 
   const [lista, setLista] = useState<Proveedor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +66,7 @@ export default function ProveedoresPage() {
       .then((d) => { setLista(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los proveedores. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [claveEmpresas]);
   useEffect(cargar, [cargar]);
 
   // Etapa 2: el ATS enlaza con ?proveedor=<id> para corregir su identificación: abre su ficha una vez cargada la lista.
@@ -135,18 +142,23 @@ export default function ProveedoresPage() {
         eyebrow="Contabilidad"
         title="Proveedores"
         description="A quién le compras. Con su RUC se registran sus facturas y se lleva lo que se le debe."
-        actions={puedeEscribir ? (
-          <button className="auth-btn" onClick={() => setEditando('nuevo')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <UserPlus size={16} /> Nuevo proveedor
-          </button>
-        ) : undefined}
+        actions={(
+          <>
+            <FiltroEmpresas />
+            {puedeEscribir && (
+              <button className="auth-btn" onClick={() => setEditando('nuevo')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <UserPlus size={16} /> Nuevo proveedor
+              </button>
+            )}
+          </>
+        )}
       />
       <ErrorBanner mensaje={error} />
 
       <div style={{ marginTop: 16 }}>
         <KpiFila>
           <Contador titulo="Proveedores" valor={resumen.total} color="#2b6cb0" detalle={hayFiltros ? 'Con los filtros' : 'Registrados'} />
-          <Contador titulo="Total comprado" valor={dinero(resumen.comprado)} color="#6b46c1" detalle="Gastos vigentes, con IVA" />
+          <Contador titulo="Total comprado" valor={dinero(resumen.comprado)} color="#6b46c1" detalle="Gastos vigentes de las empresas marcadas, con IVA" />
           <Contador titulo="Por pagar" valor={dinero(resumen.saldo)} color="#b7791f" detalle="Saldo de hoy" />
           <Contador titulo="Vencido" valor={dinero(resumen.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
         </KpiFila>

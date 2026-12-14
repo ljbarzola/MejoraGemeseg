@@ -15,6 +15,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { getRetencionesEmitidas, type EstadoRetencion, type RetencionResumen } from '../../services/contabilidad-retenciones.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -22,6 +23,7 @@ import { mensajeDe, textoDia } from '../../utils/facturacion';
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 const COLUMNAS: { key: string; label: string }[] = [
+  { key: 'empresa', label: 'Empresa' },
   { key: 'numero', label: 'Número' },
   { key: 'proveedor', label: 'Proveedor' },
   { key: 'gasto', label: 'Comprobante' },
@@ -32,8 +34,8 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'estado', label: 'Estado' },
   { key: 'autorizacion', label: 'Autorización' },
 ];
-const POR_DEFECTO = ['numero', 'proveedor', 'gasto', 'codigos', 'renta', 'iva', 'total', 'estado'];
-const ANCHO: Record<string, number> = { numero: 160, proveedor: 140, gasto: 160, codigos: 140, renta: 90, iva: 90, total: 105, estado: 100, autorizacion: 200 };
+const POR_DEFECTO = ['empresa', 'numero', 'proveedor', 'gasto', 'codigos', 'renta', 'iva', 'total', 'estado'];
+const ANCHO: Record<string, number> = { empresa: 100, numero: 150, proveedor: 120, gasto: 140, codigos: 120, renta: 90, iva: 90, total: 105, estado: 90, autorizacion: 200 };
 const NUM = new Set(['renta', 'iva', 'total']);
 const ORDEN_ESTADO: EstadoRetencion[] = ['EMITIDA', 'ANULADA'];
 
@@ -53,6 +55,8 @@ export default function RetencionesEmitidasTab({
   onVerGasto: (gastoId: number) => void;
 }) {
   const { showToast } = useToast();
+  // Filtro «Empresas»: viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [lista, setLista] = useState<RetencionResumen[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -69,15 +73,18 @@ export default function RetencionesEmitidasTab({
       .then((d) => { setLista(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las retenciones. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
-  }, [periodo.desde, periodo.hasta]);
+  }, [periodo.desde, periodo.hasta, claveEmpresas]);
   useEffect(cargar, [cargar, recarga, propia]);
 
   const columnPrefs = useColumnPreferences('contabilidad-retenciones-emitidas', POR_DEFECTO);
-  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  // La columna «Empresa» solo aparece cuando hay más de una empresa marcada en el filtro.
+  const columnasDisponibles = useMemo(() => COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas), [variasMarcadas]);
+  const visibles = columnPrefs.visible.filter((k) => columnasDisponibles.some((c) => c.key === k));
   const tablaRef = useResizableColumns('contabilidad-retenciones-emitidas', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<RetencionResumen>(lista, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (r) => r.fecha },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', vacio: 'Sin empresa', getValues: (r) => r.emisorNombre || null },
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (r) => r.numero },
     { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', getValues: (r) => r.proveedorNombre },
     { key: 'gasto', etiqueta: 'Comprobante', tipo: 'texto', getValue: (r) => r.gastoNumero },
@@ -104,6 +111,7 @@ export default function RetencionesEmitidasTab({
   const valor = (r: RetencionResumen, k: string): string | number => {
     switch (k) {
       case 'fecha': return textoDia(r.fecha);
+      case 'empresa': return r.emisorNombre ?? '';
       case 'numero': return r.numero;
       case 'proveedor': return r.proveedorNombre;
       case 'ruc': return r.proveedorIdentificacion;
@@ -146,10 +154,10 @@ export default function RetencionesEmitidasTab({
           <FiltroFecha label="Fecha de la retención" valor={periodo} onChange={setPeriodo} title="Fecha en que se emitió la retención" />
         </div>
         <div className="filter-bar-actions">
-          <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+          <ColumnPickerMenu columns={columnasDisponibles} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
             fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-          <ExportTableButton titulo="Retenciones emitidas" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...COLUMNAS]}
+          <ExportTableButton titulo="Retenciones emitidas" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...columnasDisponibles]}
             defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />
         </div>
       </div>
@@ -168,7 +176,7 @@ export default function RetencionesEmitidasTab({
                   <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: NUM.has(k) ? 'right' : undefined }}>
-                      {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                      {columnasDisponibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
                   <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>

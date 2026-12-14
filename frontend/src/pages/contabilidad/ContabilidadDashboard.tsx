@@ -11,6 +11,7 @@ import ResumenGeneral from '../../components/contabilidad/ResumenGeneral';
 import ResumenFacturacion, { type FiltrosLista } from '../../components/contabilidad/ResumenFacturacion';
 import ResumenCustodias from '../../components/contabilidad/ResumenCustodias';
 import ReportesPage from './ReportesPage';
+import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
 import { formatoDia } from '../../components/ventas/dashboard/DashboardBits';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 
@@ -67,6 +68,7 @@ export default function ContabilidadDashboard() {
         eyebrow="Contabilidad"
         title="Dashboard"
         description="Lo que se factura y se cobra a los clientes, y lo que se paga al personal de custodia."
+        actions={<FiltroEmpresas />}
       />
 
       <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones del dashboard" />

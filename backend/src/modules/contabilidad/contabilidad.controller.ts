@@ -21,6 +21,7 @@ import { Section } from '../../common/decorators/section.decorator';
 import { ContabilidadService, type AjusteDto, type CrearTarifaDto, type RegistrarPagosDto } from './contabilidad.service';
 import { generarExcelNomina } from './nomina-excel.util';
 import { NominaPdfService } from './nomina-pdf.service';
+import { EmisoresService } from './emisores.service';
 
 /** Contabilidad (2026-11-16): tarifas, nómina y ganancias de las custodias. Sección CONTABILIDAD. */
 @Controller('contabilidad')
@@ -31,6 +32,7 @@ export class ContabilidadController {
   constructor(
     private readonly service: ContabilidadService,
     private readonly pdf: NominaPdfService,
+    private readonly emisores: EmisoresService,
   ) {}
 
   /** Clave de la persona de un rol de pago: su cédula o, si no tiene, su nombre (mismo criterio que pagos, matriz y dashboard). */
@@ -47,13 +49,16 @@ export class ContabilidadController {
 
   @Get('dashboard')
   @Section('CONTABILIDAD', 'view')
-  dashboard(
+  async dashboard(
     @Req() req: any, @Query('mes') mes?: string, @Query('desde') desde?: string, @Query('hasta') hasta?: string,
     @Query('tipo') tipo?: string, @Query('cliente') cliente?: string, @Query('sector') sector?: string, @Query('tipoNegocio') tipoNegocio?: string,
+    @Query('emisores') emisores?: string,
   ) {
-    return this.service.getDashboard(this.empresa(req), mes, desde, hasta, {
+    const companyId = this.empresa(req);
+    const ids = await this.emisores.resolver(companyId, emisores);
+    return this.service.getDashboard(companyId, mes, desde, hasta, {
       tipo: tipo || undefined, cliente: cliente || undefined, sector: sector || undefined, tipoNegocio: tipoNegocio || undefined,
-    });
+    }, ids);
   }
 
   @Get('tarifas')
@@ -87,8 +92,9 @@ export class ContabilidadController {
   // Extras y descuentos de la liquidación (2026-11-16).
   @Get('ajustes')
   @Section('CONTABILIDAD', 'view')
-  ajustes(@Req() req: any) {
-    return this.service.getAjustes(this.empresa(req));
+  async ajustes(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.getAjustes(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   @Post('ajustes')
@@ -112,8 +118,9 @@ export class ContabilidadController {
   // Listado de pagos (una fila por persona y viaje); la pantalla filtra por columna.
   @Get('pagos')
   @Section('CONTABILIDAD', 'view')
-  pagos(@Req() req: any) {
-    return this.service.getPagos(this.empresa(req));
+  async pagos(@Req() req: any, @Query('emisores') emisores?: string) {
+    const companyId = this.empresa(req);
+    return this.service.getPagos(companyId, await this.emisores.resolver(companyId, emisores));
   }
 
   // Registro de pagos: marcar como pagado (con fecha y referencia), corregirlo y deshacerlo.
@@ -157,9 +164,11 @@ export class ContabilidadController {
     @Query('cedula') cedula?: string,
     @Query('documento') documento?: string,
     @Query('persona') persona?: string,
+    @Query('emisores') emisores?: string,
   ) {
     try {
-      const nomina = await this.service.getNomina(this.empresa(req), fechaInicio, fechaFin);
+      const companyId = this.empresa(req);
+      const nomina = await this.service.getNomina(companyId, fechaInicio, fechaFin, await this.emisores.resolver(companyId, emisores));
       const clave = this.clave(cedula, persona);
       const emp = clave ? nomina.empleados_detalle?.find((e: any) => e.clave === clave) : undefined;
       if (clave && !emp) {
@@ -190,9 +199,11 @@ export class ContabilidadController {
     @Query('todos') todos?: string,
     @Query('documento') documento?: string,
     @Query('persona') persona?: string,
+    @Query('emisores') emisores?: string,
   ) {
     try {
-      const nomina = await this.service.getNomina(this.empresa(req), fechaInicio, fechaFin);
+      const companyId = this.empresa(req);
+      const nomina = await this.service.getNomina(companyId, fechaInicio, fechaFin, await this.emisores.resolver(companyId, emisores));
       let buffer: Buffer;
       let nombre: string;
       const doc = this.documento(documento);

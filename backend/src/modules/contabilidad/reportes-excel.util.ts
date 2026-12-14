@@ -12,7 +12,7 @@ const dia = (iso?: string | null) => (iso ? iso.slice(0, 10).split('-').reverse(
 const montos = (ws: ExcelJS.Worksheet, keys: string[]) => keys.forEach((k) => (ws.getColumn(k).numFmt = FORMATO_USD));
 
 type Cols = { header: string; key: string; width: number }[];
-function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: Cols, filas: Record<string, unknown>[], dinero: string[], totales?: Record<string, unknown>) {
+function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: Cols, filas: Record<string, unknown>[], dinero: string[], totales?: Record<string, unknown>, empresas?: string[]) {
   const ws = wb.addWorksheet(nombre);
   ws.columns = columnas;
   encabezado(ws);
@@ -22,6 +22,12 @@ function hoja(wb: ExcelJS.Workbook, nombre: string, columnas: Cols, filas: Recor
     r.font = { bold: true };
   }
   montos(ws, dinero);
+  // 2026-12-14: todo reporte dice de qué empresas es (el filtro «Empresas» de la pantalla).
+  if (empresas?.length) {
+    ws.addRow({});
+    const r = ws.addRow({ [columnas[0].key]: `Empresas incluidas: ${empresas.join(', ')}` });
+    r.font = { italic: true };
+  }
   return ws;
 }
 
@@ -32,12 +38,12 @@ export async function excelVentas(r: any): Promise<Buffer> {
     { header: 'Mes', key: 'mes', width: 12 }, { header: 'Facturas', key: 'facturas', width: 10 }, { header: 'Base imponible', key: 'base', width: 16 },
     { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total facturado', key: 'total', width: 16 },
     { header: 'Notas de crédito', key: 'notasCredito', width: 16 }, { header: 'Venta neta', key: 'neto', width: 14 },
-  ], r.meses, dinero, { mes: 'Total', ...r.totales });
+  ], r.meses, dinero, { mes: 'Total', ...r.totales }, r.empresas);
   hoja(wb, 'Por cliente', [
     { header: 'Cliente', key: 'clienteNombre', width: 38 }, { header: 'Identificación', key: 'identificacion', width: 16 },
     { header: 'Facturas', key: 'facturas', width: 10 }, { header: 'Base imponible', key: 'base', width: 16 }, { header: 'IVA', key: 'iva', width: 12 },
     { header: 'Total facturado', key: 'total', width: 16 }, { header: 'Notas de crédito', key: 'notasCredito', width: 16 }, { header: 'Venta neta', key: 'neto', width: 14 },
-  ], r.clientes, dinero, { clienteNombre: 'Total', ...r.totales });
+  ], r.clientes, dinero, { clienteNombre: 'Total', ...r.totales }, r.empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -49,12 +55,12 @@ export async function excelCartera(r: any): Promise<Buffer> {
     { header: 'Facturas', key: 'facturas', width: 10 }, { header: 'Al día', key: 'alDia', width: 13 }, { header: '1-30 días', key: 'd1a30', width: 13 },
     { header: '31-60 días', key: 'd31a60', width: 13 }, { header: '61-90 días', key: 'd61a90', width: 13 }, { header: 'Más de 90', key: 'masDe90', width: 13 },
     { header: 'Total que debe', key: 'total', width: 16 },
-  ], r.clientes, d, r.totales);
+  ], r.clientes, d, r.totales, r.empresas);
   hoja(wb, 'Facturas', [
     { header: 'Factura', key: 'numero', width: 20 }, { header: 'Cliente', key: 'clienteNombre', width: 38 }, { header: 'Emisión', key: 'fechaEmision', width: 12 },
     { header: 'Vence', key: 'fechaVencimiento', width: 12 }, { header: 'Total', key: 'total', width: 13 }, { header: 'Saldo', key: 'saldo', width: 13 },
-    { header: 'Días vencida', key: 'diasVencida', width: 13 },
-  ], r.facturas.map((f: any) => ({ ...f, fechaEmision: dia(f.fechaEmision), fechaVencimiento: dia(f.fechaVencimiento), diasVencida: f.diasVencida ?? 'Al día' })), ['total', 'saldo']);
+    { header: 'Días vencida', key: 'diasVencida', width: 13 }, { header: 'Empresa', key: 'emisorNombre', width: 18 },
+  ], r.facturas.map((f: any) => ({ ...f, fechaEmision: dia(f.fechaEmision), fechaVencimiento: dia(f.fechaVencimiento), diasVencida: f.diasVencida ?? 'Al día' })), ['total', 'saldo'], undefined, r.empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -65,30 +71,32 @@ export async function excelEstadoCuenta(r: any): Promise<Buffer> {
     { header: 'Detalle', key: 'detalle', width: 32 }, { header: 'Cargo (factura)', key: 'cargo', width: 16 }, { header: 'Abono', key: 'abono', width: 14 },
     { header: 'Saldo', key: 'saldo', width: 14 },
   ], r.movimientos.map((m: any) => ({ ...m, fecha: dia(m.fecha) })), ['cargo', 'abono', 'saldo'],
-  { fecha: 'Total', cargo: r.cargos, abono: r.abonos, saldo: r.saldo });
+  { fecha: 'Total', cargo: r.cargos, abono: r.abonos, saldo: r.saldo }, r.empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-export async function excelRetenciones(filas: any[]): Promise<Buffer> {
+export async function excelRetenciones(filas: any[], empresas?: string[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   hoja(wb, 'Retenciones recibidas', [
     { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Comprobante', key: 'numeroComprobante', width: 20 }, { header: 'Autorización', key: 'autorizacion', width: 24 },
     { header: 'Cliente', key: 'clienteNombre', width: 36 }, { header: 'Identificación', key: 'clienteIdentificacion', width: 16 }, { header: 'Factura', key: 'facturaNumero', width: 20 },
     { header: '% IVA', key: 'ivaPct', width: 8 }, { header: 'IVA retenido', key: 'ivaValor', width: 14 },
     { header: '% Renta', key: 'rentaPct', width: 9 }, { header: 'Renta retenida', key: 'rentaValor', width: 15 }, { header: 'Total retenido', key: 'total', width: 15 },
+    { header: 'Empresa', key: 'emisorNombre', width: 18 },
   ], filas.map((f) => ({ ...f, fecha: dia(f.fecha) })), ['ivaValor', 'rentaValor', 'total'],
-  { fecha: 'Total', ivaValor: filas.reduce((s, f) => s + f.ivaValor, 0), rentaValor: filas.reduce((s, f) => s + f.rentaValor, 0), total: filas.reduce((s, f) => s + f.total, 0) });
+  { fecha: 'Total', ivaValor: filas.reduce((s, f) => s + f.ivaValor, 0), rentaValor: filas.reduce((s, f) => s + f.rentaValor, 0), total: filas.reduce((s, f) => s + f.total, 0) }, empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-export async function excelNotasCredito(filas: any[]): Promise<Buffer> {
+export async function excelNotasCredito(filas: any[], empresas?: string[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   hoja(wb, 'Notas de crédito', [
     { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Nota de crédito', key: 'numero', width: 20 }, { header: 'Factura que modifica', key: 'facturaNumero', width: 22 },
     { header: 'Cliente', key: 'clienteNombre', width: 36 }, { header: 'Identificación', key: 'clienteIdentificacion', width: 16 }, { header: 'Motivo', key: 'motivo', width: 40 },
     { header: 'Base imponible', key: 'baseImponible', width: 15 }, { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total', key: 'total', width: 14 },
+    { header: 'Empresa', key: 'emisorNombre', width: 18 },
   ], filas.map((f) => ({ ...f, fecha: dia(f.fecha) })), ['baseImponible', 'iva', 'total'],
-  { fecha: 'Total', baseImponible: filas.reduce((s, f) => s + f.baseImponible, 0), iva: filas.reduce((s, f) => s + f.iva, 0), total: filas.reduce((s, f) => s + f.total, 0) });
+  { fecha: 'Total', baseImponible: filas.reduce((s, f) => s + f.baseImponible, 0), iva: filas.reduce((s, f) => s + f.iva, 0), total: filas.reduce((s, f) => s + f.total, 0) }, empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -106,6 +114,7 @@ export async function excelAnexo(r: any): Promise<Buffer> {
     ['IVA que los clientes nos retuvieron', x.retencionesIva], ['Renta que los clientes nos retuvieron', x.retencionesRenta],
     ['', null],
     ['Documento interno: mientras las facturas no sean electrónicas este resumen es un apoyo y no reemplaza lo que se declara.', null],
+    [`Empresas incluidas: ${(r.empresas ?? []).join(', ') || 'todas'}`, null],
   ];
   filas.forEach(([c, v]) => resumen.addRow({ c, v }));
   resumen.getColumn('v').numFmt = FORMATO_USD;
@@ -117,13 +126,13 @@ export async function excelAnexo(r: any): Promise<Buffer> {
     { header: 'Base tarifa 0%', key: 'base0', width: 14 }, { header: 'Base gravada', key: 'baseGravada', width: 14 },
     { header: 'IVA', key: 'iva', width: 12 }, { header: 'Total', key: 'total', width: 14 },
   ];
-  hoja(wb, 'Ventas', [...comun, ...importes], r.ventas.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['base0', 'baseGravada', 'iva', 'total']);
+  hoja(wb, 'Ventas', [...comun, ...importes], r.ventas.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['base0', 'baseGravada', 'iva', 'total'], undefined, r.empresas);
   hoja(wb, 'Notas de crédito', [...comun, { header: 'Factura que modifica', key: 'facturaModificada', width: 20 }, ...importes],
-    r.notasCredito.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['base0', 'baseGravada', 'iva', 'total']);
+    r.notasCredito.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['base0', 'baseGravada', 'iva', 'total'], undefined, r.empresas);
   hoja(wb, 'Retenciones recibidas', [
     { header: 'Fecha', key: 'fecha', width: 12 }, { header: 'Comprobante', key: 'numeroComprobante', width: 20 }, { header: 'Autorización', key: 'autorizacion', width: 24 },
     { header: 'Cliente', key: 'clienteNombre', width: 36 }, { header: 'Identificación', key: 'clienteIdentificacion', width: 16 }, { header: 'Factura', key: 'facturaNumero', width: 20 },
     { header: 'IVA retenido', key: 'ivaValor', width: 14 }, { header: 'Renta retenida', key: 'rentaValor', width: 15 }, { header: 'Total', key: 'total', width: 14 },
-  ], r.retenciones.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['ivaValor', 'rentaValor', 'total']);
+  ], r.retenciones.map((v: any) => ({ ...v, fecha: dia(v.fecha) })), ['ivaValor', 'rentaValor', 'total'], undefined, r.empresas);
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

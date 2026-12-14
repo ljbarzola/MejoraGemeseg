@@ -8,6 +8,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useToast } from '../../contexts/ToastContext';
 import { facturarViajes, getViajesPorFacturar, type ViajePorFacturar } from '../../services/contabilidad.service';
+import CampoEmpresa from './CampoEmpresa';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
@@ -152,11 +153,13 @@ function PreciosViajesModal({
 }) {
   const { showToast } = useToast();
   const [valores, setValores] = useState<Record<string, string>>({});
+  const [emisorId, setEmisorId] = useState<number | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
   async function crear() {
     setError('');
+    if (!emisorId) { setError('Elige la empresa que factura.'); return; }
     const precios: Record<string, number> = {};
     for (const t of tipos) {
       const n = Number(valores[t]);
@@ -165,7 +168,7 @@ function PreciosViajesModal({
     }
     setGuardando(true);
     try {
-      const f = await facturarViajes({ cliente, custodiaIds: ids, precios });
+      const f = await facturarViajes({ cliente, custodiaIds: ids, precios, emisorId });
       showToast('Borrador creado con los viajes', 'success');
       onCreada(f.id);
     } catch (e) {
@@ -186,6 +189,7 @@ function PreciosViajesModal({
       error={error}
       tamano="sm"
     >
+      <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que factura" ayuda="La factura sale con el RUC y la numeración de esta empresa." />
       {tipos.map((t) => (
         <div className="form-group" key={t}>
           <label>Precio por viaje {TIPO_LABEL[t] ?? t} ({cantidades[t]} viaje{cantidades[t] === 1 ? '' : 's'}) *</label>

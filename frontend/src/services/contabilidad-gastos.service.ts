@@ -78,6 +78,9 @@ export interface Gasto {
   adjuntoTipo: string | null;
   pagado: number;
   pagosManuales: number;
+  /** Empresa del gasto (la elige quien lo registra; los pagos y retenciones la heredan). */
+  emisorId?: number | null;
+  emisorNombre?: string;
   /** Suma de lo retenido al proveedor (pagos RETENCION); ya está descontado del saldo. */
   retenido?: number;
   /** Retención emitida vigente de este gasto. */
@@ -90,6 +93,8 @@ export interface Gasto {
 export interface GastoDetalle extends Gasto { pagos: PagoGasto[] }
 
 export interface GastoForm {
+  /** Empresa del gasto: obligatoria al crear; al editar no se cambia. */
+  emisorId?: number | null;
   proveedorId?: number;
   tipoComprobante: string;
   numero: string;
@@ -131,6 +136,8 @@ export interface VistaPreviaXml {
   formaPagoSugerida: FormaPagoGasto;
   fechaVencimientoSugerida: string | null;
   duplicado: { id: number; fechaEmision: string } | null;
+  /** Empresa cuyo RUC es el comprador del XML (si coincide con una); la pantalla la propone. */
+  emisorSugeridoId?: number | null;
 }
 
 export interface CuentasPorPagar {
@@ -139,6 +146,8 @@ export interface CuentasPorPagar {
   tramos: { alDia: number; d1a30: number; d31a60: number; d61a90: number; mas90: number };
   proveedores: { proveedorId: number; proveedorNombre: string; proveedorIdentificacion: string; documentos: number; saldo: number; vencido: number; porVencer: number; venceProximo: string | null }[];
   documentos: Gasto[];
+  /** Empresas incluidas en las cifras (según el filtro). */
+  empresas?: string[];
 }
 
 interface Acum { gastos: number; subtotal: number; iva: number; total: number; saldo: number }
@@ -148,6 +157,7 @@ export interface ReporteGastos {
   meses: (Acum & { mes: string })[];
   categorias: (Acum & { categoria: string; etiqueta: string })[];
   proveedores: (Acum & { proveedorId: number; proveedorNombre: string; proveedorIdentificacion: string })[];
+  empresas?: string[];
 }
 export interface ResultadoGestion {
   mes: string;
@@ -188,9 +198,10 @@ export const getAdjuntoGasto = (id: number): Promise<Blob> =>
   api.get(`/contabilidad/gastos/${id}/adjunto`, { responseType: 'blob' }).then((r) => r.data);
 export const quitarAdjuntoGasto = (id: number): Promise<GastoDetalle> => api.delete(`/contabilidad/gastos/${id}/adjunto`).then((r) => r.data);
 
-export const vistaPreviaXml = (archivo: File): Promise<VistaPreviaXml> => {
+export const vistaPreviaXml = (archivo: File, emisorId?: number | null): Promise<VistaPreviaXml> => {
   const fd = new FormData();
   fd.append('archivo', archivo);
+  if (emisorId) fd.append('emisorId', String(emisorId));
   return api.post('/contabilidad/gastos/importar-xml', fd, MULTIPART).then((r) => r.data);
 };
 

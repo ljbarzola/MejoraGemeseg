@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleIni
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { FacturacionService, texto } from '../facturacion.service';
+import { FacturacionService } from '../facturacion.service';
+import { EmisoresService } from '../emisores.service';
 import { claveAccesoValida, generarClaveAcceso } from './sri-clave-acceso.util';
 import { infoCertificado, firmarXml, type InfoCertificado } from './sri-firma.util';
 import { cifrar, ClaveCifradoFaltanteError, descifrar, hayClaveCifrado, VARIABLE_CLAVE_CIFRADO } from './sri-cifrado.util';
@@ -10,58 +11,11 @@ import {
   consultarAutorizacion, detalleTecnico, ESTADO_SRI_TEXTO, SriComunicacionError, traducirMensajes,
   validarComprobante, type EstadoSri, type HttpSri,
 } from './sri-cliente.util';
-import { construirXmlFactura, type EmisorSri } from './sri-xml.util';
+import { construirXmlFactura } from './sri-xml.util';
+import { SRI_DDL } from './sri.schema';
+import { asegurarEsquemaContabilidad } from '../emisores.schema';
 
-export const SRI_DDL: string[] = [
-  `CREATE TABLE IF NOT EXISTS "ContabSriConfig" (
-    "companyId" INTEGER NOT NULL,
-    "ambiente" INTEGER NOT NULL DEFAULT 1,
-    "razonSocial" TEXT NOT NULL DEFAULT '',
-    "nombreComercial" TEXT NOT NULL DEFAULT '',
-    "ruc" TEXT NOT NULL DEFAULT '',
-    "dirMatriz" TEXT NOT NULL DEFAULT '',
-    "dirEstablecimiento" TEXT NOT NULL DEFAULT '',
-    "obligadoContabilidad" BOOLEAN NOT NULL DEFAULT false,
-    "contribuyenteEspecial" TEXT NOT NULL DEFAULT '',
-    "contribuyenteRimpe" TEXT NOT NULL DEFAULT '',
-    "agenteRetencion" TEXT NOT NULL DEFAULT '',
-    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT "ContabSriConfig_pkey" PRIMARY KEY ("companyId")
-  )`,
-  // Certificado .p12 de la empresa, cifrado (ver sri-cifrado.util.ts). Columnas aditivas y nulas.
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certP12Enc" TEXT`,
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certClaveEnc" TEXT`,
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certNombreArchivo" TEXT`,
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certTitular" TEXT`,
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certVenceEl" TIMESTAMPTZ`,
-  `ALTER TABLE "ContabSriConfig" ADD COLUMN IF NOT EXISTS "certSubidoEl" TIMESTAMPTZ`,
-  `DO $$ BEGIN
-    ALTER TABLE "ContabSriConfig" ADD CONSTRAINT "ContabSriConfig_companyId_fkey"
-      FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-  EXCEPTION
-    WHEN duplicate_object THEN NULL;
-  END $$`,
-];
-
-export interface SriConfigDto {
-  razonSocial?: string;
-  nombreComercial?: string;
-  ruc?: string;
-  dirMatriz?: string;
-  dirEstablecimiento?: string;
-  obligadoContabilidad?: boolean;
-  contribuyenteEspecial?: string;
-  contribuyenteRimpe?: string;
-  agenteRetencion?: string;
-  ambiente?: number;
-}
-
-type Fila = Omit<EmisorSri, 'ambiente'> & { ambiente: number };
-
-const VACIA: Fila = {
-  ambiente: 1, razonSocial: '', nombreComercial: '', ruc: '', dirMatriz: '', dirEstablecimiento: '',
-  obligadoContabilidad: false, contribuyenteEspecial: '', contribuyenteRimpe: '', agenteRetencion: '',
-};
+export { SRI_DDL };
 
 /**
  * Facturación electrónica con el SRI (Fase 4): datos del emisor, clave de acceso, XML, firma, certificado y envío al ambiente de PRUEBAS.
@@ -77,29 +31,32 @@ export class SriService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly facturas: FacturacionService,
+    private readonly emisores: EmisoresService,
   ) {}
 
   async onModuleInit() {
     try {
-      for (const ddl of SRI_DDL) await this.prisma.$executeRawUnsafe(ddl);
+      await asegurarEsquemaContabilidad(this.prisma);
     } catch (err) {
       this.logger.warn(`No se pudieron asegurar las tablas del SRI: ${(err as Error).message}`);
     }
   }
 
-  // ───────────── Certificado ─────────────
+  // ───────────── Certificado (uno por empresa emisora) ─────────────
 
   /**
-   * El .p12 y su clave: primero el que la empresa subió desde la pantalla (cifrado en la base) y, si no hay, el del servidor
-   * (`SRI_P12_PATH` / `SRI_P12_BASE64` + `SRI_P12_PASSWORD`, respaldo para producción). Nunca sale de este servicio.
+   * El .p12 y su clave de UNA empresa: el que se subió desde Configuración (cifrado en la base). De respaldo, y SOLO para la
+   * empresa principal, el del servidor (`SRI_P12_PATH` / `SRI_P12_BASE64` + `SRI_P12_PASSWORD`): una empresa con otro RUC
+   * nunca firma con el certificado de otra. Nunca sale de este servicio.
    */
-  private async certificado(companyId: number): Promise<{ p12: Buffer; clave: string; origen: 'empresa' | 'servidor' } | null> {
-    const [f] = await this.prisma.$queryRaw<{ certP12Enc: string | null; certClaveEnc: string | null }[]>`
-      SELECT "certP12Enc", "certClaveEnc" FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`;
+  private async certificado(companyId: number, emisorId: number): Promise<{ p12: Buffer; clave: string; origen: 'empresa' | 'servidor' } | null> {
+    const [f] = await this.prisma.$queryRaw<{ certP12Enc: string | null; certClaveEnc: string | null; esPrincipal: boolean }[]>`
+      SELECT "certP12Enc", "certClaveEnc", "esPrincipal" FROM "ContabEmisor" WHERE "id" = ${emisorId} AND "companyId" = ${companyId}`;
     if (f?.certP12Enc && f.certClaveEnc) {
       // Si falta la clave de cifrado o cambió, descifrar lanza un error con mensaje claro para la persona.
       return { p12: descifrar(f.certP12Enc), clave: descifrar(f.certClaveEnc).toString('utf8'), origen: 'empresa' };
     }
+    if (!f?.esPrincipal) return null;
     const clave = process.env.SRI_P12_PASSWORD ?? '';
     const base64 = process.env.SRI_P12_BASE64;
     if (base64) return clave ? { p12: Buffer.from(base64, 'base64'), clave, origen: 'servidor' } : null;
@@ -108,24 +65,26 @@ export class SriService implements OnModuleInit {
     return { p12: readFileSync(ruta), clave, origen: 'servidor' };
   }
 
-  async estadoCertificado(companyId: number): Promise<{
+  async estadoCertificado(companyId: number, emisorId: number): Promise<{
     configurado: boolean; origen?: 'empresa' | 'servidor'; nombreArchivo?: string; error?: string; info?: InfoCertificado; puedeSubir: boolean;
   }> {
     const puedeSubir = hayClaveCifrado();
     const [f] = await this.prisma.$queryRaw<{ certNombreArchivo: string | null }[]>`
-      SELECT "certNombreArchivo" FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`;
+      SELECT "certNombreArchivo" FROM "ContabEmisor" WHERE "id" = ${emisorId} AND "companyId" = ${companyId}`;
+    if (!f) throw new NotFoundException('Empresa emisora no encontrada.');
     try {
-      const c = await this.certificado(companyId);
+      const c = await this.certificado(companyId, emisorId);
       if (!c) return { configurado: false, puedeSubir };
       return { configurado: true, origen: c.origen, nombreArchivo: c.origen === 'empresa' ? f?.certNombreArchivo ?? undefined : undefined, info: infoCertificado(c.p12, c.clave), puedeSubir };
     } catch (err) {
-      this.logger.warn(`Certificado del SRI ilegible (empresa ${companyId}): ${(err as Error).message}`);
+      this.logger.warn(`Certificado del SRI ilegible (emisor ${emisorId}): ${(err as Error).message}`);
       return { configurado: false, error: (err as Error).message, puedeSubir };
     }
   }
 
   /** Guarda el .p12 de la empresa cifrado (archivo y contraseña) y devuelve su estado, con la fecha de vencimiento. */
-  async subirCertificado(companyId: number, archivo: { buffer: Buffer; originalname?: string } | undefined, clave: string | undefined) {
+  async subirCertificado(companyId: number, emisorId: number, archivo: { buffer: Buffer; originalname?: string } | undefined, clave: string | undefined) {
+    await this.emisores.fila(companyId, emisorId);
     if (!archivo?.buffer?.length) throw new BadRequestException('Elige el archivo del certificado (.p12 o .pfx).');
     const contrasena = typeof clave === 'string' ? clave : '';
     if (!contrasena) throw new BadRequestException('Escribe la contraseña del certificado.');
@@ -150,75 +109,28 @@ export class SriService implements OnModuleInit {
     const claveEnc = cifrar(contrasena);
     const nombre = String(archivo.originalname ?? 'certificado.p12').replace(/[^\w.\- ]/g, '_').slice(0, 120);
     await this.prisma.$executeRaw`
-      INSERT INTO "ContabSriConfig" ("companyId", "certP12Enc", "certClaveEnc", "certNombreArchivo", "certTitular", "certVenceEl", "certSubidoEl", "updatedAt")
-      VALUES (${companyId}, ${p12Enc}, ${claveEnc}, ${nombre}, ${info.titular}, ${new Date(info.venceEl)}, now(), now())
-      ON CONFLICT ("companyId") DO UPDATE SET "certP12Enc" = EXCLUDED."certP12Enc", "certClaveEnc" = EXCLUDED."certClaveEnc",
-        "certNombreArchivo" = EXCLUDED."certNombreArchivo", "certTitular" = EXCLUDED."certTitular",
-        "certVenceEl" = EXCLUDED."certVenceEl", "certSubidoEl" = now(), "updatedAt" = now()`;
-    return this.getConfig(companyId);
+      UPDATE "ContabEmisor" SET "certP12Enc" = ${p12Enc}, "certClaveEnc" = ${claveEnc}, "certNombreArchivo" = ${nombre},
+        "certTitular" = ${info.titular}, "certVenceEl" = ${new Date(info.venceEl)}, "certSubidoEl" = now(), "updatedAt" = now()
+      WHERE "id" = ${emisorId} AND "companyId" = ${companyId}`;
+    return (await this.emisores.listar(companyId)).find((e) => e.id === emisorId);
   }
 
-  async quitarCertificado(companyId: number) {
+  async quitarCertificado(companyId: number, emisorId: number) {
+    await this.emisores.fila(companyId, emisorId);
     await this.prisma.$executeRaw`
-      UPDATE "ContabSriConfig" SET "certP12Enc" = NULL, "certClaveEnc" = NULL, "certNombreArchivo" = NULL, "certTitular" = NULL,
-        "certVenceEl" = NULL, "certSubidoEl" = NULL, "updatedAt" = now() WHERE "companyId" = ${companyId}`;
-    return this.getConfig(companyId);
+      UPDATE "ContabEmisor" SET "certP12Enc" = NULL, "certClaveEnc" = NULL, "certNombreArchivo" = NULL, "certTitular" = NULL,
+        "certVenceEl" = NULL, "certSubidoEl" = NULL, "updatedAt" = now() WHERE "id" = ${emisorId} AND "companyId" = ${companyId}`;
+    return (await this.emisores.listar(companyId)).find((e) => e.id === emisorId);
   }
 
   // ───────────── Datos del emisor ─────────────
 
-  private async fila(companyId: number): Promise<Fila> {
-    const [f] = await this.prisma.$queryRaw<Fila[]>`
-      SELECT "ambiente", "razonSocial", "nombreComercial", "ruc", "dirMatriz", "dirEstablecimiento",
-        "obligadoContabilidad", "contribuyenteEspecial", "contribuyenteRimpe", "agenteRetencion"
-      FROM "ContabSriConfig" WHERE "companyId" = ${companyId}`;
-    return f ?? VACIA;
-  }
-
-  /** Lo que falta para poder armar un comprobante (vacío si está completo). */
-  private faltantes(c: Fila): string[] {
-    const falta: string[] = [];
-    if (!c.razonSocial) falta.push('razón social');
-    if (!/^\d{13}$/.test(c.ruc)) falta.push('RUC');
-    if (!c.dirMatriz) falta.push('dirección de la matriz');
-    return falta;
-  }
-
-  async getConfig(companyId: number) {
-    const c = await this.fila(companyId);
-    return { ...c, completa: this.faltantes(c).length === 0, faltan: this.faltantes(c), certificado: await this.estadoCertificado(companyId) };
-  }
-
-  async setConfig(companyId: number, dto: SriConfigDto) {
-    const actual = await this.fila(companyId);
-    const ruc = texto(dto?.ruc ?? actual.ruc, 13).replace(/\D/g, '');
-    if (ruc && !/^\d{13}$/.test(ruc)) throw new BadRequestException('El RUC tiene 13 dígitos.');
-    if (ruc && !ruc.endsWith('001')) throw new BadRequestException('El RUC de una empresa termina en 001.');
-    const ambiente = dto?.ambiente === undefined ? actual.ambiente : Number(dto.ambiente);
-    if (ambiente !== 1) {
-      throw new BadRequestException('Por ahora solo está habilitado el ambiente de pruebas. La emisión real se activa más adelante.');
-    }
-    const especial = texto(dto?.contribuyenteEspecial ?? actual.contribuyenteEspecial, 13);
-    if (especial && !/^\d{3,13}$/.test(especial)) throw new BadRequestException('El número de contribuyente especial solo lleva dígitos.');
-    const agente = texto(dto?.agenteRetencion ?? actual.agenteRetencion, 8);
-    if (agente && !/^\d{1,8}$/.test(agente)) throw new BadRequestException('La resolución de agente de retención solo lleva dígitos.');
-    const razonSocial = texto(dto?.razonSocial ?? actual.razonSocial, 300);
-    const nombreComercial = texto(dto?.nombreComercial ?? actual.nombreComercial, 300);
-    const dirMatriz = texto(dto?.dirMatriz ?? actual.dirMatriz, 300);
-    const dirEstablecimiento = texto(dto?.dirEstablecimiento ?? actual.dirEstablecimiento, 300);
-    const obligado = dto?.obligadoContabilidad === undefined ? actual.obligadoContabilidad : !!dto.obligadoContabilidad;
-    const rimpe = texto(dto?.contribuyenteRimpe ?? actual.contribuyenteRimpe, 60);
-    await this.prisma.$executeRaw`
-      INSERT INTO "ContabSriConfig" ("companyId", "ambiente", "razonSocial", "nombreComercial", "ruc", "dirMatriz", "dirEstablecimiento",
-        "obligadoContabilidad", "contribuyenteEspecial", "contribuyenteRimpe", "agenteRetencion", "updatedAt")
-      VALUES (${companyId}, ${ambiente}, ${razonSocial}, ${nombreComercial}, ${ruc}, ${dirMatriz}, ${dirEstablecimiento},
-        ${obligado}, ${especial}, ${rimpe}, ${agente}, now())
-      ON CONFLICT ("companyId") DO UPDATE SET "ambiente" = EXCLUDED."ambiente", "razonSocial" = EXCLUDED."razonSocial",
-        "nombreComercial" = EXCLUDED."nombreComercial", "ruc" = EXCLUDED."ruc", "dirMatriz" = EXCLUDED."dirMatriz",
-        "dirEstablecimiento" = EXCLUDED."dirEstablecimiento", "obligadoContabilidad" = EXCLUDED."obligadoContabilidad",
-        "contribuyenteEspecial" = EXCLUDED."contribuyenteEspecial", "contribuyenteRimpe" = EXCLUDED."contribuyenteRimpe",
-        "agenteRetencion" = EXCLUDED."agenteRetencion", "updatedAt" = now()`;
-    return this.getConfig(companyId);
+  /** Emisor de una factura (el de la propia factura; las anteriores a las empresas, la principal). */
+  private async emisorDeFactura(companyId: number, facturaId: number) {
+    const [f] = await this.prisma.$queryRaw<{ emisorId: number | null }[]>`
+      SELECT "emisorId" FROM "ContabFactura" WHERE "id" = ${facturaId} AND "companyId" = ${companyId}`;
+    if (!f) throw new NotFoundException('Factura no encontrada.');
+    return this.emisores.fila(companyId, f.emisorId ?? (await this.emisores.principal(companyId)).id);
   }
 
   // ───────────── XML de una factura ─────────────
@@ -228,10 +140,11 @@ export class SriService implements OnModuleInit {
    * La clave se rehace solo si cambió el RUC o el ambiente del emisor desde que se generó (y mientras no se haya enviado).
    */
   async xmlDeFactura(companyId: number, facturaId: number, firmar: boolean, opciones: { nuevaClave?: boolean } = {}) {
-    const cfg = await this.fila(companyId);
-    const falta = this.faltantes(cfg);
+    // Los datos, el RUC y el certificado salen de la empresa que emitió ESTA factura, no de otra.
+    const cfg = await this.emisorDeFactura(companyId, facturaId);
+    const falta = this.emisores.faltantes(cfg);
     if (falta.length) {
-      throw new BadRequestException(`Completa los datos del emisor en Configuración → Facturación electrónica (falta: ${falta.join(', ')}).`);
+      throw new BadRequestException(`Completa los datos de ${cfg.nombre} en Configuración → Empresas (falta: ${falta.join(', ')}).`);
     }
     const factura = await this.facturas.detalle(companyId, facturaId);
     if (factura.estado !== 'EMITIDA') throw new BadRequestException('Solo se genera el XML de una factura emitida.');
@@ -281,13 +194,13 @@ export class SriService implements OnModuleInit {
     if (firmar) {
       let cert: Awaited<ReturnType<SriService['certificado']>>;
       try {
-        cert = await this.certificado(companyId);
+        cert = await this.certificado(companyId, cfg.id);
       } catch (err) {
-        this.logger.error(`Certificado del SRI ilegible (empresa ${companyId}): ${(err as Error).message}`);
+        this.logger.error(`Certificado del SRI ilegible (emisor ${cfg.id}): ${(err as Error).message}`);
         throw new BadRequestException((err as Error).message);
       }
       if (!cert) {
-        throw new BadRequestException('Todavía no hay certificado de firma. Sube el certificado .p12 en Configuración → Facturación electrónica.');
+        throw new BadRequestException(`Todavía no hay certificado de firma de ${cfg.nombre}. Sube su certificado .p12 en Configuración → Empresas.`);
       }
       try {
         xml = firmarXml(xml, cert.p12, cert.clave);
@@ -329,7 +242,7 @@ export class SriService implements OnModuleInit {
         ("sriXmlAutorizado" IS NOT NULL) AS "tieneXml"
       FROM "ContabFactura" WHERE "id" = ${facturaId} AND "companyId" = ${companyId}`;
     if (!f) throw new NotFoundException('Factura no encontrada.');
-    const cert = await this.estadoCertificado(companyId);
+    const cert = await this.estadoCertificado(companyId, (await this.emisorDeFactura(companyId, facturaId)).id);
     const estado = (f.sriEstado ?? null) as EstadoSri | null;
     return {
       emitida: f.estado === 'EMITIDA',
@@ -372,7 +285,7 @@ export class SriService implements OnModuleInit {
    * El resultado queda en la factura; el detalle técnico, en el log y en `ContabSriEvento`.
    */
   async enviarFactura(companyId: number, facturaId: number) {
-    const cfg = await this.fila(companyId);
+    const cfg = await this.emisorDeFactura(companyId, facturaId);
     if (cfg.ambiente !== 1) throw new BadRequestException('Solo se puede enviar al ambiente de pruebas del SRI.');
     const actual = await this.estadoFactura(companyId, facturaId);
     if (!actual.emitida) throw new BadRequestException('Solo se envía al SRI una factura emitida.');
