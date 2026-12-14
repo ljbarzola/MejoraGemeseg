@@ -369,7 +369,7 @@ export default function PersonaPadronModal({
         ) : (
           <p className="ficha-asignacion-vacia"><strong>Puestos:</strong> Agrega primero a la persona; después, desde su ficha, podrás asignarle un puesto.</p>
         )}
-        {persona && <HistorialPuestosBloque personaId={persona.id} refresco={refrescoHistorial} />}
+        {persona && <HistorialPuestosBloque personaId={persona.id} refresco={refrescoHistorial} puedeEditar={puedeEditarPuestos} fechaIngreso={persona.fechaIngreso} />}
         {persona?.provinciaPropia && !(persona.puestos?.length) && (
           <div className="form-group">
             <label htmlFor="persona-provincia">Provincia (anotada antes)</label>

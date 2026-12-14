@@ -43,13 +43,15 @@ export default function ConfirmDialog({
           {/* <div> y no <p>: varios mensajes traen listas (<ul>) y un <ul> dentro de <p> es HTML inválido. */}
           <div style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>{message}</div>
         </div>
+        {/* type="button" en los dos botones: si el diálogo se abre dentro de un formulario (p. ej. la ficha), un botón sin tipo lo enviaría también. */}
         <div className="modal-actions">
           {!hideCancel && (
-            <button onClick={onCancel} className="btn-secondary">
+            <button type="button" onClick={onCancel} className="btn-secondary">
               {cancelLabel}
             </button>
           )}
           <button
+            type="button"
             onClick={onConfirm}
             className="auth-btn"
             style={danger ? { background: '#c53030', borderColor: '#c53030' } : undefined}

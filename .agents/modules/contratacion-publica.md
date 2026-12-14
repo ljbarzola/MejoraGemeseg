@@ -212,4 +212,5 @@ Ver «Informe mensual en Word con la plantilla de la empresa».
 - Contratación Pública ve la ficha de una persona en solo lectura (`guardia-ficha/:cedula` y `personal-field-definitions` ahora admiten vista de CONTRATACION_PUBLICA); los nombres de «Editar / asignar guardias» y del informe abren esa ficha.
 
 ### Historial de puestos (2026-12-14)
+- Fechas pasadas (v3): `asignarGuardia` acepta `ctx.desde` y `removeGuardia` `ctx.hasta` (validados antes de tocar nada: ni futuras, ni <1950, ni «desde» antes del ingreso, sin superponer el mismo puesto). `"puestoId"` de la tabla es nullable por las filas `MANUAL`. Detalle en operaciones.md.
 - `asignarGuardia`, `removeGuardia` y `remove` de `CPPuestosService` y la importación de contratos escriben el historial de puestos de cada persona (ver operaciones.md). `asignarGuardia/removeGuardia` reciben `{ userId, origen }` como último parámetro.

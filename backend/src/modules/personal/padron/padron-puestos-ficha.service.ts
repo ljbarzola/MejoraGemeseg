@@ -5,7 +5,10 @@ import { NotificationsService } from '../../notifications/notifications.service'
 import { PermissionsService } from '../../permissions/permissions.service';
 import { PadronService } from './padron.service';
 import { cargarUbicacionesPuesto, ubicacionesDe, UbicacionPuesto } from './padron-ubicacion.util';
-import { FilaHistorialPuesto, listarHistorialPuestos, OrigenHistorial } from '../../contratacion-publica/puestos/persona-puesto-historial.util';
+import {
+  actualizarFechasHistorial, borrarFilaManual, crearFilaManual, FilaHistorialPuesto, listarHistorialPuestos, obtenerFilaHistorial, OrigenHistorial,
+  validarDesdeIngreso, validarDiaHistorial, validarHastaDesde, validarSinSuperponer,
+} from '../../contratacion-publica/puestos/persona-puesto-historial.util';
 
 export interface ActorFicha {
   userId: number;
@@ -80,8 +83,8 @@ export class PadronPuestosFichaService {
 
   private async persona(companyId: number, id: number) {
     const p = (
-      await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; claveRrhh: string | null; activo: boolean }[]>`
-        SELECT "id", "nombre", "cedula", "claveRrhh", "activo" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${companyId}`
+      await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; claveRrhh: string | null; activo: boolean; fechaIngreso: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "claveRrhh", "activo", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${companyId}`
     )[0];
     if (!p) throw new NotFoundException('No se encontró a esa persona.');
     return p;
@@ -98,6 +101,90 @@ export class PadronPuestosFichaService {
       return await listarHistorialPuestos(this.prisma, { companyId, personaId: p.id, claves: this.clavesDe(p) });
     } catch (err) {
       return this.falla(err, 'cargar el historial de puestos');
+    }
+  }
+
+  /** Cambia el Desde/Hasta de una fila (RRHH y Operaciones con escritura). Corregir el «Desde» deja de marcarlo como aproximado. */
+  async editarFila(actor: ActorFicha, personaId: number, filaId: number, b: { desde?: unknown; hasta?: unknown }): Promise<FilaHistorialPuesto[]> {
+    try {
+      const p = await this.persona(actor.companyId, personaId);
+      const claves = this.clavesDe(p);
+      const fila = await obtenerFilaHistorial(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, filaId });
+      const desde = validarDiaHistorial(b.desde, 'Desde');
+      validarDesdeIngreso(desde, p.fechaIngreso);
+      let hasta: string | null = null;
+      if (fila.hasta === null) {
+        if (b.hasta !== null && b.hasta !== undefined && b.hasta !== '') {
+          throw new BadRequestException('Todavía está en ese puesto: para cerrarlo usa «Quitar» en el bloque «Puestos».');
+        }
+      } else {
+        if (b.hasta === null || b.hasta === undefined || b.hasta === '') throw new BadRequestException('Un puesto que ya dejó necesita su fecha «Hasta».');
+        hasta = validarDiaHistorial(b.hasta, 'Hasta');
+        validarHastaDesde(desde, hasta);
+      }
+      await validarSinSuperponer(this.prisma, {
+        companyId: actor.companyId, personaId: p.id, claves, desde, hasta, excluirId: fila.id,
+        puesto: { puestoId: fila.puestoId, entidad: fila.entidad, contrato: fila.contrato, puesto: fila.puesto },
+      });
+      await actualizarFechasHistorial(this.prisma, { companyId: actor.companyId, filaId: fila.id, desde, hasta });
+      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+    } catch (err) {
+      return this.falla(err, 'guardar las fechas del historial');
+    }
+  }
+
+  /** Anota a mano un puesto pasado: del catálogo (`puestoId`) o con entidad y puesto como texto libre. Desde y Hasta son obligatorios. */
+  async agregarFila(
+    actor: ActorFicha,
+    personaId: number,
+    b: { puestoId?: unknown; entidad?: unknown; contrato?: unknown; puesto?: unknown; desde?: unknown; hasta?: unknown },
+  ): Promise<FilaHistorialPuesto[]> {
+    try {
+      const p = await this.persona(actor.companyId, personaId);
+      const claves = this.clavesDe(p);
+      const desde = validarDiaHistorial(b.desde, 'Desde');
+      validarDesdeIngreso(desde, p.fechaIngreso);
+      const hasta = validarDiaHistorial(b.hasta, 'Hasta');
+      validarHastaDesde(desde, hasta);
+      const texto = (v: unknown, max = 120) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+      let puesto: { puestoId: number | null; entidad: string; contrato: string; puesto: string; contratoId?: number | null; entidadId?: number | null };
+      const puestoId = Number(b.puestoId);
+      if (b.puestoId !== undefined && b.puestoId !== null && b.puestoId !== '') {
+        const c = (
+          await this.prisma.$queryRaw<{ entidad: string; entidadId: number; contrato: string; contratoId: number; puesto: string }[]>`
+            SELECT e."nombre" AS "entidad", e."id" AS "entidadId", c."numero" AS "contrato", c."id" AS "contratoId", ps."nombre" AS "puesto"
+              FROM "CPPuestoServicio" ps JOIN "CPContrato" c ON c."id" = ps."contratoId" JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
+             WHERE ps."id" = ${Number.isInteger(puestoId) ? puestoId : 0} AND ps."companyId" = ${actor.companyId}`
+        )[0];
+        if (!c) throw new BadRequestException('Ese puesto ya no está en el catálogo. Escribe la entidad y el puesto.');
+        puesto = { puestoId, ...c };
+      } else {
+        const entidad = texto(b.entidad);
+        const nombre = texto(b.puesto);
+        if (!entidad || !nombre) throw new BadRequestException('Escribe la entidad y el puesto (o elige uno del catálogo).');
+        puesto = { puestoId: null, entidad, contrato: texto(b.contrato), puesto: nombre };
+      }
+      await validarSinSuperponer(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, desde, hasta, puesto });
+      await crearFilaManual(this.prisma, {
+        companyId: actor.companyId, personaId: p.id, clave: p.claveRrhh ?? p.cedula ?? `ID-P${p.id}`, puesto, desde, hasta, userId: actor.userId,
+      });
+      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+    } catch (err) {
+      return this.falla(err, 'agregar el puesto al historial');
+    }
+  }
+
+  /** Borra una fila anotada a mano; las que generó el sistema no se borran. */
+  async borrarFila(actor: ActorFicha, personaId: number, filaId: number): Promise<FilaHistorialPuesto[]> {
+    try {
+      const p = await this.persona(actor.companyId, personaId);
+      const claves = this.clavesDe(p);
+      const fila = await obtenerFilaHistorial(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, filaId });
+      if (fila.origen !== 'MANUAL') throw new BadRequestException('Solo se pueden borrar los puestos anotados a mano. Los que registró el sistema se corrigen con sus fechas.');
+      await borrarFilaManual(this.prisma, { companyId: actor.companyId, filaId: fila.id });
+      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+    } catch (err) {
+      return this.falla(err, 'borrar el puesto del historial');
     }
   }
 
@@ -134,7 +221,7 @@ export class PadronPuestosFichaService {
     return `Tiene ${partes.join(', ')}`;
   }
 
-  async asignar(actor: ActorFicha, modulo: ModuloFicha, personaId: number, puestoId: number) {
+  async asignar(actor: ActorFicha, modulo: ModuloFicha, personaId: number, puestoId: number, desde?: string) {
     try {
       const p = await this.persona(actor.companyId, personaId);
       if (!p.activo) throw new BadRequestException('Esa persona ya salió: reactívala antes de asignarle un puesto.');
@@ -150,7 +237,7 @@ export class PadronPuestosFichaService {
         await this.prisma.$executeRaw`UPDATE "OpGuardia" SET "claveRrhh" = ${clave} WHERE "id" = ${p.id} AND "companyId" = ${actor.companyId} AND "claveRrhh" IS NULL`;
       }
       // Misma lógica y validaciones que «Editar / asignar guardias» de Operaciones.
-      await this.puestos.asignarGuardia(puestoId, { cedula: clave, nombreGuardia: p.nombre }, actor.companyId, { userId: actor.userId, origen: this.origenDe(modulo) });
+      await this.puestos.asignarGuardia(puestoId, { cedula: clave, nombreGuardia: p.nombre }, actor.companyId, { userId: actor.userId, origen: this.origenDe(modulo), desde, fechaIngreso: p.fechaIngreso, personaId: p.id });
       await this.avisar(actor, modulo, {
         asigno: true, nombre: p.nombre, puesto: destino.puesto, entidad: destino.entidad, turnos: 0, link: `/operaciones/contratos/${destino.contratoId}`,
       });
@@ -160,11 +247,11 @@ export class PadronPuestosFichaService {
     }
   }
 
-  async quitar(actor: ActorFicha, modulo: ModuloFicha, personaId: number, asignacionId: number) {
+  async quitar(actor: ActorFicha, modulo: ModuloFicha, personaId: number, asignacionId: number, hasta?: string) {
     try {
       const p = await this.persona(actor.companyId, personaId);
       const { u, claves } = await this.asignacionDe(actor.companyId, p, asignacionId);
-      const r = await this.puestos.removeGuardia(u.puestoId, asignacionId, actor.companyId, [u.clave, ...claves], { userId: actor.userId, origen: this.origenDe(modulo) });
+      const r = await this.puestos.removeGuardia(u.puestoId, asignacionId, actor.companyId, [u.clave, ...claves], { userId: actor.userId, origen: this.origenDe(modulo), hasta });
       const horario = r.turnosPorReasignar > 0 ? (await this.puestos.turnosFuturos(actor.companyId, u.puestoId, [u.clave, ...claves])).porHorario[0] : undefined;
       // `turnosFuturos` ya no cuenta con la persona fuera del puesto? Sí cuenta: las celdas siguen ahí (marcadas), solo cambia la marca.
       await this.avisar(actor, modulo, {

@@ -12,12 +12,23 @@ import type { TurnoPuestoDto } from './dto/create-puesto.dto';
 import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
 import { personasParecidas } from '../shared/personas-parecidas.util';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
-import { abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial } from './persona-puesto-historial.util';
+import {
+  abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial,
+  validarCierre, validarDesdeIngreso, validarDiaHistorial, validarSinSuperponer,
+} from './persona-puesto-historial.util';
 
 /** Quién y desde dónde se asigna o quita a alguien de un puesto (para el historial de puestos de la persona). */
 export interface ContextoCambioPuesto {
   userId?: number | null;
   origen?: OrigenHistorial;
+  /** Al asignar: desde cuándo estuvo (día pasado o hoy; por defecto hoy). Al quitar no se usa. */
+  desde?: string;
+  /** Al quitar: hasta cuándo estuvo (día pasado o hoy; por defecto hoy). Al asignar no se usa. */
+  hasta?: string;
+  /** Al asignar: fecha de ingreso de la persona a la empresa; «desde» no puede ser anterior. */
+  fechaIngreso?: string | null;
+  /** Id de la persona en el listado (para comparar con sus otros períodos). */
+  personaId?: number | null;
 }
 
 /**
@@ -144,13 +155,29 @@ export class CPPuestosService {
         'Este guardia ya está asignado a este puesto',
       );
     }
+    // Una fecha «Desde» del pasado se revisa ANTES de guardar nada.
+    let desde: string | undefined;
+    if (ctx.desde) {
+      desde = validarDiaHistorial(ctx.desde, 'Desde');
+      validarDesdeIngreso(desde, ctx.fechaIngreso);
+      const ubic = (
+        await this.prisma.$queryRaw<{ entidad: string; contrato: string; puesto: string }[]>`
+          SELECT e."nombre" AS "entidad", c."numero" AS "contrato", ps."nombre" AS "puesto"
+            FROM "CPPuestoServicio" ps JOIN "CPContrato" c ON c."id" = ps."contratoId" JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
+           WHERE ps."id" = ${puestoId} AND ps."companyId" = ${companyId}`
+      )[0];
+      await validarSinSuperponer(this.prisma, {
+        companyId, personaId: ctx.personaId, claves: [cedula], desde, hasta: null,
+        puesto: { puestoId, entidad: ubic?.entidad ?? '', contrato: ubic?.contrato ?? '', puesto: ubic?.puesto ?? '' },
+      });
+    }
     const creada = await this.prisma.cPPuestoGuardia.create({
       data: { puestoId, cedula, nombreGuardia },
     });
     // Si vuelve a un puesto del que lo habían quitado, sus turnos de hoy en adelante dejan de estar «por reasignar».
     await this.limpiarPorReasignar(companyId, puestoId, [cedula]);
     // Historial de puestos de la persona (siempre; la clave es la que quedó guardada en el puesto).
-    await abrirHistorialPuesto(this.prisma, { companyId, puestoId, claves: [creada.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId });
+    await abrirHistorialPuesto(this.prisma, { companyId, puestoId, claves: [creada.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId, desde });
     return creada;
   }
 
@@ -165,8 +192,14 @@ export class CPPuestosService {
       where: { id: guardiaId, puestoId },
     });
     if (!guardia) throw new NotFoundException('Asignación no encontrada');
+    // Una fecha «Hasta» del pasado se revisa ANTES de quitar nada.
+    let hasta: string | undefined;
+    if (ctx.hasta) {
+      hasta = validarDiaHistorial(ctx.hasta, 'Hasta');
+      await validarCierre(this.prisma, { companyId, puestoId, claves: [guardia.cedula], hasta });
+    }
     const borrada = await this.prisma.cPPuestoGuardia.delete({ where: { id: guardiaId } });
-    await cerrarHistorialPuesto(this.prisma, { companyId, puestoId, claves: [guardia.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId });
+    await cerrarHistorialPuesto(this.prisma, { companyId, puestoId, claves: [guardia.cedula], origen: ctx.origen ?? 'EDITAR_ASIGNAR', userId: ctx.userId, hasta });
     const turnosPorReasignar = await this.marcarPorReasignar(companyId, puestoId, [guardia.cedula, ...clavesExtra]);
     return { ...borrada, turnosPorReasignar };
   }

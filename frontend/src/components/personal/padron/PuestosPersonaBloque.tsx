@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
+import DateInput from '../../common/DateInput';
+import { diaLegible, hoyEcuador } from './fechas';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
   asignarPuestoPersona, getAvisoQuitarPuesto, getPuestosAsignables, quitarPuestoPersona,
@@ -32,6 +34,14 @@ export default function PuestosPersonaBloque({
   const [error, setError] = useState('');
   const [trabajando, setTrabajando] = useState(false);
   const [quitando, setQuitando] = useState<{ puesto: PuestoPersona; aviso: AvisoQuitarPuesto | null } | null>(null);
+  // Fechas del pasado: la plataforma es nueva, así que se puede registrar cuándo empezó y cuándo terminó en un puesto.
+  const hoy = hoyEcuador();
+  const minimo = persona.fechaIngreso?.slice(0, 10) || '1950-01-01';
+  const [desde, setDesde] = useState(hoy);
+  const [hasta, setHasta] = useState(hoy);
+  const [errorQuitar, setErrorQuitar] = useState('');
+  const mensajeAnterior = (campo: 'Desde' | 'Hasta', f: string) =>
+    `La fecha «${campo}» (${diaLegible(f)}) es anterior a su ingreso a la empresa (${diaLegible(minimo)}). Corrige primero su fecha de ingreso o elige una fecha posterior.`;
 
   useEffect(() => { setPuestos(persona.puestos ?? []); }, [persona.puestos]);
 
@@ -65,14 +75,17 @@ export default function PuestosPersonaBloque({
     [opciones, contratoId, puestos],
   );
 
-  const cerrarAsignar = () => { setAsignando(false); setEntidadId(''); setContratoId(''); setPuestoId(''); };
+  const cerrarAsignar = () => { setAsignando(false); setEntidadId(''); setContratoId(''); setPuestoId(''); setDesde(hoy); };
 
   const asignar = async () => {
     if (!puestoId) return;
+    if (!desde) { setError('Elige desde qué día está en el puesto.'); return; }
+    if (desde > hoy) { setError('La fecha «Desde» no puede ser futura.'); return; }
+    if (desde < minimo) { setError(mensajeAnterior('Desde', desde)); return; }
     setTrabajando(true);
     setError('');
     try {
-      const actualizada = await asignarPuestoPersona(persona.id, Number(puestoId));
+      const actualizada = await asignarPuestoPersona(persona.id, Number(puestoId), desde);
       setPuestos(actualizada.puestos ?? []);
       const p = (opciones ?? []).find((o) => String(o.puestoId) === puestoId);
       cerrarAsignar();
@@ -86,6 +99,8 @@ export default function PuestosPersonaBloque({
 
   const pedirQuitar = async (puesto: PuestoPersona) => {
     setError('');
+    setErrorQuitar('');
+    setHasta(hoy);
     setQuitando({ puesto, aviso: null });
     try {
       const aviso = await getAvisoQuitarPuesto(persona.id, puesto.asignacionId);
@@ -99,17 +114,22 @@ export default function PuestosPersonaBloque({
   const confirmarQuitar = async () => {
     if (!quitando) return;
     const { puesto } = quitando;
-    setQuitando(null);
+    if (!hasta) { setErrorQuitar('Elige hasta qué día estuvo en el puesto.'); return; }
+    if (hasta > hoy) { setErrorQuitar('La fecha «Hasta» no puede ser futura.'); return; }
+    if (hasta < minimo) { setErrorQuitar(mensajeAnterior('Hasta', hasta)); return; }
     setTrabajando(true);
     setError('');
+    setErrorQuitar('');
     try {
-      const r = await quitarPuestoPersona(persona.id, puesto.asignacionId);
+      const r = await quitarPuestoPersona(persona.id, puesto.asignacionId, hasta);
+      setQuitando(null);
       setPuestos(r.persona.puestos ?? []);
       onCambio(r.persona, r.turnosPorReasignar > 0
         ? `${persona.nombre} salió de ${puesto.puesto}; ${r.turnosPorReasignar} ${r.turnosPorReasignar === 1 ? 'turno quedó' : 'turnos quedaron'} por reasignar.`
         : `${persona.nombre} salió de ${puesto.puesto}.`);
     } catch (err) {
-      setError(mensajeDeError(err, 'No se pudo quitar el puesto. Inténtalo de nuevo.'));
+      // El diálogo sigue abierto: el mensaje (p. ej. «Hasta» anterior al «Desde» del puesto) se ve ahí mismo.
+      setErrorQuitar(mensajeDeError(err, 'No se pudo quitar el puesto. Inténtalo de nuevo.'));
     } finally {
       setTrabajando(false);
     }
@@ -187,6 +207,11 @@ export default function PuestosPersonaBloque({
                   {lista.map((o) => <option key={o.puestoId} value={o.puestoId}>{o.puesto} ({o.asignados}/{o.requeridos})</option>)}
                 </select>
               </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label htmlFor="asignar-desde">Desde</label>
+                <DateInput id="asignar-desde" value={desde} onChange={setDesde} min={minimo} max={hoy} />
+                <span style={{ fontSize: '0.72rem', color: '#718096' }}>Hoy, o un día anterior si ya estaba en el puesto.</span>
+              </div>
             </div>
           )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
@@ -204,6 +229,11 @@ export default function PuestosPersonaBloque({
           message={!quitando.aviso ? 'Revisando sus turnos…' : (
             <>
               <p style={{ margin: '0 0 8px' }}>¿Quitar a <strong>{persona.nombre}</strong> del puesto <strong>{quitando.puesto.puesto}</strong> ({quitando.puesto.entidad})?</p>
+              <div className="form-group" style={{ margin: '0 0 10px' }}>
+                <label htmlFor="quitar-hasta">Hasta (último día en el puesto)</label>
+                <DateInput id="quitar-hasta" value={hasta} onChange={setHasta} min={minimo} max={hoy} />
+              </div>
+              {errorQuitar && <ErrorBanner mensaje={errorQuitar} />}
               {quitando.aviso.total > 0 ? (
                 <p style={{ margin: 0 }}>
                   {quitando.aviso.texto}. Esos turnos <strong>no se borran</strong>: quedan marcados como «por reasignar» en el horario para que Operaciones decida quién los cubre. Los turnos pasados no se tocan.

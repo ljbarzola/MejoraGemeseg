@@ -355,8 +355,9 @@ export interface PuestoAsignable {
 }
 export const getPuestosAsignables = (): Promise<PuestoAsignable[]> => api.get('/personal/padron/puestos-asignables').then((r) => r.data);
 /** Mismo guardado y mismas validaciones que «Editar / asignar guardias» de Operaciones. Devuelve la ficha actualizada. */
-export const asignarPuestoPersona = (id: number, puestoId: number): Promise<PersonaPadron> =>
-  api.post(`/personal/padron/${id}/puestos`, { puestoId }).then((r) => r.data);
+/** `desde`: día en que empezó en el puesto (AAAA-MM-DD, hoy o pasado); sin él, hoy. */
+export const asignarPuestoPersona = (id: number, puestoId: number, desde?: string): Promise<PersonaPadron> =>
+  api.post(`/personal/padron/${id}/puestos`, { puestoId, ...(desde ? { desde } : {}) }).then((r) => r.data);
 export interface FilaHistorialPuesto {
   id: number;
   entidad: string;
@@ -367,8 +368,29 @@ export interface FilaHistorialPuesto {
   hasta: string | null;
   /** La fecha de entrada se dedujo de sus horarios (asignaciones que ya existían antes del historial). */
   desdeAproximado: boolean;
+  /** FICHA_RRHH, FICHA_OPERACIONES, EDITAR_ASIGNAR, IMPORTACION, CARGA_INICIAL o MANUAL (anotado a mano: se puede borrar). */
   origen: string;
+  /** null = puesto pasado anotado a mano que ya no existe en el catálogo. */
+  puestoId: number | null;
 }
+export interface FilaHistorialManual {
+  /** Del catálogo; sin él, entidad y puesto van como texto libre. */
+  puestoId?: number | null;
+  entidad?: string;
+  contrato?: string;
+  puesto?: string;
+  desde: string;
+  hasta: string;
+}
+/** Corrige el Desde/Hasta de una fila (corregir el Desde deja de marcarlo «aprox.»). Devuelve el historial completo. */
+export const editarFilaHistorialPuestos = (id: number, filaId: number, datos: { desde: string; hasta: string | null }): Promise<FilaHistorialPuesto[]> =>
+  api.patch(`/personal/padron/${id}/historial-puestos/${filaId}`, datos).then((r) => r.data);
+/** Anota a mano un puesto pasado. */
+export const agregarFilaHistorialPuestos = (id: number, datos: FilaHistorialManual): Promise<FilaHistorialPuesto[]> =>
+  api.post(`/personal/padron/${id}/historial-puestos`, datos).then((r) => r.data);
+/** Borra una fila anotada a mano (las del sistema no se borran). */
+export const borrarFilaHistorialPuestos = (id: number, filaId: number): Promise<FilaHistorialPuesto[]> =>
+  api.delete(`/personal/padron/${id}/historial-puestos/${filaId}`).then((r) => r.data);
 /** Todos los puestos en que estuvo la persona (el actual primero). Solo lectura. */
 export const getHistorialPuestos = (id: number): Promise<FilaHistorialPuesto[]> => api.get(`/personal/padron/${id}/historial-puestos`).then((r) => r.data);
 export interface AvisoQuitarPuesto {
@@ -382,5 +404,6 @@ export interface AvisoQuitarPuesto {
 }
 export const getAvisoQuitarPuesto = (id: number, asignacionId: number): Promise<AvisoQuitarPuesto> =>
   api.get(`/personal/padron/${id}/puestos/${asignacionId}/aviso-quitar`).then((r) => r.data);
-export const quitarPuestoPersona = (id: number, asignacionId: number): Promise<{ persona: PersonaPadron; turnosPorReasignar: number }> =>
-  api.delete(`/personal/padron/${id}/puestos/${asignacionId}`).then((r) => r.data);
+/** `hasta`: último día en el puesto (AAAA-MM-DD, hoy o pasado); sin él, hoy. */
+export const quitarPuestoPersona = (id: number, asignacionId: number, hasta?: string): Promise<{ persona: PersonaPadron; turnosPorReasignar: number }> =>
+  api.delete(`/personal/padron/${id}/puestos/${asignacionId}`, { params: hasta ? { hasta } : undefined }).then((r) => r.data);
