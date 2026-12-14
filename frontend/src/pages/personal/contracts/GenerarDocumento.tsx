@@ -265,6 +265,8 @@ export default function GenerarDocumento() {
   // Datos obligatorios que siguen vacíos; se recalcula con cada tecla.
   const faltantes = fields.filter((f) => f.isRequired !== false && !(values[f.variableName] || '').trim());
   const faltanSet = new Set(faltantes.map((f) => f.variableName));
+  // PUESTO y HORARIO ya no están en la ficha (salen del cargo y del turno del puesto): se escriben aquí mismo, no en la ficha.
+  const faltanEnLaFicha = faltantes.some((f) => f.systemField !== 'PUESTO' && f.systemField !== 'HORARIO');
 
   // Despliega el grupo del campo (si estaba recogido) y lleva la vista y el cursor hasta él.
   const irAlCampo = (variableName: string) => {
@@ -562,7 +564,7 @@ export default function GenerarDocumento() {
                       </button>
                     ))}
                   </div>
-                  {modo === 'GUARDIA' && guardia.cedula && (
+                  {modo === 'GUARDIA' && guardia.cedula && faltanEnLaFicha && (
                     <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <button type="button" className="btn-secondary" onClick={completarEnFicha} style={{ padding: '5px 14px', fontSize: '0.8rem' }}>
                         Completar en la ficha del guardia
