@@ -297,6 +297,9 @@ export interface CPHorarioMensual {
   motivoRechazo: string | null;
   enviadoAt: string | null;
   aprobadoAt: string | null;
+  /** Quién envió / aprobó (2026-12-14). null en horarios anteriores a ese cambio. */
+  enviadoPor?: { id: number; nombre: string } | null;
+  aprobadoPor?: { id: number; nombre: string } | null;
   createdBy: number;
   createdAt: string;
   updatedAt: string;

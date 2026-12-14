@@ -9,6 +9,7 @@ import {
   getContrato,
   getContratos,
 } from '../../../services/contratacion-publica.service';
+import { textoAprobadoPor } from '../../../components/operaciones/horarioAprobacion';
 import { ESTADO_HORARIO_LABEL, TIPO_ENTIDAD_LABEL, type CPHorarioMensual, type CPContrato } from '../../../types/contratacion-publica';
 import { fechaCorta } from '../../../utils/bitacoras';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -234,6 +235,9 @@ export default function HorarioMensualList() {
                       <span className="status-badge" style={{ background: ESTADO_COLOR[h.estado]?.bg, color: ESTADO_COLOR[h.estado]?.fg }}>
                         {ESTADO_HORARIO_LABEL[h.estado] ?? h.estado}
                       </span>
+                      {h.estado === 'APROBADO' && (
+                        <div style={{ fontSize: '0.72rem', color: '#276749', marginTop: 3 }}>{textoAprobadoPor(h)}</div>
+                      )}
                     </td>
                     <td>
                       <div className="acciones-iconos" style={{ alignItems: 'center' }}>

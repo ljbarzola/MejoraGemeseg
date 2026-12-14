@@ -27,6 +27,8 @@ import ExportarHorarioModal from './ExportarHorarioModal';
 import { mensajeEliminarHorario } from '../../../utils/horarioEliminar';
 import EjecutadoModal from './EjecutadoModal';
 import { cedulaMostrable } from '../../../utils/postulacionValidacion';
+import { usePerm } from '../../../contexts/PermissionsContext';
+import { textoAprobadoPor, textoEnviadoPor } from '../../../components/operaciones/horarioAprobacion';
 
 // Inicial del día de la semana en español, lunes primero (fila de encabezado).
 const DIA_INICIAL = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -88,6 +90,9 @@ export default function HorarioMensualEditor() {
   const volverA = (location.state as { volverA?: string } | null)?.volverA ?? '/operaciones/horarios';
   const volverAlContrato = volverA.startsWith('/operaciones/contratos');
   const { id } = useParams();
+  // Los horarios son de Operaciones: sin «escribir» ahí se ve todo, pero no se edita, envía, aprueba ni elimina
+  // (el servidor responde 403 a todo eso).
+  const puedeEscribir = usePerm().canWrite('OPERACIONES');
   const horarioId = Number(id);
 
   const [horario, setHorario] = useState<CPHorarioMensual | null>(null);
@@ -142,7 +147,7 @@ export default function HorarioMensualEditor() {
 
   useEffect(load, [horarioId]);
 
-  const editable = horario?.estado === 'BORRADOR';
+  const editable = horario?.estado === 'BORRADOR' && puedeEscribir;
   const fechas = useMemo(
     () => (horario ? listaFechas(horario.fechaInicio, horario.fechaFin) : []),
     [horario],
@@ -285,7 +290,7 @@ export default function HorarioMensualEditor() {
   if (loading) return <div className="page-container"><div className="loading-state">Cargando horario...</div></div>;
   if (!horario) return <div className="page-container"><div className="empty-state">Horario no encontrado.</div></div>;
 
-  const permitidas = TRANSICIONES[horario.estado] || [];
+  const permitidas = puedeEscribir ? TRANSICIONES[horario.estado] || [] : [];
   const puestoPatron = patronPuestoId != null ? puestos.find((p) => p.id === patronPuestoId) : undefined;
 
   return (
@@ -318,13 +323,15 @@ export default function HorarioMensualEditor() {
                 <Repeat size={16} /> Intercambiar turno
               </button>
             )}
-            <button
-              className="btn-secondary"
-              style={{ color: '#c53030' }}
-              onClick={async () => setConfirmandoEliminar(await mensajeEliminarHorario(horario.id, horario.estado))}
-            >
-              <Trash2 size={16} /> Eliminar
-            </button>
+            {puedeEscribir && (
+              <button
+                className="btn-secondary"
+                style={{ color: '#c53030' }}
+                onClick={async () => setConfirmandoEliminar(await mensajeEliminarHorario(horario.id, horario.estado))}
+              >
+                <Trash2 size={16} /> Eliminar
+              </button>
+            )}
             {permitidas.includes('ENVIADO') && (
               <button className="auth-btn" disabled={cambiandoEstado} onClick={() => setConfirmandoEstado('ENVIADO')}>
                 <Send size={16} /> Pedir aprobación
@@ -356,10 +363,17 @@ export default function HorarioMensualEditor() {
 
       {!editable && (
         <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.82rem', color: '#2b6cb0' }}>
-          Este horario está <strong>{ESTADO_HORARIO_LABEL[horario.estado] ?? horario.estado}</strong> — la matriz es de solo lectura. Solo se puede editar en Borrador.
+          Este horario está <strong>{ESTADO_HORARIO_LABEL[horario.estado] ?? horario.estado}</strong> — la matriz es de solo lectura. {horario.estado === 'BORRADOR' ? 'Tu permiso en Operaciones es solo de consulta.' : 'Solo se puede editar en Borrador.'}
           {horario.estado === 'RECHAZADO' && horario.motivoRechazo && (
             <div style={{ marginTop: '6px' }}>Motivo de rechazo: {horario.motivoRechazo}</div>
           )}
+        </div>
+      )}
+
+      {(textoEnviadoPor(horario) || textoAprobadoPor(horario)) && (
+        <div data-testid="horario-quien-aprobo" style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginBottom: '16px', fontSize: '0.82rem', color: '#276749' }}>
+          {textoEnviadoPor(horario) && <span style={{ color: '#2b6cb0' }}>{textoEnviadoPor(horario)}</span>}
+          {textoAprobadoPor(horario) && <strong>{textoAprobadoPor(horario)}</strong>}
         </div>
       )}
 

@@ -32,6 +32,7 @@ import DateInput from '../../../components/common/DateInput';
 import PuestoFormModal from '../puestos/PuestoFormModal';
 import DotacionPuestoModal from '../puestos/DotacionPuestoModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 import { textoTurnos } from '../puestos/turnosPuesto';
 import { getInventarioPorContrato } from '../../../services/inventario.service';
@@ -85,6 +86,10 @@ export default function ContratoDetail() {
   const contratoId = Number(id);
   // En Contratación Pública no se ven los horarios (son de Operaciones): ni la pestaña ni su consulta.
   const { enCP, base, modulo, puedeEditar } = useModuloContratos();
+  // Informes: son de Contratación Pública aunque se abran desde el contrato en Operaciones.
+  const { canView, canWrite } = usePerm();
+  const puedeCrearInforme = canWrite('CONTRATACION_PUBLICA');
+  const puedeVerInforme = canView('CONTRATACION_PUBLICA');
   const tabs = TABS.filter((t) => !(enCP && (t === 'HORARIOS' || t === 'INVENTARIO')));
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
@@ -458,7 +463,7 @@ export default function ContratoDetail() {
         {tab === 'PUESTOS' && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
-              {puestos.length > 0 && !enCP && (
+              {puestos.length > 0 && !enCP && puedeEditar && (
                 <button className="btn-secondary" style={{ marginRight: 10 }} onClick={() => navigate(`/operaciones/horarios?contratoId=${contratoId}&nuevo=1`)}>
                   <CalendarPlus size={16} /> Crear horario
                 </button>
@@ -483,7 +488,7 @@ export default function ContratoDetail() {
                       <th>Cant. guardias</th>
                       <th>Guardias asignados</th>
                       {!enCP && <th>Armas y equipo</th>}
-                      <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
+                      {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -512,7 +517,7 @@ export default function ContratoDetail() {
                             })()}
                           </td>
                         )}
-                        <td className="col-acciones">
+                        {puedeEditar && <td className="col-acciones">
                           <RowActionsMenu
                             label={`Acciones de ${p.nombre}`}
                             actions={[
@@ -521,7 +526,7 @@ export default function ContratoDetail() {
                               { label: 'Eliminar puesto', icon: <Trash2 size={15} />, danger: true, onClick: () => setConfirmandoEliminarPuesto(p) },
                             ]}
                           />
-                        </td>
+                        </td>}
                       </tr>
                     ))}
                   </tbody>
@@ -541,11 +546,13 @@ export default function ContratoDetail() {
 
         {tab === 'ADENDAS' && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
-              <button className="auth-btn" onClick={() => setShowAdendaForm((v) => !v)}>
-                <Plus size={16} /> Nueva Adenda
-              </button>
-            </div>
+            {puedeEditar && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
+                <button className="auth-btn" onClick={() => setShowAdendaForm((v) => !v)}>
+                  <Plus size={16} /> Nueva Adenda
+                </button>
+              </div>
+            )}
 
             {showAdendaForm && (
               <form onSubmit={handleSubmitAdenda} style={{ display: 'flex', flexDirection: 'column', gap: '12px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '16px', marginBottom: '16px' }}>
@@ -580,7 +587,7 @@ export default function ContratoDetail() {
               <div className="tasks-table-wrapper">
                 <table className="tasks-table">
                   <thead>
-                    <tr><th>Número</th><th>Descripción</th><th>Vigencia</th><th style={{ textAlign: 'right' }}>Acciones</th></tr>
+                    <tr><th>Número</th><th>Descripción</th><th>Vigencia</th>{puedeEditar && <th style={{ textAlign: 'right' }}>Acciones</th>}</tr>
                   </thead>
                   <tbody>
                     {contrato.adendas!.map((a) => (
@@ -588,13 +595,13 @@ export default function ContratoDetail() {
                         <td style={{ fontWeight: 600 }}>{a.numero}</td>
                         <td><span className="truncate">{a.descripcion || '—'}</span></td>
                         <td style={{ fontSize: '0.82rem' }}>{a.fechaInicio ? `${formatFecha(a.fechaInicio)} — ${formatFecha(a.fechaFin || '')}` : '—'}</td>
-                        <td style={{ textAlign: 'right' }}>
+                        {puedeEditar && <td style={{ textAlign: 'right' }}>
                           <div className="acciones-iconos">
                             <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar adenda" aria-label="Eliminar adenda" onClick={() => setConfirmandoEliminarAdenda(a.id)}>
                               <Trash2 size={16} />
                             </button>
                           </div>
-                        </td>
+                        </td>}
                       </tr>
                     ))}
                   </tbody>
@@ -606,7 +613,7 @@ export default function ContratoDetail() {
 
         {tab === 'ADJUNTOS' && (
           <div>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
+            {puedeEditar && <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
               <select className="filter-select" value={adjuntoTipo} onChange={(e) => setAdjuntoTipo(e.target.value)}>
                 <option value="CONTRATO">Contrato</option>
                 <option value="POLIZA">Póliza</option>
@@ -616,7 +623,7 @@ export default function ContratoDetail() {
               <button className="auth-btn" onClick={() => fileInputRef.current?.click()} disabled={uploadingAdjunto} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Upload size={16} /> {uploadingAdjunto ? 'Subiendo...' : 'Subir Adjunto'}
               </button>
-            </div>
+            </div>}
 
             {(contrato.adjuntos?.length || 0) === 0 ? (
               <div className="empty-state">No hay adjuntos cargados.</div>
@@ -632,9 +639,11 @@ export default function ContratoDetail() {
                       <button type="button" className="btn-secondary icon-btn" title="Descargar" aria-label="Descargar" onClick={() => abrirAdjunto(a)}>
                         <Download size={16} />
                       </button>
-                      <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setConfirmandoEliminarAdjunto(a.id)}>
-                        <Trash2 size={16} />
-                      </button>
+                      {puedeEditar && (
+                        <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setConfirmandoEliminarAdjunto(a.id)}>
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -683,7 +692,7 @@ export default function ContratoDetail() {
 
         {tab === 'INFORMES' && (
           <div>
-            {!sinAccesoInformes && (
+            {!sinAccesoInformes && puedeCrearInforme && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
                 <button className="auth-btn" onClick={() => navigate(`/contratacion-publica/informes/nuevo?contratoId=${contratoId}`)}>
                   <FileSignature size={16} /> Nuevo Informe
@@ -709,7 +718,7 @@ export default function ContratoDetail() {
                         <td style={{ fontWeight: 600 }}>{MESES[inf.mes - 1]} {inf.anio}</td>
                         <td><span className="status-badge">{inf.estado === 'GENERADO' ? 'Generado' : 'Borrador'}</span></td>
                         <td style={{ textAlign: 'right' }}>
-                          <button className="btn-secondary" onClick={() => navigate(`/contratacion-publica/informes/${inf.id}`)}>Abrir</button>
+                          {puedeVerInforme ? <button className="btn-secondary" onClick={() => navigate(`/contratacion-publica/informes/${inf.id}`)}>Abrir</button> : <span style={{ color: '#a0aec0' }}>—</span>}
                         </td>
                       </tr>
                     ))}
