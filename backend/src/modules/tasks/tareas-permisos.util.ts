@@ -64,7 +64,7 @@ export function permisosDeTarea(
   } else {
     mover =
       (ctx.rolEnProyecto != null && ctx.rolEnProyecto !== 'VIEWER') ||
-      actor.role === UserRole.ADMIN;
+      admin; // admin de ESA empresa (antes: cualquier ADMIN, aunque fuera de otra empresa)
   }
   const comentar = mover || enTarea;
 
