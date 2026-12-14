@@ -1,20 +1,22 @@
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { Tag, Clock, Smartphone, Mail } from 'lucide-react';
+import { Tag, Clock, Smartphone, Mail, Package } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import PageTabs from '../../../components/common/PageTabs';
 import CodigosTurnoConfig from './CodigosTurnoConfig';
+import InventarioConfig from './InventarioConfig';
 import HorasTurnoModal from '../bitacoras/HorasTurnoModal';
 import AvisoHorasCodigos from '../../../components/operaciones/AvisoHorasCodigos';
 import AppGuardiaConfig from './guardia/AppGuardiaConfig';
 import CorreoEnvioPanel from '../../../components/personal/CorreoEnvioPanel';
 
-type Pestana = 'codigos' | 'horas' | 'guardia' | 'correo';
+type Pestana = 'codigos' | 'horas' | 'guardia' | 'inventario' | 'correo';
 
 const PESTANAS = [
   { key: 'codigos' as const, label: 'Códigos de turno', icon: Tag },
   { key: 'horas' as const, label: 'Horario de los turnos', icon: Clock },
   { key: 'guardia' as const, label: 'App del guardia', icon: Smartphone },
+  { key: 'inventario' as const, label: 'Inventario', icon: Package },
   { key: 'correo' as const, label: 'Correo de envío', icon: Mail },
 ];
 
@@ -42,7 +44,7 @@ export default function ConfiguracionOperacionesPage() {
       <OperacionesPageHeader
         pantalla="configuracion"
         title="Configuración"
-        description="Lo que se ajusta una vez: los códigos y el horario de los turnos, y la app del guardia (celulares, PIN, puestos, consignas y llegada). La configuración de los viajes de custodia está en el menú Custodias."
+        description="Lo que se ajusta una vez: los códigos y el horario de los turnos, la app del guardia (celulares, PIN, puestos, consignas y llegada) y el plazo del mantenimiento de las armas. La configuración de los viajes de custodia está en el menú Custodias."
       />
 
       <PageTabs
@@ -55,6 +57,7 @@ export default function ConfiguracionOperacionesPage() {
       {pestana === 'codigos' && <CodigosTurnoConfig />}
       {pestana === 'horas' && <><AvisoHorasCodigos enConfiguracion /><HorasTurnoModal embebido puedeEditar={puedeEditar} /></>}
       {pestana === 'guardia' && <AppGuardiaConfig puedeEscribir={puedeEditar} />}
+      {pestana === 'inventario' && <InventarioConfig puedeEscribir={puedeEditar} />}
       {pestana === 'correo' && <CorreoEnvioPanel modulo="OPERACIONES" />}
     </div>
   );

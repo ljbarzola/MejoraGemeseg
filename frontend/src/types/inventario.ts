@@ -3,6 +3,8 @@ export type TipoMovimiento = 'ENTRADA' | 'ENTREGA' | 'DEVOLUCION' | 'BAJA' | 'AJ
 export type EstadoStock = 'SIN_STOCK' | 'BAJO_MINIMO' | 'NORMAL' | 'SOBRE_MAXIMO';
 export type EstadoArma = 'DISPONIBLE' | 'ASIGNADA' | 'MANTENIMIENTO' | 'BAJA';
 export type EstadoPermiso = 'SIN_PERMISO' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO';
+/** Mantenimiento = la revisión a fondo del arma. Es distinto de la vigencia del permiso. */
+export type EstadoMantenimiento = 'AL_DIA' | 'POR_VENCER' | 'VENCIDO' | 'SIN_REGISTRO';
 export type ClaseArma = 'PISTOLA' | 'REVOLVER' | 'ESCOPETA' | 'OTRA';
 export type CategoriaArma = 'LETAL' | 'TRAUMATICA' | 'FOGUEO' | 'LETAL_MOVIL';
 
@@ -36,6 +38,39 @@ export const ESTADO_PERMISO_LABEL: Record<EstadoPermiso, string> = {
   VIGENTE: 'Vigente',
   POR_VENCER: 'Por vencer',
   VENCIDO: 'Vencido',
+};
+export const ESTADO_MANTENIMIENTO_LABEL: Record<EstadoMantenimiento, string> = {
+  AL_DIA: 'Al día',
+  POR_VENCER: 'Por vencer',
+  VENCIDO: 'Vencido',
+  SIN_REGISTRO: 'Sin registro',
+};
+/** Listas del mantenimiento: las mismas claves que el servidor (inventario.util.ts). */
+export type TipoMantenimiento = 'PREVENTIVO' | 'CORRECTIVO' | 'INSPECCION' | 'INCIDENTE';
+export type TrabajoMantenimiento =
+  | 'LIMPIEZA_LUBRICACION' | 'PRUEBA_FUNCIONAMIENTO' | 'CAMBIO_PIEZAS' | 'CANON_ANIMA'
+  | 'RESORTES' | 'CARGADORES' | 'AJUSTE_CALIBRACION' | 'PRUEBA_TIRO';
+export type ResultadoMantenimiento = 'APTA' | 'APTA_OBSERVACIONES' | 'NO_APTA';
+export const TIPO_MANTENIMIENTO_LABEL: Record<TipoMantenimiento, string> = {
+  PREVENTIVO: 'Preventivo / limpieza',
+  CORRECTIVO: 'Correctivo / reparación',
+  INSPECCION: 'Inspección técnica',
+  INCIDENTE: 'Revisión por disparo o incidente',
+};
+export const TRABAJO_MANTENIMIENTO_LABEL: Record<TrabajoMantenimiento, string> = {
+  LIMPIEZA_LUBRICACION: 'Limpieza y lubricación',
+  PRUEBA_FUNCIONAMIENTO: 'Revisión de funcionamiento (prueba en seco)',
+  CAMBIO_PIEZAS: 'Cambio de piezas',
+  CANON_ANIMA: 'Revisión del cañón y ánima',
+  RESORTES: 'Revisión de resortes',
+  CARGADORES: 'Revisión del cargador o cargadores',
+  AJUSTE_CALIBRACION: 'Ajuste o calibración',
+  PRUEBA_TIRO: 'Prueba de tiro',
+};
+export const RESULTADO_MANTENIMIENTO_LABEL: Record<ResultadoMantenimiento, string> = {
+  APTA: 'Apta para servicio',
+  APTA_OBSERVACIONES: 'Apta con observaciones',
+  NO_APTA: 'No apta, requiere reparación',
 };
 export const CATEGORIA_ARMA_LABEL: Record<CategoriaArma, string> = {
   LETAL: 'Letal',
@@ -139,6 +174,41 @@ export interface Arma {
   municiones: number | null;
   ciudad: string | null;
   uso: string | null;
+  /** Fecha del mantenimiento más reciente (null = sin registro). */
+  ultimoMantenimiento: string | null;
+  /** Cómo salió el último mantenimiento (null si no se anotó). */
+  ultimoResultadoMantenimiento: ResultadoMantenimiento | null;
+  /** Día en que se cumple el plazo del último mantenimiento. */
+  proximoMantenimiento: string | null;
+  mantenimiento: EstadoMantenimiento;
+  /** Días que faltan para cumplir el plazo (negativo = ya pasó). */
+  diasParaMantenimiento: number | null;
+}
+
+export interface MantenimientoArma {
+  id: number;
+  fecha: string;
+  realizadoPor: string;
+  observaciones: string | null;
+  registradoPorNombre: string;
+  createdAt: string;
+  /** Null en los registros anteriores a estos campos. */
+  tipo: TipoMantenimiento | null;
+  trabajos: TrabajoMantenimiento[];
+  piezas: string[];
+  resultado: ResultadoMantenimiento | null;
+  costo: number | null;
+}
+
+export interface DatosMantenimiento {
+  fecha: string;
+  realizadoPor: string;
+  observaciones?: string | null;
+  tipo?: TipoMantenimiento | null;
+  trabajos?: TrabajoMantenimiento[];
+  piezas?: string[];
+  resultado?: ResultadoMantenimiento | null;
+  costo?: number | null;
 }
 
 export interface EventoArma {

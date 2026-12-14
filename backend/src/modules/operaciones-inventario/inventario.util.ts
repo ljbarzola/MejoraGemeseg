@@ -189,3 +189,73 @@ export function motivoNoSePuede(
       return estado === 'ASIGNADA' ? 'Esta arma está asignada: primero devuélvela.' : null;
   }
 }
+
+// ───────────── Mantenimiento de armas (revisión a fondo; distinto del permiso) ─────────────
+
+/** Cada cuántos meses toca el mantenimiento si la empresa no lo cambió. */
+export const MESES_MANTENIMIENTO_DEFECTO = 6;
+/** Días de aviso (naranja) antes de cumplirse el plazo del mantenimiento. */
+export const DIAS_AVISO_MANTENIMIENTO = 30;
+export const ANIO_MIN_MANTENIMIENTO = 1950;
+export const ANIO_MAX_MANTENIMIENTO = 2100;
+
+/**
+ * Qué clase de mantenimiento fue. Una sola opción por registro. (Los registros anteriores a estas listas, o los
+ * que solo marcaron «Volvió del mantenimiento», quedan sin tipo.)
+ */
+export const TIPOS_MANTENIMIENTO = ['PREVENTIVO', 'CORRECTIVO', 'INSPECCION', 'INCIDENTE'] as const;
+export type TipoMantenimiento = (typeof TIPOS_MANTENIMIENTO)[number];
+
+/**
+ * Trabajos que se le pueden hacer al arma en un mantenimiento (varios por registro). Son los de una revisión de
+ * armero: limpieza, prueba de funcionamiento, piezas, cañón, resortes, cargadores, ajuste y prueba de tiro.
+ */
+export const TRABAJOS_MANTENIMIENTO = [
+  'LIMPIEZA_LUBRICACION',
+  'PRUEBA_FUNCIONAMIENTO',
+  'CAMBIO_PIEZAS',
+  'CANON_ANIMA',
+  'RESORTES',
+  'CARGADORES',
+  'AJUSTE_CALIBRACION',
+  'PRUEBA_TIRO',
+] as const;
+export type TrabajoMantenimiento = (typeof TRABAJOS_MANTENIMIENTO)[number];
+
+export const RESULTADOS_MANTENIMIENTO = ['APTA', 'APTA_OBSERVACIONES', 'NO_APTA'] as const;
+export type ResultadoMantenimiento = (typeof RESULTADOS_MANTENIMIENTO)[number];
+
+export const MAX_PIEZAS_MANTENIMIENTO = 10;
+
+export type EstadoMantenimiento = 'AL_DIA' | 'POR_VENCER' | 'VENCIDO' | 'SIN_REGISTRO';
+
+/** true si `iso` (AAAA-MM-DD) es un día real entre 1950 y 2100. */
+export function fechaMantenimientoValida(iso: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const y = +iso.slice(0, 4);
+  if (y < ANIO_MIN_MANTENIMIENTO || y > ANIO_MAX_MANTENIMIENTO) return false;
+  const d = new Date(`${iso}T00:00:00.000Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === iso;
+}
+
+/** Suma meses a un día AAAA-MM-DD; si el mes de llegada es más corto, cae en su último día (31 ene + 1 = 28 feb). */
+export function sumarMeses(iso: string, meses: number): string {
+  const y = +iso.slice(0, 4);
+  const m = +iso.slice(5, 7) - 1 + meses;
+  const dia = +iso.slice(8, 10);
+  const ultimo = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(dia, ultimo))).toISOString().slice(0, 10);
+}
+
+/** Día en que vence el plazo del último mantenimiento (null si no hay registro). */
+export function proximoMantenimiento(ultimo: string | null | undefined, meses: number): string | null {
+  return ultimo ? sumarMeses(ultimo, meses) : null;
+}
+
+/** Al día; por vencer (faltan 30 días o menos); vencido (el plazo ya pasó) o sin registro. */
+export function estadoMantenimiento(ultimo: string | null | undefined, meses: number, hoy: string): EstadoMantenimiento {
+  const proximo = proximoMantenimiento(ultimo, meses);
+  if (!proximo) return 'SIN_REGISTRO';
+  if (proximo < hoy) return 'VENCIDO';
+  return diasEntre(hoy, proximo) <= DIAS_AVISO_MANTENIMIENTO ? 'POR_VENCER' : 'AL_DIA';
+}
