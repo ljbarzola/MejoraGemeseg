@@ -12,7 +12,7 @@ import AjusteFormModal from '../../components/contabilidad/AjusteFormModal';
 import AjustesModal from '../../components/contabilidad/AjustesModal';
 import RegistrarPagoModal from '../../components/contabilidad/RegistrarPagoModal';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -43,7 +43,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'referencia', label: 'Referencia' },
 ];
 const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'tipo', 'cliente', 'monto', 'ajuste', 'total'];
-const ANCHO: Record<string, number> = { estado: 95, empresa: 100, cedula: 115, fecha: 100, guia: 95, rol: 90, tipo: 90, cliente: 110, placa: 100, monto: 85, ajuste: 90, total: 85, pagadoEn: 110, referencia: 150 };
+const ANCHO: Record<string, number> = { estado: 95, empresa: 112, cedula: 115, fecha: 100, guia: 95, rol: 90, tipo: 90, cliente: 98, placa: 100, monto: 85, ajuste: 90, total: 85, pagadoEn: 110, referencia: 150 };
 const COLUMNAS_EXPORTAR = [{ key: 'persona', label: 'Persona' }, ...COLUMNAS];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -154,16 +154,24 @@ export default function PagosPage() {
   }, [cf.filas, busqueda]);
 
   // Cifras de lo que se ve: cambian con cada filtro (por ejemplo, al filtrar una persona se ve lo que ganó).
-  const resumen = useMemo(() => ({
-    total: filas.reduce((s, p) => s + p.total, 0),
-    porPagar: filas.filter((p) => !p.pagado && !p.sinTarifa).reduce((s, p) => s + p.total, 0),
-    pagado: filas.filter((p) => p.pagado).reduce((s, p) => s + p.total, 0),
-    pendientes: filas.filter((p) => !p.pagado && !p.sinTarifa),
-    pagos: filas.length,
-    personas: new Set(filas.map((p) => p.cedula || p.persona)).size,
-    viajes: new Set(filas.map((p) => p.numeroGuia)).size,
-    sinTarifa: filas.filter((p) => p.sinTarifa).length,
-  }), [filas]);
+  // Con solo algunas empresas marcadas, lo que no se puede asignar a ninguna («Por asignar») se cuenta APARTE, sin mezclarlo.
+  const resumen = useMemo(() => {
+    const sinEmpresa = (p: Pago) => !p.pagado && p.emisorId === null;
+    const base = todas ? filas : filas.filter((p) => !sinEmpresa(p));
+    const porAsignar = todas ? [] : filas.filter((p) => sinEmpresa(p) && !p.sinTarifa);
+    return {
+      total: base.reduce((s, p) => s + p.total, 0),
+      porPagar: base.filter((p) => !p.pagado && !p.sinTarifa).reduce((s, p) => s + p.total, 0),
+      pagado: base.filter((p) => p.pagado).reduce((s, p) => s + p.total, 0),
+      pendientes: base.filter((p) => !p.pagado && !p.sinTarifa),
+      porAsignarTotal: porAsignar.reduce((s, p) => s + p.total, 0),
+      porAsignarN: porAsignar.length,
+      pagos: base.length,
+      personas: new Set(base.map((p) => p.cedula || p.persona)).size,
+      viajes: new Set(base.map((p) => p.numeroGuia)).size,
+      sinTarifa: base.filter((p) => p.sinTarifa).length,
+    };
+  }, [filas, todas]);
 
   // Los viajes sin tarifa, juntados por tipo (con el día más antiguo), para el aviso de arriba. Se calcula con todos los
   // pagos, no con lo filtrado: es algo pendiente de configurar, no de la vista.
@@ -238,8 +246,8 @@ export default function PagosPage() {
 
       {!todas && (
         <p style={{ margin: '12px 0 0', fontSize: '0.8rem', color: '#4a5568' }}>
-          Se ven los pagos ya registrados de {ids.map((id) => emisores.find((e) => e.id === id)?.nombre).filter(Boolean).join(', ')}.
-          Los viajes por pagar aún no tienen empresa: se ven siempre y la eliges al registrar el pago.
+          Se ven los pagos de {ids.map((id) => emisores.find((e) => e.id === id)?.nombre).filter(Boolean).join(', ')}; los viajes por pagar se reparten según la línea de servicio de su cliente.
+          Los que no se pueden asignar a una empresa salen como «Por asignar» y se suman aparte (+ $ por asignar); la empresa se confirma al registrar el pago.
         </p>
       )}
 
@@ -272,7 +280,7 @@ export default function PagosPage() {
       <div style={{ marginTop: 16 }}>
         <KpiFila>
           <Contador titulo="Total de lo que ves" valor={dinero(resumen.total)} color="#2f855a" detalle={hayFiltros ? 'Con los filtros aplicados' : 'Todos los pagos'} />
-          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" detalle={`${resumen.pendientes.length} pago(s) pendiente(s)`} />
+          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" detalle={resumen.porAsignarN > 0 ? `+ ${dinero(resumen.porAsignarTotal)} por asignar` : `${resumen.pendientes.length} pago(s) pendiente(s)`} />
           <Contador titulo="Pagado" valor={dinero(resumen.pagado)} color="#2b6cb0" detalle="Ya registrado como pagado" />
           <Contador titulo="Personas" valor={resumen.personas} color="#d97706" detalle="Choferes y custodios" />
           <Contador titulo="Viajes" valor={resumen.viajes} color="#6b46c1" detalle="Que llegaron a su destino" />
@@ -352,9 +360,9 @@ export default function PagosPage() {
                         case 'empresa':
                           return (
                             <td key={k}>
-                              <span className="truncate" style={p.emisorNombre ? { fontWeight: 600 } : { color: '#a0aec0' }}
+                              <span className="truncate" style={p.emisorNombre ? undefined : { color: '#a0aec0' }}
                                 title={p.emisorNombre ? undefined : 'Se elige la empresa al registrar el pago'}>
-                                {p.emisorNombre || POR_ASIGNAR}
+                                {empresaCorta(p.emisorNombre) || POR_ASIGNAR}
                               </span>
                             </td>
                           );

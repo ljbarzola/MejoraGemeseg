@@ -41,9 +41,10 @@ export class CobroRecordatoriosController {
 
   @Get('historial')
   @Section('CONTABILIDAD', 'view')
-  historial(@Req() req: any, @Query('facturaId') facturaId?: string) {
+  async historial(@Req() req: any, @Query('facturaId') facturaId?: string, @Query('emisores') emisores?: string) {
     const id = facturaId ? Number(facturaId) : undefined;
-    return this.service.historial(this.empresa(req), Number.isInteger(id) ? id : undefined);
+    const companyId = this.empresa(req);
+    return this.service.historial(companyId, Number.isInteger(id) ? id : undefined, await this.emisores.resolver(companyId, emisores));
   }
 
   @Post('enviar')

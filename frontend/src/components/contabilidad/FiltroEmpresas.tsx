@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Building2, Check, ChevronDown } from 'lucide-react';
-import { marcarEmpresas, useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { descartarAvisoEmpresas, marcarEmpresas, useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { useToast } from '../../contexts/ToastContext';
 
 /**
  * Filtro «Empresas» de TODAS las pantallas de Contabilidad (arriba a la derecha, en `actions` del PageHeader, primero).
@@ -9,7 +10,14 @@ import { marcarEmpresas, useEmpresasContab } from '../../services/contabilidad-e
  * lo marcado. Se recuerda por persona y se mantiene al cambiar de pantalla (ver contabilidad-empresas.service.ts).
  */
 export default function FiltroEmpresas() {
-  const { emisores, ids, todas, cargado } = useEmpresasContab();
+  const { emisores, ids, todas, cargado, aviso } = useEmpresasContab();
+  const { showToast } = useToast();
+  // Un filtro guardado con empresas que ya no existen se limpia solo; se avisa una vez para que no quede un estado confuso.
+  useEffect(() => {
+    if (!aviso) return;
+    showToast(aviso, 'info');
+    descartarAvisoEmpresas();
+  }, [aviso, showToast]);
   const [abierto, setAbierto] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const raiz = useRef<HTMLDivElement>(null);

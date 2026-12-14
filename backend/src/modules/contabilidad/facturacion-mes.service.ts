@@ -50,8 +50,8 @@ export class FacturacionMesService {
 
   /** Contratos ya cubiertos por una factura viva (no anulada) del mes: los de la tabla nueva y los de `agreementId`. */
   async cubiertosDelMes(companyId: number, mes: string) {
-    const filas = await this.prisma.$queryRaw<{ agreementId: number; facturaId: number; numero: string | null; estado: string }[]>`
-      SELECT x."agreementId", f."id" AS "facturaId", f."numero", f."estado" FROM (
+    const filas = await this.prisma.$queryRaw<{ agreementId: number; facturaId: number; numero: string | null; estado: string; emisorId: number | null }[]>`
+      SELECT x."agreementId", f."id" AS "facturaId", f."numero", f."estado", f."emisorId" FROM (
         SELECT "agreementId", "facturaId" FROM "ContabFacturaContrato" WHERE "companyId" = ${companyId} AND "periodo" = ${mes}
         UNION
         SELECT "agreementId", "id" FROM "ContabFactura"
@@ -105,6 +105,8 @@ export class FacturacionMesService {
       pilaresDe.set(sc.id, [...(pilaresDe.get(sc.id) ?? []), ...c.services.map((s) => s.service.pilar)]);
       const hecha = cubiertos.get(c.id);
       if (hecha) {
+        // «Ya facturado» solo se muestra si lo facturó una de las empresas marcadas; de todos modos el contrato no se vuelve a ofrecer (una factura por contrato y mes, de cualquier empresa).
+        if (emisorIds && hecha.emisorId !== null && !emisorIds.includes(hecha.emisorId)) continue;
         cli.yaFacturados.push({ agreementId: c.id, facturaId: hecha.facturaId, numero: hecha.numero, estado: hecha.estado });
       } else {
         cli.contratos.push({
@@ -121,7 +123,9 @@ export class FacturacionMesService {
       cli.emisorSugeridoNombre = cli.emisorSugeridoId ? nombres.get(cli.emisorSugeridoId) ?? null : null;
     }
     // Con el filtro de empresas: los clientes de las empresas marcadas y los que no tienen una sugerida clara.
-    const visibles = [...clientes.values()].filter((c) => !emisorIds || c.emisorSugeridoId === null || emisorIds.includes(c.emisorSugeridoId));
+    const visibles = [...clientes.values()]
+      .filter((c) => c.contratos.length > 0 || c.yaFacturados.length > 0)
+      .filter((c) => !emisorIds || c.emisorSugeridoId === null || emisorIds.includes(c.emisorSugeridoId));
     return {
       mes: mesIn,
       clientes: visibles.sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es')),

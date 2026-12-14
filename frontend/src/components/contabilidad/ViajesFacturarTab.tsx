@@ -9,6 +9,7 @@ import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useToast } from '../../contexts/ToastContext';
 import { facturarViajes, getViajesPorFacturar, type ViajePorFacturar } from '../../services/contabilidad.service';
 import CampoEmpresa from './CampoEmpresa';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 
@@ -32,6 +33,7 @@ export default function ViajesFacturarTab({
   const [error, setError] = useState('');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   const [precios, setPrecios] = useState(false);
+  const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
     setLoading(true);
@@ -40,10 +42,11 @@ export default function ViajesFacturarTab({
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los viajes. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
   }, [periodo.desde, periodo.hasta]);
-  useEffect(() => { setElegidos(new Set()); cargar(); }, [cargar, version]);
+  useEffect(() => { setElegidos(new Set()); cargar(); }, [cargar, version, claveEmpresas]);
 
   const cf = useColumnFilters<ViajePorFacturar>(viajes, [
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (v) => v.cliente },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (v) => v.emisorSugeridoNombre ?? 'Por asignar' },
     { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (v) => v.numeroGuia },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', etiquetasConocidas: TIPO_LABEL, getValues: (v) => ({ valor: v.tipo, etiqueta: TIPO_LABEL[v.tipo] ?? v.tipo }) },
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (v) => v.fecha },
@@ -93,6 +96,7 @@ export default function ViajesFacturarTab({
                 <tr>
                   {puedeEscribir && <th style={{ width: 36 }}><span className="visually-hidden">Elegir</span></th>}
                   <th>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
+                  {variasMarcadas && <th style={{ width: 130 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
                   <th>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
                   <th>Tipo <ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
                   <th>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
@@ -101,7 +105,7 @@ export default function ViajesFacturarTab({
               </thead>
               <tbody>
                 {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={puedeEscribir ? 6 : 5} mensaje="No hay viajes que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                  <FilaSinResultados columnas={(puedeEscribir ? 6 : 5) + (variasMarcadas ? 1 : 0)} mensaje="No hay viajes que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
                 )}
                 {cf.filas.map((v) => {
                   const otroCliente = !!clienteElegido && clienteElegido !== v.cliente;
@@ -114,6 +118,13 @@ export default function ViajesFacturarTab({
                         </td>
                       )}
                       <td><span className="truncate" style={{ fontWeight: 600 }} title={v.cliente}>{v.cliente}</span></td>
+                      {variasMarcadas && (
+                        <td>
+                          {v.emisorSugeridoNombre
+                            ? <span className="truncate" title={`Sugerida por la línea de servicio: ${v.emisorSugeridoNombre}`} style={{ fontStyle: 'italic' }}>{empresaCorta(v.emisorSugeridoNombre)}</span>
+                            : <span style={{ color: '#a0aec0' }} title="No se puede deducir: se elige al facturar">Por asignar</span>}
+                        </td>
+                      )}
                       <td style={{ fontFamily: 'monospace' }}>{v.numeroGuia}</td>
                       <td>{TIPO_LABEL[v.tipo] ?? v.tipo}</td>
                       <td>{textoDia(v.fecha)}</td>
@@ -130,6 +141,7 @@ export default function ViajesFacturarTab({
       {precios && clienteElegido && (
         <PreciosViajesModal
           cliente={clienteElegido}
+          sugerida={elegidosLista.every((v) => v.emisorSugeridoId === elegidosLista[0].emisorSugeridoId) ? elegidosLista[0].emisorSugeridoId : null}
           tipos={tipos}
           cantidades={Object.fromEntries(tipos.map((t) => [t, elegidosLista.filter((v) => v.tipo === t).length]))}
           ids={elegidosLista.map((v) => v.id)}
@@ -142,9 +154,10 @@ export default function ViajesFacturarTab({
 }
 
 function PreciosViajesModal({
-  cliente, tipos, cantidades, ids, onClose, onCreada,
+  cliente, sugerida, tipos, cantidades, ids, onClose, onCreada,
 }: {
   cliente: string;
+  sugerida: number | null;
   tipos: string[];
   cantidades: Record<string, number>;
   ids: number[];
@@ -153,7 +166,7 @@ function PreciosViajesModal({
 }) {
   const { showToast } = useToast();
   const [valores, setValores] = useState<Record<string, string>>({});
-  const [emisorId, setEmisorId] = useState<number | null>(null);
+  const [emisorId, setEmisorId] = useState<number | null>(sugerida);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 

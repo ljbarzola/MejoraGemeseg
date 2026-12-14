@@ -15,7 +15,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroModal';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -254,7 +254,7 @@ export default function CobrosPage() {
                     {visibles.map((k) => {
                       switch (k) {
                         case 'factura': return <td key={k} style={{ fontFamily: 'monospace' }}>{c.facturaNumero ?? '—'}</td>;
-                        case 'empresa': return <td key={k}><span className="truncate" title={c.emisorNombre ?? ''}>{c.emisorNombre ?? '—'}</span></td>;
+                        case 'empresa': return <td key={k}><span className="truncate" title={c.emisorNombre ?? ''}>{empresaCorta(c.emisorNombre) || '—'}</span></td>;
                         case 'cliente': return <td key={k}><span className="truncate" title={c.clienteNombre}>{c.clienteNombre}</span></td>;
                         case 'monto': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: '#2f855a' }}>{dinero(c.monto)}</td>;
                         case 'forma': return <td key={k}>{FORMA_LABEL[c.forma] ?? c.forma}</td>;

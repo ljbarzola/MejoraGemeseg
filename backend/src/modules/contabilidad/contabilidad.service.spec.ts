@@ -75,11 +75,14 @@ describe('ContabilidadService', () => {
     { id: 2, nombre: 'Megamont', activo: true },
     { id: 3, nombre: 'Adasmeg', activo: false },
   ];
-  let emisores: { exigir: jest.Mock };
+  let emisores: { exigir: jest.Mock; basicos: jest.Mock; sugeridasDeViajes: jest.Mock };
+  // Empresa sugerida por viaje (id del viaje → id de la empresa); lo que no está aquí es «Por asignar».
+  let sugeridas: Record<number, number | null>;
 
   beforeEach(() => {
     ajustes = [];
     pagados = [];
+    sugeridas = {};
     // Misma regla del servicio real: obligatoria, de la cuenta (1 y 2 y 3 existen; el 99 es de otra cuenta) y activa.
     emisores = {
       exigir: jest.fn(async (_companyId: number, id: unknown) => {
@@ -89,6 +92,8 @@ describe('ContabilidadService', () => {
         if (!e.activo) throw new BadRequestException('La empresa está desactivada.');
         return e;
       }),
+      basicos: jest.fn(async () => EMISORES.map((e) => ({ ...e, pilar: null, esPrincipal: e.id === 1 }))),
+      sugeridasDeViajes: jest.fn(async (_companyId: number, viajes: { id: number }[]) => new Map(viajes.map((v) => [v.id, sugeridas[v.id] ?? null]))),
     };
     prisma = {
       custodia: { findMany: jest.fn(), findFirst: jest.fn() },
@@ -471,24 +476,52 @@ describe('ContabilidadService', () => {
       expect(pendientes.every((p) => p.emisorId === null && p.emisorNombre === null)).toBe(true);
     });
 
-    it('Dashboard: cuenta lo pagado de las empresas marcadas y los viajes por pagar siempre', async () => {
+    it('Dashboard: cuenta lo pagado de las empresas marcadas y lo por pagar sin empresa aparte («por asignar»)', async () => {
       escenario();
       const todas = await service.getDashboard(1, '2026-08');
       expect(todas.kpis.viajes_finalizados).toBe(3);
       expect(todas.kpis.total_nomina_usd).toBe(180); // 3 viajes x 3 personas x $20
       expect(todas.kpis.pagado_usd).toBe(120);
       const gem = await service.getDashboard(1, '2026-08', undefined, undefined, {}, [1]);
-      expect(gem.kpis.viajes_finalizados).toBe(2); // viaje 1 (Gemeseg) + viaje 3 (sin pagar)
-      expect(gem.kpis.total_nomina_usd).toBe(120);
+      // Solo el viaje 1 (Gemeseg): el viaje 3 (sin pagar y sin empresa deducible) NO se mezcla, va aparte.
+      expect(gem.kpis.viajes_finalizados).toBe(1);
+      expect(gem.kpis.total_nomina_usd).toBe(60);
       expect(gem.kpis.pagado_usd).toBe(60);
-      expect(gem.kpis.por_pagar_usd).toBe(60);
+      expect(gem.kpis.por_pagar_usd).toBe(0);
+      expect(gem.kpis.por_asignar_usd).toBe(60);
+      expect(gem.kpis.por_asignar_viajes).toBe(1);
       const mega = await service.getDashboard(1, '2026-08', undefined, undefined, {}, [2]);
-      expect(mega.kpis.total_nomina_usd).toBe(120);
+      expect(mega.kpis.total_nomina_usd).toBe(60);
       expect(mega.kpis.pagado_usd).toBe(60);
+      expect(mega.kpis.por_asignar_usd).toBe(60);
       expect(mega.empresas.texto).toBe('Empresas: Megamont');
       const ambas = await service.getDashboard(1, '2026-08', undefined, undefined, {}, [1, 2, 3]);
       expect(ambas.empresas).toMatchObject({ todas: true, texto: 'Todas las empresas', varias: true });
       expect(ambas.kpis.total_nomina_usd).toBe(180);
+      expect(ambas.kpis.por_asignar_usd).toBe(0); // con todas marcadas nada se separa
+    });
+
+    it('lo por pagar se asigna a la empresa sugerida por la línea de servicio del cliente', async () => {
+      escenario();
+      sugeridas = { 3: 1 }; // el cliente del viaje 3 es de la línea de Gemeseg
+      const gem = await service.getPagos(1, [1]);
+      const pendGem = gem.pagos.filter((p) => !p.pagado);
+      expect(pendGem).toHaveLength(3);
+      expect(pendGem.every((p) => p.emisorId === 1 && p.emisorNombre === 'Gemeseg' && p.empresaSugerida === true)).toBe(true);
+      // Con solo Megamont marcada, lo sugerido para Gemeseg ya no aparece.
+      const mega = await service.getPagos(1, [2]);
+      expect(mega.pagos.filter((p) => !p.pagado)).toHaveLength(0);
+      expect(mega.pagos).toHaveLength(3);
+      // Dashboard de Gemeseg: el viaje 1 pagado + el viaje 3 pendiente cuentan juntos y no queda nada por asignar.
+      const d = await service.getDashboard(1, '2026-08', undefined, undefined, {}, [1]);
+      expect(d.kpis.viajes_finalizados).toBe(2);
+      expect(d.kpis.total_nomina_usd).toBe(120);
+      expect(d.kpis.por_pagar_usd).toBe(60);
+      expect(d.kpis.por_asignar_usd).toBe(0);
+      // Y el de Megamont solo ve lo suyo.
+      const dm = await service.getDashboard(1, '2026-08', undefined, undefined, {}, [2]);
+      expect(dm.kpis.total_nomina_usd).toBe(60);
+      expect(dm.kpis.por_pagar_usd).toBe(0);
     });
 
     it('Dashboard: los extras y descuentos solo cuentan en la empresa a la que pertenecen', async () => {

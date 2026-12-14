@@ -10,7 +10,7 @@ import { getCuentasPorPagar, getCuentasPorPagarExcel, type CuentasPorPagar, type
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, situacionVencimiento } from '../../utils/gastos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -133,7 +133,7 @@ export default function CuentasPorPagarTab({
             {datos.documentos.length > 0 && filas.length === 0 && <FilaSinResultados columnas={cols} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={() => { setBusqueda(''); cf.limpiar(); }} />}
             {filas.map((g) => (
               <tr key={g.id}>
-                {variasMarcadas && <td><span className="truncate" title={g.emisorNombre}>{g.emisorNombre || '—'}</span></td>}
+                {variasMarcadas && <td><span className="truncate" title={g.emisorNombre}>{empresaCorta(g.emisorNombre) || '—'}</span></td>}
                 <td><button type="button" className="gasto-inline-btn" style={{ fontSize: 13, textDecoration: 'none', color: '#2b6cb0', fontWeight: 600, textAlign: 'left', display: 'block', maxWidth: '100%' }} onClick={() => onVer(g.id)}><span className="truncate">{g.proveedorNombre}</span></button></td>
                 <td style={{ fontFamily: 'monospace' }}>{g.numero}</td>
                 <td>{textoDia(g.fechaEmision)}</td>

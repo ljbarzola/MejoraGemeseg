@@ -70,6 +70,8 @@ export const EMISORES_DDL: string[] = [
     "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "ContabEmisor_pkey" PRIMARY KEY ("id")
   )`,
+  // Nombre corto para las columnas «Empresa» de las tablas (vacío = se usa el nombre completo). Aditiva (2026-12-14).
+  `ALTER TABLE "ContabEmisor" ADD COLUMN IF NOT EXISTS "nombreCorto" TEXT NOT NULL DEFAULT ''`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "ContabEmisor_nombre_key" ON "ContabEmisor"("companyId", lower("nombre"))`,
   // Un RUC solo puede ser de un emisor de la cuenta (los emisores sin RUC todavía no chocan entre sí).
   `CREATE UNIQUE INDEX IF NOT EXISTS "ContabEmisor_ruc_key" ON "ContabEmisor"("companyId", "ruc") WHERE "ruc" <> ''`,

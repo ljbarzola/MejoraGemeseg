@@ -127,7 +127,7 @@ export class FacturacionFase2Service {
   // ───────────── Viajes de custodia ─────────────
 
   /** Viajes que llegaron en el rango, sin facturar. Con `cliente` solo los de ese cliente; sin él, agrupa por cliente. */
-  async viajesPorFacturar(companyId: number, desdeIn?: string, hastaIn?: string, cliente?: string) {
+  async viajesPorFacturar(companyId: number, desdeIn?: string, hastaIn?: string, cliente?: string, emisorIds?: number[]) {
     if (desdeIn && !esDia(desdeIn)) throw new BadRequestException('La fecha «desde» no es válida.');
     if (hastaIn && !esDia(hastaIn)) throw new BadRequestException('La fecha «hasta» no es válida.');
     const viajes = await this.prisma.custodia.findMany({
@@ -136,19 +136,27 @@ export class FacturacionFase2Service {
         ...(cliente ? { cliente: { equals: cliente, mode: 'insensitive' as const } } : {}),
         ...dondeFechaViaje(rangoDiasEcuador(desdeIn, hastaIn)),
       },
-      select: { id: true, numeroGuia: true, tipoCustodia: true, cliente: true, direccionSalida: true, direccionLlegada: true, fechaHoraSalida: true, createdAt: true },
+      select: { id: true, clienteId: true, numeroGuia: true, tipoCustodia: true, cliente: true, direccionSalida: true, direccionLlegada: true, fechaHoraSalida: true, createdAt: true },
       orderBy: { id: 'asc' },
     });
     const ya = new Set(
       (await this.prisma.$queryRaw<{ custodiaId: number }[]>`SELECT "custodiaId" FROM "ContabFacturaViaje" WHERE "companyId" = ${companyId}`)
         .map((r) => r.custodiaId),
     );
-    return viajes
-      .filter((v) => !ya.has(v.id))
-      .map((v) => ({
-        id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
-        origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
-      }));
+    // Empresa sugerida de cada viaje: la de la línea de servicio de su cliente; si no se puede deducir, «Por asignar» (siempre visible).
+    const pendientes = viajes.filter((v) => !ya.has(v.id));
+    const sugeridas = await this.emisores.sugeridasDeViajes(companyId, pendientes);
+    const nombres = new Map((await this.emisores.basicos(companyId)).map((e) => [e.id, e.nombre]));
+    return pendientes
+      .map((v) => {
+        const sugerido = sugeridas.get(v.id) ?? null;
+        return {
+          id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
+          origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
+          emisorSugeridoId: sugerido, emisorSugeridoNombre: sugerido ? nombres.get(sugerido) ?? null : null,
+        };
+      })
+      .filter((v) => !emisorIds || v.emisorSugeridoId === null || emisorIds.includes(v.emisorSugeridoId));
   }
 
   /** Un borrador con los viajes elegidos de UN cliente: una línea por tipo de custodia, con el precio que se escriba. */

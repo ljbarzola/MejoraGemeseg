@@ -13,7 +13,7 @@ import {
   getReporteVentas, getRetenciones,
   type AnexoMensual, type EstadoCuenta, type NotaCreditoFila, type ReporteCartera, type ReporteVentas, type RetencionFila,
 } from '../../services/contabilidad.service';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -315,7 +315,7 @@ function NotasTab() {
               <tbody>
                 {datos.map((n) => (
                   <tr key={n.id}>
-                    <td>{textoDia(n.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{n.numero}</td>{variasMarcadas && <td>{n.emisorNombre ?? '—'}</td>}<td><span className="truncate">{n.clienteNombre}</span></td>
+                    <td>{textoDia(n.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{n.numero}</td>{variasMarcadas && <td>{empresaCorta(n.emisorNombre) || '—'}</td>}<td><span className="truncate">{n.clienteNombre}</span></td>
                     <td style={{ fontFamily: 'monospace' }}>{n.facturaNumero ?? '—'}</td><td><span className="truncate">{n.motivo}</span></td>
                     <td style={{ ...num, fontWeight: 600, color: '#0e7490' }}>−{dinero(n.total)}</td>
                     <td className="col-acciones"><button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => pdf(n)} disabled={ocupado}><Download size={13} /> PDF</button></td>
@@ -365,7 +365,7 @@ function RetencionesTab() {
                 <tbody>
                   {datos.map((r) => (
                     <tr key={r.id}>
-                      <td>{textoDia(r.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{r.numeroComprobante}</td>{variasMarcadas && <td>{r.emisorNombre ?? '—'}</td>}<td><span className="truncate">{r.clienteNombre}</span></td><td style={{ fontFamily: 'monospace' }}>{r.facturaNumero ?? '—'}</td>
+                      <td>{textoDia(r.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{r.numeroComprobante}</td>{variasMarcadas && <td>{empresaCorta(r.emisorNombre) || '—'}</td>}<td><span className="truncate">{r.clienteNombre}</span></td><td style={{ fontFamily: 'monospace' }}>{r.facturaNumero ?? '—'}</td>
                       <td style={num}>{r.ivaValor ? `${dinero(r.ivaValor)} (${r.ivaPct}%)` : '—'}</td><td style={num}>{r.rentaValor ? `${dinero(r.rentaValor)} (${r.rentaPct}%)` : '—'}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(r.total)}</td>
                     </tr>
                   ))}

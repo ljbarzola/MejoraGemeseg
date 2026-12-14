@@ -47,7 +47,7 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
       <ClearFiltersButton onClear={() => { setTipo(''); setCliente(''); }} disabled={!tipo && !cliente} />
       {data?.empresas && (
         <p className="dash-barra-nota" title="Lo pagado y los extras o descuentos son de la empresa que los registró; los viajes aún sin pagar no tienen empresa">
-          <strong>{data.empresas.texto}.</strong> Los viajes por pagar aún no tienen empresa: se cuentan siempre.
+          <strong>{data.empresas.texto}.</strong> Los viajes por pagar se reparten según la línea de servicio de su cliente; lo que no se puede asignar se suma aparte («por asignar»).
         </p>
       )}
     </div>
@@ -73,7 +73,7 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
 
       <KpiFila className={KPIS_SEIS}>
         <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
-        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : 'Todo registrado como pagado'} />
+        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={[(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : '', (k.por_asignar_usd ?? 0) > 0 ? `+ ${dinero(k.por_asignar_usd)} por asignar` : ''].filter(Boolean).join(' · ') || 'Todo registrado como pagado'} />
         <Contador
           titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del periodo"
           valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}

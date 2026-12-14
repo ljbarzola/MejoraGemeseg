@@ -8,7 +8,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import AjusteFormModal from './AjusteFormModal';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { usePermissions } from '../../hooks/usePermissions';
 import { eliminarAjuste, getAjustes, type Ajuste, type Pago } from '../../services/contabilidad.service';
 
@@ -169,7 +169,7 @@ export default function AjustesModal({
                     {filas.map((a) => (
                       <tr key={a.id}>
                         <td><span style={{ fontWeight: 600 }}>{a.persona}</span></td>
-                        {variasMarcadas && <td>{a.emisorNombre || '—'}</td>}
+                        {variasMarcadas && <td>{empresaCorta(a.emisorNombre) || '—'}</td>}
                         <td><span className="status-badge" style={{ background: `${TIPO_COLOR[a.tipo]}1f`, color: TIPO_COLOR[a.tipo] }}>{TIPO_LABEL[a.tipo] ?? a.tipo}</span></td>
                         <td>{formatoDia(a.fecha)}</td>
                         <td style={{ textAlign: 'right', fontWeight: 700, fontFamily: 'monospace', color: TIPO_COLOR[a.tipo] }}>

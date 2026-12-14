@@ -4,10 +4,17 @@ import { tmpdir } from 'os';
 import { PrismaService } from '../../prisma/prisma.service';
 import { readStoredFile, saveStoredFile } from '../../common/utils/stored-file.util';
 import { CLAVES_PILAR } from '../ventas/ventas-pilares.const';
-import { empresaSugerida } from './emisores.util';
+import { empresaSugerida, pilarUnico } from './emisores.util';
 import {
   asegurarEsquemaContabilidad, sqlAsignarSinEmisor, sqlSembrarPrimerEmisor, TABLAS_CON_EMISOR,
 } from './emisores.schema';
+
+/** La única empresa activa de un pilar; null si el pilar no se conoce o hay más de una (no se adivina). */
+const empresaPorPilar = (emisores: { id: number; pilar: string | null; activo: boolean }[], pilar: string | null): number | null => {
+  if (!pilar) return null;
+  const delPilar = emisores.filter((e) => e.activo && e.pilar === pilar);
+  return delPilar.length === 1 ? delPilar[0].id : null;
+};
 
 const texto = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -23,6 +30,7 @@ export interface EmisorFila {
   ambiente: number;
   razonSocial: string;
   nombreComercial: string;
+  nombreCorto: string;
   ruc: string;
   dirMatriz: string;
   dirEstablecimiento: string;
@@ -49,6 +57,7 @@ export interface EmisorDto {
   pilar?: string | null;
   razonSocial?: string;
   nombreComercial?: string;
+  nombreCorto?: string;
   ruc?: string;
   dirMatriz?: string;
   dirEstablecimiento?: string;
@@ -68,7 +77,7 @@ export interface EmisorDto {
 }
 
 const COLUMNAS = `e."id", e."companyId", e."nombre", e."pilar", e."activo", e."esPrincipal", e."orden", e."ambiente", e."razonSocial",
-  e."nombreComercial", e."ruc", e."dirMatriz", e."dirEstablecimiento", e."obligadoContabilidad", e."contribuyenteEspecial",
+  e."nombreComercial", e."nombreCorto", e."ruc", e."dirMatriz", e."dirEstablecimiento", e."obligadoContabilidad", e."contribuyenteEspecial",
   e."contribuyenteRimpe", e."agenteRetencion", e."establecimiento", e."puntoEmision", e."siguienteSecuencial",
   e."siguienteNotaCredito", e."retEstablecimiento", e."retPuntoEmision", e."siguienteRetencion", e."diasCredito",
   e."certNombreArchivo", e."certTitular", e."certVenceEl", e."logoKey"`;
@@ -125,7 +134,7 @@ export class EmisoresService implements OnModuleInit {
     const ahora = Date.now();
     return filas.map((e) => ({
       id: e.id, nombre: e.nombre, pilar: e.pilar, activo: e.activo, esPrincipal: e.esPrincipal,
-      ambiente: e.ambiente, razonSocial: e.razonSocial, nombreComercial: e.nombreComercial, ruc: e.ruc,
+      ambiente: e.ambiente, razonSocial: e.razonSocial, nombreComercial: e.nombreComercial, nombreCorto: e.nombreCorto || '', ruc: e.ruc,
       dirMatriz: e.dirMatriz, dirEstablecimiento: e.dirEstablecimiento, obligadoContabilidad: e.obligadoContabilidad,
       contribuyenteEspecial: e.contribuyenteEspecial, contribuyenteRimpe: e.contribuyenteRimpe, agenteRetencion: e.agenteRetencion,
       establecimiento: e.establecimiento, puntoEmision: e.puntoEmision, siguienteSecuencial: e.siguienteSecuencial,
@@ -156,6 +165,39 @@ export class EmisoresService implements OnModuleInit {
     await this.asegurarPrimero(companyId);
     return this.prisma.$queryRaw`SELECT "id", "nombre", "pilar", "activo", "esPrincipal" FROM "ContabEmisor"
       WHERE "companyId" = ${companyId} ORDER BY "esPrincipal" DESC, "orden", "id"`;
+  }
+
+  /**
+   * Empresa que se propone para cada viaje de custodia que aún no se paga ni se factura: la del pilar de los servicios que
+   * el cliente tiene contratados (si todos son del mismo pilar). null = no se puede deducir («Por asignar»).
+   */
+  async sugeridasDeViajes(companyId: number, viajes: { id: number; clienteId?: number | null; cliente?: string | null }[]): Promise<Map<number, number | null>> {
+    const resultado = new Map<number, number | null>();
+    if (!viajes.length) return resultado;
+    const basicos = await this.basicos(companyId);
+    const contratos = await this.prisma.salesAgreement.findMany({
+      where: { companyId },
+      select: {
+        salesClientId: true,
+        salesClient: { select: { name: true, razonSocial: true } },
+        services: { select: { service: { select: { pilar: true } } } },
+      },
+    });
+    const norm = (t?: string | null) => (t ?? '').trim().toLowerCase();
+    const porId = new Map<number, (string | null)[]>();
+    const porNombre = new Map<string, (string | null)[]>();
+    for (const c of contratos) {
+      const pilares = c.services.map((x) => x.service.pilar);
+      porId.set(c.salesClientId, [...(porId.get(c.salesClientId) ?? []), ...pilares]);
+      for (const n of [norm(c.salesClient.name), norm(c.salesClient.razonSocial)]) {
+        if (n) porNombre.set(n, [...(porNombre.get(n) ?? []), ...pilares]);
+      }
+    }
+    for (const v of viajes) {
+      const pilares = (v.clienteId ? porId.get(v.clienteId) : undefined) ?? porNombre.get(norm(v.cliente)) ?? [];
+      resultado.set(v.id, pilares.length ? empresaPorPilar(basicos, pilarUnico(pilares)) : null);
+    }
+    return resultado;
   }
 
   /** Ids de todos los emisores de la cuenta (activos o no). */
@@ -229,6 +271,7 @@ export class EmisoresService implements OnModuleInit {
       nombre, pilar, ruc, ambiente,
       razonSocial: texto(dto.razonSocial ?? actual.razonSocial ?? '', 300),
       nombreComercial: texto(dto.nombreComercial ?? actual.nombreComercial ?? '', 300),
+      nombreCorto: texto(dto.nombreCorto ?? actual.nombreCorto ?? '', 20),
       dirMatriz: texto(dto.dirMatriz ?? actual.dirMatriz ?? '', 300),
       dirEstablecimiento: texto(dto.dirEstablecimiento ?? actual.dirEstablecimiento ?? '', 300),
       obligado: dto.obligadoContabilidad === undefined ? !!actual.obligadoContabilidad : !!dto.obligadoContabilidad,
@@ -266,13 +309,13 @@ export class EmisoresService implements OnModuleInit {
     const siguienteRet = this.entero(dto?.siguienteRetencion, 1, 'El siguiente número de retención');
     try {
       const [{ id }] = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "ContabEmisor" ("companyId", "nombre", "pilar", "orden", "ambiente", "razonSocial", "nombreComercial", "ruc", "dirMatriz",
+        INSERT INTO "ContabEmisor" ("companyId", "nombre", "pilar", "orden", "ambiente", "razonSocial", "nombreComercial", "nombreCorto", "ruc", "dirMatriz",
           "dirEstablecimiento", "obligadoContabilidad", "contribuyenteEspecial", "contribuyenteRimpe", "agenteRetencion", "establecimiento",
           "puntoEmision", "siguienteSecuencial", "siguienteNotaCredito", "retEstablecimiento", "retPuntoEmision", "siguienteRetencion",
           "diasCredito", "createdBy")
         VALUES (${companyId}, ${n.nombre}, ${n.pilar},
           (SELECT COALESCE(MAX("orden"), 0) + 1 FROM "ContabEmisor" WHERE "companyId" = ${companyId}),
-          ${n.ambiente}, ${n.razonSocial}, ${n.nombreComercial}, ${n.ruc}, ${n.dirMatriz}, ${n.dirEstablecimiento}, ${n.obligado},
+          ${n.ambiente}, ${n.razonSocial}, ${n.nombreComercial}, ${n.nombreCorto}, ${n.ruc}, ${n.dirMatriz}, ${n.dirEstablecimiento}, ${n.obligado},
           ${n.especial}, ${n.rimpe}, ${n.agente}, ${n.establecimiento}, ${n.puntoEmision}, ${siguiente}, ${siguienteNc},
           ${n.retEstablecimiento}, ${n.retPuntoEmision}, ${siguienteRet}, ${n.dias}, ${userId})
         RETURNING "id"`;
@@ -320,7 +363,7 @@ export class EmisoresService implements OnModuleInit {
     try {
       await this.prisma.$executeRaw`
         UPDATE "ContabEmisor" SET "nombre" = ${n.nombre}, "pilar" = ${n.pilar}, "ambiente" = ${n.ambiente}, "razonSocial" = ${n.razonSocial},
-          "nombreComercial" = ${n.nombreComercial}, "ruc" = ${n.ruc}, "dirMatriz" = ${n.dirMatriz}, "dirEstablecimiento" = ${n.dirEstablecimiento},
+          "nombreComercial" = ${n.nombreComercial}, "nombreCorto" = ${n.nombreCorto}, "ruc" = ${n.ruc}, "dirMatriz" = ${n.dirMatriz}, "dirEstablecimiento" = ${n.dirEstablecimiento},
           "obligadoContabilidad" = ${n.obligado}, "contribuyenteEspecial" = ${n.especial}, "contribuyenteRimpe" = ${n.rimpe},
           "agenteRetencion" = ${n.agente}, "establecimiento" = ${n.establecimiento}, "puntoEmision" = ${n.puntoEmision},
           "siguienteSecuencial" = ${sig}, "siguienteNotaCredito" = ${sigNc}, "retEstablecimiento" = ${n.retEstablecimiento},

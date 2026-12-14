@@ -127,9 +127,19 @@ export interface EmpresasAbarcadas {
   texto: string;
 }
 
-/** Un pago registrado se ve si su empresa está marcada; lo que todavía no está pagado no tiene empresa y se ve siempre. */
-const visibleEnFiltro = (pago: { emisorId: number | null } | undefined, ids?: number[]) =>
-  !pago || !ids || pago.emisorId === null || ids.includes(pago.emisorId);
+/**
+ * Un pago registrado se ve si su empresa está marcada. Lo que todavía no está pagado se ve con la empresa SUGERIDA (la del
+ * pilar de los servicios de su cliente); si no se puede deducir, queda «Por asignar» y se ve siempre (salvo que quien
+ * llama lo cuente aparte con `incluirPorAsignar = false`).
+ */
+const visibleEnFiltro = (
+  pago: { emisorId: number | null } | undefined, ids?: number[], sugerida?: number | null, incluirPorAsignar = true,
+) => {
+  if (!ids) return true;
+  if (pago) return pago.emisorId === null || ids.includes(pago.emisorId);
+  if (sugerida === null || sugerida === undefined) return incluirPorAsignar;
+  return ids.includes(sugerida);
+};
 
 const redondear = (n: number) => Math.round(n * 100) / 100;
 /** Lo que el ajuste suma (+) o resta (−) a la persona. */
@@ -408,8 +418,8 @@ export class ContabilidadService implements OnModuleInit {
   }
 
   /** Viajes que llegaron a su destino (los únicos que se pagan), con su fecha de viaje entre los días dados. */
-  private viajesLlego(companyId: number, desde?: string, hasta?: string) {
-    return this.prisma.custodia.findMany({
+  private async viajesLlego(companyId: number, desde?: string, hasta?: string) {
+    const viajes = await this.prisma.custodia.findMany({
       where: {
         companyId,
         estado: 'LLEGO',
@@ -417,6 +427,14 @@ export class ContabilidadService implements OnModuleInit {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // Cada viaje lleva la empresa sugerida (la de la línea de servicio de su cliente); null = por asignar.
+    const sugeridas = await this.emisores.sugeridasDeViajes(companyId, viajes);
+    return viajes.map((c) => Object.assign(c, { empresaSugeridaId: sugeridas.get(c.id) ?? null }));
+  }
+
+  /** Nombre de cada empresa, para rotular la sugerida de los viajes por pagar. */
+  private async nombresEmpresas(companyId: number): Promise<Map<number, string>> {
+    return new Map((await this.emisores.basicos(companyId)).map((e) => [e.id, e.nombre]));
   }
 
   /** Pagos ya registrados como pagados, por viaje y rol (con el monto congelado al registrarlos). */
@@ -434,18 +452,18 @@ export class ContabilidadService implements OnModuleInit {
     return m;
   }
 
-  /** Las personas de un viaje que entran en el filtro de empresas: las pendientes siempre, las pagadas solo si su empresa está marcada. */
-  private personasVisibles(c: any, pagados?: Map<string, PagoRegistrado>, ids?: number[]) {
-    return personasDeViaje(c).filter((p) => visibleEnFiltro(pagados?.get(`${c.id}|${p.rol}`), ids));
+  /** Las personas de un viaje que entran en el filtro de empresas: las pagadas por su empresa, las pendientes por la empresa sugerida; lo que no tiene sugerida es «Por asignar». */
+  private personasVisibles(c: any, pagados?: Map<string, PagoRegistrado>, ids?: number[], incluirPorAsignar = true) {
+    return personasDeViaje(c).filter((p) => visibleEnFiltro(pagados?.get(`${c.id}|${p.rol}`), ids, c.empresaSugeridaId, incluirPorAsignar));
   }
 
   /**
    * Las tres personas que cobran en un viaje, con lo que cobra cada una (null = el tipo no tiene tarifa ese día).
    * Si el pago ya se registró como pagado, se usa el monto que se congeló en ese momento.
    */
-  private pagosDeViaje(c: any, tarifas: TarifaFila[], pagados?: Map<string, PagoRegistrado>, ids?: number[]) {
+  private pagosDeViaje(c: any, tarifas: TarifaFila[], pagados?: Map<string, PagoRegistrado>, ids?: number[], incluirPorAsignar = true) {
     const tarifa = tarifaVigente(tarifas, c.tipoCustodia, this.diaDelViaje(c));
-    return this.personasVisibles(c, pagados, ids).map((p) => {
+    return this.personasVisibles(c, pagados, ids, incluirPorAsignar).map((p) => {
       const congelado = pagados?.get(`${c.id}|${p.rol}`);
       return {
         ...p,
@@ -484,6 +502,7 @@ export class ContabilidadService implements OnModuleInit {
       const previa = primeraTarifa.get(t.tipo);
       if (!previa || t.vigenteDesde < previa) primeraTarifa.set(t.tipo, t.vigenteDesde);
     }
+    const nombresEmp = await this.nombresEmpresas(companyId);
     const pagos = viajes
       .map((c) =>
         this.pagosDeViaje(c, tarifas, pagados, ids).map((p) => {
@@ -514,9 +533,11 @@ export class ContabilidadService implements OnModuleInit {
             pagoId: congelado?.id ?? null,
             pagadoEn: congelado?.pagadoEn ?? null,
             referencia: congelado?.referencia ?? null,
-            /** Empresa a la que se pagó; null = todavía sin pagar, sin empresa («Por asignar»). */
-            emisorId: congelado?.emisorId ?? null,
-            emisorNombre: congelado?.emisorNombre ?? null,
+            /** Empresa a la que se pagó; si aún no se paga, la sugerida por la línea de servicio del cliente; null = «Por asignar». */
+            emisorId: congelado ? congelado.emisorId ?? null : c.empresaSugeridaId,
+            emisorNombre: congelado ? congelado.emisorNombre ?? null : (c.empresaSugeridaId ? nombresEmp.get(c.empresaSugeridaId) ?? null : null),
+            /** true = la empresa es solo una sugerencia (se confirma al registrar el pago). */
+            empresaSugerida: !congelado && c.empresaSugeridaId !== null,
           };
         }),
       )
@@ -645,6 +666,7 @@ export class ContabilidadService implements OnModuleInit {
     ]);
     // Filtro de empresas: lo pagado cuenta solo si es de una empresa marcada; lo pendiente (sin empresa) siempre.
     const empresas = await this.empresasAbarcadas(companyId, ids);
+    const nombresEmp = await this.nombresEmpresas(companyId);
     // M4 (auditoría 2026-12-07): la matriz y el rol van en orden de FECHA DEL VIAJE (antes, por fecha de registro del
     // viaje, así que un viaje cargado tarde salía fuera de lugar). A igual fecha, por número de guía.
     const pagables = [...pagablesSinOrden].filter((c) => this.personasVisibles(c, pagados, ids).length > 0).sort(
@@ -719,7 +741,9 @@ export class ContabilidadService implements OnModuleInit {
       const sinTarifa = sinTarifaDe(custodia, rol);
       if (sinTarifa) emp.viajes_sin_tarifa++;
       emp.detalle.push({
-        empresa: pagados.get(`${custodia.id}|${rol}`)?.emisorNombre || 'Por asignar',
+        empresa: pagados.get(`${custodia.id}|${rol}`)?.emisorNombre
+          || (!pagados.has(`${custodia.id}|${rol}`) && custodia.empresaSugeridaId ? nombresEmp.get(custodia.empresaSugeridaId) : '')
+          || 'Por asignar',
         numero_guia: custodia.numeroGuia,
         rol,
         tipo_custodia: custodia.tipoCustodia,
@@ -863,14 +887,16 @@ export class ContabilidadService implements OnModuleInit {
           AND (${filtros.tipoNegocio ?? null}::text IS NULL OR "extra"->>'tipo_negocio' = ${filtros.tipoNegocio ?? null})`;
       nombresPermitidos = new Set(filas.flatMap((c) => [norm(c.name), ...(c.razon ? [norm(c.razon)] : [])]));
     }
+    // Con solo algunas empresas marcadas, lo que no se puede asignar a ninguna se cuenta APARTE («+ $X por asignar»), sin mezclarlo.
+    const separar = !empresas.todas;
     const hayFiltroViajes = !!(filtros.tipo || filtros.cliente || nombresPermitidos);
     const clientesOpciones = [...new Set(viajesTodos.map((c) => (c.cliente ?? '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-    const viajes = viajesTodos.filter((c) =>
+    const pasaFiltrosViaje = (c: (typeof viajesTodos)[number]) =>
       (!filtros.tipo || c.tipoCustodia === filtros.tipo)
       && (!filtros.cliente || norm(c.cliente ?? '') === norm(filtros.cliente))
-      && (!nombresPermitidos || nombresPermitidos.has(norm(c.cliente ?? '')))
-      // Filtro de empresas: un viaje cuenta si tiene algún pago pendiente (sin empresa) o pagado por una empresa marcada.
-      && this.personasVisibles(c, pagados, ids).length > 0);
+      && (!nombresPermitidos || nombresPermitidos.has(norm(c.cliente ?? '')));
+    // Filtro de empresas: un viaje cuenta si tiene algún pago de una empresa marcada (pagado por ella o sugerido para ella).
+    const viajes = viajesTodos.filter((c) => pasaFiltrosViaje(c) && this.personasVisibles(c, pagados, ids, !separar).length > 0);
     const ajustes = hayFiltroViajes ? [] : ajustesTodos;
     const enPeriodo = (dia: string) => dia >= periodo.desde && dia <= periodo.hasta;
     const hoy = diaEcuador(new Date());
@@ -879,13 +905,13 @@ export class ContabilidadService implements OnModuleInit {
     const porMesMap = new Map(meses.map((m) => [m, { mes: m, etiqueta: etiquetaMes(m), total_usd: 0, pagado_usd: 0, viajes: 0 }]));
     /** Lo congelado (monto + ajuste) de los pagos ya registrados de un viaje. */
     const pagadoDeViaje = (c: any) =>
-      this.personasVisibles(c, pagados, ids).reduce((sum, p) => sum + (pagados.get(`${c.id}|${p.rol}`)?.total ?? 0), 0);
+      this.personasVisibles(c, pagados, ids, !separar).reduce((sum, p) => sum + (pagados.get(`${c.id}|${p.rol}`)?.total ?? 0), 0);
     const delMes = viajes.filter((c) => enPeriodo(diaEcuador(fechaDeViaje(c))));
     for (const c of viajes) {
       const fila = porMesMap.get(mesDeViaje(c));
       if (!fila) continue;
       fila.viajes++;
-      fila.total_usd += this.pagosDeViaje(c, tarifas, pagados, ids).reduce((s, p) => s + (p.tarifa ?? 0), 0);
+      fila.total_usd += this.pagosDeViaje(c, tarifas, pagados, ids, !separar).reduce((s, p) => s + (p.tarifa ?? 0), 0);
       fila.pagado_usd = redondear(fila.pagado_usd + pagadoDeViaje(c));
     }
     // Los ajustes cuentan en el mes de su fecha (los de un viaje, en el mes de ese viaje).
@@ -908,7 +934,7 @@ export class ContabilidadService implements OnModuleInit {
     let pagado_usd = 0;
     let viajes_sin_tarifa = 0;
     for (const c of delMes) {
-      const pagos = this.pagosDeViaje(c, tarifas, pagados, ids);
+      const pagos = this.pagosDeViaje(c, tarifas, pagados, ids, !separar);
       const costo = pagos.reduce((s, p) => s + (p.tarifa ?? 0), 0);
       if (pagos[0].tarifa === null) viajes_sin_tarifa++;
       total_viajes_usd += costo;
@@ -948,6 +974,18 @@ export class ContabilidadService implements OnModuleInit {
     // M3: «pagado» es lo REGISTRADO como pagado de los viajes del periodo; «por pagar» es el resto (incluye los extras y
     // descuentos sueltos, que no se marcan como pagados). Pagado + por pagar = total a pagar.
     const por_pagar_usd = redondear(total_nomina_usd - pagado_usd);
+    // Lo pendiente de los viajes del mes que no se puede asignar a ninguna empresa: va aparte (solo cuando no están todas marcadas).
+    let por_asignar_usd = 0;
+    let por_asignar_viajes = 0;
+    if (separar) {
+      for (const c of viajesTodos) {
+        if (!pasaFiltrosViaje(c) || !enPeriodo(diaEcuador(fechaDeViaje(c)))) continue;
+        const pendientes = personasDeViaje(c).filter((p) => !pagados.has(`${c.id}|${p.rol}`) && c.empresaSugeridaId === null);
+        if (!pendientes.length) continue;
+        por_asignar_viajes++;
+        por_asignar_usd = redondear(por_asignar_usd + pendientes.length * (tarifaVigente(tarifas, c.tipoCustodia, this.diaDelViaje(c)) ?? 0));
+      }
+    }
 
     const top = <T extends { total_usd: number }>(m: Map<string, T>) =>
       [...m.values()].sort((a, b) => b.total_usd - a.total_usd).slice(0, 6);
@@ -961,6 +999,8 @@ export class ContabilidadService implements OnModuleInit {
         total_nomina_usd,
         pagado_usd,
         por_pagar_usd,
+        por_asignar_usd,
+        por_asignar_viajes,
         // Lo de los viajes y lo de los ajustes (extras − descuentos) por separado: el promedio por viaje usa solo lo primero.
         total_viajes_usd: redondear(total_viajes_usd),
         ajustes_usd,
