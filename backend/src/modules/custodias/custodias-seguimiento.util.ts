@@ -9,6 +9,8 @@ export const TIPOS_ALERTA = [
   'CARGA_ALTERADA',
   'PARADA_NO_AUTORIZADA',
   'PARADA_SIN_JUSTIFICAR',
+  // Fase 2 (2026-12-15): pasó la hora programada y el viaje no se inició ni hay foto (ver custodias-inicio.service.ts).
+  'CUSTODIA_SIN_INICIAR',
 ] as const;
 export type TipoAlerta = (typeof TIPOS_ALERTA)[number];
 export type SeveridadAlerta = 'ALARMA' | 'AVISO';
@@ -18,6 +20,7 @@ export const SEVERIDAD_ALERTA: Record<TipoAlerta, SeveridadAlerta> = {
   CARGA_ALTERADA: 'ALARMA',
   PARADA_NO_AUTORIZADA: 'ALARMA',
   PARADA_SIN_JUSTIFICAR: 'AVISO',
+  CUSTODIA_SIN_INICIAR: 'ALARMA',
 };
 
 export const PERMISOS_UBICACION = [
@@ -128,6 +131,10 @@ export function textoAlerta(
       return `Parada no autorizada en ${guia}`;
     case 'PARADA_SIN_JUSTIFICAR':
       return `${guia} lleva un rato detenido sin justificar`;
+    case 'CUSTODIA_SIN_INICIAR':
+      return venceEn
+        ? `${guia} no se inició (estaba programada a las ${horaEcuador(venceEn)})`
+        : `${guia} no se ha iniciado`;
     default:
       return `Alerta en ${guia}`;
   }
@@ -138,6 +145,7 @@ export const TITULO_ALERTA: Record<TipoAlerta, string> = {
   CARGA_ALTERADA: 'Carga alterada',
   PARADA_NO_AUTORIZADA: 'Parada no autorizada',
   PARADA_SIN_JUSTIFICAR: 'Parada sin justificar',
+  CUSTODIA_SIN_INICIAR: 'Custodia sin iniciar',
 };
 
 // ───────────────────────────── Configuración ─────────────────────────────

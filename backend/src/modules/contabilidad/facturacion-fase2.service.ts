@@ -4,6 +4,7 @@ import { GmailMailService } from '../mail/gmail-mail.service';
 import { FacturacionService, inferirTipoId, type FacturaDto } from './facturacion.service';
 import { FacturaPdfService } from './factura-pdf.service';
 import { EmisoresService } from './emisores.service';
+import { CobroViajesService } from './cobro-viajes.service';
 import { empresaSugerida, pilarUnico } from './emisores.util';
 import { diasDelMes, dondeFechaViaje, esMesValido, fechaDeViaje, diaEcuador, rangoDiasEcuador } from '../../common/utils/viaje-fechas.util';
 
@@ -28,6 +29,8 @@ export class FacturacionFase2Service {
     private readonly pdf: FacturaPdfService,
     private readonly mail: GmailMailService,
     private readonly emisores: EmisoresService,
+    // 2026-12-15: precio de cada viaje de custodia («Viajes por cobrar»).
+    private readonly cobro: CobroViajesService,
   ) {}
 
   // ───────────── Contratos del mes ─────────────
@@ -147,6 +150,7 @@ export class FacturacionFase2Service {
     const pendientes = viajes.filter((v) => !ya.has(v.id));
     const sugeridas = await this.emisores.sugeridasDeViajes(companyId, pendientes);
     const nombres = new Map((await this.emisores.basicos(companyId)).map((e) => [e.id, e.nombre]));
+    const hoja = await this.cobro.preciosDe(companyId, pendientes.map((v) => v.id));
     return pendientes
       .map((v) => {
         const sugerido = sugeridas.get(v.id) ?? null;
@@ -154,35 +158,66 @@ export class FacturacionFase2Service {
           id: v.id, numeroGuia: v.numeroGuia, tipo: v.tipoCustodia as string, cliente: v.cliente.trim() || 'Sin cliente',
           origen: v.direccionSalida, destino: v.direccionLlegada, fecha: diaEcuador(fechaDeViaje(v)),
           emisorSugeridoId: sugerido, emisorSugeridoNombre: sugerido ? nombres.get(sugerido) ?? null : null,
+          // Precio que Contabilidad ya puso al viaje (null = sin precio todavía).
+          precioBase: hoja.get(v.id)?.base ?? null, precioExtras: hoja.get(v.id)?.extras ?? 0,
         };
       })
       .filter((v) => !emisorIds || v.emisorSugeridoId === null || emisorIds.includes(v.emisorSugeridoId));
   }
 
-  /** Un borrador con los viajes elegidos de UN cliente: una línea por tipo de custodia, con el precio que se escriba. */
+  /**
+   * Factura (borrador) con los viajes elegidos de UN cliente del Directorio. Por defecto usa el precio que Contabilidad puso
+   * a cada viaje en «Viajes por cobrar»: una línea por tipo y valor base, y una línea por cada viaje con adicionales (espera,
+   * km extra…). `precios` (un precio por tipo) queda solo por compatibilidad. El cliente es el VINCULADO a los viajes.
+   */
   async facturarViajes(
     companyId: number, userId: number,
-    body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number>; emisorId?: number | null },
+    body: { cliente?: string; custodiaIds?: number[]; precios?: Record<string, number>; emisorId?: number | null; usarHoja?: boolean },
   ) {
     const emisor = await this.emisores.exigir(companyId, body?.emisorId, 'la empresa que factura');
-    const cliente = (body?.cliente ?? '').trim();
     const ids = [...new Set((body?.custodiaIds ?? []).filter((n) => Number.isInteger(n)))];
-    if (!cliente || !ids.length) throw new BadRequestException('Elige el cliente y al menos un viaje.');
-    const sc = await this.prisma.salesClient.findFirst({
-      where: { companyId, OR: [{ name: { equals: cliente, mode: 'insensitive' } }, { razonSocial: { equals: cliente, mode: 'insensitive' } }] },
-    });
-    if (!sc) throw new BadRequestException(`«${cliente}» no está en el Directorio de Ventas. Créalo allí o factura a mano con «Nueva factura».`);
-    const disponibles = await this.viajesPorFacturar(companyId, undefined, undefined, cliente);
-    const elegidos = disponibles.filter((v) => ids.includes(v.id));
-    if (elegidos.length !== ids.length) throw new BadRequestException('Algún viaje ya se facturó o no es de ese cliente. Actualiza la lista.');
+    if (!ids.length) throw new BadRequestException('Elige al menos un viaje.');
+    const elegidos = await this.cobro.hoja(companyId, undefined, undefined, undefined, ids);
+    if (elegidos.length !== ids.length || elegidos.some((v) => v.facturaId)) {
+      throw new BadRequestException('Algún viaje ya se facturó o todavía no llegó. Actualiza la lista.');
+    }
+    const sinCliente = elegidos.filter((v) => !v.clienteFacturable);
+    if (sinCliente.length) {
+      throw new BadRequestException(`Elige o crea el cliente al que se le factura ${sinCliente.map((v) => v.numeroGuia).join(', ')}.`);
+    }
+    const clienteIds = [...new Set(elegidos.map((v) => v.clienteFacturable!.id))];
+    if (clienteIds.length > 1) throw new BadRequestException('Una factura es de un solo cliente: elige viajes del mismo cliente.');
+    const sc = await this.prisma.salesClient.findFirst({ where: { id: clienteIds[0], companyId } });
+    if (!sc) throw new BadRequestException('El cliente de estos viajes ya no está en el Directorio. Vuelve a elegirlo.');
 
-    const porTipo = new Map<string, typeof elegidos>();
-    for (const v of elegidos) porTipo.set(v.tipo, [...(porTipo.get(v.tipo) ?? []), v]);
-    const lineas = [];
-    for (const [tipo, vs] of porTipo) {
-      const precio = Number(body?.precios?.[tipo]);
-      if (!Number.isFinite(precio) || precio < 0) throw new BadRequestException(`Indica el precio por viaje de ${TIPO_LABEL[tipo] ?? tipo}.`);
-      lineas.push({ descripcion: `Custodia ${TIPO_LABEL[tipo] ?? tipo} (${vs.length} viaje${vs.length === 1 ? '' : 's'})`, cantidad: vs.length, precioUnitario: precio, ivaPct: IVA_PCT });
+    const lineas: { descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[] = [];
+    if (body?.precios && !body?.usarHoja) {
+      // Compatibilidad: un mismo precio por tipo para todos los viajes.
+      const porTipo = new Map<string, typeof elegidos>();
+      for (const v of elegidos) porTipo.set(v.tipo, [...(porTipo.get(v.tipo) ?? []), v]);
+      for (const [tipo, vs] of porTipo) {
+        const precio = Number(body.precios[tipo]);
+        if (!Number.isFinite(precio) || precio < 0) throw new BadRequestException(`Indica el precio por viaje de ${TIPO_LABEL[tipo] ?? tipo}.`);
+        lineas.push({ descripcion: `Custodia ${TIPO_LABEL[tipo] ?? tipo} (${vs.length} viaje${vs.length === 1 ? '' : 's'})`, cantidad: vs.length, precioUnitario: precio, ivaPct: IVA_PCT });
+      }
+    } else {
+      const sinPrecio = elegidos.filter((v) => v.precioBase === null);
+      if (sinPrecio.length) throw new BadRequestException(`Falta poner el precio de: ${sinPrecio.map((v) => v.numeroGuia).join(', ')}.`);
+      const grupos = new Map<string, { tipo: string; precio: number; n: number }>();
+      for (const v of elegidos) {
+        const k = `${v.tipo}|${v.precioBase}`;
+        const g = grupos.get(k) ?? { tipo: v.tipo, precio: v.precioBase as number, n: 0 };
+        g.n += 1;
+        grupos.set(k, g);
+      }
+      for (const g of grupos.values()) {
+        lineas.push({ descripcion: `Custodia ${TIPO_LABEL[g.tipo] ?? g.tipo} (${g.n} viaje${g.n === 1 ? '' : 's'})`, cantidad: g.n, precioUnitario: g.precio, ivaPct: IVA_PCT });
+      }
+      for (const v of elegidos) {
+        if (v.precioExtras > 0) {
+          lineas.push({ descripcion: `Adicionales guía ${v.numeroGuia}${v.extrasDetalle ? `: ${v.extrasDetalle}` : ''}`.slice(0, 200), cantidad: 1, precioUnitario: v.precioExtras, ivaPct: IVA_PCT });
+        }
+      }
     }
     const identificacion = (sc.ruc || '').trim();
     const guias = elegidos.map((v) => `${v.numeroGuia} (${v.fecha.split('-').reverse().join('/')})`).join(', ');

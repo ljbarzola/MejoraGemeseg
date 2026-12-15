@@ -36,13 +36,16 @@ import { EmisoresController } from './emisores.controller';
 // 2026-12-15: indicadores de resumen (días de cobro, balance aproximado) y panel de pendientes.
 import { ContabilidadResumenService } from './contabilidad-resumen.service';
 import { ContabilidadResumenController } from './contabilidad-resumen.controller';
+// 2026-12-15: hoja de cobro de custodias.
+import { CobroViajesService } from './cobro-viajes.service';
+import { CobroViajesController } from './cobro-viajes.controller';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule],
   controllers: [ContabilidadController, FacturacionController, SriController, GastosController,
-    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController, ContabilidadResumenController],
+    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController, ContabilidadResumenController, CobroViajesController],
   providers: [EmisoresService, ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
-    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService, ContabilidadResumenService],
+    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService, ContabilidadResumenService, CobroViajesService],
   exports: [FacturacionService, EmisoresService],
 })
 export class ContabilidadModule {}

@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -15,6 +16,7 @@ import { CustodiasConfigService, type CampoGuia } from './custodias-config.servi
 import { CustodiasGuiaService } from './custodias-guia.service';
 import { CustodiasSeguimientoService, type AlertaNueva } from './custodias-seguimiento.service';
 import { CustodiasEnvioService } from './custodias-envio.service';
+import { CustodiasInicioService } from './custodias-inicio.service';
 import { MAX_MOTIVO_PARADA } from './custodias-seguimiento.util';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasCampoAuthService, type CelularAutenticado, type SesionAutenticada } from './custodias-campo-auth.service';
@@ -100,6 +102,8 @@ interface ViajeFila {
   nombreHacienda: string | null;
   cantidadSacos: number | null;
   intervaloMarcacionMin: number | null;
+  /** Fase 2: el viaje arrancó solo con la primera foto y la salida del celular aún no lo confirmó. */
+  inicioAutomaticoEn?: Date | null;
 }
 
 interface EntradaEvento {
@@ -187,6 +191,8 @@ export class CustodiasCampoService {
     private readonly notificaciones: NotificationsService,
     private readonly seguimiento: CustodiasSeguimientoService,
     private readonly envio: CustodiasEnvioService,
+    // Fase 2: la primera foto de SALIDA inicia sola un viaje que ya pasó de hora. Opcional por los specs.
+    @Optional() private readonly inicio?: CustodiasInicioService,
   ) {}
 
   // ───────────────────────────── Estado y viaje ─────────────────────────────
@@ -513,7 +519,7 @@ export class CustodiasCampoService {
         SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipo", "estado"::text AS "estado",
                "createdAt", "updatedAt", "fechaHoraSalida", "fechaHoraLlegada", "rutaId", "clienteId", "guia",
                "direccionLlegada", "ciudadLlegada", "contenedores", "nombreHacienda", "cantidadSacos",
-               "intervaloMarcacionMin"
+               "intervaloMarcacionMin", "inicioAutomaticoEn"
         FROM "Custodia" WHERE "id" = ${sesion.custodiaId} AND "companyId" = ${sesion.companyId} FOR UPDATE`;
       const v = filas[0];
       if (!v) throw this.auth.mensajeSesionInvalida();
@@ -534,13 +540,26 @@ export class CustodiasCampoService {
 
       let puntoNombre: string | null = null;
       let cambio: Record<string, any> | null = null;
+      // Fase 2: la salida del celular confirma un viaje que ya había arrancado solo con la primera foto (no es un error).
+      const confirmaInicioAuto = e.tipo === 'SALIDA' && v.estado === 'EN_CAMINO' && !!v.inicioAutomaticoEn;
 
       if (e.tipo === 'SALIDA') {
-        if (v.estado !== 'LISTO_PARA_CUSTODIAR') throw new BadRequestException('El viaje ya salió.');
+        if (v.estado !== 'LISTO_PARA_CUSTODIAR' && !confirmaInicioAuto) throw new BadRequestException('El viaje ya salió.');
         if (ctx.firmaObligatoria && ['SALIDA', 'AMBOS'].includes(ctx.firmaMomento)) {
           if (!(await this.hayFirma(tx, v.id, 'SALIDA'))) throw new BadRequestException('Falta la firma de entrega en origen');
         }
-        cambio = this.custodias.datosCambioEstado(v, 'EN_CAMINO', e.ocurridoEn.toISOString());
+        if (confirmaInicioAuto) {
+          // Se queda la hora real que marcó el custodio y se quita la marca de «inicio automático».
+          if (e.ocurridoEn.getTime() > Date.now() + 5 * 60_000) throw new BadRequestException('La fecha y hora no pueden ser futuras.');
+          cambio = { fechaHoraSalida: e.ocurridoEn };
+          await tx.$executeRaw`UPDATE "Custodia" SET "inicioAutomaticoEn" = NULL WHERE "id" = ${v.id}`;
+        } else {
+          // Fase 2: antes de sobrescribirla con la real, se asegura la hora programada.
+          await tx.$executeRaw`
+            UPDATE "Custodia" SET "horaProgramadaSalida" = "fechaHoraSalida" AT TIME ZONE 'UTC'
+            WHERE "id" = ${v.id} AND "horaProgramadaSalida" IS NULL AND "fechaHoraSalida" IS NOT NULL`;
+          cambio = this.custodias.datosCambioEstado(v, 'EN_CAMINO', e.ocurridoEn.toISOString());
+        }
       } else if (e.tipo === 'PUNTO') {
         if (v.estado !== 'EN_CAMINO') throw new BadRequestException('Primero marca la salida del viaje.');
         if (e.puntoId) {
@@ -583,7 +602,7 @@ export class CustodiasCampoService {
       // Marcaciones y alarmas (Fase C): la salida abre el seguimiento; todo evento con coordenadas alimenta el mapa y
       // la «última señal»; la marcación adelanta la próxima; la llegada cierra el seguimiento.
       const salida = { id: v.id, companyId: v.companyId };
-      if (e.tipo === 'SALIDA') {
+      if (e.tipo === 'SALIDA' && !confirmaInicioAuto) {
         await this.seguimiento.iniciar(tx, { ...salida, intervaloMarcacionMin: v.intervaloMarcacionMin }, e.ocurridoEn);
       }
       if (e.tipo !== 'OBSERVACION') await this.seguimiento.alRegistrarEventoConUbicacion(tx, salida, e);
@@ -782,6 +801,8 @@ export class CustodiasCampoService {
               ${latitud(datos.lat)}, ${longitud(datos.lng)}, ${precision(datos.precisionM)},
               ${sesion.cedula}, ${sesion.nombre}, ${sesion.dispositivoId}, ${origen})
       ON CONFLICT ("clientUuid") DO NOTHING`;
+    // Fase 2: si ya pasó la hora programada y el viaje no se había iniciado, esta primera foto lo inicia.
+    await this.inicio?.alSubirFoto({ id: v.id, companyId: v.companyId }, momento, tomadaEfectiva);
     return { ok: true };
   }
 

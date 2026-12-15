@@ -233,7 +233,7 @@ export default function FacturaDetalleModal({
                         {sri.fechaAutorizacion ? ` · ${new Date(sri.fechaAutorizacion).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' })}` : ''}
                       </span>
                     )}
-                    {!sri.estado && <span style={{ fontSize: 12, color: '#718096' }}>Es una prueba: no tiene validez tributaria. Las facturas reales se siguen emitiendo en Isyplus.</span>}
+                    {!sri.estado && <span style={{ fontSize: 12, color: '#718096' }}>Es una prueba: no tiene validez tributaria. Las facturas reales se siguen emitiendo por fuera de esta app.</span>}
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {sri.tieneXmlAutorizado && (
@@ -441,7 +441,7 @@ export default function FacturaDetalleModal({
       {confirmandoSri && f && (
         <ConfirmDialog
           title="Enviar al SRI (pruebas)"
-          message={`La factura ${f.numero ?? ''} se firmará y se enviará al ambiente de PRUEBAS del SRI. No tiene validez tributaria y no afecta a la factura real de Isyplus. La respuesta puede tardar unos segundos.`}
+          message={`La factura ${f.numero ?? ''} se firmará y se enviará al ambiente de PRUEBAS del SRI. No tiene validez tributaria y no afecta a la factura real. La respuesta puede tardar unos segundos.`}
           confirmLabel="Enviar"
           onConfirm={() => enviarSri(false)}
           onCancel={() => setConfirmandoSri(false)}

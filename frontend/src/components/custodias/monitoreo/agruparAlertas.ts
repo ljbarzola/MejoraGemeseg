@@ -23,7 +23,8 @@ export interface GrupoAlerta {
 export function agruparAlertas(alertas: AlertaSeguimiento[]): GrupoAlerta[] {
   const grupos = new Map<string, AlertaSeguimiento[]>();
   for (const a of alertas) {
-    const vence = a.tipo === 'MARCACION_ATRASADA' && a.venceEn ? Date.parse(a.venceEn) : NaN;
+    // «Custodia sin iniciar» se repite cada N minutos para la misma hora programada: se agrupa igual que las marcaciones.
+    const vence = (a.tipo === 'MARCACION_ATRASADA' || a.tipo === 'CUSTODIA_SIN_INICIAR') && a.venceEn ? Date.parse(a.venceEn) : NaN;
     const clave = Number.isNaN(vence) ? `alerta:${a.id}` : `${a.custodiaId}:${a.tipo}:${vence}`;
     const lista = grupos.get(clave);
     if (lista) lista.push(a);

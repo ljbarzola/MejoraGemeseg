@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Phone, RefreshCw, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Copy, Phone, Play, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import CustodiaDetalleModal from '../../components/custodias/CustodiaDetalleModal';
 import AtenderGrupoModal from '../../components/custodias/monitoreo/AtenderGrupoModal';
 import { agruparAlertas, type GrupoAlerta } from '../../components/custodias/monitoreo/agruparAlertas';
 import MapaMonitoreo from '../../components/custodias/MapaMonitoreo';
-import { getCustodia } from '../../services/custodia.service';
+import { getCustodia, updateCustodiaEstado } from '../../services/custodia.service';
+import { getPorSalir, type PorSalirRespuesta, type ViajePorSalir } from '../../services/custodiaCobro.service';
+import { mensajeDeError } from '../../components/custodias/ClienteSelect';
 import { ahoraServidor, alarmasAbiertas, reactivarAlarma, refrescarMonitoreo, registrarLecturaMonitoreo, useMonitoreo } from '../../services/monitoreo.store';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
@@ -31,6 +34,44 @@ interface FilaMonitoreo extends ViajeMonitoreo {
   segundos: number | null;
 }
 
+/**
+ * Fase 2 (2026-12-15): UNA sola tabla con dos grupos, «Por salir» y «En camino» (pedido de Leidy: no una tabla aparte).
+ * Por salir = «Listo para salir» con la salida programada en los próximos N min o ya pasada sin iniciar.
+ */
+type EstadoSalida = 'POR_SALIR' | 'HORA_PASADA' | 'SIN_INICIAR';
+type EstadoVista = EstadoMarcacion | EstadoSalida;
+interface FilaVista {
+  etapa: 'POR_SALIR' | 'EN_CAMINO';
+  custodiaId: number;
+  numeroGuia: string;
+  cliente: string;
+  custodioNombre: string | null;
+  custodioTelefono: string | null;
+  placa: string;
+  patrulla: string;
+  estado: EstadoVista;
+  /** Para ordenar: segundos a la próxima marcación (en camino) o a la salida (por salir). */
+  segundos: number | null;
+  camino?: FilaMonitoreo;
+  salir?: ViajePorSalir & { minutosParaSalir: number };
+}
+const ETIQUETA_ESTADO: Record<EstadoVista, string> = {
+  ...ETIQUETA_ESTADO_MARCACION,
+  POR_SALIR: 'Por salir',
+  HORA_PASADA: 'Hora pasada',
+  SIN_INICIAR: 'Sin iniciar',
+};
+const COLOR_SALIDA: Record<EstadoSalida, { color: string; fondo: string }> = {
+  POR_SALIR: { color: '#975a16', fondo: '#fefcbf' },
+  HORA_PASADA: { color: '#9c4221', fondo: '#feebc8' },
+  SIN_INICIAR: { color: '#ffffff', fondo: '#c53030' },
+};
+function estadoSalida(v: ViajePorSalir & { minutosParaSalir: number }): EstadoSalida {
+  if (v.alertaAbierta) return 'SIN_INICIAR';
+  return v.minutosParaSalir > 0 ? 'POR_SALIR' : 'HORA_PASADA';
+}
+const textoTiempo = (m: number) => (m > 0 ? `en ${m} min` : m === 0 ? 'es ahora' : `hace ${-m} min`);
+
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cliente', label: 'Cliente' },
   { key: 'custodio', label: 'Custodio' },
@@ -44,7 +85,7 @@ const COLUMNAS: { key: string; label: string }[] = [
 const TITULO_CORTO: Record<string, string> = { ultima: 'Última', proxima: 'Próxima' };
 const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
 const ANCHO: Record<string, number> = { cliente: 160, custodio: 170, ultima: 160, proxima: 175, estado: 135, ubicacion: 140, llamar: 120 };
-const ORDEN_ESTADO: Record<EstadoMarcacion, number> = { ALARMA: 0, ATRASADO: 1, AL_DIA: 2 };
+const ORDEN_ESTADO: Record<EstadoVista, number> = { SIN_INICIAR: 0, ALARMA: 0, HORA_PASADA: 1, ATRASADO: 1, POR_SALIR: 2, AL_DIA: 2 };
 
 /** Teléfono del custodio: «Llamar» abre la llamada (`tel:`) y el número se puede copiar. */
 function LlamarCustodio({ telefono }: { telefono: string | null }) {
@@ -83,17 +124,18 @@ function LlamarCustodio({ telefono }: { telefono: string | null }) {
   );
 }
 
-function EtiquetaEstado({ estado }: { estado: EstadoMarcacion }) {
-  const c = COLOR_ESTADO_MARCACION[estado];
+function EtiquetaEstado({ estado }: { estado: EstadoVista }) {
+  const c = estado in COLOR_SALIDA ? COLOR_SALIDA[estado as EstadoSalida] : COLOR_ESTADO_MARCACION[estado as EstadoMarcacion];
   return (
-    <span className={`status-badge${estado === 'ALARMA' ? ' monitoreo-chip-alarma' : ''}`} style={{ background: c.fondo, color: c.color }}>
-      {ETIQUETA_ESTADO_MARCACION[estado]}
+    <span className={`status-badge${estado === 'ALARMA' || estado === 'SIN_INICIAR' ? ' monitoreo-chip-alarma' : ''}`} style={{ background: c.fondo, color: c.color }}>
+      {ETIQUETA_ESTADO[estado]}
     </span>
   );
 }
 
 /**
- * Custodias › Monitoreo (`/custodias/monitoreo`): los viajes en camino con su cuenta regresiva a la próxima marcación,
+ * Custodias › Monitoreo (`/custodias/monitoreo`): en UNA tabla, los viajes «Por salir» (con «Iniciar ahora») y los «En camino» con
+ * su cuenta regresiva a la próxima marcación,
  * el mapa de su última ubicación y las alertas abiertas. Se actualiza solo cada 15 s mientras la pestaña está a la
  * vista; la cuenta regresiva corre cada segundo contra la hora del servidor. La alarma sonora la pone
  * `MonitoreoGlobal` (en cualquier pantalla), no esta página.
@@ -111,6 +153,20 @@ export default function MonitoreoPage() {
   const [sinPermiso, setSinPermiso] = useState(false);
   const [sonidoAviso, setSonidoAviso] = useState('');
   const [actualizando, setActualizando] = useState(false);
+  // «Por salir» (Fase 2): se lee con el mismo ritmo que el monitoreo, solo con la pestaña a la vista.
+  const [porSalir, setPorSalir] = useState<PorSalirRespuesta | null>(null);
+  const [errorPorSalir, setErrorPorSalir] = useState(false);
+  const [aIniciar, setAIniciar] = useState<ViajePorSalir | null>(null);
+  const [iniciando, setIniciando] = useState(false);
+  const [errorInicio, setErrorInicio] = useState('');
+  const cargarPorSalir = useCallback(() => {
+    getPorSalir().then((d) => { setPorSalir(d); setErrorPorSalir(false); }).catch(() => setErrorPorSalir(true));
+  }, []);
+  useEffect(() => {
+    cargarPorSalir();
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') cargarPorSalir(); }, 15_000);
+    return () => window.clearInterval(t);
+  }, [cargarPorSalir]);
 
   // Lectura cada 15 s (la alarma global pide cada 30 s; mientras esta pantalla está abierta manda la más rápida).
   useEffect(() => registrarLecturaMonitoreo(15_000), []);
@@ -125,30 +181,45 @@ export default function MonitoreoPage() {
   // Para el mapa: la hora del servidor en el momento de la lectura (no cambia cada segundo, así el mapa no se redibuja).
   const ahoraLectura = datos ? Date.parse(datos.ahora) : 0;
 
-  const filas = useMemo<FilaMonitoreo[]>(() => {
-    const lista = (datos?.viajes ?? []).map((v) => {
+  const filas = useMemo<FilaVista[]>(() => {
+    const enCamino: FilaVista[] = (datos?.viajes ?? []).map((v) => {
       const e = estadoDeMarcacion(v, ahoraMs);
-      return { ...v, estadoMarcacion: e.estado, segundos: e.segundos };
+      const camino = { ...v, estadoMarcacion: e.estado, segundos: e.segundos };
+      return {
+        etapa: 'EN_CAMINO', custodiaId: v.custodiaId, numeroGuia: v.numeroGuia, cliente: v.cliente, custodioNombre: v.custodioNombre,
+        custodioTelefono: v.custodioTelefono, placa: v.placa, patrulla: v.patrulla, estado: e.estado, segundos: e.segundos, camino,
+      };
     });
-    // Lo urgente primero: alarma, atrasado y, dentro de cada uno, lo que antes vence.
-    return lista.sort((a, b) =>
-      ORDEN_ESTADO[a.estadoMarcacion] - ORDEN_ESTADO[b.estadoMarcacion] || (a.segundos ?? Infinity) - (b.segundos ?? Infinity));
+    // Los minutos para salir se cuentan con la hora del servidor (no con el reloj de la oficina).
+    const porSalirFilas: FilaVista[] = (porSalir?.viajes ?? [])
+      .filter((v) => !enCamino.some((c) => c.custodiaId === v.custodiaId))
+      .map((v) => {
+        const minutosParaSalir = Math.round((Date.parse(v.programadaEn) - ahoraMs) / 60_000);
+        const salir = { ...v, minutosParaSalir };
+        return {
+          etapa: 'POR_SALIR', custodiaId: v.custodiaId, numeroGuia: v.numeroGuia, cliente: v.cliente, custodioNombre: v.custodioNombre ?? null,
+          custodioTelefono: v.custodioTelefono ?? null, placa: v.placa, patrulla: '', estado: estadoSalida(salir), segundos: minutosParaSalir * 60, salir,
+        };
+      });
+    // Lo urgente primero: alarma / sin iniciar, atrasado / hora pasada y, dentro de cada uno, lo que antes vence.
+    return [...porSalirFilas, ...enCamino].sort((a, b) =>
+      ORDEN_ESTADO[a.estado] - ORDEN_ESTADO[b.estado] || (a.segundos ?? Infinity) - (b.segundos ?? Infinity));
     // `ahoraMs` cambia cada segundo a propósito: es lo que hace correr la cuenta regresiva.
-  }, [datos, ahoraMs]);
+  }, [datos, porSalir, ahoraMs]);
 
   const columnPrefs = useColumnPreferences('custodias-monitoreo', COLUMNAS_POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns('custodias-monitoreo', ['guia', ...visibles]);
 
-  const cf = useColumnFilters<FilaMonitoreo>(filas, [
+  const cf = useColumnFilters<FilaVista>(filas, [
     { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (v) => v.numeroGuia },
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', vacio: 'Sin cliente', getValues: (v) => v.cliente },
     { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', vacio: 'Sin custodio a cargo', getValues: (v) => v.custodioNombre },
-    { key: 'ultima', etiqueta: 'Última marcación', tipo: 'fecha', getValue: (v) => v.ultimaMarcacion?.ocurridoEn },
-    { key: 'proxima', etiqueta: 'Próxima marcación', tipo: 'fecha', getValue: (v) => v.proximaMarcacionEn },
+    { key: 'ultima', etiqueta: 'Última marcación', tipo: 'fecha', getValue: (v) => v.camino?.ultimaMarcacion?.ocurridoEn },
+    { key: 'proxima', etiqueta: 'Próxima marcación o salida', tipo: 'fecha', getValue: (v) => v.camino?.proximaMarcacionEn ?? v.salir?.programadaEn },
     {
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ALARMA', 'ATRASADO', 'AL_DIA'],
-      getValues: (v) => ({ valor: v.estadoMarcacion, etiqueta: ETIQUETA_ESTADO_MARCACION[v.estadoMarcacion] }),
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['SIN_INICIAR', 'HORA_PASADA', 'POR_SALIR', 'ALARMA', 'ATRASADO', 'AL_DIA'],
+      getValues: (v) => ({ valor: v.estado, etiqueta: ETIQUETA_ESTADO[v.estado] }),
     },
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
@@ -171,8 +242,25 @@ export default function MonitoreoPage() {
 
   async function actualizar() {
     setActualizando(true);
+    cargarPorSalir();
     await refrescarMonitoreo();
     setActualizando(false);
+  }
+
+  async function iniciar() {
+    if (!aIniciar) return;
+    setIniciando(true);
+    setErrorInicio('');
+    try {
+      await updateCustodiaEstado(aIniciar.custodiaId, 'EN_CAMINO');
+      setAIniciar(null);
+      await actualizar();
+    } catch (e) {
+      setAIniciar(null);
+      setErrorInicio(mensajeDeError(e, 'No se pudo iniciar el viaje. Inténtalo de nuevo.'));
+    } finally {
+      setIniciando(false);
+    }
   }
 
   async function probar() {
@@ -190,7 +278,44 @@ export default function MonitoreoPage() {
   const silenciada = silenciadaHasta > Date.now();
   const sinDatos = !datos;
 
-  const celda = (k: string, v: FilaMonitoreo) => {
+  /** Celdas de un viaje POR SALIR (aún no tiene marcaciones ni ubicación). */
+  const celdaPorSalir = (k: string, f: FilaVista) => {
+    const v = f.salir!;
+    switch (k) {
+      case 'cliente': return <span className="monitoreo-envuelve" title={v.cliente || undefined}>{v.cliente || '—'}</span>;
+      case 'custodio': return <span className="monitoreo-envuelve" title={f.custodioNombre ?? undefined}>{f.custodioNombre ?? '—'}</span>;
+      case 'ultima': return <span style={{ color: '#a0aec0' }}>Aún no sale</span>;
+      case 'proxima':
+        return (
+          <div className="monitoreo-celda-doble">
+            <span><strong>Sale {horaEC(v.programadaEn)}</strong></span>
+            <span style={{ color: v.minutosParaSalir < 0 ? '#c53030' : '#718096', fontWeight: v.minutosParaSalir < 0 ? 600 : 400 }}>{textoTiempo(v.minutosParaSalir)}</span>
+          </div>
+        );
+      case 'estado':
+        return (
+          <div className="monitoreo-estado-salir">
+            <EtiquetaEstado estado={f.estado} />
+            {puedeEscribir && (
+              <button type="button" className="btn-secondary monitoreo-iniciar" onClick={(e) => { e.stopPropagation(); setAIniciar(v); }}
+                title="Marca el viaje «En camino» ahora y empieza su seguimiento">
+                <Play size={12} aria-hidden="true" /> Iniciar ahora
+              </button>
+            )}
+          </div>
+        );
+      case 'ubicacion':
+        return v.conFoto
+          ? <span style={{ color: '#276749' }}>Foto de salida subida: arranca sola a la hora</span>
+          : <span style={{ color: '#a0aec0' }}>Sin foto de salida</span>;
+      case 'llamar': return <LlamarCustodio telefono={f.custodioTelefono} />;
+      default: return null;
+    }
+  };
+
+  const celda = (k: string, f: FilaVista) => {
+    if (f.etapa === 'POR_SALIR') return celdaPorSalir(k, f);
+    const v = f.camino!;
     switch (k) {
       case 'cliente': return <span className="monitoreo-envuelve" title={v.cliente || undefined}>{v.cliente || '—'}</span>;
       case 'custodio': return <span className="monitoreo-envuelve" title={v.custodioNombre ?? undefined}>{v.custodioNombre ?? '—'}</span>;
@@ -246,7 +371,7 @@ export default function MonitoreoPage() {
       <PageHeader
         eyebrow="Custodias"
         title="Monitoreo"
-        description="Los viajes que van en camino: cuánto falta para su próxima marcación, dónde fue su última ubicación y las alertas que siguen abiertas. Se actualiza solo."
+        description="Los viajes por salir (inícialos aquí) y los que van en camino: cuánto falta para su próxima marcación, dónde fue su última ubicación y las alertas abiertas. Se actualiza solo."
         actions={(
           <>
             <CustodiasComoFunciona pantalla="monitoreo" />
@@ -260,7 +385,7 @@ export default function MonitoreoPage() {
         )}
       />
 
-      <ErrorBanner mensaje={sinDatos && error ? 'No se pudo cargar el monitoreo. Se reintenta solo; también puedes pulsar «Actualizar».' : errorDetalle} />
+      <ErrorBanner mensaje={sinDatos && error ? 'No se pudo cargar el monitoreo. Se reintenta solo; también puedes pulsar «Actualizar».' : errorInicio || errorDetalle} />
       {hayAlarmas && sonido === 'bloqueada' && !silenciada && (
         <p className="monitoreo-nota-sonido" role="status">
           El navegador tiene bloqueada la sirena de las alarmas.{' '}
@@ -278,6 +403,10 @@ export default function MonitoreoPage() {
         <p className="monitoreo-nota-sonido" role="status">
           No se pudo actualizar: se muestra lo último que llegó a las {horaEC(new Date(recibidoEn).toISOString())}.
         </p>
+      )}
+
+      {errorPorSalir && (
+        <p className="monitoreo-nota-sonido" role="status">No se pudo leer qué viajes están por salir. Se reintenta solo.</p>
       )}
 
       <div className="filter-bar" style={{ marginTop: 16 }}>
@@ -313,7 +442,7 @@ export default function MonitoreoPage() {
           <div className="loading-state">Cargando el monitoreo...</div>
         ) : filas.length === 0 ? (
           <div className="empty-state">
-            <div>No hay viajes en camino ahora mismo. Cuando uno salga aparecerá aquí con su cuenta regresiva.</div>
+            <div>No hay viajes por salir ni en camino ahora mismo. Un viaje aparece aquí {porSalir?.porSalirMin ?? 30} min antes de su hora de salida.</div>
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -332,21 +461,38 @@ export default function MonitoreoPage() {
                 {filasVisibles.length === 0 && (
                   <FilaSinResultados columnas={visibles.length + 1} mensaje="No hay viajes que coincidan con la búsqueda o los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
-                {filasVisibles.map((v) => (
-                  <tr
-                    key={v.custodiaId}
-                    className={`monitoreo-fila monitoreo-fila--${v.estadoMarcacion.toLowerCase()}${seleccionado === v.custodiaId ? ' monitoreo-fila--elegida' : ''}`}
-                    onClick={() => setSeleccionado(v.custodiaId)}
-                  >
-                    <td>
-                      <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
-                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSeleccionado(v.custodiaId); void abrirDetalle(v.custodiaId); }}>
-                        {v.numeroGuia}
-                      </a>
-                    </td>
-                    {visibles.map((k) => <td key={k}>{celda(k, v)}</td>)}
-                  </tr>
-                ))}
+                {(['POR_SALIR', 'EN_CAMINO'] as const).map((etapa) => {
+                  const grupo = filasVisibles.filter((v) => v.etapa === etapa);
+                  return [
+                    <tr key={`grupo-${etapa}`} className="monitoreo-grupo">
+                      <td colSpan={visibles.length + 1}>
+                        {etapa === 'POR_SALIR' ? 'Por salir' : 'En camino'} ({grupo.length})
+                        <span className="monitoreo-grupo-ayuda">
+                          {etapa === 'POR_SALIR'
+                            ? (grupo.length
+                              ? `Salen en los próximos ${porSalir?.porSalirMin ?? 30} min o ya pasaron su hora. Inícialos con «Iniciar ahora»; a los ${porSalir?.sinIniciarMin ?? 10} min sin inicio ni foto suena «Custodia sin iniciar».`
+                              : `Ninguno sale en los próximos ${porSalir?.porSalirMin ?? 30} min.`)
+                            : (grupo.length ? 'Cuenta regresiva a la próxima marcación de cada viaje.' : 'Ningún viaje va en camino ahora.')}
+                        </span>
+                      </td>
+                    </tr>,
+                    ...grupo.map((v) => (
+                      <tr
+                        key={v.custodiaId}
+                        className={`monitoreo-fila monitoreo-fila--${v.estado.toLowerCase().replace('_', '-')}${seleccionado === v.custodiaId ? ' monitoreo-fila--elegida' : ''}`}
+                        onClick={() => setSeleccionado(v.custodiaId)}
+                      >
+                        <td>
+                          <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                            onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSeleccionado(v.custodiaId); void abrirDetalle(v.custodiaId); }}>
+                            {v.numeroGuia}
+                          </a>
+                        </td>
+                        {visibles.map((k) => <td key={k}>{celda(k, v)}</td>)}
+                      </tr>
+                    )),
+                  ];
+                })}
               </tbody>
             </table>
           </div>
@@ -398,6 +544,15 @@ export default function MonitoreoPage() {
 
       <CustodiaDetalleModal custodia={detalle} onClose={() => setDetalle(null)} puedeEnviar={puedeEscribir} />
       {atendiendo && <AtenderGrupoModal grupo={atendiendo} onClose={() => setAtendiendo(null)} />}
+      {aIniciar && (
+        <ConfirmDialog
+          title="Iniciar el viaje"
+          message={`¿Marcar ${aIniciar.numeroGuia} como «En camino» ahora? Empieza su seguimiento y la salida real queda a esta hora; la hora programada (${horaEC(aIniciar.programadaEn)}) se conserva para el cobro.`}
+          confirmLabel={iniciando ? 'Iniciando…' : 'Iniciar ahora'}
+          onConfirm={iniciar}
+          onCancel={() => !iniciando && setAIniciar(null)}
+        />
+      )}
       {sinPermiso && <SoloAdminDialog accion="atienda esta alerta por ti (o te dé permiso de escribir en Operaciones)" onClose={() => setSinPermiso(false)} />}
     </div>
   );

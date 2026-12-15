@@ -10,7 +10,7 @@
 
 export type MomentoFotoSeguimiento = 'MARCACION' | 'CARGA';
 
-export type TipoAlerta = 'MARCACION_ATRASADA' | 'CARGA_ALTERADA' | 'PARADA_NO_AUTORIZADA' | 'PARADA_SIN_JUSTIFICAR';
+export type TipoAlerta = 'MARCACION_ATRASADA' | 'CARGA_ALTERADA' | 'PARADA_NO_AUTORIZADA' | 'PARADA_SIN_JUSTIFICAR' | 'CUSTODIA_SIN_INICIAR';
 /** ALARMA = suena en la oficina hasta que alguien la atiende; AVISO = solo queda anotado. */
 export type SeveridadAlerta = 'ALARMA' | 'AVISO';
 /** Estado del permiso de ubicación del navegador del celular (Permissions API). */
@@ -24,6 +24,7 @@ export const ETIQUETA_ALERTA: Record<TipoAlerta, string> = {
   CARGA_ALTERADA: 'Carga alterada',
   PARADA_NO_AUTORIZADA: 'Parada no autorizada',
   PARADA_SIN_JUSTIFICAR: 'Parada sin justificar',
+  CUSTODIA_SIN_INICIAR: 'Custodia sin iniciar',
 };
 
 // ───────────────────────────── Celular (X-Sesion-Custodio) ─────────────────────────────

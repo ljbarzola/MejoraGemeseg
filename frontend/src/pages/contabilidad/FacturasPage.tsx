@@ -42,7 +42,8 @@ const PESTANAS: PageTab<Pestana>[] = [
   { key: 'facturas', label: 'Facturas', icon: Receipt },
   { key: 'por-facturar', label: 'Por facturar', icon: ListChecks, title: 'Oportunidades ganadas que todavía no tienen factura emitida' },
   { key: 'contratos', label: 'Contratos', icon: FileText, title: 'Facturas mensuales de los contratos de servicio' },
-  { key: 'viajes', label: 'Viajes', icon: Truck, title: 'Facturas con los viajes de custodia que ya llegaron' },
+  // 2026-12-15: el ÚNICO lugar donde se cobran las custodias (antes «Viajes» + «Hoja de cobro»).
+  { key: 'viajes', label: 'Viajes por cobrar', icon: Truck, title: 'Viajes de custodia que llegaron: sus novedades para cobrar, el precio y la factura' },
 ];
 
 /** Emisión con la que abre la lista: los últimos 90 días (se cambia en la cabecera de la columna «Emisión»). */
@@ -109,7 +110,8 @@ function valorExportar(f: Factura, key: string): string | number {
 export default function FacturasPage() {
   const [params, setParams] = useSearchParams();
   const pestanaUrl = params.get('pestana');
-  const pestana: Pestana = pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' ? pestanaUrl : 'facturas';
+  // «hoja-cobro» (un enlace viejo de la primera versión) abre «Viajes por cobrar».
+  const pestana: Pestana = pestanaUrl === 'hoja-cobro' ? 'viajes' : pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' ? pestanaUrl : 'facturas';
   const irA = useCallback((p: Pestana) => setParams(p === 'facturas' ? {} : { pestana: p }, { replace: true }), [setParams]);
 
   const { canWrite } = usePermissions();

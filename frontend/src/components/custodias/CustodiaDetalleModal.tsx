@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, Mail } from 'lucide-react';
+import { FileText, Mail, Receipt } from 'lucide-react';
 import { descargarOrdenCustodia, getCustodia } from '../../services/custodia.service';
 import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo } from '../../types/custodiaGuia';
 import type { ObservacionCustodio } from '../../types/custodiaCampo';
@@ -7,6 +7,7 @@ import ErrorBanner from '../common/ErrorBanner';
 import EnviarGuiaModal from './EnviarGuiaModal';
 import ChipEstadoViaje from './ChipEstadoViaje';
 import RecorridoCampo from './RecorridoCampo';
+import CobroHechosSeccion from './CobroHechosSeccion';
 import TrazabilidadModal from './TrazabilidadModal';
 import './detalleCabecera.css';
 
@@ -73,6 +74,7 @@ interface Props {
 export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnviar = false }: Props) {
   const [errorPdf, setErrorPdf] = useState('');
   const [bajando, setBajando] = useState(false);
+  const [nuevaNovedad, setNuevaNovedad] = useState(0);
   const [completa, setCompleta] = useState<any>(null);
   const [enviando, setEnviando] = useState(false);
   const [verTrazabilidad, setVerTrazabilidad] = useState(false);
@@ -82,6 +84,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
   // La fila del listado no trae la ruta con sus puntos, el cliente del Directorio ni el momento de firma efectivo.
   useEffect(() => {
     setCompleta(null);
+    setNuevaNovedad(0);
     setObservaciones([]);
     if (!base?.id) return;
     let vigente = true;
@@ -158,6 +161,11 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
                 <Mail size={15} /> Enviar al cliente
               </button>
             )}
+            {/* Fase 2: siempre a la vista (también con el viaje ya llegado), lleva a «Novedades para cobrar». */}
+            <button type="button" className="btn-secondary" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title="Registrar algo que Contabilidad debe cobrar: espera extra, km adicionales, gasto adicional…">
+              <Receipt size={15} /> Novedad para cobrar
+            </button>
             <button type="button" className="btn-secondary" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileText size={15} /> Reporte de trazabilidad
             </button>
@@ -335,6 +343,9 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
               <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{custodia.observaciones}</div>
             </div>
           )}
+
+          {/* Fase 2: novedades para cobrar (sin montos), en cualquier estado del viaje. */}
+          <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar} abrirNueva={nuevaNovedad} />
 
           <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} conCelular={!!(custodia.dispositivo || custodia.dispositivoId)} contenedores={contenedores} onObservaciones={setObservaciones} />
 
