@@ -19,7 +19,7 @@ test('sesión: pregunta → trabajando, permiso → espera, fin → libre', () =
   assert.equal(e.agentes.s1.estado, 'trabajando');
   aplicarEvento(e, { ...b, hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'permiso' }, 2);
   assert.equal(e.agentes.s1.estado, 'espera');
-  assert.match(vistaPublica(e).agentes[0].tarea, /Te espera/);
+  assert.match(vistaPublica(e).agentes.find((a) => a.id === 's1').tarea, /Te espera/);
   aplicarEvento(e, { ...b, hook_event_name: 'PostToolUse', tool_name: 'Bash' }, 3);
   assert.equal(e.agentes.s1.estado, 'trabajando');
   aplicarEvento(e, { ...b, hook_event_name: 'Stop', last_assistant_message: 'listo' }, 4);
@@ -27,14 +27,15 @@ test('sesión: pregunta → trabajando, permiso → espera, fin → libre', () =
   assert.equal(e.agentes.s1.ultimoMensaje, 'listo');
 });
 
-test('subagente toma el nombre de la descripción y el área de sus archivos', () => {
+test('la base del equipo lleva su nombre fijo, la tarea en el tipo y el área de sus archivos', () => {
   const e = estadoInicial();
   const b = { session_id: 's1', cwd: R };
   aplicarEvento(e, { ...b, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { description: 'Arreglar cacao' } }, 1);
   aplicarEvento(e, { ...b, hook_event_name: 'SubagentStart', agent_id: 'a1', agent_type: 'gemeseg-cacao' }, 2);
   aplicarEvento(e, { ...b, agent_id: 'a1', hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: `${R}/backend/src/modules/cacao/c.ts` } }, 3);
   const sub = vistaPublica(e).agentes.find((a) => a.id === 's1:a1');
-  assert.equal(sub.nombre, 'Arreglar cacao');
+  assert.equal(sub.nombre, 'Base Cacao');
+  assert.equal(sub.tipo, 'Agente base · Arreglar cacao');
   assert.equal(sub.area, 'Cacao');
   assert.deepEqual(sub.archivos, [`${R}/backend/src/modules/cacao/c.ts`]);
   aplicarEvento(e, { ...b, hook_event_name: 'SubagentStop', agent_id: 'a1', last_assistant_message: 'ok' }, 4);
@@ -66,4 +67,41 @@ test("área por la rama cuando aún no hay archivos", () => {
   assert.equal(areaDeRama("claude/es-custodio"), "Custodias");
   assert.equal(areaDeRama(undefined, "C:\\x\\MejoraGemeseg-conta-emp"), "Contabilidad");
   assert.equal(areaDeRama("main", "C:/x/MejoraGemeseg"), undefined);
+});
+
+test('equipo fijo: dormido en su sala, despierta al llamarlo y su ayudante se sienta al lado', () => {
+  const est = estadoInicial();
+  const t = 1_000;
+  const base = { session_id: 'S', cwd: 'C:/repo' };
+  aplicarEvento(est, { ...base, hook_event_name: 'UserPromptSubmit', prompt: 'mejora cacao' }, t);
+  let v = vistaPublica(est).agentes;
+  const cacao = v.find((a) => a.id === 'equipo:gemeseg-cacao');
+  assert.equal(cacao.estado, 'libre');
+  assert.equal(cacao.area, 'Cacao');
+  assert.equal(v.filter((a) => a.fijo).length, 5);
+
+  // El líder llama a la base de Cacao.
+  aplicarEvento(est, { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { description: 'Arreglar lotes', subagent_type: 'gemeseg-cacao' } }, t + 1);
+  aplicarEvento(est, { ...base, hook_event_name: 'SubagentStart', agent_id: 'B1', agent_type: 'gemeseg-cacao' }, t + 2);
+  // La base lanza un ayudante.
+  aplicarEvento(est, { ...base, hook_event_name: 'PreToolUse', agent_id: 'B1', agent_type: 'gemeseg-cacao', tool_name: 'Agent', tool_input: { description: 'Buscar liquidaciones', subagent_type: 'Explore' } }, t + 3);
+  aplicarEvento(est, { ...base, hook_event_name: 'SubagentStart', agent_id: 'H1', agent_type: 'Explore' }, t + 4);
+  v = vistaPublica(est).agentes;
+  assert.equal(v.find((a) => a.id === 'equipo:gemeseg-cacao'), undefined);
+  const b1 = v.find((a) => a.id === 'S:B1');
+  const h1 = v.find((a) => a.id === 'S:H1');
+  assert.equal(b1.nombre, 'Base Cacao');
+  assert.equal(b1.estado, 'trabajando');
+  assert.equal(h1.area, 'Cacao');
+  assert.equal(h1.padreNombre, 'Base Cacao');
+  assert.equal(v.indexOf(h1), v.indexOf(b1) + 1);
+
+  // Termina: vuelve a dormir con su informe, sin salir dos veces.
+  aplicarEvento(est, { ...base, hook_event_name: 'SubagentStop', agent_id: 'H1', agent_type: 'Explore' }, t + 5);
+  aplicarEvento(est, { ...base, hook_event_name: 'SubagentStop', agent_id: 'B1', agent_type: 'gemeseg-cacao', last_assistant_message: 'Listo' }, t + 6);
+  v = vistaPublica(est).agentes;
+  const dormida = v.filter((a) => a.area === 'Cacao' && a.fijo);
+  assert.equal(dormida.length, 1);
+  assert.equal(dormida[0].tareaCorta, 'Dormido');
+  assert.equal(dormida[0].ultimoMensaje, 'Listo');
 });
