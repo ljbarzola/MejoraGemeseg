@@ -127,6 +127,7 @@ describe('Caja chica por empresa', () => {
     const tx = cliente([
       [/FROM "ContabCajaChica" WHERE "id"/, [caja]],
       [/SUM\("total"\)/, [{ gastado: 0 }]],
+      [/SUM\("monto"\)/, [{ ingresos: 0 }]], // ingresos de caja (2026-12-15)
       [/INSERT INTO "ContabCajaChicaMovimiento"/, [{ id: 10 }]],
     ], reg);
     const prisma = { ...tx, $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)) };
@@ -142,6 +143,7 @@ describe('Caja chica por empresa', () => {
     const tx = cliente([
       [/FROM "ContabCajaChica" WHERE "id"/, [caja]],
       [/SUM\("total"\)/, [{ gastado: 20 }]],
+      [/SUM\("monto"\)/, [{ ingresos: 0 }]], // ingresos de caja (2026-12-15)
       [/FROM "ContabCajaChicaMovimiento" WHERE "cajaId"/, [{
         id: 10, fecha: '2026-02-01', descripcion: 'Papel', categoria: 'OTROS', conComprobante: true, proveedorId: 5, tipoComprobante: '01',
         numero: '001-001-000000123', autorizacion: '1'.repeat(49), sustento: '02', subtotal15: 20, subtotal0: 0, iva: 3, total: 23, adjuntoKey: null,

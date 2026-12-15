@@ -42,6 +42,7 @@ describe('CustodiasService', () => {
     employeeDriveFolder: { findMany: jest.Mock; findFirst: jest.Mock };
     cPPuestoGuardia: { findMany: jest.Mock };
     $queryRaw: jest.Mock;
+    $executeRaw: jest.Mock;
   };
   let guias: { preparar: jest.Mock; rutaDeViaje: jest.Mock; clienteDirectorio: jest.Mock; firmaEfectiva: jest.Mock };
 
@@ -64,6 +65,7 @@ describe('CustodiasService', () => {
       cPPuestoGuardia: { findMany: jest.fn().mockResolvedValue([]) },
       // Pagos registrados en Contabilidad: por defecto, ninguno.
       $queryRaw: jest.fn().mockResolvedValue([{ n: 0 }]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     // La revisión de cliente, ruta y guía vive en CustodiasGuiaService (con su propia base de configuración):
     // aquí se reemplaza por una versión mínima que solo devuelve lo que se le da.
