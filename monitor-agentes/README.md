@@ -40,4 +40,4 @@ Fuera del repo, en los ajustes de usuario de Claude Code (no se suben):
 - **Profundidad** `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2` en `~/.claude/settings.json` → `env`: líder → base → ayudantes; los ayudantes no crean más.
 - **Tope** `~/.claude/hooks/tope-ayudantes.mjs` (hooks `PreToolUse`/`PostToolUse`/`PostToolUseFailure` con matcher `Agent|Task` y `SubagentStop`): máximo 3 ayudantes a la vez por base (`TOPE_AYUDANTES`) y una base no llama a otra base. Bloquea con exit 2; si falla, deja pasar. Bitácora en `~/.claude/hooks/tope-ayudantes.log`; con `TOPE_AYUDANTES_CRUDO=1` guarda los campos de cada aviso. Respaldo de los ajustes en `~/.claude/settings.json.antes-tope-2026-12-15`.
 
-La lógica está en `lib/estado.mjs` (pruebas: `node --test lib/`). Las personitas y salas se dibujan con el archivo compartido de la app, que el servidor sirve en `/dibujo/`; `public/oficina.js` solo arma las salas.
+La lógica está en `lib/estado.mjs` (pruebas: `npm test`). Las personitas y salas se dibujan con el archivo compartido de la app, que el servidor sirve en `/dibujo/`; `public/oficina.js` solo arma las salas.
