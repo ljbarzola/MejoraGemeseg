@@ -8,7 +8,7 @@ import { r2 } from '../ventas/cotizador-precios.util';
 import { fechaValida, texto, TOLERANCIA } from './facturacion.service';
 import { GASTOS_DDL } from './gastos.schema';
 import {
-  CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, TIPOS_ID_PROVEEDOR,
+  CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, MEDIOS_TRANSPORTE, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, TIPOS_ID_PROVEEDOR,
   TOLERANCIA_IVA, ivaCalculado, leerFacturaXml, normalizarNumero, problemaIdentificacionProveedor, totalesGasto,
   type SubtotalesGasto,
 } from './gastos.util';
@@ -40,6 +40,10 @@ export interface GastoDto {
   sustento?: string;
   categoria?: string;
   centroCosto?: string;
+  /** M-054: viaje o guía al que corresponde un viático o pasaje (texto libre, p. ej. «Guía 000123»). */
+  viajeRef?: string;
+  /** M-054: medio de transporte del pasaje (clave de MEDIOS_TRANSPORTE). */
+  medioTransporte?: string;
   descripcion?: string;
   subtotal15?: number;
   subtotal5?: number;
@@ -81,6 +85,8 @@ export interface GastoFila {
   sustento: string;
   categoria: string;
   centroCosto: string;
+  viajeRef: string | null;
+  medioTransporte: string | null;
   descripcion: string;
   subtotal15: number;
   subtotal5: number;
@@ -108,7 +114,7 @@ type GastoFilaBd = Omit<GastoFila, 'retencion'>;
 
 const COLUMNAS_GASTO = Prisma.sql`g."id", g."proveedorId", p."razonSocial" AS "proveedorNombre", p."identificacion" AS "proveedorIdentificacion",
   g."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", g."tipoComprobante", g."numero", g."autorizacion", g."fechaEmision"::text AS "fechaEmision", g."sustento", g."categoria",
-  g."centroCosto", g."descripcion",
+  g."centroCosto", g."viajeRef", g."medioTransporte", g."descripcion",
   g."subtotal15"::float8 AS "subtotal15", g."subtotal5"::float8 AS "subtotal5", g."subtotal0"::float8 AS "subtotal0",
   g."subtotalNoObjeto"::float8 AS "subtotalNoObjeto", g."subtotalExento"::float8 AS "subtotalExento",
   g."subtotal"::float8 AS "subtotal", g."iva"::float8 AS "iva", g."total"::float8 AS "total",
@@ -170,7 +176,7 @@ export class GastosService implements OnModuleInit {
   catalogos() {
     return {
       tiposComprobante: TIPOS_COMPROBANTE, tiposConSerie: TIPOS_CON_SERIE, tiposConAutorizacion: TIPOS_CON_AUTORIZACION,
-      sustentos: SUSTENTOS, categorias: CATEGORIAS_GASTO, mediosPago: MEDIOS_PAGO_GASTO,
+      sustentos: SUSTENTOS, categorias: CATEGORIAS_GASTO, mediosPago: MEDIOS_PAGO_GASTO, mediosTransporte: MEDIOS_TRANSPORTE,
     };
   }
 
@@ -407,8 +413,13 @@ export class GastosService implements OnModuleInit {
       if (fechaPago < fechaEmision) throw new BadRequestException('El pago no puede ser anterior a la fecha de emisión.');
     }
     const origen = texto(dto.origen, 10).toUpperCase() === 'XML' ? 'XML' : 'MANUAL';
+    // M-054: viaje y medio solo cuentan en viáticos y pasajes; en otra categoría se ignoran.
+    const esViaje = categoria === 'ALIMENTACION_VIATICOS' || categoria === 'PASAJES';
+    const viajeRef = esViaje ? texto(dto.viajeRef, 80) || null : null;
+    const medioTransporte = esViaje ? texto(dto.medioTransporte, 20).toUpperCase() || null : null;
+    if (medioTransporte && !MEDIOS_TRANSPORTE[medioTransporte]) throw new BadRequestException('El medio de transporte no es válido.');
     return {
-      proveedorId, tipo, numero, autorizacion, fechaEmision, sustento, categoria,
+      proveedorId, tipo, numero, autorizacion, fechaEmision, sustento, categoria, viajeRef, medioTransporte,
       centroCosto: texto(dto.centroCosto, 80), descripcion: texto(dto.descripcion, 500),
       montos, ...tot, formaPago, fechaVencimiento, medioPago, fechaPago, referenciaPago: texto(dto.referenciaPago, 200), origen,
     };
@@ -449,10 +460,10 @@ export class GastosService implements OnModuleInit {
     await this.exigirNoDuplicado(tx, companyId, d.proveedorId, d.numero);
     const [g] = await tx.$queryRaw<{ id: number }[]>`
       INSERT INTO "ContabGasto" ("companyId", "emisorId", "proveedorId", "tipoComprobante", "numero", "autorizacion", "fechaEmision", "sustento",
-        "categoria", "centroCosto", "descripcion", "subtotal15", "subtotal5", "subtotal0", "subtotalNoObjeto", "subtotalExento",
+        "categoria", "centroCosto", "viajeRef", "medioTransporte", "descripcion", "subtotal15", "subtotal5", "subtotal0", "subtotalNoObjeto", "subtotalExento",
         "subtotal", "iva", "total", "formaPago", "fechaVencimiento", "origen", "createdBy")
       VALUES (${companyId}, ${emisorId}, ${d.proveedorId}, ${d.tipo}, ${d.numero}, ${d.autorizacion}, ${d.fechaEmision}::date, ${d.sustento},
-        ${d.categoria}, ${d.centroCosto}, ${d.descripcion}, ${d.montos.subtotal15}, ${d.montos.subtotal5}, ${d.montos.subtotal0},
+        ${d.categoria}, ${d.centroCosto}, ${d.viajeRef}, ${d.medioTransporte}, ${d.descripcion}, ${d.montos.subtotal15}, ${d.montos.subtotal5}, ${d.montos.subtotal0},
         ${d.montos.subtotalNoObjeto}, ${d.montos.subtotalExento}, ${d.subtotal}, ${d.iva}, ${d.total}, ${d.formaPago},
         ${d.fechaVencimiento}::date, ${origen}, ${userId})
       RETURNING "id"`;
@@ -495,7 +506,7 @@ export class GastosService implements OnModuleInit {
         await tx.$executeRaw`
           UPDATE "ContabGasto" SET "proveedorId" = ${d.proveedorId}, "tipoComprobante" = ${d.tipo}, "numero" = ${d.numero},
             "autorizacion" = ${d.autorizacion}, "fechaEmision" = ${d.fechaEmision}::date, "sustento" = ${d.sustento},
-            "categoria" = ${d.categoria}, "centroCosto" = ${d.centroCosto}, "descripcion" = ${d.descripcion},
+            "categoria" = ${d.categoria}, "centroCosto" = ${d.centroCosto}, "viajeRef" = ${d.viajeRef}, "medioTransporte" = ${d.medioTransporte}, "descripcion" = ${d.descripcion},
             "subtotal15" = ${d.montos.subtotal15}, "subtotal5" = ${d.montos.subtotal5}, "subtotal0" = ${d.montos.subtotal0},
             "subtotalNoObjeto" = ${d.montos.subtotalNoObjeto}, "subtotalExento" = ${d.montos.subtotalExento},
             "subtotal" = ${d.subtotal}, "iva" = ${d.iva}, "total" = ${d.total}, "formaPago" = ${d.formaPago},
@@ -750,6 +761,33 @@ export class GastosService implements OnModuleInit {
     }
     const cierra = <T extends Acum>(a: T) => ({ ...a, subtotal: r2(a.subtotal), iva: r2(a.iva), total: r2(a.total), saldo: r2(a.saldo) });
     const totales = cierra(filas.reduce((a, g) => { sumar(a, g); return a; }, nuevo()));
+
+    // M-054: viáticos y pasajes. Por viaje (referencia escrita al registrar el gasto) y por medio de transporte (solo pasajes).
+    const delViaje = filas.filter((g) => g.categoria === 'ALIMENTACION_VIATICOS' || g.categoria === 'PASAJES');
+    const viajesMapa = new Map<string, { viaje: string; gastos: number; viaticos: number; pasajes: number; total: number }>();
+    const mediosMapa = new Map<string, { medio: string; etiqueta: string; gastos: number; total: number }>();
+    for (const g of delViaje) {
+      const clave = (g.viajeRef ?? '').trim();
+      const a = viajesMapa.get(clave) ?? { viaje: clave, gastos: 0, viaticos: 0, pasajes: 0, total: 0 };
+      a.gastos += 1;
+      if (g.categoria === 'PASAJES') a.pasajes += g.subtotal; else a.viaticos += g.subtotal;
+      a.total += g.subtotal;
+      viajesMapa.set(clave, a);
+      if (g.categoria === 'PASAJES') {
+        const m = g.medioTransporte ?? '';
+        const b = mediosMapa.get(m) ?? { medio: m, etiqueta: MEDIOS_TRANSPORTE[m] ?? 'Sin indicar', gastos: 0, total: 0 };
+        b.gastos += 1;
+        b.total += g.subtotal;
+        mediosMapa.set(m, b);
+      }
+    }
+    const viajes = [...viajesMapa.values()].map((a) => ({ ...a, viaticos: r2(a.viaticos), pasajes: r2(a.pasajes), total: r2(a.total) })).sort((a, b) => b.total - a.total);
+    const mediosTransporte = [...mediosMapa.values()].map((b) => ({ ...b, total: r2(b.total), promedio: r2(b.total / b.gastos) })).sort((a, b) => b.total - a.total);
+    const viaticosPasajes = {
+      viajes, mediosTransporte,
+      totalViaticos: r2(viajes.reduce((s, v) => s + v.viaticos, 0)), totalPasajes: r2(viajes.reduce((s, v) => s + v.pasajes, 0)),
+      sinViaje: viajes.filter((v) => !v.viaje).reduce((s, v) => s + v.gastos, 0),
+    };
     return {
       periodo: { desde, hasta },
       empresas: await this.empresasIncluidas(companyId, emisorIds),
@@ -757,6 +795,7 @@ export class GastosService implements OnModuleInit {
       meses: [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes)).map(cierra),
       categorias: [...categorias.values()].map(cierra).sort((a, b) => b.subtotal - a.subtotal),
       proveedores: [...proveedores.values()].map(cierra).sort((a, b) => b.subtotal - a.subtotal),
+      viaticosPasajes,
       detalle: filas,
     };
   }

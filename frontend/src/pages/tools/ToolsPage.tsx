@@ -13,6 +13,7 @@ import {
 import type { Tool, UserWithTools, ToolAssignment, ToolAuditLog } from '../../types/tool';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PageHeader from '../../components/common/PageHeader';
+import LicenciasRenovacion from '../../components/sistemas/LicenciasRenovacion';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -287,6 +288,8 @@ export default function ToolsPage() {
                 </div>
               )}
             </div>
+
+            <LicenciasRenovacion />
 
             <div className="tools-section" style={{ marginTop: '32px' }}>
               <h2 className="tools-section-title">Asignaciones ({assignments.length})</h2>

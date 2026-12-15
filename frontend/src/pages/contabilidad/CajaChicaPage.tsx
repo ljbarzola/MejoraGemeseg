@@ -88,6 +88,7 @@ export default function CajaChicaPage() {
                 <div className="cc-cifras">
                   <div><span>Fondo</span><strong>{dinero(c.montoFondo)}</strong></div>
                   <div><span>Gastado</span><strong>{dinero(c.gastado)}</strong></div>
+                  {c.ingresos > 0 && <div><span>Ingresos</span><strong>{dinero(c.ingresos)}</strong></div>}
                   <div><span>Saldo</span><strong style={{ color: nivel === 'bajo' ? '#c53030' : undefined }}>{dinero(c.saldo)}</strong></div>
                 </div>
                 <div className={`cc-barra${nivel === 'alto' ? '' : ` cc-barra--${nivel}`}`} role="img" aria-label={`Queda el ${Math.round(pct)} % del fondo`}><div style={{ width: `${pct}%` }} /></div>

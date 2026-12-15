@@ -33,6 +33,8 @@ export interface Catalogos {
   sustentos: Record<string, string>;
   categorias: Record<string, string>;
   mediosPago: Record<string, string>;
+  /** M-054: medios de transporte de un pasaje. */
+  mediosTransporte?: Record<string, string>;
 }
 
 export interface PagoGasto {
@@ -60,6 +62,8 @@ export interface Gasto {
   sustento: string;
   categoria: string;
   centroCosto: string;
+  viajeRef?: string | null;
+  medioTransporte?: string | null;
   descripcion: string;
   subtotal15: number;
   subtotal5: number;
@@ -103,6 +107,8 @@ export interface GastoForm {
   sustento: string;
   categoria: string;
   centroCosto: string;
+  viajeRef?: string | null;
+  medioTransporte?: string | null;
   descripcion: string;
   subtotal15: number;
   subtotal5: number;
@@ -157,6 +163,14 @@ export interface ReporteGastos {
   meses: (Acum & { mes: string })[];
   categorias: (Acum & { categoria: string; etiqueta: string })[];
   proveedores: (Acum & { proveedorId: number; proveedorNombre: string; proveedorIdentificacion: string })[];
+  /** M-054: viáticos y pasajes por viaje y pasajes por medio de transporte (sin IVA). */
+  viaticosPasajes?: {
+    viajes: { viaje: string; gastos: number; viaticos: number; pasajes: number; total: number }[];
+    mediosTransporte: { medio: string; etiqueta: string; gastos: number; total: number; promedio: number }[];
+    totalViaticos: number;
+    totalPasajes: number;
+    sinViaje: number;
+  };
   empresas?: string[];
 }
 export interface ResultadoGestion {

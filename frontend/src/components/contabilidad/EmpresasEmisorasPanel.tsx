@@ -4,6 +4,7 @@ import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
 import FormModal from '../common/FormModal';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -25,6 +26,11 @@ const PILARES = [
 const PILAR_CORTO: Record<string, string> = { GEMESEG: 'Gemeseg', MEGAMONT: 'Megamont', ADASMEG: 'Adasmeg' };
 const pad = (n: number) => String(n).padStart(9, '0');
 const proxima = (e: Emisor) => `${e.establecimiento}-${e.puntoEmision}-${pad(e.siguienteSecuencial)}`;
+
+const COLUMNAS_EXPORTAR = [
+  { key: 'empresa', label: 'Empresa' }, { key: 'razon', label: 'Razón social' }, { key: 'pilar', label: 'Línea de servicio' }, { key: 'ruc', label: 'RUC' },
+  { key: 'proxima', label: 'Próxima factura' }, { key: 'certificado', label: 'Certificado' }, { key: 'docs', label: 'Documentos' }, { key: 'estado', label: 'Estado' },
+];
 
 const badge = (texto: string, color: string) => (
   <span className="status-badge" style={{ background: `${color}1f`, color }}>{texto}</span>
@@ -112,6 +118,23 @@ export default function EmpresasEmisorasPanel() {
         <div className="filter-bar-fields" />
         <div className="filter-bar-actions">
           <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+          <ExportTableButton
+            titulo="Empresas emisoras"
+            columns={COLUMNAS_EXPORTAR} defaultKeys={COLUMNAS_EXPORTAR.map((c) => c.key)} rows={cf.filas}
+            getValue={(e, k) => {
+              switch (k) {
+                case 'empresa': return e.nombre;
+                case 'razon': return e.razonSocial;
+                case 'pilar': return e.pilar ? PILAR_CORTO[e.pilar] ?? e.pilar : '';
+                case 'ruc': return e.ruc;
+                case 'proxima': return proxima(e);
+                case 'certificado': return estadoCert(e).texto;
+                case 'docs': return e.nDocumentos;
+                default: return e.activo ? 'Activa' : 'Desactivada';
+              }
+            }}
+            disabled={!lista || lista.length === 0}
+          />
           {puedeEscribir && (
             <button className="auth-btn" onClick={() => setEditando('nueva')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Plus size={16} /> Nueva empresa

@@ -85,6 +85,9 @@ export const GASTOS_DDL: string[] = [
     WHEN duplicate_object THEN NULL;
   END $$`,
   // Pagos (abonos) a un gasto. Un gasto de contado lleva un pago automático por el total (`automatico`).
+  // M-054 (2026-12-15): viaje/guía y medio de transporte de viáticos y pasajes (opcionales).
+  `ALTER TABLE "ContabGasto" ADD COLUMN IF NOT EXISTS "viajeRef" TEXT`,
+  `ALTER TABLE "ContabGasto" ADD COLUMN IF NOT EXISTS "medioTransporte" TEXT`,
   `CREATE TABLE IF NOT EXISTS "ContabPagoGasto" (
     "id" SERIAL NOT NULL,
     "companyId" INTEGER NOT NULL,

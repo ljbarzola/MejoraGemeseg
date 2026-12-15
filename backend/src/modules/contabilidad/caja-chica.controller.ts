@@ -7,7 +7,7 @@ import { memoryStorage } from 'multer';
 import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
-import { CajaChicaService, type CajaDto, type MovimientoDto, type ReposicionDto } from './caja-chica.service';
+import { CajaChicaService, type CajaDto, type IngresoDto, type MovimientoDto, type ReposicionDto } from './caja-chica.service';
 import { EmisoresService } from './emisores.service';
 
 type Archivo = { buffer: Buffer; mimetype: string; originalname: string; size: number };
@@ -85,6 +85,12 @@ export class CajaChicaController {
     return this.service.anularMovimiento(this.empresa(req), movId, body?.motivo);
   }
 
+  @Post('caja-chica/ingresos/:ingId/anular')
+  @Section('CONTABILIDAD', 'write')
+  anularIngreso(@Req() req: any, @Param('ingId', ParseIntPipe) ingId: number, @Body() body: { motivo?: string }) {
+    return this.service.anularIngreso(this.empresa(req), ingId, body?.motivo);
+  }
+
   // ───────── Una caja ─────────
   @Get('caja-chica/:id')
   @Section('CONTABILIDAD', 'view')
@@ -108,6 +114,12 @@ export class CajaChicaController {
   @Section('CONTABILIDAD', 'write')
   crearMovimiento(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: MovimientoDto) {
     return this.service.crearMovimiento(this.empresa(req), req.user.userId, id, dto ?? {});
+  }
+
+  @Post('caja-chica/:id/ingresos')
+  @Section('CONTABILIDAD', 'write')
+  crearIngreso(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: IngresoDto) {
+    return this.service.crearIngreso(this.empresa(req), req.user.userId, id, dto ?? {});
   }
 
   @Post('caja-chica/:id/reponer')
