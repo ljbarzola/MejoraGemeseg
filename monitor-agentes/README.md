@@ -26,9 +26,18 @@ Claude Code avisa cada evento (pregunta, herramienta, subagente, permiso, fin) p
 
 | Qué | Cómo |
 |---|---|
+| Equipo fijo | Las 5 bases (`~/.claude/agents/gemeseg-*.md`: Operaciones, Cacao, Contabilidad, Marketing y el Verificador en Sistemas) están siempre en su sala. Dormidas hasta que el líder llama a una; al terminar vuelven a dormir con su último informe en la ficha. |
+| Ayudantes de una base | Se sientan junto a su base («Ayudante de Base Cacao»): el monitor sabe quién los lanzó porque el aviso de la herramienta Agent trae el `agent_id` de quien la usa. |
 | Personita | Una por sesión de Claude Code y una por subagente (`agent_id`). El nombre del subagente es la descripción con que lo lanzó el líder. |
 | Estado | Pregunta o herramienta → trabajando; pedido de permiso o de respuesta → te espera; fin de turno → libre; error de la API → falló. |
 | Área | La carpeta de los archivos que lee o edita (`backend/src/modules/<módulo>`, `frontend/src/pages/<módulo>`, `.agents/modules/<módulo>.md`). Sin archivos: el área de su líder o «Coordinación». |
-| Retiro | Un subagente terminado se va a los 30 min (o con «Quitar terminados»); una sesión cerrada se va al instante; una sin eventos en 12 h, también. |
+| Retiro | Un subagente terminado, o sin noticias, se va a los 30 min (o con «Quitar terminados»); una sesión cerrada se va al instante; una sin eventos en 12 h, también. |
 
-La lógica está en `lib/estado.mjs` (pruebas: `node --test lib/`). Las personitas y salas se dibujan con el archivo compartido de la app, que el servidor sirve en `/dibujo/`; `public/oficina.js` solo arma las salas.
+## Equipo de agentes base (configuración del usuario, 2026-12-15)
+
+Fuera del repo, en los ajustes de usuario de Claude Code (no se suben):
+- **Agentes base** `~/.claude/agents/gemeseg-*.md`: `memory: local` (libreta propia en `MejoraGemeseg/.claude/agent-memory-local/<agente>/MEMORY.md`; se cargan sus primeras 200 líneas al empezar) y la regla de repartir lo pesado a ayudantes `Explore` con `model: haiku`. Respaldo previo en `~/.claude/agents-respaldo-2026-12-15/`.
+- **Profundidad** `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=2` en `~/.claude/settings.json` → `env`: líder → base → ayudantes; los ayudantes no crean más.
+- **Tope** `~/.claude/hooks/tope-ayudantes.mjs` (hooks `PreToolUse`/`PostToolUse`/`PostToolUseFailure` con matcher `Agent|Task` y `SubagentStop`): máximo 3 ayudantes a la vez por base (`TOPE_AYUDANTES`) y una base no llama a otra base. Bloquea con exit 2; si falla, deja pasar. Bitácora en `~/.claude/hooks/tope-ayudantes.log`; con `TOPE_AYUDANTES_CRUDO=1` guarda los campos de cada aviso. Respaldo de los ajustes en `~/.claude/settings.json.antes-tope-2026-12-15`.
+
+La lógica está en `lib/estado.mjs` (pruebas: `npm test`). Las personitas y salas se dibujan con el archivo compartido de la app, que el servidor sirve en `/dibujo/`; `public/oficina.js` solo arma las salas.

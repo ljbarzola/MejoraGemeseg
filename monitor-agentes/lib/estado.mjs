@@ -5,6 +5,19 @@ const MIN = 60_000;
 const RETIRO_SUBAGENTE = 30 * MIN; // un subagente terminado se va a los 30 min
 const RETIRO_SESION = 12 * 60 * MIN; // una sesión sin eventos en 12 h se retira
 
+// Equipo fijo: los agentes base de cada módulo (~/.claude/agents/gemeseg-*.md). Siempre están
+// sentados en su sala; dormidos hasta que el líder llama a uno, y sus ayudantes se sientan a su lado.
+export const EQUIPO = [
+  { tipo: 'gemeseg-operaciones', nombre: 'Base Operaciones', area: 'Operaciones' },
+  { tipo: 'gemeseg-cacao', nombre: 'Base Cacao', area: 'Cacao' },
+  { tipo: 'gemeseg-contabilidad', nombre: 'Base Contabilidad', area: 'Contabilidad' },
+  { tipo: 'gemeseg-marketing', nombre: 'Base Marketing', area: 'Marketing' },
+  { tipo: 'gemeseg-verificador', nombre: 'Verificador', area: 'Sistemas' },
+];
+const BASE_POR_TIPO = new Map(EQUIPO.map((b) => [b.tipo, b]));
+// Tipo de agente; los registros guardados antes de este cambio solo lo tienen en el texto «Subagente (tipo)».
+const tipoDe = (a) => a?.agenteTipo ?? a?.tipo?.match?.(/^Subagente \((.+)\)$/)?.[1];
+
 // Carpeta del repositorio → área de la oficina (mismas áreas que la app).
 const AREA_POR_CARPETA = {
   ventas: 'Ventas',
@@ -110,13 +123,15 @@ function asegurarSesion(est, ev, ahora) {
 function asegurarSubagente(est, ev, ahora) {
   const id = `${ev.session_id}:${ev.agent_id}`;
   if (!est.agentes[id]) {
-    const padre = asegurarSesion(est, ev, ahora);
+    const lider = asegurarSesion(est, ev, ahora);
     const cola = est.pendientes[ev.session_id] || [];
     const desc = cola.shift();
+    const padre = desc?.padre && est.agentes[desc.padre] ? desc.padre : lider.id;
     est.agentes[id] = {
       id,
       sesion: ev.session_id,
-      padre: padre.id,
+      padre,
+      agenteTipo: ev.agent_type,
       tipo: ev.agent_type ? `Subagente (${ev.agent_type})` : 'Subagente',
       nombre: recorta(desc?.descripcion, 40) || ev.agent_type || 'Subagente',
       tarea: desc?.tarea,
@@ -197,7 +212,12 @@ export function aplicarEvento(est, ev, ahora) {
         // El líder lanza un subagente: guardar su descripción para nombrarlo.
         if (ev.tool_name === 'Agent' || ev.tool_name === 'Task') {
           const cola = (est.pendientes[ev.session_id] ||= []);
-          cola.push({ descripcion: ev.tool_input?.description, tarea: recorta(ev.tool_input?.prompt, 300) });
+          cola.push({
+            descripcion: ev.tool_input?.description,
+            tarea: recorta(ev.tool_input?.prompt, 300),
+            // Si lo lanza un subagente (una base), el ayudante es suyo.
+            padre: esSub ? `${ev.session_id}:${ev.agent_id}` : undefined,
+          });
           if (cola.length > 20) cola.shift();
         }
       }
@@ -245,7 +265,8 @@ export function limpiarTerminados(est) {
 export function retirarViejos(est, ahora) {
   let cambio = false;
   for (const [k, a] of Object.entries(est.agentes)) {
-    const viejoSub = a.padre && a.terminado && ahora - a.terminado > RETIRO_SUBAGENTE;
+    // Terminado hace 30 min, o sin ninguna noticia en 30 min (su fin se perdió con el monitor apagado).
+    const viejoSub = a.padre && ahora - (a.terminado || a.ultimaActividad) > RETIRO_SUBAGENTE;
     const viejaSesion = !a.padre && ahora - a.ultimaActividad > RETIRO_SESION;
     if (viejoSub || viejaSesion) {
       delete est.agentes[k];
@@ -294,6 +315,8 @@ function masUsada(areas) {
 
 function areaPrincipal(ag, est) {
   const padre = ag.padre ? est.agentes[ag.padre] : undefined;
+  const base = BASE_POR_TIPO.get(tipoDe(ag)) || BASE_POR_TIPO.get(tipoDe(padre));
+  if (base) return base.area;
   return (
     masUsada(ag.areas) ||
     // Un subagente sin archivos aún se sienta en el área de su líder.
@@ -303,11 +326,18 @@ function areaPrincipal(ag, est) {
   );
 }
 
+function nombreDe(a, est) {
+  const base = BASE_POR_TIPO.get(tipoDe(a));
+  if (base) return base.nombre;
+  return a.padre ? a.nombre : a.titulo || a.nombre;
+}
+
 export function vistaPublica(est) {
   const lista = Object.values(est.agentes).map((a) => ({
     id: a.id,
-    nombre: a.padre ? a.nombre : a.titulo || a.nombre,
-    tipo: a.tipo,
+    nombre: nombreDe(a, est),
+    tipo: BASE_POR_TIPO.has(tipoDe(a)) ? `Agente base · ${a.nombre}` : a.tipo,
+    padre: a.padre,
     estado: a.estado,
     area: areaPrincipal(a, est),
     tarea: a.estado === 'espera' && a.mensajeEspera ? `Te espera: ${a.mensajeEspera}` : a.tarea,
@@ -317,12 +347,54 @@ export function vistaPublica(est) {
     rama: a.rama,
     carpeta: a.carpeta,
     sesionCorta: String(a.sesion).slice(0, 8),
-    padreNombre: a.padre ? est.agentes[a.padre]?.titulo || est.agentes[a.padre]?.nombre : undefined,
+    padreNombre: a.padre && est.agentes[a.padre] ? nombreDe(est.agentes[a.padre], est) : undefined,
     herramienta: a.herramienta,
     archivos: a.archivos,
     ultimoMensaje: a.ultimoMensaje,
   }));
-  // Primero los líderes, luego sus subagentes, por antigüedad.
+  // Equipo fijo: la base que no está trabajando aparece dormida en su sala.
+  const despiertas = new Set(Object.values(est.agentes).filter((a) => a.estado !== 'libre').map((a) => tipoDe(a)));
+  for (const b of EQUIPO) {
+    if (despiertas.has(b.tipo)) {
+      // Despierta: se ocultan sus copias ya terminadas para que no salga dos veces.
+      for (let i = lista.length - 1; i >= 0; i--) {
+        const a = est.agentes[lista[i].id];
+        if (tipoDe(a) === b.tipo && a.estado === 'libre') lista.splice(i, 1);
+      }
+      continue;
+    }
+    // Dormida: si terminó hace poco se queda la última copia (con su informe en la ficha); si no, la de siempre.
+    const copias = lista.filter((x) => tipoDe(est.agentes[x.id]) === b.tipo).sort((x, y) => (y.ultimaActividad || 0) - (x.ultimaActividad || 0));
+    for (const c of copias.slice(1)) lista.splice(lista.indexOf(c), 1);
+    if (copias[0]) {
+      Object.assign(copias[0], { tareaCorta: 'Dormido', area: b.area, fijo: true });
+      continue;
+    }
+    lista.push({
+      id: `equipo:${b.tipo}`,
+      nombre: b.nombre,
+      tipo: 'Agente base del equipo',
+      estado: 'libre',
+      area: b.area,
+      tarea: 'Dormido: despierta cuando el líder le pasa una tarea.',
+      tareaCorta: 'Dormido',
+      fijo: true,
+    });
+  }
+  // Por antigüedad, y cada ayudante justo después de su base.
   lista.sort((x, y) => (x.desde || 0) - (y.desde || 0));
-  return { agentes: lista, generado: Date.now() };
+  const hijos = new Map();
+  const raiz = [];
+  for (const a of lista) {
+    const p = a.padre && lista.some((b) => b.id === a.padre) && est.agentes[a.padre]?.padre ? a.padre : null;
+    if (p) (hijos.get(p) || hijos.set(p, []).get(p)).push(a);
+    else raiz.push(a);
+  }
+  const orden = [];
+  const poner = (a) => {
+    orden.push(a);
+    for (const h of hijos.get(a.id) || []) poner(h);
+  };
+  raiz.forEach(poner);
+  return { agentes: orden, generado: Date.now() };
 }
