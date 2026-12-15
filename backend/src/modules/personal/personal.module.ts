@@ -50,6 +50,7 @@ import { PadronController } from './padron/padron.controller';
 import { PadronService } from './padron/padron.service';
 import { PadronCoreService } from './padron/padron-core.service';
 import { PadronDashboardService } from './padron/padron-dashboard.service';
+import { PadronPerfilService } from './padron/padron-perfil.service';
 import { PadronPuestosService } from './padron/padron-puestos.service';
 import { DriveLecturaService } from './padron/drive-lectura.service';
 import { CustodiasPersonalService } from '../custodias/custodias-personal.service';
@@ -80,6 +81,7 @@ import { CPPuestosService } from '../contratacion-publica/puestos/puestos.servic
     CustodiasPersonalService,
     PadronCoreService,
     PadronDashboardService,
+    PadronPerfilService,
     PadronPuestosService,
     PadronPuestosFichaService,
     CPPuestosService,

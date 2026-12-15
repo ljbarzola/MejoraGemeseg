@@ -41,7 +41,19 @@ import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/pers
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
 import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
-import { CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, estadoEntrenamiento } from '../../components/personal/padron/fechas';
+import {
+  CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, RANGOS_ANTIGUEDAD, RANGOS_EDAD,
+  diaLegible, edadEn, estadoEntrenamiento, hoyEcuador, mesesCompletos, mesesLegibles, rangoAntiguedad, rangoEdad,
+} from '../../components/personal/padron/fechas';
+
+/** Etiquetas del orden de las columnas calculadas: no se leen como A → Z. */
+const ORDEN_CALCULADAS: Record<string, [string, string]> = { edad: ['Menor primero', 'Mayor primero'], antiguedad: ['Menos antigüedad primero', 'Más antigüedad primero'] };
+
+/** Edad en años de la persona (de la fecha de nacimiento de su ficha); null si no la tiene. */
+const edadDeFila = (r: { persona?: { fechaNacimiento: string | null } }): number | null => edadEn(r.persona?.fechaNacimiento);
+/** Antigüedad en meses: desde el ingreso del periodo vigente hasta hoy (quien ya salió, hasta su salida). Un reingreso reinicia la cuenta. */
+const antiguedadDeFila = (r: { fechaIngreso?: string | null; fuera: boolean; fechaSalida?: string | null }): number | null =>
+  mesesCompletos(r.fechaIngreso, r.fuera ? r.fechaSalida : hoyEcuador());
 import { mensajeDeError } from '../../components/custodias/ClienteSelect';
 import {
   getPadron, reactivarPersonaPadron,
@@ -128,13 +140,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       : [
         { key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'cargo', label: 'Cargo' },
         { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'situacion', label: 'Situación' }, { key: 'ingreso', label: 'Fecha de ingreso' },
+        { key: 'edad', label: 'Edad' }, { key: 'antiguedad', label: 'Antigüedad' },
         { key: 'entrenamiento', label: 'Entrenamiento' }, { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
         { key: 'sexo', label: 'Sexo' }, { key: 'estadoCivil', label: 'Estado civil' }, { key: 'residencia', label: 'Lugar de residencia' },
       ],
     [modoOperaciones],
   );
-  // Por defecto (RRHH) se ve lo del día a día; «Tipo», «Salida» y los datos personales (sexo, estado civil, residencia) se activan desde «Columnas».
-  const OPCIONALES_RRHH = ['tipo', 'salida', 'sexo', 'estadoCivil', 'residencia'];
+  // Por defecto (RRHH) se ve lo del día a día; «Tipo», «Salida», «Edad», «Antigüedad» y los datos personales (sexo, estado civil, residencia) se activan desde «Columnas».
+  const OPCIONALES_RRHH = ['tipo', 'salida', 'sexo', 'estadoCivil', 'residencia', 'edad', 'antiguedad'];
   const columnasPorDefecto = modoOperaciones
     ? columnasElegibles.map((c) => c.key)
     : columnasElegibles.map((c) => c.key).filter((k) => !OPCIONALES_RRHH.includes(k));
@@ -532,6 +545,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         },
       },
       {
+        key: 'edad', etiqueta: 'Edad', tipo: 'valores' as const, orden: RANGOS_EDAD, vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => { const e = edadDeFila(r); return e === null ? null : { valor: rangoEdad(e), etiqueta: rangoEdad(e) }; },
+      },
+      {
+        key: 'antiguedad', etiqueta: 'Antigüedad', tipo: 'valores' as const, orden: RANGOS_ANTIGUEDAD, vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => { const m = antiguedadDeFila(r); return m === null ? null : { valor: rangoAntiguedad(m), etiqueta: rangoAntiguedad(m) }; },
+      },
+      {
         key: 'sexo', etiqueta: 'Sexo', tipo: 'valores' as const, vacio: 'Sin dato',
         getValues: (r: GuardiaRow) => (r.persona?.sexo ? { valor: r.persona.sexo, etiqueta: r.persona.sexo } : null),
       },
@@ -572,6 +593,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       cargo: (r) => r.cargo,
       salida: (r) => r.fechaSalida,
       entrenamiento: (r) => r.persona?.entrenamientoVence,
+      edad: (r) => edadDeFila(r),
+      antiguedad: (r) => antiguedadDeFila(r),
       sexo: (r) => r.persona?.sexo,
       estadoCivil: (r) => r.persona?.estadoCivil,
       residencia: (r) => r.persona?.lugarResidencia,
@@ -606,6 +629,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'motivoSalida', label: 'Motivo de salida' },
       { key: 'carpeta', label: 'Carpeta en Drive' },
       { key: 'sexo', label: 'Sexo' },
+      { key: 'edad', label: 'Edad (años)' },
+      { key: 'antiguedad', label: 'Antigüedad' },
       { key: 'estadoCivil', label: 'Estado civil' },
       { key: 'lugarResidencia', label: 'Lugar de residencia' },
       { key: 'ultimoEntrenamiento', label: 'Último entrenamiento' },
@@ -635,6 +660,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           fechaSalida: r.fechaSalida ? diaLegible(r.fechaSalida) : '',
           motivoSalida: r.motivoSalida || '',
           sexo: r.persona?.sexo || '',
+          edad: edadDeFila(r),
+          antiguedad: mesesLegibles(antiguedadDeFila(r)) === '—' ? '' : mesesLegibles(antiguedadDeFila(r)),
           estadoCivil: r.persona?.estadoCivil || '',
           lugarResidencia: r.persona?.lugarResidencia || '',
           ultimoEntrenamiento: r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
@@ -893,7 +920,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                 <tr>
                   <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '124px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
+                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '124px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k, ORDEN_CALCULADAS[k])} /></th>
                   ))}
                   {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
                 </tr>
@@ -965,6 +992,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                             <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[e].bg, color: ENTRENAMIENTO_COLOR[e].fg, letterSpacing: 0, padding: '3px 8px', whiteSpace: 'nowrap' }}>{ENTRENAMIENTO_ETIQUETA[e]}</span>
                           </td>
                         );
+                      }
+                      if (k === 'edad') {
+                        const e = edadDeFila(r);
+                        return <td key={k} title={r.persona?.fechaNacimiento ? `Nació el ${diaLegible(r.persona.fechaNacimiento)}` : 'Sin fecha de nacimiento en la ficha'}>{e === null ? <span style={{ color: '#a0aec0' }}>—</span> : `${e} años`}</td>;
+                      }
+                      if (k === 'antiguedad') {
+                        const m = antiguedadDeFila(r);
+                        return <td key={k} title={r.fechaIngreso ? `Desde el ingreso del ${diaLegible(r.fechaIngreso)}${r.fuera ? ' hasta su salida' : ''}` : 'Sin fecha de ingreso'}>{m === null ? <span style={{ color: '#a0aec0' }}>—</span> : <span className="truncate">{mesesLegibles(m)}</span>}</td>;
                       }
                       if (k === 'sexo' || k === 'estadoCivil' || k === 'residencia') {
                         const v = k === 'sexo' ? r.persona?.sexo : k === 'estadoCivil' ? r.persona?.estadoCivil : r.persona?.lugarResidencia;

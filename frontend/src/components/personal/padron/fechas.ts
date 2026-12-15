@@ -42,6 +42,48 @@ export function duracionLegible(desde?: string | null, hasta?: string | null, ho
   return partes.join(' ');
 }
 
+// ───────────── Edad y antigüedad (reportes de RRHH, 2026-12-15). Mismos criterios que el servidor (padron.util.ts). ─────────────
+
+const DIA_VALIDO = /^(\d{4})-(\d{2})-(\d{2})$/;
+const diaValido = (v?: string | null): string | null => {
+  const m = DIA_VALIDO.exec((v ?? '').trim());
+  if (!m) return null;
+  const f = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return f.getUTCFullYear() === +m[1] && f.getUTCMonth() === +m[2] - 1 && f.getUTCDate() === +m[3] ? m[0] : null;
+};
+
+/** Meses COMPLETOS entre dos días AAAA-MM-DD; null si falta una fecha o `hasta` es anterior. */
+export function mesesCompletos(desde?: string | null, hasta?: string | null): number | null {
+  const a = diaValido(desde);
+  const b = diaValido(hasta);
+  if (!a || !b) return null;
+  let meses = (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
+  if (Number(b.slice(8, 10)) < Number(a.slice(8, 10))) meses -= 1;
+  return meses < 0 ? null : meses;
+}
+
+/** Años cumplidos al día `hoy`; null si no hay fecha de nacimiento válida. */
+export function edadEn(nacimiento?: string | null, hoy: string = hoyEcuador()): number | null {
+  const meses = mesesCompletos(nacimiento, hoy);
+  if (meses === null) return null;
+  const anios = Math.floor(meses / 12);
+  return anios > 100 ? null : anios;
+}
+
+export const RANGOS_EDAD = ['Menos de 18', '18 a 25', '26 a 35', '36 a 45', '46 a 55', '56 o más'];
+export const rangoEdad = (edad: number | null): string => (edad === null ? 'Sin dato' : edad < 18 ? RANGOS_EDAD[0] : edad <= 25 ? RANGOS_EDAD[1] : edad <= 35 ? RANGOS_EDAD[2] : edad <= 45 ? RANGOS_EDAD[3] : edad <= 55 ? RANGOS_EDAD[4] : RANGOS_EDAD[5]);
+export const RANGOS_ANTIGUEDAD = ['Menos de 1 año', '1 a menos de 3 años', '3 a menos de 5 años', '5 años o más'];
+export const rangoAntiguedad = (meses: number | null): string => (meses === null ? 'Sin dato' : meses < 12 ? RANGOS_ANTIGUEDAD[0] : meses < 36 ? RANGOS_ANTIGUEDAD[1] : meses < 60 ? RANGOS_ANTIGUEDAD[2] : RANGOS_ANTIGUEDAD[3]);
+
+/** «3 años 2 meses» / «5 meses» / «Menos de 1 mes» a partir de meses completos. */
+export function mesesLegibles(meses: number | null): string {
+  if (meses === null) return '—';
+  if (meses < 1) return 'Menos de 1 mes';
+  const anios = Math.floor(meses / 12);
+  const resto = meses % 12;
+  return [anios ? `${anios} ${anios === 1 ? 'año' : 'años'}` : '', resto ? `${resto} ${resto === 1 ? 'mes' : 'meses'}` : ''].filter(Boolean).join(' ');
+}
+
 /** Suma meses a un día AAAA-MM-DD (si el día no existe en el mes de destino queda el último). Igual que en el servidor (padron.util.ts). */
 export function sumarMesesDia(dia: string, meses: number): string {
   const [a, m, d] = dia.split('-').map(Number);
