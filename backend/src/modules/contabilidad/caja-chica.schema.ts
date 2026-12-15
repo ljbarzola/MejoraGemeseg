@@ -92,4 +92,26 @@ export const CAJA_CHICA_DDL: string[] = [
   EXCEPTION
     WHEN duplicate_object THEN NULL;
   END $$`,
+  // M-053 (2026-12-15): ingreso a la caja (dinero que entra fuera de la reposición: devolución, aporte, reintegro). Suma al saldo.
+  `CREATE TABLE IF NOT EXISTS "ContabCajaChicaIngreso" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "cajaId" INTEGER NOT NULL,
+    "fecha" DATE NOT NULL,
+    "concepto" TEXT NOT NULL,
+    "monto" DECIMAL(14,2) NOT NULL,
+    "estado" TEXT NOT NULL DEFAULT 'ACTIVO',
+    "anuladoMotivo" TEXT,
+    "createdBy" INTEGER,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ContabCajaChicaIngreso_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "ContabCajaChicaIngreso_monto_check" CHECK ("monto" > 0)
+  )`,
+  `CREATE INDEX IF NOT EXISTS "ContabCajaChicaIngreso_caja_idx" ON "ContabCajaChicaIngreso"("cajaId", "estado")`,
+  `DO $$ BEGIN
+    ALTER TABLE "ContabCajaChicaIngreso" ADD CONSTRAINT "ContabCajaChicaIngreso_cajaId_fkey"
+      FOREIGN KEY ("cajaId") REFERENCES "ContabCajaChica"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  EXCEPTION
+    WHEN duplicate_object THEN NULL;
+  END $$`,
 ];

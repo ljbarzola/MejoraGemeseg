@@ -56,8 +56,18 @@ export const CATEGORIAS_GASTO: Record<string, string> = {
   SEGUROS: 'Seguros',
   IMPUESTOS_TASAS: 'Impuestos, tasas y permisos',
   ALIMENTACION_VIATICOS: 'Alimentación y viáticos',
+  PASAJES: 'Pasajes y transporte del personal',
   PUBLICIDAD: 'Publicidad',
   OTROS: 'Otros gastos',
+};
+
+/** M-054: medio de transporte de un pasaje (para comparar cuánto cuesta viajar en bus, avión o vehículo propio). */
+export const MEDIOS_TRANSPORTE: Record<string, string> = {
+  BUS: 'Bus',
+  AVION: 'Avión',
+  VEHICULO_PROPIO: 'Vehículo propio',
+  TAXI: 'Taxi o vehículo contratado',
+  OTRO: 'Otro',
 };
 
 export const FORMAS_PAGO_GASTO = ['CONTADO', 'CREDITO'] as const;

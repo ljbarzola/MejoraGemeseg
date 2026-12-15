@@ -24,7 +24,7 @@ export interface PasoAyuda {
 export interface AyudaContenido {
   titulo: string;
   /** Módulo que se marca en el recuadro de trabajo en conjunto. */
-  modulo: 'RRHH' | 'CP' | 'OPERACIONES' | 'CUSTODIAS';
+  modulo: 'RRHH' | 'CP' | 'OPERACIONES' | 'CUSTODIAS' | 'CONTABILIDAD';
   /** Línea «Quién lo hace». */
   quien: string;
   /** De 4 a 7 pasos. */

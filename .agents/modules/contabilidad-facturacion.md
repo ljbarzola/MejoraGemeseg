@@ -121,3 +121,8 @@ Separación por módulo: Contabilidad factura y cobra; LEE contratos de Ventas (
 
 ## Contabilidad por empresa (2026-12-14)
 Resumen y reglas en `contabilidad.md` («Contabilidad por empresa»). Lo propio de facturación: la factura lleva `emisorId` (obligatorio al crear, editable solo en BORRADOR, fijo al emitir); número, XML, firma, envío al SRI y PDF (logo, razón social, RUC y matriz) salen del emisor de la factura; NC, retención recibida y cobro heredan su empresa (`empresaHeredada`); dashboard de Facturación suma una tarjeta «Por empresa» (`porEmisor`); reportes (ventas, cartera, estado de cuenta, NC, retenciones, anexo) y Excel respetan el filtro; Recordatorios «Por cobrar» filtra por empresa; ATS por RUC. «Facturar el mes» pide empresa por cliente. Las pestañas de Configuración «Numeración» y «Factura electrónica» se reemplazaron por «Empresas».
+
+## Fase 1 (2026-12-15; local, sin commit)
+- Cobros aceptan forma `DEBITO` («Débito»). `facturacion.service.ts` → `FORMAS_COBRO`; etiqueta en `utils/facturacion.ts`.
+- `reporteCartera` (`facturacion-fase3.service.ts`) añade por cliente `semaforo` (`AL_DIA` | `POR_VENCER` | `VENCIDO`) y `proximoVencimiento`. Regla: vencido si tiene alguna factura con saldo vencida; por vencer si ninguna vencida pero una vence en ≤7 días.
+- Días promedio de cobro, balance aproximado y pendientes: ver `contabilidad.md` (sección Fase 1).

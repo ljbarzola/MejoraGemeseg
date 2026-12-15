@@ -20,7 +20,9 @@ export interface CajaChica {
   fechaApertura: string;
   /** Lo gastado que aún no se repone. */
   gastado: number;
-  /** Fondo menos gastado. */
+  /** Ingresos registrados (dinero que entró fuera de la reposición). */
+  ingresos: number;
+  /** Fondo más ingresos menos gastado. */
   saldo: number;
   pendientes: number;
   ultimaReposicion: string | null;
@@ -66,9 +68,19 @@ export interface ReposicionCaja {
   gastosCreados: number;
 }
 
+export interface IngresoCaja {
+  id: number;
+  fecha: string;
+  concepto: string;
+  monto: number;
+  estado: 'ACTIVO' | 'ANULADO';
+  anuladoMotivo: string | null;
+}
+
 export interface CajaChicaDetalle extends CajaChica {
   movimientos: MovimientoCaja[];
   reposicionesLista: ReposicionCaja[];
+  ingresosLista: IngresoCaja[];
 }
 
 export interface CajaForm { emisorId?: number | null; nombre: string; responsableUserId: number; montoFondo: number; fechaApertura?: string }
@@ -114,6 +126,11 @@ export const getAdjuntoMovimiento = (movId: number): Promise<Blob> =>
   api.get(`${base}/movimientos/${movId}/adjunto`, { responseType: 'blob' }).then((r) => r.data);
 export const quitarAdjuntoMovimiento = (movId: number): Promise<MovimientoCaja> =>
   api.delete(`${base}/movimientos/${movId}/adjunto`).then((r) => r.data);
+
+export const registrarIngresoCaja = (cajaId: number, dto: { fecha: string; concepto: string; monto: number }): Promise<unknown> =>
+  api.post(`${base}/${cajaId}/ingresos`, dto).then((r) => r.data);
+export const anularIngresoCaja = (ingresoId: number, motivo: string): Promise<unknown> =>
+  api.post(`${base}/ingresos/${ingresoId}/anular`, { motivo }).then((r) => r.data);
 
 export const reponerCajaChica = (id: number, dto: { fecha: string; medio: string; referencia: string }): Promise<ReposicionCaja> =>
   api.post(`${base}/${id}/reponer`, dto).then((r) => r.data);

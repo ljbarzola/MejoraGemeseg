@@ -126,7 +126,7 @@ export const getNominaArchivo = (
 export type FacturaEstado = 'BORRADOR' | 'EMITIDA' | 'ANULADA';
 export type FacturaEstadoCobro = 'PENDIENTE' | 'PARCIAL' | 'COBRADA' | 'ACREDITADA' | 'VENCIDA';
 export type FacturaTipoId = 'CEDULA' | 'RUC' | 'PASAPORTE' | 'EXTERIOR' | 'CONSUMIDOR_FINAL';
-export type CobroForma = 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'RETENCION' | 'TARJETA' | 'OTRO';
+export type CobroForma = 'TRANSFERENCIA' | 'CHEQUE' | 'EFECTIVO' | 'RETENCION' | 'TARJETA' | 'DEBITO' | 'OTRO';
 export type DescuentoTipo = 'none' | 'percent' | 'fixed';
 
 export interface Factura {
@@ -534,6 +534,9 @@ export interface FilaCartera {
   d61a90: number;
   masDe90: number;
   total: number;
+  /** M-043: semáforo del cliente. Solo viene en las filas de clientes, no en el total. */
+  semaforo?: 'AL_DIA' | 'POR_VENCER' | 'VENCIDO';
+  proximoVencimiento?: string | null;
 }
 export interface ReporteCartera {
   hoy: string;
@@ -564,6 +567,45 @@ export interface AnexoMensual {
 }
 export const getReporteVentas = (params: { desde?: string; hasta?: string }): Promise<ReporteVentas> =>
   api.get('/contabilidad/reportes/ventas', { params }).then((r) => r.data);
+// ───────────── Indicadores de resumen (2026-12-15) ─────────────
+
+export interface PromedioDias { dias: number | null; cobros: number; monto: number }
+export interface DiasPromedio {
+  desde: string;
+  hasta: string;
+  cobro: { publico: PromedioDias; privado: PromedioDias; sinDefinir: PromedioDias; todos: PromedioDias };
+  pagoProveedores: PromedioDias;
+}
+export const getDiasPromedio = (params: { desde: string; hasta: string }): Promise<DiasPromedio> =>
+  api.get('/contabilidad/resumen/dias', { params }).then((r) => r.data);
+
+export interface ItemBalance { clave: string; etiqueta: string; monto: number; nota: string }
+export interface BalanceAproximado {
+  fecha: string;
+  aviso: string;
+  activo: { items: ItemBalance[]; total: number };
+  pasivo: { items: ItemBalance[]; total: number };
+  diferencia: number;
+  noIncluye: string;
+}
+export const getBalanceAproximado = (): Promise<BalanceAproximado> =>
+  api.get('/contabilidad/resumen/balance').then((r) => r.data);
+
+/** Forma común del panel «Pendientes y recomendaciones» (la misma en el servidor: common/utils/pendientes.util.ts). */
+export interface Pendiente {
+  clave: string;
+  titulo: string;
+  detalle: string;
+  cantidad: number;
+  monto?: number;
+  gravedad: 'alta' | 'media' | 'baja';
+  enlace: string;
+  accion: string;
+}
+export interface PendientesRespuesta { generado: string; pendientes: Pendiente[]; revisadas: number }
+export const getPendientesContabilidad = (): Promise<PendientesRespuesta> =>
+  api.get('/contabilidad/pendientes').then((r) => r.data);
+
 export const getReporteCartera = (): Promise<ReporteCartera> =>
   api.get('/contabilidad/reportes/cartera').then((r) => r.data);
 export const getClientesConFacturas = (): Promise<{ clienteNombre: string; identificacion: string; facturas: number }[]> =>

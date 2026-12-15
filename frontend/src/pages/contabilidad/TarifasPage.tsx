@@ -8,6 +8,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import DateInput from '../../components/common/DateInput';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -289,6 +290,22 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
                 onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
               />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
+              <ExportTableButton
+                titulo="Tarifas de custodia"
+                columns={[{ key: 'tipo', label: 'Tipo' }, ...COLUMNAS]} defaultKeys={['tipo', ...visibles]} rows={filas}
+                getValue={(t, k) => {
+                  const e = extra.get(t.id);
+                  switch (k) {
+                    case 'tipo': return TIPO_LABEL[t.tipo] ?? t.tipo;
+                    case 'valor': return t.valorPorPersona.toFixed(2);
+                    case 'viaje': return (t.valorPorPersona * personas).toFixed(2);
+                    case 'desde': return textoDia(t.vigenteDesde);
+                    case 'hasta': return e?.hasta ? textoDia(e.hasta) : 'Sigue vigente';
+                    default: return ESTADO_ESTILO[e?.estado ?? 'vigente'].texto;
+                  }
+                }}
+                disabled={historial.length === 0} disabledTitle="Todavía no hay tarifas"
+              />
             </div>
           </div>
           <ChipsFiltros cf={cf} />

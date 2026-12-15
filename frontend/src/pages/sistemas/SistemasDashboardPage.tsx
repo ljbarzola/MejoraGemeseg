@@ -12,11 +12,14 @@ import {
   type SistemasDashboardStats,
 } from '../../services/sistemas.service';
 import { getAgentRunsSummary } from '../../services/agent.service';
-import { getTools, getAssignments } from '../../services/tool.service';
+import { getTools, getAssignments, getLicencias } from '../../services/tool.service';
 import { getKnowledgeBase } from '../../services/knowledge-base.service';
 import { getTarjetaMejoraContinua, type TarjetaMejoraContinua } from '../../services/mejora-continua.service';
 import type { ResumenActividadAgentes } from '../../types/agent';
-import type { Tool, ToolAssignment } from '../../types/tool';
+import {
+  diasParaRenovar, estadoLicencia, textoDias, ESTADO_LICENCIA_COLOR, ESTADO_LICENCIA_ETIQUETA,
+  type Tool, type ToolAssignment, type LicenciaRenovacion,
+} from '../../types/tool';
 
 const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
   ABIERTO: { bg: '#fed7d7', fg: '#c53030' },
@@ -63,6 +66,7 @@ interface Datos {
   novedades: NovedadApp[] | null;
   conocimiento: string | null;
   mejora: TarjetaMejoraContinua | null;
+  licencias: LicenciaRenovacion[] | null;
 }
 
 const BOTON_TARJETA = { padding: '6px 12px', fontSize: '0.8rem' } as const;
@@ -84,6 +88,7 @@ export default function SistemasDashboardPage() {
       getNovedades(),
       getKnowledgeBase(),
       getTarjetaMejoraContinua(),
+      getLicencias(),
     ]).then((r) => {
       const todoFallo = r.every((x) => x.status === 'rejected');
       if (todoFallo) { setError(true); return; }
@@ -96,6 +101,7 @@ export default function SistemasDashboardPage() {
         novedades: val(r[5]),
         conocimiento: r[6].status === 'fulfilled' ? r[6].value.content : null,
         mejora: val(r[7]),
+        licencias: val(r[8]),
       });
     });
   }
@@ -135,7 +141,7 @@ export default function SistemasDashboardPage() {
 
 function Contenido({ datos }: { datos: Datos }) {
   const navigate = useNavigate();
-  const { stats, tickets, agentes, herramientas, asignaciones, novedades, conocimiento, mejora } = datos;
+  const { stats, tickets, agentes, herramientas, asignaciones, novedades, conocimiento, mejora, licencias } = datos;
 
   const ultimosTickets = useMemo(() => (tickets ?? []).slice(0, 5), [tickets]);
 
@@ -150,6 +156,9 @@ function Contenido({ datos }: { datos: Datos }) {
     .sort((a, b) => (b._count?.assignments ?? 0) - (a._count?.assignments ?? 0))
     .slice(0, 6);
   const maxAsignadas = Math.max(0, ...topHerramientas.map((t) => t._count?.assignments ?? 0));
+
+  // Licencias: lo vencido y lo que vence en los próximos 90 días (el aviso propio de cada una se ve en Herramientas).
+  const licenciasProximas = (licencias ?? []).filter((l) => diasParaRenovar(l.renovacion) <= 90);
 
   // La base de conocimiento no guarda fecha de cambio: solo se puede decir si tiene texto y cuántos temas.
   const temas = conocimiento ? [...conocimiento.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim()) : [];
@@ -316,6 +325,48 @@ function Contenido({ datos }: { datos: Datos }) {
                 detalle={`${t._count?.assignments ?? 0} ${(t._count?.assignments ?? 0) === 1 ? 'persona' : 'personas'}`}
               />
             ))
+          )}
+        </Tarjeta>
+
+        <Tarjeta
+          titulo="Licencias por renovar"
+          hint="Software con renovación en los próximos 90 días."
+          accion={<button className="btn-secondary" style={BOTON_TARJETA} onClick={() => navigate('/sistemas/herramientas')}>Gestionar</button>}
+        >
+          {!licencias ? (
+            <SinDatos texto="No se pudieron cargar las licencias." />
+          ) : licencias.length === 0 ? (
+            <SinDatos texto="Aún no hay licencias registradas. Se cargan en Herramientas." />
+          ) : licenciasProximas.length === 0 ? (
+            <SinDatos texto="Ninguna licencia vence en los próximos 90 días." />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {licenciasProximas.map((l) => {
+                const est = estadoLicencia(l);
+                const color = ESTADO_LICENCIA_COLOR[est];
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() => navigate('/sistemas/herramientas')}
+                    style={{
+                      padding: '9px 12px', border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff', textAlign: 'left',
+                      cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, fontFamily: 'inherit',
+                    }}
+                  >
+                    <span style={{ minWidth: 0 }}>
+                      <span className="truncate" style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--azul-oscuro)' }}>{l.nombre}</span>
+                      <span style={{ fontSize: '0.72rem', color: '#718096' }}>
+                        {new Date(l.renovacion + 'T12:00:00').toLocaleDateString('es-EC')} · {textoDias(diasParaRenovar(l.renovacion))}
+                      </span>
+                    </span>
+                    <span className="status-badge" style={{ background: color.bg, color: color.fg, fontSize: '0.72rem', flex: '0 0 auto' }}>
+                      {ESTADO_LICENCIA_ETIQUETA[est]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </Tarjeta>
 

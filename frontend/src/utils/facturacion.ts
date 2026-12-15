@@ -9,7 +9,7 @@ export const COBRO_LABEL: Record<FacturaEstadoCobro, string> = { PENDIENTE: 'Pen
 export const COBRO_COLOR: Record<FacturaEstadoCobro, string> = { PENDIENTE: '#b7791f', PARCIAL: '#6b46c1', COBRADA: '#2f855a', ACREDITADA: '#0e7490', VENCIDA: '#c53030' };
 
 export const FORMA_LABEL: Record<CobroForma, string> = {
-  TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque', EFECTIVO: 'Efectivo', RETENCION: 'Retención', TARJETA: 'Tarjeta', OTRO: 'Otro',
+  TRANSFERENCIA: 'Transferencia', CHEQUE: 'Cheque', EFECTIVO: 'Efectivo', RETENCION: 'Retención', TARJETA: 'Tarjeta', DEBITO: 'Débito', OTRO: 'Otro',
 };
 
 export const TIPO_ID_LABEL: Record<FacturaTipoId, string> = {

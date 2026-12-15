@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Dona } from '../ventas/dashboard/DashboardGraficos';
 import LineasGrafico from '../ventas/dashboard/LineasGrafico';
-import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
+import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero, formatoDia } from '../ventas/dashboard/DashboardBits';
 import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
 import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
+import PanelPendientes from '../common/PanelPendientes';
+import ExportTableButton from '../common/ExportTableButton';
+import DiasCobro from './DiasCobro';
+import BalanceAproximado from './BalanceAproximado';
+import { getPendientesContabilidad } from '../../services/contabilidad.service';
 
 /**
  * Vista de todo Contabilidad en un vistazo: lo que se factura y se cobra (clientes) junto a lo que se paga
@@ -58,8 +63,35 @@ export default function ResumenGeneral({
   const maxSaldo = Math.max(1, ...fact.topSaldos.map((c) => c.saldo));
   const maxTipo = Math.max(1, ...fact.porTipoNegocio.map((t) => t.monto));
 
+  // Lo que se ve en el dashboard, en filas de texto para bajarlo a Excel o PDF (M-052): primero las cifras del periodo y luego mes a mes.
+  const f2 = (n: number) => n.toFixed(2);
+  const filasExport: { grupo: string; concepto: string; valor: string; detalle: string }[] = [
+    { grupo: `Periodo ${formatoDia(desde)} – ${formatoDia(hasta)}`, concepto: 'Facturado', valor: f2(fact.facturadoMes), detalle: `${fact.nFacturasMes} factura(s) emitidas` },
+    { grupo: 'Periodo', concepto: 'Cobrado', valor: f2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
+    { grupo: 'Hoy', concepto: 'Por cobrar', valor: f2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
+    { grupo: 'Hoy', concepto: 'Vencido', valor: f2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
+    { grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}` },
+    { grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' },
+    { grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' },
+    ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} factura(s)` })),
+    ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} factura(s)` })),
+    ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} factura(s)` })),
+    ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: f2(s.facturado), detalle: `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` })),
+  ];
+
   return (
     <div className="dash-pila">
+      <PanelPendientes cargar={getPendientesContabilidad} recarga={claveEmpresas} />
+      <div className="filter-bar" style={{ marginTop: 0 }}>
+        <div className="filter-bar-fields"><span style={{ fontSize: 13, color: '#718096' }}>Baja las cifras de este resumen a Excel o PDF.</span></div>
+        <div className="filter-bar-actions">
+          <ExportTableButton
+            titulo="Dashboard de Contabilidad"
+            columns={[{ key: 'grupo', label: 'Grupo' }, { key: 'concepto', label: 'Concepto' }, { key: 'valor', label: 'Valor (USD o cantidad)' }, { key: 'detalle', label: 'Detalle' }]}
+            defaultKeys={['grupo', 'concepto', 'valor', 'detalle']} rows={filasExport} getValue={(r, k) => r[k as 'grupo']}
+          />
+        </div>
+      </div>
       {k.viajes_sin_tarifa > 0 && (
         <div className="dash-aviso" role="status">
           <span><strong>{k.viajes_sin_tarifa} viaje(s) de este periodo no tienen tarifa definida</strong> y se cuentan como $0 en lo que se paga al personal.</span>
@@ -88,6 +120,10 @@ export default function ResumenGeneral({
             ]}
           />
         </Tarjeta>
+
+        <DiasCobro desde={desde} hasta={hasta} />
+
+        <BalanceAproximado />
 
         <Tarjeta titulo="Estado de cobro" hint="Facturas emitidas, por su valor total">
           <Dona

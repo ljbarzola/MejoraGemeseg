@@ -54,8 +54,8 @@ export async function excelCartera(r: any): Promise<Buffer> {
     { header: 'Cliente', key: 'clienteNombre', width: 38 }, { header: 'Identificación', key: 'identificacion', width: 16 },
     { header: 'Facturas', key: 'facturas', width: 10 }, { header: 'Al día', key: 'alDia', width: 13 }, { header: '1-30 días', key: 'd1a30', width: 13 },
     { header: '31-60 días', key: 'd31a60', width: 13 }, { header: '61-90 días', key: 'd61a90', width: 13 }, { header: 'Más de 90', key: 'masDe90', width: 13 },
-    { header: 'Total que debe', key: 'total', width: 16 },
-  ], r.clientes, d, r.totales, r.empresas);
+    { header: 'Total que debe', key: 'total', width: 16 }, { header: 'Situación', key: 'situacion', width: 14 }, { header: 'Próximo vencimiento', key: 'proximo', width: 19 },
+  ], r.clientes.map((c: any) => ({ ...c, situacion: c.semaforo === 'VENCIDO' ? 'Vencido' : c.semaforo === 'POR_VENCER' ? 'Por vencer' : 'Al día', proximo: dia(c.proximoVencimiento) })), d, r.totales, r.empresas);
   hoja(wb, 'Facturas', [
     { header: 'Factura', key: 'numero', width: 20 }, { header: 'Cliente', key: 'clienteNombre', width: 38 }, { header: 'Emisión', key: 'fechaEmision', width: 12 },
     { header: 'Vence', key: 'fechaVencimiento', width: 12 }, { header: 'Total', key: 'total', width: 13 }, { header: 'Saldo', key: 'saldo', width: 13 },

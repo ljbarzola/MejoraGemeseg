@@ -1,5 +1,5 @@
 import { api } from './auth.service';
-import type { Tool, ToolAssignment, UserWithTools, ToolAuditLog } from '../types/tool';
+import type { Tool, ToolAssignment, UserWithTools, ToolAuditLog, LicenciaRenovacion } from '../types/tool';
 
 export async function getTools(): Promise<Tool[]> {
   const res = await api.get('/tools');
@@ -53,4 +53,26 @@ export async function deleteAssignment(id: number): Promise<void> {
 export async function getAuditLog(assignmentId: number): Promise<ToolAuditLog[]> {
   const res = await api.get(`/tools/assign/${assignmentId}/audit`);
   return res.data;
+}
+
+// ---------------- Licencias con fecha de renovación ----------------
+export type LicenciaDatos = { nombre: string; empresa?: string; renovacion: string; avisoDias?: number; notas?: string };
+
+export async function getLicencias(): Promise<LicenciaRenovacion[]> {
+  const res = await api.get('/tools/licencias');
+  return res.data;
+}
+
+export async function createLicencia(data: LicenciaDatos): Promise<LicenciaRenovacion> {
+  const res = await api.post('/tools/licencias', data);
+  return res.data;
+}
+
+export async function updateLicencia(id: number, data: Partial<LicenciaDatos>): Promise<LicenciaRenovacion> {
+  const res = await api.patch(`/tools/licencias/${id}`, data);
+  return res.data;
+}
+
+export async function deleteLicencia(id: number): Promise<void> {
+  await api.delete(`/tools/licencias/${id}`);
 }

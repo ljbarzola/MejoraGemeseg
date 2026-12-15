@@ -54,6 +54,9 @@ export default function GastoFormModal({
   const [sustento, setSustento] = useState(gasto?.sustento ?? '02');
   const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? '');
   const [centro, setCentro] = useState(gasto?.centroCosto ?? '');
+  const [viajeRef, setViajeRef] = useState(gasto?.viajeRef ?? '');
+  const [medioTransp, setMedioTransp] = useState(gasto?.medioTransporte ?? '');
+  const esViaje = categoria === 'ALIMENTACION_VIATICOS' || categoria === 'PASAJES';
   const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? xml?.descripcion ?? '');
   const inicialMonto = (k: ClaveMonto) => {
     const v = gasto ? gasto[k] : xml ? xml.subtotales[k] : 0;
@@ -141,6 +144,7 @@ export default function GastoFormModal({
       emisorId: gasto ? gasto.emisorId : emisorId,
       proveedorId: Number(proveedorId), tipoComprobante: tipo, numero: numeroOk ?? numero.trim(), autorizacion: autLimpia, fechaEmision: fecha,
       sustento, categoria, centroCosto: centro.trim(), descripcion: descripcion.trim(),
+      viajeRef: esViaje ? viajeRef.trim() : '', medioTransporte: esViaje ? medioTransp : '',
       subtotal15: val('subtotal15'), subtotal5: val('subtotal5'), subtotal0: val('subtotal0'), subtotalNoObjeto: val('subtotalNoObjeto'), subtotalExento: val('subtotalExento'),
       iva: ivaNum ?? ivaCalc, formaPago,
       fechaVencimiento: formaPago === 'CREDITO' ? vence : null,
@@ -269,6 +273,25 @@ export default function GastoFormModal({
             <datalist id="gasto-centros">{CENTROS_SUGERIDOS.map((c) => <option key={c} value={c} />)}</datalist>
           </div>
         </div>
+
+        {esViaje && (
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="gasto-viaje">Viaje o guía (opcional)</label>
+              <input id="gasto-viaje" value={viajeRef} onChange={(e) => setViajeRef(e.target.value)} maxLength={80} placeholder="Ej: Guía 000123 o Viaje Quito dic-26" autoComplete="off" />
+              <p className="gasto-ayuda">Sirve para el reporte «Viáticos y pasajes por viaje» (Gastos → Reporte).</p>
+            </div>
+            {categoria === 'PASAJES' && (
+              <div className="form-group">
+                <label htmlFor="gasto-medio-transp">Medio de transporte</label>
+                <select id="gasto-medio-transp" value={medioTransp} onChange={(e) => setMedioTransp(e.target.value)}>
+                  <option value="">Sin indicar</option>
+                  {Object.entries(cat?.mediosTransporte ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="form-group">
           <label htmlFor="gasto-desc">Descripción</label>
