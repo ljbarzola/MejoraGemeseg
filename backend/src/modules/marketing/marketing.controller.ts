@@ -27,13 +27,19 @@ import { PermissionsService } from '../permissions/permissions.service';
 import { MarketingService } from './marketing.service';
 import { MarketingCrecimientoService } from './marketing-crecimiento.service';
 import { MarketingProspectosService } from './marketing-prospectos.service';
+import { MarketingGastoService } from './marketing-gasto.service';
+import { MarketingAprobacionService } from './marketing-aprobacion.service';
 import { IcpDto } from './dto/prospectos.dto';
 import { ArchivoGrandeFilter } from './marketing-upload.filter';
 import {
   ClasificarCanalExtraDto,
   ConexionDto,
   CreateCampaignDto,
+  EnviarAprobacionDto,
   FechaPiezaDto,
+  GenerarPiezasDto,
+  LimiteCampaniaDto,
+  RechazarPiezaDto,
   GenerarImagenDto,
   PublicarEnvioDto,
   RadarDto,
@@ -54,6 +60,8 @@ export class MarketingController {
     private readonly crecimiento: MarketingCrecimientoService,
     private readonly prospectos: MarketingProspectosService,
     private readonly permisos: PermissionsService,
+    private readonly gasto: MarketingGastoService,
+    private readonly aprobacion: MarketingAprobacionService,
   ) {}
 
   private empresa(req: any): number {
@@ -298,6 +306,26 @@ export class MarketingController {
     return this.crecimiento.publicarEnvio(this.empresa(req), id, dto.programadoPara);
   }
 
+  @Get('por-aprobar')
+  @Section('MARKETING', 'view')
+  porAprobar(@Req() req: any) {
+    return this.aprobacion.porAprobar(this.empresa(req));
+  }
+
+  @Post('piezas/:id/aprobar')
+  @HttpCode(200)
+  @Section('MARKETING', 'write')
+  aprobarPieza(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.aprobacion.aprobar(this.empresa(req), req.user.userId, id);
+  }
+
+  @Post('piezas/:id/rechazar')
+  @HttpCode(200)
+  @Section('MARKETING', 'write')
+  rechazarPieza(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: RechazarPiezaDto) {
+    return this.aprobacion.rechazar(this.empresa(req), req.user.userId, id, dto.motivo);
+  }
+
   @Get('piezas/:id')
   @Section('MARKETING', 'view')
   verPieza(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
@@ -391,6 +419,32 @@ export class MarketingController {
   @Section('MARKETING', 'write')
   publicarTodo(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.crecimiento.publicarTodo(this.empresa(req), id);
+  }
+
+  @Get(':id/gasto')
+  @Section('MARKETING', 'view')
+  gastoDeCampana(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.gasto.resumen(this.empresa(req), id);
+  }
+
+  @Put(':id/limite')
+  @Section('MARKETING', 'write')
+  limiteDeCampana(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: LimiteCampaniaDto) {
+    return this.gasto.guardarLimiteCampania(this.empresa(req), id, dto.limite ?? null);
+  }
+
+  @Post(':id/generar-piezas')
+  @HttpCode(200)
+  @Section('MARKETING', 'write')
+  generarPiezas(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: GenerarPiezasDto) {
+    return this.service.generarPiezas(this.empresa(req), id, req.user.userId, dto.pieceIds);
+  }
+
+  @Post(':id/enviar-aprobacion')
+  @HttpCode(200)
+  @Section('MARKETING', 'write')
+  enviarAprobacion(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: EnviarAprobacionDto) {
+    return this.aprobacion.enviar(this.empresa(req), req.user.userId, id, dto?.pieceIds);
   }
 
   @Get(':id/envios')

@@ -1,6 +1,8 @@
 import { api } from './auth.service';
 import type {
   MarketingCanalExtra,
+  MarketingGastoCampania,
+  MarketingPiezaPorAprobar,
   MarketingCampaniaDetalle,
   MarketingCampaniaResumen,
   MarketingConexion,
@@ -264,3 +266,28 @@ export const descartarProspecto = (id: number) =>
 
 export const recuperarProspecto = (id: number) =>
   api.post<MarketingProspectosRespuesta>(`/marketing/prospectos/${id}/recuperar`).then((r) => r.data);
+
+// ── Generar piezas (imágenes y videos) y control de gasto ──
+
+export const getGastoCampania = (id: number) =>
+  api.get<MarketingGastoCampania>(`/marketing/${id}/gasto`).then((r) => r.data);
+
+export const guardarLimiteCampania = (id: number, limite: number | null) =>
+  api.put<MarketingGastoCampania>(`/marketing/${id}/limite`, { limite }).then((r) => r.data);
+
+export const generarPiezas = (id: number, pieceIds: number[]) =>
+  api.post<MarketingCampaniaDetalle>(`/marketing/${id}/generar-piezas`, { pieceIds }).then((r) => r.data);
+
+// ── Aprobación por pieza ──
+
+export const enviarPiezasAAprobar = (id: number, pieceIds?: number[]) =>
+  api.post<MarketingCampaniaDetalle>(`/marketing/${id}/enviar-aprobacion`, { pieceIds }).then((r) => r.data);
+
+export const aprobarPieza = (id: number) =>
+  api.post<MarketingCampaniaDetalle>(`/marketing/piezas/${id}/aprobar`).then((r) => r.data);
+
+export const rechazarPieza = (id: number, motivo: string) =>
+  api.post<MarketingCampaniaDetalle>(`/marketing/piezas/${id}/rechazar`, { motivo }).then((r) => r.data);
+
+export const listarPorAprobar = () =>
+  api.get<MarketingPiezaPorAprobar[]>('/marketing/por-aprobar').then((r) => r.data);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, HelpCircle, ImagePlus, Wand2, X, Send } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
@@ -12,6 +12,10 @@ import EstadoMarketing from '../../components/marketing/EstadoMarketing';
 import MarketingCalendario from '../../components/marketing/MarketingCalendario';
 import MarketingMedicion from '../../components/marketing/MarketingMedicion';
 import PiezaVistaPrevia from '../../components/marketing/PiezaVistaPrevia';
+import GastoCampania from '../../components/marketing/GastoCampania';
+import GenerarPiezasDialog from '../../components/marketing/GenerarPiezasDialog';
+import RechazarPiezaModal from '../../components/marketing/RechazarPiezaModal';
+import { dinero } from '../../components/marketing/gastoUtil';
 import { etiquetaCanal, etiquetaOrigen, etiquetaTipo, fechaMarketing } from '../../components/marketing/marketingEtiquetas';
 import { ESTADOS_CONEXION, canalPorClave, claveDeCanal } from '../../components/marketing/marketingCanales';
 import {
@@ -26,13 +30,18 @@ import {
   regenerarCampania,
   desaprobarCampania,
   generarImagenPieza,
-  generarVideoPieza,
+  generarPiezas,
+  getGastoCampania,
+  guardarLimiteCampania,
+  enviarPiezasAAprobar,
+  aprobarPieza,
+  rechazarPieza,
   listarEnviosDeCampana,
   prepararEnvios,
   omitirEnvio,
   recuperarPieza,
 } from '../../services/marketing.service';
-import type { MarketingCampaniaDetalle, MarketingConexion, MarketingEnvio, MarketingPieza } from '../../types/marketing';
+import type { MarketingCampaniaDetalle, MarketingConexion, MarketingEnvio, MarketingGastoCampania, MarketingPieza } from '../../types/marketing';
 import '../../styles/marketing.css';
 
 type TabKey = 'resumen' | 'piezas' | 'calendario' | 'medicion' | 'envios';
@@ -44,15 +53,18 @@ export default function MarketingCampaniaPage() {
   const [detalle, setDetalle] = useState<MarketingCampaniaDetalle | null>(null);
   const [error, setError] = useState('');
   const [procesando, setProcesando] = useState(false);
-  const [tab, setTab] = useState<TabKey>('resumen');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<TabKey>(() => (params.get('tab') === 'piezas' ? 'piezas' : 'resumen'));
   const [editando, setEditando] = useState<Record<number, string>>({});
   const [ayuda, setAyuda] = useState(false);
   const [envios, setEnvios] = useState<MarketingEnvio[]>([]);
   const [confirmandoAprobar, setConfirmandoAprobar] = useState(false);
   const [confirmandoDesaprobar, setConfirmandoDesaprobar] = useState(false);
   const [confirmandoMensajes, setConfirmandoMensajes] = useState(false);
-  const [confirmandoImagen, setConfirmandoImagen] = useState<MarketingPieza | null>(null);
-  const [confirmandoVideo, setConfirmandoVideo] = useState<MarketingPieza | null>(null);
+  // «Generar piezas»: ventana con las piezas a generar (una sola o varias) y el costo estimado.
+  const [generando, setGenerando] = useState<{ piezas: MarketingPieza[]; pre: number[] } | null>(null);
+  const [gasto, setGasto] = useState<MarketingGastoCampania | null>(null);
+  const [rechazando, setRechazando] = useState<MarketingPieza | null>(null);
   const [confirmandoDuplicar, setConfirmandoDuplicar] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
   const [guardados, setGuardados] = useState<Record<number, boolean>>({});
@@ -61,6 +73,9 @@ export default function MarketingCampaniaPage() {
   const [conexiones, setConexiones] = useState<MarketingConexion[]>([]);
   const [programando, setProgramando] = useState<MarketingEnvio | null>(null);
   const [confirmandoPublicarTodo, setConfirmandoPublicarTodo] = useState(false);
+
+  const cargarGasto = () => getGastoCampania(campaniaId).then(setGasto).catch(() => undefined);
+  useEffect(() => { cargarGasto(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [campaniaId]);
 
   useEffect(() => {
     getCampania(campaniaId)
@@ -119,6 +134,7 @@ export default function MarketingCampaniaPage() {
     } finally {
       setProcesando(false);
       setAccionTexto('');
+      cargarGasto();
     }
   };
 
@@ -170,7 +186,7 @@ export default function MarketingCampaniaPage() {
   const aprobar = () => accion(
     () => aprobarCampania(campaniaId),
     'No se pudo aprobar la campaña.',
-    'Aprobando, guardando el plan y generando las imágenes (puede tardar un minuto)...',
+    'Aprobando y guardando el plan...',
   );
 
   const desaprobar = () => accion(
@@ -202,8 +218,21 @@ export default function MarketingCampaniaPage() {
       feedback ? 'La IA está rehaciendo la imagen con tus comentarios...' : 'Generando la imagen con IA...',
     );
 
-  const generarVideo = (pieza: MarketingPieza) =>
-    accion(() => generarVideoPieza(pieza.id), 'No se pudo pedir el video.', 'Pidiendo el video a la IA...');
+  const generarTanda = (ids: number[]) =>
+    accion(
+      () => generarPiezas(campaniaId, ids),
+      'No se pudieron generar las piezas.',
+      ids.length === 1 ? 'Generando la pieza con IA...' : `Generando ${ids.length} piezas con IA (puede tardar un minuto)...`,
+    );
+
+  // Piezas visuales que todavía no tienen su archivo (o fallaron): las que ofrece «Generar piezas».
+  const porGenerar = (detalle?.piezas ?? []).filter(
+    (p) => !['DESCARTADO', 'RECHAZADO'].includes(p.estado) && p.estadoArchivo !== 'GENERANDO' && (!p.archivoUrl || p.estadoArchivo === 'ERROR'),
+  );
+  const abrirGenerar = (piezas: MarketingPieza[]) =>
+    setGenerando({ piezas, pre: piezas.slice(0, gasto?.maxPorTanda ?? 6).map((p) => p.id) });
+  const enBorrador = (detalle?.piezas ?? []).filter((p) => p.estado === 'BORRADOR');
+  const hayPorAprobar = (detalle?.piezas ?? []).some((p) => p.estado === 'POR_APROBAR');
 
   const preparar = async () => {
     setProcesando(true);
@@ -318,6 +347,14 @@ export default function MarketingCampaniaPage() {
       <ErrorAviso mensaje={error} />
       {accionTexto && <MarketingProgreso texto={accionTexto} />}
 
+      {gasto && detalle && (
+        <GastoCampania
+          gasto={gasto}
+          puedeEditar={!procesando}
+          onGuardarLimite={async (limite) => { setGasto(await guardarLimiteCampania(campaniaId, limite)); }}
+        />
+      )}
+
       {!detalle ? (
         <div className="loading-state">Cargando plan...</div>
       ) : tab === 'resumen' ? (
@@ -384,12 +421,40 @@ export default function MarketingCampaniaPage() {
               La campaña está aprobada, por eso las piezas no se pueden editar. Para cambiar algo usa «Quitar aprobación».
             </p>
           )}
+          {detalle.piezas.length > 0 && (
+            <div className="marketing-barra-piezas">
+              <span>
+                Las imágenes y videos <strong>no se generan solos</strong>: tú eliges cuáles y ves el costo antes de confirmar.
+                {porGenerar.length > 0 ? ` Faltan ${porGenerar.length} por generar.` : ' Todas las piezas visuales tienen su archivo.'}
+              </span>
+              <span className="acciones-barra">
+                {enBorrador.length > 0 && !aprobada && (
+                  <button
+                    className="btn-secondary"
+                    disabled={procesando}
+                    title="Pide la revisión de todas las piezas que están en borrador."
+                    onClick={() => accion(() => enviarPiezasAAprobar(campaniaId), 'No se pudieron enviar las piezas a aprobar.', 'Enviando las piezas a aprobar...')}
+                  >
+                    Enviar todo a aprobar ({enBorrador.length})
+                  </button>
+                )}
+                {hayPorAprobar && !aprobada && (
+                  <button className="btn-secondary" onClick={() => navigate('/marketing/campanias?tab=por-aprobar')}>Ver lo que está por aprobar</button>
+                )}
+                <button className="auth-btn marketing-boton-ia" disabled={procesando || porGenerar.length === 0} onClick={() => abrirGenerar(porGenerar)}>
+                  <ImagePlus size={14} /> Generar piezas{porGenerar.length ? ` (${porGenerar.length})` : ''}
+                </button>
+              </span>
+            </div>
+          )}
           {detalle.piezas.map((p: MarketingPieza) => {
             const clase = p.estado === 'APROBADO'
               ? 'marketing-pieza marketing-pieza-aprobada'
               : p.estado === 'DESCARTADO'
                 ? 'marketing-pieza marketing-pieza-descartada'
-                : 'marketing-pieza';
+                : p.estado === 'RECHAZADO'
+                  ? 'marketing-pieza marketing-pieza-rechazada'
+                  : 'marketing-pieza';
             const hayCambios = editando[p.id] !== undefined && editando[p.id] !== p.contenido;
             return (
               <section className={clase} key={p.id}>
@@ -407,8 +472,8 @@ export default function MarketingCampaniaPage() {
                 <PiezaVistaPrevia
                   pieza={p}
                   texto={editando[p.id] ?? p.contenido}
-                  puedeGenerar={!procesando && p.estado !== 'DESCARTADO'}
-                  onGenerarImagen={() => (p.tipo === 'video' ? setConfirmandoVideo(p) : setConfirmandoImagen(p))}
+                  puedeGenerar={!procesando && !['DESCARTADO', 'RECHAZADO'].includes(p.estado)}
+                  onGenerarImagen={() => abrirGenerar([p])}
                 />
                 <div>
                 <div className="marketing-nota" style={{ marginTop: 4 }}>
@@ -470,8 +535,8 @@ export default function MarketingCampaniaPage() {
                   {p.tipo !== 'video' && (!p.archivoUrl || p.estadoArchivo === 'ERROR') && (
                     <button
                       className="btn-secondary marketing-boton-ia"
-                      disabled={procesando || p.estado === 'DESCARTADO' || p.estadoArchivo === 'GENERANDO'}
-                      onClick={() => setConfirmandoImagen(p)}
+                      disabled={procesando || ['DESCARTADO', 'RECHAZADO'].includes(p.estado) || p.estadoArchivo === 'GENERANDO'}
+                      onClick={() => abrirGenerar([p])}
                     >
                       <ImagePlus size={14} /> {p.estadoArchivo === 'ERROR' ? 'Reintentar imagen' : 'Generar imagen con IA'}
                     </button>
@@ -489,13 +554,45 @@ export default function MarketingCampaniaPage() {
                   {p.tipo === 'video' && (!p.archivoUrl || p.estadoArchivo === 'ERROR') && (
                     <button
                       className="btn-secondary"
-                      disabled={procesando || p.estado === 'DESCARTADO' || p.estadoArchivo === 'GENERANDO'}
-                      onClick={() => setConfirmandoVideo(p)}
+                      disabled={procesando || ['DESCARTADO', 'RECHAZADO'].includes(p.estado) || p.estadoArchivo === 'GENERANDO'}
+                      onClick={() => abrirGenerar([p])}
                     >
                       {p.estadoArchivo === 'ERROR' ? 'Reintentar video' : 'Generar video'}
                     </button>
                   )}
                 </div>
+                {p.estado === 'RECHAZADO' && p.motivoRechazo && (
+                  <div className="marketing-rechazo" role="status"><strong>Rechazada:</strong> {p.motivoRechazo}</div>
+                )}
+                {!aprobada && ['BORRADOR', 'POR_APROBAR', 'RECHAZADO'].includes(p.estado) && (
+                  <div className="marketing-aprobacion">
+                    <span>
+                      {p.estado === 'BORRADOR' ? 'Aprobación:' : p.estado === 'POR_APROBAR' ? 'Espera la revisión del especialista:' : 'Corrígela y vuelve a enviarla:'}
+                    </span>
+                    {(p.estado === 'BORRADOR' || p.estado === 'RECHAZADO') && (
+                      <button
+                        className="btn-secondary"
+                        disabled={procesando || hayCambios}
+                        title={hayCambios ? 'Guarda los cambios del texto primero.' : 'Pide que otra persona revise esta pieza.'}
+                        onClick={() => accion(() => enviarPiezasAAprobar(campaniaId, [p.id]), 'No se pudo enviar la pieza a aprobar.', 'Enviando la pieza a aprobar...')}
+                      >
+                        {p.estado === 'RECHAZADO' ? 'Enviar otra vez a aprobar' : 'Enviar a aprobar'}
+                      </button>
+                    )}
+                    {p.estado !== 'RECHAZADO' && (
+                      <>
+                        <button
+                          className="auth-btn"
+                          disabled={procesando || hayCambios}
+                          onClick={() => accion(() => aprobarPieza(p.id), 'No se pudo aprobar la pieza.', 'Aprobando la pieza...')}
+                        >
+                          Aprobar
+                        </button>
+                        <button className="btn-secondary" disabled={procesando} onClick={() => setRechazando(p)}>Rechazar</button>
+                      </>
+                    )}
+                  </div>
+                )}
                 </div>
                 </div>
               </section>
@@ -634,7 +731,8 @@ export default function MarketingCampaniaPage() {
             <ul className="marketing-confirmar">
               <li>Las piezas que no descartaste quedarán marcadas como aprobadas.</li>
               <li>Se guardará el plan y se creará una tarea y una notificación para ti.</li>
-              <li>Las piezas de imagen se generarán solas con IA (puede tardar hasta un minuto).</li>
+              <li>Aprobar no genera ninguna imagen ni video: eso lo pides tú, pieza por pieza o en tanda, con «Generar piezas» (ves el costo antes).</li>
+              <li>Si alguna pieza fue rechazada, primero hay que corregirla o descartarla.</li>
               <li>Una vez aprobada, la campaña no se puede editar: para cambiar algo usas «Quitar aprobación».</li>
               <li>Si la empresa tiene carpeta de Marketing en Drive, se subirá el kit del plan.</li>
             </ul>
@@ -682,41 +780,26 @@ export default function MarketingCampaniaPage() {
           onCancel={() => setConfirmandoMensajes(false)}
         />
       )}
-      {confirmandoVideo && (
-        <ConfirmDialog
-          title="Generar video con IA"
-          confirmLabel="Generar video"
-          message={
-            <ul className="marketing-confirmar">
-              <li>Se crea con IA (Veo) un video corto de 6 segundos, sin audio, a partir del guion de «{confirmandoVideo.titulo || 'la pieza'}».</li>
-              <li>Tarda unos minutos. Puedes seguir trabajando: aparecerá en la pieza cuando termine.</li>
-              <li>Tiene un costo en la cuenta de Google Cloud de la empresa y hay un tope diario de videos.</li>
-            </ul>
-          }
-          onConfirm={() => {
-            const pieza = confirmandoVideo;
-            setConfirmandoVideo(null);
-            if (pieza) generarVideo(pieza);
+      {generando && (
+        <GenerarPiezasDialog
+          piezas={generando.piezas}
+          preseleccion={generando.pre}
+          gasto={gasto}
+          onCerrar={() => setGenerando(null)}
+          onConfirmar={(ids) => {
+            setGenerando(null);
+            generarTanda(ids);
           }}
-          onCancel={() => setConfirmandoVideo(null)}
         />
       )}
-      {confirmandoImagen && (
-        <ConfirmDialog
-          title="Generar imagen con IA"
-          confirmLabel="Generar imagen"
-          message={
-            <ul className="marketing-confirmar">
-              <li>La IA crea la pieza completa de «{confirmandoImagen.titulo || etiquetaTipo(confirmandoImagen.tipo)}»: la escena, el titular escrito y los colores de tu marca.</li>
-              <li>Tarda unos segundos. Si algo no te gusta, usa «Rehacer imagen con comentarios» y dile qué cambiar.</li>
-            </ul>
-          }
-          onConfirm={() => {
-            const pieza = confirmandoImagen;
-            setConfirmandoImagen(null);
-            if (pieza) generarImagen(pieza);
+      {rechazando && (
+        <RechazarPiezaModal
+          titulo={rechazando.titulo || etiquetaTipo(rechazando.tipo)}
+          onClose={() => setRechazando(null)}
+          onRechazar={async (motivo) => {
+            setDetalle(await rechazarPieza(rechazando.id, motivo));
+            setRechazando(null);
           }}
-          onCancel={() => setConfirmandoImagen(null)}
         />
       )}
       {confirmandoDuplicar && (
@@ -745,6 +828,7 @@ export default function MarketingCampaniaPage() {
       {rehaciendo && (
         <RehacerImagenModal
           pieza={rehaciendo}
+          costo={gasto?.costos.imagen.costo ?? null}
           onClose={() => setRehaciendo(null)}
           onEnviar={(feedback) => {
             const pieza = rehaciendo;
@@ -799,10 +883,12 @@ const EJEMPLOS_IMAGEN = [
 
 function RehacerImagenModal({
   pieza,
+  costo,
   onClose,
   onEnviar,
 }: {
   pieza: MarketingPieza;
+  costo: number | null;
   onClose: () => void;
   onEnviar: (feedback: string) => void;
 }) {
@@ -817,6 +903,9 @@ function RehacerImagenModal({
         <div className="modal-body">
           <p className="marketing-nota">
             Dile qué cambiar de «{pieza.titulo || 'la imagen'}». La IA toma la imagen actual y la corrige con tus comentarios.
+          </p>
+          <p className="marketing-generar-costo" role="status">
+            <strong>{costo !== null ? `Costo estimado: ${dinero(costo)} por cada vez que la rehaces.` : 'Cada vez que la rehaces cuenta como una imagen más generada.'}</strong>
           </p>
           <div className="marketing-chips" style={{ margin: '10px 0' }}>
             {EJEMPLOS_IMAGEN.map((e) => (

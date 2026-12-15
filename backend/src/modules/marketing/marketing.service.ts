@@ -27,6 +27,8 @@ import { IaLlamadasService, medirIa, metaDeAgente, usoDeVertex } from '../ai/ia-
 import { NotificationsService } from '../notifications/notifications.service';
 import { DriveService } from '../personal/services/drive.service';
 import { MARKETING_DDL } from './marketing.schema';
+import { MarketingGastoService } from './marketing-gasto.service';
+import { MAX_PIEZAS_POR_TANDA, MODELO_IMAGEN, MODELO_VIDEO, TOPE_IMAGENES_DIA, TOPE_VIDEOS_DIA } from './marketing-ia.const';
 import { icpComoTexto, icpVacio, leerIcp, opcionesDirectorio } from './marketing-icp.util';
 import { CANALES_DISPONIBLES, CLAVES_CANALES, canalPorClave, claveDeCanal } from './marketing-canales.const';
 import { deleteStoredFile, readStoredFile, saveStoredFile } from '../../common/utils/stored-file.util';
@@ -39,14 +41,10 @@ import {
   UpdatePieceDto,
 } from './dto/create-campaign.dto';
 
-const MODELO_IMAGEN = 'gemini-3.1-flash-image';
-const MODELO_VIDEO = process.env.MARKETING_MODELO_VIDEO || 'veo-3.1-fast-generate-001';
 const REGION_VIDEO = process.env.MARKETING_REGION_VIDEO || 'us-central1';
 const VIDEO_SEGUNDOS = 6;
 // Topes por empresa en 24 horas: controlan el costo de la IA y la carga de revisión.
 const TOPE_CAMPANIAS_DIA = Number(process.env.MARKETING_TOPE_CAMPANIAS_DIA) || 20;
-const TOPE_IMAGENES_DIA = Number(process.env.MARKETING_TOPE_IMAGENES_DIA) || 40;
-const TOPE_VIDEOS_DIA = Number(process.env.MARKETING_TOPE_VIDEOS_DIA) || 5;
 const ESPERA_MAXIMA_VIDEO_MS = 15 * 60 * 1000;
 const ORIGENES = ['DATO_INTERNO', 'INFERENCIA', 'FUENTE_EXTERNA'];
 
@@ -325,6 +323,9 @@ interface PieceRow {
   archivoEn: Date | null;
   fechaPublicacion?: Date | null;
   feedbackImagen?: string | null;
+  motivoRechazo?: string | null;
+  enviadoAprobacionPorId?: number | null;
+  enviadoAprobacionEn?: Date | null;
   createdAt: Date;
 }
 
@@ -354,6 +355,10 @@ export interface SettingRow {
   redesSociales?: string | null;
   herramientas?: string | null;
   resumenWeb?: string | null;
+  limiteCampania?: number | null;
+  limiteMes?: number | null;
+  costoImagen?: number | null;
+  costoVideo?: number | null;
 }
 
 interface PlanGenerado {
@@ -408,6 +413,8 @@ export class MarketingService implements OnModuleInit {
     private readonly drive: DriveService,
     // Anota en la Oficina de agentes las llamadas directas a Vertex (imágenes y videos).
     @Optional() private readonly ia?: IaLlamadasService,
+    // Límites y contador de gasto de las imágenes y videos (no llama a ninguna IA).
+    @Optional() private readonly gasto?: MarketingGastoService,
   ) {}
 
   async onModuleInit() {
@@ -543,6 +550,8 @@ export class MarketingService implements OnModuleInit {
         canalClave: claveDeCanal(p.canal),
         fechaPublicacion: fechaIso(p.fechaPublicacion) ?? fechaDePieza(inicio, p.semana, p.dia),
         feedbackImagen: p.feedbackImagen ?? null,
+        motivoRechazo: p.motivoRechazo ?? null,
+        enviadoAprobacionEn: p.enviadoAprobacionEn ?? null,
       })),
     };
   }
@@ -559,7 +568,23 @@ export class MarketingService implements OnModuleInit {
     const filas = await this.prisma.$queryRaw<SettingRow[]>`
       SELECT * FROM "MarketingSetting" WHERE "companyId" = ${companyId} LIMIT 1
     `;
-    return filas[0] ?? {
+    // Los montos (NUMERIC) llegan como Decimal: se pasan a número para la pantalla.
+    const monto = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
+    if (filas[0]) {
+      const f = filas[0];
+      return {
+        ...f,
+        limiteCampania: monto(f.limiteCampania),
+        limiteMes: monto(f.limiteMes),
+        costoImagen: monto(f.costoImagen),
+        costoVideo: monto(f.costoVideo),
+      };
+    }
+    return {
+      limiteCampania: null as number | null,
+      limiteMes: null as number | null,
+      costoImagen: null as number | null,
+      costoVideo: null as number | null,
       companyId,
       tono: null,
       servicios: null,
@@ -589,14 +614,17 @@ export class MarketingService implements OnModuleInit {
     if (sitioWeb && !/^https?:\/\//i.test(sitioWeb)) {
       throw new BadRequestException('El sitio web debe ser una dirección http:// o https://');
     }
+    // Montos de gasto: vacío o 0 = sin límite / sin costo estimado. Solo se tocan si vienen en la petición.
+    const monto = (v: number | null | undefined) => (v === undefined || v === null || v === 0 ? null : v);
     await this.prisma.$executeRaw`
       INSERT INTO "MarketingSetting"
         ("companyId", "tono", "servicios", "canalesPermitidos", "aprobadorRol", "consentimiento", "aprobadorDistinto",
-         "sitioWeb", "redesSociales", "herramientas", "resumenWeb", "updatedAt")
+         "sitioWeb", "redesSociales", "herramientas", "resumenWeb", "limiteCampania", "limiteMes", "costoImagen", "costoVideo", "updatedAt")
       VALUES
         (${companyId}, ${dto.tono ?? null}, ${dto.servicios ?? null},
          ${dto.canalesPermitidos ?? null}, 'ADMIN', ${dto.consentimiento ?? null}, ${dto.aprobadorDistinto ?? false},
-         ${sitioWeb}, ${limpio(dto.redesSociales)}, ${limpio(dto.herramientas)}, ${limpio(dto.resumenWeb)}, CURRENT_TIMESTAMP)
+         ${sitioWeb}, ${limpio(dto.redesSociales)}, ${limpio(dto.herramientas)}, ${limpio(dto.resumenWeb)},
+         ${monto(dto.limiteCampania)}, ${monto(dto.limiteMes)}, ${monto(dto.costoImagen)}, ${monto(dto.costoVideo)}, CURRENT_TIMESTAMP)
       ON CONFLICT ("companyId") DO UPDATE SET
         "tono" = EXCLUDED."tono",
         "servicios" = EXCLUDED."servicios",
@@ -607,6 +635,10 @@ export class MarketingService implements OnModuleInit {
         "redesSociales" = CASE WHEN ${dto.redesSociales !== undefined}::boolean THEN EXCLUDED."redesSociales" ELSE "MarketingSetting"."redesSociales" END,
         "herramientas" = CASE WHEN ${dto.herramientas !== undefined}::boolean THEN EXCLUDED."herramientas" ELSE "MarketingSetting"."herramientas" END,
         "resumenWeb" = CASE WHEN ${dto.resumenWeb !== undefined}::boolean THEN EXCLUDED."resumenWeb" ELSE "MarketingSetting"."resumenWeb" END,
+        "limiteCampania" = CASE WHEN ${dto.limiteCampania !== undefined}::boolean THEN EXCLUDED."limiteCampania" ELSE "MarketingSetting"."limiteCampania" END,
+        "limiteMes" = CASE WHEN ${dto.limiteMes !== undefined}::boolean THEN EXCLUDED."limiteMes" ELSE "MarketingSetting"."limiteMes" END,
+        "costoImagen" = CASE WHEN ${dto.costoImagen !== undefined}::boolean THEN EXCLUDED."costoImagen" ELSE "MarketingSetting"."costoImagen" END,
+        "costoVideo" = CASE WHEN ${dto.costoVideo !== undefined}::boolean THEN EXCLUDED."costoVideo" ELSE "MarketingSetting"."costoVideo" END,
         "updatedAt" = CURRENT_TIMESTAMP
     `;
     return this.obtenerConfiguracion(companyId);
@@ -1709,6 +1741,7 @@ export class MarketingService implements OnModuleInit {
       throw new BadRequestException('La generación de imágenes no está configurada en este servidor.');
     }
     await this.exigirTope(companyId, 'imagen');
+    await this.gasto?.exigirLimite(companyId, pieza.campaignId, 1, 0);
     await this.prisma.$executeRaw`
       UPDATE "MarketingPiece" SET "estadoArchivo" = 'GENERANDO', "errorArchivo" = NULL, "archivoEn" = CURRENT_TIMESTAMP
       WHERE "id" = ${pieza.id} AND "companyId" = ${companyId}
@@ -1788,6 +1821,7 @@ export class MarketingService implements OnModuleInit {
       });
       const mimeType: string = parte.inlineData.mimeType || 'image/png';
       await this.guardarArchivo(pieza, Buffer.from(parte.inlineData.data as string, 'base64'), mimeType, mimeType.includes('jpeg') ? 'jpg' : 'png');
+      await this.gasto?.registrar(companyId, pieza.campaignId, pieza.id, 'imagen', userId);
       if (feedback) {
         const historial = [...(pieza.feedbackImagen || '').split('\n').filter(Boolean), feedback.replace(/\s+/g, ' ').slice(0, 300)].slice(-10);
         await this.prisma.$executeRaw`
@@ -1834,17 +1868,46 @@ export class MarketingService implements OnModuleInit {
     return this.detalle(companyId, pieza.campaignId);
   }
 
-  /** Al aprobar se generan solas las imágenes pendientes (de 3 en 3); un fallo no deshace la aprobación. */
-  private async generarImagenesPendientes(companyId: number, campaignId: number, userId: number) {
-    const pendientes = await this.prisma.$queryRaw<PieceRow[]>`
-      SELECT * FROM "MarketingPiece"
-      WHERE "campaignId" = ${campaignId} AND "companyId" = ${companyId}
-        AND "tipo" = 'imagen' AND "estado" = 'APROBADO' AND "archivoUrl" IS NULL
-      ORDER BY "id" ASC LIMIT 6
-    `;
-    for (let k = 0; k < pendientes.length; k += 3) {
-      await Promise.allSettled(pendientes.slice(k, k + 3).map((p) => this.producirImagen(companyId, userId, p)));
+  /**
+   * «Generar piezas» (M-160): la persona elige qué imágenes o videos quiere y se piden en una sola tanda.
+   * Nada se genera solo: ni al crear el plan ni al aprobar. Antes de pedir nada se revisan los límites de gasto.
+   */
+  async generarPiezas(companyId: number, campaignId: number, userId: number, pieceIds: number[]) {
+    const ids = [...new Set((pieceIds ?? []).filter((n) => Number.isInteger(n)))];
+    if (!ids.length) throw new BadRequestException('Elige al menos una pieza.');
+    if (ids.length > MAX_PIEZAS_POR_TANDA) {
+      throw new BadRequestException(`Puedes generar hasta ${MAX_PIEZAS_POR_TANDA} piezas por tanda. Elige menos y repite.`);
     }
+    const piezas = await this.prisma.$queryRaw<PieceRow[]>`
+      SELECT * FROM "MarketingPiece"
+      WHERE "campaignId" = ${campaignId} AND "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])
+      ORDER BY "id" ASC
+    `;
+    if (piezas.length !== ids.length) throw new NotFoundException('Alguna pieza no existe en esta campaña.');
+    const validas = piezas.filter(
+      (p) =>
+        !['DESCARTADO', 'RECHAZADO'].includes(p.estado) &&
+        p.estadoArchivo !== 'GENERANDO' &&
+        (!p.archivoUrl || p.estadoArchivo === 'ERROR'),
+    );
+    if (!validas.length) throw new BadRequestException('Esas piezas ya tienen su archivo o no se pueden generar ahora.');
+    const imagenes = validas.filter((p) => p.tipo !== 'video');
+    const videos = validas.filter((p) => p.tipo === 'video');
+    await this.gasto?.exigirLimite(companyId, campaignId, imagenes.length, videos.length);
+    const resultados: PromiseSettledResult<unknown>[] = [];
+    for (let k = 0; k < imagenes.length; k += 3) {
+      resultados.push(...(await Promise.allSettled(imagenes.slice(k, k + 3).map((p) => this.producirImagen(companyId, userId, p)))));
+    }
+    for (const v of videos) {
+      resultados.push(...(await Promise.allSettled([this.generarVideo(companyId, v.id, userId)])));
+    }
+    const fallos = resultados.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    // Si todo falló, se explica el motivo; si solo falló una parte, esas piezas quedan con «Reintentar».
+    if (fallos.length === resultados.length) {
+      const motivo = fallos[0].reason instanceof BadRequestException ? fallos[0].reason.message : 'No se pudieron generar las piezas.';
+      throw new BadRequestException(motivo);
+    }
+    return this.detalle(companyId, campaignId);
   }
 
   /** Video con Veo: se pide aquí y se recoge después (`refrescarVideos`), porque tarda minutos. */
@@ -1859,6 +1922,7 @@ export class MarketingService implements OnModuleInit {
       throw new BadRequestException('La generación de videos no está configurada en este servidor.');
     }
     await this.exigirTope(companyId, 'video');
+    await this.gasto?.exigirLimite(companyId, pieza.campaignId, 0, 1);
     const t0 = Date.now();
     const registro = this.registroImagenOVideo(companyId, userId, pieza, 'GENERAR_VIDEO');
     try {
@@ -1901,6 +1965,7 @@ export class MarketingService implements OnModuleInit {
         SET "estadoArchivo" = 'GENERANDO', "operacionArchivo" = ${data.name}, "errorArchivo" = NULL, "archivoEn" = CURRENT_TIMESTAMP
         WHERE "id" = ${pieza.id} AND "companyId" = ${companyId}
       `;
+      await this.gasto?.registrar(companyId, pieza.campaignId, pieza.id, 'video', userId);
       await this.agentes.registrar({
         ...registro,
         resumen: `Video pedido para la pieza ${pieza.id}.`,
@@ -2099,13 +2164,19 @@ export class MarketingService implements OnModuleInit {
     `;
     if (!filas.length) throw new NotFoundException('Pieza no encontrada');
     await this.exigirNoAprobada(companyId, filas[0].campaignId);
-    const estado = dto.estado ?? filas[0].estado;
     const titulo = dto.titulo ?? filas[0].titulo;
+    const contenido = dto.contenido.slice(0, 8000);
+    // El estado de aprobación no se cambia desde aquí (tiene sus propios pasos). Si se edita el texto de una pieza
+    // por aprobar, aprobada o rechazada, vuelve a borrador: lo que se aprobó ya no es lo que quedó.
+    const cambio = contenido !== filas[0].contenido || (titulo ?? null) !== (filas[0].titulo ?? null);
+    const reabre = cambio && ['POR_APROBAR', 'APROBADO', 'RECHAZADO'].includes(filas[0].estado);
     await this.prisma.$executeRaw`
       UPDATE "MarketingPiece"
-      SET "contenido" = ${dto.contenido.slice(0, 8000)},
+      SET "contenido" = ${contenido},
           "titulo" = ${titulo},
-          "estado" = ${estado}
+          "estado" = CASE WHEN ${reabre}::boolean THEN 'BORRADOR' ELSE "estado" END,
+          "aprobadoPorId" = CASE WHEN ${reabre}::boolean THEN NULL ELSE "aprobadoPorId" END,
+          "aprobadoEn" = CASE WHEN ${reabre}::boolean THEN NULL ELSE "aprobadoEn" END
       WHERE "id" = ${pieceId} AND "companyId" = ${companyId}
     `;
     return this.detalle(companyId, filas[0].campaignId);
@@ -2129,9 +2200,19 @@ export class MarketingService implements OnModuleInit {
         throw new BadRequestException('Esta campaña la creaste tú: debe aprobarla otra persona con acceso a Marketing.');
       }
     }
+    const rechazadas = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT COUNT(*)::int AS n FROM "MarketingPiece"
+      WHERE "campaignId" = ${campaignId} AND "companyId" = ${companyId} AND "estado" = 'RECHAZADO'
+    `;
+    if ((rechazadas[0]?.n ?? 0) > 0) {
+      throw new BadRequestException(
+        `Hay ${rechazadas[0].n} pieza(s) rechazada(s). Corrígelas y vuelve a enviarlas a aprobar, o descártalas, antes de aprobar toda la campaña.`,
+      );
+    }
     await this.prisma.$executeRaw`
       UPDATE "MarketingPiece"
-      SET "estado" = 'APROBADO', "aprobadoPorId" = ${userId}, "aprobadoEn" = CURRENT_TIMESTAMP
+      SET "estado" = 'APROBADO', "aprobadoPorId" = ${userId}, "aprobadoEn" = CURRENT_TIMESTAMP,
+          "motivoRechazo" = NULL
       WHERE "campaignId" = ${campaignId} AND "companyId" = ${companyId} AND "estado" <> 'DESCARTADO'
     `;
     await this.prisma.$executeRaw`
@@ -2159,9 +2240,7 @@ export class MarketingService implements OnModuleInit {
     } catch (err) {
       this.logger.warn(`No se pudo crear la tarea de la campaña: ${(err as Error).message}`);
     }
-    await this.generarImagenesPendientes(companyId, campaignId, userId).catch((err) =>
-      this.logger.warn(`Imágenes automáticas de Marketing: ${(err as Error).message}`),
-    );
+    // Aprobar NO genera nada: las imágenes y videos se piden a mano con «Generar piezas».
     const conArchivos = await this.detalle(companyId, campaignId);
     await this.exportarKit(companyId, conArchivos);
     return conArchivos;
