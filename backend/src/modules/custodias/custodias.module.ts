@@ -30,6 +30,9 @@ import { CustodiasOficinaCampoController } from './custodias-oficina-campo.contr
 import { CustodiasProcedimientosService } from './custodias-procedimientos.service';
 import { CustodiasCampoProcedimientosController } from './custodias-campo-procedimientos.controller';
 import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
+import { CustodiasInicioService } from './custodias-inicio.service';
+import { CustodiasInicioController } from './custodias-inicio.controller';
+import { CustodiasCobroHechosService } from './custodias-cobro-hechos.service';
 import {
   CustodiasMonitoreoController,
   CustodiasSeguimientoCronController,
@@ -56,6 +59,8 @@ import {
     // Fase C: monitoreo y mapa (`/custodias/monitoreo`, `/custodias/:id/mapa`) y el cron de marcaciones atrasadas.
     CustodiasMonitoreoController,
     CustodiasSeguimientoCronController,
+    // Fase 2: «Por salir», aviso «sin iniciar» y hechos para el cobro (rutas fijas, antes de `:id`).
+    CustodiasInicioController,
     CustodiasController,
   ],
   providers: [
@@ -83,6 +88,8 @@ import {
     CustodiasProcedimientosService,
     // Marcaciones periódicas, alarmas y monitoreo (Fase C).
     CustodiasSeguimientoService,
+    CustodiasInicioService,
+    CustodiasCobroHechosService,
     CampoDispositivoGuard,
     CampoSesionGuard,
   ],

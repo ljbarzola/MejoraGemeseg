@@ -88,7 +88,7 @@ export default function ContabilidadDashboard() {
         <p className="dash-barra-rango" title="Periodo que están usando todas las pestañas">
           <strong>{formatoDia(valido.desde)} – {formatoDia(valido.hasta)}</strong>
         </p>
-        <p className="dash-barra-nota">Los viajes se cuentan con la tarifa vigente el día en que se hicieron. Las facturas son internas: el SRI sigue emitiéndose en Isyplus.</p>
+        <p className="dash-barra-nota">Los viajes se cuentan con la tarifa vigente el día en que se hicieron. Las facturas son internas: el SRI se sigue emitiendo por fuera de esta app.</p>
       </div>
       )}
 

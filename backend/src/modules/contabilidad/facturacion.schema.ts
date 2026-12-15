@@ -260,4 +260,6 @@ export const FACTURACION_DDL: string[] = [
 // 2026-12-09: tablas de «Facturar el mes» y de los recordatorios de cobro. Van al final porque tienen FK a ContabFactura.
 import { FACTURACION_MES_DDL } from './facturacion-mes.schema';
 import { RECORDATORIOS_DDL } from './cobro-recordatorios.schema';
-FACTURACION_DDL.push(...FACTURACION_MES_DDL, ...RECORDATORIOS_DDL);
+// 2026-12-15: hoja de cobro de custodias (precio por viaje con bitácora).
+import { COBRO_VIAJES_DDL } from './cobro-viajes.schema';
+FACTURACION_DDL.push(...FACTURACION_MES_DDL, ...RECORDATORIOS_DDL, ...COBRO_VIAJES_DDL);

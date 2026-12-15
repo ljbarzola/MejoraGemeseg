@@ -118,7 +118,7 @@ export default function AtsPanel() {
         </button>
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos en Isyplus (esta app no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
+        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
       </div>
       <ErrorBanner mensaje={error} />
 

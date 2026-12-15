@@ -151,7 +151,7 @@ export class AtsService {
           }
         }
         if (!r.autorizacion) {
-          error('COMPRAS', doc, `Escribe la autorización de la retención ${r.establecimiento}-${r.puntoEmision}-${String(r.secuencial).padStart(9, '0')} (si la emitiste en Isyplus, copia su número y autorización) o anúlala.`, `/contabilidad/gastos?pestana=retenciones&retencion=${r.id}`);
+          error('COMPRAS', doc, `Escribe la autorización de la retención ${r.establecimiento}-${r.puntoEmision}-${String(r.secuencial).padStart(9, '0')} (si la emitiste por fuera de esta app, copia su número y autorización) o anúlala.`, `/contabilidad/gastos?pestana=retenciones&retencion=${r.id}`);
           bien = false;
         }
       }
@@ -282,7 +282,7 @@ export class AtsService {
       aviso('VENTAS', 'Retenciones recibidas', `${retencionesOtroMes} ${retencionesOtroMes === 1 ? 'retención recibida corresponde' : 'retenciones recibidas corresponden'} a facturas de otro mes: se declaran en una fila del cliente sin comprobantes del mes.`, '/contabilidad/cobros');
     }
     if (facturas.length) {
-      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (tipoEmision F). Las facturas electrónicas emitidas en Isyplus no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
+      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (tipoEmision F). Las facturas electrónicas emitidas por fuera de esta app no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
     }
 
     // ───── Anulados (retenciones emitidas anuladas en el mes con autorización) ─────

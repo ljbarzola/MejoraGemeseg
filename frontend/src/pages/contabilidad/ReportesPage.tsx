@@ -400,7 +400,7 @@ function AnexoTab() {
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('anexo', { mes }, `anexo_ventas_${mes}`)} />
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Apoyo para la declaración, no el anexo oficial.</strong> Las facturas siguen siendo internas y el SRI se emite en Isyplus: este resumen sirve para cuadrar las cifras del mes. El Excel trae el detalle comprobante por comprobante con los códigos del SRI.</span>
+        <span><strong>Apoyo para la declaración, no el anexo oficial.</strong> Las facturas siguen siendo internas y el SRI se emite por fuera de esta app: este resumen sirve para cuadrar las cifras del mes. El Excel trae el detalle comprobante por comprobante con los códigos del SRI.</span>
       </div>
       <ErrorBanner mensaje={error} />
       {datos && x && (

@@ -9,6 +9,7 @@ import RutasConfig from '../../components/custodias/config/RutasConfig';
 import CamposConfig from '../../components/custodias/config/CamposConfig';
 import FotosConfig from '../../components/custodias/config/FotosConfig';
 import SeguimientoConfig from '../../components/custodias/config/SeguimientoConfig';
+import InicioConfig from '../../components/custodias/config/InicioConfig';
 import CorreoConfig from '../../components/custodias/config/CorreoConfig';
 import BloqueConfig from '../../components/custodias/config/BloqueConfig';
 import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
@@ -240,7 +241,12 @@ export default function CustodiasConfiguracion() {
           <RutasConfig soloLectura={soloLectura} solicitudNueva={nuevaRuta} botones={boton('Nueva ruta', () => setNuevaRuta((n) => n + 1))} />
         </>
       )}
-      {pestana === 'seguimiento' && conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+      {pestana === 'seguimiento' && (
+        <>
+          {conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+          <InicioConfig soloLectura={soloLectura} />
+        </>
+      )}
       {pestana === 'envio' && (
         <>
           <BloqueConfig id="remitente" titulo="Correo de envío" icono={Mail}>

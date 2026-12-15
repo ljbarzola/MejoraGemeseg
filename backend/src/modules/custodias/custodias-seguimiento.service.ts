@@ -131,6 +131,15 @@ export class CustodiasSeguimientoService {
     private readonly notificaciones: NotificationsService,
   ) {}
 
+  /**
+   * Revisiones extra que corren junto con `detectar` (Fase 2: «Custodia sin iniciar», ver custodias-inicio.service.ts).
+   * Se registran desde su propio servicio para no acoplar este con el de inicio.
+   */
+  private readonly revisores: Array<(o: { companyId?: number; ahora: Date }) => Promise<void>> = [];
+  registrarRevisor(fn: (o: { companyId?: number; ahora: Date }) => Promise<void>) {
+    this.revisores.push(fn);
+  }
+
   // ───────────────────────────── Configuración ─────────────────────────────
 
   /** Lo de seguimiento de la configuración de la empresa; sin fila usa lo de por defecto (no siembra nada). */
@@ -667,6 +676,13 @@ export class CustodiasSeguimientoService {
     await this.notificarAlertas(
       nuevas.map((n) => ({ ...n, tipo: 'MARCACION_ATRASADA' as const })),
     );
+    for (const revisar of this.revisores) {
+      try {
+        await revisar({ companyId: opciones.companyId, ahora });
+      } catch (err) {
+        this.logger.warn(`Una revisión extra del seguimiento falló: ${(err as Error).message}`);
+      }
+    }
     return { dryRun: false, creadas: nuevas.length };
   }
 
@@ -773,7 +789,7 @@ export class CustodiasSeguimientoService {
   }
 
   /** El teléfono del custodio que lleva el celular: solo la oficina lo ve. Sin ficha o sin teléfono, null. */
-  private async telefonosDe(companyId: number, viajes: ViajePersonal[]) {
+  async telefonosDe(companyId: number, viajes: ViajePersonal[]) {
     const resultado = new Map<
       number,
       { nombre: string | null; telefono: string | null }
