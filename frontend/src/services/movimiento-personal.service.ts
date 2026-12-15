@@ -23,6 +23,8 @@ export interface MovimientoPersonalItem {
   notas: string | null;
   completadoPor: number | null;
   completadoAt: string | null;
+  /** «No aplica»: el trámite no corresponde a la persona (cuenta como resuelto). */
+  noAplica?: boolean;
   createdAt: string;
 }
 
@@ -57,7 +59,7 @@ export const registrarSalida = (data: { cedula: string; nombreGuardia: string })
   api.post('/personal/movimientos/salida', data).then((r) => r.data as MovimientoPersonal);
 export const getCedulasFuera = () =>
   api.get('/personal/movimientos/guardias-fuera').then((r) => r.data as string[]);
-export const toggleMovimientoItem = (movimientoId: number, itemId: number, data: { completado: boolean; notas?: string }) =>
+export const toggleMovimientoItem = (movimientoId: number, itemId: number, data: { completado: boolean; notas?: string; noAplica?: boolean }) =>
   api.patch(`/personal/movimientos/${movimientoId}/items/${itemId}`, data).then((r) => r.data as MovimientoPersonal);
 // Solo funciona mientras el caso sigue EN_PROCESO — el backend rechaza
 // (400) intentar eliminar uno ya COMPLETADO.

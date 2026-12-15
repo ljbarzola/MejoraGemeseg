@@ -56,13 +56,12 @@ export function avisoContenedor(valor: string): string | null {
 
 // ───────────────────────────── Cédula ─────────────────────────────
 
-/** ¿La cédula ecuatoriana de 10 números es correcta? (provincia 01-24 o 30, tercer número menor a 6, dígito verificador.) */
+/** ¿La cédula ecuatoriana de 10 números es correcta? (provincia 01-24 o 30 y dígito verificador; el tercer número puede ser 6: hay cédulas «096…» reales.) */
 function problemaCedula(c: string): string | null {
   const provincia = Number(c.slice(0, 2));
   if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) {
     return 'Los dos primeros números de la cédula (la provincia) no son válidos. Revísala.';
   }
-  if (Number(c[2]) >= 6) return 'La cédula no parece válida: el tercer número debería ser menor a 6. Revísala.';
   let suma = 0;
   for (let i = 0; i < 9; i++) {
     let v = Number(c[i]) * (i % 2 === 0 ? 2 : 1);

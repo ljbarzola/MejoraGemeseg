@@ -175,3 +175,43 @@ export function mensajeDelResumen(r: ResumenVigilante, config: ConfigVigilante):
   }
   return lineas.join('\n');
 }
+
+// ───────────────────────── Entrenamientos (headcount de RRHH, 2026-12-14) ─────────────────────────
+
+export const TITULO_AVISO_ENTRENAMIENTOS = 'Entrenamientos por vencer';
+export const ENLACE_AVISO_ENTRENAMIENTOS = '/rrhh/guardias';
+
+export interface EntrenamientoVigilado {
+  nombre: string;
+  /** Día de vencimiento (medianoche UTC). */
+  vence: Date;
+}
+
+/**
+ * Qué entrenamientos tocan hoy: los que vencen el día exacto en que faltan N días (los mismos plazos del vigilante: 30, 7 y 0 por
+ * defecto). Sin estado, igual que los documentos: repetir la corrida el mismo día no cambia el resultado.
+ */
+export function entrenamientosQueTocan(
+  personas: EntrenamientoVigilado[],
+  config: ConfigVigilante,
+  hoy: Date,
+): { dias: number; nombres: string[] }[] {
+  const plazos = new Set(config.avisarDias);
+  const porDias = new Map<number, string[]>();
+  for (const p of personas) {
+    const dias = diasEntre(hoy, p.vence);
+    if (dias < 0 || !plazos.has(dias)) continue;
+    porDias.set(dias, [...(porDias.get(dias) ?? []), p.nombre]);
+  }
+  return [...porDias.entries()].sort((a, b) => a[0] - b[0]).map(([dias, nombres]) => ({ dias, nombres }));
+}
+
+export function mensajeDeEntrenamientos(grupos: { dias: number; nombres: string[] }[]): string {
+  return grupos
+    .map((g) => {
+      const cuando = g.dias === 0 ? 'Vence hoy' : `Vence en ${plural(g.dias, 'día', 'días')}`;
+      const nombres = g.nombres.slice(0, 4).join(', ') + (g.nombres.length > 4 ? ` y ${g.nombres.length - 4} más` : '');
+      return `${cuando} el entrenamiento de ${plural(g.nombres.length, 'persona', 'personas')}: ${nombres}.`;
+    })
+    .join('\n');
+}

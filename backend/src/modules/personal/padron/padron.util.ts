@@ -7,6 +7,21 @@ export type AreaOrg = 'SEGURIDAD' | 'ADMINISTRATIVO';
 export const AREAS_ORG: readonly AreaOrg[] = ['SEGURIDAD', 'ADMINISTRATIVO'];
 export const AREA_ORG_ETIQUETA: Record<AreaOrg, string> = { SEGURIDAD: 'Personal de seguridad', ADMINISTRATIVO: 'Administrativo' };
 
+/** Cargos que se agregaron el 2026-12-14 (headcount de RRHH): también se suman, solo si no existen por nombre, a las empresas que ya tenían su catálogo. */
+export const CARGOS_NUEVOS_HEADCOUNT: { nombre: string; area: AreaOrg }[] = [
+  { nombre: 'Gerencia', area: 'ADMINISTRATIVO' },
+  { nombre: 'Coordinador', area: 'ADMINISTRATIVO' },
+];
+
+/** Motivos que se agregaron el 2026-12-14 (headcount de RRHH); «Cambio de proyecto» no cuenta como rotación. Misma regla de alta que los cargos. */
+export const MOTIVOS_NUEVOS_HEADCOUNT: { nombre: string; cuentaRotacion: boolean }[] = [
+  { nombre: 'Despido', cuentaRotacion: true },
+  { nombre: 'Faltas', cuentaRotacion: true },
+  { nombre: 'Cambio de proyecto', cuentaRotacion: false },
+  { nombre: 'Problemas personales', cuentaRotacion: true },
+  { nombre: 'Sin motivo registrado', cuentaRotacion: true },
+];
+
 /** Cargos de fábrica (editables en Configuración de RRHH). Guardias y supervisores son personal de seguridad. */
 export const CARGOS_BASE: { nombre: string; area: AreaOrg }[] = [
   { nombre: 'Guardia', area: 'SEGURIDAD' },
@@ -14,6 +29,7 @@ export const CARGOS_BASE: { nombre: string; area: AreaOrg }[] = [
   { nombre: 'Custodio', area: 'SEGURIDAD' },
   { nombre: 'Jefe de operaciones', area: 'ADMINISTRATIVO' },
   { nombre: 'Administrativo', area: 'ADMINISTRATIVO' },
+  ...CARGOS_NUEVOS_HEADCOUNT,
 ];
 
 /** Motivos de salida de fábrica. El fin de proyecto o de contrato con el cliente NO cuenta como rotación. */
@@ -23,7 +39,43 @@ export const MOTIVOS_BASE: { nombre: string; cuentaRotacion: boolean }[] = [
   { nombre: 'Fin de proyecto o contrato con el cliente', cuentaRotacion: false },
   { nombre: 'Abandono', cuentaRotacion: true },
   { nombre: 'Otros', cuentaRotacion: true },
+  ...MOTIVOS_NUEVOS_HEADCOUNT,
 ];
+
+// ───────────────────────── Datos personales y entrenamiento (headcount de RRHH, 2026-12-14) ─────────────────────────
+
+export const SEXOS = ['Masculino', 'Femenino'] as const;
+export const ESTADOS_CIVILES = ['Soltero/a', 'Casado/a', 'Unión de hecho', 'Divorciado/a', 'Viudo/a'] as const;
+
+/** Meses que dura un entrenamiento: el vencimiento se calcula como último entrenamiento + 24 meses. */
+export const MESES_VIGENCIA_ENTRENAMIENTO = 24;
+/** Días de anticipación del semáforo «Por vencer». */
+export const DIAS_ENTRENAMIENTO_POR_VENCER = 30;
+
+/** Suma meses a un día AAAA-MM-DD (si el día no existe en el mes de destino queda el último: 29-feb + 24 meses = 28-feb). */
+export function sumarMesesDia(dia: string, meses: number): string {
+  const [a, m, d] = dia.split('-').map(Number);
+  const total = a * 12 + (m - 1) + meses;
+  const anio = Math.floor(total / 12);
+  const mes = total % 12;
+  const ultimo = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  return `${String(anio).padStart(4, '0')}-${String(mes + 1).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
+}
+
+/** Día de hoy en Ecuador (AAAA-MM-DD). */
+export function hoyEcuadorDia(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaquil', year: 'numeric', month: '2-digit', day: '2-digit' }).format(ahora);
+}
+
+export type EstadoEntrenamiento = 'SIN_DATO' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO';
+
+/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 30 días o menos (incluye hoy); sin fecha = sin dato. */
+export function estadoEntrenamiento(vence: string | null | undefined, hoy: string): EstadoEntrenamiento {
+  if (!vence) return 'SIN_DATO';
+  if (vence < hoy) return 'VENCIDO';
+  const dias = Math.round((Date.parse(`${vence}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86_400_000);
+  return dias <= DIAS_ENTRENAMIENTO_POR_VENCER ? 'POR_VENCER' : 'VIGENTE';
+}
 
 /** Cédula de verdad: ni clave interna (ID-, TEMP-, SC-) ni vacía. */
 export function esDocumentoReal(valor?: string | null): boolean {

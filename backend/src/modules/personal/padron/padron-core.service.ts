@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { AREAS_ORG, AreaOrg, CARGOS_BASE, MOTIVOS_BASE } from './padron.util';
+import { AREAS_ORG, AreaOrg, CARGOS_BASE, MOTIVOS_BASE, hoyEcuadorDia } from './padron.util';
 
 export interface MotivoSalida {
   id: number;
@@ -20,17 +20,16 @@ export interface CargoPersonal {
 }
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
-const hoyIso = () => new Date().toISOString().slice(0, 10);
 const txt = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** Día de salida: AAAA-MM-DD, real y no futuro. */
-export function validarDiaSalida(valor: unknown): string {
+export function validarDiaSalida(valor: unknown, que = 'salida'): string {
   const t = txt(valor, 10);
   const d = new Date(`${t}T00:00:00Z`);
   if (!FECHA_ISO.test(t) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== t) {
-    throw new BadRequestException('Elige la fecha real de la salida.');
+    throw new BadRequestException(`Elige la fecha real de ${que === 'salida' ? 'la salida' : 'el reingreso'}.`);
   }
-  if (t > hoyIso()) throw new BadRequestException('La fecha de salida no puede ser futura.');
+  if (t > hoyEcuadorDia()) throw new BadRequestException(`La fecha de ${que} no puede ser futura.`);
   return t;
 }
 
@@ -255,10 +254,22 @@ export class PadronCoreService {
       }
       const notas = txt(b.notas, 250);
       const texto = notas ? `${motivo.nombre}: ${notas}` : motivo.nombre;
-      await this.prisma.$executeRaw`
-        UPDATE "OpGuardia" SET "activo" = false, "fechaSalida" = ${fecha}::date, "bajaEn" = (${fecha}::date + time '12:00') AT TIME ZONE 'America/Guayaquil',
-               "motivoSalidaId" = ${motivoId}, "bajaMotivo" = ${texto}, "actualizadoEn" = now()
-         WHERE "id" = ${personaId} AND "companyId" = ${companyId}`;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          UPDATE "OpGuardia" SET "activo" = false, "fechaSalida" = ${fecha}::date, "bajaEn" = (${fecha}::date + time '12:00') AT TIME ZONE 'America/Guayaquil',
+                 "motivoSalidaId" = ${motivoId}, "bajaMotivo" = ${texto}, "actualizadoEn" = now()
+           WHERE "id" = ${personaId} AND "companyId" = ${companyId}`;
+        // Cierra el periodo laboral abierto con esta salida (si la persona aún no tenía periodos, crea el suyo ya cerrado).
+        const cerrados = await tx.$executeRaw`
+          UPDATE "PersonaPeriodoLaboral" SET "fechaSalida" = ${fecha}::date, "motivoSalidaId" = ${motivoId}, "notas" = ${notas || null}
+           WHERE "id" = (SELECT "id" FROM "PersonaPeriodoLaboral" WHERE "personaId" = ${personaId} AND "companyId" = ${companyId} AND "fechaSalida" IS NULL
+                          ORDER BY "fechaIngreso" DESC NULLS LAST, "id" DESC LIMIT 1)`;
+        if (!cerrados) {
+          await tx.$executeRaw`
+            INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo", "notas")
+            SELECT "companyId", "id", "fechaIngreso", ${fecha}::date, ${motivoId}, "cargo", ${notas || null} FROM "OpGuardia" WHERE "id" = ${personaId}`;
+        }
+      });
       const claveApp = persona.cedula;
       if (claveApp) {
         await this.prisma.$executeRaw`
@@ -270,12 +281,46 @@ export class PadronCoreService {
     }
   }
 
-  async reactivar(companyId: number, personaId: number) {
+  /**
+   * Reingreso (2026-12-14): la persona vuelve a estar en servicio y se abre un periodo laboral NUEVO desde `fecha` (hoy por defecto). La
+   * salida anterior se CONSERVA en su periodo ya cerrado (antes se borraba). `OpGuardia` pasa a describir el periodo actual: su fecha de
+   * ingreso es la del reingreso y no tiene salida ni motivo. Si ya estaba en servicio no hace nada (no abre un periodo repetido).
+   */
+  async reactivar(companyId: number, personaId: number, fechaCruda?: unknown) {
     try {
-      const n = await this.prisma.$executeRaw`
-        UPDATE "OpGuardia" SET "activo" = true, "bajaEn" = NULL, "bajaMotivo" = NULL, "fechaSalida" = NULL, "motivoSalidaId" = NULL, "actualizadoEn" = now()
-         WHERE "id" = ${personaId} AND "companyId" = ${companyId}`;
-      if (!n) throw new NotFoundException('No se encontró a esa persona.');
+      const persona = (
+        await this.prisma.$queryRaw<{ id: number; activo: boolean; cargo: string | null; fechaSalida: string | null; bajaDia: string | null }[]>`
+          SELECT "id", "activo", "cargo", to_char("fechaSalida", 'YYYY-MM-DD') AS "fechaSalida",
+                 to_char("bajaEn" AT TIME ZONE 'America/Guayaquil', 'YYYY-MM-DD') AS "bajaDia"
+            FROM "OpGuardia" WHERE "id" = ${personaId} AND "companyId" = ${companyId}`
+      )[0];
+      if (!persona) throw new NotFoundException('No se encontró a esa persona.');
+      if (persona.activo) return { ok: true };
+      const hoy = hoyEcuadorDia();
+      const fecha = fechaCruda === undefined || fechaCruda === null || fechaCruda === '' ? hoy : validarDiaSalida(fechaCruda, 'reingreso');
+      const ultimaSalida = persona.fechaSalida ?? persona.bajaDia;
+      if (ultimaSalida && fecha < ultimaSalida) throw new BadRequestException('La fecha de reingreso no puede ser anterior a la de la última salida.');
+      await this.prisma.$transaction(async (tx) => {
+        // Una baja antigua sin periodo (o con el periodo todavía abierto) se cierra con su salida real, o con el día del reingreso si nunca tuvo fecha.
+        const cerrados = await tx.$executeRaw`
+          UPDATE "PersonaPeriodoLaboral" SET "fechaSalida" = COALESCE(${ultimaSalida}::date, ${fecha}::date),
+                 "motivoSalidaId" = COALESCE("motivoSalidaId", (SELECT "motivoSalidaId" FROM "OpGuardia" WHERE "id" = ${personaId}))
+           WHERE "personaId" = ${personaId} AND "companyId" = ${companyId} AND "fechaSalida" IS NULL`;
+        if (!cerrados) {
+          const hay = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM "PersonaPeriodoLaboral" WHERE "personaId" = ${personaId}`;
+          if (!hay[0]?.n) {
+            await tx.$executeRaw`
+              INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo")
+              SELECT "companyId", "id", "fechaIngreso", COALESCE("fechaSalida", ${ultimaSalida}::date, ${fecha}::date), "motivoSalidaId", "cargo" FROM "OpGuardia" WHERE "id" = ${personaId}`;
+          }
+        }
+        await tx.$executeRaw`
+          UPDATE "OpGuardia" SET "activo" = true, "bajaEn" = NULL, "bajaMotivo" = NULL, "fechaSalida" = NULL, "motivoSalidaId" = NULL,
+                 "fechaIngreso" = ${fecha}::date, "actualizadoEn" = now()
+           WHERE "id" = ${personaId} AND "companyId" = ${companyId}`;
+        await tx.$executeRaw`
+          INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "cargo") VALUES (${companyId}, ${personaId}, ${fecha}::date, ${persona.cargo})`;
+      });
       return { ok: true };
     } catch (err) {
       return this.falla(err, 'reactivar a la persona');

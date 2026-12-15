@@ -8,6 +8,7 @@
  *  - RrhhPersonaConflicto: lo que la unión de listados (OpGuardia + carpetas de RRHH) no quiso pisar. Se revisa a mano.
  *  - RrhhDriveCarpeta: índice de las carpetas de Drive leídas (solo nombres y metadatos, nunca contenido).
  *  - RrhhDriveLectura: cada corrida de la lectura de Drive (progreso, resultado, llamadas hechas).
+ *  - PersonaPeriodoLaboral: cada paso de una persona por la empresa (ingreso → salida), para los reingresos (2026-12-14).
  */
 export const PADRON_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS "RrhhCargo" (
@@ -89,4 +90,19 @@ export const PADRON_DDL: string[] = [
   `ALTER TABLE "RrhhDriveLectura" ADD COLUMN IF NOT EXISTS "esperaMs" INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE "RrhhDriveLectura" ADD COLUMN IF NOT EXISTS "carpetasConError" INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE "RrhhDriveLectura" ADD COLUMN IF NOT EXISTS "tramos" INTEGER NOT NULL DEFAULT 0`,
+  // 2026-12-14: periodos laborales (reingresos). Un reingreso abre un periodo nuevo y NO borra la salida anterior; «OpGuardia» guarda el
+  // periodo ACTUAL (fechaIngreso/fechaSalida). Se siembra al arrancar (PadronService). `fechaSalida` nula = periodo abierto.
+  `CREATE TABLE IF NOT EXISTS "PersonaPeriodoLaboral" (
+    "id" SERIAL PRIMARY KEY,
+    "companyId" INTEGER NOT NULL,
+    "personaId" INTEGER NOT NULL REFERENCES "OpGuardia"("id") ON DELETE CASCADE,
+    "fechaIngreso" DATE,
+    "fechaSalida" DATE,
+    "motivoSalidaId" INTEGER,
+    "cargo" TEXT,
+    "notas" TEXT,
+    "creadoEn" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE INDEX IF NOT EXISTS "PersonaPeriodoLaboral_persona_idx" ON "PersonaPeriodoLaboral"("personaId", "fechaIngreso")`,
+  `CREATE INDEX IF NOT EXISTS "PersonaPeriodoLaboral_company_idx" ON "PersonaPeriodoLaboral"("companyId")`,
 ];

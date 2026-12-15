@@ -1,7 +1,9 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
@@ -18,14 +20,40 @@ interface CrearMovimientoInput {
 }
 
 @Injectable()
-export class MovimientoPersonalService {
+export class MovimientoPersonalService implements OnModuleInit {
+  private readonly logger = new Logger(MovimientoPersonalService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll(
+  // Estado «No aplica» de un ítem (IESS, SUT, Isyplus, Sicosep…; headcount de RRHH, 2026-12-14): columna aditiva y nula que NO está en el
+  // modelo Prisma (una revisión anterior del servidor sigue funcionando). Un ítem «No aplica» cuenta como resuelto para cerrar el caso.
+  async onModuleInit() {
+    try {
+      await this.prisma.$executeRawUnsafe(`ALTER TABLE "MovimientoPersonalItem" ADD COLUMN IF NOT EXISTS "noAplica" BOOLEAN NOT NULL DEFAULT false`);
+    } catch (err) {
+      this.logger.warn(`No se pudo asegurar la columna «No aplica» de los movimientos: ${(err as Error).message}`);
+    }
+  }
+
+  /** Suma `noAplica` a los ítems (la columna se lee aparte porque no está en el modelo Prisma). */
+  private async conNoAplica<T extends { id: number; items: { id: number }[] }>(movimientos: T[]): Promise<T[]> {
+    const ids = movimientos.flatMap((m) => m.items.map((i) => i.id));
+    if (ids.length === 0) return movimientos;
+    let marcados = new Set<number>();
+    try {
+      const filas = await this.prisma.$queryRaw<{ id: number }[]>`SELECT "id" FROM "MovimientoPersonalItem" WHERE "id" = ANY(${ids}::int[]) AND "noAplica" = true`;
+      marcados = new Set(filas.map((f) => f.id));
+    } catch {
+      // Sin la columna todos salen como antes (noAplica = false).
+    }
+    return movimientos.map((m) => ({ ...m, items: m.items.map((i) => ({ ...i, noAplica: marcados.has(i.id) })) }));
+  }
+
+  async findAll(
     companyId: number,
     filters: { tipo?: string; estado?: string; cedula?: string },
   ) {
-    return this.prisma.movimientoPersonal.findMany({
+    const movimientos = await this.prisma.movimientoPersonal.findMany({
       where: {
         companyId,
         ...(filters.tipo
@@ -39,6 +67,7 @@ export class MovimientoPersonalService {
       include: { items: true },
       orderBy: { createdAt: 'desc' },
     });
+    return this.conNoAplica(movimientos);
   }
 
   async findOne(id: number, companyId: number) {
@@ -50,7 +79,7 @@ export class MovimientoPersonalService {
       },
     });
     if (!movimiento) throw new NotFoundException('Movimiento no encontrado');
-    return movimiento;
+    return (await this.conNoAplica([movimiento]))[0];
   }
 
   // Solo se puede cancelar/eliminar un caso mientras sigue EN_PROCESO — un
@@ -216,7 +245,7 @@ export class MovimientoPersonalService {
   async toggleItem(
     movimientoId: number,
     itemId: number,
-    data: { completado: boolean; notas?: string },
+    data: { completado: boolean; notas?: string; noAplica?: boolean },
     companyId: number,
     userId: number,
   ) {
@@ -237,6 +266,11 @@ export class MovimientoPersonalService {
         completadoAt: data.completado ? new Date() : null,
       },
     });
+    // «No aplica» solo vale marcado como resuelto; al desmarcar el ítem (o marcarlo «Hecho») se quita.
+    if (data.noAplica !== undefined || !data.completado) {
+      const noAplica = data.completado && data.noAplica === true;
+      await this.prisma.$executeRaw`UPDATE "MovimientoPersonalItem" SET "noAplica" = ${noAplica} WHERE "id" = ${itemId}`;
+    }
 
     const items = await this.prisma.movimientoPersonalItem.findMany({
       where: { movimientoId },

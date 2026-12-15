@@ -39,6 +39,11 @@ export interface PuestoPersona {
   entidad: string;
 }
 
+export const SEXOS = ['Masculino', 'Femenino'] as const;
+export type Sexo = (typeof SEXOS)[number];
+export const ESTADOS_CIVILES = ['Soltero/a', 'Casado/a', 'Unión de hecho', 'Divorciado/a', 'Viudo/a'] as const;
+export type EstadoCivil = (typeof ESTADOS_CIVILES)[number];
+
 export type EstadoCarpeta = 'ENCONTRADA' | 'SIN_CARPETA' | 'SIN_LEER';
 
 export interface PersonaPadron {
@@ -57,6 +62,15 @@ export interface PersonaPadron {
   correo: string | null;
   /** Casilla «Es custodio» de los datos laborales. */
   esCustodio: boolean;
+  sexo: Sexo | null;
+  estadoCivil: EstadoCivil | null;
+  lugarResidencia: string | null;
+  /** Último entrenamiento y su vencimiento (AAAA-MM-DD). El vencimiento = último + 24 meses, salvo que se escriba a mano. */
+  ultimoEntrenamiento: string | null;
+  entrenamientoVence: string | null;
+  nivelI: boolean | null;
+  nivelII: boolean | null;
+  /** Ingreso del periodo ACTUAL (los anteriores están en getPeriodosPersona). */
   fechaIngreso: string | null;
   activo: boolean;
   fechaSalida: string | null;
@@ -120,6 +134,13 @@ export interface PersonaNueva {
   provincia?: string | null;
   notas?: string | null;
   esCustodio?: boolean;
+  sexo?: string | null;
+  estadoCivil?: string | null;
+  lugarResidencia?: string | null;
+  ultimoEntrenamiento?: string | null;
+  entrenamientoVence?: string | null;
+  nivelI?: boolean | null;
+  nivelII?: boolean | null;
 }
 export const crearPersonaPadron = (b: PersonaNueva): Promise<{ id: number; clave: string }> => api.post('/personal/padron', b).then((r) => r.data);
 /** Poner la cédula a quien aún no la tiene (desde su ficha): la misma operación del antiguo «Poner cédula». */
@@ -130,7 +151,27 @@ export const editarPersonaPadron = (id: number, b: Partial<PersonaNueva>): Promi
 /** Salida con fecha real (AAAA-MM-DD, no futura) y motivo del catálogo. Abre el movimiento de salida (sistemas por dar de baja). */
 export const registrarSalidaPadron = (id: number, b: { fecha: string; motivoId: number; notas?: string }): Promise<{ ok: true; movimientoId: number }> =>
   api.post(`/personal/padron/${id}/salida`, b).then((r) => r.data);
-export const reactivarPersonaPadron = (id: number): Promise<{ ok: true }> => api.post(`/personal/padron/${id}/reactivar`).then((r) => r.data);
+/** Reingreso: abre un periodo laboral nuevo desde `fecha` (hoy si no se manda) y conserva la salida anterior. */
+export const reactivarPersonaPadron = (id: number, fecha?: string): Promise<{ ok: true }> => api.post(`/personal/padron/${id}/reactivar`, fecha ? { fecha } : {}).then((r) => r.data);
+
+export interface PeriodoLaboral {
+  id: number;
+  fechaIngreso: string | null;
+  fechaSalida: string | null;
+  motivoSalidaId: number | null;
+  motivo: string | null;
+  cargo: string | null;
+  notas: string | null;
+  /** true = periodo abierto (sigue en la empresa). */
+  actual: boolean;
+}
+export interface PeriodosPersona {
+  periodos: PeriodoLaboral[];
+  primerIngreso: string | null;
+  /** Ingreso del periodo actual; null si la persona ya salió. De aquí sale la antigüedad. */
+  ingresoActual: string | null;
+}
+export const getPeriodosPersona = (id: number): Promise<PeriodosPersona> => api.get(`/personal/padron/${id}/periodos`).then((r) => r.data);
 
 // ───────────── Catálogos ─────────────
 export interface MotivoSalida {

@@ -31,6 +31,24 @@ export function cedulaEsDigitosDeCarpeta(
 export const DOCUMENTO_MENSAJE =
   'El documento de identidad debe tener entre 5 y 20 caracteres (letras, números o guion), sin espacios, y no puede empezar con «ID-» ni «TEMP-».';
 
+/**
+ * Cédula de una PERSONA (2026-12-14, headcount de RRHH): provincia 01-24 o 30 y dígito verificador (módulo 10). NO exige que el tercer
+ * dígito sea menor a 6: hay cédulas reales «096…» con verificador correcto que la regla anterior rechazaba. (La de proveedores de
+ * Contabilidad, `cedulaValida` en gastos.util.ts, se queda como estaba: ahí el tercer dígito distingue RUC de sociedades.)
+ */
+export function cedulaPersonaValida(c: string): boolean {
+  if (!/^\d{10}$/.test(c)) return false;
+  const provincia = Number(c.slice(0, 2));
+  if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return false;
+  let suma = 0;
+  for (let i = 0; i < 9; i++) {
+    let v = Number(c[i]) * (i % 2 === 0 ? 2 : 1);
+    if (v > 9) v -= 9;
+    suma += v;
+  }
+  return (10 - (suma % 10)) % 10 === Number(c[9]);
+}
+
 export function validarCedulaIngresada(valor: string): string | null {
   const limpia = valor.replace(/\s+/g, '').toUpperCase();
   if (!limpia) return null;

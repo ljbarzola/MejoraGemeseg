@@ -11,13 +11,17 @@ import {
 import {
   CONFIG_VIGILANTE_POR_DEFECTO,
   ConfigVigilante,
+  ENLACE_AVISO_ENTRENAMIENTOS,
   ENLACE_AVISO_VENCIMIENTOS,
+  entrenamientosQueTocan,
   hayAviso,
   MAX_DIAS_PLAZO,
   MAX_PLAZOS,
   MAX_REPETIR_DIAS,
   mensajeDelResumen,
+  mensajeDeEntrenamientos,
   normalizarPlazos,
+  TITULO_AVISO_ENTRENAMIENTOS,
   resumirVigilancia,
   TITULO_AVISO_VENCIMIENTOS,
 } from './vigilante.util';
@@ -56,6 +60,9 @@ export interface ResultadoVigilanteEmpresa {
   destinatarios: number;
   /** Cuántas campanas se dejaron (0 en simulación o si hoy no hay nada que avisar). */
   avisos: number;
+  /** Entrenamientos de personas en servicio que cruzan hoy uno de los plazos, y las campanas que dejó ese aviso. */
+  entrenamientos: number;
+  avisosEntrenamiento: number;
   /** Lo que diría el aviso (null si hoy no toca avisar). */
   mensaje: string | null;
 }
@@ -200,6 +207,46 @@ export class VigilanteService implements OnModuleInit {
     return { fecha: textoDesdeFecha(hoy), empresas: resultados };
   }
 
+  /**
+   * Entrenamientos que vencen en 30, 7 y 0 días (los plazos del vigilante) de las personas en servicio: UNA campana por usuario y día,
+   * aparte de la de documentos (título y enlace propios: lleva a Guardias, donde está la columna «Entrenamiento»).
+   */
+  private async avisarEntrenamientos(
+    companyId: number,
+    config: ConfigVigilante,
+    hoy: Date,
+    dryRun: boolean,
+    destinatarios: number[],
+    resultado: ResultadoVigilanteEmpresa,
+  ) {
+    try {
+      const filas = await this.prisma.$queryRaw<{ nombre: string; vence: string }[]>`
+        SELECT "nombre", to_char("entrenamientoVence", 'YYYY-MM-DD') AS "vence" FROM "OpGuardia"
+         WHERE "companyId" = ${companyId} AND "activo" = true AND "entrenamientoVence" IS NOT NULL`;
+      const grupos = entrenamientosQueTocan(
+        filas.map((f) => ({ nombre: f.nombre, vence: fechaDesdeTexto(f.vence) })),
+        config,
+        hoy,
+      );
+      resultado.entrenamientos = grupos.reduce((n, g) => n + g.nombres.length, 0);
+      if (grupos.length === 0 || dryRun || destinatarios.length === 0) return;
+      const mensaje = mensajeDeEntrenamientos(grupos);
+      const desde = new Date(hoy.getTime() + MS_EMPIEZA_DIA_ECUADOR);
+      for (const userId of destinatarios) {
+        const yaAvisada = await this.prisma.notification.findFirst({
+          where: { userId, companyId, title: TITULO_AVISO_ENTRENAMIENTOS, createdAt: { gte: desde } },
+          select: { id: true },
+        });
+        if (yaAvisada) continue;
+        await this.notifications.create({ userId, companyId, title: TITULO_AVISO_ENTRENAMIENTOS, message: mensaje, link: ENLACE_AVISO_ENTRENAMIENTOS });
+        resultado.avisosEntrenamiento++;
+      }
+    } catch (err) {
+      // Un fallo aquí no debe tumbar el aviso de documentos.
+      this.logger.warn(`Aviso de entrenamientos (empresa ${companyId}): ${(err as Error).message}`);
+    }
+  }
+
   private async procesarEmpresa(
     companyId: number,
     hoy: Date,
@@ -217,6 +264,8 @@ export class VigilanteService implements OnModuleInit {
       faltantes: 0,
       destinatarios: 0,
       avisos: 0,
+      entrenamientos: 0,
+      avisosEntrenamiento: 0,
       mensaje: null,
     };
     if (!config.activo) return vacio;
@@ -237,6 +286,7 @@ export class VigilanteService implements OnModuleInit {
       destinatarios: destinatarios.length,
       mensaje: toca ? mensajeDelResumen(resumen, config) : null,
     };
+    await this.avisarEntrenamientos(companyId, config, hoy, dryRun, destinatarios, resultado);
     if (!toca || dryRun || destinatarios.length === 0 || !resultado.mensaje) return resultado;
 
     // Repetir la corrida el mismo día (reintento de Cloud Scheduler) no duplica la campana.

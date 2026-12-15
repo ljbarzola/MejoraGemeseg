@@ -52,3 +52,6 @@ No revertir sin volver a preguntar:
 - `pages/personal/GuardiasList.tsx`: botón de salida = ícono `LogOut` (lucide-react); abre un `ConfirmDialog` propio (nunca `window.confirm`) y, si se confirma, llama `registrarSalida({cedula, nombreGuardia})` y abre `MovimientoDetalleModal`. No hay modal de formulario.
 - `PersonalDashboard.tsx`: un solo acceso «Movimientos de Personal» (`/rrhh/movimientos`). `Sidebar.tsx`: submenú «Guardias» → «Movimientos de Personal».
 - `VerificacionPage.tsx`, `SistemasVerificacionConfig.tsx`, `RegistrarMovimientoModal.tsx` y la ruta `/rrhh/verificacion` no existen: cualquier referencia es residuo a limpiar, no a reintroducir.
+
+## «No aplica» en los ítems (2026-12-14)
+Cada ítem (IESS, SUT, Isyplus, Sicosep…) tiene el botón «No aplica»: queda resuelto (cuenta para cerrar el caso) y se muestra con la etiqueta «No aplica». Columna aditiva `MovimientoPersonalItem.noAplica` (BOOLEAN, creada en `MovimientoPersonalService.onModuleInit`, fuera del modelo Prisma: se lee/escribe con SQL crudo); `PATCH movimientos/:id/items/:itemId {completado, noAplica?}`; desmarcar el ítem la quita.

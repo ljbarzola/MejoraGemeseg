@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { cedulaValida } from '../../contabilidad/gastos.util';
+import { cedulaPersonaValida } from '../../personal/utils/identidad-persona.util';
 import { esCedulaSintetica } from '../../personal/utils/postulacion-validacion.util';
 import { normalizarNombrePersona } from '../../personal/utils/nombre-persona.util';
 import { normalizarTexto } from '../horarios/horarios-importar.util';
@@ -57,7 +57,7 @@ export function validarDocumentoGuardia(valor: unknown): string | null {
   if (esCedulaSintetica(limpia) || !/^[A-Z0-9-]{5,20}$/.test(limpia)) {
     throw new BadRequestException('La cédula o documento no es válido: usa de 5 a 20 letras, números o guion, sin espacios.');
   }
-  if (/^\d{10}$/.test(limpia) && !cedulaValida(limpia)) {
+  if (/^\d{10}$/.test(limpia) && !cedulaPersonaValida(limpia)) {
     throw new BadRequestException('La cédula no es válida: revisa los números (el último es un dígito verificador).');
   }
   return limpia;

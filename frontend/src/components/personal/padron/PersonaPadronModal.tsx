@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Briefcase, User } from 'lucide-react';
+import { Briefcase, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import DateInput from '../../common/DateInput';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
-  crearPersonaPadron, editarPersonaPadron, getCargos, ponerCedulaPadron,
-  type CargoPersonal, type PersonaPadron,
+  crearPersonaPadron, editarPersonaPadron, getCargos, getPeriodosPersona, ponerCedulaPadron,
+  ESTADOS_CIVILES, SEXOS,
+  type CargoPersonal, type PeriodosPersona, type PersonaPadron,
 } from '../../../services/padron.service';
 import {
   getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
-import { CAMPOS_FICHA_RETIRADOS } from './fechas';
+import {
+  CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, duracionLegible, estadoEntrenamiento, sumarMesesDia,
+} from './fechas';
 import PuestosPersonaBloque from './PuestosPersonaBloque';
 import HistorialPuestosBloque from './HistorialPuestosBloque';
 import { moduloDeLaRuta } from '../../../services/auth.service';
@@ -83,6 +86,16 @@ export default function PersonaPadronModal({
   const [cargo, setCargo] = useState(persona?.cargo ?? '');
   const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? '');
   const [notas, setNotas] = useState(persona?.notas ?? '');
+  // Datos personales y entrenamiento del listado (headcount de RRHH): viven en la persona, no en los campos de la ficha.
+  const [sexo, setSexo] = useState(persona?.sexo ?? '');
+  const [estadoCivil, setEstadoCivil] = useState(persona?.estadoCivil ?? '');
+  const [lugarResidencia, setLugarResidencia] = useState(persona?.lugarResidencia ?? '');
+  const [ultimoEntrenamiento, setUltimoEntrenamiento] = useState(persona?.ultimoEntrenamiento ?? '');
+  const [entrenamientoVence, setEntrenamientoVence] = useState(persona?.entrenamientoVence ?? '');
+  const [nivelI, setNivelI] = useState<boolean | null>(persona?.nivelI ?? null);
+  const [nivelII, setNivelII] = useState<boolean | null>(persona?.nivelII ?? null);
+  const [periodos, setPeriodos] = useState<PeriodosPersona | null>(null);
+  const [periodosError, setPeriodosError] = useState(false);
   // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
   const [campos, setCampos] = useState<Record<string, string>>(() => ({
     ...(persona?.telefono ? { telefono: persona.telefono } : {}),
@@ -145,6 +158,16 @@ export default function PersonaPadronModal({
     return () => { vivo = false; };
   }, [persona]);
 
+  // «Periodos en la empresa»: cada ingreso y salida (un reingreso suma uno nuevo y conserva la salida anterior).
+  useEffect(() => {
+    if (!persona) return;
+    let vivo = true;
+    getPeriodosPersona(persona.id)
+      .then((p) => vivo && setPeriodos(p))
+      .catch(() => vivo && setPeriodosError(true));
+    return () => { vivo = false; };
+  }, [persona]);
+
   // Solo personal de seguridad. Un cargo que ya tenía la persona y que se desactivó sigue apareciendo para no perderlo.
   const cargosSeguridad = useMemo(() => cargos.filter((c) => c.activo && c.area === 'SEGURIDAD'), [cargos]);
   const cargoActualFueraDeLista = !!cargo && !cargosSeguridad.some((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
@@ -174,6 +197,13 @@ export default function PersonaPadronModal({
   if (fechaInvalida) faltan.push({ id: 'persona-ingreso', etiqueta: 'Fecha de ingreso', tipo: 'revisar' });
   if (!fichaLista) faltan.push({ id: 'persona-apellidos', etiqueta: 'Cargando datos…', tipo: 'revisar' });
 
+  // Al elegir el último entrenamiento, el vencimiento se llena solo (+24 meses); si no hubo reentrenamiento se puede escribir a mano.
+  const cambiarUltimoEntrenamiento = (v: string) => {
+    setUltimoEntrenamiento(v);
+    if (v) setEntrenamientoVence(sumarMesesDia(v, 24));
+  };
+  const estadoEntr = estadoEntrenamiento(entrenamientoVence || null);
+
   async function guardarFicha(clave: string) {
     await setGuardiaFicha(clave, {
       camposPersonalizados: {
@@ -202,6 +232,13 @@ export default function PersonaPadronModal({
       esCustodio,
       telefono: telefono || null,
       correo: correo || null,
+      sexo: sexo || null,
+      estadoCivil: estadoCivil || null,
+      lugarResidencia: lugarResidencia.trim() || null,
+      ultimoEntrenamiento: ultimoEntrenamiento || null,
+      entrenamientoVence: entrenamientoVence || null,
+      nivelI,
+      nivelII,
       ...(fechaIngreso ? { fechaIngreso } : {}),
     };
     setSaving(true);
@@ -329,6 +366,24 @@ export default function PersonaPadronModal({
           </label>
           <input id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} onChange={(e) => poner('email', e.target.value)} autoComplete="off" />
         </div>
+        <div className="form-group">
+          <label htmlFor="persona-sexo">Sexo</label>
+          <select id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
+            <option value="">Sin dato</option>
+            {SEXOS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-estado-civil">Estado civil</label>
+          <select id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
+            <option value="">Sin dato</option>
+            {ESTADOS_CIVILES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-residencia">Lugar de residencia</label>
+          <input id="persona-residencia" type="text" value={lugarResidencia} maxLength={120} onChange={(e) => setLugarResidencia(e.target.value)} placeholder="Ciudad o sector" autoComplete="off" />
+        </div>
         {camposPersonales.map((f) => renderCampo(f))}
         {camposEmergencia.length > 0 && (
           <>
@@ -336,6 +391,36 @@ export default function PersonaPadronModal({
             {camposEmergencia.map((f) => renderCampo(f, ETIQUETA_EMERGENCIA[f.key]))}
           </>
         )}
+      </SeccionCard>
+
+      <SeccionCard
+        icon={<GraduationCap size={14} />}
+        title="Entrenamiento"
+        subtitle="El vencimiento se calcula solo a 24 meses del último entrenamiento. Si no hubo reentrenamiento, puedes escribir el vencimiento a mano."
+      >
+        <div className="form-group">
+          <label htmlFor="persona-ultimo-entrenamiento">Último entrenamiento</label>
+          <DateInput id="persona-ultimo-entrenamiento" value={ultimoEntrenamiento} onChange={cambiarUltimoEntrenamiento} min="2000-01-01" max="2100-12-31" />
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-entrenamiento-vence">Vence</label>
+          <DateInput id="persona-entrenamiento-vence" value={entrenamientoVence} onChange={setEntrenamientoVence} min="2000-01-01" max="2100-12-31" />
+          <span>
+            <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[estadoEntr].bg, color: ENTRENAMIENTO_COLOR[estadoEntr].fg }}>{ENTRENAMIENTO_ETIQUETA[estadoEntr]}</span>
+          </span>
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-nivel-i" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <input id="persona-nivel-i" type="checkbox" checked={nivelI === true} onChange={(e) => setNivelI(e.target.checked)} style={{ width: '16px', height: '16px' }} />
+            Nivel I completo
+          </label>
+        </div>
+        <div className="form-group">
+          <label htmlFor="persona-nivel-ii" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+            <input id="persona-nivel-ii" type="checkbox" checked={nivelII === true} onChange={(e) => setNivelII(e.target.checked)} style={{ width: '16px', height: '16px' }} />
+            Nivel II completo
+          </label>
+        </div>
       </SeccionCard>
 
       <SeccionCard icon={<Briefcase size={14} />} title="Datos laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
@@ -367,6 +452,33 @@ export default function PersonaPadronModal({
           />
         ) : (
           <p className="ficha-asignacion-vacia"><strong>Puestos:</strong> Agrega primero a la persona; después, desde su ficha, podrás asignarle un puesto.</p>
+        )}
+        {persona && (
+          <div className="form-group ficha-ancho" data-testid="periodos-empresa">
+            <label>Periodos en la empresa</label>
+            {periodosError ? (
+              <span style={{ fontSize: '0.8rem', color: '#975a16' }}>No se pudieron cargar los periodos. Cierra y vuelve a abrir la ficha.</span>
+            ) : !periodos ? (
+              <span style={{ fontSize: '0.8rem', color: '#718096' }}>Cargando periodos…</span>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap', fontSize: '0.85rem', color: '#2d3748', marginBottom: '6px' }}>
+                  <span><strong>Primer ingreso:</strong> {diaLegible(periodos.primerIngreso)}</span>
+                  <span><strong>Antigüedad:</strong> {periodos.ingresoActual ? `${duracionLegible(periodos.ingresoActual)} (desde ${diaLegible(periodos.ingresoActual)})` : 'ya no está en la empresa'}</span>
+                </div>
+                <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  {periodos.periodos.map((p) => (
+                    <li key={p.id} style={{ fontSize: '0.82rem', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '6px 10px', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 600 }}>{diaLegible(p.fechaIngreso)} → {p.fechaSalida ? diaLegible(p.fechaSalida) : 'hoy'}</span>
+                      <span style={{ color: '#718096' }}>{duracionLegible(p.fechaIngreso, p.fechaSalida)}</span>
+                      {p.actual ? <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Actual</span> : <span className="status-badge" style={{ background: '#edf2f7', color: '#718096' }}>{p.motivo ?? 'Sin motivo registrado'}</span>}
+                      {p.cargo && <span style={{ color: '#718096' }}>{p.cargo}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
         )}
         {persona && <HistorialPuestosBloque personaId={persona.id} refresco={refrescoHistorial} puedeEditar={puedeEditarPuestos} fechaIngreso={persona.fechaIngreso} />}
         {persona?.provinciaPropia && !(persona.puestos?.length) && (

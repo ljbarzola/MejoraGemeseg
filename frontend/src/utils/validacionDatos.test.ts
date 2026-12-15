@@ -63,8 +63,10 @@ describe('avisoCedula', () => {
     expect(avisoCedula('2510034065')).toMatch(/provincia/);
     expect(avisoCedula('0010034065')).toMatch(/provincia/);
   });
-  it('avisa si el tercer número no es de una persona', () => {
-    expect(avisoCedula('1760034061')).toMatch(/tercer/);
+  it('acepta cédulas con tercer número 6 («096…») si el dígito verificador cuadra', () => {
+    expect(avisoCedula('0961234564')).toBeNull();
+    expect(avisoCedula('1760034064')).toBeNull();
+    expect(avisoCedula('1760034061')).toMatch(/verificador/);
   });
   it('avisa cuando solo hay números pero no son 10', () => {
     expect(avisoCedula('171003406')).not.toBeNull();
