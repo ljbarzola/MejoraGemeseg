@@ -233,4 +233,66 @@ export class UpdateMarketingSettingDto {
   @IsString()
   @MaxLength(3000)
   resumenWeb?: string;
+
+  /** Límite de gasto de IA por campaña, en dólares (vacío o 0 = sin límite). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  limiteCampania?: number | null;
+
+  /** Límite de gasto de IA de Marketing por mes, en dólares (vacío o 0 = sin límite). */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  limiteMes?: number | null;
+
+  /** Costo estimado de una imagen, para medir el gasto si Sistemas no cargó el precio. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  @Max(1000)
+  costoImagen?: number | null;
+
+  /** Costo estimado de un video, para medir el gasto si Sistemas no cargó el precio. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 })
+  @Min(0)
+  @Max(1000)
+  costoVideo?: number | null;
+}
+
+/** Piezas (imágenes o videos) que la persona pide generar en una tanda. */
+export class GenerarPiezasDto {
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsInt({ each: true })
+  pieceIds!: number[];
+}
+
+/** Límite de gasto propio de una campaña; null vuelve al límite general. */
+export class LimiteCampaniaDto {
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  limite?: number | null;
+}
+
+/** Motivo con el que se rechaza una pieza. */
+export class RechazarPiezaDto {
+  @IsString()
+  @MinLength(3, { message: 'Escribe el motivo del rechazo.' })
+  @MaxLength(500)
+  motivo!: string;
+}
+
+/** Piezas elegidas para enviar a aprobar (si no viene, se envían todas las que estén en borrador). */
+export class EnviarAprobacionDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  @IsInt({ each: true })
+  pieceIds?: number[];
 }

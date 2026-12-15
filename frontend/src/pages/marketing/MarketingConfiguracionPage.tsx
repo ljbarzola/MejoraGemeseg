@@ -22,7 +22,14 @@ const PASOS = [
   { titulo: 'Canales', que: 'Dónde se va a publicar o enviar el contenido.' },
   { titulo: 'Aprobadores', que: 'Quién revisa antes de que algo salga.' },
   { titulo: 'Consentimiento', que: 'Cómo se avisa que se puede dar de baja.' },
+  { titulo: 'Límites de gasto', que: 'Cuánto se puede gastar en imágenes y videos de IA.' },
 ];
+
+// Monto en dólares escrito por la persona: vacío = sin límite; coma o punto decimal.
+const aMonto = (v: string): number | null => {
+  const n = Number(v.trim().replace(',', '.'));
+  return v.trim() && Number.isFinite(n) && n > 0 ? n : null;
+};
 
 type Pestana = 'marca' | 'cliente-ideal';
 const PESTANAS = [
@@ -41,6 +48,10 @@ export default function MarketingConfiguracionPage() {
   const [canales, setCanales] = useState('');
   const [consentimiento, setConsentimiento] = useState('');
   const [aprobadorDistinto, setAprobadorDistinto] = useState(false);
+  const [limiteCampania, setLimiteCampania] = useState('');
+  const [limiteMes, setLimiteMes] = useState('');
+  const [costoImagen, setCostoImagen] = useState('');
+  const [costoVideo, setCostoVideo] = useState('');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [ayuda, setAyuda] = useState(false);
@@ -61,6 +72,10 @@ export default function MarketingConfiguracionPage() {
         setCanales(c.canalesPermitidos || '');
         setConsentimiento(c.consentimiento || '');
         setAprobadorDistinto(!!c.aprobadorDistinto);
+        setLimiteCampania(c.limiteCampania != null ? String(c.limiteCampania) : '');
+        setLimiteMes(c.limiteMes != null ? String(c.limiteMes) : '');
+        setCostoImagen(c.costoImagen != null ? String(c.costoImagen) : '');
+        setCostoVideo(c.costoVideo != null ? String(c.costoVideo) : '');
         setSitioWeb(c.sitioWeb || '');
         setSitioWebGuardado(c.sitioWeb || '');
         setRedes(c.redesSociales || '');
@@ -76,6 +91,10 @@ export default function MarketingConfiguracionPage() {
     canalesPermitidos: canales,
     consentimiento,
     aprobadorDistinto,
+    limiteCampania: aMonto(limiteCampania),
+    limiteMes: aMonto(limiteMes),
+    costoImagen: aMonto(costoImagen),
+    costoVideo: aMonto(costoVideo),
     sitioWeb: sitioWeb.trim(),
     redesSociales: redes,
     herramientas,
@@ -218,6 +237,42 @@ export default function MarketingConfiguracionPage() {
             </>
           )}
           {paso === 4 && campo(consentimiento, setConsentimiento, 'Ej. Todo mensaje comercial debe explicar cómo darse de baja.', 4)}
+          {paso === 5 && (
+            <>
+              <p style={{ color: '#475569', lineHeight: 1.6, marginBottom: 14 }}>
+                Lo que cuesta de verdad son las imágenes y los videos. Aquí pones cuánto se puede gastar: la campaña muestra su contador, avisa al llegar al 80 % y deja de generar al llegar al límite. Se suma a los topes diarios que ya existen. Vacío = sin límite.
+              </p>
+              <div className="marketing-dos-columnas">
+                <div className="form-group">
+                  <label htmlFor="mkt-limite-campania">Límite por campaña (USD)</label>
+                  <input id="mkt-limite-campania" type="text" inputMode="decimal" className="form-input" value={limiteCampania}
+                    onChange={(e) => { setLimiteCampania(e.target.value); setGuardado(false); }} placeholder="Ej. 5" />
+                  <p className="marketing-campo-ayuda">Cada campaña puede tener su propio límite desde su pantalla.</p>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="mkt-limite-mes">Límite por mes en todo Marketing (USD)</label>
+                  <input id="mkt-limite-mes" type="text" inputMode="decimal" className="form-input" value={limiteMes}
+                    onChange={(e) => { setLimiteMes(e.target.value); setGuardado(false); }} placeholder="Ej. 30" />
+                  <p className="marketing-campo-ayuda">Cuenta desde el día 1 de cada mes.</p>
+                </div>
+              </div>
+              <div className="marketing-dos-columnas" style={{ marginTop: 14 }}>
+                <div className="form-group">
+                  <label htmlFor="mkt-costo-imagen">Costo estimado de una imagen (USD)</label>
+                  <input id="mkt-costo-imagen" type="text" inputMode="decimal" className="form-input" value={costoImagen}
+                    onChange={(e) => { setCostoImagen(e.target.value); setGuardado(false); }} placeholder="Ej. 0.04" />
+                </div>
+                <div className="form-group">
+                  <label htmlFor="mkt-costo-video">Costo estimado de un video (USD)</label>
+                  <input id="mkt-costo-video" type="text" inputMode="decimal" className="form-input" value={costoVideo}
+                    onChange={(e) => { setCostoVideo(e.target.value); setGuardado(false); }} placeholder="Ej. 0.90" />
+                </div>
+              </div>
+              <p className="marketing-campo-ayuda">
+                Estos dos costos se usan para calcular el gasto y mostrar el costo antes de generar. Si Sistemas ya cargó el precio del modelo en la Oficina de agentes, se usa ese y estos quedan de respaldo. Sin ningún precio, la app no inventa uno: con un límite activo, no genera hasta que lo escribas.
+              </p>
+            </>
+          )}
         </section>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '18px' }}>

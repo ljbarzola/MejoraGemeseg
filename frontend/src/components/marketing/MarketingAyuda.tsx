@@ -20,7 +20,8 @@ export default function MarketingAyuda({ onClose }: { onClose: () => void }) {
             <li>Con tus respuestas arma el plan: resumen, público, mercado, canales, calendario por semanas, indicadores de medición y presupuesto.</li>
             <li>En la pestaña <strong>Piezas</strong> puedes editar, copiar, descartar y recuperar cada texto, guion o prompt.</li>
             <li>Cuando todo esté a tu gusto, pulsa «Aprobar todo». Una campaña aprobada queda cerrada: para cambiar algo usa «Quitar aprobación».</li>
-            <li>Al aprobar, las piezas de imagen se generan solas con IA. En las piezas de video, «Generar video» crea un clip corto de 6 segundos (tarda unos minutos).</li>
+            <li>Al aprobar NO se genera nada solo. Las imágenes y videos los pides tú con «Generar piezas» (una o varias a la vez) y ves el costo estimado antes de confirmar. Un video es un clip corto de 6 segundos (tarda unos minutos). Cada campaña muestra su gasto de IA y puede tener un límite.</li>
+            <li>Cada pieza pasa por borrador, por aprobar y aprobada (o rechazada con el motivo). La pestaña «Por aprobar» de Campañas junta las que esperan revisión.</li>
             <li>Con la campaña aprobada, «Preparar para publicar» (pestaña «Para publicar») deja cada pieza lista para copiar o descargar y publicar a mano.</li>
             <li>En <strong>Biblioteca</strong> están las piezas aprobadas de todas las campañas, listas para copiar. En <strong>Configuración</strong> enseñas al agente cómo es tu empresa.</li>
           </ol>

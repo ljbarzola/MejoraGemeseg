@@ -246,4 +246,32 @@ export const MARKETING_DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "MarketingProspecto_companyId_idx" ON "MarketingProspecto"("companyId", "estado")`,
   `ALTER TABLE "MarketingProspecto" ADD COLUMN IF NOT EXISTS "detalleEstado" TEXT`,
+
+  // Control de gasto de IA (2026-12-15): límites por campaña y por mes, costo estimado de respaldo y registro de
+  // cada imagen o video generado. El costo en dólares NO se guarda por fila: se calcula al leer con el precio vigente.
+  `ALTER TABLE "MarketingSetting" ADD COLUMN IF NOT EXISTS "limiteCampania" NUMERIC(10,2)`,
+  `ALTER TABLE "MarketingSetting" ADD COLUMN IF NOT EXISTS "limiteMes" NUMERIC(10,2)`,
+  `ALTER TABLE "MarketingSetting" ADD COLUMN IF NOT EXISTS "costoImagen" NUMERIC(10,4)`,
+  `ALTER TABLE "MarketingSetting" ADD COLUMN IF NOT EXISTS "costoVideo" NUMERIC(10,4)`,
+  `ALTER TABLE "MarketingCampaign" ADD COLUMN IF NOT EXISTS "limiteGasto" NUMERIC(10,2)`,
+  `CREATE TABLE IF NOT EXISTS "MarketingGasto" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "campaignId" INTEGER,
+    "pieceId" INTEGER,
+    "tipo" TEXT NOT NULL,
+    "unidades" INTEGER NOT NULL DEFAULT 1,
+    "userId" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "MarketingGasto_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "MarketingGasto_companyId_createdAt_idx" ON "MarketingGasto"("companyId", "createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "MarketingGasto_campaignId_idx" ON "MarketingGasto"("campaignId")`,
+
+  // Aprobación por pieza: BORRADOR → POR_APROBAR → APROBADO | RECHAZADO (con motivo). Quién la pidió y cuándo.
+  `ALTER TABLE "MarketingPiece" ADD COLUMN IF NOT EXISTS "motivoRechazo" TEXT`,
+  `ALTER TABLE "MarketingPiece" ADD COLUMN IF NOT EXISTS "enviadoAprobacionPorId" INTEGER`,
+  `ALTER TABLE "MarketingPiece" ADD COLUMN IF NOT EXISTS "enviadoAprobacionEn" TIMESTAMP(3)`,
+  `ALTER TABLE "MarketingPiece" ADD COLUMN IF NOT EXISTS "rechazadoPorId" INTEGER`,
+  `ALTER TABLE "MarketingPiece" ADD COLUMN IF NOT EXISTS "rechazadoEn" TIMESTAMP(3)`,
 ];

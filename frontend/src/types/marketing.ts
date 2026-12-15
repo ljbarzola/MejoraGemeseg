@@ -30,6 +30,9 @@ export interface MarketingPieza {
   canalClave?: string | null;
   fechaPublicacion?: string | null;
   feedbackImagen?: string | null;
+  /** Motivo con el que se rechazó la pieza (solo cuando su estado es RECHAZADO). */
+  motivoRechazo?: string | null;
+  enviadoAprobacionEn?: string | null;
 }
 
 export interface MarketingCanalSugerido {
@@ -128,9 +131,57 @@ export interface MarketingResumen {
   piezas: { total: number; conArchivo: number };
   publicaciones: { programadas: number; publicadas: number; enPausa: number; listas: number };
   embudo: { leads: number; convertidos: number; contratos: number; porCanal: Array<{ canal: string; leads: number }> };
+  /** Cifras reales de Ventas (solo lectura). */
+  ventas?: {
+    posiblesClientes: { nuevos90: number; nuevos30: number; sinAtender: number; abiertos: number; convertidos90: number };
+    cotizaciones: { enviadas90: number; abiertas: number; monto90: number };
+    clientes: { total: number; nuevos90: number; contratosVigentes: number };
+  };
   propuestas: MarketingPropuesta[];
   proximas: MarketingPiezaCalendario[];
   conexiones: Array<{ canal: string; nombre: string; estado: string }>;
+}
+
+// ── Control de gasto de IA ──
+
+export interface MarketingCostoUnidad {
+  costo: number | null;
+  origen: 'SISTEMAS' | 'CONFIGURACION' | null;
+  modelo: string;
+}
+
+export interface MarketingMedidorGasto {
+  gastado: number;
+  unidadesImagen: number;
+  unidadesVideo: number;
+  limite: number | null;
+  porcentaje: number | null;
+  estado: 'SIN_LIMITE' | 'NORMAL' | 'AVISO' | 'BLOQUEADO';
+  incompleto: boolean;
+}
+
+export interface MarketingGastoCampania {
+  costos: { imagen: MarketingCostoUnidad; video: MarketingCostoUnidad };
+  campania: MarketingMedidorGasto;
+  limiteCampaniaPropio: number | null;
+  limiteCampaniaGeneral: number | null;
+  mes: MarketingMedidorGasto;
+  restantesHoy: { imagenes: number; videos: number };
+  maxPorTanda: number;
+}
+
+/** Pieza que espera la revisión del especialista (todas las campañas). */
+export interface MarketingPiezaPorAprobar {
+  id: number;
+  campaignId: number;
+  campania: string;
+  tipo: string;
+  canal: string | null;
+  titulo: string | null;
+  extracto: string;
+  enviadoPor: string | null;
+  enviadoEn: string | null;
+  tieneArchivo: boolean;
 }
 
 export interface MarketingEnvio {
@@ -221,6 +272,10 @@ export interface MarketingConfiguracion {
   redesSociales?: string | null;
   herramientas?: string | null;
   resumenWeb?: string | null;
+  limiteCampania?: number | null;
+  limiteMes?: number | null;
+  costoImagen?: number | null;
+  costoVideo?: number | null;
   logo?: { origen: 'MARKETING' | 'EMPRESA' | null };
 }
 
