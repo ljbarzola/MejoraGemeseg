@@ -18,6 +18,7 @@ const SECTION_META: Record<string, { icon: string; desc: string }> = {
   RRHH: { icon: '👤', desc: 'Reclutamiento, contratos, capacitaciones, quejas y encuestas' },
   VENTAS: { icon: '💼', desc: 'Leads, visitas, metas y contratos de venta' },
   SISTEMAS: { icon: '🖥️', desc: 'Dashboard, herramientas, agentes de IA y soporte técnico interno' },
+  GERENCIA: { icon: '📈', desc: 'Dashboard de Gerencia: evolución mes a mes de los demás módulos' },
 };
 
 export default function SuperAdminPermissions() {

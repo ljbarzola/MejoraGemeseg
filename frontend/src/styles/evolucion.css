@@ -1,0 +1,69 @@
+/* Evolución mes a mes (2026-12-15): gráfico común LineaMensual, tarjetas del Dashboard de Gerencia y sus páginas.
+   Usa las piezas del tablero (styles/vistas.css: .dash-card, .dash-grid) y los colores de la marca. */
+
+.evo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.evo-barra { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.evo-espacio { flex: 1 1 auto; }
+.evo-periodos { display: inline-flex; padding: 3px; gap: 2px; background: var(--v-fondo-suave); border-radius: 10px; }
+.evo-periodo {
+  border: 0; background: transparent; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+  font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--v-suave);
+}
+.evo-periodo:hover { color: var(--v-tinta); }
+.evo-periodo--activo { background: #fff; color: var(--v-tinta); box-shadow: 0 1px 2px rgba(16, 15, 49, 0.12); }
+.evo-anterior { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--v-suave); cursor: pointer; }
+
+.evo-resumen { display: flex; flex-direction: column; gap: 6px; }
+.evo-resumen-fila { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.evo-resumen-nombre { display: inline-flex; align-items: center; gap: 7px; min-width: 120px; font-size: 0.82rem; font-weight: 600; color: var(--v-tinta); }
+.evo-resumen-nombre i { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
+.evo-resumen-valor { font-size: 1.3rem; font-weight: 800; color: var(--v-tinta); line-height: 1.1; }
+.evo-resumen-cuando { font-size: 0.78rem; color: var(--v-suave); }
+.evo-var { font-size: 0.78rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--v-fondo-suave); color: var(--v-suave); white-space: nowrap; }
+.evo-var small { font-size: 0.72rem; font-weight: 500; color: var(--v-suave); }
+.evo-var--sube { background: #e6f4ea; color: #2f855a; }
+.evo-var--baja { background: #fdeaea; color: #c53030; }
+
+.evo-leyenda { margin: 0; }
+.evo-leyenda-ant { width: 14px !important; height: 0 !important; border-top: 2px dotted #94a3b8; background: transparent !important; }
+.evo-lienzo { position: relative; }
+.evo-tip {
+  position: absolute; top: 6px; z-index: 5; pointer-events: none; min-width: 190px; max-width: 280px;
+  padding: 9px 12px; background: #fff; border: 1px solid var(--v-linea); border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(16, 15, 49, 0.14); font-size: 0.8rem; color: var(--v-tinta);
+}
+.evo-tip em { font-style: normal; color: var(--v-suave); }
+.evo-tip-fila { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: 5px; }
+.evo-tip-fila span { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; }
+.evo-tip-fila i { width: 9px; height: 9px; border-radius: 3px; }
+.evo-tip-nota { flex-basis: 100%; padding-left: 15px; color: var(--v-suave); font-size: 0.72rem; }
+.evo-tip-total { border-top: 1px solid var(--v-linea); padding-top: 5px; }
+.evo-nota { margin: 0; font-size: 0.76rem; color: var(--v-suave); min-height: 1em; }
+.evo-nota:empty { display: none; }
+.evo-vacio { padding: 28px 12px; text-align: center; font-size: 0.88rem; color: var(--v-suave); background: var(--v-fondo-suave); border-radius: 12px; }
+.evo-error { padding: 8px 12px; margin-bottom: 8px; border-radius: 10px; background: #fdeaea; color: #c53030; font-size: 0.82rem; }
+
+/* Pantalla «Evolución»: mini-líneas */
+.evo-mini-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.evo-mini {
+  display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; min-width: 0; text-align: left;
+  background: #fff; border: 1px solid var(--v-linea); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 15, 49, 0.04);
+  font: inherit; color: inherit; cursor: pointer; text-decoration: none;
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.evo-mini:hover { border-color: #cbd5e1; box-shadow: 0 4px 14px rgba(16, 15, 49, 0.1); }
+.evo-mini:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.evo-mini-modulo { margin: 0; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--v-naranja); }
+.evo-mini-titulo { min-height: 2.6em; margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--v-tinta); line-height: 1.3; }
+.evo-mini-cifra { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.evo-mini-cifra strong { font-size: 1.6rem; font-weight: 800; color: var(--v-tinta); line-height: 1.1; }
+.evo-mini-cifra span { font-size: 0.76rem; color: var(--v-suave); }
+.evo-mini svg { display: block; width: 100%; height: 64px; margin-top: auto; }
+.evo-mini-pie { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.76rem; color: var(--v-suave); }
+.evo-mini-pie a { white-space: nowrap; font-weight: 600; color: var(--azul-claro); text-decoration: none; }
+.evo-mini-pie a:hover { text-decoration: underline; }
+.evo-enlace { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Selector de empresa de Gerencia (solo lo ve el super administrador, que no pertenece a una empresa). */
+.evo-empresa { display: inline-flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 600; color: var(--v-suave); }
+.evo-empresa select { padding: 7px 12px; border: 1px solid var(--v-borde, #e2e8f0); border-radius: 8px; background: #fff; font: inherit; font-weight: 500; color: var(--v-tinta); }

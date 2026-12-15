@@ -12,8 +12,9 @@ import { SectionPermissionGuard } from '../../common/guards/section-permission.g
 import { PrismaService } from '../../prisma/prisma.service';
 
 describe('permisos: Sistemas cerrado por defecto', () => {
-  it('SISTEMAS, BITACORA, CONTABILIDAD y MARKETING están cerradas por defecto y el resto sigue abierto sin fila', () => {
-    expect(SECCIONES_CERRADAS_POR_DEFECTO).toEqual(['SISTEMAS', 'BITACORA', 'CONTABILIDAD', 'MARKETING']);
+  it('SISTEMAS, BITACORA, CONTABILIDAD, MARKETING y GERENCIA están cerradas por defecto y el resto sigue abierto sin fila', () => {
+    expect(SECCIONES_CERRADAS_POR_DEFECTO).toEqual(['SISTEMAS', 'BITACORA', 'CONTABILIDAD', 'MARKETING', 'GERENCIA']);
+    expect(permiteSinFila('GERENCIA')).toBe(false);
     expect(permiteSinFila('SISTEMAS')).toBe(false);
     expect(permiteSinFila('BITACORA')).toBe(false);
     expect(permiteSinFila('CONTABILIDAD')).toBe(false);

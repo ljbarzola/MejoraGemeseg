@@ -69,6 +69,7 @@ export default function Sidebar() {
   const [contabilidadOpen, setContabilidadOpen] = useState(() => location.pathname.startsWith('/contabilidad'));
   const [sistemasOpen, setSistemasOpen] = useState(false);
   const [marketingOpen, setMarketingOpen] = useState(() => location.pathname.startsWith('/marketing'));
+  const [gerenciaOpen, setGerenciaOpen] = useState(() => location.pathname.startsWith('/gerencia'));
   // Abiertos desde el inicio si se entra directo a una pantalla del módulo (si no, se ve cerrado y sin pista de dónde está cada cosa).
   const [contratacionPublicaOpen, setContratacionPublicaOpen] = useState(() => location.pathname.startsWith('/contratacion-publica'));
   // Operaciones y Custodias son dos menús (Custodias volvió a tener el suyo, aparte de Operaciones). Cada uno se
@@ -330,6 +331,9 @@ export default function Sidebar() {
       : []),
   ];
 
+  // Gerencia (2026-12-15): un solo submódulo, «Dashboard» (evolución mes a mes de los demás módulos). Lo gobierna el permiso GERENCIA.
+  const gerenciaSubItems: SubItem[] = [{ label: 'Dashboard', path: '/gerencia', icon: '📊' }];
+
   const marketingSubItems: SubItem[] = [
     { label: 'Inicio', path: '/marketing', icon: '📊' },
     { label: 'Campañas', path: '/marketing/campanias', icon: '✨' },
@@ -430,6 +434,37 @@ export default function Sidebar() {
             {!collapsed && <span className="sidebar-label">{item.label}</span>}
           </button>
         ))}
+
+        {canView('GERENCIA') && (
+          <>
+            <button
+              className={`sidebar-link ${location.pathname.startsWith('/gerencia') ? 'sidebar-link-active' : ''}`}
+              onClick={() => {
+                if (collapsed) {
+                  navigate('/gerencia');
+                } else {
+                  setGerenciaOpen(!gerenciaOpen);
+                  if (!gerenciaOpen) navigate('/gerencia');
+                }
+              }}
+              title={collapsed ? 'Gerencia' : undefined}
+              style={{ justifyContent: 'space-between' }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span className="sidebar-icon">📈</span>
+                {!collapsed && <span className="sidebar-label">Gerencia</span>}
+              </span>
+              {!collapsed && (
+                <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: gerenciaOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}>▶</span>
+              )}
+            </button>
+            {!collapsed && gerenciaOpen && (
+              <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
+                {renderSubItems(gerenciaSubItems)}
+              </div>
+            )}
+          </>
+        )}
 
         {canView('RRHH') && (
           <>
