@@ -17,6 +17,8 @@ import { mesActual, mesLegible, mesValido } from '../../components/personal/dash
 import RrhhHelpModal from '../../components/personal/RrhhHelpModal';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import { Cargando } from '../../components/ventas/dashboard/DashboardBits';
+import CifraGerencia from '../../components/evolucion/CifraGerencia';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getDashboardRrhh, getPerfilRrhh, type DashboardRrhh, type EstadoPerfil, type PerfilRrhh } from '../../services/padron.service';
 
@@ -39,6 +41,7 @@ const PESTANAS: { key: Pestana; label: string; title: string }[] = [
 
 export default function PersonalDashboard() {
   const { showToast } = useToast();
+  const { canView } = usePerm();
   const [params, setParams] = useSearchParams();
   const pedida = params.get('tab');
   const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : 'mes';
@@ -199,7 +202,14 @@ export default function PersonalDashboard() {
       ) : !data || data.mes !== mes ? (
         <Cargando error={error} onReintentar={() => void cargar()} />
       ) : pestana === 'mes' ? (
-        <ResumenMesTab data={data} onCambio={() => void cargar()} />
+        <>
+          {canView('GERENCIA') && (
+            <div className="dash-grid" style={{ marginBottom: 16 }}>
+              <CifraGerencia modulo="rrhh" clave="activos" serie="activos" />
+            </div>
+          )}
+          <ResumenMesTab data={data} onCambio={() => void cargar()} />
+        </>
       ) : pestana === 'reparto' ? (
         <RepartoTab data={data} />
       ) : (

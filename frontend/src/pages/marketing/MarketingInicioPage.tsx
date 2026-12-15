@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles, CalendarDays, Plug, Radar, TrendingUp } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import CifraGerencia from '../../components/evolucion/CifraGerencia';
+import { usePerm } from '../../contexts/PermissionsContext';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
 import MarketingProgreso from '../../components/marketing/MarketingProgreso';
 import NuevaCampaniaModal from '../../components/marketing/NuevaCampaniaModal';
@@ -33,6 +35,7 @@ function fechaCorta(iso: string) {
 
 /** Primer submódulo de Marketing: qué está pasando, qué propone la IA y qué sale esta semana. */
 export default function MarketingInicioPage() {
+  const { canView } = usePerm();
   const navigate = useNavigate();
   const [datos, setDatos] = useState<MarketingResumen | null>(null);
   const [error, setError] = useState('');
@@ -132,6 +135,12 @@ export default function MarketingInicioPage() {
               <small>{datos.embudo.convertidos} se volvieron clientes</small>
             </div>
           </div>
+
+          {canView('GERENCIA') && (
+            <div className="dash-grid" style={{ marginBottom: 16 }}>
+              <CifraGerencia modulo="marketing" clave="leads" serie="leads" />
+            </div>
+          )}
 
           <div className="marketing-inicio-grid">
             <div>
