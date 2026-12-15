@@ -37,6 +37,12 @@ const AYUDA: AyudaContenido = {
       resultado: 'Sale el contrato laboral en PDF, guardado en Drive. No son los contratos de clientes: esos están en Contratación Pública.',
     },
     {
+      pantalla: 'Dashboard de Personal',
+      menu: 'Recursos Humanos → Dashboard',
+      accion: 'Eliges «Perfil del personal» (cuántas personas hay por sexo, edad, antigüedad, provincia, cargo, entidad y entrenamiento) o «Altas y salidas» (quién entró, quién salió y por qué, mes a mes). Filtras por activos o inactivos, entidad y provincia, y pulsas una cifra para ver a las personas.',
+      resultado: 'Ves los recuentos al día y quién está detrás de cada número, y puedes bajarlos a Excel. A quien le falte un dato (sexo, nacimiento) lo ves en «Sin dato» y lo completas desde su ficha.',
+    },
+    {
       pantalla: 'Historial',
       menu: 'Recursos Humanos → Historial',
       accion: 'Consultas los cambios de entidad, las entradas y las salidas de una persona.',

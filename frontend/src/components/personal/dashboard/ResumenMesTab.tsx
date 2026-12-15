@@ -75,7 +75,7 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
         <Contador titulo="Balance" valor={conSigno(r.balance)} color={r.balance > 0 ? VERDE : r.balance < 0 ? ROJO : GRIS} detalle="Ingresos menos salidas" />
         <Contador
           titulo="Rotación neta" valor={porcentaje(r.rotacionNeta)} color={colorRot}
-          detalle={r.rotacionNeta === null ? 'Sin activos para calcular' : unir(`Bruta ${porcentaje(r.rotacionBruta)}`, vs(r.rotacionNeta, ant?.rotacionNeta, mesAnt, ' pts'))}
+          detalle={r.rotacionNeta === null ? 'Sin activos para calcular' : unir(`Rotación bruta ${porcentaje(r.rotacionBruta)}`, vs(r.rotacionNeta, ant?.rotacionNeta, mesAnt, ' pts'))}
         />
         <Contador
           titulo="Documental" valor={pctDoc === null ? '—' : `${num1(pctDoc)}%`}

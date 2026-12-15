@@ -77,6 +77,57 @@ export function estadoEntrenamiento(vence: string | null | undefined, hoy: strin
   return dias <= DIAS_ENTRENAMIENTO_POR_VENCER ? 'POR_VENCER' : 'VIGENTE';
 }
 
+// ─────────────── Edad y antigüedad (reportes de RRHH, 2026-12-15) ───────────────
+
+const DIA_VALIDO = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** «AAAA-MM-DD» real o null (el nacimiento viene de la ficha, que puede traer texto suelto). */
+export function diaValido(v: unknown): string | null {
+  const m = DIA_VALIDO.exec(typeof v === 'string' ? v.trim() : '');
+  if (!m) return null;
+  const [a, me, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const f = new Date(Date.UTC(a, me - 1, d));
+  return f.getUTCFullYear() === a && f.getUTCMonth() === me - 1 && f.getUTCDate() === d ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+/** Meses COMPLETOS entre dos días AAAA-MM-DD (el mes se cumple al llegar el día del mes inicial); null si falta una fecha o `hasta` es anterior. */
+export function mesesCompletos(desde: string | null | undefined, hasta: string | null | undefined): number | null {
+  const a = diaValido(desde);
+  const b = diaValido(hasta);
+  if (!a || !b) return null;
+  let meses = (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + (Number(b.slice(5, 7)) - Number(a.slice(5, 7)));
+  if (Number(b.slice(8, 10)) < Number(a.slice(8, 10))) meses -= 1;
+  return meses < 0 ? null : meses;
+}
+
+/** Edad en años cumplidos al día `hoy`; null si no hay fecha de nacimiento válida, es futura o da más de 100 años. */
+export function edadEn(nacimiento: string | null | undefined, hoy: string): number | null {
+  const meses = mesesCompletos(nacimiento, hoy);
+  if (meses === null) return null;
+  const anios = Math.floor(meses / 12);
+  return anios > 100 ? null : anios;
+}
+
+export const SIN_DATO_PERFIL = 'Sin dato';
+export const RANGOS_EDAD = ['Menos de 18', '18 a 25', '26 a 35', '36 a 45', '46 a 55', '56 o más'] as const;
+export function rangoEdad(edad: number | null): string {
+  if (edad === null) return SIN_DATO_PERFIL;
+  if (edad < 18) return RANGOS_EDAD[0];
+  if (edad <= 25) return RANGOS_EDAD[1];
+  if (edad <= 35) return RANGOS_EDAD[2];
+  if (edad <= 45) return RANGOS_EDAD[3];
+  if (edad <= 55) return RANGOS_EDAD[4];
+  return RANGOS_EDAD[5];
+}
+
+export const RANGOS_ANTIGUEDAD = ['Menos de 1 año', '1 a menos de 3 años', '3 a menos de 5 años', '5 años o más'] as const;
+export function rangoAntiguedad(meses: number | null): string {
+  if (meses === null) return SIN_DATO_PERFIL;
+  if (meses < 12) return RANGOS_ANTIGUEDAD[0];
+  if (meses < 36) return RANGOS_ANTIGUEDAD[1];
+  if (meses < 60) return RANGOS_ANTIGUEDAD[2];
+  return RANGOS_ANTIGUEDAD[3];
+}
+
 /** Cédula de verdad: ni clave interna (ID-, TEMP-, SC-) ni vacía. */
 export function esDocumentoReal(valor?: string | null): boolean {
   const v = (valor ?? '').trim();
