@@ -15,4 +15,9 @@ export class UpdateMovimientoItemDto {
   @IsString()
   @IsOptional()
   notas?: string;
+
+  /** «No aplica» (solo con completado = true): el trámite no corresponde a esta persona. */
+  @IsBoolean()
+  @IsOptional()
+  noAplica?: boolean;
 }

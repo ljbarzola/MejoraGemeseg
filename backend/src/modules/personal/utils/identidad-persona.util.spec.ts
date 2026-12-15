@@ -2,8 +2,21 @@ import { BadRequestException } from '@nestjs/common';
 import {
   cedulaEsDigitosDeCarpeta,
   cedulaMostrable,
+  cedulaPersonaValida,
   validarCedulaIngresada,
 } from './identidad-persona.util';
+
+describe('cedulaPersonaValida', () => {
+  it('acepta cédulas con dígito verificador correcto, también las «096…» (tercer dígito 6)', () => {
+    expect(cedulaPersonaValida('1710034065')).toBe(true);
+    expect(cedulaPersonaValida('0961234564')).toBe(true);
+  });
+  it('rechaza provincia inválida, verificador malo y lo que no son 10 dígitos', () => {
+    expect(cedulaPersonaValida('2510034065')).toBe(false);
+    expect(cedulaPersonaValida('0961234565')).toBe(false);
+    expect(cedulaPersonaValida('171003406')).toBe(false);
+  });
+});
 
 describe('validarCedulaIngresada', () => {
   it('acepta una cédula de 10 dígitos y cualquier otro documento de 5 a 20 caracteres', () => {

@@ -76,6 +76,12 @@ export class PadronController {
     return this.puestosFicha.asignables(req.user.companyId);
   }
 
+  /** Periodos de la persona en la empresa (ingresos y salidas; los reingresos suman uno), con su primer ingreso. */
+  @Get(':id/periodos') @SectionAny(PERSONA_VER, 'view')
+  periodos(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.padron.periodos(req.user.companyId, id);
+  }
+
   /** Historial de puestos de la persona (también lo ve Contratación Pública y Custodias: es solo lectura). */
   @Get(':id/historial-puestos') @SectionAny(PERSONA_VER, 'view')
   historialPuestos(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
@@ -238,8 +244,9 @@ export class PadronController {
     return { ok: true, movimientoId: movimiento.id };
   }
 
+  /** Reingreso: abre un periodo laboral nuevo desde `fecha` (hoy si no viene) y conserva la salida anterior. */
   @Post(':id/reactivar') @HttpCode(200) @Section('RRHH', 'write')
-  reactivar(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
-    return this.padron.reactivar(req.user.companyId, id);
+  reactivar(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() b?: Record<string, unknown>) {
+    return this.padron.reactivar(req.user.companyId, id, b?.fecha);
   }
 }

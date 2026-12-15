@@ -4,13 +4,17 @@ import { GUARDIAS_LISTADO_DDL } from '../../contratacion-publica/guardias-listad
 import { claveNombre, texto, validarCorreo, validarDocumentoGuardia, validarFecha, validarNombre } from '../../contratacion-publica/guardias-listado/guardias-listado.service';
 import { personasParecidas } from '../../contratacion-publica/shared/personas-parecidas.util';
 import { separarNombre } from '../utils/separar-nombre.util';
+import { MIGRACION_DATOS_DDL, SQL_MARCAR_MIGRACION } from '../../permissions/operaciones-seccion.schema';
 import { PADRON_DDL } from './padron.schema';
 import { PadronCoreService } from './padron-core.service';
 import { CustodiasPersonalService } from '../../custodias/custodias-personal.service';
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
 import { UbicacionPuesto, cargarUbicacionesPuesto, ubicacionesDe } from './padron-ubicacion.util';
 import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
-import { AREAS_ORG, AreaOrg, DocumentoLeido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes } from './padron.util';
+import {
+  AREAS_ORG, AreaOrg, CARGOS_NUEVOS_HEADCOUNT, DocumentoLeido, ESTADOS_CIVILES, MESES_VIGENCIA_ENTRENAMIENTO, MOTIVOS_NUEVOS_HEADCOUNT, SEXOS,
+  esDocumentoReal, parecidoNombres, documentosClaveFaltantes, sumarMesesDia,
+} from './padron.util';
 
 export interface ActorPadron {
   userId: number;
@@ -33,6 +37,17 @@ export interface PersonaFila {
   correo: string | null;
   /** Casilla «Es custodio» de la ficha: Custodias filtra por ella y los selectores de viaje ponen primero a los marcados. */
   esCustodio: boolean;
+  /** Masculino | Femenino (null = sin dato). */
+  sexo: string | null;
+  /** Soltero/a | Casado/a | Unión de hecho | Divorciado/a | Viudo/a (null = sin dato). */
+  estadoCivil: string | null;
+  lugarResidencia: string | null;
+  /** Último entrenamiento y su vencimiento (AAAA-MM-DD); el vencimiento se calcula a 24 meses al guardar el último entrenamiento o se escribe a mano. */
+  ultimoEntrenamiento: string | null;
+  entrenamientoVence: string | null;
+  nivelI: boolean | null;
+  nivelII: boolean | null;
+  /** Fecha de ingreso del periodo ACTUAL (ver los periodos en `GET :id/periodos`). */
   fechaIngreso: string | null;
   activo: boolean;
   fechaSalida: string | null;
@@ -125,6 +140,26 @@ export function validarFechaIngreso(valor: unknown): string | null {
   return f;
 }
 
+/** Valor de una lista cerrada (sexo, estado civil): vacío = sin dato; cualquier otro valor se rechaza. */
+function validarLista(valor: unknown, lista: readonly string[], que: string): string | null {
+  const t = texto(valor, 40);
+  if (!t) return null;
+  const ok = lista.find((x) => x.toLowerCase() === t.toLowerCase());
+  if (!ok) throw new BadRequestException(`${que}: elige una opción de la lista.`);
+  return ok;
+}
+
+/** Fecha de entrenamiento: un día real entre 2000 y 2100. Vacía = sin dato. */
+function validarFechaEntrenamiento(valor: unknown, que: string): string | null {
+  const f = validarFecha(valor);
+  if (!f) return null;
+  if (f < '2000-01-01' || f > '2100-12-31') throw new BadRequestException(`${que}: escribe una fecha entre 2000 y 2100.`);
+  return f;
+}
+
+/** Nivel I / II: sí, no o sin dato. */
+const logicoONulo = (v: unknown): boolean | null => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
+
 @Injectable()
 export class PadronService implements OnModuleInit {
   private readonly logger = new Logger(PadronService.name);
@@ -146,6 +181,7 @@ export class PadronService implements OnModuleInit {
     // La unión con los datos de RRHH se hace en segundo plano y es idempotente: no retrasa el arranque.
     setTimeout(() => {
       void this.migrarTodas().catch((err) => this.logger.warn(`Unión del padrón al arrancar: ${(err as Error).message}`));
+      void this.migrarHeadcount().catch((err) => this.logger.warn(`Migración del headcount al arrancar: ${(err as Error).message}`));
     }, 4000);
   }
 
@@ -165,6 +201,8 @@ export class PadronService implements OnModuleInit {
     try {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
+               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII",
+               to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
                m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
@@ -236,6 +274,8 @@ export class PadronService implements OnModuleInit {
       if (id === null && !clave) throw new BadRequestException('Indica el id o la clave de la persona.');
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
+               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII",
+               to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
                m."cuentaRotacion" AS "motivoCuentaRotacion", g."provincia", g."notas", g."origen", g."creadoEn",
@@ -361,6 +401,14 @@ export class PadronService implements OnModuleInit {
       const notas = texto(b.notas, 500) || null;
       const provincia = texto(b.provincia, 60) || null;
       const esCustodio = b.esCustodio === true;
+      const sexo = validarLista(b.sexo, SEXOS, 'Sexo');
+      const estadoCivil = validarLista(b.estadoCivil, ESTADOS_CIVILES, 'Estado civil');
+      const lugarResidencia = texto(b.lugarResidencia, 120) || null;
+      const ultimoEntrenamiento = validarFechaEntrenamiento(b.ultimoEntrenamiento, 'Último entrenamiento');
+      const entrenamientoVence = validarFechaEntrenamiento(b.entrenamientoVence, 'Vencimiento del entrenamiento')
+        ?? (ultimoEntrenamiento ? sumarMesesDia(ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO) : null);
+      const nivelI = logicoONulo(b.nivelI);
+      const nivelII = logicoONulo(b.nivelII);
       // Esta alta es la de «Guardias»: solo personal de seguridad. El área sale del cargo y no se elige aquí; el personal
       // administrativo se da de alta en su propio submódulo.
       const { cargo, areaOrg } = await this.cargoYArea(actor.companyId, b.cargo, undefined);
@@ -369,10 +417,14 @@ export class PadronService implements OnModuleInit {
       }
       await this.exigirLibre(actor.companyId, cedula, nombre, null);
       const fila = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia", "esCustodio")
-        VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia}, ${esCustodio})
+        INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia", "esCustodio",
+                                 "sexo", "estadoCivil", "lugarResidencia", "ultimoEntrenamiento", "entrenamientoVence", "nivelI", "nivelII")
+        VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia}, ${esCustodio},
+                ${sexo}, ${estadoCivil}, ${lugarResidencia}, ${ultimoEntrenamiento}::date, ${entrenamientoVence}::date, ${nivelI}, ${nivelII})
         RETURNING "id"`;
       const id = fila[0].id;
+      await this.prisma.$executeRaw`
+        INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "cargo") VALUES (${actor.companyId}, ${id}, ${fechaIngreso}::date, ${cargo})`;
       // Clave con la que RRHH guarda su ficha: la cédula, o una interna fija si aún no la tiene (así la ficha no se
       // pierde cuando después se le ponga la cédula).
       const clave = cedula ?? `ID-P${id}`;
@@ -388,8 +440,10 @@ export class PadronService implements OnModuleInit {
 
   async editar(actor: ActorPadron, id: number, b: Record<string, unknown>) {
     try {
-      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; fechaIngreso: string | null }[]>`
-        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
+      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; fechaIngreso: string | null; ultimoEntrenamiento: string | null; entrenamientoVence: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
+               to_char("ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char("entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence"
+          FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
       if (!actual) throw new NotFoundException('No se encontró a esa persona.');
       const nombre = 'nombre' in b ? validarNombre(b.nombre) : actual.nombre;
       const correo = 'correo' in b ? validarCorreo(b.correo) : undefined;
@@ -400,6 +454,19 @@ export class PadronService implements OnModuleInit {
       const notas = 'notas' in b ? texto(b.notas, 500) || null : undefined;
       const provincia = 'provincia' in b ? texto(b.provincia, 60) || null : undefined;
       const esCustodio = 'esCustodio' in b ? b.esCustodio === true : undefined;
+      const sexo = 'sexo' in b ? validarLista(b.sexo, SEXOS, 'Sexo') : undefined;
+      const estadoCivil = 'estadoCivil' in b ? validarLista(b.estadoCivil, ESTADOS_CIVILES, 'Estado civil') : undefined;
+      const lugarResidencia = 'lugarResidencia' in b ? texto(b.lugarResidencia, 120) || null : undefined;
+      const nivelI = 'nivelI' in b ? logicoONulo(b.nivelI) : undefined;
+      const nivelII = 'nivelII' in b ? logicoONulo(b.nivelII) : undefined;
+      // Entrenamiento: al cambiar el último entrenamiento el vencimiento se recalcula (+24 meses), salvo que en el mismo guardado se haya
+      // escrito a mano otro vencimiento distinto del que ya tenía. Sin reentrenamiento el vencimiento también se puede escribir solo.
+      const ultimoEntrenamiento: string | null | undefined = 'ultimoEntrenamiento' in b ? validarFechaEntrenamiento(b.ultimoEntrenamiento, 'Último entrenamiento') : undefined;
+      let entrenamientoVence: string | null | undefined = 'entrenamientoVence' in b ? validarFechaEntrenamiento(b.entrenamientoVence, 'Vencimiento del entrenamiento') : undefined;
+      if (ultimoEntrenamiento !== undefined && ultimoEntrenamiento !== null && ultimoEntrenamiento !== actual.ultimoEntrenamiento
+        && (entrenamientoVence === undefined || entrenamientoVence === actual.entrenamientoVence)) {
+        entrenamientoVence = sumarMesesDia(ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO);
+      }
       let cargo: string | null | undefined;
       let areaOrg: AreaOrg | undefined;
       if ('cargo' in b || 'areaOrg' in b) {
@@ -417,10 +484,23 @@ export class PadronService implements OnModuleInit {
           "notas" = CASE WHEN ${notas !== undefined} THEN ${notas ?? null} ELSE "notas" END,
           "provincia" = CASE WHEN ${provincia !== undefined} THEN ${provincia ?? null} ELSE "provincia" END,
           "esCustodio" = CASE WHEN ${esCustodio !== undefined} THEN ${esCustodio ?? false} ELSE "esCustodio" END,
+          "sexo" = CASE WHEN ${sexo !== undefined} THEN ${sexo ?? null} ELSE "sexo" END,
+          "estadoCivil" = CASE WHEN ${estadoCivil !== undefined} THEN ${estadoCivil ?? null} ELSE "estadoCivil" END,
+          "lugarResidencia" = CASE WHEN ${lugarResidencia !== undefined} THEN ${lugarResidencia ?? null} ELSE "lugarResidencia" END,
+          "ultimoEntrenamiento" = CASE WHEN ${ultimoEntrenamiento !== undefined} THEN ${ultimoEntrenamiento ?? null}::date ELSE "ultimoEntrenamiento" END,
+          "entrenamientoVence" = CASE WHEN ${entrenamientoVence !== undefined} THEN ${entrenamientoVence ?? null}::date ELSE "entrenamientoVence" END,
+          "nivelI" = CASE WHEN ${nivelI !== undefined} THEN ${nivelI ?? null} ELSE "nivelI" END,
+          "nivelII" = CASE WHEN ${nivelII !== undefined} THEN ${nivelII ?? null} ELSE "nivelII" END,
           "cargo" = CASE WHEN ${cargo !== undefined} THEN ${cargo ?? null} ELSE "cargo" END,
           "areaOrg" = CASE WHEN ${areaOrg !== undefined} THEN ${areaOrg ?? 'SEGURIDAD'} ELSE "areaOrg" END,
           "actualizadoEn" = now()
         WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`;
+      // Corregir la fecha de ingreso corrige el periodo laboral más reciente (el actual, o el último si ya salió).
+      if (fechaIngreso !== undefined && fechaIngreso !== actual.fechaIngreso) {
+        await this.prisma.$executeRaw`
+          UPDATE "PersonaPeriodoLaboral" SET "fechaIngreso" = ${fechaIngreso ?? null}::date
+           WHERE "id" = (SELECT "id" FROM "PersonaPeriodoLaboral" WHERE "personaId" = ${id} AND "companyId" = ${actor.companyId} ORDER BY "fechaIngreso" DESC NULLS LAST, "id" DESC LIMIT 1)`;
+      }
       return { ok: true };
     } catch (err) {
       if (this.esCedulaRepetida(err)) throw new ConflictException('Ya existe una persona con esa cédula.');
@@ -640,13 +720,83 @@ export class PadronService implements OnModuleInit {
     }
   }
 
+  // ───────────────────────────── Periodos laborales y catálogos nuevos (headcount, 2026-12-14) ─────────────────────────────
+
+  /**
+   * Periodos de una persona, del más reciente al más antiguo. Quien aún no tiene (alta de otra pantalla) recibe el suyo con sus fechas
+   * actuales. `primerIngreso` es el ingreso más antiguo; `ingresoActual` el del periodo abierto (null si ya salió): de ahí sale la antigüedad.
+   */
+  async periodos(companyId: number, personaId: number) {
+    try {
+      const p = (
+        await this.prisma.$queryRaw<{ id: number; activo: boolean }[]>`SELECT "id", "activo" FROM "OpGuardia" WHERE "id" = ${personaId} AND "companyId" = ${companyId}`
+      )[0];
+      if (!p) throw new NotFoundException('No se encontró a esa persona.');
+      await this.prisma.$executeRaw`
+        INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo")
+        SELECT g."companyId", g."id", g."fechaIngreso", g."fechaSalida", g."motivoSalidaId", g."cargo" FROM "OpGuardia" g
+         WHERE g."id" = ${personaId} AND NOT EXISTS (SELECT 1 FROM "PersonaPeriodoLaboral" x WHERE x."personaId" = g."id")`;
+      const periodos = await this.prisma.$queryRaw<
+        { id: number; fechaIngreso: string | null; fechaSalida: string | null; motivoSalidaId: number | null; motivo: string | null; cargo: string | null; notas: string | null }[]
+      >`
+        SELECT x."id", to_char(x."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char(x."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida",
+               x."motivoSalidaId", m."nombre" AS "motivo", x."cargo", x."notas"
+          FROM "PersonaPeriodoLaboral" x
+          LEFT JOIN "RrhhMotivoSalida" m ON m."id" = x."motivoSalidaId" AND m."companyId" = x."companyId"
+         WHERE x."personaId" = ${personaId} AND x."companyId" = ${companyId}
+         ORDER BY x."fechaIngreso" DESC NULLS LAST, x."id" DESC`;
+      const ingresos = periodos.map((x) => x.fechaIngreso).filter((f): f is string => !!f).sort();
+      const abierto = periodos.find((x) => !x.fechaSalida);
+      return {
+        periodos: periodos.map((x) => ({ ...x, actual: !x.fechaSalida })),
+        primerIngreso: ingresos[0] ?? null,
+        ingresoActual: p.activo ? (abierto?.fechaIngreso ?? null) : null,
+      };
+    } catch (err) {
+      return this.falla(err, 'cargar los periodos en la empresa');
+    }
+  }
+
+  /**
+   * Migración del headcount de RRHH (2026-12-14), idempotente y solo aditiva, anotada en `MigracionDatos`:
+   *  1. Siembra: por cada persona sin periodos, un periodo con su fecha de ingreso/salida actuales.
+   *  2. Catálogos: agrega a cada empresa que ya tenía el suyo los motivos de salida y cargos nuevos, solo si no existen por nombre.
+   */
+  async migrarHeadcount() {
+    const sembradas = await this.prisma.$executeRaw`
+      INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo")
+      SELECT g."companyId", g."id", g."fechaIngreso", g."fechaSalida", g."motivoSalidaId", g."cargo" FROM "OpGuardia" g
+       WHERE NOT EXISTS (SELECT 1 FROM "PersonaPeriodoLaboral" x WHERE x."personaId" = g."id")`;
+    await this.prisma.$executeRawUnsafe(MIGRACION_DATOS_DDL);
+    const marca = async (clave: string) => this.prisma.$executeRawUnsafe(SQL_MARCAR_MIGRACION, clave);
+    if (await marca('periodos-laborales-2026-12')) this.logger.log(`Periodos laborales sembrados: ${sembradas}`);
+    const empresas = await this.prisma.$queryRaw<{ companyId: number }[]>`
+      SELECT DISTINCT "companyId" FROM "OpGuardia" UNION SELECT DISTINCT "companyId" FROM "RrhhMotivoSalida" UNION SELECT DISTINCT "companyId" FROM "RrhhCargo"`;
+    for (const e of empresas) {
+      // Una sola vez por empresa: si después RRHH borra uno de estos motivos o cargos, no vuelve a aparecer solo.
+      if (!(await marca(`headcount-catalogos-2026-12-c${e.companyId}`))) continue;
+      await this.core.listarMotivos(e.companyId); // si la empresa aún no tenía catálogo, se siembra el de fábrica (ya incluye los nuevos)
+      await this.core.listarCargos(e.companyId);
+      let ordenM = (await this.prisma.$queryRaw<{ n: number }[]>`SELECT COALESCE(max("orden") + 1, 0)::int AS n FROM "RrhhMotivoSalida" WHERE "companyId" = ${e.companyId}`)[0].n;
+      for (const m of MOTIVOS_NUEVOS_HEADCOUNT) {
+        await this.prisma.$executeRaw`
+          INSERT INTO "RrhhMotivoSalida" ("companyId", "nombre", "cuentaRotacion", "orden") VALUES (${e.companyId}, ${m.nombre}, ${m.cuentaRotacion}, ${ordenM++}) ON CONFLICT DO NOTHING`;
+      }
+      let ordenC = (await this.prisma.$queryRaw<{ n: number }[]>`SELECT COALESCE(max("orden") + 1, 0)::int AS n FROM "RrhhCargo" WHERE "companyId" = ${e.companyId}`)[0].n;
+      for (const c of CARGOS_NUEVOS_HEADCOUNT) {
+        await this.prisma.$executeRaw`
+          INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden") VALUES (${e.companyId}, ${c.nombre}, ${c.area}, ${ordenC++}) ON CONFLICT DO NOTHING`;
+      }
+    }
+  }
+
   // ───────────────────────────── Salida (la usa RRHH) ─────────────────────────────
 
   registrarSalida(companyId: number, id: number, b: Record<string, unknown>) {
     return this.core.registrarSalida(companyId, id, b);
   }
 
-  reactivar(companyId: number, id: number) {
-    return this.core.reactivar(companyId, id);
+  reactivar(companyId: number, id: number, fecha?: unknown) {
+    return this.core.reactivar(companyId, id, fecha);
   }
 }

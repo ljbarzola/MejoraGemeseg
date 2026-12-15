@@ -56,5 +56,12 @@ export const GUARDIAS_LISTADO_DDL: string[] = [
   // «Es custodio» (2026-12-14): casilla de los datos laborales de la ficha. Nadie queda marcado al crear la columna (sin backfill); el cargo
   // sigue siendo Guardia o Supervisor. Custodias filtra por defecto a los marcados y los selectores de viaje los ponen primero.
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "esCustodio" BOOLEAN NOT NULL DEFAULT false`,
+  // Headcount de RRHH (2026-12-14; aditivas y nulas = «sin dato»): datos personales que trae el Excel maestro (sexo, estado civil, lugar de
+  // residencia) y el último entrenamiento (el vencimiento `entrenamientoVence` se calcula a 24 meses al guardarlo, o se escribe a mano).
+  // Viven en la persona y no en los campos de la ficha porque el listado las filtra y la ficha solo guarda texto libre por cédula.
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "sexo" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "estadoCivil" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "lugarResidencia" TEXT`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "ultimoEntrenamiento" DATE`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx" ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
 ];

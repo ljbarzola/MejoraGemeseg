@@ -42,5 +42,31 @@ export function duracionLegible(desde?: string | null, hasta?: string | null, ho
   return partes.join(' ');
 }
 
+/** Suma meses a un día AAAA-MM-DD (si el día no existe en el mes de destino queda el último). Igual que en el servidor (padron.util.ts). */
+export function sumarMesesDia(dia: string, meses: number): string {
+  const [a, m, d] = dia.split('-').map(Number);
+  const total = a * 12 + (m - 1) + meses;
+  const anio = Math.floor(total / 12);
+  const mes = total % 12;
+  const ultimo = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+  return `${String(anio).padStart(4, '0')}-${String(mes + 1).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
+}
+
+export type EstadoEntrenamiento = 'VIGENTE' | 'POR_VENCER' | 'VENCIDO' | 'SIN_DATO';
+export const ENTRENAMIENTO_ETIQUETA: Record<EstadoEntrenamiento, string> = { VIGENTE: 'Vigente', POR_VENCER: 'Por vencer', VENCIDO: 'Vencido', SIN_DATO: 'Sin dato' };
+export const ENTRENAMIENTO_COLOR: Record<EstadoEntrenamiento, { bg: string; fg: string }> = {
+  VIGENTE: { bg: '#c6f6d5', fg: '#276749' },
+  POR_VENCER: { bg: '#fefcbf', fg: '#975a16' },
+  VENCIDO: { bg: '#fed7d7', fg: '#c53030' },
+  SIN_DATO: { bg: '#edf2f7', fg: '#718096' },
+};
+/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 30 días o menos; sin fecha = sin dato. */
+export function estadoEntrenamiento(vence?: string | null, hoy: string = hoyEcuador()): EstadoEntrenamiento {
+  if (!vence) return 'SIN_DATO';
+  if (vence < hoy) return 'VENCIDO';
+  const dias = Math.round((Date.parse(`${vence}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86_400_000);
+  return dias <= 30 ? 'POR_VENCER' : 'VIGENTE';
+}
+
 /** Campos de la ficha que ya no se piden (2026-12-14): «Puesto formal» y «Horario» ahora salen del cargo y del turno del puesto. */
 export const CAMPOS_FICHA_RETIRADOS = ['puesto_formal', 'horario'];

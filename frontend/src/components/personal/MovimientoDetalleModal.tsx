@@ -66,6 +66,21 @@ export default function MovimientoDetalleModal({ movimientoId, onClose, onChange
     }
   };
 
+  // «No aplica»: el trámite (IESS, SUT, Isyplus, Sicosep…) no corresponde a esta persona; cuenta como resuelto para poder cerrar el caso.
+  const handleNoAplica = async (item: MovimientoPersonalItem) => {
+    if (!movimiento) return;
+    setItemError('');
+    try {
+      const updated = await toggleMovimientoItem(movimiento.id, item.id, item.noAplica
+        ? { completado: false }
+        : { completado: true, noAplica: true, notas: notasDraft[item.id] || undefined });
+      setMovimiento(updated);
+      onChanged?.();
+    } catch (err: any) {
+      setItemError(err.response?.data?.message || 'No se pudo actualizar el ítem');
+    }
+  };
+
   const handleArchivarCarpeta = () => {
     if (!movimiento) return;
     setConfirmandoArchivar(true);
@@ -155,11 +170,14 @@ export default function MovimientoDetalleModal({ movimientoId, onClose, onChange
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {movimiento.items.map((item) => (
-                <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px', background: item.completado ? '#f0fff4' : '#fff' }}>
+                <div key={item.id} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px', background: item.noAplica ? '#f7fafc' : item.completado ? '#f0fff4' : '#fff' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontWeight: 600, color: 'var(--azul-oscuro)' }}>
                     <input type="checkbox" checked={item.completado} onChange={() => handleToggle(item)} style={{ width: '18px', height: '18px' }} />
                     {item.nombreSistema}
-                    {item.completado && item.completadoAt && (
+                    {item.noAplica && (
+                      <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568', fontWeight: 600 }}>No aplica</span>
+                    )}
+                    {item.completado && !item.noAplica && item.completadoAt && (
                       <span style={{ fontWeight: 400, fontSize: '0.75rem', color: '#718096' }}>
                         — completado el {new Date(item.completadoAt).toLocaleDateString('es-EC')}
                       </span>
@@ -173,6 +191,11 @@ export default function MovimientoDetalleModal({ movimientoId, onClose, onChange
                       placeholder="Notas (opcional)"
                       style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e0', fontSize: '0.82rem' }}
                     />
+                    {canEdit && (item.noAplica || !item.completado) && (
+                      <button type="button" className="btn-secondary" onClick={() => handleNoAplica(item)} style={{ padding: '4px 10px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
+                        {item.noAplica ? 'Quitar «No aplica»' : 'No aplica'}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

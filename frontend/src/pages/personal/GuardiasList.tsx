@@ -41,7 +41,7 @@ import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/pers
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
 import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
-import { CAMPOS_FICHA_RETIRADOS, diaLegible } from '../../components/personal/padron/fechas';
+import { CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, estadoEntrenamiento } from '../../components/personal/padron/fechas';
 import { mensajeDeError } from '../../components/custodias/ClienteSelect';
 import {
   getPadron, reactivarPersonaPadron,
@@ -128,19 +128,21 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       : [
         { key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'cargo', label: 'Cargo' },
         { key: 'entidad', label: 'Entidad actual' }, { key: 'tipo', label: 'Tipo' }, { key: 'situacion', label: 'Situación' }, { key: 'ingreso', label: 'Fecha de ingreso' },
-        { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
+        { key: 'entrenamiento', label: 'Entrenamiento' }, { key: 'salida', label: 'Salida' }, { key: 'carpeta', label: 'Carpeta en Drive' },
+        { key: 'sexo', label: 'Sexo' }, { key: 'estadoCivil', label: 'Estado civil' }, { key: 'residencia', label: 'Lugar de residencia' },
       ],
     [modoOperaciones],
   );
-  // Por defecto (RRHH) se ve lo del día a día; «Tipo» y «Salida» se activan desde «Columnas».
+  // Por defecto (RRHH) se ve lo del día a día; «Tipo», «Salida» y los datos personales (sexo, estado civil, residencia) se activan desde «Columnas».
+  const OPCIONALES_RRHH = ['tipo', 'salida', 'sexo', 'estadoCivil', 'residencia'];
   const columnasPorDefecto = modoOperaciones
     ? columnasElegibles.map((c) => c.key)
-    : columnasElegibles.map((c) => c.key).filter((k) => k !== 'tipo' && k !== 'salida');
-  // v3: la columna «Situación» es nueva; con la preferencia anterior guardada no aparecería sola.
-  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', columnasPorDefecto);
+    : columnasElegibles.map((c) => c.key).filter((k) => !OPCIONALES_RRHH.includes(k));
+  // v4: la columna «Entrenamiento» es nueva; con la preferencia anterior guardada no aparecería sola.
+  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v4', columnasPorDefecto);
   const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const hayAcciones = modoOperaciones ? puedePonerCedula : (canEdit || puedePonerCedula);
-  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v3', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v4', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
@@ -523,6 +525,22 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       },
       { key: 'salida', etiqueta: 'Salida', tipo: 'fecha' as const, soloDia: true, getValue: (r: GuardiaRow) => r.fechaSalida ?? null },
       {
+        key: 'entrenamiento', etiqueta: 'Entrenamiento', tipo: 'valores' as const, orden: ['VIGENTE', 'POR_VENCER', 'VENCIDO', 'SIN_DATO'],
+        getValues: (r: GuardiaRow) => {
+          const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
+          return { valor: e, etiqueta: ENTRENAMIENTO_ETIQUETA[e] };
+        },
+      },
+      {
+        key: 'sexo', etiqueta: 'Sexo', tipo: 'valores' as const, vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (r.persona?.sexo ? { valor: r.persona.sexo, etiqueta: r.persona.sexo } : null),
+      },
+      {
+        key: 'estadoCivil', etiqueta: 'Estado civil', tipo: 'valores' as const, vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (r.persona?.estadoCivil ? { valor: r.persona.estadoCivil, etiqueta: r.persona.estadoCivil } : null),
+      },
+      { key: 'residencia', etiqueta: 'Lugar de residencia', tipo: 'texto' as const, getValue: (r: GuardiaRow) => r.persona?.lugarResidencia ?? '' },
+      {
         key: 'carpeta', etiqueta: 'Carpeta en Drive', tipo: 'valores' as const, orden: ['CON', 'SIN', 'SIN_LEER'],
         getValues: (r: GuardiaRow) => (r.carpetaEstado === 'ENCONTRADA' ? { valor: 'CON', etiqueta: 'Con carpeta' }
           : r.carpetaEstado === 'SIN_CARPETA' ? { valor: 'SIN', etiqueta: 'Sin carpeta' }
@@ -553,6 +571,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       cedula: (r) => r.cedulaTexto,
       cargo: (r) => r.cargo,
       salida: (r) => r.fechaSalida,
+      entrenamiento: (r) => r.persona?.entrenamientoVence,
+      sexo: (r) => r.persona?.sexo,
+      estadoCivil: (r) => r.persona?.estadoCivil,
+      residencia: (r) => r.persona?.lugarResidencia,
       carpeta: (r) => ({ ENCONTRADA: 0, SIN_CARPETA: 1, SIN_LEER: 2 }[r.carpetaEstado ?? 'SIN_LEER']),
       entidad: (r) => r.ubic?.nombre,
       tipo: (r) => (r.ubic ? TIPO_LABEL[r.ubic.tipo] : ''),
@@ -583,6 +605,12 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'fechaSalida', label: 'Fecha de salida' },
       { key: 'motivoSalida', label: 'Motivo de salida' },
       { key: 'carpeta', label: 'Carpeta en Drive' },
+      { key: 'sexo', label: 'Sexo' },
+      { key: 'estadoCivil', label: 'Estado civil' },
+      { key: 'lugarResidencia', label: 'Lugar de residencia' },
+      { key: 'ultimoEntrenamiento', label: 'Último entrenamiento' },
+      { key: 'entrenamientoVence', label: 'Vencimiento del entrenamiento' },
+      { key: 'entrenamiento', label: 'Estado del entrenamiento' },
       { key: 'telefono', label: 'Teléfono' },
       { key: 'email', label: 'Correo electrónico' },
       { key: 'direccion', label: 'Dirección' },
@@ -606,6 +634,12 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           cargo: r.cargo || '',
           fechaSalida: r.fechaSalida ? diaLegible(r.fechaSalida) : '',
           motivoSalida: r.motivoSalida || '',
+          sexo: r.persona?.sexo || '',
+          estadoCivil: r.persona?.estadoCivil || '',
+          lugarResidencia: r.persona?.lugarResidencia || '',
+          ultimoEntrenamiento: r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
+          entrenamientoVence: r.persona?.entrenamientoVence ? diaLegible(r.persona.entrenamientoVence) : '',
+          entrenamiento: ENTRENAMIENTO_ETIQUETA[estadoEntrenamiento(r.persona?.entrenamientoVence)],
           carpeta: r.carpetaEstado === 'ENCONTRADA' ? 'Con carpeta' : r.carpetaEstado === 'SIN_CARPETA' ? 'Sin carpeta' : r.carpetaEstado ? 'Sin leer' : '',
           entidad: r.ubic?.nombre || '',
           contrato: r.ubic?.contrato || '',
@@ -859,7 +893,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                 <tr>
                   <th {...thProps('apellidos')} style={{ width: '19%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
+                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '124px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} /></th>
                   ))}
                   {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
                 </tr>
@@ -924,6 +958,18 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                           ) : <span style={{ color: '#a0aec0' }}>—</span>}
                         </td>
                       );
+                      if (k === 'entrenamiento') {
+                        const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
+                        return (
+                          <td key={k} title={r.persona?.entrenamientoVence ? `Vence el ${diaLegible(r.persona.entrenamientoVence)}` : 'Sin fecha de entrenamiento'}>
+                            <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[e].bg, color: ENTRENAMIENTO_COLOR[e].fg, letterSpacing: 0, padding: '3px 8px', whiteSpace: 'nowrap' }}>{ENTRENAMIENTO_ETIQUETA[e]}</span>
+                          </td>
+                        );
+                      }
+                      if (k === 'sexo' || k === 'estadoCivil' || k === 'residencia') {
+                        const v = k === 'sexo' ? r.persona?.sexo : k === 'estadoCivil' ? r.persona?.estadoCivil : r.persona?.lugarResidencia;
+                        return <td key={k}>{v ? <span className="truncate" title={v}>{v}</span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
+                      }
                       if (k === 'carpeta') return (
                         <td key={k}>{r.persona ? <CarpetaDriveCelda persona={r.persona} onVerDocumentos={setDocsDe} /> : '—'}</td>
                       );
@@ -1243,8 +1289,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       {confirmandoReactivar && (
         <ConfirmDialog
           title="Reactivar persona"
-          message={`¿Reactivar a ${confirmandoReactivar.name}? Volverá a figurar en servicio y se quitará su fecha y motivo de salida.`}
-          confirmLabel="Sí, reactivar"
+          message={`¿Reingresar a ${confirmandoReactivar.name}? Volverá a figurar en servicio y se abrirá un nuevo periodo desde hoy. Su salida anterior se conserva en «Periodos en la empresa» de su ficha.`}
+          confirmLabel="Sí, reingresar"
           onConfirm={confirmarReactivar}
           onCancel={() => setConfirmandoReactivar(null)}
         />
