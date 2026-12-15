@@ -30,6 +30,7 @@ import { BitacoraModule } from './modules/bitacora/bitacora.module';
 import { ContabilidadModule } from './modules/contabilidad/contabilidad.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { IaLlamadasModule } from './modules/ai/ia-llamadas/ia-llamadas.module';
+import { EvolucionModule } from './modules/evolucion/evolucion.module';
 
 @Module({
   imports: [
@@ -62,6 +63,7 @@ import { IaLlamadasModule } from './modules/ai/ia-llamadas/ia-llamadas.module';
     ContabilidadModule,
     MarketingModule,
     IaLlamadasModule,
+    EvolucionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

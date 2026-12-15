@@ -64,3 +64,6 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 ### Panel de pendientes reutilizable (2026-12-15)
 `components/common/PanelPendientes.tsx` pinta una lista «Pendientes y recomendaciones» (gravedad, cantidad, monto y botón al enlace de la solución). Recibe `cargar` (función que devuelve `{generado, pendientes, revisadas}` del backend, formato `common/utils/pendientes.util.ts`) y `recarga`. Úsalo en vez de armar listas de avisos propias.
+
+### Gráficos mensuales (2026-12-15)
+- Todo gráfico de evolución mes a mes usa `components/evolucion/LineaMensual.tsx` (vía `GraficoEvolucion`), no un SVG nuevo: selector 6/12/24 meses, unidad, comparación con el mes y el año anterior, tooltip, vacío y exportar. Tramo punteado = meses reconstruidos o mes en curso. Detalle: `evolucion.md`.

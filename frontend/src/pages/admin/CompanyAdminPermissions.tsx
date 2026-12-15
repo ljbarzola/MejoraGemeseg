@@ -18,7 +18,7 @@ const SECCIONES_SIEMPRE_VISIBLES = ['DASHBOARD', 'PROJECTS'];
 const SECTION_ICONS: Record<string, string> = {
   DASHBOARD: '📊', PROJECTS: '📁', ADMIN: '👥',
   CACAO: '🫘', COMPANY_SETTINGS: '🎨', COMPANIES: '🏢', CONTABILIDAD: '🧾', RRHH: '👤',
-  VENTAS: '💼', SISTEMAS: '🖥️',
+  VENTAS: '💼', SISTEMAS: '🖥️', GERENCIA: '📈',
 };
 
 export default function CompanyAdminPermissions() {
