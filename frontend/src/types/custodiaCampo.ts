@@ -234,6 +234,11 @@ export interface ViajeCampo {
   firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; cargo?: string; firmadaEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string }[];
   soloLectura: boolean;
+  /** M-087: muy antes de la salida el servidor no manda la ruta, el contenedor ni la hora; esta pantalla lo explica. */
+  detalleOculto?: boolean;
+  /** Con `detalleOculto`: las horas antes de salir desde las que se verá el viaje y cuántos segundos faltan. */
+  horasDetalle?: number;
+  segundosParaVer?: number;
   /** Marcaciones y ubicación (Fase C). Un viaje guardado en el celular de antes no lo trae. */
   seguimiento?: SeguimientoCampo;
 }

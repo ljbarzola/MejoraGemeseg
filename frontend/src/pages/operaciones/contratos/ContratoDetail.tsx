@@ -376,7 +376,7 @@ export default function ContratoDetail() {
           actions={
             <>
               {!enCP && (
-                <button className="btn-secondary" onClick={() => navigate(`/operaciones/inventario?pestana=contratos&buscar=${encodeURIComponent(contrato.numero)}`)} title="Ver este contrato en la lista de Inventario por contrato">
+                <button className="btn-secondary" onClick={() => navigate(`/operaciones/inventario?pestana=contratos&buscar=${encodeURIComponent(contrato.numero)}`)} title="Ver los puestos de este contrato en Inventario, para enviarles o retirarles armas y material">
                   <Package size={16} /> Ver en Inventario
                 </button>
               )}

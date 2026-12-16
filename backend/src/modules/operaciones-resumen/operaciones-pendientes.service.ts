@@ -56,6 +56,10 @@ export class OperacionesPendientesService {
       bitacorasSinSubir: dia?.bitacorasSinSubir ?? TEMA_VACIO,
       permisosDeArmas: armasYStock?.permisos ?? TEMA_VACIO,
       inventarioBajoMinimo: armasYStock?.stock ?? TEMA_VACIO,
+      armasNoOperativas: armasYStock?.noOperativas ?? TEMA_VACIO,
+      articulosPorCaducar: armasYStock?.porCaducar ?? TEMA_VACIO,
+      inspeccionesPendientes: armasYStock?.inspecciones ?? TEMA_VACIO,
+      armasEnContratosTerminados: armasYStock?.terminados ?? TEMA_VACIO,
       visitasSinRegistrar: visitas ?? TEMA_VACIO,
       horariosSinAprobar: horarios ?? TEMA_VACIO,
       contratosPorVencer: contratos ?? TEMA_VACIO,
@@ -148,6 +152,22 @@ export class OperacionesPendientesService {
       stock: conEjemplos(
         r.reposicion.map((a) => `${a.nombre}${a.variante ? ` ${a.variante}` : ''}: ${a.enBodega}/${a.stockMinimo}`),
         r.reposicion.length,
+        max,
+      ),
+      noOperativas: conEjemplos(
+        (r.noOperativas ?? []).map((a) => `serie ${a.serie}: ${a.motivos.join(', ')}`),
+        (r.noOperativas ?? []).length,
+        max,
+      ),
+      porCaducar: { total: r.caducidad?.reponer ?? 0, ejemplos: [] },
+      inspecciones: conEjemplos(
+        (r.inspecciones?.lista ?? []).map((a) => `serie ${a.serie}: ${a.ultima ? `última hace ${a.dias} d` : 'nunca inspeccionada'}`),
+        r.inspecciones?.pendientes ?? 0,
+        max,
+      ),
+      terminados: conEjemplos(
+        (r.contratosTerminados ?? []).map((c) => `${c.puesto} (${c.contratoNumero ?? 'sin contrato'}): ${c.armas} armas, ${c.equipo} de material`),
+        (r.contratosTerminados ?? []).length,
         max,
       ),
     };

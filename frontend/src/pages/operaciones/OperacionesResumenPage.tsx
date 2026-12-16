@@ -14,6 +14,7 @@ import AvisoHorasCodigos from '../../components/operaciones/AvisoHorasCodigos';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import PuntualidadVista from './puntualidad/PuntualidadVista';
 import PuestosTurnoVista from './PuestosTurnoVista';
+import FactorSupervisores from '../../components/operaciones/FactorSupervisores';
 
 type Vista = 'hoy' | 'bitacoras' | 'puntualidad' | 'puestos';
 
@@ -50,7 +51,7 @@ export default function OperacionesResumenPage() {
       <OperacionesPageHeader
         pantalla="resumen"
         title="Resumen"
-        description="Hoy: cómo está cada puesto ahora. Bitácoras: lo que dejan las hojas en un período. Puntualidad: quién llegó a tiempo, tarde o no llegó. Puestos: cuántos puestos hay de 8, 12 y 24 horas."
+        description="Hoy: cómo está cada puesto ahora. Bitácoras: lo que dejan las hojas en un período. Puntualidad: quién llegó a tiempo, tarde o no llegó. Puestos: cuántos puestos hay de 8, 12 y 24 horas y el factor de supervisores."
       />
 
       <PageTabs<Vista>
@@ -69,6 +70,8 @@ export default function OperacionesResumenPage() {
       <>
       <AvisoHorasCodigos />
       <AvisoDatosPendientes area="OPERACIONES" />
+
+      <FactorSupervisores compacto />
 
       <PuestosHoy />
       </>

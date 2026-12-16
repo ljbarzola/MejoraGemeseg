@@ -8,10 +8,12 @@ import {
 import { fechaHoraEC, horaEC, urlMapa } from '../../utils/formatoCampo';
 import { FirmaAutenticada, FotoAutenticada } from './FotoAutenticada';
 import MapaRecorrido from './MapaRecorrido';
+import { ETIQUETA_FASE_FOTO, FASES_FOTO, faseDeFoto } from '../../utils/fasesFotos';
 
 const titulo: CSSProperties = { fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', marginBottom: 8, textTransform: 'uppercase' };
 const caja: CSSProperties = { padding: 12, background: '#f8fafc', borderRadius: 10 };
-const ORDEN_MOMENTOS = ['SALIDA', 'PUNTO', 'NOVEDAD', 'SELLO', 'LLEGADA', 'LIBRE'];
+// Dentro de cada tanda (salida, ruta o llegada) las fotos van por tipo y luego por hora.
+const ORDEN_MOMENTOS = ['SALIDA', 'CARGA', 'SELLO', 'PUNTO', 'MARCACION', 'NOVEDAD', 'LIBRE', 'LLEGADA'];
 
 /** Marca de una foto que el custodio subió de la galería de su celular (no la tomó en ese momento). */
 function EtiquetaGaleria() {
@@ -165,29 +167,33 @@ function Visor({ fotos, indice, onCambiar, onClose }: { fotos: FotoRecorrido[]; 
   );
 }
 
-function Fotos({ fotos }: { fotos: FotoRecorrido[] }) {
+function Fotos({ fotos, eventos }: { fotos: FotoRecorrido[]; eventos: EventoRecorrido[] }) {
   const [abierta, setAbierta] = useState<number | null>(null);
-  // El visor recorre las fotos en el mismo orden en que se ven en la cuadrícula.
+  // M-090: tres tandas, salida / ruta / llegada. El visor recorre las fotos en el mismo orden en que se ven.
+  const salidaEn = eventos.find((e) => e.tipo === 'SALIDA')?.ocurridoEn ?? null;
+  const llegadaEn = eventos.find((e) => e.tipo === 'LLEGADA')?.ocurridoEn ?? null;
   const ordenadas = useMemo(() => {
     const rango = (m: string) => { const i = ORDEN_MOMENTOS.indexOf(m); return i < 0 ? 99 : i; };
-    return [...fotos].sort((a, b) => rango(a.momento) - rango(b.momento) || new Date(a.tomadaEn).getTime() - new Date(b.tomadaEn).getTime());
-  }, [fotos]);
+    const fase = (f: FotoRecorrido) => FASES_FOTO.indexOf(faseDeFoto(f.momento, f.tomadaEn, salidaEn, llegadaEn));
+    return [...fotos].sort((a, b) => fase(a) - fase(b) || rango(a.momento) - rango(b.momento) || new Date(a.tomadaEn).getTime() - new Date(b.tomadaEn).getTime());
+  }, [fotos, salidaEn, llegadaEn]);
   const grupos = useMemo(() => {
     const m = new Map<string, { foto: FotoRecorrido; i: number }[]>();
     ordenadas.forEach((foto, i) => {
-      const l = m.get(foto.momento) ?? [];
+      const clave = faseDeFoto(foto.momento, foto.tomadaEn, salidaEn, llegadaEn);
+      const l = m.get(clave) ?? [];
       l.push({ foto, i });
-      m.set(foto.momento, l);
+      m.set(clave, l);
     });
     return Array.from(m.entries());
-  }, [ordenadas]);
+  }, [ordenadas, salidaEn, llegadaEn]);
 
   if (!fotos.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay fotos.</div>;
   return (
     <>
       {grupos.map(([momento, lista]) => (
         <div key={momento} style={{ marginBottom: 12 }}>
-          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#718096', marginBottom: 6 }}>{ETIQUETA_MOMENTO_FOTO[momento] ?? momento} ({lista.length})</div>
+          <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#718096', marginBottom: 6 }}>{ETIQUETA_FASE_FOTO[momento as keyof typeof ETIQUETA_FASE_FOTO] ?? momento} ({lista.length})</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
             {lista.map(({ foto, i }) => (
               <button key={foto.id} type="button" onClick={() => setAbierta(i)}
@@ -331,7 +337,7 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, contene
       </div>
       <div style={caja}>
         <div style={titulo}>Fotos ({datos.fotos.length})</div>
-        <Fotos fotos={datos.fotos} />
+        <Fotos fotos={datos.fotos} eventos={datos.eventos} />
       </div>
       {((datos.sellos ?? []).length > 0 || conCelular) && (
         <div style={caja}>

@@ -29,13 +29,19 @@ import {
   AsignarArmaDto,
   ConfigInventarioDto,
   CrearArmaDto,
+  DevolverArmaDto,
   CrearArticuloDto,
   CrearMovimientoDto,
+  InspeccionArmaDto,
   ListarArmasQueryDto,
   ListarMovimientosQueryDto,
   MantenimientoArmaDto,
   MotivoArmaDto,
   ReactivarArmaDto,
+  EnviarAPuestoDto,
+  InspeccionLoteDto,
+  MoverArmaDto,
+  RetirarDePuestoDto,
   TenenciasQueryDto,
 } from './dto/inventario.dto';
 
@@ -128,6 +134,20 @@ export class InventarioController {
     return this.service.registrarMovimiento(await this.actor(req), dto);
   }
 
+  /** Lotes con caducidad (chalecos…) y plan de reposición: vencidas, por vencer en 30 y 90 días. */
+  @Get('caducidad')
+  @Section(SECCION, 'view')
+  caducidad(@Req() req: AuthedRequest) {
+    return this.service.caducidad(req.user.companyId);
+  }
+
+  /** Lotes de un artículo que caduca, con lo que hay en el rastrillo de cada uno (para elegir de cuál se entrega). */
+  @Get('articulos/:id/lotes')
+  @Section(SECCION, 'view')
+  lotesDisponibles(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.service.lotesDisponibles(req.user.companyId, id);
+  }
+
   @Get('tenencias')
   @Section(SECCION, 'view')
   tenencias(@Req() req: AuthedRequest, @Query() q: TenenciasQueryDto) {
@@ -148,6 +168,25 @@ export class InventarioController {
     return this.service.inventarioPorContrato(req.user.companyId, contratoId);
   }
 
+  // ── Puestos: lo que tiene cada uno, enviarle armas y material, retirarle todo ──
+  @Get('puestos')
+  @Section(SECCION, 'view')
+  puestos(@Req() req: AuthedRequest) {
+    return this.service.inventarioPorPuestos(req.user.companyId);
+  }
+
+  @Post('puestos/retirar')
+  @Section(SECCION, 'write')
+  async retirarDePuesto(@Req() req: AuthedRequest, @Body() dto: RetirarDePuestoDto) {
+    return this.service.retirarDePuesto(await this.actor(req), dto);
+  }
+
+  @Post('puestos/:puestoId/enviar')
+  @Section(SECCION, 'write')
+  async enviarAPuesto(@Req() req: AuthedRequest, @Param('puestoId', ParseIntPipe) puestoId: number, @Body() dto: EnviarAPuestoDto) {
+    return this.service.enviarAPuesto(await this.actor(req), puestoId, dto);
+  }
+
   // ── Armas ──
   @Get('armas')
   @Section(SECCION, 'view')
@@ -159,6 +198,20 @@ export class InventarioController {
   @Section(SECCION, 'write')
   async crearArma(@Req() req: AuthedRequest, @Body() dto: CrearArmaDto) {
     return this.service.crearArma(await this.actor(req), dto);
+  }
+
+  /** La misma inspección para varias armas a la vez. */
+  @Post('armas/inspecciones-lote')
+  @Section(SECCION, 'write')
+  async inspeccionarLote(@Req() req: AuthedRequest, @Body() dto: InspeccionLoteDto) {
+    return this.service.inspeccionarLote(await this.actor(req), dto);
+  }
+
+  /** Pasar un arma asignada a otro guardia u otro puesto, sin pasar por el rastrillo. */
+  @Post('armas/:id/mover')
+  @Section(SECCION, 'write')
+  async moverArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: MoverArmaDto) {
+    return this.service.moverArma(await this.actor(req), id, dto);
   }
 
   @Patch('armas/:id')
@@ -177,6 +230,19 @@ export class InventarioController {
     return this.service.eventosArma(req.user.companyId, id);
   }
 
+  // ── Inspección del arma (al recibirla de matriz, al asignarla o en cualquier revisión) ──
+  @Get('armas/:id/inspecciones')
+  @Section(SECCION, 'view')
+  inspeccionesArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.service.inspeccionesArma(req.user.companyId, id);
+  }
+
+  @Post('armas/:id/inspecciones')
+  @Section(SECCION, 'write')
+  async registrarInspeccion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: InspeccionArmaDto) {
+    return this.service.registrarInspeccion(await this.actor(req), id, dto);
+  }
+
   @Post('armas/:id/asignar')
   @Section(SECCION, 'write')
   async asignarArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: AsignarArmaDto) {
@@ -185,8 +251,8 @@ export class InventarioController {
 
   @Post('armas/:id/devolver')
   @Section(SECCION, 'write')
-  async devolverArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: MotivoArmaDto) {
-    return this.service.devolverArma(await this.actor(req), id, dto.motivo);
+  async devolverArma(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: DevolverArmaDto) {
+    return this.service.devolverArma(await this.actor(req), id, dto.motivo, dto.inspeccion);
   }
 
   @Post('armas/:id/mantenimiento')
@@ -241,7 +307,7 @@ export class InventarioController {
   @Put('config')
   @Section(SECCION, 'write')
   guardarConfig(@Req() req: AuthedRequest, @Body() dto: ConfigInventarioDto) {
-    return this.service.guardarConfigInventario(req.user.companyId, dto.mantenimientoMeses);
+    return this.service.guardarConfigInventario(req.user.companyId, dto.mantenimientoMeses, dto.inspeccionMeses);
   }
 
   @Post('armas/:id/baja')

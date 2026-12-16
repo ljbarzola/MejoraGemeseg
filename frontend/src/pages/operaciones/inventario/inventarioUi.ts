@@ -69,3 +69,20 @@ export function mensajeError(err: unknown, porDefecto: string): string {
 export function hoyEcuador(): string {
   return new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
 }
+
+/** «hoy», «hace 1 día», «hace 45 días», «hace 7 meses»: cuánto pasó desde una fecha. */
+export function haceCuanto(dias: number | null | undefined): string {
+  if (dias == null) return 'nunca';
+  if (dias <= 0) return 'hoy';
+  if (dias === 1) return 'hace 1 día';
+  if (dias < 60) return `hace ${dias} días`;
+  const meses = Math.floor(dias / 30);
+  return `hace ${meses} meses`;
+}
+
+export const ETIQUETA_INSPECCION: Record<EstadoMantenimiento, string> = {
+  AL_DIA: 'Al día',
+  POR_VENCER: 'Por vencer',
+  VENCIDO: 'Vencida',
+  SIN_REGISTRO: 'Nunca inspeccionada',
+};

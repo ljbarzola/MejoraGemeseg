@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { actualizarArticulo, crearArticulo } from '../../../services/inventario.service';
 import type { Articulo, TipoArticulo } from '../../../types/inventario';
 import { TIPOS_ARTICULO, TIPO_ARTICULO_LABEL } from '../../../types/inventario';
+import Rastrillo from './Rastrillo';
 import { mensajeError } from './inventarioUi';
 
 const AYUDA_VARIANTE: Record<TipoArticulo, string> = {
@@ -19,7 +20,8 @@ export default function ArticuloModal({
 }: {
   articulo: Articulo | null;
   onClose: () => void;
-  onSaved: () => void;
+  /** Recibe el mensaje de éxito para mostrarlo en la pantalla. */
+  onSaved: (aviso: string) => void;
 }) {
   const [tipo, setTipo] = useState<TipoArticulo>(articulo?.tipo ?? 'UNIFORME');
   const [nombre, setNombre] = useState(articulo?.nombre ?? '');
@@ -27,6 +29,7 @@ export default function ArticuloModal({
   const [unidad, setUnidad] = useState(articulo?.unidad ?? 'unidad');
   const [minimo, setMinimo] = useState(String(articulo?.stockMinimo ?? 0));
   const [maximo, setMaximo] = useState(articulo?.stockMaximo != null ? String(articulo.stockMaximo) : '');
+  const [vida, setVida] = useState(articulo?.vidaUtilMeses != null ? String(articulo.vidaUtilMeses) : '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null);
@@ -43,13 +46,16 @@ export default function ArticuloModal({
     if (!Number.isInteger(min) || min < 0) return setError('El mínimo debe ser un número entero, cero o más.');
     if (max != null && (!Number.isInteger(max) || max < 0)) return setError('El máximo debe ser un número entero, cero o más.');
     if (max != null && max > 0 && max < min) return setError('El máximo no puede ser menor que el mínimo.');
+    const meses = vida.trim() === '' ? null : Number(vida);
+    if (meses != null && (!Number.isInteger(meses) || meses < 1 || meses > 240)) return setError('La vida útil debe ser un número entero de meses (de 1 a 240).');
     setSaving(true);
     setError('');
     try {
-      const datos = { nombre: nombre.trim(), variante: variante.trim(), unidad: unidad.trim() || 'unidad', stockMinimo: min, stockMaximo: max };
+      const datos = { nombre: nombre.trim(), variante: variante.trim(), unidad: unidad.trim() || 'unidad', stockMinimo: min, stockMaximo: max, vidaUtilMeses: meses };
       if (articulo) await actualizarArticulo(articulo.id, datos);
       else await crearArticulo({ ...datos, tipo });
-      onSaved();
+      const nombreCompleto = datos.variante ? `${datos.nombre} · ${datos.variante}` : datos.nombre;
+      onSaved(articulo ? `Artículo actualizado: ${nombreCompleto}.` : `Artículo creado: ${nombreCompleto}. Registra su primera entrada para que tenga existencias.`);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo guardar el artículo.'));
     } finally {
@@ -64,7 +70,7 @@ export default function ArticuloModal({
           <h3>{articulo ? 'Editar artículo' : 'Nuevo artículo'}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <form onSubmit={guardar}>
+        <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
 
@@ -77,7 +83,7 @@ export default function ArticuloModal({
               </div>
               <div className="form-group" style={{ flex: '2 1 260px' }}>
                 <label>Nombre *</label>
-                <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Camisa manga larga" required />
+                <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Camisa manga larga" />
               </div>
             </div>
 
@@ -95,15 +101,21 @@ export default function ArticuloModal({
 
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
-                <label>Mínimo en el rastrillo</label>
+                <label>Mínimo en el <Rastrillo /></label>
                 <input type="number" min="0" step="1" value={minimo} onChange={(e) => setMinimo(e.target.value)} />
                 <small style={{ color: '#718096' }}>Al llegar a esta cantidad llega una notificación en la app.</small>
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
-                <label>Máximo en el rastrillo</label>
+                <label>Máximo en el <Rastrillo /></label>
                 <input type="number" min="0" step="1" value={maximo} onChange={(e) => setMaximo(e.target.value)} placeholder="Opcional" />
                 <small style={{ color: '#718096' }}>Con esto se calcula cuánto reponer.</small>
               </div>
+            </div>
+
+            <div className="form-group" style={{ maxWidth: 340 }}>
+              <label>Vida útil (meses)</label>
+              <input type="number" min="1" max="240" step="1" value={vida} onChange={(e) => setVida(e.target.value)} placeholder="Solo si caduca (ej. chaleco: 60)" />
+              <small style={{ color: '#718096' }}>Si el artículo caduca, cada entrada vence a estos meses de su fecha (o en la fecha que escribas al registrarla). Se avisa 30 y 90 días antes y se arma el plan de reposición.</small>
             </div>
           </div>
           <div className="modal-actions">

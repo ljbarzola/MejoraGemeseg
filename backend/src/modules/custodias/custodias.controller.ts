@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Delete,
+  ForbiddenException,
   Body,
   Param,
   ParseIntPipe,
@@ -18,6 +19,7 @@ import { CustodiasService } from './custodias.service';
 import { CustodiasPersonalService } from './custodias-personal.service';
 import { PonerCedulaPersonaDto } from './dto/poner-cedula.dto';
 import { CustodiasEnvioService } from './custodias-envio.service';
+import { CustodiasConsolaService } from './custodias-consola.service';
 import { EnviarGuiaDto } from './dto/custodias-config.dto';
 import { CreateCustodiaDto } from './dto/create-custodia.dto';
 import { UpdateEstadoDto } from './dto/update-estado.dto';
@@ -32,6 +34,7 @@ export class CustodiasController {
     private readonly custodiasService: CustodiasService,
     private readonly personalService: CustodiasPersonalService,
     private readonly envioService: CustodiasEnvioService,
+    private readonly consolaService: CustodiasConsolaService,
   ) {}
 
   // «Nueva persona» ya no tiene camino propio aquí (2026-12-14): el formulario del viaje («¿No existe? Créalo aquí»), Guardias de
@@ -171,13 +174,16 @@ export class CustodiasController {
     return this.custodiasService.update(id, dto, req.user.companyId, req.user.userId);
   }
 
+  // M-086: quien tiene «Escribir» marca cualquier estado; la consola (Ver + perfil «Consola») solo puede marcar la salida.
   @Patch(':id/estado')
-  @Section('CUSTODIAS', 'write')
+  @Section('CUSTODIAS', 'view')
   async updateEstado(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEstadoDto,
     @Req() req: any,
   ) {
+    if (dto.estado === 'EN_CAMINO') await this.consolaService.exigirOperarConsola(req.user);
+    else await this.permisosEscribir(req.user);
     const actualizada = await this.custodiasService.updateEstado(
       id,
       dto.estado,
@@ -190,6 +196,13 @@ export class CustodiasController {
       await this.envioService.alLlegar(id, req.user.companyId);
     }
     return actualizada;
+  }
+
+  /** Exige «Escribir» en Custodias (lo que antes comprobaba @Section en esta ruta). */
+  private async permisosEscribir(user: { userId: number; role: string; companyId: number | null }) {
+    if (!(await this.consolaService.tieneEscritura(user))) {
+      throw new ForbiddenException('No tienes permiso para modificar esto');
+    }
   }
 
   @Delete(':id')

@@ -1,15 +1,20 @@
 import { api } from './auth.service';
 import type {
   Arma,
+  ConfigInventario,
+  InventarioPuestos,
   Articulo,
   DatosArma,
   DatosArticulo,
+  DatosInspeccion,
   DatosMantenimiento,
   EstadoArma,
   EventoArma,
   InventarioDePuesto,
   InventarioPorContratos,
+  LotesArticulo,
   MantenimientoArma,
+  PlanCaducidad,
   MovimientoInventario,
   NuevoMovimiento,
   ResultadoImportacion,
@@ -34,6 +39,8 @@ export const getMovimientos = (f: { articuloId?: number; tipo?: TipoMovimiento; 
     .then((r) => r.data);
 export const registrarMovimiento = (d: NuevoMovimiento): Promise<{ movimientoId: number; stock: number }> =>
   api.post(`${BASE}/movimientos`, d).then((r) => r.data);
+/** Lotes de un artículo que caduca, con lo que hay en el rastrillo de cada uno (para elegir de cuál se entrega). */
+export const getLotesArticulo = (id: number): Promise<LotesArticulo> => api.get(`${BASE}/articulos/${id}/lotes`).then((r) => r.data);
 export const getTenencias = (articuloId?: number): Promise<Tenencia[]> =>
   api.get(`${BASE}/tenencias`, { params: articuloId ? { articuloId } : undefined }).then((r) => r.data);
 
@@ -66,10 +73,33 @@ export const actualizarArma = (id: number, d: DatosArma): Promise<Arma> => api.p
 export const getEventosArma = (id: number): Promise<EventoArma[]> => api.get(`${BASE}/armas/${id}/eventos`).then((r) => r.data);
 export const asignarArma = (
   id: number,
-  d: { puestoId?: number | null; guardiaCedula?: string | null; guardiaNombre?: string | null },
+  d: { puestoId?: number | null; guardiaCedula?: string | null; guardiaNombre?: string | null; inspeccion?: DatosInspeccion },
 ): Promise<Arma> => api.post(`${BASE}/armas/${id}/asignar`, d).then((r) => r.data);
-export const devolverArma = (id: number, motivo?: string): Promise<Arma> =>
-  api.post(`${BASE}/armas/${id}/devolver`, { motivo }).then((r) => r.data);
+/** Devolver al rastrillo: con `inspeccion` queda anotada la revisión al devolverla (si sale «no apta», el arma queda no operativa). */
+export const devolverArma = (id: number, motivo?: string, inspeccion?: DatosInspeccion): Promise<Arma> =>
+  api.post(`${BASE}/armas/${id}/devolver`, { motivo, ...(inspeccion ? { inspeccion } : {}) }).then((r) => r.data);
+/** Pasar un arma ya asignada a otro guardia u otro puesto, sin pasar por el rastrillo. */
+export const moverArma = (
+  id: number,
+  d: { puestoId?: number | null; guardiaCedula?: string | null; guardiaNombre?: string | null; motivo?: string | null },
+): Promise<Arma> => api.post(`${BASE}/armas/${id}/mover`, d).then((r) => r.data);
+/** La misma inspección para varias armas. */
+export const inspeccionarArmasLote = (armaIds: number[], inspeccion: DatosInspeccion): Promise<{ inspeccionadas: number; resultado: string }> =>
+  api.post(`${BASE}/armas/inspecciones-lote`, { armaIds, inspeccion }).then((r) => r.data);
+
+/** Los puestos con lo que tienen hoy (armas y material). */
+export const getInventarioPuestos = (): Promise<InventarioPuestos> => api.get(`${BASE}/puestos`).then((r) => r.data);
+export const enviarAPuesto = (
+  puestoId: number,
+  d: { armas: number[]; material: { articuloId: number; cantidad: number; lote?: string | null }[]; guardiaCedula?: string | null; guardiaNombre?: string | null; motivo?: string | null; inspeccion?: DatosInspeccion },
+): Promise<{ puesto: string; armas: number; material: number }> => api.post(`${BASE}/puestos/${puestoId}/enviar`, d).then((r) => r.data);
+export const retirarDePuesto = (d: {
+  puestoId?: number | null;
+  puestoNombre?: string | null;
+  armas: { id: number; revision: 'BIEN' | 'NOVEDAD' | 'NO_APTA'; observaciones?: string | null }[];
+  material: { articuloId: number; cantidad: number; estadoDevuelto: 'NUEVO' | 'USADO' | 'DANADO' }[];
+  motivo?: string | null;
+}): Promise<{ puesto: string; armas: number; material: number; noAptas: number }> => api.post(`${BASE}/puestos/retirar`, d).then((r) => r.data);
 export const mantenimientoArma = (id: number, motivo: string): Promise<Arma> =>
   api.post(`${BASE}/armas/${id}/mantenimiento`, { motivo }).then((r) => r.data);
 /** «Volvió del mantenimiento»: con `vuelta` queda también el registro del mantenimiento (si no, con la fecha de hoy). */
@@ -85,9 +115,15 @@ export const corregirMantenimientoArma = (id: number, mid: number, d: DatosMante
 export const borrarMantenimientoArma = (id: number, mid: number): Promise<Arma> =>
   api.delete(`${BASE}/armas/${id}/mantenimientos/${mid}`).then((r) => r.data);
 
-export const getConfigInventario = (): Promise<{ mantenimientoMeses: number }> =>
-  api.get(`${BASE}/config`).then((r) => r.data);
-export const guardarConfigInventario = (mantenimientoMeses: number): Promise<{ mantenimientoMeses: number }> =>
-  api.put(`${BASE}/config`, { mantenimientoMeses }).then((r) => r.data);
+export const getConfigInventario = (): Promise<ConfigInventario> => api.get(`${BASE}/config`).then((r) => r.data);
+export const guardarConfigInventario = (mantenimientoMeses: number, inspeccionMeses: number): Promise<ConfigInventario> =>
+  api.put(`${BASE}/config`, { mantenimientoMeses, inspeccionMeses }).then((r) => r.data);
 export const bajaArma = (id: number, motivo: string): Promise<Arma> =>
   api.post(`${BASE}/armas/${id}/baja`, { motivo }).then((r) => r.data);
+
+/** Inspección suelta de un arma (recepción de matriz, entrega o revisión). Queda en el historial. */
+export const registrarInspeccionArma = (id: number, d: DatosInspeccion): Promise<Arma> =>
+  api.post(`${BASE}/armas/${id}/inspecciones`, d).then((r) => r.data);
+
+/** Lotes con caducidad (chalecos…) y plan de reposición. */
+export const getCaducidad = (): Promise<PlanCaducidad> => api.get(`${BASE}/caducidad`).then((r) => r.data);

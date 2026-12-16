@@ -33,6 +33,8 @@ import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
 import { CustodiasInicioService } from './custodias-inicio.service';
 import { CustodiasInicioController } from './custodias-inicio.controller';
 import { CustodiasCobroHechosService } from './custodias-cobro-hechos.service';
+
+import { CustodiasConsolaService } from './custodias-consola.service';
 import {
   CustodiasMonitoreoController,
   CustodiasSeguimientoCronController,
@@ -90,6 +92,9 @@ import {
     CustodiasSeguimientoService,
     CustodiasInicioService,
     CustodiasCobroHechosService,
+
+    // Perfil «Consola» (M-086): seguimiento, alertas y salida sin editar viajes.
+    CustodiasConsolaService,
     CampoDispositivoGuard,
     CampoSesionGuard,
   ],

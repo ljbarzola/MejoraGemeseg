@@ -82,9 +82,16 @@ interface Props {
   permitirCrear?: boolean;
   /** `id` del cuadro de texto: permite llevar el foco a este campo cuando el formulario marca un error. */
   inputId?: string;
+  /**
+   * Solo se puede ELEGIR de la lista (2026-12-15, Asignar arma): escribir filtra pero nunca guarda un texto suelto, Enter elige la
+   * opción resaltada y no se ofrece crear a la persona. Es el modo de `permitirCrear` sin el botón «Créalo aquí».
+   */
+  soloElegir?: boolean;
 }
 
-export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId }: Props) {
+export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId, soloElegir = false }: Props) {
+  // Elegir de la lista sin aceptar texto suelto: lo piden «Créalo aquí» (permitirCrear) y «solo elegir».
+  const soloLista = permitirCrear || soloElegir;
   // «Poner cédula» escribe en Operaciones: solo se ofrece a quien puede escribir ahí (RRHH no lo necesita, tiene su ficha).
   // «Poner cédula» escribe con el permiso del módulo desde donde se usa el selector (Operaciones o Custodias).
   const { canWrite } = usePerm();
@@ -151,24 +158,30 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false);
         // Escribir solo filtra: si no se eligió a nadie, el cuadro vuelve a mostrar a quien estaba elegido.
-        if (permitirCrear) setSearch(value.nombre || '');
+        if (soloLista) setSearch(value.nombre || '');
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [permitirCrear, value.nombre]);
+  }, [soloLista, value.nombre]);
 
   // If search matches current selection exactly, show all non-excluded employees on focus
   // Sin permitirCrear, escribir también actualiza value.nombre (texto suelto), así que el texto siempre «coincide» con lo
   // elegido: por eso solo cuenta como selección exacta si la persona todavía no ha tecleado en este cuadro.
-  const isExactSelection = value.nombre && search.trim().toLowerCase() === value.nombre.trim().toLowerCase() && (permitirCrear || !tecleado);
+  const isExactSelection = value.nombre && search.trim().toLowerCase() === value.nombre.trim().toLowerCase() && (soloLista || !tecleado);
   
   const coincidentes = empleados.filter((e) => {
     if (e.cedula && excludeCedulas.includes(e.cedula)) return false;
     if (excludeNombres.some((n) => n && n.trim().toLowerCase() === e.name.trim().toLowerCase())) return false;
     if (!search.trim() || isExactSelection) return true;
     const term = sinTildes(search.trim());
-    return sinTildes(e.name).includes(term) || (cedulaMostrable(e.cedula) !== '' && e.cedula.toLowerCase().includes(term));
+    // También se encuentra por una clave con guiones o espacios («EJ-GUARDIA-001» o «EJGUARDIA001»): se compara sin esos signos.
+    const termClave = term.replace(/[^a-z0-9]/g, '');
+    return (
+      sinTildes(e.name).includes(term) ||
+      (cedulaMostrable(e.cedula) !== '' &&
+        (e.cedula.toLowerCase().includes(term) || (termClave.length >= 3 && e.cedula.toLowerCase().replace(/[^a-z0-9]/g, '').includes(termClave))))
+    );
   });
 
   // Primero los marcados «Es custodio» y después el resto (una persona recién creada entra al final de la lista local).
@@ -189,7 +202,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
       if (!open) { setOpen(true); return; }
       setNavegado(true);
       setActivo((i) => Math.max(0, Math.min(filtered.length - 1, i + (ev.key === 'ArrowDown' ? 1 : -1))));
-    } else if (ev.key === 'Enter' && open && filtered[activo] && (permitirCrear || navegado)) {
+    } else if (ev.key === 'Enter' && open && filtered[activo] && (soloLista || navegado)) {
       ev.preventDefault();
       select(filtered[activo]);
     } else if (ev.key === 'Escape' && open) {
@@ -197,7 +210,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
       ev.stopPropagation();
       ev.nativeEvent.stopImmediatePropagation();
       setOpen(false);
-      if (permitirCrear) setSearch(value.nombre || '');
+      if (soloLista) setSearch(value.nombre || '');
     }
   }
 
@@ -213,7 +226,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     setSearch(v);
     setTecleado(true);
     setOpen(true);
-    if (!permitirCrear) onChange({ nombre: v, cedula: '' });
+    if (!soloLista) onChange({ nombre: v, cedula: '' });
   }
 
   // La persona recién creada (con la ficha única, la misma de RRHH) entra a la lista local y queda elegida. Se pide al servidor tal
@@ -268,7 +281,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
           aria-expanded={open}
           aria-autocomplete="list"
           autoComplete="off"
-          placeholder={loading ? 'Cargando guardias...' : permitirCrear ? 'Ej: Juan Pérez o 0912345678' : `-- Seleccionar ${label.toLowerCase()} --`}
+          placeholder={loading ? 'Cargando guardias...' : permitirCrear || soloElegir ? 'Escribe el nombre o la cédula' : `-- Seleccionar ${label.toLowerCase()} --`}
           style={{
             width: '100%',
             padding: '10px 32px 10px 12px',
@@ -341,7 +354,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               <div style={{ padding: '16px 12px', fontSize: '0.82rem', color: '#718096', textAlign: 'center' }}>
                 {loading
                   ? 'Cargando lista de guardias...'
-                  : permitirCrear
+                  : soloLista
                     ? 'No se encontró a nadie con ese nombre o cédula.'
                     : 'No se encontraron guardias. Puedes escribir un nombre manualmente.'}
               </div>
