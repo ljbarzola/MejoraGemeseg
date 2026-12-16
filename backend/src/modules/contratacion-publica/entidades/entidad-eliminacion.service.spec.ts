@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { InternalServerErrorException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { InventarioService } from '../../operaciones-inventario/inventario.service';
 import { EntidadEliminacionService } from './entidad-eliminacion.service';
@@ -94,21 +94,16 @@ describe('EntidadEliminacionService', () => {
       expect(i.informes).toBe(4);
       expect(i.adjuntos).toBe(2);
       expect(i.entidad.tieneCarpetaDrive).toBe(true);
-      expect(i.puedeEliminar).toBe(true);
-      expect(i.bloqueo).toBeNull();
     });
 
-    it('con armas o equipo entregados en los puestos bloquea y explica qué hay', async () => {
+    it('con armas o equipo entregados en los puestos solo informa: no bloquea', async () => {
       inventario.entregadoEnPuestos.mockResolvedValue({
         armas: [{ serie: 'S-1', clase: 'PISTOLA', puestoId: 21 }],
         equipo: [{ articulo: 'Chaleco', variante: 'M', cantidad: 3, puestoId: 22 }],
       });
       const i = await service.impacto(7, 1);
-      expect(i.puedeEliminar).toBe(false);
-      expect(i.bloqueo).toContain('1 arma(s)');
-      expect(i.bloqueo).toContain('3 unidad(es)');
-      expect(i.inventario.armasLista[0]).toEqual({ serie: 'S-1', clase: 'PISTOLA', puesto: 'Garita norte' });
-      expect(i.inventario.equipoLista[0]).toEqual({ articulo: 'Chaleco (M)', cantidad: 3, puesto: 'Bodega' });
+      expect(i.inventario).toEqual({ armas: 1, equipo: 3 });
+      expect(i).not.toHaveProperty('bloqueo');
     });
 
     it('una entidad de otra empresa o inexistente es 404', async () => {
@@ -118,20 +113,24 @@ describe('EntidadEliminacionService', () => {
   });
 
   describe('eliminar', () => {
-    it('sin escribir bien el nombre no borra nada', async () => {
-      await expect(service.eliminar(7, 1, 'otra', { userId: 5 })).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.eliminar(7, 1, undefined, { userId: 5 })).rejects.toBeInstanceOf(BadRequestException);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
-    });
-
-    it('con inventario entregado no borra nada (no se pierden armas)', async () => {
+    it('con armas o equipo entregados borra igual y los deja sin puesto (no se pierde inventario)', async () => {
       inventario.entregadoEnPuestos.mockResolvedValue({ armas: [{ serie: 'S-1', clase: 'PISTOLA', puestoId: 21 }], equipo: [] });
-      await expect(service.eliminar(7, 1, 'Municipio de Quito', { userId: 5 })).rejects.toBeInstanceOf(ConflictException);
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      const r = await service.eliminar(7, 1, { userId: 5 });
+      expect(r.ok).toBe(true);
+      const desv = ejecutados.filter((x) => x.includes('UPDATE "InvArma"') || x.includes('UPDATE "InvMovimiento"'));
+      expect(desv).toHaveLength(2);
+      desv.forEach((x) => {
+        expect(x).toContain('"puestoId" = NULL');
+        expect(x).toContain('COALESCE');
+      });
+      expect(ejecutados.some((x) => /DELETE FROM "(InvArma|InvMovimiento|InvArticulo)"/.test(x))).toBe(false);
+      // Las desvinculaciones van ANTES de borrar los puestos.
+      const iDesv = ejecutados.findIndex((x) => x.includes('UPDATE "InvArma"'));
+      expect(iDesv).toBeLessThan(ejecutados.findIndex((x) => x === 'DELETE CPPuestoServicio'));
     });
 
     it('borra todo en UNA transacción, hijo → padre, sin tocar a los guardias', async () => {
-      const r = await service.eliminar(7, 1, '  municipio DE quito ', { userId: 5, email: 'a@b.c' });
+      const r = await service.eliminar(7, 1, { userId: 5, email: 'a@b.c' });
       expect(r.ok).toBe(true);
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
 
@@ -162,12 +161,12 @@ describe('EntidadEliminacionService', () => {
       // El historial laboral se cierra (no se borra) por cada contrato.
       expect(ejecutadoCon('UPDATE "PersonaPuestoHistorial"')).toHaveLength(2);
       expect(ejecutadoCon('DELETE FROM "PersonaPuestoHistorial"')).toHaveLength(0);
-      // Inventario: ni se toca.
-      expect(ejecutados.some((s) => s.includes('"InvArma"') || s.includes('"InvMovimiento"'))).toBe(false);
+      // Inventario: nunca se borra.
+      expect(ejecutados.some((s) => /DELETE FROM "Inv/.test(s))).toBe(false);
     });
 
     it('limpia en StoredFile los archivos de lo borrado (adjuntos, hojas de bitácora, fotos), no en Drive', async () => {
-      await service.eliminar(7, 1, 'Municipio de Quito', { userId: 5 });
+      await service.eliminar(7, 1, { userId: 5 });
       const claves: string[] = prisma.storedFile.deleteMany.mock.calls[0][0].where.key.in;
       expect(claves).toContain('bitacoras/hoja-1.jpg');
       expect(claves).toContain('contratacion-publica/contratos/1/acta.pdf');
@@ -176,7 +175,7 @@ describe('EntidadEliminacionService', () => {
 
     it('si la transacción falla, responde un mensaje corto y no limpia archivos', async () => {
       prisma.$transaction.mockRejectedValue(new Error('violates foreign key constraint "X" detalle interno'));
-      const err = await service.eliminar(7, 1, 'Municipio de Quito', { userId: 5 }).catch((e) => e);
+      const err = await service.eliminar(7, 1, { userId: 5 }).catch((e) => e);
       expect(err).toBeInstanceOf(InternalServerErrorException);
       expect(String(err.message)).not.toMatch(/foreign key|constraint/i);
       expect(prisma.storedFile.deleteMany).not.toHaveBeenCalled();

@@ -100,7 +100,7 @@ export class CPEntidadesController {
   }
 
   // Eliminar la entidad EN SU TOTALIDAD (2026-12-16). Solo Contratación Pública con permiso de escritura (más estricto que
-  // archivar: es irreversible). `impacto-eliminacion` alimenta el diálogo; DELETE exige `?confirmar=<nombre de la entidad>`.
+  // archivar: es irreversible). `impacto-eliminacion` alimenta el diálogo.
   @Get(':id/impacto-eliminacion')
   @Section('CONTRATACION_PUBLICA', 'write')
   impactoEliminacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
@@ -109,8 +109,8 @@ export class CPEntidadesController {
 
   @Delete(':id')
   @Section('CONTRATACION_PUBLICA', 'write')
-  eliminar(@Param('id', ParseIntPipe) id: number, @Req() req: any, @Query('confirmar') confirmar?: string) {
-    return this.eliminacion.eliminar(id, req.user.companyId, confirmar, { userId: req.user.userId, email: req.user.email });
+  eliminar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.eliminacion.eliminar(id, req.user.companyId, { userId: req.user.userId, email: req.user.email });
   }
 
   @Get(':id')

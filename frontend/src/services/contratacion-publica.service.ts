@@ -63,20 +63,14 @@ export interface CPEntidadImpacto {
   appGuardia: { registros: number; alertas: number; consignas: number; dispositivos: number; puntosRonda: number };
   avisos: number;
   conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
-  inventario: {
-    armas: number;
-    equipo: number;
-    armasLista: { serie: string; clase: string; puesto: string }[];
-    equipoLista: { articulo: string; cantidad: number; puesto: string }[];
-  };
-  bloqueo: string | null;
-  puedeEliminar: boolean;
+  /** Armas y equipo entregados en esos puestos: solo se informa; siguen en Inventario sin puesto. */
+  inventario: { armas: number; equipo: number };
 }
 export const getImpactoEliminacionEntidad = (id: number): Promise<CPEntidadImpacto> =>
   api.get(`${BASE}/entidades/${id}/impacto-eliminacion`).then((r) => r.data);
-/** Borra la entidad EN SU TOTALIDAD; `confirmar` es su nombre escrito por la persona. */
-export const eliminarEntidadPublica = (id: number, confirmar: string): Promise<{ ok: true; nombre: string; guardiasSinPuesto: number }> =>
-  api.delete(`${BASE}/entidades/${id}`, { params: { confirmar } }).then((r) => r.data);
+/** Borra la entidad EN SU TOTALIDAD (los guardias no se borran). */
+export const eliminarEntidadPublica = (id: number): Promise<{ ok: true; nombre: string; guardiasSinPuesto: number }> =>
+  api.delete(`${BASE}/entidades/${id}`).then((r) => r.data);
 
 /** Resumen de la vista de una entidad: datos, contratos, documentos por resolver e historial reciente. */
 export interface CPEntidadResumen {

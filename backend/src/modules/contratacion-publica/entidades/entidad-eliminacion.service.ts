@@ -1,6 +1,4 @@
 import {
-  BadRequestException,
-  ConflictException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -16,7 +14,8 @@ import { cerrarHistorialDePuestos } from '../puestos/persona-puesto-historial.ut
  * «Eliminar entidad» (2026-12-16): borra la entidad EN SU TOTALIDAD (contratos, puestos, horarios, bitácoras, entregas, avisos…)
  * en UNA sola transacción, hijo → padre. Reglas que NO se negocian:
  *  - Los guardias (OpGuardia) NUNCA se borran: solo se borran sus asignaciones a los puestos de esta entidad.
- *  - Si hay armas o equipo entregados en esos puestos, no se borra nada (primero se devuelven).
+ *  - El inventario NO es de Contratación Pública: armas y equipo entregados en esos puestos no bloquean ni se borran; quedan
+ *    desvinculados del puesto (puestoId = NULL, con el nombre del puesto como texto) y Inventario los sigue mostrando.
  *  - Drive no se toca: la carpeta y sus archivos quedan donde están; solo dejan de estar enlazados.
  *  - Lo que es historial de otras áreas se conserva (movimientos de inventario, historial laboral de las personas,
  *    la entidad de RRHH, los históricos mensuales de la empresa, el registro de los agentes).
@@ -49,15 +48,8 @@ export interface ImpactoEntidad {
   avisos: number;
   /** Lo que queda como historial de otras áreas (no se borra). */
   conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
-  inventario: {
-    armas: number;
-    equipo: number;
-    armasLista: { serie: string; clase: string; puesto: string }[];
-    equipoLista: { articulo: string; cantidad: number; puesto: string }[];
-  };
-  /** Mensaje si no se puede eliminar todavía (inventario entregado). */
-  bloqueo: string | null;
-  puedeEliminar: boolean;
+  /** Armas y equipo entregados en esos puestos: solo se informa; siguen en Inventario sin puesto. */
+  inventario: { armas: number; equipo: number };
 }
 
 interface Alcance {
@@ -219,17 +211,7 @@ export class EntidadEliminacionService {
     );
 
     const entregado = await this.inventario.entregadoEnPuestos(companyId, a.puestos);
-    const nombrePuesto = new Map(a.puestos.map((x) => [x.id, x.nombre]));
-    const unidades = entregado.equipo.reduce((s, e) => s + e.cantidad, 0);
-    const hayEntregado = entregado.armas.length > 0 || unidades > 0;
-    const bloqueo = hayEntregado
-      ? `Hay inventario entregado en los puestos de esta entidad (${[
-          entregado.armas.length ? `${entregado.armas.length} arma(s)` : '',
-          unidades ? `${unidades} unidad(es) de equipo` : '',
-        ]
-          .filter(Boolean)
-          .join(' y ')}). Devuélvelo primero en Operaciones → Inventario para no perder armas ni equipo, y vuelve a intentar.`
-      : null;
+    const unidades = entregado.equipo.reduce((x, e) => x + e.cantidad, 0);
 
     const nums = hasta5(a.contratos.map((x) => x.numero));
     const nom = hasta5(guardias);
@@ -254,39 +236,18 @@ export class EntidadEliminacionService {
       appGuardia: { registros, alertas, consignas, dispositivos, puntosRonda },
       avisos: await this.contarAvisos(a),
       conservado: { historialLaboral, movimientosInventario, rrhhEnlazada: (await this.rrhhEnlazada(a)) > 0 },
-      inventario: {
-        armas: entregado.armas.length,
-        equipo: unidades,
-        armasLista: entregado.armas.slice(0, 5).map((x) => ({ serie: x.serie, clase: x.clase, puesto: nombrePuesto.get(x.puestoId) ?? '' })),
-        equipoLista: entregado.equipo.slice(0, 5).map((x) => ({
-          articulo: x.variante ? `${x.articulo} (${x.variante})` : x.articulo,
-          cantidad: x.cantidad,
-          puesto: nombrePuesto.get(x.puestoId) ?? '',
-        })),
-      },
-      bloqueo,
-      puedeEliminar: !hayEntregado,
+      inventario: { armas: entregado.armas.length, equipo: unidades },
     };
   }
 
   // ----------------------------------------------------------------- eliminar
 
   /**
-   * Borra la entidad y todo lo que depende de ella. `confirmar` = el nombre de la entidad escrito por la persona. Todo o nada:
-   * si algo falla, la transacción se deshace y no cambia nada. Deja constancia en el registro del servidor (quién y qué).
+   * Borra la entidad y todo lo que depende de ella (la confirmación la pide la pantalla). Todo o nada: si algo falla, la
+   * transacción se deshace y no cambia nada. Deja constancia en el registro del servidor (quién y qué).
    */
-  async eliminar(id: number, companyId: number, confirmar: string | undefined, actor: { userId?: number; email?: string }) {
+  async eliminar(id: number, companyId: number, actor: { userId?: number; email?: string }) {
     const a = await this.alcance(id, companyId);
-    if ((confirmar ?? '').trim().toLowerCase() !== a.entidad.nombre.trim().toLowerCase()) {
-      throw new BadRequestException('Escribe el nombre de la entidad tal como aparece para confirmar que quieres eliminarla.');
-    }
-    // Se vuelve a revisar el inventario justo antes de borrar (puede haber cambiado desde que se abrió el diálogo).
-    const entregado = await this.inventario.entregadoEnPuestos(companyId, a.puestos);
-    if (entregado.armas.length > 0 || entregado.equipo.length > 0) {
-      throw new ConflictException(
-        'Hay armas o equipo entregados en los puestos de esta entidad. Devuélvelos primero en Operaciones → Inventario y vuelve a intentar.',
-      );
-    }
     const antes = await this.calcularImpacto(id, companyId);
     const rrhh = (await this.rrhhEnlazada(a)) > 0;
     const claves = await this.clavesDeArchivos(a);
@@ -359,6 +320,13 @@ export class EntidadEliminacionService {
 
     // 1) Historial laboral de las personas: NO se borra; las filas abiertas de estos contratos se cierran hoy (como al borrar un puesto).
     for (const contratoId of c) await cerrarHistorialDePuestos(tx, { companyId: co, contratoId, userId });
+
+    // 1b) Inventario: NO se borra. Las armas y los movimientos de estos puestos pasan a «sin puesto» (puestoId NULL) y conservan el
+    // nombre del puesto como texto, que es como Inventario ya muestra lo que no está atado a un puesto de la aplicación.
+    anota('InvArma(desvinculadas)', await tx.$executeRaw`UPDATE "InvArma" a SET "puestoNombre" = COALESCE(a."puestoNombre", ps."nombre"), "puestoId" = NULL
+      FROM "CPPuestoServicio" ps WHERE a."companyId" = ${co} AND a."puestoId" = ps."id" AND ps."id" = ANY(${p}::int[])`);
+    anota('InvMovimiento(desvinculados)', await tx.$executeRaw`UPDATE "InvMovimiento" m SET "puestoNombre" = COALESCE(m."puestoNombre", ps."nombre"), "puestoId" = NULL
+      FROM "CPPuestoServicio" ps WHERE m."companyId" = ${co} AND m."puestoId" = ps."id" AND ps."id" = ANY(${p}::int[])`);
 
     // 2) App del guardia por puesto (sin claves foráneas).
     anota('GuardiaConsignaLectura', await tx.$executeRaw`DELETE FROM "GuardiaConsignaLectura" WHERE "companyId" = ${co}
