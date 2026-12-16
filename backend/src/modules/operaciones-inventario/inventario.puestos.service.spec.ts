@@ -45,6 +45,7 @@ describe('InventarioService.inventarioPorContrato', () => {
       .mockResolvedValueOnce(opts.delContrato) // los del contrato
       .mockResolvedValueOnce(opts.todos); // todos los de la empresa (para el nombre único)
     const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([]), // fechas de vencimiento de los movimientos (tenencias)
       cPPuestoServicio: { findMany: findPuestos },
       cPContrato: { findFirst: jest.fn().mockResolvedValue({ id: 100 }) },
       invArma: {
@@ -177,6 +178,7 @@ describe('InventarioService.inventarioPorContratos', () => {
 
   function montar() {
     const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       cPContrato: {
         findMany: jest.fn().mockResolvedValue([
           { id: 100, numero: 'C-100', estado: 'ACTIVO', fechaInicio: new Date('2026-01-01'), fechaFin: new Date('2026-12-31'), entidad: { nombre: 'Ministerio', tipo: 'PUBLICA' } },
