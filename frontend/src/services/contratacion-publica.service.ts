@@ -700,3 +700,156 @@ export const getTablaDinamicaCP = (p: { filas: string; columna: string; medidas:
 
 export const getDashboardCP = (params: { tipo?: 'PUBLICA' | 'PRIVADA'; desde: string; hasta: string }): Promise<DashboardCP> =>
   api.get(`${BASE}/dashboard`, { params }).then((r) => r.data);
+
+// ---------------------------------------------------------------------------
+// Informe mensual para Gerencia / Economista y evolución mes a mes (2026-12-15)
+// ---------------------------------------------------------------------------
+export interface FiltrosEconomista {
+  mes?: string;
+  corte?: string;
+  tipo?: 'PUBLICA' | 'PRIVADA' | '';
+  region?: string;
+  horas?: string;
+  armamento?: string;
+  meses?: number;
+}
+export interface PuntoEvolucion {
+  mes: string;
+  etiqueta: string;
+  contratos: number;
+  entidades: number;
+  puestos: number;
+  puestos24: number;
+  mensual: number;
+  prorrateado: number;
+  nuevos: number;
+  finalizan: number;
+  porRegion: Record<string, { contratos: number; puestos: number; prorrateado: number }>;
+  porHoras: Record<string, { contratos: number; puestos: number; prorrateado: number }>;
+  origen: 'foto' | 'reconstruido';
+  facturadoArea: number | null;
+}
+export interface EvolucionEconomista {
+  hasta: string;
+  meses: string[];
+  puntos: PuntoEvolucion[];
+  fotosGuardadas?: number;
+  primeraFoto?: string | null;
+  notas: string[];
+}
+export interface FilaActivaEco {
+  id: number; entidadId: number; entidad: string; numero: string; region: string | null; lugar: string | null;
+  horas: number | null; armamento: string | null; puestos: number; inicio: string; fin: string;
+  dias: number; diasMes: number; parcial: boolean; mensual: number; prorrateado: number; pct: number; estado: string;
+}
+export interface RegionEco { region: string; etiqueta: string; contratos: number; puestos: number; mensual: number; prorrateado: number; pct: number }
+export interface HorasEco { horas: string; etiqueta: string; contratos: number; puestos: number; mensual: number; prorrateado: number }
+export interface FilaProyeccionEco {
+  id: number; entidad: string; numero: string; region: string | null; lugar: string | null; estado: string; puestos: number;
+  inicio: string; fin: string; dias: number; diasMes: number; mensual: number; prorrateado: number; ajuste: number; parcial: boolean;
+}
+export interface CurAtrasadoEco {
+  id: number; entidad: string; numero: string; estado: string; region: string | null; puestos: number; mensual: number;
+  mesesCumplidos: number; curDevengado: number; atrasados: number; valor: number; observacion: string | null;
+}
+export interface OrdenEco {
+  id: number; entidadId: number; entidad: string; numero: string; region: string | null; lugar: string | null; puestos: number;
+  horas: number | null; armamento: string | null; valorTotal: number | null; valorMensual: number | null; duracionMeses: number | null;
+  inicio: string | null; fin: string | null; curDevengado: number | null; curPendiente: number | null; estado: string;
+  observacion: string | null; supervisor: string | null; alerta: string | null; provincia: string | null;
+  armasPorTipo: { letal: number | null; movil: number | null; fogueo: number | null; traumatica: number | null; sinArma: number | null; decomiso: number | null };
+  facturaMensualArea: number | null; variacionEmisionCur: number | null; variacionDesembolso: number | null; estadoArea: string | null;
+}
+/** Órdenes y puestos VIGENTES al día de corte: la única cuenta de puestos del Dashboard (v3, 2026-12-15). */
+export interface ServicioEco {
+  corte: string; ordenes: number; puestos: number; mensual: number; prorrateadoMes: number; fueraDelCorte: number;
+  porRegion: { region: string; etiqueta: string; ordenes: number; puestos: number; mensual: number; prorrateado: number; pct: number }[];
+  porHoras: { horas: string; etiqueta: string; ordenes: number; puestos: number }[];
+  porProvincia: { provincia: string; ordenes: number; puestos: number }[];
+  armas: { clave: string; etiqueta: string; total: number; ordenes: number }[];
+}
+
+export interface InformeEconomista {
+  mes: string;
+  etiquetaMes: string;
+  corte: string;
+  filtros: Record<string, string | undefined>;
+  kpis: {
+    /** Solo meses cerrados: el mes en curso va aparte en `estimado` (no se suma como real). */
+    ventasAnio: { total: number; meses: number; desde: string | null; hasta: string | null; promedio: number; pico: { mes: string; valor: number } | null; estimado: { mes: string; valor: number } | null };
+    mes: {
+      /** La cifra del mes: la misma que su columna de «Facturación mes a mes» (área si la anotó; si no, la plataforma). */
+      facturado: number; estimado: boolean; origen: 'area' | 'calculado' | 'estimado';
+      prorrateado: number; mensual: number; contratos: number; puestos: number; entidades: number;
+      anterior: number; variacion: number; variacionPct: number | null; anioAnterior: number | null; variacionAnioPct: number | null;
+    };
+    vigencia: {
+      corte: string;
+      vigentes: { ordenes: number; puestos: number; mensual: number };
+      porIniciar: { ordenes: number; puestos: number; mensual: number };
+      vencenEnMes: { ordenes: number; mensual: number };
+      vencenEn30: { ordenes: number; mensual: number };
+      finalizadas: number;
+    };
+    proyeccion: { mes: string; etiqueta: string; ordenes: number; puestos: number; prorrateado: number; mensual: number; ajuste: number };
+    curAtrasados: { casos: number; valor: number };
+  };
+  /** Casos y valor de CUR atrasados mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
+  curHistorial: { mes: string; casos: number; valor: number }[];
+  resumenMes: { porRegion: RegionEco[]; porHoras: HorasEco[]; activos: FilaActivaEco[]; regionLider: { etiqueta: string; pct: number; prorrateado: number } | null; sinMonto: number };
+  serie: PuntoEvolucion[];
+  ventasMes: { mes: string; etiqueta: string; valor: number; origen: 'area' | 'calculado' | 'estimado' }[];
+  enCurso: boolean;
+  conciliacion: { meses: number; desde: string; hasta: string; area: number; plataforma: number; diferencia: number; pct: number } | null;
+  servicio: ServicioEco;
+  vencimientos: {
+    meses: { mes: string; etiqueta: string; ordenes: number; puestos: number; mensual: number }[];
+    despues: number;
+    en90: { ordenes: number; de: number; mensual: number };
+    lista: { id: number; entidad: string; numero: string; fin: string; dias: number; puestos: number; mensual: number }[];
+  };
+  entidadesMes: { entidadId: number; entidad: string; ordenes: number; prorrateado: number; pct: number }[];
+  concentracion: { meses: number; desde: string | null; hasta: string | null; total: number; top3Pct: number; publicas: number; privadas: number; filas: { entidadId: number; entidad: string; tipo: string; valor: number; pct: number; acumulado: number }[] };
+  serieVigentes: { mes: string; etiqueta: string; ordenes: number; puestos: number }[];
+  proyeccion: { etiqueta: string; ordenes: number; puestos: number; completas: number; parciales: number; mensual: number; prorrateado: number; ajuste: number; filas: FilaProyeccionEco[] };
+  cur: CurAtrasadoEco[];
+  matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
+  ordenes: OrdenEco[];
+  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number };
+  armas: { total: number; porCategoria: { categoria: string; total: number; enBodega: number }[] } | null;
+}
+
+const limpiarFiltros = (p: FiltrosEconomista) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v != null));
+export const getInformeEconomista = (p: FiltrosEconomista): Promise<InformeEconomista> =>
+  api.get(`${BASE}/informe-economista`, { params: limpiarFiltros(p) }).then((r) => r.data);
+export const getEvolucionEconomista = (p: FiltrosEconomista): Promise<EvolucionEconomista> =>
+  api.get(`${BASE}/informe-economista/evolucion`, { params: limpiarFiltros(p) }).then((r) => r.data);
+export const descargarInformeEconomista = (formato: 'excel' | 'pdf', p: FiltrosEconomista): Promise<Blob> =>
+  api.get(`${BASE}/informe-economista/${formato}`, { params: limpiarFiltros(p), responseType: 'blob' }).then((r) => r.data);
+
+export interface EconomiaContrato {
+  contratoId: number;
+  lugarServicio: string | null;
+  provincia: string | null;
+  region: string | null;
+  puestosContratados: number | null;
+  horasServicio: number | null;
+  armamento: string | null;
+  supervisor: string | null;
+  duracionMeses: number | null;
+  curDevengado: number | null;
+  observacion: string | null;
+  baja: boolean;
+  armaLetal: number | null;
+  armaMovil: number | null;
+  armaFogueo: number | null;
+  armaTraumatica: number | null;
+  sinArma: number | null;
+  decomiso: number | null;
+  facturaMensualArea: number | null;
+  variacionEmisionCur: number | null;
+  variacionDesembolso: number | null;
+  estadoArea: string | null;
+}
+export const getEconomiaContrato = (id: number): Promise<EconomiaContrato> => api.get(`${BASE}/contratos/${id}/economia`).then((r) => r.data);
+export const guardarEconomiaContrato = (id: number, datos: Partial<EconomiaContrato>): Promise<EconomiaContrato> => api.put(`${BASE}/contratos/${id}/economia`, datos).then((r) => r.data);
