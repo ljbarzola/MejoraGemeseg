@@ -6,18 +6,22 @@ import { BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, que
 import './informePortada.css';
 
 // Portada del informe (pestaña «Resumen», v3.1 2026-12-16): lo básico del mes, siempre al día. Cada cifra y cada tarjeta lleva a su
-// detalle con los mismos filtros (Mes, Tipo, Región). Una sola medida de dinero: el $ del mes calculado con las órdenes (el mes en
-// curso, estimado al día de hoy). «Órdenes del mes» = las que tuvieron servicio en el mes: cuadran con el $ y con la tabla de regiones.
+// detalle con los mismos filtros (Mes, Tipo, Región). Facturación (decisión de la dueña, 2026-12-16): meses cerrados = lo facturado
+// de verdad («sin dato» si no está cargado); mes en curso = «Proyección» con las órdenes, aparte y sin sumarse al acumulado. Las tablas
+// de reparto (regiones, entidades) siguen siendo el cálculo con las órdenes por días de servicio, y lo dicen.
 
 /** Las columnas de «Facturación mes a mes»: las comparten el Resumen y el PDF. */
 export function columnasFacturacion(inf: InformeEconomista) {
   const anio = inf.mes.slice(0, 4);
   return inf.ventasMes.map((v) => ({
-    clave: v.mes, etiqueta: mesEje(v.mes, anio), valor: v.valor, estimado: v.origen === 'estimado',
-    nota: v.origen === 'estimado' ? `est. ${diaMes(inf.corte)}` : undefined,
-    detalle: v.origen === 'estimado' ? `estimado del mes completo con las órdenes al ${diaMes(inf.corte)}` : 'clic para ver ese mes',
+    clave: v.mes, etiqueta: mesEje(v.mes, anio), valor: v.valor ?? 0, sinDato: v.valor == null, estimado: v.origen === 'estimado',
+    nota: v.origen === 'estimado' ? 'proyección' : undefined,
+    detalle: v.origen === 'estimado' ? `${NOTA_PROYECCION}, con las órdenes al ${diaMes(inf.corte)}` : v.origen === 'sin_dato' ? 'sin dato de facturación cargado' : 'clic para ver ese mes',
   }));
 }
+
+/** Cómo se obtiene la proyección del mes en curso (nota corta, la misma en el PDF). */
+export const NOTA_PROYECCION = 'calculada con las órdenes: valor mensual de cada una por los días con servicio del mes';
 
 export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; nav: NavCP }) {
   const k = inf.kpis;
@@ -37,9 +41,13 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
     <div className="dash-pila">
       <KpiFila className="cp3-kpis dash-kpis--cuatro">
         <button type="button" className="dash-kpi" onClick={() => nav.tab('facturacion')}>
-          <span className="dash-kpi-t">Facturación de {mesTxt}{k.mes.estimado ? ` (estimada al ${corte})` : ''}</span>
-          <span className="dash-kpi-v">{dinero(k.mes.facturado)}</span>
-          <span className="dash-kpi-d"><Variacion pct={k.mes.variacionPct} contra={previo} /></span>
+          <span className="dash-kpi-t">{k.mes.estimado ? `Proyección de ${mesTxt}` : `Facturación de ${mesTxt}`}</span>
+          <span className="dash-kpi-v">{k.mes.facturado == null ? 'Sin dato' : dinero(k.mes.facturado)}</span>
+          <span className="dash-kpi-d">
+            {k.mes.facturado == null ? 'Falta cargar lo facturado del mes' : <Variacion pct={k.mes.variacionPct} contra={previo} />}
+            {k.mes.estimado && <span className="cp3-nota-proy" title={NOTA_PROYECCION}>Con las órdenes al {corte}; no suma al acumulado</span>}
+            {k.mes.origen === 'calculado' && <span className="cp3-nota-proy">Con filtros: calculado con las órdenes</span>}
+          </span>
           <span className="cp3-ir">Ver facturación</span>
         </button>
         <button type="button" className="dash-kpi" onClick={() => nav.tab('facturacion')}>
@@ -85,7 +93,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
       <div className="cp3-grid cp3-grid--portada">
         <Tarjeta
           titulo={`Facturación mes a mes · ${inf.mes.slice(0, 4)}`}
-          hint={va.estimado ? `${soloMes(va.estimado.mes)}: estimado al ${corte}. Clic en un mes para verlo.` : 'Clic en un mes para verlo.'}
+          hint={`${va.estimado ? `${soloMes(va.estimado.mes)}: proyección ${NOTA_PROYECCION}. ` : ''}${va.sinDato.length ? `Sin dato: ${va.sinDato.map((m) => soloMes(m).toLowerCase()).join(', ')}. ` : ''}${!va.real && va.meses > 0 ? 'Con filtros, los meses se calculan con las órdenes. ' : ''}Clic en un mes para verlo.`}
           accion={<BotonIr onClick={() => nav.tab('facturacion')}>Ver detalle</BotonIr>}
         >
           <ColumnasMes
@@ -123,7 +131,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         </Tarjeta>
         <Tarjeta
           titulo={`Dónde se factura · ${mesTxt}`}
-          hint="Clic en una región para ver su actividad."
+          hint="Reparto calculado con las órdenes por días de servicio. Clic en una región para ver su actividad."
           accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver por región</BotonIr>}
         >
           <TablaRegiones filas={r.porRegion} total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}

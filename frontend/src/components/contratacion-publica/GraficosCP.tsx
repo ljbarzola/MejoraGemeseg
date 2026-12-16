@@ -4,7 +4,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
  * Gráficos del Dashboard de Contratación Pública (v3, 2026-12-15), con la regla de la dueña: toda barra y todo punto llevan su
  * cifra a la vista, y el tipo de gráfico va según el dato (columnas para totales de cada mes, columnas apiladas para el reparto por
  * región, columnas arriba/abajo para altas y bajas, barras ordenadas para rankings). SVG y divs a mano, como el resto de los
- * tableros (sin librería de gráficos). El mes en curso es una estimación: se pinta rayado y se rotula «estimado».
+ * tableros (sin librería de gráficos). El mes en curso es una proyección: se pinta rayado y se rotula «proyección». Un mes cerrado
+ * sin cifra cargada (`sinDato` / valor null) no se dibuja: se rotula «sin dato» (2026-12-16).
  */
 
 const TINTA = '#100F31';
@@ -60,7 +61,7 @@ export function SeccionCP({ titulo, texto, accion, children }: { titulo: string;
 
 // ───────────────────────────── Columnas por mes, con el valor encima ─────────────────────────────
 
-export interface ColumnaMes { clave: string; etiqueta: string; valor: number; estimado?: boolean; nota?: string; detalle?: string }
+export interface ColumnaMes { clave: string; etiqueta: string; valor: number; estimado?: boolean; nota?: string; detalle?: string; sinDato?: boolean }
 
 export function ColumnasMes({ columnas, unidad = 'usd', promedio, color = '#2b6cb0', alto = 230, aria, onClick, resaltar }: {
   columnas: ColumnaMes[];
@@ -106,10 +107,12 @@ export function ColumnasMes({ columnas, unidad = 'usd', promedio, color = '#2b6c
         return (
           <g key={c.clave} className={clic ? 'cp3-clic' : undefined} onClick={clic} role={clic ? 'button' : undefined} tabIndex={clic ? 0 : undefined}
             onKeyDown={clic ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clic(); } } : undefined}>
-            <title>{`${c.etiqueta}: ${fmtValor(c.valor, unidad, false)}${c.estimado ? ' (estimado del mes completo)' : ''}${c.detalle ? ` · ${c.detalle}` : ''}`}</title>
+            <title>{`${c.etiqueta}: ${c.sinDato ? 'sin dato' : fmtValor(c.valor, unidad, false)}${c.estimado ? ' (proyección)' : ''}${c.detalle ? ` · ${c.detalle}` : ''}`}</title>
             <rect x={cx(i) - banda / 2} y={pt - 16} width={banda} height={alto - pt} fill="transparent" />
             <rect x={cx(i) - bw / 2} y={base - h} width={bw} height={h} rx={4} fill={c.estimado ? `url(#r${id})` : color} stroke={c.estimado ? color : 'none'} strokeDasharray={c.estimado ? '4 3' : undefined} strokeWidth={c.estimado ? 1.2 : 0} />
-            <text x={cx(i)} y={base - h - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill={TINTA}>{fmtValor(c.valor, unidad)}</text>
+            {c.sinDato
+              ? <text x={cx(i)} y={base - 6} textAnchor="middle" fontSize="10.5" fontStyle="italic" fill={SUAVE}>sin dato</text>
+              : <text x={cx(i)} y={base - h - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill={TINTA}>{fmtValor(c.valor, unidad)}</text>}
             <text x={cx(i)} y={alto - (conNota ? 20 : 6)} textAnchor="middle" fontSize="11.5" fontWeight={c.clave === resaltar ? 800 : 500} fill={c.clave === resaltar ? TINTA : SUAVE}>{c.etiqueta}</text>
             {c.nota && <text x={cx(i)} y={alto - 5} textAnchor="middle" fontSize="10.5" fontWeight={c.estimado ? 700 : 500} fill={c.estimado ? '#975a16' : SUAVE}>{c.nota}</text>}
           </g>
@@ -158,7 +161,7 @@ export function ColumnasApiladas({ etiquetas, series, estimado, alto = 250, aria
           return (
             <g key={e + i} className={onClick ? 'cp3-clic' : undefined} onClick={onClick ? () => onClick(i) : undefined} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
               onKeyDown={onClick ? (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onClick(i); } } : undefined}>
-              <title>{`${e}${est ? ' (estimado)' : ''}: ${series.map((s) => `${s.nombre} ${exactoUsd(s.valores[i] ?? 0)}`).join(' · ')} · Total ${exactoUsd(totales[i])}`}</title>
+              <title>{`${e}${est ? ' (proyección)' : ''}: ${series.map((s) => `${s.nombre} ${exactoUsd(s.valores[i] ?? 0)}`).join(' · ')} · Total ${exactoUsd(totales[i])}`}</title>
               <rect x={cx(i) - banda / 2} y={pt - 16} width={banda} height={alto - pt} fill="transparent" />
               {series.map((s) => {
                 const v = s.valores[i] ?? 0;
@@ -175,7 +178,7 @@ export function ColumnasApiladas({ etiquetas, series, estimado, alto = 250, aria
               })}
               <text x={cx(i)} y={y(totales[i]) - 6} textAnchor="middle" fontSize="12" fontWeight="700" fill={TINTA}>{compactoUsd(totales[i])}</text>
               <text x={cx(i)} y={alto - (estimado != null ? 20 : 6)} textAnchor="middle" fontSize="11.5" fill={SUAVE}>{e}</text>
-              {est && <text x={cx(i)} y={alto - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#975a16">estimado</text>}
+              {est && <text x={cx(i)} y={alto - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#975a16">proyección</text>}
             </g>
           );
         })}
@@ -304,11 +307,12 @@ export function Reparto({ partes, formato }: { partes: { clave: string; etiqueta
 
 // ───────────────────────────── Línea de valor mes a mes con TODOS los puntos rotulados ─────────────────────────────
 
-export interface PuntoLinea { clave: string; etiqueta: string; valor: number; estimado?: boolean; detalle?: string }
+/** `valor` null = mes cerrado sin cifra cargada: no se dibuja el punto y se rotula «sin dato». */
+export interface PuntoLinea { clave: string; etiqueta: string; valor: number | null; estimado?: boolean; detalle?: string }
 
 /**
  * Cómo crece el valor mes a mes (pedido de Leidy, 2026-12-16). Cada punto lleva su cifra; el mes en curso es un punto vacío con el
- * tramo punteado y la palabra «est.» bajo el mes. Al pasar el ratón: guía vertical y cuadro con la cifra exacta y el cambio.
+ * tramo punteado y la palabra «proy.» (proyección) bajo el mes; un mes sin cifra cargada dice «sin dato». Al pasar el ratón: guía vertical y cuadro con la cifra exacta y el cambio.
  */
 export function LineaValor({ puntos, alto = 260, aria, onClick, color = '#2b6cb0', resaltar }: {
   puntos: PuntoLinea[]; alto?: number; aria: string; onClick?: (p: PuntoLinea) => void; color?: string; resaltar?: string;
@@ -318,23 +322,23 @@ export function LineaValor({ puntos, alto = 260, aria, onClick, color = '#2b6cb0
   const { ref, W } = useAncho(420);
   const n = puntos.length;
   const pl = 50, pr = 18, pt = 26, pb = puntos.some((p) => p.estimado) ? 38 : 24;
-  const { tope, guias } = escala(Math.max(1, ...puntos.map((p) => p.valor)));
+  const { tope, guias } = escala(Math.max(1, ...puntos.map((p) => p.valor ?? 0)));
   const banda = (W - pl - pr) / Math.max(1, n);
   const cx = (i: number) => pl + banda * (i + 0.5);
   const y = (v: number) => pt + (1 - v / tope) * (alto - pt - pb);
-  const reales = puntos.map((p, i) => ({ p, i })).filter((x) => !x.p.estimado);
-  const tramo = (xs: { p: PuntoLinea; i: number }[]) => xs.map((x, k) => `${k === 0 ? 'M' : 'L'} ${cx(x.i).toFixed(1)} ${y(x.p.valor).toFixed(1)}`).join(' ');
+  const reales = puntos.map((p, i) => ({ p, i })).filter((x) => !x.p.estimado && x.p.valor != null);
+  const tramo = (xs: { p: PuntoLinea; i: number }[]) => xs.map((x, k) => `${k === 0 ? 'M' : 'L'} ${cx(x.i).toFixed(1)} ${y(x.p.valor ?? 0).toFixed(1)}`).join(' ');
   const ultimoReal = reales[reales.length - 1];
-  const estimados = puntos.map((p, i) => ({ p, i })).filter((x) => x.p.estimado);
+  const estimados = puntos.map((p, i) => ({ p, i })).filter((x) => x.p.estimado && x.p.valor != null);
   const area = reales.length > 1 ? `${tramo(reales)} L ${cx(ultimoReal.i).toFixed(1)} ${y(0)} L ${cx(reales[0].i).toFixed(1)} ${y(0)} Z` : '';
   // Rótulo arriba del punto; si el siguiente sube mucho y chocaría con la línea, va debajo.
   const debajo = (i: number) => {
     const a = puntos[i - 1]?.valor, b = puntos[i + 1]?.valor, v = puntos[i].valor;
-    return a != null && b != null && a > v && b > v && y(v) + 22 < y(0);
+    return v != null && a != null && b != null && a > v && b > v && y(v) + 22 < y(0);
   };
   const f = foco != null ? puntos[foco] : null;
   const previo = foco != null && foco > 0 ? puntos[foco - 1].valor : null;
-  const cambio = f && previo ? ((f.valor - previo) / previo) * 100 : null;
+  const cambio = f && f.valor != null && previo ? ((f.valor - previo) / previo) * 100 : null;
   return (
     <div ref={ref} className="cp3-lienzo cp3-linea" onMouseLeave={() => setFoco(null)}>
       <svg viewBox={`0 0 ${W} ${alto}`} width={W} height={alto} role="img" aria-label={aria} className="cp3-svg">
@@ -361,21 +365,27 @@ export function LineaValor({ puntos, alto = 260, aria, onClick, color = '#2b6cb0
           const clic = onClick ? () => onClick(p) : undefined;
           return (
             <g key={p.clave} className={clic ? 'cp3-clic' : undefined} onMouseEnter={() => setFoco(i)} onClick={clic}
-              role={clic ? 'button' : undefined} tabIndex={clic ? 0 : undefined} aria-label={`${p.etiqueta}: ${exactoUsd(p.valor)}${p.estimado ? ' estimado' : ''}`}
+              role={clic ? 'button' : undefined} tabIndex={clic ? 0 : undefined} aria-label={`${p.etiqueta}: ${p.valor == null ? 'sin dato' : exactoUsd(p.valor)}${p.estimado ? ' proyección' : ''}`}
               onFocus={() => setFoco(i)} onKeyDown={clic ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); clic(); } } : undefined}>
               <rect x={cx(i) - banda / 2} y={pt - 16} width={banda} height={alto - pt} fill="transparent" />
-              <circle cx={cx(i)} cy={y(p.valor)} r={foco === i ? 5.5 : 4.2} fill={p.estimado ? '#fff' : color} stroke={p.estimado ? color : '#fff'} strokeWidth={p.estimado ? 2 : 1.6} />
-              <text x={cx(i)} y={abajo ? y(p.valor) + 17 : y(p.valor) - 9} textAnchor="middle" fontSize="11" fontWeight="700" fill={TINTA} pointerEvents="none">{compactoUsd(p.valor)}</text>
+              {p.valor == null ? (
+                <text x={cx(i)} y={y(0) - 6} textAnchor="middle" fontSize="10.5" fontStyle="italic" fill={SUAVE} pointerEvents="none">sin dato</text>
+              ) : (
+                <>
+                  <circle cx={cx(i)} cy={y(p.valor)} r={foco === i ? 5.5 : 4.2} fill={p.estimado ? '#fff' : color} stroke={p.estimado ? color : '#fff'} strokeWidth={p.estimado ? 2 : 1.6} />
+                  <text x={cx(i)} y={abajo ? y(p.valor) + 17 : y(p.valor) - 9} textAnchor="middle" fontSize="11" fontWeight="700" fill={TINTA} pointerEvents="none">{compactoUsd(p.valor)}</text>
+                </>
+              )}
               <text x={cx(i)} y={alto - (pb > 30 ? 20 : 6)} textAnchor="middle" fontSize="11" fontWeight={p.clave === resaltar ? 800 : 500} fill={p.clave === resaltar ? TINTA : SUAVE} pointerEvents="none">{p.etiqueta}</text>
-              {p.estimado && <text x={cx(i)} y={alto - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#975a16" pointerEvents="none">est.</text>}
+              {p.estimado && <text x={cx(i)} y={alto - 5} textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#975a16" pointerEvents="none">proy.</text>}
             </g>
           );
         })}
       </svg>
       {f && foco != null && (
-        <div className="cp3-tip" style={{ left: Math.min(Math.max(cx(foco), 90), W - 90), top: Math.max(0, y(f.valor) - 78) }} role="status">
-          <strong>{f.etiqueta}{f.estimado ? ' · estimado' : ''}</strong>
-          <span>{exactoUsd(f.valor)}</span>
+        <div className="cp3-tip" style={{ left: Math.min(Math.max(cx(foco), 90), W - 90), top: Math.max(0, y(f.valor ?? 0) - 78) }} role="status">
+          <strong>{f.etiqueta}{f.estimado ? ' · proyección' : ''}</strong>
+          <span>{f.valor == null ? 'Sin dato' : exactoUsd(f.valor)}</span>
           {cambio != null && <span className={cambio >= 0 ? 'cp3-sube' : 'cp3-baja'}>{cambio >= 0 ? '▲' : '▼'} {Math.abs(cambio).toFixed(1)}% vs. mes anterior</span>}
           {f.detalle && <small>{f.detalle}</small>}
         </div>

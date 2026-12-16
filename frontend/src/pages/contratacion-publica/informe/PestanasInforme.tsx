@@ -13,7 +13,7 @@ import {
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
 import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLS_PROYECCION, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
-import { Rotulo, TablaRegiones } from './ResumenInforme';
+import { NOTA_PROYECCION, Rotulo, TablaRegiones } from './ResumenInforme';
 
 // Pestañas del informe dentro del Dashboard de Contratación Pública (v3.1, 2026-12-16). Cada tema una vez, con su gráfico según el
 // dato y sus cifras a la vista. Todas respetan los filtros de arriba (Mes, Tipo, Región) y cada tarjeta lleva a su detalle con esos
@@ -34,7 +34,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
     { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => <span className="truncate" title={f.entidad}>{f.entidad}</span>, ancho: 170 },
     { key: 'region', etiqueta: 'Región', filtro: { tipo: 'valores', getValues: (f) => { const r = f.region ?? 'SIN_REGION'; return { valor: r, etiqueta: ETQ_REGION[r] ?? r }; } }, celda: (f) => ETQ_REGION[f.region ?? 'SIN_REGION'] },
     ...inf.matriz.meses.map((m) => ({
-      key: m, etiqueta: `${soloMes(m).slice(0, 3)}${inf.enCurso && m === inf.mes ? ' est.' : ''}`, derecha: true,
+      key: m, etiqueta: `${soloMes(m).slice(0, 3)}${inf.enCurso && m === inf.mes ? ' proy.' : ''}`, derecha: true,
       filtro: { tipo: 'numero' as const, getValue: (f: FilaM) => f.celdas[m]?.monto ?? null },
       celda: (f: FilaM) => { const x = f.celdas[m]; return x ? <span title={`${nombreMes(m)}: ${dinero(x.monto)}${x.parcial ? ' (orden por días)' : ''}`} className={x.parcial ? 'cp3-parcial' : undefined}>{compactoUsd(x.monto)}</span> : <span style={{ color: '#cbd5e0' }}>·</span>; },
     })),
@@ -55,17 +55,21 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
       .catch(() => { if (vivo) setErrorEvo(true); });
     return () => { vivo = false; };
   }, [desde, hasta, nav.tipo, nav.region]);
-  const puntos = (evo?.puntos ?? []).map((p) => ({ clave: p.mes, etiqueta: mesEje(p.mes, hasta.slice(0, 4)), valor: p.valor, estimado: p.estimado, detalle: `${plural(p.contratos, 'orden', 'órdenes')} · ${plural(p.puestos, 'puesto', 'puestos')} · clic para ver el mes` }));
-  const primero = puntos.find((p) => p.valor > 0);
+  const puntos = (evo?.puntos ?? []).map((p) => ({ clave: p.mes, etiqueta: mesEje(p.mes, hasta.slice(0, 4)), valor: p.valor, estimado: p.estimado, detalle: `${p.valor == null ? 'sin dato de facturación cargado · ' : ''}${plural(p.contratos, 'orden', 'órdenes')} · ${plural(p.puestos, 'puesto', 'puestos')} · clic para ver el mes` }));
+  // El crecimiento se mide entre meses cerrados con cifra (sin la proyección del mes en curso).
+  const conCifra = puntos.filter((p) => !p.estimado && p.valor != null && p.valor > 0);
+  const primero = conCifra[0];
   const ultimo = puntos[puntos.length - 1];
-  const crecimiento = primero && ultimo && primero !== ultimo ? ((ultimo.valor - primero.valor) / primero.valor) * 100 : null;
+  const ultimoReal = conCifra[conCifra.length - 1];
+  const crecimiento = primero && ultimoReal && primero !== ultimoReal ? ((ultimoReal.valor! - primero.valor!) / primero.valor!) * 100 : null;
+  const sinDato = puntos.filter((p) => p.valor == null).length;
   const idsMes = inf.resumenMes.activos.map((a) => a.id);
 
   return (
     <div className="dash-pila">
       <Tarjeta
         titulo="Valor de la contratación mes a mes"
-        hint={`$ de cada mes${ultimo?.estimado ? `; ${soloMes(ultimo.clave).toLowerCase()} estimado al ${diaMes(inf.corte)}` : ''}. Clic en un mes para verlo.`}
+        hint={`${nav.tipo || nav.region ? '$ de cada mes calculado con las órdenes (hay filtros)' : '$ facturado de cada mes'}${ultimo?.estimado ? `; ${soloMes(ultimo.clave).toLowerCase()} es una proyección ${NOTA_PROYECCION}` : ''}${sinDato ? `; ${sinDato === 1 ? '1 mes' : `${sinDato} meses`} sin dato` : ''}. Clic en un mes para verlo.`}
         accion={
           <div className="cp3-rango">
             <label htmlFor="cp-desde">De</label>
@@ -82,10 +86,11 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
         {errorEvo ? <SinDatos texto="No se pudo cargar la evolución. Cambia el rango para reintentar." /> : !evo ? <SinDatos texto="Cargando..." /> : (
           <>
             <p className="cp3-cifras">
-              {crecimiento != null && <span>De {mesEje(primero!.clave, '')} a {mesEje(ultimo!.clave, '')}: <b className={crecimiento >= 0 ? 'cp3-sube' : 'cp3-baja'}>{crecimiento >= 0 ? '▲' : '▼'} {Math.abs(crecimiento).toFixed(1)}%</b></span>}
+              {crecimiento != null && <span>De {mesEje(primero!.clave, '')} a {mesEje(ultimoReal!.clave, '')}: <b className={crecimiento >= 0 ? 'cp3-sube' : 'cp3-baja'}>{crecimiento >= 0 ? '▲' : '▼'} {Math.abs(crecimiento).toFixed(1)}%</b></span>}
               <span>Acumulado {anio}{va.desde && va.hasta ? ` (${mesAbrev(va.desde)}–${mesAbrev(va.hasta)})` : ''}: <b>{dinero(va.total)}</b></span>
               <span>Promedio: <b>{dinero(va.promedio)}</b>/mes</span>
               {va.pico && <span>Mejor mes: <b>{va.pico.mes.split(' ')[0].toLowerCase()} {dinero(va.pico.valor)}</b></span>}
+              {va.estimado && <span>Proyección de {soloMes(va.estimado.mes).toLowerCase()}: <b>{dinero(va.estimado.valor)}</b> (no suma)</span>}
               {inf.kpis.mes.variacionAnioPct != null && <span>{mesTxt} frente a {mesAbrev(inf.mes)} {+anio - 1}: <b className={inf.kpis.mes.variacionAnioPct >= 0 ? 'cp3-sube' : 'cp3-baja'}>{inf.kpis.mes.variacionAnioPct >= 0 ? '▲' : '▼'} {Math.abs(inf.kpis.mes.variacionAnioPct).toFixed(1)}%</b></span>}
             </p>
             <LineaValor puntos={puntos} aria="Valor de la contratación mes a mes" alto={250} resaltar={inf.mes} onClick={(p) => nav.tab('facturacion', { mes: p.clave })} />
@@ -95,7 +100,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
 
       <Tarjeta
         titulo={`$ por entidad y mes · ${anio}`}
-        hint={`Con asterisco: la orden empezó o terminó a mitad de mes.${inf.enCurso ? ` ${soloMes(inf.mes)} es estimado.` : ''}`}
+        hint={`Reparto calculado con las órdenes por días de servicio. Con asterisco: la orden empezó o terminó a mitad de mes.${inf.enCurso ? ` ${soloMes(inf.mes)} es una proyección.` : ''}`}
         accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver entidades</BotonIr>}
       >
         <TablaFiltrable filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
@@ -104,7 +109,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
       <div id="entidades-activas">
         <Tarjeta
           titulo={`Órdenes con servicio en ${mesTxt}`}
-          hint={`${plural(inf.resumenMes.contratos, 'orden', 'órdenes')} · ${dinero(inf.kpis.mes.prorrateado)} del mes.`}
+          hint={`${plural(inf.resumenMes.contratos, 'orden', 'órdenes')} · ${dinero(inf.kpis.mes.prorrateado)} calculado con las órdenes por días de servicio.`}
           accion={<BotonIr onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>Ver en Contratos</BotonIr>}
         >
           <TablaFiltrable filas={inf.resumenMes.activos} columnas={COLS_ACTIVAS} clave={(x) => x.id} vacio="Sin órdenes con servicio en este mes." titulo="Órdenes del mes" />
@@ -427,7 +432,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
           <span className="cp3-ir">Ver puestos</span>
         </button>
         <button type="button" className="dash-kpi" onClick={() => nav.tab('facturacion')}>
-          <span className="dash-kpi-t">$ del mes{inf.enCurso ? ` (estimado al ${diaMes(inf.corte)})` : ''}</span>
+          <span className="dash-kpi-t">$ del mes por órdenes{inf.enCurso ? ` (proyección al ${diaMes(inf.corte)})` : ''}</span>
           <span className="dash-kpi-v">{dinero(r.prorrateado)}</span>
           <span className="dash-kpi-d"><Variacion pct={varVal} contra={previo} /></span>
           <span className="cp3-ir">Ver facturación</span>

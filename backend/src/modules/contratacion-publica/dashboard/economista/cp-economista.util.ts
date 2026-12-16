@@ -473,3 +473,43 @@ export function concentracionAnio(contratos: ContratoEco[], anio: number, hastaM
   const publicas = r2(filas.filter((x) => x.tipo !== 'PRIVADA').reduce((s, x) => s + x.valor, 0));
   return { meses: meses.length, desde: meses[0] ?? null, hasta: meses[meses.length - 1] ?? null, total, filas, top3Pct: filas[2]?.acumulado ?? filas[filas.length - 1]?.acumulado ?? 0, publicas, privadas: r2(total - publicas) };
 }
+
+/**
+ * Cifra de dinero de un mes en todo el Dashboard, el PDF y la hoja de cálculo (decisión de la dueña, 2026-12-16):
+ *  - mes CERRADO sin filtros → lo que el área facturó de verdad (CPFotoMensual 'FACTURADO_AREA'); si no está cargado, «sin dato»
+ *    (valor null: no se inventa ni se rellena con el cálculo).
+ *  - mes CERRADO con filtro de tipo/región/horas/armamento → el cálculo con las órdenes (lo facturado real no viene separado así).
+ *  - mes EN CURSO (o futuro) → proyección: Σ(valor mensual de cada orden × días con servicio ÷ días del mes). No se suma al acumulado.
+ */
+export type OrigenCifra = 'real' | 'calculado' | 'estimado' | 'sin_dato';
+export function cifraDelMes(
+  mes: string,
+  mesHoy: string,
+  sinFiltro: boolean,
+  facturado: Map<string, number>,
+  calcular: (mes: string) => number,
+): { valor: number | null; origen: OrigenCifra } {
+  if (mes >= mesHoy) return { valor: r2(calcular(mes)), origen: 'estimado' };
+  if (!sinFiltro) return { valor: r2(calcular(mes)), origen: 'calculado' };
+  const real = facturado.get(mes);
+  return real != null && Number.isFinite(real) ? { valor: r2(real), origen: 'real' } : { valor: null, origen: 'sin_dato' };
+}
+
+/** Acumulado, promedio y mejor mes de los meses cerrados con cifra (los «sin dato» y la proyección no cuentan). */
+export function acumuladoAnio(meses: { mes: string; etiqueta: string; valor: number | null; origen: OrigenCifra }[]) {
+  const cerrados = meses.filter((x) => x.origen !== 'estimado' && x.valor != null) as { mes: string; etiqueta: string; valor: number; origen: OrigenCifra }[];
+  const total = r2(cerrados.reduce((a, x) => a + x.valor, 0));
+  const pico = [...cerrados].sort((a, b) => b.valor - a.valor)[0];
+  const est = meses.find((x) => x.origen === 'estimado');
+  return {
+    total,
+    meses: cerrados.length,
+    desde: cerrados[0]?.mes ?? null,
+    hasta: cerrados[cerrados.length - 1]?.mes ?? null,
+    promedio: r2(total / Math.max(1, cerrados.length)),
+    pico: pico ? { mes: pico.etiqueta, valor: r2(pico.valor) } : null,
+    estimado: est && est.valor != null ? { mes: est.mes, valor: r2(est.valor) } : null,
+    sinDato: meses.filter((x) => x.origen === 'sin_dato').map((x) => x.mes),
+    real: cerrados.length > 0 && cerrados.every((x) => x.origen === 'real'),
+  };
+}

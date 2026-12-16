@@ -753,10 +753,15 @@ export interface PuntoEvolucion {
   porHoras: Record<string, { contratos: number; puestos: number; prorrateado: number }>;
   origen: 'foto' | 'reconstruido';
   facturadoArea: number | null;
-  /** $ del mes (la misma cifra que «Facturación mes a mes»); `estimado` = mes en curso. */
-  valor: number;
+  /** $ del mes (la misma cifra que «Facturación mes a mes»): facturado en meses cerrados (null = sin dato cargado), cálculo con
+   *  las órdenes si hay filtros, y proyección en el mes en curso (`estimado`). */
+  valor: number | null;
+  cifra?: OrigenCifraCP;
   estimado: boolean;
 }
+/** De dónde sale la cifra de un mes: real = lo facturado; calculado = con las órdenes (hay filtros); estimado = proyección del mes en
+ *  curso; sin_dato = mes cerrado sin cifra cargada. */
+export type OrigenCifraCP = 'real' | 'calculado' | 'estimado' | 'sin_dato';
 export interface EvolucionEconomista {
   hasta: string;
   meses: string[];
@@ -805,12 +810,12 @@ export interface InformeEconomista {
   filtros: Record<string, string | undefined>;
   kpis: {
     /** Solo meses cerrados: el mes en curso va aparte en `estimado` (no se suma como real). */
-    ventasAnio: { total: number; meses: number; desde: string | null; hasta: string | null; promedio: number; pico: { mes: string; valor: number } | null; estimado: { mes: string; valor: number } | null };
+    ventasAnio: { total: number; meses: number; desde: string | null; hasta: string | null; promedio: number; pico: { mes: string; valor: number } | null; estimado: { mes: string; valor: number } | null; sinDato: string[]; real: boolean };
     mes: {
-      /** La cifra del mes: la misma que su columna de «Facturación mes a mes» (área si la anotó; si no, la plataforma). */
-      facturado: number; estimado: boolean; origen: 'calculado' | 'estimado';
+      /** La cifra del mes: la misma que su columna de «Facturación mes a mes» (null = mes cerrado sin dato cargado). */
+      facturado: number | null; estimado: boolean; origen: OrigenCifraCP;
       prorrateado: number; mensual: number; contratos: number; puestos: number; entidades: number;
-      anterior: number; variacion: number; variacionPct: number | null; anioAnterior: number | null; variacionAnioPct: number | null;
+      anterior: number | null; variacion: number | null; variacionPct: number | null; anioAnterior: number | null; variacionAnioPct: number | null;
     };
     vigencia: {
       corte: string;
@@ -831,7 +836,7 @@ export interface InformeEconomista {
   /** Tipo y sector de cada entidad (por id). */
   entidadesInfo: Record<number, { tipo: string; sector: string | null }>;
   serie: PuntoEvolucion[];
-  ventasMes: { mes: string; etiqueta: string; valor: number; origen: 'calculado' | 'estimado' }[];
+  ventasMes: { mes: string; etiqueta: string; valor: number | null; origen: OrigenCifraCP }[];
   enCurso: boolean;
   conciliacion: { meses: number; desde: string; hasta: string; area: number; plataforma: number; diferencia: number; pct: number } | null;
   servicio: ServicioEco;
