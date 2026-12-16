@@ -13,6 +13,7 @@ import {
   getMantenimientosArma,
   mantenimientoArma,
   reactivarArma,
+  registrarInspeccionArma,
   registrarMantenimientoArma,
 } from '../../../services/inventario.service';
 import type {
@@ -34,16 +35,19 @@ import {
   TRABAJO_MANTENIMIENTO_LABEL,
 } from '../../../types/inventario';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
+import { getOpcionesBitacora } from '../../../services/bitacoras.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import DateInput from '../../../components/common/DateInput';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import { COLOR_MANTENIMIENTO, COLOR_RESULTADO, formatoFecha, hoyEcuador, mensajeError } from './inventarioUi';
+import Rastrillo from './Rastrillo';
+import InspeccionArmaForm, { aDatosInspeccion, faltaEnInspeccion, inspeccionInicial, type EstadoInspeccion } from './InspeccionArmaForm';
 
 const FECHA_MIN = '1950-01-01';
 const FECHA_MAX = '2100-12-31';
 
-function useScrollAlError(error: string) {
+export function useScrollAlError(error: string) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -52,7 +56,7 @@ function useScrollAlError(error: string) {
 }
 
 /** Registrar un arma o corregir sus datos. El estado (asignada, mantenimiento…) se cambia con sus propias acciones. */
-export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClose: () => void; onSaved: () => void }) {
+export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClose: () => void; onSaved: (aviso: string) => void }) {
   const [serie, setSerie] = useState(arma?.serie ?? '');
   const [clase, setClase] = useState<ClaseArma>(arma?.clase ?? 'PISTOLA');
   const [marca, setMarca] = useState(arma?.marca ?? '');
@@ -60,11 +64,17 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
   const [calibre, setCalibre] = useState(arma?.calibre ?? '');
   const [permisoNumero, setPermisoNumero] = useState(arma?.permisoNumero ?? '');
   const [permisoVence, setPermisoVence] = useState(arma?.permisoVence ?? '');
+  const [porteNumero, setPorteNumero] = useState(arma?.permisoPorteNumero ?? '');
+  const [porteVence, setPorteVence] = useState(arma?.permisoPorteVence ?? '');
+  const [origen, setOrigen] = useState(arma?.origen ?? '');
   const [notas, setNotas] = useState(arma?.notas ?? '');
   const [categoria, setCategoria] = useState<CategoriaArma | ''>(arma?.categoria ?? '');
   const [municiones, setMuniciones] = useState(arma?.municiones != null ? String(arma.municiones) : '');
   const [ciudad, setCiudad] = useState(arma?.ciudad ?? '');
   const [uso, setUso] = useState(arma?.uso ?? '');
+  // Solo al registrar: se puede inspeccionar el arma al recibirla (queda como su primera inspección).
+  const [inspeccionar, setInspeccionar] = useState(false);
+  const [inspeccion, setInspeccion] = useState<EstadoInspeccion>(inspeccionInicial());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useScrollAlError(error);
@@ -73,6 +83,10 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
     ev.preventDefault();
     if (!serie.trim()) return setError('Escribe el número de serie del arma.');
     if (municiones.trim() && !/^\d+$/.test(municiones.trim())) return setError('Las municiones deben ser un número entero.');
+    if (!arma && inspeccionar) {
+      const falta = faltaEnInspeccion(inspeccion);
+      if (falta) return setError(falta);
+    }
     setSaving(true);
     setError('');
     try {
@@ -84,6 +98,9 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
         calibre: calibre.trim() || null,
         permisoNumero: permisoNumero.trim() || null,
         permisoVence: permisoVence || null,
+        permisoPorteNumero: porteNumero.trim() || null,
+        permisoPorteVence: porteVence || null,
+        origen: origen.trim() || null,
         notas: notas.trim() || null,
         categoria: categoria || null,
         municiones: municiones.trim() ? Number(municiones.trim()) : null,
@@ -91,8 +108,8 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
         uso: uso.trim() || null,
       };
       if (arma) await actualizarArma(arma.id, datos);
-      else await crearArma(datos);
-      onSaved();
+      else await crearArma({ ...datos, ...(inspeccionar ? { inspeccion: aDatosInspeccion(inspeccion) } : {}) });
+      onSaved(arma ? `Datos guardados: ${datos.serie}.` : `Arma registrada: ${datos.serie}.`);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo guardar el arma.'));
     } finally {
@@ -107,13 +124,13 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
           <h3>{arma ? 'Editar arma' : 'Nueva arma'}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <form onSubmit={guardar}>
+        <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '2 1 220px' }}>
                 <label>Número de serie *</label>
-                <input type="text" value={serie} onChange={(e) => setSerie(e.target.value)} required />
+                <input type="text" value={serie} onChange={(e) => setSerie(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Clase</label>
@@ -136,15 +153,38 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
                 <input type="text" value={calibre} onChange={(e) => setCalibre(e.target.value)} placeholder="9 mm" />
               </div>
             </div>
+            <div className="form-group">
+              <label>¿De dónde viene?</label>
+              <input type="text" value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Compra, traspaso, donación…" list="origenes-arma" />
+              <datalist id="origenes-arma">
+                <option value="Compra" /><option value="Traspaso de otra empresa" /><option value="Donación" />
+              </datalist>
+              <small style={{ color: '#718096' }}>
+                {arma
+                  ? 'Opcional.'
+                  : 'Opcional. Aquí solo se registran las armas que entran por primera vez a la empresa. Si un arma vuelve de un puesto o del taller, no la registres de nuevo: búscala en la lista y usa «Devolver» o «Recibir».'}
+              </small>
+            </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>N.º de permiso</label>
+                <label>N.º de permiso de tenencia</label>
                 <input type="text" value={permisoNumero} onChange={(e) => setPermisoNumero(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>El permiso vence</label>
+                <label>La tenencia vence</label>
                 <DateInput value={permisoVence} onChange={setPermisoVence} />
-                <small style={{ color: '#718096' }}>Se avisa 30 días antes y no se puede asignar un arma con el permiso vencido.</small>
+                <small style={{ color: '#718096' }}>Se avisa 30 días antes; con la tenencia vencida el arma no se puede asignar.</small>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
+                <label>N.º de permiso de porte</label>
+                <input type="text" value={porteNumero} onChange={(e) => setPorteNumero(e.target.value)} />
+              </div>
+              <div className="form-group" style={{ flex: '1 1 200px' }}>
+                <label>El porte vence</label>
+                <DateInput value={porteVence} onChange={setPorteVence} />
+                <small style={{ color: '#718096' }}>Opcional. Si está vencido, el arma no cuenta como operativa.</small>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
@@ -173,6 +213,15 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
               <label>Notas</label>
               <textarea value={notas} onChange={(e) => setNotas(e.target.value)} rows={2} />
             </div>
+            {!arma && (
+              <>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, fontSize: '0.9rem', margin: '4px 0 8px' }}>
+                  <input type="checkbox" checked={inspeccionar} onChange={(e) => setInspeccionar(e.target.checked)} />
+                  Ya la revisé al recibirla: anotar su primera inspección
+                </label>
+                {inspeccionar && <InspeccionArmaForm value={inspeccion} onChange={setInspeccion} />}
+              </>
+            )}
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
@@ -182,6 +231,46 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
       </div>
     </div>
   );
+}
+
+export interface GrupoPuestos {
+  etiqueta: string;
+  puestos: { id: number; texto: string }[];
+}
+
+/**
+ * Puestos agrupados por entidad y contrato (sin repetir ninguno). Dentro de un contrato, dos puestos con el mismo nombre se
+ * distinguen con su número. Si no se pueden pedir los contratos, se usa la lista plana que recibe la pantalla.
+ */
+export function useGruposPuestos(plano: { id: number; texto: string }[]): GrupoPuestos[] {
+  const [grupos, setGrupos] = useState<GrupoPuestos[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    getOpcionesBitacora()
+      .then((opciones) => {
+        if (!vivo) return;
+        const vistos = new Set<number>();
+        const g = [...opciones]
+          .sort((a, b) => a.entidadNombre.localeCompare(b.entidadNombre, 'es') || a.numero.localeCompare(b.numero, 'es', { numeric: true }))
+          .map((c) => {
+            const unicos = c.puestos.filter((p) => !vistos.has(p.id) && vistos.add(p.id));
+            const veces = new Map<string, number>();
+            unicos.forEach((p) => veces.set(p.nombre.trim().toLowerCase(), (veces.get(p.nombre.trim().toLowerCase()) ?? 0) + 1));
+            return {
+              etiqueta: `${c.entidadNombre} · Contrato ${c.numero}`,
+              puestos: unicos
+                .map((p) => ({ id: p.id, texto: (veces.get(p.nombre.trim().toLowerCase()) ?? 0) > 1 ? `${p.nombre} (n.º ${p.id})` : p.nombre }))
+                .sort((a, b) => a.texto.localeCompare(b.texto, 'es', { numeric: true })),
+            };
+          })
+          .filter((x) => x.puestos.length > 0);
+        setGrupos(g);
+      })
+      .catch(() => { if (vivo) setGrupos([]); });
+    return () => { vivo = false; };
+  }, []);
+  if (grupos && grupos.length > 0) return grupos;
+  return plano.length > 0 ? [{ etiqueta: 'Puestos', puestos: plano }] : [];
 }
 
 /** Asignar un arma disponible a un guardia, a un puesto o a ambos (un guardia en un puesto). */
@@ -194,26 +283,43 @@ export function AsignarArmaModal({
   arma: Arma;
   puestos: { id: number; texto: string }[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (aviso: string) => void;
 }) {
   const [guardia, setGuardia] = useState({ nombre: '', cedula: '' });
   const [puestoId, setPuestoId] = useState('');
+  const [inspeccion, setInspeccion] = useState<EstadoInspeccion>(inspeccionInicial());
+  // Inspección «no apta»: queda anotada y el arma NO se asigna.
+  const [noAsignada, setNoAsignada] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useScrollAlError(error);
+  const grupos = useGruposPuestos(puestos);
+  const noOperativa = arma.operativa === false;
+  const eligio = !!guardia.cedula || !!puestoId;
 
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!guardia.cedula && !puestoId) return setError('Elige un guardia, un puesto o ambos.');
+    if (noOperativa) return setError(`Esta arma no está operativa (${arma.motivosNoOperativa.join(', ').toLowerCase()}): no se puede asignar.`);
+    if (!eligio) return setError('Elige un guardia, un puesto o ambos para poder asignar el arma.');
+    const falta = faltaEnInspeccion(inspeccion);
+    if (falta) return setError(falta);
     setSaving(true);
     setError('');
     try {
+      if (inspeccion.noApta) {
+        await registrarInspeccionArma(arma.id, aDatosInspeccion(inspeccion, 'ASIGNACION'));
+        setNoAsignada(true);
+        return;
+      }
       await asignarArma(arma.id, {
         puestoId: puestoId ? Number(puestoId) : null,
         guardiaCedula: guardia.cedula || null,
         guardiaNombre: guardia.nombre || null,
+        inspeccion: aDatosInspeccion(inspeccion),
       });
-      onSaved();
+      const puesto = grupos.flatMap((g) => g.puestos).find((p) => String(p.id) === puestoId);
+      const quien = [guardia.nombre, puesto ? `puesto ${puesto.texto}` : null].filter(Boolean).join(' · ');
+      onSaved(`Asignada: ${arma.serie} a ${quien}.`);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo asignar el arma.'));
     } finally {
@@ -223,26 +329,61 @@ export function AsignarArmaModal({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-sm" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Asignar arma {arma.serie}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <form onSubmit={guardar}>
+        <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
-            <EmpleadoSelect label="Guardia" source="OPERACIONES" value={guardia} onChange={setGuardia} />
-            <div className="form-group">
-              <label>Puesto</label>
-              <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
-                <option value="">-- Sin puesto --</option>
-                {puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-              </select>
-            </div>
+            {noAsignada ? (
+              <div className="form-error" style={{ background: '#fffaf0', borderColor: '#fbd38d', color: '#c05621' }}>
+                La inspección quedó anotada como NO APTA y el arma no se asignó. Envíala a mantenimiento desde el menú ⋯ de la fila.
+              </div>
+            ) : noOperativa ? (
+              <div className="form-error">
+                Esta arma no está operativa ({arma.motivosNoOperativa.join(', ').toLowerCase()}), por eso no se puede asignar. Regístrale un mantenimiento
+                o una inspección apta desde el menú ⋯ de la fila.
+              </div>
+            ) : (
+              <>
+                <div>
+                  <EmpleadoSelect label="Guardia" source="OPERACIONES" value={guardia} onChange={setGuardia} soloElegir />
+                </div>
+                <div className="form-group" style={{ margin: 0 }}>
+                  <label>Puesto</label>
+                  <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
+                    <option value="">-- Sin puesto --</option>
+                    {grupos.map((g) => (
+                      <optgroup key={g.etiqueta} label={g.etiqueta}>
+                        {g.puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </div>
+                {!eligio && <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#c05621' }}>Elige un guardia, un puesto o ambos.</div>}
+                <h4 style={{ margin: '6px 0 0', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Inspección antes de entregarla</h4>
+                <InspeccionArmaForm value={inspeccion} onChange={setInspeccion} />
+              </>
+            )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Asignando...' : 'Asignar'}</button>
+            {noAsignada ? (
+              <button type="button" className="auth-btn" onClick={() => onSaved(`Inspección anotada como no apta: ${arma.serie} no se asignó.`)}>Cerrar</button>
+            ) : (
+              <>
+                <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+                <button
+                  type="submit"
+                  className="auth-btn"
+                  disabled={saving || noOperativa || !eligio}
+                  title={noOperativa ? 'El arma no está operativa' : !eligio ? 'Elige un guardia, un puesto o ambos' : undefined}
+                >
+                  {saving ? 'Asignando...' : inspeccion.noApta ? 'Anotar inspección' : 'Asignar'}
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>
@@ -252,16 +393,36 @@ export function AsignarArmaModal({
 
 export type AccionArma = 'DEVOLVER' | 'MANTENIMIENTO' | 'BAJA';
 
-const TEXTOS: Record<AccionArma, { titulo: string; boton: string; etiqueta: string; obligatorio: boolean; ayuda: string }> = {
-  DEVOLVER: { titulo: 'Devolver arma', boton: 'Devolver al rastrillo', etiqueta: 'Observación', obligatorio: false, ayuda: 'Queda disponible en el rastrillo. Ej: estado en que vuelve.' },
-  MANTENIMIENTO: { titulo: 'Enviar a mantenimiento', boton: 'Enviar a mantenimiento', etiqueta: 'Qué necesita', obligatorio: true, ayuda: 'No se podrá asignar hasta que la reactives.' },
-  BAJA: { titulo: 'Dar de baja el arma', boton: 'Dar de baja', etiqueta: 'Motivo de la baja', obligatorio: true, ayuda: 'Deja de contar como arma de la empresa. El historial se conserva.' },
+const TEXTOS: Record<AccionArma, { titulo: string; boton: string; etiqueta: string; obligatorio: boolean; ayuda: React.ReactNode }> = {
+  DEVOLVER: {
+    titulo: 'Devolver arma',
+    boton: 'Devolver arma',
+    etiqueta: 'Observación',
+    obligatorio: false,
+    ayuda: <>La recibes en el <Rastrillo /> y queda libre para asignarla otra vez.</>,
+  },
+  MANTENIMIENTO: {
+    titulo: 'Enviar a mantenimiento',
+    boton: 'Enviar a mantenimiento',
+    etiqueta: 'Qué necesita',
+    obligatorio: true,
+    ayuda: 'El arma sale de servicio y no se puede asignar hasta que marques «Volvió del mantenimiento».',
+  },
+  BAJA: {
+    titulo: 'Dar de baja el arma',
+    boton: 'Dar de baja',
+    etiqueta: 'Motivo de la baja',
+    obligatorio: true,
+    ayuda: 'Deja de contar como arma de la empresa. El historial se conserva.',
+  },
 };
 
-/** Devolver, mandar a mantenimiento o dar de baja: las tres piden (o permiten) una nota que queda en el historial. */
-export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma; accion: AccionArma; onClose: () => void; onSaved: () => void }) {
+/** Devolver, mandar a mantenimiento o dar de baja. Al devolver se revisan los seis puntos del arma; las otras dos piden una nota para el historial. */
+export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma; accion: AccionArma; onClose: () => void; onSaved: (aviso: string) => void }) {
   const t = TEXTOS[accion];
+  const devolver = accion === 'DEVOLVER';
   const [motivo, setMotivo] = useState('');
+  const [inspeccion, setInspeccion] = useState<EstadoInspeccion>(inspeccionInicial());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useScrollAlError(error);
@@ -269,13 +430,25 @@ export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (t.obligatorio && !motivo.trim()) return setError(`Escribe: ${t.etiqueta.toLowerCase()}.`);
+    if (devolver) {
+      const falta = faltaEnInspeccion(inspeccion);
+      if (falta) return setError(falta);
+    }
     setSaving(true);
     setError('');
     try {
-      if (accion === 'DEVOLVER') await devolverArma(arma.id, motivo.trim() || undefined);
+      if (devolver) await devolverArma(arma.id, undefined, aDatosInspeccion(inspeccion, 'DEVOLUCION'));
       else if (accion === 'MANTENIMIENTO') await mantenimientoArma(arma.id, motivo.trim());
       else await bajaArma(arma.id, motivo.trim());
-      onSaved();
+      onSaved(
+        devolver
+          ? inspeccion.noApta
+            ? `Devuelta: ${arma.serie}. Quedó NO operativa porque la revisión salió «No apta».`
+            : `Devuelta: ${arma.serie} (disponible).`
+          : accion === 'MANTENIMIENTO'
+            ? `Enviada a mantenimiento: ${arma.serie}.`
+            : `Dada de baja: ${arma.serie}.`,
+      );
     } catch (err) {
       setError(mensajeError(err, 'No se pudo completar la acción.'));
     } finally {
@@ -285,19 +458,26 @@ export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-sm" onClick={(e) => e.stopPropagation()}>
+      <div className={devolver ? 'modal modal-ventas-md' : 'modal modal-ventas-sm'} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{t.titulo} {arma.serie}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <form onSubmit={guardar}>
+        <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
-            <div className="form-group">
-              <label>{t.etiqueta}{t.obligatorio ? ' *' : ''}</label>
-              <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
-              <small style={{ color: '#718096' }}>{t.ayuda}</small>
-            </div>
+            <p style={{ margin: 0, fontSize: '0.88rem', color: '#4a5568' }}>{t.ayuda}</p>
+            {devolver ? (
+              <>
+                <h4 style={{ margin: '4px 0 0', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Inspección al recibirla</h4>
+                <InspeccionArmaForm value={inspeccion} onChange={setInspeccion} />
+              </>
+            ) : (
+              <div className="form-group">
+                <label>{t.etiqueta}{t.obligatorio ? ' *' : ''}</label>
+                <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} />
+              </div>
+            )}
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
@@ -331,7 +511,7 @@ export function MantenimientoArmaModal({
   mantenimiento?: MantenimientoArma | null;
   modo?: 'REGISTRO' | 'VUELTA';
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (aviso: string) => void;
 }) {
   const [fecha, setFecha] = useState(mantenimiento?.fecha ?? hoyEcuador());
   const [fechaInvalida, setFechaInvalida] = useState(false);
@@ -393,7 +573,15 @@ export function MantenimientoArmaModal({
           return;
         }
       }
-      onSaved();
+      onSaved(
+        vuelta
+          ? `Volvió del mantenimiento: ${arma.serie} (disponible).`
+          : mantenimiento
+            ? `Mantenimiento corregido: ${arma.serie}.`
+            : ofreceSalir && aMantenimiento
+              ? `Mantenimiento registrado y arma enviada a mantenimiento: ${arma.serie}.`
+              : `Mantenimiento registrado: ${arma.serie}.`,
+      );
     } catch (err) {
       setError(mensajeError(err, 'No se pudo guardar el mantenimiento.'));
     } finally {
@@ -411,9 +599,16 @@ export function MantenimientoArmaModal({
           <h3>{titulo} · {arma.serie}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <form onSubmit={guardar}>
+        <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
+            {!mantenimiento && (
+              <p style={{ margin: 0, fontSize: '0.88rem', color: '#4a5568' }}>
+                {vuelta
+                  ? 'El arma estaba en mantenimiento y ya volvió: queda disponible y se anota el mantenimiento que se le hizo.'
+                  : 'Anota una revisión a fondo que se le hizo al arma (puede ser de hoy, pasada o futura). No cambia su estado: sigue asignada o disponible, como estaba.'}
+              </p>
+            )}
             <div style={fila}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>{vuelta ? 'Fecha en que volvió *' : 'Fecha del mantenimiento *'}</label>
@@ -456,7 +651,7 @@ export function MantenimientoArmaModal({
             )}
             {!vuelta && !mantenimiento && resultado === 'NO_APTA' && arma.estado === 'ASIGNADA' && (
               <div style={aviso}>
-                El arma salió «No apta» pero está asignada: para sacarla de servicio primero devuélvela al rastrillo (menú ⋯ de la fila) y luego envíala a mantenimiento.
+                El arma salió «No apta» pero está asignada: para sacarla de servicio primero devuélvela al <Rastrillo /> (menú ⋯ de la fila) y luego envíala a mantenimiento.
               </div>
             )}
             {vuelta && resultado === 'NO_APTA' && (
@@ -527,11 +722,13 @@ export function MantenimientoArmaModal({
 
 // ───────────── Ficha: estado de mantenimiento + historial completo del arma ─────────────
 
-const EVENTO_ORDEN = ['MANT', 'ASIGNACION', 'DEVOLUCION', 'MANTENIMIENTO', 'REACTIVACION', 'BAJA', 'EDICION', 'ALTA'];
+const EVENTO_ORDEN = ['MANT', 'INSPECCION', 'ASIGNACION', 'TRASLADO', 'DEVOLUCION', 'MANTENIMIENTO', 'REACTIVACION', 'BAJA', 'EDICION', 'ALTA'];
 const EVENTO_ETIQUETA: Record<string, string> = {
   MANT: 'Mantenimiento (revisión)',
+  INSPECCION: 'Inspección',
   ALTA: 'Registro del arma',
   ASIGNACION: 'Asignación',
+  TRASLADO: 'Traslado',
   DEVOLUCION: 'Devolución',
   MANTENIMIENTO: 'Salió a mantenimiento',
   REACTIVACION: 'Volvió del mantenimiento',

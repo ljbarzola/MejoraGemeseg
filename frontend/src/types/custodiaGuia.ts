@@ -70,6 +70,8 @@ export interface GuiaCustodia {
   /** Número de guía o pedido del propio cliente (texto libre, hasta 40 caracteres); aparte del número automático. */
   numeroGuiaCliente?: string;
   contactoSitio?: { nombre: string; telefono: string } | null;
+  /** Supervisor del viaje (M-090): texto libre; sale arriba en «Recursos asignados». */
+  supervisor?: string;
   /** Ajuste de este viaje; null = usa el del cliente o el general. */
   firmaMomento?: MomentoFirma | null;
   campos?: Record<string, ValorCampo>;
@@ -159,6 +161,8 @@ export interface ConfigCustodias extends ConfigSeguimiento, ConfigDocumentosCust
   firmaPorTipo?: FirmaPorTipo;
   /** Tipos de sello que ofrece el celular (sin «Otro», que siempre se ofrece al final con texto libre). */
   tiposSello?: string[];
+  /** M-087: horas antes de la salida desde las que el celular del custodio ve la ruta, el contenedor y la hora (0 = siempre; por defecto 2). */
+  horasDetalleCampo: number;
   firmasPorCliente: FirmaPorCliente[];
 }
 

@@ -13,6 +13,7 @@ import {
 import type { GuiaCustodia } from './custodia-guia.types';
 import { normalizarFotosPedidas, resolverFotosPedidas, type FotosPedidas } from './custodias-fotos-pedidas.util';
 import { normalizarTiposSello, resolverTiposSello } from './custodias-sellos.util';
+import { HORAS_DETALLE_CAMPO_DEFECTO, horasDetalleValidas } from './custodias-detalle-campo.util';
 import {
   CONFIG_SEGUIMIENTO_DEFECTO,
   aplicarConfigSeguimiento,
@@ -97,6 +98,7 @@ interface ConfigFila {
   paradaRadioM: number;
   puntoRutaRadioM: number;
   paradaMotivos: unknown;
+  horasDetalleCampo: number | null;
   controlDocumentos: unknown;
   envioAutomaticoLlegada: boolean;
   documentosAutomaticos: unknown;
@@ -120,6 +122,11 @@ export interface ConfigCustodias extends ConfigSeguimiento {
   tiposSello: string[];
   /** Código, versión y vigencia (BASC/ISO) de la guía y del reporte de trazabilidad; salen en la cabecera del PDF. */
   controlDocumentos: ControlDocumentos;
+  /**
+   * M-087 (2026-12-15): el celular del custodio muestra la ruta, el contenedor y la hora del viaje solo desde estas
+   * horas antes de la salida (0 = siempre visibles). Por defecto 2.
+   */
+  horasDetalleCampo: number;
   /** Al llegar el viaje (celular u oficina) el servidor envía solo los documentos al cliente. */
   envioAutomaticoLlegada: boolean;
   /** Qué documentos van en ese envío automático. */
@@ -190,6 +197,7 @@ export class CustodiasConfigService {
       paradaRadioM: f?.paradaRadioM ?? CONFIG_SEGUIMIENTO_DEFECTO.paradaRadioM,
       puntoRutaRadioM: f?.puntoRutaRadioM ?? CONFIG_SEGUIMIENTO_DEFECTO.puntoRutaRadioM,
       paradaMotivos: resolverMotivosParada(f?.paradaMotivos),
+      horasDetalleCampo: horasDetalleValidas(f?.horasDetalleCampo) ?? HORAS_DETALLE_CAMPO_DEFECTO,
       // Documentos para el cliente (Fase D): sin fila o sin guardar, el envío automático está activo con los dos documentos.
       controlDocumentos: resolverControlDocumentos(f?.controlDocumentos),
       envioAutomaticoLlegada: f?.envioAutomaticoLlegada !== false,
@@ -205,7 +213,7 @@ export class CustodiasConfigService {
       SELECT "firmaMomento", "firmaObligatoria", "correoCopias", "correoAsunto", "correoTexto", "telefonoOperaciones",
              "diasEnlaceFotos", "fotosPedidas", "firmaPorTipo", "tiposSello", "intervaloMarcacionMin",
              "ubicacionAutoMin", "toleranciaMarcacionMin", "paradaMinutos", "paradaRadioM", "puntoRutaRadioM",
-             "paradaMotivos", "controlDocumentos", "envioAutomaticoLlegada", "documentosAutomaticos",
+             "paradaMotivos", "horasDetalleCampo", "controlDocumentos", "envioAutomaticoLlegada", "documentosAutomaticos",
              "incluirNoRealizadasAutomatico"
       FROM "CustodiaConfig" WHERE "companyId" = ${companyId}`;
     const cfg = this.mapearConfig(filas[0]);
@@ -253,6 +261,7 @@ export class CustodiasConfigService {
       paradaRadioM?: unknown;
       puntoRutaRadioM?: unknown;
       paradaMotivos?: unknown;
+      horasDetalleCampo?: number;
       controlDocumentos?: unknown;
       envioAutomaticoLlegada?: boolean;
       documentosAutomaticos?: unknown;
@@ -307,6 +316,12 @@ export class CustodiasConfigService {
       throw new BadRequestException((err as Error).message);
     }
     const paradaMotivos = dto.paradaMotivos !== undefined ? JSON.stringify(seg.paradaMotivos) : null;
+    let horasDetalle = actual.horasDetalleCampo;
+    if (dto.horasDetalleCampo !== undefined) {
+      const h = horasDetalleValidas(dto.horasDetalleCampo);
+      if (h === null) throw new BadRequestException('Las horas para mostrar el viaje al custodio deben estar entre 0 y 72.');
+      horasDetalle = h;
+    }
     // Documentos para el cliente (Fase D): control BASC/ISO y envío automático. Solo se escribe lo que llegó.
     let controlDocumentos: string | null = null;
     if (dto.controlDocumentos !== undefined) {
@@ -343,6 +358,7 @@ export class CustodiasConfigService {
           "paradaRadioM" = ${seg.paradaRadioM},
           "puntoRutaRadioM" = ${seg.puntoRutaRadioM},
           "paradaMotivos" = COALESCE(${paradaMotivos}::jsonb, "paradaMotivos"),
+          "horasDetalleCampo" = ${horasDetalle},
           "controlDocumentos" = COALESCE(${controlDocumentos}::jsonb, "controlDocumentos"),
           "envioAutomaticoLlegada" = ${dto.envioAutomaticoLlegada ?? actual.envioAutomaticoLlegada},
           "documentosAutomaticos" = COALESCE(${documentosAutomaticos}::jsonb, "documentosAutomaticos"),

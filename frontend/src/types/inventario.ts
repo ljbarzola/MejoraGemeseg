@@ -100,6 +100,8 @@ export interface Articulo {
   estado: EstadoStock;
   alerta: boolean;
   reponer: number;
+  /** Meses de vida útil: con ellos el artículo «caduca» (chalecos). null = no caduca. */
+  vidaUtilMeses?: number | null;
 }
 
 export interface MovimientoInventario {
@@ -133,6 +135,19 @@ export interface NuevoMovimiento {
   estadoDevuelto?: 'NUEVO' | 'USADO' | 'DANADO' | null;
   motivo?: string | null;
   documento?: string | null;
+  /** Caducidad del lote que entra (solo ENTRADA). */
+  vence?: string | null;
+  /** Lote que se entrega (solo ENTREGA de lo que caduca): su fecha de caducidad. Sin esto el servidor toma el vigente que vence antes. */
+  lote?: string | null;
+  /** Se confirmó en pantalla que se entrega un lote vencido. */
+  confirmarVencido?: boolean;
+}
+
+export interface LotesArticulo {
+  fecha: string;
+  /** El artículo caduca (tiene vida útil o lotes con fecha). */
+  caduca: boolean;
+  lotes: { vence: string; disponible: number; estado: 'VENCIDO' | 'POR_VENCER_30' | 'POR_VENCER_90' | 'VIGENTE'; dias: number }[];
 }
 
 export interface Tenencia {
@@ -148,6 +163,10 @@ export interface Tenencia {
   puestoNombre: string | null;
   cantidad: number;
   ultimaFecha: string | null;
+  /** Caducidad del lote que vence primero de lo que tiene (null: no caduca o se entregó antes de anotar el lote). */
+  caduca?: string | null;
+  /** Cuántas unidades suyas ya están vencidas. */
+  vencidas?: number;
 }
 
 export interface Arma {
@@ -183,6 +202,26 @@ export interface Arma {
   mantenimiento: EstadoMantenimiento;
   /** Días que faltan para cumplir el plazo (negativo = ya pasó). */
   diasParaMantenimiento: number | null;
+  /** Fase 1: sin mantenimiento ni permiso vencido, sin «no apta» pendiente y fuera de mantenimiento. null = de baja. */
+  operativa: boolean | null;
+  motivosNoOperativa: string[];
+  ultimaInspeccion: { resultado: ResultadoMantenimiento; momento: MomentoInspeccion; fecha: string } | null;
+  /** Inspección con plazo: la inspección o el mantenimiento más reciente (un mantenimiento cuenta como inspección). null = nunca. */
+  ultimaRevision: string | null;
+  origenRevision: 'INSPECCION' | 'MANTENIMIENTO' | null;
+  diasDesdeRevision: number | null;
+  /** AL_DIA, POR_VENCER (faltan 30 días o menos), VENCIDO o SIN_REGISTRO (nunca). */
+  inspeccion: EstadoMantenimiento;
+  inspeccionPendiente: boolean;
+  proximaInspeccion: string | null;
+  diasParaInspeccion: number | null;
+  /** Permiso de PORTE (el de tenencia es permisoNumero/permisoVence). */
+  permisoPorteNumero: string | null;
+  permisoPorteVence: string | null;
+  permisoPorte: EstadoPermiso;
+  diasParaVencerPorte: number | null;
+  /** De dónde vino el arma: compra, regreso de un puesto, reparación… */
+  origen: string | null;
 }
 
 export interface MantenimientoArma {
@@ -226,13 +265,21 @@ export interface ResumenInventario {
   articulos: { total: number; porReponer: number; sobreMaximo: number };
   armas: {
     total: number;
+    /** Armas de baja: no cuentan en el total. */
+    bajas?: number;
     asignadas: number;
     disponibles: number;
     mantenimiento: number;
     permisosVencidos: number;
     permisosPorVencer: number;
     sinPermiso: number;
+    operativas: number;
+    /** % de armas operativas (null si no hay armas vigentes). */
+    porcentajeOperativas: number | null;
+    sinMantenimiento: number;
   };
+  noOperativas: { id: number; serie: string; clase: ClaseArma; marca: string | null; modelo: string | null; estado: EstadoArma; motivos: string[] }[];
+  caducidad: { vencidas: number; vencen30: number; vencen90: number; vigentes: number; reponer: number };
   reposicion: {
     id: number;
     tipo: TipoArticulo;
@@ -244,7 +291,30 @@ export interface ResumenInventario {
     reponer: number;
     estado: EstadoStock;
   }[];
+  /** Lo que hay en el rastrillo (la bodega o armería de Gemeseg). */
+  rastrillo: {
+    armasOperativas: number;
+    armasNoOperativas: number;
+    armasEnMantenimiento: number;
+    porClase: Partial<Record<ClaseArma, number>>;
+    chalecos: number;
+    uniformes: number;
+    municion: number;
+    otroEquipo: number;
+    material: { id: number; nombre: string; variante: string; unidad: string; enBodega: number; categoria: 'CHALECO' | 'UNIFORME' | 'MUNICION' | 'OTRO' }[];
+  };
+  inspecciones: {
+    plazoMeses: number;
+    pendientes: number;
+    nunca: number;
+    vencidas: number;
+    porVencer: number;
+    lista: { id: number; serie: string; clase: ClaseArma; estado: EstadoArma; ultima: string | null; dias: number | null; origen: 'INSPECCION' | 'MANTENIMIENTO' | null; tiene: string }[];
+  };
+  /** Puestos de contratos terminados que todavía tienen armas o material. */
+  contratosTerminados: { puestoId: number | null; puesto: string; contratoNumero: string | null; entidad: string; armas: number; equipo: number }[];
   permisos: {
+    tipo: 'TENENCIA' | 'PORTE';
     id: number;
     serie: string;
     clase: ClaseArma;
@@ -271,6 +341,12 @@ export interface DatosArma {
   municiones?: number | null;
   ciudad?: string | null;
   uso?: string | null;
+  permisoPorteNumero?: string | null;
+  permisoPorteVence?: string | null;
+  /** De dónde vino el arma (compra, regreso de un puesto, reparación…). */
+  origen?: string | null;
+  /** Solo al registrar: inspección al recibirla. */
+  inspeccion?: DatosInspeccion;
 }
 
 /** Respuesta de «Importar desde Excel» (vista previa o carga hecha). */
@@ -365,4 +441,93 @@ export interface DatosArticulo {
   stockMinimo?: number;
   stockMaximo?: number | null;
   activo?: boolean;
+  vidaUtilMeses?: number | null;
+}
+
+// ───────────── Fase 1 (2026-12-15): inspección del arma y caducidad ─────────────
+
+export type MomentoInspeccion = 'RECEPCION' | 'ASIGNACION' | 'DEVOLUCION' | 'REVISION';
+export type ItemInspeccion = 'CANON' | 'CORREDERA' | 'OXIDO' | 'CARGADORES' | 'SERIE' | 'ESTADO_GENERAL';
+/** Mismas claves que el servidor (inventario.util.ts); el orden es el de la pantalla. */
+export const ITEMS_INSPECCION: ItemInspeccion[] = ['CANON', 'CORREDERA', 'OXIDO', 'CARGADORES', 'SERIE', 'ESTADO_GENERAL'];
+export const ITEM_INSPECCION_LABEL: Record<ItemInspeccion, string> = {
+  CANON: 'Cañón sin torceduras ni obstrucciones',
+  CORREDERA: 'Corredera o cerrojo y mecanismo en buen estado',
+  OXIDO: 'Sin óxido ni golpes',
+  CARGADORES: 'Cargadores completos y funcionando',
+  SERIE: 'Número de serie legible',
+  ESTADO_GENERAL: 'Estado general bueno',
+};
+export const MOMENTO_INSPECCION_LABEL: Record<MomentoInspeccion, string> = {
+  RECEPCION: 'Al recibirla',
+  ASIGNACION: 'Al asignarla',
+  DEVOLUCION: 'Al devolverla',
+  REVISION: 'Revisión periódica',
+};
+
+/** Un puesto con lo que tiene hoy (pestaña «Puestos»). `puestoId` null = nombre cargado del Excel que no existe en la aplicación. */
+export type CategoriaMaterial = 'CHALECO' | 'UNIFORME' | 'MUNICION' | 'OTRO';
+export interface PuestoInventario {
+  key: string;
+  puestoId: number | null;
+  nombre: string;
+  contratoId: number | null;
+  contratoNumero: string | null;
+  contratoEstado: string | null;
+  contratoFechaFin: string | null;
+  contratoTerminado: boolean;
+  entidad: string;
+  tipoEntidad: string | null;
+  armas: Arma[];
+  equipo: { articuloId: number; articulo: string; variante: string; unidad: string; categoria: CategoriaMaterial; cantidad: number; tipoArticulo: TipoArticulo }[];
+  totalArmas: number;
+  armasSinInspeccion: number;
+  chalecos: number;
+  uniformes: number;
+  municion: number;
+  otroEquipo: number;
+  totalEquipo: number;
+}
+
+export interface InventarioPuestos {
+  puestos: PuestoInventario[];
+  contratosTerminados: ResumenInventario['contratosTerminados'];
+}
+
+export interface ConfigInventario {
+  mantenimientoMeses: number;
+  inspeccionMeses: number;
+}
+
+export interface DatosInspeccion {
+  momento?: MomentoInspeccion;
+  /** Día de la revisión (AAAA-MM-DD); sin él, hoy. */
+  fecha?: string;
+  items: { clave: ItemInspeccion; ok: boolean }[];
+  noApta?: boolean;
+  observaciones?: string | null;
+}
+
+/** Lotes con caducidad por artículo y plan de reposición (chalecos…). */
+export interface CaducidadArticulo {
+  id: number;
+  nombre: string;
+  variante: string;
+  tipo: TipoArticulo;
+  unidad: string;
+  vidaUtilMeses: number | null;
+  vencidas: number;
+  vencen30: number;
+  vencen90: number;
+  vigentes: number;
+  /** Unidades a reponer: vencidas + las que vencen en 90 días. */
+  reponer: number;
+  proximoVence: string | null;
+  lotes: { entrada: string; vence: string; cantidad: number; estado: 'VENCIDO' | 'POR_VENCER_30' | 'POR_VENCER_90' | 'VIGENTE'; dias: number }[];
+}
+
+export interface PlanCaducidad {
+  fecha: string;
+  articulos: CaducidadArticulo[];
+  totales: { vencidas: number; vencen30: number; vencen90: number; vigentes: number; reponer: number };
 }

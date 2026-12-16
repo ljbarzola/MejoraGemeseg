@@ -270,6 +270,10 @@ export class CustodiasGuiaService {
       guia.contactoSitio = null;
     }
 
+    // Supervisor del viaje (M-090): texto libre y opcional.
+    const supervisor = texto(entrada.supervisor, 120);
+    if (supervisor) guia.supervisor = supervisor;
+
     // Momento de la firma de este viaje
     if (entrada.firmaMomento === undefined || entrada.firmaMomento === null || entrada.firmaMomento === '') {
       guia.firmaMomento = null;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
 import {
   alarmasAbiertas, reactivarAlarma, registrarLecturaMonitoreo, silenciarAlarma, useMonitoreo,
 } from '../../services/monitoreo.store';
@@ -118,7 +119,7 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
       {atendiendo && <AtenderGrupoModal grupo={atendiendo} onClose={() => setAtendiendo(null)} />}
       {sinPermiso && (
         <div className="monitoreo-capa-modal">
-          <SoloAdminDialog accion="atienda esta alerta por ti (o te dé permiso de escribir en Operaciones)" onClose={() => setSinPermiso(false)} />
+          <SoloAdminDialog accion="atienda esta alerta por ti (o te marque como consola en Custodias → Configuración)" onClose={() => setSinPermiso(false)} />
         </div>
       )}
     </>
@@ -134,5 +135,11 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
 export default function MonitoreoGlobal() {
   const { canView, canWrite, isSuperAdmin, loading } = usePerm();
   if (loading || isSuperAdmin || !canView('CUSTODIAS')) return null;
-  return <MonitoreoGlobalActivo puedeEscribir={canWrite('CUSTODIAS')} />;
+  return <MonitoreoGlobalConsola puedeEscribir={canWrite('CUSTODIAS')} />;
+}
+
+/** M-086: quien es consola atiende alertas aunque no pueda editar viajes. */
+function MonitoreoGlobalConsola({ puedeEscribir }: { puedeEscribir: boolean }) {
+  const esConsola = useConsolaCustodias(!puedeEscribir);
+  return <MonitoreoGlobalActivo puedeEscribir={puedeEscribir || esConsola} />;
 }

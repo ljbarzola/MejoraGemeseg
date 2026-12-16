@@ -75,6 +75,7 @@ export default function ExportTableButton<T>({
   historial,
   disabled,
   disabledTitle,
+  etiqueta,
 }: {
   /** Nombre del listado: va en el título del archivo y del PDF («Oportunidades»). */
   titulo: string;
@@ -86,6 +87,8 @@ export default function ExportTableButton<T>({
   disabled?: boolean;
   /** Por qué está deshabilitado (si lo está por otra razón que no haber filas). */
   disabledTitle?: string;
+  /** Texto visible junto al icono («Exportar»): sin él el botón es solo el icono. */
+  etiqueta?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const sinFilas = rows.length === 0;
@@ -93,13 +96,14 @@ export default function ExportTableButton<T>({
     <>
       <button
         type="button"
-        className="btn-secondary icon-btn"
+        className={etiqueta ? 'btn-secondary' : 'btn-secondary icon-btn'}
+        style={etiqueta ? { display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' } : undefined}
         onClick={() => setAbierto(true)}
         disabled={disabled || sinFilas}
         title={disabled ? disabledTitle ?? 'No se puede exportar ahora' : sinFilas ? 'No hay filas para exportar' : 'Exportar lo que se ve en la tabla (Excel, PDF o CSV)'}
         aria-label="Exportar"
       >
-        <ArrowDownToLine size={16} />
+        <ArrowDownToLine size={16} />{etiqueta && <span>{etiqueta}</span>}
       </button>
       {abierto && (
         <ExportTableModal
