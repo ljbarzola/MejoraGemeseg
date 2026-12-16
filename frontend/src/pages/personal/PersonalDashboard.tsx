@@ -20,6 +20,7 @@ import { Cargando } from '../../components/ventas/dashboard/DashboardBits';
 import CifraGerencia from '../../components/evolucion/CifraGerencia';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useToast } from '../../contexts/ToastContext';
+import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import { getDashboardRrhh, getPerfilRrhh, type DashboardRrhh, type EstadoPerfil, type PerfilRrhh } from '../../services/padron.service';
 
 // Dashboard de RRHH (2026-12-09): reemplaza al informe mensual de personal. Cuatro pestañas (la elegida queda en la
@@ -156,6 +157,8 @@ export default function PersonalDashboard() {
       />
 
       {showHelp && <RrhhHelpModal onClose={() => setShowHelp(false)} />}
+
+      <AvisoDatosPendientes area="RRHH" />
 
       <PageTabs label="Vistas del Dashboard de Personal" value={pestana} onChange={cambiarPestana} tabs={PESTANAS} />
 

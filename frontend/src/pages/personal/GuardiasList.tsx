@@ -39,7 +39,7 @@ import FranjaKpisGuardias from '../../components/personal/padron/FranjaKpisGuard
 import SalidaPersonaModal from '../../components/personal/padron/SalidaPersonaModal';
 import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/personal/padron/CarpetaDriveCelda';
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
-import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
+import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
 import {
   CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, RANGOS_ANTIGUEDAD, RANGOS_EDAD,
@@ -159,7 +159,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
-  const [cargaN, setCargaN] = useState(0);
   const [asignaciones, setAsignaciones] = useState<AsignacionGuardia[]>([]);
   const [entidades, setEntidades] = useState<Entidad[]>([]);
   const [fichas, setFichas] = useState<GuardiaFichaPersonal[]>([]);
@@ -278,7 +277,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         setEntidades(e || []);
         setFichas(f || []);
         setFieldDefs(defs || []);
-        setCargaN((n) => n + 1);
       })
       .catch((err: any) => setError(mensajeDeError(err, 'No se pudo cargar el listado de personal.')))
       .finally(() => setLoading(false));
@@ -873,7 +871,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         ]} />
       )}
 
-      {!modoOperaciones && <ConflictosPadronAviso version={cargaN} puedeEscribir={canEdit} />}
+      {!modoOperaciones && <AvisoDatosPendientes area="RRHH" />}
 
       <div className="admin-section">
         {/* Filtros a la izquierda, acciones SIEMPRE a la derecha. "Limpiar"

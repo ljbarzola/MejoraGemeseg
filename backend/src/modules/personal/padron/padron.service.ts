@@ -6,6 +6,7 @@ import { personasParecidas } from '../../contratacion-publica/shared/personas-pa
 import { separarNombre } from '../utils/separar-nombre.util';
 import { MIGRACION_DATOS_DDL, SQL_MARCAR_MIGRACION } from '../../permissions/operaciones-seccion.schema';
 import { PADRON_DDL } from './padron.schema';
+import { DATOS_PENDIENTES_DDL } from '../../datos-pendientes/datos-pendientes.schema';
 import { PadronCoreService } from './padron-core.service';
 import { CustodiasPersonalService } from '../../custodias/custodias-personal.service';
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
@@ -175,7 +176,7 @@ export class PadronService implements OnModuleInit {
   // Tablas y columnas nuevas (todo aditivo). Un fallo no tumba el servidor: el módulo queda sin padrón y lo dice el log.
   async onModuleInit() {
     try {
-      for (const sql of [...GUARDIAS_LISTADO_DDL, ...PADRON_DDL]) await this.prisma.$executeRawUnsafe(sql);
+      for (const sql of [...GUARDIAS_LISTADO_DDL, ...PADRON_DDL, ...DATOS_PENDIENTES_DDL]) await this.prisma.$executeRawUnsafe(sql);
     } catch (err) {
       this.logger.warn(`No se pudo asegurar el esquema del padrón de personal: ${(err as Error).message}`);
       return;
@@ -579,10 +580,19 @@ export class PadronService implements OnModuleInit {
     }
   }
 
+  /**
+   * Un dato que no cuadra al unir los listados es un problema de RRHH (los datos de la persona), no «entre» áreas: se anota como
+   * aviso de datos pendientes de RRHH (`DatoPendiente`, con acceso rápido a la ficha). La tabla vieja `RrhhPersonaConflicto` ya
+   * no se escribe ni se muestra, pero no se borra: si una clave ya estaba allí (resuelta o no) no se vuelve a avisar.
+   */
   private async conflicto(companyId: number, tipo: string, clave: string, personaId: number | null, otraPersonaId: number | null, detalle: string, resuelto = false) {
     await this.prisma.$executeRaw`
-      INSERT INTO "RrhhPersonaConflicto" ("companyId", "tipo", "clave", "personaId", "otraPersonaId", "detalle", "resuelto")
-      VALUES (${companyId}, ${tipo}, ${clave}, ${personaId}, ${otraPersonaId}, ${detalle}, ${resuelto})
+      INSERT INTO "DatoPendiente" ("companyId", "area", "tipo", "clave", "cedula", "nombre", "detalle", "datos", "resuelto", "resueltoEn")
+      SELECT ${companyId}, 'RRHH', ${tipo}, ${clave}, g."cedula", COALESCE(g."nombre", ''), ${detalle},
+             jsonb_build_object('personaId', ${personaId}::int, 'otraPersonaId', ${otraPersonaId}::int, 'origen', 'union-padron'),
+             ${resuelto}::boolean, CASE WHEN ${resuelto}::boolean THEN now() END
+        FROM (SELECT ${personaId}::int AS id) p LEFT JOIN "OpGuardia" g ON g."id" = p.id AND g."companyId" = ${companyId}
+       WHERE NOT EXISTS (SELECT 1 FROM "RrhhPersonaConflicto" o WHERE o."companyId" = ${companyId} AND o."tipo" = ${tipo} AND o."clave" = ${clave})
       ON CONFLICT ("companyId", "tipo", "clave") DO NOTHING`;
   }
 
@@ -658,7 +668,7 @@ export class PadronService implements OnModuleInit {
           const carpetasIgual = carpetas.filter((x) => !esDocumentoReal(x.cedula) && claveNombre(x.employeeName) === k).length;
           if (candidatos.length === 1 && carpetasIgual === 1) {
             existente = candidatos[0];
-            await nuevoConflicto(companyId, 'ENLAZADO_POR_NOMBRE', String(existente.id), existente.id, null, `Enlazada por nombre (ninguna de las dos tenía cédula): «${existente.nombre}». Revisa que sea la misma persona.`, true);
+            await nuevoConflicto(companyId, 'ENLAZADO_POR_NOMBRE', String(existente.id), existente.id, null, `Se enlazó con el registro de RRHH solo por el nombre (ninguno tenía cédula): confirmar que es la misma persona.`, true);
           }
         }
 
@@ -677,16 +687,16 @@ export class PadronService implements OnModuleInit {
               "correo" = COALESCE("correo", ${ficha?.email ?? null})
             WHERE "id" = ${existente.id}`;
           if (parecidoNombres(existente.nombre, c.employeeName) < 0.5) {
-            await nuevoConflicto(companyId, 'NOMBRE_DISTINTO', String(existente.id), existente.id, null, `Misma cédula pero nombre distinto: el padrón dice «${existente.nombre}» y la carpeta de RRHH dice «${c.employeeName}». No se cambió ninguno.`);
+            await nuevoConflicto(companyId, 'NOMBRE_DISTINTO', String(existente.id), existente.id, null, `El nombre no coincide: figura como «${existente.nombre}» y como «${c.employeeName}». Confirmar la grafía correcta.`);
           }
           if (fechaFicha && existente.fechaIngreso && fechaFicha !== existente.fechaIngreso) {
-            await nuevoConflicto(companyId, 'FECHA_INGRESO_DISTINTA', String(existente.id), existente.id, null, `Fecha de ingreso distinta: el padrón dice ${existente.fechaIngreso} y la ficha de RRHH dice ${fechaFicha}. Se conservó la del padrón.`);
+            await nuevoConflicto(companyId, 'FECHA_INGRESO_DISTINTA', String(existente.id), existente.id, null, `La fecha de ingreso no coincide: figura el ${existente.fechaIngreso} y el ${fechaFicha}. Confirmar la correcta (se conserva ${existente.fechaIngreso}).`);
           }
           if (fuera && existente.activo) {
-            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', String(existente.id), existente.id, null, 'RRHH tiene registrada su salida, pero en el padrón sigue activo. Revisa si debe darse de baja (se conservó activo).');
+            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', String(existente.id), existente.id, null, 'Tiene una salida registrada pero sigue activo: confirmar si debe darse de baja.');
           }
           if (!fuera && !existente.activo) {
-            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', `${existente.id}-baja`, existente.id, null, 'Operaciones lo dio de baja, pero RRHH no tiene registrada su salida. Se conservó la baja.');
+            await nuevoConflicto(companyId, 'ESTADO_DISTINTO', `${existente.id}-baja`, existente.id, null, 'Está dado de baja pero no tiene registrada su salida: registrarla (fecha y motivo).');
           }
           continue;
         }
@@ -711,7 +721,7 @@ export class PadronService implements OnModuleInit {
         porClave.set(clave, nueva);
         const iguales = (porNombre.get(claveNombre(nombre)) ?? []).filter((p) => p.id !== nueva.id);
         for (const otra of iguales) {
-          await nuevoConflicto(companyId, 'POSIBLE_DUPLICADO', `${Math.min(nueva.id, otra.id)}-${Math.max(nueva.id, otra.id)}`, nueva.id, otra.id, `Dos personas con el mismo nombre y cédulas distintas (o una sin cédula): «${nombre}». No se unieron. Si son la misma, abre su ficha en Guardias, revisa la cédula correcta y registra la salida de la repetida.`);
+          await nuevoConflicto(companyId, 'POSIBLE_DUPLICADO', `${Math.min(nueva.id, otra.id)}-${Math.max(nueva.id, otra.id)}`, nueva.id, otra.id, `Hay dos personas con el mismo nombre («${nombre}») y cédulas distintas (o una sin cédula). Si son la misma, revisar la cédula correcta y registrar la salida de la repetida.`);
         }
         porNombre.set(claveNombre(nombre), [...(porNombre.get(claveNombre(nombre)) ?? []), nueva]);
       }

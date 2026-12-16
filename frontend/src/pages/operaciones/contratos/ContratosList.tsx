@@ -10,6 +10,7 @@ import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { TIPO_ENTIDAD_LABEL, type CPContrato } from '../../../types/contratacion-publica';
 import EnlaceEntidad from '../../../components/contratacion-publica/EnlaceEntidad';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
+import AvisoDatosPendientes from '../../../components/datos-pendientes/AvisoDatosPendientes';
 import CPComoFunciona from '../../../components/contratacion-publica/CPComoFunciona';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
@@ -130,6 +131,8 @@ export default function ContratosList() {
           )
         }
       />
+
+      <AvisoDatosPendientes area={enCP ? 'CONTRATACION_PUBLICA' : 'OPERACIONES'} />
 
       {error && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>

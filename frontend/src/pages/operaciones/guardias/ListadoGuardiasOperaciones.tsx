@@ -6,6 +6,7 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
+import AvisoDatosPendientes from '../../../components/datos-pendientes/AvisoDatosPendientes';
 import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
@@ -196,6 +197,8 @@ export default function ListadoGuardiasOperaciones() {
         description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Aquí puedes editar toda la ficha de una persona (haz clic en su nombre). Las altas y bajas quedan registradas con su fecha y motivo, y cada baja abre su trámite de salida igual que en RRHH."
         actions={acciones}
       />
+
+      {!enCustodias && <AvisoDatosPendientes area="OPERACIONES" />}
 
       <ErrorBanner mensaje={error} />
 

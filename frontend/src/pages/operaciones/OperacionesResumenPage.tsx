@@ -11,6 +11,7 @@ import FilterField from '../../components/common/FilterField';
 import BitacorasResumen from './bitacoras/BitacorasResumen';
 import PuestosHoy from './PuestosHoy';
 import AvisoHorasCodigos from '../../components/operaciones/AvisoHorasCodigos';
+import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import PuntualidadVista from './puntualidad/PuntualidadVista';
 import PuestosTurnoVista from './PuestosTurnoVista';
 
@@ -67,6 +68,7 @@ export default function OperacionesResumenPage() {
       {vista === 'hoy' && (
       <>
       <AvisoHorasCodigos />
+      <AvisoDatosPendientes area="OPERACIONES" />
 
       <PuestosHoy />
       </>

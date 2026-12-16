@@ -57,9 +57,18 @@ function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; tit
  * ficha (por la clave de la persona). En edición la cédula no se toca (se pone con «Poner cédula»).
  * Los errores del servidor salen dentro de la ventana (FormModal los trae a la vista).
  */
+/** Datos con los que se abre el alta ya llenos (p. ej. desde un aviso de datos pendientes). Solo el alta; la persona los revisa y guarda. */
+export interface InicialPersona {
+  apellidos?: string; nombres?: string; cedula?: string; cargo?: string; fechaIngreso?: string; sexo?: string;
+  lugarResidencia?: string; ultimoEntrenamiento?: string; entrenamientoVence?: string; nivelI?: boolean | null; nivelII?: boolean | null;
+  telefono?: string; correo?: string;
+}
+
 export default function PersonaPadronModal({
-  persona, onClose, onGuardado, esCustodioInicial = false, onPuestosCambiados,
+  persona, onClose, onGuardado, esCustodioInicial = false, onPuestosCambiados, inicial,
 }: {
+  /** Alta con datos ya llenos (se ignora al editar). */
+  inicial?: InicialPersona | null;
   /** Si viene, es edición; si no, alta. */
   persona?: PersonaPadron | null;
   onClose: () => void;
@@ -77,29 +86,29 @@ export default function PersonaPadronModal({
   const soloLectura = modulo === 'CONTRATACION_PUBLICA' || !canWrite(modulo);
   const puedeEditarPuestos = !soloLectura && (modulo === 'RRHH' || modulo === 'OPERACIONES');
   const [esCustodio, setEsCustodio] = useState(persona?.esCustodio ?? esCustodioInicial);
-  const [apellidos, setApellidos] = useState(persona?.apellidos ?? '');
-  const [nombres, setNombres] = useState(persona?.nombres ?? '');
+  const [apellidos, setApellidos] = useState(persona?.apellidos ?? inicial?.apellidos ?? '');
+  const [nombres, setNombres] = useState(persona?.nombres ?? inicial?.nombres ?? '');
   // Cédula: en el alta se escribe; en la edición solo se puede escribir si la persona aún no tiene (como en la ficha de siempre).
-  const [cedula, setCedula] = useState('');
+  const [cedula, setCedula] = useState(persona ? '' : (inicial?.cedula ?? ''));
   // La cédula escrita en la edición se pone una sola vez (si luego falla otro paso, al reintentar no se repite).
   const [cedulaPuesta, setCedulaPuesta] = useState(false);
-  const [cargo, setCargo] = useState(persona?.cargo ?? '');
-  const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? '');
+  const [cargo, setCargo] = useState(persona?.cargo ?? inicial?.cargo ?? '');
+  const [fechaIngreso, setFechaIngreso] = useState(persona?.fechaIngreso?.slice(0, 10) ?? inicial?.fechaIngreso ?? '');
   const [notas, setNotas] = useState(persona?.notas ?? '');
   // Datos personales y entrenamiento del listado (headcount de RRHH): viven en la persona, no en los campos de la ficha.
-  const [sexo, setSexo] = useState(persona?.sexo ?? '');
+  const [sexo, setSexo] = useState(persona?.sexo ?? inicial?.sexo ?? '');
   const [estadoCivil, setEstadoCivil] = useState(persona?.estadoCivil ?? '');
-  const [lugarResidencia, setLugarResidencia] = useState(persona?.lugarResidencia ?? '');
-  const [ultimoEntrenamiento, setUltimoEntrenamiento] = useState(persona?.ultimoEntrenamiento ?? '');
-  const [entrenamientoVence, setEntrenamientoVence] = useState(persona?.entrenamientoVence ?? '');
-  const [nivelI, setNivelI] = useState<boolean | null>(persona?.nivelI ?? null);
-  const [nivelII, setNivelII] = useState<boolean | null>(persona?.nivelII ?? null);
+  const [lugarResidencia, setLugarResidencia] = useState(persona?.lugarResidencia ?? inicial?.lugarResidencia ?? '');
+  const [ultimoEntrenamiento, setUltimoEntrenamiento] = useState(persona?.ultimoEntrenamiento ?? inicial?.ultimoEntrenamiento ?? '');
+  const [entrenamientoVence, setEntrenamientoVence] = useState(persona?.entrenamientoVence ?? inicial?.entrenamientoVence ?? '');
+  const [nivelI, setNivelI] = useState<boolean | null>(persona?.nivelI ?? inicial?.nivelI ?? null);
+  const [nivelII, setNivelII] = useState<boolean | null>(persona?.nivelII ?? inicial?.nivelII ?? null);
   const [periodos, setPeriodos] = useState<PeriodosPersona | null>(null);
   const [periodosError, setPeriodosError] = useState(false);
   // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
   const [campos, setCampos] = useState<Record<string, string>>(() => ({
-    ...(persona?.telefono ? { telefono: persona.telefono } : {}),
-    ...(persona?.correo ? { email: persona.correo } : {}),
+    ...((persona ? persona.telefono : inicial?.telefono) ? { telefono: (persona ? persona.telefono : inicial?.telefono) as string } : {}),
+    ...((persona ? persona.correo : inicial?.correo) ? { email: (persona ? persona.correo : inicial?.correo) as string } : {}),
   }));
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
   // Sube cada vez que se asigna o quita un puesto: recarga el «Historial de puestos».

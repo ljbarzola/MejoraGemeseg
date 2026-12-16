@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
+import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import FilterField from '../../components/common/FilterField';
 import FiltroFecha from '../../components/common/FiltroFecha';
 import RowActionsMenu from '../../components/common/RowActionsMenu';
@@ -126,6 +127,8 @@ export default function DashboardCPPage() {
         title="Dashboard"
         description="Cómo va todo de un vistazo: entidades públicas y privadas, el valor y el estado de los contratos, lo que vence pronto, si los documentos llegan a tiempo y en qué provincias estamos."
       />
+
+      <AvisoDatosPendientes area="CONTRATACION_PUBLICA" />
 
       <PageTabs
         label="Vistas del Dashboard"
