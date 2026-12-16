@@ -575,8 +575,12 @@ export function TabEntregas({ data, nav }: { data: DashboardCP; nav: NavCP }) {
       </KpiFila>
       <div className="cp3-grid cp3-grid--3">
         <Tarjeta titulo="Atrasos por entidad" accion={<BotonIr onClick={() => nav.entidades(e.porEntidad.filter((x) => x.total > 0).map((x) => x.entidadId), queFiltros(nav, 'Con documentos'))}>Ver en Entidades</BotonIr>}>
-          <RankingCP filas={e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${x.atrasadas} de ${x.total}` }))} color={ROJO} vacio="Sin documentos en el mes."
-            onClick={(f) => nav.ruta(`/contratacion-publica/entidades/${f.clave}`)} />
+          <RankingCP filas={[
+              ...e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${x.atrasadas} de ${x.total}`, total: x.total })),
+              // Pedidos a nombre de entidades sin registrar: una sola fila discreta, sin entrar a la ficha de ninguna entidad.
+              ...(e.otras ? [{ clave: 0, etiqueta: 'Otras (sin registrar)', valor: e.otras.atrasadas, texto: `${e.otras.atrasadas} de ${e.otras.total}`, total: e.otras.total, color: '#a0aec0' }] : []),
+            ].sort((a, b) => b.valor - a.valor || b.total - a.total)} color={ROJO} vacio="Sin documentos en el mes."
+            onClick={(f) => nav.ruta(f.clave === 0 ? '/contratacion-publica/mis-documentos' : `/contratacion-publica/entidades/${f.clave}`)} />
         </Tarjeta>
         {op && (
           <Tarjeta titulo="Bitácoras por entidad" accion={<BotonIr onClick={() => nav.ruta('/operaciones/bitacoras')}>Ver bitácoras</BotonIr>}>

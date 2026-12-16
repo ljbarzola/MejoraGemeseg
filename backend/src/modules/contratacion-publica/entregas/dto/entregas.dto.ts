@@ -115,3 +115,31 @@ export class SaveCarpetaEntregasDto {
   @MaxLength(500)
   driveFolderId: string;
 }
+
+/** Pedido a nombre de una entidad que no está registrada (Por entregar › Nuevo documento › «Otra»). */
+export class CreateSolicitudSinRegistrarDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Escribe el nombre de la entidad.' })
+  @MaxLength(200)
+  entidadNombre: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(200)
+  motivo?: string;
+
+  @IsInt()
+  @Min(2000)
+  @Max(2100)
+  anio: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(12)
+  mes: number;
+}
+
+export class VincularSolicitudDto {
+  @IsInt()
+  entidadId: number;
+}

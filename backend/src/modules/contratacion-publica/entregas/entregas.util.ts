@@ -126,3 +126,69 @@ export function extraerIdArchivoDrive(url: string): string | null {
     /[?&]id=([A-Za-z0-9_-]+)/.exec(url);
   return m ? m[1] : null;
 }
+
+/** Nombre mostrado de un pedido sin entidad registrada que quedó sin nombre (no debería pasar). */
+export const NOMBRE_SIN_REGISTRAR = 'Entidad sin registrar';
+
+// Palabras que no distinguen una entidad de otra («Gobierno Autónomo Descentralizado Municipal de X» ≈ «Municipio de X»).
+// «Municipio», «ministerio», «hospital»… SÍ cuentan: distinguen un tipo de entidad de otro.
+const PALABRAS_VACIAS = new Set([
+  'de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'en', 'para', 'sa', 'cia', 'ltda',
+  'gobierno', 'autonomo', 'descentralizado', 'gad', 'canton', 'cantonal', 'ilustre',
+]);
+const EQUIVALENTES: Record<string, string> = { municipal: 'municipio' };
+
+/** Palabras que cuentan de un nombre: sin tildes, en minúscula y sin las que no distinguen. */
+export function palabrasDeNombre(nombre: string): string[] {
+  return nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(' ')
+    .filter((p) => p.length > 1 && !PALABRAS_VACIAS.has(p))
+    .map((p) => EQUIVALENTES[p] ?? p);
+}
+
+/**
+ * ¿Dos nombres de entidad se parecen lo bastante como para ofrecer «¿Es esta entidad?»? Solo sugiere: nunca vincula
+ * solo. Parecen iguales si tienen las mismas palabras, si todas las de uno (que tiene al menos dos) están en el otro, o
+ * si más de la mitad de las palabras del conjunto total coinciden.
+ */
+export function nombresParecidos(a: string, b: string): boolean {
+  const pa = new Set(palabrasDeNombre(a));
+  const pb = new Set(palabrasDeNombre(b));
+  if (pa.size === 0 || pb.size === 0) return false;
+  const comunes = [...pa].filter((p) => pb.has(p)).length;
+  if (comunes === 0) return false;
+  if (comunes === pa.size && comunes === pb.size) return true;
+  if ((comunes === pa.size && pa.size >= 2) || (comunes === pb.size && pb.size >= 2)) return true;
+  const union = new Set([...pa, ...pb]).size;
+  return comunes / union > 0.5;
+}
+
+/** Nombre que se muestra de una solicitud: el de la entidad registrada o, si no hay, el que se escribió. */
+export function nombreDeSolicitud(s: {
+  entidad?: { nombre: string } | null;
+  entidadNombre?: string | null;
+}): string {
+  return s.entidad?.nombre ?? s.entidadNombre?.trim() ?? NOMBRE_SIN_REGISTRAR;
+}
+
+/**
+ * A dónde lleva el aviso de una solicitud: a la entidad si está registrada; si no, a «Por entregar» con la solicitud
+ * abierta (no hay ficha de entidad a la cual ir).
+ */
+export function enlaceDeSolicitud(entidadId: number | null, solicitudId: number): string {
+  return entidadId === null
+    ? `/contratacion-publica/mis-documentos?solicitud=${solicitudId}`
+    : `/contratacion-publica/entidades/${entidadId}?solicitud=${solicitudId}`;
+}
+
+/** Los ids de entidad que sí existen (los pedidos sin registrar traen null). */
+export function idsDeEntidades(ids: (number | null)[]): number[] {
+  return ids.filter((id): id is number => id !== null);
+}
+
+export const MENSAJE_SOLO_ENLACE =
+  'Este pedido es de una entidad sin registrar, así que no hay carpeta en Drive para guardar archivos. Pega un enlace.';

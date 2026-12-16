@@ -447,13 +447,20 @@ export interface CPEntregaDocumento {
   revisadoAt: string | null;
   responsables: { id: number; nombre: string }[];
   esMia: boolean;
+  /** Pedido de una entidad sin registrar: no hay carpeta de Drive, solo se entrega con un enlace. */
+  soloEnlace?: boolean;
   puedeEntregar: boolean;
 }
 
 export interface CPSolicitudMensual {
   id: number;
-  entidadId: number;
+  /** null = pedido a nombre de una entidad que no está registrada (el nombre escrito va en entidadNombre). */
+  entidadId: number | null;
   entidadNombre: string;
+  sinRegistrar?: boolean;
+  motivo?: string | null;
+  /** Solo para el personal de CP: una entidad registrada después cuyo nombre se parece al escrito. */
+  entidadSugerida?: { id: number; nombre: string } | null;
   anio: number;
   mes: number;
   periodoCiclo?: string | null;
@@ -512,8 +519,11 @@ export interface CPDocumentoBandeja {
   solicitudId: number;
   anio: number;
   mes: number;
-  entidadId: number;
+  /** null = pedido de una entidad sin registrar. */
+  entidadId: number | null;
   entidadNombre: string;
+  sinRegistrar?: boolean;
+  motivoPedido?: string | null;
   // Solo en "Por aprobar":
   departmentName?: string | null;
   origen?: 'ARCHIVO' | 'ENLACE' | null;

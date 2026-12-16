@@ -2831,7 +2831,12 @@ model CPEntidadCampo {
 // no existe una plantilla fija por entidad.
 model CPSolicitudMensual {
   id        Int       @id @default(autoincrement())
-  entidadId Int
+  // Nulo = pedido a nombre de una entidad que NO está registrada (p. ej. una subasta en la que se quiere
+  // participar): el nombre escrito va en `entidadNombre`. No crea CPEntidadPublica ni cuenta en el dashboard.
+  entidadId Int?
+  entidadNombre String?
+  // Motivo opcional del pedido sin entidad registrada («Subasta / proceso por participar», «Otro»…).
+  motivo    String?
   anio      Int
   mes       Int
   // BORRADOR | ENVIADA. En BORRADOR nadie recibe avisos todavía.
@@ -2842,7 +2847,7 @@ model CPSolicitudMensual {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  entidad  CPEntidadPublica     @relation(fields: [entidadId], references: [id], onDelete: Cascade)
+  entidad  CPEntidadPublica?    @relation(fields: [entidadId], references: [id], onDelete: Cascade)
   company  Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   entregas CPEntregaDocumento[]
 

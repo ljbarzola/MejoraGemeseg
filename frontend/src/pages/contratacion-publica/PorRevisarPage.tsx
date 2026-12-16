@@ -18,6 +18,7 @@ import { usePerm } from '../../contexts/PermissionsContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import SinRegistrarTag from '../../components/contratacion-publica/SinRegistrarTag';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { formatoFecha, mensajeError, tituloMes } from '../../utils/entregasCp';
 
@@ -75,7 +76,7 @@ export default function PorRevisarPage() {
   // Filtros en la cabecera de cada columna.
   const cf = useColumnFilters<CPDocumentoBandeja>(filas, [
     { key: 'nombre', etiqueta: 'Documento', tipo: 'texto', getValue: (f) => f.nombre },
-    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: String(f.entidadId), etiqueta: f.entidadNombre }) },
+    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: f.entidadId === null ? `sin-registrar:${f.entidadNombre}` : String(f.entidadId), etiqueta: f.entidadNombre }) },
     { key: 'mes', etiqueta: 'Mes', tipo: 'fecha', soloDia: true, getValue: (f) => `${f.anio}-${String(f.mes).padStart(2, '0')}-01` },
     { key: 'entregadoPor', etiqueta: 'Entregó', tipo: 'valores', vacio: 'Sin dato', getValues: (f) => f.entregadoPorNombre },
     { key: 'entregadoAt', etiqueta: 'Entregado', tipo: 'fecha', getValue: (f) => f.entregadoAt },
@@ -205,7 +206,7 @@ export default function PorRevisarPage() {
                         </span>
                       )}
                     </td>
-                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span></td>
+                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span>{f.sinRegistrar && <SinRegistrarTag motivo={f.motivoPedido} />}</td>
                     <td><span className="truncate">{tituloMes(f.anio, f.mes, f.periodoCiclo)}</span></td>
                     <td>
                       <span className="truncate">{f.entregadoPorNombre ?? '—'}</span>

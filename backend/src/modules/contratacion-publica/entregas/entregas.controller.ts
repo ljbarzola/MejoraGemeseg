@@ -27,10 +27,12 @@ import { Actor, EntregasService } from './entregas.service';
 import {
   CreateEntregaDto,
   CreateSolicitudDto,
+  CreateSolicitudSinRegistrarDto,
   EntregarDto,
   RechazarEntregaDto,
   SaveCarpetaEntregasDto,
   UpdateEntregaDto,
+  VincularSolicitudDto,
 } from './dto/entregas.dto';
 
 const SECCION = 'CONTRATACION_PUBLICA';
@@ -117,6 +119,32 @@ export class EntregasController {
     @Req() req: AuthedRequest,
   ) {
     return this.service.crearSolicitud(entidadId, dto, await this.actor(req));
+  }
+
+  // Pedidos a nombre de una entidad que NO está registrada («Otra» en Por entregar › Nuevo documento).
+  @Get('solicitudes-sin-registrar')
+  @Section(SECCION, 'write')
+  async listarSinRegistrar(@Req() req: AuthedRequest) {
+    return this.service.listarSolicitudesSinRegistrar(await this.actor(req));
+  }
+
+  @Post('solicitudes-sin-registrar')
+  @Section(SECCION, 'write')
+  async crearSinRegistrar(
+    @Body() dto: CreateSolicitudSinRegistrarDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.service.crearSolicitudSinRegistrar(dto, await this.actor(req));
+  }
+
+  @Post('solicitudes/:id/vincular')
+  @Section(SECCION, 'write')
+  async vincular(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: VincularSolicitudDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.service.vincularSolicitud(id, dto.entidadId, await this.actor(req));
   }
 
   @Get('solicitudes/:id')

@@ -34,11 +34,17 @@ import { PermissionsService } from '../../permissions/permissions.service';
 import {
   CreateEntregaDto,
   CreateSolicitudDto,
+  CreateSolicitudSinRegistrarDto,
   EntregarDto,
   RechazarEntregaDto,
   UpdateEntregaDto,
 } from './dto/entregas.dto';
 import {
+  enlaceDeSolicitud,
+  idsDeEntidades,
+  MENSAJE_SOLO_ENLACE,
+  nombreDeSolicitud,
+  nombresParecidos,
   diasEntre,
   estaVencida,
   extraerIdArchivoDrive,
@@ -113,8 +119,8 @@ export class EntregasService {
   }
 
   /** El ciclo de una solicitud: las fechas que realmente cubre («24 ago – 23 sep» y no «septiembre»). */
-  async cicloDeSolicitud(companyId: number, entidadId: number, anio: number, mes: number): Promise<CicloMensual> {
-    const corte = (await this.cortesPorEntidad(companyId, [entidadId])).get(entidadId) ?? null;
+  async cicloDeSolicitud(companyId: number, entidadId: number | null, anio: number, mes: number): Promise<CicloMensual> {
+    const corte = entidadId === null ? null : ((await this.cortesPorEntidad(companyId, [entidadId])).get(entidadId) ?? null);
     return cicloDelMes(anio, mes, corte);
   }
 
@@ -125,8 +131,8 @@ export class EntregasService {
   }
 
   /** «septiembre de 2026» o, con ciclo, «septiembre de 2026, ciclo 24 ago – 23 sep» (para los avisos). */
-  private async periodoLegible(companyId: number, entidadId: number, anio: number, mes: number): Promise<string> {
-    const corte = (await this.cortesPorEntidad(companyId, [entidadId])).get(entidadId) ?? null;
+  private async periodoLegible(companyId: number, entidadId: number | null, anio: number, mes: number): Promise<string> {
+    const corte = entidadId === null ? null : ((await this.cortesPorEntidad(companyId, [entidadId])).get(entidadId) ?? null);
     const ciclo = this.textoCiclo(anio, mes, corte);
     return `${nombreMes(mes)} de ${anio}${ciclo ? `, ciclo ${ciclo}` : ''}`;
   }
@@ -225,17 +231,24 @@ export class EntregasService {
             nombre: r.user.fullName,
           })),
           esMia,
+          // Sin entidad registrada no hay carpeta de Drive: solo se entrega con enlace.
+          soloEnlace: s.entidadId === null,
           puedeEntregar:
             s.estado === 'ENVIADA' &&
             (esMia || actor.puedeEscribir) &&
             e.estado !== 'APROBADO',
         };
       });
-    const corteEntidad = (await this.cortesPorEntidad(actor.companyId, [s.entidadId])).get(s.entidadId) ?? null;
+    const corteEntidad = s.entidadId === null ? null : ((await this.cortesPorEntidad(actor.companyId, [s.entidadId])).get(s.entidadId) ?? null);
+    const sinRegistrar = s.entidadId === null;
     return {
       id: s.id,
       entidadId: s.entidadId,
-      entidadNombre: s.entidad.nombre,
+      entidadNombre: nombreDeSolicitud(s),
+      sinRegistrar,
+      motivo: sinRegistrar ? s.motivo : null,
+      // «¿Es la entidad X?»: solo lo ve el personal de CP, y solo si después se registró una entidad parecida.
+      entidadSugerida: sinRegistrar && actor.puedeEscribir ? await this.entidadParecida(s, actor.companyId) : null,
       anio: s.anio,
       mes: s.mes,
       periodoCiclo: this.textoCiclo(s.anio, s.mes, corteEntidad),
@@ -243,6 +256,117 @@ export class EntregasService {
       enviadaAt: s.enviadaAt,
       entregas,
     };
+  }
+
+  // ------------------------------------------- pedidos sin entidad registrada
+
+  /**
+   * Pedidos hechos a nombre de una entidad que no está registrada (p. ej. una subasta en la que se quiere participar).
+   * El nombre vive solo en la solicitud: no crea entidad, ni carpeta de Drive, ni cuenta en el dashboard de entidades.
+   * Solo para el personal de CP (arma pedidos); resumen igual al de una entidad registrada.
+   */
+  async listarSolicitudesSinRegistrar(actor: Actor) {
+    const solicitudes = await this.prisma.cPSolicitudMensual.findMany({
+      where: { companyId: actor.companyId, entidadId: null },
+      include: {
+        entregas: { select: { estado: true, fechaLimite: true } },
+      },
+      orderBy: [{ anio: 'desc' }, { mes: 'desc' }, { id: 'desc' }],
+    });
+    const hoy = hoyEcuador();
+    return solicitudes.map((s) => ({
+      id: s.id,
+      entidadNombre: nombreDeSolicitud(s),
+      motivo: s.motivo,
+      anio: s.anio,
+      mes: s.mes,
+      periodoCiclo: null as string | null,
+      estado: s.estado,
+      total: s.entregas.length,
+      pendientes: s.entregas.filter((e) => e.estado === 'PENDIENTE').length,
+      entregadas: s.entregas.filter((e) => e.estado === 'ENTREGADO').length,
+      aprobadas: s.entregas.filter((e) => e.estado === 'APROBADO').length,
+      rechazadas: s.entregas.filter((e) => e.estado === 'RECHAZADO').length,
+      vencidas: s.entregas.filter((e) => estaVencida(e.estado, e.fechaLimite, hoy)).length,
+    }));
+  }
+
+  /**
+   * Busca (o crea) el pedido de ese mes para ese nombre escrito. El mismo nombre, sin importar mayúsculas ni espacios,
+   * en el mismo mes, es el mismo pedido: los documentos se agregan ahí. Nace ENVIADA: no hay ficha de entidad desde
+   * donde enviar un borrador, así que los responsables reciben el aviso apenas se agrega cada documento.
+   */
+  async crearSolicitudSinRegistrar(dto: CreateSolicitudSinRegistrarDto, actor: Actor) {
+    const nombre = dto.entidadNombre.trim().replace(/\s+/g, ' ');
+    if (!nombre) throw new BadRequestException('Escribe el nombre de la entidad.');
+    const existente = await this.prisma.cPSolicitudMensual.findFirst({
+      where: {
+        companyId: actor.companyId,
+        entidadId: null,
+        anio: dto.anio,
+        mes: dto.mes,
+        entidadNombre: { equals: nombre, mode: 'insensitive' },
+      },
+    });
+    if (existente) return this.obtenerSolicitud(existente.id, actor);
+    const creada = await this.prisma.cPSolicitudMensual.create({
+      data: {
+        entidadId: null,
+        entidadNombre: nombre,
+        motivo: dto.motivo?.trim() || null,
+        anio: dto.anio,
+        mes: dto.mes,
+        estado: 'ENVIADA',
+        enviadaAt: new Date(),
+        companyId: actor.companyId,
+        createdBy: actor.userId,
+      },
+    });
+    return this.obtenerSolicitud(creada.id, actor);
+  }
+
+  /** «Vincular a una entidad»: el pedido pasa a apuntar a una entidad ya registrada. Opcional; nada lo pide. */
+  async vincularSolicitud(id: number, entidadId: number, actor: Actor) {
+    const s = await this.cargarSolicitud(id, actor.companyId);
+    if (s.entidadId !== null) {
+      throw new BadRequestException('Esta solicitud ya pertenece a una entidad registrada.');
+    }
+    const entidad = await this.getEntidad(entidadId, actor.companyId);
+    const choque = await this.prisma.cPSolicitudMensual.findUnique({
+      where: { entidadId_anio_mes: { entidadId, anio: s.anio, mes: s.mes } },
+    });
+    if (choque) {
+      throw new ConflictException(
+        `${entidad.nombre} ya tiene una solicitud de ${nombreMes(s.mes)} de ${s.anio}. Pasa ahí los documentos y elimina este pedido.`,
+      );
+    }
+    await this.prisma.cPSolicitudMensual.update({
+      where: { id },
+      data: { entidadId, entidadNombre: null, motivo: null },
+    });
+    return this.obtenerSolicitud(id, actor);
+  }
+
+  /** Una entidad registrada cuyo nombre se parece al escrito en el pedido (para ofrecer «¿Es esta?»), o null. */
+  private async entidadParecida(
+    s: { id: number; anio: number; mes: number; entidadNombre: string | null },
+    companyId: number,
+  ): Promise<{ id: number; nombre: string } | null> {
+    if (!s.entidadNombre) return null;
+    const candidatas = (
+      await this.prisma.cPEntidadPublica.findMany({
+        where: { companyId, archivada: false },
+        select: { id: true, nombre: true },
+      })
+    ).filter((e) => nombresParecidos(s.entidadNombre as string, e.nombre));
+    if (candidatas.length === 0) return null;
+    // Las que ya tienen solicitud de ese mes no sirven: vincular chocaría.
+    const ocupadas = await this.prisma.cPSolicitudMensual.findMany({
+      where: { entidadId: { in: candidatas.map((e) => e.id) }, anio: s.anio, mes: s.mes },
+      select: { entidadId: true },
+    });
+    const ocupadasIds = new Set(idsDeEntidades(ocupadas.map((o) => o.entidadId)));
+    return candidatas.find((e) => !ocupadasIds.has(e.id)) ?? null;
   }
 
   // --------------------------------------------------------------- solicitud
@@ -355,7 +479,7 @@ export class EntregasService {
       await this.avisar([userId], actor.companyId, {
         titulo: 'Documentos por entregar',
         mensaje:
-          `Tienes ${docs.length} documento(s) por entregar a Contratación Pública para ${s.entidad.nombre} (${periodo}). ` +
+          `Tienes ${docs.length} documento(s) por entregar a Contratación Pública para ${nombreDeSolicitud(s)} (${periodo}). ` +
           `El más próximo vence el ${formatoFecha(proxima)}.`,
         link: this.link(s.entidadId, s.id),
         correo: true,
@@ -392,7 +516,7 @@ export class EntregasService {
     if (s.estado === 'ENVIADA') {
       await this.avisar(responsableIds, actor.companyId, {
         titulo: 'Nuevo documento por entregar',
-        mensaje: `Se te asignó "${creada.nombre}" para ${s.entidad.nombre} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Vence el ${formatoFecha(creada.fechaLimite)}.`,
+        mensaje: `Se te asignó "${creada.nombre}" para ${nombreDeSolicitud(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Vence el ${formatoFecha(creada.fechaLimite)}.`,
         link: this.link(s.entidadId, s.id),
         correo: true,
       });
@@ -450,7 +574,7 @@ export class EntregasService {
     if (s.estado === 'ENVIADA') {
       const nombre = dto.nombre?.trim() || e.nombre;
       const fecha = nuevaFecha ?? e.fechaLimite;
-      const ctx = `${s.entidad.nombre} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)})`;
+      const ctx = `${nombreDeSolicitud(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)})`;
       await this.avisar(agregados, actor.companyId, {
         titulo: 'Nuevo documento por entregar',
         mensaje: `Se te asignó "${nombre}" para ${ctx}. Vence el ${formatoFecha(fecha)}.`,
@@ -513,7 +637,7 @@ export class EntregasService {
       e.estado === 'RECHAZADO' ? ' Fue rechazado: hay que entregarlo de nuevo.' : '';
     await this.avisar(destinatarios, actor.companyId, {
       titulo: 'Recordatorio de documento',
-      mensaje: `Recuerda entregar "${e.nombre}" para ${e.solicitud.entidad.nombre} (${await this.periodoLegible(actor.companyId, e.solicitud.entidadId, e.solicitud.anio, e.solicitud.mes)}): ${cuando}.${rechazado}`,
+      mensaje: `Recuerda entregar "${e.nombre}" para ${nombreDeSolicitud(e.solicitud)} (${await this.periodoLegible(actor.companyId, e.solicitud.entidadId, e.solicitud.anio, e.solicitud.mes)}): ${cuando}.${rechazado}`,
       link: this.link(e.solicitud.entidadId, e.solicitudId),
       correo: true,
     });
@@ -530,6 +654,7 @@ export class EntregasService {
   ): Promise<{ url: string }> {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
+    if (e.solicitud.entidadId === null) throw new BadRequestException(MENSAJE_SOLO_ENLACE);
 
     const ext = path.extname(file.originalname).toLowerCase();
     if (!EXTENSIONES_PERMITIDAS.includes(ext)) {
@@ -543,7 +668,7 @@ export class EntregasService {
       // un cambio de nombre no crea otra). Si falta la carpeta raíz, avisa con
       // un mensaje claro en vez de fallar con el error genérico de Drive.
       const entidadFolder = await this.entidades.carpetaDeEntidad(
-        e.solicitud.entidadId,
+        e.solicitud.entidadId as number,
         actor.companyId,
       );
       const mesFolder = await this.asegurarSubcarpeta(
@@ -573,6 +698,9 @@ export class EntregasService {
   async entregar(id: number, dto: EntregarDto, actor: Actor) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
+    if (e.solicitud.entidadId === null && dto.origen === 'ARCHIVO') {
+      throw new BadRequestException(MENSAJE_SOLO_ENLACE);
+    }
     const url = dto.url.trim();
     if (!/^https?:\/\/\S+$/i.test(url)) {
       throw new BadRequestException(
@@ -625,7 +753,7 @@ export class EntregasService {
     );
     await this.avisar(destinatarios, actor.companyId, {
       titulo: 'Documento entregado',
-      mensaje: `${persona?.fullName ?? 'Alguien'} entregó "${e.nombre}" para ${s.entidad.nombre} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Falta revisarlo.`,
+      mensaje: `${persona?.fullName ?? 'Alguien'} entregó "${e.nombre}" para ${nombreDeSolicitud(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Falta revisarlo.`,
       link: this.link(s.entidadId, s.id),
       correo: false,
     });
@@ -647,7 +775,7 @@ export class EntregasService {
     nuevaUrl: string,
     companyId: number,
   ): Promise<void> {
-    if (e.origen !== 'ARCHIVO' || !e.url) return;
+    if (e.origen !== 'ARCHIVO' || !e.url || e.solicitud.entidadId === null) return;
     const fileId = extraerIdArchivoDrive(e.url);
     if (!fileId || fileId === extraerIdArchivoDrive(nuevaUrl)) return;
 
@@ -699,7 +827,7 @@ export class EntregasService {
       actor.companyId,
       {
         titulo: 'Documento aprobado',
-        mensaje: `"${e.nombre}" para ${e.solicitud.entidad.nombre} fue aprobado${revisor ? ` por ${revisor}` : ''}.`,
+        mensaje: `"${e.nombre}" para ${nombreDeSolicitud(e.solicitud)} fue aprobado${revisor ? ` por ${revisor}` : ''}.`,
         link: this.link(e.solicitud.entidadId, e.solicitud.id),
         correo: false,
       },
@@ -724,7 +852,7 @@ export class EntregasService {
       actor.companyId,
       {
         titulo: 'Documento rechazado',
-        mensaje: `"${e.nombre}" para ${e.solicitud.entidad.nombre} fue rechazado. Motivo: ${motivo}. Entrégalo de nuevo antes del ${formatoFecha(e.fechaLimite)}.`,
+        mensaje: `"${e.nombre}" para ${nombreDeSolicitud(e.solicitud)} fue rechazado. Motivo: ${motivo}. Entrégalo de nuevo antes del ${formatoFecha(e.fechaLimite)}.`,
         link: this.link(e.solicitud.entidadId, e.solicitud.id),
         correo: true,
       },
@@ -792,7 +920,7 @@ export class EntregasService {
     );
     const fileId =
       e.origen === 'ARCHIVO' && e.url ? extraerIdArchivoDrive(e.url) : null;
-    if (!fileId) throw noDisponible;
+    if (!fileId || e.solicitud.entidadId === null) throw noDisponible;
 
     try {
       const entidad = await this.getEntidad(e.solicitud.entidadId, actor.companyId);
@@ -958,12 +1086,15 @@ export class EntregasService {
             id: true,
             anio: true,
             mes: true,
+            entidadId: true,
+            entidadNombre: true,
+            motivo: true,
             entidad: { select: { id: true, nombre: true } },
           },
         },
       },
     });
-    const cortes = await this.cortesPorEntidad(actor.companyId, filas.map((f) => f.solicitud.entidad.id));
+    const cortes = await this.cortesPorEntidad(actor.companyId, idsDeEntidades(filas.map((f) => f.solicitud.entidadId)));
     const orden = (f: (typeof filas)[number]) =>
       f.estado === 'RECHAZADO' ? 0 : estaVencida(f.estado, f.fechaLimite, hoy) ? 1 : 2;
     return filas
@@ -992,9 +1123,11 @@ export class EntregasService {
         solicitudId: f.solicitud.id,
         anio: f.solicitud.anio,
         mes: f.solicitud.mes,
-        periodoCiclo: this.textoCiclo(f.solicitud.anio, f.solicitud.mes, cortes.get(f.solicitud.entidad.id)),
-        entidadId: f.solicitud.entidad.id,
-        entidadNombre: f.solicitud.entidad.nombre,
+        periodoCiclo: this.textoCiclo(f.solicitud.anio, f.solicitud.mes, f.solicitud.entidadId === null ? null : cortes.get(f.solicitud.entidadId)),
+        entidadId: f.solicitud.entidadId,
+        entidadNombre: nombreDeSolicitud(f.solicitud),
+        sinRegistrar: f.solicitud.entidadId === null,
+        motivoPedido: f.solicitud.entidadId === null ? f.solicitud.motivo : null,
       }));
   }
 
@@ -1014,12 +1147,15 @@ export class EntregasService {
             id: true,
             anio: true,
             mes: true,
+            entidadId: true,
+            entidadNombre: true,
+            motivo: true,
             entidad: { select: { id: true, nombre: true } },
           },
         },
       },
     });
-    const cortes = await this.cortesPorEntidad(actor.companyId, filas.map((f) => f.solicitud.entidad.id));
+    const cortes = await this.cortesPorEntidad(actor.companyId, idsDeEntidades(filas.map((f) => f.solicitud.entidadId)));
     return filas.map((f) => ({
       id: f.id,
       nombre: f.nombre,
@@ -1038,9 +1174,11 @@ export class EntregasService {
       solicitudId: f.solicitud.id,
       anio: f.solicitud.anio,
       mes: f.solicitud.mes,
-      periodoCiclo: this.textoCiclo(f.solicitud.anio, f.solicitud.mes, cortes.get(f.solicitud.entidad.id)),
-      entidadId: f.solicitud.entidad.id,
-      entidadNombre: f.solicitud.entidad.nombre,
+      periodoCiclo: this.textoCiclo(f.solicitud.anio, f.solicitud.mes, f.solicitud.entidadId === null ? null : cortes.get(f.solicitud.entidadId)),
+      entidadId: f.solicitud.entidadId,
+      entidadNombre: nombreDeSolicitud(f.solicitud),
+      sinRegistrar: f.solicitud.entidadId === null,
+      motivoPedido: f.solicitud.entidadId === null ? f.solicitud.motivo : null,
     }));
   }
 
@@ -1165,8 +1303,8 @@ export class EntregasService {
     }
   }
 
-  private link(entidadId: number, solicitudId: number): string {
-    return `/contratacion-publica/entidades/${entidadId}?solicitud=${solicitudId}`;
+  private link(entidadId: number | null, solicitudId: number): string {
+    return enlaceDeSolicitud(entidadId, solicitudId);
   }
 
   /** Ver el historial o el archivo: personal de CP, o quien es responsable de ese documento. */

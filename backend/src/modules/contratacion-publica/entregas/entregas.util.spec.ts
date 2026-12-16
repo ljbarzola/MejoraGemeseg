@@ -1,5 +1,9 @@
 import {
   diasEntre,
+  enlaceDeSolicitud,
+  idsDeEntidades,
+  nombreDeSolicitud,
+  nombresParecidos,
   estaVencida,
   extraerIdArchivoDrive,
   fechaDesdeTexto,
@@ -173,5 +177,33 @@ describe('extraerIdArchivoDrive', () => {
   it('devuelve null si no es un enlace de archivo de Drive', () => {
     expect(extraerIdArchivoDrive('https://ejemplo.com/documento.pdf')).toBeNull();
     expect(extraerIdArchivoDrive('')).toBeNull();
+  });
+});
+
+describe('pedidos sin entidad registrada', () => {
+  it('nombresParecidos ofrece la entidad cuando el nombre escrito se parece', () => {
+    expect(nombresParecidos('Municipio de Prueba', 'GAD Municipal de Prueba')).toBe(true);
+    expect(nombresParecidos('EJEMPLO Subasta Municipio de Prueba', 'Municipio de Prueba')).toBe(true);
+    expect(nombresParecidos('Hospital Gineco Obstétrico', 'hospital gineco obstetrico')).toBe(true);
+    expect(nombresParecidos('Municipio de Prueba', 'Hospital General')).toBe(false);
+    expect(nombresParecidos('Ministerio de Prueba', 'Municipio de Prueba')).toBe(false);
+    expect(nombresParecidos('Quito', 'Municipio de Quito')).toBe(false); // un solo nombre suelto no basta
+    expect(nombresParecidos('Municipio de Cuenca', 'Municipio de Quito')).toBe(false);
+    expect(nombresParecidos('', 'Municipio de Quito')).toBe(false);
+  });
+
+  it('nombreDeSolicitud usa la entidad registrada o el nombre escrito', () => {
+    expect(nombreDeSolicitud({ entidad: { nombre: 'Municipio A' }, entidadNombre: null })).toBe('Municipio A');
+    expect(nombreDeSolicitud({ entidad: null, entidadNombre: ' Subasta X ' })).toBe('Subasta X');
+    expect(nombreDeSolicitud({ entidad: null, entidadNombre: null })).toBe('Entidad sin registrar');
+  });
+
+  it('enlaceDeSolicitud lleva a la entidad o, sin entidad, a Por entregar con la solicitud abierta', () => {
+    expect(enlaceDeSolicitud(7, 3)).toBe('/contratacion-publica/entidades/7?solicitud=3');
+    expect(enlaceDeSolicitud(null, 9)).toBe('/contratacion-publica/mis-documentos?solicitud=9');
+  });
+
+  it('idsDeEntidades descarta los pedidos sin entidad', () => {
+    expect(idsDeEntidades([7, null, 8, null])).toEqual([7, 8]);
   });
 });

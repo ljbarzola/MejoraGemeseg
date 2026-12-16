@@ -976,7 +976,7 @@ describe('EntregasService: historial, vista previa y bandejas', () => {
       revisadoPorNombre: null,
       revisadoAt: null,
       department: null,
-      solicitud: { id: 3, anio: 2026, mes: 9, entidad: { id: 7, nombre: 'Municipio de Prueba' } },
+      solicitud: { id: 3, anio: 2026, mes: 9, entidadId: 7, entidadNombre: null, motivo: null, entidad: { id: 7, nombre: 'Municipio de Prueba' } },
     });
 
     it('mis documentos: rechazados primero, luego vencidos, luego por fecha', async () => {
@@ -1156,5 +1156,166 @@ describe('EntregasService: entregar de nuevo (reemplazar o conservar el archivo 
     ).rejects.toBeInstanceOf(ServiceUnavailableException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
     expect(prisma.cPEntregaDocumento.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntregasService: pedidos a nombre de una entidad sin registrar', () => {
+  let prisma: any;
+  let notifications: { create: jest.Mock };
+  let service: EntregasService;
+  const admin: Actor = { userId: 1, companyId: 1, puedeEscribir: true };
+  const ana: Actor = { userId: 4, companyId: 1, puedeEscribir: false };
+
+  /** Solicitud sin entidad registrada tal como la devuelve `cargarSolicitud`. */
+  const libre = (over: Record<string, unknown> = {}) => ({
+    id: 9,
+    entidadId: null,
+    entidadNombre: 'EJEMPLO Subasta Municipio de Prueba',
+    motivo: 'Subasta / proceso por participar',
+    anio: 2026,
+    mes: 12,
+    estado: 'ENVIADA',
+    enviadaAt: new Date(),
+    createdBy: 1,
+    entidad: null,
+    entregas: [] as any[],
+    ...over,
+  });
+
+  beforeEach(() => {
+    prisma = {
+      cPContrato: { findMany: jest.fn().mockResolvedValue([]) },
+      cPEntidadPublica: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      cPSolicitudMensual: {
+        findUnique: jest.fn(),
+        findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
+      cPEntregaDocumento: { findFirst: jest.fn(), findMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+      cPEntregaHistorial: { create: jest.fn() },
+      user: { findMany: jest.fn().mockResolvedValue([{ id: 4 }]), findUnique: jest.fn() },
+      department: { findUnique: jest.fn() },
+      userPreference: { findMany: jest.fn().mockResolvedValue([]) },
+      $transaction: jest.fn().mockResolvedValue([]),
+    };
+    notifications = { create: jest.fn().mockResolvedValue({}) };
+    service = new EntregasService(
+      prisma,
+      {} as unknown as DriveService,
+      { carpetaDeEntidad: jest.fn() } as unknown as CPEntidadesService,
+      notifications as unknown as NotificationsService,
+      { sendMail: jest.fn() } as unknown as GmailMailService,
+      { getCompanyUserIdsWithWriteAccess: jest.fn().mockResolvedValue([1]) } as unknown as PermissionsService,
+    );
+  });
+
+  it('crea el pedido sin entidad (nace enviado) y no toca CPEntidadPublica', async () => {
+    prisma.cPSolicitudMensual.findFirst
+      .mockResolvedValueOnce(null) // no hay uno igual de ese mes
+      .mockResolvedValueOnce(libre()); // obtenerSolicitud de la recién creada
+    prisma.cPSolicitudMensual.create.mockResolvedValue({ id: 9 });
+    const r = await service.crearSolicitudSinRegistrar(
+      { entidadNombre: '  EJEMPLO Subasta   Municipio de Prueba ', motivo: ' Subasta / proceso por participar ', anio: 2026, mes: 12 },
+      admin,
+    );
+    expect(prisma.cPSolicitudMensual.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entidadId: null,
+        entidadNombre: 'EJEMPLO Subasta Municipio de Prueba',
+        motivo: 'Subasta / proceso por participar',
+        estado: 'ENVIADA',
+        companyId: 1,
+      }),
+    });
+    expect(r).toEqual(expect.objectContaining({ entidadId: null, sinRegistrar: true, entidadNombre: 'EJEMPLO Subasta Municipio de Prueba' }));
+    expect(prisma.cPEntidadPublica.findMany).toHaveBeenCalled(); // solo para sugerir; no hay create
+    expect((prisma.cPEntidadPublica as any).create).toBeUndefined();
+  });
+
+  it('el mismo nombre en el mismo mes reutiliza el pedido (sin distinguir mayúsculas)', async () => {
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    await service.crearSolicitudSinRegistrar({ entidadNombre: 'ejemplo subasta municipio de prueba', anio: 2026, mes: 12 }, admin);
+    expect(prisma.cPSolicitudMensual.create).not.toHaveBeenCalled();
+    expect(prisma.cPSolicitudMensual.findFirst.mock.calls[0][0].where).toEqual(
+      expect.objectContaining({ entidadId: null, entidadNombre: { equals: 'ejemplo subasta municipio de prueba', mode: 'insensitive' } }),
+    );
+  });
+
+  it('al agregar un documento avisa con el nombre escrito y el enlace va a Por entregar', async () => {
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    prisma.cPEntregaDocumento.create.mockResolvedValue({ id: 5, nombre: 'Carpetas del personal', fechaLimite: fecha('2026-12-30') });
+    await service.agregarEntrega(
+      9,
+      { nombre: 'Carpetas del personal', fechaLimite: '2026-12-30', responsableIds: [4] },
+      admin,
+    );
+    const aviso = notifications.create.mock.calls[0][0];
+    expect(aviso.message).toContain('EJEMPLO Subasta Municipio de Prueba');
+    expect(aviso.link).toBe('/contratacion-publica/mis-documentos?solicitud=9');
+  });
+
+  it('solo se entrega con enlace: subir archivo o marcarlo como archivo se rechaza', async () => {
+    prisma.cPEntregaDocumento.findFirst.mockResolvedValue({
+      id: 5,
+      nombre: 'Carpetas',
+      estado: 'PENDIENTE',
+      responsables: [{ userId: 4 }],
+      solicitud: libre(),
+    });
+    await expect(
+      service.subirArchivo(5, { originalname: 'a.pdf', buffer: Buffer.from('x') } as Express.Multer.File, ana),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.entregar(5, { origen: 'ARCHIVO', url: 'https://drive.google.com/file/d/abc/view' }, ana),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cPEntregaDocumento.update).not.toHaveBeenCalled();
+  });
+
+  it('el personal de CP ve «¿Es la entidad X?» solo si se registró una parecida; quien entrega no', async () => {
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    prisma.cPEntidadPublica.findMany.mockResolvedValue([
+      { id: 20, nombre: 'Hospital General' },
+      { id: 21, nombre: 'Municipio de Prueba' },
+    ]);
+    const conSugerencia = await service.obtenerSolicitud(9, admin);
+    expect(conSugerencia.entidadSugerida).toEqual({ id: 21, nombre: 'Municipio de Prueba' });
+    const comoAna = await service.obtenerSolicitud(9, ana);
+    expect(comoAna.entidadSugerida).toBeNull();
+  });
+
+  it('vincular pasa el pedido a la entidad elegida y borra el nombre escrito', async () => {
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    prisma.cPEntidadPublica.findFirst.mockResolvedValue({ id: 21, nombre: 'Municipio de Prueba' });
+    prisma.cPSolicitudMensual.findUnique.mockResolvedValue(null);
+    await service.vincularSolicitud(9, 21, admin);
+    expect(prisma.cPSolicitudMensual.update).toHaveBeenCalledWith({
+      where: { id: 9 },
+      data: { entidadId: 21, entidadNombre: null, motivo: null },
+    });
+  });
+
+  it('vincular no pisa a una entidad que ya tiene solicitud ese mes, ni vincula una que ya es de una entidad', async () => {
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    prisma.cPEntidadPublica.findFirst.mockResolvedValue({ id: 21, nombre: 'Municipio de Prueba' });
+    prisma.cPSolicitudMensual.findUnique.mockResolvedValue({ id: 44 });
+    await expect(service.vincularSolicitud(9, 21, admin)).rejects.toBeInstanceOf(ConflictException);
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre({ entidadId: 7, entidad: { id: 7, nombre: 'X' } }));
+    await expect(service.vincularSolicitud(9, 21, admin)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cPSolicitudMensual.update).not.toHaveBeenCalled();
+  });
+
+  it('la bandeja de quien entrega muestra el nombre escrito y marca «sin registrar»', async () => {
+    prisma.cPEntregaDocumento.findMany.mockResolvedValue([
+      {
+        id: 5, nombre: 'Carpetas', descripcion: null, estado: 'PENDIENTE', fechaLimite: fecha('2026-12-30'),
+        motivoRechazo: null, origen: null, url: null, entregadoPorNombre: null, entregadoAt: null,
+        revisadoPorNombre: null, revisadoAt: null,
+        solicitud: { id: 9, anio: 2026, mes: 12, entidadId: null, entidadNombre: 'EJEMPLO Subasta', motivo: 'Otro', entidad: null },
+      },
+    ]);
+    const r = await service.misDocumentos(ana);
+    expect(r[0]).toEqual(expect.objectContaining({ entidadId: null, entidadNombre: 'EJEMPLO Subasta', sinRegistrar: true, motivoPedido: 'Otro' }));
   });
 });

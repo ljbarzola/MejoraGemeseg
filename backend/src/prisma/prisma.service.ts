@@ -21,6 +21,7 @@ import { CUSTODIA_CAMPO_DDL } from './custodia-campo.schema';
 import { RRHH_PLANTILLAS_DATOS_DDL } from './rrhh-plantillas-datos.schema';
 import { CP_HORARIO_REASIGNAR_DDL } from './cp-horario-reasignar.schema';
 import { PERSONA_PUESTO_HISTORIAL_DDL } from './persona-puesto-historial.schema';
+import { CP_ENTREGAS_ENTIDAD_LIBRE_DDL } from './cp-entregas-entidad-libre.schema';
 
 /** Default pg pool size. Cloud SQL db-f1-micro allows ~25 connections; Cloud Run max-instances=10 would blow that with pg's default of 10. */
 const DEFAULT_POOL_MAX = 3;
@@ -119,6 +120,7 @@ export class PrismaService
       ...RRHH_PLANTILLAS_DATOS_DDL,
       ...CP_HORARIO_REASIGNAR_DDL,
       ...PERSONA_PUESTO_HISTORIAL_DDL,
+      ...CP_ENTREGAS_ENTIDAD_LIBRE_DDL,
     ]) {
       try {
         await this.$executeRawUnsafe(ddl);

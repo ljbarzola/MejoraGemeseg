@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, Plus, Search, Upload, X } from 'lucide-react';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { getMisDocumentos } from '../../services/contratacion-publica.service';
+import { getMisDocumentos, getSolicitudesSinRegistrar } from '../../services/contratacion-publica.service';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -10,6 +10,9 @@ import EntregarModal from '../../components/contratacion-publica/EntregarModal';
 import NuevoDocumentoModal, { type DocumentoCreado } from '../../components/contratacion-publica/NuevoDocumentoModal';
 import RevisionPanel, { type DocumentoRevisable } from '../../components/contratacion-publica/RevisionPanel';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
+import SinRegistrarTag from '../../components/contratacion-publica/SinRegistrarTag';
+import SolicitudSinRegistrarModal from '../../components/contratacion-publica/SolicitudSinRegistrarModal';
+import PedidosSinRegistrarModal from '../../components/contratacion-publica/PedidosSinRegistrarModal';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -57,6 +60,16 @@ export default function MisDocumentosPage() {
   const [viendoId, setViendoId] = useState<number | null>(null);
   const [nuevoAbierto, setNuevoAbierto] = useState(false);
   const [creado, setCreado] = useState<DocumentoCreado | null>(null);
+  // Pedidos a nombre de entidades sin registrar: se abren aquí (no hay ficha de entidad), también desde el enlace de un aviso.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const solicitudAbierta = Number(searchParams.get('solicitud')) || null;
+  const abrirPedido = (id: number | null) => setSearchParams(id ? { solicitud: String(id) } : {}, { replace: !id });
+  const [listaPedidos, setListaPedidos] = useState(false);
+  const [hayPedidosLibres, setHayPedidosLibres] = useState(false);
+  const cargarPedidosLibres = () => {
+    if (puedePedir) getSolicitudesSinRegistrar().then((r) => setHayPedidosLibres(r.length > 0)).catch(() => setHayPedidosLibres(false));
+  };
+  useEffect(() => { cargarPedidosLibres(); }, [puedePedir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -71,7 +84,7 @@ export default function MisDocumentosPage() {
   // Filtros en la cabecera de cada columna.
   const cf = useColumnFilters<CPDocumentoBandeja>(filas, [
     { key: 'nombre', etiqueta: 'Documento', tipo: 'texto', getValue: (f) => f.nombre },
-    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: String(f.entidadId), etiqueta: f.entidadNombre }) },
+    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: f.entidadId === null ? `sin-registrar:${f.entidadNombre}` : String(f.entidadId), etiqueta: f.entidadNombre }) },
     { key: 'mes', etiqueta: 'Mes', tipo: 'fecha', soloDia: true, getValue: (f) => `${f.anio}-${String(f.mes).padStart(2, '0')}-01` },
     { key: 'fechaLimite', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaLimite },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO_LABEL[f.estado] }) },
@@ -134,7 +147,7 @@ export default function MisDocumentosPage() {
             Documento agregado a la solicitud de <strong>{creado.periodo}</strong> de <strong>{creado.entidadNombre}</strong>.
             {creado.enviada ? ' Los responsables ya recibieron el aviso.' : ' Sigue en borrador: los responsables lo verán cuando envíes la solicitud desde la entidad.'}
           </span>
-          <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => navigate(`/contratacion-publica/entidades/${creado.entidadId}?solicitud=${creado.solicitudId}`)}>
+          <button className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => (creado.entidadId === null ? abrirPedido(creado.solicitudId) : navigate(`/contratacion-publica/entidades/${creado.entidadId}?solicitud=${creado.solicitudId}`))}>
             Abrir la solicitud
           </button>
           <button type="button" className="btn-icon-toolbar" title="Cerrar aviso" aria-label="Cerrar aviso" onClick={() => setCreado(null)}><X size={14} /></button>
@@ -155,6 +168,11 @@ export default function MisDocumentosPage() {
           />
         </div>
         <div className="filter-bar-actions">
+          {puedePedir && hayPedidosLibres && (
+            <button type="button" className="btn-secondary" onClick={() => setListaPedidos(true)} title="Pedidos hechos a nombre de una entidad que no está registrada">
+              Entidades sin registrar
+            </button>
+          )}
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
         </div>
       </div>
@@ -200,12 +218,13 @@ export default function MisDocumentosPage() {
                       <span className="truncate" title={f.entidadNombre}>
                         <a
                           className="enlace-tabla"
-                          href={`/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`}
-                          onClick={(e) => { e.preventDefault(); navigate(`/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`); }}
+                          href={f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`}
+                          onClick={(e) => { e.preventDefault(); if (f.entidadId === null) abrirPedido(f.solicitudId); else navigate(`/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`); }}
                         >
                           {f.entidadNombre}
                         </a>
                       </span>
+                      {f.sinRegistrar && <SinRegistrarTag motivo={f.motivoPedido} />}
                     </td>
                     <td><span className="truncate">{tituloMes(f.anio, f.mes, f.periodoCiclo)}</span></td>
                     <td>
@@ -254,15 +273,30 @@ export default function MisDocumentosPage() {
       {nuevoAbierto && (
         <NuevoDocumentoModal
           onCancel={() => setNuevoAbierto(false)}
-          onCreado={(r) => { setNuevoAbierto(false); setCreado(r); load(true); }}
+          onCreado={(r) => { setNuevoAbierto(false); setCreado(r); load(true); cargarPedidosLibres(); }}
         />
       )}
 
       {entregando && (
         <EntregarModal
-          entrega={entregando}
+          entrega={{ ...entregando, soloEnlace: !!entregando.sinRegistrar }}
           onCancel={() => setEntregando(null)}
           onEntregada={() => { setEntregando(null); load(true); }}
+        />
+      )}
+
+      {listaPedidos && (
+        <PedidosSinRegistrarModal
+          onClose={() => setListaPedidos(false)}
+          onAbrir={(id) => { setListaPedidos(false); abrirPedido(id); }}
+        />
+      )}
+
+      {solicitudAbierta && (
+        <SolicitudSinRegistrarModal
+          solicitudId={solicitudAbierta}
+          onClose={() => abrirPedido(null)}
+          onCambio={() => { load(true); cargarPedidosLibres(); }}
         />
       )}
     </div>

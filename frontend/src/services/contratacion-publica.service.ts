@@ -23,6 +23,7 @@ import type { TurnoPuesto,
   GuardiaOrdenPatron,
   PreviewPatronResultado,
   CPSolicitudesDeEntidad,
+  CPSolicitudResumen,
   CPSolicitudMensual,
   CPCarpetaEntregas,
   CPHistorialEntrega,
@@ -573,6 +574,26 @@ export const createSolicitud = (
 ): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/entidades/${entidadId}/solicitudes`, data).then((r) => r.data);
 
+/** Un pedido a nombre de una entidad que no está registrada (resumen para la lista). */
+export interface CPSolicitudSinRegistrarResumen extends CPSolicitudResumen {
+  entidadNombre: string;
+  motivo: string | null;
+}
+
+export const getSolicitudesSinRegistrar = (): Promise<CPSolicitudSinRegistrarResumen[]> =>
+  api.get(`${ENTREGAS}/solicitudes-sin-registrar`).then((r) => r.data);
+
+/** Busca o crea el pedido de ese mes para ese nombre escrito (no crea entidad ni carpeta). */
+export const createSolicitudSinRegistrar = (data: {
+  entidadNombre: string;
+  motivo?: string;
+  anio: number;
+  mes: number;
+}): Promise<CPSolicitudMensual> => api.post(`${ENTREGAS}/solicitudes-sin-registrar`, data).then((r) => r.data);
+
+export const vincularSolicitud = (id: number, entidadId: number): Promise<CPSolicitudMensual> =>
+  api.post(`${ENTREGAS}/solicitudes/${id}/vincular`, { entidadId }).then((r) => r.data);
+
 export const getSolicitud = (id: number): Promise<CPSolicitudMensual> =>
   api.get(`${ENTREGAS}/solicitudes/${id}`).then((r) => r.data);
 
@@ -701,6 +722,8 @@ export interface DashboardCP {
     /** % entregado a tiempo sobre lo que ya tiene resultado; null si todavía no hay ninguno. */
     cumplimientoPct: number | null;
     porEntidad: { entidadId: number; nombre: string; total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number }[];
+    /** Pedidos a nombre de entidades sin registrar (ya sumados en los totales); null si no hay. */
+    otras: { total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number } | null;
   };
   /** Por sector de la entidad: cuántas entidades, contratos vigentes y su valor (2026-12-09). */
   porSector: { sector: string; entidades: number; contratosVigentes: number; valor: number }[];
