@@ -42,8 +42,8 @@ const AYUDA: AyudaContenido = {
       claves: ['supervision'],
       pantalla: 'Supervisión',
       menu: 'Operaciones → Supervisión',
-      accion: 'En «Cronogramas» planeas qué puntos visita cada supervisor y qué días. En «Mis visitas de hoy», el supervisor registra cada visita.',
-      resultado: 'Queda el registro de lo que realmente se visitó y los días sin visita.',
+      accion: 'En «Supervisores» ves a las personas del padrón con cargo «Supervisor» y les asignas sus puestos fijos. «Nuevo cronograma» parte de esa asignación. En «Mis visitas de hoy», cada supervisor toca «Registrar visita» (el celular toma su ubicación en ese momento) y en «Camioneta» anota la salida y la llegada.',
+      resultado: 'Queda lo que realmente se visitó (en el puesto o fuera), el % de cumplimiento, los recorridos de la camioneta y un aviso en la campana de los puestos sin visita.',
     },
     {
       claves: ['resumen'],
