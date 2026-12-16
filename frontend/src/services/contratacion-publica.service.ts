@@ -700,3 +700,31 @@ export const getTablaDinamicaCP = (p: { filas: string; columna: string; medidas:
 
 export const getDashboardCP = (params: { tipo?: 'PUBLICA' | 'PRIVADA'; desde: string; hasta: string }): Promise<DashboardCP> =>
   api.get(`${BASE}/dashboard`, { params }).then((r) => r.data);
+
+// Datos de la orden (2026-12-15): ficha económica de cada contrato.
+export interface EconomiaContrato {
+  contratoId: number;
+  lugarServicio: string | null;
+  provincia: string | null;
+  region: string | null;
+  puestosContratados: number | null;
+  horasServicio: number | null;
+  armamento: string | null;
+  supervisor: string | null;
+  duracionMeses: number | null;
+  curDevengado: number | null;
+  observacion: string | null;
+  baja: boolean;
+  armaLetal: number | null;
+  armaMovil: number | null;
+  armaFogueo: number | null;
+  armaTraumatica: number | null;
+  sinArma: number | null;
+  decomiso: number | null;
+  facturaMensualArea: number | null;
+  variacionEmisionCur: number | null;
+  variacionDesembolso: number | null;
+  estadoArea: string | null;
+}
+export const getEconomiaContrato = (id: number): Promise<EconomiaContrato> => api.get(`${BASE}/contratos/${id}/economia`).then((r) => r.data);
+export const guardarEconomiaContrato = (id: number, datos: Partial<EconomiaContrato>): Promise<EconomiaContrato> => api.put(`${BASE}/contratos/${id}/economia`, datos).then((r) => r.data);

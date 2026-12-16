@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
+import ContratoEconomiaModal from './ContratoEconomiaModal';
 import EliminarContratoModal from './EliminarContratoModal';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
@@ -117,6 +118,7 @@ export default function ContratoDetail() {
     const pedida = searchParams.get('tab');
     return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) ? (pedida as Tab) : 'PUESTOS';
   });
+  const [editandoEconomia, setEditandoEconomia] = useState(false);
   const [editandoContrato, setEditandoContrato] = useState(searchParams.get('editar') === '1');
   const cerrarEdicion = () => {
     setEditandoContrato(false);
@@ -373,6 +375,9 @@ export default function ContratoDetail() {
                 <>
                   <button className="btn-secondary" onClick={() => setEditandoContrato(true)}>
                     <Pencil size={16} /> Editar
+                  </button>
+                  <button className="btn-secondary" onClick={() => setEditandoEconomia(true)} title="Lugar, región, puestos contratados, horas y CUR para el informe mensual">
+                    <ClipboardList size={16} /> Datos de la orden
                   </button>
                   <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
                     <RefreshCw size={16} /> Renovar
@@ -747,6 +752,9 @@ export default function ContratoDetail() {
         />
       )}
 
+      {editandoEconomia && (
+        <ContratoEconomiaModal contratoId={contrato.id} numero={contrato.numero} onClose={() => setEditandoEconomia(false)} onSaved={() => setEditandoEconomia(false)} />
+      )}
       {editandoContrato && (
         <ContratoFormModal
           contrato={contrato}
