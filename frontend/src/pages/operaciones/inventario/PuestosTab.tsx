@@ -299,7 +299,7 @@ export default function PuestosTab({
                             <span>
                               <strong style={{ fontSize: '0.92rem' }}>{g.contratoId == null ? 'Puestos que no están en la aplicación' : `Contrato ${g.numero}`}</strong>
                               <span style={{ display: 'block', fontSize: '0.78rem', color: '#718096', fontWeight: 400 }}>
-                                {g.contratoId == null ? 'Nombres del Excel sin puesto en la aplicación: solo para retirarles lo que tienen' : g.entidad} · {plural(g.puestos.length, 'puesto', 'puestos')}
+                                {g.contratoId == null ? 'Nombres de puesto sin enlazar a un puesto de la aplicación: solo para retirarles lo que tienen' : g.entidad} · {plural(g.puestos.length, 'puesto', 'puestos')}
                               </span>
                             </span>
                           </button>
