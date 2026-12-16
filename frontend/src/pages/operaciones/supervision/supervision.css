@@ -141,3 +141,97 @@
 .sv-reco small { font-size: 0.76rem; color: var(--v-suave); }
 .sv-reco-km { font-weight: 800; font-size: 0.92rem; color: var(--v-tinta); white-space: nowrap; }
 @media (max-width: 600px) { .sv-mi-reco button.auth-btn { width: 100%; } }
+
+/* ── Tablero de Cumplimiento v3 (2026-12-16): todo responde al periodo; cada cifra abre su detalle filtrado ── */
+.sv-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: visible; }
+@media (max-width: 1100px) { .sv-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sv-kpis .dash-kpi:first-child { border-radius: 14px 0 0 14px; }
+.sv-kpis .dash-kpi:last-child { border-radius: 0 14px 14px 0; }
+
+/* Tooltip que dice CUÁLES: aparece debajo del elemento al pasar el mouse o con el foco */
+.sv-con-tip { position: relative; }
+.sv-tip2 { position: absolute; z-index: 20; top: calc(100% + 6px); left: 12px; display: none; flex-direction: column; gap: 2px; min-width: 220px; max-width: 320px; padding: 9px 12px; border-radius: 10px; background: var(--v-tinta); color: #fff; font-size: 0.75rem; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; box-shadow: 0 8px 20px rgba(16, 15, 49, 0.2); pointer-events: none; }
+.sv-tip2 b { font-size: 0.8rem; font-weight: 700; color: #fff; margin-bottom: 2px; }
+.sv-tip2 span { color: #e2e8f0; }
+.sv-con-tip:hover > .sv-tip2, .sv-con-tip:focus-visible > .sv-tip2 { display: flex; }
+.sv-kpis .dash-kpi:last-child .sv-tip2, .sv-kpis .dash-kpi:nth-last-child(2) .sv-tip2 { left: auto; right: 12px; }
+
+/* Evolución: columnas como botones, línea de meta con su valor */
+.sv-evo-col { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.sv-evo-col:disabled { cursor: default; }
+.sv-evo-b { width: min(56px, 64%); }
+.sv-evo-plot { padding-top: 0; height: 200px; }
+.sv-evo-meta { position: absolute; left: 0; right: 0; border-top: 2px dashed #2f855a; opacity: 0.55; pointer-events: none; z-index: 1; }
+.sv-evo-meta span { position: absolute; right: 0; top: -17px; font-size: 0.68rem; font-weight: 700; color: #276749; background: #fff; padding: 0 4px; }
+.sv-leyenda-meta { background: none !important; border-top: 2px dashed #2f855a; height: 0 !important; width: 14px !important; border-radius: 0 !important; }
+
+/* Cumplimiento por supervisor: una fila con barra, días sin visita y visitas fuera del puesto */
+.sv-sup-cab, .sv-sup-fila { display: grid; grid-template-columns: minmax(180px, 1.3fr) minmax(160px, 1.4fr) 92px 112px; gap: 16px; align-items: center; }
+.sv-sup-cab { padding: 0 6px 6px; border-bottom: 1px solid var(--v-linea); font-size: 0.72rem; font-weight: 600; color: var(--v-suave); }
+.sv-sup-cab span:nth-child(n+3) { text-align: right; }
+.sv-sup { margin: 0; padding: 0; list-style: none; }
+.sv-sup-fila { padding: 10px 6px; border-bottom: 1px solid #f1f5f9; }
+.sv-sup-fila:last-child { border-bottom: 0; }
+.sv-sup-nombre { display: flex; flex-direction: column; min-width: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.sv-sup-nombre b { font-size: 0.88rem; color: var(--v-tinta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-sup-nombre small { font-size: 0.74rem; color: var(--v-suave); font-variant-numeric: tabular-nums; }
+.sv-sup-nombre:hover b { text-decoration: underline dotted; text-underline-offset: 3px; }
+.sv-sup-barra { display: flex; align-items: center; gap: 10px; }
+.sv-sup-barra .sv-pista { flex: 1; }
+.sv-sup-barra > b { min-width: 42px; text-align: right; font-size: 1rem; font-weight: 800; color: var(--v-tinta); font-variant-numeric: tabular-nums; }
+.sv-pista--alta { height: 10px; border-radius: 5px; }
+.sv-sup-cifra { justify-self: end; display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--v-suave); cursor: pointer; }
+.sv-sup-cifra b { font-size: 0.98rem; font-variant-numeric: tabular-nums; color: var(--v-tinta); }
+.sv-sup-cifra small { font-size: 0.72rem; }
+.sv-sup-cifra:hover:not(:disabled) { background: var(--v-fondo-suave); }
+.sv-sup-cifra:disabled { cursor: default; opacity: 0.6; }
+.sv-sup-cifra--mal b { color: #c53030; }
+.sv-sup-cifra--medio b { color: #b7791f; }
+.sv-sup-cifra .sv-tip2 { left: auto; right: 0; }
+.sv-link--alerta { color: #c53030; }
+@media (max-width: 700px) {
+  .sv-sup-cab { display: none; }
+  .sv-sup-fila { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 10px; }
+  .sv-sup-nombre { grid-column: 1 / -1; }
+  .sv-sup-barra { grid-column: 1 / 2; }
+}
+
+/* Dónde estaba y puestos esperando: filas que abren el detalle */
+.sv-filas li { display: block; padding: 0; }
+.sv-filas li > button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto 46px; align-items: center; gap: 8px; width: 100%; padding: 8px 2px; border: 0; background: none; font: inherit; color: var(--v-tinta); text-align: left; cursor: pointer; border-radius: 8px; }
+.sv-filas li > button:hover:not(:disabled) { background: var(--v-fondo-suave); }
+.sv-filas li > button:disabled { cursor: default; }
+.sv-dias li { padding: 0; }
+.sv-dias li > button { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 6px 4px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.sv-dias li > button:hover { background: var(--v-fondo-suave); }
+
+/* Detalle: pestañas de tabla */
+.sv-detalle .dash-card-cab { align-items: center; margin-bottom: 8px; }
+.sv-detalle .sv-alternar button { padding: 7px 14px; font-size: 0.85rem; }
+.sv-sub { font-size: 0.75rem; color: #718096; font-weight: 400; }
+@media (max-width: 600px) {
+  .sv-kpis .dash-kpi:first-child, .sv-kpis .dash-kpi:last-child { border-radius: 0; }
+  .sv-detalle .sv-alternar { display: flex; flex-wrap: wrap; }
+  .sv-tip2 { display: none !important; }
+}
+.sv-sup-cab, .sv-sup-fila { grid-template-columns: minmax(220px, 1.7fr) minmax(140px, 1.2fr) 96px 112px; }
+.sv-sup-faltas { margin-top: 2px; color: #9c4221 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-m { display: none; }
+@media (max-width: 700px) { .sv-m { display: inline; } }
+@media (max-width: 600px) { .sv-kpis .dash-kpi:last-child { grid-column: 1 / -1; } }
+.sv-tip2 { min-width: 280px; max-width: 380px; }
+@media (max-width: 700px) {
+  .sv-sup-fila { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .sv-sup-nombre b, .sv-sup-faltas { white-space: normal; }
+}
+/* Columnas con el semáforo; el tramo incompleto va con trama */
+.sv-evo-b { background: var(--b, var(--sv-serie)); width: min(44px, 60%); }
+.sv-evo-b--parcial { background: repeating-linear-gradient(135deg, var(--b) 0 4px, color-mix(in srgb, var(--b) 45%, #fff) 4px 8px); }
+.sv-leyenda-parcial { background: repeating-linear-gradient(135deg, #718096 0 2px, #e2e8f0 2px 4px); }
+.sv-rank-sub { font-size: 0.74rem; color: #64748b; }
+@media (max-width: 700px) {
+  .sv-sup-fila { grid-template-columns: minmax(0, 1fr) auto; }
+  .sv-sup-barra { grid-column: 1 / -1; }
+  .sv-sup-cifra:nth-of-type(2) { justify-self: start; }
+}
+.sv-evo-b > em { z-index: 2; background: #fff; padding: 0 3px; border-radius: 4px; }

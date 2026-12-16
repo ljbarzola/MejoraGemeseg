@@ -215,6 +215,15 @@ export interface PuestoSinVisita {
   diasSin: number | null;
 }
 
+export interface DiaSinVisita {
+  puestoId: number;
+  puesto: string;
+  contrato: string | null;
+  entidad: string | null;
+  fecha: string;
+  supervisor: string | null;
+}
+
 export interface CumplimientoSupervision {
   desde: string;
   hasta: string;
@@ -222,12 +231,25 @@ export interface CumplimientoSupervision {
   total: { planificadas: number; cumplidas: number; sinVisita: number; cumplimiento: number | null };
   /** El periodo anterior del mismo largo (para «▲ x pts»). */
   anterior: { planificadas: number; cumplidas: number; cumplimiento: number | null };
-  porSupervisor: { clave: string; nombre: string; guardiaId: number | null; planificadas: number; cumplidas: number; sinVisita: number; cumplimiento: number | null }[];
-  evolucion: {
-    semanas: { inicio: string; fin: string; planificadas: number; cumplidas: number; cumplimiento: number | null }[];
-    meses: { mes: string; planificadas: number; cumplidas: number; cumplimiento: number | null }[];
-  };
-  visitas: { total: number; ubicaciones: Record<EstadoUbicacion, number> };
+  porSupervisor: {
+    clave: string;
+    nombre: string;
+    guardiaId: number | null;
+    planificadas: number;
+    cumplidas: number;
+    sinVisita: number;
+    /** Días cumplidos con la visita registrada fuera del puesto. */
+    fuera: number;
+    puestos: number;
+    cumplimiento: number | null;
+    /** Los puestos con más días planeados sin visita (hasta 5). */
+    faltas: { puesto: string; dias: number }[];
+  }[];
+  /** Cumplimiento dentro del periodo: por día (hasta 14 días), semana (hasta 92) o mes. */
+  serie: { unidad: 'dia' | 'semana' | 'mes'; puntos: { inicio: string; fin: string; planificadas: number; cumplidas: number; cumplimiento: number | null }[] };
+  visitas: { total: number; ubicaciones: Record<EstadoUbicacion, number>; quienes: Record<EstadoUbicacion, { nombre: string; n: number }[]> };
+  /** Días planeados del periodo que quedaron sin visita. */
+  faltantes: DiaSinVisita[];
   puestosSinVisita: { dias: number; avisosActivos: boolean; total: number; lista: PuestoSinVisita[] };
 }
 

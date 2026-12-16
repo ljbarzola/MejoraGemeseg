@@ -4,6 +4,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../componen
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import DateInput from '../../../components/common/DateInput';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { filtroDeValores, type FiltrosColumna } from '../../../utils/columnFilters';
 import { enlaceMapa, tomarUbicacionActual } from '../../../utils/ubicacionActual';
 import {
   getFotoRecorridoBlob,
@@ -67,7 +68,7 @@ export default function CamionetaTab({ puedeEditar, onAviso }: { puedeEditar: bo
         /></div>
       )}
 
-      {!cargando && dia && dia.verTodos && dia.recorridos.length > 0 && <ResumenDia dia={dia} />}
+      {!cargando && dia && dia.verTodos && dia.recorridos.length > 0 && <ResumenDia dia={dia} onFiltrar={(f) => { cf.limpiar(); cf.fijarVarios(f); }} />}
 
       {!cargando && dia && (
         <div className="admin-section" style={{ marginTop: 0 }}>
@@ -88,7 +89,7 @@ export default function CamionetaTab({ puedeEditar, onAviso }: { puedeEditar: bo
                 <li key={r.id}>
                   <div>
                     <b>{r.salida.hora} → {r.llegada ? r.llegada.hora : '…'}</b>
-                    <small>{r.vehiculo ?? 'Sin placa'} · {r.salida.km} km{r.llegada ? ` → ${r.llegada.km} km` : ''}</small>
+                    <small>{r.vehiculo ?? 'Sin placa'} · {r.salida.km.toLocaleString('es-EC')} km{r.llegada ? ` → ${r.llegada.km?.toLocaleString('es-EC')} km` : ''}</small>
                   </div>
                   <span className="sv-reco-km">{r.kmRecorridos === null ? '' : `${r.kmRecorridos} km`}</span>
                   <span className="status-badge" style={{ background: r.usoIndebido ? '#fed7d7' : r.abierto ? '#fefcbf' : '#c6f6d5', color: r.usoIndebido ? '#c53030' : r.abierto ? '#975a16' : '#276749' }}>{r.usoIndebido ? 'Observado' : r.abierto ? 'En ruta' : 'Terminado'}</span>
@@ -116,14 +117,14 @@ export default function CamionetaTab({ puedeEditar, onAviso }: { puedeEditar: bo
                       <td style={{ fontWeight: 600 }}>{r.supervisorNombre}</td>
                       <td>{r.vehiculo ?? '—'}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
-                        {r.salida.hora} · {r.salida.km} km<br />
+                        {r.salida.hora} · {r.salida.km.toLocaleString('es-EC')} km<br />
                         <EnlaceUbicacion u={r.salida.ubicacion} />{' '}
                         {r.salida.conFoto && <button type="button" className="btn-secondary" style={{ padding: '2px 8px', minHeight: 26 }} onClick={() => setFoto({ id: r.id, tipo: 'salida', titulo: `Salida de ${r.supervisorNombre}` })}><ImageIcon size={12} /> Foto</button>}
                       </td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {r.llegada ? (
                           <>
-                            {r.llegada.hora} · {r.llegada.km} km<br />
+                            {r.llegada.hora} · {r.llegada.km?.toLocaleString('es-EC')} km<br />
                             <EnlaceUbicacion u={r.llegada.ubicacion} />{' '}
                             {r.llegada.conFoto && <button type="button" className="btn-secondary" style={{ padding: '2px 8px', minHeight: 26 }} onClick={() => setFoto({ id: r.id, tipo: 'llegada', titulo: `Llegada de ${r.supervisorNombre}` })}><ImageIcon size={12} /> Foto</button>}
                           </>
@@ -321,35 +322,43 @@ function UsoIndebidoModal({ recorrido, onClose, onGuardado }: { recorrido: Recor
 }
 
 /** Cifras del día para Operaciones: recorridos, km, en ruta y uso indebido. */
-function ResumenDia({ dia }: { dia: RecorridosDelDia }) {
+/** Cifras del día; cada una filtra la tabla de abajo y su tooltip dice cuáles. */
+function ResumenDia({ dia, onFiltrar }: { dia: RecorridosDelDia; onFiltrar: (f: FiltrosColumna) => void }) {
   const r = dia.recorridos;
   const km = r.reduce((n, x) => n + (x.kmRecorridos ?? 0), 0);
-  const enRuta = r.filter((x) => x.abierto).length;
-  const indebido = r.filter((x) => x.usoIndebido).length;
-  const sinUbic = r.filter((x) => !x.salida.ubicacion).length;
+  const enRuta = r.filter((x) => x.abierto);
+  const indebido = r.filter((x) => x.usoIndebido);
   const personas = new Set(r.map((x) => x.supervisorUserId)).size;
+  const masKm = [...r].filter((x) => x.kmRecorridos !== null).sort((a, b) => (b.kmRecorridos ?? 0) - (a.kmRecorridos ?? 0));
+  const tip = (titulo: string, filas: string[], vacio: string) => (
+    <span className="sv-tip2" role="tooltip"><b>{titulo}</b>{filas.length ? filas.map((f) => <span key={f}>{f}</span>) : <span>{vacio}</span>}</span>
+  );
   return (
-    <div className="dash-kpis" style={{ marginBottom: 14, borderRadius: 14 }}>
-      <div className="dash-kpi" style={{ ['--kpi' as string]: '#2b6cb0' }}>
+    <div className="dash-kpis" style={{ marginBottom: 14, borderRadius: 14, overflow: 'visible' }}>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#2b6cb0' }} onClick={() => onFiltrar({})}>
         <span className="dash-kpi-t">Recorridos</span>
         <span className="dash-kpi-v">{r.length}</span>
         <span className="dash-kpi-d">{personas} {personas === 1 ? 'supervisor' : 'supervisores'}</span>
-      </div>
-      <div className="dash-kpi" style={{ ['--kpi' as string]: '#100F31' }}>
+        {tip('Quiénes salieron', r.map((x) => `${x.supervisorNombre}: ${x.salida.hora}`), 'Nadie salió.')}
+      </button>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#100F31' }} onClick={() => onFiltrar({ estado: filtroDeValores(['CERRADO']) })}>
         <span className="dash-kpi-t">Km recorridos</span>
         <span className="dash-kpi-v">{km.toLocaleString('es-EC')}</span>
-        <span className="dash-kpi-d">Solo recorridos terminados</span>
-      </div>
-      <div className="dash-kpi" style={{ ['--kpi' as string]: '#b7791f' }}>
+        <span className="dash-kpi-d">De los recorridos terminados</span>
+        {tip('Quiénes recorrieron más', masKm.map((x) => `${x.supervisorNombre}: ${x.kmRecorridos} km`), 'Ningún recorrido terminado.')}
+      </button>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#b7791f' }} onClick={() => onFiltrar({ estado: filtroDeValores(['ABIERTO']) })}>
         <span className="dash-kpi-t">En ruta</span>
-        <span className="dash-kpi-v">{enRuta}</span>
+        <span className="dash-kpi-v">{enRuta.length}</span>
         <span className="dash-kpi-d">Sin llegada registrada</span>
-      </div>
-      <div className="dash-kpi" style={{ ['--kpi' as string]: '#c53030' }}>
+        {tip('Aún sin llegada', enRuta.map((x) => `${x.supervisorNombre}: salió ${x.salida.hora}`), 'Todos registraron su llegada.')}
+      </button>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c53030' }} onClick={() => onFiltrar({ indebido: filtroDeValores(['SI']) })}>
         <span className="dash-kpi-t">Uso indebido</span>
-        <span className="dash-kpi-v">{indebido}</span>
-        <span className="dash-kpi-d">{sinUbic} {sinUbic === 1 ? 'salida' : 'salidas'} sin ubicación</span>
-      </div>
+        <span className="dash-kpi-v">{indebido.length}</span>
+        <span className="dash-kpi-d">Marcados por Operaciones</span>
+        {tip('Marcados', indebido.map((x) => `${x.supervisorNombre} (${x.vehiculo ?? 'sin placa'})`), 'Ninguno marcado.')}
+      </button>
     </div>
   );
 }

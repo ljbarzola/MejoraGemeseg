@@ -574,7 +574,7 @@ export class SupervisionService {
     const filas = await this.prisma.cPSupervisionVisita.findMany({
       where: { companyId, ...(q.puestoId ? { puestoId: q.puestoId } : {}), fecha: { gte: aFecha(desde), lte: aFecha(hasta) } },
       orderBy: [{ fecha: 'desc' }, { hora: 'desc' }],
-      take: 300,
+      take: 3000,
     });
     const geo = await this.geoDeVisitas(filas.map((v) => v.id));
     return filas.map((v) => this.vistaVisita(v, geo.get(v.id)));

@@ -9,6 +9,30 @@ export const TITULO_AVISO_SIN_VISITA = 'Puestos sin visita de supervisión';
 export const ENLACE_AVISO_SIN_VISITA = '/operaciones/supervision?pestana=cumplimiento';
 const MS_DIA = 86_400_000;
 
+/** La serie del tablero sigue al periodo: por día hasta 14 días, por semana hasta 92 y por mes en adelante. */
+export function unidadDeSerie(n: number): 'dia' | 'semana' | 'mes' {
+  return n <= 14 ? 'dia' : n <= 92 ? 'semana' : 'mes';
+}
+
+/** Tramos [inicio, fin] (ISO) que cubren del día `desde` hasta ayer; semanas de lunes a domingo y meses recortados al periodo. */
+export function serieDelPeriodo(desde: string, hoy: string, n: number) {
+  const unidad = unidadDeSerie(n);
+  const finMs = aFechaUtc(hoy).getTime() - MS_DIA;
+  const tramos: { inicio: string; fin: string; planificadas: number; cumplidas: number }[] = [];
+  let t = aFechaUtc(desde).getTime();
+  while (t <= finMs) {
+    const d = new Date(t);
+    let fin: number;
+    if (unidad === 'dia') fin = t;
+    else if (unidad === 'semana') fin = t + (6 - ((d.getUTCDay() + 6) % 7)) * MS_DIA;
+    else fin = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0);
+    fin = Math.min(fin, finMs);
+    tramos.push({ inicio: aIsoFecha(new Date(t)), fin: aIsoFecha(new Date(fin)), planificadas: 0, cumplidas: 0 });
+    t = fin + MS_DIA;
+  }
+  return tramos;
+}
+
 /**
  * Cumplimiento de la supervisión y avisos (2026-12-15).
  *  - Cumplimiento = visitas hechas ÷ visitas planeadas (de los cronogramas) en los últimos N días ya pasados; total y por supervisor.
@@ -30,84 +54,126 @@ export class CumplimientoService {
   ) {}
 
   async cumplimiento(companyId: number, dias = 30) {
-    const n = Math.min(Math.max(Math.trunc(dias) || 30, 1), 92);
+    const n = Math.min(Math.max(Math.trunc(dias) || 30, 1), 183);
     const hoy = hoyEcuador();
     const hoyMs = aFechaUtc(hoy).getTime();
     const desde = aIsoFecha(new Date(hoyMs - n * MS_DIA));
     const desdeAnterior = aIsoFecha(new Date(hoyMs - 2 * n * MS_DIA));
-    // Evolución: 12 semanas (lunes a domingo) y 6 meses hasta ayer, sin importar el periodo elegido.
-    const lunesActual = hoyMs - ((new Date(hoyMs).getUTCDay() + 6) % 7) * MS_DIA;
-    const inicioSemanas = lunesActual - 11 * 7 * MS_DIA;
-    const h = new Date(hoyMs);
-    const inicioMeses = Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 5, 1);
-    const inicio = aIsoFecha(new Date(Math.min(aFechaUtc(desdeAnterior).getTime(), inicioSemanas, inicioMeses)));
     const [plan, visitas] = await Promise.all([
       this.prisma.$queryRaw<
-        { puestoId: number; fecha: Date; guardiaId: number | null; userId: number | null; nombre: string | null; usuario: string | null }[]
+        {
+          puestoId: number;
+          puesto: string;
+          contrato: string | null;
+          entidad: string | null;
+          fecha: Date;
+          guardiaId: number | null;
+          userId: number | null;
+          nombre: string | null;
+          usuario: string | null;
+        }[]
       >`
-        SELECT p."puestoId", d."fecha", p."supervisorGuardiaId" AS "guardiaId", p."supervisorUserId" AS "userId", p."supervisorNombre" AS nombre, u."fullName" AS usuario
+        SELECT p."puestoId", p."puestoNombre" AS puesto, ct."numero" AS contrato, e."nombre" AS entidad, d."fecha",
+               p."supervisorGuardiaId" AS "guardiaId", p."supervisorUserId" AS "userId", p."supervisorNombre" AS nombre, u."fullName" AS usuario
           FROM "CPSupervisionPlanDia" d
           JOIN "CPSupervisionPunto" p ON p."id" = d."puntoId"
           JOIN "CPSupervisionCronograma" c ON c."id" = p."cronogramaId"
+          LEFT JOIN "CPContrato" ct ON ct."id" = c."contratoId"
+          LEFT JOIN "CPEntidadPublica" e ON e."id" = ct."entidadId"
           LEFT JOIN "User" u ON u."id" = p."supervisorUserId"
-         WHERE c."companyId" = ${companyId} AND d."fecha" >= ${inicio}::date AND d."fecha" < ${hoy}::date`,
-      this.prisma.$queryRaw<{ puestoId: number; fecha: Date; estado: string | null }[]>`
-        SELECT v."puestoId", v."fecha", g."estado" FROM "CPSupervisionVisita" v
+         WHERE c."companyId" = ${companyId} AND d."fecha" >= ${desdeAnterior}::date AND d."fecha" < ${hoy}::date`,
+      this.prisma.$queryRaw<{ puestoId: number; fecha: Date; estado: string | null; supervisor: string }[]>`
+        SELECT v."puestoId", v."fecha", g."estado", v."supervisorNombre" AS supervisor FROM "CPSupervisionVisita" v
           LEFT JOIN "CPSupervisionVisitaGeo" g ON g."visitaId" = v."id"
-         WHERE v."companyId" = ${companyId} AND v."fecha" >= ${inicio}::date AND v."fecha" < ${hoy}::date`,
+         WHERE v."companyId" = ${companyId} AND v."fecha" >= ${desdeAnterior}::date AND v."fecha" < ${hoy}::date`,
     ]);
-    const hechas = new Set(visitas.map((v) => `${v.puestoId}|${aIsoFecha(v.fecha)}`));
+    // Visitas por «puesto|día» con su ubicación (una visita fuera del puesto marca el día como «fuera»).
+    const hechas = new Map<string, { fuera: boolean }>();
+    for (const v of visitas) {
+      const k = `${v.puestoId}|${aIsoFecha(v.fecha)}`;
+      const h = hechas.get(k) ?? { fuera: false };
+      if (v.estado === 'FUERA') h.fuera = true;
+      hechas.set(k, h);
+    }
     const pct = (a: number, b: number) => (b === 0 ? null : Math.round((a / b) * 100));
-    const grupos = new Map<string, { clave: string; nombre: string; guardiaId: number | null; planificadas: number; cumplidas: number }>();
-    const semanas = Array.from({ length: 12 }, (_, i) => ({ inicio: aIsoFecha(new Date(inicioSemanas + i * 7 * MS_DIA)), planificadas: 0, cumplidas: 0 }));
-    const meses = Array.from({ length: 6 }, (_, i) => ({
-      mes: aIsoFecha(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 5 + i, 1))).slice(0, 7),
-      planificadas: 0,
-      cumplidas: 0,
-    }));
+    const serie = serieDelPeriodo(desde, hoy, n);
+    type Grupo = {
+      clave: string;
+      nombre: string;
+      guardiaId: number | null;
+      planificadas: number;
+      cumplidas: number;
+      fuera: number;
+      puestos: Set<number>;
+      faltas: Map<number, { puesto: string; dias: number }>;
+    };
+    const grupos = new Map<string, Grupo>();
+    const faltantes: { puestoId: number; puesto: string; contrato: string | null; entidad: string | null; fecha: string; supervisor: string | null }[] = [];
     let planificadas = 0;
     let cumplidas = 0;
     let planAnt = 0;
     let cumpAnt = 0;
     for (const f of plan) {
       const iso = aIsoFecha(f.fecha);
-      const ok = hechas.has(`${f.puestoId}|${iso}`);
-      const s = Math.floor((f.fecha.getTime() - inicioSemanas) / (7 * MS_DIA));
-      if (s >= 0 && s < 12) {
-        semanas[s].planificadas++;
-        if (ok) semanas[s].cumplidas++;
-      }
-      const m = meses.find((x) => x.mes === iso.slice(0, 7));
-      if (m) {
-        m.planificadas++;
-        if (ok) m.cumplidas++;
-      }
-      if (iso >= desdeAnterior && iso < desde) {
+      const hecha = hechas.get(`${f.puestoId}|${iso}`);
+      if (iso < desde) {
         planAnt++;
-        if (ok) cumpAnt++;
+        if (hecha) cumpAnt++;
+        continue;
       }
-      if (iso < desde) continue;
-      const nombre = (f.usuario || f.nombre || '').trim() || 'Sin supervisor asignado';
-      const clave = f.guardiaId ? `g${f.guardiaId}` : f.userId ? `u${f.userId}` : f.nombre?.trim() ? `n${f.nombre.trim().toLowerCase()}` : 'sin';
-      const g = grupos.get(clave) ?? { clave, nombre, guardiaId: f.guardiaId, planificadas: 0, cumplidas: 0 };
+      const b = serie.find((x) => iso >= x.inicio && iso <= x.fin);
+      if (b) {
+        b.planificadas++;
+        if (hecha) b.cumplidas++;
+      }
+      const nombre = (f.usuario || f.nombre || '').trim();
+      const clave = f.guardiaId ? `g${f.guardiaId}` : f.userId ? `u${f.userId}` : nombre ? `n${nombre.toLowerCase()}` : 'sin';
+      const g = grupos.get(clave) ?? {
+        clave,
+        nombre: nombre || 'Sin supervisor asignado',
+        guardiaId: f.guardiaId,
+        planificadas: 0,
+        cumplidas: 0,
+        fuera: 0,
+        puestos: new Set<number>(),
+        faltas: new Map(),
+      };
       g.planificadas++;
+      g.puestos.add(f.puestoId);
       planificadas++;
-      if (ok) {
+      if (hecha) {
         g.cumplidas++;
         cumplidas++;
+        if (hecha.fuera) g.fuera++;
+      } else {
+        const fa = g.faltas.get(f.puestoId) ?? { puesto: f.puesto, dias: 0 };
+        fa.dias++;
+        g.faltas.set(f.puestoId, fa);
+        faltantes.push({ puestoId: f.puestoId, puesto: f.puesto, contrato: f.contrato, entidad: f.entidad, fecha: iso, supervisor: nombre || null });
       }
       grupos.set(clave, g);
     }
-    // Dónde estaba el supervisor al registrar las visitas del periodo.
+    // Dónde estaba el supervisor al registrar las visitas del periodo, y quiénes en cada caso.
     const ubicaciones = { DENTRO: 0, FUERA: 0, SIN_REFERENCIA: 0, SIN_UBICACION: 0 };
+    const quienes: Record<keyof typeof ubicaciones, Map<string, number>> = {
+      DENTRO: new Map(),
+      FUERA: new Map(),
+      SIN_REFERENCIA: new Map(),
+      SIN_UBICACION: new Map(),
+    };
     let visitasPeriodo = 0;
     for (const v of visitas) {
       if (aIsoFecha(v.fecha) < desde) continue;
       visitasPeriodo++;
       const e = (v.estado ?? 'SIN_UBICACION') as keyof typeof ubicaciones;
-      if (e in ubicaciones) ubicaciones[e]++;
+      if (!(e in ubicaciones)) continue;
+      ubicaciones[e]++;
+      quienes[e].set(v.supervisor, (quienes[e].get(v.supervisor) ?? 0) + 1);
     }
+    const top = (m: Map<string, number>) =>
+      [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([nombre, n]) => ({ nombre, n }));
     const sin = await this.puestosSinVisita(companyId);
+    faltantes.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.puesto.localeCompare(b.puesto));
     return {
       desde,
       hasta: aIsoFecha(new Date(hoyMs - MS_DIA)),
@@ -115,13 +181,26 @@ export class CumplimientoService {
       total: { planificadas, cumplidas, sinVisita: planificadas - cumplidas, cumplimiento: pct(cumplidas, planificadas) },
       anterior: { planificadas: planAnt, cumplidas: cumpAnt, cumplimiento: pct(cumpAnt, planAnt) },
       porSupervisor: [...grupos.values()]
-        .map((g) => ({ ...g, sinVisita: g.planificadas - g.cumplidas, cumplimiento: pct(g.cumplidas, g.planificadas) }))
+        .map((g) => ({
+          clave: g.clave,
+          nombre: g.nombre,
+          guardiaId: g.guardiaId,
+          planificadas: g.planificadas,
+          cumplidas: g.cumplidas,
+          sinVisita: g.planificadas - g.cumplidas,
+          fuera: g.fuera,
+          puestos: g.puestos.size,
+          cumplimiento: pct(g.cumplidas, g.planificadas),
+          faltas: [...g.faltas.values()].sort((a, b) => b.dias - a.dias || a.puesto.localeCompare(b.puesto)).slice(0, 5),
+        }))
         .sort((a, b) => (a.cumplimiento ?? 101) - (b.cumplimiento ?? 101) || a.nombre.localeCompare(b.nombre)),
-      evolucion: {
-        semanas: semanas.map((x) => ({ ...x, fin: aIsoFecha(new Date(aFechaUtc(x.inicio).getTime() + 6 * MS_DIA)), cumplimiento: pct(x.cumplidas, x.planificadas) })),
-        meses: meses.map((x) => ({ ...x, cumplimiento: pct(x.cumplidas, x.planificadas) })),
+      serie: { unidad: unidadDeSerie(n), puntos: serie.map((x) => ({ ...x, cumplimiento: pct(x.cumplidas, x.planificadas) })) },
+      visitas: {
+        total: visitasPeriodo,
+        ubicaciones,
+        quienes: { DENTRO: top(quienes.DENTRO), FUERA: top(quienes.FUERA), SIN_REFERENCIA: top(quienes.SIN_REFERENCIA), SIN_UBICACION: top(quienes.SIN_UBICACION) },
       },
-      visitas: { total: visitasPeriodo, ubicaciones },
+      faltantes,
       puestosSinVisita: sin,
     };
   }
