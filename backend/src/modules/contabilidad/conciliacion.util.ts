@@ -17,10 +17,10 @@ export type Celda = string | number | Date | null;
 
 // ───────────────────────────── Lectura ─────────────────────────────
 
-const esZip = (b: Buffer) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
+export const esZip = (b: Buffer) => b.length > 4 && b[0] === 0x50 && b[1] === 0x4b;
 
 /** Suma lo que declara el directorio central del zip: si es enorme, es una «bomba» de compresión. */
-function tamanoDescomprimidoDeclarado(buf: Buffer): number {
+export function tamanoDescomprimidoDeclarado(buf: Buffer): number {
   const minimo = Math.max(0, buf.length - 65557);
   let eocd = -1;
   for (let i = buf.length - 22; i >= minimo; i--) {
@@ -38,7 +38,7 @@ function tamanoDescomprimidoDeclarado(buf: Buffer): number {
   return total;
 }
 
-function valorCelda(v: ExcelJS.CellValue): Celda {
+export function valorCelda(v: ExcelJS.CellValue): Celda {
   if (v === null || v === undefined) return null;
   if (v instanceof Date || typeof v === 'string' || typeof v === 'number') return v;
   if (typeof v === 'boolean') return v ? 'Sí' : 'No';
@@ -50,7 +50,7 @@ function valorCelda(v: ExcelJS.CellValue): Celda {
 }
 
 /** CSV simple: comillas dobles y separador `;`, `,` o tabulador (el que más aparezca en la primera línea). */
-function filasDeCsv(texto: string): string[][] {
+export function filasDeCsv(texto: string): string[][] {
   const limpio = texto.replace(/^﻿/, '');
   const primera = limpio.split(/\r?\n/, 1)[0] ?? '';
   const n = (c: string) => primera.split(c).length - 1;

@@ -48,6 +48,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'numero', label: 'Número' },
   { key: 'tipo', label: 'Comprobante' },
   { key: 'categoria', label: 'Categoría' },
+  { key: 'cuenta', label: 'Cuenta contable' },
   { key: 'centro', label: 'Centro de costo' },
   { key: 'subtotal', label: 'Subtotal' },
   { key: 'iva', label: 'IVA' },
@@ -64,7 +65,7 @@ const COLUMNAS: { key: string; label: string }[] = [
 ];
 const POR_DEFECTO = ['empresa', 'proveedor', 'numero', 'categoria', 'total', 'vence', 'saldo', 'estado'];
 const ANCHO: Record<string, number> = {
-  empresa: 100, proveedor: 170, numero: 172, tipo: 130, categoria: 150, centro: 120, subtotal: 100, iva: 90, total: 100, forma: 100, vence: 100, saldo: 100,
+  empresa: 100, proveedor: 170, numero: 172, tipo: 130, categoria: 150, cuenta: 220, centro: 120, subtotal: 100, iva: 90, total: 100, forma: 100, vence: 100, saldo: 100,
   estado: 100, sustento: 90, autorizacion: 170, descripcion: 200, origen: 100, adjunto: 90,
 };
 const NUM = new Set(['subtotal', 'iva', 'total', 'saldo']);
@@ -135,6 +136,7 @@ export default function GastosPage() {
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (g) => g.numero },
     { key: 'tipo', etiqueta: 'Comprobante', tipo: 'valores', getValues: (g) => ({ valor: g.tipoComprobante, etiqueta: etiquetaTipo(g.tipoComprobante) }) },
     { key: 'categoria', etiqueta: 'Categoría', tipo: 'valores', getValues: (g) => ({ valor: g.categoria, etiqueta: etiquetaCat(g.categoria) }) },
+    { key: 'cuenta', etiqueta: 'Cuenta contable', tipo: 'valores', vacio: 'Sin cuenta asignada', getValues: (g) => (g.cuentaCodigo ? `${g.cuentaCodigo} ${g.cuentaNombre ?? ''}`.trim() : null) },
     { key: 'centro', etiqueta: 'Centro de costo', tipo: 'valores', vacio: 'Sin centro', getValues: (g) => g.centroCosto || null },
     { key: 'subtotal', etiqueta: 'Subtotal', tipo: 'numero', getValue: (g) => g.subtotal, formato: (n) => dinero(n) },
     { key: 'iva', etiqueta: 'IVA', tipo: 'numero', getValue: (g) => g.iva, formato: (n) => dinero(n) },
@@ -178,6 +180,7 @@ export default function GastosPage() {
       case 'numero': return g.numero;
       case 'tipo': return etiquetaTipo(g.tipoComprobante);
       case 'categoria': return etiquetaCat(g.categoria);
+      case 'cuenta': return g.cuentaCodigo ? `${g.cuentaCodigo} ${g.cuentaNombre ?? ''}`.trim() : '';
       case 'centro': return g.centroCosto;
       case 'subtotal': return g.subtotal;
       case 'iva': return g.iva;

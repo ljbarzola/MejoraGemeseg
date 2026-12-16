@@ -23,6 +23,7 @@ import { GASTOS_DDL } from './gastos.schema';
 import { RETENCIONES_EMITIDAS_DDL } from './retenciones-emitidas.schema';
 import { CAJA_CHICA_DDL } from './caja-chica.schema';
 import { CONCILIACION_DDL } from './conciliacion.schema';
+import { PLAN_CUENTAS_DDL } from './plan-cuentas.schema';
 
 /** Tablas que llevan `emisorId` (todas tienen `companyId`). */
 export const TABLAS_CON_EMISOR = [
@@ -173,7 +174,7 @@ export function asegurarEsquemaContabilidad(prisma: PrismaCrudo): Promise<void> 
   if (!p) {
     p = (async () => {
       try {
-        for (const lista of [CONTABILIDAD_DDL, FACTURACION_DDL, SRI_DDL, GASTOS_DDL, RETENCIONES_EMITIDAS_DDL, CAJA_CHICA_DDL, CONCILIACION_DDL, EMISORES_DDL]) {
+        for (const lista of [CONTABILIDAD_DDL, FACTURACION_DDL, SRI_DDL, GASTOS_DDL, RETENCIONES_EMITIDAS_DDL, CAJA_CHICA_DDL, CONCILIACION_DDL, EMISORES_DDL, PLAN_CUENTAS_DDL]) {
           for (const sql of lista) await prisma.$executeRawUnsafe(sql);
         }
         const sembrados = await prisma.$executeRawUnsafe(sqlSembrarPrimerEmisor(false));

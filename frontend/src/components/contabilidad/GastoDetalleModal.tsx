@@ -110,6 +110,7 @@ export default function GastoDetalleModal({
                   {fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
                   {fila('Sustento tributario', g.sustento ? `${g.sustento} · ${cat?.sustentos[g.sustento] ?? ''}` : '')}
                   {fila('Categoría', cat?.categorias[g.categoria] ?? g.categoria)}
+                  {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada (se elige en Plan de cuentas)</span>)}
                   {fila('Centro de costo', g.centroCosto)}
                   {fila('Forma de pago', g.formaPago === 'CREDITO' ? `Crédito, vence el ${textoDia(g.fechaVencimiento)}` : FORMA_PAGO_LABEL.CONTADO)}
                   {fila('Registrado', g.origen === 'XML' ? 'Importado del XML' : 'A mano')}

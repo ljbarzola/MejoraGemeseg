@@ -247,6 +247,7 @@ export default function Sidebar() {
     { label: 'Gastos', path: '/contabilidad/gastos', icon: '🧮' },
     { label: 'Proveedores', path: '/contabilidad/proveedores', icon: '🚚' },
     { label: 'Caja chica', path: '/contabilidad/caja-chica', icon: '👛' },
+    { label: 'Plan de cuentas', path: '/contabilidad/plan-cuentas', icon: '📒', grupo: 'Contabilidad general' },
     { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 

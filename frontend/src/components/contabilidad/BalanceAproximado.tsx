@@ -49,7 +49,7 @@ export default function BalanceAproximado() {
     <Tarjeta
       className="dash-span2"
       titulo="Activo y pasivo (aproximado)"
-      hint={<>Aproximado — el balance exacto llega con el plan de cuentas.{datos ? ` Cifras al ${formatoDia(datos.fecha)}.` : ''}</>}
+      hint={<>Aproximado — el balance exacto llegará con los asientos sobre el plan de cuentas.{datos ? ` Cifras al ${formatoDia(datos.fecha)}.` : ''}</>}
       accion={<button type="button" className="btn-secondary icon-btn" title="Volver a calcular" aria-label="Volver a calcular el balance aproximado" onClick={cargar}><RefreshCw size={14} /></button>}
     >
       {error && <p role="alert" style={{ margin: 0, color: '#c53030', fontSize: 13 }}>No se pudo calcular el balance aproximado. <button type="button" className="btn-secondary" onClick={cargar} style={{ marginLeft: 8 }}>Reintentar</button></p>}
