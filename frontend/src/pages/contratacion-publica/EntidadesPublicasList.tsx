@@ -2,14 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
-  Archive, ArchiveRestore, Trash2,
+  ArchiveRestore, Trash2,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
-  archivarEntidadPublica,
   reactivarEntidadPublica,
-  getEntidadDependencias,
-  eliminarEntidadPublica,
   crearEntidadDesdeCarpeta,
   crearCarpetaEntidad,
   getCamposEntidad,
@@ -26,7 +23,6 @@ import type {
   CPCarpetaEntregas,
   CPSyncEntidadesDrive,
 } from '../../types/contratacion-publica';
-import type { CPEntidadDependencias } from '../../services/contratacion-publica.service';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { usePerm } from '../../contexts/PermissionsContext';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -40,7 +36,7 @@ import { filtroDeValores, type ColumnaFiltro } from '../../utils/columnFilters';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import EntidadFormModal from '../../components/entidades/EntidadFormModal';
-import ConfirmDialog from '../../components/common/ConfirmDialog';
+import EliminarEntidadModal from './entidades/EliminarEntidadModal';
 import MovidoAConfiguracion from '../../components/common/MovidoAConfiguracion';
 import { filtrosDeEnlace, idsDeEnlace } from '../../utils/enlacesDashboardCP';
 
@@ -122,8 +118,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
-  // Eliminar (2026-12-09): primero se consultan sus dependencias; con contratos o documentos no se borra, se ofrece archivar.
-  const [eliminando, setEliminando] = useState<{ entidad: CPEntidadPublica; dep: CPEntidadDependencias } | null>(null);
+  // «Eliminar» (2026-12-16) es el único punto de entrada: abre la ventana con el impacto y las dos salidas (Archivar / Eliminar definitivamente).
+  const [eliminando, setEliminando] = useState<CPEntidadPublica | null>(null);
 
   // Ventana de crear/editar: la misma de «+ Nueva entidad» en el formulario de contrato.
   const [modal, setModal] = useState<{ entidad: CPEntidadPublica | null } | null>(null);
@@ -318,42 +314,12 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     if (canEdit) sincronizar(false);
   };
 
-  // Una entidad NO se puede borrar desde la app (decisión 2026-10-05): solo archivar.
-  // Su carpeta de Drive queda enlazada a ella, así que la sincronización no la
-  // vuelve a ofrecer como "carpeta sin entidad". No pide confirmación porque se
-  // deshace con "Reactivar".
-  const archivarDesdeFila = async (e: CPEntidadPublica) => {
-    setError('');
-    try {
-      await archivarEntidadPublica(e.id);
-      load(true);
-      if (canEdit) sincronizar(false);
-    } catch (err) {
-      setError(mensaje(err, 'No se pudo archivar la entidad.'));
-    }
-  };
-
-  const pedirEliminar = async (e: CPEntidadPublica) => {
-    setError('');
-    try {
-      setEliminando({ entidad: e, dep: await getEntidadDependencias(e.id) });
-    } catch (err) {
-      setError(mensaje(err, 'No se pudo revisar si la entidad se puede eliminar.'));
-    }
-  };
-
-  const eliminarConfirmada = async () => {
-    if (!eliminando) return;
-    const { entidad } = eliminando;
+  // Archivar y eliminar salen de la misma ventana (EliminarEntidadModal). Archivar no borra nada y su carpeta de Drive queda
+  // enlazada; se deshace con «Reactivar». Al terminar cualquiera de las dos se recarga la lista.
+  const terminoQuitar = () => {
     setEliminando(null);
-    setError('');
-    try {
-      await eliminarEntidadPublica(entidad.id);
-      load(true);
-      if (canEdit) sincronizar(false);
-    } catch (err) {
-      setError(mensaje(err, 'No se pudo eliminar la entidad.'));
-    }
+    load(true);
+    if (canEdit) sincronizar(false);
   };
 
   const reactivar = async (e: CPEntidadPublica) => {
@@ -625,17 +591,12 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                             <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" onClick={() => setModal({ entidad: e })}>
                               <Pencil size={16} />
                             </button>
-                            {/* Mismo lugar para las dos: así los botones no cambian de sitio entre filas. */}
-                            {e.archivada ? (
+                            {e.archivada && (
                               <button type="button" className="btn-secondary icon-btn" title="Reactivar (volver a mostrarla)" aria-label="Reactivar" onClick={() => reactivar(e)}>
                                 <ArchiveRestore size={16} />
                               </button>
-                            ) : (
-                              <button type="button" className="btn-secondary icon-btn" title="Archivar (ocultarla sin borrar nada)" aria-label="Archivar" onClick={() => archivarDesdeFila(e)}>
-                                <Archive size={16} />
-                              </button>
                             )}
-                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => pedirEliminar(e)}>
+                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar (o archivar)" aria-label="Eliminar" onClick={() => setEliminando(e)}>
                               <Trash2 size={16} />
                             </button>
                           </>
@@ -650,31 +611,17 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         )}
       </div>
 
-      {eliminando && (eliminando.dep.sePuedeEliminar ? (
-        <ConfirmDialog
-          title="Eliminar entidad"
-          danger
-          message={`¿Eliminar «${eliminando.entidad.nombre}»? No tiene contratos ni documentos, así que no se pierde nada más. Su carpeta en Drive no se borra. Esta acción no se puede deshacer.`}
-          confirmLabel="Eliminar"
-          onCancel={() => setEliminando(null)}
-          onConfirm={eliminarConfirmada}
+      {eliminando && (
+        <EliminarEntidadModal
+          entidadId={eliminando.id}
+          nombre={eliminando.nombre}
+          archivada={eliminando.archivada}
+          puedeEliminar={!enOperaciones}
+          onClose={() => setEliminando(null)}
+          onArchivada={terminoQuitar}
+          onEliminada={terminoQuitar}
         />
-      ) : (
-        <ConfirmDialog
-          title="No se puede eliminar"
-          message={
-            <>
-              <strong>{eliminando.entidad.nombre}</strong> tiene{' '}
-              {[eliminando.dep.contratos ? `${eliminando.dep.contratos} contrato(s)` : '', eliminando.dep.documentos ? `${eliminando.dep.documentos} documento(s) pedidos o entregados` : ''].filter(Boolean).join(' y ')}.
-              Borrarla los dejaría sin dueño. Si ya no trabajas con ella, <strong>archívala</strong>: se oculta de la lista sin perder nada y la puedes reactivar cuando quieras.
-            </>
-          }
-          confirmLabel={eliminando.entidad.archivada ? 'Entendido' : 'Archivar'}
-          hideCancel={eliminando.entidad.archivada}
-          onCancel={() => setEliminando(null)}
-          onConfirm={() => { const e = eliminando.entidad; setEliminando(null); if (!e.archivada) archivarDesdeFila(e); }}
-        />
-      ))}
+      )}
 
       {modal && <EntidadFormModal entidad={modal.entidad} onClose={() => setModal(null)} onSaved={guardada} />}
     </div>

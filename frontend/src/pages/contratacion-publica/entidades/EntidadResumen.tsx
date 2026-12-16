@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Archive, ArchiveRestore, ExternalLink, FolderOpen, Pencil, Trash2 } from 'lucide-react';
+import { ArchiveRestore, ExternalLink, FolderOpen, Pencil, Trash2 } from 'lucide-react';
 import {
-  archivarEntidadPublica,
-  eliminarEntidadPublica,
   getCamposEntidad,
   getEntidadResumen,
   reactivarEntidadPublica,
@@ -11,7 +9,7 @@ import {
 } from '../../../services/contratacion-publica.service';
 import type { CPEntidadCampo } from '../../../types/contratacion-publica';
 import { MESES_ES } from '../../../types/contratacion-publica';
-import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import EliminarEntidadModal from './EliminarEntidadModal';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { dinero, formatoDia } from '../../../components/ventas/dashboard/DashboardBits';
 import { ESTADO_COLOR, ESTADO_LABEL, mensajeError } from '../../../utils/entregasCp';
@@ -77,7 +75,7 @@ export default function EntidadResumen({
   if (error && !datos) return <div className="form-error" style={{ marginBottom: 16 }}>{error}</div>;
   if (!datos) return <div className="loading-state">Cargando resumen...</div>;
 
-  const { entidad, contratos, documentos, historial, dependencias } = datos;
+  const { entidad, contratos, documentos, historial } = datos;
   const activos = contratos.filter((c) => c.estado === 'ACTIVO');
   const valorVigente = activos.reduce((s, c) => s + (c.valorTotal ?? 0), 0);
   const extras = campos
@@ -85,33 +83,17 @@ export default function EntidadResumen({
     .map((c) => ({ nombre: c.nombre, valor: entidad.camposExtra?.[String(c.id)] }))
     .filter((x) => x.valor !== undefined && x.valor !== null && x.valor !== '');
 
-  const alternarArchivada = async () => {
+  // Solo para entidades ya archivadas: «Reactivar». Archivar y eliminar salen de EliminarEntidadModal.
+  const reactivar = async () => {
     setError('');
     try {
-      if (entidad.archivada) await reactivarEntidadPublica(entidad.id);
-      else await archivarEntidadPublica(entidad.id);
+      await reactivarEntidadPublica(entidad.id);
       await cargar();
       onCambio();
     } catch (err) {
-      setError(mensajeError(err, entidad.archivada ? 'No se pudo reactivar la entidad.' : 'No se pudo archivar la entidad.'));
+      setError(mensajeError(err, 'No se pudo reactivar la entidad.'));
     }
   };
-
-  const eliminar = async () => {
-    setEliminando(false);
-    setError('');
-    try {
-      await eliminarEntidadPublica(entidad.id);
-      navigate('/contratacion-publica/entidades');
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo eliminar la entidad.'));
-    }
-  };
-
-  const textoDependencias = [
-    dependencias.contratos ? `${dependencias.contratos} contrato(s)` : '',
-    dependencias.documentos ? `${dependencias.documentos} documento(s) pedidos o entregados` : '',
-  ].filter(Boolean).join(' y ');
 
   return (
     <div className="dash-pila">
@@ -134,10 +116,10 @@ export default function EntidadResumen({
               </a>
             )}
             <button type="button" className="btn-secondary icon-btn" title="Editar los datos" aria-label="Editar los datos" onClick={() => setEditando(true)}><Pencil size={16} /></button>
-            <button type="button" className="btn-secondary icon-btn" title={entidad.archivada ? 'Reactivar (volver a mostrarla)' : 'Archivar (ocultarla sin borrar nada)'} aria-label={entidad.archivada ? 'Reactivar' : 'Archivar'} onClick={alternarArchivada}>
-              {entidad.archivada ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-            </button>
-            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setEliminando(true)}><Trash2 size={16} /></button>
+            {entidad.archivada && (
+              <button type="button" className="btn-secondary icon-btn" title="Reactivar (volver a mostrarla)" aria-label="Reactivar" onClick={reactivar}><ArchiveRestore size={16} /></button>
+            )}
+            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar (o archivar)" aria-label="Eliminar" onClick={() => setEliminando(true)}><Trash2 size={16} /></button>
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '12px 20px' }}>
@@ -255,32 +237,17 @@ export default function EntidadResumen({
         />
       )}
 
-      {eliminando && (dependencias.sePuedeEliminar ? (
-        <ConfirmDialog
-          title="Eliminar entidad"
-          danger
-          message={`¿Eliminar «${entidad.nombre}»? No tiene contratos ni documentos, así que no se pierde nada más. Su carpeta en Drive no se borra. Esta acción no se puede deshacer.`}
-          confirmLabel="Eliminar"
-          onCancel={() => setEliminando(false)}
-          onConfirm={eliminar}
+      {eliminando && (
+        <EliminarEntidadModal
+          entidadId={entidad.id}
+          nombre={entidad.nombre}
+          archivada={entidad.archivada}
+          puedeEliminar
+          onClose={() => setEliminando(false)}
+          onArchivada={() => { setEliminando(false); void cargar(); onCambio(); }}
+          onEliminada={() => navigate('/contratacion-publica/entidades')}
         />
-      ) : (
-        <ConfirmDialog
-          title="No se puede eliminar"
-          message={
-            <>
-              <strong>{entidad.nombre}</strong> tiene {textoDependencias}. Borrarla los dejaría sin dueño.
-              {entidad.archivada
-                ? ' Ya está archivada: no aparece en las listas, y puedes reactivarla cuando quieras.'
-                : <> Si ya no trabajas con ella, <strong>archívala</strong>: se oculta sin perder nada y la puedes reactivar cuando quieras.</>}
-            </>
-          }
-          confirmLabel={entidad.archivada ? 'Entendido' : 'Archivar'}
-          hideCancel={entidad.archivada}
-          onCancel={() => setEliminando(false)}
-          onConfirm={() => { setEliminando(false); if (!entidad.archivada) void alternarArchivada(); }}
-        />
-      ))}
+      )}
     </div>
   );
 }

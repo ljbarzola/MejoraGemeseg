@@ -41,17 +41,46 @@ export const getEntidadesPublicas = (incluirArchivadas = false): Promise<CPEntid
     .get(`${BASE}/entidades`, { params: incluirArchivadas ? { archivadas: 'true' } : undefined })
     .then((r) => r.data);
 
-/** Lo que depende de una entidad (para avisar antes de eliminarla). */
-export interface CPEntidadDependencias { contratos: number; solicitudes: number; documentos: number; sePuedeEliminar: boolean }
-export const getEntidadDependencias = (id: number): Promise<CPEntidadDependencias> =>
-  api.get(`${BASE}/entidades/${id}/dependencias`).then((r) => r.data);
-export const eliminarEntidadPublica = (id: number): Promise<{ ok: true }> =>
-  api.delete(`${BASE}/entidades/${id}`).then((r) => r.data);
+/** Todo lo que se llevaría «Eliminar entidad» (2026-12-16), con cifras, para el diálogo de confirmación. */
+export interface CPEntidadImpacto {
+  entidad: { id: number; nombre: string; archivada: boolean; tieneCarpetaDrive: boolean };
+  contratos: { total: number; numeros: string[]; mas: number };
+  puestos: number;
+  guardias: { total: number; nombres: string[]; mas: number };
+  horarios: number;
+  celdas: number;
+  informes: number;
+  adendas: number;
+  adjuntos: number;
+  ordenes: number;
+  bitacoras: number;
+  solicitudes: number;
+  documentos: number;
+  documentosEnDrive: number;
+  ausencias: number;
+  marcaciones: number;
+  supervision: { cronogramas: number; visitas: number; asignaciones: number };
+  appGuardia: { registros: number; alertas: number; consignas: number; dispositivos: number; puntosRonda: number };
+  avisos: number;
+  conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
+  inventario: {
+    armas: number;
+    equipo: number;
+    armasLista: { serie: string; clase: string; puesto: string }[];
+    equipoLista: { articulo: string; cantidad: number; puesto: string }[];
+  };
+  bloqueo: string | null;
+  puedeEliminar: boolean;
+}
+export const getImpactoEliminacionEntidad = (id: number): Promise<CPEntidadImpacto> =>
+  api.get(`${BASE}/entidades/${id}/impacto-eliminacion`).then((r) => r.data);
+/** Borra la entidad EN SU TOTALIDAD; `confirmar` es su nombre escrito por la persona. */
+export const eliminarEntidadPublica = (id: number, confirmar: string): Promise<{ ok: true; nombre: string; guardiasSinPuesto: number }> =>
+  api.delete(`${BASE}/entidades/${id}`, { params: { confirmar } }).then((r) => r.data);
 
 /** Resumen de la vista de una entidad: datos, contratos, documentos por resolver e historial reciente. */
 export interface CPEntidadResumen {
   entidad: CPEntidadPublica;
-  dependencias: CPEntidadDependencias;
   contratos: {
     id: number; numero: string; objeto: string; estado: string; fechaInicio: string; fechaFin: string;
     valorTotal: number | null; administradorNombre: string | null; tipoCompra: string | null; puestos: number;
@@ -91,7 +120,7 @@ export const updateEntidadPublica = (
   data: Partial<CPEntidadPayload>,
 ): Promise<CPEntidadGuardada> => api.patch(`${BASE}/entidades/${id}`, data).then((r) => r.data);
 
-// No hay "eliminar entidad": desde 2026-10-05 solo se archiva (decisión explícita).
+// Archivar no borra nada y se deshace con «Reactivar». Eliminar de verdad: eliminarEntidadPublica (arriba).
 export const archivarEntidadPublica = (id: number): Promise<CPEntidadPublica> =>
   api.post(`${BASE}/entidades/${id}/archivar`).then((r) => r.data);
 

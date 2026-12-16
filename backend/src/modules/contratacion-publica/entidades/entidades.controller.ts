@@ -15,6 +15,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { CPEntidadesService } from './entidades.service';
+import { EntidadEliminacionService } from './entidad-eliminacion.service';
 import {
   CreateEntidadDto,
   CrearEntidadDesdeCarpetaDto,
@@ -24,7 +25,10 @@ import { UpdateEntidadDto } from './dto/update-entidad.dto';
 @Controller('contratacion-publica/entidades')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class CPEntidadesController {
-  constructor(private readonly service: CPEntidadesService) {}
+  constructor(
+    private readonly service: CPEntidadesService,
+    private readonly eliminacion: EntidadEliminacionService,
+  ) {}
 
   // `?archivadas=true` incluye las archivadas (checkbox "Mostrar archivadas").
   // Operaciones también necesita la lista y poder crear una entidad al armar o importar un contrato.
@@ -95,16 +99,18 @@ export class CPEntidadesController {
     return this.service.resumen(id, req.user.companyId);
   }
 
-  @Get(':id/dependencias')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
-  dependencias(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.dependencias(id, req.user.companyId);
+  // Eliminar la entidad EN SU TOTALIDAD (2026-12-16). Solo Contratación Pública con permiso de escritura (más estricto que
+  // archivar: es irreversible). `impacto-eliminacion` alimenta el diálogo; DELETE exige `?confirmar=<nombre de la entidad>`.
+  @Get(':id/impacto-eliminacion')
+  @Section('CONTRATACION_PUBLICA', 'write')
+  impactoEliminacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.eliminacion.impacto(id, req.user.companyId);
   }
 
   @Delete(':id')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
-  eliminar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.eliminar(id, req.user.companyId);
+  @Section('CONTRATACION_PUBLICA', 'write')
+  eliminar(@Param('id', ParseIntPipe) id: number, @Req() req: any, @Query('confirmar') confirmar?: string) {
+    return this.eliminacion.eliminar(id, req.user.companyId, confirmar, { userId: req.user.userId, email: req.user.email });
   }
 
   @Get(':id')

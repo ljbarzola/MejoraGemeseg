@@ -938,6 +938,41 @@ export class InventarioService {
   }
 
   /**
+   * Lo que sigue entregado (armas asignadas y equipo sin devolver) en una lista de puestos. Lo usa «Eliminar entidad» de
+   * Contratación Pública para NO borrar puestos que aún tienen armas o equipo. Misma regla de enlace que `inventarioPorContrato`
+   * (por `puestoId` o por el nombre único). Solo lee.
+   */
+  async entregadoEnPuestos(companyId: number, puestos: { id: number; nombre: string }[]) {
+    if (puestos.length === 0) return { armas: [], equipo: [] };
+    const ids = new Set(puestos.map((p) => p.id));
+    const indice = indicePuestosPorNombre(
+      await this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true } }),
+    );
+    const armasAsignadas = await this.prisma.invArma.findMany({
+      where: {
+        companyId,
+        estado: 'ASIGNADA',
+        OR: [{ puestoId: { in: [...ids] } }, { puestoId: null, puestoNombre: { not: null } }],
+      },
+      select: { serie: true, clase: true, puestoId: true, puestoNombre: true },
+      orderBy: { serie: 'asc' },
+    });
+    const armas = armasAsignadas
+      .map((a) => ({ serie: a.serie, clase: a.clase, puestoId: puestoDeRegistro(indice, a.puestoId, a.puestoNombre) }))
+      .filter((a): a is { serie: string; clase: string; puestoId: number } => a.puestoId != null && ids.has(a.puestoId));
+    const equipo = (await this.tenencias(companyId))
+      .filter((t) => t.tenedorTipo === 'PUESTO')
+      .map((t) => ({
+        articulo: t.articulo,
+        variante: t.variante,
+        cantidad: t.cantidad,
+        puestoId: puestoDeTenedor(indice, t.tenedor, t.puestoNombre),
+      }))
+      .filter((t): t is { articulo: string; variante: string; cantidad: number; puestoId: number } => t.puestoId != null && ids.has(t.puestoId));
+    return { armas, equipo };
+  }
+
+  /**
    * Inventario de TODOS los contratos en una sola pasada (pestaña «Por contrato» de Inventario): por contrato, cuántas
    * armas, chalecos, munición y otro equipo tiene en sus puestos; aparte, lo que no se puede atar a ningún puesto de
    * la aplicación («sin enlazar»: nombre que no coincide, entregado a un guardia) y lo que está guardado en el
