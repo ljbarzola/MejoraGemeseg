@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
-import PersonaPadronModal from './PersonaPadronModal';
+import PersonaPadronModal, { type InicialPersona } from './PersonaPadronModal';
 import { getPersonaPadron, type PersonaPadron } from '../../../services/padron.service';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 
@@ -18,6 +18,8 @@ export interface PersonaFichaModalProps {
   esCustodioInicial?: boolean;
   /** Se llamó a poner o quitar un puesto desde la ficha (se guarda al momento): sirve para recargar la lista desde la que se abrió. */
   onPuestosCambiados?: () => void;
+  /** Alta con datos ya llenos (aviso de datos pendientes). Se ignora si se abre una persona que ya existe. */
+  inicial?: InicialPersona | null;
 }
 
 /**
@@ -26,7 +28,7 @@ export interface PersonaFichaModalProps {
  * personal» y a «Editar datos»: se guardan los mismos datos de siempre, solo cambió la pantalla.
  * Se abre con solo el id o la clave: `<PersonaFichaModal clave="0912345678" onClose={…} />`.
  */
-export default function PersonaFichaModal({ id, clave, persona, onClose, onGuardado, esCustodioInicial, onPuestosCambiados }: PersonaFichaModalProps) {
+export default function PersonaFichaModal({ id, clave, persona, onClose, onGuardado, esCustodioInicial, onPuestosCambiados, inicial }: PersonaFichaModalProps) {
   const [cargada, setCargada] = useState<PersonaPadron | null>(persona ?? null);
   const [error, setError] = useState('');
   const [intento, setIntento] = useState(0);
@@ -62,5 +64,5 @@ export default function PersonaFichaModal({ id, clave, persona, onClose, onGuard
       </div>
     );
   }
-  return <PersonaPadronModal persona={cargada} onClose={onClose} onGuardado={(r) => onGuardado?.(r)} esCustodioInicial={esCustodioInicial} onPuestosCambiados={onPuestosCambiados} />;
+  return <PersonaPadronModal persona={cargada} onClose={onClose} onGuardado={(r) => onGuardado?.(r)} esCustodioInicial={esCustodioInicial} onPuestosCambiados={onPuestosCambiados} inicial={inicial} />;
 }

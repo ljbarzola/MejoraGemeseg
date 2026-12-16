@@ -40,6 +40,7 @@ import SalidaPersonaModal from '../../components/personal/padron/SalidaPersonaMo
 import CarpetaDriveCelda, { DocumentosCarpetaModal } from '../../components/personal/padron/CarpetaDriveCelda';
 import LecturaDriveAviso, { LecturaDriveDetalleModal } from '../../components/personal/padron/LecturaDriveAviso';
 import ConflictosPadronAviso from '../../components/personal/padron/ConflictosPadronAviso';
+import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
 import {
   CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, RANGOS_ANTIGUEDAD, RANGOS_EDAD,
@@ -874,6 +875,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       )}
 
       {!modoOperaciones && <ConflictosPadronAviso version={cargaN} puedeEscribir={canEdit} />}
+      {!modoOperaciones && <AvisoDatosPendientes area="RRHH" />}
 
       <div className="admin-section">
         {/* Filtros a la izquierda, acciones SIEMPRE a la derecha. "Limpiar"

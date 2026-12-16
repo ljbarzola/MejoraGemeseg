@@ -23,6 +23,7 @@ import { SistemasModule } from './modules/sistemas/sistemas.module';
 import { ContratacionPublicaModule } from './modules/contratacion-publica/contratacion-publica.module';
 import { OperacionesInventarioModule } from './modules/operaciones-inventario/operaciones-inventario.module';
 import { OperacionesResumenModule } from './modules/operaciones-resumen/operaciones-resumen.module';
+import { DatosPendientesModule } from './modules/datos-pendientes/datos-pendientes.module';
 import { CustodiasClientesModule } from './modules/custodias-clientes/custodias-clientes.module';
 import { CustodiasPortalModule } from './modules/custodias-portal/custodias-portal.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
@@ -56,6 +57,7 @@ import { EvolucionModule } from './modules/evolucion/evolucion.module';
     ContratacionPublicaModule,
     OperacionesInventarioModule,
     OperacionesResumenModule,
+    DatosPendientesModule,
     CustodiasClientesModule,
     CustodiasPortalModule,
     NotificationsModule,

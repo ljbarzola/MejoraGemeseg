@@ -118,7 +118,16 @@ export default function ContratoDetail() {
     const pedida = searchParams.get('tab');
     return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) ? (pedida as Tab) : 'PUESTOS';
   });
-  const [editandoEconomia, setEditandoEconomia] = useState(false);
+  // «?datosOrden=1» abre «Datos de la orden» (enlace de los avisos de datos pendientes).
+  const [editandoEconomia, setEditandoEconomia] = useState(searchParams.get('datosOrden') === '1');
+  const cerrarEconomia = () => {
+    setEditandoEconomia(false);
+    if (searchParams.has('datosOrden')) {
+      const resto = new URLSearchParams(searchParams);
+      resto.delete('datosOrden');
+      setSearchParams(resto, { replace: true });
+    }
+  };
   const [editandoContrato, setEditandoContrato] = useState(searchParams.get('editar') === '1');
   const cerrarEdicion = () => {
     setEditandoContrato(false);
@@ -752,8 +761,8 @@ export default function ContratoDetail() {
         />
       )}
 
-      {editandoEconomia && (
-        <ContratoEconomiaModal contratoId={contrato.id} numero={contrato.numero} onClose={() => setEditandoEconomia(false)} onSaved={() => setEditandoEconomia(false)} />
+      {editandoEconomia && puedeEditar && (
+        <ContratoEconomiaModal contratoId={contrato.id} numero={contrato.numero} onClose={cerrarEconomia} onSaved={cerrarEconomia} />
       )}
       {editandoContrato && (
         <ContratoFormModal
