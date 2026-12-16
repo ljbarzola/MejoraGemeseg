@@ -7,7 +7,7 @@
  *  1. Altura propia. Antes la tabla crecía con todas sus filas y su barra de
  *     scroll horizontal quedaba al final de la lista, por debajo de la pantalla:
  *     había que bajar «hasta poder arrastrar» y al subir se perdía. Ahora la
- *     tabla ocupa lo que queda de pantalla desde donde empieza, se desplaza por
+ *     tabla mide como máximo casi toda la ventana (ver RESERVA_ARRIBA), se desplaza por
  *     dentro, el encabezado queda fijo y la barra horizontal siempre se ve al pie.
  *  2. Arrastrar con el mouse. Se agarra la tabla por cualquier celda y se mueve a
  *     los lados/arriba/abajo. Los clics en botones, enlaces y campos siguen igual.
@@ -34,14 +34,43 @@ const INTERACTIVO = 'a, button, input, select, textarea, label, summary, [role="
 const MARGEN_INFERIOR = 16;
 const ALTO_MINIMO = 320;
 const UMBRAL_ARRASTRE = 4;
+/**
+ * Alto máximo de la tabla = alto de la ventana menos esta reserva (2026-12-15, pedido de Leidy). Antes la tabla
+ * medía solo lo que quedaba de pantalla bajo la cabecera de la página (unas 5-6 filas a 1530×740). Ahora la página
+ * baja hasta que la tabla cubre casi toda la ventana y arriba queda visible el buscador; dentro sigue el scroll propio
+ * con el encabezado fijo. Una tabla corta mide lo que miden sus filas (es un máximo, no un alto fijo).
+ */
+const RESERVA_ARRIBA = 220;
 
 const vivas = new Set<HTMLElement>();
 
 function ajustarAlto(w: HTMLElement) {
   if (w.hasAttribute('data-viva-en-modal')) return;
-  const arriba = w.getBoundingClientRect().top + window.scrollY;
-  const alto = Math.max(ALTO_MINIMO, window.innerHeight - arriba - MARGEN_INFERIOR);
+  const alto = Math.max(ALTO_MINIMO, window.innerHeight - RESERVA_ARRIBA);
   w.style.setProperty('--tabla-alto', `${Math.round(alto)}px`);
+}
+
+/**
+ * Con la tabla más alta que lo que queda de pantalla, la rueda del mouse sobre ella primero baja la PÁGINA hasta que
+ * la tabla se ve entera y solo después desplaza sus filas; si no, se movería la tabla por dentro con su pie fuera de la
+ * vista (doble scroll confuso). Hacia arriba no hace falta: el navegador ya pasa a la página cuando la tabla llega arriba.
+ */
+function activarRuedaPrimeroPagina(w: HTMLElement) {
+  if (w.hasAttribute('data-viva-en-modal')) return;
+  w.addEventListener(
+    'wheel',
+    (e) => {
+      if (e.ctrlKey || e.deltaY <= 0 || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+      if (w.scrollHeight <= w.clientHeight + 1) return; // sin scroll propio: el navegador ya mueve la página
+      const sobraAbajo = w.getBoundingClientRect().bottom - (window.innerHeight - MARGEN_INFERIOR);
+      const paginaPuedeBajar = document.documentElement.scrollHeight - window.innerHeight - window.scrollY > 1;
+      if (sobraAbajo <= 1 || !paginaPuedeBajar) return;
+      e.preventDefault();
+      const paso = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * window.innerHeight : e.deltaY;
+      window.scrollBy({ top: Math.min(paso, sobraAbajo) });
+    },
+    { passive: false },
+  );
 }
 
 function marcarDesplazamiento(w: HTMLElement) {
@@ -119,6 +148,7 @@ function activar(w: HTMLElement) {
   new ResizeObserver(() => marcarDesplazamiento(w)).observe(w);
   if (tabla) new ResizeObserver(() => marcarDesplazamiento(w)).observe(tabla);
   activarArrastre(w);
+  activarRuedaPrimeroPagina(w);
 }
 
 export function installTablasVivas() {

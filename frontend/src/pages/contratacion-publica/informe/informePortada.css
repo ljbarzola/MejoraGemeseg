@@ -1,0 +1,160 @@
+/* Dashboard de Contratación Pública v3 (2026-12-15): portada del informe y pestañas por tema. Mismo lenguaje que el Dashboard de
+   Personal (secciones con barra naranja, rankings, cifras siempre visibles). */
+
+/* Barra única de filtros (Mes + Tipo) con la frase de la pestaña */
+.cp3-barra { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
+.cp3-barra .filter-select { min-width: 190px; }
+.cp3-barra-frase { margin-left: auto; align-self: center; text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.cp3-barra-frase strong { font-size: 0.92rem; color: var(--v-tinta); }
+.cp3-barra-frase span { font-size: 0.76rem; color: var(--v-suave); }
+.cp3-barra-frase .cp3-estimado { color: #975a16; font-weight: 600; }
+
+/* Secciones */
+.cp3-sec { display: flex; flex-direction: column; gap: 12px; }
+.cp3-sec-cab { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 4px 2px 0; }
+.cp3-sec-cab h2 { margin: 0; font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; color: var(--v-tinta); position: relative; padding-left: 12px; }
+.cp3-sec-cab h2::before { content: ''; position: absolute; left: 0; top: 3px; bottom: 3px; width: 4px; border-radius: 2px; background: var(--v-naranja); }
+.cp3-sec-cab p { margin: 0; font-size: 0.8rem; color: var(--v-suave); }
+.cp3-sec-accion { margin-left: auto; }
+
+.cp3-grid { display: grid; gap: 16px; align-items: stretch; }
+.cp3-grid--portada { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+.cp3-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cp3-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cp3-grid--12 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+@media (max-width: 1100px) { .cp3-grid--portada, .cp3-grid--3, .cp3-grid--12 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) { .cp3-grid--2 { grid-template-columns: minmax(0, 1fr); } }
+.cp3-grid > .dash-card { margin: 0; }
+
+/* Cifras de arriba: sin mini-líneas; solo el estado (CUR atrasado) lleva color */
+.cp3-kpis .dash-kpi { text-align: left; }
+.cp3-kpis .dash-kpi-v { color: var(--v-tinta); }
+.cp3-kpis .dash-kpi--rojo .dash-kpi-v { color: #c53030; }
+.cp3-kpis .dash-kpi--ambar .dash-kpi-v { color: #b7791f; }
+.cp3-kpis .dash-kpi-t::before { display: none; }
+.cp3-kpis .dash-kpi-d { white-space: normal; }
+.cp3-kpis .cp3-ir { margin-top: 2px; font-size: 0.72rem; font-weight: 600; color: #2b6cb0; }
+.cp3-kpis button.dash-kpi:hover .cp3-ir { text-decoration: underline; }
+.cp3-sube { color: #2f855a; font-weight: 700; }
+.cp3-baja { color: #c53030; font-weight: 700; }
+
+/* Avisos en una franja */
+.cp3-avisos { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.cp3-avisos li { flex: 1 1 260px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; font-size: 0.82rem; border: 1px solid; min-width: 0; }
+.cp3-avisos li svg { flex: none; }
+.cp3-avisos li span { flex: 1; min-width: 0; }
+.cp3-aviso--rojo { background: #fff5f5; border-color: #fed7d7; color: #822727; }
+.cp3-aviso--ambar { background: #fffaf0; border-color: #feebc8; color: #7b4a12; }
+.cp3-aviso--ok { background: #f0fff4; border-color: #c6f6d5; color: #276749; }
+.cp3-avisos button { border: 0; background: none; padding: 0; font: inherit; font-size: 0.78rem; font-weight: 700; color: #2b6cb0; cursor: pointer; white-space: nowrap; }
+.cp3-avisos button:hover { text-decoration: underline; }
+
+/* Gráficos */
+.cp3-graf { display: flex; flex-direction: column; gap: 6px; }
+.cp3-svg { display: block; overflow: visible; }
+.cp3-clic { cursor: pointer; outline: none; }
+.cp3-clic:hover rect:nth-of-type(2), .cp3-clic:focus-visible rect:nth-of-type(2) { filter: brightness(1.12); }
+.cp3-pie { margin: 8px 0 0; font-size: 0.78rem; color: var(--v-suave); line-height: 1.5; }
+.cp3-pie strong { color: var(--v-tinta); }
+.cp3-vacio { margin: 0; color: #a0aec0; font-size: 13px; }
+.cp3-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #2b6cb0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.cp3-link:hover { color: #1a4e8a; }
+
+/* Ranking */
+.cp3-rank ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.cp3-rank button, .cp3-rank-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 6px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--v-tinta); text-align: left; }
+.cp3-rank button { cursor: pointer; }
+.cp3-rank button:hover { background: #f1f5f9; }
+.cp3-rank-n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--v-fondo-suave); font-size: 0.7rem; font-weight: 700; color: var(--v-suave); }
+.cp3-rank li:first-child .cp3-rank-n { background: var(--v-tinta); color: #fff; }
+.cp3-rank-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cp3-rank-fila { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.cp3-rank-et { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
+.cp3-rank-et small { margin-left: 6px; color: var(--v-suave); }
+.cp3-rank-fila b { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cp3-rank-p { min-width: 42px; text-align: right; font-size: 0.74rem; color: var(--v-suave); font-variant-numeric: tabular-nums; }
+.cp3-rank-pista { display: block; height: 6px; border-radius: 3px; background: #eef1f5; overflow: hidden; }
+.cp3-rank-pista > span { display: block; height: 100%; border-radius: 3px; }
+.cp3-rank-pie { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 6px; padding: 0 6px; font-size: 0.78rem; }
+.cp3-rank-pie-txt { margin-left: auto; color: var(--v-suave); }
+
+/* Reparto 100 % */
+.cp3-reparto { display: flex; flex-direction: column; gap: 8px; }
+.cp3-reparto-barra { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #edf2f7; gap: 2px; }
+.cp3-reparto-barra span { display: block; height: 100%; }
+.cp3-reparto-ley { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.8rem; color: var(--v-tinta); }
+.cp3-reparto-ley span { display: inline-flex; align-items: baseline; gap: 6px; }
+.cp3-reparto-ley i { width: 9px; height: 9px; border-radius: 3px; align-self: center; }
+.cp3-reparto-ley small { color: var(--v-suave); }
+
+/* Tabla compacta (región, horas) */
+.cp3-tabla { width: 100%; border-collapse: collapse; font-size: 0.83rem; font-variant-numeric: tabular-nums; }
+.cp3-tabla th { text-align: left; font-size: 0.74rem; font-weight: 600; color: var(--v-suave); padding: 4px 8px 6px; border-bottom: 1px solid #e2e8f0; }
+.cp3-tabla td { padding: 7px 8px; border-bottom: 1px solid #f1f5f9; }
+.cp3-tabla .der { text-align: right; }
+.cp3-tabla tfoot td { font-weight: 800; border-bottom: 0; border-top: 1px solid #cbd5e0; }
+.cp3-tabla i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; }
+.cp3-tabla .cp3-barrita { display: inline-block; height: 6px; border-radius: 3px; vertical-align: middle; margin-right: 6px; }
+
+/* Plegables (proyección, listado, datos por completar) */
+.cp3-plegable { border: 1px solid var(--v-borde, #e2e8f0); border-radius: 14px; background: #fff; }
+.cp3-plegable > summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 14px 20px; font-size: 0.95rem; font-weight: 700; color: var(--v-tinta); }
+.cp3-plegable > summary::-webkit-details-marker { display: none; }
+.cp3-plegable > summary::after { content: '▾'; margin-left: auto; color: var(--v-suave); transition: transform 0.15s; }
+.cp3-plegable[open] > summary::after { transform: rotate(180deg); }
+.cp3-plegable > summary span { font-size: 0.8rem; font-weight: 500; color: var(--v-suave); }
+.cp3-plegable-cuerpo { padding: 0 20px 18px; }
+
+/* Lista «vencen pronto» */
+.cp3-lista { margin: 0; padding: 0; list-style: none; font-size: 0.82rem; }
+.cp3-lista li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid #f1f5f9; }
+.cp3-lista li:last-child { border-bottom: 0; }
+.cp3-lista .cp3-lista-et { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp3-lista .cp3-lista-v { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cp3-lista .cp3-lista-d { width: 92px; text-align: right; white-space: nowrap; font-size: 0.76rem; font-weight: 700; }
+.cp3-d30 { color: #c53030; }
+.cp3-d90 { color: #975a16; }
+
+.cp3-resumen-linea { margin: 0; font-size: 0.88rem; color: var(--v-tinta); }
+.cp3-resumen-linea b { font-variant-numeric: tabular-nums; }
+.cp3-parcial { font-style: italic; }
+.cp3-parcial::after { content: '*'; color: var(--v-suave); }
+.cp3-lienzo { width: 100%; min-width: 0; }
+.cp3-tabla td.cp3-pct { white-space: nowrap; }
+.cp3-tabla td:first-child { white-space: nowrap; }
+.cp3-subtitulo { margin: 14px 0 4px; font-size: 0.84rem; font-weight: 700; color: var(--v-tinta); }
+
+/* v3.1 (2026-12-16): botón de cada tarjeta, línea de valor con cuadro al pasar el ratón, selector de rango */
+.cp3-boton-ir { padding: 4px 10px; font-size: 0.78rem; white-space: nowrap; flex-shrink: 0; }
+.cp3-linea { position: relative; }
+.cp3-tip { position: absolute; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; border-radius: 8px; background: #fff; border: 1px solid #e2e8f0; box-shadow: 0 6px 18px rgba(16, 15, 49, 0.12); font-size: 0.78rem; color: var(--v-tinta); white-space: nowrap; z-index: 2; }
+.cp3-tip strong { font-size: 0.8rem; }
+.cp3-tip small { color: var(--v-suave); }
+.cp3-rango { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--v-suave); }
+.cp3-rango select { padding: 4px 8px; font-size: 0.8rem; border: 1px solid #cbd5e0; border-radius: 8px; background: #fff; color: var(--v-tinta); }
+.cp3-cifras { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 2px 0 8px; font-size: 0.82rem; color: var(--v-suave); }
+.cp3-cifras b { color: var(--v-tinta); font-variant-numeric: tabular-nums; }
+.cp3-tabla tbody tr.cp3-fila-clic { cursor: pointer; }
+.cp3-tabla tbody tr.cp3-fila-clic:hover td { background: #f8fafc; }
+.cp3-tabla .cp3-var { font-size: 0.76rem; white-space: nowrap; }
+.cp3-hoy { margin-left: 8px; font-size: 0.7rem; font-weight: 600; color: var(--v-suave); background: var(--v-fondo-suave); padding: 2px 7px; border-radius: 6px; }
+.cp3-barra .cp3-barra-frase { max-width: 460px; }
+.cp3-entran { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin-top: 6px; }
+.cp3-entran .cp3-lista button { text-decoration: none; font-weight: 500; color: var(--v-tinta); text-align: left; }
+.cp3-entran .cp3-lista button:hover { color: #2b6cb0; text-decoration: underline; }
+
+/* Tablas de región/provincia (2026-12-16): la caja mide el ancho de la tarjeta y la tabla se compacta para no salirse
+   (a 1280 px las tarjetas de dos columnas miden ~450 px). Orden: rótulos cortos y sin barritas, luego sin la columna «%». */
+.cp3-tabla-caja { container-type: inline-size; width: 100%; }
+.cp3-tabla .cp3-corto { display: none; }
+@container (max-width: 600px) {
+  .cp3-tabla { font-size: 0.8rem; }
+  .cp3-tabla th, .cp3-tabla td { padding-left: 5px; padding-right: 5px; }
+  .cp3-tabla .cp3-largo { display: none; }
+  .cp3-tabla .cp3-corto { display: inline; }
+  .cp3-tabla .cp3-barrita { display: none; }
+  .cp3-tabla th.cp3-col-pct, .cp3-tabla td.cp3-col-pct { width: auto !important; text-align: right; }
+}
+@container (max-width: 470px) {
+  .cp3-tabla th.cp3-col-pct, .cp3-tabla td.cp3-col-pct { display: none; }
+}

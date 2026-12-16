@@ -285,7 +285,7 @@ export default function Sidebar() {
           { label: 'Horarios', path: '/operaciones/horarios', icon: '🗓️' },
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
-          { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Material' },
+          { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Armas y dotación' },
           // Los guardias se ven desde Operaciones (fecha de ingreso y estado se pueden corregir); la ficha completa sigue en Recursos Humanos.
           { label: 'Guardias', path: '/operaciones/guardias', icon: '👮', grupo: 'Personal' },
           { label: 'Configuración', path: '/operaciones/configuracion', icon: '⚙️', separadorAntes: true },

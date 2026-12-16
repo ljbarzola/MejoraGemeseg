@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import * as path from 'path';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { regionDeProvincia } from '../dashboard/economista/cp-region.util';
 import {
   deleteStoredFile,
   readStoredFile,
@@ -95,8 +96,26 @@ export class CPContratosService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    // Provincia y región donde se presta el servicio (de «Datos de la orden»; si no, la de la entidad): la lista las filtra y el
+    // Dashboard enlaza a ella con esos filtros (2026-12-16). Tabla aditiva sin modelo Prisma: si aún no existe, se usa la entidad.
+    const servicio = new Map<number, { provincia: string | null; region: string | null }>();
+    if (contratos.length > 0) {
+      try {
+        const filas = await this.prisma.$queryRawUnsafe<{ contratoId: number; provincia: string | null; region: string | null }[]>(
+          `SELECT "contratoId", provincia, region FROM "CPContratoEconomia" WHERE "contratoId" = ANY($1::int[])`,
+          contratos.map((c) => c.id),
+        );
+        for (const f of filas) servicio.set(f.contratoId, { provincia: f.provincia, region: f.region });
+      } catch {
+        // sin datos de la orden: se usa la provincia de la entidad
+      }
+    }
     // La lista decide qué acción ofrecer en cada fila: papelera solo si el contrato está vacío.
-    return contratos.map((c) => ({ ...c, puedeEliminar: sePuedeEliminar(c._count) }));
+    return contratos.map((c) => {
+      const s = servicio.get(c.id);
+      const provinciaServicio = s?.provincia ?? c.entidad?.provincia ?? null;
+      return { ...c, puedeEliminar: sePuedeEliminar(c._count), provinciaServicio, regionServicio: s?.region ?? regionDeProvincia(provinciaServicio) };
+    });
   }
 
   async findOne(id: number, companyId: number) {

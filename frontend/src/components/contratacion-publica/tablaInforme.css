@@ -1,0 +1,10 @@
+/* Tablas del informe de Contratación Pública (2026-12-15): más compactas para que quepan sin scroll horizontal a 1530 px. */
+.tabla-informe .tasks-table th,
+.tabla-informe .tasks-table td { padding: 10px 7px; font-size: 13px; }
+.tabla-informe .tasks-table th { font-size: 11px; letter-spacing: 0.02em; white-space: normal; }
+.tabla-informe .tasks-table td .truncate { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* Con pantallas de 1280-1400 px la matriz de 12 meses se compacta un poco más (2026-12-16). */
+@media (max-width: 1400px) {
+  .tabla-informe .tasks-table th,
+  .tabla-informe .tasks-table td { padding: 8px 4px; font-size: 12px; }
+}

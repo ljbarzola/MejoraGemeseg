@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, FileSpreadsheet, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, FileSpreadsheet, Trash2 } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import {
   editarPuntoCronograma,
   eliminarCronograma,
-  getCandidatosSupervisor,
+  getOpcionesSupervisor,
   getCronograma,
   getCronogramaExcelBlob,
   reemplazarDiasPunto,
 } from '../../../services/supervision.service';
-import { JORNADAS_SUPERVISION, type CandidatoSupervisor, type Cronograma, type EstadoDiaSupervision, type ModoRelleno, type PuntoCronograma } from '../../../types/supervision';
+import { JORNADAS_SUPERVISION, type OpcionSupervisor, type Cronograma, type EstadoDiaSupervision, type ModoRelleno, type PuntoCronograma } from '../../../types/supervision';
 
 const SEMANA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const diaSemana = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
@@ -41,7 +41,7 @@ export default function CronogramaEditor() {
   const errorRef = useRef<HTMLDivElement>(null);
 
   const [c, setC] = useState<Cronograma | null>(null);
-  const [candidatos, setCandidatos] = useState<CandidatoSupervisor[]>([]);
+  const [supervisores, setSupervisores] = useState<OpcionSupervisor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -50,8 +50,8 @@ export default function CronogramaEditor() {
 
   useEffect(() => {
     setCargando(true);
-    Promise.all([getCronograma(cronogramaId), getCandidatosSupervisor()])
-      .then(([cr, cand]) => { setC(cr); setCandidatos(cand); })
+    Promise.all([getCronograma(cronogramaId), getOpcionesSupervisor()])
+      .then(([cr, sup]) => { setC(cr); setSupervisores(sup); })
       .catch((err) => setError(err.response?.data?.message || 'No se pudo cargar el cronograma.'))
       .finally(() => setCargando(false));
   }, [cronogramaId]);
@@ -81,13 +81,15 @@ export default function CronogramaEditor() {
     void aplicar(() => reemplazarDiasPunto(cronogramaId, p.id, [...set]));
   };
 
+  /** El supervisor se elige entre las personas del padrón con cargo «Supervisor». «histórico» = lo que ya tenía un cronograma viejo. */
   const elegirSupervisor = (p: PuntoCronograma, valor: string) => {
     if (valor === 'otro') {
       setEscribiendo((e) => ({ ...e, [p.id]: p.supervisorUserId ? '' : p.supervisorNombre ?? '' }));
       return;
     }
+    if (valor === 'historico') return;
     setEscribiendo((e) => { const n = { ...e }; delete n[p.id]; return n; });
-    void aplicar(() => editarPuntoCronograma(cronogramaId, p.id, { supervisorUserId: valor ? Number(valor) : null, supervisorNombre: valor ? undefined : '' }));
+    void aplicar(() => editarPuntoCronograma(cronogramaId, p.id, { supervisorGuardiaId: valor ? Number(valor) : null }));
   };
 
   const guardarNombre = (p: PuntoCronograma) => {
@@ -146,6 +148,16 @@ export default function CronogramaEditor() {
       </div>
 
       {error && <div ref={errorRef} className="form-error" style={{ marginBottom: 14 }}>{error}</div>}
+      {c.conflictos.length > 0 && (
+        <div style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem' }}>
+          <AlertTriangle size={14} style={{ verticalAlign: -2 }} /> <strong>{c.conflictos.length} {c.conflictos.length === 1 ? 'día' : 'días'} con turno y visitas planeadas a la vez.</strong>{' '}
+          Un supervisor también es guardia: si ese día tiene turno en Horarios, revisa si de verdad podrá visitar. No se bloquea nada.
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            {c.conflictos.slice(0, 5).map((x) => <li key={`${x.supervisorNombre}-${x.fecha}`}>{x.supervisorNombre} · {fechaCorta(x.fecha)}: {x.detalle}</li>)}
+            {c.conflictos.length > 5 && <li>y {c.conflictos.length - 5} más (marcados en naranja en la tabla)</li>}
+          </ul>
+        </div>
+      )}
       {!c.administradorNombre && (
         <div style={{ background: '#fefcbf', border: '1px solid #f6e05e', color: '#975a16', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: '0.84rem' }}>
           Para la firma de «Aprobado por» falta el administrador del contrato: se completa con «Editar» en el detalle del contrato.
@@ -179,7 +191,10 @@ export default function CronogramaEditor() {
             </thead>
             <tbody>
               {c.puntos.map((p) => {
-                const otro = p.id in escribiendo || (!p.supervisorUserId && !!p.supervisorNombre);
+                // Histórico: cronogramas viejos con un usuario o un nombre escrito que no es una ficha de supervisor.
+                const historico = !p.supervisorGuardiaId && (!!p.supervisorUserId || !!p.supervisorNombre?.trim());
+                const otro = p.id in escribiendo || (historico && !p.supervisorUserId);
+                const fichaElegida = supervisores.find((s) => s.id === p.supervisorGuardiaId);
                 return (
                   <tr key={p.id}>
                     <td style={{ fontWeight: 600 }}>{p.puestoNombre}</td>
@@ -188,14 +203,18 @@ export default function CronogramaEditor() {
                         <>
                           <select
                             disabled={ocupado}
-                            value={otro ? 'otro' : p.supervisorUserId ?? ''}
+                            value={otro ? 'otro' : p.supervisorGuardiaId ? String(p.supervisorGuardiaId) : historico ? 'historico' : ''}
                             onChange={(e) => elegirSupervisor(p, e.target.value)}
                             style={{ width: '100%' }}
                           >
                             <option value="">— Sin asignar —</option>
-                            {candidatos.map((u) => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-                            <option value="otro">Otro (sin usuario)…</option>
+                            {supervisores.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.provincia ? ` · ${s.provincia}` : ''}</option>)}
+                            {historico && !otro && <option value="historico">{p.supervisorNombre} (histórico, sin ficha)</option>}
+                            {historico && !p.supervisorUserId && <option value="otro">Otro (sin usuario, solo histórico)…</option>}
                           </select>
+                          {fichaElegida && !fichaElegida.userId && (
+                            <small style={{ display: 'block', color: '#9c4221', marginTop: 2 }}>Sin usuario enlazado: no podrá registrar visitas.</small>
+                          )}
                           {otro && (
                             <input
                               type="text"
@@ -239,17 +258,19 @@ export default function CronogramaEditor() {
                     {c.dias.map((f) => {
                       const estado: EstadoDiaSupervision = p.estados[f];
                       const e = estado ? ESTILO[estado] : null;
+                      const choque = p.conflictos[f];
                       return (
                         <td key={f} style={{ padding: 2, textAlign: 'center' }}>
                           <button
                             type="button"
                             disabled={!puedeEditar || ocupado}
                             onClick={() => cambiarDia(p, f)}
-                            title={e ? `${fechaCorta(f)}: ${e.titulo}` : `${fechaCorta(f)}: sin visita planeada`}
+                            title={(e ? `${fechaCorta(f)}: ${e.titulo}` : `${fechaCorta(f)}: sin visita planeada`) + (choque ? ` — Ojo: el supervisor tiene ${choque} ese día` : '')}
                             aria-label={`${p.puestoNombre}, ${fechaCorta(f)}: ${e ? e.titulo : 'sin visita planeada'}`}
                             style={{
                               width: 26, height: 26, borderRadius: 4, border: '1px solid #e2e8f0', cursor: puedeEditar ? 'pointer' : 'default',
                               background: e?.fondo ?? '#fff', color: e?.color ?? '#cbd5e0', fontWeight: 700, fontSize: '0.8rem', padding: 0,
+                              ...(choque ? { border: '2px solid #ed8936', boxShadow: '0 0 0 1px #fffaf0' } : {}),
                             }}
                           >
                             {e?.texto ?? ''}
@@ -264,7 +285,7 @@ export default function CronogramaEditor() {
           </table>
         </div>
         <p style={{ fontSize: '0.8rem', color: '#718096', margin: '10px 0 0' }}>
-          ✓ visita hecha · x planeada (en rojo si ya pasó sin visita) · + visita en un día no planeado. {puedeEditar ? 'Toca un día para planear o quitar la visita.' : ''}
+          ✓ visita hecha · x planeada (en rojo si ya pasó sin visita) · + visita en un día no planeado · borde naranja: ese día el supervisor también tiene un turno en Horarios. {puedeEditar ? 'Toca un día para planear o quitar la visita.' : ''}
         </p>
       </div>
 

@@ -118,6 +118,32 @@ export const INVENTARIO_DDL: string[] = [
   `CREATE INDEX IF NOT EXISTS "InvArmaMantenimiento_armaId_fecha_idx" ON "InvArmaMantenimiento"("armaId", "fecha")`,
   `CREATE INDEX IF NOT EXISTS "InvArmaMantenimiento_companyId_idx" ON "InvArmaMantenimiento"("companyId")`,
 
+  // Fase 1 (2026-12-15) · Inspección del arma al recibirla de matriz y al asignarla (M-111). Tabla nueva, sin modelo Prisma:
+  // `items` guarda cada punto revisado ([{clave, ok}]), `resultado` es APTA, APTA_OBSERVACIONES o NO_APTA. No cambia el estado del arma.
+  `CREATE TABLE IF NOT EXISTS "InvArmaInspeccion" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "armaId" INTEGER NOT NULL,
+    "momento" TEXT NOT NULL,
+    "items" JSONB NOT NULL DEFAULT '[]',
+    "resultado" TEXT NOT NULL,
+    "observaciones" TEXT,
+    "porId" INTEGER NOT NULL,
+    "porNombre" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "InvArmaInspeccion_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "InvArmaInspeccion_armaId_fkey" FOREIGN KEY ("armaId") REFERENCES "InvArma"("id") ON DELETE CASCADE ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "InvArmaInspeccion_armaId_idx" ON "InvArmaInspeccion"("armaId", "createdAt")`,
+  `CREATE INDEX IF NOT EXISTS "InvArmaInspeccion_companyId_idx" ON "InvArmaInspeccion"("companyId")`,
+
+  // Fase 1 · Caducidad de lo que vence, p. ej. los chalecos (M-112). Columnas NUEVAS y NULAS en tablas que ya existen: Prisma no las
+  // conoce (no están en schema.prisma a propósito) y se leen/escriben con SQL. `vidaUtilMeses` (artículo): si lo tiene, el artículo
+  // «caduca» y cada entrada vence a esos meses de su fecha, salvo que traiga su propia fecha. `vence` (movimiento de ENTRADA): caducidad
+  // del lote que entra.
+  `ALTER TABLE "InvArticulo" ADD COLUMN IF NOT EXISTS "vidaUtilMeses" INTEGER`,
+  `ALTER TABLE "InvMovimiento" ADD COLUMN IF NOT EXISTS "vence" DATE`,
+
   // Ajustes del inventario por empresa: cada cuántos meses toca el mantenimiento de un arma (6 por defecto).
   `CREATE TABLE IF NOT EXISTS "InvConfig" (
     "companyId" INTEGER NOT NULL,
@@ -125,4 +151,12 @@ export const INVENTARIO_DDL: string[] = [
     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "InvConfig_pkey" PRIMARY KEY ("companyId")
   )`,
+
+  // Inventario v2 (2026-12-15) · Columnas NUEVAS y NULAS (Prisma no las conoce; se leen y escriben con SQL):
+  // `inspeccionMeses` = cada cuántos meses toca inspeccionar un arma (6 si no se cambió); en InvArma, el permiso de PORTE
+  // (el de TENENCIA sigue en `permisoNumero`/`permisoVence`) y el origen del arma (compra, regreso de un puesto, reparación…).
+  `ALTER TABLE "InvConfig" ADD COLUMN IF NOT EXISTS "inspeccionMeses" INTEGER`,
+  `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "permisoPorteNumero" TEXT`,
+  `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "permisoPorteVence" DATE`,
+  `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "origen" TEXT`,
 ];

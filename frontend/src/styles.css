@@ -5392,8 +5392,8 @@ textarea.chat-input {
    Toda `.tasks-table-wrapper` fuera de un modal se vuelve una "ventana" con
    altura propia: se desplaza por dentro, el encabezado y las primeras columnas
    no se van, y la barra de scroll horizontal queda siempre visible al pie.
-   `--tabla-alto` lo calcula el script (lo que queda de pantalla desde donde
-   empieza la tabla). `data-fijas` en la <table> manda cuántas columnas se fijan
+   `--tabla-alto` lo calcula el script (alto de la ventana menos 220 px, desde 2026-12-15;
+   antes era lo que quedaba bajo la tabla). `data-fijas` en la <table> manda cuántas columnas se fijan
    (0, 1 o 2; sin atributo, 1). */
 .tasks-table-wrapper.tabla-viva {
   overflow: auto;
@@ -6534,3 +6534,22 @@ textarea.chat-input {
   white-space: nowrap;
 }
 .tarea-proyecto--sin { font-style: italic; }
+
+/* Lista de Contratos (2026-12-16): 10 columnas con Provincia, Fecha de inicio y Fecha de fin. `.resizable-table` es
+   `table-layout: fixed`: sin anchos cada columna recibe una parte igual y se cortan los encabezados. «Entidad» no lleva ancho:
+   se queda con lo que sobra y su nombre puede ocupar dos líneas. */
+.contratos-tabla { min-width: 1170px; }
+@media (max-width: 1400px) { .contratos-tabla { min-width: 1210px; } } /* «Entidad» no baja de ~140 px; la tabla se desplaza */
+.contratos-tabla th, .contratos-tabla td { padding-left: 10px; padding-right: 10px; }
+.contratos-tabla th { white-space: normal; line-height: 1.25; }
+.resizable-table.contratos-tabla th:nth-child(1) { width: 146px; }
+.resizable-table.contratos-tabla th:nth-child(3) { width: 88px; }
+.resizable-table.contratos-tabla th:nth-child(4) { width: 104px; }
+.resizable-table.contratos-tabla th:nth-child(5) { width: 134px; }
+.resizable-table.contratos-tabla th:nth-child(6) { width: 120px; }
+.resizable-table.contratos-tabla th:nth-child(7) { width: 104px; }
+.resizable-table.contratos-tabla th:nth-child(8) { width: 102px; }
+.resizable-table.contratos-tabla th:nth-child(9) { width: 106px; }
+.contratos-tabla td:nth-child(1) { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contratos-tabla td:nth-child(2) { white-space: normal; }
+.contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; }

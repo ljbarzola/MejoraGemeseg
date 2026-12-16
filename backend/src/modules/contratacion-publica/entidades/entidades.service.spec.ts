@@ -272,7 +272,7 @@ describe('CPEntidadesService', () => {
     });
   });
 
-  describe('archivar / reactivar (no existe eliminar)', () => {
+  describe('archivar / reactivar (eliminar vive en entidad-eliminacion.service)', () => {
     it('archivar solo marca la entidad: no borra nada ni toca Drive', async () => {
       prisma.cPEntidadPublica.findFirst.mockResolvedValue(entidad(1, 'd', 'F1'));
       await service.archivar(1, 1);

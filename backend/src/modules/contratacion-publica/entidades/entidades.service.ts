@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -135,9 +134,8 @@ export class CPEntidadesService {
     return normalizarCamposExtra(enviados, campos, existentes, true);
   }
 
-  // No existe "eliminar entidad" a propósito (decisión 2026-10-05): borrarla dejaba
-  // su carpeta en Drive, que la sincronización volvía a ofrecer como "carpeta sin
-  // entidad". Solo se archiva, y la entidad archivada conserva el ancla a su carpeta.
+  // Eliminar la entidad en su totalidad vive en entidad-eliminacion.service.ts (2026-12-16; antes, decisión 2026-10-05, solo se
+  // archivaba). La carpeta de Drive nunca se toca: solo deja de estar enlazada.
 
   /** Oculta la entidad de la lista sin borrar nada (ni sus datos ni su carpeta). */
   async archivar(id: number, companyId: number) {
@@ -156,42 +154,12 @@ export class CPEntidadesService {
     });
   }
 
-  // -------------------------------------------------------------- eliminar y resumen (2026-12-09)
-
-  /** Lo que depende de la entidad: sirve para avisar antes de eliminar y para decidir si se puede. */
-  async dependencias(id: number, companyId: number) {
-    await this.findOne(id, companyId);
-    const [contratos, solicitudes, documentos] = await Promise.all([
-      this.prisma.cPContrato.count({ where: { entidadId: id, companyId } }),
-      this.prisma.cPSolicitudMensual.count({ where: { entidadId: id, companyId } }),
-      this.prisma.cPEntregaDocumento.count({ where: { solicitud: { entidadId: id, companyId } } }),
-    ]);
-    return { contratos, solicitudes, documentos, sePuedeEliminar: contratos === 0 && documentos === 0 };
-  }
-
-  /**
-   * Elimina una entidad SOLO si no tiene contratos ni documentos (las solicitudes vacías se van con ella). Si los
-   * tiene, no borra nada: dice qué hay y que puede archivarla. La carpeta de Drive no se toca.
-   */
-  async eliminar(id: number, companyId: number) {
-    const dep = await this.dependencias(id, companyId);
-    if (!dep.sePuedeEliminar) {
-      const partes = [
-        dep.contratos ? `${dep.contratos} contrato(s)` : '',
-        dep.documentos ? `${dep.documentos} documento(s) pedidos o entregados` : '',
-      ].filter(Boolean);
-      throw new ConflictException(
-        `No se puede eliminar: la entidad tiene ${partes.join(' y ')}. Puedes archivarla para ocultarla sin perder nada.`,
-      );
-    }
-    await this.prisma.cPEntidadPublica.delete({ where: { id } });
-    return { ok: true };
-  }
+  // -------------------------------------------------------------- resumen (2026-12-09)
 
   /** Resumen de la vista de una entidad: contratos, documentos por resolver e historial reciente. */
   async resumen(id: number, companyId: number) {
     const entidad = await this.findOne(id, companyId);
-    const [contratos, documentos, historial, dep] = await Promise.all([
+    const [contratos, documentos, historial] = await Promise.all([
       this.prisma.cPContrato.findMany({
         where: { entidadId: id, companyId },
         orderBy: [{ estado: 'asc' }, { fechaFin: 'desc' }],
@@ -222,12 +190,10 @@ export class CPEntidadesService {
           entrega: { select: { id: true, nombre: true, solicitud: { select: { id: true, anio: true, mes: true } } } },
         },
       }),
-      this.dependencias(id, companyId),
     ]);
     const hoy = hoyEcuador();
     return {
       entidad,
-      dependencias: dep,
       contratos: contratos.map((c) => ({
         id: c.id, numero: c.numero, objeto: c.objeto, estado: c.estado,
         fechaInicio: c.fechaInicio.toISOString().slice(0, 10), fechaFin: c.fechaFin.toISOString().slice(0, 10),

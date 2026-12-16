@@ -22,6 +22,7 @@ import { filtroDeValores } from '../../utils/columnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
 import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 import '../../components/custodias/listas/listas.css';
 
@@ -140,8 +141,10 @@ const SIGUIENTE: Record<string, { estado: 'EN_CAMINO' | 'LLEGO'; texto: string; 
 };
 
 export default function CustodiasList() {
-  const { canWrite } = usePermissions();
+  const { canWrite, canView } = usePermissions();
   const puedeEscribir = canWrite('CUSTODIAS');
+  // M-086: la consola (Ver + perfil «Consola») puede marcar la salida de un viaje, pero no editarlo.
+  const esConsola = useConsolaCustodias(canView('CUSTODIAS') && !puedeEscribir);
   const [params, setParams] = useSearchParams();
   const [custodias, setCustodias] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -347,7 +350,7 @@ export default function CustodiasList() {
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por guía, guía del cliente, cliente, placa o persona (nombre o cédula)..."
+            placeholder="Buscar por número de guía, guía del cliente, cliente, placa o persona (nombre o cédula)..."
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
         </div>
@@ -363,6 +366,7 @@ export default function CustodiasList() {
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton
             titulo="Viajes de custodia"
+            etiqueta="Exportar"
             columns={COLUMNAS_EXPORTAR}
             defaultKeys={['guia', ...visibles.filter((k) => k !== 'personal' && k !== 'ruta'), 'chofer', 'custodio1', 'custodio2', 'custodio3', 'custodio4']}
             rows={filas}
@@ -412,7 +416,7 @@ export default function CustodiasList() {
                       <td className="col-acciones col-acciones--dos">
                         <div className="acciones-iconos" style={{ justifyContent: 'flex-end' }}>
                           {/* El siguiente paso, con una sola palabra («Salió» / «Llegó») para que se entienda sin ensanchar la columna. */}
-                          {puedeEscribir && siguiente && (
+                          {(puedeEscribir || (esConsola && siguiente?.estado === 'EN_CAMINO')) && siguiente && (
                             <button
                               type="button" className="btn-secondary"
                               title={siguiente.ayuda} aria-label={siguiente.ayuda}

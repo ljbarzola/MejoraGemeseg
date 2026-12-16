@@ -20,6 +20,8 @@ interface FormSeg {
   paradaMin: string;
   paradaRadio: string;
   puntoRadio: string;
+  /** M-087: horas antes de salir desde las que el celular del custodio ve el detalle del viaje. */
+  horasDetalle: string;
   motivos: string[];
 }
 
@@ -30,6 +32,7 @@ const formDe = (c: ConfigSeguimiento): FormSeg => ({
   paradaMin: String(c.paradaMinutos),
   paradaRadio: String(c.paradaRadioM),
   puntoRadio: String(c.puntoRutaRadioM),
+  horasDetalle: String((c as Partial<ConfigCustodias>).horasDetalleCampo ?? 2),
   motivos: [...c.paradaMotivos],
 });
 
@@ -41,6 +44,7 @@ const RANGOS = {
   paradaMin: { min: 2, max: 240 },
   paradaRadio: { min: 20, max: 2000 },
   puntoRadio: { min: 50, max: 5000 },
+  horasDetalle: { min: 0, max: 72 },
 } as const;
 type ClaveNum = keyof typeof RANGOS;
 
@@ -51,6 +55,7 @@ const ETIQUETA: Record<ClaveNum, string> = {
   paradaMin: 'Minutos quieto',
   paradaRadio: 'Radio de «quieto»',
   puntoRadio: 'Radio de un punto de la ruta',
+  horasDetalle: 'Mostrar el viaje desde',
 };
 
 function numeroValido(texto: string, clave: ClaveNum): boolean {
@@ -149,6 +154,7 @@ export default function SeguimientoConfig({
         paradaMinutos: Number(form.paradaMin),
         paradaRadioM: Number(form.paradaRadio),
         puntoRutaRadioM: Number(form.puntoRadio),
+        horasDetalleCampo: Number(form.horasDetalle),
         paradaMotivos: motivos,
       }));
       setNuevoMotivo('');
@@ -232,6 +238,17 @@ export default function SeguimientoConfig({
           </div>
         </section>
       </div>
+
+      <section className="seguimiento-bloque" aria-labelledby="seg-celular" style={{ marginBottom: 14 }}>
+        <h4 id="seg-celular">Detalle del viaje en el celular del custodio</h4>
+        <p>Para que el custodio no tenga la ruta, el contenedor ni la hora de salida con mucha anticipación, el celular los muestra solo desde estas horas antes de la salida. Antes solo ve el número de guía y el cliente. Con 0 se muestra siempre.</p>
+        <div className="seguimiento-fila">
+          <CampoNumero
+            id="seg-horasDetalle" clave="horasDetalle" valor={form.horasDetalle} onChange={(v) => poner({ horasDetalle: v })}
+            soloLectura={soloLectura} unidad="horas antes de salir" ejemplo="2" ayuda="Por defecto 2 horas. Máximo 72."
+          />
+        </div>
+      </section>
 
       <section className="seguimiento-bloque" aria-labelledby="seg-motivos" style={{ marginBottom: 16 }}>
         <h4 id="seg-motivos">Motivos de parada</h4>

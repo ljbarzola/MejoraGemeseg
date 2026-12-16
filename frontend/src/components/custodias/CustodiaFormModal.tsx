@@ -61,6 +61,8 @@ interface FormState {
   clienteNombre: string;
   contactoNombre: string;
   contactoTelefono: string;
+  /** Supervisor del viaje (opcional): sale arriba en «Recursos asignados» de la guía. */
+  supervisor: string;
   rutaId: number | null;
   patrulla: string;
   placa: string;
@@ -103,7 +105,7 @@ const contenedorVacio = (): ContenedorForm => ({
 const haciendaVacia = (): HaciendaForm => ({ nombre: '', guia: '', sacos: '', campos: {} });
 
 const formularioNuevo = (): FormState => ({
-  tipoCustodia: 'HACIENDA', numeroGuiaCliente: '', clienteId: null, clienteNombre: '', contactoNombre: '', contactoTelefono: '',
+  tipoCustodia: 'HACIENDA', numeroGuiaCliente: '', clienteId: null, clienteNombre: '', contactoNombre: '', contactoTelefono: '', supervisor: '',
   rutaId: null, patrulla: '', placa: '',
   fechaSalida: '', horaSalida: '', ciudadSalida: '', direccionSalida: '',
   fechaLlegada: '', horaLlegada: '', ciudadLlegada: '', direccionLlegada: '',
@@ -234,6 +236,7 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     clienteNombre: c.cliente ?? '',
     contactoNombre: g.contactoSitio?.nombre ?? '',
     contactoTelefono: g.contactoSitio?.telefono ?? '',
+    supervisor: g.supervisor ?? '',
     rutaId: c.rutaId ?? null,
     patrulla: c.patrulla ?? '',
     placa: c.placa ?? '',
@@ -774,6 +777,7 @@ export default function CustodiaFormModal({
 
     const guia: GuiaCustodia = {
       numeroGuiaCliente: f.numeroGuiaCliente.trim(),
+      supervisor: f.supervisor.trim(),
       contactoSitio: f.contactoNombre.trim() || f.contactoTelefono.trim()
         ? { nombre: f.contactoNombre.trim(), telefono: f.contactoTelefono.trim() }
         : null,
@@ -947,6 +951,10 @@ export default function CustodiaFormModal({
               id={ID('numeroGuiaCliente')} name="numeroGuiaCliente" value={form.numeroGuiaCliente} onChange={onInput}
               maxLength={MAX_GUIA_CLIENTE} placeholder="Ej: PED-45821"
             />
+          </div>
+          <div className="form-group" style={grupo}>
+            <label htmlFor={ID('supervisor')}>Supervisor</label>
+            <input id={ID('supervisor')} name="supervisor" value={form.supervisor} onChange={onInput} maxLength={120} placeholder="Ej: Carlos Mora" />
           </div>
           <div className="form-group" style={grupo}>
             <label htmlFor={ID('patrulla')}>Patrulla</label>

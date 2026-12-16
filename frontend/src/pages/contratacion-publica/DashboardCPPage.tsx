@@ -1,32 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, ArrowDownToLine } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import FilterField from '../../components/common/FilterField';
-import FiltroFecha from '../../components/common/FiltroFecha';
 import RowActionsMenu from '../../components/common/RowActionsMenu';
-import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero, formatoDia } from '../../components/ventas/dashboard/DashboardBits';
-import { Dona } from '../../components/ventas/dashboard/DashboardGraficos';
+import { Cargando } from '../../components/ventas/dashboard/DashboardBits';
 import PageTabs from '../../components/common/PageTabs';
 import DashboardPivot, { type ConfigPivot } from '../../components/ventas/dashboard/DashboardPivot';
-import MapaProvinciasCP from '../../components/contratacion-publica/MapaProvinciasCP';
-import PuestosPorTurno from '../../components/contratacion-publica/PuestosPorTurno';
-import { getDashboardCP, getTablaDinamicaCP, type DashboardCP } from '../../services/contratacion-publica.service';
+import ResumenInforme from './informe/ResumenInforme';
+import { TabCartera, TabCur, TabEntidades, TabEntregas, TabFacturacion, TabPuestos } from './informe/PestanasInforme';
+import { OPCIONES_MES, REGIONES, diaMes, mesActual, nombreMes, useInformeEco, type NavCP, type PestanaCP } from './informe/informeComun';
+import { rutaContratosCP, rutaEntidadesCP } from '../../utils/enlacesDashboardCP';
+import './informe/informePortada.css';
+import { descargarInformeEconomista, getDashboardCP, getTablaDinamicaCP, type DashboardCP, type FiltrosEconomista } from '../../services/contratacion-publica.service';
+import { useToast } from '../../contexts/ToastContext';
+import { descargarBlob } from '../../utils/archivos';
 import { getUser } from '../../services/auth.service';
-import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { usePerm } from '../../contexts/PermissionsContext';
 
-// Dashboard de Contratación Pública (2026-11-18): todas las entidades juntas, con un filtro por
-// tipo y el mismo periodo que el Dashboard de Ventas. Las cuentas las hace el servidor
-// (cp-dashboard.util.ts); aquí solo se pinta. Cada tarjeta vacía dice qué falta cargar y
-// lleva al lugar donde se carga.
+// Dashboard de Contratación Pública (v3.1, 2026-12-16): el informe mensual siempre al día. «Resumen» es la portada con lo básico; cada
+// tarjeta lleva a su pestaña o al submódulo (Contratos, Entidades) con los filtros ya puestos. Una sola barra (Mes, Tipo, Región) para
+// todas las pestañas. Las cuentas las hace el servidor (dashboard/economista y cp-dashboard.util.ts); aquí solo se pinta.
 
 type Tipo = '' | 'PUBLICA' | 'PRIVADA';
-const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes') };
-const MAX_FILAS = 8;
-
-// Lo que le falta a una entidad se completa en la entidad o en su contrato.
-const DATOS_DE_CONTRATO = ['Número del contrato', 'Fechas del contrato', 'Valor del contrato', 'Administrador del contrato'];
 
 // Tabla dinámica de contratos (2026-12-09): el mismo componente de Ventas con las dimensiones de Contratación Pública.
 const CONFIG_PIVOT_CP: ConfigPivot = {
@@ -63,69 +59,129 @@ const CONFIG_PIVOT_CP: ConfigPivot = {
   plegadoFilas: 'contratos',
 };
 
-const COLOR_ESTADO: Record<DashboardCP['contratos']['porEstado'][number]['clave'], string> = {
-  vigentes: '#2f855a',
-  porCompletar: '#d97706',
-  vencidosSinCerrar: '#c53030',
-  porIniciar: '#2b6cb0',
-  finalizados: '#a0aec0',
-};
 
-// Pestañas del Dashboard (2026-12-09), como las del Dashboard de Ventas: la pestaña queda en la URL (?tab=).
-// «Resumen» es lo que se mira cada día; el resto agrupa por tema. La tabla dinámica es solo de ADMIN y MANAGER.
-type Pestana = 'resumen' | 'entidades' | 'puestos' | 'entregas' | 'tabla';
-const PESTANAS: { key: Pestana; label: string; title?: string; soloGerencia?: boolean }[] = [
-  { key: 'resumen', label: 'Resumen', title: 'Las cifras clave, el estado de los contratos y lo que vence pronto' },
-  { key: 'entidades', label: 'Entidades', title: 'Públicas y privadas, por sector y provincia, y los datos que faltan' },
-  { key: 'puestos', label: 'Puestos y turnos', title: 'Puestos de 8, 12 y 24 horas y los guardias que requieren' },
-  { key: 'entregas', label: 'Entregas', title: 'Documentos a tiempo y atrasados, bitácoras y faltas del periodo' },
-  { key: 'tabla', label: 'Tabla dinámica', title: 'Cruza los contratos como quieras. Solo administradores y gerentes', soloGerencia: true },
+// Pestañas (v3.1, 2026-12-16). La pestaña y los filtros quedan en la URL (?tab=&mes=&tipo=&region=), así un botón de una tarjeta lleva
+// a otra pestaña con los filtros ya puestos y el enlace se puede compartir. Frase de cada pestaña: 8 palabras o menos.
+const PESTANAS: { key: PestanaCP; label: string; frase: string; soloGerencia?: boolean }[] = [
+  { key: 'resumen', label: 'Resumen', frase: 'Lo esencial del mes, al día.' },
+  { key: 'facturacion', label: 'Facturación', frase: 'Cuánto se factura cada mes y a quién.' },
+  { key: 'ordenes', label: 'Cartera y órdenes', frase: 'Órdenes vigentes, vencimientos y lo que viene.' },
+  { key: 'cur', label: 'CUR y cobros', frase: 'Comprobantes pendientes para poder cobrar.' },
+  { key: 'puestos', label: 'Puestos y regiones', frase: 'Dónde y cuántos puestos tenemos.' },
+  { key: 'entidades', label: 'Entidades', frase: 'Qué clientes tuvieron servicio en el mes.' },
+  { key: 'entregas', label: 'Entregas', frase: 'Documentos, bitácoras y faltas del mes.' },
+  { key: 'tabla', label: 'Tabla dinámica', frase: 'Cruza los contratos como necesites.', soloGerencia: true },
 ];
-
-const botonPeq = { padding: '4px 10px', fontSize: '0.78rem', whiteSpace: 'nowrap', flexShrink: 0 } as const;
+// Claves viejas de la versión anterior (pueden estar en un enlace guardado de prueba).
+const ALIAS: Record<string, PestanaCP> = { ventas: 'facturacion', regiones: 'puestos' };
+const CON_INFORME: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
+const CON_TABLERO: PestanaCP[] = ['entidades', 'entregas'];
+const CON_REGION: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
+const REGIONES_VALIDAS = REGIONES.map(([k]) => k as string);
+const ultimoDiaMes = (m: string) => `${m}-${String(new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()).padStart(2, '0')}`;
 
 export default function DashboardCPPage() {
   const navigate = useNavigate();
-  const { canWrite } = usePerm();
-  const puedeEditar = canWrite('CONTRATACION_PUBLICA');
-  // La tabla dinámica es solo de ADMIN y MANAGER (como la de Ventas).
+  const { showToast } = useToast();
   const rol = getUser()?.role;
   const esGerencia = rol === 'ADMIN' || rol === 'MANAGER';
   const [params, setParams] = useSearchParams();
-  const pedida = params.get('tab');
-  const pestana: Pestana = PESTANAS.some((p) => p.key === pedida && (!p.soloGerencia || esGerencia)) ? (pedida as Pestana) : 'resumen';
-  const cambiarPestana = (p: Pestana) => setParams((prev) => { const n = new URLSearchParams(prev); n.set('tab', p); return n; }, { replace: true });
-  const [tipo, setTipo] = useState<Tipo>('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
-  const ultimoValido = useRef({ desde: PERIODO_INICIAL.desde, hasta: PERIODO_INICIAL.hasta });
-  if (periodo.desde && periodo.hasta && periodo.desde <= periodo.hasta) {
-    ultimoValido.current = { desde: periodo.desde, hasta: periodo.hasta };
-  }
-  const { desde, hasta } = ultimoValido.current;
+  const pedidaCruda = params.get('tab') ?? '';
+  const pedida = ALIAS[pedidaCruda] ?? pedidaCruda;
+  const pestana: PestanaCP = PESTANAS.some((p) => p.key === pedida && (!p.soloGerencia || esGerencia)) ? (pedida as PestanaCP) : 'resumen';
 
+  // Filtros comunes a todas las pestañas, en la URL.
+  const mesUrl = params.get('mes') ?? '';
+  const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesUrl) && mesUrl <= mesActual() ? mesUrl : mesActual();
+  const tipoUrl = params.get('tipo') ?? '';
+  const tipo: Tipo = tipoUrl === 'PUBLICA' || tipoUrl === 'PRIVADA' ? tipoUrl : '';
+  const regionUrl = params.get('region') ?? '';
+  const region = REGIONES_VALIDAS.includes(regionUrl) ? regionUrl : '';
+  const regionEfectiva = CON_REGION.includes(pestana) ? region : '';
+
+  const [ancla, setAncla] = useState<string | null>(null);
+  const fijar = (cambios: Record<string, string | null>) => setParams((prev) => {
+    const n = new URLSearchParams(prev);
+    for (const [k, v] of Object.entries(cambios)) {
+      if (v) n.set(k, v);
+      else n.delete(k);
+    }
+    if (n.get('mes') === mesActual()) n.delete('mes');
+    return n;
+  }, { replace: false });
+
+  const informeEco = useInformeEco({ mes, tipo, region: regionEfectiva }, CON_INFORME.includes(pestana));
+  const inf = informeEco.informe;
+  const [bajando, setBajando] = useState(false);
+
+  // Cifras del tablero de siempre (entidades registradas, datos por completar, entregas, bitácoras), con el mismo mes.
   const [data, setData] = useState<DashboardCP | null>(null);
   const [error, setError] = useState(false);
-  const [verTodas, setVerTodas] = useState(false);
-
+  const necesitaTablero = CON_TABLERO.includes(pestana);
   const cargar = useCallback(async () => {
     setError(false);
     try {
-      setData(await getDashboardCP({ tipo: tipo || undefined, desde, hasta }));
+      setData(await getDashboardCP({ tipo: tipo || undefined, desde: `${mes}-01`, hasta: ultimoDiaMes(mes) }));
     } catch {
       setError(true);
     }
-  }, [tipo, desde, hasta]);
-  useEffect(() => { setData(null); void cargar(); }, [cargar]);
+  }, [tipo, mes]);
+  useEffect(() => { if (!necesitaTablero) return; setData(null); void cargar(); }, [cargar, necesitaTablero]);
 
-  const irEntidad = (id: number) => navigate(`/contratacion-publica/entidades?editar=${id}`);
-  const irContrato = (id: number) => navigate(`/contratacion-publica/contratos/${id}?editar=1`);
+  // Al llegar a un bloque concreto de otra pestaña, baja hasta él cuando ya cargó (y abre el plegable).
+  useEffect(() => {
+    if (!ancla) return;
+    const el = document.getElementById(ancla);
+    if (el) {
+      if (el instanceof HTMLDetailsElement) el.open = true;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setAncla(null);
+    }
+  }, [ancla, inf, data, pestana]);
 
+  const nav: NavCP = {
+    mes, tipo, region: regionEfectiva,
+    tab: (tab, c) => {
+      setAncla(c?.ancla ?? null);
+      fijar({ tab, ...(c?.mes !== undefined ? { mes: c.mes } : {}), ...(c?.region !== undefined ? { region: c.region } : {}) });
+      if (!c?.ancla) window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    // Sin filas no se abre la lista: un enlace con «ids» vacío mostraría la lista entera, que no es lo que dice la cifra.
+    contratos: (ids, que) => (ids.length ? navigate(rutaContratosCP({ ids, que })) : showToast('No hay órdenes con estos filtros.', 'info')),
+    entidades: (ids, que) => (ids.length ? navigate(rutaEntidadesCP({ ids, que })) : showToast('No hay entidades con estos filtros.', 'info')),
+    ruta: (r) => navigate(r),
+  };
+
+  // «Descargar informe»: el informe del mes elegido con los filtros de arriba.
+  const descargar = async (formato: 'excel' | 'pdf') => {
+    setBajando(true);
+    try {
+      const f: FiltrosEconomista = { mes, tipo, region: regionEfectiva || undefined };
+      descargarBlob(await descargarInformeEconomista(formato, f), `informe-contratacion-publica-${mes}.${formato === 'excel' ? 'xlsx' : 'pdf'}`);
+    } catch {
+      showToast('No se pudo generar el informe. Inténtalo de nuevo en un momento.', 'error');
+    } finally {
+      setBajando(false);
+    }
+  };
+
+  const enCurso = mes === mesActual();
+  const def = PESTANAS.find((p) => p.key === pestana)!;
   return (
     <div className="page-container">
       <CPPageHeader
         pantalla="dashboard"
         title="Dashboard"
-        description="Cómo va todo de un vistazo: entidades públicas y privadas, el valor y el estado de los contratos, lo que vence pronto, si los documentos llegan a tiempo y en qué provincias estamos."
+        actions={
+          <RowActionsMenu
+            label="Descargar el informe del mes"
+            boton={{ texto: <><ArrowDownToLine size={15} style={{ verticalAlign: -2, marginRight: 6 }} />{bajando ? 'Generando...' : `Descargar informe de ${nombreMes(mes)}`}</>, className: 'btn-secondary', title: 'El informe del mes con los filtros de arriba' }}
+            actions={[
+              { label: 'PDF', hint: 'Para imprimir o enviar: 4 páginas con gráficos', onClick: () => void descargar('pdf'), disabled: bajando },
+              { label: 'Hoja de cálculo', hint: 'Una hoja por tema, con el listado completo', onClick: () => void descargar('excel'), disabled: bajando },
+            ]}
+          />
+        }
       />
 
       <AvisoDatosPendientes area="CONTRATACION_PUBLICA" />
@@ -133,377 +189,70 @@ export default function DashboardCPPage() {
       <PageTabs
         label="Vistas del Dashboard"
         value={pestana}
-        onChange={cambiarPestana}
-        tabs={PESTANAS.filter((p) => !p.soloGerencia || esGerencia).map((p) => ({ key: p.key, label: p.label, title: p.title }))}
+        onChange={(p) => nav.tab(p)}
+        tabs={PESTANAS.filter((p) => !p.soloGerencia || esGerencia).map((p) => ({ key: p.key, label: p.label }))}
       />
 
       {pestana === 'tabla' ? (
         <DashboardPivot config={CONFIG_PIVOT_CP} />
       ) : (
         <>
+          <div className="dash-barra cp3-barra">
+            <FilterField label="Mes">
+              <select className="filter-select" value={mes} onChange={(e) => fijar({ mes: e.target.value })} aria-label="Mes">
+                {OPCIONES_MES.map((m) => <option key={m} value={m}>{nombreMes(m)}{m === mesActual() ? ' (en curso)' : ''}</option>)}
+              </select>
+            </FilterField>
+            <FilterField label="Tipo de entidad">
+              <select className="filter-select" value={tipo} onChange={(e) => fijar({ tipo: e.target.value })} aria-label="Tipo de entidad">
+                <option value="">Públicas y privadas</option>
+                <option value="PUBLICA">Solo públicas</option>
+                <option value="PRIVADA">Solo privadas</option>
+              </select>
+            </FilterField>
+            {CON_REGION.includes(pestana) && (
+              <FilterField label="Región">
+                <select className="filter-select" value={region} onChange={(e) => fijar({ region: e.target.value })} aria-label="Región">
+                  <option value="">Todas</option>
+                  {REGIONES.filter(([k]) => k !== 'SIN_REGION').map(([k, et]) => <option key={k} value={k}>{et}</option>)}
+                </select>
+              </FilterField>
+            )}
+            {(tipo || regionEfectiva || !enCurso) && (
+              <button type="button" className="btn-secondary cp3-boton-ir" style={{ alignSelf: 'flex-end', marginBottom: 2 }} onClick={() => fijar({ mes: null, tipo: null, region: null })}>Quitar filtros</button>
+            )}
+            <div className="cp3-barra-frase">
+              <strong>{def.frase}</strong>
+              {enCurso
+                ? <span className="cp3-estimado">Mes en curso: cifras al {inf ? diaMes(inf.corte) : new Date().toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit' })}</span>
+                : <span>Mes cerrado</span>}
+            </div>
+          </div>
 
-      <div className="dash-barra">
-        <FilterField label="Tipo">
-          <select className="filter-select" value={tipo} onChange={(e) => setTipo(e.target.value as Tipo)}>
-            <option value="">Públicas y privadas</option>
-            <option value="PUBLICA">Solo públicas</option>
-            <option value="PRIVADA">Solo privadas</option>
-          </select>
-        </FilterField>
-        {(pestana === 'resumen' || pestana === 'entregas') && (
-          <>
-          <FiltroFecha
-            label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado"
-            atajos={['semana', 'mes', 'mes_pasado', '90', 'anio']}
-            title="Periodo de las entregas, bitácoras, faltas y visitas. Las cifras de contratos y datos por completar son de hoy"
-          />
-            <p className="dash-barra-rango"><strong>{formatoDia(desde)} – {formatoDia(hasta)}</strong></p>
-          </>
-        )}
-      </div>
-
-      {!data ? (
-        <Cargando error={error} onReintentar={() => void cargar()} />
-      ) : (
-        <div className="dash-pila">
-          {pestana === 'resumen' && (
+          {CON_INFORME.includes(pestana) && !inf ? (
+            <Cargando error={informeEco.error} onReintentar={informeEco.reintentar} />
+          ) : pestana === 'entregas' && !data ? (
+            <Cargando error={error} onReintentar={() => void cargar()} />
+          ) : (
             <>
-              <KpiFila>
-                <Contador titulo="Entidades" valor={data.kpis.entidades} color="#2b6cb0" detalle={`${data.kpis.publicas} públicas · ${data.kpis.privadas} privadas`} onClick={() => navigate('/contratacion-publica/entidades')} />
-                <Contador titulo="Con contrato vigente" valor={data.kpis.conContratoVigente} color="#2f855a" detalle={`${data.kpis.contratosVigentes} contrato(s) vigente(s) hoy`} />
-                <Contador titulo="Vencen en 30 días" valor={data.kpis.porVencer30} color={data.kpis.porVencer30 > 0 ? '#c53030' : '#718096'} detalle={`${data.kpis.porVencer60} en 60 · ${data.kpis.porVencer90} en 90 días`} />
-                <Contador titulo="Valor contratado vigente" valor={dinero(data.kpis.valorVigente)} color="#6b46c1" detalle={data.kpis.vigentesSinValor ? `${data.kpis.vigentesSinValor} contrato(s) vigente(s) sin valor` : 'Suma de los contratos vigentes'} />
-                <Contador
-                  titulo="Entregas a tiempo"
-                  valor={data.entregas.cumplimientoPct === null ? '—' : `${data.entregas.cumplimientoPct}%`}
-                  color={data.entregas.cumplimientoPct === null ? '#718096' : data.entregas.cumplimientoPct >= 80 ? '#2f855a' : data.entregas.cumplimientoPct >= 50 ? '#b7791f' : '#c53030'}
-                  detalle={data.entregas.cumplimientoPct === null ? 'Sin entregas con resultado aún' : `${data.entregas.aTiempo} de ${data.entregas.aTiempo + data.entregas.atrasadas + data.entregas.rechazadas} llegaron a tiempo (periodo)`}
-                />
-              </KpiFila>
-
-              <div className="dash-grid dash-grid--2">
-                <Tarjeta
-                  hoy
-                  titulo="Contratos por estado"
-                  hint="Cada contrato está en una sola situación. «Vigentes» incluye los que vencen en 90 días. «Por completar» son contratos cargados como relleno (con fechas provisionales): no cuentan como vigentes ni como vencidos hasta que se complete su número y sus fechas. «Vencidos sin cerrar» siguen activos aunque su fecha de fin ya pasó: hay que finalizarlos o renovarlos."
-                  accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
-                >
-                  {data.contratos.porEstado.every((x) => x.contratos === 0) ? (
-                    <SinDatos texto="Todavía no hay contratos. Créalos en Contratos y aquí verás su estado y su valor." />
-                  ) : (
-                    data.contratos.porEstado.map((x) => (
-                      <BarraH
-                        key={x.clave}
-                        etiqueta={x.etiqueta}
-                        valor={x.contratos}
-                        max={Math.max(1, ...data.contratos.porEstado.map((y) => y.contratos))}
-                        color={COLOR_ESTADO[x.clave]}
-                        detalle={`${x.contratos} contrato(s) · ${dinero(x.valor)}${x.clave === 'vigentes' && x.vencenEn90 > 0 ? ` · ${x.vencenEn90} vence(n) en 90 días` : ''}`}
-                      />
-                    ))
-                  )}
-                </Tarjeta>
-                <Tarjeta
-                  hoy
-                  titulo="Vencen pronto"
-                  hint="Contratos vigentes que terminan en los próximos 90 días: renuévalos o ciérralos a tiempo."
-                  accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
-                >
-                              {data.contratos.porVencer.length === 0 ? (
-                                <SinDatos texto="Ningún contrato vigente vence en los próximos 90 días." />
-                              ) : (
-                                <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none', fontSize: 13 }}>
-                                  {data.contratos.porVencer.slice(0, MAX_FILAS).map((c) => (
-                                    <li key={c.contratoId} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 0', borderBottom: '1px solid #edf2f7' }}>
-                                      <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => navigate(`/contratacion-publica/contratos/${c.contratoId}`)}>
-                                        {c.entidadNombre} · {c.numero}
-                                      </button>
-                                      <span style={{ whiteSpace: 'nowrap', fontWeight: 700, color: c.dias <= 30 ? '#c53030' : '#975a16' }}>
-                                        {c.dias === 0 ? 'hoy' : `en ${c.dias} días`} ({formatoDia(c.fechaFin)})
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                </Tarjeta>
-              </div>
-            </>
-          )}
-
-          {pestana === 'entidades' && (
-            <>
-              <div className="dash-grid dash-grid--2">
-                <Tarjeta
-                  hoy
-                  titulo="Públicas y privadas"
-                  hint="Qué parte de las entidades, y del valor de los contratos vigentes, es del Estado y cuál de empresas privadas."
-                >
-                  {tipo !== '' ? (
-                    <SinDatos texto="Estás viendo solo un tipo de entidad. Elige «Públicas y privadas» arriba para compararlas." />
-                  ) : data.kpis.entidades === 0 ? (
-                    <SinDatos texto="Todavía no hay entidades. Créalas en Entidades." />
-                  ) : (
-                    <div className="dash-dos-donas">
-                      <div>
-                        <h4>Por número de entidades</h4>
-                        <Dona
-                          aria="Entidades públicas y privadas"
-                          centroValor={data.kpis.entidades}
-                          centroTitulo="entidades"
-                          segmentos={[
-                            { key: 'pub', etiqueta: 'Públicas', valor: data.kpis.publicas, color: '#2b6cb0' },
-                            { key: 'pri', etiqueta: 'Privadas', valor: data.kpis.privadas, color: '#d97706' },
-                          ]}
-                        />
-                      </div>
-                      <div>
-                        <h4>Por valor de contratos vigentes</h4>
-                        {data.contratos.valorPublicas + data.contratos.valorPrivadas === 0 ? (
-                          <SinDatos texto="Ningún contrato vigente tiene valor cargado todavía." />
-                        ) : (
-                          <Dona
-                            aria="Valor vigente de públicas y privadas"
-                            centroValor={dinero(data.contratos.valorPublicas + data.contratos.valorPrivadas)}
-                            centroTitulo="vigente"
-                            formato={dinero}
-                            segmentos={[
-                              { key: 'pub', etiqueta: 'Públicas', valor: data.contratos.valorPublicas, color: '#2b6cb0' },
-                              { key: 'pri', etiqueta: 'Privadas', valor: data.contratos.valorPrivadas, color: '#d97706' },
-                            ]}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </Tarjeta>
-                <Tarjeta
-                  hoy
-                  titulo="Por sector"
-                  hint="Cuántas entidades hay en cada sector (salud, educación, ministerios...), cuántos contratos vigentes tienen y cuánto valen. El sector se elige al editar cada entidad."
-                >
-                  {data.porSector.length === 0 || data.kpis.entidades === 0 ? (
-                    <SinDatos texto="Todavía no hay entidades. Créalas en Entidades." />
-                  ) : (
-                    <>
-                      {data.porSector.slice(0, MAX_FILAS).map((s) => {
-                        const porValor = data.porSector.some((x) => x.valor > 0);
-                        return (
-                          <BarraH
-                            key={s.sector}
-                            etiqueta={s.sector}
-                            valor={porValor ? s.valor : s.entidades}
-                            max={Math.max(1, ...data.porSector.map((x) => (porValor ? x.valor : x.entidades)))}
-                            color={s.sector === 'Sin sector' ? '#a0aec0' : '#2b6cb0'}
-                            detalle={`${s.entidades} entidad${s.entidades === 1 ? '' : 'es'} · ${s.contratosVigentes} vigente${s.contratosVigentes === 1 ? '' : 's'} · ${dinero(s.valor)}`}
-                          />
-                        );
-                      })}
-                      {data.porSector.length > MAX_FILAS && <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#718096' }}>y {data.porSector.length - MAX_FILAS} sector(es) más (en la Tabla dinámica, filas «Sector»).</p>}
-                    </>
-                  )}
-                </Tarjeta>
-              </div>
-
-              <Tarjeta
-                hoy
-                titulo="Dónde están nuestras entidades"
-                hint="Mapa de calor por provincia: cuanto más oscura, más entidades, puestos o valor vigente (elige arriba del mapa). Pasa el ratón por una provincia para ver el detalle."
-              >
-                {data.mapa.provincias.length === 0 ? (
-                  <SinDatos texto="Ninguna entidad tiene provincia todavía. Ponla al editar cada entidad (en «Datos por completar» de abajo)." />
-                ) : (
-                  <MapaProvinciasCP provincias={data.mapa.provincias} />
-                )}
-                {data.mapa.sinProvincia > 0 && data.mapa.provincias.length > 0 && (
-                  <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#975a16' }}>{data.mapa.sinProvincia} entidad(es) sin provincia no salen en el mapa.</p>
-                )}
-              </Tarjeta>
-
-              <Tarjeta
-                hoy
-                titulo="Valor por entidad"
-                hint="Valor de los contratos vigentes de cada entidad: azul públicas, naranja privadas."
-                accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
-              >
-                            {data.contratos.valorPorEntidad.length === 0 ? (
-                              <SinDatos texto="Ningún contrato vigente tiene valor cargado. Complétalo en Contratos para ver aquí cuánto vale cada entidad." />
-                            ) : (
-                              <>
-                                <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#4a5568' }}>
-                                  Públicas <strong>{dinero(data.contratos.valorPublicas)}</strong> · Privadas <strong>{dinero(data.contratos.valorPrivadas)}</strong>
-                                </p>
-                                {data.contratos.valorPorEntidad.slice(0, MAX_FILAS).map((x) => (
-                                  <BarraH key={x.entidadId} etiqueta={x.nombre} valor={x.valor} max={data.contratos.valorPorEntidad[0].valor} detalle={dinero(x.valor)} color={x.tipo === 'PRIVADA' ? '#d97706' : '#2b6cb0'} />
-                                ))}
-                              </>
-                            )}
-              </Tarjeta>
-
-              <Tarjeta
-                hoy
-                titulo="Datos por completar"
-                hint="Entidades a las que les falta algo para que el resto de este tablero cuadre. La que más le falta, primero."
-              >
-                {data.datosPorCompletar.length === 0 ? (
-                  <SinDatos texto={data.kpis.entidades === 0 ? 'No hay entidades con este filtro.' : 'Todas las entidades tienen sus datos completos.'} />
-                ) : (
-                  <>
-                    <div className="tasks-table-wrapper">
-                      <table className="tasks-table">
-                        <thead>
-                          <tr><th>Entidad</th><th>Tipo</th><th>Le falta</th>{puedeEditar && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}</tr>
-                        </thead>
-                        <tbody>
-                          {(verTodas ? data.datosPorCompletar : data.datosPorCompletar.slice(0, MAX_FILAS)).map((f) => {
-                            const deEntidad = f.faltan.filter((x) => !DATOS_DE_CONTRATO.includes(x) && x !== 'Contrato');
-                            const deContrato = f.faltan.filter((x) => DATOS_DE_CONTRATO.includes(x));
-                            const primero = deEntidad.length > 0 || !f.contratoId ? 'entidad' : 'contrato';
-                            return (
-                              <tr key={f.entidadId}>
-                                <td><span className="truncate" title={f.nombre}>{f.nombre}</span></td>
-                                <td>{f.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}</td>
-                                <td>
-                                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                                    {f.faltan.map((x) => (
-                                      <span key={x} className="status-badge" style={{ background: '#fff5f5', color: '#c53030', textTransform: 'none', letterSpacing: 0 }}>{x}</span>
-                                    ))}
-                                  </div>
-                                </td>
-                                {puedeEditar && (
-                                  <td className="col-acciones col-acciones--ancha">
-                                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                                      <button type="button" className="btn-secondary" style={botonPeq} onClick={() => (primero === 'entidad' ? irEntidad(f.entidadId) : irContrato(f.contratoId!))}>
-                                        Completar
-                                      </button>
-                                      {deContrato.length > 0 && f.contratoId && primero === 'entidad' && (
-                                        <RowActionsMenu actions={[{ label: 'Completar el contrato', onClick: () => irContrato(f.contratoId!) }]} />
-                                      )}
-                                    </div>
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                    {data.datosPorCompletar.length > MAX_FILAS && (
-                      <button type="button" className="btn-secondary" style={{ ...botonPeq, marginTop: 10 }} onClick={() => setVerTodas((v) => !v)}>
-                        {verTodas ? 'Ver menos' : `Ver las ${data.datosPorCompletar.length}`}
-                      </button>
-                    )}
-                  </>
-                )}
-              </Tarjeta>
-            </>
-          )}
-
-          {pestana === 'puestos' && (
-            <>
-              <div className="dash-grid dash-grid--2">
-                <Tarjeta
-                  hoy
-                  titulo="Puestos por tipo de turno"
-                  hint="Cuántos puestos de 8, 12 y 24 horas tienen los contratos activos (también los «por completar», cuyos puestos ya existen) y cuántos guardias requieren en total."
-                  accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/contratos')}>Contratos →</button>}
-                >
-                  <PuestosPorTurno tipos={data.turnos.tipos} puestos={data.turnos.puestos} guardias={data.turnos.guardias} />
-                </Tarjeta>
-                <Tarjeta
-                  hoy
-                  titulo="Puestos por provincia"
-                  hint="Puestos de servicio de los contratos activos (también los «por completar»), según la provincia de la entidad."
-                >
-                  {data.mapa.provincias.filter((p) => p.puestos > 0).length === 0 ? (
-                    <SinDatos texto="Todavía no hay puestos en contratos activos de entidades con provincia." />
-                  ) : (
-                    [...data.mapa.provincias].filter((p) => p.puestos > 0).sort((a, b) => b.puestos - a.puestos).slice(0, MAX_FILAS).map((p, _i, lista) => (
-                      <BarraH key={p.provincia} etiqueta={p.provincia} valor={p.puestos} max={lista[0].puestos} detalle={`${p.puestos} puesto${p.puestos === 1 ? '' : 's'}`} color="#2b6cb0" />
-                    ))
-                  )}
-                </Tarjeta>
-              </div>
-            </>
-          )}
-
-          {pestana === 'entregas' && (
-            <>
-              <div className="dash-grid dash-grid--2">
-              <Tarjeta
-                titulo="Entregas de documentos"
-                hint="Documentos con fecha límite en el periodo: a tiempo, atrasados (vencidos sin entregar o entregados tarde), rechazados y pendientes."
-                accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/contratacion-publica/entidades')}>Entidades →</button>}
-              >
-                {data.entregas.total === 0 ? (
-                  <SinDatos texto="No hay documentos con fecha límite en este periodo. Se piden desde cada entidad, mes a mes." />
-                ) : (
-                  <>
-                    <Dona
-                      aria="Entregas de documentos del periodo"
-                      centroValor={data.entregas.total}
-                      centroTitulo="documentos"
-                      segmentos={[
-                        { key: 'aTiempo', etiqueta: 'A tiempo', valor: data.entregas.aTiempo, color: '#2f855a' },
-                        { key: 'atrasadas', etiqueta: 'Atrasados', valor: data.entregas.atrasadas, color: '#c53030' },
-                        { key: 'rechazadas', etiqueta: 'Rechazados', valor: data.entregas.rechazadas, color: '#d97706' },
-                        { key: 'pendientes', etiqueta: 'Pendientes', valor: data.entregas.pendientes, color: '#a0aec0' },
-                      ]}
-                    />
-                    <h4 style={{ margin: '14px 0 6px', fontSize: '0.88rem' }}>Por entidad (más atrasos primero)</h4>
-                    {data.entregas.porEntidad.slice(0, MAX_FILAS).map((x) => (
-                      <BarraH key={x.entidadId} etiqueta={x.nombre} valor={x.atrasadas} max={Math.max(1, ...data.entregas.porEntidad.map((y) => y.atrasadas))} color="#c53030" detalle={`${x.atrasadas} atrasado(s) de ${x.total}`} />
-                    ))}
-                  </>
-                )}
-              </Tarjeta>
-
-              {data.operaciones && (
-                <div className="dash-pila">
-                  <Tarjeta
-                    titulo="Bitácoras y hallazgos"
-                    hint="Hojas de bitácora del periodo por entidad, las que salieron con errores y los hallazgos que siguen abiertos."
-                    accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/operaciones/bitacoras')}>Bitácoras →</button>}
-                  >
-                    {data.operaciones.bitacoras.total === 0 ? (
-                      <SinDatos texto="No se subieron bitácoras en este periodo. Se suben en Operaciones › Bitácoras." />
-                    ) : (
-                      <>
-                        <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#4a5568' }}>
-                          <strong>{data.operaciones.bitacoras.total}</strong> hoja(s) · <strong style={{ color: '#c53030' }}>{data.operaciones.bitacoras.conErrores}</strong> con errores · <strong>{data.operaciones.bitacoras.hallazgosAbiertos}</strong> hallazgo(s) abierto(s)
-                        </p>
-                        {data.operaciones.bitacoras.porEntidad.slice(0, MAX_FILAS).map((x) => (
-                          <BarraH key={x.entidadId} etiqueta={x.nombre} valor={x.hallazgosAbiertos} max={Math.max(1, ...data.operaciones!.bitacoras.porEntidad.map((y) => y.hallazgosAbiertos))} color="#c53030" detalle={`${x.hojas} hoja(s) · ${x.conErrores} con errores · ${x.hallazgosAbiertos} abiertos`} />
-                        ))}
-                      </>
-                    )}
-                  </Tarjeta>
-
-                  <Tarjeta
-                    titulo="Faltas y supervisión"
-                    hint="Faltas de guardias registradas con «No llegó» (cubiertas o no) y visitas de supervisión hechas en el periodo."
-                    accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/operaciones/supervision')}>Supervisión →</button>}
-                  >
-                    {data.operaciones.faltas.total === 0 && data.operaciones.faltas.visitas === 0 ? (
-                      <SinDatos texto="No hay faltas ni visitas de supervisión en este periodo. Las faltas se registran con «No llegó» en Operaciones › Resumen y las visitas en Supervisión." />
-                    ) : (
-                      <>
-                        <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#4a5568' }}>
-                          <strong>{data.operaciones.faltas.total}</strong> falta(s) · <strong style={{ color: '#c53030' }}>{data.operaciones.faltas.sinCubrir}</strong> sin cubrir · <strong>{data.operaciones.faltas.visitas}</strong> visita(s)
-                        </p>
-                        {data.operaciones.faltas.porEntidad.slice(0, MAX_FILAS).map((x) => (
-                          <BarraH key={x.entidadId} etiqueta={x.nombre} valor={x.faltas} max={Math.max(1, ...data.operaciones!.faltas.porEntidad.map((y) => y.faltas))} color="#d97706" detalle={`${x.faltas} falta(s), ${x.sinCubrir} sin cubrir · ${x.visitas} visita(s)`} />
-                        ))}
-                      </>
-                    )}
-                  </Tarjeta>
-                </div>
+              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && (
+                <ul className="cp3-avisos" aria-label="Aviso" style={{ marginBottom: 14 }}>
+                  <li className="cp3-aviso--ambar">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>Sin órdenes con servicio en este mes: <strong>{inf.datosFaltantes.porCompletar}</strong> contratos{tipo === 'PRIVADA' ? ' privados' : tipo === 'PUBLICA' ? ' públicos' : ''} no tienen fechas y no cuentan</span>
+                    <button type="button" onClick={() => nav.contratos(inf.datosFaltantes.porCompletarIds, 'Por completar')}>Completar</button>
+                  </li>
+                </ul>
               )}
-              </div>
+              {pestana === 'resumen' && inf && <ResumenInforme inf={inf} nav={nav} />}
+              {pestana === 'facturacion' && inf && <TabFacturacion inf={inf} nav={nav} />}
+              {pestana === 'ordenes' && inf && <TabCartera inf={inf} nav={nav} />}
+              {pestana === 'cur' && inf && <TabCur inf={inf} nav={nav} />}
+              {pestana === 'puestos' && inf && <TabPuestos inf={inf} nav={nav} />}
+              {pestana === 'entidades' && inf && <TabEntidades inf={inf} data={data} nav={nav} />}
+              {pestana === 'entregas' && data && <TabEntregas data={data} nav={nav} />}
             </>
           )}
-        </div>
-      )}
-
         </>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -9,6 +10,11 @@ import {
   CrearArmaDto,
   CrearArticuloDto,
   CrearMovimientoDto,
+  InspeccionArmaDto,
+  EnviarAPuestoDto,
+  InspeccionLoteDto,
+  MoverArmaDto,
+  RetirarDePuestoDto,
   ListarMovimientosQueryDto,
   MantenimientoArmaDto,
   ReactivarArmaDto,
@@ -16,13 +22,26 @@ import {
 import {
   claveTenedor,
   cruzaMinimo,
+  DIAS_PLAN_CADUCIDAD,
   diasEntre,
   efectoBodega,
+  estadoCaducidad,
   estadoMantenimiento,
   estadoPermiso,
   fechaMantenimientoValida,
+  ETIQUETA_ITEM_INSPECCION,
+  ITEMS_INSPECCION,
+  lotesDeCaducidad,
   MAX_PIEZAS_MANTENIMIENTO,
   MESES_MANTENIMIENTO_DEFECTO,
+  MESES_INSPECCION_DEFECTO,
+  ultimaRevision,
+  diasDesde,
+  inspeccionPendiente,
+  sumarMeses,
+  motivosNoOperativa,
+  resultadoInspeccion,
+  type MomentoInspeccion,
   proximoMantenimiento,
   estadoStock,
   motivoNoSePuede,
@@ -35,7 +54,15 @@ import {
   type EstadoMantenimiento,
   type MovimientoCalculo,
 } from './inventario.util';
-import { claseEquipo, indicePuestosPorNombre, puestoDeRegistro, puestoDeTenedor, type ClaseEquipo } from './inventario-puestos.util';
+import { claseEquipo, indicePuestosPorNombre, normalizarPuesto, puestoDeRegistro, puestoDeTenedor, type ClaseEquipo } from './inventario-puestos.util';
+import { lotesDeTenedor, lotesEnBodega, type MovLote } from './inventario-lotes.util';
+
+/** Lo que un arma guarda en columnas que Prisma no conoce: permiso de porte y de dónde vino. */
+export interface ExtraArma {
+  permisoPorteNumero: string | null;
+  permisoPorteVence: string | null;
+  origen: string | null;
+}
 
 export interface ActorInventario {
   userId: number;
@@ -127,7 +154,19 @@ export class InventarioService {
         movimientos: { select: { tipo: true, cantidad: true, puestoId: true, puestoNombre: true, guardiaCedula: true } },
       },
     });
-    return articulos.map((a) => this.vistaArticulo(a));
+    const vidas = await this.vidasUtiles(companyId);
+    return articulos.map((a) => ({ ...this.vistaArticulo(a), vidaUtilMeses: vidas.get(a.id) ?? null }));
+  }
+
+  /** Meses de vida útil de cada artículo que caduca (columna nueva que Prisma no conoce: se lee con SQL). */
+  private async vidasUtiles(companyId: number): Promise<Map<number, number>> {
+    const filas = await this.prisma.$queryRaw<{ id: number; vidaUtilMeses: number }[]>`
+      SELECT "id", "vidaUtilMeses" FROM "InvArticulo" WHERE "companyId" = ${companyId} AND "vidaUtilMeses" IS NOT NULL`;
+    return new Map(filas.map((f) => [f.id, f.vidaUtilMeses]));
+  }
+
+  private async guardarVidaUtil(companyId: number, id: number, vidaUtilMeses: number | null) {
+    await this.prisma.$executeRaw`UPDATE "InvArticulo" SET "vidaUtilMeses" = ${vidaUtilMeses} WHERE "id" = ${id} AND "companyId" = ${companyId}`;
   }
 
   async crearArticulo(companyId: number, dto: CrearArticuloDto) {
@@ -147,7 +186,8 @@ export class InventarioService {
         },
         include: { movimientos: { select: { tipo: true, cantidad: true, puestoId: true, puestoNombre: true, guardiaCedula: true } } },
       });
-      return this.vistaArticulo(a);
+      if (dto.vidaUtilMeses) await this.guardarVidaUtil(companyId, a.id, dto.vidaUtilMeses);
+      return { ...this.vistaArticulo(a), vidaUtilMeses: dto.vidaUtilMeses ?? null };
     } catch (err) {
       if (codigoPrisma(err) === 'P2002')
         throw new BadRequestException('Ya existe ese artículo con esa talla o variante.');
@@ -175,7 +215,9 @@ export class InventarioService {
         },
         include: { movimientos: { select: { tipo: true, cantidad: true, puestoId: true, puestoNombre: true, guardiaCedula: true } } },
       });
-      return this.vistaArticulo(a);
+      if (dto.vidaUtilMeses !== undefined) await this.guardarVidaUtil(companyId, id, dto.vidaUtilMeses ?? null);
+      const vida = (await this.vidasUtiles(companyId)).get(id) ?? null;
+      return { ...this.vistaArticulo(a), vidaUtilMeses: vida };
     } catch (err) {
       if (codigoPrisma(err) === 'P2002')
         throw new BadRequestException('Ya existe ese artículo con esa talla o variante.');
@@ -240,6 +282,9 @@ export class InventarioService {
     }
     if (dto.tipo === 'BAJA' && !limpiar(dto.motivo))
       throw new BadRequestException('Explica el motivo de la baja (dañado, perdido, consumido...).');
+    // Caducidad del lote: solo tiene sentido al entrar mercadería (fecha real entre 1950 y 2100).
+    const vence = dto.tipo === 'ENTRADA' && dto.vence ? dto.vence : null;
+    if (vence && !fechaMantenimientoValida(vence)) throw new BadRequestException('La fecha de caducidad no es válida.');
 
     // Quien recibe o devuelve. Entrada y ajuste son de la bodega: no llevan tenedor.
     const usaTenedor = dto.tipo === 'ENTREGA' || dto.tipo === 'DEVOLUCION' || dto.tipo === 'BAJA';
@@ -260,7 +305,9 @@ export class InventarioService {
         puestoId = p.id;
         puestoNombre = p.nombre;
       }
-      if (!guardiaCedula && puestoId == null && dto.tipo !== 'BAJA')
+      // Un puesto escrito solo con su nombre (inventario cargado del Excel sin enlazar): solo para devolver lo que ya tenía.
+      if (puestoId == null && !guardiaCedula && dto.tipo === 'DEVOLUCION') puestoNombre = limpiar(dto.puestoNombre);
+      if (!guardiaCedula && puestoId == null && !puestoNombre && dto.tipo !== 'BAJA')
         throw new BadRequestException('Elige a quién se entrega o quién devuelve: un guardia o un puesto.');
     }
 
@@ -278,7 +325,7 @@ export class InventarioService {
         })
       ).map(aCalculo);
       const antes = saldoBodega(movs);
-      const tenedor = usaTenedor ? claveTenedor({ puestoId, guardiaCedula }) : null;
+      const tenedor = usaTenedor ? claveTenedor({ puestoId, guardiaCedula, puestoNombre }) : null;
       const unidad = art.unidad;
 
       if (dto.tipo === 'ENTREGA' && dto.cantidad > antes)
@@ -293,6 +340,45 @@ export class InventarioService {
           throw new BadRequestException(
             `${guardiaNombre ?? puestoNombre ?? 'Quien indicaste'} solo tiene ${tiene} de ${art.nombre}.`,
           );
+      }
+
+      // Lote (Inventario UX): al entregar lo que caduca se descuenta de un lote concreto; al devolver o dar de baja lo que tenía
+      // alguien, vuelve el lote más viejo que le queda. El lote queda anotado en la columna `vence` del movimiento.
+      let venceMov: string | null = vence;
+      const sacaDeLote = dto.tipo === 'ENTREGA' || ((dto.tipo === 'DEVOLUCION' || dto.tipo === 'BAJA') && !!tenedor);
+      if (sacaDeLote) {
+        const filas = await tx.$queryRaw<
+          { tipo: string; cantidad: number; fecha: Date; vence: Date | null; puestoId: number | null; puestoNombre: string | null; guardiaCedula: string | null }[]
+        >`
+          SELECT "tipo", "cantidad", "fecha", "vence", "puestoId", "puestoNombre", "guardiaCedula" FROM "InvMovimiento"
+          WHERE "articuloId" = ${art.id} AND "companyId" = ${actor.companyId} ORDER BY "fecha", "id"`;
+        const movsLote: MovLote[] = filas.map((m) => ({
+          tipo: m.tipo,
+          cantidad: m.cantidad,
+          fecha: aISO(m.fecha)!,
+          vence: aISO(m.vence),
+          tenedor: claveTenedor({ puestoId: m.puestoId, guardiaCedula: m.guardiaCedula, puestoNombre: m.puestoNombre }),
+        }));
+        const vidas = await tx.$queryRaw<{ v: number | null }[]>`SELECT "vidaUtilMeses" AS v FROM "InvArticulo" WHERE "id" = ${art.id} AND "companyId" = ${actor.companyId}`;
+        if (dto.tipo === 'ENTREGA') {
+          const lotes = lotesEnBodega(movsLote, vidas[0]?.v ?? null).filter((l) => l.disponible > 0);
+          if (dto.lote) {
+            const l = lotes.find((x) => x.vence === dto.lote);
+            if (!l) throw new BadRequestException('Ese lote ya no tiene unidades en el rastrillo. Elige otro.');
+            if (l.disponible < dto.cantidad)
+              throw new BadRequestException(`El lote que vence el ${l.vence} solo tiene ${l.disponible} en el rastrillo.`);
+            if (l.vence < hoy && !dto.confirmarVencido)
+              throw new BadRequestException('Ese lote está vencido. Confirma que quieres entregarlo de todos modos.');
+            venceMov = l.vence;
+          } else if (lotes.length > 0) {
+            const vigentes = lotes.filter((l) => l.vence >= hoy);
+            const elegido = vigentes.find((l) => l.disponible >= dto.cantidad) ?? vigentes[0];
+            if (!elegido) throw new BadRequestException('En el rastrillo solo quedan unidades vencidas. Elige el lote y confirma que las entregas.');
+            venceMov = elegido.vence;
+          }
+        } else if (tenedor) {
+          venceMov = dto.lote ?? lotesDeTenedor(movsLote, tenedor)[0]?.vence ?? null;
+        }
       }
 
       const base = {
@@ -316,6 +402,7 @@ export class InventarioService {
           motivo: limpiar(dto.motivo),
         },
       });
+      if (venceMov) await tx.$executeRaw`UPDATE "InvMovimiento" SET "vence" = ${venceMov}::date WHERE "id" = ${creado.id} AND "companyId" = ${actor.companyId}`;
       let despues = antes + efectoBodega({ tipo: dto.tipo, cantidad: dto.cantidad, tenedor });
 
       // Lo devuelto dañado no sirve: vuelve a la bodega y sale de inmediato como baja, para que el kardex lo muestre.
@@ -335,7 +422,7 @@ export class InventarioService {
         despues -= dto.cantidad;
       }
 
-      return { movimientoId: creado.id, art, antes, despues };
+      return { movimientoId: creado.id, art, antes, despues, lote: venceMov };
     });
 
     if (cruzaMinimo(resultado.antes, resultado.despues, resultado.art.stockMinimo)) {
@@ -343,6 +430,7 @@ export class InventarioService {
     }
     return {
       movimientoId: resultado.movimientoId,
+      lote: resultado.lote,
       stock: resultado.despues,
       estado: estadoStock(resultado.despues, resultado.art.stockMinimo, resultado.art.stockMaximo),
     };
@@ -385,6 +473,14 @@ export class InventarioService {
       orderBy: { id: 'asc' },
       include: { articulo: { select: { nombre: true, variante: true, tipo: true, unidad: true } } },
     });
+    // Lote de cada entrega (columna `vence`, que Prisma no conoce): sirve para decir cuándo caduca lo que tiene cada quien.
+    const venceDe = new Map(
+      (
+        await this.prisma.$queryRaw<{ id: number; vence: Date }[]>`
+          SELECT "id", "vence" FROM "InvMovimiento" WHERE "companyId" = ${companyId} AND "vence" IS NOT NULL AND "tipo" IN ('ENTREGA', 'DEVOLUCION', 'BAJA')`
+      ).map((f) => [f.id, aISO(f.vence)!] as const),
+    );
+    const lotesPor = new Map<string, Map<string, number>>();
     const grupos = new Map<
       string,
       { articuloId: number; articulo: string; variante: string; tipoArticulo: string; unidad: string; tenedor: string; tenedorTipo: 'GUARDIA' | 'PUESTO'; nombre: string; cedula: string | null; puestoNombre: string | null; cantidad: number; ultimaFecha: string | null }
@@ -409,13 +505,56 @@ export class InventarioService {
         ultimaFecha: null,
       };
       g.cantidad += efecto;
+      const venceLote = venceDe.get(m.id);
+      if (venceLote) {
+        const lotes = lotesPor.get(k) ?? new Map<string, number>();
+        lotes.set(venceLote, (lotes.get(venceLote) ?? 0) + efecto);
+        lotesPor.set(k, lotes);
+      }
       if (m.tipo === 'ENTREGA') g.ultimaFecha = aISO(m.fecha);
       if (m.guardiaNombre) g.nombre = m.guardiaNombre;
       grupos.set(k, g);
     }
-    return [...grupos.values()]
-      .filter((g) => g.cantidad > 0)
+    const hoy = hoyEcuador();
+    return [...grupos.entries()]
+      .filter(([, g]) => g.cantidad > 0)
+      .map(([k, g]) => {
+        // `caduca`: el lote que vence primero de lo que sigue en sus manos; `vencidas`: cuántas unidades suyas ya vencieron.
+        const lotes = [...(lotesPor.get(k)?.entries() ?? [])].filter(([, c]) => c > 0).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        return {
+          ...g,
+          caduca: lotes[0]?.[0] ?? null,
+          vencidas: lotes.filter(([v]) => v < hoy).reduce((n, [, c]) => n + c, 0),
+        };
+      })
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.articulo.localeCompare(b.articulo, 'es'));
+  }
+
+  /**
+   * Lotes de un artículo que caduca con lo que hay en el rastrillo de cada uno (para elegir de cuál se entrega). Del que vence
+   * antes al que vence después; solo los que tienen unidades. Un artículo sin vida útil ni fechas de lote devuelve la lista vacía.
+   */
+  async lotesDisponibles(companyId: number, articuloId: number) {
+    const art = await this.prisma.$queryRaw<{ id: number; vidaUtilMeses: number | null }[]>`
+      SELECT "id", "vidaUtilMeses" FROM "InvArticulo" WHERE "id" = ${articuloId} AND "companyId" = ${companyId}`;
+    if (art.length === 0) throw new NotFoundException('Artículo no encontrado.');
+    const filas = await this.prisma.$queryRaw<
+      { tipo: string; cantidad: number; fecha: Date; vence: Date | null; puestoId: number | null; puestoNombre: string | null; guardiaCedula: string | null }[]
+    >`
+      SELECT "tipo", "cantidad", "fecha", "vence", "puestoId", "puestoNombre", "guardiaCedula" FROM "InvMovimiento"
+      WHERE "articuloId" = ${articuloId} AND "companyId" = ${companyId} ORDER BY "fecha", "id"`;
+    const hoy = hoyEcuador();
+    const movs: MovLote[] = filas.map((m) => ({
+      tipo: m.tipo,
+      cantidad: m.cantidad,
+      fecha: aISO(m.fecha)!,
+      vence: aISO(m.vence),
+      tenedor: claveTenedor({ puestoId: m.puestoId, guardiaCedula: m.guardiaCedula, puestoNombre: m.puestoNombre }),
+    }));
+    const lotes = lotesEnBodega(movs, art[0].vidaUtilMeses)
+      .filter((l) => l.disponible > 0)
+      .map((l) => ({ vence: l.vence, disponible: l.disponible, estado: estadoCaducidad(l.vence, hoy), dias: diasEntre(hoy, l.vence) }));
+    return { fecha: hoy, caduca: art[0].vidaUtilMeses != null || lotes.length > 0, lotes };
   }
 
   // ───────────────────────── Armas ─────────────────────────
@@ -443,13 +582,28 @@ export class InventarioService {
       uso: string | null;
     },
     hoy: string,
-    mant?: { ultimo: string | null; ultimoResultado?: string | null; meses: number },
+    mant?: { ultimo: string | null; ultimoResultado?: string | null; meses: number; mesesInsp?: number; creado?: Date | null },
+    insp?: { resultado: string; momento: string; fecha: string; creado: Date } | null,
+    extra?: ExtraArma | null,
   ) {
     const vence = aISO(a.permisoVence);
     const permiso = estadoPermiso(vence, hoy);
     const ultimo = mant?.ultimo ?? null;
     const meses = mant?.meses ?? MESES_MANTENIMIENTO_DEFECTO;
     const proximo = proximoMantenimiento(ultimo, meses);
+    const mantenimiento = estadoMantenimiento(ultimo, meses, hoy) as EstadoMantenimiento;
+    // Una inspección «no apta» deja el arma fuera de servicio hasta que se registre un mantenimiento o una inspección posterior.
+    const inspeccionNoApta = !!insp && insp.resultado === 'NO_APTA' && (!mant?.creado || insp.creado > mant.creado);
+    // Permiso de porte (el de tenencia es `permiso`) y última revisión: la inspección o el mantenimiento más reciente.
+    const porteVence = extra?.permisoPorteVence ?? null;
+    const porte = estadoPermiso(porteVence, hoy);
+    const mesesInsp = mant?.mesesInsp ?? MESES_INSPECCION_DEFECTO;
+    const rev = ultimaRevision(insp?.fecha ?? null, ultimo);
+    const inspeccion = estadoMantenimiento(rev?.fecha ?? null, mesesInsp, hoy) as EstadoMantenimiento;
+    const proximaInspeccion = rev ? sumarMeses(rev.fecha, mesesInsp) : null;
+    const noOperativa = a.estado === 'BAJA'
+      ? []
+      : motivosNoOperativa({ estado: a.estado, permiso, porte, mantenimiento, ultimoResultadoMantenimiento: mant?.ultimoResultado ?? null, inspeccionNoApta });
     return {
       id: a.id,
       serie: a.serie,
@@ -478,16 +632,45 @@ export class InventarioService {
       /** Cómo salió el último mantenimiento (APTA, APTA_OBSERVACIONES, NO_APTA) o null si no se anotó. */
       ultimoResultadoMantenimiento: mant?.ultimoResultado ?? null,
       proximoMantenimiento: proximo,
-      mantenimiento: estadoMantenimiento(ultimo, meses, hoy) as EstadoMantenimiento,
+      mantenimiento,
       diasParaMantenimiento: proximo ? diasEntre(hoy, proximo) : null,
+      // Fase 1: ¿está operativa? (no aplica a las dadas de baja) y su última inspección (recepción, entrega o revisión).
+      operativa: a.estado === 'BAJA' ? null : noOperativa.length === 0,
+      motivosNoOperativa: noOperativa,
+      ultimaInspeccion: insp ? { resultado: insp.resultado, momento: insp.momento, fecha: insp.fecha } : null,
+      // Inspección con plazo (inventario v2): `ultimaRevision` = la inspección o mantenimiento más reciente; sin fecha = nunca.
+      ultimaRevision: rev?.fecha ?? null,
+      origenRevision: rev?.origen ?? null,
+      diasDesdeRevision: rev ? diasDesde(rev.fecha, hoy) : null,
+      inspeccion,
+      inspeccionPendiente: a.estado !== 'BAJA' && inspeccionPendiente(inspeccion),
+      proximaInspeccion,
+      diasParaInspeccion: proximaInspeccion ? diasEntre(hoy, proximaInspeccion) : null,
+      // Permiso de porte (el de tenencia es permisoNumero/permisoVence) y de dónde vino el arma.
+      permisoPorteNumero: extra?.permisoPorteNumero ?? null,
+      permisoPorteVence: porteVence,
+      permisoPorte: porte,
+      diasParaVencerPorte: porteVence ? diasEntre(hoy, porteVence) : null,
+      origen: extra?.origen ?? null,
     };
   }
 
   /** La vista de un arma con su último mantenimiento (para lo que devuelven las acciones sobre un arma). */
   private async vistaArmaCompleta(a: Parameters<InventarioService['vistaArma']>[0] & { companyId: number }) {
-    const [ultimos, meses] = await Promise.all([this.ultimosMantenimientos(a.companyId, [a.id]), this.mesesMantenimiento(a.companyId)]);
+    const [ultimos, cfg, insps, extras] = await Promise.all([
+      this.ultimosMantenimientos(a.companyId, [a.id]),
+      this.configInventario(a.companyId),
+      this.ultimasInspecciones(a.companyId, [a.id]),
+      this.extrasArmas(a.companyId, [a.id]),
+    ]);
     const u = ultimos.get(a.id);
-    return this.vistaArma(a, hoyEcuador(), { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses });
+    return this.vistaArma(
+      a,
+      hoyEcuador(),
+      { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses: cfg.mantenimientoMeses, mesesInsp: cfg.inspeccionMeses, creado: u?.creado ?? null },
+      insps.get(a.id) ?? null,
+      extras.get(a.id) ?? null,
+    );
   }
 
   async listarArmas(companyId: number, estado?: string) {
@@ -496,10 +679,21 @@ export class InventarioService {
       where: { companyId, ...(estado ? { estado } : {}) },
       orderBy: [{ estado: 'asc' }, { serie: 'asc' }],
     });
-    const [ultimos, meses] = await Promise.all([this.ultimosMantenimientos(companyId), this.mesesMantenimiento(companyId)]);
+    const [ultimos, cfg, insps, extras] = await Promise.all([
+      this.ultimosMantenimientos(companyId),
+      this.configInventario(companyId),
+      this.ultimasInspecciones(companyId),
+      this.extrasArmas(companyId),
+    ]);
     return armas.map((a) => {
       const u = ultimos.get(a.id);
-      return this.vistaArma(a, hoy, { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses });
+      return this.vistaArma(
+        a,
+        hoy,
+        { ultimo: u?.fecha ?? null, ultimoResultado: u?.resultado ?? null, meses: cfg.mantenimientoMeses, mesesInsp: cfg.inspeccionMeses, creado: u?.creado ?? null },
+        insps.get(a.id) ?? null,
+        extras.get(a.id) ?? null,
+      );
     });
   }
 
@@ -512,30 +706,50 @@ export class InventarioService {
     return filas[0]?.mantenimientoMeses ?? MESES_MANTENIMIENTO_DEFECTO;
   }
 
+  /** Plazos de la empresa: mantenimiento a fondo e inspección rápida (6 meses los dos si nunca los cambió). */
   async configInventario(companyId: number) {
-    return { mantenimientoMeses: await this.mesesMantenimiento(companyId) };
+    const filas = await this.prisma.$queryRaw<{ mantenimientoMeses: number; inspeccionMeses: number | null }[]>`
+      SELECT "mantenimientoMeses", "inspeccionMeses" FROM "InvConfig" WHERE "companyId" = ${companyId}`;
+    return {
+      mantenimientoMeses: filas[0]?.mantenimientoMeses ?? MESES_MANTENIMIENTO_DEFECTO,
+      inspeccionMeses: filas[0]?.inspeccionMeses ?? MESES_INSPECCION_DEFECTO,
+    };
   }
 
-  async guardarConfigInventario(companyId: number, mantenimientoMeses: number) {
+  async guardarConfigInventario(companyId: number, mantenimientoMeses: number, inspeccionMeses?: number) {
+    const actual = await this.configInventario(companyId);
+    const insp = inspeccionMeses ?? actual.inspeccionMeses;
     await this.prisma.$executeRaw`
-      INSERT INTO "InvConfig" ("companyId", "mantenimientoMeses", "updatedAt")
-      VALUES (${companyId}, ${mantenimientoMeses}, NOW())
-      ON CONFLICT ("companyId") DO UPDATE SET "mantenimientoMeses" = EXCLUDED."mantenimientoMeses", "updatedAt" = NOW()`;
+      INSERT INTO "InvConfig" ("companyId", "mantenimientoMeses", "inspeccionMeses", "updatedAt")
+      VALUES (${companyId}, ${mantenimientoMeses}, ${insp}, NOW())
+      ON CONFLICT ("companyId") DO UPDATE SET "mantenimientoMeses" = EXCLUDED."mantenimientoMeses", "inspeccionMeses" = EXCLUDED."inspeccionMeses", "updatedAt" = NOW()`;
     return this.configInventario(companyId);
   }
 
-  /** El mantenimiento más reciente de cada arma (fecha y resultado): todas las de la empresa, o solo las indicadas. */
-  private async ultimosMantenimientos(companyId: number, armaIds?: number[]): Promise<Map<number, { fecha: string; resultado: string | null }>> {
+  /** Permiso de porte y origen de cada arma (columnas que Prisma no conoce): todas las de la empresa o solo las indicadas. */
+  private async extrasArmas(companyId: number, armaIds?: number[]): Promise<Map<number, ExtraArma>> {
+    type Fila = { id: number; num: string | null; vence: Date | null; origen: string | null };
     const filas = armaIds
-      ? await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null }[]>`
-          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado" FROM "InvArmaMantenimiento"
+      ? await this.prisma.$queryRaw<Fila[]>`
+          SELECT "id", "permisoPorteNumero" AS num, "permisoPorteVence" AS vence, "origen" FROM "InvArma"
+          WHERE "companyId" = ${companyId} AND "id" = ANY(${armaIds}::int[])`
+      : await this.prisma.$queryRaw<Fila[]>`
+          SELECT "id", "permisoPorteNumero" AS num, "permisoPorteVence" AS vence, "origen" FROM "InvArma" WHERE "companyId" = ${companyId}`;
+    return new Map(filas.map((f) => [f.id, { permisoPorteNumero: f.num, permisoPorteVence: aISO(f.vence), origen: f.origen }]));
+  }
+
+  /** El mantenimiento más reciente de cada arma (fecha y resultado): todas las de la empresa, o solo las indicadas. */
+  private async ultimosMantenimientos(companyId: number, armaIds?: number[]): Promise<Map<number, { fecha: string; resultado: string | null; creado: Date }>> {
+    const filas = armaIds
+      ? await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null; creado: Date }[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado", "createdAt" AS "creado" FROM "InvArmaMantenimiento"
           WHERE "companyId" = ${companyId} AND "armaId" = ANY(${armaIds}::int[])
           ORDER BY "armaId", "fecha" DESC, "id" DESC`
-      : await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null }[]>`
-          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado" FROM "InvArmaMantenimiento"
+      : await this.prisma.$queryRaw<{ armaId: number; fecha: Date; resultado: string | null; creado: Date }[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "fecha", "resultado", "createdAt" AS "creado" FROM "InvArmaMantenimiento"
           WHERE "companyId" = ${companyId}
           ORDER BY "armaId", "fecha" DESC, "id" DESC`;
-    return new Map(filas.map((f) => [f.armaId, { fecha: aISO(f.fecha)!, resultado: f.resultado }]));
+    return new Map(filas.map((f) => [f.armaId, { fecha: aISO(f.fecha)!, resultado: f.resultado, creado: f.creado }]));
   }
 
   /**
@@ -724,6 +938,41 @@ export class InventarioService {
   }
 
   /**
+   * Lo que sigue entregado (armas asignadas y equipo sin devolver) en una lista de puestos. Lo usa «Eliminar entidad» de
+   * Contratación Pública para NO borrar puestos que aún tienen armas o equipo. Misma regla de enlace que `inventarioPorContrato`
+   * (por `puestoId` o por el nombre único). Solo lee.
+   */
+  async entregadoEnPuestos(companyId: number, puestos: { id: number; nombre: string }[]) {
+    if (puestos.length === 0) return { armas: [], equipo: [] };
+    const ids = new Set(puestos.map((p) => p.id));
+    const indice = indicePuestosPorNombre(
+      await this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true } }),
+    );
+    const armasAsignadas = await this.prisma.invArma.findMany({
+      where: {
+        companyId,
+        estado: 'ASIGNADA',
+        OR: [{ puestoId: { in: [...ids] } }, { puestoId: null, puestoNombre: { not: null } }],
+      },
+      select: { serie: true, clase: true, puestoId: true, puestoNombre: true },
+      orderBy: { serie: 'asc' },
+    });
+    const armas = armasAsignadas
+      .map((a) => ({ serie: a.serie, clase: a.clase, puestoId: puestoDeRegistro(indice, a.puestoId, a.puestoNombre) }))
+      .filter((a): a is { serie: string; clase: string; puestoId: number } => a.puestoId != null && ids.has(a.puestoId));
+    const equipo = (await this.tenencias(companyId))
+      .filter((t) => t.tenedorTipo === 'PUESTO')
+      .map((t) => ({
+        articulo: t.articulo,
+        variante: t.variante,
+        cantidad: t.cantidad,
+        puestoId: puestoDeTenedor(indice, t.tenedor, t.puestoNombre),
+      }))
+      .filter((t): t is { articulo: string; variante: string; cantidad: number; puestoId: number } => t.puestoId != null && ids.has(t.puestoId));
+    return { armas, equipo };
+  }
+
+  /**
    * Inventario de TODOS los contratos en una sola pasada (pestaña «Por contrato» de Inventario): por contrato, cuántas
    * armas, chalecos, munición y otro equipo tiene en sus puestos; aparte, lo que no se puede atar a ningún puesto de
    * la aplicación («sin enlazar»: nombre que no coincide, entregado a un guardia) y lo que está guardado en el
@@ -839,9 +1088,12 @@ export class InventarioService {
           municiones: dto.municiones ?? null,
           ciudad: limpiar(dto.ciudad),
           uso: limpiar(dto.uso),
-          eventos: { create: { tipo: 'ALTA', detalle: 'Arma registrada.', porNombre: actor.nombre } },
+          eventos: { create: { tipo: 'ALTA', detalle: limpiar(dto.origen) ? `Arma registrada. Origen: ${limpiar(dto.origen)}.` : 'Arma registrada.', porNombre: actor.nombre } },
         },
       });
+      await this.guardarExtrasArma(actor.companyId, arma.id, dto);
+      // Si se inspeccionó al recibirla, queda anotada su inspección de recepción (si el formulario la trajo).
+      if (dto.inspeccion) await this.guardarInspeccion(actor, arma.id, 'RECEPCION', dto.inspeccion);
       return this.vistaArmaCompleta(arma);
     } catch (err) {
       if (codigoPrisma(err) === 'P2002') throw new BadRequestException('Ya hay un arma registrada con esa serie.');
@@ -871,6 +1123,7 @@ export class InventarioService {
           eventos: { create: { tipo: 'EDICION', detalle: 'Datos del arma actualizados.', porNombre: actor.nombre } },
         },
       });
+      await this.guardarExtrasArma(actor.companyId, arma.id, dto);
       return this.vistaArmaCompleta(arma);
     } catch (err) {
       if (codigoPrisma(err) === 'P2002') throw new BadRequestException('Ya hay un arma registrada con esa serie.');
@@ -895,6 +1148,10 @@ export class InventarioService {
   async asignarArma(actor: ActorInventario, id: number, dto: AsignarArmaDto) {
     const arma = await this.armaDe(actor.companyId, id);
     this.validarAccionArma('ASIGNAR', arma);
+    // Un arma disponible pero no operativa (mantenimiento vencido, última revisión «no apta»…) tampoco se entrega.
+    const vista = await this.vistaArmaCompleta(arma);
+    if (vista.operativa === false)
+      throw new BadRequestException(`Esta arma no está operativa (${vista.motivosNoOperativa.join(', ').toLowerCase()}): no se puede asignar. Regístrale un mantenimiento o una inspección apta primero.`);
 
     const guardiaCedula = limpiar(dto.guardiaCedula);
     const guardiaNombre = limpiar(dto.guardiaNombre);
@@ -913,6 +1170,10 @@ export class InventarioService {
     if (!guardiaCedula && puestoId == null)
       throw new BadRequestException('Elige a quién se asigna el arma: un guardia, un puesto o ambos.');
 
+    // Inspección al entregar: se revisa antes de asignar. Si sale «no apta» el arma no sale (la inspección se anota aparte).
+    if (dto.inspeccion && this.datosInspeccion(dto.inspeccion).resultado === 'NO_APTA')
+      throw new BadRequestException('La inspección salió «No apta»: el arma no se puede asignar. Anota la inspección y envíala a mantenimiento.');
+
     const quien = [guardiaNombre, puestoNombre ? `puesto ${puestoNombre}` : null].filter(Boolean).join(' · ');
     const actualizada = await this.prisma.invArma.update({
       where: { id },
@@ -926,12 +1187,15 @@ export class InventarioService {
         eventos: { create: { tipo: 'ASIGNACION', detalle: `Asignada a ${quien}.`, puestoNombre, guardiaNombre, porNombre: actor.nombre } },
       },
     });
+    if (dto.inspeccion) await this.guardarInspeccion(actor, id, 'ASIGNACION', dto.inspeccion);
     return this.vistaArmaCompleta(actualizada);
   }
 
-  async devolverArma(actor: ActorInventario, id: number, motivo?: string) {
+  async devolverArma(actor: ActorInventario, id: number, motivo?: string, inspeccion?: InspeccionArmaDto) {
     const arma = await this.armaDe(actor.companyId, id);
     this.validarAccionArma('DEVOLVER', arma);
+    // La revisión al devolver se valida antes de mover el arma.
+    if (inspeccion) this.datosInspeccion(inspeccion);
     const actualizada = await this.prisma.invArma.update({
       where: { id },
       data: {
@@ -952,6 +1216,8 @@ export class InventarioService {
         },
       },
     });
+    // Si al devolverla salió «no apta», queda anotada y el arma pasa a no operativa (no se podrá volver a asignar).
+    if (inspeccion) await this.guardarInspeccion(actor, id, 'DEVOLUCION', inspeccion);
     return this.vistaArmaCompleta(actualizada);
   }
 
@@ -1017,12 +1283,473 @@ export class InventarioService {
     });
   }
 
+// ───────────────────────── Inspección del arma (Fase 1, M-111) ─────────────────────────
+
+  /** Valida el formulario de inspección (los seis puntos, y qué se encontró si hay novedad) y calcula el resultado. */
+  private datosInspeccion(dto: InspeccionArmaDto) {
+    const items = ITEMS_INSPECCION.map((clave) => {
+      const x = dto.items.find((i) => i.clave === clave);
+      if (!x) throw new BadRequestException('Revisa los seis puntos de la inspección: falta alguno.');
+      return { clave, ok: x.ok };
+    });
+    const observaciones = limpiar(dto.observaciones);
+    const hayNovedad = items.some((i) => !i.ok) || !!dto.noApta;
+    if (hayNovedad && !observaciones) throw new BadRequestException('Cuenta qué encontraste en el arma.');
+    // Fecha de la revisión: un día anterior a hoy (Ecuador) se guarda a mediodía de ese día, para que el plazo cuente desde entonces.
+    const hoy = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+    if (dto.fecha && dto.fecha > hoy) throw new BadRequestException('La fecha de la inspección no puede ser futura.');
+    if (dto.fecha && dto.fecha < '2000-01-01') throw new BadRequestException('Revisa la fecha de la inspección.');
+    const pasada = dto.fecha && dto.fecha < hoy ? { dia: dto.fecha, instante: new Date(`${dto.fecha}T17:00:00.000Z`) } : null;
+    return { items, observaciones, resultado: resultadoInspeccion(items, !!dto.noApta), pasada };
+  }
+
+  private async guardarInspeccion(
+    actor: ActorInventario,
+    armaId: number,
+    momento: MomentoInspeccion,
+    dto: InspeccionArmaDto,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const d = this.datosInspeccion(dto);
+    const creado = d.pasada?.instante ?? new Date();
+    await db.$executeRaw`
+      INSERT INTO "InvArmaInspeccion" ("companyId", "armaId", "momento", "items", "resultado", "observaciones", "porId", "porNombre", "createdAt")
+      VALUES (${actor.companyId}, ${armaId}, ${momento}, ${JSON.stringify(d.items)}::jsonb, ${d.resultado}, ${d.observaciones}, ${actor.userId}, ${actor.nombre}, ${creado})`;
+    const cuando = momento === 'RECEPCION' ? 'al recibirla' : momento === 'ASIGNACION' ? 'al asignarla' : momento === 'DEVOLUCION' ? 'al devolverla' : 'periódica';
+    const novedades = d.items.filter((i) => !i.ok).map((i) => ETIQUETA_ITEM_INSPECCION[i.clave as keyof typeof ETIQUETA_ITEM_INSPECCION]).join(', ');
+    const resultado = d.resultado === 'APTA' ? 'apta' : d.resultado === 'NO_APTA' ? 'no apta' : 'apta con observaciones';
+    const delDia = d.pasada ? ` del ${d.pasada.dia.split('-').reverse().join('/')}` : '';
+    await db.invArmaEvento.create({
+      data: {
+        armaId,
+        tipo: 'INSPECCION',
+        detalle: `Inspección ${cuando}${delDia}: ${resultado}.${novedades ? ` Novedad en ${novedades}.` : ''}${d.observaciones ? ` ${d.observaciones}` : ''}`,
+        porNombre: actor.nombre,
+        ...(d.pasada ? { createdAt: d.pasada.instante } : {}),
+      },
+    });
+    return d.resultado;
+  }
+
+  /** La inspección más reciente de cada arma: todas las de la empresa, o solo las indicadas. */
+  private async ultimasInspecciones(companyId: number, armaIds?: number[]) {
+    type Fila = { armaId: number; resultado: string; momento: string; creado: Date };
+    const filas = armaIds
+      ? await this.prisma.$queryRaw<Fila[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "resultado", "momento", "createdAt" AS "creado" FROM "InvArmaInspeccion"
+          WHERE "companyId" = ${companyId} AND "armaId" = ANY(${armaIds}::int[])
+          ORDER BY "armaId", "createdAt" DESC, "id" DESC`
+      : await this.prisma.$queryRaw<Fila[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "resultado", "momento", "createdAt" AS "creado" FROM "InvArmaInspeccion"
+          WHERE "companyId" = ${companyId}
+          ORDER BY "armaId", "createdAt" DESC, "id" DESC`;
+    // La fecha es el día de Ecuador (UTC-5), no el de UTC: una inspección de las 20:00 es de ese día.
+    return new Map(filas.map((f) => [f.armaId, { resultado: f.resultado, momento: f.momento, fecha: aISO(new Date(f.creado.getTime() - 5 * 3600000))!, creado: f.creado }]));
+  }
+
+  async inspeccionesArma(companyId: number, armaId: number) {
+    await this.armaDe(companyId, armaId);
+    const filas = await this.prisma.$queryRaw<
+      { id: number; momento: string; items: { clave: string; ok: boolean }[]; resultado: string; observaciones: string | null; porNombre: string; createdAt: Date }[]
+    >`
+      SELECT "id", "momento", "items", "resultado", "observaciones", "porNombre", "createdAt"
+      FROM "InvArmaInspeccion" WHERE "companyId" = ${companyId} AND "armaId" = ${armaId}
+      ORDER BY "createdAt" DESC, "id" DESC LIMIT 50`;
+    return filas;
+  }
+
+  /** Inspección suelta (recepción de matriz o revisión): queda en el historial y, si sale «no apta», el arma deja de contar como operativa. */
+  async registrarInspeccion(actor: ActorInventario, armaId: number, dto: InspeccionArmaDto) {
+    const arma = await this.armaVigente(actor.companyId, armaId);
+    const momento = (dto.momento as MomentoInspeccion | undefined) ?? 'REVISION';
+    await this.guardarInspeccion(actor, armaId, momento, dto);
+    return this.vistaArmaCompleta(arma);
+  }
+
+  // ───────────────────────── Inventario v2 (2026-12-15): puestos, mover, retirar, inspección en lote ─────────────────────────
+
+  /** Guarda lo de un arma que Prisma no conoce: permiso de porte y origen (solo los campos que vienen en la solicitud). */
+  private async guardarExtrasArma(
+    companyId: number,
+    id: number,
+    d: { permisoPorteNumero?: string | null; permisoPorteVence?: string | null; origen?: string | null },
+  ) {
+    if (d.permisoPorteNumero !== undefined)
+      await this.prisma.$executeRaw`UPDATE "InvArma" SET "permisoPorteNumero" = ${limpiar(d.permisoPorteNumero)} WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+    if (d.permisoPorteVence !== undefined)
+      await this.prisma.$executeRaw`UPDATE "InvArma" SET "permisoPorteVence" = ${d.permisoPorteVence || null}::date WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+    if (d.origen !== undefined)
+      await this.prisma.$executeRaw`UPDATE "InvArma" SET "origen" = ${limpiar(d.origen)} WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+  }
+
+  /**
+   * Cambiar un arma ASIGNADA de guardia o de puesto sin pasar por el rastrillo. El destino se escribe completo (puesto y/o guardia);
+   * queda un evento «Traslado» con de dónde y a dónde fue.
+   */
+  async moverArma(actor: ActorInventario, id: number, dto: MoverArmaDto) {
+    const arma = await this.armaDe(actor.companyId, id);
+    if (arma.estado !== 'ASIGNADA') throw new BadRequestException('Solo se puede mover un arma que está asignada. Si está en el rastrillo, asígnala.');
+    const guardiaCedula = limpiar(dto.guardiaCedula);
+    const guardiaNombre = limpiar(dto.guardiaNombre);
+    if (guardiaCedula && !guardiaNombre) throw new BadRequestException('Falta el nombre del guardia.');
+    let puestoId: number | null = null;
+    let puestoNombre: string | null = null;
+    if (dto.puestoId != null) {
+      const p = await this.prisma.cPPuestoServicio.findFirst({ where: { id: dto.puestoId, companyId: actor.companyId }, select: { id: true, nombre: true } });
+      if (!p) throw new BadRequestException('El puesto elegido no existe.');
+      puestoId = p.id;
+      puestoNombre = p.nombre;
+    }
+    if (!guardiaCedula && puestoId == null) throw new BadRequestException('Elige a quién pasa el arma: un guardia, un puesto o ambos.');
+    const donde = (g: string | null, p: string | null) => [g, p ? `puesto ${p}` : null].filter(Boolean).join(' · ') || 'sin indicar';
+    const antes = donde(arma.guardiaNombre, arma.puestoNombre);
+    const despues = donde(guardiaNombre, puestoNombre);
+    if (antes === despues) throw new BadRequestException('El arma ya está ahí: elige otro guardia u otro puesto.');
+    const actualizada = await this.prisma.invArma.update({
+      where: { id },
+      data: {
+        puestoId,
+        puestoNombre,
+        guardiaCedula,
+        guardiaNombre,
+        asignadaAt: new Date(),
+        eventos: {
+          create: {
+            tipo: 'TRASLADO',
+            detalle: `${descripcionTraslado(arma.guardiaNombre, arma.puestoNombre, guardiaNombre, puestoNombre)}${limpiar(dto.motivo) ? ` ${limpiar(dto.motivo)}` : ''}`,
+            puestoNombre,
+            guardiaNombre,
+            porNombre: actor.nombre,
+          },
+        },
+      },
+    });
+    return this.vistaArmaCompleta(actualizada);
+  }
+
+  /** La misma inspección para varias armas a la vez (típico: se revisaron todas en el rastrillo sin novedad). */
+  async inspeccionarLote(actor: ActorInventario, dto: InspeccionLoteDto) {
+    const ids = [...new Set(dto.armaIds ?? [])];
+    if (ids.length === 0) throw new BadRequestException('Elige al menos un arma.');
+    this.datosInspeccion(dto.inspeccion);
+    const armas = await this.prisma.invArma.findMany({ where: { companyId: actor.companyId, id: { in: ids } }, select: { id: true, serie: true, estado: true } });
+    if (armas.length !== ids.length) throw new BadRequestException('Alguna de las armas elegidas ya no existe. Actualiza la lista.');
+    const deBaja = armas.filter((a) => a.estado === 'BAJA').map((a) => a.serie);
+    if (deBaja.length) throw new BadRequestException(`Estas armas están dadas de baja y no se inspeccionan: ${deBaja.join(', ')}.`);
+    await this.prisma.$transaction(
+      async (tx) => {
+        for (const a of armas) await this.guardarInspeccion(actor, a.id, (dto.inspeccion.momento as MomentoInspeccion | undefined) ?? 'REVISION', dto.inspeccion, tx);
+      },
+      { timeout: 30000 },
+    );
+    return { inspeccionadas: armas.length, resultado: resultadoInspeccion(this.datosInspeccion(dto.inspeccion).items, !!dto.inspeccion.noApta) };
+  }
+
+  /**
+   * Enviar armas (solo las DISPONIBLES y operativas del rastrillo) y material a un puesto; las armas, además, a un guardia si se
+   * indica. Todo se valida ANTES de mover nada (armas elegidas, existencias de cada material) para no dejar el envío a medias.
+   */
+  async enviarAPuesto(actor: ActorInventario, puestoId: number, dto: EnviarAPuestoDto) {
+    const puesto = await this.prisma.cPPuestoServicio.findFirst({ where: { id: puestoId, companyId: actor.companyId }, select: { id: true, nombre: true } });
+    if (!puesto) throw new NotFoundException('Puesto no encontrado.');
+    const armaIds = [...new Set(dto.armas ?? [])];
+    const material = (dto.material ?? []).filter((m) => m.cantidad > 0);
+    if (armaIds.length === 0 && material.length === 0) throw new BadRequestException('Elige al menos un arma o un material para enviar.');
+    if (dto.inspeccion && armaIds.length && this.datosInspeccion(dto.inspeccion).resultado === 'NO_APTA')
+      throw new BadRequestException('La revisión salió «No apta»: no se envían armas así. Inspecciona y manda a mantenimiento las que fallen.');
+    const guardiaCedula = limpiar(dto.guardiaCedula);
+    const guardiaNombre = limpiar(dto.guardiaNombre);
+    if (guardiaCedula && !guardiaNombre) throw new BadRequestException('Falta el nombre del guardia.');
+
+    if (armaIds.length) {
+      const vistas = (await this.listarArmas(actor.companyId)).filter((a) => armaIds.includes(a.id));
+      if (vistas.length !== armaIds.length) throw new BadRequestException('Alguna de las armas elegidas ya no existe. Actualiza la lista.');
+      const noEstan = vistas.filter((a) => a.estado !== 'DISPONIBLE').map((a) => a.serie);
+      if (noEstan.length) throw new BadRequestException(`Estas armas ya no están en el rastrillo: ${noEstan.join(', ')}. Actualiza la lista.`);
+      const noOp = vistas.filter((a) => a.operativa === false);
+      if (noOp.length) throw new BadRequestException(`Estas armas no están operativas y no se envían: ${noOp.map((a) => `${a.serie} (${a.motivosNoOperativa.join(', ').toLowerCase()})`).join('; ')}.`);
+    }
+    if (material.length) {
+      const arts = new Map((await this.listarArticulos(actor.companyId)).map((a) => [a.id, a]));
+      const pedido = new Map<number, number>();
+      for (const m of material) pedido.set(m.articuloId, (pedido.get(m.articuloId) ?? 0) + m.cantidad);
+      for (const [aid, cant] of pedido) {
+        const art = arts.get(aid);
+        if (!art || !art.activo) throw new BadRequestException('Alguno de los materiales ya no está disponible. Actualiza la lista.');
+        if (cant > art.enBodega) throw new BadRequestException(`En el rastrillo solo hay ${art.enBodega} ${pluralUnidad(art.unidad, art.enBodega)} de ${art.nombre}${art.variante ? ` (${art.variante})` : ''}.`);
+      }
+    }
+
+    let armasEnviadas = 0;
+    let materialEnviado = 0;
+    try {
+      for (const id of armaIds) {
+        await this.asignarArma(actor, id, { puestoId, guardiaCedula, guardiaNombre, ...(dto.inspeccion ? { inspeccion: dto.inspeccion } : {}) });
+        armasEnviadas++;
+      }
+      for (const m of material) {
+        await this.registrarMovimiento(actor, { articuloId: m.articuloId, tipo: 'ENTREGA', cantidad: m.cantidad, puestoId, lote: m.lote ?? undefined, motivo: dto.motivo ?? undefined } as CrearMovimientoDto);
+        materialEnviado++;
+      }
+    } catch (err) {
+      const msg = err instanceof BadRequestException ? String(((err.getResponse() as { message?: string | string[] })?.message) ?? err.message) : 'No se pudo completar el envío.';
+      const hecho = armasEnviadas + materialEnviado;
+      throw new BadRequestException(hecho > 0 ? `${msg} Ya se enviaron ${armasEnviadas} armas y ${materialEnviado} materiales; revisa el puesto y envía lo que falta.` : msg);
+    }
+    return { puestoId, puesto: puesto.nombre, armas: armasEnviadas, material: materialEnviado };
+  }
+
+  /**
+   * Retirar de un puesto lo que se indica (normalmente todo): cada arma vuelve al rastrillo con su revisión rápida y cada material con
+   * su estado. El puesto puede ser uno de la app (`puestoId`) o un nombre escrito (inventario cargado sin enlazar).
+   */
+  async retirarDePuesto(actor: ActorInventario, dto: RetirarDePuestoDto) {
+    const armasPedidas = dto.armas ?? [];
+    const materialPedido = dto.material ?? [];
+    if (armasPedidas.length === 0 && materialPedido.length === 0) throw new BadRequestException('Este puesto no tiene nada que retirar.');
+    const puestos = await this.prisma.cPPuestoServicio.findMany({ where: { companyId: actor.companyId }, select: { id: true, nombre: true } });
+    const indice = indicePuestosPorNombre(puestos);
+    let destino: { id: number | null; nombre: string };
+    if (dto.puestoId != null) {
+      const p = puestos.find((x) => x.id === dto.puestoId);
+      if (!p) throw new NotFoundException('Puesto no encontrado.');
+      destino = { id: p.id, nombre: p.nombre };
+    } else if (limpiar(dto.puestoNombre)) destino = { id: null, nombre: limpiar(dto.puestoNombre)! };
+    else throw new BadRequestException('Indica de qué puesto se retira.');
+    const esDelPuesto = (pid: number | null, pnombre: string | null) => {
+      const resuelto = puestoDeRegistro(indice, pid, pnombre);
+      return destino.id != null ? resuelto === destino.id : resuelto == null && normalizarPuesto(pnombre) === normalizarPuesto(destino.nombre);
+    };
+
+    // 1) Se valida todo antes de mover nada.
+    const armasBD = armasPedidas.length
+      ? await this.prisma.invArma.findMany({ where: { companyId: actor.companyId, id: { in: armasPedidas.map((a) => a.id) } } })
+      : [];
+    for (const r of armasPedidas) {
+      const arma = armasBD.find((a) => a.id === r.id);
+      if (!arma) throw new BadRequestException('Alguna de las armas ya no existe. Actualiza la lista.');
+      if (arma.estado !== 'ASIGNADA' || !esDelPuesto(arma.puestoId, arma.puestoNombre))
+        throw new BadRequestException(`El arma ${arma.serie} ya no está en este puesto. Actualiza la lista.`);
+      if (r.revision !== 'BIEN' && !limpiar(r.observaciones)) throw new BadRequestException(`Cuenta qué encontraste en el arma ${arma.serie}.`);
+    }
+    const tenencias = materialPedido.length ? (await this.tenencias(actor.companyId)).filter((t) => {
+          if (t.tenedorTipo !== 'PUESTO') return false;
+          const resuelto = puestoDeTenedor(indice, t.tenedor, t.puestoNombre);
+          return destino.id != null ? resuelto === destino.id : resuelto == null && normalizarPuesto(t.puestoNombre) === normalizarPuesto(destino.nombre);
+        }) : [];
+    const aDevolver: { articuloId: number; cantidad: number; estado: string; tenedor: (typeof tenencias)[number] }[] = [];
+    for (const m of materialPedido) {
+      let falta = m.cantidad;
+      for (const t of tenencias.filter((x) => x.articuloId === m.articuloId)) {
+        const tomar = Math.min(falta, t.cantidad - aDevolver.filter((d) => d.tenedor === t).reduce((n, d) => n + d.cantidad, 0));
+        if (tomar > 0) {
+          aDevolver.push({ articuloId: m.articuloId, cantidad: tomar, estado: m.estadoDevuelto, tenedor: t });
+          falta -= tomar;
+        }
+        if (falta <= 0) break;
+      }
+      if (falta > 0) throw new BadRequestException('Alguno de los materiales ya no está en este puesto o hay menos de lo indicado. Actualiza la lista.');
+    }
+
+    // 2) Se mueve.
+    let armas = 0;
+    let material = 0;
+    let noAptas = 0;
+    try {
+      for (const r of armasPedidas) {
+        const obs = limpiar(r.observaciones);
+        const inspeccion: InspeccionArmaDto = {
+          items: ITEMS_INSPECCION.map((clave) => ({ clave, ok: r.revision === 'BIEN' || (r.revision === 'NOVEDAD' && clave !== 'ESTADO_GENERAL') })),
+          noApta: r.revision === 'NO_APTA',
+          observaciones: obs,
+        };
+        await this.devolverArma(actor, r.id, limpiar(dto.motivo) ?? `Retirada del puesto ${destino.nombre}.`, inspeccion);
+        armas++;
+        if (r.revision === 'NO_APTA') noAptas++;
+      }
+      for (const d of aDevolver) {
+        const t = d.tenedor;
+        await this.registrarMovimiento(actor, {
+          articuloId: d.articuloId,
+          tipo: 'DEVOLUCION',
+          cantidad: d.cantidad,
+          estadoDevuelto: d.estado,
+          ...(t.tenedor.startsWith('P:') ? { puestoId: Number(t.tenedor.slice(2)) } : { puestoNombre: t.puestoNombre }),
+          motivo: limpiar(dto.motivo) ?? `Retirado del puesto ${destino.nombre}.`,
+        } as CrearMovimientoDto);
+        material++;
+      }
+    } catch (err) {
+      const msg = err instanceof BadRequestException ? String(((err.getResponse() as { message?: string | string[] })?.message) ?? err.message) : 'No se pudo completar el retiro.';
+      throw new BadRequestException(armas + material > 0 ? `${msg} Ya volvieron ${armas} armas y ${material} materiales al rastrillo; actualiza el puesto y repite lo que falta.` : msg);
+    }
+    return { puesto: destino.nombre, armas, material, noAptas };
+  }
+
+  /**
+   * Los puestos con lo que tienen hoy (armas y material), agrupables por entidad y contrato, para la pestaña «Puestos». Un puesto
+   * se reconoce por `puestoId` o por nombre único. Aparte, lo cargado con un nombre de puesto que no existe en la app
+   * (`sinRegistrar`). Solo lee.
+   */
+  async inventarioPorPuestos(companyId: number) {
+    const hoy = hoyEcuador();
+    const [contratos, puestos, armasTodas, tenencias] = await Promise.all([
+      this.prisma.cPContrato.findMany({
+        where: { companyId },
+        select: { id: true, numero: true, estado: true, fechaFin: true, entidad: { select: { id: true, nombre: true, tipo: true } } },
+      }),
+      this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true, contratoId: true }, orderBy: { nombre: 'asc' } }),
+      this.listarArmas(companyId),
+      this.tenencias(companyId),
+    ]);
+    const indice = indicePuestosPorNombre(puestos);
+    const contratoPor = new Map(contratos.map((c) => [c.id, c]));
+    const categoria = (nombre: string, tipo: string) => {
+      const c = claseEquipo(nombre, tipo);
+      return c === 'OTRO' && tipo === 'UNIFORME' ? 'UNIFORME' : c;
+    };
+    type Fila = {
+      key: string;
+      puestoId: number | null;
+      nombre: string;
+      contratoId: number | null;
+      contratoNumero: string | null;
+      contratoEstado: string | null;
+      contratoFechaFin: string | null;
+      contratoTerminado: boolean;
+      entidad: string;
+      tipoEntidad: string | null;
+      armas: ReturnType<InventarioService['vistaArma']>[];
+      equipo: { articuloId: number; articulo: string; variante: string; unidad: string; categoria: string; cantidad: number; tipoArticulo: string }[];
+    };
+    const filas = new Map<string, Fila>();
+    for (const p of puestos) {
+      const c = contratoPor.get(p.contratoId);
+      const fin = aISO(c?.fechaFin);
+      filas.set(`P:${p.id}`, {
+        key: `P:${p.id}`,
+        puestoId: p.id,
+        nombre: p.nombre,
+        contratoId: c?.id ?? null,
+        contratoNumero: c?.numero ?? null,
+        contratoEstado: c?.estado ?? null,
+        contratoFechaFin: fin,
+        contratoTerminado: !!c && (c.estado === 'FINALIZADO' || (!!fin && fin < hoy)),
+        entidad: c?.entidad?.nombre ?? 'Sin entidad',
+        tipoEntidad: c?.entidad?.tipo ?? null,
+        armas: [],
+        equipo: [],
+      });
+    }
+    const sinRegistrar = (nombre: string): Fila => {
+      const k = `N:${normalizarPuesto(nombre)}`;
+      let f = filas.get(k);
+      if (!f)
+        filas.set(
+          k,
+          (f = {
+            key: k, puestoId: null, nombre, contratoId: null, contratoNumero: null, contratoEstado: null, contratoFechaFin: null,
+            contratoTerminado: false, entidad: 'Puestos sin registrar en la aplicación', tipoEntidad: null, armas: [], equipo: [],
+          }),
+        );
+      return f;
+    };
+    for (const a of armasTodas) {
+      if (a.estado !== 'ASIGNADA') continue;
+      const pid = puestoDeRegistro(indice, a.puestoId, a.puestoNombre);
+      if (pid != null) filas.get(`P:${pid}`)?.armas.push(a);
+      else if (limpiar(a.puestoNombre)) sinRegistrar(a.puestoNombre!).armas.push(a);
+    }
+    for (const t of tenencias) {
+      if (t.tenedorTipo !== 'PUESTO') continue;
+      const pid = puestoDeTenedor(indice, t.tenedor, t.puestoNombre);
+      const f = pid != null ? filas.get(`P:${pid}`) : limpiar(t.puestoNombre) ? sinRegistrar(t.puestoNombre!) : undefined;
+      if (!f) continue;
+      const previo = f.equipo.find((e) => e.articuloId === t.articuloId);
+      if (previo) previo.cantidad += t.cantidad;
+      else f.equipo.push({ articuloId: t.articuloId, articulo: t.articulo, variante: t.variante, unidad: t.unidad, categoria: categoria(t.articulo, t.tipoArticulo), cantidad: t.cantidad, tipoArticulo: t.tipoArticulo });
+    }
+    const lista = [...filas.values()].map((f) => {
+      const suma = (c: string) => f.equipo.filter((e) => e.categoria === c).reduce((n, e) => n + e.cantidad, 0);
+      return {
+        ...f,
+        totalArmas: f.armas.length,
+        armasSinInspeccion: f.armas.filter((a) => a.inspeccionPendiente).length,
+        chalecos: suma('CHALECO'),
+        uniformes: suma('UNIFORME'),
+        municion: suma('MUNICION'),
+        otroEquipo: suma('OTRO'),
+        totalEquipo: f.equipo.reduce((n, e) => n + e.cantidad, 0),
+      };
+    });
+    lista.sort((x, y) => (x.puestoId == null ? 1 : 0) - (y.puestoId == null ? 1 : 0) || x.entidad.localeCompare(y.entidad, 'es') || (x.contratoNumero ?? '').localeCompare(y.contratoNumero ?? '', 'es') || x.nombre.localeCompare(y.nombre, 'es'));
+    return {
+      puestos: lista,
+      // Armas y material en puestos de contratos que ya terminaron: hay que retirarlos.
+      contratosTerminados: lista
+        .filter((f) => f.contratoTerminado && (f.totalArmas > 0 || f.totalEquipo > 0))
+        .map((f) => ({ puestoId: f.puestoId, puesto: f.nombre, contratoNumero: f.contratoNumero, entidad: f.entidad, armas: f.totalArmas, equipo: f.totalEquipo })),
+    };
+  }
+
+  // ───────────────────────── Caducidad y plan de reposición (Fase 1, M-112) ─────────────────────────
+
+  /**
+   * Lotes que vencen (chalecos…), por artículo: cuántas unidades están vencidas, vencen en 30 días y en 31 a 90, y cuántas hay que
+   * reponer (vencidas + las que vencen en 90 días). Solo artículos con vida útil o con alguna entrada con fecha de caducidad. Solo lee.
+   */
+  async caducidad(companyId: number) {
+    const hoy = hoyEcuador();
+    const articulos = await this.prisma.$queryRaw<
+      { id: number; nombre: string; variante: string; tipo: string; unidad: string; vidaUtilMeses: number | null }[]
+    >`
+      SELECT a."id", a."nombre", a."variante", a."tipo", a."unidad", a."vidaUtilMeses" FROM "InvArticulo" a
+      WHERE a."companyId" = ${companyId} AND a."activo" = true
+        AND (a."vidaUtilMeses" IS NOT NULL OR EXISTS (SELECT 1 FROM "InvMovimiento" m WHERE m."articuloId" = a."id" AND m."vence" IS NOT NULL))
+      ORDER BY a."nombre", a."variante"`;
+    const vacio = { vencidas: 0, vencen30: 0, vencen90: 0, vigentes: 0, reponer: 0 };
+    if (articulos.length === 0) return { fecha: hoy, articulos: [], totales: vacio };
+    const ids = articulos.map((a) => a.id);
+    const movs = await this.prisma.$queryRaw<{ articuloId: number; tipo: string; cantidad: number; fecha: Date; vence: Date | null }[]>`
+      SELECT "articuloId", "tipo", "cantidad", "fecha", "vence" FROM "InvMovimiento"
+      WHERE "companyId" = ${companyId} AND "articuloId" = ANY(${ids}::int[]) ORDER BY "fecha", "id"`;
+    const totales = { ...vacio };
+    const lista = articulos.map((a) => {
+      const propios = movs.filter((m) => m.articuloId === a.id);
+      const entradas = propios.filter((m) => m.tipo === 'ENTRADA').map((m) => ({ fecha: aISO(m.fecha)!, cantidad: m.cantidad, vence: aISO(m.vence) }));
+      const salidas = propios.reduce((n, m) => n + (m.tipo === 'BAJA' ? m.cantidad : m.tipo === 'AJUSTE' && m.cantidad < 0 ? -m.cantidad : 0), 0);
+      const lotes = lotesDeCaducidad(entradas, salidas, a.vidaUtilMeses).map((l) => ({
+        ...l,
+        estado: estadoCaducidad(l.vence, hoy),
+        dias: diasEntre(hoy, l.vence),
+      }));
+      const suma = (e: string) => lotes.filter((l) => l.estado === e).reduce((n, l) => n + l.cantidad, 0);
+      const r = { vencidas: suma('VENCIDO'), vencen30: suma('POR_VENCER_30'), vencen90: suma('POR_VENCER_90'), vigentes: suma('VIGENTE') };
+      const reponer = r.vencidas + r.vencen30 + r.vencen90;
+      totales.vencidas += r.vencidas;
+      totales.vencen30 += r.vencen30;
+      totales.vencen90 += r.vencen90;
+      totales.vigentes += r.vigentes;
+      totales.reponer += reponer;
+      return { ...a, ...r, reponer, proximoVence: lotes[0]?.vence ?? null, lotes };
+    });
+    // Lo más urgente primero: más unidades vencidas, luego las que vencen antes.
+    lista.sort((x, y) => y.vencidas - x.vencidas || y.vencen30 - x.vencen30 || y.reponer - x.reponer || x.nombre.localeCompare(y.nombre));
+    return { fecha: hoy, articulos: lista, totales, diasPlan: DIAS_PLAN_CADUCIDAD };
+  }
+
   // ───────────────────────── Resumen ─────────────────────────
 
   /** Lo que pide atención: artículos por reponer y permisos de armas vencidos o por vencer. Solo lee. */
   async resumen(companyId: number) {
     const hoy = hoyEcuador();
-    const [articulos, armas] = await Promise.all([this.listarArticulos(companyId), this.listarArmas(companyId)]);
+    const [articulos, armas, caducidad, cfg, porPuestos] = await Promise.all([
+      this.listarArticulos(companyId),
+      this.listarArmas(companyId),
+      this.caducidad(companyId),
+      this.configInventario(companyId),
+      this.inventarioPorPuestos(companyId),
+    ]);
     const activos = articulos.filter((a) => a.activo);
     const reposicion = activos
       .filter((a) => a.alerta)
@@ -1039,22 +1766,41 @@ export class InventarioService {
         estado: a.estado,
       }));
     const vigentes = armas.filter((a) => a.estado !== 'BAJA');
+    // Permisos de tenencia y de porte vencidos o por vencer (cada permiso es una fila).
+    const porVencer = (e: string) => e === 'VENCIDO' || e === 'POR_VENCER';
     const permisos = vigentes
-      .filter((a) => a.permiso === 'VENCIDO' || a.permiso === 'POR_VENCER')
-      .sort((a, b) => (a.diasParaVencer ?? 0) - (b.diasParaVencer ?? 0))
-      .map((a) => ({
-        id: a.id,
-        serie: a.serie,
-        clase: a.clase,
-        marca: a.marca,
-        modelo: a.modelo,
-        estado: a.estado,
-        permisoNumero: a.permisoNumero,
-        permisoVence: a.permisoVence,
-        permiso: a.permiso,
-        diasParaVencer: a.diasParaVencer,
-      }));
+      .flatMap((a) => [
+        ...(porVencer(a.permiso)
+          ? [{ tipo: 'TENENCIA' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoNumero, permisoVence: a.permisoVence, permiso: a.permiso, diasParaVencer: a.diasParaVencer }]
+          : []),
+        ...(porVencer(a.permisoPorte)
+          ? [{ tipo: 'PORTE' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoPorteNumero, permisoVence: a.permisoPorteVence, permiso: a.permisoPorte, diasParaVencer: a.diasParaVencerPorte }]
+          : []),
+      ])
+      .sort((a, b) => (a.diasParaVencer ?? 0) - (b.diasParaVencer ?? 0));
     const sinPermiso = vigentes.filter((a) => a.permiso === 'SIN_PERMISO').length;
+    // Armas operativas (M-110): sin mantenimiento ni permiso vencido, sin «no apta» pendiente y fuera de mantenimiento.
+    const noOperativas = vigentes
+      .filter((a) => a.operativa === false)
+      .map((a) => ({ id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, motivos: a.motivosNoOperativa }));
+    const operativas = vigentes.length - noOperativas.length;
+    // Rastrillo = la bodega o armería de Gemeseg: armas disponibles y material sin entregar.
+    const enRastrillo = vigentes.filter((a) => a.estado === 'DISPONIBLE');
+    const operativasRastrillo = enRastrillo.filter((a) => a.operativa !== false);
+    const porClase: Record<string, number> = {};
+    for (const a of operativasRastrillo) porClase[a.clase] = (porClase[a.clase] ?? 0) + 1;
+    const materialRastrillo = activos
+      .filter((a) => a.enBodega > 0)
+      .map((a) => {
+        const c = claseEquipo(a.nombre, a.tipo);
+        return { id: a.id, nombre: a.nombre, variante: a.variante, unidad: a.unidad, enBodega: a.enBodega, categoria: c === 'OTRO' && a.tipo === 'UNIFORME' ? 'UNIFORME' : c };
+      });
+    const sumaCat = (c: string) => materialRastrillo.filter((m) => m.categoria === c).reduce((n, m) => n + m.enBodega, 0);
+    // Inspecciones pendientes: nunca inspeccionadas o con el plazo vencido (cuenta también un mantenimiento reciente).
+    const pendientes = vigentes
+      .filter((a) => a.inspeccionPendiente)
+      .sort((a, b) => (b.diasDesdeRevision ?? 1e9) - (a.diasDesdeRevision ?? 1e9))
+      .map((a) => ({ id: a.id, serie: a.serie, clase: a.clase, estado: a.estado, ultima: a.ultimaRevision, dias: a.diasDesdeRevision, origen: a.origenRevision, tiene: a.estado === 'ASIGNADA' ? [a.guardiaNombre, a.puestoNombre].filter(Boolean).join(' · ') : 'En el rastrillo' }));
     return {
       fecha: hoy,
       articulos: {
@@ -1064,15 +1810,56 @@ export class InventarioService {
       },
       armas: {
         total: vigentes.length,
+        // De baja: no cuentan en el total ni en el % de operativas; se muestran aparte.
+        bajas: armas.length - vigentes.length,
         asignadas: vigentes.filter((a) => a.estado === 'ASIGNADA').length,
         disponibles: vigentes.filter((a) => a.estado === 'DISPONIBLE').length,
         mantenimiento: vigentes.filter((a) => a.estado === 'MANTENIMIENTO').length,
         permisosVencidos: permisos.filter((p) => p.permiso === 'VENCIDO').length,
         permisosPorVencer: permisos.filter((p) => p.permiso === 'POR_VENCER').length,
         sinPermiso,
+        operativas,
+        porcentajeOperativas: vigentes.length ? Math.round((operativas / vigentes.length) * 1000) / 10 : null,
+        sinMantenimiento: vigentes.filter((a) => a.mantenimiento === 'SIN_REGISTRO').length,
       },
+      rastrillo: {
+        armasOperativas: operativasRastrillo.length,
+        armasNoOperativas: enRastrillo.length - operativasRastrillo.length,
+        armasEnMantenimiento: vigentes.filter((a) => a.estado === 'MANTENIMIENTO').length,
+        porClase,
+        chalecos: sumaCat('CHALECO'),
+        uniformes: sumaCat('UNIFORME'),
+        municion: sumaCat('MUNICION'),
+        otroEquipo: sumaCat('OTRO'),
+        material: materialRastrillo,
+      },
+      inspecciones: {
+        plazoMeses: cfg.inspeccionMeses,
+        pendientes: pendientes.length,
+        nunca: pendientes.filter((p) => p.ultima == null).length,
+        vencidas: pendientes.filter((p) => p.ultima != null).length,
+        porVencer: vigentes.filter((a) => a.inspeccion === 'POR_VENCER').length,
+        lista: pendientes,
+      },
+      contratosTerminados: porPuestos.contratosTerminados,
       reposicion,
       permisos,
+      noOperativas,
+      caducidad: caducidad.totales,
     };
   }
+}
+
+/** «Pasó del puesto A al puesto B (sigue con Juan)» en lenguaje de Operaciones: dice solo lo que cambió. */
+function descripcionTraslado(guardiaAntes: string | null, puestoAntes: string | null, guardiaDespues: string | null, puestoDespues: string | null): string {
+  const cambios: string[] = [];
+  if ((guardiaAntes ?? '') !== (guardiaDespues ?? '')) {
+    cambios.push(`pasó de ${guardiaAntes ?? 'ningún guardia'} a ${guardiaDespues ?? 'ningún guardia'}`);
+  }
+  if ((puestoAntes ?? '') !== (puestoDespues ?? '')) {
+    cambios.push(`${puestoAntes ? `salió del puesto ${puestoAntes}` : 'sin puesto antes'} y ${puestoDespues ? `quedó en el puesto ${puestoDespues}` : 'quedó sin puesto'}`);
+  }
+  const sigue = guardiaAntes && guardiaAntes === guardiaDespues ? ` (sigue con ${guardiaDespues})` : '';
+  const texto = cambios.join('; ');
+  return `${texto.charAt(0).toUpperCase()}${texto.slice(1)}${sigue}.`;
 }

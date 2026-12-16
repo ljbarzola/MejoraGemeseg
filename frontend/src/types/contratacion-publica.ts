@@ -191,6 +191,9 @@ export interface CPContrato {
   _count?: { puestos: number; horarios?: number; informes?: number; renovaciones?: number };
   /** El servidor lo calcula: true solo si no tiene puestos, horarios, informes ni renovaciones. */
   puedeEliminar?: boolean;
+  /** Solo en la lista: provincia y región donde se presta el servicio (de «Datos de la orden» o de la entidad). */
+  provinciaServicio?: string | null;
+  regionServicio?: string | null;
   adendas?: CPContratoAdenda[];
   adjuntos?: CPContratoAdjunto[];
   puestos?: CPPuestoServicio[];

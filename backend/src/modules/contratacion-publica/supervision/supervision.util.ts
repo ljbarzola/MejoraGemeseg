@@ -103,3 +103,56 @@ export function diasSinVisita(o: {
 
 /** Hora «HH:mm» válida, o null. */
 export const horaValida = (h: unknown): h is string => typeof h === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(h);
+
+// ---------------------------------------------------------------- fechas de Ecuador y ubicación (2026-12-15)
+
+export const aFechaUtc = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+export const aIsoFecha = (d: Date) => d.toISOString().slice(0, 10);
+/** Ecuador es UTC-5 todo el año. */
+const ahoraEcuador = () => new Date(Date.now() - 5 * 3_600_000);
+export const hoyEcuador = () => ahoraEcuador().toISOString().slice(0, 10);
+export const horaEcuador = () => ahoraEcuador().toISOString().slice(11, 16);
+
+/** Radio (metros) por defecto para decir que una visita se hizo «en el puesto». */
+export const RADIO_VISITA_DEFECTO_M = 150;
+export const RADIO_VISITA_MIN_M = 20;
+export const RADIO_VISITA_MAX_M = 2000;
+/** Días sin visita a un puesto que avisan al jefe de Operaciones. */
+export const DIAS_AVISO_DEFECTO = 3;
+export const DIAS_AVISO_MIN = 1;
+export const DIAS_AVISO_MAX = 30;
+
+export type EstadoUbicacion = 'DENTRO' | 'FUERA' | 'SIN_REFERENCIA' | 'SIN_UBICACION';
+
+/** Distancia en metros entre dos puntos (fórmula de haversine). */
+export function distanciaMetros(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const rad = (g: number) => (g * Math.PI) / 180;
+  const R = 6_371_000;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
+}
+
+export const coordenadasValidas = (lat: unknown, lng: unknown): boolean =>
+  typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) &&
+  Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+
+/**
+ * Dónde estaba el supervisor al tocar «Registrar visita» frente al puesto:
+ * SIN_UBICACION (no dio permiso o el teléfono no pudo), SIN_REFERENCIA (el puesto no tiene ubicación guardada),
+ * DENTRO o FUERA del radio.
+ */
+export function estadoDeUbicacion(o: {
+  visita: { lat: number; lng: number } | null;
+  puesto: { lat: number; lng: number } | null;
+  radioM: number;
+}): { estado: EstadoUbicacion; distanciaM: number | null } {
+  if (!o.visita) return { estado: 'SIN_UBICACION', distanciaM: null };
+  if (!o.puesto) return { estado: 'SIN_REFERENCIA', distanciaM: null };
+  const d = distanciaMetros(o.visita, o.puesto);
+  return { estado: d <= o.radioM ? 'DENTRO' : 'FUERA', distanciaM: d };
+}
+
+/** Hay cargo «Supervisor» en el padrón (sin importar mayúsculas ni plural). */
+export const esCargoSupervisor = (cargo: string | null | undefined): boolean => /^\s*supervisor/i.test(cargo ?? '');
