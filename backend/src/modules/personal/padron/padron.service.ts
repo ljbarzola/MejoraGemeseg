@@ -13,7 +13,7 @@ import { UbicacionPuesto, cargarUbicacionesPuesto, ubicacionesDe } from './padro
 import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
 import {
   AREAS_ORG, AreaOrg, CARGOS_NUEVOS_HEADCOUNT, DocumentoLeido, ESTADOS_CIVILES, MESES_VIGENCIA_ENTRENAMIENTO, MOTIVOS_NUEVOS_HEADCOUNT, SEXOS,
-  esDocumentoReal, parecidoNombres, documentosClaveFaltantes, sumarMesesDia,
+  diaValido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes, sumarMesesDia,
 } from './padron.util';
 
 export interface ActorPadron {
@@ -42,6 +42,8 @@ export interface PersonaFila {
   /** Soltero/a | Casado/a | Unión de hecho | Divorciado/a | Viudo/a (null = sin dato). */
   estadoCivil: string | null;
   lugarResidencia: string | null;
+  /** Fecha de nacimiento (AAAA-MM-DD) de la ficha personal; null si no se ha escrito. De aquí sale la edad. */
+  fechaNacimiento: string | null;
   /** Último entrenamiento y su vencimiento (AAAA-MM-DD); el vencimiento se calcula a 24 meses al guardar el último entrenamiento o se escribe a mano. */
   ultimoEntrenamiento: string | null;
   entrenamientoVence: string | null;
@@ -202,6 +204,7 @@ export class PadronService implements OnModuleInit {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
                g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII",
+               COALESCE(NULLIF(trim(fp."camposPersonalizados"->>'fecha_nacimiento'), ''), to_char(fp."fechaNacimiento" AT TIME ZONE 'UTC', 'YYYY-MM-DD')) AS "fechaNacimiento",
                to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
@@ -210,6 +213,7 @@ export class PadronService implements OnModuleInit {
           FROM "OpGuardia" g
           LEFT JOIN "RrhhMotivoSalida" m ON m."id" = g."motivoSalidaId" AND m."companyId" = g."companyId"
           LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
+          LEFT JOIN "GuardiaFichaPersonal" fp ON fp."companyId" = g."companyId" AND fp."cedula" = COALESCE(g."claveRrhh", g."cedula")
          WHERE g."companyId" = ${companyId}
          ORDER BY lower(g."nombre")`;
       const hayLectura = (
@@ -328,6 +332,7 @@ export class PadronService implements OnModuleInit {
         ? { origen: 'PUESTO', entidadId: primero.entidadId, entidad: primero.entidad, tipo: primero.tipo, contratoId: primero.contratoId, contrato: primero.contrato, puesto: primero.puesto, provincia: deducida, canton: primero.canton, puestosTotal: puestos.length }
         : null,
       cedula: esDocumentoReal(f.cedula) ? f.cedula : null,
+      fechaNacimiento: diaValido(f.fechaNacimiento),
       apellidos: sep.apellidos,
       nombres: sep.nombres,
       nombreSeparadoExacto: sep.exacto,

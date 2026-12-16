@@ -30,6 +30,9 @@ export const fechaHora = (iso?: string | null): string => {
   return d.toLocaleString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Guayaquil' });
 };
 
+/** «diciembre de 2026» → «Diciembre de 2026» (solo la primera letra, no «De»). */
+export const mesLegibleCapital = (m: string): string => { const t = mesLegible(m); return t.charAt(0).toUpperCase() + t.slice(1); };
+
 export const conSigno = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
 
 export const porcentaje = (v: number | null | undefined): string => (v === null || v === undefined ? '—' : `${String(v).replace('.', ',')}%`);

@@ -1,3 +1,4 @@
+import './gastos.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BarChart3, Download, FileCode2, FileMinus, FileSpreadsheet, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
@@ -179,13 +180,19 @@ function VentasTab() {
 }
 
 // ───────────── Cartera ─────────────
+const SEMAFORO = {
+  AL_DIA: { texto: 'Al día', color: '#2f855a', ayuda: 'Ninguna factura vencida y ninguna vence en los próximos 7 días' },
+  POR_VENCER: { texto: 'Por vencer', color: '#b7791f', ayuda: 'Ninguna vencida, pero alguna vence en los próximos 7 días' },
+  VENCIDO: { texto: 'Vencido', color: '#c53030', ayuda: 'Tiene al menos una factura vencida' },
+} as const;
+
 function CarteraTab() {
   const { datos, error, setError } = useCarga<ReporteCartera>(() => getReporteCartera(), []);
   const excel = useExcel(setError);
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <p className="dash-barra-nota" style={{ margin: 0, flex: '1 1 340px' }}>Lo que se debe <strong>hoy</strong>. «Días vencida» cuenta desde la fecha de pago de cada factura; «Al día» aún no vence.</p>
+        <p className="dash-barra-nota" style={{ margin: 0, flex: '1 1 340px' }}>Lo que se debe <strong>hoy</strong>. «Días vencida» cuenta desde la fecha de pago de cada factura; «Al día» aún no vence. El semáforo de cada cliente: <strong style={{ color: '#c53030' }}>vencido</strong> si tiene una factura vencida, <strong style={{ color: '#b7791f' }}>por vencer</strong> si alguna vence en 7 días, <strong style={{ color: '#2f855a' }}>al día</strong> en lo demás.</p>
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('cartera', {}, 'cartera')} />
       </div>
       <ErrorBanner mensaje={error} />
@@ -200,18 +207,20 @@ function CarteraTab() {
           <Tabla vacio={datos.clientes.length === 0 ? 'Nadie debe nada hoy.' : undefined}>
             {datos.clientes.length > 0 && (
               <>
-                <thead><tr><th>Cliente</th><th style={num}>Facturas</th><th style={num}>Al día</th><th style={num}>1-30 días</th><th style={num}>31-60 días</th><th style={num}>61-90 días</th><th style={num}>Más de 90</th><th style={num}>Total</th></tr></thead>
+                <thead><tr><th>Cliente</th><th>Situación</th><th style={num}>Facturas</th><th style={num}>Al día</th><th style={num}>1-30 días</th><th style={num}>31-60 días</th><th style={num}>61-90 días</th><th style={num}>Más de 90</th><th style={num}>Total</th></tr></thead>
                 <tbody>
                   {datos.clientes.map((c) => (
                     <tr key={`${c.identificacion}|${c.clienteNombre}`}>
-                      <td><span className="truncate">{c.clienteNombre}</span></td><td style={num}>{c.facturas}</td>
+                      <td><span className="truncate">{c.clienteNombre}</span></td>
+                      <td>{c.semaforo && <span className="gasto-pastilla" title={`${SEMAFORO[c.semaforo].ayuda}${c.proximoVencimiento ? ` · próximo vencimiento ${c.proximoVencimiento.slice(0, 10).split('-').reverse().join('/')}` : ''}`} style={{ background: SEMAFORO[c.semaforo].color }}>{SEMAFORO[c.semaforo].texto}</span>}</td>
+                      <td style={num}>{c.facturas}</td>
                       <td style={num}>{c.alDia ? dinero(c.alDia) : '—'}</td><td style={num}>{c.d1a30 ? dinero(c.d1a30) : '—'}</td><td style={num}>{c.d31a60 ? dinero(c.d31a60) : '—'}</td>
                       <td style={{ ...num, color: c.d61a90 ? '#c53030' : undefined }}>{c.d61a90 ? dinero(c.d61a90) : '—'}</td><td style={{ ...num, color: c.masDe90 ? '#c53030' : undefined }}>{c.masDe90 ? dinero(c.masDe90) : '—'}</td>
                       <td style={{ ...num, fontWeight: 700 }}>{dinero(c.total)}</td>
                     </tr>
                   ))}
                   <tr style={{ fontWeight: 700 }}>
-                    <td>Total</td><td style={num}>{datos.totales.facturas}</td><td style={num}>{dinero(datos.totales.alDia)}</td><td style={num}>{dinero(datos.totales.d1a30)}</td><td style={num}>{dinero(datos.totales.d31a60)}</td><td style={num}>{dinero(datos.totales.d61a90)}</td><td style={num}>{dinero(datos.totales.masDe90)}</td><td style={num}>{dinero(datos.totales.total)}</td>
+                    <td>Total</td><td /><td style={num}>{datos.totales.facturas}</td><td style={num}>{dinero(datos.totales.alDia)}</td><td style={num}>{dinero(datos.totales.d1a30)}</td><td style={num}>{dinero(datos.totales.d31a60)}</td><td style={num}>{dinero(datos.totales.d61a90)}</td><td style={num}>{dinero(datos.totales.masDe90)}</td><td style={num}>{dinero(datos.totales.total)}</td>
                   </tr>
                 </tbody>
               </>
@@ -400,7 +409,7 @@ function AnexoTab() {
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('anexo', { mes }, `anexo_ventas_${mes}`)} />
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Apoyo para la declaración, no el anexo oficial.</strong> Las facturas siguen siendo internas y el SRI se emite en Isyplus: este resumen sirve para cuadrar las cifras del mes. El Excel trae el detalle comprobante por comprobante con los códigos del SRI.</span>
+        <span><strong>Apoyo para la declaración, no el anexo oficial.</strong> Las facturas siguen siendo internas y el SRI se emite por fuera de esta app: este resumen sirve para cuadrar las cifras del mes. El Excel trae el detalle comprobante por comprobante con los códigos del SRI.</span>
       </div>
       <ErrorBanner mensaje={error} />
       {datos && x && (

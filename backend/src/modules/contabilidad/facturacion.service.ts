@@ -12,7 +12,7 @@ import { empresaHeredada, empresaSugerida, proximoNumero } from './emisores.util
 // ───────────────────────────── Tipos y constantes ─────────────────────────────
 
 export const TIPOS_ID_FACTURA = ['CEDULA', 'RUC', 'PASAPORTE', 'EXTERIOR', 'CONSUMIDOR_FINAL'] as const;
-export const FORMAS_COBRO = ['TRANSFERENCIA', 'CHEQUE', 'EFECTIVO', 'RETENCION', 'TARJETA', 'OTRO'] as const;
+export const FORMAS_COBRO = ['TRANSFERENCIA', 'CHEQUE', 'EFECTIVO', 'RETENCION', 'TARJETA', 'DEBITO', 'OTRO'] as const;
 const DESCUENTOS = ['none', 'percent', 'fixed'] as const;
 export const ESTADOS_COBRO = ['COBRADA', 'ACREDITADA', 'PARCIAL', 'VENCIDA', 'PENDIENTE'] as const;
 export const TOLERANCIA = 0.004;

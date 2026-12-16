@@ -181,6 +181,8 @@ const MarketingIntegracionesPage = lazy(() => import('./pages/marketing/Marketin
 // const MarketingProspectosPage = lazy(() => import('./pages/marketing/MarketingProspectosPage'));
 // Tablero global de las tareas de Inicio: se abre con el botón «Ver tablero», sin entrada en el menú.
 const MiTableroPage = lazy(() => import('./pages/tasks/MiTableroPage'));
+const GerenciaDashboardPage = lazy(() => import('./pages/gerencia/GerenciaDashboardPage'));
+const GerenciaModuloPage = lazy(() => import('./pages/gerencia/GerenciaModuloPage'));
 
 // Redirección que conserva los parámetros de la ruta (":id" del destino se
 // llena con el ":id" de la URL vieja).
@@ -397,6 +399,13 @@ function AppInner() {
             </ProtectedLayout>
           }
         />
+        {/* Gerencia (2026-12-15): módulo con un solo submódulo, «Dashboard» = evolución mes a mes de los demás módulos
+            (mini-líneas y el detalle de cada uno). Lo gobierna el permiso GERENCIA; el backend además filtra los gráficos por los módulos que la persona puede ver. */}
+        <Route path="/gerencia" element={<ProtectedLayout><SectionRoute section="GERENCIA"><GerenciaDashboardPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/gerencia/:modulo" element={<ProtectedLayout><SectionRoute section="GERENCIA"><GerenciaModuloPage /></SectionRoute></ProtectedLayout>} />
+        {/* Las direcciones del primer nombre («Evolución») siguen funcionando. */}
+        <Route path="/evolucion" element={<Navigate to="/gerencia" replace />} />
+        <Route path="/evolucion/:modulo" element={<RedirectTo to="/gerencia/:modulo" />} />
         {/* Tablero global de las tareas de Inicio. Se gobierna por DASHBOARD porque muestra lo
             mismo que Inicio (no es el Kanban de un proyecto, que vive en /projects/:id/tasks). */}
         <Route

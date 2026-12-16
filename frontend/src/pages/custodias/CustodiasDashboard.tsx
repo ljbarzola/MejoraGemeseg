@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import PageHeader from '../../components/common/PageHeader';
 import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 import SelectorMes, { mesDeHoy, nombreMes } from '../../components/custodias/listas/SelectorMes';
+import CifraGerencia from '../../components/evolucion/CifraGerencia';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { getCustodiasDashboard } from '../../services/custodia.service';
 import { ETIQUETA_CLAVE_ESTADO_VIAJE, type ClaveEstadoViaje } from '../../utils/estadoViaje';
 import { BarraApilada, AreaGrafico, Dona } from '../../components/ventas/dashboard/DashboardGraficos';
@@ -17,6 +19,7 @@ const ESTADO_COLOR: Record<string, string> = { PROGRAMADO: '#12375f', LISTO: '#b
  * (ruta `/custodias`). `incrustado` (sin encabezado ni marco propio) queda por si se vuelve a mostrar dentro de otra pantalla.
  */
 export default function CustodiasDashboard({ incrustado = false }: { incrustado?: boolean }) {
+  const { canView } = usePerm();
   const [mes, setMes] = useState(mesDeHoy());
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState(false);
@@ -62,6 +65,12 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
             <Contador titulo="Clientes atendidos" valor={k.clientes_atendidos} color="#6b46c1" detalle="Con al menos un viaje" />
             <Contador titulo="Personal activo" valor={k.empleados_activos} color="#d97706" detalle="Choferes y custodios con viajes" />
           </KpiFila>
+
+          {canView('GERENCIA') && (
+            <div className="dash-grid">
+              <CifraGerencia modulo="custodias" clave="viajes" serie="*" />
+            </div>
+          )}
 
           <div className="dash-grid">
             <Tarjeta titulo="Viajes por mes" hint="Los últimos 6 meses, todos los tipos" className="dash-span2">

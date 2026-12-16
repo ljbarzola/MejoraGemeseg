@@ -61,3 +61,9 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 ### Historial de puestos en la ficha (2026-12-14)
 - Fechas del pasado (v3): «Asignar puesto» lleva «Desde» y el diálogo «Quitar del puesto» lleva «Hasta» (`DateInput`, por defecto hoy, `min` 1950, `max` 2100: pasado y futuro libres; si «Desde» es anterior al ingreso solo sale un aviso ámbar, no bloquea). `HistorialPuestosBloque` (props `puedeEditar`, `fechaIngreso`): lápiz por fila («Corregir fechas del puesto»), «Agregar puesto pasado» (catálogo o «Otro» con texto libre) y papelera solo en filas anotadas a mano (`ConfirmDialog`). Tabla con `tableLayout: fixed` + `colgroup` para caber en la ficha sin barra horizontal. Los diálogos propios usan `type="button"` y capturan Escape para no cerrar la ficha.
 - `HistorialPuestosBloque`: tabla al formato de las otras (`tasks-table`) con «aprox.» en gris pequeño junto a las fechas deducidas y «Sigue» en verde cuando no hay «Hasta». `duracionLegible` (en `fechas.ts`) da «12 días», «5 meses», «2 años 2 meses».
+
+### Panel de pendientes reutilizable (2026-12-15)
+`components/common/PanelPendientes.tsx` pinta una lista «Pendientes y recomendaciones» (gravedad, cantidad, monto y botón al enlace de la solución). Recibe `cargar` (función que devuelve `{generado, pendientes, revisadas}` del backend, formato `common/utils/pendientes.util.ts`) y `recarga`. Úsalo en vez de armar listas de avisos propias.
+
+### Gráficos mensuales (2026-12-15)
+- Todo gráfico de evolución mes a mes usa `components/evolucion/LineaMensual.tsx` (vía `GraficoEvolucion`), no un SVG nuevo: selector 6/12/24 meses, unidad, comparación con el mes y el año anterior, tooltip, vacío y exportar. Tramo punteado = meses reconstruidos o mes en curso. Detalle: `evolucion.md`.

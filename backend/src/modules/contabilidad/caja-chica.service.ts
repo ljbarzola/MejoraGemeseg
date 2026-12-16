@@ -39,6 +39,12 @@ export interface MovimientoDto {
   montoSinComprobante?: number;
 }
 
+export interface IngresoDto {
+  fecha?: string;
+  concepto?: string;
+  monto?: number;
+}
+
 export interface ReposicionDto {
   fecha?: string;
   medio?: string;
@@ -54,6 +60,7 @@ const UPLOADS = path.resolve(process.cwd(), 'uploads');
 const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", c."montoFondo"::float8 AS "montoFondo",
   c."estado", c."fechaApertura"::text AS "fechaApertura",
   COALESCE((SELECT SUM(m."total") FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE'), 0)::float8 AS "gastado",
+  COALESCE((SELECT SUM(i."monto") FROM "ContabCajaChicaIngreso" i WHERE i."cajaId" = c."id" AND i."estado" = 'ACTIVO'), 0)::float8 AS "ingresos",
   (SELECT COUNT(*) FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE')::int AS "pendientes",
   (SELECT MAX(r."fecha")::text FROM "ContabCajaChicaReposicion" r WHERE r."cajaId" = c."id") AS "ultimaReposicion",
   (SELECT COUNT(*) FROM "ContabCajaChicaReposicion" r WHERE r."cajaId" = c."id")::int AS "reposiciones"`;
@@ -106,14 +113,16 @@ export class CajaChicaService implements OnModuleInit {
   }
 
   /** Bloquea la fila de la caja dentro de la transacción (evita que dos gastos a la vez pasen el saldo). */
-  private async bloquearCaja(tx: Db, companyId: number, cajaId: number): Promise<CajaBase & { gastado: number }> {
+  private async bloquearCaja(tx: Db, companyId: number, cajaId: number): Promise<CajaBase & { gastado: number; ingresos: number }> {
     const [c] = await tx.$queryRaw<CajaBase[]>`
       SELECT "id", "emisorId", "estado", "montoFondo"::float8 AS "montoFondo", "fechaApertura"::text AS "fechaApertura", "nombre"
       FROM "ContabCajaChica" WHERE "id" = ${cajaId} AND "companyId" = ${companyId} FOR UPDATE`;
     if (!c) throw new NotFoundException('No se encontró la caja chica.');
     const [{ gastado }] = await tx.$queryRaw<{ gastado: number }[]>`
       SELECT COALESCE(SUM("total"), 0)::float8 AS "gastado" FROM "ContabCajaChicaMovimiento" WHERE "cajaId" = ${cajaId} AND "estado" = 'PENDIENTE'`;
-    return { ...c, gastado: r2(gastado) };
+    const [{ ingresos }] = await tx.$queryRaw<{ ingresos: number }[]>`
+      SELECT COALESCE(SUM("monto"), 0)::float8 AS "ingresos" FROM "ContabCajaChicaIngreso" WHERE "cajaId" = ${cajaId} AND "estado" = 'ACTIVO'`;
+    return { ...c, gastado: r2(gastado), ingresos: r2(ingresos) };
   }
 
   // ───────────── Cajas ─────────────
@@ -125,12 +134,12 @@ export class CajaChicaService implements OnModuleInit {
     return us.map((u) => ({ id: u.id, nombre: u.fullName }));
   }
 
-  private conSaldo<T extends { montoFondo: number; gastado: number }>(c: T) {
-    return { ...c, gastado: r2(c.gastado), saldo: saldoCaja(c.montoFondo, c.gastado) };
+  private conSaldo<T extends { montoFondo: number; gastado: number; ingresos: number }>(c: T) {
+    return { ...c, gastado: r2(c.gastado), ingresos: r2(c.ingresos), saldo: saldoCaja(c.montoFondo, c.gastado, c.ingresos) };
   }
 
   async listar(companyId: number, emisorIds?: number[]) {
-    const filas = await this.prisma.$queryRaw<{ montoFondo: number; gastado: number }[]>`
+    const filas = await this.prisma.$queryRaw<{ montoFondo: number; gastado: number; ingresos: number }[]>`
       SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c LEFT JOIN "ContabEmisor" e ON e."id" = c."emisorId"
       WHERE c."companyId" = ${companyId} AND (${emisorIds ?? null}::int[] IS NULL OR c."emisorId" = ANY(${emisorIds ?? null}::int[]))
       ORDER BY (c."estado" = 'ABIERTA') DESC, c."nombre"`;
@@ -138,7 +147,7 @@ export class CajaChicaService implements OnModuleInit {
   }
 
   private async cajaCompleta(companyId: number, id: number, db: Db = this.prisma) {
-    const [c] = await db.$queryRaw<{ montoFondo: number; gastado: number }[]>`
+    const [c] = await db.$queryRaw<{ montoFondo: number; gastado: number; ingresos: number }[]>`
       SELECT ${COLUMNAS_CAJA} FROM "ContabCajaChica" c LEFT JOIN "ContabEmisor" e ON e."id" = c."emisorId" WHERE c."id" = ${id} AND c."companyId" = ${companyId}`;
     if (!c) throw new NotFoundException('No se encontró la caja chica.');
     return this.conSaldo(c);
@@ -157,7 +166,11 @@ export class CajaChicaService implements OnModuleInit {
         (SELECT COUNT(*) FROM "ContabCajaChicaMovimiento" m WHERE m."reposicionId" = r."id" AND m."gastoId" IS NOT NULL)::int AS "gastosCreados"
       FROM "ContabCajaChicaReposicion" r WHERE r."cajaId" = ${id} AND r."companyId" = ${companyId}
       ORDER BY r."numero" DESC`;
-    return { ...caja, movimientos, reposicionesLista };
+    const ingresos = await this.prisma.$queryRaw<unknown[]>`
+      SELECT i."id", i."fecha"::text AS "fecha", i."concepto", i."monto"::float8 AS "monto", i."estado", i."anuladoMotivo"
+      FROM "ContabCajaChicaIngreso" i WHERE i."cajaId" = ${id} AND i."companyId" = ${companyId}
+      ORDER BY i."fecha" DESC, i."id" DESC`;
+    return { ...caja, movimientos, reposicionesLista, ingresosLista: ingresos };
   }
 
   async crear(companyId: number, userId: number, dto: CajaDto) {
@@ -306,7 +319,7 @@ export class CajaChicaService implements OnModuleInit {
         if (total <= 0) throw new BadRequestException('Escribe el monto del gasto (mayor que $0).');
       }
 
-      const saldo = saldoCaja(caja.montoFondo, caja.gastado);
+      const saldo = saldoCaja(caja.montoFondo, caja.gastado, caja.ingresos);
       if (total > saldo + 0.004) {
         throw new BadRequestException(`Este gasto (${dinero(total)}) supera lo que queda en la caja (${dinero(saldo)}). Repón el fondo primero.`);
       }
@@ -335,6 +348,50 @@ export class CajaChicaService implements OnModuleInit {
         UPDATE "ContabCajaChicaMovimiento" SET "estado" = 'ANULADO', "anuladoMotivo" = ${m}, "updatedAt" = NOW() WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
     });
     return this.movimiento(companyId, movId);
+  }
+
+  // ───────────── Ingresos (M-053) ─────────────
+
+  /** Registra dinero que entra a la caja fuera de la reposición (devolución, aporte, reintegro). Suma al saldo. */
+  async crearIngreso(companyId: number, userId: number, cajaId: number, dto: IngresoDto) {
+    const hoy = diaEcuador(new Date());
+    const fecha = texto(dto?.fecha, 10) || hoy;
+    if (!fechaValida(fecha)) throw new BadRequestException('La fecha del ingreso no existe o está incompleta.');
+    if (fecha > hoy) throw new BadRequestException('La fecha del ingreso no puede ser futura.');
+    const concepto = texto(dto?.concepto, 200);
+    if (concepto.length < 3) throw new BadRequestException('Escribe de dónde viene el ingreso (mínimo 3 letras).');
+    const monto = this.numero(dto?.monto, 'El monto del ingreso debe ser mayor que cero.', 1e8);
+    if (monto < 0.01) throw new BadRequestException('El monto del ingreso debe ser de al menos $0.01.');
+    const id = await this.prisma.$transaction(async (tx) => {
+      const caja = await this.bloquearCaja(tx, companyId, cajaId);
+      if (caja.estado !== 'ABIERTA') throw new BadRequestException('Esta caja está cerrada.');
+      if (fecha < caja.fechaApertura) throw new BadRequestException(`El ingreso no puede ser anterior a la apertura de la caja (${diaDDMMAAAA(caja.fechaApertura)}).`);
+      const [r] = await tx.$queryRaw<{ id: number }[]>`
+        INSERT INTO "ContabCajaChicaIngreso" ("companyId", "cajaId", "fecha", "concepto", "monto", "createdBy")
+        VALUES (${companyId}, ${cajaId}, ${fecha}::date, ${concepto}, ${monto}, ${userId}) RETURNING "id"`;
+      return r.id;
+    });
+    return { id, caja: await this.cajaCompleta(companyId, cajaId) };
+  }
+
+  async anularIngreso(companyId: number, ingresoId: number, motivo?: string) {
+    const m = texto(motivo, 300);
+    if (m.length < 3) throw new BadRequestException('Escribe el motivo de la anulación.');
+    const cajaId = await this.prisma.$transaction(async (tx) => {
+      const [ing] = await tx.$queryRaw<{ cajaId: number }[]>`
+        SELECT "cajaId" FROM "ContabCajaChicaIngreso" WHERE "id" = ${ingresoId} AND "companyId" = ${companyId}`;
+      if (!ing) throw new NotFoundException('No se encontró el ingreso.');
+      const caja = await this.bloquearCaja(tx, companyId, ing.cajaId);
+      const [vivo] = await tx.$queryRaw<{ estado: string; monto: number }[]>`SELECT "estado", "monto"::float8 AS "monto" FROM "ContabCajaChicaIngreso" WHERE "id" = ${ingresoId} FOR UPDATE`;
+      if (vivo.estado === 'ANULADO') throw new BadRequestException('Este ingreso ya está anulado.');
+      // Anular un ingreso baja el saldo: no puede dejar la caja en negativo.
+      if (saldoCaja(caja.montoFondo, caja.gastado, caja.ingresos) - vivo.monto < -0.004) {
+        throw new BadRequestException('No se puede anular: el saldo de la caja quedaría en negativo. Repón primero los gastos pendientes.');
+      }
+      await tx.$executeRaw`UPDATE "ContabCajaChicaIngreso" SET "estado" = 'ANULADO', "anuladoMotivo" = ${m} WHERE "id" = ${ingresoId}`;
+      return ing.cajaId;
+    });
+    return this.cajaCompleta(companyId, cajaId);
   }
 
   // ───────────── Reposición ─────────────

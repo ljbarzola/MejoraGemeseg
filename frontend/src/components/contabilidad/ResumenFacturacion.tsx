@@ -8,6 +8,7 @@ import { useEmpresasContab } from '../../services/contabilidad-empresas.service'
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { COLOR_SECTOR, SelectFiltro, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
 import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
+import DiasCobro from './DiasCobro';
 
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 export const mesCorto = (m: string) => `${MES_CORTO[Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
@@ -63,14 +64,16 @@ export default function ResumenFacturacion({
         <ClearFiltersButton onClear={() => { setClienteId(''); setOrigen(''); }} disabled={!hayFiltros} />
       </div>
 
-      {!data ? <Cargando error={error} onReintentar={cargar} /> : <Contenido data={data} opciones={opciones} onVerLista={onVerLista} onPorFacturar={onPorFacturar} />}
+      {!data ? <Cargando error={error} onReintentar={cargar} /> : <Contenido desde={desde} hasta={hasta} data={data} opciones={opciones} onVerLista={onVerLista} onPorFacturar={onPorFacturar} />}
     </div>
   );
 }
 
 function Contenido({
-  data, opciones, onVerLista, onPorFacturar,
+  desde, hasta, data, opciones, onVerLista, onPorFacturar,
 }: {
+  desde: string;
+  hasta: string;
   data: FacturacionDashboard;
   opciones: OpcionesSegmento;
   onVerLista: (filtros: FiltrosLista) => void;
@@ -111,6 +114,8 @@ function Contenido({
             ))}
           </Tarjeta>
         )}
+
+        <DiasCobro desde={desde} hasta={hasta} />
 
         <Tarjeta titulo="Estado de cobro" hint="Facturas emitidas, por su valor total">
           <Dona

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Download, ShieldCheck } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import ExportTableButton from '../common/ExportTableButton';
 import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
@@ -118,7 +119,7 @@ export default function AtsPanel() {
         </button>
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos en Isyplus (esta app no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
+        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
       </div>
       <ErrorBanner mensaje={error} />
 
@@ -171,7 +172,15 @@ export default function AtsPanel() {
             <>
               <div className="filter-bar" style={{ marginTop: 0 }}>
                 <div className="filter-bar-fields" />
-                <div className="filter-bar-actions"><ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} /></div>
+                <div className="filter-bar-actions">
+                  <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+                  <ExportTableButton
+                    titulo={`ATS ${mes} detalle de revisión`}
+                    columns={[{ key: 'nivel', label: 'Nivel' }, { key: 'seccion', label: 'Sección' }, { key: 'documento', label: 'Documento' }, { key: 'detalle', label: 'Qué hacer' }]}
+                    defaultKeys={['nivel', 'seccion', 'documento', 'detalle']} rows={cf.filas}
+                    getValue={(p, k) => (k === 'nivel' ? NIVEL_LABEL[p.nivel] : k === 'seccion' ? SECCION_LABEL[p.seccion] ?? p.seccion : k === 'documento' ? p.documento : p.detalle)}
+                  />
+                </div>
               </div>
               <ChipsFiltros cf={cf} />
               <div className="tasks-table-wrapper" data-tablas-vivas="off">

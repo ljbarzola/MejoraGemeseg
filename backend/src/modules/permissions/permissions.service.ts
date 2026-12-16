@@ -81,6 +81,9 @@ export const ALL_SECTIONS = [
   { key: 'CONTABILIDAD', label: 'Contabilidad', alwaysEnabled: false },
   // Marketing: apagado por empresa y cerrado por defecto (sin fila de permiso no se entra).
   { key: 'MARKETING', label: 'Marketing', alwaysEnabled: false },
+  // Gerencia (2026-12-15): módulo con un solo submódulo, «Dashboard» (evolución mes a mes de los demás módulos).
+  // Se activa por empresa y está cerrado por defecto: ver las cifras de toda la empresa exige fila de permiso con «Ver».
+  { key: 'GERENCIA', label: 'Gerencia', alwaysEnabled: false },
   // Buzón de Quejas y Encuestas (2026-11-26): el super administrador las asigna a cada empresa. Si la
   // empresa las tiene, las ve TODA su gente (`abiertaSiActiva`); si no, nadie. Antes se veían siempre.
   { key: 'QUEJAS', label: 'Buzón de Quejas y Sugerencias', alwaysEnabled: false, abiertaSiActiva: true },
@@ -144,6 +147,7 @@ export const SECCIONES_CERRADAS_POR_DEFECTO: string[] = [
   'BITACORA',
   'CONTABILIDAD',
   'MARKETING',
+  'GERENCIA',
 ];
 
 /** Una fila de permiso de una sección que ya no existe (TOOLS) se ignora. */

@@ -12,8 +12,14 @@ export const compacto = (n: number) => (n >= 1000 ? `$${(n / 1000).toFixed(n >= 
 const dolares = (n: number) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
 
 export default function LineasGrafico({
-  etiquetas, series, aria,
-}: { etiquetas: string[]; series: SerieLinea[]; aria: string }) {
+  etiquetas, series, aria, formato = compacto, formatoLargo = dolares,
+}: {
+  etiquetas: string[]; series: SerieLinea[]; aria: string;
+  /** Cómo se escriben el eje y la cifra del último punto (por defecto, dólares abreviados). RRHH lo usa con porcentajes. */
+  formato?: (n: number) => string;
+  /** Cómo se escribe el valor de cada punto en su tooltip (por defecto, dólares enteros). */
+  formatoLargo?: (n: number) => string;
+}) {
   const id = useId().replace(/:/g, '');
   const W = 760, H = 250, pl = 46, pr = 56, pt = 16, pb = 28;
   const max = Math.max(1, ...series.flatMap((s) => s.valores));
@@ -52,7 +58,7 @@ export default function LineasGrafico({
         {guias.map((g) => (
           <g key={g}>
             <line x1={pl} x2={W - pr + 10} y1={y(g)} y2={y(g)} stroke={LINEA} strokeWidth="1" strokeDasharray={g === 0 ? undefined : '3 4'} />
-            <text x={pl - 8} y={y(g) + 3.5} textAnchor="end" fontSize="11" fill="#94a3b8">{compacto(g)}</text>
+            <text x={pl - 8} y={y(g) + 3.5} textAnchor="end" fontSize="11" fill="#94a3b8">{formato(g)}</text>
           </g>
         ))}
         {n > 1 && series.map((s, k) => (
@@ -63,10 +69,10 @@ export default function LineasGrafico({
             {n > 1 && <path d={trazo(s.valores)} fill="none" stroke={s.color} strokeWidth="2.6" strokeLinejoin="round" strokeLinecap="round" />}
             {s.valores.map((v, i) => (
               <circle key={i} cx={x(i)} cy={y(v)} r={i === n - 1 ? 4.6 : 3.2} fill="#fff" stroke={s.color} strokeWidth="2.2">
-                <title>{`${s.nombre}, ${etiquetas[i]}: ${dolares(v)}`}</title>
+                <title>{`${s.nombre}, ${etiquetas[i]}: ${formatoLargo(v)}`}</title>
               </circle>
             ))}
-            {n > 0 && <text x={x(n - 1) + 9} y={yEtiqueta.get(s.nombre) ?? y(s.valores[n - 1]) + 4} fontSize="11.5" fontWeight="700" fill={s.color}>{compacto(s.valores[n - 1])}</text>}
+            {n > 0 && <text x={x(n - 1) + 9} y={yEtiqueta.get(s.nombre) ?? y(s.valores[n - 1]) + 4} fontSize="11.5" fontWeight="700" fill={s.color}>{formato(s.valores[n - 1])}</text>}
           </g>
         ))}
         {etiquetas.map((e, i) => (

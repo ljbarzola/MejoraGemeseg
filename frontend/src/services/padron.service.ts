@@ -65,6 +65,8 @@ export interface PersonaPadron {
   sexo: Sexo | null;
   estadoCivil: EstadoCivil | null;
   lugarResidencia: string | null;
+  /** Fecha de nacimiento de la ficha (AAAA-MM-DD); null si no se ha escrito. De aquí sale la columna «Edad». */
+  fechaNacimiento: string | null;
   /** Último entrenamiento y su vencimiento (AAAA-MM-DD). El vencimiento = último + 24 meses, salvo que se escriba a mano. */
   ultimoEntrenamiento: string | null;
   entrenamientoVence: string | null;
@@ -344,6 +346,76 @@ export interface FilaPuestoDash {
   asignados: number;
 }
 export const getDashboardRrhh = (mes?: string): Promise<DashboardRrhh> => api.get('/personal/padron/dashboard', { params: mes ? { mes } : {} }).then((r) => r.data);
+
+// ───────────── Reportes de RRHH: perfil del personal y altas y salidas por mes (Fase 2, 2026-12-15) ─────────────
+export interface PerfilPersona {
+  id: number;
+  nombre: string;
+  cedula: string;
+  cargo: string;
+  area: string;
+  sexo: string;
+  estadoCivil: string;
+  edad: number | null;
+  antiguedadMeses: number | null;
+  fechaIngreso: string | null;
+  fechaSalida: string | null;
+  motivoSalida: string;
+  provincia: string;
+  residencia: string;
+  entidad: string;
+  puesto: string;
+  tipo: string;
+  entrenamiento: string;
+  entrenamientoVence: string | null;
+  activo: boolean;
+  /** Más de 1 = reingresó. */
+  periodos: number;
+  /** El grupo de la persona en cada tarjeta. La lista de una tarjeta es `personas.filter(p => p.g[clave].includes(etiqueta))`. */
+  g: Record<string, string[]>;
+}
+export interface TarjetaPerfil { clave: string; titulo: string; hint: string; filas: { etiqueta: string; cantidad: number }[]; total: number }
+export interface MesMovimientos {
+  mes: string;
+  altas: number;
+  reingresos: number;
+  salidas: number;
+  salidasQueCuentan: number;
+  activosInicio: number;
+  activosCierre: number;
+  rotacionBruta: number | null;
+  rotacionNeta: number | null;
+  porMotivo: Record<string, number>;
+  porSexo: Record<string, number>;
+}
+export interface EventoMovimiento { mes: string; tipo: 'alta' | 'salida'; personaId: number; fecha: string; reingreso: boolean; motivo: string; cuentaRotacion: boolean | null }
+export type EstadoPerfil = 'activos' | 'inactivos' | 'todos';
+export interface PerfilRrhh {
+  generadoEn: string;
+  hoy: string;
+  filtros: { estado: EstadoPerfil; entidad: string | null; provincia: string | null };
+  opciones: { entidades: string[]; provincias: string[] };
+  resumen: {
+    personas: number; activos: number; inactivos: number; edadPromedio: number | null; conEdad: number; antiguedadPromedioMeses: number | null; conAntiguedad: number;
+    mujeres: number; hombres: number; mayores56: number; jovenes18a25: number; entrenamientoVencido: number; entrenamientoPorVencer: number;
+  };
+  tarjetas: TarjetaPerfil[];
+  /** Todo el personal que cumple entidad y provincia (activos e inactivos): el filtro de estado se aplica en pantalla con `activo`. */
+  personas: PerfilPersona[];
+  movimientos: {
+    anio: number;
+    anios: number[];
+    meses: MesMovimientos[];
+    eventos: EventoMovimiento[];
+    motivos: { nombre: string; cuentaRotacion: boolean; total: number }[];
+    anual: { altas: number; reingresos: number; salidas: number; salidasQueCuentan: number; activosInicio: number; activosCierre: number; rotacionBruta: number | null; rotacionNeta: number | null;
+      /** Rotación por sexo: salidas del año de ese sexo ÷ promedio de personas de ese sexo en servicio. */
+      porSexo: { sexo: string; salidas: number; activosInicio: number; activosCierre: number; rotacionBruta: number | null }[];
+    };
+  };
+}
+export const getPerfilRrhh = (p: { estado?: EstadoPerfil; entidad?: string; provincia?: string; anio?: number }): Promise<PerfilRrhh> =>
+  api.get('/personal/padron/dashboard/perfil', { params: { estado: p.estado, entidad: p.entidad || undefined, provincia: p.provincia || undefined, anio: p.anio } }).then((r) => r.data);
 
 // ───────────── Reparto por puestos (Operaciones / Contratación Pública) ─────────────
 export interface CoberturaPuestos { puestos: number; requeridos: number; asignados: number; faltan: number }

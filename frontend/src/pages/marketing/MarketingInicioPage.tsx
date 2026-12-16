@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Sparkles, CalendarDays, Plug, Radar, TrendingUp } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import CifraGerencia from '../../components/evolucion/CifraGerencia';
+import { usePerm } from '../../contexts/PermissionsContext';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
 import MarketingProgreso from '../../components/marketing/MarketingProgreso';
 import NuevaCampaniaModal from '../../components/marketing/NuevaCampaniaModal';
@@ -33,6 +35,7 @@ function fechaCorta(iso: string) {
 
 /** Primer submódulo de Marketing: qué está pasando, qué propone la IA y qué sale esta semana. */
 export default function MarketingInicioPage() {
+  const { canView } = usePerm();
   const navigate = useNavigate();
   const [datos, setDatos] = useState<MarketingResumen | null>(null);
   const [error, setError] = useState('');
@@ -127,11 +130,17 @@ export default function MarketingInicioPage() {
               <small>{datos.publicaciones.programadas} programadas · {datos.publicaciones.enPausa} anuncios en pausa</small>
             </div>
             <div className="marketing-kpi">
-              <span>Contactos (90 días)</span>
+              <span>Posibles clientes (90 días)</span>
               <strong>{datos.embudo.leads}</strong>
               <small>{datos.embudo.convertidos} se volvieron clientes</small>
             </div>
           </div>
+
+          {canView('GERENCIA') && (
+            <div className="dash-grid" style={{ marginBottom: 16 }}>
+              <CifraGerencia modulo="marketing" clave="leads" serie="leads" />
+            </div>
+          )}
 
           <div className="marketing-inicio-grid">
             <div>
@@ -197,13 +206,38 @@ export default function MarketingInicioPage() {
             <div>
               <section className="marketing-panel">
                 <div className="marketing-panel-titulo">
-                  <h3><TrendingUp size={18} /> Del anuncio al contrato (90 días)</h3>
+                  <h3><TrendingUp size={18} /> Lo que pasa en Ventas (90 días)</h3>
                 </div>
-                <div className="marketing-embudo">
-                  <div><strong>{datos.embudo.leads}</strong><span>Contactos</span></div>
-                  <div><strong>{datos.embudo.convertidos}</strong><span>Clientes</span></div>
-                  <div><strong>{datos.embudo.contratos}</strong><span>Contratos</span></div>
-                </div>
+                {datos.ventas ? (
+                  <>
+                    <div className="marketing-ventas">
+                      <div>
+                        <strong>{datos.ventas.posiblesClientes.nuevos90}</strong>
+                        <span>Posibles clientes</span>
+                        <small>{datos.ventas.posiblesClientes.sinAtender} sin atender</small>
+                      </div>
+                      <div>
+                        <strong>{datos.ventas.cotizaciones.enviadas90}</strong>
+                        <span>Cotizaciones</span>
+                        <small>{datos.ventas.cotizaciones.abiertas} siguen abiertas{datos.ventas.cotizaciones.monto90 > 0 ? ` · $${Math.round(datos.ventas.cotizaciones.monto90).toLocaleString('es-EC')}` : ''}</small>
+                      </div>
+                      <div>
+                        <strong>{datos.ventas.clientes.total}</strong>
+                        <span>Clientes</span>
+                        <small>{datos.ventas.clientes.nuevos90} nuevos · {datos.ventas.clientes.contratosVigentes} con contrato vigente</small>
+                      </div>
+                    </div>
+                    <p className="marketing-nota" style={{ margin: '0 0 12px' }}>
+                      {datos.ventas.posiblesClientes.convertidos90} de los posibles clientes de este periodo ya pasaron a cliente.
+                    </p>
+                  </>
+                ) : (
+                  <div className="marketing-embudo">
+                    <div><strong>{datos.embudo.leads}</strong><span>Contactos</span></div>
+                    <div><strong>{datos.embudo.convertidos}</strong><span>Clientes</span></div>
+                    <div><strong>{datos.embudo.contratos}</strong><span>Contratos</span></div>
+                  </div>
+                )}
                 {datos.embudo.porCanal.length > 0 ? (
                   <ul className="marketing-barras">
                     {datos.embudo.porCanal.slice(0, 6).map((c) => (
@@ -218,7 +252,7 @@ export default function MarketingInicioPage() {
                   <p className="marketing-nota">Aún no hay contactos registrados en Ventas en los últimos 90 días.</p>
                 )}
                 <p className="marketing-nota" style={{ marginTop: 10 }}>
-                  Se cruza con los contactos, oportunidades y contratos de Ventas: así se sabe qué canal trae clientes que firman, no solo clics.
+                  Son las cifras reales de Ventas, solo para mirar: aquí no se cambia nada de Ventas.
                 </p>
               </section>
 

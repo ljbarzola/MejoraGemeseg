@@ -783,11 +783,49 @@ export class MarketingCrecimientoService {
 
   // ───────────────────────── Dashboard ─────────────────────────
 
+  /**
+   * Cifras reales de Ventas para el Inicio de Marketing (M-165). SOLO LECTURA: cuenta filas de las tablas de Ventas
+   * y no escribe nada ni llama a ninguna IA. Cada consulta falla en silencio (0) para no tumbar el Inicio.
+   */
+  async cifrasDeVentas(companyId: number) {
+    const ahora = Date.now();
+    const hace30 = new Date(ahora - 30 * 86400000);
+    const hace90 = new Date(ahora - 90 * 86400000);
+    // «Cotización» = oportunidad con fecha o monto cotizado, igual que el filtro «Cotizadas» de Oportunidades en Ventas.
+    const cotizada = { OR: [{ quotedAt: { not: null } }, { quotedAmount: { not: null } }] };
+    const seguro = <T>(p: Promise<T>, vacio: T): Promise<T> => p.catch(() => vacio);
+    const [leads90, leads30, sinAtender, abiertos, convertidos, cot90, cotAbiertas, montoCot, clientes, clientesNuevos, contratosVigentes] =
+      await Promise.all([
+        seguro(this.prisma.salesLead.count({ where: { companyId, createdAt: { gte: hace90 } } }), 0),
+        seguro(this.prisma.salesLead.count({ where: { companyId, createdAt: { gte: hace30 } } }), 0),
+        seguro(this.prisma.salesLead.count({ where: { companyId, status: 'NUEVO' } }), 0),
+        seguro(this.prisma.salesLead.count({ where: { companyId, status: { in: ['NUEVO', 'EN_SEGUIMIENTO'] } } }), 0),
+        seguro(this.prisma.salesLead.count({ where: { companyId, status: 'CONVERTIDO', createdAt: { gte: hace90 } } }), 0),
+        seguro(this.prisma.salesOpportunity.count({ where: { companyId, AND: [cotizada, { receivedAt: { gte: hace90 } }] } }), 0),
+        seguro(this.prisma.salesOpportunity.count({ where: { companyId, outcome: null, closedAt: null, ...cotizada } }), 0),
+        seguro(
+          this.prisma.salesOpportunity
+            .aggregate({ where: { companyId, AND: [cotizada, { receivedAt: { gte: hace90 } }] }, _sum: { quotedAmount: true } })
+            .then((r) => Number(r._sum.quotedAmount ?? 0) || 0),
+          0,
+        ),
+        seguro(this.prisma.salesClient.count({ where: { companyId } }), 0),
+        seguro(this.prisma.salesClient.count({ where: { companyId, createdAt: { gte: hace90 } } }), 0),
+        seguro(this.prisma.salesAgreement.count({ where: { companyId, kind: 'SERVICIO', status: 'ACTIVO' } }), 0),
+      ]);
+    return {
+      posiblesClientes: { nuevos90: leads90, nuevos30: leads30, sinAtender, abiertos, convertidos90: convertidos },
+      cotizaciones: { enviadas90: cot90, abiertas: cotAbiertas, monto90: montoCot },
+      clientes: { total: clientes, nuevos90: clientesNuevos, contratosVigentes },
+    };
+  }
+
+  /** Resumen del Inicio de Marketing: campañas, piezas, publicaciones y las cifras reales de Ventas. */
   async resumen(companyId: number) {
     const hace90 = new Date(Date.now() - 90 * 86400000);
     const hoy = new Date().toISOString().slice(0, 10);
     const en14 = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-    const [campanias, piezas, envios, leadsPorCanal, convertidos, contratos, propuestas, proximas, conexiones] = await Promise.all([
+    const [campanias, piezas, envios, leadsPorCanal, convertidos, contratos, propuestas, proximas, conexiones, ventas] = await Promise.all([
       this.prisma.$queryRaw<Array<{ estado: string; n: number }>>`
         SELECT "estado", COUNT(*)::int AS n FROM "MarketingCampaign" WHERE "companyId" = ${companyId} GROUP BY "estado"
       `,
@@ -808,6 +846,7 @@ export class MarketingCrecimientoService {
       this.listarPropuestas(companyId),
       this.calendario(companyId, hoy, en14),
       this.conexiones(companyId),
+      this.cifrasDeVentas(companyId),
     ]);
     const porEstado = (lista: Array<{ estado: string; n: number }>, e: string) => lista.find((x) => x.estado === e)?.n ?? 0;
     const leads = (leadsPorCanal as Array<{ channel: string; _count: { _all: number } }>).map((l) => ({
@@ -834,6 +873,7 @@ export class MarketingCrecimientoService {
         contratos,
         porCanal: leads.sort((a, b) => b.leads - a.leads),
       },
+      ventas,
       propuestas,
       proximas: proximas.sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 8),
       conexiones: conexiones.map((c) => ({ canal: c.canal, nombre: c.nombre, estado: c.estado })),

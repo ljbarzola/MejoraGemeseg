@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Ban, Download, HandCoins, Paperclip, Pencil, Receipt, Trash2, Wallet, XCircle } from 'lucide-react';
+import { ArrowDownToLine, Ban, Download, HandCoins, Paperclip, Pencil, Receipt, Trash2, Wallet, XCircle } from 'lucide-react';
 import PageHeader from '../common/PageHeader';
 import PageTabs, { type PageTab } from '../common/PageTabs';
 import ErrorBanner from '../common/ErrorBanner';
@@ -15,14 +15,15 @@ import FiltroEmpresas from './FiltroEmpresas';
 import CajaChicaFormModal from './CajaChicaFormModal';
 import CajaChicaMovimientoModal from './CajaChicaMovimientoModal';
 import CajaChicaReponerModal from './CajaChicaReponerModal';
+import CajaChicaIngresoModal from './CajaChicaIngresoModal';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import {
-  anularMovimientoCaja, cerrarCajaChica, getAdjuntoMovimiento, getCajaChica, quitarAdjuntoMovimiento, subirAdjuntoMovimiento,
-  type CajaChicaDetalle as Detalle, type EstadoMovimiento, type MovimientoCaja,
+  anularIngresoCaja, anularMovimientoCaja, cerrarCajaChica, getAdjuntoMovimiento, getCajaChica, quitarAdjuntoMovimiento, subirAdjuntoMovimiento,
+  type CajaChicaDetalle as Detalle, type EstadoMovimiento, type IngresoCaja, type MovimientoCaja,
 } from '../../services/contabilidad-caja-chica.service';
 import { useCatalogosGastos } from '../../utils/gastos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -30,7 +31,7 @@ import { descargarBlob } from '../../utils/archivos';
 import '../../pages/contabilidad/gastos.css';
 import '../../pages/contabilidad/cajachica.css';
 
-type Vista = 'movimientos' | 'reposiciones';
+type Vista = 'movimientos' | 'reposiciones' | 'ingresos';
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 export const ESTADO_MOV_LABEL: Record<EstadoMovimiento, string> = { PENDIENTE: 'Pendiente', REPUESTO: 'Repuesto', ANULADO: 'Anulado' };
@@ -72,6 +73,10 @@ export default function CajaChicaDetalle({
   const [nuevo, setNuevo] = useState(false);
   const [editando, setEditando] = useState(false);
   const [reponiendo, setReponiendo] = useState(false);
+  const [ingresando, setIngresando] = useState(false);
+  const [anulandoIng, setAnulandoIng] = useState<IngresoCaja | null>(null);
+  const [motivoIng, setMotivoIng] = useState('');
+  const [errorIng, setErrorIng] = useState('');
   const [cerrando, setCerrando] = useState(false);
   const [anulando, setAnulando] = useState<MovimientoCaja | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -172,6 +177,7 @@ export default function CajaChicaDetalle({
   const pestanas: PageTab<Vista>[] = [
     { key: 'movimientos', label: `Gastos menores (${movimientos.length})`, icon: HandCoins, title: 'Lo que se ha pagado con el efectivo de esta caja' },
     { key: 'reposiciones', label: `Reposiciones (${caja?.reposicionesLista.length ?? 0})`, icon: Wallet, title: 'Cada vez que se devolvió el efectivo gastado a la caja' },
+    { key: 'ingresos', label: `Ingresos (${caja?.ingresosLista?.filter((i) => i.estado === 'ACTIVO').length ?? 0})`, icon: ArrowDownToLine, title: 'Dinero que entró a la caja fuera de la reposición: devoluciones, aportes, reintegros' },
   ];
 
   return (
@@ -187,6 +193,11 @@ export default function CajaChicaDetalle({
             <FiltroEmpresas />
             {puedeEscribir && caja && (<>
             {masCaja.length > 0 && <RowActionsMenu actions={masCaja} boton={{ texto: 'Más acciones', className: 'btn-secondary' }} />}
+            {abierta && (
+              <button type="button" className="btn-secondary" onClick={() => setIngresando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <ArrowDownToLine size={16} /> Registrar ingreso
+              </button>
+            )}
             {abierta && (
               <button type="button" className="btn-secondary" onClick={() => setReponiendo(true)} disabled={pendientes.length === 0}
                 title={pendientes.length === 0 ? 'No hay gastos menores pendientes de reponer' : undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -210,8 +221,9 @@ export default function CajaChicaDetalle({
           <div style={{ marginTop: 16 }}>
             <KpiFila>
               <Contador titulo="Fondo" valor={dinero(caja.montoFondo)} color="#2b6cb0" detalle={`Abierta el ${textoDia(caja.fechaApertura)}`} />
+              {caja.ingresos > 0 && <Contador titulo="Ingresos" valor={dinero(caja.ingresos)} color="#0e7490" detalle="Entraron fuera de la reposición" />}
               <Contador titulo="Gastado sin reponer" valor={dinero(caja.gastado)} color="#b7791f" detalle={`${caja.pendientes} gasto(s) pendientes`} />
-              <Contador titulo="Saldo en caja" valor={dinero(caja.saldo)} color={caja.saldo <= caja.montoFondo * 0.2 ? '#c53030' : '#2f855a'} detalle="Efectivo que queda" />
+              <Contador titulo="Saldo en caja" valor={dinero(caja.saldo)} color={caja.saldo <= caja.montoFondo * 0.2 ? '#c53030' : '#2f855a'} detalle={caja.ingresos > 0 ? 'Fondo + ingresos − gastado' : 'Efectivo que queda'} />
               <Contador titulo="Reposiciones" valor={caja.reposiciones} color="#6b46c1" detalle={caja.ultimaReposicion ? `Última el ${textoDia(caja.ultimaReposicion)}` : 'Aún ninguna'} />
             </KpiFila>
           </div>
@@ -287,6 +299,40 @@ export default function CajaChicaDetalle({
             </>
           )}
 
+          {vista === 'ingresos' && (
+            <div className="admin-section" style={{ marginTop: 16 }}>
+              {(caja.ingresosLista ?? []).length === 0 ? (
+                <div className="empty-state"><div>{abierta ? 'Aún no hay ingresos. Usa «Registrar ingreso» cuando entre dinero a la caja fuera de la reposición.' : 'Esta caja no tuvo ingresos.'}</div></div>
+              ) : (
+                <div className="tasks-table-wrapper" data-tablas-vivas="off">
+                  <table className="tasks-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 105 }}>Fecha</th><th>De dónde viene</th><th style={{ width: 110 }}>Estado</th><th style={{ textAlign: 'right', width: 120 }}>Monto</th>
+                        <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {caja.ingresosLista.map((i) => (
+                        <tr key={i.id} style={i.estado === 'ANULADO' ? { opacity: 0.55, textDecoration: 'line-through' } : undefined} title={i.anuladoMotivo ? `Anulado: ${i.anuladoMotivo}` : undefined}>
+                          <td>{textoDia(i.fecha)}</td>
+                          <td><span className="truncate" title={i.concepto}>{i.concepto}</span></td>
+                          <td><span className="gasto-pastilla" style={{ background: i.estado === 'ACTIVO' ? '#2f855a' : '#718096' }}>{i.estado === 'ACTIVO' ? 'Registrado' : 'Anulado'}</span></td>
+                          <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(i.monto)}</td>
+                          <td className="col-acciones">
+                            {puedeEscribir && abierta && i.estado === 'ACTIVO' && (
+                              <RowActionsMenu actions={[{ label: 'Anular ingreso', icon: <Ban size={14} />, danger: true, onClick: () => { setMotivoIng(''); setErrorIng(''); setAnulandoIng(i); } }]} />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
           {vista === 'reposiciones' && (
             <div className="admin-section" style={{ marginTop: 16 }}>
               {caja.reposicionesLista.length === 0 ? (
@@ -343,6 +389,28 @@ export default function CajaChicaDetalle({
       {reponiendo && caja && (
         <CajaChicaReponerModal caja={caja} onClose={() => setReponiendo(false)}
           onHecho={(r) => { setReponiendo(false); refrescar(`Fondo repuesto: ${r.gastosCreados} ${r.gastosCreados === 1 ? 'gasto creado' : 'gastos creados'} en Gastos`); }} />
+      )}
+      {ingresando && caja && (
+        <CajaChicaIngresoModal caja={caja} onClose={() => setIngresando(false)} onHecho={() => { setIngresando(false); setVista('ingresos'); refrescar('Ingreso registrado'); }} />
+      )}
+      {anulandoIng && (
+        <FormModal
+          title="Anular ingreso"
+          descripcion={`«${anulandoIng.concepto}» (${dinero(anulandoIng.monto)}) dejará de sumar al saldo de la caja. El registro se conserva.`}
+          onClose={() => setAnulandoIng(null)}
+          onSubmit={() => {
+            setErrorIng('');
+            anularIngresoCaja(anulandoIng.id, motivoIng.trim()).then(() => { setAnulandoIng(null); refrescar('Ingreso anulado'); })
+              .catch((e) => setErrorIng(mensajeDe(e, 'No se pudo anular el ingreso. Inténtalo de nuevo.')));
+          }}
+          submitLabel="Anular ingreso" error={errorIng} tamano="sm"
+          faltan={motivoIng.trim().length < 3 ? [{ id: 'cc-anular-ing-motivo', etiqueta: 'Motivo' }] : []}
+        >
+          <div className="form-group">
+            <label htmlFor="cc-anular-ing-motivo">Motivo *</label>
+            <textarea id="cc-anular-ing-motivo" className="form-textarea" rows={3} value={motivoIng} onChange={(e) => setMotivoIng(e.target.value)} maxLength={300} placeholder="Ej: Se registró dos veces" />
+          </div>
+        </FormModal>
       )}
       {anulando && (
         <FormModal

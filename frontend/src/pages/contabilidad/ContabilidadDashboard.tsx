@@ -12,6 +12,9 @@ import ResumenFacturacion, { type FiltrosLista } from '../../components/contabil
 import ResumenCustodias from '../../components/contabilidad/ResumenCustodias';
 import ReportesPage from './ReportesPage';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
+import CifraGerencia from '../../components/evolucion/CifraGerencia';
+import { usePerm } from '../../contexts/PermissionsContext';
+import ContabilidadComoFunciona from '../../components/contabilidad/ContabilidadComoFunciona';
 import { formatoDia } from '../../components/ventas/dashboard/DashboardBits';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 
@@ -29,6 +32,7 @@ const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes')
 /** Dashboard de Contabilidad: resumen general y el detalle de facturación y de pagos de custodia, con un solo periodo. */
 export default function ContabilidadDashboard() {
   const navigate = useNavigate();
+  const { canView } = usePerm();
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
   const pestana: Pestana = p === 'facturacion' || p === 'custodias' || p === 'reportes' ? p : 'resumen';
@@ -68,7 +72,7 @@ export default function ContabilidadDashboard() {
         eyebrow="Contabilidad"
         title="Dashboard"
         description="Lo que se factura y se cobra a los clientes, y lo que se paga al personal de custodia."
-        actions={<FiltroEmpresas />}
+        actions={<><ContabilidadComoFunciona pantalla="resumen" /><FiltroEmpresas /></>}
       />
 
       <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones del dashboard" />
@@ -88,10 +92,16 @@ export default function ContabilidadDashboard() {
         <p className="dash-barra-rango" title="Periodo que están usando todas las pestañas">
           <strong>{formatoDia(valido.desde)} – {formatoDia(valido.hasta)}</strong>
         </p>
-        <p className="dash-barra-nota">Los viajes se cuentan con la tarifa vigente el día en que se hicieron. Las facturas son internas: el SRI sigue emitiéndose en Isyplus.</p>
+        <p className="dash-barra-nota">Los viajes se cuentan con la tarifa vigente el día en que se hicieron. Las facturas son internas: el SRI se sigue emitiendo por fuera de esta app.</p>
       </div>
       )}
 
+      {pestana === 'resumen' && canView('GERENCIA') && (
+        <div className="dash-grid" style={{ marginBottom: 16 }}>
+          <CifraGerencia modulo="contabilidad" clave="facturado-cobrado" serie="facturado" />
+          <CifraGerencia modulo="contabilidad" clave="cartera" serie="porCobrar" />
+        </div>
+      )}
       {pestana === 'resumen' && (
         <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} onDetalle={irA} />
       )}

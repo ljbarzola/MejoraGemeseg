@@ -1,23 +1,96 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FilePlus2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { BadgeDollarSign, Eye, FilePlus2, FileSpreadsheet, FileText } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
+import ComoFuncionaBoton, { type AyudaContenido } from '../common/ComoFuncionaPanel';
+import ExportTableButton from '../common/ExportTableButton';
 import FiltroFecha from '../common/FiltroFecha';
-import FormModal from '../common/FormModal';
+import RowActionsMenu from '../common/RowActionsMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useToast } from '../../contexts/ToastContext';
-import { facturarViajes, getViajesPorFacturar, type ViajePorFacturar } from '../../services/contabilidad.service';
-import CampoEmpresa from './CampoEmpresa';
+import { ETIQUETA_NOVEDAD_COBRO, tituloNovedad } from '../../services/custodiaCobro.service';
+import { descargarDetalleCobro, getViajesPorCobrar, TEXTO_AVISO, type FilaCobro } from '../../services/contabilidad-cobro-viajes.service';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
+import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { fechaHoraEC } from '../../utils/formatoCampo';
+import HojaCobroDetalleModal from './HojaCobroDetalleModal';
+import { FacturarViajesModal, PrecioCobroModal } from './HojaCobroModales';
 
 const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
+const usd = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `$ ${n.toFixed(2)}`);
+
+const COLUMNAS: { key: string; label: string; corto?: string }[] = [
+  { key: 'cliente', label: 'Cliente' },
+  { key: 'empresa', label: 'Empresa que factura', corto: 'Empresa' },
+  { key: 'fecha', label: 'Fecha' },
+  { key: 'tipo', label: 'Tipo' },
+  { key: 'ruta', label: 'Ruta' },
+  { key: 'contenedor', label: 'Contenedor / lote', corto: 'Contenedor' },
+  { key: 'novedades', label: 'Novedades para cobrar', corto: 'Novedades' },
+  { key: 'firmada', label: 'Guía firmada', corto: 'Firmada' },
+  { key: 'base', label: 'Valor base', corto: 'Base' },
+  { key: 'extras', label: 'Adicionales', corto: 'Adic.' },
+  { key: 'total', label: 'Total sin IVA', corto: 'Total' },
+  { key: 'estado', label: 'Estado del cobro', corto: 'Estado' },
+];
+const POR_DEFECTO = ['cliente', 'fecha', 'novedades', 'firmada', 'base', 'extras', 'total', 'estado'];
+const ANCHO: Record<string, number> = {
+  cliente: 180, empresa: 100, fecha: 96, tipo: 112, ruta: 160, contenedor: 120, novedades: 230, firmada: 86,
+  base: 76, extras: 76, total: 80, estado: 150,
+};
+const CON_FILTRO = ['cliente', 'empresa', 'fecha', 'tipo', 'novedades', 'firmada', 'estado'];
+
+type EstadoCobro = 'NOVEDAD' | 'SIN_PRECIO' | 'LISTO' | 'FACTURADO';
+const ETIQUETA_ESTADO: Record<EstadoCobro, string> = {
+  NOVEDAD: 'Novedad nueva', SIN_PRECIO: 'Sin precio', LISTO: 'Por facturar', FACTURADO: 'Facturado',
+};
+const COLOR_ESTADO: Record<EstadoCobro, { color: string; fondo: string }> = {
+  NOVEDAD: { color: '#975a16', fondo: '#fefcbf' },
+  SIN_PRECIO: { color: '#c53030', fondo: '#c530301f' },
+  LISTO: { color: '#2b6cb0', fondo: '#2b6cb01f' },
+  FACTURADO: { color: '#2f855a', fondo: '#2f855a1f' },
+};
+const estadoDe = (f: FilaCobro): EstadoCobro =>
+  f.facturaId ? 'FACTURADO' : f.novedadesNuevas > 0 ? 'NOVEDAD' : f.precioBase === null ? 'SIN_PRECIO' : 'LISTO';
+type FilaTabla = FilaCobro & { estadoCobro: EstadoCobro; clienteClave: string };
+
+const AYUDA: AyudaContenido = {
+  titulo: 'Cómo se cobran los viajes de custodia',
+  modulo: 'CUSTODIAS',
+  quien: 'Operaciones registra las novedades para cobrar; Contabilidad pone el precio y factura aquí, en la app. Operaciones nunca ve montos.',
+  pasos: [
+    { pantalla: 'Custodias → Viajes → detalle del viaje', accion: 'Operaciones pulsa «Novedad para cobrar» (también con el viaje ya llegado) y anota qué pasó: espera extra, km adicionales, gasto adicional, custodio extra o pernocta, con la cantidad y el detalle.', resultado: 'A Contabilidad le llega un aviso en la campana y el viaje sale aquí como «Novedad nueva» hasta que le pones o revisas el precio.' },
+    { pantalla: 'Contabilidad → Facturas → Viajes por cobrar', accion: 'Ves cada viaje que llegó con sus novedades. Marcas uno o varios y pulsas «Poner precio» (o abres el viaje para ajustarlo).', resultado: 'El valor base y los adicionales quedan guardados con su motivo en la bitácora (quién, cuándo, de cuánto a cuánto y por qué).' },
+    { pantalla: 'Facturar', accion: 'Marcas los viajes de un cliente y pulsas «Facturar». Si el viaje no está ligado a un cliente con RUC, lo eliges o lo creas en ese mismo paso.', resultado: 'Se crea la factura en borrador (una línea por tipo y valor, más los adicionales de cada viaje). La revisas y la emites.' },
+    { pantalla: 'Excel o PDF para el cliente', accion: 'Con los viajes marcados pulsas «Excel» o «PDF».', resultado: 'Sale el detalle de servicios con horas, novedades, valores y total con IVA, sin notas internas.' },
+  ],
+  tambien: { texto: 'La guía firmada es solo un aviso: no impide cobrar. El pago a los custodios sigue en Contabilidad → Pagos (la tarifa del personal no es el precio al cliente).' },
+};
+
+/** Mensaje de un error de descarga (el cuerpo llega como archivo, hay que leerlo). */
+async function mensajeDeBlob(e: any): Promise<string> {
+  try {
+    const d = e?.response?.data;
+    if (d instanceof Blob) {
+      const j = JSON.parse(await d.text());
+      if (typeof j?.message === 'string') return j.message;
+    }
+  } catch { /* se usa el general */ }
+  return mensajeDe(e, 'No se pudo generar el archivo. Inténtalo de nuevo.');
+}
 
 /**
- * Pestaña «Viajes»: viajes de custodia que ya llegaron y todavía no están en ninguna factura. Se marcan los de UN cliente,
- * se escribe cuánto se cobra por viaje de cada tipo y se crea un borrador con una línea por tipo (las guías van en las observaciones).
+ * «Viajes por cobrar» (Contabilidad → Facturas): EL ÚNICO lugar donde se cobran las custodias. Cada viaje que llegó, con sus
+ * novedades para cobrar (las registra Operaciones), su precio (base + adicionales, con motivo y bitácora) y su estado; de
+ * aquí sale la factura de la app y el Excel/PDF de respaldo para el cliente. Reemplaza a la «Hoja de cobro» y al modal de
+ * un precio por tipo (2026-12-15).
  */
 export default function ViajesFacturarTab({
   puedeEscribir, version, onAbrir, onCambio,
@@ -27,108 +100,281 @@ export default function ViajesFacturarTab({
   onAbrir: (facturaId: number) => void;
   onCambio: () => void;
 }) {
+  const { showToast } = useToast();
+  const [params] = useSearchParams();
   const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'mes', ...rangoDeAtajo('mes') });
-  const [viajes, setViajes] = useState<ViajePorFacturar[]>([]);
+  const [filas, setFilas] = useState<FilaCobro[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
-  const [precios, setPrecios] = useState(false);
+  // Desde el aviso de una novedad se llega con `?guia=GEM-…`: la búsqueda arranca con esa guía.
+  const [busqueda, setBusqueda] = useState(params.get('guia') ?? '');
+  const [modal, setModal] = useState<'precio' | 'facturar' | null>(null);
+  const [soloUno, setSoloUno] = useState<FilaCobro | null>(null);
+  const [detalle, setDetalle] = useState<FilaCobro | null>(null);
+  const [bajando, setBajando] = useState<'excel' | 'pdf' | null>(null);
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
     setLoading(true);
-    getViajesPorFacturar({ desde: periodo.desde || undefined, hasta: periodo.hasta || undefined })
-      .then((d) => { setViajes(d); setError(''); })
+    getViajesPorCobrar({ desde: periodo.desde || undefined, hasta: periodo.hasta || undefined })
+      .then((d) => { setFilas(d); setError(''); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar los viajes. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
   }, [periodo.desde, periodo.hasta]);
   useEffect(() => { setElegidos(new Set()); cargar(); }, [cargar, version, claveEmpresas]);
 
-  const cf = useColumnFilters<ViajePorFacturar>(viajes, [
-    { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (v) => v.cliente },
-    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (v) => v.emisorSugeridoNombre ?? 'Por asignar' },
-    { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (v) => v.numeroGuia },
-    { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', etiquetasConocidas: TIPO_LABEL, getValues: (v) => ({ valor: v.tipo, etiqueta: TIPO_LABEL[v.tipo] ?? v.tipo }) },
-    { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (v) => v.fecha },
-  ]);
+  const datos = useMemo<FilaTabla[]>(() => {
+    const orden: Record<EstadoCobro, number> = { NOVEDAD: 0, SIN_PRECIO: 1, LISTO: 2, FACTURADO: 3 };
+    return filas
+      .map((f) => ({ ...f, estadoCobro: estadoDe(f), clienteClave: f.clienteFacturable ? `id:${f.clienteFacturable.id}` : `txt:${f.cliente.trim().toLowerCase()}` }))
+      .sort((a, b) => orden[a.estadoCobro] - orden[b.estadoCobro] || b.fecha.localeCompare(a.fecha) || a.id - b.id);
+  }, [filas]);
+  const columnas = COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas);
+  const columnPrefs = useColumnPreferences('contabilidad-viajes-por-cobrar', POR_DEFECTO, { columnasBase: 2 });
+  const visibles = columnPrefs.visible.filter((k) => columnas.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-viajes-por-cobrar', ['marca', 'guia', ...visibles, 'acciones']);
 
-  const elegidosLista = viajes.filter((v) => elegidos.has(v.id));
-  const clienteElegido = elegidosLista[0]?.cliente ?? null;
-  const alternar = (v: ViajePorFacturar) => setElegidos((s) => {
+  const cf = useColumnFilters<FilaTabla>(datos, [
+    { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (f) => f.clienteFacturable?.nombre ?? f.cliente },
+    { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (f) => f.emisorSugeridoNombre ?? 'Por asignar' },
+    { key: 'guia', etiqueta: 'Guía', tipo: 'texto', getValue: (f) => f.numeroGuia },
+    { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (f) => f.fecha },
+    { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', etiquetasConocidas: TIPO_LABEL, getValues: (f) => ({ valor: f.tipo, etiqueta: TIPO_LABEL[f.tipo] ?? f.tipo }) },
+    { key: 'novedades', etiqueta: 'Novedades', tipo: 'valores', vacio: 'Sin novedades', getValues: (f) => f.novedades.map((n) => ({ valor: n.tipo, etiqueta: ETIQUETA_NOVEDAD_COBRO[n.tipo] })) },
+    { key: 'firmada', etiqueta: 'Guía firmada', tipo: 'valores', getValues: (f) => (f.firmada ? 'Sí' : 'No') },
+    {
+      key: 'estado', etiqueta: 'Estado del cobro', tipo: 'valores', orden: ['NOVEDAD', 'SIN_PRECIO', 'LISTO', 'FACTURADO'],
+      getValues: (f) => ({ valor: f.estadoCobro, etiqueta: ETIQUETA_ESTADO[f.estadoCobro] }),
+    },
+  ]);
+  const hayFiltros = !!busqueda || cf.hayFiltros;
+  const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+  const filasVisibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    if (!q) return cf.filas;
+    return cf.filas.filter((f) => [f.numeroGuia, f.cliente, f.clienteFacturable?.nombre, f.contenedores, f.lotes, f.novedadesTexto].join(' ').toLowerCase().includes(q));
+  }, [cf.filas, busqueda]);
+
+  const elegidosLista = datos.filter((f) => elegidos.has(f.id));
+  const clienteElegido = elegidosLista[0]?.clienteClave ?? null;
+  const pendientesElegidos = elegidosLista.filter((f) => !f.facturaId);
+  const alternar = (f: FilaTabla) => setElegidos((s) => {
     const n = new Set(s);
-    if (n.has(v.id)) n.delete(v.id);
-    else if (!clienteElegido || clienteElegido === v.cliente) n.add(v.id);
+    if (n.has(f.id)) n.delete(f.id); else n.add(f.id);
     return n;
   });
-  const tipos = useMemo(() => [...new Set(elegidosLista.map((v) => v.tipo))], [elegidosLista]);
+  const marcables = filasVisibles.filter((f) => !f.facturaId);
+  const todosMarcados = marcables.length > 0 && marcables.every((f) => elegidos.has(f.id));
+  const marcarTodos = () => setElegidos(todosMarcados ? new Set() : new Set(marcables.map((f) => f.id)));
+  const variosClientes = new Set(elegidosLista.map((f) => f.clienteClave)).size > 1;
+
+  async function bajar(formato: 'excel' | 'pdf') {
+    setBajando(formato);
+    setError('');
+    try {
+      const blob = await descargarDetalleCobro(formato, elegidosLista.map((f) => f.id));
+      const clientes = [...new Set(elegidosLista.map((f) => f.clienteFacturable?.nombre ?? f.cliente))];
+      descargarBlob(blob, `detalle_servicios_${nombreSeguro(clientes.length === 1 ? clientes[0] : 'clientes')}.${formato === 'excel' ? 'xlsx' : 'pdf'}`);
+      showToast(formato === 'excel' ? 'Excel generado' : 'PDF generado', 'success');
+    } catch (e) {
+      setError(await mensajeDeBlob(e));
+    } finally {
+      setBajando(null);
+    }
+  }
+
+  const abrirPrecio = (f?: FilaCobro) => { setSoloUno(f ?? null); setModal('precio'); };
+  const abrirFacturar = (f?: FilaCobro) => {
+    if (!f && variosClientes) { setError('Una factura es de un solo cliente: marca solo los viajes de un cliente.'); return; }
+    setError('');
+    setSoloUno(f ?? null);
+    setModal('facturar');
+  };
+  const viajesModal = soloUno ? [soloUno] : pendientesElegidos;
+
+  const celda = (k: string, f: FilaTabla) => {
+    switch (k) {
+      case 'cliente':
+        return f.clienteFacturable
+          ? <span className="truncate" style={{ fontWeight: 600 }} title={`${f.clienteFacturable.nombre}${f.clienteFacturable.identificacion ? ` · ${f.clienteFacturable.identificacion}` : ''}`}>{f.clienteFacturable.nombre}</span>
+          : (
+            <div className="monitoreo-celda-doble" style={{ display: 'flex', flexDirection: 'column' }}>
+              <span className="truncate" style={{ fontWeight: 600 }} title={f.cliente}>{f.cliente}</span>
+              <span style={{ fontSize: 11, color: '#b7791f' }} title="No está ligado a un cliente con RUC: se elige o se crea al facturar">Sin vincular</span>
+            </div>
+          );
+      case 'empresa': return f.emisorSugeridoNombre
+        ? <span className="truncate" title={`Sugerida por la línea de servicio: ${f.emisorSugeridoNombre}`} style={{ fontStyle: 'italic' }}>{empresaCorta(f.emisorSugeridoNombre)}</span>
+        : <span style={{ color: '#a0aec0' }} title="Se elige al facturar">Por asignar</span>;
+      case 'fecha': return textoDia(f.fecha);
+      case 'tipo': return TIPO_LABEL[f.tipo] ?? f.tipo;
+      case 'ruta': return <span className="truncate" title={`${f.origen} → ${f.destino}`}>{f.origen || '—'} → {f.destino || '—'}</span>;
+      case 'contenedor': return <span className="truncate" title={`${f.contenedores}${f.lotes ? ` · lote ${f.lotes}` : ''}`}>{f.contenedores || '—'}{f.lotes ? ` · ${f.lotes}` : ''}</span>;
+      case 'novedades':
+        if (f.novedades.length === 0) return <span style={{ color: '#a0aec0' }}>Sin novedades</span>;
+        return (
+          <a href="#detalle" className="enlace-tabla" onClick={(e) => { e.preventDefault(); setDetalle(f); }} title={f.novedadesTexto}
+            style={{ display: 'flex', flexDirection: 'column', fontWeight: 400, color: '#975a16', minWidth: 0 }}>
+            <span className="truncate" style={{ fontWeight: 700 }}>{tituloNovedad(f.novedades[0])}</span>
+            <span className="truncate" style={{ fontSize: 11 }}>{f.novedades.length > 1 ? `y ${f.novedades.length - 1} más · ` : ''}{f.novedades[0].detalle}</span>
+          </a>
+        );
+      case 'firmada': return f.firmada
+        ? <span className="status-badge" style={{ background: '#2f855a1f', color: '#2f855a' }} title={f.firmaOrigen === 'DIGITAL' ? 'Firma digital del cliente' : 'Confirmada por Operaciones'}>Sí</span>
+        : <span className="status-badge" style={{ background: '#b7791f1f', color: '#b7791f' }} title="Es solo un aviso: no impide cobrar">Falta</span>;
+      case 'base': return usd(f.precioBase);
+      case 'extras': return f.precioExtras > 0 ? <span title={f.extrasDetalle}>{usd(f.precioExtras)}</span> : '—';
+      case 'total': return <strong>{usd(f.total)}</strong>;
+      case 'estado': {
+        const c = COLOR_ESTADO[f.estadoCobro];
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', minWidth: 0 }}>
+            <span className="status-badge" style={{ background: c.fondo, color: c.color }}
+              title={f.facturaId ? `Factura ${f.facturaNumero ?? '(borrador)'}` : f.avisos.map((a) => TEXTO_AVISO[a]).join(' · ') || undefined}>
+              {ETIQUETA_ESTADO[f.estadoCobro]}
+            </span>
+            {f.facturaId && <span className="truncate" style={{ fontSize: 11, color: '#4a5568', maxWidth: '100%' }}>{f.facturaNumero ?? 'Borrador'}</span>}
+          </div>
+        );
+      }
+      default: return null;
+    }
+  };
+
+  const valorExportar = (f: FilaTabla, k: string) => {
+    switch (k) {
+      case 'guia': return f.numeroGuia;
+      case 'cliente': return f.clienteFacturable?.nombre ?? f.cliente;
+      case 'empresa': return f.emisorSugeridoNombre ?? 'Por asignar';
+      case 'fecha': return textoDia(f.fecha);
+      case 'tipo': return TIPO_LABEL[f.tipo] ?? f.tipo;
+      case 'ruta': return `${f.origen} → ${f.destino}`;
+      case 'contenedor': return [f.contenedores, f.lotes].filter(Boolean).join(' · ');
+      case 'novedades': return f.novedadesTexto;
+      case 'firmada': return f.firmada ? 'Sí' : 'No';
+      case 'base': return f.precioBase ?? '';
+      case 'extras': return f.precioExtras || '';
+      case 'total': return f.total ?? '';
+      case 'estado': return f.facturaNumero ? `Factura ${f.facturaNumero}` : ETIQUETA_ESTADO[f.estadoCobro];
+      case 'salida': return f.salida ? fechaHoraEC(f.salida) : '';
+      default: return '';
+    }
+  };
 
   return (
     <>
       <ErrorBanner mensaje={error} />
       <div className="filter-bar" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
-          <p style={{ margin: '0 0 6px', fontSize: 13, color: '#718096', flex: 1, minWidth: 220 }}>
-            Viajes que llegaron y aún no están facturados. Marca los de un mismo cliente.
-          </p>
+          <input
+            value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar viaje"
+            placeholder="Ej: GEM-0042, Guangala o lote L-601"
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+          />
           <FiltroFecha label="Fecha del viaje" valor={periodo} onChange={setPeriodo} title="Día de salida del viaje (hora de Ecuador)" />
         </div>
         <div className="filter-bar-actions">
-          <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+          <ComoFuncionaBoton contenido={AYUDA} descripcion="Cómo se cobra una custodia, paso a paso" />
+          <ColumnPickerMenu columns={columnas} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned} fixedLabel="Guía" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+          <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
+          <ExportTableButton
+            titulo="Viajes por cobrar"
+            columns={[{ key: 'guia', label: 'Guía' }, ...columnas, { key: 'salida', label: 'Salida real' }]}
+            defaultKeys={['guia', ...POR_DEFECTO]}
+            rows={filasVisibles}
+            getValue={valorExportar}
+          />
+        </div>
+      </div>
+
+      <div className="filter-bar" style={{ marginTop: 8 }}>
+        <div className="filter-bar-fields">
+          <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
+            {elegidosLista.length > 0
+              ? `${elegidosLista.length} viaje(s) marcado(s) · total sin IVA ${usd(elegidosLista.reduce((s, f) => s + (f.total ?? 0), 0))}${variosClientes ? ' · ojo: son de varios clientes' : ''}`
+              : 'Viajes que llegaron con sus novedades para cobrar. Marca los de un cliente para ponerles precio y facturarlos.'}
+          </p>
+        </div>
+        <div className="filter-bar-actions">
           {puedeEscribir && (
-            <button className="auth-btn" disabled={elegidos.size === 0} onClick={() => setPrecios(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FilePlus2 size={16} /> Facturar viajes ({elegidos.size})
+            <button type="button" className="btn-secondary" disabled={pendientesElegidos.length === 0} onClick={() => abrirPrecio()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <BadgeDollarSign size={16} /> Poner precio ({pendientesElegidos.length})
             </button>
           )}
+          {puedeEscribir && (
+            <button type="button" className="auth-btn" disabled={pendientesElegidos.length === 0} onClick={() => abrirFacturar()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title={variosClientes ? 'Una factura es de un solo cliente' : undefined}>
+              <FilePlus2 size={16} /> Facturar ({pendientesElegidos.length})
+            </button>
+          )}
+          <button type="button" className="btn-secondary icon-btn" disabled={elegidosLista.length === 0 || bajando !== null} onClick={() => bajar('excel')} title="Excel con el detalle de servicios para el cliente (sin notas internas)" aria-label="Excel para el cliente">
+            <FileSpreadsheet size={16} />
+          </button>
+          <button type="button" className="btn-secondary icon-btn" disabled={elegidosLista.length === 0 || bajando !== null} onClick={() => bajar('pdf')} title="PDF con el detalle de servicios para el cliente (sin notas internas)" aria-label="PDF para el cliente">
+            <FileText size={16} />
+          </button>
         </div>
       </div>
 
       <ChipsFiltros cf={cf} />
 
       <div className="admin-section">
-        {loading && viajes.length === 0 ? (
+        {loading && filas.length === 0 ? (
           <div className="loading-state">Cargando viajes...</div>
-        ) : viajes.length === 0 ? (
-          <div className="empty-state"><div>No hay viajes por facturar en estas fechas.</div></div>
+        ) : filas.length === 0 ? (
+          <div className="empty-state"><div>No hay viajes que hayan llegado en estas fechas.</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  {puedeEscribir && <th style={{ width: 36 }}><span className="visually-hidden">Elegir</span></th>}
-                  <th>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
-                  {variasMarcadas && <th style={{ width: 130 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
-                  <th>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
-                  <th>Tipo <ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
-                  <th>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                  <th>Ruta</th>
+                  <th style={{ width: 36 }}>
+                    <input type="checkbox" checked={todosMarcados} onChange={marcarTodos} aria-label="Marcar todos los viajes por cobrar de la lista" />
+                  </th>
+                  <th style={{ width: 100 }}>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
+                  {visibles.map((k) => {
+                    const c = columnas.find((x) => x.key === k)!;
+                    return (
+                      <th key={k} style={{ width: ANCHO[k] }}>
+                        <span title={c.label}>{c.corto ?? c.label}</span>
+                        {CON_FILTRO.includes(k) && <> <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></>}
+                      </th>
+                    );
+                  })}
+                  <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
-                {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={(puedeEscribir ? 6 : 5) + (variasMarcadas ? 1 : 0)} mensaje="No hay viajes que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                {filasVisibles.length === 0 && (
+                  <FilaSinResultados columnas={visibles.length + 3} mensaje="No hay viajes que coincidan con la búsqueda o los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
-                {cf.filas.map((v) => {
-                  const otroCliente = !!clienteElegido && clienteElegido !== v.cliente;
+                {filasVisibles.map((f) => {
+                  const otroCliente = !!clienteElegido && !elegidos.has(f.id) && clienteElegido !== f.clienteClave;
                   return (
-                    <tr key={v.id} style={otroCliente ? { opacity: 0.5 } : undefined}>
-                      {puedeEscribir && (
-                        <td>
-                          <input type="checkbox" checked={elegidos.has(v.id)} disabled={otroCliente} onChange={() => alternar(v)}
-                            title={otroCliente ? 'Una factura es de un solo cliente' : undefined} aria-label={`Elegir viaje ${v.numeroGuia}`} />
-                        </td>
-                      )}
-                      <td><span className="truncate" style={{ fontWeight: 600 }} title={v.cliente}>{v.cliente}</span></td>
-                      {variasMarcadas && (
-                        <td>
-                          {v.emisorSugeridoNombre
-                            ? <span className="truncate" title={`Sugerida por la línea de servicio: ${v.emisorSugeridoNombre}`} style={{ fontStyle: 'italic' }}>{empresaCorta(v.emisorSugeridoNombre)}</span>
-                            : <span style={{ color: '#a0aec0' }} title="No se puede deducir: se elige al facturar">Por asignar</span>}
-                        </td>
-                      )}
-                      <td style={{ fontFamily: 'monospace' }}>{v.numeroGuia}</td>
-                      <td>{TIPO_LABEL[v.tipo] ?? v.tipo}</td>
-                      <td>{textoDia(v.fecha)}</td>
-                      <td><span className="truncate" title={`${v.origen} → ${v.destino}`}>{v.origen || '—'} → {v.destino || '—'}</span></td>
+                    <tr key={f.id} style={otroCliente || f.facturaId ? { opacity: 0.6 } : undefined}>
+                      <td>
+                        <input type="checkbox" checked={elegidos.has(f.id)} disabled={!!f.facturaId} onChange={() => alternar(f)}
+                          title={f.facturaId ? 'Ya está facturado' : otroCliente ? 'Es de otro cliente: una factura es de un solo cliente' : undefined}
+                          aria-label={`Marcar el viaje ${f.numeroGuia}`} />
+                      </td>
+                      <td>
+                        <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }} title="Ver el viaje, sus novedades y la bitácora del precio"
+                          onClick={(e) => { e.preventDefault(); setDetalle(f); }}>
+                          {f.numeroGuia}
+                        </a>
+                      </td>
+                      {visibles.map((k) => <td key={k}>{celda(k, f)}</td>)}
+                      <td className="col-acciones">
+                        <RowActionsMenu actions={[
+                          { label: 'Ver detalle y novedades', icon: <Eye size={15} />, onClick: () => setDetalle(f) },
+                          ...(puedeEscribir && !f.facturaId ? [
+                            { label: f.precioBase === null ? 'Poner precio' : 'Ajustar precio', icon: <BadgeDollarSign size={15} />, onClick: () => abrirPrecio(f) },
+                            { label: 'Facturar este viaje', icon: <FilePlus2 size={15} />, onClick: () => abrirFacturar(f) },
+                          ] : []),
+                          ...(f.facturaId ? [{ label: `Abrir la factura ${f.facturaNumero ?? '(borrador)'}`, icon: <FileText size={15} />, onClick: () => onAbrir(f.facturaId!) }] : []),
+                        ]} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -138,77 +384,23 @@ export default function ViajesFacturarTab({
         )}
       </div>
 
-      {precios && clienteElegido && (
-        <PreciosViajesModal
-          cliente={clienteElegido}
-          sugerida={elegidosLista.every((v) => v.emisorSugeridoId === elegidosLista[0].emisorSugeridoId) ? elegidosLista[0].emisorSugeridoId : null}
-          tipos={tipos}
-          cantidades={Object.fromEntries(tipos.map((t) => [t, elegidosLista.filter((v) => v.tipo === t).length]))}
-          ids={elegidosLista.map((v) => v.id)}
-          onClose={() => setPrecios(false)}
-          onCreada={(id) => { setPrecios(false); onCambio(); onAbrir(id); }}
+      {modal === 'precio' && viajesModal.length > 0 && (
+        <PrecioCobroModal viajes={viajesModal} onClose={() => setModal(null)} onGuardado={() => { setModal(null); onCambio(); cargar(); }} />
+      )}
+      {modal === 'facturar' && viajesModal.length > 0 && (
+        <FacturarViajesModal
+          viajes={viajesModal}
+          onClose={() => setModal(null)}
+          onVinculado={cargar}
+          onCreada={(id) => { setModal(null); setElegidos(new Set()); onCambio(); cargar(); onAbrir(id); }}
+        />
+      )}
+      {detalle && (
+        <HojaCobroDetalleModal
+          fila={filas.find((x) => x.id === detalle.id) ?? detalle} puedeEscribir={puedeEscribir}
+          onClose={() => setDetalle(null)} onCambio={() => { onCambio(); cargar(); }}
         />
       )}
     </>
-  );
-}
-
-function PreciosViajesModal({
-  cliente, sugerida, tipos, cantidades, ids, onClose, onCreada,
-}: {
-  cliente: string;
-  sugerida: number | null;
-  tipos: string[];
-  cantidades: Record<string, number>;
-  ids: number[];
-  onClose: () => void;
-  onCreada: (facturaId: number) => void;
-}) {
-  const { showToast } = useToast();
-  const [valores, setValores] = useState<Record<string, string>>({});
-  const [emisorId, setEmisorId] = useState<number | null>(sugerida);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState('');
-
-  async function crear() {
-    setError('');
-    if (!emisorId) { setError('Elige la empresa que factura.'); return; }
-    const precios: Record<string, number> = {};
-    for (const t of tipos) {
-      const n = Number(valores[t]);
-      if (valores[t] === undefined || valores[t] === '' || !Number.isFinite(n) || n < 0) { setError(`Indica el precio por viaje de ${TIPO_LABEL[t] ?? t}.`); return; }
-      precios[t] = n;
-    }
-    setGuardando(true);
-    try {
-      const f = await facturarViajes({ cliente, custodiaIds: ids, precios, emisorId });
-      showToast('Borrador creado con los viajes', 'success');
-      onCreada(f.id);
-    } catch (e) {
-      setError(mensajeDe(e, 'No se pudo crear la factura. Inténtalo de nuevo.'));
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  return (
-    <FormModal
-      title="Facturar viajes"
-      descripcion={`${ids.length} viaje(s) de ${cliente}. Escribe cuánto cobras por viaje, antes de IVA; se crea un borrador que revisas y emites.`}
-      onClose={onClose}
-      onSubmit={crear}
-      submitLabel="Crear borrador"
-      saving={guardando}
-      error={error}
-      tamano="sm"
-    >
-      <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que factura" ayuda="La factura sale con el RUC y la numeración de esta empresa." />
-      {tipos.map((t) => (
-        <div className="form-group" key={t}>
-          <label>Precio por viaje {TIPO_LABEL[t] ?? t} ({cantidades[t]} viaje{cantidades[t] === 1 ? '' : 's'}) *</label>
-          <input type="number" min={0} step="0.01" value={valores[t] ?? ''} onChange={(e) => setValores((v) => ({ ...v, [t]: e.target.value }))} placeholder="0.00" />
-        </div>
-      ))}
-    </FormModal>
   );
 }

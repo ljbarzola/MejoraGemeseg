@@ -16,6 +16,10 @@ import {
 import { EmisoresService } from './emisores.service';
 import { empresaHeredada, proximoNumero } from './emisores.util';
 
+/** Días de calendario entre dos días AAAA-MM-DD (positivo si `hasta` es posterior). */
+const diferenciaDias = (desde: string, hasta: string) =>
+  Math.round((new Date(`${hasta.slice(0, 10)}T00:00:00Z`).getTime() - new Date(`${desde.slice(0, 10)}T00:00:00Z`).getTime()) / 86400000);
+
 export interface NotaCreditoDto {
   fecha?: string;
   motivo?: string;
@@ -474,6 +478,14 @@ export class FacturacionFase3Service {
     const vacia = (clienteNombre: string, identificacion: string): Fila => ({ clienteNombre, identificacion, facturas: 0, total: 0, alDia: 0, d1a30: 0, d31a60: 0, d61a90: 0, masDe90: 0 });
     const porCliente = new Map<string, Fila>();
     const totales = vacia('Total', '');
+    // M-043: semáforo por cliente. Vencido (rojo) si alguna factura ya pasó su fecha; por vencer (amarillo) si ninguna venció pero alguna
+    // vence en los próximos 7 días; al día (verde) en lo demás. `proximoVencimiento` = la fecha de pago más cercana que le falta.
+    const proximos = new Map<string, string>();
+    for (const e of conSaldo) {
+      const k = `${e.f.clienteIdentificacion}|${e.f.clienteNombre}`;
+      const v = e.f.fechaVencimiento;
+      if (v && e.diasVencida === null && (!proximos.has(k) || v < (proximos.get(k) as string))) proximos.set(k, v);
+    }
     for (const e of conSaldo) {
       const k = `${e.f.clienteIdentificacion}|${e.f.clienteNombre}`;
       const fila = porCliente.get(k) ?? vacia(e.f.clienteNombre || 'Sin nombre', e.f.clienteIdentificacion);
@@ -489,7 +501,13 @@ export class FacturacionFase3Service {
     return {
       hoy,
       empresas: await this.nombresEmpresas(companyId, emisorIds),
-      clientes: [...porCliente.values()].map(redondea).sort((a, b) => b.total - a.total),
+      clientes: [...porCliente.entries()].map(([k, f]) => {
+        const vencido = f.d1a30 + f.d31a60 + f.d61a90 + f.masDe90 > TOLERANCIA;
+        const prox = proximos.get(k) ?? null;
+        const diasProx = prox ? diferenciaDias(hoy, prox) : null;
+        const semaforo: 'AL_DIA' | 'POR_VENCER' | 'VENCIDO' = vencido ? 'VENCIDO' : diasProx !== null && diasProx <= 7 ? 'POR_VENCER' : 'AL_DIA';
+        return { ...redondea(f), semaforo, proximoVencimiento: prox };
+      }).sort((a, b) => b.total - a.total),
       totales: redondea(totales),
       facturas: conSaldo
         .map((e) => ({

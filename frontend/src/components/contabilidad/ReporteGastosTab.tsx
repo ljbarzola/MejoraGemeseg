@@ -117,10 +117,48 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
           <Tabla vacio={datos.meses.length === 0} cabeza={<tr><th>Mes</th>{CABEZA}</tr>}>
             {datos.meses.map((m) => <tr key={m.mes}><td>{etiquetaMes(m.mes)}</td>{celdas(m)}</tr>)}
           </Tabla>
-          <h4 style={{ margin: '4px 0 0' }}>Por categoría</h4>
-          <Tabla vacio={datos.categorias.length === 0} cabeza={<tr><th>Categoría</th>{CABEZA}<th style={num}>% del gasto</th></tr>}>
-            {datos.categorias.map((c) => (
-              <tr key={c.categoria}><td>{c.etiqueta}</td>{celdas(c)}<td style={num}>{datos.totales.subtotal > 0 ? `${Math.round((c.subtotal / datos.totales.subtotal) * 100)} %` : '—'}</td></tr>
+          <h4 style={{ margin: '4px 0 0' }}>Por rubro (categoría)</h4>
+          <p className="gasto-ayuda" style={{ margin: 0 }}>De mayor a menor. «Acumulado» suma el peso de cada rubro: los marcados en naranja son los que juntos pasan del 60 % del gasto. La nómina entra cuando esté el rol de pagos en la plataforma.</p>
+          <Tabla vacio={datos.categorias.length === 0} cabeza={<tr><th>Rubro</th>{CABEZA}<th style={num}>% del gasto</th><th style={num}>Acumulado</th></tr>}>
+            {(() => {
+              let acum = 0;
+              return datos.categorias.map((c) => {
+                const pct = datos.totales.subtotal > 0 ? (c.subtotal / datos.totales.subtotal) * 100 : 0;
+                const antes = acum;
+                acum += pct;
+                // El rubro que cruza el 60 % también cuenta: hasta él se junta ese 60 %.
+                const clave = antes < 60;
+                return (
+                  <tr key={c.categoria} style={clave ? { background: '#fffaf0' } : undefined}>
+                    <td>{c.etiqueta}</td>{celdas(c)}
+                    <td style={num}>{datos.totales.subtotal > 0 ? `${Math.round(pct)} %` : '—'}</td>
+                    <td style={{ ...num, fontWeight: clave ? 700 : undefined, color: clave ? '#b7791f' : undefined }}>{datos.totales.subtotal > 0 ? `${Math.round(acum)} %` : '—'}</td>
+                  </tr>
+                );
+              });
+            })()}
+          </Tabla>
+
+          <h4 style={{ margin: '4px 0 0' }}>Viáticos y pasajes por viaje</h4>
+          <p className="gasto-ayuda" style={{ margin: 0 }}>
+            Gastos de «Alimentación y viáticos» y «Pasajes y transporte del personal», sin IVA, agrupados por el viaje o guía que se anotó al registrarlos.
+            {datos.viaticosPasajes && datos.viaticosPasajes.sinViaje > 0 && ` ${datos.viaticosPasajes.sinViaje} comprobante(s) no tienen viaje indicado.`}
+          </p>
+          <Tabla vacio={!datos.viaticosPasajes || datos.viaticosPasajes.viajes.length === 0}
+            cabeza={<tr><th>Viaje o guía</th><th style={num}>Comprobantes</th><th style={num}>Viáticos</th><th style={num}>Pasajes</th><th style={num}>Total</th></tr>}>
+            {datos.viaticosPasajes?.viajes.map((v) => (
+              <tr key={v.viaje || '(sin)'}>
+                <td>{v.viaje ? <span className="truncate">{v.viaje}</span> : <span style={{ color: '#718096' }}>Sin viaje indicado</span>}</td>
+                <td style={num}>{v.gastos}</td><td style={num}>{v.viaticos ? dinero(v.viaticos) : '—'}</td><td style={num}>{v.pasajes ? dinero(v.pasajes) : '—'}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(v.total)}</td>
+              </tr>
+            ))}
+          </Tabla>
+          <h4 style={{ margin: '4px 0 0' }}>Pasajes por medio de transporte</h4>
+          <p className="gasto-ayuda" style={{ margin: 0 }}>Para comparar cuánto cuesta cada medio: el promedio es el valor típico de un pasaje con ese medio.</p>
+          <Tabla vacio={!datos.viaticosPasajes || datos.viaticosPasajes.mediosTransporte.length === 0}
+            cabeza={<tr><th>Medio</th><th style={num}>Pasajes</th><th style={num}>Total sin IVA</th><th style={num}>Promedio por pasaje</th></tr>}>
+            {datos.viaticosPasajes?.mediosTransporte.map((m) => (
+              <tr key={m.medio || '(sin)'}><td>{m.etiqueta}</td><td style={num}>{m.gastos}</td><td style={num}>{dinero(m.total)}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(m.promedio)}</td></tr>
             ))}
           </Tabla>
           <h4 style={{ margin: '4px 0 0' }}>Por proveedor</h4>

@@ -6,6 +6,7 @@ import { MovimientoPersonalService } from '../services/movimiento-personal.servi
 import { PadronService } from './padron.service';
 import { PadronCoreService } from './padron-core.service';
 import { PadronDashboardService } from './padron-dashboard.service';
+import { PadronPerfilService } from './padron-perfil.service';
 import { PadronPuestosService } from './padron-puestos.service';
 import { DriveLecturaService } from './drive-lectura.service';
 import { PadronPuestosFichaService } from './padron-puestos-ficha.service';
@@ -35,6 +36,7 @@ export class PadronController {
     private readonly padron: PadronService,
     private readonly core: PadronCoreService,
     private readonly dashboard: PadronDashboardService,
+    private readonly perfil: PadronPerfilService,
     private readonly puestos: PadronPuestosService,
     private readonly lectura: DriveLecturaService,
     private readonly puestosFicha: PadronPuestosFichaService,
@@ -155,6 +157,12 @@ export class PadronController {
   @Get('dashboard/puestos') @Section('RRHH', 'view')
   repartoPuestos(@Req() req: AuthedRequest) {
     return this.puestos.reparto(req.user.companyId);
+  }
+
+  /** Reportes de RRHH: perfil del personal (sexo, edad, antigüedad…) y altas y salidas por mes. Filtros: estado, entidad, provincia, año. */
+  @Get('dashboard/perfil') @Section('RRHH', 'view')
+  verPerfil(@Req() req: AuthedRequest, @Query('estado') estado?: string, @Query('entidad') entidad?: string, @Query('provincia') provincia?: string, @Query('anio') anio?: string) {
+    return this.perfil.perfil(req.user.companyId, { estado, entidad, provincia, anio });
   }
 
   @Get('dashboard') @Section('RRHH', 'view')

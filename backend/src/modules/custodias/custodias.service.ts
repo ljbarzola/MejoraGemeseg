@@ -168,12 +168,25 @@ export class CustodiasService {
       companyId,
       createdBy: userId,
     };
-    if (!this.numeracion) {
-      return this.prisma.custodia.create({ data: { ...datos, numeroGuia: (dto.numeroGuia ?? '').trim() } });
+    const creada = !this.numeracion
+      ? await this.prisma.custodia.create({ data: { ...datos, numeroGuia: (dto.numeroGuia ?? '').trim() } })
+      : await this.numeracion.crearConNumero(companyId, (tx, numeroGuia) =>
+          tx.custodia.create({ data: { ...datos, numeroGuia } }),
+        );
+    await this.guardarHoraProgramada(creada.id, creada.fechaHoraSalida);
+    return creada;
+  }
+
+  /**
+   * Fase 2: la hora PROGRAMADA de salida se guarda aparte (`horaProgramadaSalida`): `fechaHoraSalida` pasa a ser la real
+   * al marcar «Salió». Columna sin modelo de Prisma: se escribe con SQL. Un fallo aquí no debe impedir guardar el viaje.
+   */
+  private async guardarHoraProgramada(id: number, fecha: Date | null) {
+    try {
+      await this.prisma.$executeRaw`UPDATE "Custodia" SET "horaProgramadaSalida" = ${fecha}::timestamptz WHERE "id" = ${id}`;
+    } catch (err) {
+      this.logger.warn(`No se pudo guardar la hora programada del viaje ${id}: ${(err as Error).message}`);
     }
-    return this.numeracion.crearConNumero(companyId, (tx, numeroGuia) =>
-      tx.custodia.create({ data: { ...datos, numeroGuia } }),
-    );
   }
 
   async findAll(
@@ -402,6 +415,10 @@ export class CustodiasService {
     }
 
     const actualizada = await this.prisma.custodia.update({ where: { id }, data });
+    // Mientras el viaje no sale, la hora que se edita es la programada; ya en camino se corrige la real y la programada se conserva.
+    if ('fechaHoraSalida' in dto && actual.estado === 'LISTO_PARA_CUSTODIAR') {
+      await this.guardarHoraProgramada(id, actualizada.fechaHoraSalida);
+    }
     // Historial: qué datos de la guía del cliente cambió la oficina (si el viaje ya está en curso, el custodio también lo ve).
     if (dto.guia !== undefined) {
       try {
@@ -446,6 +463,12 @@ export class CustodiasService {
     const actual = await this.findOne(id, companyId);
     if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirSinPagos(id, 'devolver al inicio');
     const data = this.datosCambioEstado(actual, estado, fecha);
+    // Antes de que «Salió» sobrescriba la hora, se asegura la programada (viajes anteriores a la columna que no la tengan).
+    if (estado === 'EN_CAMINO') {
+      await this.prisma.$executeRaw`
+        UPDATE "Custodia" SET "horaProgramadaSalida" = "fechaHoraSalida" AT TIME ZONE 'UTC'
+        WHERE "id" = ${id} AND "horaProgramadaSalida" IS NULL AND "fechaHoraSalida" IS NOT NULL`.catch(() => 0);
+    }
     // Un celular puede tener viajes programados, pero solo uno en camino (2026-12-07).
     const celularId = (actual as { dispositivoId?: number | null }).dispositivoId;
     if (estado === 'EN_CAMINO' && celularId && this.dispositivos) {

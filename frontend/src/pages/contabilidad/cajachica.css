@@ -5,7 +5,7 @@
 .cc-card-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .cc-card-cab h3 { margin: 0; font-size: 16px; color: #2d3748; overflow-wrap: anywhere; }
 .cc-card-resp { margin: 2px 0 0; font-size: 13px; color: #718096; }
-.cc-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cc-cifras { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
 .cc-cifras span { display: block; font-size: 11px; color: #718096; }
 .cc-cifras strong { display: block; font-size: 14px; font-family: monospace; color: #2d3748; }
 .cc-barra { height: 8px; border-radius: 999px; background: #edf2f7; overflow: hidden; }
@@ -23,7 +23,7 @@
 .ats-niv--AVISO { background: #b7791f; }
 .ats-informante { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: #4a5568; }
 .ats-informante strong { color: #2d3748; }
-@media (max-width: 768px) { .cc-cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 768px) { .cc-cifras { grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); } }
 /* Igual que gastos.css: las listas con opciones largas no deben ensanchar la ventana en el celular. */
 select[id^="cc-"], input[id^="cc-"], select[id^="caja-"], input[id^="caja-"] { max-width: 100%; min-width: 0; }
 .form-group:has(> select[id^="cc-"]), .form-group:has(> input[id^="cc-"]), .form-group:has(> select[id^="caja-"]), .form-group:has(> input[id^="caja-"]) { min-width: 0; }

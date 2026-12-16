@@ -9,8 +9,8 @@ export function totalesMovimiento(subtotal15: number, subtotal0: number) {
   return { iva, total: r2(subtotal15 + subtotal0 + iva) };
 }
 
-/** Saldo de la caja: el fondo menos lo gastado que aún no se repone. */
-export const saldoCaja = (montoFondo: number, gastado: number) => r2(montoFondo - gastado);
+/** Saldo de la caja: el fondo, más los ingresos registrados, menos lo gastado que aún no se repone. */
+export const saldoCaja = (montoFondo: number, gastado: number, ingresos = 0) => r2(montoFondo + ingresos - gastado);
 
 export const dinero = (n: number) => `$${r2(n).toFixed(2)}`;
 

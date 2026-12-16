@@ -912,6 +912,18 @@ a.enlace-tabla:hover {
   color: inherit;
 }
 
+/* Acciones PEGADAS al contenido (2026-12-15, pedido de Leidy en Viajes). Con `table-layout: fixed` y todas las columnas
+   con ancho, el espacio que sobra se reparte entre TODAS, también la de acciones; alineada a la derecha, el «⋯» quedaba
+   lejísimos del último dato. Alineada al inicio queda junto a la columna anterior, sea cual sea el ancho de la pantalla.
+   Vale para toda tabla `resizable-table` con `col-acciones` (gana a un `justify-content` puesto en línea). */
+.resizable-table th.col-acciones,
+.resizable-table td.col-acciones {
+  text-align: left;
+}
+.resizable-table td.col-acciones .acciones-iconos {
+  justify-content: flex-start !important;
+}
+
 /* Texto solo para lectores de pantalla (y para quien navega con teclado). */
 .visually-hidden {
   position: absolute;

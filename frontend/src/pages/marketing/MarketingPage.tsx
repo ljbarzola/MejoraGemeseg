@@ -9,6 +9,8 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu from '../../components/common/RowActionsMenu';
+import PageTabs from '../../components/common/PageTabs';
+import PorAprobarTabla from '../../components/marketing/PorAprobarTabla';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
 import EstadoMarketing from '../../components/marketing/EstadoMarketing';
 import MarketingAyuda from '../../components/marketing/MarketingAyuda';
@@ -17,7 +19,7 @@ import { estadoMarketing, fechaMarketing } from '../../components/marketing/mark
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
-import { aprobarCampania, eliminarCampania, listarCampanias } from '../../services/marketing.service';
+import { aprobarCampania, eliminarCampania, listarCampanias, listarPorAprobar } from '../../services/marketing.service';
 import type { MarketingCampaniaResumen } from '../../types/marketing';
 import '../../styles/marketing.css';
 
@@ -42,6 +44,10 @@ export default function MarketingPage() {
   const [eliminando, setEliminando] = useState<MarketingCampaniaResumen | null>(null);
   const [ayuda, setAyuda] = useState(false);
   const [params, setParams] = useSearchParams();
+  // «Por aprobar» es la vista del especialista: piezas de todas las campañas que esperan revisión.
+  const pestana: 'campanias' | 'por-aprobar' = params.get('tab') === 'por-aprobar' ? 'por-aprobar' : 'campanias';
+  const [porAprobar, setPorAprobar] = useState(0);
+  useEffect(() => { listarPorAprobar().then((l) => setPorAprobar(l.length)).catch(() => undefined); }, []);
 
   // Otras pantallas (radar, calendario) abren el asistente con «?nueva=1&idea=...».
   useEffect(() => {
@@ -103,9 +109,20 @@ export default function MarketingPage() {
           </>
         }
       />
+      <PageTabs<'campanias' | 'por-aprobar'>
+        label="Campañas y piezas por aprobar"
+        value={pestana}
+        onChange={(t) => setParams(t === 'campanias' ? {} : { tab: t }, { replace: true })}
+        tabs={[
+          { key: 'campanias', label: 'Campañas' },
+          { key: 'por-aprobar', label: `Por aprobar (${porAprobar})` },
+        ]}
+      />
       <ErrorAviso mensaje={error} />
 
-      {loading ? (
+      {pestana === 'por-aprobar' ? (
+        <PorAprobarTabla onCambio={setPorAprobar} />
+      ) : loading ? (
         <div className="loading-state">Cargando campañas...</div>
       ) : campanias.length === 0 ? (
         <div className="admin-section">

@@ -5,6 +5,8 @@ const ESTADOS: Record<string, { texto: string; clase: string }> = {
   BORRADOR: { texto: 'En borrador', clase: 'borrador' },
   APROBADA: { texto: 'Aprobada', clase: 'aprobada' },
   APROBADO: { texto: 'Aprobada', clase: 'aprobada' },
+  POR_APROBAR: { texto: 'Por aprobar', clase: 'pendiente' },
+  RECHAZADO: { texto: 'Rechazada', clase: 'rechazada' },
   DESCARTADO: { texto: 'Descartada', clase: 'descartada' },
   LISTO: { texto: 'Lista para publicar', clase: 'aprobada' },
   PENDIENTE: { texto: 'Pendiente', clase: 'pendiente' },

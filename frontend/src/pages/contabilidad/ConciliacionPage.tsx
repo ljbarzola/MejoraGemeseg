@@ -5,6 +5,7 @@ import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import ImportarExtractoModal from '../../components/contabilidad/ImportarExtractoModal';
@@ -31,6 +32,10 @@ const ESTADO_COLOR: Record<EstadoMov, string> = { PENDIENTE: '#b7791f', CONCILIA
 const CONF_COLOR: Record<PropuestaPareja['confianza'], string> = { ALTA: '#2f855a', MEDIA: '#b7791f', BAJA: '#718096' };
 const CONF_LABEL: Record<PropuestaPareja['confianza'], string> = { ALTA: 'Confianza alta', MEDIA: 'Confianza media', BAJA: 'Confianza baja' };
 
+const COLUMNAS_EXPORTAR = [
+  { key: 'fecha', label: 'Fecha' }, { key: 'descripcion', label: 'Descripción' }, { key: 'referencia', label: 'Referencia' },
+  { key: 'monto', label: 'Monto' }, { key: 'estado', label: 'Estado' }, { key: 'pareja', label: 'Coincidencia' },
+];
 const textoPareja = (m: MovimientoExtracto) =>
   m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
 
@@ -265,6 +270,12 @@ export default function ConciliacionPage() {
             </div>
             <div className="filter-bar-actions">
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
+              <ExportTableButton
+                titulo={`Conciliación ${detalle?.extracto.nombre ?? ''}`.trim()}
+                columns={COLUMNAS_EXPORTAR} defaultKeys={COLUMNAS_EXPORTAR.map((c) => c.key)} rows={filas}
+                getValue={(m, k) => (k === 'fecha' ? textoDia(m.fecha) : k === 'descripcion' ? m.descripcion : k === 'referencia' ? m.referencia : k === 'monto' ? m.monto.toFixed(2) : k === 'estado' ? ESTADO_LABEL[m.estado] : textoPareja(m))}
+                disabled={movs.length === 0} disabledTitle="Este estado de cuenta no tiene movimientos"
+              />
               {puedeEscribir && (
                 <>
                   <button
