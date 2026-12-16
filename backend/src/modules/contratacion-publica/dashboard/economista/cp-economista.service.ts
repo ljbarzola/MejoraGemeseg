@@ -19,7 +19,6 @@ import {
   mesDe,
   mesesHasta,
   nombreMes,
-  proyeccionMes,
   puntoDeResumen,
   r2,
   resumenMes,
@@ -233,8 +232,6 @@ export class CPEconomistaService {
     const sumaPlat = r2(conMeses.reduce((a, m) => a + resumenMes(contratos, m, filtros).prorrateado, 0));
     const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
 
-    const proxMes = sumarMeses(mes, 1);
-    const proyeccion = proyeccionMes(contratos, proxMes, corte, filtros);
     const vigencia = vigenciaAl(contratos, corte, filtros);
     const cur = curAtrasados(contratos, corte, filtros);
     const matriz = matrizAnual(contratos, anio, filtros);
@@ -307,7 +304,6 @@ export class CPEconomistaService {
           variacionAnioPct: facturadoMes != null && anioAntes != null && anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
         },
         vigencia,
-        proyeccion: { mes: proxMes, etiqueta: proyeccion.etiqueta, ordenes: proyeccion.ordenes, puestos: proyeccion.puestos, prorrateado: proyeccion.prorrateado, mensual: proyeccion.mensual, ajuste: proyeccion.ajuste },
         curAtrasados: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) },
       },
       curHistorial: mesesHasta(mes, 12).flatMap((m) => { const c = (fotosGuardadas.get(m) as any)?.cur; return c ? [{ mes: m, casos: c.casos, valor: c.valor }] : []; }),
@@ -324,7 +320,6 @@ export class CPEconomistaService {
       serieVigentes: meses12.map((m) => { const v = vigenciaAl(contratos, m === mes ? corte : ultimoDia(m), filtros); return { mes: m, etiqueta: mesCorto(m), ordenes: v.vigentes.ordenes, puestos: v.vigentes.puestos }; }),
       serie,
       ventasMes,
-      proyeccion,
       cur,
       matriz,
       ordenes,

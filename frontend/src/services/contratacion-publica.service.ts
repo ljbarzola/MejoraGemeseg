@@ -778,13 +778,11 @@ export interface FilaActivaEco {
 }
 export interface RegionEco { region: string; etiqueta: string; contratos: number; entidades: number; puestos: number; mensual: number; prorrateado: number; pct: number; ids: number[] }
 export interface HorasEco { horas: string; etiqueta: string; contratos: number; puestos: number; mensual: number; prorrateado: number }
-export interface FilaProyeccionEco {
-  id: number; entidad: string; numero: string; region: string | null; lugar: string | null; estado: string; puestos: number;
-  inicio: string; fin: string; dias: number; diasMes: number; mensual: number; prorrateado: number; ajuste: number; parcial: boolean;
-}
 export interface CurAtrasadoEco {
   id: number; entidad: string; numero: string; estado: string; region: string | null; puestos: number; mensual: number;
   mesesCumplidos: number; curDevengado: number; atrasados: number; valor: number; observacion: string | null;
+  /** Para explicar la cifra: meses contados del `inicio` al `hasta` (fin de la orden o corte) y por qué aparece la orden. */
+  inicio: string; fin: string; hasta: string; duracion: number | null; motivo: 'FINALIZADA' | 'PENDIENTE_ANOTADO' | 'DOS_O_MAS';
 }
 export interface OrdenEco {
   id: number; entidadId: number; entidad: string; numero: string; region: string | null; lugar: string | null; puestos: number;
@@ -825,7 +823,6 @@ export interface InformeEconomista {
       vencenEn30: { ordenes: number; mensual: number; ids: number[] };
       finalizadas: number;
     };
-    proyeccion: { mes: string; etiqueta: string; ordenes: number; puestos: number; prorrateado: number; mensual: number; ajuste: number };
     curAtrasados: { casos: number; valor: number };
   };
   /** Casos y valor de CUR atrasados mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
@@ -849,7 +846,6 @@ export interface InformeEconomista {
   entidadesMes: { entidadId: number; entidad: string; ordenes: number; prorrateado: number; pct: number }[];
   concentracion: { meses: number; desde: string | null; hasta: string | null; total: number; top3Pct: number; publicas: number; privadas: number; filas: { entidadId: number; entidad: string; tipo: string; valor: number; pct: number; acumulado: number }[] };
   serieVigentes: { mes: string; etiqueta: string; ordenes: number; puestos: number }[];
-  proyeccion: { etiqueta: string; ordenes: number; puestos: number; completas: number; parciales: number; mensual: number; prorrateado: number; ajuste: number; filas: FilaProyeccionEco[] };
   cur: CurAtrasadoEco[];
   matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
   ordenes: OrdenEco[];

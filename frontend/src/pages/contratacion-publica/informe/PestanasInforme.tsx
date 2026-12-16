@@ -12,7 +12,7 @@ import {
   AMBAR, AZUL, BotonIr, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
-import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLS_PROYECCION, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
+import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
 import { NOTA_PROYECCION, Rotulo, TablaRegiones } from './ResumenInforme';
 
 // Pestañas del informe dentro del Dashboard de Contratación Pública (v3.1, 2026-12-16). Cada tema una vez, con su gráfico según el
@@ -130,7 +130,6 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
   const prefs = useColumnPreferences('cp-informe-ordenes', ORDENES_VISIBLES, { columnasBase: 1 });
   const visibles = useMemo(() => ['entidad', ...prefs.visible.filter((x) => COLUMNAS_ORDENES.some((c) => c.key === x && x !== 'entidad'))], [prefs.visible]);
   const lista = todas ? ve.lista : ve.lista.slice(0, 8);
-  const p = inf.proyeccion;
   const ordenesFiltradas = inf.ordenes.filter((o) => !nav.region || (o.region ?? 'SIN_REGION') === nav.region);
   return (
     <div className="dash-pila">
@@ -191,13 +190,6 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
         <EvolucionCartera meses={inf.serie.map((s, i) => ({ clave: s.mes, etiqueta: mesEje(s.mes, anio), vigentes: inf.serieVigentes[i]?.ordenes ?? 0, inician: s.nuevos, terminan: s.finalizan, estimado: i === inf.serie.length - 1 && inf.enCurso }))} />
       </Tarjeta>
 
-      <details className="cp3-plegable" id="proyeccion">
-        <summary>Proyección de {p.etiqueta.toLowerCase()} <span>{dinero(p.prorrateado)} · {plural(p.ordenes, 'orden', 'órdenes')} · {plural(p.puestos, 'puesto', 'puestos')}</span></summary>
-        <div className="cp3-plegable-cuerpo">
-          <TablaFiltrable filas={p.filas} columnas={COLS_PROYECCION} clave={(x) => x.id} vacio="No hay órdenes que sigan en pie el mes siguiente." titulo="Proyección del mes siguiente" />
-          <p className="cp3-pie">Mes completo {dinero(p.mensual)} · por días reales <strong>{dinero(p.prorrateado)}</strong> ({plural(p.parciales, 'orden', 'órdenes')} empiezan o terminan a mitad de mes).</p>
-        </div>
-      </details>
 
       <details className="cp3-plegable">
         <summary>Listado de órdenes <span>{plural(ordenesFiltradas.length, 'orden', 'órdenes')} con sus datos de la orden</span></summary>
@@ -241,7 +233,12 @@ export function TabCur({ inf, nav }: { inf: InformeEconomista; nav: NavCP }) {
           <span className="dash-kpi-d">suma de todas las órdenes</span>
         </div>
       </KpiFila>
-      <Tarjeta titulo="Órdenes con CUR atrasados" hint="CUR: comprobante para cobrar cada mes." accion={k.casos > 0 ? <BotonIr onClick={ir}>Ver en Contratos</BotonIr> : undefined}>
+      <Tarjeta titulo="Órdenes con CUR atrasados" hint="CUR: el comprobante que permite cobrar cada mes de servicio." accion={k.casos > 0 ? <BotonIr onClick={ir}>Ver en Contratos</BotonIr> : undefined}>
+        <ul className="cp3-explica" aria-label="Cómo se calcula">
+          <li><strong>Meses cumplidos:</strong> meses completos de servicio desde el inicio de la orden hasta su fin o hasta el {diaMes(inf.corte)} (lo que llegue antes).</li>
+          <li><strong>Meses sin CUR</strong> = meses cumplidos − CUR registrados en la orden. <strong>Valor por cobrar</strong> = meses sin CUR × valor mensual de la orden.</li>
+          <li><strong>Cuándo aparece:</strong> una orden vigente, desde 2 meses sin CUR (1 mes es normal: el CUR de un mes se emite al siguiente) o si la observación dice «pendiente»; una orden terminada, con cualquier mes sin CUR. Las órdenes por iniciar no aparecen hasta cumplir su primer mes.</li>
+        </ul>
         <TablaFiltrable filas={inf.cur} columnas={COLS_CUR} clave={(x) => x.id} vacio="Ninguna orden tiene CUR atrasados." titulo="CUR atrasados" />
       </Tarjeta>
       {h.length >= 2 && (

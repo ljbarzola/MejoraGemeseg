@@ -290,6 +290,9 @@ export function proyeccionMes(contratos: ContratoEco[], mes: string, corte: stri
 export interface CurAtrasado {
   id: number; entidad: string; numero: string; estado: string; region: string | null; puestos: number; mensual: number;
   mesesCumplidos: number; curDevengado: number; atrasados: number; valor: number; observacion: string | null;
+  /** Para explicar la cifra en pantalla (2026-12-16): se cuentan los meses desde `inicio` hasta `hasta` (el fin de la orden o el corte,
+   *  lo que llegue antes); `motivo` dice por qué la orden aparece. */
+  inicio: string; fin: string; hasta: string; duracion: number | null; motivo: 'FINALIZADA' | 'PENDIENTE_ANOTADO' | 'DOS_O_MAS';
 }
 
 /** Meses completos de la orden ya cumplidos a la fecha de corte (no pasa de su duración). */
@@ -329,6 +332,8 @@ export function curAtrasados(contratos: ContratoEco[], corte: string, f: FiltroE
     out.push({
       id: c.id, entidad: c.entidad, numero: c.numero, estado, region: c.region, puestos: c.puestos,
       mensual: r2(mensual), mesesCumplidos: cumplidos, curDevengado: c.curDevengado, atrasados, valor: r2(atrasados * mensual), observacion: c.observacion,
+      inicio: c.inicio!, fin: c.fin!, hasta: c.fin! < corte ? c.fin! : corte, duracion: duracionDe(c),
+      motivo: estado === 'FINALIZADO' ? 'FINALIZADA' : atrasados >= 2 ? 'DOS_O_MAS' : 'PENDIENTE_ANOTADO',
     });
   }
   return out.sort((a, b) => b.valor - a.valor);

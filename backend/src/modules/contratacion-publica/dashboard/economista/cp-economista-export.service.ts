@@ -31,6 +31,10 @@ const diaMes = (s: string) => dia(s).slice(0, 5);
 const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
 /** Nota corta de cómo se obtiene la proyección del mes en curso (la misma en pantalla). */
 const NOTA_PROYECCION = 'calculada con las órdenes: valor mensual de cada una por los días con servicio del mes';
+/** Cómo sale la cifra de una orden con CUR atrasados (la misma explicación que en pantalla). */
+const calculoCur = (x: any) => `${x.mesesCumplidos} ${x.mesesCumplidos === 1 ? 'mes cumplido' : 'meses cumplidos'} (del ${dia(x.inicio)} al ${dia(x.hasta)}) − ${x.curDevengado} CUR registrados = ${x.atrasados} × ${usd(x.mensual)}`;
+/** Versión corta para el PDF (la fuente del PDF no tiene el signo «−»). */
+const calculoCurPdf = (x: any) => `${x.mesesCumplidos} ${x.mesesCumplidos === 1 ? "cumplido" : "cumplidos"} (${dia(x.inicio)} a ${dia(x.hasta)}) - ${x.curDevengado} CUR = ${x.atrasados} x ${usd(x.mensual)}`;
 const ORIGEN_TXT: Record<string, string> = { real: 'Facturado', calculado: 'Calculado con las órdenes (con filtros)', sin_dato: 'Sin dato cargado' };
 
 export type DatosExport = { informe: any; evolucion?: any; tablero?: any };
@@ -75,10 +79,9 @@ export class CPEconomistaExportService {
       ['Órdenes vigentes que vencen en 30 días', k.vigencia.vencenEn30.ordenes, `${usd(k.vigencia.vencenEn30.mensual)} al mes`],
       ['Órdenes vigentes que vencen en 90 días', inf.vencimientos.en90.ordenes, `de ${inf.vencimientos.en90.de} vigentes · ${usd(inf.vencimientos.en90.mensual)} al mes`],
       ['CUR atrasados: valor por cobrar', k.curAtrasados.valor, `${k.curAtrasados.casos} órdenes sin CUR al día`],
-      [`Proyección de ${inf.proyeccion.etiqueta.toLowerCase()}`, inf.proyeccion.prorrateado, `${inf.proyeccion.ordenes} órdenes · ${inf.proyeccion.puestos} puestos · mes completo ${usd(inf.proyeccion.mensual)}`],
       ['Contratos por completar (sin fechas reales)', inf.datosFaltantes.porCompletar, 'No cuentan en ningún mes hasta completarlos'],
     ], { titulo: `Informe mensual de Contratación Pública · ${inf.etiquetaMes} · ${describirFiltros(inf.filtros)} · corte al ${corte} · valores sin IVA` })
-      .getRows(4, 9)?.forEach((r, i) => { if ([0, 1, 6, 7].includes(i)) r.getCell(2).numFmt = MONEDA; });
+      .getRows(4, 8)?.forEach((r, i) => { if ([0, 1, 6].includes(i)) r.getCell(2).numFmt = MONEDA; });
 
     // 2. Facturación mes a mes
     hoja('Facturación', [{ t: 'Mes', w: 18 }, { t: 'Facturación', w: 18, usd: true }, { t: 'Origen', w: 40 }],
@@ -108,15 +111,11 @@ export class CPEconomistaExportService {
     hoja('Órdenes mes a mes', [{ t: 'Mes', w: 18 }, { t: 'Vigentes al cierre', w: 16 }, { t: 'Puestos vigentes', w: 16 }, { t: 'Inician', w: 10 }, { t: 'Terminan', w: 10 }, { t: 'Entidades con servicio', w: 20 }],
       inf.serie.map((p: any, i: number) => [nombreMes(p.mes), inf.serieVigentes[i]?.ordenes, inf.serieVigentes[i]?.puestos, p.nuevos, p.finalizan, p.entidades]));
 
-    // 7. Proyección
-    hoja(`Proyección ${inf.proyeccion.etiqueta}`, [{ t: 'Entidad', w: 52 }, { t: 'Orden', w: 22 }, { t: 'Estado', w: 16 }, { t: 'Región', w: 12 }, { t: 'Puestos', w: 9 }, { t: 'Inicio', w: 12 }, { t: 'Fin', w: 12 }, { t: 'Días', w: 8 }, { t: 'Mes completo', w: 16, usd: true }, { t: 'Por días reales', w: 16, usd: true }, { t: 'Diferencia', w: 14, usd: true }],
-      inf.proyeccion.filas.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, etiquetaRegion(x.region), x.puestos, dia(x.inicio), dia(x.fin), `${x.dias}/${x.diasMes}`, x.mensual, x.prorrateado, x.ajuste]),
-      { total: ['Total', '', '', '', inf.proyeccion.puestos, '', '', '', inf.proyeccion.mensual, inf.proyeccion.prorrateado, inf.proyeccion.ajuste] });
 
     // 8. CUR y cobros
-    hoja('CUR y cobros', [{ t: 'Entidad', w: 52 }, { t: 'Orden', w: 22 }, { t: 'Estado', w: 14 }, { t: 'Meses cumplidos', w: 12 }, { t: 'CUR devengados', w: 12 }, { t: 'Meses sin CUR', w: 12 }, { t: 'Valor mensual', w: 16, usd: true }, { t: 'Valor por cobrar', w: 16, usd: true }, { t: 'Observación', w: 50 }],
-      inf.cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, x.mesesCumplidos, x.curDevengado, x.atrasados, x.mensual, x.valor, x.observacion]),
-      { total: ['Total', '', '', null, null, inf.cur.reduce((s: number, c: any) => s + c.atrasados, 0), null, k.curAtrasados.valor, ''] });
+    hoja('CUR y cobros', [{ t: 'Entidad', w: 52 }, { t: 'Orden', w: 22 }, { t: 'Estado', w: 14 }, { t: 'Meses cumplidos', w: 12 }, { t: 'CUR devengados', w: 12 }, { t: 'Meses sin CUR', w: 12 }, { t: 'Valor mensual', w: 16, usd: true }, { t: 'Cómo se calcula', w: 62 }, { t: 'Valor por cobrar', w: 16, usd: true }, { t: 'Observación', w: 50 }],
+      inf.cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, x.mesesCumplidos, x.curDevengado, x.atrasados, x.mensual, calculoCur(x), x.valor, x.observacion]),
+      { total: ['Total', '', '', null, null, inf.cur.reduce((s: number, c: any) => s + c.atrasados, 0), null, '', k.curAtrasados.valor, ''] });
 
     // 9. Puestos y regiones (vigentes al corte)
     const s = inf.servicio;
@@ -345,21 +344,21 @@ export class CPEconomistaExportService {
         { t: `Vigentes al ${corte}`, v: String(v.vigentes.ordenes), d: `${v.vigentes.puestos} puestos · ${usd(v.vigentes.mensual)}/mes` },
         { t: 'Por iniciar', v: String(v.porIniciar.ordenes), d: `${v.porIniciar.puestos} puestos · ${usd(v.porIniciar.mensual)}/mes` },
         { t: 'Vencen en 30 días', v: String(v.vencenEn30.ordenes), d: `${usd(v.vencenEn30.mensual)}/mes · en 90 días: ${inf.vencimientos.en90.ordenes}`, color: v.vencenEn30.ordenes ? AMBAR : TINTA },
-        { t: `Proyección de ${inf.proyeccion.etiqueta.toLowerCase()}`, v: usd(inf.proyeccion.prorrateado), d: `${plural(inf.proyeccion.ordenes, 'orden', 'órdenes')} · ${inf.proyeccion.puestos} puestos` },
       ], y);
       const lw = W * 0.42;
       tituloBloque('Vencimientos por mes', X0, y, lw, `Valor mensual que se deja de facturar. ${mesMin(inf.mes).replace(/^./, (q) => q.toUpperCase())}: desde el ${corte}.`);
       columnas(X0, y + 30, lw, 170, inf.vencimientos.meses.map((m: any) => ({ e: mesEje(m.mes, anio), v: m.mensual, nota: plural(m.ordenes, 'orden', 'órdenes') })), AMBAR);
       const tx = X0 + lw + 20, tw2 = W - lw - 20;
       tituloBloque(`Vencen en 90 días: ${inf.vencimientos.en90.ordenes} de ${inf.vencimientos.en90.de}`, tx, y, tw2);
-      tabla(tx, y + 17, [{ t: 'Entidad', w: tw2 - 230 }, { t: 'Orden', w: 90 }, { t: 'Fin', w: 50 }, { t: 'Valor mensual', w: 90, a: 'right' }],
+      const finVencen = tabla(tx, y + 17, [{ t: 'Entidad', w: tw2 - 230 }, { t: 'Orden', w: 90 }, { t: 'Fin', w: 50 }, { t: 'Valor mensual', w: 90, a: 'right' }],
         inf.vencimientos.lista.map((x: any) => [x.entidad, x.numero, dia(x.fin).slice(0, 5), usd(x.mensual)]), { max: 16 });
-      y += 30 + 170 + 14;
+      // La lista de «Vencen en 90 días» puede bajar más que el gráfico: el bloque de CUR va debajo de lo que termine más abajo.
+      y = Math.max(y + 30 + 170 + 14, finVencen + 12);
       const cur = inf.cur;
-      tituloBloque(`CUR atrasados: ${plural(cur.length, 'orden', 'órdenes')} · ${usd(k.curAtrasados.valor)} por cobrar`, X0, y, W, 'CUR: comprobante para cobrar cada mes.');
-      tabla(X0, y + 28, [{ t: 'Entidad', w: 220 }, { t: 'Orden', w: 120 }, { t: 'Estado', w: 70 }, { t: 'Meses sin CUR', w: 70, a: 'right' }, { t: 'Valor por cobrar', w: 90, a: 'right' }, { t: 'Observación', w: W - 570 }],
-        cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, x.atrasados, usd(x.valor), x.observacion ?? '']),
-        { total: ['Total', '', '', cur.reduce((s: number, q: any) => s + q.atrasados, 0), usd(k.curAtrasados.valor), ''], max: 8 });
+      tituloBloque(`CUR atrasados: ${plural(cur.length, 'orden', 'órdenes')} · ${usd(k.curAtrasados.valor)} por cobrar`, X0, y, W, 'CUR: comprobante para cobrar cada mes. Meses cumplidos desde el inicio hasta el fin de la orden o el corte, menos los CUR registrados.');
+      tabla(X0, y + 28, [{ t: 'Entidad', w: 160 }, { t: 'Orden', w: 100 }, { t: 'Estado', w: 58 }, { t: 'Cómo se calcula', w: 300 }, { t: 'Valor por cobrar', w: 80, a: 'right' }, { t: 'Observación', w: W - 698 }],
+        cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, calculoCurPdf(x), usd(x.valor), x.observacion ?? '']),
+        { total: ['Total', '', '', `${cur.reduce((s: number, q: any) => s + q.atrasados, 0)} meses sin CUR`, usd(k.curAtrasados.valor), ''], max: 8 });
 
       // ---------------------------------------------------------------- 4. Puestos, regiones y entidades
       doc.addPage();
