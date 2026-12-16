@@ -519,7 +519,7 @@ export interface ChipExtra {
  * filtros: va justo debajo de la barra de la tabla. `extra` suma filtros que no son de columna (p. ej. el
  * alcance «mis clientes» que llega del Dashboard).
  */
-export function ChipsFiltros<T>({ cf, extra = [] }: { cf: ColumnFilters<T>; extra?: ChipExtra[] }) {
+export function ChipsFiltros<T>({ cf, extra = [], visibles }: { cf: ColumnFilters<T>; extra?: ChipExtra[]; /** Filas que quedan tras los filtros `extra` (si filtran filas). */ visibles?: number }) {
   const cantidad = cf.chips.length + extra.length;
   if (cantidad === 0) return null;
   return (
@@ -542,7 +542,7 @@ export function ChipsFiltros<T>({ cf, extra = [] }: { cf: ColumnFilters<T>; extr
         </span>
       ))}
       <span className="cf-chips-total" role="status">
-        {cf.filas.length === cf.total ? `${cf.total} filas` : `${cf.filas.length} de ${cf.total}`}
+        {(visibles ?? cf.filas.length) === cf.total ? `${cf.total} filas` : `${visibles ?? cf.filas.length} de ${cf.total}`}
       </span>
     </div>
   );

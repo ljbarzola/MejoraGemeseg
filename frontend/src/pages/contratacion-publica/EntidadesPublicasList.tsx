@@ -42,6 +42,7 @@ import OperacionesPageHeader from '../../components/operaciones/OperacionesPageH
 import EntidadFormModal from '../../components/entidades/EntidadFormModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import MovidoAConfiguracion from '../../components/common/MovidoAConfiguracion';
+import { filtrosDeEnlace, idsDeEnlace } from '../../utils/enlacesDashboardCP';
 
 // La revisión de Drive es una sola consulta, pero no hace falta repetirla si la
 // persona entra y sale de la pantalla: se reutiliza el último resultado 2 min.
@@ -262,7 +263,14 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       return { key, etiqueta: c.nombre, tipo: 'texto', getValue: (e) => { const v = dato(e); return v === undefined || v === null ? null : String(v); } };
     }),
   ];
-  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']) } });
+  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
+
+  // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
+  const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(params));
+  const quitarDelDashboard = () => {
+    setDelDashboard(null);
+    setParams((p) => { p.delete('ids'); p.delete('que'); return p; }, { replace: true });
+  };
 
   // Una columna oculta que tiene filtro activo se muestra, para que se vea qué está filtrando.
   for (const c of columnasElegibles) {
@@ -270,13 +278,14 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   }
 
   const filtered = cf.filas.filter((e) => {
+    if (delDashboard && !delDashboard.ids.has(e.id)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return e.nombre.toLowerCase().includes(q) || (e.ruc || '').toLowerCase().includes(q);
   });
 
-  const hayFiltros = !!search || cf.hayFiltros;
-  const limpiarTodo = () => { setSearch(''); cf.limpiar(); };
+  const hayFiltros = !!search || cf.hayFiltros || !!delDashboard;
+  const limpiarTodo = () => { setSearch(''); cf.limpiar(); if (delDashboard) quitarDelDashboard(); };
 
   const { filas, thProps, ordenDe } = useSortableTable(
     filtered,
@@ -542,7 +551,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         </div>
       </div>
 
-      <ChipsFiltros cf={cf} />
+      <ChipsFiltros cf={cf} visibles={filtered.length} extra={delDashboard ? [{ id: 'dashboard', etiqueta: 'Del Dashboard', texto: delDashboard.que, onQuitar: quitarDelDashboard }] : []} />
 
       <div className="admin-section">
         {loading ? (

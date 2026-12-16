@@ -6534,3 +6534,21 @@ textarea.chat-input {
   white-space: nowrap;
 }
 .tarea-proyecto--sin { font-style: italic; }
+
+/* Lista de Contratos (2026-12-16): 10 columnas con Provincia, Fecha de inicio y Fecha de fin. `.resizable-table` es
+   `table-layout: fixed`: sin anchos cada columna recibe una parte igual y se cortan los encabezados. «Entidad» no lleva ancho:
+   se queda con lo que sobra y su nombre puede ocupar dos líneas. */
+.contratos-tabla { min-width: 1080px; }
+.contratos-tabla th, .contratos-tabla td { padding-left: 10px; padding-right: 10px; }
+.contratos-tabla th { white-space: normal; line-height: 1.25; }
+.resizable-table.contratos-tabla th:nth-child(1) { width: 150px; }
+.resizable-table.contratos-tabla th:nth-child(3) { width: 88px; }
+.resizable-table.contratos-tabla th:nth-child(4) { width: 110px; }
+.resizable-table.contratos-tabla th:nth-child(5) { width: 120px; }
+.resizable-table.contratos-tabla th:nth-child(6) { width: 108px; }
+.resizable-table.contratos-tabla th:nth-child(7) { width: 104px; }
+.resizable-table.contratos-tabla th:nth-child(8) { width: 102px; }
+.resizable-table.contratos-tabla th:nth-child(9) { width: 106px; }
+.contratos-tabla td:nth-child(1) { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contratos-tabla td:nth-child(2) { white-space: normal; }
+.contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; }

@@ -1,0 +1,197 @@
+import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
+import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
+import { ColumnasMes, RankingCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
+import type { InformeEconomista, RegionEco } from '../../../services/contratacion-publica.service';
+import { BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
+import './informePortada.css';
+
+// Portada del informe (pestaña «Resumen», v3.1 2026-12-16): lo básico del mes, siempre al día. Cada cifra y cada tarjeta lleva a su
+// detalle con los mismos filtros (Mes, Tipo, Región). Una sola medida de dinero: el $ del mes calculado con las órdenes (el mes en
+// curso, estimado al día de hoy). «Órdenes del mes» = las que tuvieron servicio en el mes: cuadran con el $ y con la tabla de regiones.
+
+/** Las columnas de «Facturación mes a mes»: las comparten el Resumen y el PDF. */
+export function columnasFacturacion(inf: InformeEconomista) {
+  const anio = inf.mes.slice(0, 4);
+  return inf.ventasMes.map((v) => ({
+    clave: v.mes, etiqueta: mesEje(v.mes, anio), valor: v.valor, estimado: v.origen === 'estimado',
+    nota: v.origen === 'estimado' ? `est. ${diaMes(inf.corte)}` : undefined,
+    detalle: v.origen === 'estimado' ? `estimado del mes completo con las órdenes al ${diaMes(inf.corte)}` : 'clic para ver ese mes',
+  }));
+}
+
+export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; nav: NavCP }) {
+  const k = inf.kpis;
+  const va = k.ventasAnio;
+  const corte = diaMes(inf.corte);
+  const mesTxt = soloMes(inf.mes).toLowerCase();
+  const previo = mesAbrev(sumarMes(inf.mes, -1));
+  const top = inf.entidadesMes.slice(0, 5);
+  const otros = inf.entidadesMes.slice(5);
+  const vence = inf.vencimientos;
+  const df = inf.datosFaltantes;
+  const r = inf.resumenMes;
+  const rango = va.desde && va.hasta ? `${mesAbrev(va.desde).replace('.', '')}–${mesAbrev(va.hasta)}` : '';
+  const idsMes = r.activos.map((a) => a.id);
+
+  return (
+    <div className="dash-pila">
+      <KpiFila className="cp3-kpis dash-kpis--cuatro">
+        <button type="button" className="dash-kpi" onClick={() => nav.tab('facturacion')}>
+          <span className="dash-kpi-t">Facturación de {mesTxt}{k.mes.estimado ? ` (estimada al ${corte})` : ''}</span>
+          <span className="dash-kpi-v">{dinero(k.mes.facturado)}</span>
+          <span className="dash-kpi-d"><Variacion pct={k.mes.variacionPct} contra={previo} /></span>
+          <span className="cp3-ir">Ver facturación</span>
+        </button>
+        <button type="button" className="dash-kpi" onClick={() => nav.tab('facturacion')}>
+          <span className="dash-kpi-t">Acumulado {inf.mes.slice(0, 4)} {rango && `(${rango})`}</span>
+          <span className="dash-kpi-v">{dinero(va.total)}</span>
+          <span className="dash-kpi-d">Promedio {dinero(va.promedio)}/mes</span>
+          <span className="cp3-ir">Ver mes a mes</span>
+        </button>
+        <button type="button" className="dash-kpi" onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>
+          <span className="dash-kpi-t">Órdenes con servicio en {mesTxt}</span>
+          <span className="dash-kpi-v">{r.contratos}</span>
+          <span className="dash-kpi-d">{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {k.vigencia.vigentes.ordenes} vigentes al {diaMes(k.vigencia.corte)}</span>
+          <span className="cp3-ir">Ver en Contratos</span>
+        </button>
+        <button type="button" className={`dash-kpi${k.curAtrasados.casos > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('cur')}>
+          <span className="dash-kpi-t">CUR atrasados por cobrar</span>
+          <span className="dash-kpi-v">{dinero(k.curAtrasados.valor)}</span>
+          <span className="dash-kpi-d">{k.curAtrasados.casos === 0 ? 'Todo al día' : `${plural(k.curAtrasados.casos, 'orden', 'órdenes')} sin CUR al día`}</span>
+          <span className="cp3-ir">Ver CUR y cobros</span>
+        </button>
+      </KpiFila>
+
+      <ul className="cp3-avisos" aria-label="Avisos">
+        {vence.en90.ordenes > 0 && (
+          <li className="cp3-aviso--ambar">
+            <Clock size={16} aria-hidden />
+            <span><strong>{vence.en90.ordenes} de {vence.en90.de}</strong> órdenes vigentes vencen en 90 días ({dinero(vence.en90.mensual)}/mes)</span>
+            <button type="button" onClick={() => nav.contratos(vence.en90.ids, queFiltros(nav, `Vencen en 90 días desde el ${corte}`))}>Ver cuáles</button>
+          </li>
+        )}
+        {df.porCompletar > 0 && (
+          <li className="cp3-aviso--ambar">
+            <AlertTriangle size={16} aria-hidden />
+            <span><strong>{df.porCompletar}</strong> contratos por completar (sin fechas reales)</span>
+            <button type="button" onClick={() => nav.contratos(df.porCompletarIds, 'Por completar')}>Completar</button>
+          </li>
+        )}
+        {vence.en90.ordenes === 0 && df.porCompletar === 0 && (
+          <li className="cp3-aviso--ok"><CheckCircle2 size={16} aria-hidden /><span>Sin vencimientos en 90 días y datos completos</span></li>
+        )}
+      </ul>
+
+      <div className="cp3-grid cp3-grid--portada">
+        <Tarjeta
+          titulo={`Facturación mes a mes · ${inf.mes.slice(0, 4)}`}
+          hint={va.estimado ? `${soloMes(va.estimado.mes)}: estimado al ${corte}. Clic en un mes para verlo.` : 'Clic en un mes para verlo.'}
+          accion={<BotonIr onClick={() => nav.tab('facturacion')}>Ver detalle</BotonIr>}
+        >
+          <ColumnasMes
+            columnas={columnasFacturacion(inf)} aria={`Facturación de ${inf.mes.slice(0, 4)} mes a mes`} alto={232} resaltar={inf.mes}
+            promedio={va.meses > 1 ? { valor: va.promedio, texto: 'Promedio' } : null}
+            onClick={(c) => nav.tab('facturacion', { mes: c.clave })}
+          />
+        </Tarjeta>
+        <Tarjeta
+          titulo="Órdenes que vencen"
+          hint={`Valor mensual que se deja de facturar, desde el ${corte}.`}
+          accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'vencen-pronto' })}>Ver detalle</BotonIr>}
+        >
+          <ColumnasMes
+            columnas={vence.meses.slice(0, 4).map((m) => ({ clave: m.mes, etiqueta: mesEje(m.mes, inf.mes.slice(0, 4)), valor: m.mensual, nota: plural(m.ordenes, 'orden', 'órdenes'), detalle: `${plural(m.ordenes, 'orden', 'órdenes')} · ${plural(m.puestos, 'puesto', 'puestos')} · clic para verlas` }))}
+            aria="Órdenes que vencen por mes" color="#b7791f" alto={232}
+            onClick={(c) => { const m = vence.meses.find((x) => x.mes === c.clave); if (m) nav.contratos(m.ids, queFiltros({ ...nav, mes: m.mes }, 'Vencen en')); }}
+          />
+        </Tarjeta>
+      </div>
+
+      <div className="cp3-grid cp3-grid--2">
+        <Tarjeta
+          titulo={`Principales entidades de ${mesTxt}`}
+          hint={inf.concentracion.filas.length >= 3 ? `Las 3 primeras del año suman el ${inf.concentracion.top3Pct}%.` : 'Clic en una entidad para ver sus órdenes.'}
+          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver entidades</BotonIr>}
+        >
+          <RankingCP
+            filas={top.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
+            limite={5}
+            onClick={(f) => nav.contratos(r.activos.filter((a) => a.entidadId === Number(f.clave)).map((a) => a.id), queFiltros(nav, f.etiqueta))}
+            pie={otros.length > 0 ? `y ${plural(otros.length, 'entidad', 'entidades')} más: ${compactoUsd(otros.reduce((s, e) => s + e.prorrateado, 0))}` : undefined}
+            vacio="Sin órdenes con servicio en este mes."
+          />
+        </Tarjeta>
+        <Tarjeta
+          titulo={`Dónde se factura · ${mesTxt}`}
+          hint="Clic en una región para ver su actividad."
+          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver por región</BotonIr>}
+        >
+          <TablaRegiones filas={r.porRegion} total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
+            anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades
+            onRegion={nav.region ? undefined : (reg) => nav.tab('entidades', { region: reg })} />
+        </Tarjeta>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Región × entidades, órdenes, puestos y $ del mes (todo de las órdenes con servicio en el mes, así que la fila de total cuadra con
+ * «Facturación del mes» y con «Órdenes con servicio»). Con `anterior`, una columna de variación del $ frente al mes anterior.
+ */
+export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, sinEntidades, primera = 'Región' }: {
+  filas: RegionEco[];
+  total: { entidades: number; contratos: number; puestos: number; prorrateado: number };
+  anterior?: RegionEco[];
+  mesAnterior?: string;
+  onRegion?: (region: string) => void;
+  /** Sin la columna «Entidades» (una entidad con órdenes en dos regiones cuenta en las dos). */
+  sinEntidades?: boolean;
+  /** Título de la primera columna («Región» o «Provincia»). */
+  primera?: string;
+}) {
+  const vis = filas.filter((x) => x.contratos > 0 || (anterior?.find((a) => a.region === x.region)?.contratos ?? 0) > 0);
+  if (vis.length === 0) return <p className="cp3-vacio">Sin órdenes con servicio en este mes.</p>;
+  const max = Math.max(1, ...vis.map((x) => x.prorrateado));
+  const varTxt = (a: number, b: number | undefined) => {
+    if (b == null || b === 0) return a > 0 ? <span className="cp3-sube">nuevo</span> : '—';
+    const p = ((a - b) / b) * 100;
+    if (Math.abs(p) < 0.05) return <span style={{ color: '#718096' }}>igual</span>;
+    return <span className={p >= 0 ? 'cp3-sube' : 'cp3-baja'}>{p >= 0 ? '▲' : '▼'} {Math.abs(p).toFixed(1)}%</span>;
+  };
+  return (
+    <table className="cp3-tabla">
+      <thead>
+        <tr>
+          <th>{primera}</th>{!sinEntidades && <th className="der">Entidades</th>}<th className="der">Órdenes</th><th className="der">Puestos</th><th className="der">$ del mes</th>
+          <th style={{ width: anterior ? '16%' : '24%' }}>%</th>
+          {anterior && <th className="der">vs. {mesAnterior ? mesAbrev(mesAnterior) : 'mes anterior'}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {vis.map((x) => (
+          <tr key={x.region} className={onRegion ? 'cp3-fila-clic' : undefined} onClick={onRegion ? () => onRegion(x.region) : undefined}
+            tabIndex={onRegion ? 0 : undefined} onKeyDown={onRegion ? (e) => { if (e.key === 'Enter') onRegion(x.region); } : undefined}
+            title={onRegion ? `Ver ${x.etiqueta}` : undefined}>
+            <td><i style={{ background: COLOR_REGION[x.region] ?? '#2b6cb0' }} />{onRegion ? <span className="cp3-link">{x.etiqueta}</span> : x.etiqueta}</td>
+            {!sinEntidades && <td className="der">{x.entidades}</td>}
+            <td className="der">{x.contratos}</td>
+            <td className="der">{x.puestos}</td>
+            <td className="der"><strong>{dinero(x.prorrateado)}</strong></td>
+            <td className="cp3-pct"><span className="cp3-barrita" style={{ width: `${Math.max(2, (x.prorrateado / max) * 70)}px`, background: COLOR_REGION[x.region] ?? '#2b6cb0' }} />{x.pct}%</td>
+            {anterior && <td className="der cp3-var">{varTxt(x.prorrateado, anterior.find((a) => a.region === x.region)?.prorrateado)}</td>}
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>Total</td>{!sinEntidades && <td className="der">{total.entidades}</td>}<td className="der">{total.contratos}</td><td className="der">{total.puestos}</td>
+          <td className="der">{dinero(total.prorrateado)}</td><td>100%</td>
+          {anterior && <td className="der cp3-var">{varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}</td>}
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+

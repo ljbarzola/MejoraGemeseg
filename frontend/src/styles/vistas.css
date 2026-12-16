@@ -390,3 +390,8 @@ a.enlace-entidad:focus-visible {
 .puestos-turno-barra { display: flex; height: 8px; margin-top: 12px; background: #edf2f7; border-radius: 4px; overflow: hidden; }
 .puestos-turno-barra span { display: block; height: 100%; }
 .puestos-turno-total { margin: 8px 0 0; font-size: 12.5px; color: #4a5568; }
+/* Mapa de CP v3.1 (2026-12-16): provincias y filas de la lista con clic hacia la lista de entidades */
+.mapa-cp-lienzo--clic .leaflet-interactive { cursor: pointer; }
+.mapa-cp-item { display: block; width: 100%; padding: 3px 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.mapa-cp-item:hover { background: #f1f5f9; }
+.mapa-cp-lista .mapa-cp-item { width: calc(100% + 12px); }

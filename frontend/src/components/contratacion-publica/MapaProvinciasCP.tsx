@@ -3,44 +3,70 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { LIMITES_ECUADOR, capaBase } from '../ventas/mapa/mapa-comun';
 import { dinero } from '../ventas/dashboard/DashboardBits';
-import type { DashboardCP } from '../../services/contratacion-publica.service';
 
-// Mapa de calor por provincia del Dashboard de Contratación Pública (2026-12-09): cada provincia se pinta de
-// más claro a más oscuro según la cifra que se elija (entidades, puestos o valor vigente). Los límites vienen
-// de geoBoundaries (licencia CC0, `assets/ecuador-provincias.json`, simplificado) y el fondo es OpenStreetMap:
-// sin llaves de pago. Galápagos queda fuera del encuadre (alejaría todo el mapa): sale en la lista de al lado.
+// Mapa por provincia del Dashboard de Contratación Pública (2026-12-09; v3.1 2026-12-16). Cada provincia se pinta de claro a oscuro
+// según la cifra elegida. Al pasar el ratón se ven las entidades de esa provincia (lista corta) y al hacer clic se abre la lista con
+// esas entidades (`onElegir`). Límites: geoBoundaries (CC0, `assets/ecuador-provincias.json`); fondo OpenStreetMap. Galápagos queda
+// fuera del encuadre y sale en la lista de al lado. Escala azul de un solo tono (dato neutro: el rojo es para alarmas).
 
-type Provincia = DashboardCP['mapa']['provincias'][number];
+export interface ProvinciaMapa {
+  provincia: string;
+  entidades: number;
+  publicas: number;
+  privadas: number;
+  ordenes?: number;
+  puestos: number;
+  valor: number;
+  /** Nombres de las entidades (para la lista corta del cuadro). */
+  nombres?: string[];
+}
 type Metrica = 'entidades' | 'puestos' | 'valor';
 
-const METRICAS: { clave: Metrica; etiqueta: string; titulo: string }[] = [
-  { clave: 'entidades', etiqueta: 'Entidades', titulo: 'Cuántas entidades hay en cada provincia' },
-  { clave: 'puestos', etiqueta: 'Puestos', titulo: 'Puestos de servicio de los contratos activos' },
-  { clave: 'valor', etiqueta: 'Valor vigente', titulo: 'Valor de los contratos vigentes hoy' },
-];
-
-// De amarillo claro al rojo-naranja de Gemeseg (--naranja #EE3B1B, más oscuro al final): se distingue bien sobre el mapa.
-const CLARO: [number, number, number] = [254, 224, 160];
-const OSCURO: [number, number, number] = [190, 30, 15];
+const CLARO: [number, number, number] = [214, 230, 250];
+const OSCURO: [number, number, number] = [26, 63, 128];
 const mezcla = (t: number) => `rgb(${CLARO.map((c, i) => Math.round(c + (OSCURO[i] - c) * t)).join(',')})`;
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
-const cifra = (p: Provincia, m: Metrica) => (m === 'entidades' ? p.entidades : m === 'puestos' ? p.puestos : p.valor);
+const cifra = (p: ProvinciaMapa, m: Metrica) => (m === 'entidades' ? p.entidades : m === 'puestos' ? p.puestos : p.valor);
 const texto = (v: number, m: Metrica) => (m === 'valor' ? dinero(v) : String(v));
+const MAX_NOMBRES = 6;
 
-const tooltipHtml = (nombre: string, p: Provincia | undefined) =>
-  p
-    ? `<strong>${nombre}</strong><br/>${p.entidades} entidad(es): ${p.publicas} pública(s) · ${p.privadas} privada(s)<br/>${p.puestos} puesto(s) · ${dinero(p.valor)} vigente`
-    : `<strong>${nombre}</strong><br/><span style="color:#718096">Sin entidades</span>`;
+function tooltipHtml(nombre: string, p: ProvinciaMapa | undefined, etiquetaValor: string, clic: boolean) {
+  if (!p) return `<strong>${esc(nombre)}</strong><br/><span style="color:#718096">Sin entidades</span>`;
+  const nombres = p.nombres ?? [];
+  const lista = nombres.length
+    ? `<ul style="margin:4px 0 2px;padding-left:16px">${nombres.slice(0, MAX_NOMBRES).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>${nombres.length > MAX_NOMBRES ? `<span style="color:#718096">y ${nombres.length - MAX_NOMBRES} más</span><br/>` : ''}`
+    : '';
+  const ordenes = p.ordenes != null ? ` · ${plural(p.ordenes, 'orden', 'órdenes')}` : '';
+  return `<strong>${esc(nombre)}: ${plural(p.entidades, 'entidad', 'entidades')}</strong>${lista}`
+    + `<span style="color:#4a5568">${plural(p.puestos, 'puesto', 'puestos')}${ordenes} · ${dinero(p.valor)} ${esc(etiquetaValor)}</span>`
+    + (clic ? '<br/><span style="color:#2b6cb0;font-weight:600">Clic para ver la lista</span>' : '');
+}
 
-export default function MapaProvinciasCP({ provincias }: { provincias: Provincia[] }) {
+export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes', onElegir }: {
+  provincias: ProvinciaMapa[];
+  /** Cómo se llama el dinero del mapa («del mes»). */
+  etiquetaValor?: string;
+  /** Clic en una provincia (mapa o lista): abre la lista de esas entidades. */
+  onElegir?: (provincia: string) => void;
+}) {
   const [metrica, setMetrica] = useState<Metrica>('entidades');
   const [geo, setGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [falloGeo, setFalloGeo] = useState(false);
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
   const capa = useRef<L.GeoJSON | null>(null);
+  const elegir = useRef(onElegir);
+  elegir.current = onElegir;
+
+  const METRICAS: { clave: Metrica; etiqueta: string; titulo: string }[] = [
+    { clave: 'entidades', etiqueta: 'Entidades', titulo: 'Entidades por provincia' },
+    { clave: 'puestos', etiqueta: 'Puestos', titulo: 'Puestos por provincia' },
+    { clave: 'valor', etiqueta: `$ ${etiquetaValor}`, titulo: `$ ${etiquetaValor} por provincia` },
+  ];
 
   // Los límites pesan ~150 KB: se piden solo al abrir esta pantalla.
   useEffect(() => {
@@ -77,63 +103,71 @@ export default function MapaProvinciasCP({ provincias }: { provincias: Provincia
         const p = porNombre.get(sinTildes(String(f?.properties?.n ?? '')));
         const v = p ? cifra(p, metrica) : 0;
         return v > 0
-          ? { color: '#fff', weight: 1.2, fillColor: mezcla(0.12 + 0.88 * (v / maximo)), fillOpacity: 0.82 }
+          ? { color: '#fff', weight: 1.2, fillColor: mezcla(0.15 + 0.85 * (v / maximo)), fillOpacity: 0.85 }
           : { color: '#a0aec0', weight: 1, fillColor: '#edf2f7', fillOpacity: 0.28 };
       },
       onEachFeature: (f, layer) => {
         const nombre = String(f.properties?.n ?? '');
-        layer.bindTooltip(tooltipHtml(nombre, porNombre.get(sinTildes(nombre))), { sticky: true });
+        const p = porNombre.get(sinTildes(nombre));
+        layer.bindTooltip(tooltipHtml(p?.provincia ?? nombre, p, etiquetaValor, !!p && !!elegir.current), { sticky: true });
+        if (p) {
+          layer.on('click', () => elegir.current?.(p.provincia));
+          layer.on('mouseover', () => (layer as L.Path).setStyle({ weight: 2.4, color: '#100F31' }));
+          layer.on('mouseout', () => g.resetStyle(layer as L.Path));
+        }
       },
     }).addTo(m);
     capa.current = g;
-  }, [geo, porNombre, metrica, maximo]);
+  }, [geo, porNombre, metrica, maximo, etiquetaValor]);
 
   const galapagos = porNombre.get('galapagos');
+  const titulo = METRICAS.find((x) => x.clave === metrica)!.titulo;
 
   return (
     <div className="mapa-cp">
       <div className="mapa-cp-mapa">
         <div className="mapa-cp-metricas" role="group" aria-label="Qué pintar en el mapa">
           {METRICAS.map((x) => (
-            <button
-              key={x.clave}
-              type="button"
-              className={`mapa-cp-metrica${metrica === x.clave ? ' activa' : ''}`}
-              aria-pressed={metrica === x.clave}
-              title={x.titulo}
-              onClick={() => setMetrica(x.clave)}
-            >
+            <button key={x.clave} type="button" className={`mapa-cp-metrica${metrica === x.clave ? ' activa' : ''}`} aria-pressed={metrica === x.clave} title={x.titulo} onClick={() => setMetrica(x.clave)}>
               {x.etiqueta}
             </button>
           ))}
         </div>
-        <div ref={contenedor} className="mapa-cp-lienzo" role="img" aria-label="Mapa de calor de Ecuador por provincia" />
+        <div ref={contenedor} className={`mapa-cp-lienzo${onElegir ? ' mapa-cp-lienzo--clic' : ''}`} role="img" aria-label={`Mapa de Ecuador: ${titulo.toLowerCase()}`} />
         {falloGeo && <p className="mapa-cp-nota">No se pudieron cargar los límites de las provincias; la lista de la derecha sigue siendo válida.</p>}
         <div className="mapa-cp-leyenda" aria-hidden="true">
           <span>0</span>
-          <span className="mapa-cp-gradiente" />
+          <span className="mapa-cp-gradiente" style={{ background: `linear-gradient(90deg, ${mezcla(0.15)}, ${mezcla(1)})` }} />
           <span>{texto(maximo, metrica)}</span>
         </div>
       </div>
 
       <div className="mapa-cp-lista">
-        <h4>{METRICAS.find((x) => x.clave === metrica)!.titulo}</h4>
+        <h4>{titulo}</h4>
         {ranking.length === 0 ? (
-          <p className="mapa-cp-nota">Ninguna provincia tiene {metrica === 'valor' ? 'valor de contratos vigentes' : metrica === 'puestos' ? 'puestos en contratos activos' : 'entidades'}.</p>
+          <p className="mapa-cp-nota">Ninguna provincia tiene datos con estos filtros.</p>
         ) : (
           <ol>
-            {ranking.slice(0, 12).map((p) => (
-              <li key={p.provincia}>
-                <div className="mapa-cp-fila">
-                  <span className="mapa-cp-nombre" title={p.provincia}>{p.provincia}</span>
-                  <strong>{texto(cifra(p, metrica), metrica)}</strong>
-                </div>
-                <div className="mapa-cp-barra"><div style={{ width: `${Math.max(3, Math.round((cifra(p, metrica) / maximo) * 100))}%`, background: mezcla(0.12 + 0.88 * (cifra(p, metrica) / maximo)) }} /></div>
-              </li>
-            ))}
+            {ranking.slice(0, 10).map((p) => {
+              const cuerpo = (
+                <>
+                  <div className="mapa-cp-fila">
+                    <span className="mapa-cp-nombre" title={p.nombres?.join(', ') ?? p.provincia}>{p.provincia}</span>
+                    <strong>{texto(cifra(p, metrica), metrica)}</strong>
+                  </div>
+                  <div className="mapa-cp-barra"><div style={{ width: `${Math.max(3, Math.round((cifra(p, metrica) / maximo) * 100))}%`, background: mezcla(0.15 + 0.85 * (cifra(p, metrica) / maximo)) }} /></div>
+                </>
+              );
+              return (
+                <li key={p.provincia}>
+                  {onElegir ? <button type="button" className="mapa-cp-item" onClick={() => onElegir(p.provincia)} title={`Ver las ${plural(p.entidades, 'entidad', 'entidades')} de ${p.provincia}`}>{cuerpo}</button> : cuerpo}
+                </li>
+              );
+            })}
           </ol>
         )}
-        {galapagos && <p className="mapa-cp-nota">Galápagos no se ve en el mapa (queda lejos del continente): {galapagos.entidades} entidad(es), {galapagos.puestos} puesto(s).</p>}
+        {ranking.length > 10 && <p className="mapa-cp-nota" style={{ color: '#718096' }}>y {ranking.length - 10} provincias más en el mapa.</p>}
+        {galapagos && <p className="mapa-cp-nota">Galápagos no se ve en el mapa: {plural(galapagos.entidades, 'entidad', 'entidades')}, {plural(galapagos.puestos, 'puesto', 'puestos')}.</p>}
       </div>
     </div>
   );

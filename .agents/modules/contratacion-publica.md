@@ -216,7 +216,7 @@ Ver «Informe mensual en Word con la plantilla de la empresa».
 - `asignarGuardia`, `removeGuardia` y `remove` de `CPPuestosService` y la importación de contratos escriben el historial de puestos de cada persona (ver operaciones.md). `asignarGuardia/removeGuardia` reciben `{ userId, origen }` como último parámetro.
 
 ## Datos de la orden y carga del Excel del área (2026-12-16)
-Parte de datos del reporte del economista (análisis: `_informes-equipo/cp-economista-analisis.md`). El rediseño del dashboard como informe mensual NO está aquí: sigue en revisión en la rama `claude/cp-reporte-economista`.
+Parte de datos del reporte del economista (análisis: `_informes-equipo/cp-economista-analisis.md`). El dashboard como informe mensual está en «Dashboard como informe mensual (v3.1)», abajo.
 - **Tablas nuevas (aditivas, sin modelo Prisma, se leen por SQL):** `CPContratoEconomia` (1 fila por contrato: lugar del servicio, provincia, región, puestos contratados, horas del servicio 24/12/10/8, armamento, supervisor, duración en meses, CUR devengados, observación, baja por mutuo acuerdo, origen CARGA|MANUAL; más las 10 columnas del Excel del área: `armaLetal, armaMovil, armaFogueo, armaTraumatica, sinArma, decomiso`, `facturaMensualArea`, `variacionEmisionCur`, `variacionDesembolso`, `estadoArea`) y `CPFotoMensual` (companyId, mes, tipo FOTO|FACTURADO_AREA, JSON; hoy solo la llena el script con el facturado histórico del área). Las crea `CPDashboardModule.onModuleInit` con `IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` desde `dashboard/economista/cp-economista.schema.ts`.
 - **API:** `GET/PUT contratacion-publica/contratos/:id/economia` (`cp-contrato-economia.{controller,service}.ts`; ver: OPERACIONES o CONTRATACION_PUBLICA, guardar: write; valida la empresa). Las columnas nuevas solo se tocan si vienen en la petición: un cliente que no las envía no borra lo que ya cargó el Excel.
 - **Pantalla:** Operaciones/CP → detalle del contrato → botón «Datos de la orden» (`ContratoEconomiaModal.tsx`).
@@ -226,3 +226,16 @@ Parte de datos del reporte del economista (análisis: `_informes-equipo/cp-econo
 
 ## Avisos de datos pendientes (2026-12-16)
 Contratación Pública tiene sus propios avisos (`ORDEN_REPETIDA`: mismo número de orden en dos contratos; `ORDEN_SIN_FECHAS`: orden cargada con fechas provisionales) en el Dashboard y en Contratos, con acceso rápido al contrato. Solo los ve quien tiene la sección Contratación Pública. Detalle y funcionamiento: `operaciones.md`, «Avisos de datos pendientes».
+
+## Dashboard como informe mensual (v3.1, 2026-12-16)
+Rama `claude/cp-dashboard-v3` (trae de `claude/cp-reporte-economista` el servicio `dashboard/economista/*` y las pestañas `pages/contratacion-publica/informe/*`). Revisión de partida: `_informes-equipo/cp-dashboard-revision-independiente.md`.
+- **API** `contratacion-publica/informe-economista` (ver CONTRATACION_PUBLICA): `GET /` (`mes`, `tipo`, `region`, `corte`), `/evolucion` (`mes` = hasta, `desde` AAAA-MM, máx. 48 meses; cada punto trae `valor` = $ del mes y `estimado` si es el mes en curso), `/excel`, `/pdf`.
+- **Una sola medida de dinero en todas partes:** «$ del mes» = valor mensual prorrateado por días que calcula la plataforma. La cifra que el área anotó (`CPFotoMensual` FACTURADO_AREA) ya NO se usa en pantalla ni en KPIs; solo queda la hoja «Conciliación» del archivo descargado (sin filtros). El mes en curso es «estimado al DD/MM» y no se suma al acumulado.
+- **Dos conteos, siempre rotulados:** «Órdenes con servicio en el mes» (`resumenMes`, cuadra con el $ del mes: Resumen, Entidades, tabla «Dónde se factura» y PDF) y «Vigentes al DD/MM» (Cartera y Puestos).
+- **Filtros en la URL** (`?tab=&mes=&tipo=&region=`), iguales para todas las pestañas; Región solo donde aplica. Cada tarjeta tiene un botón «Ver …» que abre la pestaña o el submódulo con los mismos filtros (`NavCP` en `informeComun.tsx`).
+- **Enlaces a listas:** `utils/enlacesDashboardCP.ts` arma `/contratacion-publica/contratos?ids=…&que=…` y `/contratacion-publica/entidades?ids=…&que=…` (filas exactas, chip «Del Dashboard») más filtros de columna por URL (`provincia`, `region`, `estado`, `vigenteEn`, `inicio`, `fin`).
+- **Entidades** depende del periodo (entidades/órdenes/puestos/$ del mes vs. mes anterior, por región o, con región elegida, por provincia; quién empieza y quién deja de tener servicio; mapa). Lo único «Hoy» es «Datos por completar» (no tiene mes).
+- **Mapa** (`MapaProvinciasCP.tsx`): al pasar el ratón lista hasta 6 entidades de la provincia; clic abre Entidades con esas filas.
+- **Facturación:** línea del $ del mes con selector «De / a» (30 meses), todos los puntos con valor y el mes en curso hueco y punteado.
+- **Contratos (lista):** columnas Provincia (del servicio: `CPContratoEconomia.provincia` o la de la entidad), Fecha de inicio y Fecha de fin (antes «Vigencia»), con filtro y orden en la cabecera. Anchos en `styles.css` (`.contratos-tabla`); clave de anchos `cp-contratos-v2`.
+- Textos visibles: nunca «Excel» ni el origen de los datos; frase ≤ 8 palabras arriba de cada pestaña.

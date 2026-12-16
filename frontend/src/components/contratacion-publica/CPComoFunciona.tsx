@@ -42,8 +42,8 @@ const AYUDA: AyudaContenido = {
       claves: ['dashboard'],
       pantalla: 'Dashboard',
       menu: 'Contratación Pública → Dashboard',
-      accion: 'Miras las cifras de todas las entidades: contratos vigentes, los que vencen pronto y los documentos que llegan a tiempo.',
-      resultado: 'Sabes dónde hay que actuar primero.',
+      accion: 'Miras las cifras de todas las entidades: contratos vigentes, los que vencen pronto y los documentos que llegan a tiempo. El Resumen es la portada del informe del mes, siempre al día: cada cifra clave te lleva a su detalle (Facturación, Cartera y órdenes, CUR y cobros, Puestos y regiones, Entidades, Entregas). Arriba eliges el mes, el tipo de entidad y la región, iguales para todas las pestañas. El mes en curso es un estimado al día de hoy y no se suma al acumulado del año. Cada tarjeta tiene un botón que abre su detalle con los mismos filtros. Con «Descargar informe» bajas el informe del mes en PDF o en hoja de cálculo.',
+      resultado: 'Sabes dónde hay que actuar primero y el informe mensual sale sin armarlo a mano.',
     },
   ],
   tambien: {

@@ -15,6 +15,7 @@ import CPComoFunciona from '../../../components/contratacion-publica/CPComoFunci
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { filtrosDeEnlace, idsDeEnlace } from '../../../utils/enlacesDashboardCP';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useSortableTable } from '../../../hooks/useSortableTable';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
@@ -26,11 +27,13 @@ const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
 };
 
 const formatFecha = (date: string) => fechaCorta(date);
+const REGION_LABEL: Record<string, string> = { COSTA: 'Costa', SIERRA: 'Sierra', AMAZONIA: 'Amazonía', INSULAR: 'Insular' };
 
 export default function ContratosList() {
   const navigate = useNavigate();
   const { enCP, base, modulo, puedeEditar: canEdit } = useModuloContratos();
-  const tablaRef = useResizableColumns('cp-contratos');
+  // v2 (2026-12-16): cambiaron las columnas (Provincia, Fecha de inicio y Fecha de fin): los anchos guardados por posición ya no sirven.
+  const tablaRef = useResizableColumns('cp-contratos-v2', ['numero', 'entidad', 'tipo', 'objeto', 'provincia', 'puestos', 'fechaInicio', 'fechaFin', 'estado', 'acciones']);
 
   const [contratos, setContratos] = useState<CPContrato[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,18 +70,35 @@ export default function ContratosList() {
   useEffect(load, []);
 
   // Filtros en la cabecera de cada columna (antes eran dos selects que pedían la lista filtrada al servidor).
+  // «Fecha de inicio» y «Fecha de fin» van en columnas separadas (pedido de Leidy, 2026-12-16), cada una con su filtro de fechas.
+  // «Región» y «Vigente en» no tienen columna: los pone un enlace del Dashboard y se ven (y se quitan) como chips.
   const cf = useColumnFilters<CPContrato>(contratos, [
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (c) => c.numero },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', vacio: 'Sin entidad', getValues: (c) => (c.entidad ? { valor: String(c.entidadId), etiqueta: c.entidad.nombre } : null) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (c) => { const t = c.entidad?.tipo ?? 'PUBLICA'; return { valor: t, etiqueta: TIPO_ENTIDAD_LABEL[t] }; } },
     { key: 'objeto', etiqueta: 'Objeto', tipo: 'texto', getValue: (c) => c.objeto },
+    { key: 'provincia', etiqueta: 'Provincia', tipo: 'valores', vacio: 'Sin provincia', getValues: (c) => (c.provinciaServicio ? { valor: c.provinciaServicio, etiqueta: c.provinciaServicio } : null) },
+    { key: 'region', etiqueta: 'Región', tipo: 'valores', vacio: 'Sin región', orden: Object.keys(REGION_LABEL), getValues: (c) => (c.regionServicio ? { valor: c.regionServicio, etiqueta: REGION_LABEL[c.regionServicio] ?? c.regionServicio } : null) },
     { key: 'puestos', etiqueta: 'Puestos', tipo: 'numero', getValue: (c) => c._count?.puestos ?? 0 },
+    { key: 'fechaInicio', etiqueta: 'Fecha de inicio', tipo: 'fecha', getValue: (c) => c.fechaInicio },
+    { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', getValue: (c) => c.fechaFin },
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
-    { key: 'fechaFin', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => c.fechaInicio, getFin: (c) => c.fechaFin },
+    { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => c.fechaInicio, getFin: (c) => c.fechaFin },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABEL[c.estado] || c.estado }) },
-  ]);
+  ], { inicial: filtrosDeEnlace(searchParams) });
+
+  // Enlace desde el Dashboard con las órdenes exactas que cuenta una cifra (?ids=1,2,3&que=texto): se ve como un chip más.
+  const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(searchParams));
+  const quitarDelDashboard = () => {
+    setDelDashboard(null);
+    const resto = new URLSearchParams(searchParams);
+    resto.delete('ids');
+    resto.delete('que');
+    setSearchParams(resto, { replace: true });
+  };
 
   const filtered = cf.filas.filter((c) => {
+    if (delDashboard && !delDashboard.ids.has(c.id)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -95,7 +115,9 @@ export default function ContratosList() {
       entidad: (c) => c.entidad?.nombre,
       tipo: (c) => TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA'],
       objeto: (c) => c.objeto,
+      provincia: (c) => c.provinciaServicio ?? undefined,
       puestos: (c) => c._count?.puestos ?? 0,
+      fechaInicio: (c) => c.fechaInicio,
       fechaFin: (c) => c.fechaFin,
       estado: (c) => ESTADO_LABEL[c.estado] || c.estado,
     },
@@ -103,8 +125,8 @@ export default function ContratosList() {
     'desc',
   );
 
-  const hayFiltros = !!search || cf.hayFiltros;
-  const limpiarTodo = () => { setSearch(''); cf.limpiar(); };
+  const hayFiltros = !!search || cf.hayFiltros || !!delDashboard;
+  const limpiarTodo = () => { setSearch(''); cf.limpiar(); if (delDashboard) quitarDelDashboard(); };
 
   return (
     <div className="page-container">
@@ -152,7 +174,7 @@ export default function ContratosList() {
         </div>
       </div>
 
-      <ChipsFiltros cf={cf} />
+      <ChipsFiltros cf={cf} visibles={filtered.length} extra={delDashboard ? [{ id: 'dashboard', etiqueta: 'Del Dashboard', texto: delDashboard.que, onQuitar: quitarDelDashboard }] : []} />
 
       <div className="admin-section">
         {loading ? (
@@ -161,15 +183,17 @@ export default function ContratosList() {
           <div className="empty-state">No hay contratos registrados.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef}>
+            <table className="tasks-table resizable-table contratos-tabla" ref={tablaRef}>
               <thead>
                 <tr>
                   <th {...thProps('numero')}>Número <ColumnFilter cf={cf} col="numero" orden={ordenDe('numero')} /></th>
                   <th {...thProps('entidad')}>Entidad <ColumnFilter cf={cf} col="entidad" orden={ordenDe('entidad')} /></th>
                   <th {...thProps('tipo')}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
                   <th {...thProps('objeto')}>Objeto <ColumnFilter cf={cf} col="objeto" orden={ordenDe('objeto')} /></th>
+                  <th {...thProps('provincia')}>Provincia <ColumnFilter cf={cf} col="provincia" orden={ordenDe('provincia')} /></th>
                   <th {...thProps('puestos')}>Puestos <ColumnFilter cf={cf} col="puestos" orden={ordenDe('puestos')} /></th>
-                  <th {...thProps('fechaFin')}>Vigencia <ColumnFilter cf={cf} col="fechaFin" orden={ordenDe('fechaFin')} /></th>
+                  <th {...thProps('fechaInicio')}>Fecha de inicio <ColumnFilter cf={cf} col="fechaInicio" orden={ordenDe('fechaInicio')} /></th>
+                  <th {...thProps('fechaFin')}>Fecha de fin <ColumnFilter cf={cf} col="fechaFin" orden={ordenDe('fechaFin')} /></th>
                   <th {...thProps('estado')}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
                   <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
@@ -177,7 +201,7 @@ export default function ContratosList() {
               <tbody>
                 {filas.length === 0 && (
                   <FilaSinResultados
-                    columnas={8}
+                    columnas={10}
                     mensaje="No hay contratos que coincidan con los filtros."
                     onLimpiar={hayFiltros ? limpiarTodo : undefined}
                   />
@@ -188,8 +212,10 @@ export default function ContratosList() {
                     <td><EnlaceEntidad entidadId={c.entidadId} nombre={c.entidad?.nombre} /></td>
                     <td>{TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA']}</td>
                     <td><span className="truncate">{c.objeto}</span></td>
+                    <td>{c.provinciaServicio ?? <span style={{ color: '#a0aec0' }}>—</span>}</td>
                     <td>{c._count?.puestos ?? 0}</td>
-                    <td style={{ fontSize: '0.82rem' }}>{formatFecha(c.fechaInicio)} — {formatFecha(c.fechaFin)}</td>
+                    <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaInicio)}</td>
+                    <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaFin)}</td>
                     <td>
                       <span className="status-badge" style={{ background: ESTADO_COLOR[c.estado]?.bg, color: ESTADO_COLOR[c.estado]?.fg }}>
                         {ESTADO_LABEL[c.estado] || c.estado}
