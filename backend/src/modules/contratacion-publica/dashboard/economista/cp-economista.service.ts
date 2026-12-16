@@ -1,0 +1,335 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../../../../prisma/prisma.service';
+import { PermissionsService } from '../../../permissions/permissions.service';
+import { hoyEcuador } from '../../../bitacora/bitacora-fecha.util';
+import { CPDashboardService } from '../cp-dashboard.service';
+import { regionDeProvincia } from './cp-region.util';
+import {
+  type ContratoEco,
+  type FiltroEco,
+  type PuntoSerie,
+  curAtrasados,
+  concentracionAnio,
+  entidadesDelMes,
+  esPorCompletarEco,
+  servicioAl,
+  vencimientosPorMes,
+  estadoDeOrden,
+  matrizAnual,
+  mesDe,
+  mesesHasta,
+  nombreMes,
+  proyeccionMes,
+  puntoDeResumen,
+  r2,
+  resumenMes,
+  serieMensual,
+  sumarMeses,
+  ultimoDia,
+  valorMensual,
+  vigenciaAl,
+  duracionDe,
+  mesCorto,
+} from './cp-economista.util';
+
+export interface ConsultaEco extends FiltroEco {
+  mes?: string; // AAAA-MM
+  corte?: string; // AAAA-MM-DD: día al que se miran vigentes y por iniciar (por defecto fin del mes, o hoy si es el mes en curso)
+  meses?: number;
+}
+
+type Usuario = { userId: number; role: string; companyId: number | null };
+
+const diaDe = (d: Date) => d.toISOString().slice(0, 10);
+const esRelleno = (numero: string, objeto: string | null) => /^POR COMPLETAR/i.test(numero) || /fechas provisionales/i.test(objeto ?? '');
+
+/**
+ * Informe mensual de Contratación Pública para Gerencia / Economista (2026-12-15): el mismo informe que el área armaba a mano
+ * en Excel, calculado con los contratos de la plataforma. Solo lectura, salvo la «foto» del mes en curso (tabla propia).
+ * Las cuentas viven en cp-economista.util.ts (puro, con pruebas).
+ */
+@Injectable()
+export class CPEconomistaService {
+  private readonly logger = new Logger(CPEconomistaService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissions: PermissionsService,
+    private readonly dashboard: CPDashboardService,
+  ) {}
+
+  /** Todos los contratos de la empresa con los datos económicos de la orden (si los tiene). */
+  async cargarContratos(companyId: number, hoy: string): Promise<ContratoEco[]> {
+    const filas = await this.prisma.$queryRawUnsafe<any[]>(
+      `SELECT c.id, c."entidadId", e.nombre AS entidad, e.tipo AS "tipoEntidad", e.provincia AS "provinciaEntidad",
+              c.numero, c.objeto, c.estado, c."fechaInicio", c."fechaFin", c."valorTotal",
+              x."lugarServicio", x.provincia, x.region, x."puestosContratados", x."horasServicio", x.armamento, x.supervisor,
+              x."duracionMeses", x."curDevengado", x.observacion, COALESCE(x.baja, false) AS baja,
+              x."armaLetal", x."armaMovil", x."armaFogueo", x."armaTraumatica", x."sinArma", x.decomiso,
+              x."facturaMensualArea", x."variacionEmisionCur", x."variacionDesembolso", x."estadoArea",
+              (SELECT COUNT(*)::int FROM "CPPuestoServicio" p WHERE p."contratoId" = c.id) AS "puestosSistema"
+         FROM "CPContrato" c
+         JOIN "CPEntidadPublica" e ON e.id = c."entidadId"
+         LEFT JOIN "CPContratoEconomia" x ON x."contratoId" = c.id
+        WHERE c."companyId" = $1 AND e.archivada = false`,
+      companyId,
+    );
+    return filas.map((f) => {
+      const relleno = esRelleno(f.numero, f.objeto);
+      const fin = diaDe(new Date(f.fechaFin));
+      // Un contrato cerrado a mano antes de su fin deja de contar desde hoy (no se sabe el día exacto del cierre).
+      const finEfectivo = f.estado === 'FINALIZADO' && fin > hoy ? hoy : fin;
+      const provincia = f.provincia ?? f.provinciaEntidad ?? null;
+      return {
+        id: f.id,
+        entidadId: f.entidadId,
+        entidad: f.entidad,
+        tipoEntidad: f.tipoEntidad,
+        numero: f.numero,
+        objeto: f.objeto,
+        inicio: relleno ? null : diaDe(new Date(f.fechaInicio)),
+        fin: relleno ? null : finEfectivo,
+        valorTotal: f.valorTotal,
+        region: f.region ?? regionDeProvincia(provincia),
+        provincia,
+        lugar: f.lugarServicio,
+        puestos: f.puestosContratados ?? f.puestosSistema ?? 0,
+        horas: f.horasServicio,
+        armamento: f.armamento,
+        duracionMeses: f.duracionMeses,
+        curDevengado: f.curDevengado,
+        observacion: f.observacion,
+        supervisor: f.supervisor,
+        baja: !!f.baja,
+        armasPorTipo: { letal: f.armaLetal, movil: f.armaMovil, fogueo: f.armaFogueo, traumatica: f.armaTraumatica, sinArma: f.sinArma, decomiso: f.decomiso },
+        facturaMensualArea: f.facturaMensualArea,
+        variacionEmisionCur: f.variacionEmisionCur,
+        variacionDesembolso: f.variacionDesembolso,
+        estadoArea: f.estadoArea,
+        estadoContrato: f.estado,
+      } as ContratoEco;
+    });
+  }
+
+  private async facturadoArea(companyId: number): Promise<Map<string, number>> {
+    const filas = await this.prisma.$queryRawUnsafe<any[]>(
+      `SELECT mes, datos FROM "CPFotoMensual" WHERE "companyId" = $1 AND tipo = 'FACTURADO_AREA'`,
+      companyId,
+    );
+    return new Map(filas.map((f) => [f.mes, Number(f.datos?.valor ?? 0)]));
+  }
+
+  private async fotos(companyId: number): Promise<Map<string, PuntoSerie>> {
+    const filas = await this.prisma.$queryRawUnsafe<any[]>(`SELECT mes, datos FROM "CPFotoMensual" WHERE "companyId" = $1 AND tipo = 'FOTO'`, companyId);
+    return new Map(filas.map((f) => [f.mes, f.datos as PuntoSerie]));
+  }
+
+  /** Foto del mes en curso, sin filtros: las cifras del mes y los CUR atrasados de hoy. Cada visita la refresca; al cambiar el mes queda congelada. */
+  private async guardarFotoDelMes(companyId: number, contratos: ContratoEco[], hoy: string) {
+    const cur = curAtrasados(contratos, hoy, {});
+    await this.guardarFoto(companyId, { ...puntoDeResumen(resumenMes(contratos, mesDe(hoy), {}, hoy)), cur: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) } });
+  }
+
+  private async guardarFoto(companyId: number, punto: PuntoSerie & { cur?: { casos: number; valor: number } }) {
+    try {
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO "CPFotoMensual" ("companyId", mes, tipo, datos) VALUES ($1, $2, 'FOTO', $3::jsonb)
+         ON CONFLICT ("companyId", mes, tipo) DO UPDATE SET datos = EXCLUDED.datos, "updatedAt" = now()`,
+        companyId,
+        punto.mes,
+        JSON.stringify(punto),
+      );
+    } catch (e) {
+      this.logger.warn(`No se pudo guardar la foto del mes: ${(e as Error).message}`);
+    }
+  }
+
+  /** Series mes a mes de los 12 (o n) últimos meses, con los filtros. */
+  async evolucion(user: Usuario, q: ConsultaEco) {
+    const companyId = user.companyId;
+    const hoy = hoyEcuador();
+    const hasta = q.mes && /^\d{4}-\d{2}$/.test(q.mes) ? q.mes : mesDe(hoy);
+    const n = Math.min(Math.max(q.meses ?? 12, 3), 36);
+    const meses = mesesHasta(hasta, n);
+    if (!companyId) return { hasta, meses: [], puntos: [], facturadoArea: {}, notas: [] };
+    const contratos = await this.cargarContratos(companyId, hoy);
+    const filtros: FiltroEco = { tipo: q.tipo, region: q.region, horas: q.horas, armamento: q.armamento };
+    const sinFiltro = !q.tipo && !q.region && !q.horas && !q.armamento;
+    // La foto del mes en curso (sin filtros) se guarda siempre, para que la serie crezca sola.
+    const mesActual = mesDe(hoy);
+    await this.guardarFotoDelMes(companyId, contratos, hoy);
+    const fotos = await this.fotos(companyId);
+    const facturado = await this.facturadoArea(companyId);
+    const primeraFoto = [...fotos.keys()].sort()[0] ?? null;
+    const puntos = meses.map((m) => {
+      const foto = sinFiltro && m < mesActual ? fotos.get(m) : undefined;
+      const p = foto ?? puntoDeResumen(resumenMes(contratos, m, filtros, m === mesActual ? hoy : undefined));
+      return { ...p, etiqueta: mesCorto(m), origen: foto ? 'foto' : 'reconstruido', facturadoArea: facturado.get(m) ?? null };
+    });
+    return {
+      hasta,
+      meses,
+      puntos,
+      fotosGuardadas: fotos.size,
+      primeraFoto,
+      notas: [
+        'Cada punto se reconstruye con las fechas de inicio y fin de los contratos y su valor mensual (monto ÷ duración).',
+        `Desde ${primeraFoto ? nombreMes(primeraFoto) : 'este mes'} la plataforma además guarda una foto de cada mes (contratos, entidades, puestos y montos tal como estaban); sin filtros, esos meses se muestran con su foto.`,
+        'Los meses antiguos solo incluyen las órdenes que están cargadas en la plataforma: las que ya terminaron y nunca se cargaron no se cuentan.',
+        'La «facturación según el área» es la cifra que el área cargó de su Excel (Ene–Nov 2026); la plataforma aún no la calcula con facturas reales.',
+      ],
+    };
+  }
+
+  /** Datos completos del informe mensual de un mes. */
+  async informe(user: Usuario, q: ConsultaEco) {
+    const companyId = user.companyId;
+    const hoy = hoyEcuador();
+    // Por defecto el mes en curso: el Resumen del Dashboard es la portada del informe y siempre está al día.
+    const mes = q.mes && /^\d{4}-\d{2}$/.test(q.mes) ? q.mes : mesDe(hoy);
+    if (!companyId) throw new Error('Sin empresa');
+    const filtros: FiltroEco = { tipo: q.tipo, region: q.region, horas: q.horas, armamento: q.armamento };
+    const contratos = await this.cargarContratos(companyId, hoy);
+    const anio = +mes.slice(0, 4);
+    const corte = q.corte && /^\d{4}-\d{2}-\d{2}$/.test(q.corte) ? q.corte : mes === mesDe(hoy) ? hoy : ultimoDia(mes);
+    const facturado = await this.facturadoArea(companyId);
+    // Cada visita al informe sin filtros refresca la foto del mes en curso (así la serie real crece sola).
+    if (!filtros.tipo && !filtros.region && !filtros.horas && !filtros.armamento) await this.guardarFotoDelMes(companyId, contratos, hoy);
+    const fotosGuardadas = await this.fotos(companyId);
+
+    const actual = resumenMes(contratos, mes, filtros, corte);
+    const meses12 = mesesHasta(mes, 12);
+    const serie = serieMensual(contratos, meses12, filtros).map((p) => ({ ...p, facturadoArea: facturado.get(p.mes) ?? null }));
+
+    // Ventas del año hasta el mes elegido: lo que el área facturó; si un mes no lo tiene, lo calculado (prorrateado). El mes en curso
+    // es una ESTIMACIÓN del mes completo con las órdenes de hoy (origen «estimado»): se muestra aparte y no se suma al acumulado real,
+    // ni cuenta para el promedio ni para el mejor mes (revisión 2026-12-15).
+    const mesHoy = mesDe(hoy);
+    const enCurso = mes === mesHoy;
+    const mesesAnio = Array.from({ length: +mes.slice(5, 7) }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`);
+    const ventasMes = mesesAnio.map((m) => {
+      const f = facturado.get(m);
+      const origen = f != null ? 'area' : m >= mesHoy ? 'estimado' : 'calculado';
+      return { mes: m, etiqueta: mesCorto(m), valor: f ?? resumenMes(contratos, m, filtros).prorrateado, origen };
+    });
+    const cerrados = ventasMes.filter((x) => x.origen !== 'estimado');
+    const ventasTotal = r2(cerrados.reduce((a, x) => a + x.valor, 0));
+    const pico = [...cerrados].sort((a, b) => b.valor - a.valor)[0];
+    const estimado = ventasMes.find((x) => x.origen === 'estimado') ?? null;
+    // La cifra del mes es la misma que su columna en «Facturación mes a mes» (área si la anotó; si no, la plataforma).
+    const valorDe = (m: string) => facturado.get(m) ?? resumenMes(contratos, m, filtros).prorrateado;
+    const facturadoMes = valorDe(mes);
+    const previo = valorDe(sumarMeses(mes, -1));
+    const anioAntes = valorDe(sumarMeses(mes, -12));
+    // Conciliación: diferencia entre lo que calcula la plataforma y lo que anotó el área, en los meses del año que el área tiene.
+    const conMeses = mesesAnio.filter((m) => facturado.has(m));
+    const sumaArea = r2(conMeses.reduce((a, m) => a + (facturado.get(m) ?? 0), 0));
+    const sumaPlat = r2(conMeses.reduce((a, m) => a + resumenMes(contratos, m, filtros).prorrateado, 0));
+    const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
+
+    const proxMes = sumarMeses(mes, 1);
+    const proyeccion = proyeccionMes(contratos, proxMes, corte, filtros);
+    const vigencia = vigenciaAl(contratos, corte, filtros);
+    const cur = curAtrasados(contratos, corte, filtros);
+    const matriz = matrizAnual(contratos, anio, filtros);
+
+    // Listado de órdenes (como la tabla «Listado maestro» del Excel)
+    const ordenes = contratos
+      .filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo))
+      .map((c) => ({
+        id: c.id, entidadId: c.entidadId, entidad: c.entidad, numero: c.numero, region: c.region, lugar: c.lugar, puestos: c.puestos,
+        horas: c.horas, armamento: c.armamento, valorTotal: c.valorTotal, valorMensual: valorMensual(c) != null ? r2(valorMensual(c)!) : null,
+        duracionMeses: duracionDe(c), inicio: c.inicio, fin: c.fin, curDevengado: c.curDevengado,
+        curPendiente: duracionDe(c) != null && c.curDevengado != null ? Math.max(0, duracionDe(c)! - c.curDevengado) : null,
+        estado: estadoDeOrden(c, corte), observacion: c.observacion, supervisor: c.supervisor,
+        armasPorTipo: c.armasPorTipo, facturaMensualArea: c.facturaMensualArea ?? null, variacionEmisionCur: c.variacionEmisionCur ?? null,
+        variacionDesembolso: c.variacionDesembolso ?? null, estadoArea: c.estadoArea ?? null, provincia: c.provincia,
+        alerta: estadoDeOrden(c, corte) === 'VIGENTE' && c.fin! <= new Date(Date.parse(corte) + 30 * 86_400_000).toISOString().slice(0, 10) ? 'PROXIMO_A_FINALIZAR' : null,
+      }));
+
+    const PRIORIDAD: Record<string, number> = { VIGENTE: 0, PROXIMO_A_INICIAR: 1, FINALIZADO: 2, BAJA: 3, POR_COMPLETAR: 4 };
+    ordenes.sort((a, b) => (PRIORIDAD[a.estado] ?? 9) - (PRIORIDAD[b.estado] ?? 9) || (a.fin ?? '').localeCompare(b.fin ?? '') || a.entidad.localeCompare(b.entidad, 'es'));
+
+    // Faltantes de datos que impiden que el informe cuadre
+    const datosFaltantes = {
+      sinMonto: contratos.filter((c) => !c.baja && c.inicio && c.valorTotal == null).length,
+      sinRegion: contratos.filter((c) => !c.baja && c.inicio && !c.region).length,
+      sinHoras: contratos.filter((c) => !c.baja && c.inicio && !c.horas).length,
+      porCompletar: contratos.filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && esPorCompletarEco(c)).length,
+    };
+
+    // Armas (inventario de Operaciones): solo si la persona también ve Operaciones.
+    let armas: { total: number; porCategoria: { categoria: string; total: number; enBodega: number }[] } | null = null;
+    if (await this.permissions.hasSectionAccess(user, 'OPERACIONES', 'view')) {
+      try {
+        const filas = await this.prisma.$queryRawUnsafe<any[]>(
+          `SELECT COALESCE(categoria, 'SIN_CATEGORIA') AS categoria, COUNT(*)::int AS total,
+                  COUNT(*) FILTER (WHERE estado = 'DISPONIBLE')::int AS "enBodega"
+             FROM "InvArma" WHERE "companyId" = $1 GROUP BY 1 ORDER BY 2 DESC`,
+          companyId,
+        );
+        armas = { total: filas.reduce((a, f) => a + f.total, 0), porCategoria: filas.map((f) => ({ categoria: f.categoria, total: f.total, enBodega: f.enBodega })) };
+      } catch {
+        armas = null;
+      }
+    }
+
+    return {
+      mes,
+      etiquetaMes: nombreMes(mes),
+      corte,
+      filtros,
+      kpis: {
+        ventasAnio: {
+          total: ventasTotal, meses: cerrados.length, desde: cerrados[0]?.mes ?? null, hasta: cerrados[cerrados.length - 1]?.mes ?? null,
+          promedio: r2(ventasTotal / Math.max(1, cerrados.length)), pico: pico ? { mes: pico.etiqueta, valor: r2(pico.valor) } : null,
+          estimado: estimado ? { mes: estimado.mes, valor: r2(estimado.valor) } : null,
+        },
+        mes: {
+          facturado: r2(facturadoMes), estimado: enCurso, origen: facturado.has(mes) ? 'area' : enCurso ? 'estimado' : 'calculado',
+          prorrateado: actual.prorrateado, mensual: actual.mensual, contratos: actual.contratos, puestos: actual.puestos, entidades: actual.entidades,
+          anterior: r2(previo), variacion: r2(facturadoMes - previo), variacionPct: previo ? r2(((facturadoMes - previo) / previo) * 100) : null,
+          anioAnterior: anioAntes > 0 ? r2(anioAntes) : null, variacionAnioPct: anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
+        },
+        vigencia,
+        proyeccion: { mes: proxMes, etiqueta: proyeccion.etiqueta, ordenes: proyeccion.ordenes, puestos: proyeccion.puestos, prorrateado: proyeccion.prorrateado, mensual: proyeccion.mensual, ajuste: proyeccion.ajuste },
+        curAtrasados: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) },
+      },
+      curHistorial: mesesHasta(mes, 12).flatMap((m) => { const c = (fotosGuardadas.get(m) as any)?.cur; return c ? [{ mes: m, casos: c.casos, valor: c.valor }] : []; }),
+      resumenMes: actual,
+      enCurso,
+      conciliacion,
+      servicio: servicioAl(contratos, mes, corte, filtros),
+      vencimientos: vencimientosPorMes(contratos, corte, 6, filtros),
+      entidadesMes: entidadesDelMes(actual),
+      concentracion: concentracionAnio(contratos, anio, enCurso ? sumarMeses(mes, -1) : mes, filtros),
+      // Órdenes y puestos vigentes al cierre de cada mes (al corte en el mes en curso): la misma cuenta que «vigentes» en todo el Dashboard.
+      serieVigentes: meses12.map((m) => { const v = vigenciaAl(contratos, m === mes ? corte : ultimoDia(m), filtros); return { mes: m, etiqueta: mesCorto(m), ordenes: v.vigentes.ordenes, puestos: v.vigentes.puestos }; }),
+      serie,
+      ventasMes,
+      proyeccion,
+      cur,
+      matriz,
+      ordenes,
+      datosFaltantes,
+      armas,
+    };
+  }
+
+  /** Mismas cifras para exportar (Excel y PDF). */
+  async paraExportar(user: Usuario, q: ConsultaEco) {
+    const inf = await this.informe(user, q);
+    // Lo de las demás pestañas del Dashboard (entidades, estado de contratos, puestos, entregas): el informe descargable lleva todo.
+    let tablero: any = null;
+    try {
+      tablero = await this.dashboard.obtener(user, {
+        tipo: q.tipo === 'PUBLICA' || q.tipo === 'PRIVADA' ? q.tipo : undefined,
+        desde: `${inf.mes}-01`,
+        hasta: ultimoDia(inf.mes),
+      } as any);
+    } catch (e) {
+      this.logger.warn(`El informe se arma sin los datos de entidades y entregas: ${(e as Error).message}`);
+    }
+    return { informe: inf, tablero };
+  }
+}
