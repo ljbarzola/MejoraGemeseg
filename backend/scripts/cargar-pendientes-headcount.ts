@@ -66,6 +66,94 @@ interface AvisoListo {
   datosExcel?: Record<string, unknown>;
   destino?: string | null;
 }
+/** Texto con el que se muestra un aviso de `--avisos`: dice qué dato está inconsistente y qué hay que confirmar, sin hablar de hojas, filas ni fórmulas (esos datos de origen quedan guardados, no se muestran). */
+function textoAviso(tipo: string, a: AvisoListo): string {
+  const d = (a.datosExcel ?? {}) as Record<string, unknown>;
+  const original = limpio(a.detalle);
+  const fechas = original.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  const entre = (t: string) => Array.from(t.matchAll(/«([^»]+)»/g)).map((m) => m[1]);
+  const texto = (v: unknown) => (typeof v === 'string' ? v : Array.isArray(v) ? v.join(' ') : '');
+  switch (tipo) {
+    case 'NOMBRE_DISTINTO_ENTRE_HOJAS': {
+      const n = Array.from(new Set(entre(texto(d['filas']))));
+      return n.length >= 2 ? `El nombre figura escrito de dos formas («${n[0]}» y «${n[1]}»): confirmar la grafía correcta.` : 'El nombre figura escrito de formas distintas: confirmar la grafía correcta.';
+    }
+    case 'CORREO_INVALIDO': return original.replace(/^correo:\s*/i, 'El correo parece mal escrito: ').replace(/\.$/, '') + '. Confirmar el correo correcto.';
+    case 'SALIDA_SIN_REGISTRAR_EN_SALIDAS': {
+      const sal = limpio(d['salidaHeadcount']) || fechas[0] || '';
+      return /escrito a mano/.test(original)
+        ? `Figura como activo aunque ya salió el ${sal}: confirmar su estado y dejar registrada la salida.`
+        : `Tiene salida el ${sal} pero no está registrada con su motivo: registrar la salida (fecha y motivo).`;
+    }
+    case 'FECHA_INGRESO_SOSPECHOSA': return `La fecha de ingreso ${fechas[0] ?? ''} es anterior a 2015 y probablemente no es real: confirmar la fecha de ingreso.`;
+    case 'CEDULA_CON_OTRA_PERSONA': {
+      const n = entre(texto(d['filas']));
+      return `La misma cédula figura también con el nombre de otra persona${n[1] ? ` («${n[1]}»)` : ''}: confirmar la cédula correcta.`;
+    }
+    case 'SALIDA_NO_COINCIDE_HEADCOUNT': return `Tiene dos fechas de salida distintas (${fechas[0] ?? ''} y ${fechas[1] ?? ''}): confirmar la correcta.`;
+    case 'SALIDA_ANTES_DE_INGRESO': return `La fecha de salida (${fechas[0] ?? ''}) es anterior a la de ingreso (${fechas[1] ?? ''}): confirmar ambas fechas; por eso no se pudo dar de alta en la plataforma.`;
+    case 'CONTRADICCION_ENTRE_HOJAS': {
+      if (/Entrenamiento/i.test(original)) return `Entrenamiento: figura «sin reentrenamiento» pero también con la fecha ${fechas[0] ?? ''}: confirmar cuál es correcto.`;
+      if (/Nivel (I|II)/i.test(original)) return `${/Nivel (I+)/i.exec(original)?.[0] ?? 'Nivel'}: figura como «sí» y como «no» (la plataforma tiene «sí»): confirmar cuál es correcto.`;
+      const campo = /Fecha de ingreso/i.test(original) ? 'Fecha de ingreso' : 'Dato';
+      return `${campo}: figuran dos valores distintos${fechas.length > 1 ? ` (${fechas[0]} y ${fechas[1]})` : ''}: confirmar el correcto.`;
+    }
+    case 'NOMBRE_INCOMPLETO': {
+      const n = entre(original);
+      return `El nombre figura más corto («${n[0] ?? ''}») que el registrado en la plataforma («${n[1] ?? ''}»): confirmar el nombre completo.`;
+    }
+    case 'CARGO_VACIO': return 'No se tiene el cargo de la persona: indicarlo.';
+    case 'NOMBRE_ORDEN': {
+      const n = entre(original);
+      return `El nombre figura en otro orden («${n[0] ?? ''}») que el registrado («${n[1] ?? ''}»): confirmar el orden correcto de apellidos y nombres.`;
+    }
+    case 'PROYECTO_SIN_PUESTO_CONCRETO': return original.replace(/no dice el puesto concreto/, 'no indica el puesto concreto').replace(/la plataforma no lo tiene en ningún puesto/, 'la persona no está en ningún puesto');
+    case 'FILA_HEADCOUNT_DESALINEADA': return 'Los datos de ingreso de esta persona pueden estar mezclados con los de otra: confirmar su proyecto, fecha de ingreso y nacimiento.';
+    case 'TIPO_PROYECTO_INCOHERENTE': {
+      const n = entre(original);
+      return `Figura en un proyecto público pero «${n[1] ?? n[0] ?? ''}» es de una entidad privada: confirmar el tipo de proyecto.`;
+    }
+    case 'SIN_FECHA_INGRESO': return 'No se tiene la fecha de ingreso: indicarla.';
+    case 'ESTADO_VACIO': return 'No se sabe si está activo o inactivo (ni su fecha de salida), por eso no se dio de alta en la plataforma: confirmar su estado.';
+    case 'FALTA_EN_HEADCOUNT': return `Tiene ingreso el ${fechas[0] ?? ''} pero no cuenta entre el personal activo de los reportes: confirmar que está activo.`;
+    case 'SOLO_EN_PUBLICO': return `Figura trabajando${d['proyecto'] ? ` en el proyecto «${String(d['proyecto'])}»` : ''} pero sin fecha de ingreso, estado ni cargo: completar sus datos.`;
+    case 'ACTIVO_EN_PLATAFORMA_SIN_HEADCOUNT': {
+      const m = /\(puesto ([^)]+)\), con (\d+) turnos hasta (\d{4}-\d{2}-\d{2})/.exec(original);
+      const sinCedula = /no tiene cédula/.test(original) ? ' y no tiene cédula' : '';
+      return m ? `Está activo en la plataforma (puesto ${m[1]}), con ${m[2]} turnos hasta ${m[3]}, pero no figura en el listado de personal${sinCedula}: indicar si sigue trabajando o su fecha de salida.` : 'Está activo en la plataforma pero no figura en el listado de personal: indicar si sigue trabajando o su fecha de salida.';
+    }
+    case 'ESTADO_HEADCOUNT_FORMULA': return `Figura como inactivo aunque reingresó el ${limpio(d['ingreso']) || fechas[1] || ''} (salida anterior el ${limpio(d['salidaAnterior']) || fechas[0] || ''}) y otra fuente lo da activo: confirmar su estado actual.`;
+    case 'PUBLICO_DESACTUALIZADA': return `Hay ${/(\d+) fechas/.exec(original)?.[1] ?? 'varias'} fechas de reentrenamiento desactualizadas: confirmar las fechas vigentes de esas personas.`;
+    case 'FORMULA_CON_ERROR': return `Hay ${/(\d+) celdas/.exec(original)?.[1] ?? 'varios'} datos con valores inválidos (estado documental, observaciones y similares): revisarlos y corregirlos.`;
+    case 'FILA_SIN_CEDULA': return 'Falta la cédula de esta persona y no se encuentra por nombre: indicarla.';
+    case 'PROYECTO_POR_CONFIRMAR': {
+      const n = entre(original);
+      const cuantas = /\((\d+) fila/.exec(original)?.[1];
+      return `«${n[0] ?? ''}»${cuantas ? ` (${cuantas} personas)` : ''} se cargó como el cliente «${n[1] ?? ''}»: confirmar que es el mismo cliente.`;
+    }
+    case 'COLUMNAS_SIN_SIGNIFICADO': return 'Hay campos de reentrenamiento y licencia cuyo significado no está claro: indicar qué significan o descartarlos.';
+    case 'HOJA_NO_UTILIZABLE': return 'Los datos de nivel y reentrenamiento del personal de proyectos privados parecen copiados de los públicos: confirmar los valores reales.';
+    default: return original;
+  }
+}
+
+const NOMBRE_TIPO: Record<string, string> = {
+  NOMBRE_DISTINTO_ENTRE_HOJAS: 'NOMBRE_ESCRITO_DISTINTO',
+  SALIDA_SIN_REGISTRAR_EN_SALIDAS: 'SALIDA_SIN_REGISTRAR',
+  SALIDA_NO_COINCIDE_HEADCOUNT: 'SALIDA_NO_COINCIDE',
+  CONTRADICCION_ENTRE_HOJAS: 'DATOS_CONTRADICTORIOS',
+  FILA_HEADCOUNT_DESALINEADA: 'DATOS_POSIBLEMENTE_MEZCLADOS',
+  FALTA_EN_HEADCOUNT: 'FALTA_EN_REPORTES',
+  SOLO_EN_PUBLICO: 'DATOS_INCOMPLETOS',
+  ACTIVO_EN_PLATAFORMA_SIN_HEADCOUNT: 'ACTIVO_SIN_LISTADO',
+  ESTADO_HEADCOUNT_FORMULA: 'ESTADO_INCORRECTO',
+  PUBLICO_DESACTUALIZADA: 'REENTRENAMIENTO_DESACTUALIZADO',
+  FORMULA_CON_ERROR: 'DATOS_INVALIDOS',
+  FILA_SIN_CEDULA: 'FALTA_CEDULA',
+  COLUMNAS_SIN_SIGNIFICADO: 'CAMPOS_POCO_CLAROS',
+  HOJA_NO_UTILIZABLE: 'DATOS_COPIADOS',
+};
+
 const TIPOS_CONTRATO = ['ORDEN_REPETIDA', 'ORDEN_SIN_FECHAS', 'PUESTOS_POR_REVISAR'];
 const RUTA_CP = '/contratacion-publica/contratos';
 const RUTA_OP = '/operaciones/contratos';
@@ -241,11 +329,11 @@ async function main() {
               detalle: `La orden ${num} está en ${cts.length} contratos (${cts.map((c) => c.entidad).join(' y ')}): confirmar cuál es el número correcto de este.${nota}` });
           } else if (caso.tipo === 'ORDEN_SIN_FECHAS') {
             await guardar({ ...base, datos, destino: `${RUTA_CP}/${ct.id}?datosOrden=1`,
-              detalle: `El Excel no trae las fechas de esta orden: se cargó con fechas provisionales. Completar las fechas reales.${nota}` });
+              detalle: `No se tienen las fechas de esta orden: se cargó con fechas provisionales. Completar las fechas reales.${nota}` });
           } else {
             const esperados = Number(caso.esperados);
             await guardar({ ...base, datos: { ...datos, puestosSegunExcel: esperados }, destino: `${RUTA_OP}/${ct.id}`,
-              detalle: `El Excel dice ${esperados} puestos contratados y la plataforma tiene ${ct.puestos}: revisar si falta un puesto.${nota}` });
+              detalle: `Se indicaron ${esperados} puestos contratados y hay ${ct.puestos} cargados: revisar si falta un puesto.${nota}` });
           }
         }
         continue;
@@ -312,11 +400,11 @@ async function main() {
           if (estado) console.log(`  aviso: el Excel SÍ trae estado («${estado}») en la fila vigente de ${nombre}; se registra igual porque lo pediste.`);
           const previa = orden.length > 1 ? orden[orden.length - 2] : null;
           detalle = previa && limpio(previa['Fecha Salida'])
-            ? `El Excel lo da de salida el ${limpio(previa['Fecha Salida'])} y vuelve a ingresar el ${limpio(f['Fecha Ingreso']) || '(sin fecha)'} sin estado: confirmar si está activo y desde cuándo.`
-            : 'El Excel no trae su estado actual: confirmar si está activo y desde cuándo.';
+            ? `Figura con salida el ${limpio(previa['Fecha Salida'])} y un nuevo ingreso el ${limpio(f['Fecha Ingreso']) || '(sin fecha)'} sin estado: confirmar si está activo y desde cuándo.`
+            : 'No tiene su estado actual registrado: confirmar si está activo y desde cuándo.';
         } else {
           if (!/inactivo/i.test(estado) || salida) console.log(`  aviso: el Excel de ${nombre} no cumple «inactivo sin fecha de salida» (estado «${estado}», salida «${salida}»); se registra igual porque lo pediste.`);
-          detalle = 'El Excel lo da inactivo sin fecha de salida: confirmar la fecha de salida o si sigue trabajando.';
+          detalle = 'Figura como inactivo sin fecha de salida: confirmar la fecha de salida o si sigue trabajando.';
         }
       } else {
         if (!persona) {
@@ -345,7 +433,7 @@ async function main() {
           }
           datos.entidadId = ents[0].id;
           datos.entidad = ents[0].nombre;
-          detalle = `Está en ${ents[0].nombre}, pero el Excel no dice en qué edificio: falta asignarle puesto.`;
+          detalle = `Está en ${ents[0].nombre}, pero no se sabe en qué edificio: falta asignarle el puesto.`;
         } else {
           const excelDice = limpio(f['Proyecto']);
           if (!excelDice) {
@@ -354,7 +442,7 @@ async function main() {
             continue;
           }
           datos.puestosActuales = puestos.map((p) => `${p.puesto} (${p.entidad})`);
-          detalle = `El Excel dice «${excelDice}»${puestos.length ? ` y hoy está en «${puestos.map((p) => p.puesto).join(' / ')}»` : ' y hoy no tiene puesto'}: confirmar cuál es su puesto actual (o si cubre ambos).`;
+          detalle = `Figura en «${excelDice}»${puestos.length ? ` y hoy está asignado a «${puestos.map((p) => p.puesto).join(' / ')}»` : ' y hoy no tiene puesto asignado'}: confirmar cuál es su puesto actual (o si cubre ambos).`;
         }
       }
 
@@ -365,9 +453,11 @@ async function main() {
     for (const a of avisos) {
       const area = String(a.area ?? '') as AreaPendiente;
       const cedula = a.cedula ? limpio(a.cedula) : null;
-      const nombre = limpio(a.nombre) || (cedula ?? '(general)');
+      const nombre = limpio(a.nombre) || (cedula ?? '');
       // El tipo viene como texto libre («nombre-distinto-entre-hojas»): se normaliza a NOMBRE_DISTINTO_ENTRE_HOJAS.
-      const tipo = sinTildes(String(a.tipo ?? '')).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+      const tipoOrigen = sinTildes(String(a.tipo ?? '')).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+      // El nombre del tipo también se ve en pantalla (como título del grupo): sin hablar de hojas, filas, fórmulas ni del origen.
+      const tipo = NOMBRE_TIPO[tipoOrigen] ?? tipoOrigen;
       if (!AREAS_PENDIENTE.includes(area) || !/^[A-Z][A-Z0-9_]{2,40}$/.test(tipo) || !limpio(a.detalle)) {
         console.log(`ERROR [avisos] un aviso no tiene área, tipo o detalle válidos (${a.tipo ?? '?'}).`);
         errores++;
@@ -389,8 +479,8 @@ async function main() {
         datos.nombres = sep.nombres;
       }
       // Varios avisos del mismo tipo para una misma persona (o sin cédula) se distinguen por su texto; sigue siendo idempotente.
-      const clave = `${cedula ?? nombre}#${createHash('sha1').update(limpio(a.detalle)).digest('hex').slice(0, 8)}`;
-      await guardar({ area, tipo, cedula, clave, nombre, detalle: limpio(a.detalle), datos, destino: a.destino ? limpio(a.destino) : null });
+      const clave = `${cedula ?? nombre}#${createHash('sha1').update(limpio(a.detalle)).digest('hex').slice(0, 8)}`; // el hash va sobre el texto original: la clave no cambia aunque cambie la redacción
+      await guardar({ area, tipo, cedula, clave, nombre, detalle: textoAviso(tipoOrigen, a), datos, destino: a.destino ? limpio(a.destino) : null });
     }
     console.log(`\nResumen: ${APLICAR ? 'registrados' : 'por registrar'} ${nuevos} · ya estaban ${yaEstaban} · omitidos ${omitidos} · con error ${errores}.`);
     if (errores > 0) process.exitCode = 1;

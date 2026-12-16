@@ -13,6 +13,12 @@ export const TIPOS_PENDIENTE: Record<string, AreaPendiente> = {
   SALIDA_POR_CONFIRMAR: 'RRHH',
   ORDEN_REPETIDA: 'CONTRATACION_PUBLICA',
   ORDEN_SIN_FECHAS: 'CONTRATACION_PUBLICA',
+  // Datos de la persona que no cuadran al unir los listados (los escribe el padrón): son de RRHH.
+  NOMBRE_DISTINTO: 'RRHH',
+  FECHA_INGRESO_DISTINTA: 'RRHH',
+  ESTADO_DISTINTO: 'RRHH',
+  POSIBLE_DUPLICADO: 'RRHH',
+  ENLAZADO_POR_NOMBRE: 'RRHH',
 };
 
 export interface DatoPendienteFila {
@@ -57,6 +63,36 @@ export class DatosPendientesService implements OnModuleInit {
 
   async asegurarEsquema() {
     for (const sql of DATOS_PENDIENTES_DDL) await this.prisma.$executeRawUnsafe(sql);
+    await this.pasarConflictosViejos();
+  }
+
+  /**
+   * Los «conflictos por revisar al unir los listados» (tabla vieja `RrhhPersonaConflicto`) pasan a ser avisos de RRHH. Solo
+   * copia los que siguen sin resolver (los resueltos se respetan porque el padrón no vuelve a avisar una clave ya existente). No
+   * borra ni cambia nada de la tabla vieja. Idempotente. Un fallo se anota y no tumba el arranque.
+   */
+  private async pasarConflictosViejos() {
+    try {
+      const existe = (await this.prisma.$queryRaw<{ t: string | null }[]>`SELECT to_regclass('"RrhhPersonaConflicto"')::text AS t`)[0]?.t;
+      if (!existe) return;
+      await this.prisma.$executeRaw`
+        INSERT INTO "DatoPendiente" ("companyId", "area", "tipo", "clave", "cedula", "nombre", "detalle", "datos", "creadoEn")
+        SELECT c."companyId", 'RRHH', c."tipo", c."clave", g."cedula", COALESCE(g."nombre", ''),
+               CASE c."tipo"
+                 WHEN 'NOMBRE_DISTINTO' THEN 'El nombre no coincide entre los registros de la persona: confirmar la grafía correcta.'
+                 WHEN 'FECHA_INGRESO_DISTINTA' THEN 'La fecha de ingreso no coincide entre los registros de la persona: confirmar la correcta.'
+                 WHEN 'ESTADO_DISTINTO' THEN CASE WHEN c."clave" LIKE '%-baja'
+                      THEN 'Está dado de baja pero no tiene registrada su salida: registrarla (fecha y motivo).'
+                      ELSE 'Tiene una salida registrada pero sigue activo: confirmar si debe darse de baja.' END
+                 WHEN 'POSIBLE_DUPLICADO' THEN 'Hay dos personas con el mismo nombre y cédulas distintas (o una sin cédula). Si son la misma, revisar la cédula correcta y registrar la salida de la repetida.'
+                 ELSE 'Dato por confirmar.' END,
+               jsonb_build_object('personaId', c."personaId", 'otraPersonaId', c."otraPersonaId", 'origen', 'union-padron', 'detalleOriginal', c."detalle"), c."creadoEn"
+          FROM "RrhhPersonaConflicto" c LEFT JOIN "OpGuardia" g ON g."id" = c."personaId" AND g."companyId" = c."companyId"
+         WHERE c."resuelto" = false AND c."tipo" <> 'ENLAZADO_POR_NOMBRE'
+        ON CONFLICT ("companyId", "tipo", "clave") DO NOTHING`;
+    } catch (err) {
+      this.logger.warn(`No se pudieron pasar los conflictos viejos a avisos: ${(err as Error).message}`);
+    }
   }
 
   private falla(err: unknown, que: string): never {
@@ -81,6 +117,17 @@ export class DatosPendientesService implements OnModuleInit {
                AND EXISTS (SELECT 1 FROM "CPPuestoGuardia" pg JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
                             WHERE ps."companyId" = d."companyId" AND pg."cedula" = d."cedula"))
            )`;
+      // Los que vienen de la unión del padrón se cierran solos cuando la persona ya no existe (o, en duplicados, una quedó de baja).
+      await this.prisma.$executeRaw`
+        UPDATE "DatoPendiente" d SET "resuelto" = true, "resueltoEn" = now()
+         WHERE d."companyId" = ${companyId} AND d."resuelto" = false AND d."datos"->>'origen' = 'union-padron'
+           AND (
+             (d."datos"->>'personaId' ~ '^[0-9]+$' AND NOT EXISTS (SELECT 1 FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND g."id" = (CASE WHEN d."datos"->>'personaId' ~ '^[0-9]+$' THEN (d."datos"->>'personaId')::int END)))
+             OR (d."tipo" = 'POSIBLE_DUPLICADO' AND EXISTS (
+                  SELECT 1 FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND g."activo" = false
+                     AND g."id" IN (CASE WHEN d."datos"->>'personaId' ~ '^[0-9]+$' THEN (d."datos"->>'personaId')::int END,
+                                    CASE WHEN d."datos"->>'otraPersonaId' ~ '^[0-9]+$' THEN (d."datos"->>'otraPersonaId')::int END)))
+           )`;
     } catch (err) {
       this.logger.warn(`No se pudieron cerrar los datos pendientes ya resueltos: ${(err as Error).message}`);
     }
@@ -91,8 +138,11 @@ export class DatosPendientesService implements OnModuleInit {
     try {
       return await this.prisma.$queryRaw<DatoPendienteFila[]>`
         SELECT d."id", d."area", d."tipo", d."cedula", d."nombre", d."detalle", d."datos", d."creadoEn", d."resuelto", d."resueltoEn", d."destino",
-               (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."cedula" IS NOT NULL
-                   AND (g."cedula" = d."cedula" OR g."claveRrhh" = d."cedula") ORDER BY g."id" LIMIT 1) AS "personaId"
+               COALESCE(
+                 (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."cedula" IS NOT NULL
+                   AND (g."cedula" = d."cedula" OR g."claveRrhh" = d."cedula") ORDER BY g."id" LIMIT 1),
+                 (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."datos"->>'personaId' ~ '^[0-9]+$'
+                   AND g."id" = (CASE WHEN d."datos"->>'personaId' ~ '^[0-9]+$' THEN (d."datos"->>'personaId')::int END))) AS "personaId"
           FROM "DatoPendiente" d
          WHERE d."companyId" = ${companyId} AND d."area" = ${area} AND (${incluirResueltos} OR d."resuelto" = false)
          ORDER BY d."resuelto", d."tipo", d."nombre", d."id"`;

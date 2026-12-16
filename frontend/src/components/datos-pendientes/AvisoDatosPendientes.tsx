@@ -28,7 +28,44 @@ const GRUPO: Record<string, { titulo: (n: number) => string; corto: string }> = 
   SALIDA_POR_CONFIRMAR: { titulo: (n) => `Confirmar la salida de ${n} persona${n === 1 ? '' : 's'}`, corto: 'salida por confirmar' },
   ORDEN_REPETIDA: { titulo: (n) => `${n} contrato${n === 1 ? '' : 's'} con número de orden repetido`, corto: 'orden repetida' },
   ORDEN_SIN_FECHAS: { titulo: (n) => `${n} orden${n === 1 ? '' : 'es'} sin fechas reales`, corto: 'orden sin fechas' },
+  NOMBRE_DISTINTO: { titulo: (n) => `${n} persona${n === 1 ? '' : 's'} con el nombre por confirmar`, corto: 'nombre por confirmar' },
+  FECHA_INGRESO_DISTINTA: { titulo: (n) => `${n} persona${n === 1 ? '' : 's'} con la fecha de ingreso por confirmar`, corto: 'fecha de ingreso por confirmar' },
+  ESTADO_DISTINTO: { titulo: (n) => `${n} persona${n === 1 ? '' : 's'} con el estado por confirmar`, corto: 'estado por confirmar' },
+  POSIBLE_DUPLICADO: { titulo: (n) => `${n} posible${n === 1 ? '' : 's'} persona${n === 1 ? '' : 's'} repetida${n === 1 ? '' : 's'}`, corto: 'posible repetida' },
+  ENLAZADO_POR_NOMBRE: { titulo: (n) => `${n} persona${n === 1 ? '' : 's'} enlazada${n === 1 ? '' : 's'} solo por el nombre`, corto: 'enlazada por nombre' },
 };
+/** Tipos de RRHH que traen las cargas, con su título (plural según la cantidad). */
+const COMUN: Record<string, [string, string, string]> = {
+  CORREO_INVALIDO: ['correo mal escrito', 'correos mal escritos', 'correo mal escrito'],
+  FECHA_INGRESO_SOSPECHOSA: ['fecha de ingreso sospechosa', 'fechas de ingreso sospechosas', 'fecha de ingreso sospechosa'],
+  CEDULA_CON_OTRA_PERSONA: ['cédula repetida con otra persona', 'cédulas repetidas con otra persona', 'cédula repetida'],
+  SALIDA_ANTES_DE_INGRESO: ['salida anterior al ingreso', 'salidas anteriores al ingreso', 'salida anterior al ingreso'],
+  NOMBRE_INCOMPLETO: ['nombre incompleto', 'nombres incompletos', 'nombre incompleto'],
+  NOMBRE_ORDEN: ['nombre en otro orden', 'nombres en otro orden', 'nombre en otro orden'],
+  NOMBRE_ESCRITO_DISTINTO: ['nombre escrito de dos formas', 'nombres escritos de dos formas', 'nombre escrito distinto'],
+  SALIDA_SIN_REGISTRAR: ['salida sin registrar', 'salidas sin registrar', 'salida sin registrar'],
+  SALIDA_NO_COINCIDE: ['salida con dos fechas', 'salidas con dos fechas', 'salida con dos fechas'],
+  DATOS_CONTRADICTORIOS: ['dato contradictorio', 'datos contradictorios', 'dato contradictorio'],
+  DATOS_POSIBLEMENTE_MEZCLADOS: ['persona con datos posiblemente mezclados', 'personas con datos posiblemente mezclados', 'datos posiblemente mezclados'],
+  FALTA_EN_REPORTES: ['persona que falta en los reportes', 'personas que faltan en los reportes', 'falta en reportes'],
+  DATOS_INCOMPLETOS: ['persona con datos incompletos', 'personas con datos incompletos', 'datos incompletos'],
+  ACTIVO_SIN_LISTADO: ['persona activa que no figura en el listado', 'personas activas que no figuran en el listado', 'activa sin listado'],
+  ESTADO_INCORRECTO: ['estado incorrecto', 'estados incorrectos', 'estado incorrecto'],
+  REENTRENAMIENTO_DESACTUALIZADO: ['reentrenamiento desactualizado', 'reentrenamientos desactualizados', 'reentrenamiento desactualizado'],
+  DATOS_INVALIDOS: ['dato inválido', 'datos inválidos', 'dato inválido'],
+  FALTA_CEDULA: ['persona sin cédula', 'personas sin cédula', 'sin cédula'],
+  CAMPOS_POCO_CLAROS: ['campo poco claro', 'campos poco claros', 'campo poco claro'],
+  DATOS_COPIADOS: ['dato copiado de otro grupo', 'datos copiados de otro grupo', 'dato copiado'],
+  PROYECTO_SIN_PUESTO_CONCRETO: ['persona sin puesto concreto', 'personas sin puesto concreto', 'sin puesto concreto'],
+  TIPO_PROYECTO_INCOHERENTE: ['tipo de proyecto incoherente', 'tipos de proyecto incoherentes', 'tipo de proyecto incoherente'],
+  SIN_FECHA_INGRESO: ['persona sin fecha de ingreso', 'personas sin fecha de ingreso', 'sin fecha de ingreso'],
+  ESTADO_VACIO: ['persona sin estado', 'personas sin estado', 'sin estado'],
+  CARGO_VACIO: ['persona sin cargo', 'personas sin cargo', 'sin cargo'],
+  PROYECTO_POR_CONFIRMAR: ['proyecto por confirmar', 'proyectos por confirmar', 'proyecto por confirmar'],
+};
+for (const [t, [uno, varios, corto]] of Object.entries(COMUN)) {
+  GRUPO[t] = { titulo: (n) => `${n} ${n === 1 ? uno : varios}`, corto };
+}
 const ORDEN = Object.keys(GRUPO);
 /** Un tipo que no está en la lista (lo trae una carga) se muestra con su propio nombre: «NOMBRE_DISTINTO_ENTRE_HOJAS» → «Nombre distinto entre hojas». */
 const legible = (tipo: string) => { const t = tipo.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -40,8 +77,8 @@ const texto = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 const diaIso = (v: unknown) => (/^\d{4}-\d{2}-\d{2}/.test(texto(v)) ? texto(v).slice(0, 10) : undefined);
 const sino = (v: unknown) => (/^s[ií]?$/i.test(texto(v)) ? true : /^no$/i.test(texto(v)) ? false : null);
 
-/** Lo que dice el Excel, listo para llenar «Nueva persona» (la persona lo revisa antes de guardar). */
-export function inicialDesdeExcel(d: DatoPendiente): InicialPersona {
+/** Los datos de origen guardados en el aviso, listos para llenar «Nueva persona» (quien la crea los revisa antes de guardar). */
+export function inicialDesdeDatos(d: DatoPendiente): InicialPersona {
   const x = d.datos;
   const celular = texto(x['Contacto']).split('/')[0].replace(/\D/g, '');
   const correo = texto(x['Correo']).replace(/\s+/g, '');
@@ -147,7 +184,7 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
                 <ul style={{ listStyle: 'none', margin: '2px 0 0', padding: 0 }}>
                   {g.filas.map((d) => (
                     <li key={d.id} style={{ overflowWrap: 'anywhere' }}>
-                      <strong style={{ fontWeight: 600 }}>{ES_CONTRATO(d.tipo) ? d.nombre : nombrePropio(d.nombre)}</strong>: {d.detalle} {acciones(d)}
+                      {d.nombre && <><strong style={{ fontWeight: 600 }}>{ES_CONTRATO(d.tipo) ? d.nombre : nombrePropio(d.nombre)}</strong>: </>}{d.detalle} {acciones(d)}
                     </li>
                   ))}
                 </ul>
@@ -172,7 +209,7 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
             </div>
             <div className="modal-body">
               <p style={{ margin: 0, fontSize: '0.82rem', color: '#718096' }}>
-                Datos que la carga del Excel no pudo completar y que solo tu área puede confirmar. Cada aviso desaparece solo cuando el dato queda en la plataforma; también puedes marcarlo como resuelto.
+                Datos incompletos o inconsistentes que solo tu área puede confirmar. Cada aviso desaparece solo cuando el dato queda corregido en la plataforma; también puedes marcarlo como resuelto.
               </p>
               {items.length > MIN_PARA_BUSCAR && (
                 <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre, cédula o dato" aria-label="Buscar avisos" />
@@ -184,7 +221,7 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {g.filas.map((d) => (
                       <li key={d.id} style={{ padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 10, background: '#f7fafc', fontSize: '0.82rem', color: '#4a5568', overflowWrap: 'anywhere' }}>
-                        <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{ES_CONTRATO(d.tipo) ? d.nombre : nombrePropio(d.nombre)}</div>
+                        {d.nombre && <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{ES_CONTRATO(d.tipo) ? d.nombre : nombrePropio(d.nombre)}</div>}
                         <div>{d.detalle}</div>
                         <div style={{ marginTop: 4 }}>{acciones(d)}</div>
                       </li>
@@ -202,8 +239,8 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
 
       {ficha && (
         <PersonaFichaModal
-          clave={ficha.personaId && ficha.cedula ? ficha.cedula : undefined}
-          inicial={ficha.personaId ? null : inicialDesdeExcel(ficha)}
+          id={ficha.personaId ?? undefined}
+          inicial={ficha.personaId ? null : inicialDesdeDatos(ficha)}
           onClose={() => { setFicha(null); cargar(); }}
           onPuestosCambiados={cargar}
           onGuardado={({ nombre, edicion }) => { setFicha(null); showToast(edicion ? 'Cambios guardados.' : `${nombre} se agregó a la lista.`, 'success'); cargar(); }}
