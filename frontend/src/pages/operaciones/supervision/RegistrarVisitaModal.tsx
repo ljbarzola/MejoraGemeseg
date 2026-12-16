@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, X } from 'lucide-react';
+import { Camera, MapPin, X } from 'lucide-react';
 import { registrarVisita } from '../../../services/supervision.service';
-import type { GuardiaPresente } from '../../../types/supervision';
+import { tomarUbicacionActual } from '../../../utils/ubicacionActual';
+import type { GuardiaPresente, VisitaSupervision } from '../../../types/supervision';
 
 const OPCIONES: { valor: GuardiaPresente; texto: string }[] = [
   { valor: 'SI', texto: 'Sí estaba' },
@@ -14,9 +15,18 @@ const fechaLarga = (iso: string) => {
   return `${d}/${m}/${a}`;
 };
 
+/** Frase corta del resultado de la ubicación de una visita recién registrada. */
+export function textoUbicacionVisita(v: Pick<VisitaSupervision, 'ubicacion' | 'distanciaM' | 'radioM'>): string {
+  if (v.ubicacion === 'DENTRO') return `ubicación dentro del puesto (a ${v.distanciaM} m)`;
+  if (v.ubicacion === 'FUERA') return `ubicación FUERA del puesto (a ${v.distanciaM} m; el máximo es ${v.radioM} m)`;
+  if (v.ubicacion === 'SIN_REFERENCIA') return 'ubicación tomada (el puesto aún no tiene su ubicación para comparar)';
+  return 'sin ubicación';
+}
+
 /**
  * Registrar la visita a un punto de servicio desde el celular: ¿estaba el guardia?, una observación y,
- * si se quiere, una foto como evidencia. La hora se pone sola (se puede cambiar).
+ * si se quiere, una foto como evidencia. La hora se pone sola (se puede cambiar). Al tocar «Registrar visita»
+ * se toma la ubicación de ESE momento (con permiso del navegador); si no se da, la visita se registra igual «sin ubicación».
  */
 export default function RegistrarVisitaModal({
   puestoId,
@@ -30,7 +40,7 @@ export default function RegistrarVisitaModal({
   /** AAAA-MM-DD; la de hoy salvo que se esté registrando un día atrasado. */
   fecha: string;
   onClose: () => void;
-  onRegistrada: (guardiaPresente: GuardiaPresente) => void;
+  onRegistrada: (visita: VisitaSupervision) => void;
 }) {
   const errorRef = useRef<HTMLDivElement>(null);
   const [presente, setPresente] = useState<GuardiaPresente | ''>('');
@@ -39,6 +49,7 @@ export default function RegistrarVisitaModal({
   const [foto, setFoto] = useState<File | null>(null);
   const [previa, setPrevia] = useState('');
   const [guardando, setGuardando] = useState(false);
+  const [tomandoUbicacion, setTomandoUbicacion] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -64,9 +75,13 @@ export default function RegistrarVisitaModal({
     setGuardando(true);
     setError('');
     try {
-      await registrarVisita({ puestoId, guardiaPresente: presente, observacion, fecha, hora: hora || undefined, foto });
-      onRegistrada(presente);
+      setTomandoUbicacion(true);
+      const ubicacion = await tomarUbicacionActual();
+      setTomandoUbicacion(false);
+      const v = await registrarVisita({ puestoId, guardiaPresente: presente, observacion, fecha, hora: hora || undefined, foto, ubicacion });
+      onRegistrada(v);
     } catch (err: any) {
+      setTomandoUbicacion(false);
       setError(err.response?.data?.message || 'No se pudo registrar la visita. Inténtalo de nuevo.');
       setGuardando(false);
     }
@@ -126,10 +141,13 @@ export default function RegistrarVisitaModal({
               </div>
             </div>
             {previa && <img src={previa} alt="Vista previa de la foto" style={{ maxWidth: '100%', maxHeight: 180, borderRadius: 8, marginTop: 4 }} />}
+            <p style={{ margin: '12px 0 0', fontSize: '0.8rem', color: '#718096' }}>
+              <MapPin size={13} style={{ verticalAlign: -2 }} /> Al registrar se toma tu ubicación de ese momento (el navegador te pedirá permiso). Si no la das, la visita se registra igual «sin ubicación». No se sigue tu recorrido.
+            </p>
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={guardando}>{guardando ? 'Guardando...' : 'Registrar visita'}</button>
+            <button type="submit" className="auth-btn" disabled={guardando}>{tomandoUbicacion ? 'Tomando ubicación...' : guardando ? 'Guardando...' : 'Registrar visita'}</button>
           </div>
         </form>
       </div>

@@ -1,10 +1,13 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
@@ -33,6 +36,11 @@ export class EditarPuntoDto {
   @IsString()
   @MaxLength(120)
   supervisorNombre?: string;
+
+  /** Persona del padrón (cargo Supervisor) que supervisa el punto; null = quitarla. */
+  @IsOptional()
+  @IsInt()
+  supervisorGuardiaId?: number | null;
 
   @IsOptional()
   @IsIn(JORNADAS as unknown as string[])
@@ -67,6 +75,119 @@ export class RegistrarVisitaDto {
   @IsString()
   @MaxLength(500)
   observacion?: string;
+
+  /** Ubicación del celular en el momento de tocar «Registrar visita» (llega como texto en el formulario con foto). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lng?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  precisionM?: number;
+}
+
+export class PerfilSupervisorDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  provincia?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  ciudad?: string | null;
+
+  /** Usuario de la app de esta persona; null = desenlazar. */
+  @IsOptional()
+  @IsInt()
+  userId?: number | null;
+}
+
+export class AsignarPuestosDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @IsInt({ each: true })
+  puestoIds: number[];
+
+  @IsIn(['TITULAR', 'SUPLENTE'])
+  rol: string;
+}
+
+export class UbicacionPuestoDto {
+  @IsNumber()
+  lat: number;
+
+  @IsNumber()
+  lng: number;
+}
+
+export class ConfigSupervisionDto {
+  @IsOptional()
+  @IsInt()
+  radioM?: number;
+
+  @IsOptional()
+  @IsInt()
+  diasSinVisita?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  avisosActivos?: boolean;
+}
+
+export class SalidaRecorridoDto {
+  @Type(() => Number)
+  @IsInt()
+  km: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  vehiculo?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lng?: number;
+}
+
+export class LlegadaRecorridoDto {
+  @Type(() => Number)
+  @IsInt()
+  km: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lat?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  lng?: number;
+}
+
+export class UsoIndebidoDto {
+  @IsBoolean()
+  usoIndebido: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  nota?: string;
 }
 
 export class ListarVisitasQueryDto {
