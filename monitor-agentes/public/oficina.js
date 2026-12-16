@@ -28,6 +28,9 @@ const esc = (s) =>
 
 const PLANTA = plantaSalaSvg();
 
+// Una base del equipo fijo sin trabajo está «dormida», no «libre».
+const estadoDe = (ag) => (ag.fijo && ag.estado === 'libre' ? { ...ESTADOS.libre, texto: 'Dormido' } : ESTADOS[ag.estado] || ESTADOS.libre);
+
 function hace(fecha) {
   if (!fecha) return '—';
   const s = Math.max(0, Math.round((Date.now() - new Date(fecha).getTime()) / 1000));
@@ -56,7 +59,7 @@ export function dibujarOficina(contenedor, agentes, { seleccionado, alElegir }) 
     sala.innerHTML = `<h2 class="pz-placa"><span>${esc(area)}</span></h2><span class="pz-ocupacion">${lista.length ? `${activos} de ${lista.length} trabajando` : 'Sin agentes'}</span>${PLANTA}${lista.length ? '<div class="pz-puestos"></div>' : '<p class="pz-vacia-texto">Nadie trabaja en esta área</p>'}`;
     const puestos = sala.querySelector('.pz-puestos');
     for (const ag of lista) {
-      const est = ESTADOS[ag.estado] || ESTADOS.libre;
+      const est = estadoDe(ag);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pz-puesto' + (ag.id === seleccionado ? ' pz-puesto--sel' : '');
@@ -75,15 +78,15 @@ export function dibujarFicha(contenedor, ag) {
     contenedor.innerHTML = '<p class="ficha-vacia">Haz clic en una persona para ver su ficha.</p>';
     return;
   }
-  const est = ESTADOS[ag.estado] || ESTADOS.libre;
+  const est = estadoDe(ag);
   const filas = [
     ['Área', ag.area],
     ['Desde', ag.desde ? `${new Date(ag.desde).toLocaleTimeString('es-EC', { hour: '2-digit', minute: '2-digit' })} (hace ${hace(ag.desde)})` : '—'],
-    ['Última actividad', `hace ${hace(ag.ultimaActividad)}`],
+    ['Última actividad', ag.ultimaActividad ? `hace ${hace(ag.ultimaActividad)}` : '—'],
     ['Tipo', ag.tipo || '—'],
     ['Rama o carpeta', ag.rama || ag.carpeta || '—'],
     ['Sesión', ag.sesionCorta || '—'],
-    ['Lanzado por', ag.padreNombre || '—'],
+    [ag.padreNombre?.startsWith('Base ') || ag.padreNombre === 'Verificador' ? 'Ayudante de' : 'Lanzado por', ag.padreNombre || '—'],
     ['Herramienta', ag.herramienta || '—'],
   ];
   contenedor.innerHTML = `
