@@ -13,7 +13,7 @@ import {
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
 import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLS_PROYECCION, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
-import { TablaRegiones } from './ResumenInforme';
+import { Rotulo, TablaRegiones } from './ResumenInforme';
 
 // Pestañas del informe dentro del Dashboard de Contratación Pública (v3.1, 2026-12-16). Cada tema una vez, con su gráfico según el
 // dato y sus cifras a la vista. Todas respetan los filtros de arriba (Mes, Tipo, Región) y cada tarjeta lleva a su detalle con esos
@@ -263,8 +263,9 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
         <div className="cp3-grid cp3-grid--12">
           <Tarjeta titulo="Por región" hint="Clic en una región para ver sus órdenes." accion={<BotonIr onClick={() => vig(todas, 'Todas las regiones')}>Ver en Contratos</BotonIr>}>
             {s.porRegion.length === 0 ? <SinDatos texto="Sin órdenes vigentes." /> : (
+              <div className="cp3-tabla-caja">
               <table className="cp3-tabla">
-                <thead><tr><th>Región</th><th className="der">Órdenes</th><th className="der">Puestos</th><th className="der">Valor mensual</th><th style={{ width: '26%' }}>% puestos</th></tr></thead>
+                <thead><tr><th>Región</th><th className="der"><Rotulo largo="Órdenes" corto="Órd." /></th><th className="der"><Rotulo largo="Puestos" corto="Ptos." /></th><th className="der"><Rotulo largo="Valor mensual" corto="$ mensual" /></th><th className="cp3-col-pct" style={{ width: '26%' }}>% puestos</th></tr></thead>
                 <tbody>
                   {s.porRegion.map((r) => (
                     <tr key={r.region} className="cp3-fila-clic" onClick={() => vig(r.ids, r.etiqueta)} title={`Ver las órdenes de ${r.etiqueta}`}>
@@ -272,12 +273,13 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
                       <td className="der">{r.ordenes}</td>
                       <td className="der"><strong>{r.puestos}</strong></td>
                       <td className="der">{dinero(r.mensual)}</td>
-                      <td className="cp3-pct"><span className="cp3-barrita" style={{ width: `${Math.max(2, (r.puestos / Math.max(1, s.puestos)) * 80)}px`, background: COLOR_REGION[r.region] }} />{s.puestos ? Math.round((r.puestos / s.puestos) * 1000) / 10 : 0}%</td>
+                      <td className="cp3-pct cp3-col-pct"><span className="cp3-barrita" style={{ width: `${Math.max(2, (r.puestos / Math.max(1, s.puestos)) * 80)}px`, background: COLOR_REGION[r.region] }} />{s.puestos ? Math.round((r.puestos / s.puestos) * 1000) / 10 : 0}%</td>
                     </tr>
                   ))}
                 </tbody>
-                <tfoot><tr><td>Total</td><td className="der">{s.ordenes}</td><td className="der">{s.puestos}</td><td className="der">{dinero(s.mensual)}</td><td>100%</td></tr></tfoot>
+                <tfoot><tr><td>Total</td><td className="der">{s.ordenes}</td><td className="der">{s.puestos}</td><td className="der">{dinero(s.mensual)}</td><td className="cp3-col-pct">100%</td></tr></tfoot>
               </table>
+              </div>
             )}
           </Tarjeta>
           <Tarjeta titulo={`${plural(s.puestos, 'puesto', 'puestos')} por horas del servicio`} hint="24 horas = día y noche, todos los días. Clic para ver las órdenes."
@@ -409,7 +411,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         <button type="button" className="dash-kpi" onClick={() => verEntidades(idsEnt, 'Con servicio')}>
           <span className="dash-kpi-t">Entidades con servicio en {mesTxt}</span>
           <span className="dash-kpi-v">{r.entidades}</span>
-          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas · ` : ''}<Variacion pct={varEnt} contra={previo} /></span>
+          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas${varEnt != null ? ' · ' : ''}` : ''}<Variacion pct={varEnt} contra={previo} /></span>
           <span className="cp3-ir">Ver en Entidades</span>
         </button>
         <button type="button" className="dash-kpi" onClick={() => verOrdenes(activos.map((a) => a.id), 'Con servicio')}>

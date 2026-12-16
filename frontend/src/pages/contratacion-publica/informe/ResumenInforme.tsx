@@ -160,11 +160,13 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
     return <span className={p >= 0 ? 'cp3-sube' : 'cp3-baja'}>{p >= 0 ? '▲' : '▼'} {Math.abs(p).toFixed(1)}%</span>;
   };
   return (
+    // La caja mide el ancho de la tarjeta: si es angosta, la tabla se compacta (ver informePortada.css, «cp3-tabla-caja»).
+    <div className="cp3-tabla-caja">
     <table className="cp3-tabla">
       <thead>
         <tr>
-          <th>{primera}</th>{!sinEntidades && <th className="der">Entidades</th>}<th className="der">Órdenes</th><th className="der">Puestos</th><th className="der">$ del mes</th>
-          <th style={{ width: anterior ? '16%' : '24%' }}>%</th>
+          <th>{primera}</th>{!sinEntidades && <th className="der"><Rotulo largo="Entidades" corto="Ent." /></th>}<th className="der"><Rotulo largo="Órdenes" corto="Órd." /></th><th className="der"><Rotulo largo="Puestos" corto="Ptos." /></th><th className="der">$ del mes</th>
+          <th className={`cp3-col-pct${anterior ? ' der' : ''}`} style={anterior ? undefined : { width: '24%' }}>%</th>
           {anterior && <th className="der">vs. {mesAnterior ? mesAbrev(mesAnterior) : 'mes anterior'}</th>}
         </tr>
       </thead>
@@ -178,7 +180,7 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
             <td className="der">{x.contratos}</td>
             <td className="der">{x.puestos}</td>
             <td className="der"><strong>{dinero(x.prorrateado)}</strong></td>
-            <td className="cp3-pct"><span className="cp3-barrita" style={{ width: `${Math.max(2, (x.prorrateado / max) * 70)}px`, background: COLOR_REGION[x.region] ?? '#2b6cb0' }} />{x.pct}%</td>
+            <td className={`cp3-pct cp3-col-pct${anterior ? ' der' : ''}`}>{!anterior && <span className="cp3-barrita" style={{ width: `${Math.max(2, (x.prorrateado / max) * 70)}px`, background: COLOR_REGION[x.region] ?? '#2b6cb0' }} />}{x.pct}%</td>
             {anterior && <td className="der cp3-var">{varTxt(x.prorrateado, anterior.find((a) => a.region === x.region)?.prorrateado)}</td>}
           </tr>
         ))}
@@ -186,12 +188,18 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
       <tfoot>
         <tr>
           <td>Total</td>{!sinEntidades && <td className="der">{total.entidades}</td>}<td className="der">{total.contratos}</td><td className="der">{total.puestos}</td>
-          <td className="der">{dinero(total.prorrateado)}</td><td>100%</td>
+          <td className="der">{dinero(total.prorrateado)}</td><td className={`cp3-col-pct${anterior ? ' der' : ''}`}>100%</td>
           {anterior && <td className="der cp3-var">{varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}</td>}
         </tr>
       </tfoot>
     </table>
+    </div>
   );
+}
+
+/** Encabezado con versión corta para cuando la tabla se compacta. */
+export function Rotulo({ largo, corto }: { largo: string; corto: string }) {
+  return <><span className="cp3-largo">{largo}</span><span className="cp3-corto" title={largo}>{corto}</span></>;
 }
 
 

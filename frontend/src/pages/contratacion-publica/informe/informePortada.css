@@ -142,3 +142,19 @@
 .cp3-entran { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; margin-top: 6px; }
 .cp3-entran .cp3-lista button { text-decoration: none; font-weight: 500; color: var(--v-tinta); text-align: left; }
 .cp3-entran .cp3-lista button:hover { color: #2b6cb0; text-decoration: underline; }
+
+/* Tablas de región/provincia (2026-12-16): la caja mide el ancho de la tarjeta y la tabla se compacta para no salirse
+   (a 1280 px las tarjetas de dos columnas miden ~450 px). Orden: rótulos cortos y sin barritas, luego sin la columna «%». */
+.cp3-tabla-caja { container-type: inline-size; width: 100%; }
+.cp3-tabla .cp3-corto { display: none; }
+@container (max-width: 600px) {
+  .cp3-tabla { font-size: 0.8rem; }
+  .cp3-tabla th, .cp3-tabla td { padding-left: 5px; padding-right: 5px; }
+  .cp3-tabla .cp3-largo { display: none; }
+  .cp3-tabla .cp3-corto { display: inline; }
+  .cp3-tabla .cp3-barrita { display: none; }
+  .cp3-tabla th.cp3-col-pct, .cp3-tabla td.cp3-col-pct { width: auto !important; text-align: right; }
+}
+@container (max-width: 470px) {
+  .cp3-tabla th.cp3-col-pct, .cp3-tabla td.cp3-col-pct { display: none; }
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowDownToLine } from 'lucide-react';
+import { AlertTriangle, ArrowDownToLine } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
@@ -146,8 +146,9 @@ export default function DashboardCPPage() {
       fijar({ tab, ...(c?.mes !== undefined ? { mes: c.mes } : {}), ...(c?.region !== undefined ? { region: c.region } : {}) });
       if (!c?.ancla) window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    contratos: (ids, que) => navigate(rutaContratosCP({ ids, que })),
-    entidades: (ids, que) => navigate(rutaEntidadesCP({ ids, que })),
+    // Sin filas no se abre la lista: un enlace con «ids» vacío mostraría la lista entera, que no es lo que dice la cifra.
+    contratos: (ids, que) => (ids.length ? navigate(rutaContratosCP({ ids, que })) : showToast('No hay órdenes con estos filtros.', 'info')),
+    entidades: (ids, que) => (ids.length ? navigate(rutaEntidadesCP({ ids, que })) : showToast('No hay entidades con estos filtros.', 'info')),
     ruta: (r) => navigate(r),
   };
 
@@ -234,6 +235,15 @@ export default function DashboardCPPage() {
             <Cargando error={error} onReintentar={() => void cargar()} />
           ) : (
             <>
+              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && (
+                <ul className="cp3-avisos" aria-label="Aviso" style={{ marginBottom: 14 }}>
+                  <li className="cp3-aviso--ambar">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>Sin órdenes con servicio en este mes: <strong>{inf.datosFaltantes.porCompletar}</strong> contratos{tipo === 'PRIVADA' ? ' privados' : tipo === 'PUBLICA' ? ' públicos' : ''} no tienen fechas y no cuentan</span>
+                    <button type="button" onClick={() => nav.contratos(inf.datosFaltantes.porCompletarIds, 'Por completar')}>Completar</button>
+                  </li>
+                </ul>
+              )}
               {pestana === 'resumen' && inf && <ResumenInforme inf={inf} nav={nav} />}
               {pestana === 'facturacion' && inf && <TabFacturacion inf={inf} nav={nav} />}
               {pestana === 'ordenes' && inf && <TabCartera inf={inf} nav={nav} />}

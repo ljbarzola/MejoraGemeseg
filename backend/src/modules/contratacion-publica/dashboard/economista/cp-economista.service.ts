@@ -243,7 +243,7 @@ export class CPEconomistaService {
 
     // Listado de órdenes (como la tabla «Listado maestro» del Excel)
     const ordenes = contratos
-      .filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo))
+      .filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && (!filtros.region || c.region === filtros.region))
       .map((c) => ({
         id: c.id, entidadId: c.entidadId, entidad: c.entidad, numero: c.numero, region: c.region, lugar: c.lugar, puestos: c.puestos,
         horas: c.horas, armamento: c.armamento, valorTotal: c.valorTotal, valorMensual: valorMensual(c) != null ? r2(valorMensual(c)!) : null,
@@ -263,8 +263,8 @@ export class CPEconomistaService {
       sinMonto: contratos.filter((c) => !c.baja && c.inicio && c.valorTotal == null).length,
       sinRegion: contratos.filter((c) => !c.baja && c.inicio && !c.region).length,
       sinHoras: contratos.filter((c) => !c.baja && c.inicio && !c.horas).length,
-      porCompletar: contratos.filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && esPorCompletarEco(c)).length,
-      porCompletarIds: contratos.filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && esPorCompletarEco(c)).map((c) => c.id),
+      porCompletar: contratos.filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && (!filtros.region || c.region === filtros.region) && esPorCompletarEco(c)).length,
+      porCompletarIds: contratos.filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && (!filtros.region || c.region === filtros.region) && esPorCompletarEco(c)).map((c) => c.id),
     };
     // Mes anterior (mismos filtros) para comparar regiones y entidades; y sector/tipo de cada entidad para la pestaña Entidades.
     const ant = resumenMes(contratos, sumarMeses(mes, -1), filtros);
