@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Cargando, Tarjeta } from '../../components/ventas/dashboard/DashboardBits';
+import FactorSupervisores from '../../components/operaciones/FactorSupervisores';
 import PuestosPorTurno from '../../components/contratacion-publica/PuestosPorTurno';
 import { getPuestosPorTurno } from '../../services/contratacion-publica.service';
 
@@ -23,7 +24,8 @@ export default function PuestosTurnoVista() {
 
   if (!datos) return <Cargando error={error} onReintentar={cargar} />;
   return (
-    <div style={{ maxWidth: 760 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ maxWidth: 760 }}>
       <Tarjeta
         titulo="Puestos por tipo de turno"
         hint="Puestos de servicio de los contratos activos según su jornada, y los guardias que requieren. El tipo de turno se elige al crear o editar cada puesto."
@@ -34,6 +36,8 @@ export default function PuestosTurnoVista() {
           {datos.contratosConPuestos} de {datos.contratos} contrato(s) activo(s) tienen puestos cargados.
         </p>
       </Tarjeta>
+      </div>
+      <FactorSupervisores />
     </div>
   );
 }

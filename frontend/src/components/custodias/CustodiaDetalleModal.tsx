@@ -8,6 +8,7 @@ import EnviarGuiaModal from './EnviarGuiaModal';
 import ChipEstadoViaje from './ChipEstadoViaje';
 import RecorridoCampo from './RecorridoCampo';
 import TrazabilidadModal from './TrazabilidadModal';
+import { recursosDelViaje } from '../../utils/recursosViaje';
 import './detalleCabecera.css';
 
 const TIPO_LABELS: Record<string, string> = {
@@ -116,23 +117,13 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
     }
   };
 
-  const personal = [
-    { label: 'Chofer', name: custodia.choferName, cedula: custodia.choferCedula, color: '#eab308' },
-    { label: 'Custodio 1', name: custodia.custodio1Name, cedula: custodia.custodio1Cedula, color: '#3b82f6' },
-    { label: 'Custodio 2', name: custodia.custodio2Name, cedula: custodia.custodio2Cedula, color: '#3b82f6' },
-    { label: 'Custodio 3', name: custodia.custodio3Name, cedula: custodia.custodio3Cedula, color: '#3b82f6' },
-    { label: 'Custodio 4', name: custodia.custodio4Name, cedula: custodia.custodio4Cedula, color: '#3b82f6' },
-  ].filter((p) => p.name);
+  // M-090: arriba chofer, supervisor y vehículo; abajo los custodios y, debajo, el custodio de cabina (sin repetir nombres).
+  const recursos = recursosDelViaje(custodia, guia);
 
   const quienACargo = (rol: string) => {
     if (rol === 'chofer') return custodia.choferName || 'Chofer';
     const n = Number(rol.replace('custodio', ''));
     return n ? `${custodia[`custodio${n}Name`] || '—'} (Custodio ${n})` : rol;
-  };
-
-  const nombreCustodio = (ref?: string | null) => {
-    const n = ref ? Number(ref.replace('custodio', '')) : 0;
-    return n ? `Custodio ${n}: ${custodia[`custodio${n}Name`] || '—'}` : '';
   };
 
   // Un viaje viejo no tiene contenedores ni haciendas en la guía: se leen de las columnas de antes.
@@ -202,11 +193,59 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             </div>
             <Dato etiqueta="Cliente" valor={custodia.cliente} />
             <Dato etiqueta="Guía del cliente" valor={guia.numeroGuiaCliente} mono />
-            <Dato etiqueta="Placa Gemeseg" valor={custodia.placa} mono />
-            <Dato etiqueta="Patrulla" valor={custodia.patrulla} />
             <Dato etiqueta="Firma del cliente" valor={momento ? etiquetaMomento(momento) : '—'} />
             {(custodia.dispositivo || custodia.dispositivoId) && <Dato etiqueta="Celular" valor={custodia.dispositivo?.nombre ?? `N.º ${custodia.dispositivoId}`} />}
             {custodia.custodioACargo && <Dato etiqueta="Custodio a cargo" valor={quienACargo(custodia.custodioACargo)} />}
+          </div>
+
+          <div>
+            <div style={titulo}>Recursos asignados</div>
+            {/* Arriba: chofer, supervisor y vehículo. */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginBottom: 10 }}>
+              <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #eab308' }}>
+                <div style={rotulo}>Chofer custodio</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{recursos.chofer?.nombre || '—'}</div>
+                {recursos.chofer?.cedula && <div style={{ fontSize: '0.72rem', color: '#718096' }}>{recursos.chofer.cedula}</div>}
+              </div>
+              <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #1e3a5f' }}>
+                <div style={rotulo}>Supervisor</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{recursos.supervisor || '—'}</div>
+              </div>
+              <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #718096' }}>
+                <div style={rotulo}>Vehículo</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{recursos.vehiculo || '—'}</div>
+              </div>
+            </div>
+            {/* Abajo: los custodios tripulantes. */}
+            {recursos.tripulantes.length > 0 && (
+              <>
+                <div style={{ ...rotulo, margin: '4px 0 6px' }}>Custodios tripulantes</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginBottom: 10 }}>
+                  {recursos.tripulantes.map((p) => (
+                    <div key={p.rol} style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #3b82f6' }}>
+                      <div style={{ fontSize: '0.68rem', color: '#718096', fontWeight: 700 }}>{p.rol}</div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{p.nombre}</div>
+                      {p.cedula && <div style={{ fontSize: '0.72rem', color: '#718096' }}>{p.cedula}</div>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            {/* Debajo: el custodio de cabina de cada contenedor. */}
+            {recursos.cabinas.length > 0 && (
+              <>
+                <div style={{ ...rotulo, margin: '4px 0 6px' }}>Custodio de cabina</div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                  {recursos.cabinas.map((c) => (
+                    <div key={c.contenedor} style={{ padding: 10, background: '#eff6ff', borderRadius: 8, borderLeft: '3px solid #3b82f6' }}>
+                      <div style={{ fontSize: '0.68rem', color: '#718096', fontWeight: 700 }}>Contenedor {c.contenedor}{c.numeroContenedor ? ` · ${c.numeroContenedor}` : ''}</div>
+                      <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{c.custodio ? `${c.custodio.nombre}${c.custodio.cedula ? ` · ${c.custodio.cedula}` : ''}` : '—'}</div>
+                      {(c.placa || c.tipoVehiculo) && <div style={{ fontSize: '0.72rem', color: '#718096' }}>{[c.placa, c.tipoVehiculo].filter(Boolean).join(' · ')}</div>}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           {guia.contactoSitio && (guia.contactoSitio.nombre || guia.contactoSitio.telefono) && (
@@ -231,19 +270,6 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             </div>
           </div>
 
-          <div>
-            <div style={titulo}>Personal asignado</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-              {personal.map((p) => (
-                <div key={p.label} style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: `3px solid ${p.color}` }}>
-                  <div style={{ fontSize: '0.68rem', color: '#718096', fontWeight: 700 }}>{p.label}</div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{p.name}</div>
-                  {p.cedula && <div style={{ fontSize: '0.72rem', color: '#718096' }}>{p.cedula}</div>}
-                </div>
-              ))}
-            </div>
-          </div>
-
           {contenedores.length > 0 && (
             <div style={{ padding: 12, background: '#eff6ff', borderRadius: 10, border: '1px solid #3b82f640' }}>
               <div style={titulo}>Contenedores</div>
@@ -258,14 +284,6 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
                       <Dato etiqueta="Placa del cabezal" valor={c.placaCabezal} mono />
                     </div>
                     <Campos lista={listarCampos(c.campos, etiquetas)} />
-                    {c.cabina && (c.cabina.custodio || c.cabina.placa || c.cabina.tipoVehiculo) && (
-                      <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed #e2e8f0' }}>
-                        <div style={rotulo}>Custodio de cabina interna</div>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>
-                          {[nombreCustodio(c.cabina.custodio), c.cabina.placa, c.cabina.tipoVehiculo].filter(Boolean).join(' · ')}
-                        </div>
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>

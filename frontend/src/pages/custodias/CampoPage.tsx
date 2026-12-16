@@ -669,6 +669,22 @@ export default function CampoPage() {
       </div>
     );
   }
+  // M-087: muy antes de la salida el celular no recibe la ruta, el contenedor ni la hora; se explica y se actualiza solo.
+  if (pantalla === 'viaje' && sesion && viaje?.detalleOculto) {
+    return (
+      <div className="cp-page">
+        <Centro titulo={`Viaje ${viaje.numeroGuia}`} texto={viaje.cliente?.nombre ? `Cliente: ${viaje.cliente.nombre}` : undefined}>
+          <p className="cp-texto">
+            El detalle de este viaje (ruta, contenedor y hora de salida) se mostrará aquí
+            {viaje.horasDetalle ? ` desde ${viaje.horasDetalle} hora${viaje.horasDetalle === 1 ? '' : 's'} antes de la salida` : ' cuando se acerque la salida'}.
+            Esta pantalla se actualiza sola.
+          </p>
+          <button type="button" className="cp-btn cp-btn--primario" onClick={() => { void cargarViaje(); }}><RefreshCw size={20} /> Actualizar</button>
+          <button type="button" className="cp-btn cp-btn--suave" onClick={() => { void salir(); }}>Salir</button>
+        </Centro>
+      </div>
+    );
+  }
   if (pantalla === 'viaje' && vista && sesion) {
     return (
       <div className="cp-page">

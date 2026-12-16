@@ -16,6 +16,7 @@ import { CustodiasGuiaService } from './custodias-guia.service';
 import { CustodiasSeguimientoService, type AlertaNueva } from './custodias-seguimiento.service';
 import { CustodiasEnvioService } from './custodias-envio.service';
 import { MAX_MOTIVO_PARADA } from './custodias-seguimiento.util';
+import { segundosParaVerDetalle } from './custodias-detalle-campo.util';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasCampoAuthService, type CelularAutenticado, type SesionAutenticada } from './custodias-campo-auth.service';
 import { personasDelViaje } from './custodias-dispositivos.service';
@@ -261,6 +262,45 @@ export class CustodiasCampoService {
         SELECT "momento", "nombre", "cargo", "firmadaEn" FROM "CustodiaFirma"
         WHERE "custodiaId" = ${v.id} ORDER BY "firmadaEn" ASC`,
     ]);
+
+    // M-087: muy antes de la salida el celular no recibe la ruta, el contenedor ni la hora (solo guía, cliente y personal).
+    const segundosParaVer = segundosParaVerDetalle(String(v.estado), v.fechaHoraSalida, cfg.horasDetalleCampo);
+    if (segundosParaVer > 0) {
+      return {
+        id: v.id,
+        numeroGuia: v.numeroGuia,
+        tipo,
+        estado: v.estado,
+        creadoEn: v.createdAt,
+        fechaHoraSalida: null,
+        fechaHoraLlegada: null,
+        cliente: { nombre: (v.cliente ?? '').trim() },
+        contactoSitio: null,
+        salida: { ciudad: '', direccion: '' },
+        llegada: { ciudad: '', direccion: '' },
+        patrulla: '',
+        placa: '',
+        personal: personasDelViaje(v).map((p) => ({ rol: p.rol, etiqueta: ETIQUETA_ROL[p.rol], nombre: p.nombre })),
+        ruta: null,
+        guia: { numeroGuiaCliente: '', campos: {}, contenedores: [], furgon: null, haciendas: [], sellos: [] },
+        tiposSello: cfg.tiposSello,
+        campos: [],
+        firmaMomento,
+        firmaObligatoria: cfg.firmaObligatoria,
+        telefonoOperaciones: cfg.telefonoOperaciones,
+        fotosPedidas: { SALIDA: [], LLEGADA: [] },
+        fotos: [],
+        firmas: [],
+        novedades: [],
+        observaciones: [],
+        puntosLibres: [],
+        soloLectura: true,
+        // La pantalla muestra «aún no disponible» y vuelve a preguntar cuando falte este tiempo.
+        detalleOculto: true,
+        horasDetalle: cfg.horasDetalleCampo,
+        segundosParaVer,
+      };
+    }
 
     // Marcaciones periódicas: cada cuánto, cuándo toca la próxima y las ya hechas (sin cédulas ni teléfonos).
     const seguimiento = await this.seguimiento.bloqueCelular(v, cfg);

@@ -9,6 +9,7 @@ import RutasConfig from '../../components/custodias/config/RutasConfig';
 import CamposConfig from '../../components/custodias/config/CamposConfig';
 import FotosConfig from '../../components/custodias/config/FotosConfig';
 import SeguimientoConfig from '../../components/custodias/config/SeguimientoConfig';
+import ConsolaConfig from '../../components/custodias/config/ConsolaConfig';
 import CorreoConfig from '../../components/custodias/config/CorreoConfig';
 import BloqueConfig from '../../components/custodias/config/BloqueConfig';
 import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
@@ -28,7 +29,7 @@ const PESTANAS = [
   { key: 'viaje' as const, label: 'Viaje', icon: Route, indice: true, bloques: [
     { id: 'firmas', label: 'Firmas' }, { id: 'campos', label: 'Campos de la guía' }, { id: 'fotos', label: 'Fotos' }, { id: 'rutas', label: 'Rutas' },
   ] },
-  { key: 'seguimiento' as const, label: 'Seguimiento', icon: MapPinned, indice: false, bloques: [{ id: 'seguimiento', label: 'Seguimiento' }] },
+  { key: 'seguimiento' as const, label: 'Seguimiento', icon: MapPinned, indice: true, bloques: [{ id: 'seguimiento', label: 'Seguimiento' }, { id: 'consola', label: 'Personal de consola' }] },
   { key: 'envio' as const, label: 'Envío al cliente', icon: Send, indice: true, bloques: [
     { id: 'remitente', label: 'Correo de envío' }, { id: 'correo', label: 'Correo' }, { id: 'documentos', label: 'Documentos' },
   ] },
@@ -240,7 +241,12 @@ export default function CustodiasConfiguracion() {
           <RutasConfig soloLectura={soloLectura} solicitudNueva={nuevaRuta} botones={boton('Nueva ruta', () => setNuevaRuta((n) => n + 1))} />
         </>
       )}
-      {pestana === 'seguimiento' && conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+      {pestana === 'seguimiento' && (
+        <>
+          {conConfig((c) => <SeguimientoConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
+          <ConsolaConfig soloLectura={soloLectura} />
+        </>
+      )}
       {pestana === 'envio' && (
         <>
           <BloqueConfig id="remitente" titulo="Correo de envío" icono={Mail}>

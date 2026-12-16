@@ -13,6 +13,8 @@ import type {
 import type { MomentoFirmaEfectivo } from './custodias-firma-tipo.util';
 import { sellosEfectivos } from './custodias-sellos.util';
 import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
+import { recursosDelViaje } from './custodias-recursos.util';
+import { ETIQUETA_FASE_FOTO, FASES_FOTO, faseDeFoto } from './custodias-fotos-fase.util';
 
 const NAVY = '#100f31';
 const ORANGE = '#ee3d1d';
@@ -389,8 +391,6 @@ export class PdfService {
           // Si aún no se conoce el destino, la guía lo dice en lugar de dejar un guion.
           ['Ciudad de llegada', (custodia.ciudadLlegada ?? '').trim() || 'Por definir'],
           ['Dirección de llegada', (custodia.direccionLlegada ?? '').trim() || 'Por definir'],
-          ['N.º de patrulla', custodia.patrulla],
-          ['Placa GEMESEG', custodia.placa],
           ['Ruta', ruta?.nombre ?? ''],
         ],
         3,
@@ -403,6 +403,60 @@ export class PdfService {
           generales.map((c) => [c.nombre, textoValor(guia.campos?.[c.id], c.tipo)] as [string, string]),
           3,
           y,
+        );
+      }
+
+      // ── 2b. Recursos asignados (M-090): arriba el chofer, el supervisor y el vehículo; abajo los custodios tripulantes y,
+      // debajo, el custodio de cabina. Cada persona sale UNA vez (el de cabina no se repite entre los tripulantes). ──
+      const recursos = recursosDelViaje(custodia, guia);
+      const personas: { rol: string; nombre: string; cedula: string }[] = [
+        { rol: 'Chofer custodio', nombre: custodia.choferName, cedula: custodia.choferCedula },
+        { rol: 'Custodio 1', nombre: custodia.custodio1Name, cedula: custodia.custodio1Cedula },
+        { rol: 'Custodio 2', nombre: custodia.custodio2Name, cedula: custodia.custodio2Cedula },
+        { rol: 'Custodio 3', nombre: custodia.custodio3Name, cedula: custodia.custodio3Cedula },
+        { rol: 'Custodio 4', nombre: custodia.custodio4Name, cedula: custodia.custodio4Cedula },
+      ].filter((p) => (p.nombre ?? '').trim() !== '');
+      y = seccion(doc, 'Recursos asignados', y + 4);
+      y = datosEnFilas(
+        doc,
+        [
+          ['Chofer custodio', recursos.chofer ? [recursos.chofer.nombre, recursos.chofer.cedula].filter(Boolean).join(' · ') : ''],
+          ['Supervisor', recursos.supervisor],
+          ['Vehículo', recursos.vehiculo],
+        ],
+        3,
+        y,
+      );
+      if (recursos.tripulantes.length) {
+        y = tabla(
+          doc,
+          y + 2,
+          [
+            { titulo: 'Custodios tripulantes', ancho: 120 },
+            { titulo: 'Nombre', ancho: ancho - 120 - 130 },
+            { titulo: 'Cédula', ancho: 130 },
+          ],
+          recursos.tripulantes.map((p) => [p.rol, p.nombre, p.cedula || '—']),
+          { primeraEtiqueta: true },
+        );
+      }
+      if (recursos.cabinas.length) {
+        y = tabla(
+          doc,
+          y + 4,
+          [
+            { titulo: 'Custodio de cabina', ancho: 120 },
+            { titulo: 'Nombre', ancho: ancho - 120 - 90 - 110 },
+            { titulo: 'Placa', ancho: 90 },
+            { titulo: 'Tipo de vehículo', ancho: 110 },
+          ],
+          recursos.cabinas.map((c) => [
+            `Contenedor ${c.contenedor}${c.numeroContenedor ? ` · ${c.numeroContenedor}` : ''}`,
+            c.custodio ? [c.custodio.nombre, c.custodio.cedula].filter(Boolean).join(' · ') : '—',
+            c.placa || '—',
+            c.tipoVehiculo || '—',
+          ]),
+          { primeraEtiqueta: true },
         );
       }
 
@@ -431,24 +485,7 @@ export class PdfService {
         ];
         y = tabla(doc, y, columnas, filas, { primeraEtiqueta: true });
 
-        // Custodio de cabina interna: el custodio del viaje que va al lado del chofer del cabezal.
-        const nombreDeRef = (ref: RefCustodio | null | undefined) => {
-          if (!ref) return '';
-          const n = custodia[`${ref}Name`];
-          return typeof n === 'string' ? n : '';
-        };
-        y = seccion(doc, 'Custodio de cabina interna', y);
-        y = tabla(
-          doc,
-          y,
-          columnas,
-          [
-            ['Custodio', ...contenedores.map((k) => nombreDeRef(k.cabina?.custodio))],
-            ['Placa del vehículo', ...contenedores.map((k) => k.cabina?.placa ?? '')],
-            ['Tipo de vehículo', ...contenedores.map((k) => k.cabina?.tipoVehiculo ?? '')],
-          ],
-          { primeraEtiqueta: true },
-        );
+        // El custodio de cabina de cada contenedor sale en «Recursos asignados» (arriba), sin repetir su nombre.
       } else if (tipo === 'PUERTO' && Array.isArray(custodia.contenedores) && custodia.contenedores.length) {
         // Viaje anterior a la guía digital: solo tiene el texto de cada contenedor.
         y = seccion(doc, 'Contenedores', y + 4);
@@ -536,27 +573,6 @@ export class PdfService {
           );
         }
       }
-
-      // ── 5. Personal asignado ──
-      y = seccion(doc, 'Personal asignado', y + 4);
-      const personas: { rol: string; nombre: string; cedula: string }[] = [
-        { rol: 'Chofer custodio', nombre: custodia.choferName, cedula: custodia.choferCedula },
-        { rol: 'Custodio 1', nombre: custodia.custodio1Name, cedula: custodia.custodio1Cedula },
-        { rol: 'Custodio 2', nombre: custodia.custodio2Name, cedula: custodia.custodio2Cedula },
-        { rol: 'Custodio 3', nombre: custodia.custodio3Name, cedula: custodia.custodio3Cedula },
-        { rol: 'Custodio 4', nombre: custodia.custodio4Name, cedula: custodia.custodio4Cedula },
-      ].filter((p) => (p.nombre ?? '').trim() !== '');
-      y = tabla(
-        doc,
-        y,
-        [
-          { titulo: 'Rol', ancho: 110 },
-          { titulo: 'Nombre', ancho: ancho - 110 - 130 },
-          { titulo: 'Cédula', ancho: 130 },
-        ],
-        personas.map((p) => [p.rol, p.nombre, p.cedula || '—']),
-        { primeraEtiqueta: true },
-      );
 
       // ── 6. Detalle de ruta: con ruta, un renglón por punto; sin ruta, 14 renglones en blanco como la hoja ──
       y = seccion(doc, 'Detalle de ruta', y + 4);
@@ -734,9 +750,18 @@ export class PdfService {
         const celdaW = ancho / 3;
         const altoImg = 104;
         const altoCelda = altoImg + 34;
-        for (let i = 0; i < fotos.length; i += 3) {
+        // M-090: separadas en salida, ruta y llegada (cada tanda con su subtítulo).
+        const salidaEn = (campoPdf?.eventos ?? []).find((e) => e.tipo === 'SALIDA')?.ocurridoEn ?? null;
+        const llegadaEn = (campoPdf?.eventos ?? []).find((e) => e.tipo === 'LLEGADA')?.ocurridoEn ?? null;
+        for (const fase of FASES_FOTO) {
+          const delGrupo = fotos.filter((f) => faseDeFoto(f.momento, f.tomadaEn, salidaEn, llegadaEn) === fase);
+          if (!delGrupo.length) continue;
+          y = asegurar(doc, y, altoCelda + 16);
+          doc.fillColor(NAVY).font('Helvetica-Bold').fontSize(8.5).text(`${ETIQUETA_FASE_FOTO[fase]} (${delGrupo.length})`, M, y, { width: ancho, lineBreak: false });
+          y += 14;
+        for (let i = 0; i < delGrupo.length; i += 3) {
           y = asegurar(doc, y, altoCelda);
-          fotos.slice(i, i + 3).forEach((f, j) => {
+          delGrupo.slice(i, i + 3).forEach((f, j) => {
             const x = M + j * celdaW;
             doc.rect(x + 3, y, celdaW - 6, altoImg).lineWidth(0.5).strokeColor(LINEA).stroke();
             try {
@@ -749,6 +774,7 @@ export class PdfService {
             doc.fillColor(GRIS).font('Helvetica').fontSize(7).text(formatFechaHoraEC(f.tomadaEn), x + 5, y + altoImg + 15, { width: celdaW - 10, lineBreak: false });
           });
           y += altoCelda;
+        }
         }
         if ((campoPdf?.totalFotos ?? 0) > fotos.length) {
           y = asegurar(doc, y, 16);

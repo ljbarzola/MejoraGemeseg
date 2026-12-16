@@ -95,6 +95,11 @@ export class UpdateCustodiasConfigDto {
   @IsString({ each: true })
   paradaMotivos?: string[];
 
+  /** M-087: horas antes de la salida desde las que el celular del custodio ve la ruta, el contenedor y la hora (0 a 72). */
+  @IsOptional()
+  @IsInt()
+  horasDetalleCampo?: number;
+
   // Documentos para el cliente (Fase D). El control de documentos puede traer solo el tipo que se edita; se revisa a fondo
   // en el servicio (códigos y fechas), con mensajes en español.
   /** { GUIA|TRAZABILIDAD: { codigo?, version?, vigenteDesde?, mostrar? } }. */

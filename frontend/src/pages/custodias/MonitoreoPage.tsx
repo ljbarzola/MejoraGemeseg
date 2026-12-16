@@ -16,6 +16,7 @@ import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
 import { desbloquearSonido, probarSonido, useEstadoSonido } from '../../utils/alertaSonora';
 import { fechaHoraEC, horaEC, telefonoLlamable } from '../../utils/formatoCampo';
 import {
@@ -99,8 +100,10 @@ function EtiquetaEstado({ estado }: { estado: EstadoMarcacion }) {
  * `MonitoreoGlobal` (en cualquier pantalla), no esta página.
  */
 export default function MonitoreoPage() {
-  const { canWrite } = usePermissions();
+  const { canWrite, canView } = usePermissions();
   const puedeEscribir = canWrite('CUSTODIAS');
+  // M-086: la consola (Ver + perfil «Consola») atiende alertas aunque no pueda editar viajes.
+  const esConsola = useConsolaCustodias(canView('CUSTODIAS') && !puedeEscribir);
   const { datos, recibidoEn, error, cargando, silenciadaHasta } = useMonitoreo();
   const sonido = useEstadoSonido();
   const [busqueda, setBusqueda] = useState('');
@@ -181,7 +184,7 @@ export default function MonitoreoPage() {
     if (!ok) setSonidoAviso('El navegador no deja sonar todavía. Haz clic en cualquier parte de la página e inténtalo de nuevo.');
   }
 
-  const atender = (a: GrupoAlerta) => (puedeEscribir ? setAtendiendo(a) : setSinPermiso(true));
+  const atender = (a: GrupoAlerta) => (puedeEscribir || esConsola ? setAtendiendo(a) : setSinPermiso(true));
   const alertas = datos?.alertas ?? [];
   // Los reavisos de la misma marcación perdida salen en UNA fila (ver `agruparAlertas`).
   const grupos = useMemo(() => agruparAlertas(datos?.alertas ?? []), [datos]);
@@ -398,7 +401,7 @@ export default function MonitoreoPage() {
 
       <CustodiaDetalleModal custodia={detalle} onClose={() => setDetalle(null)} puedeEnviar={puedeEscribir} />
       {atendiendo && <AtenderGrupoModal grupo={atendiendo} onClose={() => setAtendiendo(null)} />}
-      {sinPermiso && <SoloAdminDialog accion="atienda esta alerta por ti (o te dé permiso de escribir en Operaciones)" onClose={() => setSinPermiso(false)} />}
+      {sinPermiso && <SoloAdminDialog accion="atienda esta alerta por ti (o te marque como consola en Custodias → Configuración)" onClose={() => setSinPermiso(false)} />}
     </div>
   );
 }

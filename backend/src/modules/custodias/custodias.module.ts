@@ -30,6 +30,7 @@ import { CustodiasOficinaCampoController } from './custodias-oficina-campo.contr
 import { CustodiasProcedimientosService } from './custodias-procedimientos.service';
 import { CustodiasCampoProcedimientosController } from './custodias-campo-procedimientos.controller';
 import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
+import { CustodiasConsolaService } from './custodias-consola.service';
 import {
   CustodiasMonitoreoController,
   CustodiasSeguimientoCronController,
@@ -83,6 +84,8 @@ import {
     CustodiasProcedimientosService,
     // Marcaciones periódicas, alarmas y monitoreo (Fase C).
     CustodiasSeguimientoService,
+    // Perfil «Consola» (M-086): seguimiento, alertas y salida sin editar viajes.
+    CustodiasConsolaService,
     CampoDispositivoGuard,
     CampoSesionGuard,
   ],

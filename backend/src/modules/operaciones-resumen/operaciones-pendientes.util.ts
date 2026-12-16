@@ -30,6 +30,14 @@ export interface PendientesOperaciones {
   permisosDeArmas: TemaPendiente;
   /** Artículos de inventario en o bajo su mínimo. */
   inventarioBajoMinimo: TemaPendiente;
+  /** Armas que no están operativas (mantenimiento o permiso vencido, no apta…). Fase 1; opcional para no romper lo anterior. */
+  armasNoOperativas?: TemaPendiente;
+  /** Armas nunca inspeccionadas o con la inspección vencida (inventario v2; opcional). */
+  inspeccionesPendientes?: TemaPendiente;
+  /** Puestos de contratos terminados que todavía tienen armas o material (inventario v2; opcional). */
+  armasEnContratosTerminados?: TemaPendiente;
+  /** Unidades con caducidad (chalecos…) vencidas o por vencer en 90 días. Fase 1; opcional. */
+  articulosPorCaducar?: TemaPendiente;
   /** Puntos del cronograma de supervisión con visitas planeadas sin registrar. */
   visitasSinRegistrar: TemaPendiente;
   /** Horarios vigentes (o que empiezan pronto) que todavía no están aprobados. */
@@ -73,6 +81,10 @@ export function lineasDelResumen(p: PendientesOperaciones): string[] {
   agregar(p.bitacorasSinSubir, (t) => `${plural(t.total, 'puesto', 'puestos')} con bitácoras sin subir esta semana`);
   agregar(p.permisosDeArmas, (t) => `${plural(t.total, 'arma', 'armas')} con permiso vencido o por vencer`);
   agregar(p.inventarioBajoMinimo, (t) => `${plural(t.total, 'artículo', 'artículos')} de inventario en el mínimo o debajo`);
+  if (p.armasNoOperativas) agregar(p.armasNoOperativas, (t) => `${plural(t.total, 'arma no operativa', 'armas no operativas')}`);
+  if (p.inspeccionesPendientes) agregar(p.inspeccionesPendientes, (t) => `${plural(t.total, 'arma', 'armas')} sin inspección en el plazo`);
+  if (p.armasEnContratosTerminados) agregar(p.armasEnContratosTerminados, (t) => `${plural(t.total, 'puesto', 'puestos')} de contratos terminados con armas o material por retirar`);
+  if (p.articulosPorCaducar) agregar(p.articulosPorCaducar, (t) => `${plural(t.total, 'unidad', 'unidades')} con caducidad vencida o por vencer en 90 días`);
   agregar(p.visitasSinRegistrar, (t) => `${plural(t.total, 'punto', 'puntos')} de supervisión con visitas sin registrar`);
   agregar(p.horariosSinAprobar, (t) => `${plural(t.total, 'horario', 'horarios')} sin aprobar`);
   agregar(p.contratosPorVencer, (t) => `${plural(t.total, 'contrato', 'contratos')} por vencer o vencidos sin cerrar`);

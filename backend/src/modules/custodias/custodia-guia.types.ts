@@ -70,6 +70,8 @@ export interface GuiaCustodia {
   /** Número de guía o pedido del propio cliente (texto libre, hasta 40 caracteres); aparte del número automático. */
   numeroGuiaCliente?: string;
   contactoSitio?: { nombre: string; telefono: string } | null;
+  /** Supervisor del viaje (M-090): texto libre, hasta 120 caracteres; sale arriba en «Recursos asignados». */
+  supervisor?: string;
   /** Ajuste de este viaje; null = usa el del cliente o el general. */
   firmaMomento?: 'SALIDA' | 'LLEGADA' | 'AMBOS' | null;
   /** Campos GENERALES configurables, clave = id del campo (texto). */

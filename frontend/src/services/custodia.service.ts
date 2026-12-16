@@ -35,7 +35,7 @@ export const getConfigCustodias = () => api.get('/custodias/config').then(r => r
 type CambiosDocumentos = Partial<Omit<ConfigDocumentosCustodia, 'controlDocumentos'>> & {
   controlDocumentos?: Partial<Record<TipoDocumentoCustodia, Partial<ControlDocumento>>>;
 };
-export const updateConfigCustodias = (data: Partial<Pick<ConfigCustodias, 'firmaMomento' | 'firmaObligatoria' | 'correoCopias' | 'correoAsunto' | 'correoTexto' | 'telefonoOperaciones' | 'fotosPedidas' | 'firmaPorTipo'>> & Partial<ConfigSeguimiento> & CambiosDocumentos) =>
+export const updateConfigCustodias = (data: Partial<Pick<ConfigCustodias, 'firmaMomento' | 'firmaObligatoria' | 'correoCopias' | 'correoAsunto' | 'correoTexto' | 'telefonoOperaciones' | 'fotosPedidas' | 'firmaPorTipo' | 'horasDetalleCampo'>> & Partial<ConfigSeguimiento> & CambiosDocumentos) =>
   api.put('/custodias/config', data).then(r => r.data as ConfigCustodias);
 export const setFirmaCliente = (salesClientId: number, firmaMomento: MomentoFirma) =>
   api.put(`/custodias/config/firmas-cliente/${salesClientId}`, { firmaMomento }).then(r => r.data);
@@ -136,6 +136,11 @@ export const limpiarEspacioFotos = (antesDe: string) =>
 
 // ---- Fase C: monitoreo de los viajes en camino, alertas y mapa del recorrido ----
 
+// Perfil «Consola» (M-086): quién es consola, si yo lo soy y marcar a las personas (pide «Escribir» en Custodias).
+export interface PersonaConsola { id: number; nombre: string; correo: string; esConsola: boolean }
+export const getConsolaCustodias = () => api.get('/custodias/consola').then(r => r.data as { usuarios: PersonaConsola[] });
+export const getSoyConsola = () => api.get('/custodias/consola/yo').then(r => r.data as { consola: boolean });
+export const guardarConsolaCustodias = (userIds: number[]) => api.put('/custodias/consola', { userIds }).then(r => r.data as { usuarios: PersonaConsola[] });
 export const getMonitoreo = () => api.get('/custodias/monitoreo').then(r => r.data as MonitoreoRespuesta);
 export const atenderAlertaCustodia = (id: number, nota?: string) =>
   api.post(`/custodias/monitoreo/alertas/${id}/atender`, nota ? { nota } : {}).then(r => r.data as AtenderAlertaRespuesta);

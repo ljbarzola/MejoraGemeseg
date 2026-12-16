@@ -33,6 +33,18 @@ export const CUSTODIAS_SEGUIMIENTO_DDL: string[] = [
   // Nulo = los motivos de por defecto (MOTIVOS_PARADA_DEFECTO).
   `ALTER TABLE "CustodiaConfig" ADD COLUMN IF NOT EXISTS "paradaMotivos" JSONB`,
 
+  // M-087 (2026-12-15): desde cuántas horas antes de salir el celular del custodio ve ruta, contenedor y hora (0 = siempre).
+  `ALTER TABLE "CustodiaConfig" ADD COLUMN IF NOT EXISTS "horasDetalleCampo" INTEGER NOT NULL DEFAULT 2`,
+
+  // M-086 (2026-12-15): personas marcadas con el perfil «Consola» (seguimiento, alertas y salida; sin editar viajes).
+  `CREATE TABLE IF NOT EXISTS "CustodiaConsola" (
+    "companyId" INTEGER NOT NULL,
+    "userId" INTEGER NOT NULL,
+    "porUserId" INTEGER,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT "CustodiaConsola_pkey" PRIMARY KEY ("companyId", "userId")
+  )`,
+
   // Datos extra de un evento: {intacta} en MARCACION, {motivo, autorizada} en las paradas.
   `ALTER TABLE "CustodiaEvento" ADD COLUMN IF NOT EXISTS "datos" JSONB`,
   // Coordenadas opcionales de un punto de la ruta («Ubicar en el mapa»).

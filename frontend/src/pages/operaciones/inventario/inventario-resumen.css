@@ -1,0 +1,192 @@
+/* ============================================================================================
+   INVENTARIO: franja «En el rastrillo» y cifras del Resumen (2026-12-15)
+   Leidy pidió orden: la franja solo dice lo que hay en el rastrillo y las seis cifras van agrupadas
+   (Armas | Por atender | Material). Se apoya en las variables del dashboard (styles/vistas.css:
+   --v-tinta, --v-suave, --v-linea, --v-fondo-suave). Color solo donde hay que actuar:
+   rojo = vencido, ámbar = pendiente, verde discreto = al día; el resto va en tinta.
+   ============================================================================================ */
+
+.inv { --inv-rojo: #c53030; --inv-ambar: #b7791f; --inv-ambar-texto: #975a16; --inv-verde: #2f855a; --inv-azul: #12375F; }
+
+/* ---------- Franja «En el rastrillo» ---------- */
+.inv-franja {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 4px;
+  margin: 0 0 14px; padding: 8px 10px 8px 12px;
+  background: #fff; border: 1px solid var(--v-linea); border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 15, 49, 0.04);
+}
+.inv-franja-titulo {
+  display: inline-flex; align-items: center; gap: 10px; margin-right: 10px; padding-right: 16px;
+  border-right: 1px solid var(--v-linea);
+  font-size: 0.92rem; font-weight: 700; color: var(--v-tinta); white-space: nowrap;
+}
+.inv-franja-icono {
+  display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 9px;
+  background: var(--v-fondo-suave); color: var(--inv-azul);
+}
+.inv-franja-item {
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 12px; border: 0; border-radius: 9px;
+  background: none; font: inherit; color: var(--v-tinta); cursor: pointer; white-space: nowrap;
+  transition: background 0.12s;
+}
+.inv-franja-item:hover { background: var(--v-fondo-suave); }
+.inv-franja-item:focus-visible, .inv-franja-fuera:focus-visible, .inv-cifra:focus-visible {
+  outline: 2px solid var(--inv-azul); outline-offset: -2px;
+}
+.inv-franja-item b { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.inv-franja-item span { font-size: 0.84rem; color: var(--v-suave); }
+.inv-franja-cargando { padding: 6px 12px; font-size: 0.84rem; color: var(--v-suave); }
+.inv-franja-fuera {
+  margin-left: auto; padding: 6px 8px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  font: inherit; font-size: 0.8rem; color: var(--v-suave); text-align: right;
+}
+.inv-franja-fuera:hover { color: var(--v-tinta); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Cifras del Resumen, en tres grupos ---------- */
+.inv-cifras {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  background: var(--v-linea); border: 1px solid var(--v-linea); border-radius: 16px; overflow: hidden;
+}
+.inv-cifras--dos { grid-template-columns: 1fr; }
+.inv-grupo { display: flex; flex-direction: column; min-width: 0; background: #fff; }
+.inv-grupo-cab {
+  display: flex; align-items: center; gap: 8px; padding: 12px 18px 0;
+  font-size: 0.8rem; font-weight: 700; color: var(--v-tinta);
+}
+.inv-grupo-cab svg { color: var(--inv-azul); flex: none; }
+.inv-grupo-celdas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; }
+.inv-grupo-celdas--una { grid-template-columns: minmax(0, 1fr); }
+
+.inv-cifra {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 18px 14px;
+  border: 0; background: none; text-align: left; font: inherit; color: var(--v-tinta);
+  cursor: pointer; transition: background 0.12s;
+}
+.inv-cifra:hover { background: #f8fafc; }
+.inv-cifra + .inv-cifra { box-shadow: inset 1px 0 0 var(--v-fondo-suave); }
+.inv-cifra-t { font-size: 0.78rem; font-weight: 600; color: var(--v-suave); }
+.inv-cifra-v {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: 1.75rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--v-tinta);
+}
+.inv-cifra-v small { font-size: 0.95rem; font-weight: 600; color: var(--v-suave); }
+.inv-cifra-d { display: flex; align-items: center; gap: 5px; font-size: 0.76rem; line-height: 1.35; color: var(--v-suave); }
+.inv-cifra-d svg { flex: none; }
+
+/* Tono de la cifra: solo cambia si hay que actuar. */
+.inv-cifra--rojo .inv-cifra-v { color: var(--inv-rojo); }
+.inv-cifra--ambar .inv-cifra-v { color: var(--inv-ambar); }
+.inv-cifra--rojo .inv-cifra-d { color: var(--inv-rojo); }
+.inv-cifra--ambar .inv-cifra-d { color: var(--inv-ambar-texto); }
+.inv-cifra--ok .inv-cifra-d { color: var(--inv-verde); }
+
+/* Proporción de armas operativas: tramo lleno = operativas, resto = las que necesitan atención. */
+.inv-barra { display: flex; height: 6px; margin: 5px 0 3px; border-radius: 3px; overflow: hidden; background: #fed7d7; }
+.inv-barra i { display: block; height: 100%; background: var(--inv-azul); border-radius: 3px 0 0 3px; }
+.inv-barra--completa { background: var(--inv-azul); }
+
+@media (max-width: 1180px) {
+  .inv-cifra { padding-left: 14px; padding-right: 14px; }
+  .inv-grupo-cab { padding-left: 14px; padding-right: 14px; }
+  .inv-cifra-v { font-size: 1.55rem; }
+}
+@media (max-width: 1000px) {
+  .inv-cifras { grid-template-columns: minmax(0, 1fr); }
+  .inv-franja-fuera { margin-left: 0; text-align: left; }
+}
+
+/* ---------- Tarjetas del Resumen ---------- */
+.inv-serie { font-weight: 700; color: var(--v-tinta); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Lo que está al día no ocupa una tarjeta vacía: va en una línea discreta. */
+.inv-al-dia {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; margin: 0; padding: 10px 16px;
+  list-style: none; background: #fff; border: 1px solid var(--v-linea); border-radius: 12px;
+  font-size: 0.82rem; color: var(--v-suave);
+}
+.inv-al-dia li { display: inline-flex; align-items: center; gap: 7px; }
+.inv-al-dia li svg { color: var(--inv-verde); flex: none; }
+.inv-al-dia strong { color: var(--v-tinta); font-weight: 600; }
+
+/* Cifra cuyo número no es alarma en sí (13 de 19 operativas): el color va solo en la línea de contexto. */
+.inv-cifra--num-tinta .inv-cifra-v { color: var(--v-tinta); }
+
+/* Arma en una lista de tarjeta: serie arriba y lo demás debajo, pequeño (no se parte a media línea). */
+.inv-arma { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.inv-arma small { font-size: 0.78rem; color: var(--v-suave); }
+
+/* Enlace a las armas fuera de servicio: texto completo en pantallas anchas, corto en las demás. */
+.inv-corto { display: none; }
+@media (max-width: 1440px) {
+  .inv-largo { display: none; }
+  .inv-corto { display: inline; }
+  .inv-franja-item { padding-left: 10px; padding-right: 10px; }
+}
+/* Pantallas de 1280–1440: la franja cabe en una línea y las seis cifras no se apiñan. */
+@media (max-width: 1440px) {
+  .inv-franja-icono { display: none; }
+  .inv-franja-titulo { margin-right: 4px; padding-right: 12px; }
+  .inv-franja-item { padding-left: 8px; padding-right: 8px; }
+  .inv-franja-fuera { padding-left: 4px; padding-right: 4px; }
+  .inv-cifra, .inv-grupo-cab { padding-left: 13px; padding-right: 13px; }
+  .inv-cifra-d svg { display: none; }
+}
+
+/* ---------- Reparto: dónde está el total (2026-12-15) ----------
+   Un color por sitio en todo Inventario: rastrillo = azul Gemeseg, entregado = azul claro,
+   fuera de servicio = rosa (no se puede entregar). La barra mide cada parte sobre el total de su fila. */
+.inv-sitio--rastrillo { background: #12375F; }
+.inv-sitio--entregado { background: #8fb3dc; }
+.inv-sitio--fuera { background: #f1a7a7; }
+
+.inv-reparto { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.inv-reparto-barra {
+  display: flex; gap: 2px; width: 100%; max-width: 200px; height: 7px;
+  border-radius: 4px; overflow: hidden; background: #edf2f7;
+}
+.inv-reparto-barra i { display: block; height: 100%; flex-basis: 0; min-width: 3px; }
+.inv-reparto-txt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; font-size: 0.82rem; color: #4a5568; line-height: 1.35; }
+.inv-reparto-txt b { font-size: 0.92rem; font-weight: 700; color: #1a202c; font-variant-numeric: tabular-nums; }
+.inv-reparto-parte { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.inv-reparto-sep { color: #a0aec0; }
+.inv-punto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; align-self: center; flex: none; }
+
+/* Frase corta arriba de cada pestaña: qué se está viendo. A la derecha, si la pestaña lo tiene, el reparto del total. */
+.inv-frase {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 12px; min-height: 22px;
+  font-size: 0.88rem; color: #4a5568;
+}
+.inv-frase-texto { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.inv-frase-texto .inv-punto { margin-left: 2px; }
+.inv-frase .inv-reparto { flex-direction: row; align-items: center; gap: 10px; margin-left: auto; }
+.inv-frase .inv-reparto-barra { width: 160px; }
+@media (max-width: 1000px) { .inv-frase .inv-reparto { margin-left: 0; } }
+
+/* Celda del Resumen con el reparto de las armas. */
+.inv-cifra .inv-reparto-barra { max-width: none; margin: 5px 0 3px; height: 6px; }
+.inv-leyenda { display: flex; flex-wrap: wrap; gap: 1px 10px; }
+.inv-leyenda > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+/* ---------- Ajustes de espacio (revisión de diseño, 2026-12-15) ---------- */
+/* Reparto de las armas a lo ancho de su grupo, bajo las dos cifras: barra y leyenda en una línea. */
+.inv-grupo-pie {
+  display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0; padding: 0 18px 12px;
+  border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--v-suave);
+}
+.inv-grupo-pie .inv-leyenda { font-size: 0.76rem; line-height: 1.35; }
+.inv-grupo-pie:hover .inv-leyenda { color: var(--v-tinta); }
+.inv-grupo-pie:focus-visible { outline: 2px solid var(--inv-azul); outline-offset: -2px; }
+.inv-grupo--con-pie .inv-cifra { padding-bottom: 4px; }
+@media (max-width: 1440px) { .inv-grupo-pie { padding-left: 13px; padding-right: 13px; } }
+
+/* Tarjetas del Resumen en dos columnas que se apilan solas: cada tarjeta mide lo que su lista, sin huecos en blanco. */
+.inv-tarjetas { columns: 2 360px; column-gap: 16px; }
+.inv-tarjetas > * { break-inside: avoid; margin: 0 0 16px; }
+.inv-tarjetas--una { columns: 1; }
+
+/* Tablas de Inventario en pantallas de 1280–1440: menos relleno lateral para que los títulos de columna no se corten
+   (mismo criterio que las tablas compactas del Cotizador: 10 px a la izquierda y el embudo pegado a la derecha). */
+@media (max-width: 1440px) {
+  .inv-tabla.tasks-table th, .inv-tabla.tasks-table td { padding-left: 10px; padding-right: 10px; }
+  .inv-tabla.tasks-table th:has(> .cf-btn) { padding-right: 32px; }
+  .inv-tabla.tasks-table th > .cf-btn { right: 6px; }
+}

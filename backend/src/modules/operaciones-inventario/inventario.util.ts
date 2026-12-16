@@ -259,3 +259,121 @@ export function estadoMantenimiento(ultimo: string | null | undefined, meses: nu
   if (proximo < hoy) return 'VENCIDO';
   return diasEntre(hoy, proximo) <= DIAS_AVISO_MANTENIMIENTO ? 'POR_VENCER' : 'AL_DIA';
 }
+
+// ───────────── Fase 1 (2026-12-15) · Armas operativas, inspección y caducidad ─────────────
+
+/**
+ * Por qué un arma NO está operativa (lista vacía = operativa). Una arma de baja no cuenta ni como operativa ni como no operativa.
+ * «Sin mantenimiento registrado» NO resta: la carga inicial desde el Excel no trae revisiones y marcaría todo en rojo; se muestra aparte.
+ */
+export function motivosNoOperativa(a: {
+  estado: string;
+  permiso: EstadoPermiso;
+  /** Permiso de porte (el de tenencia es `permiso`): solo resta si está vencido; no tenerlo no resta. */
+  porte?: EstadoPermiso;
+  mantenimiento: EstadoMantenimiento;
+  ultimoResultadoMantenimiento?: string | null;
+  inspeccionNoApta?: boolean;
+}): string[] {
+  const motivos: string[] = [];
+  if (a.estado === 'MANTENIMIENTO') motivos.push('En mantenimiento');
+  if (a.permiso === 'VENCIDO') motivos.push('Permiso de tenencia vencido');
+  if (a.porte === 'VENCIDO') motivos.push('Permiso de porte vencido');
+  if (a.mantenimiento === 'VENCIDO') motivos.push('Mantenimiento vencido');
+  if (a.ultimoResultadoMantenimiento === 'NO_APTA') motivos.push('Último mantenimiento: no apta');
+  if (a.inspeccionNoApta) motivos.push('Inspección: no apta');
+  return motivos;
+}
+
+/** Puntos que se revisan al recibir un arma de matriz y al asignarla. El texto vive en la pantalla; aquí solo las claves. */
+export const ITEMS_INSPECCION = ['CANON', 'CORREDERA', 'OXIDO', 'CARGADORES', 'SERIE', 'ESTADO_GENERAL'] as const;
+export type ItemInspeccion = (typeof ITEMS_INSPECCION)[number];
+/** Texto corto de cada punto, para el historial del arma. */
+export const ETIQUETA_ITEM_INSPECCION: Record<ItemInspeccion, string> = {
+  CANON: 'cañón',
+  CORREDERA: 'corredera o cerrojo',
+  OXIDO: 'óxido o golpes',
+  CARGADORES: 'cargadores',
+  SERIE: 'número de serie',
+  ESTADO_GENERAL: 'estado general',
+};
+export const MOMENTOS_INSPECCION = ['RECEPCION', 'ASIGNACION', 'DEVOLUCION', 'REVISION'] as const;
+export type MomentoInspeccion = (typeof MOMENTOS_INSPECCION)[number];
+
+/** Sin novedades: apta. Con novedades: apta con observaciones. Marcada «no apta» por quien revisa: no apta. */
+export function resultadoInspeccion(items: { ok: boolean }[], noApta: boolean): ResultadoMantenimiento {
+  if (noApta) return 'NO_APTA';
+  return items.every((i) => i.ok) ? 'APTA' : 'APTA_OBSERVACIONES';
+}
+
+/** Días de aviso antes de que venza la caducidad de un lote (primer corte y plan de reposición). */
+export const DIAS_AVISO_CADUCIDAD = 30;
+export const DIAS_PLAN_CADUCIDAD = 90;
+
+export type EstadoCaducidad = 'VENCIDO' | 'POR_VENCER_30' | 'POR_VENCER_90' | 'VIGENTE';
+
+export function estadoCaducidad(vence: string, hoy: string): EstadoCaducidad {
+  if (vence < hoy) return 'VENCIDO';
+  const dias = diasEntre(hoy, vence);
+  if (dias <= DIAS_AVISO_CADUCIDAD) return 'POR_VENCER_30';
+  return dias <= DIAS_PLAN_CADUCIDAD ? 'POR_VENCER_90' : 'VIGENTE';
+}
+
+export interface EntradaCaducidad {
+  fecha: string;
+  cantidad: number;
+  /** Fecha de caducidad escrita al registrar la entrada (null: se calcula con la vida útil del artículo). */
+  vence: string | null;
+}
+
+export interface LoteCaducidad {
+  entrada: string;
+  vence: string;
+  cantidad: number;
+}
+
+/**
+ * Lotes con caducidad que siguen existiendo. Cada ENTRADA es un lote que vence en su fecha o, si no trae, a `vidaUtilMeses`
+ * de la entrada. Lo que sale de existencia (bajas y ajustes negativos) se descuenta primero de lo que vence antes; entregar o
+ * devolver no lo descuenta (el chaleco sigue existiendo, solo cambia de manos). Las entradas sin fecha y sin vida útil no se siguen.
+ */
+export function lotesDeCaducidad(entradas: EntradaCaducidad[], salidas: number, vidaUtilMeses: number | null): LoteCaducidad[] {
+  const lotes: LoteCaducidad[] = [];
+  for (const e of entradas) {
+    if (e.cantidad <= 0) continue;
+    const vence = e.vence ?? (vidaUtilMeses ? sumarMeses(e.fecha, vidaUtilMeses) : null);
+    if (vence) lotes.push({ entrada: e.fecha, vence, cantidad: e.cantidad });
+  }
+  lotes.sort((a, b) => (a.vence < b.vence ? -1 : a.vence > b.vence ? 1 : 0));
+  let pendiente = Math.max(0, salidas);
+  for (const l of lotes) {
+    const quitar = Math.min(l.cantidad, pendiente);
+    l.cantidad -= quitar;
+    pendiente -= quitar;
+  }
+  return lotes.filter((l) => l.cantidad > 0);
+}
+
+// ───────────── Inventario v2 (2026-12-15) · Inspección con plazo ─────────────
+
+/**
+ * La última vez que se revisó un arma: la inspección o el mantenimiento más reciente (un mantenimiento reciente cuenta también como
+ * inspección, decisión de Leidy). `null` si nunca. Las fechas son días AAAA-MM-DD.
+ */
+export function ultimaRevision(
+  inspeccion: string | null | undefined,
+  mantenimiento: string | null | undefined,
+): { fecha: string; origen: 'INSPECCION' | 'MANTENIMIENTO' } | null {
+  if (!inspeccion && !mantenimiento) return null;
+  if (!mantenimiento) return { fecha: inspeccion!, origen: 'INSPECCION' };
+  if (!inspeccion) return { fecha: mantenimiento, origen: 'MANTENIMIENTO' };
+  return mantenimiento > inspeccion ? { fecha: mantenimiento, origen: 'MANTENIMIENTO' } : { fecha: inspeccion, origen: 'INSPECCION' };
+}
+
+export const MESES_INSPECCION_DEFECTO = 6;
+
+/** Una inspección está pendiente si nunca se hizo o ya pasó su plazo (los «por vencer» todavía no son pendientes). */
+export const inspeccionPendiente = (estado: EstadoMantenimiento): boolean => estado === 'VENCIDO' || estado === 'SIN_REGISTRO';
+
+/** Los días de una fecha pasada hasta hoy («hace N días»). */
+export const diasDesde = (fecha: string, hoy: string): number => diasEntre(fecha, hoy);

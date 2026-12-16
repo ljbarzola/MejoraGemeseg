@@ -9,6 +9,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
   Req,
   UnauthorizedException,
@@ -19,6 +20,7 @@ import { timingSafeEqual } from 'crypto';
 import { Section } from '../../common/decorators/section.decorator';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
+import { CustodiasConsolaService } from './custodias-consola.service';
 
 /**
  * Monitoreo de los viajes en camino y mapa del recorrido (2026-12-03, Fase C). Va declarado ANTES que
@@ -28,7 +30,10 @@ import { CustodiasSeguimientoService } from './custodias-seguimiento.service';
 @Controller('custodias')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class CustodiasMonitoreoController {
-  constructor(private readonly seguimiento: CustodiasSeguimientoService) {}
+  constructor(
+    private readonly seguimiento: CustodiasSeguimientoService,
+    private readonly consola: CustodiasConsolaService,
+  ) {}
 
   private empresa(req: { user: { companyId: number | null } }): number {
     if (!req.user.companyId)
@@ -42,14 +47,35 @@ export class CustodiasMonitoreoController {
     return this.seguimiento.monitoreo(this.empresa(req));
   }
 
+  // Perfil «Consola» (M-086): quién es consola y si yo lo soy. Configurar quién lo es pide «Escribir».
+  @Get('consola')
+  @Section('CUSTODIAS', 'view')
+  listarConsola(@Req() req: any) {
+    return this.consola.listar(this.empresa(req));
+  }
+
+  @Get('consola/yo')
+  @Section('CUSTODIAS', 'view')
+  async soyConsola(@Req() req: any) {
+    return { consola: await this.consola.esConsola(this.empresa(req), req.user.userId) };
+  }
+
+  @Put('consola')
+  @Section('CUSTODIAS', 'write')
+  guardarConsola(@Body() body: { userIds?: unknown } | undefined, @Req() req: any) {
+    return this.consola.guardar(this.empresa(req), body?.userIds, req.user.userId);
+  }
+
+  // M-086: la consola (Ver en Custodias + perfil «Consola») atiende alertas sin necesitar «Escribir».
   @Post('monitoreo/alertas/:id/atender')
   @HttpCode(200)
-  @Section('CUSTODIAS', 'write')
-  atender(
+  @Section('CUSTODIAS', 'view')
+  async atender(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { nota?: string } | undefined,
     @Req() req: any,
   ) {
+    await this.consola.exigirOperarConsola(req.user);
     return this.seguimiento.atender(
       this.empresa(req),
       id,

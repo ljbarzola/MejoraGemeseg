@@ -5380,8 +5380,8 @@ textarea.chat-input {
    Toda `.tasks-table-wrapper` fuera de un modal se vuelve una "ventana" con
    altura propia: se desplaza por dentro, el encabezado y las primeras columnas
    no se van, y la barra de scroll horizontal queda siempre visible al pie.
-   `--tabla-alto` lo calcula el script (lo que queda de pantalla desde donde
-   empieza la tabla). `data-fijas` en la <table> manda cuántas columnas se fijan
+   `--tabla-alto` lo calcula el script (alto de la ventana menos 220 px, desde 2026-12-15;
+   antes era lo que quedaba bajo la tabla). `data-fijas` en la <table> manda cuántas columnas se fijan
    (0, 1 o 2; sin atributo, 1). */
 .tasks-table-wrapper.tabla-viva {
   overflow: auto;
