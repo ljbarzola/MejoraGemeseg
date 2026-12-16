@@ -2,16 +2,22 @@ import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PermissionsModule } from '../../permissions/permissions.module';
+import { NotificationsModule } from '../../notifications/notifications.module';
 import { SupervisionController } from './supervision.controller';
+import { SupervisionCronController } from './supervision-cron.controller';
 import { SupervisionService } from './supervision.service';
+import { SupervisoresService } from './supervisores.service';
+import { RecorridosService } from './recorridos.service';
+import { CumplimientoService } from './cumplimiento.service';
 import { SupervisionExcelService } from './supervision-excel.service';
 import { CP_SUPERVISION_DDL } from './supervision.schema';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule],
-  controllers: [SupervisionController],
-  providers: [SupervisionService, SupervisionExcelService],
-  exports: [SupervisionService],
+  imports: [PrismaModule, PermissionsModule, NotificationsModule],
+  controllers: [SupervisionController, SupervisionCronController],
+  providers: [SupervisionService, SupervisionExcelService, SupervisoresService, RecorridosService, CumplimientoService],
+  // SupervisoresService: «supervisores y sus puestos» para el Factor de supervisores del Resumen.
+  exports: [SupervisionService, SupervisoresService, CumplimientoService],
 })
 export class CPSupervisionModule implements OnModuleInit {
   private readonly logger = new Logger(CPSupervisionModule.name);

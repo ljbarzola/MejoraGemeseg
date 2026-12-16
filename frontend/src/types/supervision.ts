@@ -19,6 +19,10 @@ export interface ResumenCumplimiento {
 export interface PuntoCronograma {
   id: number;
   puestoId: number;
+  /** Persona del padrón que supervisa el punto (null en cronogramas viejos o con usuario/nombre escrito). */
+  supervisorGuardiaId: number | null;
+  /** Días planeados en que esa persona también tiene un turno en Horarios (aviso, no bloquea). */
+  conflictos: Record<string, string>;
   puestoNombre: string;
   supervisorUserId: number | null;
   supervisorNombre: string | null;
@@ -41,6 +45,7 @@ export interface Cronograma {
   hoy: string;
   dias: string[];
   puntos: PuntoCronograma[];
+  conflictos: { supervisorNombre: string; fecha: string; detalle: string }[];
   resumen: ResumenCumplimiento;
 }
 
@@ -73,11 +78,18 @@ export interface VisitaSupervision {
   observacion: string | null;
   conFoto: boolean;
   createdAt: string;
+  ubicacion: EstadoUbicacion;
+  distanciaM: number | null;
+  radioM: number | null;
+  lat: number | null;
+  lng: number | null;
 }
 
 export interface MiPuntoHoy {
-  puntoId: number;
-  cronogramaId: number;
+  /** null = puesto fijo que todavía no está en ningún cronograma. */
+  puntoId: number | null;
+  cronogramaId: number | null;
+  fijo: boolean;
   puestoId: number;
   puestoNombre: string;
   contratoId: number;
@@ -85,13 +97,14 @@ export interface MiPuntoHoy {
   entidadNombre: string;
   jornada: string;
   planificadaHoy: boolean;
-  visitasHoy: { id: number; hora: string; guardiaPresente: GuardiaPresente; supervisorNombre: string }[];
+  visitasHoy: { id: number; hora: string; guardiaPresente: GuardiaPresente; supervisorNombre: string; ubicacion: EstadoUbicacion; distanciaM: number | null }[];
   /** Días planeados de los últimos 3 sin visita: todavía se pueden registrar. */
   diasSinVisita: string[];
 }
 
 export interface MisVisitasHoy {
   fecha: string;
+  supervisor: { id: number; nombre: string } | null;
   puntos: MiPuntoHoy[];
 }
 
@@ -107,4 +120,152 @@ export interface SinVisita {
     supervisorNombre: string | null;
     dias: string[];
   }[];
+}
+
+// ---------------------------------------------------------------- Supervisores, puestos fijos, ubicación y camioneta (2026-12-15)
+
+export type RolSupervisor = 'TITULAR' | 'SUPLENTE';
+export type TipoNegocio = 'PUBLICA' | 'PRIVADA';
+export type EstadoUbicacion = 'DENTRO' | 'FUERA' | 'SIN_REFERENCIA' | 'SIN_UBICACION';
+
+export interface SupervisorFila {
+  id: number;
+  nombre: string;
+  cedula: string | null;
+  provincia: string | null;
+  ciudad: string | null;
+  userId: number | null;
+  usuarioNombre: string | null;
+  tieneUsuario: boolean;
+  puestos: number;
+  titular: number;
+  suplente: number;
+  publicos: number;
+  privados: number;
+  turnosEnHorarios: number;
+}
+
+export interface ListaSupervisores {
+  supervisores: SupervisorFila[];
+  puestosSinSupervisor: number;
+}
+
+export interface PuestoFijo {
+  puestoId: number;
+  puesto: string;
+  contratoId: number;
+  contrato: string;
+  entidadId: number;
+  entidad: string;
+  tipo: TipoNegocio;
+  provincia: string;
+  conUbicacion: boolean;
+  asignados: { guardiaId: number; nombre: string; rol: RolSupervisor }[];
+}
+
+export interface DetalleSupervisor {
+  id: number;
+  nombre: string;
+  cedula: string | null;
+  provincia: string | null;
+  ciudad: string | null;
+  userId: number | null;
+  usuarioNombre: string | null;
+  puestosFijos: (PuestoFijo & { rol: RolSupervisor; ultimaVisita: string | null })[];
+}
+
+export interface OpcionSupervisor {
+  id: number;
+  nombre: string;
+  userId: number | null;
+  provincia: string | null;
+}
+
+export interface UsuarioEnlazable {
+  id: number;
+  nombre: string;
+  correo: string;
+  enlazado: boolean;
+}
+
+export interface YoSupervision {
+  supervisor: { id: number; nombre: string } | null;
+  puedeEscribir: boolean;
+  puedeRegistrar: boolean;
+}
+
+export interface ConfigSupervision {
+  radioM: number;
+  diasSinVisita: number;
+  avisosActivos: boolean;
+  radioPorDefecto: number;
+  radioMin: number;
+  radioMax: number;
+  diasMin: number;
+  diasMax: number;
+}
+
+export interface PuestoSinVisita {
+  puestoId: number;
+  puesto: string;
+  contrato: string;
+  entidad: string;
+  supervisor: string | null;
+  ultimaVisita: string | null;
+  diasSin: number | null;
+}
+
+export interface CumplimientoSupervision {
+  desde: string;
+  hasta: string;
+  dias: number;
+  total: { planificadas: number; cumplidas: number; sinVisita: number; cumplimiento: number | null };
+  /** El periodo anterior del mismo largo (para «▲ x pts»). */
+  anterior: { planificadas: number; cumplidas: number; cumplimiento: number | null };
+  porSupervisor: { clave: string; nombre: string; guardiaId: number | null; planificadas: number; cumplidas: number; sinVisita: number; cumplimiento: number | null }[];
+  evolucion: {
+    semanas: { inicio: string; fin: string; planificadas: number; cumplidas: number; cumplimiento: number | null }[];
+    meses: { mes: string; planificadas: number; cumplidas: number; cumplimiento: number | null }[];
+  };
+  visitas: { total: number; ubicaciones: Record<EstadoUbicacion, number> };
+  puestosSinVisita: { dias: number; avisosActivos: boolean; total: number; lista: PuestoSinVisita[] };
+}
+
+export interface PropuestaCronograma {
+  puestos: number;
+  conSupervisorFijo: number;
+  supervisores: { nombre: string; puestos: number }[];
+}
+
+export interface Ubicacion {
+  lat: number;
+  lng: number;
+}
+
+export interface Recorrido {
+  id: number;
+  supervisorUserId: number;
+  supervisorNombre: string;
+  vehiculo: string | null;
+  fecha: string;
+  abierto: boolean;
+  salida: { hora: string; km: number; ubicacion: Ubicacion | null; conFoto: boolean };
+  llegada: { fecha: string; hora: string; km: number | null; ubicacion: Ubicacion | null; conFoto: boolean } | null;
+  kmRecorridos: number | null;
+  usoIndebido: boolean;
+  usoIndebidoNota: string | null;
+  usoIndebidoPor: string | null;
+}
+
+export interface MiCamioneta {
+  puedeRegistrar: boolean;
+  abierto: Recorrido | null;
+  hoy: Recorrido[];
+  ultimoKm: number | null;
+}
+
+export interface RecorridosDelDia {
+  fecha: string;
+  verTodos: boolean;
+  recorridos: Recorrido[];
 }
