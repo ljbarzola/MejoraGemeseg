@@ -90,10 +90,10 @@ export default function NotaCreditoModal({
         <table className="tasks-table tabla-lineas" style={{ width: '100%', tableLayout: 'fixed' }}>
           <colgroup>
             <col />
-            <col style={{ width: 96 }} />
-            <col style={{ width: 132 }} />
+            <col style={{ width: 112 }} />
+            <col style={{ width: 144 }} />
             <col style={{ width: 64 }} />
-            <col style={{ width: 142 }} />
+            <col style={{ width: 158 }} />
             <col style={{ width: 48 }} />
           </colgroup>
           <thead>

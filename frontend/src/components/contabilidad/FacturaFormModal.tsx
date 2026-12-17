@@ -273,10 +273,10 @@ export default function FacturaFormModal({
             <colgroup>
               <col style={{ width: 80 }} />
               <col />
-              <col style={{ width: 96 }} />
-              <col style={{ width: 132 }} />
+              <col style={{ width: 112 }} />
+              <col style={{ width: 144 }} />
               <col style={{ width: 100 }} />
-              <col style={{ width: 142 }} />
+              <col style={{ width: 158 }} />
               <col style={{ width: 48 }} />
             </colgroup>
             <thead>
