@@ -25,6 +25,7 @@ import { irAlCampo } from '../../utils/irAlCampo';
 import { firmaConfigurada, fraseFirma, textoFirmaConfigurada } from '../../utils/firmaEfectiva';
 import { avisoCedula, avisoContenedor, avisoPlaca, avisoTelefono } from '../../utils/validacionDatos';
 import { borrarBorradorLocal, claveBorrador, guardarBorradorLocal, leerBorradorLocal } from '../../utils/borradorFormulario';
+import { usadosDeTipo } from '../../utils/listasDelViaje';
 import '../../styles/custodiaForm.css';
 
 interface Persona { nombre: string; cedula: string }
@@ -758,9 +759,9 @@ export default function CustodiaFormModal({
     if (faltantes.length) { irAlCampo(faltantes[0].id); return; }
 
     // Contenedores (solo puerto): se descartan las tarjetas totalmente vacías.
-    const contenedoresUsados = tipo === 'PUERTO' ? f.contenedores.filter(contenedorUsado) : [];
+    const contenedoresUsados = usadosDeTipo(tipo, 'PUERTO', f.contenedores, contenedorUsado);
     // Haciendas (solo hacienda).
-    const haciendasUsadas = tipo === 'HACIENDA' ? f.haciendas.filter(haciendaUsada) : [];
+    const haciendasUsadas = usadosDeTipo(tipo, 'HACIENDA', f.haciendas, haciendaUsada);
 
     // Foto de los campos usados: así el viaje se lee igual aunque luego se renombre u oculte un campo.
     const anteriores: Record<string, EtiquetaCampo> = custodia?.guia?.etiquetas ?? {};
@@ -845,13 +846,8 @@ export default function CustodiaFormModal({
         // null = el intervalo configurado en la empresa (Configuración › Seguimiento).
         intervaloMarcacionMin: intervaloAEnviar(f),
       };
-      // El servidor las recalcula desde la guía; se mandan iguales por si una versión anterior las lee.
-      if (tipo === 'HACIENDA') {
-        payload.nombreHacienda = haciendasUsadas[0].nombre.trim();
-        const total = haciendasUsadas.reduce((s, h) => s + (Number(h.sacos) || 0), 0);
-        if (total > 0) payload.cantidadSacos = total;
-      }
-      if (tipo === 'PUERTO') payload.contenedores = contenedoresUsados.map((c) => c.numero.trim());
+      // El nombre de la primera hacienda, los sacos y los números de contenedor NO se mandan aparte: el servidor los
+      // deriva de `guia` (null o vacío si no hay), así una custodia se guarda igual sin haciendas ni contenedores.
 
       const guardada = editando ? await updateCustodia(custodia.id, payload) : await createCustodia(payload);
       // Guardado: el borrador ya no hace falta y no debe reaparecer.
@@ -859,6 +855,8 @@ export default function CustodiaFormModal({
       borrarBorradorLocal(claveBorr);
       onGuardada(guardada, !editando);
     } catch (err: any) {
+      // Un fallo del navegador (no del servidor) no llega a ninguna parte: queda en consola para poder diagnosticarlo.
+      if (!err?.response) console.error('Error inesperado al guardar la custodia:', err);
       setError(mensajeDeError(err, 'No se pudo guardar la custodia. Inténtalo de nuevo.'));
     } finally {
       setSaving(false);
