@@ -204,7 +204,7 @@ export default function PlanCuentasPage() {
               </select>
             </label>
             <button className="btn-secondary" onClick={descargar} disabled={empresaId === null} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Download size={15} /> Descargar en Excel
+              <Download size={15} /> Descargar plan
             </button>
             {puedeEscribir && (
               <>
