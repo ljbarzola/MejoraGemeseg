@@ -408,6 +408,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   // aunque esté vacía (sin tarjeta no hay dónde escribirlo); si no hay datos obligatorios, se guarda sin contenedores.
   if (tipo === 'PUERTO') {
     const hayContenedor = f.contenedores.some(contenedorUsado);
+    if (f.contenedores.length === 0 && ctx.camposContenedor.some(exigeOficina)) {
+      poner('contenedor-agregar', 'Agrega el contenedor: tiene datos obligatorios.', 'Contenedor');
+    }
     f.contenedores.forEach((c, i) => {
       const usado = contenedorUsado(c);
       if (!usado && !(i === 0 && !hayContenedor && ctx.camposContenedor.some(exigeOficina))) return;
@@ -431,6 +434,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   // Igual que con los contenedores: solo si algún dato de la hacienda es obligatorio para la oficina se exige la primera.
   if (tipo === 'HACIENDA') {
     const hayHacienda = f.haciendas.some(haciendaUsada);
+    if (f.haciendas.length === 0 && ctx.camposHacienda.some(exigeOficina)) {
+      poner('hacienda-agregar', 'Agrega la hacienda: tiene datos obligatorios.', 'Hacienda');
+    }
     f.haciendas.forEach((h, i) => {
       const usada = haciendaUsada(h);
       if (!usada && !(i === 0 && !hayHacienda && ctx.camposHacienda.some(exigeOficina))) return;
@@ -1181,7 +1187,7 @@ export default function CustodiaFormModal({
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Contenedor {i + 1}{i > 0 ? ' (opcional)' : ''}</strong>
-                {form.contenedores.length > 1 && (
+                {(
                   <button
                     type="button" className="btn-secondary icon-btn" title={`Quitar contenedor ${i + 1}`} aria-label={`Quitar contenedor ${i + 1}`}
                     onClick={() => setForm((f) => ({ ...f, contenedores: f.contenedores.filter((_, j) => j !== i) }))}
@@ -1258,7 +1264,7 @@ export default function CustodiaFormModal({
           ))}
           {form.contenedores.length < MAX_CONTENEDORES && (
             <button
-              type="button" className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '6px 14px', fontSize: '0.82rem' }}
+              id={ID('contenedor-agregar')} type="button" className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '6px 14px', fontSize: '0.82rem' }}
               onClick={() => setForm((f) => ({ ...f, contenedores: [...f.contenedores, contenedorVacio()] }))}
             >
               <Plus size={14} /> Agregar contenedor
@@ -1293,7 +1299,7 @@ export default function CustodiaFormModal({
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Hacienda {i + 1}{i > 0 ? ' (opcional)' : ''}</strong>
-                {form.haciendas.length > 1 && (
+                {(
                   <button
                     type="button" className="btn-secondary icon-btn" title={`Quitar hacienda ${i + 1}`} aria-label={`Quitar hacienda ${i + 1}`}
                     onClick={() => setForm((f) => ({ ...f, haciendas: f.haciendas.filter((_, j) => j !== i) }))}
@@ -1330,7 +1336,7 @@ export default function CustodiaFormModal({
           ))}
           {form.haciendas.length < MAX_HACIENDAS && (
             <button
-              type="button" className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '6px 14px', fontSize: '0.82rem' }}
+              id={ID('hacienda-agregar')} type="button" className="btn-secondary" style={{ alignSelf: 'flex-start', padding: '6px 14px', fontSize: '0.82rem' }}
               onClick={() => setForm((f) => ({ ...f, haciendas: [...f.haciendas, haciendaVacia()] }))}
             >
               <Plus size={14} /> Agregar hacienda
