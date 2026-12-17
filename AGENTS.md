@@ -18,6 +18,7 @@ Reglas globales del proyecto. Las reglas de cada modulo estan en `.agents/module
 - **React:** componentes PascalCase; servicios Axios en `src/services/`, paginas en `src/pages/`, tipos en `src/types/`; `noUnusedLocals`/`noUnusedParameters` activos.
 - **Prisma:** migraciones con `prisma migrate dev --name <nombre>`; seed en `prisma/seed.js`. Las tablas y columnas nuevas se crean ademas al arrancar (ver `CLAUDE.md`).
 - **TypeScript:** sin `any` sin justificacion.
+- **Datos que pueden faltar:** nunca leer `lista[0]` ni encadenar propiedades de algo que puede faltar (haciendas, contenedores, sellos, rutas, personal) sin comprobarlo. Si un dato es opcional en la validacion, el guardado debe funcionar sin el (el servidor deriva de la guia lo que haga falta). En los `catch` del navegador, `console.error(err)` ademas del mensaje corto al usuario. Al probar un formulario con listas: crear con un elemento, editarlo quitando el ultimo y guardar.
 
 ## Git y entrega
 - Ramas: `main` (produccion), `feature/<nombre>`, `fix/<nombre>`. `git pull origin main` ANTES de crear una rama. Commits `feat:`, `fix:`, `refactor:`, `docs:`, `test:`. Nunca commits directos a `main`.
