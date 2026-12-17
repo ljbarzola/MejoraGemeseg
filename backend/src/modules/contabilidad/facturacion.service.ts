@@ -5,6 +5,7 @@ import { diaDDMMAAAA, diaEcuador, resolverPeriodo, ultimosMeses } from '../../co
 import { IVA_RATE, calcularCotizacionVenta, r2 } from '../ventas/cotizador-precios.util';
 import { sanitizeLines, toNum } from '../ventas/cotizador.util';
 import { FACTURACION_DDL } from './facturacion.schema';
+import { clientesFacturablesWhere } from './clientes-facturables.util';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { empresaHeredada, empresaSugerida, proximoNumero } from './emisores.util';
@@ -442,16 +443,21 @@ export class FacturacionService implements OnModuleInit {
    */
   async buscarClientes(companyId: number, q?: string) {
     const texto_ = (q ?? '').trim().slice(0, 80);
+    const conHistorial = await this.idsClientesConHistorial(companyId);
     const filas = await this.prisma.salesClient.findMany({
       where: {
         companyId,
-        ...(texto_
-          ? { OR: [
-              { name: { contains: texto_, mode: 'insensitive' } },
-              { razonSocial: { contains: texto_, mode: 'insensitive' } },
-              { ruc: { contains: texto_ } },
-            ] }
-          : {}),
+        // Solo quien se puede facturar (el filtro vive aquí, no en pantalla): ver clientesFacturablesWhere.
+        AND: [
+          clientesFacturablesWhere(conHistorial),
+          ...(texto_
+            ? [{ OR: [
+                { name: { contains: texto_, mode: 'insensitive' as const } },
+                { razonSocial: { contains: texto_, mode: 'insensitive' as const } },
+                { ruc: { contains: texto_ } },
+              ] }]
+            : []),
+        ],
       },
       select: {
         id: true, name: true, ruc: true, tipoIdentificacion: true, razonSocial: true,
@@ -461,6 +467,24 @@ export class FacturacionService implements OnModuleInit {
       take: 30,
     });
     return filas;
+  }
+
+  /**
+   * Clientes que ya tienen movimiento aunque su etapa en Ventas sea otra (p. ej. uno en COTIZADO con custodia y contrato):
+   * los que tienen custodias (Custodia.clienteId) y los que ya tienen alguna factura emitida (no borrador). Los de contrato
+   * (SalesContract.salesClientId) se filtran con la relación, directamente en la consulta de clientes.
+   */
+  private async idsClientesConHistorial(companyId: number): Promise<number[]> {
+    const [custodias, facturas] = await Promise.all([
+      this.prisma.custodia.findMany({ where: { companyId, clienteId: { not: null } }, distinct: ['clienteId'], select: { clienteId: true } }),
+      this.prisma.$queryRaw<{ id: number }[]>`
+        SELECT DISTINCT "salesClientId" AS id FROM "ContabFactura"
+        WHERE "companyId" = ${companyId} AND "salesClientId" IS NOT NULL AND "estado" <> 'BORRADOR'`,
+    ]);
+    const ids = new Set<number>();
+    for (const c of custodias) if (c.clienteId) ids.add(c.clienteId);
+    for (const f of facturas) ids.add(Number(f.id));
+    return [...ids];
   }
 
   /** M9: la ficha fiscal de un cliente (solo los campos que Contabilidad usa). */
