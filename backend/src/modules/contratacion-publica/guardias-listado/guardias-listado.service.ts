@@ -137,7 +137,7 @@ export class GuardiasListadoService implements OnModuleInit {
              (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "GuardiaPin" p WHERE p."companyId" = g."companyId" AND p."cedula" = g."cedula")) AS "tienePin"
         FROM "OpGuardia" g
         LEFT JOIN "RrhhMotivoSalida" mo ON mo."id" = g."motivoSalidaId" AND mo."companyId" = g."companyId"
-       WHERE g."companyId" = ${companyId} AND g."areaOrg" = 'SEGURIDAD'
+       WHERE g."companyId" = ${companyId} AND (g."areaOrg" = 'SEGURIDAD' OR g."esCustodio" = true)
        ORDER BY lower(g."nombre")`;
     return filas.map((f) => ({ ...f, puestos: f.puestos ?? [] }));
   }
