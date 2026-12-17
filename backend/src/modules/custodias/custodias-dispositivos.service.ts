@@ -13,7 +13,7 @@ import {
   texto,
 } from './custodias-campo-seguridad.util';
 
-/** Datos del viaje que importan para asignar celular y custodio a cargo. */
+/** Datos del viaje que importan para saber quién va a cargo (el chofer o un custodio). */
 export interface PersonalDeViaje {
   choferName?: string | null;
   choferCedula?: string | null;
@@ -44,12 +44,14 @@ export function personasDelViaje(v: PersonalDeViaje): { rol: RolViaje; nombre: s
 }
 
 /**
- * La persona que ve y llena el viaje en el celular (decisión de la dueña, 2026-12-17): SOLO el custodio a cargo. Si el
- * viaje no tiene elegido uno válido, el primer custodio con nombre; el chofer nunca (si no hay custodios, nadie lo ve).
+ * La persona que ve y llena el viaje en el celular (decisión de la dueña, 2026-12-17, tercera ronda): SOLO quien va a
+ * cargo, y puede ser el chofer o un custodio. Si el viaje no tiene elegido uno válido (viajes antiguos): el primer
+ * custodio con nombre y, si no hay custodios, el chofer.
  */
 export function personaACargo(v: PersonalDeViaje & { custodioACargo?: string | null }): { rol: RolViaje; nombre: string; cedula: string } | null {
-  const custodios = personasDelViaje(v).filter((p) => p.rol !== 'chofer');
-  return custodios.find((p) => p.rol === v.custodioACargo) ?? custodios[0] ?? null;
+  const personas = personasDelViaje(v);
+  const custodios = personas.filter((p) => p.rol !== 'chofer');
+  return personas.find((p) => p.rol === v.custodioACargo) ?? custodios[0] ?? personas[0] ?? null;
 }
 
 export interface PinFila {
@@ -178,20 +180,18 @@ export class CustodiasDispositivosService {
         custodioACargo = null;
       } else if (!esRolViaje(crudo)) {
         throw new BadRequestException('El custodio a cargo no es válido.');
-      } else if (crudo === 'chofer') {
-        throw new BadRequestException('El custodio a cargo debe ser uno de los custodios, no el chofer.');
       } else {
         custodioACargo = crudo;
       }
     }
 
-    // Con el personal final del viaje, el custodio a cargo (nuevo o el que ya tenía) debe tener nombre.
+    // Con el personal final del viaje, quien va a cargo (nuevo o el que ya tenía) debe tener nombre.
     const finalCustodio = custodioACargo !== undefined ? custodioACargo : (actual?.custodioACargo ?? null);
     if (finalCustodio) {
       const persona = personasDelViaje(p.personal).find((x) => x.rol === finalCustodio);
       if (!persona) {
         throw new BadRequestException(
-          `El custodio a cargo (${ETIQUETA_ROL[finalCustodio as RolViaje] ?? finalCustodio}) debe ser una persona del viaje.`,
+          `Quien va a cargo (${ETIQUETA_ROL[finalCustodio as RolViaje] ?? finalCustodio}) debe ser una persona del viaje.`,
         );
       }
     }

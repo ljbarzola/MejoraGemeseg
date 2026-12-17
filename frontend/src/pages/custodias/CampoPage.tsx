@@ -123,7 +123,7 @@ function PantallaEntrar({ aviso, porSubir, onEntrar }: {
           Comunícate con Operaciones para que te genere un nuevo PIN.
         </div>
       )}
-      <p className="cp-texto">Entra el custodio a cargo del viaje, con su PIN. Si no puedes entrar, pide a Operaciones que te asignen el viaje.</p>
+      <p className="cp-texto">Entra quien va a cargo del viaje (el chofer o un custodio), con su PIN. Si no puedes entrar, pide a Operaciones que te asignen el viaje.</p>
     </Centro>
   );
 }
