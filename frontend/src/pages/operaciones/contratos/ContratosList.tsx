@@ -72,7 +72,11 @@ export default function ContratosList() {
   // Filtros en la cabecera de cada columna (antes eran dos selects que pedían la lista filtrada al servidor).
   // «Fecha de inicio» y «Fecha de fin» van en columnas separadas (pedido de Leidy, 2026-12-16), cada una con su filtro de fechas.
   // «Región» y «Vigente en» no tienen columna: los pone un enlace del Dashboard y se ven (y se quitan) como chips.
-  const cf = useColumnFilters<CPContrato>(contratos, [
+  // Enlace desde el Dashboard con las órdenes exactas que cuenta una cifra (?ids=1,2,3&que=texto): se ve como un chip más.
+  // Se aplica ANTES de los filtros de columna, para que los conteos de cada filtro cuadren con lo que se ve (2026-12-17).
+  const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(searchParams));
+  const contratosBase = delDashboard ? contratos.filter((c) => delDashboard.ids.has(c.id)) : contratos;
+  const cf = useColumnFilters<CPContrato>(contratosBase, [
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (c) => c.numero },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', vacio: 'Sin entidad', getValues: (c) => (c.entidad ? { valor: String(c.entidadId), etiqueta: c.entidad.nombre } : null) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (c) => { const t = c.entidad?.tipo ?? 'PUBLICA'; return { valor: t, etiqueta: TIPO_ENTIDAD_LABEL[t] }; } },
@@ -80,15 +84,13 @@ export default function ContratosList() {
     { key: 'provincia', etiqueta: 'Provincia', tipo: 'valores', vacio: 'Sin provincia', getValues: (c) => (c.provinciaServicio ? { valor: c.provinciaServicio, etiqueta: c.provinciaServicio } : null) },
     { key: 'region', etiqueta: 'Región', tipo: 'valores', vacio: 'Sin región', orden: Object.keys(REGION_LABEL), getValues: (c) => (c.regionServicio ? { valor: c.regionServicio, etiqueta: REGION_LABEL[c.regionServicio] ?? c.regionServicio } : null) },
     { key: 'puestos', etiqueta: 'Puestos', tipo: 'numero', getValue: (c) => c._count?.puestos ?? 0 },
-    { key: 'fechaInicio', etiqueta: 'Fecha de inicio', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio) },
-    { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaFin) },
+    { key: 'fechaInicio', etiqueta: 'Fecha de inicio', tipo: 'fecha', sinFecha: 'Sin fechas', getValue: (c) => (c.sinFechas ? null : c.fechaInicio) },
+    { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', sinFecha: 'Sin fechas', getValue: (c) => (c.sinFechas ? null : c.fechaFin) },
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
     { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio), getFin: (c) => c.fechaFin },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABEL[c.estado] || c.estado }) },
   ], { inicial: filtrosDeEnlace(searchParams) });
 
-  // Enlace desde el Dashboard con las órdenes exactas que cuenta una cifra (?ids=1,2,3&que=texto): se ve como un chip más.
-  const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(searchParams));
   const quitarDelDashboard = () => {
     setDelDashboard(null);
     const resto = new URLSearchParams(searchParams);
@@ -98,7 +100,6 @@ export default function ContratosList() {
   };
 
   const filtered = cf.filas.filter((c) => {
-    if (delDashboard && !delDashboard.ids.has(c.id)) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return (

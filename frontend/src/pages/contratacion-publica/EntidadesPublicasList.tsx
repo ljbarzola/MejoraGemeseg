@@ -109,7 +109,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const puedeEscribir = canWrite(enOperaciones ? 'OPERACIONES' : 'CONTRATACION_PUBLICA');
   const canEdit = !enOperaciones && puedeEscribir; // Drive
   const canCreate = puedeEscribir;
-  const tablaRef = useResizableColumns(enOperaciones ? 'op-entidades' : 'cp-entidades');
+  const tablaRef = useResizableColumns(enOperaciones ? 'op-entidades-v2' : 'cp-entidades-v2'); // v2: columna «Estado» nueva (2026-12-17), los anchos viejos no cuadran
   const columnPrefs = useColumnPreferences(enOperaciones ? 'op-entidades' : 'cp-entidades', DEFAULT_VISIBLE);
 
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
@@ -244,7 +244,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (e) => e.nombre },
     {
       // Estado CALCULADO (2026-12-17): Activa = hoy tiene una orden o contrato vigente; Inactiva = no. «Archivada» es la marca
-      // manual para esconderla: al abrir se ven activas e inactivas (como antes, sin las archivadas).
+      // manual para esconderla. Columna propia «Estado»; al abrir, filtro en Activa (pedido de Leidy, 2026-12-17).
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA', 'ARCHIVADA'],
       getValues: (e) => (e.archivada
         ? { valor: 'ARCHIVADA', etiqueta: 'Archivada' }
@@ -265,7 +265,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       return { key, etiqueta: c.nombre, tipo: 'texto', getValue: (e) => { const v = dato(e); return v === undefined || v === null ? null : String(v); } };
     }),
   ];
-  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA', 'INACTIVA']), ...filtrosDeEnlace(params) } });
+  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
 
   // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
   const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(params));
@@ -293,6 +293,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     filtered,
     {
       nombre: (e) => e.nombre,
+      estado: (e) => (e.archivada ? 'Archivada' : e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'),
       tipo: (e) => (e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'),
       [COL_SECTOR]: (e) => e.sector,
       [COL_PROVINCIA]: (e) => e.provincia,
@@ -551,8 +552,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
             <table className={`tasks-table resizable-table tabla-entidades tabla-entidades--cp`} ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /><ColumnFilter cf={cf} col="estado" segundo /></th>
-                  <th {...thProps('tipo')}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
+                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
+                  <th {...thProps('estado')} style={{ width: 130 }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
+                  <th {...thProps('tipo')} style={{ width: 120 }}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
                   {columnasVisibles.map((c) => (
                     <th key={c.key} {...thProps(c.key)}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
@@ -562,7 +564,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
               <tbody>
                 {filas.length === 0 && (
                   <FilaSinResultados
-                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 3 : 2)}
+                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 4 : 3)}
                     mensaje="No hay entidades que coincidan con los filtros."
                     onLimpiar={hayFiltros ? limpiarTodo : undefined}
                   />
@@ -575,18 +577,20 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                           <Building2 size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
                           {e.nombre}
                         </span>
-                        {e.archivada ? (
-                          <span className="status-badge" style={{ flex: '0 0 auto', background: '#edf2f7', color: '#4a5568' }}>Archivada</span>
-                        ) : e.estadoCalculado && (
-                          <span
-                            className="status-badge"
-                            title={e.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
-                            style={e.estadoCalculado === 'ACTIVA' ? { flex: '0 0 auto', background: '#f0fff4', color: '#276749' } : { flex: '0 0 auto', background: '#edf2f7', color: '#4a5568' }}
-                          >
-                            {e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
-                          </span>
-                        )}
                       </div>
+                    </td>
+                    <td>
+                      {e.archivada ? (
+                        <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Archivada</span>
+                      ) : (
+                        <span
+                          className="status-badge"
+                          title={e.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
+                          style={e.estadoCalculado === 'ACTIVA' ? { background: '#f0fff4', color: '#276749' } : { background: '#fff5f5', color: '#c53030' }}
+                        >
+                          {e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
+                        </span>
+                      )}
                     </td>
                     <td style={{ opacity: e.archivada ? 0.6 : 1 }}>
                       <span className="status-badge" style={e.tipo === 'PRIVADA' ? { background: '#fffaf0', color: '#9c4221' } : { background: '#ebf8ff', color: '#2c5282' }}>

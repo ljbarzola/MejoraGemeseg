@@ -69,6 +69,8 @@ export interface ControlFiltros {
   fijar: (key: string, valor: FiltroValor | null) => void;
   /** 'valores': las casillas, con su conteo (calculado al pedirlas: solo se piden con el menú abierto). */
   opciones: (key: string) => OpcionValor[];
+  /** 'fecha': nombre de la opción «solo sin fecha», si la columna la ofrece. */
+  sinFecha?: (key: string) => string | undefined;
   /** 'numero': el menor y el mayor valor que hay en la tabla. */
   rango: (key: string) => { min: number; max: number } | null;
   /** Lo que dice el filtro activo («Cotizada», «Este mes»…), para el título del botón. */
@@ -183,6 +185,7 @@ export function useColumnFilters<T>(
     tiene: (key) => !!col(key),
     etiqueta: (key) => col(key)?.etiqueta ?? key,
     tipo: (key) => col(key)?.tipo,
+    sinFecha: (key) => col(key)?.sinFecha,
     filtro: (key) => {
       const c = col(key);
       const f = filtrosRef.current[key];

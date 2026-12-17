@@ -249,7 +249,7 @@ export default function DashboardCPPage() {
                         : <><strong>{sinFechas.length} órdenes sin fechas</strong>{bajas > 0 ? ` (${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja)` : ''}. </>}
                       No cuentan en ningún mes hasta tener sus fechas.
                     </span>
-                    <button type="button" onClick={() => (sinFechas.length === 1 ? navigate(`/contratacion-publica/contratos/${sinFechas[0].id}`) : nav.contratos(sinFechas.map((o) => o.id), 'Sin fechas'))}>Completar</button>
+                    <button type="button" onClick={() => (sinFechas.length === 1 ? navigate(`/contratacion-publica/contratos/${sinFechas[0].id}`) : navigate(rutaContratosCP({ inicio: 'sin' })))}>Completar</button>
                   </li>
                 </ul>
               )}
