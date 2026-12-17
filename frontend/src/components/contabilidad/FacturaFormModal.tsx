@@ -52,6 +52,11 @@ export default function FacturaFormModal({
   const [errorBusqueda, setErrorBusqueda] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [listaAbierta, setListaAbierta] = useState(false);
+  /** Texto con el que se obtuvo la última respuesta del buscador (para avisar «no está entre los clientes» solo cuando ya respondió). */
+  const [buscadoCon, setBuscadoCon] = useState<string | null>(null);
+  /** Cliente elegido sin RUC ni cédula: se avisa y se lleva al campo para completarlo antes de guardar. */
+  const [faltaIdentificacion, setFaltaIdentificacion] = useState(false);
+  const identificacionRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   // Empresa que factura (obligatoria): la del borrador, la propuesta por la cotización o, si no, la que sugiere CampoEmpresa.
@@ -90,8 +95,8 @@ export default function FacturaFormModal({
     let vigente = true;
     const t = setTimeout(() => {
       buscarClientesContab(busqueda.trim())
-        .then((cs) => { if (vigente) { setCoincidencias(cs.slice(0, 8)); setErrorBusqueda(false); } })
-        .catch(() => { if (vigente) { setCoincidencias([]); setErrorBusqueda(true); } });
+        .then((cs) => { if (vigente) { setCoincidencias(cs.slice(0, 8)); setErrorBusqueda(false); setBuscadoCon(busqueda.trim()); } })
+        .catch(() => { if (vigente) { setCoincidencias([]); setErrorBusqueda(true); setBuscadoCon(null); } });
     }, 250);
     return () => { vigente = false; clearTimeout(t); };
   }, [busqueda, listaAbierta]);
@@ -112,6 +117,9 @@ export default function FacturaFormModal({
     setTelefono(c.phone || '');
     setBusqueda(c.name);
     setListaAbierta(false);
+    const sinIdent = !(c.ruc ?? '').trim();
+    setFaltaIdentificacion(sinIdent);
+    if (sinIdent) setTimeout(() => identificacionRef.current?.focus(), 0);
   }
 
   const calc = useMemo(
@@ -213,12 +221,18 @@ export default function FacturaFormModal({
                   {c.name}
                   {c.razonSocial && c.razonSocial.trim().toLowerCase() !== c.name.trim().toLowerCase() && <small style={{ color: '#718096' }}> · {c.razonSocial}</small>}
                 </span>
-                <span style={{ flex: '0 0 auto', color: '#718096', fontFamily: 'monospace' }}>{c.ruc ? `${etiquetaIdentificacion(c)} ${c.ruc}` : 'sin RUC ni cédula'}</span>
+                <span style={{ flex: '0 0 auto', color: c.ruc ? '#718096' : '#b7791f', fontWeight: c.ruc ? 400 : 600, fontFamily: 'monospace' }}>{c.ruc ? `${etiquetaIdentificacion(c)} ${c.ruc}` : 'Falta RUC'}</span>
               </button>
             ))}
           </div>
         )}
+        {listaAbierta && !errorBusqueda && busqueda.trim() !== '' && coincidencias.length === 0 && buscadoCon === busqueda.trim() && (
+          <small style={{ color: '#718096' }}>No está entre los clientes. Si es un posible cliente, márcalo como Aceptado en Ventas.</small>
+        )}
         {errorBusqueda && <small style={{ color: '#b7791f' }}>No se pudo buscar en el Directorio. Puedes escribir los datos del cliente a mano.</small>}
+        {salesClientId && faltaIdentificacion && !identificacion.trim() && tipoId !== 'CONSUMIDOR_FINAL' && (
+          <small style={{ color: '#b7791f' }}>Este cliente no tiene RUC ni cédula. Escríbelo abajo antes de guardar la factura.</small>
+        )}
         {salesClientId && <small style={{ color: '#718096' }}>Ligada al cliente del Directorio; los datos de abajo se pueden corregir solo para esta factura.</small>}
       </div>
 
@@ -231,7 +245,7 @@ export default function FacturaFormModal({
         </div>
         <div className="form-group">
           <label>Identificación {tipoId === 'CONSUMIDOR_FINAL' ? '' : '*'}</label>
-          <input value={identificacion} onChange={(e) => setIdentificacion(e.target.value)} maxLength={20} />
+          <input ref={identificacionRef} value={identificacion} onChange={(e) => setIdentificacion(e.target.value)} maxLength={20} />
         </div>
       </div>
       <div className="form-group">

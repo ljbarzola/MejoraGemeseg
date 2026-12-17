@@ -257,11 +257,11 @@ export function FacturarViajesModal({ viajes, onClose, onCreada, onVinculado }: 
                 <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Escribe el nombre o el RUC" aria-label="Buscar cliente" style={{ width: '100%', boxSizing: 'border-box' }} />
                 <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {buscando && <small style={{ color: '#718096' }}>Buscando…</small>}
-                  {!buscando && resultados.length === 0 && <small style={{ color: '#718096' }}>No hay clientes con ese nombre. Usa «Crear cliente».</small>}
+                  {!buscando && resultados.length === 0 && <small style={{ color: '#718096' }}>No está entre los clientes. Si es un posible cliente, márcalo como Aceptado en Ventas, o usa «Crear cliente».</small>}
                   {resultados.map((c) => (
                     <button key={c.id} type="button" className="btn-secondary" disabled={guardando} onClick={() => vincular(c.id)}
                       style={{ textAlign: 'left', padding: '6px 10px', fontSize: '0.84rem', justifyContent: 'flex-start' }}>
-                      <strong>{c.razonSocial || c.name}</strong>{c.ruc ? ` · ${c.ruc}` : ' · sin RUC'}
+                      <strong>{c.razonSocial || c.name}</strong>{c.ruc ? <span style={{ color: '#718096' }}> · {c.ruc}</span> : <span style={{ color: '#b7791f', fontWeight: 600 }}> · Falta RUC</span>}
                     </button>
                   ))}
                 </div>
