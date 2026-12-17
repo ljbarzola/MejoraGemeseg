@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { CheckCircle2, Flag } from 'lucide-react';
 import type { FotoPedida } from '../../types/custodiaCampo';
-import { camposFaltantes, cargaFaltante, gruposDeDatos, gruposDeHacienda } from '../../utils/guiaCampo';
+import { camposFaltantes, cargaFaltante, gruposDeCarga, gruposDeDatos } from '../../utils/guiaCampo';
 import { horaEC } from '../../utils/formatoCampo';
 import type { AccionesViaje, VistaViaje } from './PantallaViaje';
 import Campo, { Req } from './Campo';
@@ -33,7 +33,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
   const faltanDatos = camposFaltantes(gruposDeDatos(vista.grupos));
   // Contenedores u haciendas: los registra el custodio (la oficina pudo dejarlos vacíos). Se mira el estado local, con lo que está por subir.
   // Los campos obligatorios de cada hacienda se llenan dentro de la hacienda: se piden junto con la carga.
-  const faltaCarga = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeHacienda(vista.grupos))];
+  const faltaCarga = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeCarga(vista.grupos))];
   const pideFirma = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const firmaHecha = vista.firmas.find((f) => f.momento === 'LLEGADA');
 

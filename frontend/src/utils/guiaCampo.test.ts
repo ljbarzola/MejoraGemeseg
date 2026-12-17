@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { camposDeHacienda, camposFaltantes, gruposDeDatos, gruposDeHacienda, gruposDelCustodio } from './guiaCampo';
+import { camposDeContenedor, camposDeHacienda, camposFaltantes, gruposDeCarga, gruposDeDatos, gruposDeHacienda, gruposDelCustodio } from './guiaCampo';
 import type { CampoGuia, GuiaCustodia } from '../types/custodiaGuia';
 
 const campo = (over: Partial<CampoGuia>): CampoGuia => ({
@@ -30,5 +30,14 @@ describe('campos de la hacienda (2026-12-17)', () => {
     const grupos = gruposDelCustodio('HACIENDA', [campo({ obligatorio: true })], guia);
     expect(camposFaltantes(gruposDeHacienda(grupos))).toEqual(['Tipo (hacienda 1)']);
     expect(camposFaltantes(gruposDeDatos(grupos))).toEqual([]);
+  });
+
+  it('lo mismo con los campos de bloque Contenedor: van dentro del contenedor y sus obligatorios bloquean', () => {
+    const c = campo({ id: 5, tipoServicio: 'PUERTO', bloque: 'CONTENEDOR', nombre: 'Estado del contenedor', tipo: 'TEXTO', opciones: [], obligatorio: true });
+    const g: GuiaCustodia = { contenedores: [{ numero: 'MSCU1234565', choferNombre: '', choferCedula: '', placaCabezal: '', guia: '', lote: '', cabina: null, campos: {} }] } as unknown as GuiaCustodia;
+    const grupos = gruposDelCustodio('PUERTO', [c], g);
+    expect(gruposDeDatos(grupos).some((x) => x.bloque === 'CONTENEDOR')).toBe(false);
+    expect(camposFaltantes(gruposDeCarga(grupos))).toEqual(['Estado del contenedor (contenedor 1)']);
+    expect(camposDeContenedor('PUERTO', [c], g, 0).campos).toHaveLength(1);
   });
 });

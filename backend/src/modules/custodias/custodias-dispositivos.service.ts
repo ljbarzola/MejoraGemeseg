@@ -43,6 +43,15 @@ export function personasDelViaje(v: PersonalDeViaje): { rol: RolViaje; nombre: s
   })).filter((p) => !!p.nombre);
 }
 
+/**
+ * La persona que ve y llena el viaje en el celular (decisión de la dueña, 2026-12-17): SOLO el custodio a cargo. Si el
+ * viaje no tiene elegido uno válido, el primer custodio con nombre; el chofer nunca (si no hay custodios, nadie lo ve).
+ */
+export function personaACargo(v: PersonalDeViaje & { custodioACargo?: string | null }): { rol: RolViaje; nombre: string; cedula: string } | null {
+  const custodios = personasDelViaje(v).filter((p) => p.rol !== 'chofer');
+  return custodios.find((p) => p.rol === v.custodioACargo) ?? custodios[0] ?? null;
+}
+
 export interface PinFila {
   cedula: string;
   nombre: string;
@@ -64,19 +73,20 @@ export class CustodiasDispositivosService {
    * viaje pasa a ir en camino. Los viajes programados (listos) no chocan.
    */
   async exigirPersonalLibre(companyId: number, viajeId: number) {
-    const filas = await this.prisma.$queryRaw<(PersonalDeViaje & { id: number; numeroGuia: string })[]>`
-      SELECT "id", "numeroGuia", "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
+    const filas = await this.prisma.$queryRaw<(PersonalDeViaje & { id: number; numeroGuia: string; custodioACargo: string | null })[]>`
+      SELECT "id", "numeroGuia", "custodioACargo", "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
              "custodio3Name", "custodio3Cedula", "custodio4Name", "custodio4Cedula"
       FROM "Custodia"
       WHERE "companyId" = ${companyId} AND ("id" = ${viajeId} OR ("estado" = 'EN_CAMINO' AND "id" <> ${viajeId}))`;
     const propio = filas.find((f) => f.id === viajeId);
     if (!propio) return;
-    const mias = new Set(personasDelViaje(propio).map((p) => p.cedula).filter(Boolean));
+    const mia = personaACargo(propio)?.cedula;
+    if (!mia) return;
     for (const otro of filas) {
       if (otro.id === viajeId) continue;
-      const choca = personasDelViaje(otro).find((p) => p.cedula && mias.has(p.cedula));
-      if (choca) {
-        throw new ConflictException(`${choca.nombre} sigue en camino con el viaje ${otro.numeroGuia}. Marca primero su llegada.`);
+      const choca = personaACargo(otro);
+      if (choca && choca.cedula === mia) {
+        throw new ConflictException(`${choca.nombre} ya tiene abierto el viaje ${otro.numeroGuia}. Marca primero su llegada.`);
       }
     }
   }
@@ -168,6 +178,8 @@ export class CustodiasDispositivosService {
         custodioACargo = null;
       } else if (!esRolViaje(crudo)) {
         throw new BadRequestException('El custodio a cargo no es válido.');
+      } else if (crudo === 'chofer') {
+        throw new BadRequestException('El custodio a cargo debe ser uno de los custodios, no el chofer.');
       } else {
         custodioACargo = crudo;
       }

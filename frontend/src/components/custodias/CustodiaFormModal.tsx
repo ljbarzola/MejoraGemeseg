@@ -252,7 +252,8 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     camposGenerales: { ...(g.campos ?? {}) },
     firmaMomento: g.firmaMomento ?? '',
     observaciones,
-    custodioACargo: c.custodioACargo ?? '',
+    // El chofer ya no puede ir a cargo (solo el custodio a cargo ve el viaje en el celular): un viaje antiguo queda sin elegir.
+    custodioACargo: c.custodioACargo && c.custodioACargo !== 'chofer' ? c.custodioACargo : '',
     ...intervaloDeViaje(c.intervaloMarcacionMin),
   };
   const avisoViejo = esFormatoViejo(c)
@@ -387,8 +388,10 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
     .map((p) => p.cedula.trim() || p.nombre.trim().toLowerCase());
   if (new Set(claves).size < claves.length) poner('personal', 'Chofer y custodios deben ser personas distintas.', 'Personal repetido', 'revisar');
 
-  // Custodio a cargo: tiene que seguir en el viaje.
-  if (f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
+  // Custodio a cargo: obligatorio si el viaje tiene custodios, y tiene que seguir en el viaje.
+  if (!f.custodioACargo && ctx.rolesDelViaje.length > 0) {
+    poner('custodioACargo', 'Elige el custodio a cargo: es quien ve y llena el viaje en el celular.', 'Custodio a cargo', 'falta');
+  } else if (f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
     poner('custodioACargo', 'El custodio a cargo ya no está en el viaje. Elige otro.', 'Custodio a cargo', 'revisar');
   }
 
@@ -401,11 +404,15 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   }
 
   // Contenedores (solo puerto): se ignoran las tarjetas totalmente vacías; el custodio puede completarlos en campo.
+  // Si la configuración marca algún dato del contenedor como obligatorio para la oficina, la primera tarjeta se exige
+  // aunque esté vacía (sin tarjeta no hay dónde escribirlo); si no hay datos obligatorios, se guarda sin contenedores.
   if (tipo === 'PUERTO') {
+    const hayContenedor = f.contenedores.some(contenedorUsado);
     f.contenedores.forEach((c, i) => {
-      if (!contenedorUsado(c)) return;
+      const usado = contenedorUsado(c);
+      if (!usado && !(i === 0 && !hayContenedor && ctx.camposContenedor.some(exigeOficina))) return;
       const n = i + 1;
-      if (!c.numero.trim()) poner(`contenedor-${i}-numero`, `Escribe el número del contenedor ${n} o quita ese contenedor.`, `N.º del contenedor ${n}`);
+      if (usado && !c.numero.trim()) poner(`contenedor-${i}-numero`, `Escribe el número del contenedor ${n} o quita ese contenedor.`, `N.º del contenedor ${n}`);
       if (c.cabinaCustodio && !ctx.nombresCustodios[REFS.indexOf(c.cabinaCustodio)]) {
         poner(`contenedor-${i}-cabina`, 'Ese custodio ya no está en el viaje. Elige otro.', `Cabina del contenedor ${n}`, 'revisar');
       }
@@ -421,11 +428,14 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   }
 
   // Haciendas (solo hacienda): se ignoran las tarjetas vacías; el custodio las completa en campo (nombre y sacos).
+  // Igual que con los contenedores: solo si algún dato de la hacienda es obligatorio para la oficina se exige la primera.
   if (tipo === 'HACIENDA') {
+    const hayHacienda = f.haciendas.some(haciendaUsada);
     f.haciendas.forEach((h, i) => {
-      if (!haciendaUsada(h)) return;
+      const usada = haciendaUsada(h);
+      if (!usada && !(i === 0 && !hayHacienda && ctx.camposHacienda.some(exigeOficina))) return;
       const n = i + 1;
-      if (!h.nombre.trim()) poner(`hacienda-${i}-nombre`, `Escribe el nombre de la hacienda ${n} o quita esa hacienda.`, `Nombre de la hacienda ${n}`);
+      if (usada && !h.nombre.trim()) poner(`hacienda-${i}-nombre`, `Escribe el nombre de la hacienda ${n} o quita esa hacienda.`, `Nombre de la hacienda ${n}`);
       const sacos = h.sacos.trim();
       if (sacos && (!Number.isInteger(Number(sacos)) || Number(sacos) <= 0)) {
         poner(`hacienda-${i}-sacos`, 'Los sacos deben ser un número entero mayor a 0.', `Sacos de la hacienda ${n}`, 'revisar');
@@ -665,14 +675,13 @@ export default function CustodiaFormModal({
 
   const nombresCustodios = form.custodios.map((c) => c.nombre.trim());
 
-  // Las personas del viaje que pueden ir a cargo, con el rol con que el servidor las reconoce.
+  // Los custodios del viaje (el chofer no puede ir a cargo), con el rol con que el servidor los reconoce.
   const personasDelViaje = useMemo(() => {
     const lista: { rol: RolCustodio; etiqueta: string; nombre: string; cedula: string }[] = [
-      { rol: 'chofer', etiqueta: 'Chofer', nombre: form.chofer.nombre.trim(), cedula: form.chofer.cedula.trim() },
       ...form.custodios.map((c, i) => ({ rol: REFS[i] as RolCustodio, etiqueta: `Custodio ${i + 1}`, nombre: c.nombre.trim(), cedula: c.cedula.trim() })),
     ];
     return lista.filter((p) => p.nombre);
-  }, [form.chofer, form.custodios]);
+  }, [form.custodios]);
   const aCargo = personasDelViaje.find((p) => p.rol === form.custodioACargo);
   const avisosPin = useMemo(() => {
     const sinPunto = (t: string) => t.replace(/\.$/, '');
@@ -1114,11 +1123,11 @@ export default function CustodiaFormModal({
       <Bloque
         titulo="Custodio a cargo"
         tono="neutro"
-        ayuda="El viaje aparece en el celular de cada persona del viaje (chofer y custodios) que entre con su cédula y su PIN. La persona a cargo es la que Operaciones llama si hace falta."
+        ayuda="Solo el custodio a cargo ve y llena el viaje en su celular (entra con su cédula y su PIN). Si cambias al custodio a cargo, el anterior deja de verlo."
       >
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
-            <label htmlFor={ID('custodioACargo')}>Custodio a cargo</label>
+            <label htmlFor={ID('custodioACargo')}>Custodio a cargo <span style={{ color: '#c53030' }}>*</span></label>
             <select
               id={ID('custodioACargo')}
               className={marca('custodioACargo')}

@@ -8,7 +8,7 @@ import type {
 import { NOVEDADES, etiquetaNovedad } from '../../types/custodiaCampo';
 import { etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
 import type { GuiaCustodia } from '../../types/custodiaGuia';
-import { camposFaltantes, cargaFaltante, gruposDeDatos, gruposDeHacienda, type GrupoCampos } from '../../utils/guiaCampo';
+import { camposFaltantes, cargaFaltante, gruposDeCarga, gruposDeDatos, type GrupoCampos } from '../../utils/guiaCampo';
 import { fechaHoraEC, horaEC, telefonoLlamable } from '../../utils/formatoCampo';
 import { type FotoElegida } from './BotonFoto';
 import { FotoEnHoja, useFotoLocal } from './FotoEnHoja';
@@ -395,7 +395,7 @@ function PantallaViajeInterna({
   const pideFirmaSalida = viaje.firmaMomento === 'SALIDA' || viaje.firmaMomento === 'AMBOS';
   const pideFirmaLlegada = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const faltanDatos = camposFaltantes(gruposDeDatos(vista.grupos));
-  const faltaCargaYHacienda = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeHacienda(vista.grupos))];
+  const faltaCargaYHacienda = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeCarga(vista.grupos))];
   // Las fotos de los sellos se ven en su propia tarjeta, no entre las fotos del recorrido.
   const fotosLibres = vista.fotos.filter((f) => f.momento !== 'SALIDA' && f.momento !== 'LLEGADA' && f.momento !== 'SELLO');
 
@@ -479,7 +479,7 @@ function PantallaViajeInterna({
   /** Guarda contenedores, haciendas o sellos (con la foto del sello, si la hay): la hoja se cierra y avisa si salió bien. */
   const guardarCarga = (operaciones: OperacionCarga[], foto: { foto: FotoTomada; uuid: string; etiqueta: string } | null) =>
     seguro(() => acciones.onCarga(operaciones, foto));
-  const guardarHacienda = (operaciones: OperacionCarga[], cambios: CambioGuia[]) =>
+  const guardarConCampos = (operaciones: OperacionCarga[], cambios: CambioGuia[]) =>
     seguro(async () => {
       await acciones.onCarga(operaciones, null);
       if (cambios.length) await acciones.onDatos(cambios);
@@ -727,7 +727,7 @@ function PantallaViajeInterna({
               <p className="cp-texto">
                 Al tocar «Llegamos» se pide: dónde llegaron
                 {pedidasLlegada.length > 0 ? ', las fotos de llegada' : ''}
-                {faltaCargaYHacienda.length > 0 ? `, ${viaje.tipo === 'PUERTO' ? 'el número del contenedor' : 'la hacienda, sus sacos y sus datos'} (los anotas en «${viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}»)` : ''}
+                {faltaCargaYHacienda.length > 0 ? `, ${viaje.tipo === 'PUERTO' ? 'el número del contenedor y sus datos' : 'la hacienda, sus sacos y sus datos'} (los anotas en «${viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}»)` : ''}
                 {faltanDatos.length > 0 ? ', los datos que faltan' : ''}
                 {pideFirmaLlegada ? ' y la firma del cliente' : ''}. Al final confirmas.
               </p>
@@ -767,10 +767,10 @@ function PantallaViajeInterna({
         <HojaSello vista={vista} id={hoja.carga.id} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'contenedor' && (
-        <HojaContenedor vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarCarga} />
+        <HojaContenedor vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'hacienda' && (
-        <HojaHacienda vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarHacienda} />
+        <HojaHacienda vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />
       )}
       {hoja?.tipo === 'datos' && (
         <DatosGuia grupos={gruposDeDatos(vista.grupos)} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios)); }} />

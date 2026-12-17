@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { personasDelViaje } from './custodias-dispositivos.service';
+import { personaACargo } from './custodias-dispositivos.service';
 import {
   HASH_PIN_FALSO,
   type RolViaje,
@@ -23,7 +23,7 @@ export interface SesionAutenticada {
   rol: RolViaje;
 }
 
-const MENSAJE_SIN_VIAJE = 'No tienes un viaje asignado por ahora. Pide a Operaciones que te agreguen al viaje.';
+const MENSAJE_SIN_VIAJE = 'No tienes un viaje asignado por ahora.';
 const MENSAJE_SESION = 'Tu sesión terminó. Entra de nuevo con tu cédula y tu PIN.';
 const MENSAJE_PIN_MALO = 'Cédula o PIN incorrectos';
 const MENSAJE_BLOQUEO = 'Demasiados intentos. Espera 15 minutos o pide ayuda a Operaciones';
@@ -45,8 +45,8 @@ export interface ViajeDelCelular {
 
 /**
  * Autenticación de la página de campo. Desde 2026-12-17 no hay celulares registrados: cualquier celular sirve y la
- * persona entra solo con su cédula y su PIN de 4 dígitos (cs_…, se guarda con hash). El viaje que ve es el que la
- * tiene en el personal (chofer o custodios 1 a 4).
+ * persona entra solo con su cédula y su PIN de 4 dígitos (cs_…, se guarda con hash). El viaje que ve es aquel donde ella
+ * es el custodio a cargo (los demás del viaje no lo ven).
  */
 @Injectable()
 export class CustodiasCampoAuthService {
@@ -68,7 +68,7 @@ export class CustodiasCampoAuthService {
   async viajeDePersona(companyId: number, cedula: string): Promise<ViajeDelCelular | null> {
     if (!cedula) return null;
     const filas = await this.prisma.$queryRaw<(ViajeDelCelular & Record<string, string | Date | null>)[]>`
-      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente",
+      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente", "custodioACargo",
              "fechaHoraSalida", "fechaHoraLlegada", "updatedAt", "createdAt",
              "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
              "custodio3Name", "custodio3Cedula", "custodio4Name", "custodio4Cedula"
@@ -82,7 +82,8 @@ export class CustodiasCampoAuthService {
              OR upper(regexp_replace(COALESCE("custodio3Cedula", ''), '\\s+', '', 'g')) = ${cedula}
              OR upper(regexp_replace(COALESCE("custodio4Cedula", ''), '\\s+', '', 'g')) = ${cedula})`;
     // Doble revisión en código: la persona debe seguir con nombre y esa cédula en algún puesto.
-    const suyos = filas.filter((f) => personasDelViaje(f as Record<string, string | null>).some((p) => p.cedula === cedula));
+    // Solo el custodio a cargo ve el viaje (si cambian al custodio a cargo, el anterior deja de verlo).
+    const suyos = filas.filter((f) => personaACargo(f as Record<string, string | null>)?.cedula === cedula);
     const ms = (d: unknown) => (d instanceof Date ? d.getTime() : d ? new Date(String(d)).getTime() : 0);
     const llego = (f: (typeof suyos)[number]) => ms(f.fechaHoraLlegada) || ms(f.updatedAt);
     const resumen = (f: (typeof suyos)[number]): ViajeDelCelular => ({
@@ -119,9 +120,8 @@ export class CustodiasCampoAuthService {
     if (!s || s.companyId === null) return null;
     const viaje = await this.viajeDePersona(s.companyId, s.cedula);
     if (!viaje || viaje.id !== s.custodiaId) return null;
-    const personas = await this.personalDe(s.custodiaId);
-    const yo = personas.find((p) => p.rol === s.rol);
-    if (!yo || !yo.cedula || yo.cedula !== s.cedula) return null;
+    const yo = await this.aCargoDe(s.custodiaId);
+    if (!yo || !yo.cedula || yo.cedula !== s.cedula || yo.rol !== s.rol) return null;
     return {
       id: s.id,
       custodiaId: s.custodiaId,
@@ -137,12 +137,12 @@ export class CustodiasCampoAuthService {
     return new UnauthorizedException(MENSAJE_SESION);
   }
 
-  private async personalDe(custodiaId: number) {
+  private async aCargoDe(custodiaId: number) {
     const filas = await this.prisma.$queryRaw<Record<string, string | null>[]>`
-      SELECT "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
+      SELECT "custodioACargo", "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
              "custodio3Name", "custodio3Cedula", "custodio4Name", "custodio4Cedula"
       FROM "Custodia" WHERE "id" = ${custodiaId}`;
-    return filas[0] ? personasDelViaje(filas[0]) : [];
+    return filas[0] ? personaACargo(filas[0]) : null;
   }
 
   /**
@@ -178,8 +178,8 @@ export class CustodiasCampoAuthService {
 
     const viaje = await this.viajeDePersona(acierto.companyId, cedula);
     if (!viaje) throw new BadRequestException(MENSAJE_SIN_VIAJE);
-    const persona = (await this.personalDe(viaje.id)).find((p) => p.cedula === cedula);
-    if (!persona) throw new BadRequestException(MENSAJE_SIN_VIAJE);
+    const persona = await this.aCargoDe(viaje.id);
+    if (!persona || persona.cedula !== cedula) throw new BadRequestException(MENSAJE_SIN_VIAJE);
 
     const token = generarTokenSesion();
     // Cada persona tiene una sola sesión abierta a la vez (entrar en otro celular cierra la anterior).

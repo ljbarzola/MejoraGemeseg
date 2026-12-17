@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Phone, RefreshCw, Smartphone } from 'lucide-react';
+import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import {
   abrirSesionCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarCarga, enviarEventos, enviarFirma, enviarFoto,
   getEstadoCampo, getViajeCampo, guardarSesion, guardarSnapshot, leerSnapshot,
@@ -19,7 +19,6 @@ import { useSeguimientoCampo } from '../../components/campo/useSeguimientoCampo'
 import { registrarSwCampo } from '../../utils/registrarSwCampo';
 import Campo, { Req } from '../../components/campo/Campo';
 import { irAlCampo, useErrores } from '../../components/campo/errores';
-import { telefonoLlamable } from '../../utils/formatoCampo';
 import PantallaViaje, {
   type AccionesViaje, type FotoTomada, type FotoVista, type VistaViaje,
 } from '../../components/campo/PantallaViaje';
@@ -71,9 +70,7 @@ function Centro({ titulo, texto, children }: { titulo: string; texto?: string; c
   );
 }
 
-function PantallaEntrar({ telefono, aviso, porSubir, onEntrar }: {
-  /** Teléfono de Operaciones, si se vio en una sesión anterior en este celular. */
-  telefono: string;
+function PantallaEntrar({ aviso, porSubir, onEntrar }: {
   aviso: string;
   porSubir: number;
   onEntrar: (s: SesionGuardada) => void;
@@ -114,7 +111,7 @@ function PantallaEntrar({ telefono, aviso, porSubir, onEntrar }: {
       {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <Campo id="cedula" etiqueta="Cédula" obligatorio error={errores.cedula}>
-        <input id="cedula" value={cedula} onChange={(e) => { setCedula(e.target.value.replace(/\D/g, '')); limpiar('cedula'); }} inputMode="numeric" autoComplete="off" maxLength={20} aria-invalid={!!errores.cedula} />
+        <input id="cedula" value={cedula} onChange={(e) => { setCedula(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()); limpiar('cedula'); }} inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} aria-invalid={!!errores.cedula} />
       </Campo>
       <Campo id="pin" etiqueta="PIN" obligatorio error={errores.pin}>
         <input id="pin" className="cp-pin" type="password" value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); limpiar('pin'); }} inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" aria-invalid={!!errores.pin} />
@@ -123,15 +120,10 @@ function PantallaEntrar({ telefono, aviso, porSubir, onEntrar }: {
       <button type="button" className="cp-btn cp-btn--suave" onClick={() => setOlvido((v) => !v)} aria-expanded={olvido}>¿Olvidaste tu PIN?</button>
       {olvido && (
         <div className="cp-msg cp-msg--aviso" role="status" id="pin-olvidado">
-          Llama a Operaciones para que te den un PIN nuevo.
-          {telefono ? (
-            <a className="cp-btn cp-btn--ok" style={{ marginTop: 10 }} href={`tel:${telefonoLlamable(telefono)}`}><Phone size={24} /> Llamar a Operaciones</a>
-          ) : (
-            <div style={{ marginTop: 6 }}>Pídeselo a Operaciones por el medio que usan normalmente.</div>
-          )}
+          Comunícate con Operaciones para que te genere un nuevo PIN.
         </div>
       )}
-      <p className="cp-texto">Entran las personas asignadas a un viaje (chofer y custodios) que tengan PIN. Si no puedes entrar, pide a Operaciones que te agreguen al viaje.</p>
+      <p className="cp-texto">Entra el custodio a cargo del viaje, con su PIN. Si no puedes entrar, pide a Operaciones que te asignen el viaje.</p>
     </Centro>
   );
 }
@@ -591,7 +583,7 @@ export default function CampoPage() {
     return (
       <div className="cp-page">
         <PantallaEntrar
-          telefono={(leerSnapshot()?.viaje?.telefonoOperaciones ?? '').trim()} aviso={aviso} porSubir={pendientes.length}
+          aviso={aviso} porSubir={pendientes.length}
           onEntrar={(s) => { sesionRef.current = s; setSesion(s); setAviso(''); setPantalla('cargando'); void cargarEstado(); }}
         />
       </div>

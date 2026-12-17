@@ -70,19 +70,28 @@ export function cargaFaltante(guia: GuiaCustodia, tipo: string): string[] {
 }
 
 /**
- * Los campos de cada hacienda se llenan dentro de la hoja de esa hacienda (2026-12-17), no en «Completar datos»:
- * «Completar datos» solo trae lo del viaje y lo de cada contenedor.
+ * Los campos de cada hacienda y de cada contenedor se llenan dentro de la hoja de esa hacienda o contenedor
+ * (2026-12-17), no en «Completar datos»: allí solo queda lo general del viaje.
  */
-export const gruposDeDatos = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque !== 'HACIENDA');
+export const gruposDeDatos = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque === 'GENERAL');
 export const gruposDeHacienda = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque === 'HACIENDA');
+/** Los grupos que se llenan dentro de la carga (haciendas y contenedores). */
+export const gruposDeCarga = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque !== 'GENERAL');
+
+function camposDeBloque(bloque: 'HACIENDA' | 'CONTENEDOR', tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia, indice: number) {
+  const campos = definiciones
+    .filter((c) => c.bloque === bloque && c.activo !== false && !c.esSello && c.llenaQuien !== 'OFICINA' && (!c.tipoServicio || c.tipoServicio === 'TODOS' || c.tipoServicio === tipo))
+    .sort((a, b) => a.orden - b.orden);
+  const lista = bloque === 'HACIENDA' ? guia.haciendas : guia.contenedores;
+  return { campos, valores: ((lista ?? [])[indice]?.campos ?? {}) as Record<string, ValorCampo> };
+}
 
 /** Los campos de la hacienda `indice` (aunque todavía no exista: así se llenan al agregarla) y sus valores. */
-export function camposDeHacienda(tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia, indice: number): { campos: CampoGuia[]; valores: Record<string, ValorCampo> } {
-  const campos = definiciones
-    .filter((c) => c.bloque === 'HACIENDA' && c.activo !== false && c.llenaQuien !== 'OFICINA' && (!c.tipoServicio || c.tipoServicio === 'TODOS' || c.tipoServicio === tipo))
-    .sort((a, b) => a.orden - b.orden);
-  return { campos, valores: (guia.haciendas ?? [])[indice]?.campos ?? {} };
-}
+export const camposDeHacienda = (tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia, indice: number) =>
+  camposDeBloque('HACIENDA', tipo, definiciones, guia, indice);
+/** Lo mismo para el contenedor `indice`. */
+export const camposDeContenedor = (tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia, indice: number) =>
+  camposDeBloque('CONTENEDOR', tipo, definiciones, guia, indice);
 
 /** Los obligatorios que siguen vacíos, con el nombre que se le muestra a la persona. */
 export function camposFaltantes(grupos: GrupoCampos[]): string[] {
