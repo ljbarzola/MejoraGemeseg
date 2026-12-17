@@ -275,7 +275,7 @@ export default function FacturaFormModal({
               <col />
               <col style={{ width: 84 }} />
               <col style={{ width: 120 }} />
-              <col style={{ width: 92 }} />
+              <col style={{ width: 104 }} />
               <col style={{ width: 95 }} />
               <col style={{ width: 40 }} />
             </colgroup>
