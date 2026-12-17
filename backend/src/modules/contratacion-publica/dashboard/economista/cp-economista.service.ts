@@ -3,12 +3,12 @@ import { PrismaService } from '../../../../prisma/prisma.service';
 import { PermissionsService } from '../../../permissions/permissions.service';
 import { hoyEcuador } from '../../../bitacora/bitacora-fecha.util';
 import { CPDashboardService } from '../cp-dashboard.service';
+import { CPCobrosService } from '../../cobros/cp-cobros.service';
 import { regionDeProvincia } from './cp-region.util';
 import {
   type ContratoEco,
   type FiltroEco,
   type PuntoSerie,
-  curAtrasados,
   concentracionAnio,
   entidadesDelMes,
   esPorCompletarEco,
@@ -58,6 +58,7 @@ export class CPEconomistaService {
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
     private readonly dashboard: CPDashboardService,
+    private readonly cobros: CPCobrosService,
   ) {}
 
   /** Todos los contratos de la empresa con los datos económicos de la orden (si los tiene). */
@@ -127,10 +128,21 @@ export class CPEconomistaService {
     return new Map(filas.map((f) => [f.mes, f.datos as PuntoSerie]));
   }
 
-  /** Foto del mes en curso, sin filtros: las cifras del mes y los CUR atrasados de hoy. Cada visita la refresca; al cambiar el mes queda congelada. */
+  /**
+   * Meses de órdenes públicas detenidos en factura, CUR o pago (el mismo cálculo del Dashboard «CUR y cobros»: ahí, el PDF y la hoja
+   * de cálculo muestran lo mismo). Es la situación de HOY, no la de un mes pasado.
+   */
+  private async cobrosDetenidos(companyId: number, filtros: FiltroEco, hoy: string) {
+    const r = await this.cobros.pendientes(companyId, { tipo: filtros.tipo, region: filtros.region }, hoy);
+    const detenidos = r.items.filter((i) => i.detenido);
+    const dinero = detenidos.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR');
+    return { items: detenidos, casos: detenidos.length, valor: r2(dinero.reduce((a, x) => a + x.valor, 0)), porPaso: r.totales, config: r.config };
+  }
+
+  /** Foto del mes en curso, sin filtros: las cifras del mes y los cobros detenidos de hoy. Cada visita la refresca; al cambiar el mes queda congelada. */
   private async guardarFotoDelMes(companyId: number, contratos: ContratoEco[], hoy: string) {
-    const cur = curAtrasados(contratos, hoy, {});
-    await this.guardarFoto(companyId, { ...puntoDeResumen(resumenMes(contratos, mesDe(hoy), {}, hoy)), cur: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) } });
+    const cur = await this.cobrosDetenidos(companyId, {}, hoy);
+    await this.guardarFoto(companyId, { ...puntoDeResumen(resumenMes(contratos, mesDe(hoy), {}, hoy)), cur: { casos: cur.casos, valor: cur.valor } });
   }
 
   private async guardarFoto(companyId: number, punto: PuntoSerie & { cur?: { casos: number; valor: number } }) {
@@ -233,7 +245,7 @@ export class CPEconomistaService {
     const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
 
     const vigencia = vigenciaAl(contratos, corte, filtros);
-    const cur = curAtrasados(contratos, corte, filtros);
+    const cobros = await this.cobrosDetenidos(companyId, filtros, hoy);
     const matriz = matrizAnual(contratos, anio, filtros);
 
     // Listado de órdenes (como la tabla «Listado maestro» del Excel)
@@ -304,7 +316,7 @@ export class CPEconomistaService {
           variacionAnioPct: facturadoMes != null && anioAntes != null && anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
         },
         vigencia,
-        curAtrasados: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) },
+        cobrosDetenidos: { casos: cobros.casos, valor: cobros.valor, porPaso: cobros.porPaso },
       },
       curHistorial: mesesHasta(mes, 12).flatMap((m) => { const c = (fotosGuardadas.get(m) as any)?.cur; return c ? [{ mes: m, casos: c.casos, valor: c.valor }] : []; }),
       resumenMes: actual,
@@ -320,7 +332,7 @@ export class CPEconomistaService {
       serieVigentes: meses12.map((m) => { const v = vigenciaAl(contratos, m === mes ? corte : ultimoDia(m), filtros); return { mes: m, etiqueta: mesCorto(m), ordenes: v.vigentes.ordenes, puestos: v.vigentes.puestos }; }),
       serie,
       ventasMes,
-      cur,
+      cobros: cobros.items,
       matriz,
       ordenes,
       datosFaltantes,

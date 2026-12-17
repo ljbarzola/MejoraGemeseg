@@ -3,13 +3,12 @@ import { PrismaModule } from '../../../prisma/prisma.module';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { PermissionsModule } from '../../permissions/permissions.module';
-import { CPDashboardModule } from '../dashboard/cp-dashboard.module';
 import { CPCobrosService } from './cp-cobros.service';
 import { CPCobrosController, CPCobrosContabilidadController, CPCobrosCronController } from './cp-cobros.controller';
 import { asegurarEsquemaCobros, convertirCurAntiguo } from './cp-cobros.migracion';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule, NotificationsModule, CPDashboardModule],
+  imports: [PrismaModule, PermissionsModule, NotificationsModule],
   controllers: [CPCobrosController, CPCobrosContabilidadController, CPCobrosCronController],
   providers: [CPCobrosService],
   exports: [CPCobrosService],

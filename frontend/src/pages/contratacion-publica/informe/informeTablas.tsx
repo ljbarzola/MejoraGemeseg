@@ -1,5 +1,5 @@
 import type { ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
-import type { CurAtrasadoEco, FilaActivaEco, OrdenEco } from '../../../services/contratacion-publica.service';
+import type { FilaActivaEco, OrdenEco } from '../../../services/contratacion-publica.service';
 import { ETQ_ARMA, ETQ_ESTADO, ETQ_REGION, Estado, dia, dinCelda, horasTxt } from './informeComun';
 import { dinero } from '../../../components/ventas/dashboard/DashboardBits';
 
@@ -33,29 +33,6 @@ export const COLS_ACTIVAS: ColumnaTabla<FilaActivaEco>[] = [
   { key: 'mensual', etiqueta: 'Mes completo', filtro: { tipo: 'numero', getValue: (f) => f.mensual }, celda: (f) => dinero(f.mensual), derecha: true },
   { key: 'prorrateado', etiqueta: '$ del mes', filtro: { tipo: 'numero', getValue: (f) => f.prorrateado }, celda: (f) => <strong>{dinero(f.prorrateado)}</strong>, derecha: true },
   { key: 'pct', etiqueta: '% del mes', filtro: { tipo: 'numero', getValue: (f) => f.pct, formato: (n) => `${n}%` }, celda: (f) => `${f.pct}%`, derecha: true },
-];
-
-/** Cómo sale la cifra de una orden con CUR atrasados (la misma explicación que en el PDF y la hoja de cálculo). */
-export const calculoCur = (f: CurAtrasadoEco) =>
-  `${f.mesesCumplidos} ${f.mesesCumplidos === 1 ? 'mes cumplido' : 'meses cumplidos'} (del ${dia(f.inicio)} al ${dia(f.hasta)}) − ${f.curDevengado} CUR registrados = ${f.atrasados} × ${dinero(f.mensual)}`;
-/** Por qué aparece la orden (al pasar el ratón). */
-export const motivoCur = (f: CurAtrasadoEco) =>
-  f.motivo === 'FINALIZADA'
-    ? 'La orden ya terminó: se cuenta toda su duración y cualquier CUR que falte queda atrasado.'
-    : f.motivo === 'DOS_O_MAS'
-      ? 'Orden vigente con 2 o más meses sin CUR (un mes de diferencia es normal: el CUR de un mes se emite al mes siguiente).'
-      : 'Orden vigente con 1 mes sin CUR que la observación marca como pendiente.';
-
-export const COLS_CUR: ColumnaTabla<CurAtrasadoEco>[] = [
-  { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => <span className="truncate" title={f.entidad}>{f.entidad}</span>, ancho: 150 },
-  { key: 'numero', etiqueta: 'Orden', filtro: { tipo: 'texto', getValue: (f) => f.numero }, celda: (f) => <span style={{ whiteSpace: 'nowrap' }}>{f.numero}</span> },
-  { key: 'estado', etiqueta: 'Estado', filtro: filtroEstado, celda: (f) => <Estado e={f.estado} /> },
-  { key: 'cumplidos', etiqueta: 'Meses cumplidos', filtro: { tipo: 'numero', getValue: (f) => f.mesesCumplidos }, celda: (f) => f.mesesCumplidos, derecha: true },
-  { key: 'devengados', etiqueta: 'CUR devengados', filtro: { tipo: 'numero', getValue: (f) => f.curDevengado }, celda: (f) => f.curDevengado, derecha: true },
-  { key: 'atrasados', etiqueta: 'Meses sin CUR', filtro: { tipo: 'numero', getValue: (f) => f.atrasados }, celda: (f) => <strong>{f.atrasados}</strong>, derecha: true },
-  { key: 'calculo', etiqueta: 'Cómo se calcula', filtro: { tipo: 'texto', getValue: (f) => calculoCur(f) }, celda: (f) => <span className="cp3-calculo" title={`${calculoCur(f)}. ${motivoCur(f)}`}>{f.mesesCumplidos} {f.mesesCumplidos === 1 ? 'cumplido' : 'cumplidos'} − {f.curDevengado} CUR = <strong>{f.atrasados}</strong> × {dinero(f.mensual)}<small>del {dia(f.inicio)} al {dia(f.hasta)}</small></span>, ancho: 210 },
-  { key: 'valor', etiqueta: 'Valor por cobrar', filtro: { tipo: 'numero', getValue: (f) => f.valor }, celda: (f) => <strong>{dinero(f.valor)}</strong>, derecha: true },
-  { key: 'observacion', etiqueta: 'Observación', filtro: { tipo: 'texto', getValue: (f) => f.observacion }, celda: (f) => <span className="truncate" title={f.observacion ?? ''}>{f.observacion ?? '—'}</span>, ancho: 170 },
 ];
 
 const filtroNumOpc = (get: (f: OrdenEco) => number | null | undefined) => ({ tipo: 'numero' as const, getValue: (f: OrdenEco) => get(f) ?? null });

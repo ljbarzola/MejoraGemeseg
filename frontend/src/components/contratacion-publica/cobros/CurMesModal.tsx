@@ -20,10 +20,9 @@ export default function CurMesModal({ contratoId, mes, onClose, onGuardado }: { 
   const guardar = async () => {
     setError('');
     if (!numero.trim()) return setError('Escribe el número del CUR.');
-    if (!fecha) return setError('Escribe la fecha del CUR.');
     setTrabajando(true);
     try {
-      onGuardado(await guardarCurMes(contratoId, mes.mes, { numero: numero.trim(), fecha }));
+      onGuardado(await guardarCurMes(contratoId, mes.mes, fecha ? { numero: numero.trim(), fecha } : { numero: numero.trim() }));
     } catch (err: any) {
       setError(err?.response?.data?.message || 'No se pudo guardar el CUR. Inténtalo de nuevo.');
       setTrabajando(false);
@@ -52,7 +51,7 @@ export default function CurMesModal({ contratoId, mes, onClose, onGuardado }: { 
     <FormModal title={`CUR de ${mes.etiqueta}`} onClose={onClose} onSubmit={guardar} submitLabel="Guardar CUR" saving={trabajando} error={error} ancho={460}>
       {mes.cur?.porConfirmar && (
         <p style={{ margin: 0, fontSize: '0.85rem', color: '#975a16' }}>
-          Este CUR viene del conteo anterior: se sabe que existe, pero no su número ni su fecha. Al guardarlos queda confirmado.
+          {mes.cur.numero ? 'A este CUR le falta la fecha.' : 'Se sabe que este CUR existe, pero falta su número y su fecha.'} Al guardar ambos datos queda confirmado.
         </p>
       )}
       <div className="form-group">
@@ -60,8 +59,9 @@ export default function CurMesModal({ contratoId, mes, onClose, onGuardado }: { 
         <input id="cur-numero" value={numero} onChange={(e) => setNumero(e.target.value)} maxLength={60} />
       </div>
       <div className="form-group">
-        <label htmlFor="cur-fecha">Fecha del CUR *</label>
+        <label htmlFor="cur-fecha">Fecha del CUR</label>
         <DateInput id="cur-fecha" value={fecha} onChange={setFecha} max={hoy} />
+        {!fecha && <small style={{ color: '#718096' }}>Si aún no la tienes, déjala vacía: el CUR queda «por confirmar» y Contratación Pública recibe un aviso para completarla.</small>}
       </div>
       {existe && (
         <button type="button" className="btn-secondary" style={{ alignSelf: 'flex-start', color: '#c53030' }} onClick={() => setConfirmaQuitar(true)} disabled={trabajando}>Quitar CUR</button>

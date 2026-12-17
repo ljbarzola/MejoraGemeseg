@@ -31,10 +31,11 @@ const diaMes = (s: string) => dia(s).slice(0, 5);
 const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
 /** Nota corta de cómo se obtiene la proyección del mes en curso (la misma en pantalla). */
 const NOTA_PROYECCION = 'calculada con las órdenes: valor mensual de cada una por los días con servicio del mes';
-/** Cómo sale la cifra de una orden con CUR atrasados (la misma explicación que en pantalla). */
-const calculoCur = (x: any) => `${x.mesesCumplidos} ${x.mesesCumplidos === 1 ? 'mes cumplido' : 'meses cumplidos'} (del ${dia(x.inicio)} al ${dia(x.hasta)}) − ${x.curDevengado} CUR registrados = ${x.atrasados} × ${usd(x.mensual)}`;
-/** Versión corta para el PDF (la fuente del PDF no tiene el signo «−»). */
-const calculoCurPdf = (x: any) => `${x.mesesCumplidos} ${x.mesesCumplidos === 1 ? "cumplido" : "cumplidos"} (${dia(x.inicio)} a ${dia(x.hasta)}) - ${x.curDevengado} CUR = ${x.atrasados} x ${usd(x.mensual)}`;
+/** Meses detenidos en factura, CUR o pago: el mismo cálculo del Dashboard «CUR y cobros» (cobros.pendientes). */
+const AREAS: Record<string, string> = { CONTABILIDAD: 'Contabilidad', CONTRATACION_PUBLICA: 'Contratación Pública' };
+const MESES_LARGOS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const mesCobro = (m: string) => `${MESES_LARGOS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const diasCobro = (x: any) => (x.dias == null ? 'Sin fecha' : `${x.dias} (plazo ${x.plazo})`);
 const ORIGEN_TXT: Record<string, string> = { real: 'Facturado', calculado: 'Calculado con las órdenes (con filtros)', sin_dato: 'Sin dato cargado' };
 
 export type DatosExport = { informe: any; evolucion?: any; tablero?: any };
@@ -78,7 +79,7 @@ export class CPEconomistaExportService {
       ['Órdenes por iniciar', k.vigencia.porIniciar.ordenes, `${k.vigencia.porIniciar.puestos} puestos · ${usd(k.vigencia.porIniciar.mensual)} al mes`],
       ['Órdenes vigentes que vencen en 30 días', k.vigencia.vencenEn30.ordenes, `${usd(k.vigencia.vencenEn30.mensual)} al mes`],
       ['Órdenes vigentes que vencen en 90 días', inf.vencimientos.en90.ordenes, `de ${inf.vencimientos.en90.de} vigentes · ${usd(inf.vencimientos.en90.mensual)} al mes`],
-      ['CUR atrasados: valor por cobrar', k.curAtrasados.valor, `${k.curAtrasados.casos} órdenes sin CUR al día`],
+      ['Cobros detenidos: valor por cobrar', k.cobrosDetenidos.valor, `${k.cobrosDetenidos.casos} meses detenidos en factura, CUR o pago`],
       ['Contratos por completar (sin fechas reales)', inf.datosFaltantes.porCompletar, 'No cuentan en ningún mes hasta completarlos'],
     ], { titulo: `Informe mensual de Contratación Pública · ${inf.etiquetaMes} · ${describirFiltros(inf.filtros)} · corte al ${corte} · valores sin IVA` })
       .getRows(4, 8)?.forEach((r, i) => { if ([0, 1, 6].includes(i)) r.getCell(2).numFmt = MONEDA; });
@@ -113,9 +114,9 @@ export class CPEconomistaExportService {
 
 
     // 8. CUR y cobros
-    hoja('CUR y cobros', [{ t: 'Entidad', w: 52 }, { t: 'Orden', w: 22 }, { t: 'Estado', w: 14 }, { t: 'Meses cumplidos', w: 12 }, { t: 'CUR devengados', w: 12 }, { t: 'Meses sin CUR', w: 12 }, { t: 'Valor mensual', w: 16, usd: true }, { t: 'Cómo se calcula', w: 62 }, { t: 'Valor por cobrar', w: 16, usd: true }, { t: 'Observación', w: 50 }],
-      inf.cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, x.mesesCumplidos, x.curDevengado, x.atrasados, x.mensual, calculoCur(x), x.valor, x.observacion]),
-      { total: ['Total', '', '', null, null, inf.cur.reduce((s: number, c: any) => s + c.atrasados, 0), null, '', k.curAtrasados.valor, ''] });
+    hoja('CUR y cobros', [{ t: 'Entidad', w: 52 }, { t: 'Orden', w: 22 }, { t: 'Mes', w: 18 }, { t: 'Paso', w: 18 }, { t: 'Le toca a', w: 22 }, { t: 'Días en el paso', w: 16 }, { t: 'Plazo (días)', w: 12 }, { t: 'Factura', w: 22 }, { t: 'CUR', w: 18 }, { t: 'Valor', w: 16, usd: true }],
+      inf.cobros.map((x: any) => [x.entidad, x.numero, mesCobro(x.mes), x.etiquetaPaso, AREAS[x.area] ?? x.area, x.dias ?? 'Sin fecha', x.plazo, (x.facturas ?? []).join(', '), x.curNumero ?? '', x.valor]),
+      { total: ['Total', '', '', '', '', null, null, '', '', k.cobrosDetenidos.valor] });
 
     // 9. Puestos y regiones (vigentes al corte)
     const s = inf.servicio;
@@ -294,7 +295,7 @@ export class CPEconomistaExportService {
         { t: `${k.mes.estimado ? 'Proyección' : 'Facturación'} de ${mesMin(inf.mes)}`, v: k.mes.facturado == null ? 'Sin dato' : usd(k.mes.facturado), d: `${k.mes.estimado ? `Con las órdenes al ${corte} · ` : ''}${k.mes.variacionPct == null ? '' : `${k.mes.variacionPct > 0 ? '+' : ''}${k.mes.variacionPct}% vs. mes anterior`}` },
         { t: `Acumulado ${anio}${va.desde ? ` (${mesMin(va.desde).slice(0, 3)}–${mesMin(va.hasta).slice(0, 3)}.)` : ''}`, v: usd(va.total), d: `Promedio ${usd(va.promedio)} al mes` },
         { t: `Órdenes con servicio en ${mesMin(inf.mes)}`, v: String(inf.resumenMes.contratos), d: `${inf.resumenMes.puestos} puestos · ${plural(inf.resumenMes.entidades, 'entidad', 'entidades')} · ${k.vigencia.vigentes.ordenes} vigentes al ${corte}` },
-        { t: 'CUR atrasados por cobrar', v: usd(k.curAtrasados.valor), d: k.curAtrasados.casos ? `${plural(k.curAtrasados.casos, 'orden', 'órdenes')} sin CUR al día` : 'Todo al día', color: k.curAtrasados.casos ? ROJO : TINTA },
+        { t: 'Cobros detenidos por cobrar', v: usd(k.cobrosDetenidos.valor), d: k.cobrosDetenidos.casos ? `${plural(k.cobrosDetenidos.casos, 'mes detenido', 'meses detenidos')} en factura, CUR o pago` : 'Todo al día', color: k.cobrosDetenidos.casos ? ROJO : TINTA },
       ], y);
       const avisos: string[] = [];
       if (inf.vencimientos.en90.ordenes) avisos.push(`${inf.vencimientos.en90.ordenes} de ${inf.vencimientos.en90.de} órdenes vigentes vencen en 90 días (${usd(inf.vencimientos.en90.mensual)}/mes).`);
@@ -354,11 +355,11 @@ export class CPEconomistaExportService {
         inf.vencimientos.lista.map((x: any) => [x.entidad, x.numero, dia(x.fin).slice(0, 5), usd(x.mensual)]), { max: 16 });
       // La lista de «Vencen en 90 días» puede bajar más que el gráfico: el bloque de CUR va debajo de lo que termine más abajo.
       y = Math.max(y + 30 + 170 + 14, finVencen + 12);
-      const cur = inf.cur;
-      tituloBloque(`CUR atrasados: ${plural(cur.length, 'orden', 'órdenes')} · ${usd(k.curAtrasados.valor)} por cobrar`, X0, y, W, 'CUR: comprobante para cobrar cada mes. Meses cumplidos desde el inicio hasta el fin de la orden o el corte, menos los CUR registrados.');
-      tabla(X0, y + 28, [{ t: 'Entidad', w: 160 }, { t: 'Orden', w: 100 }, { t: 'Estado', w: 58 }, { t: 'Cómo se calcula', w: 300 }, { t: 'Valor por cobrar', w: 80, a: 'right' }, { t: 'Observación', w: W - 698 }],
-        cur.map((x: any) => [x.entidad, x.numero, ESTADOS[x.estado] ?? x.estado, calculoCurPdf(x), usd(x.valor), x.observacion ?? '']),
-        { total: ['Total', '', '', `${cur.reduce((s: number, q: any) => s + q.atrasados, 0)} meses sin CUR`, usd(k.curAtrasados.valor), ''], max: 8 });
+      const cur = inf.cobros;
+      tituloBloque(`Cobros detenidos: ${plural(cur.length, 'mes', 'meses')} · ${usd(k.cobrosDetenidos.valor)} por cobrar`, X0, y, W, 'Meses que pasaron el plazo en su paso: sin factura (Contabilidad), sin CUR (Contratación Pública) o sin pago (Contabilidad). Situación de hoy.');
+      tabla(X0, y + 28, [{ t: 'Entidad', w: 190 }, { t: 'Orden', w: 100 }, { t: 'Mes', w: 90 }, { t: 'Paso', w: 100 }, { t: 'Días (plazo)', w: 90 }, { t: 'Valor', w: W - 570, a: 'right' }],
+        cur.map((x: any) => [x.entidad, x.numero, mesCobro(x.mes), x.etiquetaPaso, diasCobro(x), usd(x.valor)]),
+        { total: ['Total', '', '', '', '', usd(k.cobrosDetenidos.valor)], max: 8 });
 
       // ---------------------------------------------------------------- 4. Puestos, regiones y entidades
       doc.addPage();

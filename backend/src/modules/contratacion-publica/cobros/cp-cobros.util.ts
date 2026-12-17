@@ -13,10 +13,20 @@ export type Paso = 'SIN_FACTURA' | 'SIN_CUR' | 'SIN_PAGO';
 export type EstadoMes = Paso | 'PAGADO' | 'EN_CURSO' | 'FACTURA_SIN_LIGAR';
 export type Area = 'CONTABILIDAD' | 'CONTRATACION_PUBLICA';
 
+/**
+ * Además de los tres pasos del dinero hay un aviso aparte para Contratación Pública: un CUR «por confirmar» (se sabe que existe pero
+ * falta su número o su fecha, p. ej. los que vienen del conteo anterior). No es un paso del mes: un mes puede estar en «Sin pago» y
+ * además tener su CUR por confirmar.
+ */
+export type PasoAviso = Paso | 'CUR_POR_CONFIRMAR';
+
 export const PASOS: Paso[] = ['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO'];
+export const PASOS_AVISO: PasoAviso[] = [...PASOS, 'CUR_POR_CONFIRMAR'];
 export const ETIQUETA_PASO: Record<Paso, string> = { SIN_FACTURA: 'Sin factura', SIN_CUR: 'Sin CUR', SIN_PAGO: 'Sin pago' };
 /** Quién tiene que mover cada paso (un problema = un área). */
 export const AREA_DEL_PASO: Record<Paso, Area> = { SIN_FACTURA: 'CONTABILIDAD', SIN_CUR: 'CONTRATACION_PUBLICA', SIN_PAGO: 'CONTABILIDAD' };
+export const ETIQUETA_PASO_AVISO: Record<PasoAviso, string> = { ...ETIQUETA_PASO, CUR_POR_CONFIRMAR: 'CUR por confirmar' };
+export const AREA_DEL_PASO_AVISO: Record<PasoAviso, Area> = { ...AREA_DEL_PASO, CUR_POR_CONFIRMAR: 'CONTRATACION_PUBLICA' };
 
 export interface PlazosCobro {
   diasSinFactura: number;
@@ -128,7 +138,7 @@ export function diasEnPaso(paso: EstadoMes, p: Pick<PeriodoOrden, 'hasta'>, f: F
   return desde ? Math.max(0, diasEntre(desde, hoy)) : null;
 }
 
-export const plazoDelPaso = (paso: Paso, plazos: PlazosCobro) => (paso === 'SIN_FACTURA' ? plazos.diasSinFactura : paso === 'SIN_CUR' ? plazos.diasSinCur : plazos.diasSinPago);
+export const plazoDelPaso = (paso: PasoAviso, plazos: PlazosCobro) => (paso === 'SIN_FACTURA' ? plazos.diasSinFactura : paso === 'SIN_PAGO' ? plazos.diasSinPago : plazos.diasSinCur);
 
 export const esPaso = (e: EstadoMes): e is Paso => e === 'SIN_FACTURA' || e === 'SIN_CUR' || e === 'SIN_PAGO';
 
@@ -144,7 +154,7 @@ export function mesesDeCurAntiguo(periodos: Pick<PeriodoOrden, 'mes'>[], n: numb
 }
 
 /** Cómo se llama cada paso en la explicación de la pantalla (un solo lugar para los textos). */
-export function explicarPaso(paso: Paso, plazos: PlazosCobro): string {
+export function explicarPaso(paso: PasoAviso, plazos: PlazosCobro): string {
   switch (paso) {
     case 'SIN_FACTURA':
       return `El mes ya terminó y Contabilidad no ha emitido su factura. Se avisa a Contabilidad a los ${plazos.diasSinFactura} días de terminado el mes.`;
@@ -152,28 +162,32 @@ export function explicarPaso(paso: Paso, plazos: PlazosCobro): string {
       return `La factura está emitida y falta el CUR (lo registra Contratación Pública). Se avisa a Contratación Pública a los ${plazos.diasSinCur} días de la factura.`;
     case 'SIN_PAGO':
       return `El CUR está emitido y la factura aún tiene saldo (el cobro lo registra Contabilidad). Se avisa a Contabilidad a los ${plazos.diasSinPago} días del CUR.`;
+    case 'CUR_POR_CONFIRMAR':
+      return `Se sabe que el CUR existe pero falta su número o su fecha (Contratación Pública los completa en la pestaña Cobros de la orden). Se avisa a Contratación Pública a los ${plazos.diasSinCur} días de terminado el mes.`;
   }
 }
 
 export interface ItemAviso {
-  paso: Paso;
+  paso: PasoAviso;
   entidad: string;
   numero: string;
   mes: string;
 }
 
 /** Texto corto de un aviso con varios meses (la campana corta el mensaje: se listan los primeros). */
-export function mensajeAviso(paso: Paso, items: ItemAviso[]): { titulo: string; mensaje: string } {
+export function mensajeAviso(paso: PasoAviso, items: ItemAviso[]): { titulo: string; mensaje: string } {
   const n = items.length;
   const titulo =
     paso === 'SIN_FACTURA'
       ? n === 1 ? 'Un mes de una orden pública sin factura' : `${n} meses de órdenes públicas sin factura`
       : paso === 'SIN_CUR'
         ? n === 1 ? 'Una factura de orden pública sin CUR' : `${n} facturas de órdenes públicas sin CUR`
-        : n === 1 ? 'Un CUR sin pago' : `${n} CUR sin pago`;
+        : paso === 'CUR_POR_CONFIRMAR'
+          ? n === 1 ? 'Un CUR por confirmar' : `${n} CUR por confirmar`
+          : n === 1 ? 'Un CUR sin pago' : `${n} CUR sin pago`;
   const lista = items.slice(0, 3).map((i) => `${i.entidad} · ${nombreMes(i.mes)}`).join('; ');
   const resto = n > 3 ? ` y ${n - 3} más` : '';
   const queHacer =
-    paso === 'SIN_FACTURA' ? 'Emite la factura y ligala a la orden.' : paso === 'SIN_CUR' ? 'Registra el CUR de cada mes en la pestaña Cobros de la orden.' : 'Revisa el cobro con la entidad.';
+    paso === 'SIN_FACTURA' ? 'Emite la factura y lígala a la orden.' : paso === 'SIN_CUR' ? 'Registra el CUR de cada mes en la pestaña Cobros de la orden.' : paso === 'CUR_POR_CONFIRMAR' ? 'Completa el número y la fecha del CUR en la pestaña Cobros de la orden.' : 'Revisa el cobro con la entidad.';
   return { titulo, mensaje: `${lista}${resto}. ${queHacer}`.slice(0, 600) };
 }

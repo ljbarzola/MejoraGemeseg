@@ -67,7 +67,7 @@ describe('CPCobrosService.cobrosDeOrden', () => {
     expect(r.meses[3].valorEsperado).toBe(1000);
     // detenidos: Sin pago (73 días desde el CUR), Sin CUR (50 días desde la factura), Sin factura (17 días desde el cierre)
     expect(r.meses.filter((m) => m.detenido).map((m) => m.mes)).toEqual(['2026-09', '2026-10', '2026-11']);
-    expect(r.explicacion).toHaveLength(3);
+    expect(r.explicacion).toHaveLength(4);
   });
 });
 
@@ -126,10 +126,10 @@ describe('CPCobrosService.revisarAvisos', () => {
 });
 
 describe('CPCobrosService.guardarCur', () => {
-  it('exige número y fecha, y no acepta fecha futura', async () => {
+  it('exige número, y no acepta una fecha futura o mal escrita', async () => {
     const { service } = armar();
     await expect(service.guardarCur(user, 7, '2026-10', { numero: '', fecha: '2026-11-02' })).rejects.toBeInstanceOf(BadRequestException);
-    await expect(service.guardarCur(user, 7, '2026-10', { numero: 'C-1', fecha: '' })).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.guardarCur(user, 7, '2026-10', { numero: 'C-1', fecha: 'ayer' })).rejects.toBeInstanceOf(BadRequestException);
     await expect(service.guardarCur(user, 7, '2026-10', { numero: 'C-1', fecha: '2027-01-01' })).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -143,8 +143,70 @@ describe('CPCobrosService.guardarCur', () => {
     const { service, e } = armar();
     await service.guardarCur(user, 7, '2026-10', { numero: 'C-1', fecha: '2026-11-02' });
     const insert = e.ejecutadas.find((x) => x.sql.includes('INSERT INTO "CPCobroMes"'))!;
-    expect(insert.sql).toContain('"porConfirmar" = false');
-    expect(insert.args).toEqual([7, '2026-10', 1, 'C-1', '2026-11-02', 1]);
+    expect(insert.args).toEqual([7, '2026-10', 1, 'C-1', '2026-11-02', 1, false]);
+  });
+
+  it('un CUR sin fecha se guarda «por confirmar»', async () => {
+    const { service, e } = armar();
+    await service.guardarCur(user, 7, '2026-10', { numero: 'C-1' });
+    const insert = e.ejecutadas.find((x) => x.sql.includes('INSERT INTO "CPCobroMes"'))!;
+    expect(insert.args).toEqual([7, '2026-10', 1, 'C-1', null, 1, true]);
+  });
+});
+
+describe('CUR por confirmar (sin número o sin fecha)', () => {
+  const curSinFecha = { contratoId: 7, mes: '2026-10', curNumero: 'C-9', curFecha: null, porConfirmar: false };
+
+  it('un CUR sin fecha cuenta como por confirmar aunque la marca no esté puesta', async () => {
+    const { service } = armar({ facturas: [factura('2026-10')], curs: [curSinFecha] });
+    const r = await service.cobrosDeOrden(user, 7);
+    expect(r.meses.find((m) => m.mes === '2026-10')!.cur).toEqual({ numero: 'C-9', fecha: null, porConfirmar: true });
+  });
+
+  it('aparece como aviso aparte para Contratación Pública, sin sumar dinero', async () => {
+    const { service } = armar({ facturas: [factura('2026-10')], curs: [curSinFecha] });
+    const r = await service.pendientes(1, {}, '2026-12-17');
+    const pc = r.items.filter((i) => i.paso === 'CUR_POR_CONFIRMAR');
+    expect(pc).toHaveLength(1);
+    expect(pc[0]).toMatchObject({ mes: '2026-10', area: 'CONTRATACION_PUBLICA', detenido: true, valor: 0 });
+    expect(r.totales.CUR_POR_CONFIRMAR).toMatchObject({ meses: 1, detenidos: 1, valor: 0 });
+  });
+
+  it('avisa a Contratación Pública (y solo a ella) una vez', async () => {
+    const { service, notificaciones } = armar({ facturas: [factura('2026-10')], curs: [curSinFecha] });
+    await service.revisarAvisos(1);
+    const titulos = (notificaciones.create.mock.calls as any[]).filter(([n]) => n.userId === 21).map(([n]) => n.title);
+    expect(titulos).toContain('Un CUR por confirmar');
+    expect((notificaciones.create.mock.calls as any[]).filter(([n]) => [11, 12].includes(n.userId)).map(([n]) => n.title)).not.toContain('Un CUR por confirmar');
+    notificaciones.create.mockClear();
+    await service.revisarAvisos(1);
+    expect(notificaciones.create).not.toHaveBeenCalled();
+  });
+
+  it('Contabilidad (Por cobrar a entidades) no ve el CUR por confirmar', async () => {
+    const { service } = armar({ facturas: [factura('2026-10')], curs: [curSinFecha] });
+    const r = await service.porCobrarEntidades(user);
+    expect(r.entidades.flatMap((e) => e.items).some((i) => i.paso === 'CUR_POR_CONFIRMAR')).toBe(false);
+    expect(Object.keys(r.totales)).toEqual(['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO']);
+  });
+});
+
+describe('órdenes sin meses', () => {
+  it('una orden sin fechas reales no rompe la ficha ni los totales', async () => {
+    const { service, prisma } = armar();
+    const base = prisma.$queryRawUnsafe.getMockImplementation()!;
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [{ ...ORDEN, numero: 'POR COMPLETAR 1' }] : base(sql, ...a)));
+    const r = await service.cobrosDeOrden(user, 7);
+    expect(r.meses).toEqual([]);
+    expect(r.aviso).toBeTruthy();
+    expect((await service.pendientes(1, {}, '2026-12-17')).items).toEqual([]);
+  });
+
+  it('una orden que no existe responde «no encontrada», no un error interno', async () => {
+    const { service, prisma } = armar();
+    const base = prisma.$queryRawUnsafe.getMockImplementation()!;
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [] : base(sql, ...a)));
+    await expect(service.cobrosDeOrden(user, 99)).rejects.toThrow('Orden no encontrada');
   });
 });
 

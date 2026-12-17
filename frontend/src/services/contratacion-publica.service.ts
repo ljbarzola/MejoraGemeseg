@@ -778,12 +778,6 @@ export interface FilaActivaEco {
 }
 export interface RegionEco { region: string; etiqueta: string; contratos: number; entidades: number; puestos: number; mensual: number; prorrateado: number; pct: number; ids: number[] }
 export interface HorasEco { horas: string; etiqueta: string; contratos: number; puestos: number; mensual: number; prorrateado: number }
-export interface CurAtrasadoEco {
-  id: number; entidad: string; numero: string; estado: string; region: string | null; puestos: number; mensual: number;
-  mesesCumplidos: number; curDevengado: number; atrasados: number; valor: number; observacion: string | null;
-  /** Para explicar la cifra: meses contados del `inicio` al `hasta` (fin de la orden o corte) y por qué aparece la orden. */
-  inicio: string; fin: string; hasta: string; duracion: number | null; motivo: 'FINALIZADA' | 'PENDIENTE_ANOTADO' | 'DOS_O_MAS';
-}
 export interface OrdenEco {
   id: number; entidadId: number; entidad: string; numero: string; region: string | null; lugar: string | null; puestos: number;
   horas: number | null; armamento: string | null; valorTotal: number | null; valorMensual: number | null; duracionMeses: number | null;
@@ -823,9 +817,10 @@ export interface InformeEconomista {
       vencenEn30: { ordenes: number; mensual: number; ids: number[] };
       finalizadas: number;
     };
-    curAtrasados: { casos: number; valor: number };
+    /** Meses detenidos en factura, CUR o pago (el mismo cálculo del Dashboard «CUR y cobros»; situación de hoy). */
+    cobrosDetenidos: { casos: number; valor: number; porPaso: Record<PasoCobro, TotalPasoCobro> };
   };
-  /** Casos y valor de CUR atrasados mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
+  /** Casos y valor de cobros detenidos mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
   curHistorial: { mes: string; casos: number; valor: number }[];
   resumenMes: { contratos: number; entidades: number; puestos: number; prorrateado: number; porRegion: RegionEco[]; porHoras: HorasEco[]; activos: FilaActivaEco[]; regionLider: { etiqueta: string; pct: number; prorrateado: number } | null; sinMonto: number };
   /** El mes anterior con los mismos filtros (para comparar). */
@@ -846,7 +841,8 @@ export interface InformeEconomista {
   entidadesMes: { entidadId: number; entidad: string; ordenes: number; prorrateado: number; pct: number }[];
   concentracion: { meses: number; desde: string | null; hasta: string | null; total: number; top3Pct: number; publicas: number; privadas: number; filas: { entidadId: number; entidad: string; tipo: string; valor: number; pct: number; acumulado: number }[] };
   serieVigentes: { mes: string; etiqueta: string; ordenes: number; puestos: number }[];
-  cur: CurAtrasadoEco[];
+  /** Los meses detenidos, uno por fila (los mismos del PDF y la hoja de cálculo). */
+  cobros: ItemCobro[];
   matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
   ordenes: OrdenEco[];
   datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[] };
@@ -891,8 +887,10 @@ export const guardarEconomiaContrato = (id: number, datos: Partial<EconomiaContr
 // ---------------------------------------------------------------- Cobros mes a mes de cada orden (2026-12-17)
 // Factura (Contabilidad) → CUR (Contratación Pública) → Pago (sale del cobro de Contabilidad). El servidor decide el paso de cada mes.
 
-export type PasoCobro = 'SIN_FACTURA' | 'SIN_CUR' | 'SIN_PAGO';
-export type EstadoMesCobro = PasoCobro | 'PAGADO' | 'EN_CURSO' | 'FACTURA_SIN_LIGAR';
+export type PasoDinero = 'SIN_FACTURA' | 'SIN_CUR' | 'SIN_PAGO';
+/** Los tres pasos del dinero más el aviso aparte de un CUR por confirmar (falta su número o su fecha; lo completa Contratación Pública). */
+export type PasoCobro = PasoDinero | 'CUR_POR_CONFIRMAR';
+export type EstadoMesCobro = PasoDinero | 'PAGADO' | 'EN_CURSO' | 'FACTURA_SIN_LIGAR';
 
 export interface ConfigCobros {
   diasSinFactura: number;
@@ -964,7 +962,8 @@ export interface CobrosPendientes {
   explicacion: ExplicacionPaso[];
 }
 
-export interface PorCobrarEntidades extends Omit<CobrosPendientes, 'items'> {
+export type PorCobrarEntidades = Omit<CobrosPendientes, 'items' | 'totales'> & {
+  totales: Record<PasoDinero, TotalPasoCobro>;
   entidades: {
     entidadId: number;
     entidad: string;
@@ -976,10 +975,10 @@ export interface PorCobrarEntidades extends Omit<CobrosPendientes, 'items'> {
     detenidos: number;
     items: ItemCobro[];
   }[];
-}
+};
 
 export const getCobrosDeOrden = (contratoId: number): Promise<CobrosDeOrden> => api.get(`${BASE}/contratos/${contratoId}/cobros`).then((r) => r.data);
-export const guardarCurMes = (contratoId: number, mes: string, data: { numero: string; fecha: string }): Promise<CobrosDeOrden> =>
+export const guardarCurMes = (contratoId: number, mes: string, data: { numero: string; fecha?: string }): Promise<CobrosDeOrden> =>
   api.put(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`, data).then((r) => r.data);
 export const quitarCurMes = (contratoId: number, mes: string): Promise<CobrosDeOrden> => api.delete(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`).then((r) => r.data);
 export const getCobrosDetenidos = (p: { tipo?: string; region?: string }): Promise<CobrosPendientes> =>

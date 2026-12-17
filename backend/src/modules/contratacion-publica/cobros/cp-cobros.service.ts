@@ -5,9 +5,9 @@ import { PermissionsService } from '../../permissions/permissions.service';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import { cargarOrdenes, fechasEfectivas, validarLigaOrden } from './cp-cobros.liga';
 import {
-  AREA_DEL_PASO, ETIQUETA_PASO, PASOS, PLAZOS_POR_DEFECTO, TOLERANCIA,
-  diasEnPaso, esMesValido, esPaso, estaDetenido, estadoDelMes, explicarPaso, mensajeAviso, nombreMes, periodosDeOrden, plazoDelPaso, r2, sumarMeses, valorMensualOrden,
-  type CurMes, type EstadoMes, type FacturaMes, type Paso, type PlazosCobro,
+  AREA_DEL_PASO, AREA_DEL_PASO_AVISO, ETIQUETA_PASO, ETIQUETA_PASO_AVISO, PASOS, PASOS_AVISO, TOLERANCIA,
+  diasEnPaso, diasEntre, esMesValido, esPaso, estaDetenido, estadoDelMes, explicarPaso, mensajeAviso, nombreMes, periodosDeOrden, plazoDelPaso, r2, sumarMeses, valorMensualOrden,
+  type CurMes, type EstadoMes, type FacturaMes, type Paso, type PasoAviso, type PlazosCobro,
 } from './cp-cobros.util';
 
 type Usuario = { userId: number; companyId: number | null };
@@ -47,7 +47,7 @@ export interface ItemCobro {
   region: string | null;
   mes: string;
   etiquetaMes: string;
-  paso: Paso;
+  paso: PasoAviso;
   etiquetaPaso: string;
   area: string;
   dias: number | null;
@@ -172,7 +172,8 @@ export class CPCobrosService {
       companyId,
       contratoId ?? null,
     );
-    return new Map(filas.map((f) => [`${f.contratoId}|${f.mes}`, { numero: f.curNumero, fecha: f.curFecha, porConfirmar: !!f.porConfirmar }]));
+    // Un CUR sin número o sin fecha cuenta siempre como «dato por confirmar», aunque la marca no esté puesta.
+    return new Map(filas.map((f) => [`${f.contratoId}|${f.mes}`, { numero: f.curNumero, fecha: f.curFecha, porConfirmar: !!f.porConfirmar || !f.curNumero || !f.curFecha }]));
   }
 
   /** Cada orden con sus meses ya evaluados. Una sola lectura de órdenes, facturas y CUR. */
@@ -219,7 +220,7 @@ export class CPCobrosService {
       config,
       aviso: !r.sigue ? (r.orden.baja ? 'Esta orden está dada de baja: no se sigue su cobro.' : 'Esta orden todavía no tiene fechas reales: completa sus datos para ver sus meses.') : null,
       meses: r.meses,
-      explicacion: PASOS.map((p) => ({ paso: p, etiqueta: ETIQUETA_PASO[p], texto: explicarPaso(p, config) })),
+      explicacion: PASOS_AVISO.map((p) => ({ paso: p, etiqueta: ETIQUETA_PASO_AVISO[p], texto: explicarPaso(p, config) })),
     };
   }
 
@@ -232,7 +233,17 @@ export class CPCobrosService {
       if (filtro.tipo && o.tipoEntidad !== filtro.tipo) continue;
       if (filtro.region && (o.region ?? 'SIN_REGION') !== filtro.region) continue;
       for (const m of meses) {
-        if (m.anteriorAlSeguimiento || !esPaso(m.estado)) continue;
+        if (m.anteriorAlSeguimiento) continue;
+        // CUR por confirmar (aviso aparte, para Contratación Pública): cuenta desde el fin del mes y no suma dinero.
+        if (m.cur?.porConfirmar) {
+          const diasPc = Math.max(0, diasEntre(m.hasta, hoy));
+          items.push({
+            contratoId: o.id, numero: o.numero, entidadId: o.entidadId, entidad: o.entidad, tipoEntidad: o.tipoEntidad, region: o.region,
+            mes: m.mes, etiquetaMes: m.etiqueta, paso: 'CUR_POR_CONFIRMAR', etiquetaPaso: ETIQUETA_PASO_AVISO.CUR_POR_CONFIRMAR, area: AREA_DEL_PASO_AVISO.CUR_POR_CONFIRMAR, dias: diasPc,
+            plazo: config.diasSinCur, detenido: m.cerrado && diasPc > config.diasSinCur, valor: 0, facturas: m.factura?.numeros ?? [], curNumero: m.cur.numero,
+          });
+        }
+        if (!esPaso(m.estado)) continue;
         const paso = m.estado;
         const valor = paso === 'SIN_FACTURA' ? (m.valorEsperado ?? 0) : paso === 'SIN_CUR' ? (m.factura?.total ?? 0) : Math.max(0, m.factura?.saldo ?? 0);
         items.push({
@@ -244,13 +255,13 @@ export class CPCobrosService {
     }
     items.sort((a, b) => Number(b.detenido) - Number(a.detenido) || (b.dias ?? -1) - (a.dias ?? -1) || a.entidad.localeCompare(b.entidad, 'es'));
     const totales = Object.fromEntries(
-      PASOS.map((p) => {
+      PASOS_AVISO.map((p) => {
         const de = items.filter((i) => i.paso === p);
         const det = de.filter((i) => i.detenido);
         return [p, { meses: de.length, valor: r2(de.reduce((s, i) => s + i.valor, 0)), detenidos: det.length, valorDetenido: r2(det.reduce((s, i) => s + i.valor, 0)), ordenes: new Set(det.map((i) => i.contratoId)).size }];
       }),
-    ) as Record<Paso, { meses: number; valor: number; detenidos: number; valorDetenido: number; ordenes: number }>;
-    return { hoy, config, totales, items, explicacion: PASOS.map((p) => ({ paso: p, etiqueta: ETIQUETA_PASO[p], area: AREA_DEL_PASO[p], texto: explicarPaso(p, config) })) };
+    ) as Record<PasoAviso, { meses: number; valor: number; detenidos: number; valorDetenido: number; ordenes: number }>;
+    return { hoy, config, totales, items, explicacion: PASOS_AVISO.map((p) => ({ paso: p, etiqueta: ETIQUETA_PASO_AVISO[p], area: AREA_DEL_PASO_AVISO[p], texto: explicarPaso(p, config) })) };
   }
 
   /** Dashboard de Contratación Pública. De paso revisa los avisos si hoy aún no se hizo. */
@@ -264,14 +275,16 @@ export class CPCobrosService {
   /** Contabilidad: lo que falta cobrar a las entidades públicas, agrupado por entidad. */
   async porCobrarEntidades(user: Usuario) {
     const companyId = this.empresa(user);
-    const r = await this.pendientes(companyId, { tipo: 'PUBLICA' });
+    const todo = await this.pendientes(companyId, { tipo: 'PUBLICA' });
+    // Contabilidad ve solo los pasos del dinero; el CUR por confirmar es de Contratación Pública.
+    const r = { ...todo, items: todo.items.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR'), explicacion: todo.explicacion.filter((e) => e.paso !== 'CUR_POR_CONFIRMAR') };
     const porEntidad = new Map<number, { entidadId: number; entidad: string; items: ItemCobro[] }>();
     for (const i of r.items) {
       const e = porEntidad.get(i.entidadId) ?? { entidadId: i.entidadId, entidad: i.entidad, items: [] };
       e.items.push(i);
       porEntidad.set(i.entidadId, e);
     }
-    const resumen = (items: ItemCobro[], paso: Paso) => {
+    const resumen = (items: ItemCobro[], paso: PasoAviso) => {
       const x = items.filter((i) => i.paso === paso);
       return { meses: x.length, valor: r2(x.reduce((s, i) => s + i.valor, 0)), detenidos: x.filter((i) => i.detenido).length };
     };
@@ -282,7 +295,8 @@ export class CPCobrosService {
         total: r2(e.items.reduce((s, i) => s + i.valor, 0)), detenidos: e.items.filter((i) => i.detenido).length, items: e.items,
       }))
       .sort((a, b) => b.total - a.total);
-    return { hoy: r.hoy, config: r.config, totales: r.totales, entidades, explicacion: r.explicacion };
+    const { CUR_POR_CONFIRMAR: _fuera, ...totales } = r.totales;
+    return { hoy: r.hoy, config: r.config, totales, entidades, explicacion: r.explicacion };
   }
 
   // ───────────── CUR (lo registra Contratación Pública) ─────────────
@@ -292,17 +306,18 @@ export class CPCobrosService {
     if (!esMesValido(mes)) throw new BadRequestException('El mes no es válido.');
     const numero = typeof dto.numero === 'string' ? dto.numero.trim().slice(0, 60) : '';
     if (!numero) throw new BadRequestException('Escribe el número del CUR.');
+    // La fecha puede faltar: el CUR queda «por confirmar» y Contratación Pública recibe un aviso para completarla.
     const fecha = typeof dto.fecha === 'string' ? dto.fecha.trim() : '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`))) throw new BadRequestException('Escribe la fecha del CUR.');
+    if (fecha && (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || Number.isNaN(Date.parse(`${fecha}T00:00:00Z`)))) throw new BadRequestException('La fecha del CUR no es válida.');
     const hoy = hoyEcuador();
     if (fecha > hoy) throw new BadRequestException('La fecha del CUR no puede ser futura.');
     await this.exigirMes(companyId, contratoId, mes, hoy);
     await this.prisma.$executeRawUnsafe(
       `INSERT INTO "CPCobroMes" ("contratoId", mes, "companyId", "curNumero", "curFecha", "porConfirmar", "updatedBy")
-       VALUES ($1, $2, $3, $4, $5::date, false, $6)
+       VALUES ($1, $2, $3, $4, $5::date, $7, $6)
        ON CONFLICT ("contratoId", mes) DO UPDATE SET "curNumero" = EXCLUDED."curNumero", "curFecha" = EXCLUDED."curFecha",
-         "porConfirmar" = false, "updatedBy" = EXCLUDED."updatedBy", "updatedAt" = now()`,
-      contratoId, mes, companyId, numero, fecha, user.userId,
+         "porConfirmar" = EXCLUDED."porConfirmar", "updatedBy" = EXCLUDED."updatedBy", "updatedAt" = now()`,
+      contratoId, mes, companyId, numero, fecha || null, user.userId, !fecha,
     );
     return this.cobrosDeOrden(user, contratoId);
   }
@@ -347,11 +362,11 @@ export class CPCobrosService {
       companyId,
     );
     const ya = new Set(avisados.map((a) => `${a.contratoId}|${a.mes}|${a.paso}`));
-    const resumen: { paso: Paso; area: string; nuevos: number; personas: number }[] = [];
-    for (const paso of PASOS) {
+    const resumen: { paso: PasoAviso; area: string; nuevos: number; personas: number }[] = [];
+    for (const paso of PASOS_AVISO) {
       const nuevos = items.filter((i) => i.paso === paso && i.detenido && !ya.has(`${i.contratoId}|${i.mes}|${i.paso}`));
       if (!nuevos.length) continue;
-      const area = AREA_DEL_PASO[paso];
+      const area = AREA_DEL_PASO_AVISO[paso];
       const destino = await this.permisos.getCompanyUserIdsWithWriteAccess(companyId, area);
       resumen.push({ paso, area, nuevos: nuevos.length, personas: destino.length });
       if (opciones.simular || !destino.length) continue;

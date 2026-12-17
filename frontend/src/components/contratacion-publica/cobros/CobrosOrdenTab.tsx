@@ -60,12 +60,19 @@ export default function CobrosOrdenTab({ contratoId, puedeEscribir }: { contrato
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {m.cur ? (
             m.cur.porConfirmar
-              ? <span className="status-badge" style={{ background: '#fffaf0', color: '#b7791f', textTransform: 'none', letterSpacing: 0 }} title="Se sabe que el CUR existe, pero falta su número y su fecha">Dato por confirmar</span>
+              ? (
+                <span>
+                  {m.cur.numero && <span>{m.cur.numero}{m.cur.fecha && <small style={{ display: 'block', color: '#718096' }}>{fechaDDMMAAAA(m.cur.fecha)}</small>}</span>}
+                  <span className="status-badge" style={{ background: '#fffaf0', color: '#b7791f', textTransform: 'none', letterSpacing: 0, display: 'inline-block' }} title="Se sabe que el CUR existe, pero falta su número o su fecha">
+                    {!m.cur.numero ? 'Dato por confirmar' : 'Falta la fecha'}
+                  </span>
+                </span>
+              )
               : <span>{m.cur.numero}<small style={{ display: 'block', color: '#718096' }}>{fechaDDMMAAAA(m.cur.fecha)}</small></span>
           ) : <span style={{ color: '#a0aec0' }}>—</span>}
           {puedeEscribir && (
             <button type="button" className="btn-secondary" style={{ padding: '2px 8px', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => setEditando(m)}>
-              {m.cur ? <><Pencil size={12} /> {m.cur.porConfirmar ? 'Confirmar' : 'Editar'}</> : <><Plus size={12} /> Registrar</>}
+              {m.cur ? <><Pencil size={12} /> {m.cur.porConfirmar ? 'Completar' : 'Editar'}</> : <><Plus size={12} /> Registrar</>}
             </button>
           )}
         </span>
@@ -100,7 +107,7 @@ export default function CobrosOrdenTab({ contratoId, puedeEscribir }: { contrato
       </details>
       {hayPorConfirmar && (
         <p style={{ margin: '0 0 12px', fontSize: 13, color: '#975a16', background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 8, padding: '8px 12px', lineHeight: 1.5 }}>
-          Algunos CUR vienen del conteo anterior («dato por confirmar»): se sabe que existen, pero falta su número y su fecha. {puedeEscribir ? 'Usa «Confirmar» en cada mes para completarlos.' : 'Contratación Pública los completa.'}
+          Algunos CUR están «por confirmar»: se sabe que existen, pero falta su número o su fecha. {puedeEscribir ? 'Usa «Completar» en cada mes para completarlos.' : 'Contratación Pública los completa.'}
         </p>
       )}
       {datos.aviso ? (

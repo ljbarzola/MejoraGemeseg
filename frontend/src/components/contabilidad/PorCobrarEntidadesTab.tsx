@@ -3,10 +3,10 @@ import { Landmark } from 'lucide-react';
 import { KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
 import TablaFiltrable, { type ColumnaTabla } from '../contratacion-publica/TablaFiltrable';
 import { COLOR_ESTADO, ETIQUETA_ESTADO, diasTxt } from '../contratacion-publica/cobros/cobrosComun';
-import { getPorCobrarEntidades, type ItemCobro, type PasoCobro, type PorCobrarEntidades } from '../../services/contratacion-publica.service';
+import { getPorCobrarEntidades, type ItemCobro, type PasoDinero, type PorCobrarEntidades } from '../../services/contratacion-publica.service';
 
 type Entidad = PorCobrarEntidades['entidades'][number];
-const PASOS: PasoCobro[] = ['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO'];
+const PASOS: PasoDinero[] = ['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO'];
 
 /**
  * «Entidades públicas» (Facturas): lo que falta cobrar a cada entidad pública, mes a mes de sus órdenes. Contabilidad emite la

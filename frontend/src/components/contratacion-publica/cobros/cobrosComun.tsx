@@ -6,7 +6,8 @@ import type { EstadoMesCobro, PasoCobro } from '../../../services/contratacion-p
 export const MESES_LARGOS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 export const etiquetaMes = (m: string) => `${MESES_LARGOS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
 
-export const ETIQUETA_ESTADO: Record<EstadoMesCobro, string> = {
+export const ETIQUETA_ESTADO: Record<EstadoMesCobro | 'CUR_POR_CONFIRMAR', string> = {
+  CUR_POR_CONFIRMAR: 'CUR por confirmar',
   SIN_FACTURA: 'Sin factura',
   SIN_CUR: 'Sin CUR',
   SIN_PAGO: 'Sin pago',
@@ -15,7 +16,8 @@ export const ETIQUETA_ESTADO: Record<EstadoMesCobro, string> = {
   FACTURA_SIN_LIGAR: 'Factura sin ligar',
 };
 
-export const COLOR_ESTADO: Record<EstadoMesCobro, { fondo: string; color: string }> = {
+export const COLOR_ESTADO: Record<EstadoMesCobro | 'CUR_POR_CONFIRMAR', { fondo: string; color: string }> = {
+  CUR_POR_CONFIRMAR: { fondo: '#fffaf0', color: '#b7791f' },
   SIN_FACTURA: { fondo: '#fff5f5', color: '#c53030' },
   SIN_CUR: { fondo: '#fffaf0', color: '#b7791f' },
   SIN_PAGO: { fondo: '#ebf8ff', color: '#2b6cb0' },
@@ -25,7 +27,7 @@ export const COLOR_ESTADO: Record<EstadoMesCobro, { fondo: string; color: string
 };
 
 /** Quién tiene que mover el mes cuando está detenido (un paso = un área). */
-export const AREA_DEL_PASO: Record<PasoCobro, string> = { SIN_FACTURA: 'Contabilidad', SIN_CUR: 'Contratación Pública', SIN_PAGO: 'Contabilidad' };
+export const AREA_DEL_PASO: Record<PasoCobro, string> = { SIN_FACTURA: 'Contabilidad', SIN_CUR: 'Contratación Pública', SIN_PAGO: 'Contabilidad', CUR_POR_CONFIRMAR: 'Contratación Pública' };
 
 export const ESTADOS_ORDEN: EstadoMesCobro[] = ['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO', 'PAGADO', 'EN_CURSO', 'FACTURA_SIN_LIGAR'];
 

@@ -2,6 +2,7 @@ import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PermissionsModule } from '../../permissions/permissions.module';
+import { CPCobrosModule } from '../cobros/cp-cobros.module';
 import { CPDashboardController, CPPivotController } from './cp-dashboard.controller';
 import { CPPivotService } from './cp-pivot.service';
 import { CPDashboardService } from './cp-dashboard.service';
@@ -13,7 +14,7 @@ import { CPContratoEconomiaService } from './economista/cp-contrato-economia.ser
 import { CP_ECONOMISTA_DDL } from './economista/cp-economista.schema';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule],
+  imports: [PrismaModule, PermissionsModule, CPCobrosModule],
   controllers: [CPDashboardController, CPPivotController, CPEconomistaController, CPContratoEconomiaController],
   providers: [CPDashboardService, CPPivotService, CPEconomistaService, CPEconomistaExportService, CPContratoEconomiaService],
 })
