@@ -25,6 +25,7 @@ describe('CPEntidadesService', () => {
       delete: jest.Mock;
     };
     cPEntidadCampo: { findMany: jest.Mock };
+    cPContrato: { findMany: jest.Mock };
   };
   let drive: {
     getConfig: jest.Mock;
@@ -57,6 +58,8 @@ describe('CPEntidadesService', () => {
         delete: jest.fn(),
       },
       cPEntidadCampo: { findMany: jest.fn().mockResolvedValue([]) },
+      // Estado calculado de la entidad (2026-12-17): sin contratos, «INACTIVA».
+      cPContrato: { findMany: jest.fn().mockResolvedValue([]) },
     };
     drive = {
       getConfig: jest.fn().mockResolvedValue({ driveFolderId: 'RAIZ' }),
