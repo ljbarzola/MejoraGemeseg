@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
-  ArchiveRestore, Trash2,
+  ArchiveRestore, Trash2, ChevronRight, ChevronDown,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
@@ -131,6 +131,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [sincronizando, setSincronizando] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [avisoDrive, setAvisoDrive] = useState('');
+  // Los avisos de carpetas de Drive ocupan mucho: van plegados en una sola línea hasta que se abren.
+  const [avisosSyncAbiertos, setAvisosSyncAbiertos] = useState(false);
 
   const camposActivos = campos.filter((c) => c.activo);
 
@@ -340,6 +342,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       sync.renombradas.length > 0 ||
       sync.ausentes.length > 0 ||
       sync.avisos.length > 0);
+  const totalAvisosSync = sync
+    ? sync.carpetasSinEntidad.length + sync.entidadesSinCarpeta.length + sync.renombradas.length + sync.ausentes.length + sync.avisos.length
+    : 0;
 
   return (
     <div className="page-container">
@@ -411,7 +416,17 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       {canEdit && sync?.configurada && sync.warning && <div style={cajaAmarilla}>{sync.warning}</div>}
 
       {canEdit && sync && hayAvisosDeSync && (
-        <div style={cajaAmarilla}>
+        <div style={{ ...cajaAmarilla, padding: avisosSyncAbiertos ? '12px 14px' : '8px 14px' }}>
+          <button
+            type="button"
+            onClick={() => setAvisosSyncAbiertos((v) => !v)}
+            aria-expanded={avisosSyncAbiertos}
+            style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', background: 'none', border: 0, padding: 0, cursor: 'pointer', font: 'inherit', color: 'inherit', fontWeight: 700, textAlign: 'left', marginBottom: avisosSyncAbiertos ? 10 : 0 }}
+          >
+            {avisosSyncAbiertos ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            ⚠ {totalAvisosSync} {totalAvisosSync === 1 ? 'aviso' : 'avisos'} de carpetas en Drive
+          </button>
+          {avisosSyncAbiertos && (<>
           {sync.carpetasSinEntidad.length > 0 && (
             <div style={{ marginBottom: 6 }}>
               <div style={{ ...filaAviso, marginBottom: 6 }}>
@@ -490,6 +505,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
           {sync.avisos.map((t) => (
             <div key={t} style={{ marginBottom: 4 }}>⚠ {t}</div>
           ))}
+          </>)}
         </div>
       )}
 
