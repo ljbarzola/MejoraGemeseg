@@ -19,7 +19,6 @@ import {
   mesDe,
   mesesHasta,
   nombreMes,
-  proyeccionMes,
   puntoDeResumen,
   r2,
   resumenMes,
@@ -30,6 +29,8 @@ import {
   vigenciaAl,
   duracionDe,
   mesCorto,
+  cifraDelMes,
+  acumuladoAnio,
 } from './cp-economista.util';
 
 export interface ConsultaEco extends FiltroEco {
@@ -170,8 +171,10 @@ export class CPEconomistaService {
     const puntos = meses.map((m) => {
       const foto = sinFiltro && m < mesActual ? fotos.get(m) : undefined;
       const p = foto ?? puntoDeResumen(resumenMes(contratos, m, filtros, m === mesActual ? hoy : undefined));
-      // «valor» = $ del mes calculado con las órdenes (la misma cifra que «Facturación mes a mes»); el mes en curso es estimado.
-      return { ...p, etiqueta: mesCorto(m), origen: foto ? 'foto' : 'reconstruido', facturadoArea: facturado.get(m) ?? null, valor: p.prorrateado, estimado: m >= mesActual };
+      // «valor» = la misma cifra que «Facturación mes a mes» (cifraDelMes): facturado real en meses cerrados sin filtros (null si
+      // no está cargado), cálculo con las órdenes si hay filtros, y proyección en el mes en curso.
+      const c = cifraDelMes(m, mesActual, sinFiltro, facturado, () => p.prorrateado);
+      return { ...p, etiqueta: mesCorto(m), origen: foto ? 'foto' : 'reconstruido', facturadoArea: facturado.get(m) ?? null, valor: c.valor, cifra: c.origen, estimado: m >= mesActual };
     });
     return {
       hasta,
@@ -205,38 +208,30 @@ export class CPEconomistaService {
 
     const actual = resumenMes(contratos, mes, filtros, corte);
     const meses12 = mesesHasta(mes, 12);
+    const sinFiltro = !filtros.tipo && !filtros.region && !filtros.horas && !filtros.armamento;
     const serie = serieMensual(contratos, meses12, filtros).map((p) => ({ ...p, facturadoArea: facturado.get(p.mes) ?? null }));
 
-    // Ventas del año hasta el mes elegido: lo que el área facturó; si un mes no lo tiene, lo calculado (prorrateado). El mes en curso
-    // es una ESTIMACIÓN del mes completo con las órdenes de hoy (origen «estimado»): se muestra aparte y no se suma al acumulado real,
-    // ni cuenta para el promedio ni para el mejor mes (revisión 2026-12-15).
+    // Facturación del año hasta el mes elegido (decisión de la dueña, 2026-12-16; ver cifraDelMes): meses CERRADOS = lo facturado
+    // de verdad (como el informe validado del área), «sin dato» si no está cargado; con filtros, el cálculo con las órdenes; el mes
+    // EN CURSO = proyección con las órdenes, aparte: no se suma al acumulado ni cuenta para el promedio ni el mejor mes.
     const mesHoy = mesDe(hoy);
     const enCurso = mes === mesHoy;
     const mesesAnio = Array.from({ length: +mes.slice(5, 7) }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`);
-    // Una sola medida de dinero en todo el Dashboard y el PDF (v3.1, 2026-12-16): el $ del mes calculado con las órdenes. Así la
-    // columna del mes, la tabla de regiones, las entidades del mes y el acumulado suman lo mismo en todas las pestañas. Lo que anotó
-    // el área solo queda en la hoja de conciliación del archivo descargable.
-    const ventasMes = mesesAnio.map((m) => {
-      const origen = m >= mesHoy ? 'estimado' : 'calculado';
-      return { mes: m, etiqueta: mesCorto(m), valor: resumenMes(contratos, m, filtros).prorrateado, origen };
-    });
-    const cerrados = ventasMes.filter((x) => x.origen !== 'estimado');
-    const ventasTotal = r2(cerrados.reduce((a, x) => a + x.valor, 0));
-    const pico = [...cerrados].sort((a, b) => b.valor - a.valor)[0];
-    const estimado = ventasMes.find((x) => x.origen === 'estimado') ?? null;
-    // La cifra del mes es la misma que su columna en «Facturación mes a mes» (área si la anotó; si no, la plataforma).
-    const valorDe = (m: string) => resumenMes(contratos, m, filtros).prorrateado;
-    const facturadoMes = valorDe(mes);
-    const previo = valorDe(sumarMeses(mes, -1));
-    const anioAntes = valorDe(sumarMeses(mes, -12));
+    const calcular = (m: string) => resumenMes(contratos, m, filtros).prorrateado;
+    const cifra = (m: string) => cifraDelMes(m, mesHoy, sinFiltro, facturado, calcular);
+    const ventasMes = mesesAnio.map((m) => ({ mes: m, etiqueta: mesCorto(m), ...cifra(m) }));
+    const acum = acumuladoAnio(ventasMes);
+    // La cifra del mes es la misma que su columna en «Facturación mes a mes».
+    const delMes = cifra(mes);
+    const facturadoMes = delMes.valor;
+    const previo = cifra(sumarMeses(mes, -1)).valor;
+    const anioAntes = cifra(sumarMeses(mes, -12)).valor;
     // Conciliación: diferencia entre lo que calcula la plataforma y lo que anotó el área, en los meses del año que el área tiene.
-    const conMeses = mesesAnio.filter((m) => facturado.has(m) && !filtros.tipo && !filtros.region && !filtros.horas && !filtros.armamento);
+    const conMeses = mesesAnio.filter((m) => facturado.has(m) && m < mesHoy && sinFiltro);
     const sumaArea = r2(conMeses.reduce((a, m) => a + (facturado.get(m) ?? 0), 0));
     const sumaPlat = r2(conMeses.reduce((a, m) => a + resumenMes(contratos, m, filtros).prorrateado, 0));
     const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
 
-    const proxMes = sumarMeses(mes, 1);
-    const proyeccion = proyeccionMes(contratos, proxMes, corte, filtros);
     const vigencia = vigenciaAl(contratos, corte, filtros);
     const cur = curAtrasados(contratos, corte, filtros);
     const matriz = matrizAnual(contratos, anio, filtros);
@@ -298,19 +293,17 @@ export class CPEconomistaService {
       corte,
       filtros,
       kpis: {
-        ventasAnio: {
-          total: ventasTotal, meses: cerrados.length, desde: cerrados[0]?.mes ?? null, hasta: cerrados[cerrados.length - 1]?.mes ?? null,
-          promedio: r2(ventasTotal / Math.max(1, cerrados.length)), pico: pico ? { mes: pico.etiqueta, valor: r2(pico.valor) } : null,
-          estimado: estimado ? { mes: estimado.mes, valor: r2(estimado.valor) } : null,
-        },
+        ventasAnio: acum,
         mes: {
-          facturado: r2(facturadoMes), estimado: enCurso, origen: enCurso ? 'estimado' : 'calculado',
+          facturado: facturadoMes, estimado: enCurso, origen: delMes.origen,
           prorrateado: actual.prorrateado, mensual: actual.mensual, contratos: actual.contratos, puestos: actual.puestos, entidades: actual.entidades,
-          anterior: r2(previo), variacion: r2(facturadoMes - previo), variacionPct: previo ? r2(((facturadoMes - previo) / previo) * 100) : null,
-          anioAnterior: anioAntes > 0 ? r2(anioAntes) : null, variacionAnioPct: anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
+          anterior: previo,
+          variacion: facturadoMes != null && previo != null ? r2(facturadoMes - previo) : null,
+          variacionPct: facturadoMes != null && previo ? r2(((facturadoMes - previo) / previo) * 100) : null,
+          anioAnterior: anioAntes != null && anioAntes > 0 ? anioAntes : null,
+          variacionAnioPct: facturadoMes != null && anioAntes != null && anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
         },
         vigencia,
-        proyeccion: { mes: proxMes, etiqueta: proyeccion.etiqueta, ordenes: proyeccion.ordenes, puestos: proyeccion.puestos, prorrateado: proyeccion.prorrateado, mensual: proyeccion.mensual, ajuste: proyeccion.ajuste },
         curAtrasados: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) },
       },
       curHistorial: mesesHasta(mes, 12).flatMap((m) => { const c = (fotosGuardadas.get(m) as any)?.cur; return c ? [{ mes: m, casos: c.casos, valor: c.valor }] : []; }),
@@ -327,7 +320,6 @@ export class CPEconomistaService {
       serieVigentes: meses12.map((m) => { const v = vigenciaAl(contratos, m === mes ? corte : ultimoDia(m), filtros); return { mes: m, etiqueta: mesCorto(m), ordenes: v.vigentes.ordenes, puestos: v.vigentes.puestos }; }),
       serie,
       ventasMes,
-      proyeccion,
       cur,
       matriz,
       ordenes,

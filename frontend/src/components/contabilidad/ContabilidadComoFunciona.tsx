@@ -2,7 +2,7 @@ import ComoFuncionaBoton, { type AyudaContenido } from '../common/ComoFuncionaPa
 
 // Panel «Cómo funciona» de Contabilidad (nuevo 2026-12-15). Va en el Dashboard y marca «Estás aquí» en la pantalla desde la que se abrió.
 
-export type PantallaContabilidad = 'resumen' | 'facturas' | 'cobros' | 'conciliacion' | 'gastos' | 'caja-chica';
+export type PantallaContabilidad = 'resumen' | 'facturas' | 'cobros' | 'conciliacion' | 'gastos' | 'caja-chica' | 'plan-cuentas';
 
 const AYUDA: AyudaContenido = {
   titulo: 'Cómo funciona Contabilidad',
@@ -51,10 +51,17 @@ const AYUDA: AyudaContenido = {
       accion: 'Registras los gastos menores, los ingresos que entran a la caja y, al final, repones el fondo.',
       resultado: 'El saldo de la caja siempre es: fondo + ingresos − gastos sin reponer.',
     },
+    {
+      claves: ['plan-cuentas'],
+      pantalla: 'Plan de cuentas',
+      menu: 'Contabilidad → Plan de cuentas',
+      accion: 'Eliges la empresa, cargas su plan desde una hoja de cálculo (o creas las cuentas una a una) y, en la otra pestaña, indicas qué cuenta usa cada categoría de gasto.',
+      resultado: 'Cada gasto de esa empresa muestra su cuenta contable. Importar nunca borra cuentas, y el último cambio se puede deshacer.',
+    },
   ],
   tambien: {
     claves: ['resumen'],
-    texto: 'El balance de «Activo y pasivo» del Dashboard es APROXIMADO: usa lo que la plataforma ya sabe. El balance exacto llegará con el plan de cuentas.',
+    texto: 'El balance de «Activo y pasivo» del Dashboard es APROXIMADO: usa lo que la plataforma ya sabe. El balance exacto llegará cuando se registren los asientos sobre el plan de cuentas.',
   },
 };
 

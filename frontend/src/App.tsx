@@ -74,6 +74,7 @@ const ConciliacionPage = lazy(() => import('./pages/contabilidad/ConciliacionPag
 const GastosPage = lazy(() => import('./pages/contabilidad/GastosPage'));
 const ProveedoresPage = lazy(() => import('./pages/contabilidad/ProveedoresPage'));
 const CajaChicaPage = lazy(() => import('./pages/contabilidad/CajaChicaPage'));
+const PlanCuentasPage = lazy(() => import('./pages/contabilidad/PlanCuentasPage'));
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
@@ -619,6 +620,7 @@ function AppInner() {
         <Route path="/contabilidad/conciliacion" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ConciliacionPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/gastos" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><GastosPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/proveedores" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ProveedoresPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contabilidad/plan-cuentas" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><PlanCuentasPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/caja-chica" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><CajaChicaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/contabilidad/reportes" element={<Navigate to="/contabilidad?pestana=reportes" replace />} />
         <Route path="/contabilidad/configuracion" element={<ProtectedLayout><SectionRoute section="CONTABILIDAD"><ContabilidadConfiguracionPage /></SectionRoute></ProtectedLayout>} />

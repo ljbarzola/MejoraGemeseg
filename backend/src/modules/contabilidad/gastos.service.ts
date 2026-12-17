@@ -109,6 +109,9 @@ export interface GastoFila {
   retenido: number;
   retencion: { id: number; numero: string; total: number } | null;
   createdAt: string;
+  /** Cuenta contable que la empresa asignó a la categoría del gasto (plan de cuentas); null si no tiene. */
+  cuentaCodigo: string | null;
+  cuentaNombre: string | null;
 }
 type GastoFilaBd = Omit<GastoFila, 'retencion'>;
 
@@ -123,6 +126,8 @@ const COLUMNAS_GASTO = Prisma.sql`g."id", g."proveedorId", p."razonSocial" AS "p
   COALESCE((SELECT SUM(x."monto") FROM "ContabPagoGasto" x WHERE x."gastoId" = g."id"), 0)::float8 AS "pagado",
   (SELECT COUNT(*) FROM "ContabPagoGasto" x WHERE x."gastoId" = g."id" AND NOT x."automatico")::int AS "pagosManuales",
   COALESCE((SELECT SUM(x."monto") FROM "ContabPagoGasto" x WHERE x."gastoId" = g."id" AND x."medio" = 'RETENCION'), 0)::float8 AS "retenido",
+  (SELECT c."codigo" FROM "ContabCuentaCategoria" k JOIN "ContabCuenta" c ON c."id" = k."cuentaId" WHERE k."emisorId" = g."emisorId" AND k."categoria" = g."categoria") AS "cuentaCodigo",
+  (SELECT c."nombre" FROM "ContabCuentaCategoria" k JOIN "ContabCuenta" c ON c."id" = k."cuentaId" WHERE k."emisorId" = g."emisorId" AND k."categoria" = g."categoria") AS "cuentaNombre",
   g."createdAt"::text AS "createdAt"`;
 
 export const ESTADOS_PAGO_GASTO = ['PAGADO', 'VENCIDO', 'PARCIAL', 'PENDIENTE', 'ANULADO'] as const;

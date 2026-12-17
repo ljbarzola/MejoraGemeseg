@@ -85,6 +85,9 @@ export interface Gasto {
   /** Empresa del gasto (la elige quien lo registra; los pagos y retenciones la heredan). */
   emisorId?: number | null;
   emisorNombre?: string;
+  /** Cuenta contable de la categoría del gasto según el plan de cuentas de su empresa (null si no tiene asignada). */
+  cuentaCodigo?: string | null;
+  cuentaNombre?: string | null;
   /** Suma de lo retenido al proveedor (pagos RETENCION); ya está descontado del saldo. */
   retenido?: number;
   /** Retención emitida vigente de este gasto. */

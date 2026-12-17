@@ -158,3 +158,10 @@
 @container (max-width: 470px) {
   .cp3-tabla th.cp3-col-pct, .cp3-tabla td.cp3-col-pct { display: none; }
 }
+
+/* Nota bajo la cifra de la proyección del mes en curso (2026-12-16). */
+.cp3-explica { margin: 0 0 12px; padding: 10px 14px 10px 30px; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #2d3748; }
+.cp3-explica li + li { margin-top: 3px; }
+.cp3-calculo { display: block; white-space: nowrap; font-size: 12.5px; color: #2d3748; cursor: help; }
+.cp3-calculo small { display: block; font-size: 11.5px; color: #718096; }
+.cp3-nota-proy { display: block; margin-top: 2px; color: #975a16; font-size: 11.5px; font-weight: 600; }
