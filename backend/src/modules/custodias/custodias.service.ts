@@ -563,7 +563,7 @@ export class CustodiasService {
     // Nunca se bloquea armar un viaje: cualquiera de los dos grupos se puede elegir (2026-12-14).
     const filas = await this.prisma.$queryRaw<{ nombre: string; cedula: string | null; esCustodio: boolean }[]>`
       SELECT "nombre", "cedula", "esCustodio" FROM "OpGuardia"
-      WHERE "companyId" = ${companyId} AND "activo" = true AND "areaOrg" = 'SEGURIDAD' AND btrim("nombre") <> ''
+      WHERE "companyId" = ${companyId} AND "activo" = true AND ("areaOrg" = 'SEGURIDAD' OR "esCustodio" = true) AND btrim("nombre") <> ''
       ORDER BY "esCustodio" DESC, lower("nombre")`;
     // La base ya los trae en ese orden; se separa también aquí para que el orden no dependa de ella.
     const ordenadas = [...filas.filter((f) => f.esCustodio), ...filas.filter((f) => !f.esCustodio)];
