@@ -11,6 +11,7 @@ import {
 import { getUsers, type AdminUser } from '../../services/user.service';
 import { MESES_ES, type CPEntidadPublica, type CPSolicitudResumen, type CPTipoPedido } from '../../types/contratacion-publica';
 import { tituloMes } from '../../utils/entregasCp';
+import { getUser } from '../../services/auth.service';
 import DocumentoModal from '../contratacion-publica/DocumentoModal';
 
 export interface DocumentoCreado {
@@ -70,6 +71,12 @@ export default function PedirDocumentoModal({
       .catch(() => { if (vivo) setSolicitudes([]); });
     return () => { vivo = false; };
   }, [paraQue, entidadId]);
+
+  // Nadie se pide un documento a sí mismo: quien pide sale de la lista de responsables (solo en pedidos generales y de
+  // proceso; en los de una entidad la solicitud se arma como siempre).
+  const miId = getUser()?.id;
+  const sinMi = paraQue === 'ENTIDAD' ? usuarios : usuarios.filter((u) => u.id !== miId);
+  const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
 
   const departamentos = useMemo(() => {
     const m = new Map<number, string>();
@@ -161,7 +168,8 @@ export default function PedirDocumentoModal({
       destino={destino}
       bloqueado={falta}
       sinArea
-      usuarios={usuarios}
+      usuarios={sinMi}
+      fechaMinima={paraQue === 'ENTIDAD' ? undefined : hoyIso}
       departamentos={departamentos}
       onCancel={onCancel}
       onGuardar={async (p) => {

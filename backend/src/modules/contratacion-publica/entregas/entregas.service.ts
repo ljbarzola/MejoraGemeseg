@@ -45,8 +45,10 @@ import {
 import {
   enlaceDeSolicitud,
   idsDeEntidades,
+  MIN_MOTIVO_RECHAZO,
   nombreAreaCarpeta,
   nombreDeSolicitud,
+  SIN_AREA,
   puedeGestionarPedido,
   RUTA_MIS_DOCUMENTOS,
   RUTA_PEDIDOS_MIOS,
@@ -351,6 +353,12 @@ export class EntregasService {
   async crearPedido(dto: CreatePedidoDto, actor: Actor) {
     const responsableIds = await this.validarResponsables(dto.responsableIds, actor.companyId);
     if (responsableIds.length === 0) throw new BadRequestException('Elige a quién se le pide el documento.');
+    if (responsableIds.includes(actor.userId)) {
+      throw new BadRequestException('No puedes pedirte un documento a ti mismo. Quita tu nombre de la lista.');
+    }
+    if (fechaDesdeTexto(dto.fechaLimite).getTime() < hoyEcuador().getTime()) {
+      throw new BadRequestException('La fecha límite ya pasó. Elige hoy o una fecha posterior.');
+    }
     if (dto.departmentId) await this.validarDepartamento(dto.departmentId);
     const fecha = fechaDesdeTexto(dto.fechaLimite);
 
@@ -358,7 +366,7 @@ export class EntregasService {
       where: { id: actor.userId, companyId: actor.companyId },
       select: { fullName: true, department: { select: { name: true } } },
     });
-    const areaPide = actor.puedeEscribir ? null : persona?.department?.name?.trim() || 'Sin área';
+    const areaPide = actor.puedeEscribir ? null : persona?.department?.name?.trim() || SIN_AREA;
     const proceso = actor.puedeEscribir ? dto.entidadNombre : null;
     const s = await this.solicitudSinEntidad(proceso, areaPide, fecha.getUTCFullYear(), fecha.getUTCMonth() + 1, actor);
 
@@ -377,10 +385,10 @@ export class EntregasService {
       },
     });
     const quien = persona?.fullName ?? 'Alguien';
-    const paraQue = areaPide ? `(${areaPide})` : `para ${textoPara(s)}`;
+    const paraQue = areaPide ? (areaPide === SIN_AREA ? '' : `(${areaPide})`) : `para ${textoPara(s)}`;
     await this.avisar(responsableIds, actor.companyId, {
       titulo: 'Nuevo documento por entregar',
-      mensaje: `${quien} te pide "${creada.nombre}" ${paraQue}. Vence el ${formatoFecha(creada.fechaLimite)}.`,
+      mensaje: `${quien} te pide "${creada.nombre}"${paraQue ? ` ${paraQue}` : ''}. Vence el ${formatoFecha(creada.fechaLimite)}.`,
       link: this.linkResponsable(),
       correo: true,
     });
@@ -914,6 +922,9 @@ export class EntregasService {
       );
     }
     const motivo = dto.motivo.trim();
+    if (motivo.length < MIN_MOTIVO_RECHAZO) {
+      throw new BadRequestException(`El motivo del rechazo debe tener al menos ${MIN_MOTIVO_RECHAZO} caracteres.`);
+    }
     await this.marcarRevision(id, actor, {
       estado: 'RECHAZADO',
       motivoRechazo: motivo,

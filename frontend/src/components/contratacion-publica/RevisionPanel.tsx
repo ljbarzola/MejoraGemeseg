@@ -7,7 +7,7 @@ import RevisionIA from './RevisionIA';
 import { fetchArchivoEntrega } from '../../services/contratacion-publica.service';
 import type { CPEstadoEntrega } from '../../types/contratacion-publica';
 import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError } from '../../utils/entregasCp';
-import { MIN_MOTIVO_RECHAZO, MOTIVOS_RECHAZO_RAPIDOS } from '../../utils/motivosRechazo';
+import { MIN_MOTIVO_RECHAZO_ENTREGA as MIN_MOTIVO_RECHAZO, MOTIVOS_RECHAZO_RAPIDOS } from '../../utils/motivosRechazo';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 
 /** Lo que el panel necesita saber de un documento (viene del detalle de la entidad o de la bandeja). */

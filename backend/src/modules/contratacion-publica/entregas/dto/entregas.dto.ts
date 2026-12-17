@@ -11,6 +11,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,6 +106,7 @@ export class EntregarDto {
 export class RechazarEntregaDto {
   @IsString()
   @IsNotEmpty({ message: 'Escribe el motivo del rechazo.' })
+  @MinLength(10, { message: 'El motivo del rechazo debe tener al menos 10 caracteres.' })
   @MaxLength(1000)
   motivo: string;
 }

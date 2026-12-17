@@ -99,9 +99,9 @@ export class EntregaRevisorService implements OnModuleInit {
 
   /** Lo que dijo el agente de este documento (null si no hay, o si es de una entrega anterior). Solo el personal de CP. */
   async obtener(id: number, actor: Actor): Promise<RevisionIA | null> {
-    this.exigirPersonalDeCP(actor);
     const e = await this.cargar(id, actor.companyId);
-    if (e.solicitud.areaPide) return null; // pedido de otra área: no es de Contratación Pública
+    // La ve quien pidió el documento (o el personal de CP en un pedido de CP).
+    if (!puedeGestionarPedido(e, actor)) throw new ForbiddenException('Solo quien pidió el documento ve esta revisión.');
     const fila = await this.prisma.cPEntregaRevisionIA.findUnique({ where: { entregaId: id } });
     if (!fila || !this.vigente(fila.entregadoAt, e.entregadoAt)) return null;
     return aVista(fila);
@@ -136,7 +136,9 @@ export class EntregaRevisorService implements OnModuleInit {
   async revisar(id: number, actor: Actor, volver = false): Promise<{ estado: string; revision: RevisionIA | null }> {
     const e = await this.cargar(id, actor.companyId);
     const esResponsable = e.responsables.some((r) => r.userId === actor.userId);
-    if (!esResponsable && !puedeGestionarPedido(e, actor)) throw new ForbiddenException('Este documento no te fue asignado.');
+    // Quien pidió el documento (o el personal de CP en un pedido de CP) ve la nota; quien entrega solo recibe el estado.
+    const veDetalle = puedeGestionarPedido(e, actor);
+    if (!esResponsable && !veDetalle) throw new ForbiddenException('Este documento no te fue asignado.');
     if (e.estado !== 'ENTREGADO') {
       throw new BadRequestException('Solo se revisan los documentos entregados que esperan aprobación.');
     }
@@ -145,8 +147,8 @@ export class EntregaRevisorService implements OnModuleInit {
     if (previa && this.vigente(previa.entregadoAt, e.entregadoAt)) {
       const enCurso = previa.estado === 'REVISANDO' && Date.now() - previa.updatedAt.getTime() < REVISANDO_MAX_MS;
       const terminada = ['PARECE_CORRECTO', 'REVISAR', 'NO_LEIDO'].includes(previa.estado);
-      if (enCurso || (terminada && !(volver && actor.puedeEscribir))) {
-        return this.responder(previa, actor);
+      if (enCurso || (terminada && !(volver && veDetalle))) {
+        return this.responder(previa, veDetalle);
       }
     }
 
@@ -167,7 +169,7 @@ export class EntregaRevisorService implements OnModuleInit {
     const noLeido = async (mensaje: string) =>
       this.responder(
         await this.guardar(id, actor.companyId, e.entregadoAt, { estado: 'NO_LEIDO', mensaje }),
-        actor,
+        veDetalle,
       );
 
     if (agente && !agente.isActive) {
@@ -189,7 +191,7 @@ export class EntregaRevisorService implements OnModuleInit {
       await this.agentRuns.registrar({ ...base, resumen: 'No se pudo abrir el archivo.', exito: false, error: mensaje });
       return this.responder(
         await this.guardar(id, actor.companyId, e.entregadoAt, { estado: 'ERROR', mensaje }),
-        actor,
+        veDetalle,
       );
     }
     const mime = archivo.mimeType.split(';')[0].trim().toLowerCase();
@@ -213,14 +215,20 @@ export class EntregaRevisorService implements OnModuleInit {
           { companyId: actor.companyId, userId: actor.userId },
         ),
       );
-      const ciclo = await this.entregas.cicloDeSolicitud(actor.companyId, e.solicitud.entidadId, e.solicitud.anio, e.solicitud.mes);
-      const ev = evaluarEntrega(r.lectura, hoy, {
-        anio: e.solicitud.anio,
-        mes: e.solicitud.mes,
-        desde: ciclo.desde,
-        hasta: ciclo.hasta,
-        etiqueta: ciclo.esCiclo ? cicloTextoCorto(ciclo) : null,
-      });
+      // El periodo solo se compara en pedidos mensuales de una entidad. En un documento general, de un proceso o de otra
+      // área el mes de la fecha límite no significa nada.
+      let periodo: Parameters<typeof evaluarEntrega>[2];
+      if (e.solicitud.entidadId !== null) {
+        const ciclo = await this.entregas.cicloDeSolicitud(actor.companyId, e.solicitud.entidadId, e.solicitud.anio, e.solicitud.mes);
+        periodo = {
+          anio: e.solicitud.anio,
+          mes: e.solicitud.mes,
+          desde: ciclo.desde,
+          hasta: ciclo.hasta,
+          etiqueta: ciclo.esCiclo ? cicloTextoCorto(ciclo) : null,
+        };
+      }
+      const ev = evaluarEntrega(r.lectura, hoy, periodo);
       const guardada = await this.guardar(id, actor.companyId, e.entregadoAt, {
         estado: ev.estado,
         tipoDocumento: r.lectura.tipoDocumento,
@@ -246,7 +254,7 @@ export class EntregaRevisorService implements OnModuleInit {
           conPeriodo: !!r.lectura.periodoDesde,
         },
       });
-      return this.responder(guardada, actor);
+      return this.responder(guardada, veDetalle);
     } catch (err: unknown) {
       const mensaje =
         err instanceof LecturaEntregaError ? err.message : 'No se pudo revisar el documento. Revísalo a mano.';
@@ -263,7 +271,7 @@ export class EntregaRevisorService implements OnModuleInit {
       });
       return this.responder(
         await this.guardar(id, actor.companyId, e.entregadoAt, { estado: 'ERROR', mensaje }),
-        actor,
+        veDetalle,
       );
     }
   }
@@ -279,8 +287,8 @@ export class EntregaRevisorService implements OnModuleInit {
     return !!revisada && !!actual && revisada.getTime() === actual.getTime();
   }
 
-  private responder(fila: Fila, actor: Actor) {
-    return { estado: fila.estado, revision: actor.puedeEscribir ? aVista(fila) : null };
+  private responder(fila: Fila, veDetalle: boolean) {
+    return { estado: fila.estado, revision: veDetalle ? aVista(fila) : null };
   }
 
   private async cargar(id: number, companyId: number) {

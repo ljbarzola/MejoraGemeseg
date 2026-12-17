@@ -33,6 +33,7 @@ export default function DocumentoModal({
   destino,
   bloqueado = false,
   sinArea = false,
+  fechaMinima,
   usuarios,
   departamentos,
   onCancel,
@@ -52,6 +53,8 @@ export default function DocumentoModal({
   bloqueado?: boolean;
   /** Oculta el selector «Área» del documento (en «Pedir documento» el área que pide se toma sola de quien pide). */
   sinArea?: boolean;
+  /** Fecha límite más antigua que se acepta (AAAA-MM-DD); sin ella se acepta cualquiera. */
+  fechaMinima?: string;
   usuarios: AdminUser[];
   departamentos: { id: number; name: string }[];
   onCancel: () => void;
@@ -88,6 +91,7 @@ export default function DocumentoModal({
     ev.preventDefault();
     if (!nombre.trim()) { setError('El nombre del documento es obligatorio.'); return; }
     if (seleccion.length === 0) { setError('Elige al menos una persona responsable.'); return; }
+    if (fechaMinima && fechaLimite < fechaMinima) { setError('La fecha límite ya pasó. Elige hoy o una fecha posterior.'); return; }
     setGuardando(true);
     setError('');
     try {
@@ -141,7 +145,7 @@ export default function DocumentoModal({
               )}
               <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>Fecha límite *</label>
-                <DateInput value={fechaLimite} onChange={(v) => { setFechaLimite(v); setFechaTocada(true); }} required />
+                <DateInput value={fechaLimite} onChange={(v) => { setFechaLimite(v); setFechaTocada(true); }} min={fechaMinima} required />
               </div>
             </div>
             <div className="form-group">

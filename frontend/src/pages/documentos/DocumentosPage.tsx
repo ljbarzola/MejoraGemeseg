@@ -11,6 +11,7 @@ import PorEntregarTabla from '../../components/documentos/PorEntregarTabla';
 import PedidosTabla from '../../components/documentos/PedidosTabla';
 import PedirDocumentoModal, { type DocumentoCreado } from '../../components/documentos/PedirDocumentoModal';
 import { mensajeError } from '../../utils/entregasCp';
+import { avisarCambioDocumentos } from '../../utils/documentosEvento';
 
 type Pestana = 'entregar' | 'pedidos';
 
@@ -37,7 +38,7 @@ export default function DocumentosPage() {
   const cargarEntregar = useCallback((silencioso = false) => {
     if (!silencioso) setCargandoE(true);
     getMisDocumentos()
-      .then((r) => { setPorEntregar(r); setError(''); })
+      .then((r) => { setPorEntregar(r); setError(''); avisarCambioDocumentos(); })
       .catch((err) => setError(mensajeError(err, 'No se pudieron cargar tus documentos.')))
       .finally(() => setCargandoE(false));
   }, []);
@@ -92,7 +93,7 @@ export default function DocumentosPage() {
           loading={cargandoP}
           onRecargar={() => cargarPedidos(true)}
           conPidio={false}
-          conIA={esCP}
+          conIA
           claveTabla="doc-pedidos-mios"
           vacio="Todavía no has pedido ningún documento. Pulsa «Pedir documento» para pedirle uno a otra persona."
         />

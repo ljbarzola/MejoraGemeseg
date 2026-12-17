@@ -114,11 +114,11 @@ export default function PedidosTabla({
           <>
             {porRevisar > 0 && (
               <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#2a4365' }}>
-                <strong>{porRevisar} documento{porRevisar === 1 ? '' : 's'} entregado{porRevisar === 1 ? '' : 's'}</strong> esperan tu decisión: ábrelos con «Revisar» para aprobarlos o rechazarlos.
+                <strong>{porRevisar} documento{porRevisar === 1 ? '' : 's'} entregado{porRevisar === 1 ? '' : 's'}</strong> {porRevisar === 1 ? 'espera' : 'esperan'} tu decisión: ábre{porRevisar === 1 ? 'lo' : 'los'} con «Revisar» para aprobar{porRevisar === 1 ? 'lo' : 'los'} o rechazar{porRevisar === 1 ? 'lo' : 'los'}.
               </p>
             )}
             <div className="tasks-table-wrapper">
-              <table className="tasks-table resizable-table" ref={tablaRef}>
+              <table className="tasks-table resizable-table" ref={tablaRef} style={{ minWidth: 860 }}>
                 <thead>
                   <tr>
                     <th {...thProps('nombre')} style={{ width: conPidio ? '18%' : '23%' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>

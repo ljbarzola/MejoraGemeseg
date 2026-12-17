@@ -227,6 +227,18 @@ function SectionRoute({ section, children }: { section: string; children: React.
   return <>{children}</>;
 }
 
+// Avisos guardados de documentos por entregar (2026-12-17): apuntaban a «Por entregar» de Contratación Pública o a una
+// entidad con `?solicitud=`. Quien NO tiene Contratación Pública va a «Documentos» (su página de entrega); la
+// redirección va ANTES del permiso de sección, que si no lo mandaría a Inicio.
+function EnlaceDeEntrega({ children }: { children: React.ReactNode }) {
+  const { canView, loading } = usePerm();
+  const loc = useLocation();
+  if (loading) return <LoadingFallback />;
+  const esDeEntrega = loc.pathname.endsWith('/mis-documentos') || new URLSearchParams(loc.search).has('solicitud');
+  if (esDeEntrega && !canView('CONTRATACION_PUBLICA')) return <Navigate to="/documentos" replace />;
+  return <>{children}</>;
+}
+
 // Sistemas → Agentes: la ve quien tenga SISTEMAS; el administrador de empresa y el gerente (rol MANAGER) entran
 // aunque no tengan Sistemas, pero AgentsPage les muestra solo la pestaña «Oficina» (el servidor aplica la misma regla).
 function OficinaRoute({ children }: { children: React.ReactNode }) {
@@ -630,8 +642,8 @@ function AppInner() {
         {/* Dashboard (2026-11-18): primero del submenú; el encabezado del módulo abre aquí. */}
         <Route path="/contratacion-publica" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPDashboard /></SectionRoute></ProtectedLayout>} />
         <Route path="/contratacion-publica/entidades" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadesPublicasList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
+        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
         <Route path="/contratacion-publica/por-revisar" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPPorRevisar /></SectionRoute></ProtectedLayout>} />
         {/* Configuración de Contratación Pública (2026-11-05): campos de la entidad y carpeta de Drive. Los códigos de turno y su horario pasaron a Operaciones. */}
         <Route path="/contratacion-publica/configuracion" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPConfiguracion /></SectionRoute></ProtectedLayout>} />

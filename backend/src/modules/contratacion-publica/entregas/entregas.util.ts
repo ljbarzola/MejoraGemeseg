@@ -199,6 +199,11 @@ export const RUTA_MIS_DOCUMENTOS = '/documentos';
 /** Dónde ve sus pedidos (y revisa lo entregado) quien pidió. */
 export const RUTA_PEDIDOS_MIOS = '/documentos?pestana=pedidos';
 
+/** Área que se guarda cuando quien pide no tiene área asignada (la pantalla no la muestra). */
+export const SIN_AREA = 'Sin área';
+/** Largo mínimo del motivo de un rechazo de una entrega. */
+export const MIN_MOTIVO_RECHAZO = 10;
+
 /** Nombre de la carpeta de Drive del área que pide (pedidos que no son de Contratación Pública). */
 export function nombreAreaCarpeta(area: string): string {
   return area.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Sin área';

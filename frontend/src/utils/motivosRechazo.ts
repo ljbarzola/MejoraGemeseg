@@ -10,3 +10,6 @@ export const MOTIVOS_RECHAZO_RAPIDOS = [
 
 /** Largo mínimo del motivo de un rechazo. */
 export const MIN_MOTIVO_RECHAZO = 5;
+
+/** Largo mínimo del motivo al rechazar una entrega de Documentos / Contratación Pública (el servidor exige lo mismo). */
+export const MIN_MOTIVO_RECHAZO_ENTREGA = 10;

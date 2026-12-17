@@ -54,8 +54,8 @@ export class EntregaRevisorController {
     return this.revisor.listar(lista, await this.actor(req));
   }
 
+  // Sin @Section: la ve quien pidió el documento (también de otra área); el servicio lo comprueba.
   @Get('documentos/:id/revision-ia')
-  @Section(SECCION, 'write')
   async obtener(@Param('id', ParseIntPipe) id: number, @Req() req: AuthedRequest) {
     return { revision: await this.revisor.obtener(id, await this.actor(req)) };
   }

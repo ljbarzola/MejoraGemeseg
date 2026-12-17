@@ -5,6 +5,7 @@ import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { getMisDocumentos } from '../../services/contratacion-publica.service';
+import { EVENTO_DOCUMENTOS } from '../../utils/documentosEvento';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
@@ -111,6 +112,13 @@ export default function Sidebar() {
   // «Documentos» (para toda persona): cuántos documentos le pidieron y siguen por entregar. Se vuelve a leer al
   // cambiar de pantalla, así baja al entregar uno. Sin sesión de empresa (super admin) no hay pedidos.
   const [docsPorEntregar, setDocsPorEntregar] = useState(0);
+  const [recargaDocs, setRecargaDocs] = useState(0);
+  // «Documentos» avisa cuando entrega o recarga algo: así el número baja al entregar, sin cambiar de pantalla.
+  useEffect(() => {
+    const alCambiar = () => setRecargaDocs((n) => n + 1);
+    window.addEventListener(EVENTO_DOCUMENTOS, alCambiar);
+    return () => window.removeEventListener(EVENTO_DOCUMENTOS, alCambiar);
+  }, []);
   useEffect(() => {
     if (isSuperAdmin) return;
     let vigente = true;
@@ -120,7 +128,7 @@ export default function Sidebar() {
     return () => {
       vigente = false;
     };
-  }, [isSuperAdmin, location.pathname]);
+  }, [isSuperAdmin, location.pathname, recargaDocs]);
 
   // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.
   const monitoreo = useMonitoreo();

@@ -8,7 +8,9 @@ export const paraDe = (f: CPDocumentoBandeja): string =>
 
 /** Quién pidió el documento: la persona y su área («Contratación Pública» si no hay otra). */
 export const pidioDe = (f: CPDocumentoBandeja): string => {
-  const area = f.areaPide || 'Contratación Pública';
+  // «Sin área» (quien pidió no tiene área asignada) no se muestra.
+  const area = f.areaPide === 'Sin área' ? '' : f.areaPide || 'Contratación Pública';
+  if (!area) return f.pedidoPorNombre ?? '—';
   return f.pedidoPorNombre ? `${f.pedidoPorNombre} · ${area}` : area;
 };
 

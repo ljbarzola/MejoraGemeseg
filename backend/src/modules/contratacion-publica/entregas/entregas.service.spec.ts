@@ -468,9 +468,9 @@ describe('EntregasService', () => {
       expect(prisma.cPEntregaHistorial.create).toHaveBeenLastCalledWith({
         data: expect.objectContaining({ accion: 'APROBADO', motivo: null, usuarioId: 1 }),
       });
-      await service.rechazar(11, { motivo: ' Ilegible ' }, admin);
+      await service.rechazar(11, { motivo: ' Documento ilegible ' }, admin);
       expect(prisma.cPEntregaHistorial.create).toHaveBeenLastCalledWith({
-        data: expect.objectContaining({ accion: 'RECHAZADO', motivo: 'Ilegible' }),
+        data: expect.objectContaining({ accion: 'RECHAZADO', motivo: 'Documento ilegible' }),
       });
     });
 
@@ -488,7 +488,7 @@ describe('EntregasService', () => {
         entrega({ estado: 'PENDIENTE' }),
       );
       await expect(
-        service.rechazar(11, { motivo: 'x' }, admin),
+        service.rechazar(11, { motivo: 'Motivo de prueba largo' }, admin),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
@@ -1279,6 +1279,36 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
     await expect(service.crearPedido({ ...dtoPedido, responsableIds: [] }, rrhh)).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('no se puede pedir un documento a uno mismo ni con fecha límite pasada', async () => {
+    await expect(service.crearPedido({ ...dtoPedido, responsableIds: [8] }, rrhh)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.crearPedido({ ...dtoPedido, fechaLimite: '2020-01-01' }, rrhh)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cPEntregaDocumento.create).not.toHaveBeenCalled();
+  });
+
+  it('quien pide sin área asignada no muestra «(Sin área)» en el aviso', async () => {
+    prisma.user.findFirst.mockResolvedValue({ fullName: 'Rosa', department: null });
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(null);
+    prisma.cPSolicitudMensual.create.mockResolvedValue(libre({ id: 14, entidadNombre: null, areaPide: 'Sin área' }));
+    prisma.cPEntregaDocumento.create.mockResolvedValue({ id: 33, nombre: 'Cédulas', fechaLimite: fecha('2027-01-15') });
+    await service.crearPedido(dtoPedido, rrhh);
+    const msg = notifications.create.mock.calls[0][0].message;
+    expect(msg).not.toContain('Sin área');
+    expect(msg).toContain('. Vence el');
+  });
+
+  it('el motivo de un rechazo pide al menos 10 caracteres en el servidor', async () => {
+    prisma.cPEntregaDocumento.findFirst.mockResolvedValue(doc({ pedidoPorId: 8, estado: 'ENTREGADO', solicitud: libre({ entidadNombre: null, areaPide: 'RRHH' }) }));
+    await expect(service.rechazar(5, { motivo: '   corto   ' }, rrhh)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.cPEntregaHistorial.create).not.toHaveBeenCalled();
+  });
+
+  it('quitar al último responsable de un documento no rompe nada (queda sin responsables, sin error)', async () => {
+    prisma.cPEntregaDocumento.findFirst.mockResolvedValue(doc());
+    prisma.cPSolicitudMensual.findFirst.mockResolvedValue(libre());
+    prisma.user.findMany.mockResolvedValue([]);
+    await expect(service.actualizarEntrega(5, { responsableIds: [] }, admin)).resolves.toBeDefined();
+  });
+
   it('quien pidió desde otra área aprueba y rechaza; el personal de CP no puede con pedidos ajenos', async () => {
     const deRrhh = doc({ pedidoPorId: 8, estado: 'ENTREGADO', solicitud: libre({ entidadNombre: null, areaPide: 'RRHH' }) });
     prisma.cPEntregaDocumento.findFirst.mockResolvedValue(deRrhh);
@@ -1286,7 +1316,7 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
     expect(ok).toEqual({ ok: true });
     expect(prisma.cPEntregaHistorial.create || prisma.$transaction).toBeDefined();
     await expect(service.aprobar(5, admin)).rejects.toBeInstanceOf(ForbiddenException);
-    await expect(service.rechazar(5, { motivo: 'x' }, admin)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.rechazar(5, { motivo: 'Motivo de prueba largo' }, admin)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.recordarEntrega(5, ana)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
