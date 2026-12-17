@@ -240,7 +240,7 @@ export default function FacturarMesModal({
                                   type="number" min={0} step="0.01" value={valores[k.agreementId] ?? ''} disabled={apagado || creando}
                                   onChange={(e) => setValores((v) => ({ ...v, [k.agreementId]: e.target.value }))}
                                   aria-label={`Valor de ${k.titulo || `contrato ${k.agreementId}`} antes de IVA`}
-                                  style={{ width: 104, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
+                                  style={{ width: 132, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
                                 />
                               </div>
                             );

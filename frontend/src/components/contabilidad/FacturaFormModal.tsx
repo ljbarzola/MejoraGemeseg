@@ -269,15 +269,15 @@ export default function FacturaFormModal({
       <div>
         <label style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Detalle</label>
         <div style={{ flexShrink: 0 }}>
-          <table className="tasks-table" style={{ width: '100%', tableLayout: 'fixed' }}>
+          <table className="tasks-table tabla-lineas" style={{ width: '100%', tableLayout: 'fixed' }}>
             <colgroup>
-              <col style={{ width: 90 }} />
+              <col style={{ width: 80 }} />
               <col />
-              <col style={{ width: 84 }} />
-              <col style={{ width: 120 }} />
-              <col style={{ width: 104 }} />
-              <col style={{ width: 95 }} />
-              <col style={{ width: 40 }} />
+              <col style={{ width: 96 }} />
+              <col style={{ width: 132 }} />
+              <col style={{ width: 100 }} />
+              <col style={{ width: 142 }} />
+              <col style={{ width: 48 }} />
             </colgroup>
             <thead>
               <tr>
@@ -303,7 +303,7 @@ export default function FacturaFormModal({
                       <option value={0}>0%</option>
                     </select>
                   </td>
-                  <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{dinero(calc.totales[i])}</td>
+                  <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}>{dinero(calc.totales[i])}</td>
                   <td>
                     <button type="button" className="btn-secondary icon-btn" onClick={() => setLineas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [LINEA_VACIA()]))} aria-label="Quitar línea" title="Quitar línea">
                       <Trash2 size={15} />
@@ -334,7 +334,7 @@ export default function FacturaFormModal({
               <option value="fixed">Valor $</option>
             </select>
             {descTipo !== 'none' && (
-              <input type="number" min={0} step="0.01" value={descValor} onChange={(e) => setDescValor(e.target.value)} aria-label="Valor del descuento" style={{ width: 80 }} />
+              <input type="number" min={0} step="0.01" value={descValor} onChange={(e) => setDescValor(e.target.value)} aria-label="Valor del descuento" style={{ width: 130, boxSizing: 'border-box', padding: '5px 8px', fontSize: 13, textAlign: 'right' }} />
             )}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', color: '#c53030' }}><span>Descuento aplicado</span><span style={{ fontFamily: 'monospace' }}>{calc.descuento > 0 ? `−${dinero(calc.descuento)}` : dinero(0)}</span></div>

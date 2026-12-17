@@ -6553,3 +6553,11 @@ textarea.chat-input {
 .contratos-tabla td:nth-child(1) { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contratos-tabla td:nth-child(2) { white-space: normal; }
 .contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; }
+
+/* Tablas de líneas de factura y nota de crédito (2026-12-17): menos relleno lateral en las celdas para que los campos numéricos,
+   que conservan las flechas del navegador, muestren el valor completo (p. ej. un precio de 1234567.89). */
+.tabla-lineas td,
+.tabla-lineas th {
+  padding-left: 6px;
+  padding-right: 6px;
+}

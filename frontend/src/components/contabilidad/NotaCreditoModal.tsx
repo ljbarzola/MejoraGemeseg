@@ -6,7 +6,7 @@ import { dinero } from '../ventas/dashboard/DashboardBits';
 import { crearNotaCredito, type FacturaDetalle } from '../../services/contabilidad.service';
 import { calcularTotales, hoyIso, mensajeDe } from '../../utils/facturacion';
 
-const CAMPO_LINEA = { width: '100%', boxSizing: 'border-box', padding: '5px 8px', fontSize: 13 } as const;
+const CAMPO_LINEA = { width: '100%', boxSizing: 'border-box', padding: '5px 8px', fontSize: 13, textAlign: 'right' } as const;
 
 /**
  * Nota de crédito: corrige una factura ya emitida SIN borrarla. Arranca como copia de la factura (anularla completa) y se
@@ -87,14 +87,14 @@ export default function NotaCreditoModal({
 
       <div>
         <label style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Lo que se acredita</label>
-        <table className="tasks-table" style={{ width: '100%', tableLayout: 'fixed' }}>
+        <table className="tasks-table tabla-lineas" style={{ width: '100%', tableLayout: 'fixed' }}>
           <colgroup>
             <col />
-            <col style={{ width: 90 }} />
-            <col style={{ width: 110 }} />
-            <col style={{ width: 60 }} />
-            <col style={{ width: 100 }} />
-            <col style={{ width: 40 }} />
+            <col style={{ width: 96 }} />
+            <col style={{ width: 132 }} />
+            <col style={{ width: 64 }} />
+            <col style={{ width: 142 }} />
+            <col style={{ width: 48 }} />
           </colgroup>
           <thead>
             <tr>
@@ -113,7 +113,7 @@ export default function NotaCreditoModal({
                 <td><input style={CAMPO_LINEA} type="number" min={0} step="any" value={l.cantidad} onChange={(e) => cambiar(i, { cantidad: e.target.value })} aria-label="Cantidad" /></td>
                 <td><input style={CAMPO_LINEA} type="number" min={0} step="0.01" value={l.precioUnitario} onChange={(e) => cambiar(i, { precioUnitario: e.target.value })} aria-label="Precio unitario" /></td>
                 <td style={{ textAlign: 'center' }}>{l.ivaPct}%</td>
-                <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{dinero(calc.totales[i])}</td>
+                <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}>{dinero(calc.totales[i])}</td>
                 <td>
                   <button type="button" className="btn-secondary icon-btn" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))} aria-label="Quitar línea" title="Quitar línea">
                     <Trash2 size={15} />

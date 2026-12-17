@@ -68,7 +68,7 @@ export default function RetencionModal({
         {opciones.map((o) => (
           <button key={o} type="button" className={Number(pct) === o ? 'auth-btn' : 'btn-secondary'} style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPct(String(o))}>{o}%</button>
         ))}
-        <input type="number" min={0} max={100} step="0.01" value={pct} onChange={(e) => setPct(e.target.value)} aria-label={`Porcentaje de ${titulo}`} placeholder="Otro %" style={{ width: 90 }} />
+        <input type="number" min={0} max={100} step="0.01" value={pct} onChange={(e) => setPct(e.target.value)} aria-label={`Porcentaje de ${titulo}`} placeholder="Otro %" style={{ width: 110 }} />
         <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setPct('')} disabled={!pct}>Quitar</button>
         <span style={{ marginLeft: 'auto', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(valor)}</span>
       </div>
