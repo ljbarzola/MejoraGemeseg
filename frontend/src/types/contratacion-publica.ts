@@ -447,8 +447,6 @@ export interface CPEntregaDocumento {
   revisadoAt: string | null;
   responsables: { id: number; nombre: string }[];
   esMia: boolean;
-  /** Pedido de una entidad sin registrar: no hay carpeta de Drive, solo se entrega con un enlace. */
-  soloEnlace?: boolean;
   puedeEntregar: boolean;
 }
 
@@ -458,7 +456,7 @@ export interface CPSolicitudMensual {
   entidadId: number | null;
   entidadNombre: string;
   sinRegistrar?: boolean;
-  motivo?: string | null;
+  tipoPedido?: CPTipoPedido;
   /** Solo para el personal de CP: una entidad registrada después cuyo nombre se parece al escrito. */
   entidadSugerida?: { id: number; nombre: string } | null;
   anio: number;
@@ -505,7 +503,10 @@ export interface CPRevisionIA {
   mensaje: string | null;
 }
 
-/** Fila de las bandejas "Por entregar" y "Por aprobar" (todas las entidades juntas). */
+/** Para qué es un pedido: de una entidad registrada, de un proceso por participar o general de la empresa. */
+export type CPTipoPedido = 'ENTIDAD' | 'PROCESO' | 'GENERAL';
+
+/** Fila de las bandejas «Documentos» y «Por aprobar» (todas las entidades y áreas juntas). */
 export interface CPDocumentoBandeja {
   id: number;
   periodoCiclo?: string | null;
@@ -523,7 +524,14 @@ export interface CPDocumentoBandeja {
   entidadId: number | null;
   entidadNombre: string;
   sinRegistrar?: boolean;
-  motivoPedido?: string | null;
+  tipoPedido?: CPTipoPedido;
+  /** Área que pidió el documento (nulo = Contratación Pública). */
+  areaPide?: string | null;
+  pedidoPorNombre?: string | null;
+  /** En las listas de pedidos: a quién se le pidió. */
+  responsablesNombres?: string[];
+  /** En las listas de pedidos: la persona puede aprobar o rechazar este documento. */
+  puedeRevisar?: boolean;
   // Solo en "Por aprobar":
   departmentName?: string | null;
   origen?: 'ARCHIVO' | 'ENLACE' | null;

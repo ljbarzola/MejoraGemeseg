@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  addDocumentoSolicitud,
+  createPedido,
+  createSolicitud,
+  getEntidadesPublicas,
+  getSolicitudesDeEntidad,
+  getSolicitudesSinRegistrar,
+  type CPSolicitudSinRegistrarResumen,
+} from '../../services/contratacion-publica.service';
+import { getUsers, type AdminUser } from '../../services/user.service';
+import { MESES_ES, type CPEntidadPublica, type CPSolicitudResumen, type CPTipoPedido } from '../../types/contratacion-publica';
+import { tituloMes } from '../../utils/entregasCp';
+import DocumentoModal from '../contratacion-publica/DocumentoModal';
+
+export interface DocumentoCreado {
+  tipo: CPTipoPedido;
+  nombre: string;
+  /** Entidad registrada o proceso escrito; vacío en un pedido general. */
+  paraNombre: string;
+  entidadId: number | null;
+  solicitudId: number;
+  /** Solo en pedidos de una entidad (llevan mes y pueden quedar en borrador). */
+  periodo?: string;
+  /** false = la solicitud de la entidad sigue en borrador: nadie ha recibido aviso todavía. */
+  enviada: boolean;
+}
+
+
+/**
+ * «Pedir documento»: cualquier persona le pide un documento a otras (de cualquier área). El pedido es general de la
+ * empresa. Solo quien trabaja en Contratación Pública puede, además, pedirlo para una entidad registrada o para un
+ * proceso por participar (una subasta, por ejemplo), que no se registra como entidad.
+ */
+export default function PedirDocumentoModal({
+  puedeElegirDestino,
+  onCancel,
+  onCreado,
+}: {
+  puedeElegirDestino: boolean;
+  onCancel: () => void;
+  onCreado: (r: DocumentoCreado) => void;
+}) {
+  const hoy = new Date();
+  const [paraQue, setParaQue] = useState<CPTipoPedido>('GENERAL');
+  const [entidades, setEntidades] = useState<CPEntidadPublica[] | null>(null);
+  const [usuarios, setUsuarios] = useState<AdminUser[]>([]);
+  const [entidadId, setEntidadId] = useState('');
+  const [mes, setMes] = useState(hoy.getMonth() + 1);
+  const [anio, setAnio] = useState(hoy.getFullYear());
+  const [solicitudes, setSolicitudes] = useState<CPSolicitudResumen[] | null>(null);
+  const [falloCarga, setFalloCarga] = useState(false);
+  const [proceso, setProceso] = useState('');
+  const [procesosPrevios, setProcesosPrevios] = useState<CPSolicitudSinRegistrarResumen[]>([]);
+
+  useEffect(() => {
+    getUsers({ isActive: 'true' }).then(setUsuarios).catch(() => setUsuarios([]));
+    if (!puedeElegirDestino) return;
+    getEntidadesPublicas().then(setEntidades).catch(() => { setEntidades([]); setFalloCarga(true); });
+    getSolicitudesSinRegistrar().then(setProcesosPrevios).catch(() => setProcesosPrevios([]));
+  }, [puedeElegirDestino]);
+
+  // Las solicitudes de la entidad elegida, para decir si ese mes ya existe.
+  useEffect(() => {
+    setSolicitudes(null);
+    if (paraQue !== 'ENTIDAD' || !entidadId) return;
+    let vivo = true;
+    getSolicitudesDeEntidad(Number(entidadId))
+      .then((r) => { if (vivo) setSolicitudes(r.solicitudes); })
+      .catch(() => { if (vivo) setSolicitudes([]); });
+    return () => { vivo = false; };
+  }, [paraQue, entidadId]);
+
+  const departamentos = useMemo(() => {
+    const m = new Map<number, string>();
+    usuarios.forEach((u) => { if (u.department) m.set(u.department.id, u.department.name); });
+    return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  }, [usuarios]);
+
+  const entidad = entidades?.find((e) => String(e.id) === entidadId) ?? null;
+  const existente = paraQue === 'ENTIDAD' ? (solicitudes?.find((s) => s.anio === anio && s.mes === mes) ?? null) : null;
+  const nombresPrevios = [...new Set(procesosPrevios.filter((s) => s.tipoPedido === 'PROCESO').map((s) => s.entidadNombre))];
+  const falta = paraQue === 'ENTIDAD' ? !entidadId || solicitudes === null : paraQue === 'PROCESO' ? !proceso.trim() : false;
+
+  const destino = puedeElegirDestino ? (
+    <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', marginBottom: 14, background: '#f8fafc' }}>
+      <div className="form-group" style={{ marginBottom: paraQue === 'GENERAL' ? 0 : 12 }}>
+        <label>¿Para qué es? (opcional)</label>
+        <select value={paraQue} onChange={(e) => setParaQue(e.target.value as CPTipoPedido)}>
+          <option value="GENERAL">Documento general de la empresa</option>
+          <option value="ENTIDAD">Una entidad registrada</option>
+          <option value="PROCESO">Un proceso por participar</option>
+        </select>
+        {paraQue === 'GENERAL' && (
+          <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: 4 }}>No es de ninguna entidad (por ejemplo, un permiso de la empresa).</div>
+        )}
+      </div>
+      {paraQue === 'PROCESO' && (
+        <div className="form-group" style={{ marginBottom: 0 }}>
+          <label>Nombre del proceso *</label>
+          <input
+            value={proceso}
+            onChange={(e) => setProceso(e.target.value)}
+            list="pd-procesos-previos"
+            maxLength={200}
+            placeholder="Ej.: Subasta del Municipio de ..."
+            required
+          />
+          <datalist id="pd-procesos-previos">
+            {nombresPrevios.map((n) => <option key={n} value={n} />)}
+          </datalist>
+          <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: 4 }}>
+            Solo se guarda en este pedido: no se registra como entidad ni suma a tus procesos proyectados.
+          </div>
+        </div>
+      )}
+      {paraQue === 'ENTIDAD' && (
+        <>
+          <div className="form-group" style={{ marginBottom: 12 }}>
+            <label>Entidad *</label>
+            <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required>
+              <option value="">{entidades === null ? 'Cargando entidades...' : 'Elige una entidad'}</option>
+              {(entidades ?? []).map((e) => (
+                <option key={e.id} value={e.id}>{e.nombre}{e.tipo === 'PRIVADA' ? ' (privada)' : ''}</option>
+              ))}
+            </select>
+            {falloCarga && <div style={{ fontSize: '0.8rem', color: '#c53030', marginTop: 4 }}>No se pudieron cargar las entidades. Cierra la ventana y vuelve a intentar.</div>}
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <div className="form-group" style={{ flex: '1 1 160px', marginBottom: 0 }}>
+              <label>Mes *</label>
+              <select value={mes} onChange={(e) => setMes(Number(e.target.value))}>
+                {MESES_ES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+              </select>
+            </div>
+            <div className="form-group" style={{ flex: '1 1 110px', marginBottom: 0 }}>
+              <label>Año *</label>
+              <input type="number" min={2000} max={2100} value={anio} onChange={(e) => setAnio(Number(e.target.value))} required />
+            </div>
+          </div>
+          {entidadId && solicitudes !== null && (
+            <div style={{ fontSize: '0.8rem', color: '#2a4365', marginTop: 10 }}>
+              {existente
+                ? <>Ya existe la solicitud de <strong>{tituloMes(existente.anio, existente.mes, existente.periodoCiclo)}</strong> ({existente.estado === 'ENVIADA' ? 'enviada' : 'borrador'}, {existente.total} documento(s)): el documento se agrega ahí.</>
+                : <>{entidad?.nombre ?? 'Esta entidad'} todavía no tiene solicitud de <strong>{MESES_ES[mes - 1]} {anio}</strong>: se crea al guardar, en borrador. Nadie recibe aviso hasta que la envíes.</>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  ) : undefined;
+
+  return (
+    <DocumentoModal
+      titulo="Pedir documento"
+      textoGuardar="Pedir documento"
+      editando={null}
+      anio={anio}
+      mes={mes}
+      enviada={false}
+      destino={destino}
+      bloqueado={falta}
+      usuarios={usuarios}
+      departamentos={departamentos}
+      onCancel={onCancel}
+      onGuardar={async (p) => {
+        const datos = { ...p, departmentId: p.departmentId ?? undefined };
+        if (paraQue !== 'ENTIDAD') {
+          // Sin entidad registrada: el pedido nace enviado y quien debe entregarlo recibe el aviso al guardar.
+          const nombreProceso = paraQue === 'PROCESO' ? proceso.trim() : '';
+          const r = await createPedido({
+            nombre: p.nombre,
+            descripcion: p.descripcion || undefined,
+            departmentId: datos.departmentId,
+            fechaLimite: p.fechaLimite,
+            responsableIds: p.responsableIds,
+            entidadNombre: nombreProceso || undefined,
+          });
+          onCreado({ tipo: nombreProceso ? 'PROCESO' : 'GENERAL', nombre: p.nombre, paraNombre: nombreProceso, entidadId: null, solicitudId: r.solicitudId, enviada: true });
+          return;
+        }
+        const id = Number(entidadId);
+        const solicitud = existente ?? (await createSolicitud(id, { anio, mes, copiarMesAnterior: false }));
+        await addDocumentoSolicitud(solicitud.id, datos);
+        onCreado({
+          tipo: 'ENTIDAD',
+          nombre: p.nombre,
+          paraNombre: entidad?.nombre ?? '',
+          entidadId: id,
+          solicitudId: solicitud.id,
+          periodo: tituloMes(anio, mes, existente?.periodoCiclo ?? null),
+          enviada: (existente ? existente.estado : 'BORRADOR') === 'ENVIADA',
+        });
+      }}
+    />
+  );
+}

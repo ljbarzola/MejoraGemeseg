@@ -1,10 +1,14 @@
-// «Otra entidad» en Por entregar › Nuevo documento (2026-12-16): un pedido puede hacerse a nombre de una entidad que no está
-// registrada (p. ej. una subasta en la que se quiere participar). El nombre escrito vive solo en la solicitud
-// (CPSolicitudMensual.entidadNombre) y `entidadId` pasa a ser opcional. No crea entidad, ni carpeta en Drive, ni cuenta en el
+// Pedir documento (2026-12-17): un pedido puede ser general de la empresa o de un proceso por participar (p. ej. una subasta),
+// sin entidad registrada. El nombre del proceso vive solo en la solicitud (CPSolicitudMensual.entidadNombre) y `entidadId`
+// pasa a ser opcional. No crea entidad, ni carpeta en Drive, ni cuenta en el
 // dashboard. CPSolicitudMensual ya existe en producción y el despliegue no corre migraciones: se asegura al arrancar (ver
 // user-phone.schema.ts). Solo aditivo: columnas nulables y quitar el NOT NULL de entidadId (nada se borra ni se reescribe).
 export const CP_ENTREGAS_ENTIDAD_LIBRE_DDL = [
   'ALTER TABLE "CPSolicitudMensual" ADD COLUMN IF NOT EXISTS "entidadNombre" TEXT',
-  'ALTER TABLE "CPSolicitudMensual" ADD COLUMN IF NOT EXISTS "motivo" TEXT',
   'ALTER TABLE "CPSolicitudMensual" ALTER COLUMN "entidadId" DROP NOT NULL',
+  // Pedidos de otras áreas (RRHH a Operaciones…): el área que pide (nulo = Contratación Pública) y quién pidió cada
+  // documento (es quien lo aprueba o rechaza). Instantáneas sin FK.
+  'ALTER TABLE "CPSolicitudMensual" ADD COLUMN IF NOT EXISTS "areaPide" TEXT',
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "pedidoPorId" INTEGER',
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "pedidoPorNombre" TEXT',
 ];

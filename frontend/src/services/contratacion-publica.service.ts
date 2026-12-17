@@ -29,6 +29,7 @@ import type { TurnoPuesto,
   CPHistorialEntrega,
   CPRevisionIA,
   CPDocumentoBandeja,
+  CPTipoPedido,
   CPImportHorarioResultado,
   CPHorarioEjecutado,
 } from '../types/contratacion-publica';
@@ -577,19 +578,30 @@ export const createSolicitud = (
 /** Un pedido a nombre de una entidad que no está registrada (resumen para la lista). */
 export interface CPSolicitudSinRegistrarResumen extends CPSolicitudResumen {
   entidadNombre: string;
-  motivo: string | null;
+  tipoPedido?: CPTipoPedido;
 }
 
 export const getSolicitudesSinRegistrar = (): Promise<CPSolicitudSinRegistrarResumen[]> =>
   api.get(`${ENTREGAS}/solicitudes-sin-registrar`).then((r) => r.data);
 
-/** Busca o crea el pedido de ese mes para ese nombre escrito (no crea entidad ni carpeta). */
-export const createSolicitudSinRegistrar = (data: {
-  entidadNombre: string;
-  motivo?: string;
-  anio: number;
-  mes: number;
-}): Promise<CPSolicitudMensual> => api.post(`${ENTREGAS}/solicitudes-sin-registrar`, data).then((r) => r.data);
+/**
+ * Pedir un documento (cualquier área). `entidadNombre` (proceso por participar) solo lo respeta el personal de CP; sin
+ * nombre el pedido es general. El mes sale de la fecha límite. No crea entidad ni carpeta.
+ */
+export const createPedido = (data: {
+  nombre: string;
+  descripcion?: string;
+  departmentId?: number;
+  fechaLimite: string;
+  responsableIds: number[];
+  entidadNombre?: string;
+}): Promise<{ id: number; solicitudId: number }> => api.post(`${ENTREGAS}/pedidos`, data).then((r) => r.data);
+
+/** Los documentos que pedí yo (de cualquier área). */
+export const getPedidosMios = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos/mios`).then((r) => r.data);
+
+/** Todos los pedidos en curso de Contratación Pública (solo su personal). */
+export const getPedidosCP = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos`).then((r) => r.data);
 
 export const vincularSolicitud = (id: number, entidadId: number): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/solicitudes/${id}/vincular`, { entidadId }).then((r) => r.data);
@@ -646,6 +658,7 @@ export const entregarDocumento = (
 export const recordarDocumento = (id: number): Promise<{ avisados: number }> =>
   api.post(`${ENTREGAS}/documentos/${id}/recordar`).then((r) => r.data);
 
+// En un pedido de otra área responden solo `{ ok: true }` (la solicitud es de Contratación Pública): se vuelve a cargar la lista.
 export const aprobarDocumento =(id: number): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/documentos/${id}/aprobar`).then((r) => r.data);
 

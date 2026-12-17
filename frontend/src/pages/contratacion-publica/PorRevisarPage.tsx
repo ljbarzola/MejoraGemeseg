@@ -18,7 +18,7 @@ import { usePerm } from '../../contexts/PermissionsContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import SinRegistrarTag from '../../components/contratacion-publica/SinRegistrarTag';
+import TipoPedidoTag from '../../components/contratacion-publica/TipoPedidoTag';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { formatoFecha, mensajeError, tituloMes } from '../../utils/entregasCp';
 
@@ -206,7 +206,7 @@ export default function PorRevisarPage() {
                         </span>
                       )}
                     </td>
-                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span>{f.sinRegistrar && <SinRegistrarTag motivo={f.motivoPedido} />}</td>
+                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span><TipoPedidoTag tipo={f.tipoPedido} /></td>
                     <td><span className="truncate">{tituloMes(f.anio, f.mes, f.periodoCiclo)}</span></td>
                     <td>
                       <span className="truncate">{f.entregadoPorNombre ?? '—'}</span>

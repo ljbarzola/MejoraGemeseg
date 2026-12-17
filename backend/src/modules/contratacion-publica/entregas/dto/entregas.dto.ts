@@ -116,17 +116,12 @@ export class SaveCarpetaEntregasDto {
   driveFolderId: string;
 }
 
-/** Pedido a nombre de una entidad que no está registrada (Por entregar › Nuevo documento › «Otra»). */
+/** Pedido sin entidad registrada: general de la empresa (sin nombre) o de un proceso por participar (con nombre). */
 export class CreateSolicitudSinRegistrarDto {
-  @IsString()
-  @IsNotEmpty({ message: 'Escribe el nombre de la entidad.' })
-  @MaxLength(200)
-  entidadNombre: string;
-
   @IsString()
   @IsOptional()
   @MaxLength(200)
-  motivo?: string;
+  entidadNombre?: string;
 
   @IsInt()
   @Min(2000)
@@ -137,6 +132,39 @@ export class CreateSolicitudSinRegistrarDto {
   @Min(1)
   @Max(12)
   mes: number;
+}
+
+/**
+ * Pedir un documento (cualquier área). `entidadNombre` solo lo respeta el personal de Contratación Pública
+ * (proceso por participar); para el resto el pedido es siempre general. El mes sale de la fecha límite.
+ */
+export class CreatePedidoDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Escribe qué documento necesitas.' })
+  @MaxLength(200)
+  nombre: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(1000)
+  descripcion?: string;
+
+  @IsInt()
+  @IsOptional()
+  departmentId?: number;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha límite no es válida.' })
+  fechaLimite: string;
+
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsInt({ each: true })
+  responsableIds: number[];
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(200)
+  entidadNombre?: string;
 }
 
 export class VincularSolicitudDto {

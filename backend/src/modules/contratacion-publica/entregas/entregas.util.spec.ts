@@ -195,7 +195,7 @@ describe('pedidos sin entidad registrada', () => {
   it('nombreDeSolicitud usa la entidad registrada o el nombre escrito', () => {
     expect(nombreDeSolicitud({ entidad: { nombre: 'Municipio A' }, entidadNombre: null })).toBe('Municipio A');
     expect(nombreDeSolicitud({ entidad: null, entidadNombre: ' Subasta X ' })).toBe('Subasta X');
-    expect(nombreDeSolicitud({ entidad: null, entidadNombre: null })).toBe('Entidad sin registrar');
+    expect(nombreDeSolicitud({ entidad: null, entidadNombre: null })).toBe('Documento general');
   });
 
   it('enlaceDeSolicitud lleva a la entidad o, sin entidad, a Por entregar con la solicitud abierta', () => {

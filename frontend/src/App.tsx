@@ -77,6 +77,7 @@ const CajaChicaPage = lazy(() => import('./pages/contabilidad/CajaChicaPage'));
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
+const DocumentosPage = lazy(() => import('./pages/documentos/DocumentosPage'));
 const CPMisDocumentos = lazy(() => import('./pages/contratacion-publica/MisDocumentosPage'));
 const CPPorRevisar = lazy(() => import('./pages/contratacion-publica/PorRevisarPage'));
 const OpContratosList = lazy(() => import('./pages/operaciones/contratos/ContratosList'));
@@ -560,6 +561,9 @@ function AppInner() {
             </ProtectedLayout>
           }
         />
+        {/* Documentos (2026-12-17): cualquier persona entrega lo que le pidieron y pide documentos a otras. Sin
+            SectionRoute a propósito: no depende de ningún módulo; el servidor solo deja ver y entregar lo asignado. */}
+        <Route path="/documentos" element={<ProtectedLayout><DocumentosPage /></ProtectedLayout>} />
         <Route
           path="/profile"
           element={

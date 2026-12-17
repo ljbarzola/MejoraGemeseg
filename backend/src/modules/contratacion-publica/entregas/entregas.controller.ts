@@ -26,6 +26,7 @@ import { PermissionsService } from '../../permissions/permissions.service';
 import { Actor, EntregasService } from './entregas.service';
 import {
   CreateEntregaDto,
+  CreatePedidoDto,
   CreateSolicitudDto,
   CreateSolicitudSinRegistrarDto,
   EntregarDto,
@@ -88,10 +89,31 @@ export class EntregasController {
   // Van antes de las rutas con :id para que "mis-documentos" y "por-revisar"
   // no se lean como un id.
 
+  // Sin @Section: lo usa cualquier persona que reciba un pedido, tenga o no acceso a Contratación Pública. El servicio
+  // solo devuelve los documentos de los que la persona es responsable.
   @Get('mis-documentos')
-  @Section(SECCION, 'view')
   async misDocumentos(@Req() req: AuthedRequest) {
     return this.service.misDocumentos(await this.actor(req));
+  }
+
+  // Pedir un documento: cualquier persona (cada área pide lo suyo). Sin @Section: el servicio decide si el pedido puede
+  // ser de un proceso (solo personal de CP) o es general.
+  @Post('pedidos')
+  async crearPedido(@Body() dto: CreatePedidoDto, @Req() req: AuthedRequest) {
+    return this.service.crearPedido(dto, await this.actor(req));
+  }
+
+  // Lo que pedí yo (de cualquier área), para aprobarlo, rechazarlo o recordarlo.
+  @Get('pedidos/mios')
+  async pedidosMios(@Req() req: AuthedRequest) {
+    return this.service.listarPedidosMios(await this.actor(req));
+  }
+
+  // Todos los pedidos en curso de Contratación Pública, para su personal.
+  @Get('pedidos')
+  @Section(SECCION, 'write')
+  async pedidos(@Req() req: AuthedRequest) {
+    return this.service.listarPedidos(await this.actor(req));
   }
 
   @Get('por-revisar')
@@ -205,8 +227,9 @@ export class EntregasController {
     return this.service.eliminarEntrega(id, await this.actor(req));
   }
 
+  // Entregar (subir archivo, ver lo entregado, historial, entregar): sin @Section, el servicio comprueba que la persona
+  // es responsable del documento (o personal de Contratación Pública).
   @Post('documentos/:id/archivo')
-  @Section(SECCION, 'view')
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -224,7 +247,6 @@ export class EntregasController {
 
   // Vista previa o descarga del archivo entregado (ver EntregasService.obtenerArchivo).
   @Get('documentos/:id/archivo')
-  @Section(SECCION, 'view')
   async verArchivo(
     @Param('id', ParseIntPipe) id: number,
     @Query('descargar') descargar: string | undefined,
@@ -248,7 +270,6 @@ export class EntregasController {
   }
 
   @Get('documentos/:id/historial')
-  @Section(SECCION, 'view')
   async historial(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
@@ -257,7 +278,6 @@ export class EntregasController {
   }
 
   @Post('documentos/:id/entregar')
-  @Section(SECCION, 'view')
   async entregar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: EntregarDto,
@@ -267,8 +287,9 @@ export class EntregasController {
   }
 
   // Vuelve a avisar, a mano, a los responsables de un documento pendiente o rechazado.
+  // Recordar, aprobar y rechazar: sin @Section; el servicio comprueba que la persona pidió el documento (o es personal
+  // de CP en un pedido de CP).
   @Post('documentos/:id/recordar')
-  @Section(SECCION, 'write')
   async recordar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
@@ -277,7 +298,6 @@ export class EntregasController {
   }
 
   @Post('documentos/:id/aprobar')
-  @Section(SECCION, 'write')
   async aprobar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
@@ -286,7 +306,6 @@ export class EntregasController {
   }
 
   @Post('documentos/:id/rechazar')
-  @Section(SECCION, 'write')
   async rechazar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RechazarEntregaDto,

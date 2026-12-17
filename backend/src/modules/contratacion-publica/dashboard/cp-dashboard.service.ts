@@ -65,7 +65,7 @@ export class CPDashboardService {
       this.prisma.cPEntregaDocumento.findMany({
         where: {
           // Incluye los pedidos de entidades sin registrar (entidadId nulo): cuentan en Entregas, como «Otras».
-          solicitud: { companyId, OR: [{ entidadId: { in: entidadIds } }, { entidadId: null }] },
+          solicitud: { companyId, areaPide: null, OR: [{ entidadId: { in: entidadIds } }, { entidadId: null }] },
           fechaLimite: { gte: aFecha(q.desde), lte: aFecha(q.hasta) },
         },
         select: {

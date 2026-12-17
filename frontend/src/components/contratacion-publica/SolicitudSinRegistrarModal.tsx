@@ -15,6 +15,7 @@ import { getUsers, type AdminUser } from '../../services/user.service';
 import type { CPEntregaDocumento, CPSolicitudMensual } from '../../types/contratacion-publica';
 import { usePerm } from '../../contexts/PermissionsContext';
 import ConfirmDialog from '../common/ConfirmDialog';
+import TipoPedidoTag from './TipoPedidoTag';
 import ErrorBanner from '../common/ErrorBanner';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -131,8 +132,8 @@ export default function SolicitudSinRegistrarModal({
       <div className="modal modal-lg" style={{ width: "min(1040px, 94vw)", maxWidth: "94vw" }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {solicitud?.entidadNombre ?? 'Pedido'}
-            {solicitud?.sinRegistrar && <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568', fontSize: '0.7rem' }}>Sin registrar</span>}
+            {solicitud?.tipoPedido === 'GENERAL' ? 'Documentos generales de la empresa' : (solicitud?.entidadNombre ?? 'Pedido')}
+            <TipoPedidoTag tipo={solicitud?.tipoPedido} />
           </h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
@@ -142,7 +143,7 @@ export default function SolicitudSinRegistrarModal({
           {solicitud && (
             <>
               <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#718096' }}>
-                {periodo}{solicitud.motivo ? ` · ${solicitud.motivo}` : ''}
+                {periodo}
               </p>
 
               {canEdit && solicitud.entidadSugerida && (

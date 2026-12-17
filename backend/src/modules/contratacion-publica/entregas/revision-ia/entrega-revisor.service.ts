@@ -16,6 +16,7 @@ import {
   SCOPE_ENTREGAS,
 } from '../../../agents/agent-trabajadores.const';
 import { Actor, EntregasService } from '../entregas.service';
+import { puedeGestionarPedido } from '../entregas.util';
 import { CP_ENTREGA_REVISION_DDL } from './entrega-revision.schema';
 import {
   EntregaLectorService,
@@ -100,6 +101,7 @@ export class EntregaRevisorService implements OnModuleInit {
   async obtener(id: number, actor: Actor): Promise<RevisionIA | null> {
     this.exigirPersonalDeCP(actor);
     const e = await this.cargar(id, actor.companyId);
+    if (e.solicitud.areaPide) return null; // pedido de otra área: no es de Contratación Pública
     const fila = await this.prisma.cPEntregaRevisionIA.findUnique({ where: { entregaId: id } });
     if (!fila || !this.vigente(fila.entregadoAt, e.entregadoAt)) return null;
     return aVista(fila);
@@ -134,7 +136,7 @@ export class EntregaRevisorService implements OnModuleInit {
   async revisar(id: number, actor: Actor, volver = false): Promise<{ estado: string; revision: RevisionIA | null }> {
     const e = await this.cargar(id, actor.companyId);
     const esResponsable = e.responsables.some((r) => r.userId === actor.userId);
-    if (!esResponsable && !actor.puedeEscribir) throw new ForbiddenException('Este documento no te fue asignado.');
+    if (!esResponsable && !puedeGestionarPedido(e, actor)) throw new ForbiddenException('Este documento no te fue asignado.');
     if (e.estado !== 'ENTREGADO') {
       throw new BadRequestException('Solo se revisan los documentos entregados que esperan aprobación.');
     }
@@ -289,8 +291,9 @@ export class EntregaRevisorService implements OnModuleInit {
         estado: true,
         origen: true,
         entregadoAt: true,
+        pedidoPorId: true,
         responsables: { select: { userId: true } },
-        solicitud: { select: { anio: true, mes: true, entidadId: true } },
+        solicitud: { select: { anio: true, mes: true, entidadId: true, areaPide: true } },
       },
     });
     if (!e) throw new NotFoundException('Documento no encontrado');

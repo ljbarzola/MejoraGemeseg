@@ -4,6 +4,7 @@ import { getUser, removeToken } from '../../services/auth.service';
 import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { getMisDocumentos } from '../../services/contratacion-publica.service';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
@@ -107,6 +108,20 @@ export default function Sidebar() {
   // Quien llega a una pantalla de la Bitácora (por un aviso de la campana, por ejemplo) la ve abierta en el menú.
   useEffect(() => { if (enBitacora) setBitacoraOpen(true); }, [enBitacora]);
 
+  // «Documentos» (para toda persona): cuántos documentos le pidieron y siguen por entregar. Se vuelve a leer al
+  // cambiar de pantalla, así baja al entregar uno. Sin sesión de empresa (super admin) no hay pedidos.
+  const [docsPorEntregar, setDocsPorEntregar] = useState(0);
+  useEffect(() => {
+    if (isSuperAdmin) return;
+    let vigente = true;
+    getMisDocumentos()
+      .then((r) => vigente && setDocsPorEntregar(r.length))
+      .catch(() => vigente && setDocsPorEntregar(0));
+    return () => {
+      vigente = false;
+    };
+  }, [isSuperAdmin, location.pathname]);
+
   // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.
   const monitoreo = useMonitoreo();
   const alarmasSinAtender = agruparAlertas(alarmasAbiertas(monitoreo.datos)).length;
@@ -130,6 +145,8 @@ export default function Sidebar() {
 
   const navItems = [
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
+    // Pedir y entregar documentos entre áreas (2026-12-17): para toda persona, sin permiso de módulo.
+    { label: 'Documentos', path: '/documentos', icon: '📥', show: !isSuperAdmin, insignia: docsPorEntregar },
     // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente.
     { label: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS') },
     { label: 'Encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS') },
@@ -432,6 +449,9 @@ export default function Sidebar() {
           >
             <span className="sidebar-icon">{item.icon}</span>
             {!collapsed && <span className="sidebar-label">{item.label}</span>}
+            {!collapsed && !!item.insignia && item.insignia > 0 && (
+              <span className="sidebar-insignia" role="status" aria-label={`${item.insignia} por entregar`}>{item.insignia > 99 ? '99+' : item.insignia}</span>
+            )}
           </button>
         ))}
 

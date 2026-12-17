@@ -17,8 +17,6 @@ export interface DocumentoPorEntregar {
   motivoRechazo: string | null;
   /** 'ARCHIVO' = ya hay un archivo entregado antes en Drive (se pregunta si se reemplaza). */
   origen?: 'ARCHIVO' | 'ENLACE' | null;
-  /** Pedido de una entidad sin registrar: no hay carpeta de Drive, solo se entrega con un enlace. */
-  soloEnlace?: boolean;
 }
 
 export default function EntregarModal({
@@ -31,7 +29,7 @@ export default function EntregarModal({
   onEntregada: (s: CPSolicitudMensual) => void;
 }) {
   const [url, setUrl] = useState('');
-  const [origen, setOrigen] = useState<'ARCHIVO' | 'ENLACE'>(entrega.soloEnlace ? 'ENLACE' : 'ARCHIVO');
+  const [origen, setOrigen] = useState<'ARCHIVO' | 'ENLACE'>('ARCHIVO');
   const subioArchivo = useRef(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +40,7 @@ export default function EntregarModal({
 
   const entregar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!url.trim()) { setError(entrega.soloEnlace ? 'Pega el enlace del documento.' : 'Sube un archivo o pega un enlace.'); return; }
+    if (!url.trim()) { setError('Sube un archivo o pega un enlace.'); return; }
     if (hayAnterior && !queHacerConAnterior) {
       setError('Elige qué hacer con el archivo anterior: reemplazarlo o conservar ambos.');
       return;
@@ -87,15 +85,6 @@ export default function EntregarModal({
             <div style={{ marginBottom: 12 }}>
               <HistorialEntrega entregaId={entrega.id} ocultarSiVacio />
             </div>
-            {entrega.soloEnlace ? (
-              <div className="form-group">
-                <label>Enlace *</label>
-                <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://..." />
-                <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>
-                  Pega el enlace del documento o la carpeta (por ejemplo de Google Drive) y compártelo para que se pueda abrir.
-                </p>
-              </div>
-            ) : (
             <div className="form-group">
               <label>Archivo o enlace *</label>
               <FileOrLinkInput
@@ -119,7 +108,6 @@ export default function EntregarModal({
                 Lo más fácil es subir el archivo: quien lo revisa lo ve en el sistema sin pedir permisos. Si pegas un enlace (por ejemplo de Google Drive), compártelo para que se pueda abrir.
               </p>
             </div>
-            )}
             {hayAnterior && (
               <fieldset style={{ border: '2px solid var(--borde-input, #e2e8f0)', borderRadius: 10, padding: '10px 14px', margin: 0 }}>
                 <legend style={{ fontSize: '0.85rem', fontWeight: 700, padding: '0 6px' }}>

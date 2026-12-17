@@ -37,6 +37,8 @@ interface Props {
   inicioId: number;
   /** Personal de Contratación Pública: puede aprobar y rechazar. Los demás solo ven. */
   puedeRevisar: boolean;
+  /** El agente revisor solo lo ve el personal de Contratación Pública (por defecto sí). */
+  conIA?: boolean;
   onAprobar: (id: number) => Promise<void>;
   onRechazar: (id: number, motivo: string) => Promise<void>;
   onClose: () => void;
@@ -47,7 +49,7 @@ interface Props {
  * datos, el historial y la decisión. Al aprobar o rechazar pasa sola al
  * siguiente documento que falta revisar, para revisar uno tras otro sin salir.
  */
-export default function RevisionPanel({ items, inicioId, puedeRevisar, onAprobar, onRechazar, onClose }: Props) {
+export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = true, onAprobar, onRechazar, onClose }: Props) {
   const [idx, setIdx] = useState(() => Math.max(0, items.findIndex((i) => i.id === inicioId)));
   // Lo que cambió aquí adentro (la lista de `items` es una foto de cuando se abrió).
   const [cambios, setCambios] = useState<Record<number, Partial<DocumentoRevisable>>>({});
@@ -209,7 +211,7 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, onAprobar
             </div>
 
             {/* Nota del agente: solo para quien revisa (quien solo entrega no la ve). */}
-            {puedeRevisar && actual.estado !== 'PENDIENTE' && (
+            {puedeRevisar && conIA && actual.estado !== 'PENDIENTE' && (
               <RevisionIA
                 key={actual.id}
                 entregaId={actual.id}

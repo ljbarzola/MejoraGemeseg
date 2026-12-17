@@ -60,8 +60,8 @@ export class EntregaRevisorController {
     return { revision: await this.revisor.obtener(id, await this.actor(req)) };
   }
 
+  // Sin @Section: la dispara quien entrega (también de otra área); el servicio comprueba que es responsable.
   @Post('documentos/:id/revision-ia')
-  @Section(SECCION, 'view')
   async revisar(
     @Param('id', ParseIntPipe) id: number,
     @Body() body: { volver?: boolean } | undefined,

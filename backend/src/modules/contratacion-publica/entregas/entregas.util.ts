@@ -167,12 +167,53 @@ export function nombresParecidos(a: string, b: string): boolean {
   return comunes / union > 0.5;
 }
 
-/** Nombre que se muestra de una solicitud: el de la entidad registrada o, si no hay, el que se escribió. */
+/** Nombre que se muestra del pedido «general» (sin entidad ni proceso). */
+export const NOMBRE_GENERAL = 'Documento general';
+
+export type TipoPedido = 'ENTIDAD' | 'PROCESO' | 'GENERAL';
+
+/**
+ * Para qué es un pedido: de una entidad registrada (`entidadId`), de un proceso por participar (sin entidad y con el
+ * nombre escrito) o general de la empresa (sin entidad ni nombre).
+ */
+export function tipoDeSolicitud(s: { entidadId?: number | null; entidadNombre?: string | null }): TipoPedido {
+  if (s.entidadId !== null && s.entidadId !== undefined) return 'ENTIDAD';
+  return s.entidadNombre?.trim() ? 'PROCESO' : 'GENERAL';
+}
+
+/** Nombre que se muestra de una solicitud: la entidad registrada, el proceso escrito o «Documento general». */
 export function nombreDeSolicitud(s: {
   entidad?: { nombre: string } | null;
   entidadNombre?: string | null;
 }): string {
-  return s.entidad?.nombre ?? s.entidadNombre?.trim() ?? NOMBRE_SIN_REGISTRAR;
+  return s.entidad?.nombre ?? (s.entidadNombre?.trim() || NOMBRE_GENERAL);
+}
+
+/** «para X» de los avisos: el nombre de la entidad o proceso; los generales son «para la empresa». */
+export function textoPara(s: { entidad?: { nombre: string } | null; entidadNombre?: string | null }): string {
+  return s.entidad?.nombre ?? (s.entidadNombre?.trim() || 'la empresa');
+}
+
+/** Dónde entrega quien recibe un pedido: la página «Documentos», que no pide permiso de Contratación Pública. */
+export const RUTA_MIS_DOCUMENTOS = '/documentos';
+/** Dónde ve sus pedidos (y revisa lo entregado) quien pidió. */
+export const RUTA_PEDIDOS_MIOS = '/documentos?pestana=pedidos';
+
+/** Nombre de la carpeta de Drive del área que pide (pedidos que no son de Contratación Pública). */
+export function nombreAreaCarpeta(area: string): string {
+  return area.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Sin área';
+}
+
+/**
+ * Quién puede aprobar, rechazar y recordar un documento pedido: quien lo pidió y, si el pedido es de Contratación
+ * Pública (sin área que pide), el personal de CP con permiso de escribir.
+ */
+export function puedeGestionarPedido(
+  e: { pedidoPorId?: number | null; solicitud: { areaPide?: string | null } },
+  actor: { userId: number; puedeEscribir: boolean },
+): boolean {
+  if (e.pedidoPorId != null && e.pedidoPorId === actor.userId) return true;
+  return !e.solicitud.areaPide && actor.puedeEscribir;
 }
 
 /**
@@ -190,5 +231,3 @@ export function idsDeEntidades(ids: (number | null)[]): number[] {
   return ids.filter((id): id is number => id !== null);
 }
 
-export const MENSAJE_SOLO_ENLACE =
-  'Este pedido es de una entidad sin registrar, así que no hay carpeta en Drive para guardar archivos. Pega un enlace.';

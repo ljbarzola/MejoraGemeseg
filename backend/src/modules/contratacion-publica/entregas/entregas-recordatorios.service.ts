@@ -2,8 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { EntregasService } from './entregas.service';
 import {
-  enlaceDeSolicitud,
   nombreDeSolicitud,
+  RUTA_MIS_DOCUMENTOS,
+  textoPara,
   DIAS_AVISO_PREVIO,
   diasEntre,
   formatoFecha,
@@ -75,7 +76,7 @@ export class EntregasRecordatoriosService {
           d.estado === 'RECHAZADO'
             ? ' [rechazado, hay que entregarlo de nuevo]'
             : '';
-        return `• "${d.nombre}" — ${nombreDeSolicitud(d.solicitud)}, ${nombreMes(d.solicitud.mes)} de ${d.solicitud.anio}: ${cuando}${rechazado}`;
+        return `• "${d.nombre}" — ${textoPara(d.solicitud)}, ${nombreMes(d.solicitud.mes)} de ${d.solicitud.anio}: ${cuando}${rechazado}`;
       });
       const primera = docs[0].solicitud;
       await this.entregas.avisar([userId], primera.companyId, {
@@ -84,7 +85,7 @@ export class EntregasRecordatoriosService {
           docs.length === 1
             ? lineas[0].replace(/^• /, '')
             : `Tienes ${docs.length} documentos por entregar:\n${lineas.join('\n')}`,
-        link: enlaceDeSolicitud(primera.entidadId, primera.id),
+        link: RUTA_MIS_DOCUMENTOS,
         correo: true,
       });
     }
