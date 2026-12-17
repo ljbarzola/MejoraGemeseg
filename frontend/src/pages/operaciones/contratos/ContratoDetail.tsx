@@ -433,7 +433,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>VIGENCIA</div>
-            <div style={{ fontSize: '0.9rem' }}>{formatFecha(contrato.fechaInicio)} — {formatFecha(contrato.fechaFin)}</div>
+            <div style={{ fontSize: '0.9rem' }}>{contrato.sinFechas ? <span className="status-badge" style={{ background: '#fffbeb', color: '#92400e', whiteSpace: 'normal' }}>Sin fechas, por completar</span> : <>{formatFecha(contrato.fechaInicio)} — {formatFecha(contrato.fechaFin)}</>}</div>
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>VALOR TOTAL</div>

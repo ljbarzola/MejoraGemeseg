@@ -849,7 +849,7 @@ export interface InformeEconomista {
   cur: CurAtrasadoEco[];
   matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
   ordenes: OrdenEco[];
-  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[] };
+  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[]; sinFechas?: { id: number; numero: string; entidad: string; baja: boolean }[] };
   armas: { total: number; porCategoria: { categoria: string; total: number; enBodega: number }[] } | null;
 }
 

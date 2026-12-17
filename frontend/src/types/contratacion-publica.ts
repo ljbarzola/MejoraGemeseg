@@ -18,6 +18,8 @@ export const ESTADO_HORARIO_LABEL: Record<string, string> = {
 export interface CPEntidadPublica {
   id: number;
   nombre: string;
+  /** Calculado por el servidor: ACTIVA si hoy tiene una orden o contrato vigente; si no, INACTIVA (2026-12-17). */
+  estadoCalculado?: 'ACTIVA' | 'INACTIVA';
   /** Sin dato = pública. */
   tipo?: TipoEntidad;
   ruc: string | null;
@@ -191,6 +193,8 @@ export interface CPContrato {
   _count?: { puestos: number; horarios?: number; informes?: number; renovaciones?: number };
   /** El servidor lo calcula: true solo si no tiene puestos, horarios, informes ni renovaciones. */
   puedeEliminar?: boolean;
+  /** Orden cargada sin fechas reales: sus fechas guardadas son de relleno y no se muestran (2026-12-17). */
+  sinFechas?: boolean;
   /** Solo en la lista: provincia y región donde se presta el servicio (de «Datos de la orden» o de la entidad). */
   provinciaServicio?: string | null;
   regionServicio?: string | null;

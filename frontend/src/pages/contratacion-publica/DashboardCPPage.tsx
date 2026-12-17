@@ -139,6 +139,10 @@ export default function DashboardCPPage() {
     }
   }, [ancla, inf, data, pestana]);
 
+  // Órdenes sin fechas reales (también las dadas de baja), con los filtros de arriba: aviso ámbar en todas las pestañas del informe.
+  const sinFechas = inf?.datosFaltantes.sinFechas ?? [];
+  const bajas = sinFechas.filter((o) => o.baja).length;
+
   const nav: NavCP = {
     mes, tipo, region: regionEfectiva,
     tab: (tab, c) => {
@@ -235,7 +239,21 @@ export default function DashboardCPPage() {
             <Cargando error={error} onReintentar={() => void cargar()} />
           ) : (
             <>
-              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && (
+              {inf && CON_INFORME.includes(pestana) && sinFechas.length > 0 && (
+                <ul className="cp3-avisos" aria-label="Órdenes sin fechas" style={{ marginBottom: 14 }}>
+                  <li className="cp3-aviso--ambar">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>
+                      {sinFechas.length === 1
+                        ? <><strong>1 orden sin fechas</strong>: {sinFechas[0].entidad} ({sinFechas[0].numero}){sinFechas[0].baja ? ', dada de baja' : ''}. </>
+                        : <><strong>{sinFechas.length} órdenes sin fechas</strong>{bajas > 0 ? ` (${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja)` : ''}. </>}
+                      No cuentan en ningún mes hasta tener sus fechas.
+                    </span>
+                    <button type="button" onClick={() => (sinFechas.length === 1 ? navigate(`/contratacion-publica/contratos/${sinFechas[0].id}`) : nav.contratos(sinFechas.map((o) => o.id), 'Sin fechas'))}>Completar</button>
+                  </li>
+                </ul>
+              )}
+              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && sinFechas.length === 0 && (
                 <ul className="cp3-avisos" aria-label="Aviso" style={{ marginBottom: 14 }}>
                   <li className="cp3-aviso--ambar">
                     <AlertTriangle size={16} aria-hidden />

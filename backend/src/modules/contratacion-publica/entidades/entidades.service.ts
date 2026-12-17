@@ -44,12 +44,37 @@ export class CPEntidadesService {
     private readonly driveService: DriveService,
   ) {}
 
+  /**
+   * Estado CALCULADO de la entidad (2026-12-17): «ACTIVA» si hoy tiene al menos una orden o contrato vigente: activo y con hoy
+   * entre su inicio y su fin, o activo «por completar» (sin fechas reales pero en servicio, p. ej. privados cargados con
+   * horarios); si no, «INACTIVA». Una orden sin fechas dada de baja (FINALIZADO) no la activa. No se guarda: se calcula al pedir la lista o la ficha.
+   * «Archivada» sigue siendo la marca manual para esconderla; no cambia este cálculo.
+   */
+  private async entidadesVigentes(companyId: number, entidadIds?: number[]): Promise<Set<number>> {
+    const hoy = new Date(`${hoyEcuador()}T00:00:00Z`);
+    const activos = await this.prisma.cPContrato.findMany({
+      where: { companyId, estado: 'ACTIVO', ...(entidadIds ? { entidadId: { in: entidadIds } } : {}) },
+      select: { entidadId: true, numero: true, objeto: true, fechaInicio: true, fechaFin: true },
+    });
+    const sinFechas = (c: { numero: string; objeto: string | null }) =>
+      /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
+    return new Set(
+      activos
+        .filter((c) => sinFechas(c) || (c.fechaInicio <= hoy && c.fechaFin >= hoy))
+        .map((c) => c.entidadId),
+    );
+  }
+
   /** Las archivadas solo salen si se piden (checkbox "Mostrar archivadas"). */
   async findAll(companyId: number, incluirArchivadas = false) {
-    return this.prisma.cPEntidadPublica.findMany({
-      where: incluirArchivadas ? { companyId } : { companyId, archivada: false },
-      orderBy: { nombre: 'asc' },
-    });
+    const [entidades, vigentes] = await Promise.all([
+      this.prisma.cPEntidadPublica.findMany({
+        where: incluirArchivadas ? { companyId } : { companyId, archivada: false },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.entidadesVigentes(companyId),
+    ]);
+    return entidades.map((e) => ({ ...e, estadoCalculado: vigentes.has(e.id) ? 'ACTIVA' : 'INACTIVA' }));
   }
 
   async findOne(id: number, companyId: number) {
@@ -57,7 +82,8 @@ export class CPEntidadesService {
       where: { id, companyId },
     });
     if (!entidad) throw new NotFoundException('Entidad pública no encontrada');
-    return entidad;
+    const vigentes = await this.entidadesVigentes(companyId, [id]);
+    return { ...entidad, estadoCalculado: vigentes.has(id) ? 'ACTIVA' : 'INACTIVA' };
   }
 
   async create(dto: CreateEntidadDto, companyId: number) {

@@ -80,10 +80,10 @@ export default function ContratosList() {
     { key: 'provincia', etiqueta: 'Provincia', tipo: 'valores', vacio: 'Sin provincia', getValues: (c) => (c.provinciaServicio ? { valor: c.provinciaServicio, etiqueta: c.provinciaServicio } : null) },
     { key: 'region', etiqueta: 'Región', tipo: 'valores', vacio: 'Sin región', orden: Object.keys(REGION_LABEL), getValues: (c) => (c.regionServicio ? { valor: c.regionServicio, etiqueta: REGION_LABEL[c.regionServicio] ?? c.regionServicio } : null) },
     { key: 'puestos', etiqueta: 'Puestos', tipo: 'numero', getValue: (c) => c._count?.puestos ?? 0 },
-    { key: 'fechaInicio', etiqueta: 'Fecha de inicio', tipo: 'fecha', getValue: (c) => c.fechaInicio },
-    { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', getValue: (c) => c.fechaFin },
+    { key: 'fechaInicio', etiqueta: 'Fecha de inicio', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio) },
+    { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaFin) },
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
-    { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => c.fechaInicio, getFin: (c) => c.fechaFin },
+    { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio), getFin: (c) => c.fechaFin },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABEL[c.estado] || c.estado }) },
   ], { inicial: filtrosDeEnlace(searchParams) });
 
@@ -214,8 +214,14 @@ export default function ContratosList() {
                     <td><span className="truncate">{c.objeto}</span></td>
                     <td>{c.provinciaServicio ?? <span style={{ color: '#a0aec0' }}>—</span>}</td>
                     <td>{c._count?.puestos ?? 0}</td>
-                    <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaInicio)}</td>
-                    <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaFin)}</td>
+                    {c.sinFechas ? (
+                      <td colSpan={2} style={{ fontSize: '0.82rem' }}><span className="status-badge" style={{ background: '#fffbeb', color: '#92400e', whiteSpace: 'normal' }}>Sin fechas, por completar</span></td>
+                    ) : (
+                      <>
+                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaInicio)}</td>
+                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaFin)}</td>
+                      </>
+                    )}
                     <td>
                       <span className="status-badge" style={{ background: ESTADO_COLOR[c.estado]?.bg, color: ESTADO_COLOR[c.estado]?.fg }}>
                         {ESTADO_LABEL[c.estado] || c.estado}

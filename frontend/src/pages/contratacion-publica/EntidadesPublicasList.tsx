@@ -243,8 +243,12 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const columnasFiltro: ColumnaFiltro<CPEntidadPublica>[] = [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (e) => e.nombre },
     {
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'ARCHIVADA'],
-      getValues: (e) => ({ valor: e.archivada ? 'ARCHIVADA' : 'ACTIVA', etiqueta: e.archivada ? 'Archivada' : 'Activa' }),
+      // Estado CALCULADO (2026-12-17): Activa = hoy tiene una orden o contrato vigente; Inactiva = no. «Archivada» es la marca
+      // manual para esconderla: al abrir se ven activas e inactivas (como antes, sin las archivadas).
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA', 'ARCHIVADA'],
+      getValues: (e) => (e.archivada
+        ? { valor: 'ARCHIVADA', etiqueta: 'Archivada' }
+        : e.estadoCalculado === 'ACTIVA' ? { valor: 'ACTIVA', etiqueta: 'Activa' } : { valor: 'INACTIVA', etiqueta: 'Inactiva' }),
     },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (e) => ({ valor: e.tipo ?? 'PUBLICA', etiqueta: (e.tipo ?? 'PUBLICA') === 'PRIVADA' ? 'Privada' : 'Pública' }) },
     { key: COL_SECTOR, etiqueta: 'Sector', tipo: 'valores', vacio: 'Sin dato', getValues: (e) => e.sector || null },
@@ -261,7 +265,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       return { key, etiqueta: c.nombre, tipo: 'texto', getValue: (e) => { const v = dato(e); return v === undefined || v === null ? null : String(v); } };
     }),
   ];
-  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
+  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA', 'INACTIVA']), ...filtrosDeEnlace(params) } });
 
   // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
   const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(params));
@@ -571,8 +575,16 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                           <Building2 size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
                           {e.nombre}
                         </span>
-                        {e.archivada && (
+                        {e.archivada ? (
                           <span className="status-badge" style={{ flex: '0 0 auto', background: '#edf2f7', color: '#4a5568' }}>Archivada</span>
+                        ) : e.estadoCalculado && (
+                          <span
+                            className="status-badge"
+                            title={e.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
+                            style={e.estadoCalculado === 'ACTIVA' ? { flex: '0 0 auto', background: '#f0fff4', color: '#276749' } : { flex: '0 0 auto', background: '#edf2f7', color: '#4a5568' }}
+                          >
+                            {e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
+                          </span>
                         )}
                       </div>
                     </td>

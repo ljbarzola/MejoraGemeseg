@@ -24,10 +24,15 @@ const hoyLocal = () => {
 };
 const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
 
+/** Orden cargada sin fechas reales (número «POR COMPLETAR…» u objeto con «fechas provisionales»): sus fechas no se muestran. */
+const esSinFechas = (c: { numero: string; objeto?: string | null }) =>
+  /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
+
 /** El estado de un contrato en palabras de pantalla (igual que «Contratos por estado» del Dashboard). */
-function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string }) {
+function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string; numero: string; objeto?: string | null }) {
   const hoy = hoyLocal();
   if (c.estado !== 'ACTIVO') return { texto: 'Finalizado', bg: '#edf2f7', fg: '#4a5568' };
+  if (esSinFechas(c)) return { texto: 'Por completar', bg: '#fffbeb', fg: '#92400e' };
   if (c.fechaFin < hoy) return { texto: 'Vencido sin cerrar', bg: '#fff5f5', fg: '#c53030' };
   if (c.fechaInicio > hoy) return { texto: 'Por iniciar', bg: '#ebf8ff', fg: '#2c5282' };
   const d = diasEntre(hoy, c.fechaFin);
@@ -107,6 +112,15 @@ export default function EntidadResumen({
             <span className="status-badge" style={entidad.tipo === 'PRIVADA' ? { background: '#fffaf0', color: '#9c4221' } : { background: '#ebf8ff', color: '#2c5282' }}>
               {entidad.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
             </span>
+            {entidad.estadoCalculado && (
+              <span
+                className="status-badge"
+                title={entidad.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
+                style={entidad.estadoCalculado === 'ACTIVA' ? { background: '#f0fff4', color: '#276749' } : { background: '#edf2f7', color: '#4a5568' }}
+              >
+                {entidad.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
+              </span>
+            )}
             {entidad.archivada && <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Archivada</span>}
           </h3>
           <div className="acciones-iconos" style={{ display: 'flex', gap: 6 }}>
@@ -166,7 +180,7 @@ export default function EntidadResumen({
                         </a>
                         <div style={{ fontSize: '0.75rem', color: '#718096' }}>{c.objeto}{c.tipoCompra ? ` · ${c.tipoCompra}` : ''}</div>
                       </td>
-                      <td>{formatoDia(c.fechaInicio)} – {formatoDia(c.fechaFin)}</td>
+                      <td>{esSinFechas(c) ? <span style={{ color: '#92400e' }}>Sin fechas, por completar</span> : <>{formatoDia(c.fechaInicio)} – {formatoDia(c.fechaFin)}</>}</td>
                       <td>{c.valorTotal ? dinero(c.valorTotal) : <span style={{ color: '#a0aec0' }}>Sin valor</span>}</td>
                       <td>{c.puestos}</td>
                       <td><span className="status-badge" style={{ background: e.bg, color: e.fg }}>{e.texto}</span></td>

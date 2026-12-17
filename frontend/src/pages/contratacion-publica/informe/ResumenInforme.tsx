@@ -78,7 +78,8 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
             <button type="button" onClick={() => nav.contratos(vence.en90.ids, queFiltros(nav, `Vencen en 90 días desde el ${corte}`))}>Ver cuáles</button>
           </li>
         )}
-        {df.porCompletar > 0 && (
+        {/* Con la lista de órdenes sin fechas (2026-12-17) el aviso va arriba, en todas las pestañas: aquí no se repite. */}
+        {df.porCompletar > 0 && !df.sinFechas && (
           <li className="cp3-aviso--ambar">
             <AlertTriangle size={16} aria-hidden />
             <span><strong>{df.porCompletar}</strong> contratos por completar (sin fechas reales)</span>

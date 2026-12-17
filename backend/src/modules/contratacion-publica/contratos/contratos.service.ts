@@ -55,6 +55,13 @@ export const MENSAJE_ADJUNTO_NO_DISPONIBLE =
 export const sePuedeEliminar = (c: { puestos: number; horarios: number; informes: number; renovaciones: number }) =>
   c.puestos + c.horarios + c.informes + c.renovaciones === 0;
 
+/**
+ * Orden cargada sin fechas reales (2026-12-17): número «POR COMPLETAR…» u objeto con «fechas provisionales». Sus fechas guardadas
+ * son de relleno: la pantalla muestra «Sin fechas, por completar» y no cuenta en ningún mes (misma regla del Dashboard).
+ */
+const esSinFechas = (c: { numero: string; objeto: string | null }) =>
+  /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
+
 @Injectable()
 export class CPContratosService {
   private readonly logger = new Logger(CPContratosService.name);
@@ -114,7 +121,7 @@ export class CPContratosService {
     return contratos.map((c) => {
       const s = servicio.get(c.id);
       const provinciaServicio = s?.provincia ?? c.entidad?.provincia ?? null;
-      return { ...c, puedeEliminar: sePuedeEliminar(c._count), provinciaServicio, regionServicio: s?.region ?? regionDeProvincia(provinciaServicio) };
+      return { ...c, puedeEliminar: sePuedeEliminar(c._count), sinFechas: esSinFechas(c), provinciaServicio, regionServicio: s?.region ?? regionDeProvincia(provinciaServicio) };
     });
   }
 
@@ -132,7 +139,7 @@ export class CPContratosService {
       },
     });
     if (!contrato) throw new NotFoundException('Contrato no encontrado');
-    return { ...contrato, puedeEliminar: sePuedeEliminar(contrato._count) };
+    return { ...contrato, puedeEliminar: sePuedeEliminar(contrato._count), sinFechas: esSinFechas(contrato) };
   }
 
   async create(dto: CreateContratoDto, companyId: number, createdBy: number) {
