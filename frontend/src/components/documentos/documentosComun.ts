@@ -4,7 +4,7 @@ import { tituloMes } from '../../utils/entregasCp';
 
 /** Qué se muestra en la columna «Para»: la entidad, el proceso o, en un pedido general, «Documento general». */
 export const paraDe = (f: CPDocumentoBandeja): string =>
-  f.tipoPedido === 'GENERAL' ? 'Documento general' : f.entidadNombre;
+  f.tipoPedido === 'GENERAL' ? 'General' : f.entidadNombre;
 
 /** Quién pidió el documento: la persona y su área («Contratación Pública» si no hay otra). */
 export const pidioDe = (f: CPDocumentoBandeja): string => {

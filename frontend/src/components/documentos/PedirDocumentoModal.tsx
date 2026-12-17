@@ -160,6 +160,7 @@ export default function PedirDocumentoModal({
       enviada={false}
       destino={destino}
       bloqueado={falta}
+      sinArea
       usuarios={usuarios}
       departamentos={departamentos}
       onCancel={onCancel}

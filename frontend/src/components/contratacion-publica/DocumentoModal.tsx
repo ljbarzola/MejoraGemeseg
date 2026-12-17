@@ -32,6 +32,7 @@ export default function DocumentoModal({
   enviada,
   destino,
   bloqueado = false,
+  sinArea = false,
   usuarios,
   departamentos,
   onCancel,
@@ -49,6 +50,8 @@ export default function DocumentoModal({
   destino?: ReactNode;
   /** Impide guardar (falta elegir la entidad, por ejemplo). */
   bloqueado?: boolean;
+  /** Oculta el selector «Área» del documento (en «Pedir documento» el área que pide se toma sola de quien pide). */
+  sinArea?: boolean;
   usuarios: AdminUser[];
   departamentos: { id: number; name: string }[];
   onCancel: () => void;
@@ -127,13 +130,15 @@ export default function DocumentoModal({
               <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={2} placeholder="Qué debe contener o cualquier indicación" />
             </div>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>Área</label>
-                <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
-                  <option value="">Sin área</option>
-                  {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </div>
+              {!sinArea && (
+                <div className="form-group" style={{ flex: '1 1 200px' }}>
+                  <label>Área</label>
+                  <select value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
+                    <option value="">Sin área</option>
+                    {departamentos.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+              )}
               <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>Fecha límite *</label>
                 <DateInput value={fechaLimite} onChange={(v) => { setFechaLimite(v); setFechaTocada(true); }} required />

@@ -7,11 +7,12 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
 import RevisionPanel from '../contratacion-publica/RevisionPanel';
+import ParaCelda from './ParaCelda';
 import TipoPedidoTag from '../contratacion-publica/TipoPedidoTag';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError, tituloMes } from '../../utils/entregasCp';
+import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError } from '../../utils/entregasCp';
 import { aRevisable, paraDe, pidioDe } from './documentosComun';
 
 // Entregados (por revisar) primero, luego rechazados, atrasados y pendientes; lo aprobado al final.
@@ -120,13 +121,13 @@ export default function PedidosTabla({
               <table className="tasks-table resizable-table" ref={tablaRef}>
                 <thead>
                   <tr>
-                    <th {...thProps('nombre')} style={{ width: conPidio ? '20%' : '24%' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
+                    <th {...thProps('nombre')} style={{ width: conPidio ? '18%' : '23%' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
                     <th {...thProps('para')} style={{ width: '15%' }}>Para <ColumnFilter cf={cf} col="para" orden={ordenDe('para')} /></th>
-                    {conPidio && <th {...thProps('pidio')} style={{ width: '14%' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>}
-                    <th {...thProps('responsables')} style={{ width: '16%' }}>Responsables <ColumnFilter cf={cf} col="responsables" orden={ordenDe('responsables')} /></th>
-                    <th {...thProps('fechaLimite')} style={{ width: '11%' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>
+                    {conPidio && <th {...thProps('pidio')} style={{ width: '20%' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>}
+                    <th {...thProps('responsables')} style={{ width: conPidio ? '14%' : '18%' }}>Responsables <ColumnFilter cf={cf} col="responsables" orden={ordenDe('responsables')} /></th>
+                    <th {...thProps('fechaLimite')} style={{ width: '10%' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>
                     <th {...thProps('prioridad')} style={{ width: '13%' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>
-                    <th style={{ textAlign: 'right', width: '14%' }}>Acciones</th>
+                    <th style={{ textAlign: 'right', width: '16%' }}>Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -140,15 +141,16 @@ export default function PedidosTabla({
                         {f.descripcion && <div style={{ fontSize: '0.75rem', color: '#718096' }}>{f.descripcion}</div>}
                       </td>
                       <td>
-                        <span className="truncate" title={paraDe(f)}>
-                          {onAbrirPedido && f.tipoPedido !== 'GENERAL' ? (
-                            <a className="enlace-tabla" href="#abrir" onClick={(e) => { e.preventDefault(); onAbrirPedido(f); }}>{paraDe(f)}</a>
-                          ) : paraDe(f)}
-                        </span>
-                        <TipoPedidoTag tipo={f.tipoPedido} />
-                        <div style={{ fontSize: '0.72rem', color: '#718096' }}>{tituloMes(f.anio, f.mes, f.periodoCiclo)}</div>
+                        {onAbrirPedido && f.tipoPedido !== 'GENERAL' ? (
+                          <>
+                            <span className="truncate" title={paraDe(f)}>
+                              <a className="enlace-tabla" href="#abrir" onClick={(e) => { e.preventDefault(); onAbrirPedido(f); }}>{paraDe(f)}</a>
+                            </span>
+                            <TipoPedidoTag tipo={f.tipoPedido} conEntidad />
+                          </>
+                        ) : <ParaCelda f={f} />}
                       </td>
-                      {conPidio && <td><span className="truncate" title={pidioDe(f)}>{pidioDe(f)}</span></td>}
+                      {conPidio && <td><span title={pidioDe(f)}>{pidioDe(f)}</span></td>}
                       <td><span className="truncate" title={(f.responsablesNombres ?? []).join(', ')}>{(f.responsablesNombres ?? []).join(', ') || '—'}</span></td>
                       <td>
                         {formatoFecha(f.fechaLimite)}

@@ -5,11 +5,11 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import EntregarModal from '../contratacion-publica/EntregarModal';
 import RevisionPanel from '../contratacion-publica/RevisionPanel';
-import TipoPedidoTag from '../contratacion-publica/TipoPedidoTag';
+import ParaCelda from './ParaCelda';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, tituloMes } from '../../utils/entregasCp';
+import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha } from '../../utils/entregasCp';
 import { aRevisable, paraDe, pidioDe, prioridad } from './documentosComun';
 
 /**
@@ -84,11 +84,11 @@ export default function PorEntregarTabla({
             <table className="tasks-table resizable-table" ref={tablaRef}>
               <thead>
                 <tr>
-                  <th {...thProps('nombre')} style={{ width: '24%' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
-                  <th {...thProps('para')} style={{ width: '17%' }}>Para <ColumnFilter cf={cf} col="para" orden={ordenDe('para')} /></th>
-                  <th {...thProps('pidio')} style={{ width: '17%' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>
+                  <th {...thProps('nombre')} style={{ width: '23%' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
+                  <th {...thProps('para')} style={{ width: '13%' }}>Para <ColumnFilter cf={cf} col="para" orden={ordenDe('para')} /></th>
+                  <th {...thProps('pidio')} style={{ width: '24%' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>
                   <th {...thProps('fechaLimite')} style={{ width: '11%' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>
-                  <th {...thProps('prioridad')} style={{ width: '14%' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>
+                  <th {...thProps('prioridad')} style={{ width: '12%' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>
                   <th style={{ textAlign: 'right', width: '17%' }}>Acciones</th>
                 </tr>
               </thead>
@@ -102,12 +102,8 @@ export default function PorEntregarTabla({
                       <span className="truncate" title={f.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{f.nombre}</span>
                       {f.descripcion && <div style={{ fontSize: '0.75rem', color: '#718096' }}>{f.descripcion}</div>}
                     </td>
-                    <td>
-                      <span className="truncate" title={paraDe(f)}>{paraDe(f)}</span>
-                      <TipoPedidoTag tipo={f.tipoPedido} />
-                      <div style={{ fontSize: '0.72rem', color: '#718096' }}>{tituloMes(f.anio, f.mes, f.periodoCiclo)}</div>
-                    </td>
-                    <td><span className="truncate" title={pidioDe(f)}>{pidioDe(f)}</span></td>
+                    <td><ParaCelda f={f} /></td>
+                    <td><span title={pidioDe(f)}>{pidioDe(f)}</span></td>
                     <td>
                       {formatoFecha(f.fechaLimite)}
                       {f.vencida && <div style={{ color: '#c53030', fontWeight: 700, fontSize: '0.72rem' }}>Vencido</div>}
