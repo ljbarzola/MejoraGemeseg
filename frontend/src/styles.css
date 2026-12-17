@@ -6553,3 +6553,16 @@ textarea.chat-input {
 .contratos-tabla td:nth-child(1) { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contratos-tabla td:nth-child(2) { white-space: normal; }
 .contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; }
+
+/* Campos numéricos (2026-12-17): sin las flechas del navegador. En columnas angostas tapaban el valor (p. ej. la cantidad de una
+   factura) y casi nadie las usa; con el teclado las flechas arriba/abajo siguen funcionando. Cifras alineadas para leerlas bien. */
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+input[type='number']::-webkit-outer-spin-button,
+input[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}

@@ -67,3 +67,5 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 ### Gráficos mensuales (2026-12-15)
 - Todo gráfico de evolución mes a mes usa `components/evolucion/LineaMensual.tsx` (vía `GraficoEvolucion`), no un SVG nuevo: selector 6/12/24 meses, unidad, comparación con el mes y el año anterior, tooltip, vacío y exportar. Tramo punteado = meses reconstruidos o mes en curso. Detalle: `evolucion.md`.
+
+- **Botones-icono y números (2026-12-17):** un botón solo-ícono es `btn-secondary icon-btn`, nunca `icon-btn` solo (`icon-btn` solo da el tamaño: sin `btn-secondary` el botón sale con el estilo por defecto del navegador, como el de borrar línea en facturas). Los `<input type="number">` no llevan flechas del navegador (regla global en `styles.css`); en tablas angostas usa padding compacto y alinea a la derecha para que el valor se vea completo. El buscador de clientes muestra nombre y, al lado, su RUC o cédula.

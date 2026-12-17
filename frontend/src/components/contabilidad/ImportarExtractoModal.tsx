@@ -198,7 +198,7 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
                         </select>
                       </td>
                       <td><input type="number" min={0} step="0.01" value={f.monto} onChange={(e) => setFila(f.id, { monto: e.target.value })} style={{ ...campo, textAlign: 'right', fontFamily: 'monospace', ...(!(Number(f.monto) > 0) ? { borderColor: '#e53e3e' } : {}) }} aria-label="Monto" /></td>
-                      <td><button type="button" className="icon-btn" onClick={() => setFilasIA((fs) => (fs ? fs.filter((x) => x.id !== f.id) : fs))} title="Quitar esta fila" aria-label="Quitar esta fila"><Trash2 size={15} /></button></td>
+                      <td><button type="button" className="btn-secondary icon-btn" onClick={() => setFilasIA((fs) => (fs ? fs.filter((x) => x.id !== f.id) : fs))} title="Quitar esta fila" aria-label="Quitar esta fila"><Trash2 size={15} /></button></td>
                     </tr>
                   );
                 })}

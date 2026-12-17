@@ -115,7 +115,7 @@ export default function NotaCreditoModal({
                 <td style={{ textAlign: 'center' }}>{l.ivaPct}%</td>
                 <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{dinero(calc.totales[i])}</td>
                 <td>
-                  <button type="button" className="icon-btn" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))} aria-label="Quitar línea" title="Quitar línea">
+                  <button type="button" className="btn-secondary icon-btn" onClick={() => setLineas((ls) => ls.filter((_, j) => j !== i))} aria-label="Quitar línea" title="Quitar línea">
                     <Trash2 size={15} />
                   </button>
                 </td>

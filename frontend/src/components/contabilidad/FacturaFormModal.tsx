@@ -12,8 +12,19 @@ import CampoEmpresa from './CampoEmpresa';
 import OrdenCpSelector from './OrdenCpSelector';
 
 interface LineaEditable { codigo: string; descripcion: string; cantidad: string; precioUnitario: string; ivaPct: number }
-const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0 };
+// Campos de la tabla «Detalle»: compactos (como en la nota de crédito) para que el valor se vea completo; los números van a la derecha.
+const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0, padding: '5px 8px', fontSize: 13 };
+const CAMPO_NUM: CSSProperties = { ...CAMPO_LINEA, textAlign: 'right' };
 const LINEA_VACIA = (): LineaEditable => ({ codigo: '', descripcion: '', cantidad: '1', precioUnitario: '', ivaPct: 15 });
+
+/** «RUC» o «Cédula» según el tipo guardado o la longitud de la identificación (para mostrarla junto al nombre). */
+const etiquetaIdentificacion = (c: { ruc: string | null; tipoIdentificacion: string | null }) => {
+  const t = (c.tipoIdentificacion ?? '').toUpperCase();
+  if (t === 'PASAPORTE') return 'Pasaporte';
+  if (t === 'CEDULA') return 'Cédula';
+  if (t === 'RUC') return 'RUC';
+  return (c.ruc ?? '').replace(/\D/g, '').length === 13 ? 'RUC' : 'Cédula';
+};
 
 /** Tipo de identificación de un cliente de Ventas: el guardado, o el que sale de la longitud de su RUC / cédula. */
 function tipoDeCliente(c: ClienteBusqueda): FacturaTipoId {
@@ -198,8 +209,11 @@ export default function FacturaFormModal({
                 onClick={() => elegirCliente(c)}
                 style={{ display: 'flex', justifyContent: 'space-between', gap: 10, width: '100%', textAlign: 'left', padding: '8px 12px', background: 'none', border: 0, borderBottom: '1px solid #f1f5f9', cursor: 'pointer', fontSize: 13 }}
               >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
-                <span style={{ color: '#718096', fontFamily: 'monospace' }}>{c.ruc || 'sin RUC'}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {c.name}
+                  {c.razonSocial && c.razonSocial.trim().toLowerCase() !== c.name.trim().toLowerCase() && <small style={{ color: '#718096' }}> · {c.razonSocial}</small>}
+                </span>
+                <span style={{ flex: '0 0 auto', color: '#718096', fontFamily: 'monospace' }}>{c.ruc ? `${etiquetaIdentificacion(c)} ${c.ruc}` : 'sin RUC ni cédula'}</span>
               </button>
             ))}
           </div>
@@ -259,9 +273,9 @@ export default function FacturaFormModal({
             <colgroup>
               <col style={{ width: 90 }} />
               <col />
-              <col style={{ width: 80 }} />
-              <col style={{ width: 110 }} />
               <col style={{ width: 84 }} />
+              <col style={{ width: 120 }} />
+              <col style={{ width: 92 }} />
               <col style={{ width: 95 }} />
               <col style={{ width: 40 }} />
             </colgroup>
@@ -281,8 +295,8 @@ export default function FacturaFormModal({
                 <tr key={i}>
                   <td><input style={CAMPO_LINEA} value={l.codigo} onChange={(e) => cambiarLinea(i, { codigo: e.target.value })} maxLength={30} aria-label="Código" /></td>
                   <td><input style={CAMPO_LINEA} value={l.descripcion} onChange={(e) => cambiarLinea(i, { descripcion: e.target.value })} maxLength={300} aria-label="Descripción" /></td>
-                  <td><input style={CAMPO_LINEA} type="number" min={0} step="any" value={l.cantidad} onChange={(e) => cambiarLinea(i, { cantidad: e.target.value })} aria-label="Cantidad" /></td>
-                  <td><input style={CAMPO_LINEA} type="number" min={0} step="0.01" value={l.precioUnitario} onChange={(e) => cambiarLinea(i, { precioUnitario: e.target.value })} aria-label="Precio unitario" /></td>
+                  <td><input style={CAMPO_NUM} type="number" min={0} step="any" value={l.cantidad} onChange={(e) => cambiarLinea(i, { cantidad: e.target.value })} aria-label="Cantidad" /></td>
+                  <td><input style={CAMPO_NUM} type="number" min={0} step="0.01" value={l.precioUnitario} onChange={(e) => cambiarLinea(i, { precioUnitario: e.target.value })} aria-label="Precio unitario" /></td>
                   <td>
                     <select style={CAMPO_LINEA} value={l.ivaPct} onChange={(e) => cambiarLinea(i, { ivaPct: Number(e.target.value) })} aria-label="IVA">
                       <option value={15}>15%</option>
@@ -291,7 +305,7 @@ export default function FacturaFormModal({
                   </td>
                   <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{dinero(calc.totales[i])}</td>
                   <td>
-                    <button type="button" className="icon-btn" onClick={() => setLineas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [LINEA_VACIA()]))} aria-label="Quitar línea" title="Quitar línea">
+                    <button type="button" className="btn-secondary icon-btn" onClick={() => setLineas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [LINEA_VACIA()]))} aria-label="Quitar línea" title="Quitar línea">
                       <Trash2 size={15} />
                     </button>
                   </td>
