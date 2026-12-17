@@ -1,11 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  CODIGO_VIGENCIA_MS,
-  generarCodigo,
-  hashear,
-  normalizarCodigo,
-} from '../bitacora/bitacora-extension.util';
 import {
   ETIQUETA_ROL,
   type RolViaje,
@@ -18,8 +12,6 @@ import {
   normalizarCedula,
   texto,
 } from './custodias-campo-seguridad.util';
-
-const MAX_NOMBRE = 60;
 
 /** Datos del viaje que importan para asignar celular y custodio a cargo. */
 export interface PersonalDeViaje {
@@ -51,20 +43,6 @@ export function personasDelViaje(v: PersonalDeViaje): { rol: RolViaje; nombre: s
   })).filter((p) => !!p.nombre);
 }
 
-export interface DispositivoFila {
-  id: number;
-  nombre: string;
-  creadoEn: Date;
-  ultimoUso: Date | null;
-  revocadoEn: Date | null;
-  viajeId: number | null;
-  numeroGuia: string | null;
-  estado: string | null;
-  fechaHoraSalida?: Date | null;
-  /** Viajes sin llegar asignados al celular (el que va en camino más los programados). */
-  abiertos?: number | null;
-}
-
 export interface PinFila {
   cedula: string;
   nombre: string;
@@ -73,183 +51,33 @@ export interface PinFila {
 }
 
 /**
- * Celulares de la empresa y PIN de los custodios (2026-11-24, Fase 2), vistos desde la oficina. Solo se guarda el
- * hash del token del celular y el hash del PIN (scrypt): ninguno de los dos se puede volver a ver.
+ * PIN de los custodios y personal de cada viaje, vistos desde la oficina. Desde 2026-12-17 ya no hay celulares
+ * registrados (se quitó «Celulares»): el custodio entra desde cualquier celular con su cédula y su PIN. Solo se guarda
+ * el hash del PIN (scrypt): no se puede volver a ver. El nombre del archivo y de la clase se dejan por compatibilidad.
  */
 @Injectable()
 export class CustodiasDispositivosService {
-  private readonly logger = new Logger(CustodiasDispositivosService.name);
-
   constructor(private readonly prisma: PrismaService) {}
 
-  // ───────────────────────────── Celulares ─────────────────────────────
-
-  /** Código de un solo uso (10 minutos) para vincular un celular nuevo. */
-  async crearCodigo(companyId: number, userId: number, nombreCrudo: unknown): Promise<{ codigo: string; expiraEn: string }> {
-    const nombre = texto(nombreCrudo, MAX_NOMBRE);
-    if (!nombre) throw new BadRequestException('Escribe un nombre para el celular.');
-    // Los códigos vencidos de la empresa ya no sirven para nada.
-    await this.prisma.$executeRaw`
-      DELETE FROM "CustodiaDispositivoCodigo" WHERE "companyId" = ${companyId} AND "expiraEn" < now()`;
-    const expiraEn = new Date(Date.now() + CODIGO_VIGENCIA_MS);
-    for (let intento = 0; intento < 5; intento++) {
-      const codigo = generarCodigo();
-      const codigoHash = hashear(normalizarCodigo(codigo) as string);
-      try {
-        await this.prisma.$executeRaw`
-          INSERT INTO "CustodiaDispositivoCodigo" ("companyId", "nombre", "codigoHash", "expiraEn", "creadoPor")
-          VALUES (${companyId}, ${nombre}, ${codigoHash}, ${expiraEn}, ${userId})`;
-        return { codigo, expiraEn: expiraEn.toISOString() };
-      } catch (err) {
-        // Dos códigos iguales a la vez son casi imposibles; si pasa, se genera otro.
-        this.logger.warn(`No se pudo guardar el código de vinculación (intento ${intento + 1}): ${(err as Error).message}`);
+  /**
+   * Una persona va en un solo viaje en camino a la vez (antes era «un celular, un viaje en camino»): se llama cuando el
+   * viaje pasa a ir en camino. Los viajes programados (listos) no chocan.
+   */
+  async exigirPersonalLibre(companyId: number, viajeId: number) {
+    const filas = await this.prisma.$queryRaw<(PersonalDeViaje & { id: number; numeroGuia: string })[]>`
+      SELECT "id", "numeroGuia", "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
+             "custodio3Name", "custodio3Cedula", "custodio4Name", "custodio4Cedula"
+      FROM "Custodia"
+      WHERE "companyId" = ${companyId} AND ("id" = ${viajeId} OR ("estado" = 'EN_CAMINO' AND "id" <> ${viajeId}))`;
+    const propio = filas.find((f) => f.id === viajeId);
+    if (!propio) return;
+    const mias = new Set(personasDelViaje(propio).map((p) => p.cedula).filter(Boolean));
+    for (const otro of filas) {
+      if (otro.id === viajeId) continue;
+      const choca = personasDelViaje(otro).find((p) => p.cedula && mias.has(p.cedula));
+      if (choca) {
+        throw new ConflictException(`${choca.nombre} sigue en camino con el viaje ${otro.numeroGuia}. Marca primero su llegada.`);
       }
-    }
-    throw new BadRequestException('No se pudo generar el código. Inténtalo de nuevo.');
-  }
-
-  /**
-   * «Vincular de nuevo»: un código de 10 minutos para el MISMO celular (mismo registro y nombre, así los viajes
-   * viejos siguen apuntando a él). Al escribirlo en el celular, vuelve a quedar activo con un token nuevo; el viejo
-   * sigue sin valer.
-   */
-  async crearCodigoVincularDeNuevo(
-    companyId: number,
-    userId: number,
-    id: number,
-  ): Promise<{ codigo: string; expiraEn: string; nombre: string }> {
-    const filas = await this.prisma.$queryRaw<{ nombre: string; revocadoEn: Date | null }[]>`
-      SELECT "nombre", "revocadoEn" FROM "CustodiaDispositivo" WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-    const celular = filas[0];
-    if (!celular) throw new NotFoundException('Celular no encontrado.');
-    // Si todavía estaba vinculado (se reinició el celular o se borró la app), se desvincula aquí mismo: el token viejo
-    // deja de servir y las sesiones abiertas se cierran; así «Vincular de nuevo» es un solo paso.
-    if (!celular.revocadoEn) await this.desvincular(companyId, id);
-    // Los códigos vencidos y los que ya había pedido para este mismo celular dejan de servir.
-    await this.prisma.$executeRaw`
-      DELETE FROM "CustodiaDispositivoCodigo"
-      WHERE "companyId" = ${companyId} AND ("expiraEn" < now() OR "dispositivoId" = ${id})`;
-    const expiraEn = new Date(Date.now() + CODIGO_VIGENCIA_MS);
-    for (let intento = 0; intento < 5; intento++) {
-      const codigo = generarCodigo();
-      const codigoHash = hashear(normalizarCodigo(codigo) as string);
-      try {
-        await this.prisma.$executeRaw`
-          INSERT INTO "CustodiaDispositivoCodigo" ("companyId", "nombre", "codigoHash", "expiraEn", "creadoPor", "dispositivoId")
-          VALUES (${companyId}, ${celular.nombre}, ${codigoHash}, ${expiraEn}, ${userId}, ${id})`;
-        return { codigo, expiraEn: expiraEn.toISOString(), nombre: celular.nombre };
-      } catch (err) {
-        this.logger.warn(`No se pudo guardar el código para vincular de nuevo (intento ${intento + 1}): ${(err as Error).message}`);
-      }
-    }
-    throw new BadRequestException('No se pudo generar el código. Inténtalo de nuevo.');
-  }
-
-  async renombrar(companyId: number, id: number, nombreCrudo: unknown) {
-    const nombre = texto(nombreCrudo, MAX_NOMBRE);
-    if (!nombre) throw new BadRequestException('Escribe un nombre para el celular.');
-    const filas = await this.prisma.$queryRaw<{ id: number }[]>`
-      UPDATE "CustodiaDispositivo" SET "nombre" = ${nombre}
-      WHERE "id" = ${id} AND "companyId" = ${companyId}
-      RETURNING "id"`;
-    if (filas.length === 0) throw new NotFoundException('Celular no encontrado.');
-    return { ok: true, nombre };
-  }
-
-  /**
-   * «Eliminar»: saca el celular de la lista (se archiva). Si todavía estaba vinculado, se desvincula en el mismo paso
-   * (token revocado y sesiones cerradas), todo en una transacción. Los viajes que lo usaron siguen mostrando su nombre.
-   */
-  async quitarDeLaLista(companyId: number, id: number) {
-    const hecho = await this.prisma.$transaction(async (tx) => {
-      const filas = await tx.$queryRaw<{ id: number }[]>`
-        UPDATE "CustodiaDispositivo"
-        SET "revocadoEn" = COALESCE("revocadoEn", now()), "archivadoEn" = COALESCE("archivadoEn", now())
-        WHERE "id" = ${id} AND "companyId" = ${companyId}
-        RETURNING "id"`;
-      if (filas.length === 0) return false;
-      await tx.$executeRaw`
-        UPDATE "CustodiaSesion" SET "cerradaEn" = now() WHERE "dispositivoId" = ${id} AND "cerradaEn" IS NULL`;
-      // Un código pendiente de «Vincular de nuevo» para este celular ya no debe servir.
-      await tx.$executeRaw`
-        DELETE FROM "CustodiaDispositivoCodigo" WHERE "companyId" = ${companyId} AND "dispositivoId" = ${id}`;
-      return true;
-    });
-    if (!hecho) throw new NotFoundException('Celular no encontrado.');
-    return { ok: true };
-  }
-
-  async listar(companyId: number) {
-    const filas = await this.prisma.$queryRaw<DispositivoFila[]>`
-      SELECT d."id", d."nombre", d."creadoEn", d."ultimoUso", d."revocadoEn",
-             c."id" AS "viajeId", c."numeroGuia", c."estado"::text AS "estado", c."fechaHoraSalida",
-             (SELECT count(*)::int FROM "Custodia" x WHERE x."dispositivoId" = d."id" AND x."estado" <> 'LLEGO') AS "abiertos"
-      FROM "CustodiaDispositivo" d
-      LEFT JOIN LATERAL (
-        -- El que el celular muestra ahora: el que va en camino o, si no, el próximo programado (mismo orden que /campo).
-        SELECT "id", "numeroGuia", "estado", "fechaHoraSalida" FROM "Custodia"
-        WHERE "dispositivoId" = d."id" AND "estado" <> 'LLEGO'
-        ORDER BY ("estado" = 'EN_CAMINO') DESC, "fechaHoraSalida" ASC NULLS LAST, "createdAt" ASC, "id" ASC LIMIT 1
-      ) c ON true
-      WHERE d."companyId" = ${companyId} AND d."archivadoEn" IS NULL
-      ORDER BY (d."revocadoEn" IS NOT NULL), d."creadoEn" DESC, d."id" DESC`;
-    return filas.map((f) => ({
-      id: f.id,
-      nombre: f.nombre,
-      creadoEn: f.creadoEn,
-      ultimoUso: f.ultimoUso,
-      revocado: !!f.revocadoEn,
-      viajeActual: f.viajeId
-        ? { id: f.viajeId, numeroGuia: f.numeroGuia as string, estado: f.estado as string, fechaHoraSalida: f.fechaHoraSalida ?? null }
-        : null,
-      viajesAbiertos: Number(f.abiertos ?? 0),
-    }));
-  }
-
-  /** Revoca el token del celular y cierra las sesiones abiertas en él. */
-  async desvincular(companyId: number, id: number) {
-    const filas = await this.prisma.$queryRaw<{ id: number }[]>`
-      UPDATE "CustodiaDispositivo" SET "revocadoEn" = COALESCE("revocadoEn", now())
-      WHERE "id" = ${id} AND "companyId" = ${companyId}
-      RETURNING "id"`;
-    if (filas.length === 0) throw new NotFoundException('Celular no encontrado.');
-    await this.prisma.$executeRaw`
-      UPDATE "CustodiaSesion" SET "cerradaEn" = now() WHERE "dispositivoId" = ${id} AND "cerradaEn" IS NULL`;
-    return { ok: true };
-  }
-
-  /** El celular elegido para un viaje: debe ser de la empresa y no estar revocado. */
-  async celularAsignable(companyId: number, id: number) {
-    const filas = await this.prisma.$queryRaw<{ id: number; nombre: string; revocadoEn: Date | null }[]>`
-      SELECT "id", "nombre", "revocadoEn" FROM "CustodiaDispositivo"
-      WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-    const f = filas[0];
-    if (!f) throw new BadRequestException('El celular elegido no existe.');
-    if (f.revocadoEn) throw new BadRequestException('Ese celular ya fue desvinculado. Elige otro.');
-    return { id: f.id, nombre: f.nombre };
-  }
-
-  /** Nombre del celular de un viaje (aunque ya esté desvinculado), para el detalle. */
-  async celularDeViaje(companyId: number, id: number | null | undefined) {
-    if (!id) return null;
-    const filas = await this.prisma.$queryRaw<{ id: number; nombre: string }[]>`
-      SELECT "id", "nombre" FROM "CustodiaDispositivo" WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-    return filas[0] ?? null;
-  }
-
-  /**
-   * Viajes programados (2026-12-07, pedido de Leidy): un celular puede tener varios viajes «Listo para custodiar» a la
-   * vez (se dejan programados y no hacen ruido hasta «Salimos»), pero solo UNO en camino. Se llama cuando el viaje
-   * que se asigna o se marca ya va (o pasa a ir) en camino.
-   */
-  async exigirCelularLibre(dispositivoId: number, viajeIdActual?: number) {
-    const filas = await this.prisma.$queryRaw<{ id: number; numeroGuia: string }[]>`
-      SELECT "id", "numeroGuia" FROM "Custodia"
-      WHERE "dispositivoId" = ${dispositivoId} AND "estado" = 'EN_CAMINO'
-        AND "id" <> ${viajeIdActual ?? 0}
-      LIMIT 1`;
-    if (filas[0]) {
-      throw new ConflictException(`El celular de este viaje sigue en camino con el viaje ${filas[0].numeroGuia}. Marca primero su llegada.`);
     }
   }
 
@@ -294,7 +122,8 @@ export class CustodiasDispositivosService {
       VALUES (${companyId}, ${cedula}, ${nombre}, ${pinHash}, ${userId})
       ON CONFLICT ("companyId", "cedula")
       DO UPDATE SET "nombre" = EXCLUDED."nombre", "pinHash" = EXCLUDED."pinHash",
-                    "creadoPor" = EXCLUDED."creadoPor", "actualizadoEn" = now()`;
+                    "creadoPor" = EXCLUDED."creadoPor", "actualizadoEn" = now(),
+                    "intentosFallidos" = 0, "bloqueadoHasta" = NULL`;
     // Con un PIN nuevo, lo que estaba abierto con el anterior ya no vale.
     await this.cerrarSesionesDe(companyId, cedula);
     return { cedula, nombre, pin };
@@ -313,43 +142,25 @@ export class CustodiasDispositivosService {
     await this.prisma.$executeRaw`
       UPDATE "CustodiaSesion" SET "cerradaEn" = now()
       WHERE "cedula" = ${cedula} AND "cerradaEn" IS NULL
-        AND "dispositivoId" IN (SELECT "id" FROM "CustodiaDispositivo" WHERE "companyId" = ${companyId})`;
+        AND "custodiaId" IN (SELECT "id" FROM "Custodia" WHERE "companyId" = ${companyId})`;
   }
 
   // ───────────────────────────── Asignación al viaje ─────────────────────────────
 
+  // ───────────────────────────── Custodio a cargo ─────────────────────────────
+
   /**
-   * Revisa el celular y el custodio a cargo que llegan al crear o editar un viaje y devuelve el valor FINAL de cada
-   * uno (undefined = no se toca). `viajeId` es el viaje que se edita (para no chocar consigo mismo).
+   * Revisa el custodio a cargo que llega al crear o editar un viaje y devuelve su valor FINAL (undefined = no se toca).
    */
   async validarAsignacion(
-    companyId: number,
+    _companyId: number,
     p: {
-      dispositivoId?: number | null;
       custodioACargo?: string | null;
-      actual?: { id: number; dispositivoId: number | null; custodioACargo: string | null; estado: string } | null;
+      actual?: { custodioACargo: string | null } | null;
       personal: PersonalDeViaje;
-      estado?: string;
     },
-  ): Promise<{ dispositivoId: number | null | undefined; custodioACargo: string | null | undefined }> {
+  ): Promise<{ custodioACargo: string | null | undefined }> {
     const actual = p.actual ?? null;
-    let dispositivoId: number | null | undefined;
-    if (p.dispositivoId !== undefined) {
-      if (p.dispositivoId === null) {
-        dispositivoId = null;
-      } else if (actual && actual.dispositivoId === p.dispositivoId) {
-        // Sigue el mismo celular que ya tenía: no se revalida (aunque ya esté desvinculado).
-        dispositivoId = p.dispositivoId;
-      } else {
-        const celular = await this.celularAsignable(companyId, p.dispositivoId);
-        // Programar (viaje listo) siempre se puede; solo un viaje que ya va en camino choca con otro en camino.
-        if ((actual?.estado ?? p.estado ?? 'LISTO_PARA_CUSTODIAR') === 'EN_CAMINO') {
-          await this.exigirCelularLibre(celular.id, actual?.id);
-        }
-        dispositivoId = celular.id;
-      }
-    }
-
     let custodioACargo: string | null | undefined;
     if (p.custodioACargo !== undefined) {
       const crudo = p.custodioACargo === null ? '' : String(p.custodioACargo).trim();
@@ -372,13 +183,13 @@ export class CustodiasDispositivosService {
         );
       }
     }
-    return { dispositivoId, custodioACargo };
+    return { custodioACargo };
   }
 
   /** Avisos del viaje para la oficina (no bloquean nada): quién a cargo todavía no tiene PIN. */
   async avisos(
     companyId: number,
-    viaje: PersonalDeViaje & { custodioACargo?: string | null; dispositivoId?: number | null },
+    viaje: PersonalDeViaje & { custodioACargo?: string | null },
   ): Promise<string[]> {
     const avisos: string[] = [];
     if (!viaje.custodioACargo || !esRolViaje(viaje.custodioACargo)) return avisos;

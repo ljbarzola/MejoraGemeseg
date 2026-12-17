@@ -194,6 +194,13 @@ export const CUSTODIAS_CONFIG_DDL: string[] = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "CustodiaSesion_tokenHash_key" ON "CustodiaSesion"("tokenHash")`,
   `CREATE INDEX IF NOT EXISTS "CustodiaSesion_dispositivoId_idx" ON "CustodiaSesion"("dispositivoId")`,
+  // 2026-12-17: ya no hay celulares registrados. La sesión se identifica solo por cédula y PIN (dispositivoId queda
+  // vacío en las nuevas) y los intentos fallidos de PIN se cuentan por cédula en vez de por celular. Aditivo: no borra nada.
+  `DO $ BEGIN
+    ALTER TABLE "CustodiaSesion" ALTER COLUMN "dispositivoId" DROP NOT NULL;
+  EXCEPTION WHEN undefined_table THEN NULL; END $`,
+  `ALTER TABLE "CustodiaPin" ADD COLUMN IF NOT EXISTS "intentosFallidos" INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE "CustodiaPin" ADD COLUMN IF NOT EXISTS "bloqueadoHasta" TIMESTAMPTZ`,
   `DO $$ BEGIN
     ALTER TABLE "CustodiaSesion" ADD CONSTRAINT "CustodiaSesion_custodiaId_fkey"
       FOREIGN KEY ("custodiaId") REFERENCES "Custodia"("id") ON DELETE CASCADE ON UPDATE CASCADE;

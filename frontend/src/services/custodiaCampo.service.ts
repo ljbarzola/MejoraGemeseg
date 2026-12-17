@@ -1,6 +1,6 @@
 import axios from 'axios';
 import type {
-  CambioGuia, EstadoCelular, GuiaFotosPublica, OperacionCarga, ResultadoEvento, SesionCampo, Ubicacion, ViajeCampo,
+  CambioGuia, EstadoCampo, GuiaFotosPublica, OperacionCarga, ResultadoEvento, SesionCampo, Ubicacion, ViajeCampo,
 } from '../types/custodiaCampo';
 import type { DatosMarcacion, DatosParada, UbicacionesEnvio, UbicacionesRespuesta } from '../types/custodiaSeguimiento';
 import type { ProcedimientoCampo } from '../types/procedimientos';
@@ -10,7 +10,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 /**
  * Instancia propia, SIN el interceptor de la sesión de la app: la pantalla de campo la usa el custodio en su
- * celular con el token del CELULAR (`cd_…`) y el de su sesión (`cs_…`), nunca con un token de usuario.
+ * celular con el token de su sesión (`cs_…`, que se abre con cédula y PIN), nunca con un token de usuario. Ya no hay
+ * celulares registrados (2026-12-17).
  * Sin `Content-Type` fijo: axios pone JSON para objetos y deja al navegador poner el límite de los archivos.
  */
 const campoApi = axios.create({ baseURL: API_URL, timeout: 30_000 });
@@ -18,7 +19,8 @@ const publicApi = axios.create({ baseURL: API_URL, timeout: 30_000 });
 
 // ---- Lo que se recuerda en el celular (localStorage envuelto: puede no existir o fallar) ----
 
-const K_CELULAR = 'campo:celular';
+/** El token del celular vinculado de antes: ya no se usa y se borra al abrir. */
+const K_CELULAR_VIEJO = 'campo:celular';
 const K_SESION = 'campo:sesion';
 const K_SNAPSHOT = 'campo:snapshot';
 
@@ -32,8 +34,7 @@ function escribir(clave: string, valor: string | null) {
   } catch { /* sin almacenamiento: la pantalla pedirá el código de nuevo */ }
 }
 
-export const tokenCelular = () => leer(K_CELULAR);
-export const guardarTokenCelular = (t: string | null) => escribir(K_CELULAR, t);
+export const olvidarCelularViejo = () => escribir(K_CELULAR_VIEJO, null);
 
 export interface SesionGuardada {
   token: string;
@@ -52,7 +53,7 @@ export function sesionGuardada(): SesionGuardada | null {
 export const guardarSesion = (s: SesionGuardada | null) => escribir(K_SESION, s ? JSON.stringify(s) : null);
 
 /** Última foto del estado y del viaje, para abrir la pantalla aunque no haya señal. */
-export interface Snapshot { estado: EstadoCelular; viaje: ViajeCampo | null; guardadoEn: number }
+export interface Snapshot { estado: EstadoCampo; viaje: ViajeCampo | null; guardadoEn: number }
 export function leerSnapshot(): Snapshot | null {
   const bruto = leer(K_SNAPSHOT);
   if (!bruto) return null;
@@ -62,8 +63,6 @@ export const guardarSnapshot = (s: Snapshot | null) => escribir(K_SNAPSHOT, s ? 
 
 function cabeceras(conSesion: boolean): Record<string, string> {
   const h: Record<string, string> = {};
-  const t = tokenCelular();
-  if (t) h.Authorization = `Bearer ${t}`;
   if (conSesion) {
     const s = sesionGuardada();
     if (s) h['X-Sesion-Custodio'] = s.token;
@@ -101,11 +100,8 @@ export function clasificarError(err: any, general = 'No se pudo completar. Inté
 
 // ---- API de campo ----
 
-export const vincularCelular = (codigo: string, nombreEquipo?: string) =>
-  campoApi.post('/custodias/campo/vincular', { codigo, nombreEquipo }).then((r) => r.data as { token: string; nombre: string });
-
 export const getEstadoCampo = () =>
-  campoApi.get('/custodias/campo/estado', { headers: cabeceras(true) }).then((r) => r.data as EstadoCelular);
+  campoApi.get('/custodias/campo/estado', { headers: cabeceras(true) }).then((r) => r.data as EstadoCampo);
 
 export const abrirSesionCampo = (cedula: string, pin: string) =>
   campoApi.post('/custodias/campo/sesion', { cedula, pin }, { headers: cabeceras(false) }).then((r) => r.data as SesionCampo);
@@ -244,7 +240,7 @@ export const getProcedimientosCampo = () =>
 export const urlArchivoProcedimiento = (p: Pick<ProcedimientoCampo, 'id' | 'version'>) =>
   `${API_URL}/custodias/campo/procedimientos/${p.id}/archivo?v=${p.version}`;
 
-/** Baja el archivo con el token del celular y de la persona. Sin señal lo responde el service worker si ya lo guardó. */
+/** Baja el archivo con la sesión de la persona. Sin señal lo responde el service worker si ya lo guardó. */
 export const bajarArchivoProcedimientoCampo = (p: Pick<ProcedimientoCampo, 'id' | 'version'>) =>
   campoApi
     .get(`/custodias/campo/procedimientos/${p.id}/archivo`, { headers: cabeceras(true), params: { v: p.version }, responseType: 'blob', timeout: 60_000 })

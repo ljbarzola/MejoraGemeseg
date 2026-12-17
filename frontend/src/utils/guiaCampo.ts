@@ -69,6 +69,21 @@ export function cargaFaltante(guia: GuiaCustodia, tipo: string): string[] {
   return [];
 }
 
+/**
+ * Los campos de cada hacienda se llenan dentro de la hoja de esa hacienda (2026-12-17), no en «Completar datos»:
+ * «Completar datos» solo trae lo del viaje y lo de cada contenedor.
+ */
+export const gruposDeDatos = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque !== 'HACIENDA');
+export const gruposDeHacienda = (grupos: GrupoCampos[]): GrupoCampos[] => grupos.filter((g) => g.bloque === 'HACIENDA');
+
+/** Los campos de la hacienda `indice` (aunque todavía no exista: así se llenan al agregarla) y sus valores. */
+export function camposDeHacienda(tipo: string, definiciones: CampoGuia[], guia: GuiaCustodia, indice: number): { campos: CampoGuia[]; valores: Record<string, ValorCampo> } {
+  const campos = definiciones
+    .filter((c) => c.bloque === 'HACIENDA' && c.activo !== false && c.llenaQuien !== 'OFICINA' && (!c.tipoServicio || c.tipoServicio === 'TODOS' || c.tipoServicio === tipo))
+    .sort((a, b) => a.orden - b.orden);
+  return { campos, valores: (guia.haciendas ?? [])[indice]?.campos ?? {} };
+}
+
 /** Los obligatorios que siguen vacíos, con el nombre que se le muestra a la persona. */
 export function camposFaltantes(grupos: GrupoCampos[]): string[] {
   const falta: string[] = [];

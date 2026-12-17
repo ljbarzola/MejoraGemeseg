@@ -43,25 +43,6 @@ export const ETIQUETA_MOMENTO_FOTO: Record<string, string> = {
 
 // ---- Oficina (JWT) ----
 
-export interface CelularCustodia {
-  id: number;
-  nombre: string;
-  creadoEn: string;
-  ultimoUso: string | null;
-  revocado: boolean;
-  /** El viaje que el celular muestra ahora: el que va en camino o, si no, el próximo programado. */
-  viajeActual: { id: number; numeroGuia: string; estado: string; fechaHoraSalida?: string | null } | null;
-  /** Viajes sin llegar asignados (el que va en camino más los programados). */
-  viajesAbiertos?: number;
-}
-
-export interface CodigoCelular {
-  codigo: string;
-  expiraEn: string;
-  /** Solo en «Vincular de nuevo»: el nombre del celular que se reactiva. */
-  nombre?: string;
-}
-
 /** Numeración automática de las guías: el prefijo de la empresa y el número que tendrá la próxima (solo vista previa). */
 export interface NumeracionGuias {
   prefijo: string;
@@ -168,9 +149,8 @@ export interface CambioGuiaHistorial {
 
 // ---- Celular (cabeceras propias, sin sesión de la app) ----
 
-export interface EstadoCelular {
-  celular: { nombre: string };
-  /** Teléfono de Operaciones de la empresa (Configuración › Correo): para «¿Olvidaste tu PIN?» antes de entrar. */
+export interface EstadoCampo {
+  /** Teléfono de Operaciones de la empresa (Configuración › Correo), con la sesión abierta. */
   telefonoOperaciones?: string | null;
   viaje: { id: number; numeroGuia: string; tipo: string; estado: EstadoViaje; cliente: string } | null;
   sesion: { nombre: string; rol: string } | null;
@@ -178,6 +158,8 @@ export interface EstadoCelular {
 
 export interface SesionCampo {
   sesion: string;
+  /** El viaje que la persona ve al entrar. */
+  custodiaId: number;
   nombre: string;
   rol: string;
 }

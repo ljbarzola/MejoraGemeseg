@@ -13,7 +13,6 @@ import {
 import type { Response } from 'express';
 import { LimitePorIp } from '../ventas/whatsapp-clics.util';
 import {
-  CampoDispositivoGuard,
   CampoSesionGuard,
   type PeticionCampo,
 } from './custodias-campo.guard';
@@ -30,13 +29,13 @@ function ipDe(req: PeticionCampo): string {
 
 /**
  * Los documentos de «Procedimientos» que el custodio consulta en el celular (2026-12-02). Mismo patrón que
- * CustodiasCampoController: sin sesión de usuario; el celular se identifica con su token y la persona con su sesión.
+ * CustodiasCampoController: sin sesión de usuario; la persona se identifica con su sesión de cédula y PIN.
  * Solo devuelve los documentos visibles para custodios y no archivados de la empresa de la sesión. Va declarado
  * ANTES que CustodiasController en el módulo.
  */
 @Controller('custodias/campo/procedimientos')
 @UseInterceptors(SinCacheInterceptor)
-@UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+@UseGuards(CampoSesionGuard)
 export class CustodiasCampoProcedimientosController {
   private readonly limite = new LimitePorIp(1200, 10 * 60_000);
 

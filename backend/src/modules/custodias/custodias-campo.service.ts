@@ -20,7 +20,7 @@ import { CustodiasInicioService } from './custodias-inicio.service';
 import { MAX_MOTIVO_PARADA } from './custodias-seguimiento.util';
 import { segundosParaVerDetalle } from './custodias-detalle-campo.util';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
-import { CustodiasCampoAuthService, type CelularAutenticado, type SesionAutenticada } from './custodias-campo-auth.service';
+import { CustodiasCampoAuthService, type SesionAutenticada } from './custodias-campo-auth.service';
 import { personasDelViaje } from './custodias-dispositivos.service';
 import { leerJson } from './custodias-campo.util';
 import { fotosPedidasDeViaje } from './custodias-fotos-pedidas.util';
@@ -198,15 +198,17 @@ export class CustodiasCampoService {
 
   // ───────────────────────────── Estado y viaje ─────────────────────────────
 
-  async estado(celular: CelularAutenticado, cabeceraSesion: unknown) {
-    const viaje = await this.auth.viajeDelCelular(celular);
+  /**
+   * Lo que la pantalla pregunta al abrir: si su sesión (cédula y PIN) sigue valiendo, el viaje que ve y el teléfono de
+   * Operaciones de la empresa. Sin sesión válida no se sabe de qué empresa es nadie: responde todo vacío.
+   */
+  async estado(cabeceraSesion: unknown) {
     const token = tokenSesionDeCabecera(cabeceraSesion);
-    const sesion = token ? await this.auth.autenticarSesion(celular, token) : null;
-    // El teléfono de Operaciones se muestra en la pantalla de entrada («¿Olvidaste tu PIN?»), antes de iniciar sesión.
-    // Es el número de la empresa del celular; no es un dato de persona.
-    const cfg = await this.config.leerConfig(celular.companyId);
+    const sesion = token ? await this.auth.autenticarSesion(token) : null;
+    if (!sesion) return { telefonoOperaciones: null, viaje: null, sesion: null };
+    const viaje = await this.auth.viajeDePersona(sesion.companyId, sesion.cedula);
+    const cfg = await this.config.leerConfig(sesion.companyId);
     return {
-      celular: { nombre: celular.nombre },
       telefonoOperaciones: cfg.telefonoOperaciones ?? null,
       viaje: viaje
         ? {
@@ -217,7 +219,7 @@ export class CustodiasCampoService {
             cliente: (viaje.cliente ?? '').trim(),
           }
         : null,
-      sesion: sesion ? { nombre: sesion.nombre, rol: sesion.rol } : null,
+      sesion: { nombre: sesion.nombre, rol: sesion.rol },
     };
   }
 
@@ -1038,6 +1040,8 @@ export class CustodiasCampoService {
             break;
           }
           case 'SELLO':
+            // Los sellos son de los contenedores (2026-12-17): en otros servicios se ignoran, sin frenar la cola del celular.
+            if (tipo !== 'PUERTO') break;
             await this.ponerSello(tx, guia, op, v.id, sesion.nombre);
             break;
           case 'SELLO_QUITAR':

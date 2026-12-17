@@ -139,9 +139,9 @@ export class CustodiasInicioService implements OnModuleInit {
   /** Pasa el viaje a «En camino» con la hora dada y abre su seguimiento. Solo una instancia lo logra (UPDATE condicionado). */
   private async iniciarSolo(c: Candidato, salidaEn: Date): Promise<void> {
     try {
-      if (c.dispositivoId) await this.dispositivos.exigirCelularLibre(c.dispositivoId, c.id);
+      await this.dispositivos.exigirPersonalLibre(c.companyId, c.id);
     } catch {
-      return; // el celular sigue en otro viaje: no se inicia solo, la alerta avisará
+      return; // la persona sigue en otro viaje: no se inicia solo, la alerta avisará
     }
     await this.prisma.$transaction(async (tx) => {
       const hecho = await tx.$queryRaw<{ id: number }[]>`

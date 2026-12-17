@@ -28,7 +28,7 @@ import { LimitePorIp } from '../ventas/whatsapp-clics.util';
 import { CustodiasCampoAuthService } from './custodias-campo-auth.service';
 import { CustodiasCampoService } from './custodias-campo.service';
 import { CustodiasEnlaceFotosService } from './custodias-enlace-fotos.service';
-import { CampoDispositivoGuard, CampoSesionGuard, type PeticionCampo } from './custodias-campo.guard';
+import { CampoSesionGuard, type PeticionCampo } from './custodias-campo.guard';
 import { MAX_FOTO_BYTES } from './custodias-campo-seguridad.util';
 
 /** Dirección de quien llama (Cloud Run y Firebase Hosting la dejan en x-forwarded-for). Solo sirve para el límite. */
@@ -60,16 +60,17 @@ export class SinCacheInterceptor implements NestInterceptor {
 }
 
 /**
- * La página de campo del celular de la empresa (2026-11-24, Fase 2). SIN AuthGuard de usuario a propósito: el celular
- * se identifica con su propio token (`Authorization: Bearer cd_…`) y la persona con `X-Sesion-Custodio: cs_…`. El
+ * La página de campo del celular del custodio (2026-11-24, Fase 2). SIN AuthGuard de usuario a propósito: la persona
+ * entra con su cédula y su PIN desde cualquier celular y se identifica con `X-Sesion-Custodio: cs_…` (desde 2026-12-17
+ * ya no hay celulares registrados). El
  * servidor revalida todo; ninguna ruta devuelve cédulas, correos, montos ni datos de otros viajes. Va declarado
  * ANTES que CustodiasController en el módulo.
  */
 @Controller('custodias/campo')
 @UseInterceptors(SinCacheInterceptor)
 export class CustodiasCampoController {
-  // Para vincular: 10 intentos cada 10 minutos por conexión (el código es de un solo uso y vence en 10 minutos).
-  private readonly limiteVincular = new LimitePorIp(10, 10 * 60_000);
+  // Para entrar: 30 intentos cada 10 minutos por conexión (además, 5 fallos bloquean la cédula 15 minutos).
+  private readonly limiteEntrar = new LimitePorIp(30, 10 * 60_000);
   // Holgado: varios celulares pueden salir por la misma conexión móvil.
   private readonly limiteGeneral = new LimitePorIp(1200, 10 * 60_000);
 
@@ -78,31 +79,23 @@ export class CustodiasCampoController {
     private readonly campo: CustodiasCampoService,
   ) {}
 
-  @Post('vincular')
-  @HttpCode(200)
-  vincular(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
-    exigirLimite(this.limiteVincular, req);
-    return this.auth.vincular(body?.codigo);
-  }
-
+  // Sin guard: la pantalla lo pregunta con o sin sesión; sin sesión válida solo responde `sesion: null`.
   @Get('estado')
-  @UseGuards(CampoDispositivoGuard)
   estado(@Req() req: PeticionCampo) {
     exigirLimite(this.limiteGeneral, req);
-    return this.campo.estado(req.celular!, req.headers['x-sesion-custodio']);
+    return this.campo.estado(req.headers['x-sesion-custodio']);
   }
 
   @Post('sesion')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard)
   sesion(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
-    exigirLimite(this.limiteGeneral, req);
-    return this.auth.iniciarSesion(req.celular!, body?.cedula, body?.pin);
+    exigirLimite(this.limiteEntrar, req);
+    return this.auth.iniciarSesion(body?.cedula, body?.pin);
   }
 
   @Post('sesion/cerrar')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   async cerrarSesion(@Req() req: PeticionCampo) {
     exigirLimite(this.limiteGeneral, req);
     await this.auth.cerrarSesion(req.sesion!);
@@ -110,7 +103,7 @@ export class CustodiasCampoController {
   }
 
   @Get('viaje')
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   viaje(@Req() req: PeticionCampo) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.viaje(req.sesion!);
@@ -118,7 +111,7 @@ export class CustodiasCampoController {
 
   @Post('eventos')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   eventos(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.eventos(req.sesion!, body);
@@ -127,7 +120,7 @@ export class CustodiasCampoController {
   // multipart: `foto` (jpeg ≤ 1,5 MB), `miniatura` (jpeg ≤ 200 KB) y `datos` (JSON). El servidor revisa el tipo real.
   @Post('fotos')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -152,7 +145,7 @@ export class CustodiasCampoController {
   // Fase C: puntos de ubicación automáticos en lote (≤ 100); con `items: []` es un latido (permiso y batería).
   @Post('ubicaciones')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   ubicaciones(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.ubicaciones(req.sesion!, body);
@@ -160,14 +153,14 @@ export class CustodiasCampoController {
 
   @Post('firmas')
   @HttpCode(200)
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   subirFirma(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.subirFirma(req.sesion!, body);
   }
 
   @Patch('guia')
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   completarGuia(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.completarGuia(req.sesion!, body);
@@ -175,7 +168,7 @@ export class CustodiasCampoController {
 
   // Carga que llena el custodio (2026-12-03): contenedores, haciendas y sellos. Cuerpo: { operaciones: [...] }.
   @Patch('carga')
-  @UseGuards(CampoDispositivoGuard, CampoSesionGuard)
+  @UseGuards(CampoSesionGuard)
   completarCarga(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
     exigirLimite(this.limiteGeneral, req);
     return this.campo.completarCarga(req.sesion!, body);

@@ -88,12 +88,12 @@ export class CreateCustodiaDto {
   @IsString()
   ciudadLlegada?: string;
 
-  /** Celular de la empresa que lleva el viaje (null = sin celular). Fase 2. */
+  /** Ya no se usa (2026-12-17: sin celulares registrados): se acepta y se ignora para no romper pantallas viejas. */
   @IsOptional()
   @IsInt()
   dispositivoId?: number | null;
 
-  /** Quién lleva el celular: 'chofer' | 'custodio1' … 'custodio4' (null = nadie). Fase 2. */
+  /** Quién va a cargo del viaje: 'chofer' | 'custodio1' … 'custodio4' (null = nadie). Fase 2. */
   @IsOptional()
   @IsString()
   @MaxLength(20)

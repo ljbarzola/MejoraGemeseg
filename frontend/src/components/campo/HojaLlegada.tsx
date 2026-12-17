@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { CheckCircle2, Flag } from 'lucide-react';
 import type { FotoPedida } from '../../types/custodiaCampo';
-import { camposFaltantes, cargaFaltante } from '../../utils/guiaCampo';
+import { camposFaltantes, cargaFaltante, gruposDeDatos, gruposDeHacienda } from '../../utils/guiaCampo';
 import { horaEC } from '../../utils/formatoCampo';
 import type { AccionesViaje, VistaViaje } from './PantallaViaje';
 import Campo, { Req } from './Campo';
@@ -30,9 +30,10 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
   const pedidas: FotoPedida[] = viaje.fotosPedidas?.LLEGADA ?? [];
   const fotosDe = (nombre: string) => vista.fotos.filter((f) => f.momento === 'LLEGADA' && f.etiqueta === nombre);
   const faltanFotos = pedidas.filter((p) => p.obligatoria && fotosDe(p.nombre).length === 0).map((p) => p.nombre);
-  const faltanDatos = camposFaltantes(vista.grupos);
+  const faltanDatos = camposFaltantes(gruposDeDatos(vista.grupos));
   // Contenedores u haciendas: los registra el custodio (la oficina pudo dejarlos vacíos). Se mira el estado local, con lo que está por subir.
-  const faltaCarga = cargaFaltante(vista.guia, viaje.tipo);
+  // Los campos obligatorios de cada hacienda se llenan dentro de la hacienda: se piden junto con la carga.
+  const faltaCarga = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeHacienda(vista.grupos))];
   const pideFirma = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const firmaHecha = vista.firmas.find((f) => f.momento === 'LLEGADA');
 
@@ -200,7 +201,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
 
       {verDatos && (
         <DatosGuia
-          grupos={vista.grupos}
+          grupos={gruposDeDatos(vista.grupos)}
           onClose={() => setVerDatos(false)}
           onGuardar={(cambios) => {
             setVerDatos(false);

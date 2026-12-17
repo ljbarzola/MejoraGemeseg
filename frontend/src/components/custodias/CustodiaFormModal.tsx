@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  buscarClientesCustodia, createCustodia, getCamposCustodia, getCelularesCustodia, getCustodia, getPinesCustodia,
+  buscarClientesCustodia, createCustodia, getCamposCustodia, getCustodia, getPinesCustodia,
   getConfigCustodias, getNumeracionGuias, getRutasCustodia, updateCustodia,
 } from '../../services/custodia.service';
 import EmpleadoSelect from './EmpleadoSelect';
@@ -19,7 +19,7 @@ import {
   type CampoGuia, type ConfigCustodias, type ContactoCliente, type EtiquetaCampo, type GuiaCustodia, type MomentoFirma,
   type RefCustodio, type RutaCustodia, type ValorCampo,
 } from '../../types/custodiaGuia';
-import type { CelularCustodia, PinCustodio, RolCustodio } from '../../types/custodiaCampo';
+import type { PinCustodio, RolCustodio } from '../../types/custodiaCampo';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
 import { irAlCampo } from '../../utils/irAlCampo';
 import { firmaConfigurada, fraseFirma, textoFirmaConfigurada } from '../../utils/firmaEfectiva';
@@ -88,9 +88,7 @@ interface FormState {
   camposGenerales: Record<string, ValorCampo>;
   firmaMomento: '' | MomentoFirma;
   observaciones: string;
-  /** Celular del viaje (Fase 2): el viaje aparece solo en ese celular. */
-  dispositivoId: number | null;
-  /** Quién del viaje maneja el celular: chofer o uno de los custodios. */
+  /** Quién del viaje va a cargo: chofer o uno de los custodios. */
   custodioACargo: '' | RolCustodio;
   /** «Marcar cada» (Fase C): '' = el intervalo configurado en la empresa; un número de la lista; o 'otro' (se escribe en `intervaloOtro`). */
   intervaloSel: string;
@@ -114,7 +112,7 @@ const formularioNuevo = (): FormState => ({
   custodios: [{ nombre: '', cedula: '' }, { nombre: '', cedula: '' }],
   contenedores: [contenedorVacio()], sellosViaje: [], furgonPlaca: '', furgonChoferNombre: '', furgonChoferCedula: '',
   haciendas: [haciendaVacia()], camposGenerales: {}, firmaMomento: '', observaciones: '',
-  dispositivoId: null, custodioACargo: '', intervaloSel: '', intervaloOtro: '',
+  custodioACargo: '', intervaloSel: '', intervaloOtro: '',
 });
 
 // Las fechas se guardan como instante (UTC) y en pantalla se editan en hora de Ecuador (UTC-5), igual que al crear.
@@ -254,7 +252,6 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     camposGenerales: { ...(g.campos ?? {}) },
     firmaMomento: g.firmaMomento ?? '',
     observaciones,
-    dispositivoId: c.dispositivoId ?? c.dispositivo?.id ?? null,
     custodioACargo: c.custodioACargo ?? '',
     ...intervaloDeViaje(c.intervaloMarcacionMin),
   };
@@ -390,9 +387,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
     .map((p) => p.cedula.trim() || p.nombre.trim().toLowerCase());
   if (new Set(claves).size < claves.length) poner('personal', 'Chofer y custodios deben ser personas distintas.', 'Personal repetido', 'revisar');
 
-  // Celular y custodio a cargo: el custodio tiene que seguir en el viaje.
-  if (f.dispositivoId && f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
-    poner('custodioACargo', 'El custodio a cargo del celular ya no está en el viaje. Elige otro.', 'Custodio a cargo', 'revisar');
+  // Custodio a cargo: tiene que seguir en el viaje.
+  if (f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
+    poner('custodioACargo', 'El custodio a cargo ya no está en el viaje. Elige otro.', 'Custodio a cargo', 'revisar');
   }
 
   // «Marcar cada»: con «Otro» tiene que ser un número entero de minutos (el servidor revisa el mínimo de producción).
@@ -460,7 +457,7 @@ function formularioDeCopia(c: any): FormState {
     ...form,
     fechaSalida: '', horaSalida: '', fechaLlegada: '', horaLlegada: '',
     numeroGuiaCliente: '',
-    dispositivoId: null, custodioACargo: '',
+    custodioACargo: '',
   };
 }
 
@@ -524,7 +521,6 @@ export default function CustodiaFormModal({
   const [rutas, setRutas] = useState<RutaCustodia[]>([]);
   const [contactos, setContactos] = useState<ContactoCliente[]>([]);
   const [avisoCarga, setAvisoCarga] = useState('');
-  const [celulares, setCelulares] = useState<CelularCustodia[]>([]);
   const [pines, setPines] = useState<PinCustodio[] | null>(null);
   const [avisosServidor, setAvisosServidor] = useState<string[]>([]);
   // Configuración de firmas (por cliente, por tipo y general): solo se lee para decir qué vale cuando el viaje no lo ajusta.
@@ -598,10 +594,9 @@ export default function CustodiaFormModal({
     return () => { vigente = false; };
   }, [editando]);
 
-  // Celulares vinculados y PIN creados (Fase 2). Son opcionales: sin ellos el viaje se guarda igual, sin celular.
+  // PIN creados (Fase 2). Es opcional: sin la lista el viaje se guarda igual, solo no se avisa de PIN.
   useEffect(() => {
     let vigente = true;
-    getCelularesCustodia().then((l) => { if (vigente) setCelulares(l); }).catch(() => { /* sin lista, no se ofrece celular */ });
     getPinesCustodia().then((l) => { if (vigente) setPines(l); }).catch(() => { /* sin lista de PIN no se avisa de PIN */ });
     // Los avisos del servidor (p. ej. «todavía no tiene PIN») vienen con el detalle del viaje.
     if (custodia?.id) {
@@ -670,7 +665,7 @@ export default function CustodiaFormModal({
 
   const nombresCustodios = form.custodios.map((c) => c.nombre.trim());
 
-  // Las personas del viaje que pueden llevar el celular, con el rol con que el servidor las reconoce.
+  // Las personas del viaje que pueden ir a cargo, con el rol con que el servidor las reconoce.
   const personasDelViaje = useMemo(() => {
     const lista: { rol: RolCustodio; etiqueta: string; nombre: string; cedula: string }[] = [
       { rol: 'chofer', etiqueta: 'Chofer', nombre: form.chofer.nombre.trim(), cedula: form.chofer.cedula.trim() },
@@ -679,16 +674,16 @@ export default function CustodiaFormModal({
     return lista.filter((p) => p.nombre);
   }, [form.chofer, form.custodios]);
   const aCargo = personasDelViaje.find((p) => p.rol === form.custodioACargo);
-  const avisosCelular = useMemo(() => {
+  const avisosPin = useMemo(() => {
     const sinPunto = (t: string) => t.replace(/\.$/, '');
     const lista: string[] = [];
-    if (form.dispositivoId && aCargo) {
+    if (aCargo) {
       if (!cedulaMostrable(aCargo.cedula)) lista.push(`${aCargo.nombre} no tiene cédula registrada: agrégala en Personal para darle un PIN.`);
       else if (pines && !pines.some((p) => p.cedula === aCargo.cedula)) lista.push(`${aCargo.nombre} todavía no tiene PIN.`);
     }
     for (const a of avisosServidor) if (!lista.some((x) => sinPunto(x) === sinPunto(a))) lista.push(a);
     return lista;
-  }, [form.dispositivoId, aCargo, pines, avisosServidor]);
+  }, [aCargo, pines, avisosServidor]);
   const custodiosConNombre = form.custodios.map((c, i) => ({ ref: REFS[i], etiqueta: `Custodio ${i + 1}`, nombre: c.nombre.trim() })).filter((c) => c.nombre);
 
   // ---- errores de campos (se recalculan en vivo después del primer intento de guardar) ----
@@ -841,8 +836,7 @@ export default function CustodiaFormModal({
         fechaHoraLlegada: isoLlegada,
         observaciones: editando ? f.observaciones : f.observaciones || undefined,
         guia,
-        dispositivoId: f.dispositivoId,
-        custodioACargo: f.dispositivoId ? f.custodioACargo || null : null,
+        custodioACargo: f.custodioACargo || null,
         // null = el intervalo configurado en la empresa (Configuración › Seguimiento).
         intervaloMarcacionMin: intervaloAEnviar(f),
       };
@@ -891,7 +885,7 @@ export default function CustodiaFormModal({
       ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
       : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
     : copiaDe
-      ? 'Se copiaron los datos del servicio. Las fechas, el número de guía del cliente y el celular quedan vacíos: complétalos para este viaje.'
+      ? 'Se copiaron los datos del servicio. Las fechas y el número de guía del cliente quedan vacíos: complétalos para este viaje.'
       : 'Registra un viaje de custodia como en la hoja de ruta. Después de guardarlo podrás descargar su orden en PDF.';
 
   return (
@@ -1116,58 +1110,22 @@ export default function CustodiaFormModal({
         </div>
       </Bloque>
 
-      {/* 3b. Celular y custodio a cargo (Fase 2) */}
+      {/* 3b. Custodio a cargo y marcaciones (Fase 2) */}
       <Bloque
-        titulo="Celular y custodio a cargo"
+        titulo="Custodio a cargo"
         tono="neutro"
-        ayuda="El viaje aparece solo en el celular que elijas. La persona a cargo entra ahí con su cédula y su PIN; el resto del equipo también puede entrar con el suyo."
+        ayuda="El viaje aparece en el celular de cada persona del viaje (chofer y custodios) que entre con su cédula y su PIN. La persona a cargo es la que Operaciones llama si hace falta."
       >
         <div className="form-row">
-          <div className="form-group" style={{ minWidth: 240 }}>
-            <label htmlFor={ID('dispositivo')}>Celular (opcional)</label>
-            <select
-              id={ID('dispositivo')}
-              value={form.dispositivoId ?? ''}
-              onChange={(e) => cambiar({ dispositivoId: e.target.value ? Number(e.target.value) : null, ...(e.target.value ? {} : { custodioACargo: '' as const }) })}
-            >
-              <option value="">Sin celular</option>
-              {celulares
-                .filter((c) => !c.revocado || c.id === form.dispositivoId)
-                .map((c) => {
-                  // Viajes programados (2026-12-07): un celular puede tener varios viajes listos; este queda en cola y
-                  // aparece en el celular cuando termine el anterior. Solo se avisa con qué viaje está.
-                  const otro = c.viajeActual && c.viajeActual.id !== custodia?.id ? c.viajeActual : null;
-                  const otros = Math.max(0, (c.viajesAbiertos ?? (otro ? 1 : 0)) - (custodia && c.id === custodia.dispositivoId && custodia.estado !== 'LLEGO' ? 1 : 0));
-                  return (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}{c.revocado ? ' (desvinculado)' : ''}
-                      {otro ? ` · ${otro.estado === 'EN_CAMINO' ? 'en camino con' : 'tiene programado'} ${otro.numeroGuia}${otros > 1 ? ` y ${otros - 1} más` : ''}` : ''}
-                    </option>
-                  );
-                })}
-            </select>
-            {(() => {
-              const c = celulares.find((x) => x.id === form.dispositivoId);
-              const otro = c?.viajeActual && c.viajeActual.id !== custodia?.id ? c.viajeActual : null;
-              if (!otro) return null;
-              return (
-                <span style={{ fontSize: '0.72rem', color: '#975a16' }}>
-                  Este celular ya tiene el viaje {otro.numeroGuia}{otro.estado === 'EN_CAMINO' ? ' en camino' : ' programado'}. Este viaje queda programado y aparece en el celular cuando ese termine (el que sale primero va primero).
-                </span>
-              );
-            })()}
-            {celulares.length === 0 && <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>No hay celulares vinculados. Se vinculan en Custodias › Configuración › Celulares y PIN.</span>}
-          </div>
           <div className="form-group" style={{ minWidth: 240 }}>
             <label htmlFor={ID('custodioACargo')}>Custodio a cargo</label>
             <select
               id={ID('custodioACargo')}
               className={marca('custodioACargo')}
               value={form.custodioACargo}
-              disabled={!form.dispositivoId}
               onChange={(e) => cambiar({ custodioACargo: e.target.value as '' | RolCustodio })}
             >
-              <option value="">{form.dispositivoId ? 'Elegir...' : 'Primero elige un celular'}</option>
+              <option value="">Elegir...</option>
               {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta}: {p.nombre}</option>)}
             </select>
             <MensajeError mensaje={mensajeDe('custodioACargo')} />
@@ -1198,7 +1156,7 @@ export default function CustodiaFormModal({
             </div>
           )}
         </div>
-        {avisosCelular.map((a) => (
+        {avisosPin.map((a) => (
           <div key={a} style={{ fontSize: '0.8rem', color: '#b7791f', background: '#fffbeb', borderRadius: 8, padding: '8px 12px' }}>{a}</div>
         ))}
       </Bloque>

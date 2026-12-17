@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { HardDrive, HelpCircle, Mail, MapPinned, Plus, Route, Send, Smartphone } from 'lucide-react';
+import { HardDrive, HelpCircle, KeyRound, Mail, MapPinned, Plus, Route, Send } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -16,7 +16,6 @@ import CorreoConfig from '../../components/custodias/config/CorreoConfig';
 import BloqueConfig from '../../components/custodias/config/BloqueConfig';
 import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import DocumentosConfig from '../../components/custodias/config/DocumentosConfig';
-import CelularesConfig from '../../components/custodias/config/CelularesConfig';
 import PinesConfig from '../../components/custodias/config/PinesConfig';
 import EspacioConfig from '../../components/custodias/config/EspacioConfig';
 import '../../styles/custodiaConfig.css';
@@ -24,7 +23,7 @@ import { getConfigCustodias } from '../../services/custodia.service';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { ConfigCustodias } from '../../types/custodiaGuia';
 
-type Pestana = 'viaje' | 'seguimiento' | 'envio' | 'celulares' | 'espacio';
+type Pestana = 'viaje' | 'seguimiento' | 'envio' | 'pines' | 'espacio';
 
 /** Los bloques de cada pestaña, en el orden en que se apilan. `id` es el ancla (`#cfg-<id>`) y el valor de `?seccion=`. */
 const PESTANAS = [
@@ -35,9 +34,7 @@ const PESTANAS = [
   { key: 'envio' as const, label: 'Envío al cliente', icon: Send, indice: true, bloques: [
     { id: 'remitente', label: 'Correo de envío' }, { id: 'correo', label: 'Correo' }, { id: 'documentos', label: 'Documentos' },
   ] },
-  { key: 'celulares' as const, label: 'Celulares y PIN', icon: Smartphone, indice: true, bloques: [
-    { id: 'celulares', label: 'Celulares' }, { id: 'pines', label: 'Custodios con PIN' },
-  ] },
+  { key: 'pines' as const, label: 'Custodios con PIN', icon: KeyRound, indice: false, bloques: [{ id: 'pines', label: 'Custodios con PIN' }] },
   { key: 'espacio' as const, label: 'Espacio', icon: HardDrive, indice: false, bloques: [
     { id: 'espacio', label: 'Fotos de los viajes' }, { id: 'limpiar', label: 'Limpiar fotos' },
   ] },
@@ -55,8 +52,9 @@ const ANTIGUAS: Record<string, { pestana: Pestana; bloque: string }> = {
   seguimiento: { pestana: 'seguimiento', bloque: 'seguimiento' },
   correo: { pestana: 'envio', bloque: 'correo' },
   documentos: { pestana: 'envio', bloque: 'documentos' },
-  celulares: { pestana: 'celulares', bloque: 'celulares' },
-  pines: { pestana: 'celulares', bloque: 'pines' },
+  // «Celulares» se quitó (2026-12-17): los enlaces viejos llevan a los PIN.
+  celulares: { pestana: 'pines', bloque: 'pines' },
+  pines: { pestana: 'pines', bloque: 'pines' },
   espacio: { pestana: 'espacio', bloque: 'espacio' },
 };
 
@@ -69,8 +67,7 @@ const PASOS: { titulo: string; texto: string }[] = [
   { titulo: 'Envío al cliente › Correo de envío', texto: 'La dirección desde la que salen los correos de Operaciones y Custodias (las guías al cliente y los accesos al portal). Es la misma casilla que aparece en Operaciones › Configuración. Debe ser un usuario real del dominio, con buzón propio; si queda vacía se usa el correo general de Mi Empresa.' },
   { titulo: 'Envío al cliente › Correo', texto: 'Las copias, el asunto y el texto que vienen escritos al enviar una guía al cliente. Puedes usar {guia}, {cliente} y {fecha}.' },
   { titulo: 'Envío al cliente › Documentos', texto: 'El código, la versión y la fecha de vigencia que salen en la cabecera de la guía y del reporte de trazabilidad (control de documentos BASC / ISO), y el envío automático al cliente cuando el viaje llega: qué documentos van y si el reporte incluye las marcaciones que no se hicieron. Se envía al correo del cliente de Clientes; si no tiene, Operaciones recibe una notificación en la app.' },
-  { titulo: 'Celulares y PIN › Celulares', texto: 'Los celulares de la empresa que usan los custodios en ruta. Cada uno se vincula una sola vez con un código de 10 minutos. Al crear un viaje eliges su celular y el viaje aparece solo ahí. En el «⋯» de cada celular: «Vincular de nuevo (nuevo código)» sirve si el celular se reinició o se borró la app (lo desvincula y te da el código en un solo paso); «Desvincular» hace que deje de funcionar pero sigue en la lista; «Eliminar» lo saca de la lista (sus viajes siguen mostrando su nombre).' },
-  { titulo: 'Celulares y PIN › Custodios con PIN', texto: 'Quién puede entrar al celular del viaje: cada persona usa su cédula y un PIN de 4 dígitos. Se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.' },
+  { titulo: 'Custodios con PIN', texto: 'Quién puede entrar a la pantalla del custodio, desde cualquier celular: cada persona usa su cédula y un PIN de 4 dígitos. Se muestra una sola vez al crearlo. Entra y ve el viaje en el que está como chofer o custodio; todo lo que hace queda a su nombre.' },
   { titulo: 'Espacio › Espacio', texto: 'Cuántas fotos de los viajes hay guardadas y cuánto ocupan. Un administrador puede borrar las fotos de los viajes anteriores a una fecha; las firmas y los PDF enviados no cambian.' },
 ];
 
@@ -108,7 +105,7 @@ function Ayuda({ onClose }: { onClose: () => void }) {
  * digital. Es la pantalla propia del menú Custodias (antes era una pestaña de Operaciones › Configuración). Quien solo
  * puede ver Operaciones (el permiso que gobierna Custodias) lo ve en solo lectura.
  *
- * Cinco pestañas (`?sub=viaje|seguimiento|envio|celulares|espacio`); cada una apila sus bloques con título y, con
+ * Cinco pestañas (`?sub=viaje|seguimiento|envio|pines|espacio`); cada una apila sus bloques con título y, con
  * `?seccion=<bloque>`, abre desplazada hasta uno. Los enlaces viejos (`?sub=` o `?pestana=` con firmas, rutas, campos,
  * fotos, correo, documentos, pines…) se convierten solos a la pestaña y el bloque que les tocan (`ANTIGUAS`).
  */
@@ -130,7 +127,6 @@ export default function CustodiasConfiguracion() {
   // «Nueva ruta» / «Nuevo campo» abren la ventana de su bloque: llegan como una señal que sube.
   const [nuevaRuta, setNuevaRuta] = useState(0);
   const [nuevoCampo, setNuevoCampo] = useState(0);
-  const [nuevoCelular, setNuevoCelular] = useState(0);
   const [nuevoPin, setNuevoPin] = useState(0);
 
   const cargarConfig = useCallback(() => {
@@ -219,7 +215,7 @@ export default function CustodiasConfiguracion() {
       <PageHeader
         eyebrow="Custodias"
         title="Configuración"
-        description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los celulares y el espacio de las fotos."
+        description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los custodios con PIN y el espacio de las fotos."
         actions={botonAyuda}
       />
       <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
@@ -260,11 +256,8 @@ export default function CustodiasConfiguracion() {
           {conConfig((c) => <DocumentosConfig config={c} soloLectura={soloLectura} onConfig={setConfig} />)}
         </>
       )}
-      {pestana === 'celulares' && (
-        <>
-          <CelularesConfig soloLectura={soloLectura} solicitudNueva={nuevoCelular} botones={boton('Vincular celular', () => setNuevoCelular((n) => n + 1))} />
-          <PinesConfig soloLectura={soloLectura} solicitudNueva={nuevoPin} botones={boton('Dar PIN', () => setNuevoPin((n) => n + 1))} />
-        </>
+      {pestana === 'pines' && (
+        <PinesConfig soloLectura={soloLectura} solicitudNueva={nuevoPin} botones={boton('Dar PIN', () => setNuevoPin((n) => n + 1))} />
       )}
       {pestana === 'espacio' && <EspacioConfig />}
 

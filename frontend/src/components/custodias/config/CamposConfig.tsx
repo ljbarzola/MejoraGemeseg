@@ -68,6 +68,13 @@ function CampoModal({
     if (!bloquesDe(v).includes(bloque)) setBloque('GENERAL');
   }
 
+  // Elegir «Contenedor» u «Hacienda» ya dice de qué servicio es el campo: el servicio se ajusta solo.
+  function cambiarBloque(v: BloqueCampo) {
+    setBloque(v);
+    if (v === 'CONTENEDOR') setServicio('PUERTO');
+    else if (v === 'HACIENDA') setServicio('HACIENDA');
+  }
+
   const lista = opciones.split('\n').map((o) => o.trim()).filter(Boolean);
   // Lo que impide guardar: el botón queda desactivado y se lista al lado («Falta: …»).
   const faltan: FaltaFormulario[] = [
@@ -122,11 +129,11 @@ function CampoModal({
         </div>
         <div className="form-group">
           <label htmlFor="campo-bloque">Dónde va en la guía</label>
-          <select id="campo-bloque" value={bloque} disabled={bloqueado} onChange={(e) => setBloque(e.target.value as BloqueCampo)}>
-            {bloquesDe(servicio).map((b) => <option key={b} value={b}>{BLOQUES[b]}</option>)}
+          <select id="campo-bloque" value={bloque} disabled={bloqueado} onChange={(e) => cambiarBloque(e.target.value as BloqueCampo)}>
+            {ORDEN_BLOQUES.map((b) => <option key={b} value={b}>{BLOQUES[b]}</option>)}
           </select>
           <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>
-            General: una vez por viaje. Contenedor: en cada contenedor (solo Contenedores). Hacienda: en cada hacienda (solo Hacienda).
+            General: una vez por viaje. Contenedor: en cada contenedor (el servicio pasa a Contenedores). Hacienda: en cada hacienda (el servicio pasa a Hacienda); el custodio lo llena dentro de la hacienda.
           </span>
         </div>
       </div>

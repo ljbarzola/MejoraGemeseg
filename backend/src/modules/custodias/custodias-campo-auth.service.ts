@@ -1,45 +1,36 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { hashear, normalizarCodigo } from '../bitacora/bitacora-extension.util';
 import { personasDelViaje } from './custodias-dispositivos.service';
 import {
   HASH_PIN_FALSO,
   type RolViaje,
   esPinValido,
-  generarTokenCelular,
   generarTokenSesion,
   hashearToken,
   normalizarCedula,
   verificarPin,
 } from './custodias-campo-seguridad.util';
 
-/** El celular de la empresa que llama, ya identificado por su token. */
-export interface CelularAutenticado {
-  id: number;
-  companyId: number;
-  nombre: string;
-}
-
-/** La persona que entró en ese celular, sobre el viaje asignado. */
+/** La persona que entró con su cédula y su PIN, sobre el viaje en el que está. */
 export interface SesionAutenticada {
   id: number;
   custodiaId: number;
   companyId: number;
-  dispositivoId: number;
+  /** Sin celulares registrados (2026-12-17): siempre null; se deja para los registros viejos. */
+  dispositivoId: number | null;
   cedula: string;
   nombre: string;
   rol: RolViaje;
 }
 
-const MENSAJE_CELULAR = 'Este celular ya no está vinculado. Pide un código nuevo a Operaciones.';
+const MENSAJE_SIN_VIAJE = 'No tienes un viaje asignado por ahora. Pide a Operaciones que te agreguen al viaje.';
 const MENSAJE_SESION = 'Tu sesión terminó. Entra de nuevo con tu cédula y tu PIN.';
 const MENSAJE_PIN_MALO = 'Cédula o PIN incorrectos';
 const MENSAJE_BLOQUEO = 'Demasiados intentos. Espera 15 minutos o pide ayuda a Operaciones';
 const FALLOS_PARA_BLOQUEO = 5;
-const ULTIMO_USO_CADA_MS = 60_000;
 /** Una sesión vive mientras dure el viaje; este tope evita sesiones eternas en un celular perdido. */
 const VIDA_SESION_DIAS = 3;
-/** Un viaje terminado sigue verse en el celular (solo lectura) este tiempo. */
+/** Un viaje terminado se sigue viendo en el celular (solo lectura) este tiempo. */
 export const HORAS_SOLO_LECTURA = 12;
 
 /** Lo mínimo del viaje que el celular necesita saber para elegir cuál es el suyo. */
@@ -53,132 +44,80 @@ export interface ViajeDelCelular {
 }
 
 /**
- * Autenticación de la página de campo (2026-11-24, Fase 2): vincular el celular con un código de un solo uso, el
- * token del celular (cd_…) y la sesión de cada persona (cs_…, PIN de 4 dígitos). Todo se guarda con hash.
+ * Autenticación de la página de campo. Desde 2026-12-17 no hay celulares registrados: cualquier celular sirve y la
+ * persona entra solo con su cédula y su PIN de 4 dígitos (cs_…, se guarda con hash). El viaje que ve es el que la
+ * tiene en el personal (chofer o custodios 1 a 4).
  */
 @Injectable()
 export class CustodiasCampoAuthService {
   private readonly logger = new Logger(CustodiasCampoAuthService.name);
-  private readonly ultimoUsoAnotado = new Map<number, number>();
 
   constructor(private readonly prisma: PrismaService) {}
 
-  // ───────────────────────────── Celular ─────────────────────────────
-
-  /** Cambia el código por el token del celular. El código sirve una sola vez, aunque lleguen dos peticiones a la vez. */
-  async vincular(codigoCrudo: unknown): Promise<{ token: string; nombre: string }> {
-    const codigo = normalizarCodigo(codigoCrudo);
-    const filas = codigo
-      ? await this.prisma.$queryRaw<
-          { companyId: number; nombre: string; creadoPor: number | null; dispositivoId: number | null }[]
-        >`
-          DELETE FROM "CustodiaDispositivoCodigo"
-          WHERE "codigoHash" = ${hashear(codigo)} AND "expiraEn" > now()
-          RETURNING "companyId", "nombre", "creadoPor", "dispositivoId"`
-      : [];
-    const fila = filas[0];
-    if (!fila) {
-      throw new BadRequestException('El código no es válido o ya venció. Pide uno nuevo a Operaciones.');
-    }
-    const token = generarTokenCelular();
-    // «Vincular de nuevo»: el código es de un celular que ya existe; se reactiva ese mismo registro (los viajes viejos
-    // siguen apuntando a él) con un token nuevo, y el token anterior deja de valer.
-    if (fila.dispositivoId) {
-      const reactivados = await this.prisma.$queryRaw<{ nombre: string }[]>`
-        UPDATE "CustodiaDispositivo"
-        SET "tokenHash" = ${hashearToken(token)}, "revocadoEn" = NULL, "archivadoEn" = NULL,
-            "intentosFallidos" = 0, "bloqueadoHasta" = NULL
-        WHERE "id" = ${fila.dispositivoId} AND "companyId" = ${fila.companyId}
-        RETURNING "nombre"`;
-      if (reactivados[0]) return { token, nombre: reactivados[0].nombre };
-      // Si el celular ya no existe (no debería pasar), se crea uno nuevo con ese nombre.
-    }
-    await this.prisma.$executeRaw`
-      INSERT INTO "CustodiaDispositivo" ("companyId", "nombre", "tokenHash", "creadoPor")
-      VALUES (${fila.companyId}, ${fila.nombre}, ${hashearToken(token)}, ${fila.creadoPor})`;
-    return { token, nombre: fila.nombre };
-  }
-
-  /** null si el token no existe o el celular fue desvinculado. */
-  async autenticarCelular(token: string): Promise<CelularAutenticado | null> {
-    const filas = await this.prisma.$queryRaw<{ id: number; companyId: number; nombre: string }[]>`
-      SELECT "id", "companyId", "nombre" FROM "CustodiaDispositivo"
-      WHERE "tokenHash" = ${hashearToken(token)} AND "revocadoEn" IS NULL`;
-    const f = filas[0];
-    if (!f) return null;
-    this.anotarUso(f.id);
-    return { id: f.id, companyId: f.companyId, nombre: f.nombre };
-  }
-
-  mensajeCelularInvalido(): UnauthorizedException {
-    return new UnauthorizedException(MENSAJE_CELULAR);
-  }
-
-  // Para no escribir en cada petición: como mucho una vez por minuto por celular.
-  private anotarUso(id: number) {
-    const ahora = Date.now();
-    if (ahora - (this.ultimoUsoAnotado.get(id) ?? 0) < ULTIMO_USO_CADA_MS) return;
-    this.ultimoUsoAnotado.set(id, ahora);
-    this.prisma
-      .$executeRaw`UPDATE "CustodiaDispositivo" SET "ultimoUso" = now() WHERE "id" = ${id}`
-      .catch((err) => this.logger.warn(`No se pudo anotar el uso del celular ${id}: ${(err as Error).message}`));
-  }
-
-  // ───────────────────────────── Viaje del celular ─────────────────────────────
+  // ───────────────────────────── Viaje de la persona ─────────────────────────────
 
   /**
-   * El viaje que muestra el celular, en este orden (2026-12-07, viajes programados):
-   * 1. el que va en camino (solo puede haber uno);
+   * El viaje que ve la persona (2026-12-07, viajes programados), en este orden:
+   * 1. el que va en camino;
    * 2. el que acaba de llegar (menos de 15 min): así lo que quedó en la cola del celular termina de subir a SU viaje
-   *    y el custodio ve el resumen antes de pasar al siguiente;
+   *    y ve el resumen antes de pasar al siguiente;
    * 3. el próximo programado (listo para custodiar), por hora de salida y luego por creación;
    * 4. el último terminado hace menos de 12 h (solo lectura).
+   * La cédula se compara ya limpia (sin espacios y en mayúsculas) con la de cada puesto del viaje.
    */
-  async viajeDelCelular(celular: CelularAutenticado): Promise<ViajeDelCelular | null> {
-    const enCamino = await this.prisma.$queryRaw<ViajeDelCelular[]>`
-      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
+  async viajeDePersona(companyId: number, cedula: string): Promise<ViajeDelCelular | null> {
+    if (!cedula) return null;
+    const filas = await this.prisma.$queryRaw<(ViajeDelCelular & Record<string, string | Date | null>)[]>`
+      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente",
+             "fechaHoraSalida", "fechaHoraLlegada", "updatedAt", "createdAt",
+             "choferName", "choferCedula", "custodio1Name", "custodio1Cedula", "custodio2Name", "custodio2Cedula",
+             "custodio3Name", "custodio3Cedula", "custodio4Name", "custodio4Cedula"
       FROM "Custodia"
-      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'EN_CAMINO'
-      ORDER BY "fechaHoraSalida" DESC NULLS LAST, "id" DESC LIMIT 1`;
-    if (enCamino[0]) return enCamino[0];
-    const recien = await this.prisma.$queryRaw<ViajeDelCelular[]>`
-      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
-      FROM "Custodia"
-      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'LLEGO'
-        AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - interval '15 minutes'
-      ORDER BY COALESCE("fechaHoraLlegada", "updatedAt") DESC, "id" DESC LIMIT 1`;
-    if (recien[0]) return recien[0];
-    const programados = await this.prisma.$queryRaw<ViajeDelCelular[]>`
-      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
-      FROM "Custodia"
-      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'LISTO_PARA_CUSTODIAR'
-      ORDER BY "fechaHoraSalida" ASC NULLS LAST, "createdAt" ASC, "id" ASC LIMIT 1`;
-    if (programados[0]) return programados[0];
-    const terminados = await this.prisma.$queryRaw<ViajeDelCelular[]>`
-      SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente"
-      FROM "Custodia"
-      WHERE "dispositivoId" = ${celular.id} AND "companyId" = ${celular.companyId} AND "estado" = 'LLEGO'
-        AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - (${HORAS_SOLO_LECTURA}::int * interval '1 hour')
-      ORDER BY COALESCE("fechaHoraLlegada", "updatedAt") DESC, "id" DESC LIMIT 1`;
-    return terminados[0] ?? null;
+      WHERE "companyId" = ${companyId}
+        AND ("estado" IN ('EN_CAMINO', 'LISTO_PARA_CUSTODIAR')
+             OR ("estado" = 'LLEGO' AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - (${HORAS_SOLO_LECTURA}::int * interval '1 hour')))
+        AND (upper(regexp_replace(COALESCE("choferCedula", ''), '\\s+', '', 'g')) = ${cedula}
+             OR upper(regexp_replace(COALESCE("custodio1Cedula", ''), '\\s+', '', 'g')) = ${cedula}
+             OR upper(regexp_replace(COALESCE("custodio2Cedula", ''), '\\s+', '', 'g')) = ${cedula}
+             OR upper(regexp_replace(COALESCE("custodio3Cedula", ''), '\\s+', '', 'g')) = ${cedula}
+             OR upper(regexp_replace(COALESCE("custodio4Cedula", ''), '\\s+', '', 'g')) = ${cedula})`;
+    // Doble revisión en código: la persona debe seguir con nombre y esa cédula en algún puesto.
+    const suyos = filas.filter((f) => personasDelViaje(f as Record<string, string | null>).some((p) => p.cedula === cedula));
+    const ms = (d: unknown) => (d instanceof Date ? d.getTime() : d ? new Date(String(d)).getTime() : 0);
+    const llego = (f: (typeof suyos)[number]) => ms(f.fechaHoraLlegada) || ms(f.updatedAt);
+    const resumen = (f: (typeof suyos)[number]): ViajeDelCelular => ({
+      id: f.id, companyId: f.companyId, numeroGuia: f.numeroGuia, tipoCustodia: f.tipoCustodia, estado: f.estado, cliente: f.cliente,
+    });
+    const enCamino = suyos.filter((f) => f.estado === 'EN_CAMINO').sort((a, b) => ms(b.fechaHoraSalida) - ms(a.fechaHoraSalida) || b.id - a.id);
+    if (enCamino[0]) return resumen(enCamino[0]);
+    const llegaron = suyos.filter((f) => f.estado === 'LLEGO').sort((a, b) => llego(b) - llego(a) || b.id - a.id);
+    const recien = llegaron.find((f) => llego(f) > Date.now() - 15 * 60_000);
+    if (recien) return resumen(recien);
+    const sinFecha = Number.MAX_SAFE_INTEGER;
+    const programados = suyos
+      .filter((f) => f.estado === 'LISTO_PARA_CUSTODIAR')
+      .sort((a, b) => (ms(a.fechaHoraSalida) || sinFecha) - (ms(b.fechaHoraSalida) || sinFecha) || ms(a.createdAt) - ms(b.createdAt) || a.id - b.id);
+    if (programados[0]) return resumen(programados[0]);
+    return llegaron[0] ? resumen(llegaron[0]) : null;
   }
 
   // ───────────────────────────── Sesión de la persona ─────────────────────────────
 
   /**
-   * La sesión sigue valiendo si no se cerró, es reciente, el viaje sigue asignado a ESTE celular y la persona sigue
-   * en el viaje con la misma cédula (la oficina pudo cambiar el personal). null si no.
+   * La sesión sigue valiendo si no se cerró, es reciente, el viaje que ve la persona sigue siendo el mismo y la
+   * persona sigue en el viaje con la misma cédula (la oficina pudo cambiar el personal). null si no.
    */
-  async autenticarSesion(celular: CelularAutenticado, token: string): Promise<SesionAutenticada | null> {
+  async autenticarSesion(token: string): Promise<SesionAutenticada | null> {
     const filas = await this.prisma.$queryRaw<
-      { id: number; custodiaId: number; cedula: string; nombre: string; rol: string }[]
+      { id: number; custodiaId: number; cedula: string; nombre: string; rol: string; dispositivoId: number | null; companyId: number | null }[]
     >`
-      SELECT "id", "custodiaId", "cedula", "nombre", "rol" FROM "CustodiaSesion"
-      WHERE "tokenHash" = ${hashearToken(token)} AND "dispositivoId" = ${celular.id} AND "cerradaEn" IS NULL
-        AND "creadaEn" > now() - (${VIDA_SESION_DIAS}::int * interval '1 day')`;
+      SELECT s."id", s."custodiaId", s."cedula", s."nombre", s."rol", s."dispositivoId", c."companyId"
+      FROM "CustodiaSesion" s JOIN "Custodia" c ON c."id" = s."custodiaId"
+      WHERE s."tokenHash" = ${hashearToken(token)} AND s."cerradaEn" IS NULL
+        AND s."creadaEn" > now() - (${VIDA_SESION_DIAS}::int * interval '1 day')`;
     const s = filas[0];
-    if (!s) return null;
-    const viaje = await this.viajeDelCelular(celular);
+    if (!s || s.companyId === null) return null;
+    const viaje = await this.viajeDePersona(s.companyId, s.cedula);
     if (!viaje || viaje.id !== s.custodiaId) return null;
     const personas = await this.personalDe(s.custodiaId);
     const yo = personas.find((p) => p.rol === s.rol);
@@ -186,8 +125,8 @@ export class CustodiasCampoAuthService {
     return {
       id: s.id,
       custodiaId: s.custodiaId,
-      companyId: celular.companyId,
-      dispositivoId: celular.id,
+      companyId: s.companyId,
+      dispositivoId: s.dispositivoId ?? null,
       cedula: s.cedula,
       nombre: yo.nombre,
       rol: s.rol as RolViaje,
@@ -207,68 +146,65 @@ export class CustodiasCampoAuthService {
   }
 
   /**
-   * Entrar con cédula y PIN. La cédula debe ser de una persona del viaje y tener PIN. Siempre el mismo mensaje de
-   * error (no revela si la cédula existe) y 5 fallos seguidos bloquean el celular 15 minutos.
+   * Entrar con cédula y PIN, desde cualquier celular. Siempre el mismo mensaje de error (no revela si la cédula
+   * existe) y 5 fallos seguidos bloquean esa cédula 15 minutos. Si la cédula tiene PIN en varias empresas, vale la
+   * empresa donde el PIN coincide y la persona tiene un viaje.
    */
-  async iniciarSesion(
-    celular: CelularAutenticado,
-    cedulaCruda: unknown,
-    pinCrudo: unknown,
-  ): Promise<{ sesion: string; nombre: string; rol: RolViaje }> {
-    const estado = await this.prisma.$queryRaw<{ bloqueadoHasta: Date | null }[]>`
-      SELECT "bloqueadoHasta" FROM "CustodiaDispositivo" WHERE "id" = ${celular.id}`;
-    const bloqueo = estado[0]?.bloqueadoHasta ?? null;
-    if (bloqueo && bloqueo.getTime() > Date.now()) {
+  async iniciarSesion(cedulaCruda: unknown, pinCrudo: unknown): Promise<{ sesion: string; nombre: string; rol: RolViaje; custodiaId: number }> {
+    const cedula = normalizarCedula(cedulaCruda);
+    const pinValido = esPinValido(pinCrudo);
+    const pines = cedula
+      ? await this.prisma.$queryRaw<{ id: number; companyId: number; pinHash: string; bloqueadoHasta: Date | null }[]>`
+          SELECT "id", "companyId", "pinHash", "bloqueadoHasta" FROM "CustodiaPin" WHERE "cedula" = ${cedula}`
+      : [];
+
+    if (pines.some((p) => p.bloqueadoHasta && p.bloqueadoHasta.getTime() > Date.now())) {
       throw new HttpException(MENSAJE_BLOQUEO, HttpStatus.TOO_MANY_REQUESTS);
     }
-    if (bloqueo) {
-      // El bloqueo ya pasó: se empieza de cero.
-      await this.prisma.$executeRaw`
-        UPDATE "CustodiaDispositivo" SET "intentosFallidos" = 0, "bloqueadoHasta" = NULL WHERE "id" = ${celular.id}`;
-    }
 
-    const viaje = await this.viajeDelCelular(celular);
-    if (!viaje) throw new BadRequestException('Este celular no tiene un viaje asignado.');
-
-    const cedula = normalizarCedula(cedulaCruda);
-    const personas = await this.personalDe(viaje.id);
-    const persona = cedula ? personas.find((p) => p.cedula === cedula) : undefined;
-    const pinFila = persona
-      ? (
-          await this.prisma.$queryRaw<{ pinHash: string }[]>`
-            SELECT "pinHash" FROM "CustodiaPin" WHERE "companyId" = ${celular.companyId} AND "cedula" = ${cedula}`
-        )[0]
-      : undefined;
     // Siempre se gasta el mismo tiempo, exista o no la cédula.
-    const pinOk = await verificarPin(esPinValido(pinCrudo) ? pinCrudo : '0000', pinFila?.pinHash ?? HASH_PIN_FALSO);
-    if (!persona || !pinFila || !pinOk || !esPinValido(pinCrudo)) {
-      await this.anotarFallo(celular.id);
+    let acierto: { id: number; companyId: number } | null = null;
+    if (pines.length === 0) {
+      await verificarPin(pinValido ? (pinCrudo as string) : '0000', HASH_PIN_FALSO);
+    }
+    for (const p of pines) {
+      const ok = await verificarPin(pinValido ? (pinCrudo as string) : '0000', p.pinHash);
+      if (ok && pinValido && !acierto) acierto = { id: p.id, companyId: p.companyId };
+    }
+    if (!acierto) {
+      await this.anotarFallo(pines.map((p) => p.id));
       throw new BadRequestException(MENSAJE_PIN_MALO);
     }
 
+    const viaje = await this.viajeDePersona(acierto.companyId, cedula);
+    if (!viaje) throw new BadRequestException(MENSAJE_SIN_VIAJE);
+    const persona = (await this.personalDe(viaje.id)).find((p) => p.cedula === cedula);
+    if (!persona) throw new BadRequestException(MENSAJE_SIN_VIAJE);
+
     const token = generarTokenSesion();
-    // En un celular solo hay una sesión abierta a la vez.
+    // Cada persona tiene una sola sesión abierta a la vez (entrar en otro celular cierra la anterior).
     await this.prisma.$executeRaw`
-      UPDATE "CustodiaSesion" SET "cerradaEn" = now() WHERE "dispositivoId" = ${celular.id} AND "cerradaEn" IS NULL`;
+      UPDATE "CustodiaSesion" SET "cerradaEn" = now() WHERE "cedula" = ${cedula} AND "cerradaEn" IS NULL`;
     await this.prisma.$executeRaw`
       INSERT INTO "CustodiaSesion" ("custodiaId", "dispositivoId", "cedula", "nombre", "rol", "tokenHash")
-      VALUES (${viaje.id}, ${celular.id}, ${persona.cedula}, ${persona.nombre}, ${persona.rol}, ${hashearToken(token)})`;
+      VALUES (${viaje.id}, NULL, ${persona.cedula}, ${persona.nombre}, ${persona.rol}, ${hashearToken(token)})`;
     await this.prisma.$executeRaw`
-      UPDATE "CustodiaDispositivo" SET "intentosFallidos" = 0, "bloqueadoHasta" = NULL WHERE "id" = ${celular.id}`;
-    return { sesion: token, nombre: persona.nombre, rol: persona.rol };
+      UPDATE "CustodiaPin" SET "intentosFallidos" = 0, "bloqueadoHasta" = NULL WHERE "id" = ${acierto.id}`;
+    return { sesion: token, nombre: persona.nombre, rol: persona.rol, custodiaId: viaje.id };
   }
 
-  private async anotarFallo(dispositivoId: number): Promise<void> {
+  /** Suma un fallo a la cédula; al quinto la bloquea 15 minutos. */
+  private async anotarFallo(pinIds: number[]): Promise<void> {
+    if (pinIds.length === 0) return;
     const filas = await this.prisma.$queryRaw<{ bloqueadoHasta: Date | null }[]>`
-      UPDATE "CustodiaDispositivo"
-      SET "intentosFallidos" = "intentosFallidos" + 1,
-          "bloqueadoHasta" = CASE WHEN "intentosFallidos" + 1 >= ${FALLOS_PARA_BLOQUEO}
+      UPDATE "CustodiaPin"
+      SET "intentosFallidos" = COALESCE("intentosFallidos", 0) + 1,
+          "bloqueadoHasta" = CASE WHEN COALESCE("intentosFallidos", 0) + 1 >= ${FALLOS_PARA_BLOQUEO}
                                   THEN now() + interval '15 minutes' ELSE "bloqueadoHasta" END
-      WHERE "id" = ${dispositivoId}
+      WHERE "id" = ANY(${pinIds}::int[])
       RETURNING "bloqueadoHasta"`;
-    const hasta = filas[0]?.bloqueadoHasta;
-    if (hasta && hasta.getTime() > Date.now()) {
-      this.logger.warn(`Celular ${dispositivoId} bloqueado 15 minutos por intentos fallidos de PIN.`);
+    if (filas.some((f) => f.bloqueadoHasta && f.bloqueadoHasta.getTime() > Date.now())) {
+      this.logger.warn('Una cédula quedó bloqueada 15 minutos por intentos fallidos de PIN.');
       throw new HttpException(MENSAJE_BLOQUEO, HttpStatus.TOO_MANY_REQUESTS);
     }
   }
