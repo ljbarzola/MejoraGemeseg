@@ -601,12 +601,9 @@ export class CustodiasConfigService {
     if (!(TIPOS_CAMPO as readonly string[]).includes(dto.tipo ?? '')) {
       throw new BadRequestException('Elige el tipo de dato del campo.');
     }
-    if (dto.bloque === 'CONTENEDOR' && dto.tipoServicio !== 'PUERTO') {
-      throw new BadRequestException('Los campos del contenedor solo existen en el servicio de Contenedores.');
-    }
-    if (dto.bloque === 'HACIENDA' && dto.tipoServicio !== 'HACIENDA') {
-      throw new BadRequestException('Los campos de la hacienda solo existen en el servicio de Hacienda.');
-    }
+    // El bloque manda: un campo «del contenedor» es de Contenedores y uno «de la hacienda» es de Hacienda (2026-12-17).
+    // Antes se rechazaba si el servicio elegido no coincidía; ahora el servicio se ajusta solo.
+    const tipoServicio = dto.bloque === 'CONTENEDOR' ? 'PUERTO' : dto.bloque === 'HACIENDA' ? 'HACIENDA' : (dto.tipoServicio as string);
     const llenaQuien = dto.llenaQuien ?? 'OFICINA';
     if (!(LLENA_QUIEN as readonly string[]).includes(llenaQuien)) {
       throw new BadRequestException('Elige quién llena el campo.');
@@ -628,7 +625,7 @@ export class CustodiasConfigService {
     }
     return {
       nombre: nombre.slice(0, 100),
-      tipoServicio: dto.tipoServicio as string,
+      tipoServicio,
       bloque: dto.bloque as string,
       tipo: dto.tipo as string,
       opciones,

@@ -122,9 +122,8 @@ export class CustodiasService {
       guia: dto.guia,
       custodios: this.nombresCustodios(dto),
     });
-    // Celular y custodio a cargo (Fase 2): el celular debe ser de la empresa y estar libre.
+    // Custodio a cargo (Fase 2): debe ser una persona del viaje.
     const asignacion = await this.dispositivos?.validarAsignacion(companyId, {
-      dispositivoId: dto.dispositivoId,
       custodioACargo: dto.custodioACargo,
       personal: dto,
     });
@@ -148,7 +147,6 @@ export class CustodiasService {
       ciudadSalida: dto.ciudadSalida?.trim() || null,
       ciudadLlegada: dto.ciudadLlegada?.trim() || null,
       guia: extra.guia as any,
-      dispositivoId: asignacion?.dispositivoId ?? null,
       custodioACargo: asignacion?.custodioACargo ?? null,
       placa: dto.placa?.trim() || '',
       direccionSalida: dto.direccionSalida?.trim() || '',
@@ -230,14 +228,13 @@ export class CustodiasService {
   // El detalle de un viaje para la pantalla: el viaje más su ruta con puntos, el cliente del Directorio y cuándo se firma.
   async detalle(id: number, companyId: number) {
     const custodia = await this.findOne(id, companyId);
-    const [ruta, clienteDirectorio, firmaMomentoEfectivo, dispositivo, avisos] = await Promise.all([
+    const [ruta, clienteDirectorio, firmaMomentoEfectivo, avisos] = await Promise.all([
       this.guias.rutaDeViaje(companyId, custodia.rutaId),
       this.guias.clienteDirectorio(companyId, custodia.clienteId),
       this.guias.firmaEfectiva(companyId, custodia.guia, custodia.clienteId, custodia.tipoCustodia),
-      this.dispositivos?.celularDeViaje(companyId, custodia.dispositivoId) ?? Promise.resolve(null),
       this.dispositivos?.avisos(companyId, custodia) ?? Promise.resolve([] as string[]),
     ]);
-    return { ...custodia, ruta, clienteDirectorio, firmaMomentoEfectivo, dispositivo, avisos };
+    return { ...custodia, ruta, clienteDirectorio, firmaMomentoEfectivo, avisos };
   }
 
   // Un viaje con pagos ya registrados en Contabilidad (tabla ContabPagoCustodia) no se elimina, no vuelve al inicio ni
@@ -382,16 +379,10 @@ export class CustodiasService {
       data.cliente = extra.cliente;
     }
     if (dto.rutaId !== undefined) data.rutaId = extra.rutaId;
-    // Celular y custodio a cargo (Fase 2), revisados con el personal final del viaje.
+    // Custodio a cargo (Fase 2), revisado con el personal final del viaje.
     const asignacion = await this.dispositivos?.validarAsignacion(companyId, {
-      dispositivoId: dto.dispositivoId,
       custodioACargo: dto.custodioACargo,
-      actual: {
-        id: actual.id,
-        dispositivoId: actual.dispositivoId,
-        custodioACargo: actual.custodioACargo,
-        estado: actual.estado,
-      },
+      actual: { custodioACargo: actual.custodioACargo },
       personal: {
         choferName: data.choferName ?? actual.choferName,
         choferCedula: data.choferCedula ?? actual.choferCedula,
@@ -405,7 +396,6 @@ export class CustodiasService {
         custodio4Cedula: data.custodio4Cedula ?? actual.custodio4Cedula,
       },
     });
-    if (asignacion?.dispositivoId !== undefined) data.dispositivoId = asignacion.dispositivoId;
     if (asignacion?.custodioACargo !== undefined) data.custodioACargo = asignacion.custodioACargo;
     if (dto.guia !== undefined || tipoFinal !== actual.tipoCustodia) data.guia = extra.guia as any;
     if (extra.columnas) {
@@ -469,10 +459,9 @@ export class CustodiasService {
         UPDATE "Custodia" SET "horaProgramadaSalida" = "fechaHoraSalida" AT TIME ZONE 'UTC'
         WHERE "id" = ${id} AND "horaProgramadaSalida" IS NULL AND "fechaHoraSalida" IS NOT NULL`.catch(() => 0);
     }
-    // Un celular puede tener viajes programados, pero solo uno en camino (2026-12-07).
-    const celularId = (actual as { dispositivoId?: number | null }).dispositivoId;
-    if (estado === 'EN_CAMINO' && celularId && this.dispositivos) {
-      await this.dispositivos.exigirCelularLibre(celularId, id);
+    // Una persona puede tener viajes programados, pero solo uno en camino (2026-12-07; antes por celular).
+    if (estado === 'EN_CAMINO' && this.dispositivos) {
+      await this.dispositivos.exigirPersonalLibre(companyId, id);
     }
     if (!this.seguimiento) return this.prisma.custodia.update({ where: { id }, data });
     // Al salir arranca el seguimiento (marcaciones y alarmas); al llegar o volver al inicio se cierra. Todo junto.

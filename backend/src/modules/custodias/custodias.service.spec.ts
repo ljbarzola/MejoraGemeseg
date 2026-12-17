@@ -184,6 +184,43 @@ describe('CustodiasService', () => {
     });
   });
 
+  describe('viajes sin haciendas ni contenedores todavía (el custodio los completa en campo)', () => {
+    const base = { numeroGuia: 'G-9', choferName: 'Chofer', custodio1Name: 'C1', custodio2Name: 'C2' };
+    const sinCarga = { nombreHacienda: null, cantidadSacos: null, contenedores: [] as string[] };
+
+    it('crear un viaje de Hacienda sin ninguna hacienda guarda las columnas vacías, sin fallar', async () => {
+      prisma.custodia.findUnique.mockResolvedValue(null);
+      prisma.custodia.create.mockResolvedValue({ id: 1 });
+      guias.preparar.mockResolvedValueOnce({ clienteId: null, cliente: 'X', rutaId: null, guia: { haciendas: [] }, columnas: sinCarga });
+      await service.create({ ...base, tipoCustodia: 'HACIENDA', guia: { haciendas: [] } } as any, 1, 1);
+      expect(prisma.custodia.create.mock.calls[0][0].data).toMatchObject({ nombreHacienda: null, cantidadSacos: null, contenedores: [] });
+    });
+
+    it('editar un viaje de Hacienda quitando su única hacienda borra el nombre y los sacos de las columnas', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LISTO_PARA_CUSTODIAR', nombreHacienda: 'La Esperanza', cantidadSacos: 50 }));
+      prisma.custodia.update.mockResolvedValue(makeCustodia());
+      guias.preparar.mockResolvedValueOnce({ clienteId: null, cliente: 'X', rutaId: null, guia: { haciendas: [] }, columnas: sinCarga });
+      await service.update(1, { guia: { haciendas: [] } } as any, 1);
+      const data = prisma.custodia.update.mock.calls[0][0].data;
+      expect(data.nombreHacienda).toBeNull();
+      expect(data.cantidadSacos).toBeNull();
+    });
+
+    it('crear y editar un viaje de Puerto sin contenedores deja la lista vacía', async () => {
+      prisma.custodia.findUnique.mockResolvedValue(null);
+      prisma.custodia.create.mockResolvedValue({ id: 1 });
+      guias.preparar.mockResolvedValueOnce({ clienteId: null, cliente: 'X', rutaId: null, guia: { contenedores: [] }, columnas: sinCarga });
+      await service.create({ ...base, tipoCustodia: 'PUERTO', guia: { contenedores: [] } } as any, 1, 1);
+      expect(prisma.custodia.create.mock.calls[0][0].data.contenedores).toEqual([]);
+
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ tipoCustodia: 'PUERTO', estado: 'LISTO_PARA_CUSTODIAR', contenedores: ['ABCD123'] }));
+      prisma.custodia.update.mockResolvedValue(makeCustodia());
+      guias.preparar.mockResolvedValueOnce({ clienteId: null, cliente: 'X', rutaId: null, guia: { contenedores: [] }, columnas: sinCarga });
+      await service.update(1, { guia: { contenedores: [] } } as any, 1);
+      expect(prisma.custodia.update.mock.calls[0][0].data.contenedores).toEqual([]);
+    });
+  });
+
   describe('create', () => {
     it('rejects a duplicate numeroGuia', async () => {
       prisma.custodia.findUnique.mockResolvedValue(makeCustodia());

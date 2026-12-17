@@ -202,7 +202,6 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             <Dato etiqueta="Cliente" valor={custodia.cliente} />
             <Dato etiqueta="Guía del cliente" valor={guia.numeroGuiaCliente} mono />
             <Dato etiqueta="Firma del cliente" valor={momento ? etiquetaMomento(momento) : '—'} />
-            {(custodia.dispositivo || custodia.dispositivoId) && <Dato etiqueta="Celular" valor={custodia.dispositivo?.nombre ?? `N.º ${custodia.dispositivoId}`} />}
             {custodia.custodioACargo && <Dato etiqueta="Custodio a cargo" valor={quienACargo(custodia.custodioACargo)} />}
           </div>
 
@@ -365,7 +364,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
           {/* Fase 2: novedades para cobrar (sin montos), en cualquier estado del viaje. */}
           <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar} abrirNueva={nuevaNovedad} />
 
-          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} conCelular={!!(custodia.dispositivo || custodia.dispositivoId)} contenedores={contenedores} onObservaciones={setObservaciones} />
+          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} conSellos={custodia.tipoCustodia === 'PUERTO'} contenedores={contenedores} onObservaciones={setObservaciones} />
 
           <div style={{ fontSize: '0.72rem', color: '#718096', textAlign: 'right' }}>
             Registrado: {formatFecha(custodia.createdAt)}

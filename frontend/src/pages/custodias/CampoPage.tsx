@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Phone, RefreshCw, Smartphone } from 'lucide-react';
+import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import {
   abrirSesionCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarCarga, enviarEventos, enviarFirma, enviarFoto,
-  getEstadoCampo, getViajeCampo, guardarSesion, guardarSnapshot, guardarTokenCelular, leerSnapshot,
-  sesionGuardada, tokenCelular, tomarUbicacion, vincularCelular,
+  getEstadoCampo, getViajeCampo, guardarSesion, guardarSnapshot, leerSnapshot,
+  olvidarCelularViejo, sesionGuardada, tomarUbicacion,
   type DatosFoto, type EventoEnvio, type SesionGuardada,
 } from '../../services/custodiaCampo.service';
 import type {
-  CambioGuia, EstadoCelular, EstadoViaje, MomentoFoto, TipoNovedad, Ubicacion, ViajeCampo,
+  CambioGuia, EstadoCampo, EstadoViaje, MomentoFoto, TipoNovedad, Ubicacion, ViajeCampo,
 } from '../../types/custodiaCampo';
 import {
   encolar, listarPendientes, nuevoUuid, procesarCola, type Pendiente, type ResultadoEnvio,
@@ -19,21 +19,14 @@ import { useSeguimientoCampo } from '../../components/campo/useSeguimientoCampo'
 import { registrarSwCampo } from '../../utils/registrarSwCampo';
 import Campo, { Req } from '../../components/campo/Campo';
 import { irAlCampo, useErrores } from '../../components/campo/errores';
-import { telefonoLlamable } from '../../utils/formatoCampo';
 import PantallaViaje, {
   type AccionesViaje, type FotoTomada, type FotoVista, type VistaViaje,
 } from '../../components/campo/PantallaViaje';
 import '../../styles/campo.css';
 
-type Pantalla = 'cargando' | 'vincular' | 'sin_viaje' | 'entrar' | 'viaje' | 'sin_conexion';
+type Pantalla = 'cargando' | 'entrar' | 'viaje' | 'sin_conexion';
 
 const ubicacionDe = (u: Ubicacion | null) => (u ? { lat: u.lat, lng: u.lng, precisionM: u.precisionM } : {});
-
-/** «ABCD-1234»: se escribe en mayúsculas y el guion se pone solo. */
-function formatearCodigo(texto: string): string {
-  const limpio = texto.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-  return limpio.length > 4 ? `${limpio.slice(0, 4)}-${limpio.slice(4)}` : limpio;
-}
 
 /** Manda UN elemento de la cola al servidor y dice qué hacer con el resultado. */
 async function enviarUno(p: Pendiente): Promise<ResultadoEnvio> {
@@ -77,47 +70,10 @@ function Centro({ titulo, texto, children }: { titulo: string; texto?: string; c
   );
 }
 
-function PantallaVincular({ aviso, onVinculado }: { aviso: string; onVinculado: () => void }) {
-  const [codigo, setCodigo] = useState('');
-  const [error, setError] = useState('');
-  const [enviando, setEnviando] = useState(false);
-  const { errores, limpiar, fallar } = useErrores();
-
-  async function vincular() {
-    setError('');
-    if (codigo.replace('-', '').length < 8) { fallar([{ id: 'codigo', mensaje: 'El código tiene 8 letras o números. Revísalo.' }]); return; }
-    setEnviando(true);
-    try {
-      const r = await vincularCelular(codigo);
-      guardarTokenCelular(r.token);
-      onVinculado();
-    } catch (err) {
-      const c = clasificarError(err, 'Código incorrecto o vencido. Pide uno nuevo a Operaciones.');
-      setError(c.clase === 'sin_red' ? 'Sin señal. Conéctate e inténtalo otra vez.' : c.mensaje);
-    } finally {
-      setEnviando(false);
-    }
-  }
-
-  return (
-    <Centro titulo="Vincular este celular" texto="Lo hace Operaciones una sola vez por celular. Pide el código de vinculación: son 8 letras y números y vale 10 minutos.">
-      <p className="cp-texto">No es el PIN. Tu PIN de 4 números se pide después, al entrar al viaje.</p>
-      {aviso && <div className="cp-msg cp-msg--aviso">{aviso}</div>}
-      {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
-      <Campo id="codigo" etiqueta="Código de vinculación" obligatorio error={errores.codigo}>
-        <input id="codigo" className="cp-codigo" value={codigo} onChange={(e) => { setCodigo(formatearCodigo(e.target.value)); limpiar('codigo'); }} placeholder="XXXX-XXXX" autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={!!errores.codigo} />
-      </Campo>
-      <button type="button" className="cp-btn cp-btn--primario" onClick={vincular} disabled={enviando}>{enviando ? 'Vinculando...' : 'Vincular celular'}</button>
-    </Centro>
-  );
-}
-
-function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
-  estado: EstadoCelular;
+function PantallaEntrar({ aviso, porSubir, onEntrar }: {
   aviso: string;
   porSubir: number;
   onEntrar: (s: SesionGuardada) => void;
-  onActualizar: () => void;
 }) {
   const [cedula, setCedula] = useState('');
   const [pin, setPin] = useState('');
@@ -125,8 +81,6 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
   const [enviando, setEnviando] = useState(false);
   const [olvido, setOlvido] = useState(false);
   const { errores, limpiar, fallar } = useErrores();
-  const viaje = estado.viaje!;
-  const telefono = (estado.telefonoOperaciones ?? '').trim();
   useEffect(() => { if (olvido) irAlCampo('pin-olvidado'); }, [olvido]);
 
   async function entrar() {
@@ -138,7 +92,7 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
     setEnviando(true);
     try {
       const r = await abrirSesionCampo(cedula.trim(), pin);
-      const s: SesionGuardada = { token: r.sesion, custodiaId: viaje.id, nombre: r.nombre, rol: r.rol };
+      const s: SesionGuardada = { token: r.sesion, custodiaId: r.custodiaId, nombre: r.nombre, rol: r.rol };
       guardarSesion(s);
       onEntrar(s);
     } catch (err) {
@@ -151,13 +105,13 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
   }
 
   return (
-    <Centro titulo={`Viaje ${viaje.numeroGuia}`} texto={viaje.cliente ? `Cliente: ${viaje.cliente}` : undefined}>
+    <Centro titulo="Entrar" texto="Escribe tu cédula y tu PIN de 4 números para ver tu viaje.">
       {aviso && <div className="cp-msg cp-msg--aviso">{aviso}</div>}
       {porSubir > 0 && <div className="cp-msg cp-msg--aviso">Hay {porSubir} por subir. Se enviarán apenas entres con señal.</div>}
       {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <Campo id="cedula" etiqueta="Cédula" obligatorio error={errores.cedula}>
-        <input id="cedula" value={cedula} onChange={(e) => { setCedula(e.target.value.replace(/\D/g, '')); limpiar('cedula'); }} inputMode="numeric" autoComplete="off" maxLength={20} aria-invalid={!!errores.cedula} />
+        <input id="cedula" value={cedula} onChange={(e) => { setCedula(e.target.value.replace(/[^A-Za-z0-9]/g, '').toUpperCase()); limpiar('cedula'); }} inputMode="text" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={20} aria-invalid={!!errores.cedula} />
       </Campo>
       <Campo id="pin" etiqueta="PIN" obligatorio error={errores.pin}>
         <input id="pin" className="cp-pin" type="password" value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); limpiar('pin'); }} inputMode="numeric" autoComplete="off" maxLength={4} placeholder="••••" aria-invalid={!!errores.pin} />
@@ -166,16 +120,10 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
       <button type="button" className="cp-btn cp-btn--suave" onClick={() => setOlvido((v) => !v)} aria-expanded={olvido}>¿Olvidaste tu PIN?</button>
       {olvido && (
         <div className="cp-msg cp-msg--aviso" role="status" id="pin-olvidado">
-          Llama a Operaciones para que te den un PIN nuevo.
-          {telefono ? (
-            <a className="cp-btn cp-btn--ok" style={{ marginTop: 10 }} href={`tel:${telefonoLlamable(telefono)}`}><Phone size={24} /> Llamar a Operaciones</a>
-          ) : (
-            <div style={{ marginTop: 6 }}>Pídeselo a Operaciones por el medio que usan normalmente.</div>
-          )}
+          Comunícate con Operaciones para que te genere un nuevo PIN.
         </div>
       )}
-      <button type="button" className="cp-btn cp-btn--suave" onClick={onActualizar}><RefreshCw size={20} /> Actualizar</button>
-      <p className="cp-texto">Solo entran las personas asignadas a este viaje (chofer y custodios) que tengan PIN. Si no puedes entrar, pide a Operaciones que te agreguen al viaje.</p>
+      <p className="cp-texto">Entra el custodio a cargo del viaje, con su PIN. Si no puedes entrar, pide a Operaciones que te asignen el viaje.</p>
     </Centro>
   );
 }
@@ -191,7 +139,7 @@ function PantallaEntrar({ estado, aviso, porSubir, onEntrar, onActualizar }: {
  */
 export default function CampoPage() {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
-  const [estado, setEstado] = useState<EstadoCelular | null>(null);
+  const [estado, setEstado] = useState<EstadoCampo | null>(null);
   const [viaje, setViaje] = useState<ViajeCampo | null>(null);
   const [sesion, setSesion] = useState<SesionGuardada | null>(() => sesionGuardada());
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
@@ -201,7 +149,7 @@ export default function CampoPage() {
   const [aviso, setAviso] = useState('');
   const [enProceso, setEnProceso] = useState<{ uuid: string; momento: MomentoFoto; etiqueta: string }[]>([]);
 
-  const estadoRef = useRef<EstadoCelular | null>(null);
+  const estadoRef = useRef<EstadoCampo | null>(null);
   const viajeRef = useRef<ViajeCampo | null>(null);
   const custodiaIdRef = useRef<number | null>(null);
   const sesionRef = useRef<SesionGuardada | null>(sesion);
@@ -232,19 +180,6 @@ export default function CampoPage() {
     setPendientes(lista);
   }, []);
 
-  // El celular se desvinculó (Operaciones lo revocó): se olvida el token y se pide un código nuevo.
-  const celularRevocado = useCallback(() => {
-    guardarTokenCelular(null);
-    guardarSesion(null);
-    guardarSnapshot(null);
-    sesionRef.current = null;
-    setSesion(null);
-    setViaje(null);
-    setEstado(null);
-    setAviso('Este celular ya no está vinculado. Pide un código de vinculación nuevo a Operaciones.');
-    setPantalla('vincular');
-  }, []);
-
   const cargarViaje = useCallback(async () => {
     if (!sesionRef.current) return;
     try {
@@ -265,22 +200,20 @@ export default function CampoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Un 401 puede ser del celular (revocado) o de la sesión del custodio (cerrada): el estado del celular lo aclara.
+  // Un 401: la sesión del custodio se cerró (venció, otra persona entró en su lugar o ya no está en el viaje).
   const resolverNoAutorizado = useCallback(async () => {
     try {
       const e = await getEstadoCampo();
       if (e.sesion) return; // la sesión sigue buena: fue un tropiezo
-      guardarSesion(null);
-      sesionRef.current = null;
-      setSesion(null);
-      estadoRef.current = e;
-      setEstado(e);
-      setAviso('Tu sesión se cerró. Entra de nuevo; lo que quedó por subir se enviará.');
-      setPantalla(e.viaje ? 'entrar' : 'sin_viaje');
-    } catch (err) {
-      if (clasificarError(err).clase === 'no_autorizado') celularRevocado();
+    } catch {
+      return; // sin señal: se intenta de nuevo luego
     }
-  }, [celularRevocado]);
+    guardarSesion(null);
+    sesionRef.current = null;
+    setSesion(null);
+    setAviso('Tu sesión se cerró. Entra de nuevo; lo que quedó por subir se enviará.');
+    setPantalla('entrar');
+  }, []);
 
   const vaciar = useCallback(async (forzar = false) => {
     const id = custodiaIdRef.current;
@@ -303,45 +236,46 @@ export default function CampoPage() {
   }, [cargarViaje, refrescarPendientes, resolverNoAutorizado]);
 
   const cargarEstado = useCallback(async () => {
-    if (!tokenCelular()) { setPantalla('vincular'); return; }
+    olvidarCelularViejo();
+    const s = sesionGuardada();
+    // Sin sesión guardada: se pide cédula y PIN (no hace falta señal para mostrar la pantalla).
+    if (!s) {
+      custodiaIdRef.current = null;
+      sesionRef.current = null;
+      setSesion(null);
+      await refrescarPendientes();
+      setPantalla('entrar');
+      return;
+    }
     try {
       const e = await getEstadoCampo();
       setSinSenalServidor(false);
       estadoRef.current = e;
       setEstado(e);
       custodiaIdRef.current = e.viaje?.id ?? null;
-      if (!e.viaje) {
-        guardarSesion(null);
-        sesionRef.current = null;
-        setSesion(null);
-        viajeRef.current = null;
-        setViaje(null);
-        guardarSnapshot({ estado: e, viaje: null, guardadoEn: Date.now() });
-        setPantalla('sin_viaje');
-        return;
-      }
-      const s = sesionGuardada();
-      if (s && e.sesion && s.custodiaId === e.viaje.id) {
+      if (e.sesion && e.viaje && s.custodiaId === e.viaje.id) {
         sesionRef.current = s;
         setSesion(s);
         await refrescarPendientes();
         setPantalla('viaje');
         await cargarViaje();
       } else {
-        if (s) guardarSesion(null);
+        // La sesión ya no vale o el viaje cambió: se entra de nuevo (lo que quedó por subir se conserva).
+        guardarSesion(null);
         sesionRef.current = null;
         setSesion(null);
+        viajeRef.current = null;
+        setViaje(null);
         await refrescarPendientes();
+        setAviso(e.sesion && !e.viaje ? 'Ya no tienes un viaje asignado. Pide a Operaciones que te agreguen.' : 'Tu sesión se cerró. Entra de nuevo.');
         setPantalla('entrar');
       }
     } catch (err) {
       const c = clasificarError(err);
-      if (c.clase === 'no_autorizado') { celularRevocado(); return; }
       // Sin señal: se abre con lo último que se vio, si hay una sesión guardada de ese mismo viaje.
-      setSinSenalServidor(true);
+      if (c.clase === 'sin_red' || c.clase === 'reintentar') setSinSenalServidor(true);
       const snap = leerSnapshot();
-      const s = sesionGuardada();
-      if (snap?.estado.viaje && snap.viaje && s && s.custodiaId === snap.estado.viaje.id) {
+      if (snap?.estado.viaje && snap.viaje && s.custodiaId === snap.estado.viaje.id) {
         estadoRef.current = snap.estado;
         viajeRef.current = snap.viaje;
         custodiaIdRef.current = snap.estado.viaje.id;
@@ -355,7 +289,7 @@ export default function CampoPage() {
         setPantalla('sin_conexion');
       }
     }
-  }, [cargarViaje, celularRevocado, refrescarPendientes]);
+  }, [cargarViaje, refrescarPendientes]);
 
   useEffect(() => { void cargarEstado(); }, [cargarEstado]);
 
@@ -539,7 +473,7 @@ export default function CampoPage() {
     if (est === 'LISTO_PARA_CUSTODIAR' && salidaCola) est = 'EN_CAMINO';
     if (est === 'EN_CAMINO' && llegadaCola) est = 'LLEGO';
 
-    const guia = aplicarCarga(aplicarCambios(viaje.guia ?? {}, cambios), cargas);
+    const guia = aplicarCambios(aplicarCarga(viaje.guia ?? {}, cargas), cambios);
 
     const puntos = (viaje.ruta?.puntos ?? []).map((p) => {
       const cola = eventos.find((e) => e.tipo === 'PUNTO' && e.puntoId === p.id);
@@ -636,9 +570,6 @@ export default function CampoPage() {
   if (pantalla === 'cargando') {
     return <div className="cp-page"><Centro titulo="Cargando..."><Loader2 size={32} className="cp-girar" /></Centro></div>;
   }
-  if (pantalla === 'vincular') {
-    return <div className="cp-page"><PantallaVincular aviso={aviso} onVinculado={() => { setAviso(''); setPantalla('cargando'); void cargarEstado(); }} /></div>;
-  }
   if (pantalla === 'sin_conexion') {
     return (
       <div className="cp-page">
@@ -648,23 +579,12 @@ export default function CampoPage() {
       </div>
     );
   }
-  if (pantalla === 'sin_viaje') {
-    return (
-      <div className="cp-page">
-        <Centro titulo="Sin viaje" texto={`Este celular${estado ? ` («${estado.celular.nombre}»)` : ''} ya está vinculado, pero no tiene un viaje asignado.`}>
-          <p className="cp-texto">Pide a Operaciones que lo elija en el viaje, en «Celular y custodio a cargo». Luego toca Actualizar.</p>
-          <button type="button" className="cp-btn cp-btn--primario" onClick={() => { setPantalla('cargando'); void cargarEstado(); }}><RefreshCw size={20} /> Actualizar</button>
-        </Centro>
-      </div>
-    );
-  }
-  if (pantalla === 'entrar' && estado?.viaje) {
+  if (pantalla === 'entrar') {
     return (
       <div className="cp-page">
         <PantallaEntrar
-          estado={estado} aviso={aviso} porSubir={pendientes.length}
+          aviso={aviso} porSubir={pendientes.length}
           onEntrar={(s) => { sesionRef.current = s; setSesion(s); setAviso(''); setPantalla('cargando'); void cargarEstado(); }}
-          onActualizar={() => { setPantalla('cargando'); void cargarEstado(); }}
         />
       </div>
     );

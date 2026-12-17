@@ -54,7 +54,7 @@ const AYUDA: AyudaContenido = {
   ],
   tambien: {
     claves: ['configuracion'],
-    texto: 'En Configuración se ajusta una sola vez cómo se arma el viaje, el seguimiento, lo que se envía al cliente y los celulares.',
+    texto: 'En Configuración se ajusta una sola vez cómo se arma el viaje, el seguimiento, lo que se envía al cliente y los PIN de los custodios.',
   },
 };
 

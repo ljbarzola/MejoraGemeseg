@@ -25,15 +25,13 @@ import { CustodiasDispositivosService } from './custodias-dispositivos.service';
 import { CustodiasCampoOficinaService } from './custodias-campo-oficina.service';
 import { CustodiasNumeracionService } from './custodias-numeracion.service';
 import {
-  CrearCodigoDispositivoDto,
   CrearPinDto,
   LimpiarFotosDto,
   NumeracionDto,
-  RenombrarDispositivoDto,
 } from './dto/custodias-campo.dto';
 
 /**
- * Celulares, PIN, y lo que pasó en campo (recorrido, fotos, firmas, espacio), visto desde la oficina (2026-11-24,
+ * PIN de los custodios, y lo que pasó en campo (recorrido, fotos, firmas, espacio), visto desde la oficina (2026-11-24,
  * Fase 2). Va declarado ANTES que CustodiasController en el módulo para que estas rutas fijas no las capture
  * `GET /custodias/:id`. Los permisos son los de la sección CUSTODIAS.
  */
@@ -49,48 +47,6 @@ export class CustodiasOficinaCampoController {
 
   private empresa(req: any): number {
     return this.config.exigirEmpresa(req.user.companyId);
-  }
-
-  // ───── Celulares ─────
-
-  @Post('dispositivos/codigo')
-  @Section('CUSTODIAS', 'write')
-  crearCodigo(@Body() dto: CrearCodigoDispositivoDto, @Req() req: any) {
-    return this.dispositivos.crearCodigo(this.empresa(req), req.user.userId, dto.nombre);
-  }
-
-  @Get('dispositivos')
-  @Section('CUSTODIAS', 'view')
-  listarDispositivos(@Req() req: any) {
-    return this.dispositivos.listar(this.empresa(req));
-  }
-
-  @Post('dispositivos/:id/desvincular')
-  @Section('CUSTODIAS', 'write')
-  desvincular(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.dispositivos.desvincular(this.empresa(req), id);
-  }
-
-  @Post('dispositivos/:id/vincular-de-nuevo')
-  @Section('CUSTODIAS', 'write')
-  vincularDeNuevo(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.dispositivos.crearCodigoVincularDeNuevo(this.empresa(req), req.user.userId, id);
-  }
-
-  @Post('dispositivos/:id/quitar')
-  @Section('CUSTODIAS', 'write')
-  quitarDeLaLista(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.dispositivos.quitarDeLaLista(this.empresa(req), id);
-  }
-
-  @Patch('dispositivos/:id')
-  @Section('CUSTODIAS', 'write')
-  renombrarDispositivo(
-    @Param('id', ParseIntPipe) id: number,
-    @Body() dto: RenombrarDispositivoDto,
-    @Req() req: any,
-  ) {
-    return this.dispositivos.renombrar(this.empresa(req), id, dto.nombre);
   }
 
   // ───── Numeración de las guías ─────

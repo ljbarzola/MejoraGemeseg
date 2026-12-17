@@ -290,10 +290,13 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
  * Lo que el celular del viaje fue registrando (Fase 2): «Recorrido», «Fotos» y «Firmas». Mientras el viaje está
  * EN CAMINO se actualiza solo cada 30 s si la pestaña está a la vista.
  */
-export default function RecorridoCampo({ custodiaId, estado, conCelular, contenedores = [], onObservaciones }: {
+export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSellos, contenedores = [], onObservaciones }: {
   custodiaId: number;
   estado: string;
-  conCelular: boolean;
+  /** El viaje todavía no llegó: se muestra aunque el custodio no haya registrado nada. */
+  esperaCampo: boolean;
+  /** Los sellos son de los contenedores: solo hay sección en viajes de Puerto (o si ya hay sellos guardados). */
+  conSellos: boolean;
   /** Los contenedores del viaje, para decir a cuál va cada sello. */
   contenedores?: { numero?: string }[];
   /** Entrega las observaciones del custodio cada vez que se leen (el detalle las muestra arriba). */
@@ -321,11 +324,11 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, contene
   const hayDatos = !!datos && ((datos.cambiosGuia ?? []).length > 0 || datos.eventos.length > 0 || datos.fotos.length > 0 || datos.firmas.length > 0 || (datos.sellos ?? []).length > 0);
   if (!datos) return error ? <div style={{ fontSize: '0.8rem', color: '#a0aec0' }}>No se pudo cargar el recorrido del celular.</div> : null;
   // Un viaje sin celular y sin nada registrado no necesita estas secciones.
-  if (!hayDatos && !conCelular) return null;
+  if (!hayDatos && !esperaCampo) return null;
 
   return (
     <>
-      {(conCelular || hayDatos) && (
+      {(esperaCampo || hayDatos) && (
         <div style={caja}>
           <div style={titulo}>Mapa del recorrido{estado === 'EN_CAMINO' ? ' · se actualiza solo' : ''}</div>
           <MapaRecorrido custodiaId={custodiaId} estado={estado} />
@@ -339,7 +342,7 @@ export default function RecorridoCampo({ custodiaId, estado, conCelular, contene
         <div style={titulo}>Fotos ({datos.fotos.length})</div>
         <Fotos fotos={datos.fotos} eventos={datos.eventos} />
       </div>
-      {((datos.sellos ?? []).length > 0 || conCelular) && (
+      {((datos.sellos ?? []).length > 0 || (esperaCampo && conSellos)) && (
         <div style={caja}>
           <div style={titulo}>Sellos ({(datos.sellos ?? []).length})</div>
           <Sellos sellos={datos.sellos ?? []} contenedores={contenedores} />

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Camera, ChevronRight, Package, Plus, Tag } from 'lucide-react';
-import type { OperacionCarga } from '../../types/custodiaCampo';
+import type { CambioGuia, OperacionCarga } from '../../types/custodiaCampo';
 import {
   MAX_CONTENEDORES, MAX_HACIENDAS, MAX_NUMERO_SELLO, MAX_SELLOS, MAX_TIPO_SELLO, TIPOS_SELLO_DEFECTO,
-  type EstadoSello, type SelloGuia,
+  type CampoGuia, type EstadoSello, type SelloGuia, type ValorCampo,
 } from '../../types/custodiaGuia';
 import { nuevoUuid } from '../../utils/colaCampo';
+import { camposDeContenedor, camposDeHacienda, vacio } from '../../utils/guiaCampo';
 import { avisoContenedor, avisoPlaca } from '../../utils/validacionDatos';
 import type { VistaViaje } from './PantallaViaje';
 import Campo, { Req } from './Campo';
@@ -13,10 +14,11 @@ import { FotoEnHoja, useFotoLocal, type FotoLocal } from './FotoEnHoja';
 import Hoja from './Hoja';
 import { AvisoBorrador, useBorrador } from './borrador';
 import CampoTextoDictado from './Dictado';
+import { Entrada } from './DatosGuia';
 
 /**
- * La carga que llena el custodio desde el celular (2026-12-03): los contenedores (viajes de Puerto), las haciendas
- * (viajes de Hacienda) y los sellos (cualquier viaje). Lo que la oficina ya escribió aparece lleno y se puede
+ * La carga que llena el custodio desde el celular (2026-12-03): los contenedores y sus sellos (viajes de Puerto) y las
+ * haciendas (viajes de Hacienda, con sus propios campos). Los sellos son de los contenedores: solo existen en Puerto (2026-12-17). Lo que la oficina ya escribió aparece lleno y se puede
  * corregir; lo que falta se agrega. Todo se guarda primero en la cola del celular, así que funciona sin señal.
  */
 
@@ -40,6 +42,12 @@ const CHIP_ESTADO: Partial<Record<EstadoSello, { texto: string; clase: string }>
   CORREGIDO: { texto: 'Corregido', clase: 'cp-chip cp-chip--ok' },
 };
 
+/** La hacienda (o el contenedor) `i` tiene campos obligatorios sin llenar. */
+function faltaCampos(vista: VistaViaje, i: number, bloque: 'HACIENDA' | 'CONTENEDOR' = 'HACIENDA'): boolean {
+  const { campos, valores } = (bloque === 'HACIENDA' ? camposDeHacienda : camposDeContenedor)(vista.viaje.tipo, vista.viaje.campos ?? [], vista.guia, i);
+  return campos.some((c) => c.obligatorio && vacio(valores[String(c.id)]));
+}
+
 /** «Contenedor 2 · MSCU1234565» o «Todo el viaje». */
 export function dondeVaElSello(s: Pick<SelloGuia, 'contenedor'>, contenedores: { numero: string }[]): string {
   if (s.contenedor === null || s.contenedor === undefined) return contenedores.length ? 'Todo el viaje' : '';
@@ -61,7 +69,8 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
   const sellos = vista.guia.sellos ?? [];
   const porConfirmar = sellos.filter((s) => s.estado === 'POR_CONFIRMAR');
   const conFoto = (s: SelloGuia) => !!s.fotoUuid;
-  const titulo = tipo === 'PUERTO' ? 'Contenedores y sellos' : tipo === 'HACIENDA' ? 'Haciendas y sellos' : 'Sellos';
+  const conSellos = tipo === 'PUERTO';
+  const titulo = tipo === 'PUERTO' ? 'Contenedores y sellos' : tipo === 'HACIENDA' ? 'Haciendas' : 'Carga';
 
   return (
     <section className="cp-card" id="carga-sellos">
@@ -76,7 +85,7 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
               <Package size={22} aria-hidden="true" />
               <span className="cp-fila-info">
                 <strong>{i + 1}. {c.numero || 'Sin número'}</strong>
-                <small>{[c.choferNombre, c.placaCabezal, c.guia && `Guía ${c.guia}`].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
+                <small>{[c.choferNombre, c.placaCabezal, c.guia && `Guía ${c.guia}`, faltaCampos(vista, i, 'CONTENEDOR') && 'Faltan datos'].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
               </span>
               <ChevronRight size={20} aria-hidden="true" />
             </button>
@@ -95,7 +104,7 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
               <Package size={22} aria-hidden="true" />
               <span className="cp-fila-info">
                 <strong>{i + 1}. {h.nombre || 'Sin nombre'}</strong>
-                <small>{[h.sacos ? `${h.sacos} sacos` : '', h.guia && `Guía ${h.guia}`].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
+                <small>{[h.sacos ? `${h.sacos} sacos` : '', h.guia && `Guía ${h.guia}`, faltaCampos(vista, i) && 'Faltan datos'].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
               </span>
               <ChevronRight size={20} aria-hidden="true" />
             </button>
@@ -106,6 +115,7 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
         </div>
       )}
 
+      {conSellos && (
       <div className="cp-lista">
         <h3>Sellos ({sellos.length})</h3>
         {porConfirmar.length > 0 && (
@@ -135,6 +145,7 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
           <Plus size={22} /> Agregar sello
         </button>
       </div>
+      )}
     </section>
   );
 }
@@ -264,11 +275,14 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
 
 // ───────────────────────────── Hoja: contenedor ─────────────────────────────
 
+/** La carga (contenedor u hacienda) y, con ella, los campos propios que llena el custodio dentro de esa hoja. */
+export type GuardarConCampos = (operaciones: OperacionCarga[], cambios: CambioGuia[]) => Promise<boolean>;
+
 export function HojaContenedor({ vista, indice, onClose, onGuardar }: {
   vista: VistaViaje;
   indice: number;
   onClose: () => void;
-  onGuardar: GuardarCarga;
+  onGuardar: GuardarConCampos;
 }) {
   const actual = (vista.guia.contenedores ?? [])[indice];
   const control = useBorrador(`contenedor-${indice}`, {
@@ -279,8 +293,15 @@ export function HojaContenedor({ vista, indice, onClose, onGuardar }: {
     lote: actual?.lote ?? '',
   });
   const { numero, choferNombre, placaCabezal, guia, lote } = control.valor;
+  const { campos, valores } = camposDeContenedor(vista.viaje.tipo, vista.viaje.campos ?? [], vista.guia, indice);
+  const propios = useBorrador<{ tocados: Record<string, ValorCampo> }>(`contenedor-${indice}-campos`, { tocados: {} });
+  const tocados = propios.valor.tocados;
+  const valorDe = (c: CampoGuia): ValorCampo => (String(c.id) in tocados ? tocados[String(c.id)] : valores[String(c.id)] ?? null);
   const [guardando, setGuardando] = useState(false);
-  const falta = numero.trim() ? [] : ['el número del contenedor'];
+  const falta = [
+    ...(numero.trim() ? [] : ['el número del contenedor']),
+    ...campos.filter((c) => c.obligatorio && vacio(valorDe(c))).map((c) => c.nombre.toLowerCase()),
+  ];
 
   async function guardar() {
     if (falta.length) return;
@@ -289,8 +310,8 @@ export function HojaContenedor({ vista, indice, onClose, onGuardar }: {
       const ok = await onGuardar([{
         op: 'CONTENEDOR', indice,
         numero: numero.trim(), choferNombre: choferNombre.trim(), placaCabezal: placaCabezal.trim(), guia: guia.trim(), lote: lote.trim(),
-      }], null);
-      if (ok) control.terminar();
+      }], cambiosDeCampos('CONTENEDOR', indice, campos, tocados));
+      if (ok) { control.terminar(); propios.terminar(); }
     } finally {
       setGuardando(false);
     }
@@ -315,6 +336,9 @@ export function HojaContenedor({ vista, indice, onClose, onGuardar }: {
       <Campo id="cont-lote" etiqueta="Lote">
         <input id="cont-lote" value={lote} onChange={(e) => control.poner({ lote: e.target.value })} maxLength={60} placeholder="Ej: L-2045" autoComplete="off" />
       </Campo>
+      {campos.map((c) => (
+        <Entrada key={c.id} campo={c} valor={valorDe(c) ?? undefined} onChange={(v) => propios.poner({ tocados: { ...tocados, [String(c.id)]: v } })} />
+      ))}
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando || falta.length > 0} onClick={() => { void guardar(); }}>
         {guardando ? 'Guardando...' : actual ? 'Guardar cambios' : 'Agregar contenedor'}
       </button>
@@ -325,11 +349,23 @@ export function HojaContenedor({ vista, indice, onClose, onGuardar }: {
 
 // ───────────────────────────── Hoja: hacienda ─────────────────────────────
 
+/** El cambio de guía de cada campo que la persona tocó dentro de la hoja (se guarda junto con la carga). */
+function cambiosDeCampos(bloque: 'HACIENDA' | 'CONTENEDOR', indice: number, campos: CampoGuia[], tocados: Record<string, ValorCampo>): CambioGuia[] {
+  const cambios: CambioGuia[] = [];
+  for (const c of campos) {
+    if (!(String(c.id) in tocados)) continue;
+    let valor: ValorCampo = tocados[String(c.id)];
+    if (c.tipo === 'NUMERO' && typeof valor === 'string') { const x = Number(valor); valor = Number.isFinite(x) ? x : valor; }
+    cambios.push({ bloque, indice, campoId: String(c.id), valor: vacio(valor) ? null : valor });
+  }
+  return cambios;
+}
+
 export function HojaHacienda({ vista, indice, onClose, onGuardar }: {
   vista: VistaViaje;
   indice: number;
   onClose: () => void;
-  onGuardar: GuardarCarga;
+  onGuardar: GuardarConCampos;
 }) {
   const actual = (vista.guia.haciendas ?? [])[indice];
   const control = useBorrador(`hacienda-${indice}`, {
@@ -338,16 +374,24 @@ export function HojaHacienda({ vista, indice, onClose, onGuardar }: {
     sacos: actual?.sacos ? String(actual.sacos) : '',
   });
   const { nombre, guia, sacos } = control.valor;
+  const { campos, valores } = camposDeHacienda(vista.viaje.tipo, vista.viaje.campos ?? [], vista.guia, indice);
+  // Solo se guarda como borrador lo que la persona tocó; lo demás se lee de la guía actual.
+  const propios = useBorrador<{ tocados: Record<string, ValorCampo> }>(`hacienda-${indice}-campos`, { tocados: {} });
+  const tocados = propios.valor.tocados;
+  const valorDe = (c: CampoGuia): ValorCampo => (String(c.id) in tocados ? tocados[String(c.id)] : valores[String(c.id)] ?? null);
   const [guardando, setGuardando] = useState(false);
-  const falta = nombre.trim() ? [] : ['el nombre de la hacienda'];
+  const falta = [
+    ...(nombre.trim() ? [] : ['el nombre de la hacienda']),
+    ...campos.filter((c) => c.obligatorio && vacio(valorDe(c))).map((c) => c.nombre.toLowerCase()),
+  ];
 
   async function guardar() {
     if (falta.length) return;
     setGuardando(true);
     try {
       const n = sacos.trim() ? Number(sacos) : null;
-      const ok = await onGuardar([{ op: 'HACIENDA', indice, nombre: nombre.trim(), guia: guia.trim(), sacos: n && n > 0 ? Math.floor(n) : null }], null);
-      if (ok) control.terminar();
+      const ok = await onGuardar([{ op: 'HACIENDA', indice, nombre: nombre.trim(), guia: guia.trim(), sacos: n && n > 0 ? Math.floor(n) : null }], cambiosDeCampos('HACIENDA', indice, campos, tocados));
+      if (ok) { control.terminar(); propios.terminar(); }
     } finally {
       setGuardando(false);
     }
@@ -366,6 +410,9 @@ export function HojaHacienda({ vista, indice, onClose, onGuardar }: {
       <Campo id="hac-sacos" etiqueta="Cantidad de sacos">
         <input id="hac-sacos" value={sacos} onChange={(e) => control.poner({ sacos: e.target.value.replace(/\D/g, '').slice(0, 8) })} inputMode="numeric" placeholder="Ej: 250" autoComplete="off" />
       </Campo>
+      {campos.map((c) => (
+        <Entrada key={c.id} campo={c} valor={valorDe(c) ?? undefined} onChange={(v) => propios.poner({ tocados: { ...tocados, [String(c.id)]: v } })} />
+      ))}
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando || falta.length > 0} onClick={() => { void guardar(); }}>
         {guardando ? 'Guardando...' : actual ? 'Guardar cambios' : 'Agregar hacienda'}
       </button>

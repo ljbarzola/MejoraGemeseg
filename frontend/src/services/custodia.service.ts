@@ -1,7 +1,7 @@
 import { api } from './auth.service';
 import { descargarBlob, nombreSeguro } from '../utils/archivos';
 import type { CampoGuia, CampoGuiaForm, ClienteDirectorio, ConfigCustodias, DatosEnvio, EnvioGuia, MomentoFirma, RutaCustodia } from '../types/custodiaGuia';
-import type { CampoDeViaje, CelularCustodia, CodigoCelular, EspacioFotos, NumeracionGuias, PinCreado, PinCustodio } from '../types/custodiaCampo';
+import type { CampoDeViaje, EspacioFotos, NumeracionGuias, PinCreado, PinCustodio } from '../types/custodiaCampo';
 import type { ControlDocumento, DestinatariosCustodia, EnviarDocumentosEnvio, TipoDocumentoCustodia, ConfigDocumentosCustodia } from '../types/custodiaDocumentos';
 import type { AtenderAlertaRespuesta, ConfigSeguimiento, MapaRecorrido, MonitoreoRespuesta } from '../types/custodiaSeguimiento';
 
@@ -99,19 +99,7 @@ export const verTrazabilidadCustodia = async (id: number, numeroGuia: string, in
   }
 };
 
-// ---- Fase 2 «Custodias en campo»: celulares, PIN, recorrido, fotos, firmas y espacio ----
-
-export const crearCodigoCelular = (nombre: string) =>
-  api.post('/custodias/dispositivos/codigo', { nombre }).then(r => r.data as CodigoCelular);
-export const getCelularesCustodia = () => api.get('/custodias/dispositivos').then(r => r.data as CelularCustodia[]);
-export const desvincularCelularCustodia = (id: number) => api.post(`/custodias/dispositivos/${id}/desvincular`).then(r => r.data);
-/** Código de 10 minutos para volver a vincular el MISMO celular (conserva su nombre y sus viajes). */
-export const vincularDeNuevoCelular = (id: number) =>
-  api.post(`/custodias/dispositivos/${id}/vincular-de-nuevo`).then(r => r.data as CodigoCelular);
-/** Oculta de la lista un celular ya desvinculado (los viajes que lo usaron siguen mostrando su nombre). */
-export const quitarCelularCustodia = (id: number) => api.post(`/custodias/dispositivos/${id}/quitar`).then(r => r.data);
-export const renombrarCelularCustodia = (id: number, nombre: string) =>
-  api.patch(`/custodias/dispositivos/${id}`, { nombre }).then(r => r.data as { ok: boolean; nombre: string });
+// ---- Fase 2 «Custodias en campo»: PIN, recorrido, fotos, firmas y espacio ----
 
 // Numeración automática de las guías (GEM-0001): el prefijo se cambia en Configuración → Campos de la guía.
 export const getNumeracionGuias = () => api.get('/custodias/numeracion').then(r => r.data as NumeracionGuias);

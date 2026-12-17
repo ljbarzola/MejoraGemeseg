@@ -7,7 +7,7 @@ import { Req } from './Campo';
 import { AvisoBorrador, useBorrador } from './borrador';
 
 /** Un campo de la guía con la entrada que le toca por su tipo, en tamaño de celular. */
-function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: ValorCampo | undefined; onChange: (v: ValorCampo) => void }) {
+export function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: ValorCampo | undefined; onChange: (v: ValorCampo) => void }) {
   const texto = valor === null || valor === undefined ? '' : String(valor);
   const id = useId();
   let control;
@@ -50,7 +50,7 @@ const clave = (g: GrupoCampos, c: CampoGuia) => `${g.clave}|${c.id}`;
 
 /**
  * «Completar datos»: solo los campos de la guía que le toca llenar al custodio (sellos, etc.), agrupados por
- * viaje, contenedor y hacienda. Guarda solo lo que cambió.
+ * viaje y contenedor (los campos de cada hacienda se llenan dentro de la hacienda). Guarda solo lo que cambió.
  */
 export default function DatosGuia({ grupos, onGuardar, onClose }: {
   grupos: GrupoCampos[];

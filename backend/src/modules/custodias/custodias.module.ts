@@ -24,7 +24,7 @@ import { CustodiasCampoAuthService } from './custodias-campo-auth.service';
 import { CustodiasCampoService } from './custodias-campo.service';
 import { CustodiasCampoOficinaService } from './custodias-campo-oficina.service';
 import { CustodiasEnlaceFotosService } from './custodias-enlace-fotos.service';
-import { CampoDispositivoGuard, CampoSesionGuard } from './custodias-campo.guard';
+import { CampoSesionGuard } from './custodias-campo.guard';
 import { CustodiasCampoController, CustodiasFotosPublicasController } from './custodias-campo.controller';
 import { CustodiasOficinaCampoController } from './custodias-oficina-campo.controller';
 import { CustodiasProcedimientosService } from './custodias-procedimientos.service';
@@ -95,7 +95,6 @@ import {
 
     // Perfil «Consola» (M-086): seguimiento, alertas y salida sin editar viajes.
     CustodiasConsolaService,
-    CampoDispositivoGuard,
     CampoSesionGuard,
   ],
   // El portal de clientes (CustodiasPortalModule) reutiliza los PDF, el mapa, los Procedimientos y los archivos.

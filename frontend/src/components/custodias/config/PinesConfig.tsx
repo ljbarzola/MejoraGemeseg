@@ -71,7 +71,7 @@ function PinMostrado({ pin, onClose }: { pin: PinCreado; onClose: () => void }) 
             Si lo olvida, crea uno nuevo desde la lista.
           </p>
           <p style={{ margin: '8px 0 0', fontSize: '0.88rem', color: '#4a5568', lineHeight: 1.5 }}>
-            El custodio lo usa con su cédula en el celular del viaje, después de que el celular esté vinculado.
+            El custodio lo usa con su cédula, desde cualquier celular, para entrar a su viaje.
           </p>
         </div>
         <div className="modal-actions">
@@ -124,7 +124,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
       title={fija ? 'Nuevo PIN' : 'Dar PIN'}
       descripcion={fija
         ? `El PIN anterior de ${fija.nombre} deja de servir. Escribe uno nuevo de 4 números o toca «Generar».`
-        : 'Con su cédula y este PIN de 4 números, la persona entra en el celular del viaje. Todo lo que haga queda a su nombre.'}
+        : 'Con su cédula y este PIN de 4 números, la persona entra a su viaje desde cualquier celular. Todo lo que haga queda a su nombre.'}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel={fija ? 'Guardar PIN nuevo' : 'Crear PIN'}
@@ -232,7 +232,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
   };
 
   return (
-    <BloqueConfig id="pines" titulo="Custodios con PIN" icono={KeyRound} descripcion="Quién puede entrar al celular del viaje: cada persona usa su cédula y un PIN de 4 dígitos, que se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.">
+    <BloqueConfig id="pines" titulo="Custodios con PIN" icono={KeyRound} descripcion="Quién puede entrar a su viaje desde cualquier celular: cada persona usa su cédula y un PIN de 4 dígitos, que se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.">
       <ErrorBanner mensaje={error} />
       <div className="filter-bar">
         <div className="filter-bar-fields">
@@ -292,7 +292,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
       {quitando && (
         <ConfirmDialog
           title="Quitar PIN"
-          message={`${quitando.nombre} ya no podrá entrar al celular del viaje hasta que le des un PIN nuevo. Lo que ya registró en los viajes se conserva.`}
+          message={`${quitando.nombre} ya no podrá entrar a su viaje hasta que le des un PIN nuevo. Lo que ya registró en los viajes se conserva.`}
           confirmLabel="Quitar PIN"
           danger
           onConfirm={() => { const p = quitando; setQuitando(null); quitar(p); }}
