@@ -66,7 +66,7 @@ const PESTANAS: { key: PestanaCP; label: string; frase: string; soloGerencia?: b
   { key: 'resumen', label: 'Resumen', frase: 'Lo esencial del mes, al día.' },
   { key: 'facturacion', label: 'Facturación', frase: 'Cuánto se factura cada mes y a quién.' },
   { key: 'ordenes', label: 'Cartera y órdenes', frase: 'Órdenes vigentes, vencimientos y lo que viene.' },
-  { key: 'cur', label: 'CUR y cobros', frase: 'Comprobantes pendientes para poder cobrar.' },
+  { key: 'cur', label: 'CUR y cobros', frase: 'Meses detenidos en factura, CUR o pago.' },
   { key: 'puestos', label: 'Puestos y regiones', frase: 'Dónde y cuántos puestos tenemos.' },
   { key: 'entidades', label: 'Entidades', frase: 'Qué clientes tuvieron servicio en el mes.' },
   { key: 'entregas', label: 'Entregas', frase: 'Documentos, bitácoras y faltas del mes.' },
@@ -74,7 +74,7 @@ const PESTANAS: { key: PestanaCP; label: string; frase: string; soloGerencia?: b
 ];
 // Claves viejas de la versión anterior (pueden estar en un enlace guardado de prueba).
 const ALIAS: Record<string, PestanaCP> = { ventas: 'facturacion', regiones: 'puestos' };
-const CON_INFORME: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
+const CON_INFORME: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'puestos', 'entidades'];
 const CON_TABLERO: PestanaCP[] = ['entidades', 'entregas'];
 const CON_REGION: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
 const REGIONES_VALIDAS = REGIONES.map(([k]) => k as string);
@@ -247,7 +247,7 @@ export default function DashboardCPPage() {
               {pestana === 'resumen' && inf && <ResumenInforme inf={inf} nav={nav} />}
               {pestana === 'facturacion' && inf && <TabFacturacion inf={inf} nav={nav} />}
               {pestana === 'ordenes' && inf && <TabCartera inf={inf} nav={nav} />}
-              {pestana === 'cur' && inf && <TabCur inf={inf} nav={nav} />}
+              {pestana === 'cur' && <TabCur nav={nav} />}
               {pestana === 'puestos' && inf && <TabPuestos inf={inf} nav={nav} />}
               {pestana === 'entidades' && inf && <TabEntidades inf={inf} data={data} nav={nav} />}
               {pestana === 'entregas' && data && <TabEntregas data={data} nav={nav} />}

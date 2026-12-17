@@ -10,6 +10,7 @@ import RegistrarCobroModal from './RegistrarCobroModal';
 import EnviarFacturaModal from './EnviarFacturaModal';
 import NotaCreditoModal from './NotaCreditoModal';
 import RetencionModal from './RetencionModal';
+import { LigaOrdenCpEmitida } from './OrdenCpSelector';
 import {
   anularFactura, consultarFacturaSri, deshacerCobro, emitirFactura, enviarFacturaSri, getFactura, getFacturaPdf, getFacturaSriEstado,
   getFacturaXmlAutorizadoSri, getFacturaXmlSri, getNotaCreditoPdf,
@@ -305,6 +306,10 @@ export default function FacturaDetalleModal({
                   )}
                 </div>
               </div>
+
+              {f.estado === 'EMITIDA' && (
+                <LigaOrdenCpEmitida factura={f} puedeEscribir={puedeEscribir} onCambio={() => { cargar(); onCambio(); }} onError={setError} />
+              )}
 
               {(f.notasCredito ?? []).length > 0 && (
                 <div>

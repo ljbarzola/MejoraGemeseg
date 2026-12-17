@@ -887,3 +887,104 @@ export interface EconomiaContrato {
 }
 export const getEconomiaContrato = (id: number): Promise<EconomiaContrato> => api.get(`${BASE}/contratos/${id}/economia`).then((r) => r.data);
 export const guardarEconomiaContrato = (id: number, datos: Partial<EconomiaContrato>): Promise<EconomiaContrato> => api.put(`${BASE}/contratos/${id}/economia`, datos).then((r) => r.data);
+
+// ---------------------------------------------------------------- Cobros mes a mes de cada orden (2026-12-17)
+// Factura (Contabilidad) → CUR (Contratación Pública) → Pago (sale del cobro de Contabilidad). El servidor decide el paso de cada mes.
+
+export type PasoCobro = 'SIN_FACTURA' | 'SIN_CUR' | 'SIN_PAGO';
+export type EstadoMesCobro = PasoCobro | 'PAGADO' | 'EN_CURSO' | 'FACTURA_SIN_LIGAR';
+
+export interface ConfigCobros {
+  diasSinFactura: number;
+  diasSinCur: number;
+  diasSinPago: number;
+  /** AAAA-MM: los meses anteriores no se cuentan como detenidos. */
+  contarDesde: string;
+  ultimaRevision: string | null;
+}
+
+export interface MesCobro {
+  mes: string;
+  etiqueta: string;
+  desde: string;
+  hasta: string;
+  cerrado: boolean;
+  enCurso: boolean;
+  estado: EstadoMesCobro;
+  dias: number | null;
+  detenido: boolean;
+  anteriorAlSeguimiento: boolean;
+  valorEsperado: number | null;
+  factura: { ids: number[]; numeros: string[]; total: number; saldo: number; fechaEmision: string | null; emitidas: number; borradores: number } | null;
+  cur: { numero: string | null; fecha: string | null; porConfirmar: boolean } | null;
+  pago: { fecha: string | null; monto: number; completo: boolean } | null;
+}
+
+export interface ExplicacionPaso { paso: PasoCobro; etiqueta: string; texto: string; area?: string }
+
+export interface CobrosDeOrden {
+  contratoId: number;
+  numero: string;
+  entidad: string;
+  valorMensual: number | null;
+  hoy: string;
+  config: ConfigCobros;
+  aviso: string | null;
+  meses: MesCobro[];
+  explicacion: ExplicacionPaso[];
+}
+
+export interface ItemCobro {
+  contratoId: number;
+  numero: string;
+  entidadId: number;
+  entidad: string;
+  tipoEntidad: string;
+  region: string | null;
+  mes: string;
+  etiquetaMes: string;
+  paso: PasoCobro;
+  etiquetaPaso: string;
+  area: string;
+  dias: number | null;
+  plazo: number;
+  detenido: boolean;
+  valor: number;
+  facturas: string[];
+  curNumero: string | null;
+}
+
+export interface TotalPasoCobro { meses: number; valor: number; detenidos: number; valorDetenido: number; ordenes: number }
+
+export interface CobrosPendientes {
+  hoy: string;
+  config: ConfigCobros;
+  totales: Record<PasoCobro, TotalPasoCobro>;
+  items: ItemCobro[];
+  explicacion: ExplicacionPaso[];
+}
+
+export interface PorCobrarEntidades extends Omit<CobrosPendientes, 'items'> {
+  entidades: {
+    entidadId: number;
+    entidad: string;
+    ordenes: number;
+    sinFactura: { meses: number; valor: number; detenidos: number };
+    sinCur: { meses: number; valor: number; detenidos: number };
+    sinPago: { meses: number; valor: number; detenidos: number };
+    total: number;
+    detenidos: number;
+    items: ItemCobro[];
+  }[];
+}
+
+export const getCobrosDeOrden = (contratoId: number): Promise<CobrosDeOrden> => api.get(`${BASE}/contratos/${contratoId}/cobros`).then((r) => r.data);
+export const guardarCurMes = (contratoId: number, mes: string, data: { numero: string; fecha: string }): Promise<CobrosDeOrden> =>
+  api.put(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`, data).then((r) => r.data);
+export const quitarCurMes = (contratoId: number, mes: string): Promise<CobrosDeOrden> => api.delete(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`).then((r) => r.data);
+export const getCobrosDetenidos = (p: { tipo?: string; region?: string }): Promise<CobrosPendientes> =>
+  api.get(`${BASE}/cobros/detenidos`, { params: limpiarFiltros(p as FiltrosEconomista) }).then((r) => r.data);
+export const getConfigCobros = (): Promise<ConfigCobros> => api.get(`${BASE}/cobros/config`).then((r) => r.data);
+export const guardarConfigCobros = (data: Partial<ConfigCobros>): Promise<ConfigCobros> => api.put(`${BASE}/cobros/config`, data).then((r) => r.data);
+export const revisarAvisosCobros = (): Promise<{ avisos: { paso: PasoCobro; area: string; nuevos: number; personas: number }[] }> => api.post(`${BASE}/cobros/avisos/revisar`).then((r) => r.data);
+export const getPorCobrarEntidades = (): Promise<PorCobrarEntidades> => api.get('/contabilidad/por-cobrar-entidades').then((r) => r.data);

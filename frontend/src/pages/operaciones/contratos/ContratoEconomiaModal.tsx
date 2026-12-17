@@ -146,6 +146,7 @@ export default function ContratoEconomiaModal({ contratoId, numero, onClose, onS
                   <div className="form-group" style={{ flex: '1 1 150px' }}>
                     <label>CUR devengados</label>
                     <input type="number" min={0} value={cur} onChange={(e) => setCur(e.target.value)} />
+                    <small style={{ color: '#718096' }}>Dato anterior. El CUR de cada mes se registra en la pestaña «Cobros» de la orden.</small>
                   </div>
                   <div className="form-group" style={{ flex: '1 1 200px' }}>
                     <label>Supervisor</label>

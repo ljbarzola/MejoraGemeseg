@@ -39,11 +39,13 @@ import { textoTurnos } from '../puestos/turnosPuesto';
 import { getInventarioPorContrato } from '../../../services/inventario.service';
 import type { InventarioDePuesto } from '../../../types/inventario';
 import ArmasYEquipoContrato from '../inventario/ArmasYEquipoContrato';
+import CobrosOrdenTab from '../../../components/contratacion-publica/cobros/CobrosOrdenTab';
 
-const TABS = ['PUESTOS', 'INVENTARIO', 'ADENDAS', 'ADJUNTOS', 'HORARIOS', 'INFORMES'] as const;
+const TABS = ['PUESTOS', 'COBROS', 'INVENTARIO', 'ADENDAS', 'ADJUNTOS', 'HORARIOS', 'INFORMES'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   PUESTOS: 'Puestos',
+  COBROS: 'Cobros',
   INVENTARIO: 'Armas y equipo',
   ADENDAS: 'Adendas',
   ADJUNTOS: 'Adjuntos',
@@ -91,7 +93,8 @@ export default function ContratoDetail() {
   const { canView, canWrite } = usePerm();
   const puedeCrearInforme = canWrite('CONTRATACION_PUBLICA');
   const puedeVerInforme = canView('CONTRATACION_PUBLICA');
-  const tabs = TABS.filter((t) => !(enCP && (t === 'HORARIOS' || t === 'INVENTARIO')));
+  // «Cobros» es de Contratación Pública (factura, CUR y pago de cada mes): solo la ve quien tiene esa sección.
+  const tabs = TABS.filter((t) => !(enCP && (t === 'HORARIOS' || t === 'INVENTARIO')) && !(t === 'COBROS' && !puedeVerInforme));
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [puestos, setPuestos] = useState<CPPuestoServicio[]>([]);
@@ -116,7 +119,7 @@ export default function ContratoDetail() {
   // «?tab=HORARIOS» abre esa pestaña: así volver desde un horario o un informe cae donde estaba la persona.
   const [tab, setTab] = useState<Tab>(() => {
     const pedida = searchParams.get('tab');
-    return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) ? (pedida as Tab) : 'PUESTOS';
+    return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) && !(pedida === 'COBROS' && !puedeVerInforme) ? (pedida as Tab) : 'PUESTOS';
   });
   // «?datosOrden=1» abre «Datos de la orden» (enlace de los avisos de datos pendientes).
   const [editandoEconomia, setEditandoEconomia] = useState(searchParams.get('datosOrden') === '1');
@@ -549,6 +552,8 @@ export default function ContratoDetail() {
             )}
           </div>
         )}
+
+        {tab === 'COBROS' && <CobrosOrdenTab contratoId={contratoId} puedeEscribir={puedeCrearInforme} />}
 
         {tab === 'INVENTARIO' && (
           sinInventario ? (

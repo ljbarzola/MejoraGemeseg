@@ -12,7 +12,7 @@ import {
   AMBAR, AZUL, BotonIr, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
-import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
+import { COLS_ACTIVAS, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
 import { NOTA_PROYECCION, Rotulo, TablaRegiones } from './ResumenInforme';
 
 // Pestañas del informe dentro del Dashboard de Contratación Pública (v3.1, 2026-12-16). Cada tema una vez, con su gráfico según el
@@ -206,49 +206,8 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
 }
 
 // ---------------------------------------------------------------- CUR y cobros
-
-export function TabCur({ inf, nav }: { inf: InformeEconomista; nav: NavCP }) {
-  const k = inf.kpis.curAtrasados;
-  const h = inf.curHistorial;
-  const meses = inf.cur.reduce((s, c) => s + c.atrasados, 0);
-  const ids = inf.cur.map((c) => c.id);
-  const ir = () => nav.contratos(ids, queFiltros(nav, 'CUR atrasados'));
-  return (
-    <div className="dash-pila">
-      <KpiFila className="cp3-kpis">
-        <button type="button" className="dash-kpi" onClick={ir} disabled={!k.casos}>
-          <span className="dash-kpi-t">Órdenes sin CUR al día</span>
-          <span className="dash-kpi-v">{k.casos}</span>
-          <span className="dash-kpi-d">{k.casos ? 'con comprobantes por emitir' : 'todo al día'}</span>
-          {k.casos > 0 && <span className="cp3-ir">Ver en Contratos</span>}
-        </button>
-        <div className={`dash-kpi${k.casos > 0 ? ' dash-kpi--rojo' : ''}`}>
-          <span className="dash-kpi-t">Valor por cobrar</span>
-          <span className="dash-kpi-v">{dinero(k.valor)}</span>
-          <span className="dash-kpi-d">meses sin CUR × valor mensual</span>
-        </div>
-        <div className="dash-kpi">
-          <span className="dash-kpi-t">Meses sin CUR</span>
-          <span className="dash-kpi-v">{meses}</span>
-          <span className="dash-kpi-d">suma de todas las órdenes</span>
-        </div>
-      </KpiFila>
-      <Tarjeta titulo="Órdenes con CUR atrasados" hint="CUR: el comprobante que permite cobrar cada mes de servicio." accion={k.casos > 0 ? <BotonIr onClick={ir}>Ver en Contratos</BotonIr> : undefined}>
-        <ul className="cp3-explica" aria-label="Cómo se calcula">
-          <li><strong>Meses cumplidos:</strong> meses completos de servicio desde el inicio de la orden hasta su fin o hasta el {diaMes(inf.corte)} (lo que llegue antes).</li>
-          <li><strong>Meses sin CUR</strong> = meses cumplidos − CUR registrados en la orden. <strong>Valor por cobrar</strong> = meses sin CUR × valor mensual de la orden.</li>
-          <li><strong>Cuándo aparece:</strong> una orden vigente, desde 2 meses sin CUR (1 mes es normal: el CUR de un mes se emite al siguiente) o si la observación dice «pendiente»; una orden terminada, con cualquier mes sin CUR. Las órdenes por iniciar no aparecen hasta cumplir su primer mes.</li>
-        </ul>
-        <TablaFiltrable filas={inf.cur} columnas={COLS_CUR} clave={(x) => x.id} vacio="Ninguna orden tiene CUR atrasados." titulo="CUR atrasados" />
-      </Tarjeta>
-      {h.length >= 2 && (
-        <Tarjeta titulo="Valor por cobrar mes a mes" hint="Clic en un mes para verlo.">
-          <ColumnasMes columnas={h.map((x) => ({ clave: x.mes, etiqueta: mesEje(x.mes), valor: x.valor, detalle: plural(x.casos, 'orden', 'órdenes') }))} color={ROJO} aria="Valor de CUR atrasados por mes" alto={200} onClick={(c) => nav.tab('cur', { mes: c.clave })} />
-        </Tarjeta>
-      )}
-    </div>
-  );
-}
+// Vive en TabCobros.tsx (seguimiento mes a mes de cada orden).
+export { TabCur } from './TabCobros';
 
 // ---------------------------------------------------------------- Puestos y regiones
 

@@ -66,7 +66,7 @@ export class CPEconomistaService {
       `SELECT c.id, c."entidadId", e.nombre AS entidad, e.tipo AS "tipoEntidad", e.provincia AS "provinciaEntidad", e.sector,
               c.numero, c.objeto, c.estado, c."fechaInicio", c."fechaFin", c."valorTotal",
               x."lugarServicio", x.provincia, x.region, x."puestosContratados", x."horasServicio", x.armamento, x.supervisor,
-              x."duracionMeses", x."curDevengado", x.observacion, COALESCE(x.baja, false) AS baja,
+              x."duracionMeses", CASE WHEN EXISTS (SELECT 1 FROM "CPCobroMes" m WHERE m."contratoId" = c.id) THEN (SELECT COUNT(*)::int FROM "CPCobroMes" m WHERE m."contratoId" = c.id) ELSE x."curDevengado" END AS "curDevengado", x.observacion, COALESCE(x.baja, false) AS baja,
               x."armaLetal", x."armaMovil", x."armaFogueo", x."armaTraumatica", x."sinArma", x.decomiso,
               x."facturaMensualArea", x."variacionEmisionCur", x."variacionDesembolso", x."estadoArea",
               (SELECT COUNT(*)::int FROM "CPPuestoServicio" p WHERE p."contratoId" = c.id) AS "puestosSistema"

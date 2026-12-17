@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Truck, Send, Trash2, Wallet } from 'lucide-react';
+import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Landmark, Truck, Send, Trash2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -8,6 +8,7 @@ import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ContratosMesTab from '../../components/contabilidad/ContratosMesTab';
 import OportunidadFacturarModal from '../../components/contabilidad/OportunidadFacturarModal';
 import ViajesFacturarTab from '../../components/contabilidad/ViajesFacturarTab';
+import PorCobrarEntidadesTab from '../../components/contabilidad/PorCobrarEntidadesTab';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -37,13 +38,15 @@ import {
   mensajeDe, textoDia,
 } from '../../utils/facturacion';
 
-type Pestana = 'facturas' | 'por-facturar' | 'contratos' | 'viajes';
+type Pestana = 'facturas' | 'por-facturar' | 'contratos' | 'viajes' | 'entidades';
 const PESTANAS: PageTab<Pestana>[] = [
   { key: 'facturas', label: 'Facturas', icon: Receipt },
   { key: 'por-facturar', label: 'Por facturar', icon: ListChecks, title: 'Oportunidades ganadas que todavía no tienen factura emitida' },
   { key: 'contratos', label: 'Contratos', icon: FileText, title: 'Facturas mensuales de los contratos de servicio' },
   // 2026-12-15: el ÚNICO lugar donde se cobran las custodias (antes «Viajes» + «Hoja de cobro»).
   { key: 'viajes', label: 'Viajes por cobrar', icon: Truck, title: 'Viajes de custodia que llegaron: sus novedades para cobrar, el precio y la factura' },
+  // 2026-12-17: lo que falta cobrar a las entidades públicas mes a mes (factura → CUR → pago).
+  { key: 'entidades', label: 'Por cobrar a entidades públicas', icon: Landmark, title: 'Meses de las órdenes públicas que esperan factura, CUR o pago' },
 ];
 
 /** Emisión con la que abre la lista: los últimos 90 días (se cambia en la cabecera de la columna «Emisión»). */
@@ -111,7 +114,7 @@ export default function FacturasPage() {
   const [params, setParams] = useSearchParams();
   const pestanaUrl = params.get('pestana');
   // «hoja-cobro» (un enlace viejo de la primera versión) abre «Viajes por cobrar».
-  const pestana: Pestana = pestanaUrl === 'hoja-cobro' ? 'viajes' : pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' ? pestanaUrl : 'facturas';
+  const pestana: Pestana = pestanaUrl === 'hoja-cobro' ? 'viajes' : pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' || pestanaUrl === 'entidades' ? pestanaUrl : 'facturas';
   const irA = useCallback((p: Pestana) => setParams(p === 'facturas' ? {} : { pestana: p }, { replace: true }), [setParams]);
 
   const { canWrite } = usePermissions();
@@ -389,6 +392,7 @@ export default function FacturasPage() {
       {pestana === 'contratos' && (
         <ContratosMesTab puedeEscribir={puedeEscribir} version={version} onAbrir={(id) => setDetalleId(id)} onCambio={cambio} />
       )}
+      {pestana === 'entidades' && <PorCobrarEntidadesTab version={version} />}
       {pestana === 'viajes' && (
         <ViajesFacturarTab puedeEscribir={puedeEscribir} version={version} onAbrir={(id) => setDetalleId(id)} onCambio={cambio} />
       )}
