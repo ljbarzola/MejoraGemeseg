@@ -4,10 +4,12 @@ import {
   HttpCode,
   NotFoundException,
   Post,
+  Query,
   UnauthorizedException,
 } from '@nestjs/common';
 import { timingSafeEqual } from 'crypto';
 import { EntregasRecordatoriosService } from './entregas-recordatorios.service';
+import { EntregasRepetirService } from './entregas-repetir.service';
 
 /**
  * Punto de entrada para Cloud Scheduler. No usa sesión de usuario: se protege
@@ -17,17 +19,43 @@ import { EntregasRecordatoriosService } from './entregas-recordatorios.service';
  */
 @Controller('contratacion-publica/entregas-cron')
 export class EntregasCronController {
-  constructor(private readonly recordatorios: EntregasRecordatoriosService) {}
+  constructor(
+    private readonly recordatorios: EntregasRecordatoriosService,
+    private readonly repetir: EntregasRepetirService,
+  ) {}
 
+  /** El job diario: primero crea los pedidos que se repiten (así ya cuentan en los avisos) y después recuerda. */
   @Post('recordatorios')
   @HttpCode(200)
-  ejecutar(@Headers('x-cron-secret') recibido?: string) {
+  async ejecutar(@Headers('x-cron-secret') recibido?: string) {
+    this.validar(recibido);
+    const repetidos = await this.repetir.procesar();
+    const recordatorios = await this.recordatorios.procesar();
+    return { ...recordatorios, repetidos: repetidos.creados.length };
+  }
+
+  /**
+   * Solo «Repetir» (2026-12-18): crea los pedidos del período que ya tocan. Idempotente (llamarlo dos veces no duplica).
+   * `?dryRun=true` calcula sin crear. `?hoy=AAAA-MM-DD` simula otra fecha, solo fuera de producción (para probar).
+   */
+  @Post('repetir')
+  @HttpCode(200)
+  repetirPedidos(
+    @Headers('x-cron-secret') recibido?: string,
+    @Query('dryRun') dryRun?: string,
+    @Query('hoy') hoy?: string,
+  ) {
+    this.validar(recibido);
+    const simulado = process.env.NODE_ENV !== 'production' && hoy && /^\d{4}-\d{2}-\d{2}$/.test(hoy) ? hoy : undefined;
+    return this.repetir.procesar({ dryRun: dryRun === 'true', hoy: simulado });
+  }
+
+  private validar(recibido?: string) {
     const esperado = process.env.CRON_SECRET;
     if (!esperado) throw new NotFoundException();
     if (!recibido || !this.iguales(recibido, esperado)) {
       throw new UnauthorizedException();
     }
-    return this.recordatorios.procesar();
   }
 
   private iguales(a: string, b: string): boolean {

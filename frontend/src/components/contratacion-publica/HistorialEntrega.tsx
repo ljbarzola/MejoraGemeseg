@@ -10,7 +10,7 @@ const COLOR: Record<CPHistorialEntrega['accion'], string> = {
 };
 
 const textoAccion = (h: CPHistorialEntrega): string => {
-  if (h.accion === 'ENTREGADO') return h.origen === 'ENLACE' ? 'Entregó un enlace' : 'Entregó un archivo';
+  if (h.accion === 'ENTREGADO') return h.origen === 'ENLACE' ? 'Entregó un enlace' : h.origen === 'NOTA' ? 'Entregó una nota' : 'Entregó un archivo';
   return h.accion === 'RECHAZADO' ? 'Rechazó' : 'Aprobó';
 };
 
