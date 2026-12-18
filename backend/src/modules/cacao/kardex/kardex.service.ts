@@ -46,6 +46,7 @@ export class CacaoKardexService {
 
   async invalidateCache(companyId: number): Promise<void> {
     await this.cache.invalidate(`kardex:${companyId}:*`);
-    await this.cache.invalidate(`dashboard:${companyId}`);
+    await this.cache.invalidate(`dashboard:acopio:${companyId}`);
+    await this.cache.invalidate(`dashboard:dinero:${companyId}`);
   }
 }

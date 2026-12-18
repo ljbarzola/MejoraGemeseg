@@ -111,11 +111,18 @@ export default function FacturasPage() {
   const [params, setParams] = useSearchParams();
   const pestanaUrl = params.get('pestana');
   // «hoja-cobro» (un enlace viejo de la primera versión) abre «Viajes por cobrar».
-  const pestana: Pestana = pestanaUrl === 'hoja-cobro' ? 'viajes' : pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' ? pestanaUrl : 'facturas';
+  const pestanaPedida: Pestana = pestanaUrl === 'hoja-cobro' ? 'viajes' : pestanaUrl === 'por-facturar' || pestanaUrl === 'contratos' || pestanaUrl === 'viajes' ? pestanaUrl : 'facturas';
   const irA = useCallback((p: Pestana) => setParams(p === 'facturas' ? {} : { pestana: p }, { replace: true }), [setParams]);
 
-  const { canWrite } = usePermissions();
+  const { canWrite, tieneModulo } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
+  // Contabilidad también la usa una empresa que no es de seguridad (p. ej. una acopiadora, 2026-12-18): lo que sale de Ventas,
+  // de los contratos o de las custodias solo aparece si la empresa tiene ese módulo. Para Gemeseg (que tiene todos) no cambia nada.
+  const conVentas = tieneModulo('VENTAS');
+  const conContratos = conVentas || tieneModulo('OPERACIONES') || tieneModulo('CONTRATACION_PUBLICA');
+  const conCustodias = tieneModulo('CUSTODIAS');
+  const pestanasVisibles = PESTANAS.filter((p) => (p.key === 'por-facturar' ? conVentas : p.key === 'contratos' ? conContratos : p.key === 'viajes' ? conCustodias : true));
+  const pestana: Pestana = pestanasVisibles.some((p) => p.key === pestanaPedida) ? pestanaPedida : 'facturas';
   const { showToast } = useToast();
 
   const [facturas, setFacturas] = useState<Factura[]>([]);
@@ -258,7 +265,7 @@ export default function FacturasPage() {
         actions={
           <>
             <FiltroEmpresas />
-            {puedeEscribir && (
+            {puedeEscribir && conContratos && (
               <button className="btn-secondary" onClick={() => setFacturandoMes(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} title="Propone una factura por cliente con sus contratos mensuales">
                 <CalendarCheck size={16} /> Facturar el mes
               </button>
@@ -272,7 +279,7 @@ export default function FacturasPage() {
         }
       />
 
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Facturas" />
+      <PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones de Facturas" />
 
       <ErrorBanner mensaje={error} />
 
@@ -313,7 +320,7 @@ export default function FacturasPage() {
             {loading && facturas.length === 0 ? (
               <div className="loading-state">Cargando facturas...</div>
             ) : facturas.length === 0 ? (
-              <div className="empty-state"><div>Todavía no hay facturas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
+              <div className="empty-state"><div>{conVentas ? 'Todavía no hay facturas. Crea una con «Nueva factura» o desde «Por facturar».' : 'Todavía no hay facturas. Crea una con «Nueva factura».'}</div></div>
             ) : (
               <div className="tasks-table-wrapper">
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>

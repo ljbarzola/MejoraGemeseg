@@ -3,6 +3,7 @@ import { Download, Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
@@ -37,6 +38,11 @@ export interface ColumnaCacao<T> {
   clase?: string;
   /** Alinea el encabezado y las celdas a la derecha (cifras). */
   derecha?: boolean;
+  /**
+   * Es dinero (costo, precio, valor, margen): solo se muestra a quien tiene el permiso «Cacao · Pagos y cobros»
+   * (CACAO_PAGOS). Para el resto la columna no existe: ni se ve, ni sale en «Columnas», ni en el Excel.
+   */
+  dinero?: boolean;
   /** Arranca oculta (cada persona la puede mostrar con «Columnas»). */
   ocultaPorDefecto?: boolean;
   /** Ancho inicial en px (por defecto 110). Con `table-layout: fixed`, una columna sin ancho queda aplastada por las que sí lo tienen. */
@@ -62,7 +68,7 @@ export function useTablaCacao<T>({
   clave,
   filas,
   principal,
-  columnas,
+  columnas: columnasEntrada,
   acciones,
   ordenInicial,
   direccionInicial = 'asc',
@@ -84,6 +90,11 @@ export function useTablaCacao<T>({
   /** Estilo de toda la fila (p. ej. fondo verde en una fijación ya hecha). */
   estiloFila?: (fila: T) => CSSProperties | undefined;
 }) {
+  const verDinero = usePerm().canView('CACAO_PAGOS');
+  const columnas = useMemo(
+    () => columnasEntrada.filter((c) => verDinero || !c.dinero),
+    [columnasEntrada, verDinero],
+  );
   const columnPrefs = useColumnPreferences(
     `cacao-${clave}`,
     columnas.filter((c) => !c.ocultaPorDefecto).map((c) => c.key),

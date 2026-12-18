@@ -12,6 +12,7 @@ const PermissionsContext = createContext<PermissionsContextType>({
   error: false,
   canView: () => false,
   canWrite: () => false,
+  tieneModulo: () => false,
   landingRoute: null,
   reload: async () => {},
 });

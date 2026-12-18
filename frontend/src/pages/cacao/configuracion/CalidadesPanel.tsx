@@ -6,6 +6,7 @@ import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
 const FORM_VACIO = { name: '', humidityDiscount: '', impurityDiscount: '', isFixedPrice: false, fixedPrice: '', minPrice: '', maxPrice: '' };
 
@@ -17,6 +18,8 @@ const numero = (t: string) => (t.trim() === '' ? NaN : Number(t));
  * ninguna y los porcentajes no traen valores de fábrica.
  */
 export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }) {
+  // Los precios de una calidad (fijo y rango esperado) son dinero: solo con el permiso «Cacao · Pagos y cobros».
+  const conDinero = usePerm().canWrite('CACAO_PAGOS');
   const [qualities, setQualities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -50,13 +53,13 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
     if (Number.isNaN(humedad) || humedad < 0 || humedad > 100) { setError('El descuento por humedad debe estar entre 0 y 100'); return; }
     if (Number.isNaN(impurezas) || impurezas < 0 || impurezas > 100) { setError('El descuento por impurezas debe estar entre 0 y 100'); return; }
-    if (form.isFixedPrice && (Number.isNaN(precio) || precio <= 0)) { setError('Si el precio es fijo, debes indicar el monto'); return; }
+    if (conDinero && form.isFixedPrice && (Number.isNaN(precio) || precio <= 0)) { setError('Si el precio es fijo, debes indicar el monto'); return; }
     // El rango es opcional: vacío = sin límite. Un 0 no es un límite útil, así que se pide mayor a cero.
     const minimo = numero(form.minPrice);
     const maximo = numero(form.maxPrice);
-    if (!Number.isNaN(minimo) && minimo <= 0) { setError('El precio mínimo debe ser mayor a cero'); return; }
-    if (!Number.isNaN(maximo) && maximo <= 0) { setError('El precio máximo debe ser mayor a cero'); return; }
-    if (!Number.isNaN(minimo) && !Number.isNaN(maximo) && minimo > maximo) { setError('El precio mínimo no puede ser mayor que el máximo'); return; }
+    if (conDinero && !Number.isNaN(minimo) && minimo <= 0) { setError('El precio mínimo debe ser mayor a cero'); return; }
+    if (conDinero && !Number.isNaN(maximo) && maximo <= 0) { setError('El precio máximo debe ser mayor a cero'); return; }
+    if (conDinero && !Number.isNaN(minimo) && !Number.isNaN(maximo) && minimo > maximo) { setError('El precio mínimo no puede ser mayor que el máximo'); return; }
     setSaving(true);
     setError('');
     try {
@@ -64,10 +67,15 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
         name: form.name.trim(),
         humidityDiscount: humedad,
         impurityDiscount: impurezas,
-        isFixedPrice: form.isFixedPrice,
-        fixedPrice: form.isFixedPrice ? precio : null,
-        minPrice: Number.isNaN(minimo) ? null : minimo,
-        maxPrice: Number.isNaN(maximo) ? null : maximo,
+        // Sin el permiso de dinero no se mandan precios: la calidad conserva los que ya tenía.
+        ...(conDinero
+          ? {
+              isFixedPrice: form.isFixedPrice,
+              fixedPrice: form.isFixedPrice ? precio : null,
+              minPrice: Number.isNaN(minimo) ? null : minimo,
+              maxPrice: Number.isNaN(maximo) ? null : maximo,
+            }
+          : {}),
       };
       if (editingId) await updateQuality(editingId, data);
       else await createQuality(data);
@@ -143,19 +151,19 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
               <span style={{ fontSize: '11px', color: '#718096' }}>Porcentaje que se descuenta del peso por impurezas</span>
             </div>
           </div>
-          <div className="form-group">
+          {conDinero && <div className="form-group">
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <input type="checkbox" checked={form.isFixedPrice} onChange={(e) => setForm({ ...form, isFixedPrice: e.target.checked })} />
               Precio fijo (no requiere fijación)
             </label>
-          </div>
-          {form.isFixedPrice && (
+          </div>}
+          {conDinero && form.isFixedPrice && (
             <div className="form-group">
               <label htmlFor="cal-precio">Precio fijo ($/kg) *</label>
               <input id="cal-precio" type="number" inputMode="decimal" step="0.01" min="0" value={form.fixedPrice} onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })} />
             </div>
           )}
-          {!form.isFixedPrice && (
+          {conDinero && !form.isFixedPrice && (
             <div className="form-row">
               <div className="form-group">
                 <label htmlFor="cal-min">Precio mínimo ($/kg)</label>
@@ -186,9 +194,9 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                   <th>Nombre</th>
                   <th>Desc. humedad</th>
                   <th>Desc. impurezas</th>
-                  <th>Tipo de precio</th>
-                  <th>Precio fijo</th>
-                  <th>Rango esperado</th>
+                  {conDinero && <th>Tipo de precio</th>}
+                  {conDinero && <th>Precio fijo</th>}
+                  {conDinero && <th>Rango esperado</th>}
                   <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
@@ -198,13 +206,13 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                     <td className="tasks-table-title">{q.name}</td>
                     <td>{q.humidityDiscount}%</td>
                     <td>{q.impurityDiscount}%</td>
-                    <td>
+                    {conDinero && <td>
                       <span className="status-badge" style={{ backgroundColor: q.isFixedPrice ? '#c6f6d5' : '#fefcbf', color: q.isFixedPrice ? '#276749' : '#975a16' }}>
                         {q.isFixedPrice ? 'Fijo' : 'Provisional'}
                       </span>
-                    </td>
-                    <td>{q.fixedPrice ? `$${q.fixedPrice}/kg` : '—'}</td>
-                    <td>{q.minPrice != null || q.maxPrice != null ? `${q.minPrice != null ? `$${q.minPrice}` : '—'} a ${q.maxPrice != null ? `$${q.maxPrice}` : '—'} /kg` : '—'}</td>
+                    </td>}
+                    {conDinero && <td>{q.fixedPrice ? `$${q.fixedPrice}/kg` : '—'}</td>}
+                    {conDinero && <td>{q.minPrice != null || q.maxPrice != null ? `${q.minPrice != null ? `$${q.minPrice}` : '—'} a ${q.maxPrice != null ? `$${q.maxPrice}` : '—'} /kg` : '—'}</td>}
                     <td className="col-acciones">
                       <div className="tools-actions-cell">
                         <button className="btn-secondary icon-btn" onClick={() => requiere('edite la calidad', () => startEdit(q))} title="Editar" aria-label="Editar"><Pencil size={14} /></button>

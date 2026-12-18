@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react';
+import '../../../components/common/select-flecha.css';
+import { useNavigate } from 'react-router-dom';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getSuppliers, createSupplier, updateSupplier, deleteSupplier, importarProveedores, descargarPlantillaProveedores } from '../../../services/cacao.service';
@@ -9,7 +12,6 @@ import { apiErrorMessage, formatMoney } from '../utils';
 import { Trash2, Pencil, Paperclip, Wallet, Upload } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
-import SupplierAdvancesModal from './SupplierAdvancesModal';
 import { useTablaCacao } from '../useTablaCacao';
 import ImportarCacaoModal from '../ImportarCacaoModal';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
@@ -29,8 +31,9 @@ export default function SuppliersPage() {
   const puedeEditar = getUser()?.role === 'ADMIN';
   // Proveedor cuyos documentos se están viendo.
   const [conDocumentos, setConDocumentos] = useState<any | null>(null);
-  // Proveedor cuyos anticipos se están viendo.
-  const [conAnticipos, setConAnticipos] = useState<any | null>(null);
+  // Los anticipos son dinero: tienen su pantalla en Pagos a proveedores y solo las ve quien tiene CACAO_PAGOS.
+  const navigate = useNavigate();
+  const verAnticipos = usePerm().canView('CACAO_PAGOS');
   const [importando, setImportando] = useState(false);
   const [soloAdmin, setSoloAdmin] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -129,18 +132,22 @@ export default function SuppliersPage() {
     columnas: [
       { key: 'contacto', filtro: { tipo: 'texto', getValue: (s) => s.contact }, ancho: 160, label: 'Contacto', orden: (s) => s.contact, celda: (s) => s.contact || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (s) => s.phone }, ancho: 130, label: 'Teléfono', orden: (s) => s.phone, celda: (s) => s.phone || '—' },
-      { key: 'condiciones', filtro: { tipo: 'valores', vacio: 'Sin condiciones', getValues: (s) => s.paymentTerms }, ancho: 160, label: 'Condiciones', orden: (s) => s.paymentTerms, celda: (s) => s.paymentTerms || '—' },
-      { key: 'banco', filtro: { tipo: 'valores', vacio: 'Sin banco', getValues: (s) => s.bank }, ancho: 160, label: 'Banco', orden: (s) => s.bank, celda: (s) => s.bank || '—' },
+      { key: 'condiciones', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin condiciones', getValues: (s) => s.paymentTerms }, ancho: 160, label: 'Condiciones', orden: (s) => s.paymentTerms, celda: (s) => s.paymentTerms || '—' },
+      { key: 'banco', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin banco', getValues: (s) => s.bank }, ancho: 160, label: 'Banco', orden: (s) => s.bank, celda: (s) => s.bank || '—' },
       { key: 'identificacion', filtro: { tipo: 'texto', getValue: (s) => s.idNumber }, ancho: 160, label: 'Identificación', orden: (s) => s.idNumber, celda: (s) => (s.idNumber ? `${TIPOS_ID[s.idType] ? TIPOS_ID[s.idType] + ' ' : ''}${s.idNumber}` : '—') },
       { key: 'correo', filtro: { tipo: 'texto', getValue: (s) => s.email }, ancho: 190, label: 'Correo', orden: (s) => s.email, celda: (s) => s.email || '—', ocultaPorDefecto: true },
       { key: 'cuenta', filtro: { tipo: 'texto', getValue: (s) => s.bankAccountNumber }, ancho: 200, label: 'Cuenta bancaria', orden: (s) => s.bankAccountNumber, celda: (s) => (s.bankAccountNumber ? `${TIPOS_CUENTA[s.bankAccountType] ? TIPOS_CUENTA[s.bankAccountType] + ' ' : ''}${s.bankAccountNumber}` : '—'), ocultaPorDefecto: true },
       { key: 'calificacion', filtro: { tipo: 'valores', vacio: 'Sin calificar', getValues: (s) => (s.rating ? `${s.rating} ${s.rating === 1 ? 'estrella' : 'estrellas'}` : '') }, ancho: 130, label: 'Calificación', orden: (s) => s.rating, celda: (s) => <span title={s.rating ? `${s.rating} de 5` : 'Sin calificar'} style={{ color: '#d69e2e', letterSpacing: 1 }}>{estrellas(s.rating)}</span>, ocultaPorDefecto: true },
-      { key: 'anticipos', ancho: 140, label: 'Anticipos', derecha: true, orden: (s) => s.advanceBalance ?? 0, celda: (s) => (s.advanceBalance > 0 ? <span title="Saldo de anticipos que aún no se descuenta en una liquidación" style={{ fontWeight: 600 }}>{formatMoney(s.advanceBalance)}</span> : '—') },
+      ...(verAnticipos
+        ? [{ key: 'anticipos', ancho: 140, label: 'Anticipos', derecha: true, orden: (s: any) => s.advanceBalance ?? 0, celda: (s: any) => (s.advanceBalance > 0 ? <span title="Saldo de anticipos que aún no se descuenta en una liquidación" style={{ fontWeight: 600 }}>{formatMoney(s.advanceBalance)}</span> : '—') }]
+        : []),
       { key: 'documentos', ancho: 120, label: 'Documentos', orden: (s) => s.documentCount ?? 0, celda: (s) => (s.documentCount ? `${s.documentCount} ${s.documentCount === 1 ? 'archivo' : 'archivos'}` : '—'), ocultaPorDefecto: true },
     ],
     acciones: (s) => (
       <div className="tools-actions-cell">
-        <button className="btn-secondary icon-btn" onClick={() => setConAnticipos(s)} title={s.advanceBalance > 0 ? `Anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Anticipos'} aria-label="Anticipos"><Wallet size={14} /></button>
+        {verAnticipos && (
+          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Anticipos'} aria-label="Anticipos"><Wallet size={14} /></button>
+        )}
         <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos (${s.documentCount})` : 'Documentos'} aria-label="Documentos"><Paperclip size={14} /></button>
         <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
         <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label="Eliminar proveedor"><Trash2 size={14} /></button>
@@ -193,7 +200,7 @@ export default function SuppliersPage() {
           <div className="form-row">
             <div className="form-group">
               <label htmlFor="prov-idtipo">Tipo de identificación</label>
-              <select id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
+              <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
                 <option value="">Sin especificar</option>
                 {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
@@ -239,7 +246,7 @@ export default function SuppliersPage() {
           <div className="form-row">
             <div className="form-group">
               <label htmlFor="prov-ctatipo">Tipo de cuenta</label>
-              <select id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
+              <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
                 <option value="">Sin especificar</option>
                 {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
@@ -257,7 +264,7 @@ export default function SuppliersPage() {
           <div className="form-section-title">Calificación</div>
           <div className="form-group">
             <label htmlFor="prov-calif">Qué tan bueno es como proveedor</label>
-            <select id="prov-calif" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
+            <select className="select-flecha" id="prov-calif" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
               <option value="">Sin calificar</option>
               {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{estrellas(n)} ({n} de 5)</option>)}
             </select>
@@ -298,16 +305,6 @@ export default function SuppliersPage() {
         />
       )}
       {soloAdmin && <SoloAdminDialog accion="importe proveedores" onClose={() => setSoloAdmin(false)} />}
-
-      {conAnticipos && (
-        <SupplierAdvancesModal
-          supplierId={conAnticipos.id}
-          supplierName={conAnticipos.name}
-          puedeEditar={puedeEditar}
-          onClose={() => setConAnticipos(null)}
-          onChange={load}
-        />
-      )}
 
       {conDocumentos && (
         <SupplierDocumentsModal

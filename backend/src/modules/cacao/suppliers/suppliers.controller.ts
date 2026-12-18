@@ -29,6 +29,7 @@ import { MAX_BYTES_IMPORTACION } from '../common/cacao-import.util';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { PermissionsService } from '../../permissions/permissions.service';
 
 @Controller('cacao/suppliers')
 @UseInterceptors(CacaoEmpresaInterceptor)
@@ -36,6 +37,7 @@ export class CacaoSuppliersController {
   constructor(
     private readonly service: CacaoSuppliersService,
     private readonly importador: CacaoSuppliersImportService,
+    private readonly permisos: PermissionsService,
   ) {}
 
   // ─── Importar proveedores desde Excel ───
@@ -86,8 +88,10 @@ export class CacaoSuppliersController {
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
   @Section('CACAO', 'view')
-  findAll(@Req() req: any) {
-    return this.service.findAll(req.user.companyId);
+  async findAll(@Req() req: any) {
+    // El saldo de anticipos es dinero: solo se manda a quien tiene el permiso de Pagos y cobros.
+    const conDinero = await this.permisos.hasSectionAccess(req.user, 'CACAO_PAGOS', 'view');
+    return this.service.findAll(req.user.companyId, conDinero);
   }
 
   @Post()

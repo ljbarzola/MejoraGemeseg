@@ -4,6 +4,8 @@ import { getSuppliers, getQualities, createReception, getNextLotCode, getUnitCon
 import DateInput from '../../../components/common/DateInput';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { apiErrorMessage } from '../utils';
+import { usePerm } from '../../../contexts/PermissionsContext';
+import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL, KG_POR_QUINTAL, KG_POR_LIBRA } from '../useCacaoUnidades';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
@@ -15,6 +17,10 @@ function getTodayLocal() {
 }
 
 export default function ReceptionForm() {
+  // Quien opera la báscula no ve dinero (2026-12-18): sin el permiso «Cacao · Pagos y cobros» no hay precio ni diferencial.
+  // El servidor toma el precio de la calidad si es de precio fijo; si es provisional la entrega queda sin precio y
+  // quien lleva los pagos se lo pone después (Recepciones → «Poner precio»).
+  const conDinero = usePerm().canWrite('CACAO_PAGOS');
   const navigate = useNavigate();
   const location = useLocation();
   const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -204,13 +210,13 @@ export default function ReceptionForm() {
     const precio = Number(form.provisionalPrice) || 0;
     // Calidad de precio fijo: sin precio escrito se usa el de la calidad; si tampoco tiene, no se registra
     // (el lote nacería a costo $0). El servidor valida lo mismo.
-    if (selectedQuality?.isFixedPrice && !(precio > 0) && !(Number(selectedQuality.fixedPrice) > 0)) {
+    if (conDinero && selectedQuality?.isFixedPrice && !(precio > 0) && !(Number(selectedQuality.fixedPrice) > 0)) {
       setFieldErrors({ provisionalPrice: true });
       setError(`Falta el precio: la calidad ${selectedQuality.name} es de precio fijo pero no tiene precio configurado. Escríbelo o configúralo en Cacao → Configuración → Calidades.`);
       setTimeout(() => scrollToField('provisionalPrice'), 50);
       return;
     }
-    if (precio > 0 && selectedQuality && !selectedQuality.isFixedPrice) {
+    if (conDinero && precio > 0 && selectedQuality && !selectedQuality.isFixedPrice) {
       const bajo = selectedQuality.minPrice != null && precio < selectedQuality.minPrice;
       const alto = selectedQuality.maxPrice != null && precio > selectedQuality.maxPrice;
       if (bajo || alto) {
@@ -291,7 +297,7 @@ export default function ReceptionForm() {
             </div>
             <div className="form-group">
               <label htmlFor="rec-1">Proveedor *</label>
-              <select id="rec-1" ref={supplierRef} value={form.supplierId} onChange={(e) => { setField('supplierId', e.target.value); clearFieldError('supplierId'); }} className={fieldErrors.supplierId ? 'input-error' : ''}>
+              <select id="rec-1" ref={supplierRef} value={form.supplierId} onChange={(e) => { setField('supplierId', e.target.value); clearFieldError('supplierId'); }} className={`select-flecha ${fieldErrors.supplierId ? 'input-error' : ''}`}>
                 <option value="">Seleccionar proveedor...</option>
                 {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
@@ -302,7 +308,7 @@ export default function ReceptionForm() {
             <div className="form-row">
               <div className="form-group">
                 <label htmlFor="rec-2">Punto de acopio *</label>
-                <select id="rec-2" ref={puntoRef} value={form.puntoId} onChange={(e) => { setField('puntoId', e.target.value); clearFieldError('puntoId'); }} className={fieldErrors.puntoId ? 'input-error' : ''}>
+                <select id="rec-2" ref={puntoRef} value={form.puntoId} onChange={(e) => { setField('puntoId', e.target.value); clearFieldError('puntoId'); }} className={`select-flecha ${fieldErrors.puntoId ? 'input-error' : ''}`}>
                   <option value="">Seleccionar punto de acopio...</option>
                   {puntos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
                 </select>
@@ -318,7 +324,7 @@ export default function ReceptionForm() {
             </div>
             <div className="form-group">
               <label htmlFor="rec-4">Unidad de Medida de Entrada *</label>
-              <select id="rec-4" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
+              <select className="select-flecha" id="rec-4" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
                 <option value="KG">Kilogramos (KG)</option>
                 <option value="TON">Toneladas (T)</option>
                 <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(2)} kg)</option>
@@ -338,7 +344,7 @@ export default function ReceptionForm() {
             </div>
             <div className="form-group">
               <label htmlFor="rec-6">Perfil de Pesaje</label>
-              <select id="rec-6" value={form.weighingProfile} onChange={(e) => setField('weighingProfile', e.target.value)}>
+              <select className="select-flecha" id="rec-6" value={form.weighingProfile} onChange={(e) => setField('weighingProfile', e.target.value)}>
                 <option value="">Sin especificar</option>
                 <option value="BULTOS">Por bultos (se cuentan y pesan los sacos)</option>
                 <option value="BASCULA">En báscula</option>
@@ -372,9 +378,9 @@ export default function ReceptionForm() {
                     provisionalPrice: q.isFixedPrice && q.fixedPrice ? q.fixedPrice.toString() : '',
                   }));
                 }
-              }} className={fieldErrors.qualityId ? 'input-error' : ''}>
+              }} className={`select-flecha ${fieldErrors.qualityId ? 'input-error' : ''}`}>
                 <option value="">Seleccionar calidad...</option>
-                {qualities.map((q) => <option key={q.id} value={q.id}>{q.name}{q.isFixedPrice ? ' (Precio Fijo)' : ' (Precio Provisional)'}</option>)}
+                {qualities.map((q) => <option key={q.id} value={q.id}>{q.name}{conDinero ? (q.isFixedPrice ? ' (Precio Fijo)' : ' (Precio Provisional)') : ''}</option>)}
               </select>
               {fieldErrors.qualityId && <span className="field-error">Este campo es requerido</span>}
               {qualities.length === 0 && (
@@ -390,8 +396,8 @@ export default function ReceptionForm() {
             <div style={{ padding: '12px 16px', backgroundColor: '#f7fafc', borderRadius: '8px', fontSize: '13px', display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
               <span><strong>Descuento humedad:</strong> {selectedQuality.humidityDiscount}%</span>
               <span><strong>Descuento impurezas:</strong> {selectedQuality.impurityDiscount}%</span>
-              {selectedQuality.isFixedPrice && <span><strong>Precio fijo:</strong> ${selectedQuality.fixedPrice}/kg</span>}
-              {!selectedQuality.isFixedPrice && <span style={{ color: '#b7791f' }}>⚠ Precio provisional - se fijará después</span>}
+              {conDinero && selectedQuality.isFixedPrice && <span><strong>Precio fijo:</strong> ${selectedQuality.fixedPrice}/kg</span>}
+              {conDinero && !selectedQuality.isFixedPrice && <span style={{ color: '#b7791f' }}>⚠ Precio provisional - se fijará después</span>}
             </div>
           )}
 
@@ -536,8 +542,8 @@ export default function ReceptionForm() {
             <span style={{ fontSize: '11px', color: '#718096' }}>Solo la marca en las listas para que la ubiques; no cambia cómo se liquida.</span>
           </div>
 
-          <div className="form-section-title">Precio y Diferencial</div>
-          <div className="form-row">
+          {conDinero && <div className="form-section-title">Precio y Diferencial</div>}
+          {conDinero && <div className="form-row">
             <div className="form-group">
               <label htmlFor="rec-15">{priceLabel}</label>
               <input id="rec-15" ref={priceRef} type="number" step="0.01" min="0" value={form.provisionalPrice} onChange={(e) => { setField('provisionalPrice', e.target.value); clearFieldError('provisionalPrice'); }} disabled={form.isFixedPrice && !!selectedQuality?.fixedPrice} className={fieldErrors.provisionalPrice ? 'input-error' : ''} style={form.isFixedPrice ? { backgroundColor: '#f0fff4', fontWeight: 600 } : {}} placeholder={form.isFixedPrice ? '' : 'Precio por kg con el que se paga'} />
@@ -549,8 +555,8 @@ export default function ReceptionForm() {
               <input id="rec-16" type="number" step="0.01" value={form.differential} onChange={(e) => setField('differential', e.target.value)} placeholder="Ej: -200" />
               <div style={{ fontSize: '12px', color: '#718096', marginTop: '4px' }}>Solo informativo (queda guardado para la fijación de precio): no cambia el precio que se paga.</div>
             </div>
-          </div>
-          {form.isFixedPrice && (
+          </div>}
+          {conDinero && form.isFixedPrice && (
             <div style={{ fontSize: '12px', color: '#276749', marginTop: '-8px' }}>Este precio es fijo según la calidad seleccionada</div>
           )}
 

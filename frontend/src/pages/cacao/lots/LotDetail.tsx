@@ -6,6 +6,7 @@ import { getUser } from '../../../services/auth.service';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { formatDateEc, formatMoney, apiErrorMessage } from '../utils';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL } from '../useCacaoUnidades';
 
@@ -16,6 +17,8 @@ export default function LotDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
+  // Costos y valores del lote y del kárdex son dinero: solo con el permiso «Cacao · Pagos y cobros».
+  const conDinero = usePerm().canView('CACAO_PAGOS');
   const [lot, setLot] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   // Peso seco: quien no es administrador ve el botón igual y, al usarlo, se le explica a quién acudir.
@@ -132,7 +135,7 @@ export default function LotDetail() {
               </span>
             )}
           </div>
-          <div><strong>Costo Promedio:</strong> ${lot.averageCost.toFixed(2)}/kg</div>
+          {conDinero && <div><strong>Costo Promedio:</strong> ${lot.averageCost.toFixed(2)}/kg</div>}
           <div>
             <strong>Estado:</strong>{' '}
             <span className="status-badge" style={{ backgroundColor: lot.status === 'OPEN' ? '#c6f6d5' : '#fed7d7', color: lot.status === 'OPEN' ? '#276749' : '#9b2c2c' }}>
@@ -253,12 +256,15 @@ export default function LotDetail() {
                 <tr>
                   <th rowSpan={2} style={{ border: '1px solid #e2e8f0', padding: '6px 8px', background: '#f7fafc', textAlign: 'center', verticalAlign: 'middle', width: '80px' }}>Fecha</th>
                   <th rowSpan={2} style={{ border: '1px solid #e2e8f0', padding: '6px 8px', background: '#f7fafc', textAlign: 'center', verticalAlign: 'middle', width: '160px' }}>Detalles</th>
-                  <th colSpan={4} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#c6f6d5', color: '#276749', textAlign: 'center', fontWeight: 700 }}>Entradas</th>
-                  <th colSpan={4} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#fed7d7', color: '#9b2c2c', textAlign: 'center', fontWeight: 700 }}>Salidas</th>
-                  <th colSpan={3} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#ebf8ff', color: '#2b6cb0', textAlign: 'center', fontWeight: 700 }}>Saldos</th>
+                  <th colSpan={conDinero ? 4 : 2} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#c6f6d5', color: '#276749', textAlign: 'center', fontWeight: 700 }}>Entradas</th>
+                  <th colSpan={conDinero ? 4 : 2} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#fed7d7', color: '#9b2c2c', textAlign: 'center', fontWeight: 700 }}>Salidas</th>
+                  <th colSpan={conDinero ? 3 : 1} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#ebf8ff', color: '#2b6cb0', textAlign: 'center', fontWeight: 700 }}>Saldos</th>
                 </tr>
                 <tr>
-                  {['#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Vr. Unitario', 'Vr. Total'].map((h, i) => (
+                  {['#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Vr. Unitario', 'Vr. Total']
+                    // Sin el permiso de Pagos y cobros se quitan los valores (posiciones 2, 3, 6, 7, 9 y 10).
+                    .filter((_, i) => conDinero || ![2, 3, 6, 7, 9, 10].includes(i))
+                    .map((h, i) => (
                     <th key={i} style={{ border: '1px solid #e2e8f0', padding: '4px 6px', background: '#f7fafc', textAlign: 'center', fontWeight: 600, fontSize: '10px', color: '#4a5568' }}>{h}</th>
                   ))}
                 </tr>
@@ -282,12 +288,12 @@ export default function LotDetail() {
                       <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: isEntry ? '#718096' : '#a0aec0', fontSize: '10px' }}>
                         {isEntry ? (UNIT_ABBR[refUnit] || refUnit) : ''}
                       </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
                         {isEntry ? `$${k.unitCost.toFixed(2)}` : ''}
-                      </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
+                      </td>}
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
                         {isEntry ? `$${k.totalCost.toFixed(2)}` : ''}
-                      </td>
+                      </td>}
                       {/* Salidas */}
                       <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
                         {!isEntry ? k.quantity.toLocaleString() : ''}
@@ -295,22 +301,22 @@ export default function LotDetail() {
                       <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: !isEntry ? '#718096' : '#a0aec0', fontSize: '10px' }}>
                         {!isEntry ? (UNIT_ABBR[refUnit] || refUnit) : ''}
                       </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
                         {!isEntry ? `$${k.unitCost.toFixed(2)}` : ''}
-                      </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
+                      </td>}
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
                         {!isEntry ? `$${k.totalCost.toFixed(2)}` : ''}
-                      </td>
+                      </td>}
                       {/* Saldos */}
                       <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: '#2b6cb0', background: '#ebf8ff10', fontSize: '11px' }}>
                         {k.balanceQty.toLocaleString()}
                       </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: '#2b6cb0', fontSize: '11px' }}>
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: '#2b6cb0', fontSize: '11px' }}>
                         ${k.balanceCost.toFixed(2)}
-                      </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: '#2b6cb0', background: '#ebf8ff10', fontSize: '11px' }}>
+                      </td>}
+                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: '#2b6cb0', background: '#ebf8ff10', fontSize: '11px' }}>
                         {formatMoney(k.balanceQty * k.balanceCost)}
-                      </td>
+                      </td>}
                     </tr>
                   );
                 })}

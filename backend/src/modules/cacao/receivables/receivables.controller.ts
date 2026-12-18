@@ -27,7 +27,7 @@ export class CacaoReceivablesController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   findAll(@Req() req: any, @Query() query: { status?: string }) {
     return this.service.findAll(req.user.companyId, query);
   }
@@ -35,7 +35,7 @@ export class CacaoReceivablesController {
   @Post(':id/receive')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   receive(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PaymentDto,
@@ -47,7 +47,7 @@ export class CacaoReceivablesController {
   @Post('payments/:paymentId/void')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   voidReceipt(
     @Param('paymentId', ParseIntPipe) paymentId: number,
     @Body() dto: VoidPaymentDto,

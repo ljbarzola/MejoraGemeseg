@@ -28,14 +28,18 @@ import { MAX_BYTES_IMPORTACION } from '../common/cacao-import.util';
 import { CloseReceptionDto } from './dto/close-reception.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
+import { SetReceptionPriceDto } from './dto/set-price.dto';
+import { PermissionsService } from '../../permissions/permissions.service';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/receptions')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoReceptionsController {
   constructor(
     private readonly service: CacaoReceptionsService,
     private readonly importador: CacaoTicketsImportService,
+    private readonly permisos: PermissionsService,
   ) {}
 
   @Get()
@@ -111,8 +115,29 @@ export class CacaoReceptionsController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
   @Section('CACAO', 'write')
-  create(@Body() dto: CreateReceptionDto, @Req() req: any) {
+  async create(@Body() dto: CreateReceptionDto, @Req() req: any) {
+    // Sin el permiso de Pagos y cobros no se escribe dinero: el precio sale de la calidad (o queda sin
+    // precio, y quien lleva los pagos se lo pone después con «Poner precio»).
+    const conDinero = await this.permisos.hasSectionAccess(req.user, 'CACAO_PAGOS', 'write');
+    if (!conDinero) {
+      dto.provisionalPrice = undefined;
+      dto.differential = undefined;
+      dto.confirmPriceOutOfRange = undefined;
+    }
     return this.service.create(dto, req.user.companyId, req.user.userId);
+  }
+
+  /** Le pone precio a una entrega que entró sin precio (solo con el permiso de Pagos y cobros). */
+  @Post(':id/precio')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
+  @Roles(UserRole.ADMIN)
+  @Section('CACAO_PAGOS', 'write')
+  ponerPrecio(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SetReceptionPriceDto,
+    @Req() req: any,
+  ) {
+    return this.service.ponerPrecio(id, req.user.companyId, dto.price);
   }
 
   /**

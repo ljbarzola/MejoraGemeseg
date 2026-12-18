@@ -59,6 +59,7 @@ const PayablesList = lazy(() => import('./pages/cacao/payables/PayablesList'));
 const ReceivablesList = lazy(() => import('./pages/cacao/receivables/ReceivablesList'));
 const ConfiguracionCacaoPage = lazy(() => import('./pages/cacao/configuracion/ConfiguracionCacaoPage'));
 const ReportesCacao = lazy(() => import('./pages/cacao/reportes/ReportesCacao'));
+const AnticiposPage = lazy(() => import('./pages/cacao/anticipos/AnticiposPage'));
 const CustodiasList = lazy(() => import('./pages/custodias/CustodiasList'));
 const CustodiasMonitoreo = lazy(() => import('./pages/custodias/MonitoreoPage'));
 const CustodiasResumen = lazy(() => import('./pages/custodias/CustodiasDashboard'));
@@ -578,15 +579,16 @@ function AppInner() {
         <Route path="/cacao/receptions/new" element={<ProtectedLayout><SectionRoute section="CACAO"><ReceptionForm /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/lots" element={<ProtectedLayout><SectionRoute section="CACAO"><LotsList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/lots/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><LotDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementsList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements/new" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementForm /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/price-fixings" element={<ProtectedLayout><SectionRoute section="CACAO"><PriceFixingsList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementsList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements/new" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementForm /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements/:id" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementDetail /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/price-fixings" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><PriceFixingsList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/shipments" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentsList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/shipments/new" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentForm /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/shipments/new" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><ShipmentForm /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/shipments/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/payables" element={<ProtectedLayout><SectionRoute section="CACAO"><PayablesList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/receivables" element={<ProtectedLayout><SectionRoute section="CACAO"><ReceivablesList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/anticipos" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><AnticiposPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/payables" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><PayablesList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/receivables" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><ReceivablesList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/configuracion" element={<ProtectedLayout><SectionRoute section="CACAO"><ConfiguracionCacaoPage /></SectionRoute></ProtectedLayout>} />
         {/* La pantalla de calidades pasó a Configuración (2026-10-23); la URL vieja sigue funcionando. */}
         <Route path="/cacao/qualities" element={<ProtectedLayout><SectionRoute section="CACAO"><Navigate to="/cacao/configuracion?tab=calidades" replace /></SectionRoute></ProtectedLayout>} />

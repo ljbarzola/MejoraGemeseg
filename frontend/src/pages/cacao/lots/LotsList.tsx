@@ -77,9 +77,9 @@ export default function LotsList() {
           );
         },
       },
-      { key: 'costo', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (l) => l.averageCost }, excel: { tipo: 'moneda', titulo: 'Costo Promedio ($/kg)' }, label: 'Costo Promedio', orden: (l) => l.averageCost, celda: (l) => `$${l.averageCost.toFixed(2)}` },
+      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (l) => l.averageCost }, excel: { tipo: 'moneda', titulo: 'Costo Promedio ($/kg)' }, label: 'Costo Promedio', orden: (l) => l.averageCost, celda: (l) => `$${l.averageCost.toFixed(2)}` },
       {
-        key: 'valor', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (l) => l.netWeight * l.averageCost }, excel: { tipo: 'moneda', titulo: 'Valor ($)' },
+        key: 'valor', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (l) => l.netWeight * l.averageCost }, excel: { tipo: 'moneda', titulo: 'Valor ($)' },
         label: 'Valor',
         orden: (l) => l.netWeight * l.averageCost,
         celda: (l) => `$${(l.netWeight * l.averageCost).toFixed(2)}`,

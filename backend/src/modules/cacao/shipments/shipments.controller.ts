@@ -19,9 +19,10 @@ import { CreateShipmentDto } from './dto/create-shipment.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/shipments')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoShipmentsController {
   constructor(private readonly service: CacaoShipmentsService) {}
 
@@ -42,7 +43,7 @@ export class CacaoShipmentsController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write') // el embarque lleva precio de venta, costo y cuenta por cobrar: es dinero
   create(@Body() dto: CreateShipmentDto, @Req() req: any) {
     return this.service.create(dto, req.user.companyId, req.user.userId);
   }

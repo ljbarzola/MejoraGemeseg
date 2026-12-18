@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { saldoAnticipos } from '../common/anticipos.util';
+import { saldoAnticipos, saldosAnticipos } from '../common/anticipos.util';
 import { round2, TOLERANCIA_MONTO } from '../common/payment.dto';
 import { CreateAdvanceDto } from './dto/advance.dto';
 
@@ -28,6 +28,46 @@ export class CacaoSupplierAdvancesService {
       saldoAnticipos(this.prisma, companyId, supplierId),
     ]);
     return { saldo, anticipos };
+  }
+
+  /**
+   * Una fila por proveedor con movimientos: lo anticipado, lo ya descontado en liquidaciones vigentes y el saldo,
+   * para la pantalla de Anticipos (sin pedir proveedor por proveedor).
+   */
+  async resumen(companyId: number) {
+    const [dados, saldos] = await Promise.all([
+      this.prisma.cacaoSupplierAdvance.groupBy({
+        by: ['supplierId'],
+        where: { companyId, voidedAt: null },
+        _sum: { amount: true },
+        _max: { date: true },
+        _count: { _all: true },
+      }),
+      saldosAnticipos(this.prisma, companyId),
+    ]);
+    if (dados.length === 0) return [];
+    const proveedores = await this.prisma.cacaoSupplier.findMany({
+      where: { companyId, id: { in: dados.map((d) => d.supplierId) } },
+      select: { id: true, name: true, idNumber: true },
+    });
+    const ficha = new Map(proveedores.map((p) => [p.id, p]));
+    return dados
+      .map((d) => {
+        const anticipado = round2(d._sum.amount ?? 0);
+        const saldo = saldos.get(d.supplierId) ?? 0;
+        const p = ficha.get(d.supplierId);
+        return {
+          supplierId: d.supplierId,
+          nombre: p?.name ?? 'Proveedor',
+          idNumber: p?.idNumber ?? null,
+          anticipado,
+          descontado: round2(anticipado - saldo),
+          saldo,
+          ultimaFecha: d._max.date,
+          movimientos: d._count._all,
+        };
+      })
+      .sort((a, b) => b.saldo - a.saldo || a.nombre.localeCompare(b.nombre, 'es'));
   }
 
   async create(dto: CreateAdvanceDto, companyId: number, userId: number) {

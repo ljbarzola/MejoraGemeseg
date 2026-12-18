@@ -17,8 +17,9 @@ export class CacaoDashboardService {
     private readonly cache: CacheService,
   ) {}
 
+  /** Lo de acopio (permiso CACAO): inventario en kilos y primeros pasos. Sin un solo dólar. */
   async getDashboard(companyId: number) {
-    const cacheKey = `dashboard:${companyId}`;
+    const cacheKey = `dashboard:acopio:${companyId}`;
     const cached =
       await this.cache.get<ReturnType<typeof this.fetchDashboard>>(cacheKey);
     if (cached) return cached;
@@ -26,6 +27,70 @@ export class CacaoDashboardService {
     const result = await this.fetchDashboard(companyId);
     await this.cache.set(cacheKey, result, 30);
     return result;
+  }
+
+  /** El dinero (permiso CACAO_PAGOS): lo que se debe, lo que deben, valor de inventario y por fijar. */
+  async getDashboardDinero(companyId: number) {
+    const cacheKey = `dashboard:dinero:${companyId}`;
+    const cached =
+      await this.cache.get<ReturnType<typeof this.fetchDashboardDinero>>(cacheKey);
+    if (cached) return cached;
+
+    const result = await this.fetchDashboardDinero(companyId);
+    await this.cache.set(cacheKey, result, 30);
+    return result;
+  }
+
+  /**
+   * Compras del periodo SIN dinero (permiso CACAO): pesos, entregas, estado de liquidación y origen del
+   * ticket. Misma base que `getCompras`; aquí se quitan costos, precios y porcentajes de compra.
+   */
+  async getComprasAcopio(companyId: number, desde: string, hasta: string) {
+    const c = await this.getCompras(companyId, desde, hasta);
+    const t = c.totales;
+    const pct = (kg: number) =>
+      t.pesoNetoKg > 0 ? Math.round((kg / t.pesoNetoKg) * 1000) / 10 : 0;
+    return {
+      desde: c.desde,
+      hasta: c.hasta,
+      agrupadoPor: c.agrupadoPor,
+      totales: {
+        entregas: t.entregas,
+        pesoNetoKg: t.pesoNetoKg,
+        pesoNetoQq: t.pesoNetoQq,
+        sinLiquidar: t.sinLiquidar,
+        sinLiquidarPct: t.sinLiquidarPct,
+        parciales: t.parciales,
+        liquidadas: t.liquidadas,
+        cerradas: t.cerradas,
+        manuales: t.manuales,
+        noManuales: t.noManuales,
+        manualesPct: t.manualesPct,
+      },
+      porProveedor: c.porProveedor
+        .map((p) => ({
+          supplierId: p.supplierId,
+          nombre: p.nombre,
+          entregas: p.entregas,
+          pesoNetoKg: p.pesoNetoKg,
+          pesoNetoQq: p.pesoNetoQq,
+          pctPeso: pct(p.pesoNetoKg),
+          sinLiquidar: p.sinLiquidar,
+        }))
+        .sort((a, b) => b.pesoNetoKg - a.pesoNetoKg),
+      porCalidad: c.porCalidad
+        .map((q) => ({
+          nombre: q.nombre,
+          pesoNetoKg: q.pesoNetoKg,
+          pesoNetoQq: q.pesoNetoQq,
+          pctPeso: pct(q.pesoNetoKg),
+        }))
+        .sort((a, b) => b.pesoNetoKg - a.pesoNetoKg),
+      pesoPorPeriodo: c.precioPorPeriodo.map((p) => ({
+        clave: p.clave,
+        pesoNetoKg: p.pesoNetoKg,
+      })),
+    };
   }
 
   /**
@@ -89,6 +154,35 @@ export class CacaoDashboardService {
   }
 
   private async fetchDashboard(companyId: number) {
+    const [lots, calidades, proveedores, recepciones, saco, puntos] =
+      await Promise.all([
+        this.prisma.cacaoLot.findMany({
+          where: { companyId, status: 'OPEN' },
+          select: { netWeight: true },
+        }),
+        // Lo que ya está configurado: alimenta la guía de primeros pasos de una empresa nueva.
+        this.prisma.cacaoQuality.count({ where: { companyId } }),
+        this.prisma.cacaoSupplier.count({ where: { companyId } }),
+        this.prisma.cacaoReception.count({ where: { companyId } }),
+        this.prisma.cacaoUnitConfig.count({
+          where: { companyId, isDefault: true },
+        }),
+        this.prisma.cacaoPunto.count({ where: { companyId, activo: true } }),
+      ]);
+    return {
+      totalInventoryKg: lots.reduce((sum, l) => sum + l.netWeight, 0),
+      openLotCount: lots.length,
+      setup: {
+        calidades: calidades > 0,
+        saco: saco > 0,
+        proveedores: proveedores > 0,
+        recepciones: recepciones > 0,
+        puntos: puntos > 0,
+      },
+    };
+  }
+
+  private async fetchDashboardDinero(companyId: number) {
     const [
       lots,
       fixings,
@@ -96,11 +190,6 @@ export class CacaoDashboardService {
       receivables,
       recentShipments,
       porAprobar,
-      calidades,
-      proveedores,
-      recepciones,
-      saco,
-      puntos,
     ] = await Promise.all([
       this.prisma.cacaoLot.findMany({
         where: { companyId, status: 'OPEN' },
@@ -130,14 +219,6 @@ export class CacaoDashboardService {
         _count: true,
         _sum: { totalAmount: true },
       }),
-      // Lo que ya está configurado: alimenta la guía de primeros pasos de una empresa nueva.
-      this.prisma.cacaoQuality.count({ where: { companyId } }),
-      this.prisma.cacaoSupplier.count({ where: { companyId } }),
-      this.prisma.cacaoReception.count({ where: { companyId } }),
-      this.prisma.cacaoUnitConfig.count({
-        where: { companyId, isDefault: true },
-      }),
-      this.prisma.cacaoPunto.count({ where: { companyId, activo: true } }),
     ]);
 
     const totalInventoryKg = lots.reduce((sum, l) => sum + l.netWeight, 0);
@@ -174,13 +255,6 @@ export class CacaoDashboardService {
       recentShipments,
       pendingApprovalCount: porAprobar._count,
       pendingApprovalAmount: porAprobar._sum.totalAmount ?? 0,
-      setup: {
-        calidades: calidades > 0,
-        saco: saco > 0,
-        proveedores: proveedores > 0,
-        recepciones: recepciones > 0,
-        puntos: puntos > 0,
-      },
     };
   }
 }

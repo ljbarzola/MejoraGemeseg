@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import '../../../components/common/select-flecha.css';
 import { useSearchParams } from 'react-router-dom';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import { Clock, TrendingUp, Boxes, Receipt } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../../components/common/PageTabs';
@@ -15,32 +17,39 @@ import {
 
 type Pestana = 'cxp' | 'cxc' | 'ventas' | 'inventario';
 
-const PESTANAS: PageTab<Pestana>[] = [
+const TODAS_LAS_PESTANAS: PageTab<Pestana>[] = [
   { key: 'cxp', label: 'Cuentas por pagar', icon: Clock, title: 'Antigüedad de lo que debes a tus proveedores' },
   { key: 'cxc', label: 'Cuentas por cobrar', icon: Receipt, title: 'Antigüedad de lo que te deben tus clientes' },
   { key: 'ventas', label: 'Ventas por cliente', icon: TrendingUp, title: 'Lo vendido y el margen por cliente' },
   { key: 'inventario', label: 'Inventario', icon: Boxes, title: 'El cacao que tienes por calidad' },
 ];
 
+// Los reportes de dinero (cuentas por pagar y por cobrar, ventas) son del permiso CACAO_PAGOS; Inventario es de acopio.
+const PESTANAS_DE_DINERO: Pestana[] = ['cxp', 'cxc', 'ventas'];
+
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 
 export default function ReportesCacao() {
   const [params, setParams] = useSearchParams();
+  const verDinero = usePerm().canView('CACAO_PAGOS');
+  const PESTANAS = verDinero ? TODAS_LAS_PESTANAS : TODAS_LAS_PESTANAS.filter((p) => !PESTANAS_DE_DINERO.includes(p.key));
   const pedida = params.get('tab');
-  const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : 'cxp';
+  const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : PESTANAS[0]?.key ?? 'inventario';
 
   return (
     <div className="page-container">
       <PageHeader
         eyebrow="Cacao"
         title="Reportes"
-        description="Lo que necesita mirar gerencia: cuánto vence, cuánto se vendió y qué cacao hay. Todos se pueden buscar, ordenar y descargar en Excel."
+        description={verDinero
+          ? 'Lo que necesita mirar gerencia: cuánto vence, cuánto se vendió y qué cacao hay. Todos se pueden buscar, ordenar y descargar en Excel.'
+          : 'El cacao que tienes por calidad. Se puede buscar, ordenar y descargar en Excel.'}
       />
       <PageTabs tabs={PESTANAS} value={pestana} onChange={(key) => setParams({ tab: key }, { replace: true })} label="Reportes de Cacao" />
       {pestana === 'cxp' && <AntiguedadTab tipo="cxp" />}
       {pestana === 'cxc' && <AntiguedadTab tipo="cxc" />}
       {pestana === 'ventas' && <VentasTab />}
-      {pestana === 'inventario' && <InventarioTab />}
+      {pestana === 'inventario' && <InventarioTab verDinero={verDinero} />}
     </div>
   );
 }
@@ -222,7 +231,7 @@ function VentasTab() {
       <BarraReporte
         tabla={t}
         extra={
-          <select className="filter-select" value={dias} onChange={(e) => setDias(Number(e.target.value))} aria-label="Periodo">
+          <select className="filter-select select-flecha" value={dias} onChange={(e) => setDias(Number(e.target.value))} aria-label="Periodo">
             {PERIODOS_VENTAS.map((p) => <option key={p.valor} value={p.valor}>{p.label}</option>)}
           </select>
         }
@@ -238,10 +247,10 @@ function VentasTab() {
 
 // ─── Inventario por calidad ───
 
-function InventarioTab() {
+function InventarioTab({ verDinero }: { verDinero: boolean }) {
   const { datos, error, recargar } = useDatos(async () => {
     const lista: any[] = await getLots({ status: 'OPEN' });
-    return lista.map((l) => ({ calidad: l.quality?.name || 'Sin calidad', kg: l.netWeight as number, costoPorKg: l.averageCost as number }));
+    return lista.map((l) => ({ calidad: l.quality?.name || 'Sin calidad', kg: l.netWeight as number, costoPorKg: (l.averageCost as number | undefined) ?? 0 }));
   });
 
   const filas = useMemo(() => (datos ? inventarioPorCalidad(datos) : []), [datos]);
@@ -255,15 +264,19 @@ function InventarioTab() {
     clave: 'reporte-inventario',
     filas,
     idFila: (f) => f.calidad,
-    ordenInicial: 'valor',
+    ordenInicial: verDinero ? 'valor' : 'kg',
     direccionInicial: 'desc',
     principal: { key: 'calidad', ancho: 220, label: 'Calidad', clase: 'tasks-table-title', orden: (f) => f.calidad, celda: (f) => f.calidad },
     columnas: [
       { key: 'lotes', label: 'Lotes', derecha: true, orden: (f) => f.lotes, celda: (f) => numero(f.lotes) },
       { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
       { key: 'qq', ancho: 130, label: 'Quintales', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
-      { key: 'costo', ancho: 170, label: 'Costo promedio', derecha: true, orden: (f) => f.costoPromedioKg, excel: { tipo: 'moneda', titulo: 'Costo promedio ($/kg)' }, celda: (f) => (f.costoPromedioKg === null ? '—' : `${dinero(f.costoPromedioKg)}/kg`) },
-      { key: 'valor', ancho: 150, label: 'Valor', derecha: true, orden: (f) => f.valor, excel: { tipo: 'moneda', titulo: 'Valor ($)' }, celda: (f) => dinero(f.valor) },
+      ...(verDinero
+        ? [
+            { key: 'costo', ancho: 170, label: 'Costo promedio', derecha: true, orden: (f: FilaInventarioCalidad) => f.costoPromedioKg, excel: { tipo: 'moneda' as const, titulo: 'Costo promedio ($/kg)' }, celda: (f: FilaInventarioCalidad) => (f.costoPromedioKg === null ? '—' : `${dinero(f.costoPromedioKg)}/kg`) },
+            { key: 'valor', ancho: 150, label: 'Valor', derecha: true, orden: (f: FilaInventarioCalidad) => f.valor, excel: { tipo: 'moneda' as const, titulo: 'Valor ($)' }, celda: (f: FilaInventarioCalidad) => dinero(f.valor) },
+          ]
+        : []),
     ],
   });
 
@@ -272,10 +285,10 @@ function InventarioTab() {
   return (
     <>
       <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color="#2b6cb0" detalle="Lotes abiertos, a su costo" />
+        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color="#2b6cb0" detalle="Lotes abiertos, a su costo" />}
         <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color="#1a365d" detalle={`${numero(total.kg)} kg`} />
         <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color="#2f855a" detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
-        <Contador titulo="Costo promedio" valor={total.kg > 0 ? `${dinero(total.valor / total.kg)}/kg` : '—'} color="#b7791f" detalle={total.kg > 0 ? `${dinero((total.valor / total.kg) * KG_POR_QUINTAL)} por quintal` : undefined} />
+        {verDinero && <Contador titulo="Costo promedio" valor={total.kg > 0 ? `${dinero(total.valor / total.kg)}/kg` : '—'} color="#b7791f" detalle={total.kg > 0 ? `${dinero((total.valor / total.kg) * KG_POR_QUINTAL)} por quintal` : undefined} />}
       </KpiFila>
       <BarraReporte tabla={t} />
       <div className="admin-section">

@@ -21,9 +21,10 @@ import { CreateClientDto } from './dto/create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/clients')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoClientsController {
   constructor(private readonly service: CacaoClientsService) {}
 

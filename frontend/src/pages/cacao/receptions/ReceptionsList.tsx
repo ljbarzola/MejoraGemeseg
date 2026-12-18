@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate } from 'react-router-dom';
-import { getReceptions, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
+import { getReceptions, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
@@ -15,6 +15,7 @@ import RowActionsMenu, { type RowAction } from '../../../components/common/RowAc
 import FormModal from '../../../components/common/FormModal';
 import ImportarCacaoModal from '../ImportarCacaoModal';
 import { Upload, ShieldCheck } from 'lucide-react';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
 const PERFIL_PESAJE: Record<string, string> = { BULTOS: 'Por bultos', BASCULA: 'En báscula' };
 
@@ -55,6 +56,10 @@ function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; 
 export default function ReceptionsList() {
   const { factor: factorUnidad } = useCacaoUnidades();
   const navigate = useNavigate();
+  const { canWrite } = usePerm();
+  const puedePonerPrecio = canWrite('CACAO_PAGOS');
+  // Entrega que se registró sin precio (la calidad es de precio provisional y quien la registró no ve dinero).
+  const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; error: string; guardando: boolean } | null>(null);
   const [receptions, setReceptions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -125,6 +130,24 @@ export default function ReceptionsList() {
   }
 
   /** Paso 1: se revisan los valores; paso 2: el motivo (catálogo de la empresa). Solo se manda lo que cambió. */
+  async function guardarPrecio() {
+    if (!poniendoPrecio) return;
+    const precio = Number(poniendoPrecio.precio);
+    if (!Number.isFinite(precio) || precio <= 0) {
+      setPoniendoPrecio({ ...poniendoPrecio, error: 'Escribe un precio por kilo mayor a cero' });
+      return;
+    }
+    setPoniendoPrecio({ ...poniendoPrecio, guardando: true, error: '' });
+    try {
+      await setReceptionPrice(poniendoPrecio.rec.id, precio);
+      setPoniendoPrecio(null);
+      await load();
+    } catch (err) {
+      console.error(err);
+      setPoniendoPrecio((p) => (p ? { ...p, guardando: false, error: apiErrorMessage(err, 'No se pudo guardar el precio. Inténtalo de nuevo.') } : p));
+    }
+  }
+
   function pedirMotivo() {
     if (!corrigiendo) return;
     const { rec, tare, humidity, impurities } = corrigiendo;
@@ -222,7 +245,7 @@ export default function ReceptionsList() {
       { key: 'neto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 170, label: 'Peso Neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, '#2b6cb0', true) },
       { key: 'humedad', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.humidity }, excel: { tipo: 'porcentaje', titulo: 'Humedad (%)' }, label: 'Humedad %', orden: (r) => r.humidity, celda: (r) => `${r.humidity}%` },
       { key: 'impurezas', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.impurities }, excel: { tipo: 'porcentaje', titulo: 'Impurezas (%)' }, label: 'Impurezas %', orden: (r) => r.impurities, celda: (r) => `${r.impurities}%` },
-      { key: 'precio', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, label: 'Precio Prov.', orden: (r) => r.provisionalPrice, celda: (r) => `$${r.provisionalPrice.toFixed(2)}` },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, label: 'Precio Prov.', orden: (r) => r.provisionalPrice, celda: (r) => `$${r.provisionalPrice.toFixed(2)}` },
       {
         key: 'lote', filtro: { tipo: 'valores', vacio: 'Sin lote', getValues: (r) => r.lot?.code }, ancho: 150,
         label: 'Lote',
@@ -275,6 +298,13 @@ export default function ReceptionsList() {
         );
       }
       const extras: RowAction[] = [];
+      if (puedePonerPrecio && !r.closedAt && !(r.provisionalPrice > 0) && !(r.liquidadoKg > 0)) {
+        extras.unshift({
+          label: 'Poner precio',
+          hint: 'La entrega se registró sin precio: con este precio se liquida y se valora el lote',
+          onClick: () => requiereAdmin('ponga el precio de una entrega', () => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false })),
+        });
+      }
       // Un ticket protegido no se edita: solo se corrigen la tara y los descuentos, con motivo.
       if (r.protegida) {
         extras.push({
@@ -395,6 +425,22 @@ export default function ReceptionsList() {
           onClose={() => setImportando(false)}
           onDone={() => { void load(); }}
         />
+      )}
+      {poniendoPrecio && (
+        <FormModal
+          title="Poner precio a la entrega"
+          descripcion={`Guía ${poniendoPrecio.rec.guideNumber}: se registró sin precio. Con el precio por kilo que escribas se liquida al proveedor y se valora el lote. Solo se puede mientras el lote no tenga liquidaciones ni movimientos.`}
+          submitLabel="Guardar precio"
+          saving={poniendoPrecio.guardando}
+          error={poniendoPrecio.error}
+          onClose={() => setPoniendoPrecio(null)}
+          onSubmit={guardarPrecio}
+        >
+          <div className="form-group">
+            <label htmlFor="rec-precio">Precio ($/kg) *</label>
+            <input id="rec-precio" type="number" inputMode="decimal" step="0.01" min="0" value={poniendoPrecio.precio} onChange={(e) => setPoniendoPrecio({ ...poniendoPrecio, precio: e.target.value, error: '' })} />
+          </div>
+        </FormModal>
       )}
       {corrigiendo?.fase === 'form' && (
         <FormModal

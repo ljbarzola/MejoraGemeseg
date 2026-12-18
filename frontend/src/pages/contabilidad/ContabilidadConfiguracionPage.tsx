@@ -26,8 +26,12 @@ const PESTANAS: PageTab<Pestana>[] = [
 export default function ContabilidadConfiguracionPage() {
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
-  const pestana: Pestana = p === 'tarifas' || p === 'retenciones' || p === 'recordatorios' || p === 'correo' ? p : 'empresas';
-  const { canWrite } = usePermissions();
+  const { canWrite, tieneModulo } = usePermissions();
+  // Las tarifas son lo que se paga por viaje de custodia: solo con Custodias (2026-12-18). Para Gemeseg no cambia nada.
+  const conCustodias = tieneModulo('CUSTODIAS');
+  const pestanasVisibles = PESTANAS.filter((t) => t.key !== 'tarifas' || conCustodias);
+
+  const pestana: Pestana = (p === 'tarifas' && conCustodias) || p === 'retenciones' || p === 'recordatorios' || p === 'correo' ? p : 'empresas';
   const irA = (k: Pestana) => setParams({ pestana: k }, { replace: true });
 
   return (
@@ -35,9 +39,9 @@ export default function ContabilidadConfiguracionPage() {
       <PageHeader
         eyebrow="Contabilidad"
         title="Configuración"
-        description="Las empresas que emiten (con su RUC, numeración y certificado), cuánto se paga por cada viaje, los recordatorios de cobro y desde qué correo se envían."
+        description={conCustodias ? 'Las empresas que emiten (con su RUC, numeración y certificado), cuánto se paga por cada viaje, los recordatorios de cobro y desde qué correo se envían.' : 'Las empresas que emiten (con su RUC, numeración y certificado), los recordatorios de cobro y desde qué correo se envían.'}
       />
-      <div className="tabs-una-linea"><PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones de Configuración" /></div>
+      <div className="tabs-una-linea"><PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones de Configuración" /></div>
       {pestana === 'empresas' && <EmpresasEmisorasPanel />}
       {pestana === 'tarifas' && <TarifasPage embebida />}
       {pestana === 'retenciones' && <CodigosRetencionPanel puedeEscribir={canWrite('CONTABILIDAD')} />}

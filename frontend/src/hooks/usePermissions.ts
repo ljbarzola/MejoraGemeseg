@@ -135,6 +135,13 @@ export function usePermissions() {
     return perm ? perm.canWrite : true;
   }, [state]);
 
+  // ¿La EMPRESA tiene este módulo activo? (no mira los permisos de la persona). Contabilidad lo usa para esconder lo que
+  // solo tiene sentido en una empresa con Custodias o con Ventas (2026-12-18). El super administrador lo ve todo.
+  const tieneModulo = useCallback((section: string) => {
+    if (state.isSuperAdmin) return true;
+    return state.sections.includes(section);
+  }, [state]);
+
   // Ruta de aterrizaje real de este usuario: la primera seccion que de
   // verdad puede ver. null = no puede ver ninguna, y entonces hay que
   // mostrarle un mensaje en vez de redirigirlo a algun lado.
@@ -143,5 +150,5 @@ export function usePermissions() {
     return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
   }, [state.loading, canView]);
 
-  return { ...state, canView, canWrite, landingRoute, reload: load };
+  return { ...state, canView, canWrite, tieneModulo, landingRoute, reload: load };
 }

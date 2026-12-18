@@ -9,6 +9,7 @@ import MotivoDialog from '../MotivoDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
 
 export default function ShipmentDetail() {
@@ -23,6 +24,8 @@ export default function ShipmentDetail() {
   // Quien no es administrador ve el botón igual y, al usarlo, se le explica a quién acudir (no se esconde).
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
   const esAdmin = getUser()?.role === 'ADMIN';
+  // Costo, precio, margen y cuenta por cobrar son dinero: solo con el permiso «Cacao · Pagos y cobros».
+  const conDinero = usePerm().canView('CACAO_PAGOS');
 
   const cargar = () => getShipments().then((data: any[]) => {
     const found = data.find((s: any) => s.id === Number(id));
@@ -56,7 +59,9 @@ export default function ShipmentDetail() {
   const anulado = shipment.status === 'CANCELLED';
   const estado = anulado
     ? { label: 'Anulado', bg: '#fed7d7', color: '#9b2c2c' }
-    : shipment.status === 'COMPLETED'
+    : !conDinero
+      ? { label: 'Registrado', bg: '#c6f6d5', color: '#276749' }
+      : shipment.status === 'COMPLETED'
       ? { label: 'Completado', bg: '#c6f6d5', color: '#276749' }
       : { label: 'Pendiente', bg: '#fefcbf', color: '#975a16' };
 
@@ -126,9 +131,9 @@ export default function ShipmentDetail() {
         </div>
         <div style={{ marginTop: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px', fontSize: '14px' }}>
           <div><strong>Peso Total:</strong> {shipment.totalWeight.toLocaleString()} {unitAbbr} ({shipment.totalWeightKg?.toLocaleString() || '—'} kg)</div>
-          <div><strong>Costo Total:</strong> {fmt(shipment.totalCost)}</div>
-          <div><strong>Precio Venta:</strong> {fmt(shipment.salePrice)}/kg</div>
-          <div><strong>Margen:</strong> <span style={{ color: shipment.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{shipment.margin}%</span></div>
+          {conDinero && <div><strong>Costo Total:</strong> {fmt(shipment.totalCost)}</div>}
+          {conDinero && <div><strong>Precio Venta:</strong> {fmt(shipment.salePrice)}/kg</div>}
+          {conDinero && <div><strong>Margen:</strong> <span style={{ color: shipment.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{shipment.margin}%</span></div>}
         </div>
       </div>
 
@@ -145,8 +150,8 @@ export default function ShipmentDetail() {
                   <th>Calidad</th>
                   <th>Cantidad ({unitAbbr})</th>
                   <th>Cantidad (kg)</th>
-                  <th>Costo Unit.</th>
-                  <th>Monto Venta</th>
+                  {conDinero && <th>Costo Unit.</th>}
+                  {conDinero && <th>Monto Venta</th>}
                 </tr>
               </thead>
               <tbody>
@@ -156,8 +161,8 @@ export default function ShipmentDetail() {
                     <td>{sl.lot?.quality?.name || '—'}</td>
                     <td>{sl.quantity.toLocaleString()} {unitAbbr}</td>
                     <td>{sl.quantityKg?.toLocaleString() || '—'} kg</td>
-                    <td>{fmt(sl.unitCost)}/kg</td>
-                    <td style={{ fontWeight: 700, color: '#276749' }}>{fmt(sl.saleAmount)}</td>
+                    {conDinero && <td>{fmt(sl.unitCost)}/kg</td>}
+                    {conDinero && <td style={{ fontWeight: 700, color: '#276749' }}>{fmt(sl.saleAmount)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -166,7 +171,7 @@ export default function ShipmentDetail() {
         )}
       </div>
 
-      {shipment.receivable && (
+      {conDinero && shipment.receivable && (
         <div className="page-card" style={{ marginTop: '16px' }}>
           <div style={{ fontSize: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px 32px', alignItems: 'center' }}>
             <div><strong>CxC Asociada:</strong> COB-{String(shipment.receivable.id).padStart(4, '0')}</div>

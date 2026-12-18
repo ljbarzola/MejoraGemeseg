@@ -9,6 +9,7 @@ import PlazosPanel from './PlazosPanel';
 import MotivosPanel from './MotivosPanel';
 import PuntosPanel from './PuntosPanel';
 import PagosPanel from './PagosPanel';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
 type Pestana = 'calidades' | 'puntos' | 'unidades' | 'plazos' | 'pagos' | 'motivos';
 
@@ -27,8 +28,11 @@ const PESTANAS: PageTab<Pestana>[] = [
  */
 export default function ConfiguracionCacaoPage() {
   const [params, setParams] = useSearchParams();
+  // Plazos y Pagos son de dinero: solo con el permiso «Cacao · Pagos y cobros».
+  const conDinero = usePerm().canView('CACAO_PAGOS');
+  const pestanas = conDinero ? PESTANAS : PESTANAS.filter((p) => p.key !== 'plazos' && p.key !== 'pagos');
   const pedida = params.get('tab');
-  const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : 'calidades';
+  const pestana: Pestana = pestanas.some((p) => p.key === pedida) ? (pedida as Pestana) : 'calidades';
   // El servidor solo deja guardar al administrador de la empresa; los demás lo ven en solo lectura.
   const puedeEditar = getUser()?.role === 'ADMIN';
 
@@ -37,14 +41,14 @@ export default function ConfiguracionCacaoPage() {
       <PageHeader
         eyebrow="Cacao"
         title="Configuración"
-        description="Lo propio de tu empresa: tus calidades de cacao, tus puntos de acopio, cuánto pesa tu saco, tus plazos, si los pagos necesitan autorización y tus motivos de rechazo y anulación."
+        description={conDinero ? 'Lo propio de tu empresa: tus calidades de cacao, tus puntos de acopio, cuánto pesa tu saco, tus plazos, si los pagos necesitan autorización y tus motivos de rechazo y anulación.' : 'Lo propio de tu empresa: tus calidades de cacao, tus puntos de acopio, cuánto pesa tu saco y tus motivos de rechazo y anulación.'}
       />
       {!puedeEditar && (
         <div className="auth-info-banner" style={{ marginBottom: 16 }}>
           Estás viendo esta configuración en modo solo lectura. Para cambiarla, contacta a un administrador de tu empresa.
         </div>
       )}
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={(key) => setParams({ tab: key }, { replace: true })} label="Secciones de la configuración de Cacao" />
+      <PageTabs tabs={pestanas} value={pestana} onChange={(key) => setParams({ tab: key }, { replace: true })} label="Secciones de la configuración de Cacao" />
       {pestana === 'calidades' && <CalidadesPanel puedeEditar={puedeEditar} />}
       {pestana === 'puntos' && <PuntosPanel puedeEditar={puedeEditar} />}
       {pestana === 'unidades' && <UnidadesPanel puedeEditar={puedeEditar} />}

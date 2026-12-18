@@ -5466,6 +5466,24 @@ textarea.chat-input {
   user-select: none;
 }
 
+/* Título de grupo plegable (menú de Cacao): se comporta como botón pero se ve como el título. */
+.sidebar-sub-grupo-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  padding-right: 14px;
+}
+.sidebar-sub-grupo-btn:hover,
+.sidebar-sub-grupo-btn:focus-visible { color: rgba(255, 255, 255, 0.85); outline: none; }
+.sidebar-sub-grupo-flecha { font-size: 0.75rem; }
+
 .sidebar-sub-separador {
   height: 1px;
   margin: 8px 12px 6px 16px;

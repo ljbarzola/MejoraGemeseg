@@ -11,6 +11,7 @@ import {
   asegurarSeccionCustodias,
   asegurarSeccionOperaciones,
 } from './operaciones-seccion.schema';
+import { asegurarSeccionCacaoPagos } from './cacao-pagos-seccion.schema';
 import { asegurarSistemasPorEmpresa } from './sistemas-seccion.schema';
 import { cerrarUsuariosSinPermisos } from './permisos-usuarios.schema';
 
@@ -37,6 +38,11 @@ export const ALL_SECTIONS = [
   },
   { key: 'ADMIN', label: 'Administración', alwaysEnabled: true },
   { key: 'CACAO', label: 'Cacao', alwaysEnabled: false },
+  // Cacao · Pagos y cobros (2026-12-18): el dinero de Cacao (liquidaciones, anticipos, cuentas por pagar y por
+  // cobrar, fijaciones, reportes de dinero y la pestaña «Dinero» del dashboard) con permiso propio, para que
+  // quien pesa y recibe en la báscula no vea pagos. Se SUMA a CACAO. Cerrada por omisión; la migración
+  // `asegurarSeccionCacaoPagos` se la da a quien ya tenía CACAO.
+  { key: 'CACAO_PAGOS', label: 'Cacao · Pagos y cobros', alwaysEnabled: false },
   // Mi Empresa (marca y colores): módulo por defecto desde 2026-11-26. Toda empresa, incluso recién
   // creada y sin módulos, necesita poder poner su logo y sus colores desde el primer día.
   { key: 'COMPANY_SETTINGS', label: 'Mi Empresa', alwaysEnabled: true },
@@ -148,6 +154,7 @@ export const SECCIONES_CERRADAS_POR_DEFECTO: string[] = [
   'CONTABILIDAD',
   'MARKETING',
   'GERENCIA',
+  'CACAO_PAGOS',
 ];
 
 /** Una fila de permiso de una sección que ya no existe (TOOLS) se ignora. */
@@ -228,6 +235,13 @@ export class PermissionsService implements OnModuleInit {
       );
       if (custodiasSeccion) {
         this.logger.log('Sección CUSTODIAS encendida (empresas y personas) donde ya estaba OPERACIONES.');
+      }
+      // Cacao separa el dinero (CACAO_PAGOS): se copia, una vez, el acceso que ya había en CACAO.
+      const cacaoPagos = await asegurarSeccionCacaoPagos(
+        this.prisma as unknown as Parameters<typeof asegurarSeccionCacaoPagos>[0],
+      );
+      if (cacaoPagos) {
+        this.logger.log('Sección CACAO_PAGOS encendida (empresas y personas) donde ya estaba CACAO.');
       }
     } catch (err) {
       this.logger.error(
@@ -565,14 +579,20 @@ export class PermissionsService implements OnModuleInit {
     const alwaysOn = ALL_SECTIONS.filter((s) => s.alwaysEnabled).map(
       (s) => s.key,
     );
-    const allowed = [...new Set([...alwaysOn, ...sections])];
-
     // Qué módulos ya tenía, para saber cuáles ENTRAN con este guardado.
     const previas = await this.prisma.companySection.findMany({
       where: { companyId },
       select: { section: true },
     });
     const yaEstaban = new Set((previas ?? []).map((s) => s.section));
+
+    // Cacao entra con su dinero (2026-12-18): al activar CACAO por primera vez también se activa
+    // CACAO_PAGOS, para que la empresa no se quede sin pagos sin darse cuenta. Después se puede apagar sola.
+    const pedidas = [...sections];
+    if (sections.includes('CACAO') && !yaEstaban.has('CACAO') && !sections.includes('CACAO_PAGOS')) {
+      pedidas.push('CACAO_PAGOS');
+    }
+    const allowed = [...new Set([...alwaysOn, ...pedidas])];
 
     // Antes esto borraba TODAS las filas y las volvía a crear, lo que perdía
     // `fixedForAll` en cada guardado del super admin. Ahora se borran solo las

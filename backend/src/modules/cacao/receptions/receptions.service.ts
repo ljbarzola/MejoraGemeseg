@@ -309,6 +309,70 @@ export class CacaoReceptionsService {
     });
   }
 
+  /**
+   * Le pone precio a una entrega que se registró SIN precio (quien opera la báscula no ve dinero, así
+   * que una calidad de precio provisional entra a $0). Solo mientras el lote no se haya usado: sin
+   * liquidaciones y sin otros movimientos en el kárdex que la entrada. Actualiza la recepción, el
+   * costo del lote y la entrada del kárdex, todo en una transacción.
+   */
+  async ponerPrecio(id: number, companyId: number, price: number) {
+    const recepcion = await this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+    });
+    if (!recepcion) throw new NotFoundException('Recepción no encontrada');
+    if (recepcion.voidedAt) {
+      throw new BadRequestException('Esta entrega está anulada');
+    }
+    if (recepcion.provisionalPrice > 0) {
+      throw new BadRequestException(
+        'Esta entrega ya tiene precio: solo se le puede poner a las que entraron sin precio',
+      );
+    }
+    if (recepcion.lotId === null) {
+      throw new BadRequestException('Esta entrega no tiene lote');
+    }
+    const lotId = recepcion.lotId;
+    const liquidado = await liquidadoPorLote(this.prisma, companyId, [lotId]);
+    if ((liquidado.get(lotId) ?? 0) > 0) {
+      throw new BadRequestException(
+        'Esta entrega ya tiene liquidaciones: no se le puede cambiar el precio',
+      );
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const movimientos = await tx.cacaoKardex.findMany({
+        where: { lotId, companyId },
+        orderBy: { id: 'asc' },
+      });
+      if (movimientos.length !== 1 || movimientos[0].type !== 'ENTRY') {
+        throw new BadRequestException(
+          'El lote de esta entrega ya tuvo movimientos (embarques o correcciones): no se le puede cambiar el precio',
+        );
+      }
+      const entrada = movimientos[0];
+      await tx.cacaoReception.update({
+        where: { id },
+        data: { provisionalPrice: price },
+      });
+      await tx.cacaoLot.update({
+        where: { id: lotId },
+        data: { averageCost: price },
+      });
+      await tx.cacaoKardex.update({
+        where: { id: entrada.id },
+        data: {
+          unitCost: price,
+          totalCost: entrada.quantity * price,
+          balanceCost: entrada.balanceQty * price,
+        },
+      });
+    });
+    await this.invalidateCache(companyId);
+    return this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+      include: { supplier: true, lot: true },
+    });
+  }
+
   async findQualities(companyId: number) {
     return this.prisma.cacaoQuality.findMany({
       where: { companyId },
@@ -751,7 +815,8 @@ export class CacaoReceptionsService {
   }
 
   async invalidateCache(companyId: number): Promise<void> {
-    await this.cache.invalidate(`dashboard:${companyId}`);
+    await this.cache.invalidate(`dashboard:acopio:${companyId}`);
+    await this.cache.invalidate(`dashboard:dinero:${companyId}`);
     await this.cache.invalidate(`kardex:${companyId}:*`);
   }
 }

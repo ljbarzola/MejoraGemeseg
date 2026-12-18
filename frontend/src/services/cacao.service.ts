@@ -16,6 +16,12 @@ export interface SupplierAdvance {
   voidedAt: string | null; voidReason: string | null;
 }
 export interface SupplierAdvances { saldo: number; anticipos: SupplierAdvance[] }
+// Resumen de anticipos de todos los proveedores que tienen (pantalla de Anticipos)
+export interface ResumenAnticipo {
+  supplierId: number; nombre: string; idNumber: string | null;
+  anticipado: number; descontado: number; saldo: number; ultimaFecha: string | null; movimientos: number;
+}
+export const getAnticiposResumen = (): Promise<ResumenAnticipo[]> => api.get('/cacao/anticipos/resumen').then(r => r.data);
 export const getSupplierAdvances = (supplierId: number): Promise<SupplierAdvances> =>
   api.get('/cacao/anticipos', { params: { supplierId } }).then(r => r.data);
 export const createSupplierAdvance = (data: { supplierId: number; date: string; amount: number; method: string; reference?: string; note?: string }) =>
@@ -96,6 +102,8 @@ export const receiveReceivable = (id: number, data: any) => api.post(`/cacao/rec
 export const voidReceipt = (paymentId: number, reason: string) => api.post(`/cacao/receivables/payments/${paymentId}/void`, { reason }).then(r => r.data);
 
 export const getDashboard = () => api.get('/cacao/dashboard').then(r => r.data);
+// Pestaña «Dinero» del dashboard (solo con el permiso de Pagos y cobros, CACAO_PAGOS)
+export const getDashboardDinero = () => api.get('/cacao/dashboard/dinero').then(r => r.data);
 
 // Unit config
 export const getUnitConfig = () => api.get('/cacao/unit-config').then(r => r.data);
@@ -119,10 +127,15 @@ export const updateCacaoConfig = (data: { plazoPagoDias?: number; plazoCobroDias
 // Cerrar una entrega sin liquidarla (con motivo) y volver a abrirla
 export const closeReception = (id: number, reason: string) => api.post(`/cacao/receptions/${id}/close`, { reason }).then(r => r.data);
 export const reopenReception = (id: number) => api.post(`/cacao/receptions/${id}/reopen`).then(r => r.data);
+// Ponerle precio ($/kg) a una entrega que entró sin precio (quien opera la báscula no ve dinero); solo CACAO_PAGOS
+export const setReceptionPrice = (id: number, price: number) => api.post(`/cacao/receptions/${id}/precio`, { price }).then(r => r.data);
 
 // Compras de un periodo para el dashboard: `desde` y `hasta` son días AAAA-MM-DD (ambos incluidos)
 export const getDashboardCompras = (desde: string, hasta: string) =>
   api.get('/cacao/dashboard/compras', { params: { desde, hasta } }).then(r => r.data);
+// Lo mismo con dinero (compra, precio por quintal, % de la compra): solo con CACAO_PAGOS
+export const getDashboardComprasDinero = (desde: string, hasta: string) =>
+  api.get('/cacao/dashboard/compras-dinero', { params: { desde, hasta } }).then(r => r.data);
 
 // Anular una recepción o un embarque mal registrados (solo administrador, con motivo)
 export const voidReception = (id: number, reason: string) => api.post(`/cacao/receptions/${id}/void`, { reason }).then(r => r.data);

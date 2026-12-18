@@ -50,7 +50,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
-  const { canView, canWrite, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
+  const { canView, canWrite, tieneModulo, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
   const user = getUser();
   const { collapsed: collapsedPref, setCollapsed } = useSidebar();
   // Colapsar a iconos es una preferencia de escritorio (se guarda en
@@ -69,6 +69,18 @@ export default function Sidebar() {
   const [contabilidadOpen, setContabilidadOpen] = useState(() => location.pathname.startsWith('/contabilidad'));
   const [sistemasOpen, setSistemasOpen] = useState(false);
   const [marketingOpen, setMarketingOpen] = useState(() => location.pathname.startsWith('/marketing'));
+  // Grupos plegables del menú de Cacao (2026-12-18): por defecto solo se ve abierto el grupo de la pantalla donde estás;
+  // lo que cada persona abre o cierra se recuerda en este navegador.
+  const [gruposAbiertos, setGruposAbiertos] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('sidebar-grupos-cacao') || '{}'); } catch { return {}; }
+  });
+  const alternarGrupo = (grupo: string, abiertoAhora: boolean) => {
+    setGruposAbiertos((prev) => {
+      const next = { ...prev, [grupo]: !abiertoAhora };
+      try { localStorage.setItem('sidebar-grupos-cacao', JSON.stringify(next)); } catch { /* sin almacenamiento: solo dura la visita */ }
+      return next;
+    });
+  };
   const [gerenciaOpen, setGerenciaOpen] = useState(() => location.pathname.startsWith('/gerencia'));
   // Abiertos desde el inicio si se entra directo a una pantalla del módulo (si no, se ve cerrado y sin pista de dónde está cada cosa).
   const [contratacionPublicaOpen, setContratacionPublicaOpen] = useState(() => location.pathname.startsWith('/contratacion-publica'));
@@ -216,28 +228,35 @@ export default function Sidebar() {
     { label: 'Configuración', path: '/ventas/configuracion', icon: '⚙️' },
   ];
 
-  // Cacao: el Dashboard va primero (regla de todos los módulos) y luego el orden en que fluye el negocio,
-  // agrupado como Ventas: Compra → Venta. Configuración (calidades, unidades y plazos de la empresa) va al
-  // final, bajo una línea. Desde 2026-10-23 Cacao tiene su propio menú desplegable; antes era una sola
-  // entrada y todo se navegaba desde el Dashboard. Las URLs no cambiaron.
+  // Cacao: el Dashboard va primero (regla de todos los módulos) y luego tres grupos en el orden en que fluye el
+  // negocio: Acopio (lo que entra y se guarda), Pagos a proveedores (el dinero que se paga) y Ventas (lo que se
+  // vende y se cobra). Reportes, Configuración y Guía van al final. Desde 2026-12-18 el dinero tiene su propio
+  // permiso (CACAO_PAGOS): quien solo tiene CACAO ve Acopio y Ventas sin pagos ni cobros. Las URLs no cambiaron;
+  // «Lotes» ya muestra el inventario y el kárdex de cada lote.
+  const pagosCacao = canView('CACAO_PAGOS');
   const cacaoItems: SubItem[] = [
     { label: 'Dashboard', path: '/cacao', icon: '📊' },
-    { label: 'Proveedores', path: '/cacao/suppliers', icon: '🤝', grupo: 'Compra' },
+    { label: 'Proveedores', path: '/cacao/suppliers', icon: '🤝', grupo: 'Acopio' },
     { label: 'Recepciones', path: '/cacao/receptions', icon: '🚚' },
-    { label: 'Lotes', path: '/cacao/lots', icon: '📦' },
-    { label: 'Fijaciones de precio', path: '/cacao/price-fixings', icon: '💲' },
-    { label: 'Liquidaciones', path: '/cacao/settlements', icon: '🧾' },
-    { label: 'Cuentas por pagar', path: '/cacao/payables', icon: '📤' },
-    { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Venta' },
+    { label: 'Lotes e inventario', path: '/cacao/lots', icon: '📦' },
+    ...(pagosCacao
+      ? [
+          { label: 'Liquidaciones', path: '/cacao/settlements', icon: '🧾', grupo: 'Pagos a proveedores' },
+          { label: 'Anticipos', path: '/cacao/anticipos', icon: '🪙' },
+          { label: 'Cuentas por pagar', path: '/cacao/payables', icon: '📤' },
+          { label: 'Fijaciones de precio', path: '/cacao/price-fixings', icon: '💲' },
+        ]
+      : []),
+    { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Ventas' },
     { label: 'Embarques', path: '/cacao/shipments', icon: '🚢' },
-    { label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' },
-    { label: 'Reportes', path: '/cacao/reportes', icon: '📈', grupo: 'Análisis' },
-    { label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️', separadorAntes: true },
+    ...(pagosCacao ? [{ label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' }] : []),
+    { label: 'Reportes', path: '/cacao/reportes', icon: '📈', separadorAntes: true },
+    { label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️' },
     { label: 'Guía del módulo', path: '/cacao/guia', icon: '📖' },
   ];
 
   // Contabilidad (2026-11-16): el dinero de las custodias, con su propio permiso. Por ahora solo cubre eso.
-  const contabilidadSubItems = [
+  const contabilidadItemsTodos: SubItem[] = [
     { label: 'Dashboard', path: '/contabilidad', icon: '📊' },
     // Grupos del submenú (2026-12-10): títulos pequeños con el `grupo` genérico de los ítems.
     { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾', grupo: 'Facturación y cobro' },
@@ -250,6 +269,20 @@ export default function Sidebar() {
     { label: 'Plan de cuentas', path: '/contabilidad/plan-cuentas', icon: '📒', grupo: 'Contabilidad general' },
     { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
+  // Contabilidad la puede usar una empresa que no es de seguridad (p. ej. una acopiadora, 2026-12-18): «Pagos» son los
+  // pagos de custodia (chofer y custodios por viaje), así que solo sale si la empresa tiene Custodias. Para Gemeseg no cambia nada.
+  // Si se quita el ítem que abría un grupo, el título pasa al siguiente para que el grupo no desaparezca.
+  const contabilidadSubItems: SubItem[] = (() => {
+    if (tieneModulo('CUSTODIAS')) return contabilidadItemsTodos;
+    const salida: SubItem[] = [];
+    let grupoPendiente: string | undefined;
+    for (const item of contabilidadItemsTodos) {
+      if (item.path === '/contabilidad/pagos') { grupoPendiente = item.grupo; continue; }
+      salida.push(grupoPendiente && !item.grupo ? { ...item, grupo: grupoPendiente } : item);
+      grupoPendiente = undefined;
+    }
+    return salida;
+  })();
 
   // Contratación Pública: Entidades con sus entregas de documentos y su Configuración (campos de la
   // entidad y carpeta de Drive). Informes y Textos Institucionales siguen ocultos (ver
@@ -348,15 +381,37 @@ export default function Sidebar() {
   // Dentro de un submenú se marca UN solo ítem: el de la ruta más específica. Sin esto,
   // «Dashboard» (/ventas) quedaba marcado también en /ventas/leads, porque es prefijo de ella;
   // lo mismo pasaba con «Lista de Operaciones» (/custodias) y sus hermanas.
-  const renderSubItems = (items: SubItem[], depth: number = 0) => {
+  const renderSubItems = (items: SubItem[], depth: number = 0, plegables: boolean = false) => {
     const activePath = items
       .filter((i) => isActive(i.path))
       .reduce<string | null>((best, i) => (best === null || i.path.length > best.length ? i.path : best), null);
-    return items.map((child) => (
+    // Grupo de cada ítem (para los menús plegables): el último título visto; un separador cierra el grupo.
+    const grupoDe = new Map<string, string | null>();
+    let grupoActual: string | null = null;
+    for (const it of items) {
+      if (it.separadorAntes) grupoActual = null;
+      if (it.grupo) grupoActual = it.grupo;
+      grupoDe.set(it.path, grupoActual);
+    }
+    const abierto = (g: string) => gruposAbiertos[g] ?? items.some((i) => i.path === activePath && grupoDe.get(i.path) === g);
+    return items.map((child) => {
+      const g = grupoDe.get(child.path) ?? null;
+      const plegado = plegables && g !== null && !abierto(g);
+      return (
       <Fragment key={child.path}>
       {child.separadorAntes && <div className="sidebar-sub-separador" role="separator" />}
-      {child.grupo && <div className="sidebar-sub-grupo" role="presentation">{child.grupo}</div>}
-      <button
+      {child.grupo && (plegables ? (
+        <button
+          type="button"
+          className="sidebar-sub-grupo sidebar-sub-grupo-btn"
+          aria-expanded={abierto(child.grupo)}
+          onClick={() => alternarGrupo(child.grupo as string, abierto(child.grupo as string))}
+        >
+          <span>{child.grupo}</span>
+          <span className="sidebar-sub-grupo-flecha" aria-hidden="true">{abierto(child.grupo) ? '▾' : '▸'}</span>
+        </button>
+      ) : <div className="sidebar-sub-grupo" role="presentation">{child.grupo}</div>)}
+      {!plegado && <button
         className={`sidebar-link sidebar-link-sub ${child.path === activePath ? 'sidebar-link-active' : ''}`}
         onClick={child.disabled ? undefined : () => navigate(child.path)}
         disabled={child.disabled}
@@ -373,9 +428,10 @@ export default function Sidebar() {
         {!!child.insignia && child.insignia > 0 && (
           <span className="sidebar-insignia" role="status" aria-label={`${child.insignia} sin atender`}>{child.insignia > 99 ? '99+' : child.insignia}</span>
         )}
-      </button>
+      </button>}
       </Fragment>
-    ));
+      );
+    });
   };
 
   return (
@@ -613,7 +669,7 @@ export default function Sidebar() {
 
             {!collapsed && cacaoOpen && (
               <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
-                {renderSubItems(cacaoItems)}
+                {renderSubItems(cacaoItems, 0, true)}
               </div>
             )}
           </>

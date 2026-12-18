@@ -1,7 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getDashboard, getDashboardCompras } from '../../services/cacao.service';
+import '../../components/common/select-flecha.css';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Boxes, Wallet } from 'lucide-react';
+import {
+  getDashboard, getDashboardCompras, getDashboardDinero, getDashboardComprasDinero,
+} from '../../services/cacao.service';
 import PageHeader from '../../components/common/PageHeader';
+import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import {
   Tarjeta, KpiFila, Contador, BarraH, SinDatos, dinero, iso,
@@ -9,9 +14,10 @@ import {
 import { AreaGrafico } from '../../components/ventas/dashboard/DashboardGraficos';
 import { useTablaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { apiErrorMessage } from './utils';
 
-// El dashboard de Ventas pasó a un periodo único con calendario; el de Compras de Cacao conserva su selector de
+// El dashboard de Ventas pasó a un periodo único con calendario; el de Cacao conserva su selector de
 // «últimos N días» (se movió aquí desde DashboardBits, donde ya no lo usa nadie más).
 const PERIODOS = [
   { dias: 30, label: 'Últimos 30 días' },
@@ -30,11 +36,13 @@ function periodoDesdeDias(dias: number): { desde: string; hasta: string } {
 
 function SelectorPeriodo({ dias, onChange }: { dias: number; onChange: (d: number) => void }) {
   return (
-    <select className="filter-select" value={dias} onChange={(e) => onChange(Number(e.target.value))} aria-label="Periodo">
+    <select className="filter-select select-flecha" value={dias} onChange={(e) => onChange(Number(e.target.value))} aria-label="Periodo">
       {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.label}</option>)}
     </select>
   );
 }
+
+const periodoTexto = (dias: number) => (dias === 365 ? 'último año' : dias === 180 ? 'últimos 6 meses' : `últimos ${dias} días`);
 
 // Los pasos opcionales se muestran, pero no mantienen la guía a la vista: solo los obligatorios la hacen aparecer.
 const PASOS_INICIALES: Array<{ clave: 'calidades' | 'saco' | 'puntos' | 'proveedores' | 'recepciones'; titulo: string; texto: string; ruta: string; opcional?: boolean }> = [
@@ -45,42 +53,102 @@ const PASOS_INICIALES: Array<{ clave: 'calidades' | 'saco' | 'puntos' | 'proveed
   { clave: 'puntos', titulo: 'Crea tus puntos de acopio', texto: 'Solo si recibes cacao en varias sucursales; así cada recepción dice dónde se recibió.', ruta: '/cacao/configuracion?tab=puntos', opcional: true },
 ];
 
-interface ProveedorCompra {
-  supplierId: number; nombre: string; entregas: number; pesoNetoKg: number; pesoNetoQq: number;
-  compra: number; precioPromedioQq: number | null; pctCompra: number; sinLiquidar: number;
+// ─── Lo que devuelve el servidor ───
+interface ProveedorAcopio {
+  supplierId: number; nombre: string; entregas: number; pesoNetoKg: number; pesoNetoQq: number; pctPeso: number; sinLiquidar: number;
 }
-interface Compras {
-  desde: string; hasta: string; agrupadoPor: 'dia' | 'semana';
+interface ComprasAcopio {
+  agrupadoPor: 'dia' | 'semana';
   totales: {
-    entregas: number; pesoNetoKg: number; pesoNetoQq: number; compra: number;
-    precioPromedioQq: number | null; precioPromedioKg: number | null;
-    sinLiquidar: number; sinLiquidarPct: number; parciales: number; liquidadas: number; cerradas: number;
-    manuales: number; noManuales: number; manualesPct: number;
+    entregas: number; pesoNetoKg: number; pesoNetoQq: number; sinLiquidar: number; sinLiquidarPct: number;
+    parciales: number; liquidadas: number; cerradas: number; manuales: number; noManuales: number; manualesPct: number;
   };
-  porProveedor: ProveedorCompra[];
-  porCalidad: { nombre: string; pesoNetoKg: number; pesoNetoQq: number; compra: number; pctCompra: number }[];
-  precioPorPeriodo: { clave: string; pesoNetoKg: number; precioQq: number | null }[];
+  porProveedor: ProveedorAcopio[];
+  porCalidad: { nombre: string; pesoNetoKg: number; pesoNetoQq: number; pctPeso: number }[];
+  pesoPorPeriodo: { clave: string; pesoNetoKg: number }[];
+}
+interface ProveedorDinero {
+  supplierId: number; nombre: string; entregas: number; compra: number; precioPromedioQq: number | null; pctCompra: number;
+}
+interface ComprasDinero {
+  agrupadoPor: 'dia' | 'semana';
+  totales: { entregas: number; compra: number; precioPromedioQq: number | null; precioPromedioKg: number | null };
+  porProveedor: ProveedorDinero[];
+  precioPorPeriodo: { clave: string; precioQq: number | null }[];
 }
 
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 const fmtKg = (n: number) => `${numero(n)} kg`;
 const etiquetaDia = (clave: string) => clave.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+const KG_POR_QQ = 45.359237;
+
+type Pestana = 'acopio' | 'dinero';
 
 export default function CacaoDashboard() {
+  const { canView } = usePerm();
+  const [params, setParams] = useSearchParams();
+  const verDinero = canView('CACAO_PAGOS');
+  const pestana: Pestana = params.get('pestana') === 'dinero' && verDinero ? 'dinero' : 'acopio';
+  const [dias, setDias] = useState(30);
+
+  const pestanas: PageTab<Pestana>[] = [
+    { key: 'acopio', label: 'Acopio', icon: Boxes, title: 'Lo que entra y lo que hay en bodega: kilos, entregas y tickets' },
+    ...(verDinero ? [{ key: 'dinero' as const, label: 'Dinero', icon: Wallet, title: 'Lo que se paga y lo que se cobra' }] : []),
+  ];
+
+  return (
+    <div className="page-container">
+      <PageHeader
+        eyebrow="Cacao"
+        title="Dashboard"
+        description={pestana === 'dinero'
+          ? 'Lo que debes a tus proveedores, lo que te deben tus clientes y cuánto compraste.'
+          : 'Cuánto cacao entró, cuánto hay en bodega y cómo van las entregas.'}
+        actions={<CacaoGuiaBoton />}
+      />
+      {/* Una sola pestaña no hace falta: quien no tiene dinero ve Acopio directo. */}
+      {pestanas.length > 1 && (
+        <PageTabs tabs={pestanas} value={pestana} onChange={(k) => setParams(k === 'acopio' ? {} : { pestana: k }, { replace: true })} label="Secciones del dashboard" />
+      )}
+      {pestana === 'acopio' ? <AcopioTab dias={dias} setDias={setDias} /> : <DineroTab dias={dias} setDias={setDias} />}
+    </div>
+  );
+}
+
+function CacaoGuiaBoton() {
+  const navigate = useNavigate();
+  return <button className="btn-secondary" onClick={() => navigate('/cacao/guia')}>Cómo funciona</button>;
+}
+
+/** Barra con el periodo de las cifras de la pestaña. Lo de «hoy» (bodega, por pagar…) no lo usa y lo dice. */
+function BarraPeriodo({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
+  return (
+    <div className="dash-barra">
+      <label className="dash-barra-etiqueta" htmlFor="cacao-periodo" style={{ fontSize: 13, color: '#4a5568', fontWeight: 600 }}>Periodo</label>
+      <SelectorPeriodo dias={dias} onChange={setDias} />
+      <ClearFiltersButton onClear={() => setDias(30)} disabled={dias === 30} />
+      <p className="dash-barra-nota">Las cifras marcadas «hoy» no dependen del periodo.</p>
+    </div>
+  );
+}
+
+// ═══════════════════════════ Acopio ═══════════════════════════
+
+function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
   const navigate = useNavigate();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [dias, setDias] = useState(30);
-  const [compras, setCompras] = useState<Compras | null>(null);
-  const [errorCompras, setErrorCompras] = useState(false);
   // Un 403 trae el motivo del servidor (p. ej. el super administrador, que no tiene empresa): se muestra
   // en lugar del tablero, que sin datos solo confundiría.
   const [errorCarga, setErrorCarga] = useState('');
+  const [compras, setCompras] = useState<ComprasAcopio | null>(null);
+  const [errorCompras, setErrorCompras] = useState(false);
 
   useEffect(() => {
     getDashboard()
       .then(setData)
       .catch((err) => {
+        console.error(err);
         if (err?.response?.status === 403) setErrorCarga(apiErrorMessage(err, ''));
       })
       .finally(() => setLoading(false));
@@ -89,36 +157,24 @@ export default function CacaoDashboard() {
   const cargarCompras = useCallback(() => {
     const { desde, hasta } = periodoDesdeDias(dias);
     setErrorCompras(false);
-    getDashboardCompras(desde, hasta).then(setCompras).catch(() => setErrorCompras(true));
+    getDashboardCompras(desde, hasta).then(setCompras).catch((err) => { console.error(err); setErrorCompras(true); });
   }, [dias]);
-
   useEffect(() => { cargarCompras(); }, [cargarCompras]);
 
   if (loading) return <div className="loading-state">Cargando dashboard...</div>;
-  if (errorCarga) {
-    return (
-      <div className="page-container">
-        <PageHeader eyebrow="Cacao" title="Dashboard" description="Cómo va tu negocio de cacao." />
-        <ErrorBanner mensaje={errorCarga} />
-      </div>
-    );
-  }
+  if (errorCarga) return <ErrorBanner mensaje={errorCarga} />;
 
   const setup = data?.setup;
   const pasosPendientes = setup ? PASOS_INICIALES.filter((p) => !p.opcional && !setup[p.clave]) : [];
-  const porAprobar = data?.pendingApprovalCount || 0;
+  const t = compras?.totales;
+  const periodo = periodoTexto(dias);
+  const kgBodega: number = data?.totalInventoryKg || 0;
+  const lotes: number = data?.openLotCount || 0;
 
   return (
-    <div className="page-container">
-      <PageHeader
-        eyebrow="Cacao"
-        title="Dashboard"
-        description="Cómo va tu negocio de cacao: inventario, precios por fijar, lo que debes y te deben, y lo que compraste."
-        actions={<button className="btn-secondary" onClick={() => navigate('/cacao/guia')}>Cómo funciona</button>}
-      />
-
+    <div className="dash-pila">
       {pasosPendientes.length > 0 && (
-        <div style={{ marginBottom: '16px', padding: '18px 20px', background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px' }}>
+        <div style={{ padding: '18px 20px', background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px' }}>
           <h2 style={{ fontSize: '15px', fontWeight: 700, color: '#2c5282', margin: '0 0 4px' }}>Primeros pasos</h2>
           <p style={{ fontSize: '13px', color: '#4a5568', margin: '0 0 12px' }}>
             Antes de registrar tu primera compra, deja listo lo propio de tu empresa. Esta guía desaparece cuando completes los tres primeros pasos; los marcados «opcional» son solo si te aplican.
@@ -143,85 +199,212 @@ export default function CacaoDashboard() {
         </div>
       )}
 
-      <div className="dash-pila">
-        {/* Dónde está hoy el negocio */}
-        <KpiFila className="dash-kpis--cuatro">
-          <Contador titulo="Valor inventario" valor={dinero(data?.inventoryValue || 0)} color="#2b6cb0" detalle={fmtKg(data?.totalInventoryKg || 0)} onClick={() => navigate('/cacao/lots')} />
-          <Contador titulo="Exposición sin fijar" valor={dinero(data?.openFixingValue || 0)} color="#b7791f" detalle={`${fmtKg(data?.openFixingKg || 0)} pendientes`} onClick={() => navigate('/cacao/price-fixings')} />
-          <Contador titulo="Liquidaciones por aprobar" valor={dinero(data?.pendingApprovalAmount || 0)} color="#6b46c1" detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
-          <Contador titulo="CxP pendiente" valor={dinero(data?.totalPayables || 0)} color="#e53e3e" detalle={data?.payableCount ? `${data.payableCount} cuentas` : 'Saldo'} onClick={() => navigate('/cacao/payables')} />
-          <Contador titulo="CxC pendiente" valor={dinero(data?.totalReceivables || 0)} color="#38a169" detalle={data?.receivableCount ? `${data.receivableCount} cuentas` : 'Saldo'} onClick={() => navigate('/cacao/receivables')} />
-        </KpiFila>
+      <BarraPeriodo dias={dias} setDias={setDias} />
 
-        {/* Lo que se compró en el periodo */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 8 }}>
-          <h2 style={{ fontSize: '15px', fontWeight: 700, color: '#4a5568', margin: 0, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Compras</h2>
-          <SelectorPeriodo dias={dias} onChange={setDias} />
+      {errorCompras ? (
+        <div className="admin-section">
+          <p style={{ margin: 0, color: '#718096' }}>No se pudieron cargar las cifras. Revisa tu conexión e inténtalo de nuevo.</p>
+          <button type="button" className="btn-secondary" onClick={cargarCompras} style={{ marginTop: 10, padding: '8px 16px', fontSize: '0.9rem' }}>Reintentar</button>
         </div>
+      ) : !compras || !t ? (
+        <div className="loading-state">Cargando cifras...</div>
+      ) : (
+        <>
+          <KpiFila className="dash-kpis--cuatro">
+            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color="#2b6cb0" detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
+            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color="#2f855a" detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Entregas" valor={numero(t.entregas)} color="#1a365d" detalle={`${t.liquidadas} liquidadas · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? '#c05621' : '#276749'} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} cerradas sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? '#c05621' : '#2d3748'} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
+          </KpiFila>
 
-        {errorCompras ? (
-          <div className="admin-section">
-            <p style={{ margin: 0, color: '#718096' }}>No se pudieron cargar las compras.</p>
-            <button type="button" className="btn-secondary" onClick={cargarCompras} style={{ marginTop: 10, padding: '8px 16px', fontSize: '0.9rem' }}>Reintentar</button>
-          </div>
-        ) : !compras ? (
-          <div className="loading-state">Cargando compras...</div>
-        ) : (
-          <ComprasDelPeriodo compras={compras} dias={dias} />
-        )}
-
-        {/* Últimos embarques */}
-        <Tarjeta
-          titulo="Últimos embarques"
-          hint="Los cinco más recientes."
-          accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/cacao/shipments')}>Ver todos</button>}
-        >
-          {!data?.recentShipments?.length ? (
-            <SinDatos texto="No hay embarques recientes." />
+          {t.entregas === 0 ? (
+            <Tarjeta titulo="Sin entregas en este periodo" hint={`No hay recepciones en los ${periodo}.`}>
+              <SinDatos texto="Cuando registres recepciones, aquí verás cuánto cacao entró, de quién y de qué calidad." />
+            </Tarjeta>
           ) : (
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Cliente</th>
-                    <th>Referencia</th>
-                    <th>Peso Total</th>
-                    <th>Precio Venta</th>
-                    <th>Margen</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.recentShipments.map((s: any) => (
-                    <tr key={s.id}>
-                      <td>{new Date(s.date).toLocaleDateString('es-EC', { timeZone: 'UTC' })}</td>
-                      <td>{s.client?.name || '—'}</td>
-                      <td>{s.contractRef}</td>
-                      <td>{fmtKg(s.totalWeightKg ?? s.totalWeight)}</td>
-                      <td>{dinero(s.salePrice)}/kg</td>
-                      <td style={{ color: s.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{s.margin}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <AcopioDetalle compras={compras} />
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
+  const top5 = compras.porProveedor.slice(0, 5);
+  const maxProveedor = Math.max(0, ...top5.map((p) => p.pesoNetoKg));
+  const maxCalidad = Math.max(0, ...compras.porCalidad.map((c) => c.pesoNetoKg));
+  const puntos = compras.pesoPorPeriodo.map((p) => ({ etiqueta: etiquetaDia(p.clave), valor: Math.round((p.pesoNetoKg / KG_POR_QQ) * 100) / 100 }));
+
+  return (
+    <>
+      <div className="dash-grid">
+        <Tarjeta titulo="Top 5 proveedores" hint="Por cacao entregado en el periodo.">
+          {top5.map((p) => (
+            <BarraH key={p.supplierId} etiqueta={p.nombre} valor={p.pesoNetoKg} max={maxProveedor} color="#2b6cb0" detalle={`${numero(p.pesoNetoQq, 2)} qq · ${p.pctPeso}%`} />
+          ))}
+        </Tarjeta>
+
+        <Tarjeta titulo="Cacao por calidad" hint="Cuánto entró de cada calidad.">
+          {compras.porCalidad.map((c) => (
+            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2f855a" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
+          ))}
+        </Tarjeta>
+
+        <Tarjeta titulo="Cacao recibido" hint={compras.agrupadoPor === 'semana' ? 'Quintales por semana.' : 'Quintales por día.'}>
+          {puntos.length === 0 ? (
+            <SinDatos texto="Aún no hay entregas para graficar." />
+          ) : (
+            <AreaGrafico puntos={puntos} color="#2b6cb0" aria="Quintales de cacao recibidos en el tiempo" />
           )}
         </Tarjeta>
+      </div>
+
+      <Tarjeta titulo="Detalle por proveedor" hint="Lo que entregó cada proveedor. Puedes buscar, ordenar y descargarlo en Excel.">
+        <DetalleAcopio filas={compras.porProveedor} />
+      </Tarjeta>
+    </>
+  );
+}
+
+function BarraTabla({ t }: { t: Pick<ReturnType<typeof useTablaCacao>, 'buscador' | 'selectorColumnas' | 'botonExportar' | 'limpiarBusqueda' | 'hayBusqueda'> }) {
+  return (
+    <div className="filter-bar">
+      <div className="filter-bar-fields">{t.buscador}</div>
+      <div className="filter-bar-actions">
+        {t.selectorColumnas}
+        {t.botonExportar}
+        <ClearFiltersButton onClear={t.limpiarBusqueda} disabled={!t.hayBusqueda} />
       </div>
     </div>
   );
 }
 
-function ComprasDelPeriodo({ compras, dias }: { compras: Compras; dias: number }) {
+function DetalleAcopio({ filas }: { filas: ProveedorAcopio[] }) {
+  const t = useTablaCacao<ProveedorAcopio>({
+    clave: 'dashboard-acopio-proveedores',
+    filas,
+    idFila: (p) => p.supplierId,
+    ordenInicial: 'peso',
+    direccionInicial: 'desc',
+    principal: { key: 'proveedor', ancho: 220, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (p) => p.nombre }, orden: (p) => p.nombre, celda: (p) => p.nombre },
+    columnas: [
+      { key: 'entregas', label: 'Entregas', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.entregas }, orden: (p) => p.entregas, celda: (p) => numero(p.entregas) },
+      { key: 'peso', ancho: 150, label: 'Peso neto', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoKg }, orden: (p) => p.pesoNetoKg, excel: { titulo: 'Peso neto (kg)' }, celda: (p) => fmtKg(p.pesoNetoKg) },
+      { key: 'quintales', ancho: 130, label: 'Quintales', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoQq }, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p) => numero(p.pesoNetoQq, 2) },
+      { key: 'pct', label: '% del peso', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pctPeso }, orden: (p) => p.pctPeso, excel: { tipo: 'porcentaje', titulo: '% del peso recibido' }, celda: (p) => `${p.pctPeso}%` },
+      { key: 'sinliquidar', ancho: 130, label: 'Sin liquidar', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.sinLiquidar }, orden: (p) => p.sinLiquidar, celda: (p) => numero(p.sinLiquidar) },
+    ],
+  });
+  return (
+    <>
+      <BarraTabla t={t} />
+      {t.tabla}
+    </>
+  );
+}
+
+// ═══════════════════════════ Dinero ═══════════════════════════
+
+function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
+  const navigate = useNavigate();
+  const [data, setData] = useState<any>(null);
+  const [errorHoy, setErrorHoy] = useState('');
+  const [compras, setCompras] = useState<ComprasDinero | null>(null);
+  const [errorCompras, setErrorCompras] = useState(false);
+
+  useEffect(() => {
+    getDashboardDinero()
+      .then(setData)
+      .catch((err) => { console.error(err); setErrorHoy(apiErrorMessage(err, 'No se pudieron cargar las cifras de dinero.')); });
+  }, []);
+
+  const cargarCompras = useCallback(() => {
+    const { desde, hasta } = periodoDesdeDias(dias);
+    setErrorCompras(false);
+    getDashboardComprasDinero(desde, hasta).then(setCompras).catch((err) => { console.error(err); setErrorCompras(true); });
+  }, [dias]);
+  useEffect(() => { cargarCompras(); }, [cargarCompras]);
+
+  if (errorHoy) return <ErrorBanner mensaje={errorHoy} />;
+  if (!data) return <div className="loading-state">Cargando cifras de dinero...</div>;
+
+  const porAprobar: number = data.pendingApprovalCount || 0;
+  const periodo = periodoTexto(dias);
+
+  return (
+    <div className="dash-pila">
+      <BarraPeriodo dias={dias} setDias={setDias} />
+
+      <KpiFila className="dash-kpis--cuatro">
+        <Contador titulo="Por pagar · hoy" valor={dinero(data.totalPayables || 0)} color="#e53e3e" detalle={data.payableCount ? `${data.payableCount} ${data.payableCount === 1 ? 'cuenta' : 'cuentas'} a proveedores` : 'Nada pendiente'} onClick={() => navigate('/cacao/payables')} />
+        <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color="#38a169" detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
+        <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color="#6b46c1" detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
+        <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color="#1a365d" detalle={`A costo de lote · ${periodo}`} />
+        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color="#2b6cb0" detalle={`${fmtKg(data.totalInventoryKg || 0)} a costo`} onClick={() => navigate('/cacao/lots')} />
+      </KpiFila>
+
+      {errorCompras ? (
+        <div className="admin-section">
+          <p style={{ margin: 0, color: '#718096' }}>No se pudieron cargar las compras del periodo. Revisa tu conexión e inténtalo de nuevo.</p>
+          <button type="button" className="btn-secondary" onClick={cargarCompras} style={{ marginTop: 10, padding: '8px 16px', fontSize: '0.9rem' }}>Reintentar</button>
+        </div>
+      ) : !compras ? (
+        <div className="loading-state">Cargando compras...</div>
+      ) : (
+        <DineroDetalle compras={compras} data={data} periodo={periodo} />
+      )}
+
+      <Tarjeta
+        titulo="Últimos embarques"
+        hint="Los cinco más recientes."
+        accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/cacao/shipments')}>Ver todos</button>}
+      >
+        {!data.recentShipments?.length ? (
+          <SinDatos texto="No hay embarques recientes." />
+        ) : (
+          <div className="tasks-table-wrapper">
+            <table className="tasks-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Cliente</th>
+                  <th>Referencia</th>
+                  <th>Peso total</th>
+                  <th>Precio de venta</th>
+                  <th>Margen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recentShipments.map((s: any) => (
+                  <tr key={s.id}>
+                    <td>{new Date(s.date).toLocaleDateString('es-EC', { timeZone: 'UTC' })}</td>
+                    <td>{s.client?.name || '—'}</td>
+                    <td>{s.contractRef}</td>
+                    <td>{fmtKg(s.totalWeightKg ?? s.totalWeight ?? 0)}</td>
+                    <td>{dinero(s.salePrice)}/kg</td>
+                    <td style={{ color: s.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{s.margin}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Tarjeta>
+    </div>
+  );
+}
+
+function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; data: any; periodo: string }) {
   const navigate = useNavigate();
   const t = compras.totales;
   const top5 = compras.porProveedor.slice(0, 5);
   const maxProveedor = Math.max(0, ...top5.map((p) => p.compra));
-  const maxCalidad = Math.max(0, ...compras.porCalidad.map((c) => c.compra));
   const puntosPrecio = compras.precioPorPeriodo
     .filter((p) => p.precioQq !== null)
     .map((p) => ({ etiqueta: etiquetaDia(p.clave), valor: p.precioQq as number }));
-  const periodo = dias === 365 ? 'último año' : dias === 180 ? 'últimos 6 meses' : `últimos ${dias} días`;
+  const sinFijarKg: number = data.openFixingKg || 0;
 
   if (t.entregas === 0) {
     return (
@@ -233,16 +416,6 @@ function ComprasDelPeriodo({ compras, dias }: { compras: Compras; dias: number }
 
   return (
     <>
-      <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo="Peso neto comprado" valor={`${numero(t.pesoNetoQq, 2)} qq`} color="#2b6cb0" detalle={fmtKg(t.pesoNetoKg)} onClick={() => navigate('/cacao/receptions')} />
-        <Contador titulo="Compra total" valor={dinero(t.compra)} color="#1a365d" detalle={`A costo de lote · ${periodo}`} />
-        <Contador titulo="Precio promedio por quintal" valor={t.precioPromedioQq === null ? '—' : dinero(t.precioPromedioQq)} color="#b7791f" detalle={t.precioPromedioKg === null ? undefined : `${dinero(t.precioPromedioKg)} por kg`} />
-        <Contador titulo="Entregas" valor={numero(t.entregas)} color="#2f855a" detalle={`${t.liquidadas} liquidadas · ${t.parciales} parciales`} onClick={() => navigate('/cacao/receptions')} />
-        <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? '#c05621' : '#276749'} detalle={`${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-        <Contador titulo="Cerradas sin liquidar" valor={numero(t.cerradas)} color="#718096" detalle="No se le pagan al proveedor" onClick={() => navigate('/cacao/receptions')} />
-        <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? '#c05621' : '#2d3748'} detalle={`${t.manuales} de ${t.entregas} digitados a mano · ${t.noManuales} importados o escaneados`} onClick={() => navigate('/cacao/receptions')} />
-      </KpiFila>
-
       <div className="dash-grid">
         <Tarjeta titulo="Top 5 proveedores" hint="Por lo comprado en el periodo.">
           {top5.map((p) => (
@@ -250,15 +423,9 @@ function ComprasDelPeriodo({ compras, dias }: { compras: Compras; dias: number }
           ))}
         </Tarjeta>
 
-        <Tarjeta titulo="Compra por calidad" hint="Cuánto se compró de cada calidad.">
-          {compras.porCalidad.map((c) => (
-            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.compra} max={maxCalidad} color="#2f855a" detalle={`${dinero(c.compra)} · ${numero(c.pesoNetoQq, 2)} qq`} />
-          ))}
-        </Tarjeta>
-
         <Tarjeta
           titulo="Precio promedio por quintal"
-          hint={compras.agrupadoPor === 'semana' ? 'Dólares por quintal, por semana.' : 'Dólares por quintal, por día.'}
+          hint={`${t.precioPromedioQq === null ? 'Sin precio' : `${dinero(t.precioPromedioQq)} por quintal`}${t.precioPromedioKg === null ? '' : ` · ${dinero(t.precioPromedioKg)} por kg`}`}
         >
           {puntosPrecio.length === 0 ? (
             <SinDatos texto="Aún no hay precios para graficar." />
@@ -266,49 +433,50 @@ function ComprasDelPeriodo({ compras, dias }: { compras: Compras; dias: number }
             <AreaGrafico puntos={puntosPrecio} color="#b7791f" aria="Precio promedio por quintal en el tiempo" />
           )}
         </Tarjeta>
+
+        {/* La exposición sin fijar ya no es una cifra principal: queda aquí, como aviso, con su pantalla. */}
+        <Tarjeta
+          titulo="Precios por fijar"
+          hint="Cacao comprado cuyo precio final todavía no se acuerda. Es informativo."
+          accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
+        >
+          {sinFijarKg > 0 ? (
+            <>
+              <p style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: '#b7791f' }}>{dinero(data.openFixingValue || 0)}</p>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#718096' }}>{fmtKg(sinFijarKg)} pendientes de fijar.</p>
+            </>
+          ) : (
+            <SinDatos texto="No hay cacao pendiente de fijar." />
+          )}
+        </Tarjeta>
       </div>
 
       <Tarjeta titulo="Detalle por proveedor" hint="Lo que compraste a cada proveedor. Puedes buscar, ordenar y descargarlo en Excel.">
-        <DetalleProveedores filas={compras.porProveedor} />
+        <DetalleDinero filas={compras.porProveedor} />
       </Tarjeta>
     </>
   );
 }
 
-function DetalleProveedores({ filas }: { filas: ProveedorCompra[] }) {
-  const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<ProveedorCompra>({
-    clave: 'dashboard-proveedores',
+function DetalleDinero({ filas }: { filas: ProveedorDinero[] }) {
+  const t = useTablaCacao<ProveedorDinero>({
+    clave: 'dashboard-dinero-proveedores',
     filas,
     idFila: (p) => p.supplierId,
     ordenInicial: 'compra',
     direccionInicial: 'desc',
-    principal: { key: 'proveedor', ancho: 220, label: 'Proveedor', clase: 'tasks-table-title', orden: (p) => p.nombre, celda: (p) => p.nombre },
+    principal: { key: 'proveedor', ancho: 220, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (p) => p.nombre }, orden: (p) => p.nombre, celda: (p) => p.nombre },
     columnas: [
-      { key: 'entregas', label: 'Entregas', derecha: true, orden: (p) => p.entregas, celda: (p) => numero(p.entregas) },
-      { key: 'peso', ancho: 150, label: 'Peso neto', derecha: true, orden: (p) => p.pesoNetoKg, excel: { titulo: 'Peso neto (kg)' }, celda: (p) => fmtKg(p.pesoNetoKg) },
-      { key: 'quintales', ancho: 130, label: 'Quintales', derecha: true, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p) => numero(p.pesoNetoQq, 2) },
-      { key: 'compra', ancho: 140, label: 'Compra', derecha: true, orden: (p) => p.compra, excel: { tipo: 'moneda', titulo: 'Compra ($)' }, celda: (p) => dinero(p.compra) },
-      { key: 'precio', ancho: 150, label: 'Precio por qq', derecha: true, orden: (p) => p.precioPromedioQq, excel: { tipo: 'moneda', titulo: 'Precio promedio por qq ($)' }, celda: (p) => (p.precioPromedioQq === null ? '—' : dinero(p.precioPromedioQq)) },
-      { key: 'pct', label: '% compra', derecha: true, orden: (p) => p.pctCompra, excel: { tipo: 'porcentaje', titulo: '% de la compra' }, celda: (p) => `${p.pctCompra}%` },
-      { key: 'sinliquidar', ancho: 130, label: 'Sin liquidar', derecha: true, orden: (p) => p.sinLiquidar, celda: (p) => numero(p.sinLiquidar) },
+      { key: 'entregas', label: 'Entregas', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.entregas }, orden: (p) => p.entregas, celda: (p) => numero(p.entregas) },
+      { key: 'compra', ancho: 140, label: 'Compra', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.compra }, orden: (p) => p.compra, excel: { tipo: 'moneda', titulo: 'Compra ($)' }, celda: (p) => dinero(p.compra) },
+      { key: 'precio', ancho: 150, label: 'Precio por qq', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.precioPromedioQq }, orden: (p) => p.precioPromedioQq, excel: { tipo: 'moneda', titulo: 'Precio promedio por qq ($)' }, celda: (p) => (p.precioPromedioQq === null ? '—' : dinero(p.precioPromedioQq)) },
+      { key: 'pct', label: '% compra', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pctCompra }, orden: (p) => p.pctCompra, excel: { tipo: 'porcentaje', titulo: '% de la compra' }, celda: (p) => `${p.pctCompra}%` },
     ],
   });
-
-  const barra = (
-    <div className="filter-bar">
-      <div className="filter-bar-fields">{buscador}</div>
-      <div className="filter-bar-actions">
-        {selectorColumnas}
-        {botonExportar}
-        <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
-      </div>
-    </div>
-  );
-
   return (
     <>
-      {barra}
-      {tabla}
+      <BarraTabla t={t} />
+      {t.tabla}
     </>
   );
 }

@@ -5,9 +5,12 @@ import { useNavigate } from 'react-router-dom';
 import { getShipments } from '../../../services/cacao.service';
 import { formatDateEc } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
-function getDisplayStatus(s: any) {
+// Sin el permiso de Pagos y cobros no llega la cuenta por cobrar: el estado solo dice si el embarque sigue vigente.
+function getDisplayStatus(s: any, conDinero = true) {
   if (s.status === 'CANCELLED') return { label: 'Anulado', bg: '#fed7d7', color: '#9b2c2c' };
+  if (!conDinero) return { label: 'Registrado', bg: '#c6f6d5', color: '#276749' };
   if (s.receivable?.status === 'RECEIVED') return { label: 'Cobrado', bg: '#c6f6d5', color: '#276749' };
   if (s.receivable?.status === 'PARTIAL') return { label: 'Parcial', bg: '#fefcbf', color: '#975a16' };
   if (s.status === 'COMPLETED') return { label: 'Completado', bg: '#c6f6d5', color: '#276749' };
@@ -16,6 +19,8 @@ function getDisplayStatus(s: any) {
 
 export default function ShipmentsList() {
   const navigate = useNavigate();
+  const { canView, canWrite } = usePerm();
+  const conDinero = canView('CACAO_PAGOS');
   const [shipments, setShipments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,20 +48,20 @@ export default function ShipmentsList() {
       { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 150, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => s.contractRef },
       // `totalWeight` está en la unidad del embarque (sacos, quintales…); los kilos van en `totalWeightKg`.
       { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso Total (kg)' }, label: 'Peso Total', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${(s.totalWeightKg ?? s.totalWeight).toLocaleString()} kg` },
-      { key: 'costo', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo Total ($)' }, label: 'Costo Total', orden: (s) => s.totalCost, celda: (s) => `$${s.totalCost.toFixed(2)}` },
-      { key: 'precio', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}/kg`, getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio Venta ($/kg)' }, label: 'Precio Venta', orden: (s) => s.salePrice, celda: (s) => `$${s.salePrice.toFixed(2)}/kg` },
+      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo Total ($)' }, label: 'Costo Total', orden: (s) => s.totalCost, celda: (s) => `$${s.totalCost.toFixed(2)}` },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}/kg`, getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio Venta ($/kg)' }, label: 'Precio Venta', orden: (s) => s.salePrice, celda: (s) => `$${s.salePrice.toFixed(2)}/kg` },
       {
-        key: 'margen', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' },
+        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' },
         label: 'Margen',
         orden: (s) => s.margin,
         celda: (s) => <span style={{ color: s.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{s.margin}%</span>,
       },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['Pendiente', 'Parcial', 'Completado', 'Cobrado'], getValues: (s) => getDisplayStatus(s).label }, ancho: 120,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['Registrado', 'Pendiente', 'Parcial', 'Completado', 'Cobrado'], getValues: (s) => getDisplayStatus(s, conDinero).label }, ancho: 120,
         label: 'Estado',
-        orden: (s) => getDisplayStatus(s).label,
+        orden: (s) => getDisplayStatus(s, conDinero).label,
         celda: (s) => {
-          const st = getDisplayStatus(s);
+          const st = getDisplayStatus(s, conDinero);
           return <span className="status-badge" style={{ backgroundColor: st.bg, color: st.color }}>{st.label}</span>;
         },
       },
@@ -71,10 +76,10 @@ export default function ShipmentsList() {
       <PageHeader
         eyebrow="Cacao"
         title="Embarques"
-        description="Ventas y exportaciones. Cada embarque descuenta el inventario y genera su cuenta por cobrar."
+        description={conDinero ? 'Ventas y exportaciones. Cada embarque descuenta el inventario y genera su cuenta por cobrar.' : 'Ventas y exportaciones: qué cacao salió, de qué lotes y para qué cliente.'}
         actions={
           <>
-            <button className="auth-btn" onClick={() => navigate('/cacao/shipments/new')}>+ Nuevo Embarque</button>
+            {canWrite('CACAO_PAGOS') && <button className="auth-btn" onClick={() => navigate('/cacao/shipments/new')}>+ Nuevo Embarque</button>}
           </>
         }
       />

@@ -43,7 +43,8 @@ type ArchivoSubido = {
 export class CacaoSuppliersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId: number) {
+  /** `conDinero`: solo con el permiso de Pagos y cobros (CACAO_PAGOS) se calcula y se manda el saldo de anticipos. */
+  async findAll(companyId: number, conDinero = true) {
     const proveedores = await this.prisma.cacaoSupplier.findMany({
       where: { companyId },
       orderBy: { name: 'asc' },
@@ -57,12 +58,14 @@ export class CacaoSuppliersService {
     const porProveedor = new Map(
       documentos.map((d) => [d.supplierId, d._count._all]),
     );
-    const saldos = await saldosAnticipos(this.prisma, companyId);
+    const saldos = conDinero
+      ? await saldosAnticipos(this.prisma, companyId)
+      : new Map<number, number>();
     return proveedores.map((p) => ({
       ...p,
       documentCount: porProveedor.get(p.id) ?? 0,
-      // Anticipo que se le adelantó y todavía no se le descuenta en ninguna liquidación.
-      advanceBalance: saldos.get(p.id) ?? 0,
+      // Anticipo que se le adelantó y todavía no se le descuenta en ninguna liquidación (solo con CACAO_PAGOS).
+      ...(conDinero ? { advanceBalance: saldos.get(p.id) ?? 0 } : {}),
     }));
   }
 
