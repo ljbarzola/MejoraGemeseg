@@ -14,6 +14,8 @@ import type { MomentoFirmaEfectivo } from './custodias-firma-tipo.util';
 import { sellosEfectivos } from './custodias-sellos.util';
 import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 import { recursosDelViaje } from './custodias-recursos.util';
+import { personaACargo } from './custodias-dispositivos.service';
+import { etiquetaACargo } from './custodias-campo-seguridad.util';
 import { ETIQUETA_FASE_FOTO, FASES_FOTO, faseDeFoto } from './custodias-fotos-fase.util';
 
 const NAVY = '#100f31';
@@ -409,13 +411,6 @@ export class PdfService {
       // ── 2b. Recursos asignados (M-090): arriba el chofer, el supervisor y el vehículo; abajo los custodios tripulantes y,
       // debajo, el custodio de cabina. Cada persona sale UNA vez (el de cabina no se repite entre los tripulantes). ──
       const recursos = recursosDelViaje(custodia, guia);
-      const personas: { rol: string; nombre: string; cedula: string }[] = [
-        { rol: 'Chofer custodio', nombre: custodia.choferName, cedula: custodia.choferCedula },
-        { rol: 'Custodio 1', nombre: custodia.custodio1Name, cedula: custodia.custodio1Cedula },
-        { rol: 'Custodio 2', nombre: custodia.custodio2Name, cedula: custodia.custodio2Cedula },
-        { rol: 'Custodio 3', nombre: custodia.custodio3Name, cedula: custodia.custodio3Cedula },
-        { rol: 'Custodio 4', nombre: custodia.custodio4Name, cedula: custodia.custodio4Cedula },
-      ].filter((p) => (p.nombre ?? '').trim() !== '');
       y = seccion(doc, 'Recursos asignados', y + 4);
       y = datosEnFilas(
         doc,
@@ -679,71 +674,7 @@ export class PdfService {
       if (obs) doc.fillColor(TEXTO).text(obs, M + 8, y + 8, { width: ancho - 16 });
       y += altoObs + 12;
 
-      // ── 8. Firmas: chofer, cada custodio con nombre y el cliente según el momento elegido ──
-      interface FirmaPdf {
-        rol: string;
-        nombre: string;
-        cedula: string;
-        /** Solo en la firma del cliente: lo que escribió quien recibe (por ejemplo «Jefe de bodega»). */
-        cargo?: string;
-        imagen?: Buffer | null;
-        firmadaEn?: Date | null;
-      }
-      const firmas: FirmaPdf[] = [...personas.map((p) => ({ rol: p.rol, nombre: p.nombre, cedula: p.cedula }))];
-      const nombreCliente = (custodia.cliente ?? '').trim();
-      // Si el cliente ya firmó en el celular, su firma real va sobre la línea, con el nombre y la cédula de quien firmó.
-      const deMomento = (momento: string) => (campoPdf?.firmas ?? []).find((f) => f.momento === momento);
-      const firmaDe = (rol: string, momento: string): FirmaPdf => {
-        const f = deMomento(momento);
-        return f
-          ? { rol, nombre: f.nombre, cedula: f.cedula, cargo: f.cargo ?? '', imagen: f.imagen, firmadaEn: f.firmadaEn }
-          : { rol, nombre: nombreCliente, cedula: '' };
-      };
-      if (firmaMomento === 'SALIDA' || firmaMomento === 'AMBOS') {
-        firmas.push(firmaDe('Cliente – entrega en origen', 'SALIDA'));
-      }
-      if (firmaMomento === 'LLEGADA' || firmaMomento === 'AMBOS') {
-        firmas.push(firmaDe('Cliente – recepción en destino', 'LLEGADA'));
-      }
-      const porFila = 3;
-      const colW = ancho / porFila;
-      // Con el cargo de quien recibe, la firma lleva un renglón más.
-      const altoFila = firmas.some((f) => f.cargo) ? 88 : 78;
-      y = seccion(doc, 'Firmas de conformidad', y + 4);
-      for (let i = 0; i < firmas.length; i += porFila) {
-        y = asegurar(doc, y, altoFila);
-        firmas.slice(i, i + porFila).forEach((f, j) => {
-          const x = M + j * colW;
-          if (f.imagen) {
-            try {
-              doc.image(f.imagen, x + 20, y + 2, { fit: [colW - 40, 31], align: 'center', valign: 'bottom' });
-            } catch {
-              // una imagen dañada no debe impedir el PDF: la línea queda en blanco
-            }
-          }
-          doc
-            .moveTo(x + 12, y + 34)
-            .lineTo(x + colW - 12, y + 34)
-            .lineWidth(0.8)
-            .strokeColor('#9ca3af')
-            .stroke();
-          doc.fillColor(TEXTO).font('Helvetica-Bold').fontSize(8).text(f.rol, x + 6, y + 39, { width: colW - 12, align: 'center' });
-          doc.fillColor(GRIS).font('Helvetica').fontSize(7.5);
-          doc.text(f.nombre || 'Nombre', x + 6, y + 50, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
-          doc.text(f.cedula ? `C.I. ${f.cedula}` : 'C.I.', x + 6, y + 61, { width: colW - 12, align: 'center', lineBreak: false });
-          let yPie = y + 70;
-          if (f.cargo) {
-            doc.fontSize(7.5).text(f.cargo, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
-            yPie += 9;
-          }
-          if (f.firmadaEn) {
-            doc.fontSize(6.5).text(`Firmado ${formatFechaHoraEC(f.firmadaEn)}`, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false });
-          }
-        });
-        y += altoFila;
-      }
-
-      // ── 9. Fotos del recorrido (Fase 2): miniaturas, 3 por fila; el resto en el enlace del correo ──
+      // ── 8. Fotos del recorrido (Fase 2): miniaturas, 3 por fila; el resto en el enlace del correo. Van ANTES de las firmas (pedido de Leidy, 2026-12-18) ──
       const fotos = campoPdf?.fotos ?? [];
       if (fotos.length) {
         y = seccion(doc, 'Fotos del recorrido', y + 4);
@@ -785,6 +716,95 @@ export class PdfService {
             { width: ancho },
           );
         }
+      }
+
+      // ── 9. Firmas (al final): el custodio a cargo (firma en el celular, momento EQUIPO:<rol>) y el cliente según el momento elegido ──
+      interface FirmaPdf {
+        rol: string;
+        nombre: string;
+        cedula: string;
+        /** Solo en la firma del cliente: lo que escribió quien recibe (por ejemplo «Jefe de bodega»). */
+        cargo?: string;
+        imagen?: Buffer | null;
+        firmadaEn?: Date | null;
+      }
+      const firmas: FirmaPdf[] = [];
+      const nombreCliente = (custodia.cliente ?? '').trim();
+      // Si el cliente ya firmó en el celular, su firma real va sobre la línea, con el nombre y la cédula de quien firmó.
+      const deMomento = (momento: string) => (campoPdf?.firmas ?? []).find((f) => f.momento === momento);
+      // Firma de quien va a cargo (puede ser el chofer): sigue el mismo momento que la del cliente (al salir, al llegar o en
+      // los dos). Su firma real, si la hizo en el celular, va sobre la línea; si no, queda en blanco. Sin firma del cliente
+      // (por ejemplo Contenedores) tampoco hay línea suya.
+      const aCargo = personaACargo(custodia);
+      const deACargo = (cuando: 'SALIDA' | 'LLEGADA'): FirmaPdf | null => {
+        if (!aCargo) return null;
+        const rol = `${etiquetaACargo(aCargo.rol)} – ${cuando === 'SALIDA' ? 'al salir' : 'al llegar'}`;
+        const f = deMomento(`EQUIPO:${cuando}`);
+        return f
+          ? { rol, nombre: f.nombre, cedula: f.cedula, imagen: f.imagen, firmadaEn: f.firmadaEn }
+          : { rol, nombre: aCargo.nombre, cedula: aCargo.cedula };
+      };
+      const firmaDe = (rol: string, momento: string): FirmaPdf => {
+        const f = deMomento(momento);
+        return f
+          ? { rol, nombre: f.nombre, cedula: f.cedula, cargo: f.cargo ?? '', imagen: f.imagen, firmadaEn: f.firmadaEn }
+          : { rol, nombre: nombreCliente, cedula: '' };
+      };
+      if (firmaMomento === 'SALIDA' || firmaMomento === 'AMBOS') {
+        const c = deACargo('SALIDA');
+        if (c) firmas.push(c);
+        firmas.push(firmaDe('Cliente – entrega en origen', 'SALIDA'));
+      }
+      if (firmaMomento === 'LLEGADA' || firmaMomento === 'AMBOS') {
+        const c = deACargo('LLEGADA');
+        if (c) firmas.push(c);
+        firmas.push(firmaDe('Cliente – recepción en destino', 'LLEGADA'));
+      }
+      // Con las cuatro firmas (al salir y al llegar) van de a dos por fila: arriba las de salida y abajo las de llegada.
+      const porFila = firmas.length === 4 ? 2 : 3;
+      const colW = ancho / porFila;
+      // Con el cargo de quien recibe, la firma lleva un renglón más.
+      const altoFila = firmas.some((f) => f.cargo) ? 88 : 78;
+      // Un viaje sin firma (por ejemplo Contenedores) no lleva esta sección.
+      if (firmas.length) y = seccion(doc, 'Firmas de conformidad', y + 4);
+      for (let i = 0; i < firmas.length; i += porFila) {
+        y = asegurar(doc, y, altoFila);
+        firmas.slice(i, i + porFila).forEach((f, j) => {
+          const x = M + j * colW;
+          if (f.imagen) {
+            try {
+              doc.image(f.imagen, x + 20, y + 2, { fit: [colW - 40, 31], align: 'center', valign: 'bottom' });
+            } catch {
+              // una imagen dañada no debe impedir el PDF: la línea queda en blanco
+            }
+          }
+          doc
+            .moveTo(x + 12, y + 34)
+            .lineTo(x + colW - 12, y + 34)
+            .lineWidth(0.8)
+            .strokeColor('#9ca3af')
+            .stroke();
+          doc.fillColor(TEXTO).font('Helvetica-Bold').fontSize(8).text(f.rol, x + 6, y + 39, { width: colW - 12, align: 'center' });
+          // Solo salen las líneas que tienen dato: sin nombre, cédula o cargo no se pinta la etiqueta vacía.
+          doc.fillColor(GRIS).font('Helvetica').fontSize(7.5);
+          let yPie = y + 50;
+          if (f.nombre) {
+            doc.text(f.nombre, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
+            yPie += 11;
+          }
+          if (f.cedula) {
+            doc.text(`C.I. ${f.cedula}`, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false });
+            yPie += 11;
+          }
+          if (f.cargo) {
+            doc.fontSize(7.5).text(f.cargo, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false, ellipsis: true });
+            yPie += 9;
+          }
+          if (f.firmadaEn) {
+            doc.fontSize(6.5).text(`Firmado ${formatFechaHoraEC(f.firmadaEn)}`, x + 6, yPie, { width: colW - 12, align: 'center', lineBreak: false });
+          }
+        });
+        y += altoFila;
       }
 
       // ── Pie en todas las hojas ──

@@ -402,6 +402,14 @@ export default function CampoPage() {
       await encolarFoto(foto, { momento: 'LIBRE', comentario }, u);
       await despues();
     },
+    onFirmaEquipo: async (cuando, png) => {
+      const u = await tomarUbicacion();
+      await encolar({
+        tipo: 'firma',
+        payload: { clientUuid: nuevoUuid(), momento: 'EQUIPO', cuando, imagenPng: png, firmadaEn: new Date().toISOString(), ...(u ? { lat: u.lat, lng: u.lng } : {}) },
+      }, idViaje(), 'Firma del custodio a cargo');
+      await despues();
+    },
     onFirma: async (momento, f) => {
       const firmadaEn = new Date().toISOString();
       const u = await tomarUbicacion();
@@ -510,9 +518,14 @@ export default function CampoPage() {
       fotos.set(x.uuid, { uuid: x.uuid, momento: x.momento, etiqueta: x.etiqueta, puntoId: null, url: urlsRef.current.get(x.uuid) ?? null, tomadaEn: new Date().toISOString(), pendiente: true });
     }
 
-    const firmas = new Map<'SALIDA' | 'LLEGADA', VistaViaje['firmas'][number]>();
+    const firmas = new Map<string, VistaViaje['firmas'][number]>();
     for (const f of viaje.firmas) firmas.set(f.momento, { ...f, pendiente: false });
-    for (const f of firmasCola) firmas.set(f.momento, { momento: f.momento, nombre: f.nombre, cargo: f.cargo, firmadaEn: f.firmadaEn, pendiente: true });
+    for (const f of firmasCola) {
+      // La firma del custodio a cargo se guarda en el servidor como «EQUIPO:SALIDA» o «EQUIPO:LLEGADA»; aquí se junta igual para que no salga repetida.
+      const clave = f.momento === 'EQUIPO' ? `EQUIPO:${f.cuando ?? ''}` : f.momento;
+      const persona = f.momento === 'EQUIPO' ? viaje.personal.find((p) => p.rol === viaje.aCargo) : undefined;
+      firmas.set(clave, { momento: clave, nombre: persona?.nombre ?? f.nombre ?? '', cargo: persona?.etiqueta ?? f.cargo, firmadaEn: f.firmadaEn, pendiente: true });
+    }
 
     // El destino anotado en el camino y el lugar de llegada que el custodio acaba de escribir se ven aunque todavía no
     // hayan subido. El destino del camino reemplaza al del viaje; el de la llegada solo llena lo que estaba vacío.

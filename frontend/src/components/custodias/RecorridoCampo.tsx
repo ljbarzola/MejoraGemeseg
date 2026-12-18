@@ -273,7 +273,7 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
       {firmas.map((f) => (
         <div key={f.id} style={{ padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>
-            {f.momento === 'SALIDA' ? 'Entrega en origen' : 'Recepción en destino'}
+            {f.momento === 'SALIDA' ? 'Entrega en origen' : f.momento === 'LLEGADA' ? 'Recepción en destino' : f.momento === 'EQUIPO:SALIDA' ? 'Custodio a cargo, al salir' : 'Custodio a cargo, al llegar'}
           </div>
           <FirmaAutenticada firmaId={f.id} alt={`Firma de ${f.nombre}`} style={{ width: '100%', height: 90, background: '#fff', borderBottom: '1px solid #cbd5e0' }} />
           <div style={{ fontSize: '0.84rem', fontWeight: 600, marginTop: 4 }}>{f.nombre}{f.cargo ? ` · ${f.cargo}` : ''}</div>

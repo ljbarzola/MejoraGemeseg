@@ -104,7 +104,8 @@ export interface FotoRecorrido {
 
 export interface FirmaRecorrido {
   id: number;
-  momento: 'SALIDA' | 'LLEGADA';
+  /** `SALIDA` o `LLEGADA` (el cliente) o `EQUIPO:<rol>` (chofer o custodio del viaje, ej. `EQUIPO:custodio1`). */
+  momento: string;
   /** Quien firmó: su nombre, cédula (si la dio) y cargo (si lo dio). */
   nombre: string;
   cedula?: string | null;
@@ -200,6 +201,8 @@ export interface ViajeCampo {
   patrulla?: string | null;
   placa?: string | null;
   personal: { rol: string; etiqueta?: string; nombre: string }[];
+  /** Puesto de quien va a cargo (chofer o un custodio): es el único que firma por el equipo. Un viaje guardado de antes no lo trae. */
+  aCargo?: string | null;
   ruta: { nombre: string; puntos: PuntoCampo[] } | null;
   guia: GuiaCustodia;
   campos: CampoDefinicion[];
@@ -213,7 +216,7 @@ export interface ViajeCampo {
   /** Lo que el custodio ya avisó sobre los datos del viaje. */
   observaciones?: { clientUuid: string; texto: string | null; ocurridoEn: string; autorNombre?: string | null }[];
   fotos: { clientUuid: string; momento: MomentoFoto; puntoId?: number | null; etiqueta?: string | null; tomadaEn: string }[];
-  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; cargo?: string; firmadaEn: string }[];
+  firmas: { momento: string; nombre: string; cargo?: string; firmadaEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string }[];
   soloLectura: boolean;
   /** M-087: muy antes de la salida el servidor no manda la ruta, el contenedor ni la hora; esta pantalla lo explica. */

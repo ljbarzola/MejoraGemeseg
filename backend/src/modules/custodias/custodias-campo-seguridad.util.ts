@@ -23,6 +23,15 @@ export const MOMENTOS_FOTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'LIBRE', 
 export const ORIGENES_FOTO = ['CAMARA', 'GALERIA'] as const;
 export type OrigenFoto = (typeof ORIGENES_FOTO)[number];
 export const MOMENTOS_FIRMA_CAMPO = ['SALIDA', 'LLEGADA'] as const;
+/**
+ * Firma del custodio a cargo (2026-12-18; puede ser el chofer): sigue la configuración de la firma del cliente (al salir, al
+ * llegar o en los dos). Se guarda con el momento `EQUIPO:SALIDA` o `EQUIPO:LLEGADA`, así sigue valiendo «una firma por
+ * momento» y no se confunde con la del cliente (`SALIDA` / `LLEGADA`).
+ */
+export const PREFIJO_FIRMA_EQUIPO = 'EQUIPO:';
+export const momentoFirmaEquipo = (cuando: string) => `${PREFIJO_FIRMA_EQUIPO}${cuando}`;
+/** Cómo se rotula a quien va a cargo: el chofer puede ir a cargo, entonces es «Chofer a cargo»; si no, «Custodio a cargo». */
+export const etiquetaACargo = (rol: string) => (rol === 'chofer' ? 'Chofer a cargo' : 'Custodio a cargo');
 export const ROLES_VIAJE = ['chofer', 'custodio1', 'custodio2', 'custodio3', 'custodio4'] as const;
 export type RolViaje = (typeof ROLES_VIAJE)[number];
 
