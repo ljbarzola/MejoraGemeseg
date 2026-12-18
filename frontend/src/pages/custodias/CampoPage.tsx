@@ -139,7 +139,7 @@ function PantallaEntrar({ aviso, porSubir, onEntrar }: {
  */
 export default function CampoPage() {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
-  const [estado, setEstado] = useState<EstadoCampo | null>(null);
+  const [, setEstado] = useState<EstadoCampo | null>(null);
   const [viaje, setViaje] = useState<ViajeCampo | null>(null);
   const [sesion, setSesion] = useState<SesionGuardada | null>(() => sesionGuardada());
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);

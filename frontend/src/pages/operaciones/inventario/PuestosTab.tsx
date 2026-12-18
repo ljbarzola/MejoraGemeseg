@@ -13,6 +13,9 @@ import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { EnviarAPuestoModal, PuestoDetalleModal, RetirarTodoModal } from './PuestoModales';
 import { formatoFecha, hoyEcuador, mensajeError } from './inventarioUi';
+import '../../../components/common/chevronFila.css';
+import { nombreLegible, esSinNumero } from '../../../utils/textoNombre';
+import './inventario-contratos.css';
 
 const COLUMNAS = [
   { key: 'contrato', label: 'Vigencia' },
@@ -20,8 +23,10 @@ const COLUMNAS = [
   { key: 'material', label: 'Dotación' },
 ];
 const DEFAULT_VISIBLE = ['contrato', 'armas', 'material'];
-const ANCHO: Record<string, string> = { contrato: '14%', armas: '14%', material: '27%' };
+// Anchos en px para vigencia y armas; la dotación toma lo que sobra (así no queda un hueco antes de las acciones).
+const ANCHO: Record<string, string> = { contrato: '170px', armas: '170px' };
 
+const sinNumeroTexto = (n: string | null) => (esSinNumero(n) ? 'sin número' : (n ?? ''));
 const cero = <span style={{ color: '#a0aec0' }}>—</span>;
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 const botonFila: React.CSSProperties = { padding: '6px 10px', fontSize: '0.8rem', fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 5 };
@@ -45,6 +50,8 @@ interface Grupo {
   numero: string | null;
   entidad: string;
   terminado: boolean;
+  /** Orden «POR COMPLETAR…»: sus fechas son de relleno, no está terminada. */
+  sinFechas: boolean;
   fechaFin: string | null;
   puestos: PuestoInventario[];
 }
@@ -63,8 +70,11 @@ export default function PuestosTab({
   onAviso,
   onCambio,
   onMovimiento,
+  rutaContrato,
 }: {
   puedeEscribir: boolean;
+  /** A dónde lleva «Abrir el contrato»; por defecto, la pestaña de armas del contrato en Operaciones. Contratación Pública pasa el suyo. */
+  rutaContrato?: (contratoId: number) => string;
   recarga: number;
   buscarInicial?: string;
   /** `terminados`: solo los puestos de contratos que ya terminaron y aún tienen armas o dotación. */
@@ -77,7 +87,7 @@ export default function PuestosTab({
   const navigate = useNavigate();
   const columnPrefs = useColumnPreferences('op-inventario-por-contrato2', DEFAULT_VISIBLE);
   const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
-  const tablaRef = useResizableColumns('op-inventario-por-contrato2', ['puesto', ...columnasVisibles]);
+  const tablaRef = useResizableColumns('op-inventario-por-contrato3', ['puesto', ...columnasVisibles]);
   const [puestos, setPuestos] = useState<PuestoInventario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -104,8 +114,8 @@ export default function PuestosTab({
   const cf = useColumnFilters<PuestoInventario>(puestos, [
     { key: 'puesto', etiqueta: 'Contrato y puesto', tipo: 'texto', getValue: (p) => `${p.nombre} ${p.contratoNumero ?? ''} ${p.entidad}` },
     {
-      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'SIN'],
-      getValues: (p) => (p.contratoId == null ? { valor: 'SIN', etiqueta: 'Sin contrato en la aplicación' } : p.contratoTerminado ? { valor: 'TERMINADO', etiqueta: 'Terminado' } : { valor: 'ACTIVO', etiqueta: 'Vigente' }),
+      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'SINFECHAS', 'SIN'],
+      getValues: (p) => (p.contratoId == null ? { valor: 'SIN', etiqueta: 'Sin contrato en la aplicación' } : p.contratoSinFechas ? { valor: 'SINFECHAS', etiqueta: 'Sin fechas, por completar' } : p.contratoTerminado ? { valor: 'TERMINADO', etiqueta: 'Terminado' } : { valor: 'ACTIVO', etiqueta: 'Vigente' }),
     },
     { key: 'armas', etiqueta: 'Armas', tipo: 'numero', getValue: (p) => p.totalArmas },
     {
@@ -138,7 +148,7 @@ export default function PuestosTab({
     for (const p of filas) {
       const clave = p.contratoId == null ? 'sin' : String(p.contratoId);
       if (!mapa.has(clave)) {
-        mapa.set(clave, { clave, contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, terminado: p.contratoTerminado, fechaFin: p.contratoFechaFin, puestos: [] });
+        mapa.set(clave, { clave, contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, terminado: p.contratoTerminado, sinFechas: !!p.contratoSinFechas, fechaFin: p.contratoFechaFin, puestos: [] });
       }
       mapa.get(clave)!.puestos.push(p);
     }
@@ -151,8 +161,10 @@ export default function PuestosTab({
   const estaAbierto = (clave: string) => cambiados.has(clave) !== abiertoPorDefecto;
   useEffect(() => { setCambiados(new Set()); }, [abiertoPorDefecto]);
   const alternarGrupo = (clave: string) => setCambiados((s) => { const n = new Set(s); if (n.has(clave)) n.delete(clave); else n.add(clave); return n; });
-  const todosCerrados = grupos.length > 0 && grupos.every((g) => !estaAbierto(g.clave));
-  const fijarTodos = (abrir: boolean) => setCambiados(abrir === abiertoPorDefecto ? new Set() : new Set(grupos.map((g) => g.clave)));
+  // Todos los contratos se despliegan igual (también los de un solo puesto o sin número): mismo bloque para todos (Leidy, 2026-12-18).
+  const desplegables = grupos;
+  const todosCerrados = desplegables.length > 0 && desplegables.every((g) => !estaAbierto(g.clave));
+  const fijarTodos = (abrir: boolean) => setCambiados(abrir === abiertoPorDefecto ? new Set() : new Set(desplegables.map((g) => g.clave)));
 
   const terminado = (aviso?: string) => {
     setEnviando(null);
@@ -172,14 +184,14 @@ export default function PuestosTab({
       return <button type="button" className="btn-secondary" style={botonFila} title="Mandar armas y dotación del rastrillo a este puesto" onClick={() => setEnviando(p)}><Send size={13} /> Enviar</button>;
     if (puedeRetirar(p))
       return <button type="button" className="btn-secondary" style={{ ...botonFila, color: '#c05621', borderColor: '#fbd38d' }} title="Devolver al rastrillo todo lo que tiene este puesto" onClick={() => setRetirando(p)}><PackageMinus size={13} /> Retirar todo</button>;
-    if (tieneAlgo(p)) return <button type="button" className="btn-secondary" style={botonFila} onClick={() => setDetalle(p)}><Eye size={13} /> Ver</button>;
+    if (tieneAlgo(p)) return <button type="button" className="btn-secondary" style={botonFila} onClick={() => setDetalle(p)}><Eye size={13} /> Ver puesto</button>;
     return null;
   };
 
   const menu = (p: PuestoInventario): RowAction[] => {
     const principalEsVer = !puedeEnviar(p) && !puedeRetirar(p);
     return [
-      ...(!principalEsVer && tieneAlgo(p) ? [{ label: 'Ver', icon: <Eye size={14} />, onClick: () => setDetalle(p) }] : []),
+      ...(!principalEsVer && tieneAlgo(p) ? [{ label: 'Ver puesto', icon: <Eye size={14} />, onClick: () => setDetalle(p) }] : []),
       // «Retirar todo» va en el menú solo cuando el botón de la fila es «Enviar».
       ...(puedeEnviar(p) && puedeRetirar(p) ? [{ label: 'Retirar todo', icon: <PackageMinus size={14} />, danger: true, onClick: () => setRetirando(p) }] : []),
     ];
@@ -191,7 +203,7 @@ export default function PuestosTab({
         return p.totalArmas === 0 ? cero : (
           <>
             <strong>{plural(p.totalArmas, 'arma', 'armas')}</strong>
-            {p.armasSinInspeccion > 0 && <div style={{ fontSize: '0.75rem', color: '#c53030' }}>{p.armasSinInspeccion} con inspección pendiente</div>}
+            {p.armasSinInspeccion > 0 && <div className="inv-por-inspeccionar">{p.armasSinInspeccion} por inspeccionar</div>}
           </>
         );
       case 'material':
@@ -206,12 +218,14 @@ export default function PuestosTab({
     switch (k) {
       case 'contrato':
         if (g.contratoId == null) return <span style={{ fontSize: '0.8rem', color: '#718096' }}>Sin contrato</span>;
+        // Colores con sentido: ámbar = pendiente, gris = terminado, verde = vigente (rojo se reserva para vencido o falta).
+        if (g.sinFechas) return <span className="status-badge inv-vigencia inv-vigencia--pendiente">Sin fechas</span>;
         return g.terminado ? (
           <>
-            <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>Terminado</span>
-            {g.fechaFin && g.fechaFin.slice(0, 10) <= hoyEcuador() && <div style={{ fontSize: '0.72rem', color: '#718096', marginTop: 2 }}>el {formatoFecha(g.fechaFin)}</div>}
+            <span className="status-badge inv-vigencia inv-vigencia--terminado">Terminado</span>
+            {g.fechaFin && g.fechaFin.slice(0, 10) <= hoyEcuador() && <div className="inv-vigencia-fecha">Terminó el {formatoFecha(g.fechaFin)}</div>}
           </>
-        ) : <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Vigente</span>;
+        ) : <span className="status-badge inv-vigencia inv-vigencia--vigente">Vigente</span>;
       case 'armas':
         return armas === 0 ? cero : <strong>{plural(armas, 'arma', 'armas')}</strong>;
       case 'material': {
@@ -240,9 +254,9 @@ export default function PuestosTab({
           />
         </div>
         <div className="filter-bar-actions">
-          {grupos.length > 1 && (
+          {desplegables.length > 0 && (
             <button type="button" className="btn-secondary" onClick={() => fijarTodos(todosCerrados)}>
-              {todosCerrados ? 'Abrir todos' : 'Plegar todos'}
+              {todosCerrados ? 'Abrir todos' : 'Cerrar todos'}
             </button>
           )}
           <ColumnPickerMenu
@@ -268,59 +282,65 @@ export default function PuestosTab({
           <div className="empty-state">Todavía no hay contratos con puestos. Los puestos se crean dentro de cada contrato, en Operaciones → Contratos.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table inv-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table inv-tabla cf-pegado" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: '34%' }}>Contrato y puesto <ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
                   {columnasVisibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k] }}>{etiqueta(k)} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>
                   ))}
-                  <th className="col-acciones col-acciones--ancha" style={{ width: 170, textAlign: 'left' }} title="Acciones"><span className="visually-hidden">Acciones</span></th>
+                  <th className="col-acciones col-acciones--ancha" style={{ width: 168, textAlign: 'left' }} title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {grupos.length === 0 && (
                   <FilaSinResultados columnas={totalColumnas} mensaje="No hay contratos ni puestos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiar : undefined} />
                 )}
-                {grupos.map((g) => {
+                {grupos.map((g, i) => {
                   const abierto = estaAbierto(g.clave);
                   return (
                     <Fragment key={g.clave}>
-                      <tr style={{ background: '#f7fafc', borderTop: '2px solid #e2e8f0' }} data-testid="fila-contrato">
+                      {i > 0 && <tr className="inv-sep" aria-hidden><td colSpan={totalColumnas} /></tr>}
+                      <tr className={`inv-contrato fila-desplegable${abierto ? ' inv-contrato--abierto' : ''}`} data-testid="fila-contrato" onClick={(e) => { if (!(e.target as HTMLElement).closest('a, input, select, textarea, button:not(.inv-contrato-toggle)')) alternarGrupo(g.clave); }}>
                         <td>
-                          <button
-                            type="button"
-                            onClick={() => alternarGrupo(g.clave)}
-                            aria-expanded={abierto}
-                            title={abierto ? 'Ocultar sus puestos' : 'Ver sus puestos'}
-                            style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'flex-start', gap: 6, textAlign: 'left', color: 'var(--azul-oscuro)' }}
-                          >
-                            {abierto ? <ChevronDown size={16} style={{ marginTop: 2, flex: 'none' }} /> : <ChevronRight size={16} style={{ marginTop: 2, flex: 'none' }} />}
-                            <span>
-                              <strong style={{ fontSize: '0.92rem' }}>{g.contratoId == null ? 'Puestos que no están en la aplicación' : `Contrato ${g.numero}`}</strong>
-                              <span style={{ display: 'block', fontSize: '0.78rem', color: '#718096', fontWeight: 400 }}>
-                                {g.contratoId == null ? 'Nombres de puesto sin enlazar a un puesto de la aplicación: solo para retirarles lo que tienen' : g.entidad} · {plural(g.puestos.length, 'puesto', 'puestos')}
+                          {(() => {
+                            const sinNumero = g.contratoId != null && esSinNumero(g.numero);
+                            const titulo = (
+                              <span>
+                                {g.contratoId == null
+                                  ? <strong className="inv-contrato-num">Puestos que no están en la aplicación</strong>
+                                  : sinNumero ? <strong className="inv-contrato-num inv-contrato-num--vacio">Sin número</strong> : <strong className="inv-contrato-num">{g.numero}</strong>}
+                                <span className="inv-contrato-sub">
+                                  {g.contratoId == null ? 'Puestos sin enlazar a la aplicación: solo para retirarles lo que tienen' : g.entidad}<span className="inv-nowrap"> · {plural(g.puestos.length, 'puesto', 'puestos')}</span>
+                                </span>
                               </span>
-                            </span>
-                          </button>
+                            );
+                            return (
+                              <button type="button" aria-expanded={abierto} title={abierto ? 'Cerrar sus puestos' : 'Ver sus puestos'} className="inv-contrato-toggle">
+                                <span className="fila-chevron" aria-hidden="true">{abierto ? <ChevronDown size={18} /> : <ChevronRight size={18} />}</span>
+                                {titulo}
+                              </button>
+                            );
+                          })()}
                         </td>
                         {columnasVisibles.map((k) => <td key={k}>{celdaGrupo(k, g)}</td>)}
                         <td className="col-acciones col-acciones--ancha" style={{ textAlign: 'left' }}>
                           {g.contratoId != null && (
-                            <div className="acciones-iconos" style={{ justifyContent: 'flex-start' }}>
-                              <button type="button" className="btn-secondary icon-btn" title="Abrir el contrato" aria-label={`Abrir el contrato ${g.numero}`} onClick={() => navigate(`/operaciones/contratos/${g.contratoId}?tab=INVENTARIO`)}>
-                                <ExternalLink size={15} />
+                            <div className="acciones-iconos" style={{ flexWrap: 'nowrap', justifyContent: 'flex-start' }}>
+                              <button type="button" className="btn-secondary" style={botonFila} title="Abrir el contrato" aria-label={`Abrir el contrato ${sinNumeroTexto(g.numero)}`} onClick={() => navigate(rutaContrato ? rutaContrato(g.contratoId!) : `/operaciones/contratos/${g.contratoId}?tab=INVENTARIO`)}>
+                                <ExternalLink size={13} /> Abrir contrato
                               </button>
                             </div>
                           )}
                         </td>
                       </tr>
-                      {abierto && g.puestos.map((p) => (
-                        <tr key={p.key}>
-                          <td style={{ paddingLeft: 38 }}>
-                            <button type="button" onClick={() => setDetalle(p)} title="Ver lo que tiene este puesto" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer', fontWeight: 600, color: 'var(--azul-oscuro)', textAlign: 'left', fontSize: '0.88rem' }}>
-                              {p.nombre}
-                            </button>
+                      {abierto && g.puestos.map((p, j) => (
+                        <tr key={p.key} className={`inv-puesto${j === g.puestos.length - 1 ? ' inv-puesto--ultimo' : ''}`}>
+                          <td>
+                            <div className="inv-puesto-nombre">
+                              <span className="inv-puesto-etiqueta">Puesto</span>
+                              <button type="button" className="inv-puesto-boton" onClick={() => setDetalle(p)} title="Ver lo que tiene este puesto">{nombreLegible(p.nombre)}</button>
+                            </div>
                           </td>
                           {columnasVisibles.map((k) => <td key={k}>{celdaPuesto(k, p)}</td>)}
                           <td className="col-acciones col-acciones--ancha" style={{ textAlign: 'left' }}>

@@ -21,6 +21,12 @@ export const diaMes = (s: string) => formatoDia(s).slice(0, 5);
 
 export const REGIONES = [['COSTA', 'Costa'], ['SIERRA', 'Sierra'], ['AMAZONIA', 'Amazonía'], ['INSULAR', 'Insular'], ['SIN_REGION', 'Sin región']] as const;
 export const ARMAMENTO = [['LETAL', 'Con arma letal'], ['FOGUEO', 'Con arma de fogueo'], ['TRAUMATICO', 'Con arma traumática'], ['SIN_ARMA', 'Sin arma'], ['MOVIL', 'Arma móvil']] as const;
+/** Filtro «Horas del servicio contratado» (las horas de «Datos de la orden», no el turno del guardia). */
+export const HORAS_SERVICIO = [['24', '24 horas'], ['12', '12 horas'], ['10', '10 horas'], ['8', '8 horas'], ['OTRO', 'Otras o sin dato']] as const;
+/** Filtro «Tipo de arma» de la orden: por categoría (datos de la orden y armas de sus puestos) y por clase de arma asignada. */
+export const TIPOS_ARMA_CATEGORIA = [['LETAL', 'Arma letal'], ['MOVIL', 'Arma móvil'], ['FOGUEO', 'De fogueo'], ['TRAUMATICO', 'Traumática'], ['SIN_ARMA', 'Sin arma']] as const;
+export const TIPOS_ARMA_CLASE = [['REVOLVER', 'Revólver'], ['PISTOLA', 'Pistola'], ['ESCOPETA', 'Escopeta']] as const;
+export const ETQ_TIPO_ARMA: Record<string, string> = Object.fromEntries([...TIPOS_ARMA_CATEGORIA, ...TIPOS_ARMA_CLASE, ['SIN_DATO', 'Sin dato']]);
 export const ETQ_REGION: Record<string, string> = { COSTA: 'Costa', SIERRA: 'Sierra', AMAZONIA: 'Amazonía', INSULAR: 'Insular', SIN_REGION: 'Sin región' };
 export const ETQ_ARMA: Record<string, string> = Object.fromEntries(ARMAMENTO);
 export const ETQ_ESTADO: Record<string, string> = { VIGENTE: 'Vigente', FINALIZADO: 'Finalizado', PROXIMO_A_INICIAR: 'Próximo a iniciar', POR_COMPLETAR: 'Por completar', BAJA: 'Baja por mutuo acuerdo' };
@@ -52,7 +58,7 @@ export function Variacion({ pct, contra }: { pct: number | null; contra: string 
 
 // ---------------------------------------------------------------- carga de datos compartida
 
-export interface ParamsInforme { mes: string; tipo: FiltrosEconomista['tipo']; region?: string }
+export interface ParamsInforme { mes: string; tipo: FiltrosEconomista['tipo']; region?: string; horas?: string; armamento?: string }
 
 /** Trae el informe del mes una sola vez para todas las pestañas que lo usan; cambiar Mes o Tipo lo pide de nuevo. */
 export function useInformeEco(p: ParamsInforme, quiere: boolean) {
@@ -60,13 +66,13 @@ export function useInformeEco(p: ParamsInforme, quiere: boolean) {
   const [error, setError] = useState(false);
   const clave = useRef('');
   const [intento, setIntento] = useState(0);
-  const k = JSON.stringify([p.mes, p.tipo, p.region ?? '', intento]);
+  const k = JSON.stringify([p.mes, p.tipo, p.region ?? '', p.horas ?? '', p.armamento ?? '', intento]);
   useEffect(() => {
     if (!quiere || clave.current === k) return;
     clave.current = k;
     setInforme(null);
     setError(false);
-    getInformeEconomista({ mes: p.mes, tipo: p.tipo, region: p.region || undefined }).then((x) => { if (clave.current === k) setInforme(x); }).catch(() => { if (clave.current === k) setError(true); });
+    getInformeEconomista({ mes: p.mes, tipo: p.tipo, region: p.region || undefined, horas: p.horas || undefined, armamento: p.armamento || undefined }).then((x) => { if (clave.current === k) setInforme(x); }).catch(() => { if (clave.current === k) setError(true); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [k, quiere]);
   return { informe, error, reintentar: () => { clave.current = ''; setIntento((n) => n + 1); } };
@@ -75,12 +81,15 @@ export function useInformeEco(p: ParamsInforme, quiere: boolean) {
 // ---------------------------------------------------------------- navegación con filtros (regla de la dueña, 2026-12-16)
 // Cada tarjeta del Dashboard deja ver su detalle y tiene un botón que lleva a la pestaña o al submódulo con los filtros ya puestos.
 
-export type PestanaCP = 'resumen' | 'facturacion' | 'ordenes' | 'cur' | 'puestos' | 'entidades' | 'entregas' | 'tabla';
+export type PestanaCP = 'resumen' | 'facturacion' | 'ordenes' | 'puestos' | 'inventario' | 'entregas' | 'tabla';
 
 export interface NavCP {
   mes: string;
   tipo: '' | 'PUBLICA' | 'PRIVADA';
   region: string;
+  /** Horas del servicio contratado ('24', '12', '10', '8', 'OTRO') y tipo de arma, o '' si no hay filtro. */
+  horas: string;
+  arma: string;
   /** Otra pestaña del Dashboard; `cambios` fija mes o región (p. ej. la fila «Costa» → Entidades con Región = Costa). */
   tab: (tab: PestanaCP, cambios?: { mes?: string; region?: string; ancla?: string }) => void;
   /** Lista de Contratos con las órdenes exactas de la cifra. */
@@ -91,8 +100,8 @@ export interface NavCP {
 }
 
 /** «Costa · públicas · noviembre 2026»: lo que dicen los filtros, para el chip de la lista a la que se llega. */
-export function queFiltros(nav: Pick<NavCP, 'mes' | 'tipo' | 'region'>, previo?: string) {
-  return [previo, nav.region ? ETQ_REGION[nav.region] : null, nav.tipo === 'PUBLICA' ? 'públicas' : nav.tipo === 'PRIVADA' ? 'privadas' : null, nombreMes(nav.mes).toLowerCase()]
+export function queFiltros(nav: Pick<NavCP, 'mes' | 'tipo' | 'region'> & Partial<Pick<NavCP, 'horas' | 'arma'>>, previo?: string) {
+  return [previo, nav.region ? ETQ_REGION[nav.region] : null, nav.horas ? (nav.horas === 'OTRO' ? 'otras horas' : `servicio de ${nav.horas} horas`) : null, nav.arma ? (ETQ_TIPO_ARMA[nav.arma] ?? nav.arma).toLowerCase() : null, nav.tipo === 'PUBLICA' ? 'públicas' : nav.tipo === 'PRIVADA' ? 'privadas' : null, nombreMes(nav.mes).toLowerCase()]
     .filter(Boolean).join(' · ');
 }
 

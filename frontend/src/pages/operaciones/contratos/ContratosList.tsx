@@ -33,7 +33,7 @@ export default function ContratosList() {
   const navigate = useNavigate();
   const { enCP, base, modulo, puedeEditar: canEdit } = useModuloContratos();
   // v2 (2026-12-16): cambiaron las columnas (Provincia, Fecha de inicio y Fecha de fin): los anchos guardados por posición ya no sirven.
-  const tablaRef = useResizableColumns('cp-contratos-v2', ['numero', 'entidad', 'tipo', 'objeto', 'provincia', 'puestos', 'fechaInicio', 'fechaFin', 'estado', 'acciones']);
+  const tablaRef = useResizableColumns('cp-contratos-v3', ['numero', 'entidad', 'tipo', 'objeto', 'provincia', 'puestos', 'fechaInicio', 'fechaFin', 'estado', 'acciones']);
 
   const [contratos, setContratos] = useState<CPContrato[]>([]);
   const [loading, setLoading] = useState(true);
@@ -209,7 +209,7 @@ export default function ContratosList() {
                 )}
                 {filas.map((c) => (
                   <tr key={c.id} onClick={() => navigate(`${base}/${c.id}`)} style={{ cursor: 'pointer' }}>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2b6cb0' }}>{c.numero}</td>
+                    <td title={c.numero} style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2b6cb0' }}>{c.numero}</td>
                     <td><EnlaceEntidad entidadId={c.entidadId} nombre={c.entidad?.nombre} /></td>
                     <td>{TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA']}</td>
                     <td><span className="truncate">{c.objeto}</span></td>

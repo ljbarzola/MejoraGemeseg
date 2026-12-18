@@ -442,8 +442,16 @@ export interface CPEntregaDocumento {
   fechaLimite: string;
   estado: CPEstadoEntrega;
   vencida: boolean;
-  origen: 'ARCHIVO' | 'ENLACE' | null;
+  /** NOTA = se entregó sin archivo, solo una nota (cuando el tipo de documento no exige archivo). */
+  origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   url: string | null;
+  /** Datos de «Documentos» (2026-12-18): tipo, si exige archivo, si es una renovación y la nota de entrega. */
+  tipoId?: number | null;
+  tipoNombre?: string | null;
+  tipoExigeArchivo?: boolean;
+  documentoId?: number | null;
+  renovacion?: boolean;
+  notaEntrega?: string | null;
   motivoRechazo: string | null;
   entregadoPorNombre: string | null;
   entregadoAt: string | null;
@@ -456,8 +464,13 @@ export interface CPEntregaDocumento {
 
 export interface CPSolicitudMensual {
   id: number;
-  entidadId: number;
+  /** null = pedido a nombre de una entidad que no está registrada (el nombre escrito va en entidadNombre). */
+  entidadId: number | null;
   entidadNombre: string;
+  sinRegistrar?: boolean;
+  tipoPedido?: CPTipoPedido;
+  /** Solo para el personal de CP: una entidad registrada después cuyo nombre se parece al escrito. */
+  entidadSugerida?: { id: number; nombre: string } | null;
   anio: number;
   mes: number;
   periodoCiclo?: string | null;
@@ -481,7 +494,7 @@ export interface CPHistorialEntrega {
   id: number;
   accion: 'ENTREGADO' | 'RECHAZADO' | 'APROBADO';
   motivo: string | null;
-  origen: 'ARCHIVO' | 'ENLACE' | null;
+  origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   usuarioNombre: string | null;
   createdAt: string;
 }
@@ -502,7 +515,10 @@ export interface CPRevisionIA {
   mensaje: string | null;
 }
 
-/** Fila de las bandejas "Por entregar" y "Por aprobar" (todas las entidades juntas). */
+/** Para qué es un pedido: de una entidad registrada, de un proceso por participar o general de la empresa. */
+export type CPTipoPedido = 'ENTIDAD' | 'PROCESO' | 'GENERAL';
+
+/** Fila de las bandejas «Documentos» y «Por aprobar» (todas las entidades y áreas juntas). */
 export interface CPDocumentoBandeja {
   id: number;
   periodoCiclo?: string | null;
@@ -516,14 +532,42 @@ export interface CPDocumentoBandeja {
   solicitudId: number;
   anio: number;
   mes: number;
-  entidadId: number;
+  /** null = pedido de una entidad sin registrar. */
+  entidadId: number | null;
   entidadNombre: string;
+  sinRegistrar?: boolean;
+  tipoPedido?: CPTipoPedido;
+  /** Área que pidió el documento (nulo = Contratación Pública). */
+  areaPide?: string | null;
+  pedidoPorNombre?: string | null;
+  /** En las listas de pedidos: a quién se le pidió. */
+  responsablesNombres?: string[];
+  /** En las listas de pedidos: la persona puede aprobar o rechazar este documento. */
+  puedeRevisar?: boolean;
+  /** El pedido (la solicitud del mes) sigue en borrador: falta enviarlo y todavía no le llegó a nadie. */
+  borrador?: boolean;
   // Solo en "Por aprobar":
   departmentName?: string | null;
-  origen?: 'ARCHIVO' | 'ENLACE' | null;
+  origen?: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   url?: string | null;
+  tipoId?: number | null;
+  tipoNombre?: string | null;
+  tipoExigeArchivo?: boolean;
+  documentoId?: number | null;
+  /** Pedido de renovación de un documento de «Documentos»: al aprobarlo, lo entregado pasa a ser el vigente. */
+  renovacion?: boolean;
+  notaEntrega?: string | null;
   entregadoPorNombre?: string | null;
   entregadoAt?: string | null;
   revisadoPorNombre?: string | null;
   revisadoAt?: string | null;
+  // Documentos unificado (2026-12-18): a qué aplica, si se repite, cuándo se pidió y cuándo se recordó a mano.
+  alcance?: 'GENERAL' | 'PROVINCIA' | 'ENTIDAD' | 'ARMA' | null;
+  provincia?: string | null;
+  armaSerie?: string | null;
+  repiteCadaMeses?: number | null;
+  recordadoAt?: string | null;
+  pedidoAt?: string | null;
+  /** El documento ligado aún no tiene versión: se pide por primera vez (no es una renovación). */
+  primeraVez?: boolean;
 }

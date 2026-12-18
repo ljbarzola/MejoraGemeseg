@@ -2,6 +2,7 @@ import { Logger, Module, OnModuleInit } from '@nestjs/common';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PermissionsModule } from '../../permissions/permissions.module';
+import { CPCobrosModule } from '../cobros/cp-cobros.module';
 import { CPDashboardController, CPPivotController } from './cp-dashboard.controller';
 import { CPPivotService } from './cp-pivot.service';
 import { CPDashboardService } from './cp-dashboard.service';
@@ -11,11 +12,13 @@ import { CPEconomistaExportService } from './economista/cp-economista-export.ser
 import { CPContratoEconomiaController } from './economista/cp-contrato-economia.controller';
 import { CPContratoEconomiaService } from './economista/cp-contrato-economia.service';
 import { CP_ECONOMISTA_DDL } from './economista/cp-economista.schema';
+import { CPConfigDashboardController } from './economista/cp-config-dashboard.controller';
+import { CPConfigDashboardService } from './economista/cp-config-dashboard.service';
 
 @Module({
-  imports: [PrismaModule, PermissionsModule],
-  controllers: [CPDashboardController, CPPivotController, CPEconomistaController, CPContratoEconomiaController],
-  providers: [CPDashboardService, CPPivotService, CPEconomistaService, CPEconomistaExportService, CPContratoEconomiaService],
+  imports: [PrismaModule, PermissionsModule, CPCobrosModule],
+  controllers: [CPDashboardController, CPPivotController, CPEconomistaController, CPContratoEconomiaController, CPConfigDashboardController],
+  providers: [CPDashboardService, CPPivotService, CPEconomistaService, CPEconomistaExportService, CPContratoEconomiaService, CPConfigDashboardService],
 })
 export class CPDashboardModule implements OnModuleInit {
   private readonly logger = new Logger(CPDashboardModule.name);

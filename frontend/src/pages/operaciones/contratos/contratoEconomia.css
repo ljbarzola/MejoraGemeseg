@@ -1,0 +1,10 @@
+/* Armas de la orden en «Datos de la orden» (solo lectura, 2026-12-18) */
+.orden-armas { border: 1px solid var(--v-borde, #e2e8f0); background: #f8fafc; border-radius: 10px; padding: 10px 14px 8px; margin: 4px 0 14px; }
+.orden-armas-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; font-size: 0.85rem; color: #1a2340; }
+.orden-armas-cab span { color: #4a5568; }
+.orden-armas-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.orden-armas-titulo { min-width: 64px; font-size: 0.78rem; font-weight: 600; color: #4a5568; }
+.orden-armas-chip { background: #fff; border: 1px solid #d9dee5; border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; color: #2d3748; }
+.orden-armas-chip strong { margin-left: 4px; color: #1a2340; }
+.orden-armas-nada { color: #a0aec0; }
+.orden-armas-ayuda { margin: 8px 0 0; font-size: 0.78rem; color: #718096; }

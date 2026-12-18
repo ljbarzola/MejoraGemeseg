@@ -59,7 +59,7 @@ export const sePuedeEliminar = (c: { puestos: number; horarios: number; informes
  * Orden cargada sin fechas reales (2026-12-17): número «POR COMPLETAR…» u objeto con «fechas provisionales». Sus fechas guardadas
  * son de relleno: la pantalla muestra «Sin fechas, por completar» y no cuenta en ningún mes (misma regla del Dashboard).
  */
-const esSinFechas = (c: { numero: string; objeto: string | null }) =>
+export const esSinFechas = (c: { numero: string; objeto: string | null }) =>
   /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
 
 @Injectable()

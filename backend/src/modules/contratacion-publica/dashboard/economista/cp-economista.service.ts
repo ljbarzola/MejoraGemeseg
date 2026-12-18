@@ -3,12 +3,14 @@ import { PrismaService } from '../../../../prisma/prisma.service';
 import { PermissionsService } from '../../../permissions/permissions.service';
 import { hoyEcuador } from '../../../bitacora/bitacora-fecha.util';
 import { CPDashboardService } from '../cp-dashboard.service';
-import { regionDeProvincia } from './cp-region.util';
+import { CPConfigDashboardService } from './cp-config-dashboard.service';
+import { CPCobrosService } from '../../cobros/cp-cobros.service';
+import { ciudadDeLugar, regionDeProvincia } from './cp-region.util';
 import {
   type ContratoEco,
   type FiltroEco,
   type PuntoSerie,
-  curAtrasados,
+  tiposArmaDe,
   concentracionAnio,
   entidadesDelMes,
   esPorCompletarEco,
@@ -20,6 +22,7 @@ import {
   mesDe,
   mesesHasta,
   nombreMes,
+  pasaFiltro,
   puntoDeResumen,
   r2,
   resumenMes,
@@ -59,6 +62,8 @@ export class CPEconomistaService {
     private readonly prisma: PrismaService,
     private readonly permissions: PermissionsService,
     private readonly dashboard: CPDashboardService,
+    private readonly config: CPConfigDashboardService,
+    private readonly cobros: CPCobrosService,
   ) {}
 
   /** Todos los contratos de la empresa con los datos económicos de la orden (si los tiene). */
@@ -67,7 +72,7 @@ export class CPEconomistaService {
       `SELECT c.id, c."entidadId", e.nombre AS entidad, e.tipo AS "tipoEntidad", e.provincia AS "provinciaEntidad", e.sector,
               c.numero, c.objeto, c.estado, c."fechaInicio", c."fechaFin", c."valorTotal",
               x."lugarServicio", x.provincia, x.region, x."puestosContratados", x."horasServicio", x.armamento, x.supervisor,
-              x."duracionMeses", x."curDevengado", x.observacion, COALESCE(x.baja, false) AS baja,
+              x."duracionMeses", CASE WHEN EXISTS (SELECT 1 FROM "CPCobroMes" m WHERE m."contratoId" = c.id) THEN (SELECT COUNT(*)::int FROM "CPCobroMes" m WHERE m."contratoId" = c.id) ELSE x."curDevengado" END AS "curDevengado", x.observacion, COALESCE(x.baja, false) AS baja,
               x."armaLetal", x."armaMovil", x."armaFogueo", x."armaTraumatica", x."sinArma", x.decomiso,
               x."facturaMensualArea", x."variacionEmisionCur", x."variacionDesembolso", x."estadoArea",
               (SELECT COUNT(*)::int FROM "CPPuestoServicio" p WHERE p."contratoId" = c.id) AS "puestosSistema"
@@ -77,6 +82,7 @@ export class CPEconomistaService {
         WHERE c."companyId" = $1 AND e.archivada = false`,
       companyId,
     );
+    const armasInventario = await this.armasPorOrden(companyId);
     return filas.map((f) => {
       const relleno = esRelleno(f.numero, f.objeto);
       const fin = diaDe(new Date(f.fechaFin));
@@ -99,12 +105,15 @@ export class CPEconomistaService {
         puestos: f.puestosContratados ?? f.puestosSistema ?? 0,
         horas: f.horasServicio,
         armamento: f.armamento,
+        ciudad: ciudadDeLugar(f.lugarServicio, provincia),
+        // Las armas de la orden salen del inventario de Operaciones (las asignadas a sus puestos), no de lo que se escriba a mano (2026-12-18).
+        tiposArma: tiposArmaDe(armasInventario.get(f.id)?.conteo ?? null, armasInventario.get(f.id)?.tipos, f.armamento),
         duracionMeses: f.duracionMeses,
         curDevengado: f.curDevengado,
         observacion: f.observacion,
         supervisor: f.supervisor,
         baja: !!f.baja,
-        armasPorTipo: { letal: f.armaLetal, movil: f.armaMovil, fogueo: f.armaFogueo, traumatica: f.armaTraumatica, sinArma: f.sinArma, decomiso: f.decomiso },
+        armasPorTipo: armasInventario.get(f.id)?.conteo ?? null,
         facturaMensualArea: f.facturaMensualArea,
         variacionEmisionCur: f.variacionEmisionCur,
         variacionDesembolso: f.variacionDesembolso,
@@ -113,6 +122,38 @@ export class CPEconomistaService {
         sector: f.sector ?? null,
       } as ContratoEco;
     });
+  }
+
+  /**
+   * Tipos de las armas del inventario asignadas a los puestos de cada orden (categoría: letal, móvil, fogueo, traumática; clase: revólver,
+   * pistola, escopeta). Solo lectura. Si el inventario no existe o falla, la orden se queda con lo de sus Datos de la orden.
+   */
+  private async armasPorOrden(companyId: number): Promise<Map<number, { tipos: Set<string>; conteo: NonNullable<ContratoEco['armasPorTipo']> }>> {
+    const mapa = new Map<number, { tipos: Set<string>; conteo: NonNullable<ContratoEco['armasPorTipo']> }>();
+    const CATEGORIA: Record<string, string> = { LETAL: 'LETAL', LETAL_MOVIL: 'MOVIL', FOGUEO: 'FOGUEO', TRAUMATICA: 'TRAUMATICO' };
+    try {
+      const filas = await this.prisma.$queryRawUnsafe<any[]>(
+        `SELECT p."contratoId", a.clase, a.categoria, COUNT(*)::int AS n
+           FROM "InvArma" a JOIN "CPPuestoServicio" p ON p.id = a."puestoId"
+          WHERE a."companyId" = $1 AND p."companyId" = $1 AND a.estado <> 'BAJA'
+          GROUP BY p."contratoId", a.clase, a.categoria`,
+        companyId,
+      );
+      for (const f of filas) {
+        const x = mapa.get(f.contratoId) ?? { tipos: new Set<string>(), conteo: { letal: 0, movil: 0, fogueo: 0, traumatica: 0, sinArma: null, decomiso: null } };
+        const n = Number(f.n) || 0;
+        if (f.categoria && CATEGORIA[f.categoria]) x.tipos.add(CATEGORIA[f.categoria]);
+        if (f.categoria === 'LETAL') x.conteo.letal = (x.conteo.letal ?? 0) + n;
+        else if (f.categoria === 'LETAL_MOVIL') x.conteo.movil = (x.conteo.movil ?? 0) + n;
+        else if (f.categoria === 'FOGUEO') x.conteo.fogueo = (x.conteo.fogueo ?? 0) + n;
+        else if (f.categoria === 'TRAUMATICA') x.conteo.traumatica = (x.conteo.traumatica ?? 0) + n;
+        if (['REVOLVER', 'PISTOLA', 'ESCOPETA'].includes(f.clase)) x.tipos.add(f.clase);
+        mapa.set(f.contratoId, x);
+      }
+    } catch (e) {
+      this.logger.warn(`No se pudieron leer las armas del inventario para el filtro de arma: ${(e as Error).message}`);
+    }
+    return mapa;
   }
 
   private async facturadoArea(companyId: number): Promise<Map<string, number>> {
@@ -128,10 +169,21 @@ export class CPEconomistaService {
     return new Map(filas.map((f) => [f.mes, f.datos as PuntoSerie]));
   }
 
-  /** Foto del mes en curso, sin filtros: las cifras del mes y los CUR atrasados de hoy. Cada visita la refresca; al cambiar el mes queda congelada. */
+  /**
+   * Meses de órdenes públicas detenidos en factura, CUR o pago (el mismo cálculo del Dashboard «CUR y cobros»: ahí, el PDF y la hoja
+   * de cálculo muestran lo mismo). Es la situación de HOY, no la de un mes pasado.
+   */
+  private async cobrosDetenidos(companyId: number, filtros: FiltroEco, hoy: string) {
+    const r = await this.cobros.pendientes(companyId, { tipo: filtros.tipo, region: filtros.region }, hoy);
+    const detenidos = r.items.filter((i) => i.detenido);
+    const dinero = detenidos.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR');
+    return { items: detenidos, casos: detenidos.length, valor: r2(dinero.reduce((a, x) => a + x.valor, 0)), porPaso: r.totales, config: r.config };
+  }
+
+  /** Foto del mes en curso, sin filtros: las cifras del mes y los cobros detenidos de hoy. Cada visita la refresca; al cambiar el mes queda congelada. */
   private async guardarFotoDelMes(companyId: number, contratos: ContratoEco[], hoy: string) {
-    const cur = curAtrasados(contratos, hoy, {});
-    await this.guardarFoto(companyId, { ...puntoDeResumen(resumenMes(contratos, mesDe(hoy), {}, hoy)), cur: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) } });
+    const cur = await this.cobrosDetenidos(companyId, {}, hoy);
+    await this.guardarFoto(companyId, { ...puntoDeResumen(resumenMes(contratos, mesDe(hoy), {}, hoy)), cur: { casos: cur.casos, valor: cur.valor } });
   }
 
   private async guardarFoto(companyId: number, punto: PuntoSerie & { cur?: { casos: number; valor: number } }) {
@@ -234,15 +286,15 @@ export class CPEconomistaService {
     const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
 
     const vigencia = vigenciaAl(contratos, corte, filtros);
-    const cur = curAtrasados(contratos, corte, filtros);
+    const cobros = await this.cobrosDetenidos(companyId, filtros, hoy);
     const matriz = matrizAnual(contratos, anio, filtros);
 
     // Listado de órdenes (como la tabla «Listado maestro» del Excel)
     const ordenes = contratos
-      .filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && (!filtros.region || c.region === filtros.region))
+      .filter((c) => pasaFiltro(c, filtros))
       .map((c) => ({
         id: c.id, entidadId: c.entidadId, entidad: c.entidad, numero: c.numero, region: c.region, lugar: c.lugar, puestos: c.puestos,
-        horas: c.horas, armamento: c.armamento, valorTotal: c.valorTotal, valorMensual: valorMensual(c) != null ? r2(valorMensual(c)!) : null,
+        horas: c.horas, armamento: c.armamento, tiposArma: c.tiposArma ?? [], ciudad: c.ciudad ?? null, valorTotal: c.valorTotal, valorMensual: valorMensual(c) != null ? r2(valorMensual(c)!) : null,
         duracionMeses: duracionDe(c), inicio: c.inicio, fin: c.fin, curDevengado: c.curDevengado,
         curPendiente: duracionDe(c) != null && c.curDevengado != null ? Math.max(0, duracionDe(c)! - c.curDevengado) : null,
         estado: estadoDeOrden(c, corte), observacion: c.observacion, supervisor: c.supervisor,
@@ -292,6 +344,23 @@ export class CPEconomistaService {
       }
     }
 
+    // Alerta de asesor comercial (2026-12-17): provincias con N órdenes vigentes o más (N en Configuración). Cuenta todas las vigentes al
+    // corte, sin los filtros de la pantalla: es un aviso de la empresa, no de la vista.
+    const umbralProvincia = await this.config.umbralProvincia(companyId);
+    const porProv = new Map<string, { provincia: string; contratos: number; puestos: number; ids: number[] }>();
+    for (const c of contratos) {
+      if (!c.provincia || estadoDeOrden(c, corte) !== 'VIGENTE') continue;
+      const p = porProv.get(c.provincia) ?? { provincia: c.provincia, contratos: 0, puestos: 0, ids: [] };
+      p.contratos++;
+      p.puestos += c.puestos;
+      p.ids.push(c.id);
+      porProv.set(c.provincia, p);
+    }
+    const alertas = {
+      umbralProvincia,
+      provincias: [...porProv.values()].filter((p) => p.contratos >= umbralProvincia).sort((a, b) => b.contratos - a.contratos || a.provincia.localeCompare(b.provincia, 'es')),
+    };
+
     return {
       mes,
       etiquetaMes: nombreMes(mes),
@@ -309,7 +378,7 @@ export class CPEconomistaService {
           variacionAnioPct: facturadoMes != null && anioAntes != null && anioAntes > 0 ? r2(((facturadoMes - anioAntes) / anioAntes) * 100) : null,
         },
         vigencia,
-        curAtrasados: { casos: cur.length, valor: r2(cur.reduce((a, x) => a + x.valor, 0)) },
+        cobrosDetenidos: { casos: cobros.casos, valor: cobros.valor, porPaso: cobros.porPaso },
       },
       curHistorial: mesesHasta(mes, 12).flatMap((m) => { const c = (fotosGuardadas.get(m) as any)?.cur; return c ? [{ mes: m, casos: c.casos, valor: c.valor }] : []; }),
       resumenMes: actual,
@@ -325,11 +394,12 @@ export class CPEconomistaService {
       serieVigentes: meses12.map((m) => { const v = vigenciaAl(contratos, m === mes ? corte : ultimoDia(m), filtros); return { mes: m, etiqueta: mesCorto(m), ordenes: v.vigentes.ordenes, puestos: v.vigentes.puestos }; }),
       serie,
       ventasMes,
-      cur,
+      cobros: cobros.items,
       matriz,
       ordenes,
       datosFaltantes,
       armas,
+      alertas,
     };
   }
 

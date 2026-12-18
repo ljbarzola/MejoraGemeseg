@@ -10,9 +10,10 @@ import {
 import type { CPEntidadCampo } from '../../../types/contratacion-publica';
 import { MESES_ES } from '../../../types/contratacion-publica';
 import EliminarEntidadModal from './EliminarEntidadModal';
+import DocumentosDeEntidad from '../../../components/documentos/biblioteca/DocumentosDeEntidad';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { dinero, formatoDia } from '../../../components/ventas/dashboard/DashboardBits';
-import { ESTADO_COLOR, ESTADO_LABEL, mensajeError } from '../../../utils/entregasCp';
+import { mensajeError } from '../../../utils/entregasCp';
 
 // Resumen de una entidad (2026-12-09): lo primero que se ve al abrirla. Datos y contactos, sus contratos con
 // vigencia, monto y estado, los documentos que faltan por resolver y lo último que pasó. Las solicitudes por mes
@@ -53,8 +54,14 @@ export default function EntidadResumen({
   entidadId,
   onAbrirSolicitud,
   onCambio,
+  recargarDocs,
+  onNuevoDocumento,
 }: {
+  /** «Nuevo» de Documentos con esta entidad ya puesta. */
+  onNuevoDocumento?: () => void;
   entidadId: number;
+  /** Cambia al crear algo con «Nuevo documento» de la cabecera: el bloque de documentos se recarga. */
+  recargarDocs?: number;
   /** Abre la solicitud mensual de un documento (cambia a la pestaña de solicitudes). */
   onAbrirSolicitud: (solicitudId: number) => void;
   /** La entidad se editó o se archivó: la pantalla de arriba recarga lo suyo. */
@@ -80,7 +87,7 @@ export default function EntidadResumen({
   if (error && !datos) return <div className="form-error" style={{ marginBottom: 16 }}>{error}</div>;
   if (!datos) return <div className="loading-state">Cargando resumen...</div>;
 
-  const { entidad, contratos, documentos, historial } = datos;
+  const { entidad, contratos, historial } = datos;
   const activos = contratos.filter((c) => c.estado === 'ACTIVO');
   const valorVigente = activos.reduce((s, c) => s + (c.valorTotal ?? 0), 0);
   const extras = campos
@@ -193,30 +200,10 @@ export default function EntidadResumen({
         )}
       </div>
 
-      <div className="dash-grid dash-grid--2">
-        {/* ---------------- documentos por resolver ---------------- */}
-        <div className="admin-section" style={{ margin: 0 }}>
-          <h3 style={{ margin: '0 0 10px' }}>Documentos por resolver</h3>
-          {documentos.length === 0 ? (
-            <div className="empty-state">No hay documentos pendientes en solicitudes enviadas. Los pedidos del mes están en la pestaña «Solicitudes por mes».</div>
-          ) : (
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 13 }}>
-              {documentos.map((d) => (
-                <li key={d.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: '1px solid #edf2f7', alignItems: 'center' }}>
-                  <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', minWidth: 0 }} onClick={() => onAbrirSolicitud(d.solicitudId)} title="Abrir la solicitud de este mes">
-                    <span className="truncate">{d.nombre}</span>
-                    <span style={{ color: '#718096', fontSize: '0.75rem' }}> · {MESES_ES[d.mes - 1]} {d.anio}</span>
-                  </button>
-                  <span style={{ whiteSpace: 'nowrap', display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <span style={{ color: d.vencida ? '#c53030' : '#4a5568', fontWeight: d.vencida ? 700 : 400 }}>{d.vencida ? 'Vencido ' : ''}{formatoDia(d.fechaLimite)}</span>
-                    <span className="status-badge" style={{ background: ESTADO_COLOR[d.estado].bg, color: ESTADO_COLOR[d.estado].fg }}>{ESTADO_LABEL[d.estado]}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <DocumentosDeEntidad entidadId={entidad.id} onNuevo={onNuevoDocumento} recargar={recargarDocs} />
 
+      {/* «Documentos por resolver» salió (2026-12-18, Leidy): lo pendiente se ve en la línea de Documentos de arriba. */}
+      <div>
         {/* ---------------- historial ---------------- */}
         <div className="admin-section" style={{ margin: 0 }}>
           <h3 style={{ margin: '0 0 10px' }}>Lo último que pasó</h3>

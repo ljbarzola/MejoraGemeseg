@@ -8,6 +8,7 @@ import { FACTURACION_DDL } from './facturacion.schema';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { empresaHeredada, empresaSugerida, proximoNumero } from './emisores.util';
+import { validarLigaOrden } from '../contratacion-publica/cobros/cp-cobros.liga';
 
 // ───────────────────────────── Tipos y constantes ─────────────────────────────
 
@@ -44,6 +45,9 @@ export interface FacturaDto {
   descuentoTipo?: string;
   descuentoValor?: number;
   lineas?: LineaFacturaDto[];
+  /** Orden de Contratación Pública y mes que cubre esta factura (opcional; por ids). `null` = quitar la liga. */
+  cpContratoId?: number | null;
+  cpMes?: string | null;
 }
 
 export interface CobroDto {
@@ -152,6 +156,8 @@ export interface FacturaFila {
   opportunityId: number | null;
   agreementId: number | null;
   periodo: string | null;
+  cpContratoId: number | null;
+  cpMes: string | null;
   ultimoEnvio: string | null;
   quoteId: number | null;
   clienteTipoId: string;
@@ -185,7 +191,7 @@ type Db = Prisma.TransactionClient;
 export const COLUMNAS = Prisma.sql`f."id", f."numero", f."estado", f."origen",
   COALESCE(f."fechaEmision", (f."createdAt" AT TIME ZONE 'America/Guayaquil')::date)::text AS "fechaEmision",
   f."fechaVencimiento"::text AS "fechaVencimiento",
-  f."salesClientId", f."opportunityId", f."agreementId", f."periodo",
+  f."salesClientId", f."opportunityId", f."agreementId", f."periodo", f."cpContratoId", f."cpMes",
   (SELECT e."estado" FROM "ContabFacturaEnvio" e WHERE e."facturaId" = f."id" ORDER BY e."id" DESC LIMIT 1) AS "ultimoEnvio",
   f."quoteId", f."clienteTipoId", f."clienteIdentificacion",
   f."clienteNombre", f."clienteDireccion", f."clienteEmail", f."clienteTelefono", f."observaciones",
@@ -270,6 +276,8 @@ export class FacturacionService implements OnModuleInit {
       opportunityId: f.opportunityId,
       agreementId: f.agreementId,
       periodo: f.periodo,
+      cpContratoId: f.cpContratoId,
+      cpMes: f.cpMes,
       ultimoEnvio: f.ultimoEnvio,
       quoteId: f.quoteId,
       clienteTipoId: f.clienteTipoId,
@@ -550,6 +558,7 @@ export class FacturacionService implements OnModuleInit {
     const n = this.normalizar(dto);
     const salesClientId = await this.clienteDeEmpresa(companyId, n.salesClientId);
     const totales = calcularTotalesFactura(n.lineas, n.descuentoTipo, n.descuentoValor);
+    const ligaCp = await validarLigaOrden(this.prisma, companyId, dto.cpContratoId, dto.cpMes, diaEcuador(new Date()));
     let opportunityId: number | null = null;
     if (Number.isInteger(dto.opportunityId)) {
       const [opp] = await this.prisma.$queryRaw<{ id: number }[]>`
@@ -567,12 +576,12 @@ export class FacturacionService implements OnModuleInit {
         INSERT INTO "ContabFactura" ("companyId", "emisorId", "establecimiento", "puntoEmision", "estado", "origen", "opportunityId", "agreementId", "periodo",
           "fechaEmision", "fechaVencimiento", "salesClientId", "clienteTipoId", "clienteIdentificacion",
           "clienteNombre", "clienteDireccion", "clienteEmail", "clienteTelefono", "observaciones",
-          "descuentoTipo", "descuentoValor", "subtotalBruto", "descuento", "baseImponible", "iva", "total", "createdBy")
+          "descuentoTipo", "descuentoValor", "subtotalBruto", "descuento", "baseImponible", "iva", "total", "createdBy", "cpContratoId", "cpMes")
         VALUES (${companyId}, ${emisor.id}, ${emisor.establecimiento}, ${emisor.puntoEmision}, 'BORRADOR', ${vinculo?.origen ?? (opportunityId === null ? 'MANUAL' : 'OPORTUNIDAD')}, ${opportunityId}, ${vinculo?.agreementId ?? null}, ${vinculo?.periodo ?? null},
           ${n.fechaEmision}::date, ${n.fechaVencimiento}::date, ${salesClientId}, ${n.clienteTipoId}, ${n.clienteIdentificacion},
           ${n.clienteNombre}, ${n.clienteDireccion}, ${n.clienteEmail}, ${n.clienteTelefono}, ${n.observaciones},
           ${n.descuentoTipo}, ${n.descuentoValor}, ${totales.subtotalBruto}, ${totales.descuento},
-          ${totales.baseImponible}, ${totales.iva}, ${totales.total}, ${userId})
+          ${totales.baseImponible}, ${totales.iva}, ${totales.total}, ${userId}, ${ligaCp?.contratoId ?? null}, ${ligaCp?.mes ?? null})
         RETURNING "id"`;
       await this.escribirLineas(tx, id, n.lineas);
       return id;
@@ -584,6 +593,9 @@ export class FacturacionService implements OnModuleInit {
     const n = this.normalizar(dto);
     const salesClientId = await this.clienteDeEmpresa(companyId, n.salesClientId);
     const totales = calcularTotalesFactura(n.lineas, n.descuentoTipo, n.descuentoValor);
+    // Solo se toca la liga si la pantalla la mandó (otros caminos que editan el borrador no deben borrarla).
+    const tocaLiga = dto?.cpContratoId !== undefined || dto?.cpMes !== undefined;
+    const ligaCp = tocaLiga ? await validarLigaOrden(this.prisma, companyId, dto.cpContratoId, dto.cpMes, diaEcuador(new Date())) : null;
     await this.prisma.$transaction(async (tx) => {
       const [f] = await tx.$queryRaw<{ estado: string; emisorId: number | null }[]>`
         SELECT "estado", "emisorId" FROM "ContabFactura" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
@@ -607,6 +619,9 @@ export class FacturacionService implements OnModuleInit {
           "subtotalBruto" = ${totales.subtotalBruto}, "descuento" = ${totales.descuento},
           "baseImponible" = ${totales.baseImponible}, "iva" = ${totales.iva}, "total" = ${totales.total}
         WHERE "id" = ${id}`;
+      if (tocaLiga) {
+        await tx.$executeRaw`UPDATE "ContabFactura" SET "cpContratoId" = ${ligaCp?.contratoId ?? null}, "cpMes" = ${ligaCp?.mes ?? null} WHERE "id" = ${id}`;
+      }
       await this.escribirLineas(tx, id, n.lineas);
     });
     return this.detalle(companyId, id);

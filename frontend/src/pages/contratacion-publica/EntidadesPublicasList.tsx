@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import EnlaceEntidad from '../../components/contratacion-publica/EnlaceEntidad';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
   ArchiveRestore, Trash2, ChevronRight, ChevronDown,
@@ -37,7 +38,7 @@ import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import EntidadFormModal from '../../components/entidades/EntidadFormModal';
 import EliminarEntidadModal from './entidades/EliminarEntidadModal';
-import MovidoAConfiguracion from '../../components/common/MovidoAConfiguracion';
+import './entidadesLista.css';
 import { filtrosDeEnlace, idsDeEnlace } from '../../utils/enlacesDashboardCP';
 
 // La revisión de Drive es una sola consulta, pero no hace falta repetirla si la
@@ -82,7 +83,11 @@ const COL_DIRECCION = 'direccion';
 const COL_SECTOR = 'sector';
 const COL_PROVINCIA = 'provincia';
 const COL_CANTON = 'canton';
-const DEFAULT_VISIBLE = [COL_SECTOR, COL_PROVINCIA, COL_RUC, COL_DIRECCION];
+const COL_ESTADO = 'estado';
+const COL_TIPO = 'tipo';
+// Estado y Tipo se eligen en «Columnas» como las demás (2026-12-17) y vienen visibles por defecto.
+// «Dirección» se elige en «Columnas»; no viene a la vista por defecto (ronda 5).
+const DEFAULT_VISIBLE = [COL_ESTADO, COL_TIPO, COL_SECTOR, COL_PROVINCIA, COL_RUC];
 const claveColumnaCampo = (id: number) => `campo:${id}`;
 
 /** Un valor guardado de un campo configurable, listo para mostrar (fechas en DD/MM/AAAA). */
@@ -109,8 +114,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const puedeEscribir = canWrite(enOperaciones ? 'OPERACIONES' : 'CONTRATACION_PUBLICA');
   const canEdit = !enOperaciones && puedeEscribir; // Drive
   const canCreate = puedeEscribir;
-  const tablaRef = useResizableColumns(enOperaciones ? 'op-entidades-v2' : 'cp-entidades-v2'); // v2: columna «Estado» nueva (2026-12-17), los anchos viejos no cuadran
-  const columnPrefs = useColumnPreferences(enOperaciones ? 'op-entidades' : 'cp-entidades', DEFAULT_VISIBLE);
+  const tablaRef = useResizableColumns(enOperaciones ? 'op-entidades-v3' : 'cp-entidades-v3'); // v2: columna «Estado» nueva (2026-12-17), los anchos viejos no cuadran
+  const columnPrefs = useColumnPreferences(enOperaciones ? 'op-entidades-v3' : 'cp-entidades-v3', DEFAULT_VISIBLE);
 
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
   const [campos, setCampos] = useState<CPEntidadCampo[]>([]);
@@ -216,6 +221,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   };
 
   const columnasElegibles = [
+    { key: COL_ESTADO, label: 'Estado' },
+    { key: COL_TIPO, label: 'Tipo' },
     { key: COL_SECTOR, label: 'Sector' },
     { key: COL_PROVINCIA, label: 'Provincia' },
     { key: COL_CANTON, label: 'Cantón' },
@@ -370,18 +377,16 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         <CPPageHeader
           pantalla="entidades"
           title="Entidades"
-          description={
-            <>
-              Los clientes de Contratación Pública, públicos y privados. Abre uno para ver su resumen: datos, contratos, documentos por resolver e historial. Cada uno tiene su carpeta en Drive.
-              {canEdit && sync?.configurada && <> Última sincronización con Drive: {formatFechaHoraSync(sync.sincronizadoAt)}.</>}
-            </>
-          }
+          description="Clientes públicos y privados. Abre uno para ver su resumen."
           actions={
             canEdit && (
               <>
-                <button className="btn-secondary" onClick={() => sincronizar(true)} disabled={sincronizando || !carpeta} title="Revisa la carpeta de Drive y te muestra qué falta en cada lado">
-                  <RefreshCw size={16} className={sincronizando ? 'spin' : undefined} /> Sincronizar
-                </button>
+                <div className="ent-sync">
+                  <button className="btn-secondary" onClick={() => sincronizar(true)} disabled={sincronizando || !carpeta} title="Revisa la carpeta de Drive y te muestra qué falta en cada lado">
+                    <RefreshCw size={16} className={sincronizando ? 'spin' : undefined} /> Sincronizar
+                  </button>
+                  {sync?.configurada && sync.sincronizadoAt && <small title="Última sincronización con Drive">Sincronizado: {formatFechaHoraSync(sync.sincronizadoAt)}</small>}
+                </div>
                 <button className="auth-btn" onClick={() => setModal({ entidad: null })}>
                   <Plus size={16} /> Nueva Entidad
                 </button>
@@ -390,12 +395,6 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
           }
         />
       )}
-      {canEdit && (
-        <MovidoAConfiguracion to="/contratacion-publica/configuracion?pestana=campos" enlace="Abrir Campos de la entidad">
-          Los campos de la entidad y la carpeta de Drive se configuran en Configuración.
-        </MovidoAConfiguracion>
-      )}
-
       {error && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
       )}
@@ -418,7 +417,14 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         </div>
       )}
 
-      {canEdit && sync?.configurada && sync.warning && <div style={cajaAmarilla}>{sync.warning}</div>}
+      {canEdit && sync?.configurada && sync.warning && (
+        <div style={cajaAmarilla} className="ent-aviso-drive">
+          <span>{sync.warning}</span>
+          <button type="button" className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => sincronizar(true)} disabled={sincronizando}>
+            <RefreshCw size={14} className={sincronizando ? 'spin' : undefined} /> Reintentar
+          </button>
+        </div>
+      )}
 
       {canEdit && sync && hayAvisosDeSync && (
         <div style={{ ...cajaAmarilla, padding: avisosSyncAbiertos ? '12px 14px' : '8px 14px' }}>
@@ -553,10 +559,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
               <thead>
                 <tr>
                   <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
-                  <th {...thProps('estado')} style={{ width: 130 }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
-                  <th {...thProps('tipo')} style={{ width: 120 }}>Tipo <ColumnFilter cf={cf} col="tipo" orden={ordenDe('tipo')} /></th>
                   {columnasVisibles.map((c) => (
-                    <th key={c.key} {...thProps(c.key)}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
+                    <th key={c.key} {...thProps(c.key)} style={c.key === COL_ESTADO ? { width: 120 } : c.key === COL_TIPO ? { width: 110 } : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? { width: 142 } : c.key === COL_RUC ? { width: 168 } : undefined}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
                   {(!enOperaciones || puedeEscribir) && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
@@ -564,7 +568,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
               <tbody>
                 {filas.length === 0 && (
                   <FilaSinResultados
-                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 4 : 3)}
+                    columnas={columnasVisibles.length + (!enOperaciones || puedeEscribir ? 2 : 1)}
                     mensaje="No hay entidades que coincidan con los filtros."
                     onLimpiar={hayFiltros ? limpiarTodo : undefined}
                   />
@@ -575,30 +579,34 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                         <span className="truncate entidad-nombre-completo" style={{ minWidth: 0, opacity: e.archivada ? 0.6 : 1 }}>
                           <Building2 size={14} style={{ marginRight: 6, verticalAlign: 'middle' }} />
-                          {e.nombre}
+                          {/* El nombre abre la ficha (igual que la entidad en Contratos); no dispara el clic de la fila. */}
+                          <EnlaceEntidad enLinea entidadId={e.id} nombre={e.nombre} />
                         </span>
                       </div>
                     </td>
-                    <td>
-                      {e.archivada ? (
-                        <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Archivada</span>
-                      ) : (
-                        <span
-                          className="status-badge"
-                          title={e.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
-                          style={e.estadoCalculado === 'ACTIVA' ? { background: '#f0fff4', color: '#276749' } : { background: '#fff5f5', color: '#c53030' }}
-                        >
-                          {e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
-                        </span>
-                      )}
-                    </td>
-                    <td style={{ opacity: e.archivada ? 0.6 : 1 }}>
-                      <span className="status-badge" style={e.tipo === 'PRIVADA' ? { background: '#fffaf0', color: '#9c4221' } : { background: '#ebf8ff', color: '#2c5282' }}>
-                        {e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
-                      </span>
-                    </td>
                     {columnasVisibles.map((c) => (
-                      <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}><span className="truncate">{valorDeColumna(e, c.key) || '—'}</span></td>
+                      c.key === COL_ESTADO ? (
+                          <td key={c.key}>
+                            {e.archivada ? (
+                              <span className="ent-pastilla ent-pastilla--inactiva">Archivada</span>
+                            ) : (
+                              <span
+                                className={`ent-pastilla ${e.estadoCalculado === 'ACTIVA' ? 'ent-pastilla--activa' : 'ent-pastilla--inactiva'}`}
+                                title={e.estadoCalculado === 'ACTIVA' ? 'Tiene una orden o contrato vigente hoy (o activo por completar)' : 'Hoy no tiene ninguna orden ni contrato vigente'}
+                              >
+                                {e.estadoCalculado === 'ACTIVA' ? 'Activa' : 'Inactiva'}
+                              </span>
+                            )}
+                          </td>
+                      ) : c.key === COL_TIPO ? (
+                          <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>
+                            <span className={`ent-pastilla ${e.tipo === 'PRIVADA' ? 'ent-pastilla--privada' : 'ent-pastilla--publica'}`}>
+                              {e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
+                            </span>
+                          </td>
+                      ) : (
+                        <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>
+                      )
                     ))}
                     {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--iconos" onClick={(ev) => ev.stopPropagation()}>
                       <div className="acciones-iconos">
@@ -628,7 +636,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                                 <ArchiveRestore size={16} />
                               </button>
                             )}
-                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar (o archivar)" aria-label="Eliminar" onClick={() => setEliminando(e)}>
+                            <button type="button" className="btn-secondary icon-btn icon-btn--eliminar" title="Eliminar (o archivar)" aria-label="Eliminar" onClick={() => setEliminando(e)}>
                               <Trash2 size={16} />
                             </button>
                           </>

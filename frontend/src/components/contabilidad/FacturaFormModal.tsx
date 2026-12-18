@@ -9,6 +9,7 @@ import {
 } from '../../services/contabilidad.service';
 import { TIPO_ID_LABEL, calcularTotales, hoyIso, mensajeDe } from '../../utils/facturacion';
 import CampoEmpresa from './CampoEmpresa';
+import OrdenCpSelector from './OrdenCpSelector';
 
 interface LineaEditable { codigo: string; descripcion: string; cantidad: string; precioUnitario: string; ivaPct: number }
 const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0 };
@@ -61,6 +62,8 @@ export default function FacturaFormModal({
       ? editar.lineas.map((l) => ({ codigo: l.codigo ?? '', descripcion: l.descripcion, cantidad: String(l.cantidad), precioUnitario: String(l.precioUnitario), ivaPct: l.ivaPct }))
       : [{ ...LINEA_VACIA(), descripcion: desdeOportunidad?.nombre ?? '' }],
   );
+  const [cpContratoId, setCpContratoId] = useState<number | null>(editar?.cpContratoId ?? null);
+  const [cpMes, setCpMes] = useState<string | null>(editar?.cpMes ?? null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
@@ -126,7 +129,10 @@ export default function FacturaFormModal({
     }
     if (descTipo === 'percent' && (Number(descValor) < 0 || Number(descValor) > 100)) { setError('El descuento en porcentaje va de 0 a 100.'); return; }
     if (descTipo === 'fixed' && Number(descValor) > calc.bruto) { setError('El descuento no puede superar el subtotal.'); return; }
+    if (cpContratoId != null && !cpMes) { setError('Elige el mes que cubre la orden de Contratación Pública, o quita la orden.'); return; }
     const body: FacturaForm = {
+      cpContratoId: cpContratoId != null ? cpContratoId : (editar ? null : undefined),
+      cpMes: cpContratoId != null ? cpMes : (editar ? null : undefined),
       emisorId,
       salesClientId,
       opportunityId: desdeOportunidad?.opportunityId ?? null,
@@ -242,6 +248,9 @@ export default function FacturaFormModal({
           <DateInput value={fechaVencimiento} onChange={setFechaVencimiento} min={fechaEmision} />
         </div>
       </div>
+
+      <OrdenCpSelector facturaId={editar?.id ?? null} salesClientId={salesClientId} identificacion={identificacion} nombre={nombre}
+        contratoId={cpContratoId} mes={cpMes} onChange={(c, m) => { setCpContratoId(c); setCpMes(m); }} />
 
       <div>
         <label style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Detalle</label>

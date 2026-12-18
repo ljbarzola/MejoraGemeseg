@@ -78,8 +78,9 @@ const PlanCuentasPage = lazy(() => import('./pages/contabilidad/PlanCuentasPage'
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
+const DocumentosPage = lazy(() => import('./pages/documentos/DocumentosPage'));
 const CPMisDocumentos = lazy(() => import('./pages/contratacion-publica/MisDocumentosPage'));
-const CPPorRevisar = lazy(() => import('./pages/contratacion-publica/PorRevisarPage'));
+const CPInventario = lazy(() => import('./pages/contratacion-publica/InventarioCPPage'));
 const OpContratosList = lazy(() => import('./pages/operaciones/contratos/ContratosList'));
 const OpContratoDetail = lazy(() => import('./pages/operaciones/contratos/ContratoDetail'));
 const OpHorarioMensualList = lazy(() => import('./pages/operaciones/horarios/HorarioMensualList'));
@@ -225,6 +226,27 @@ function SectionRoute({ section, children }: { section: string; children: React.
     return <Navigate to={landingRoute} replace />;
   }
   return <>{children}</>;
+}
+
+// Avisos guardados de documentos por entregar (2026-12-17): apuntaban a «Por entregar» de Contratación Pública o a una
+// entidad con `?solicitud=`. Quien NO tiene Contratación Pública va a «Documentos» (su página de entrega); la
+// redirección va ANTES del permiso de sección, que si no lo mandaría a Inicio.
+function EnlaceDeEntrega({ children }: { children: React.ReactNode }) {
+  const { canView, loading } = usePerm();
+  const loc = useLocation();
+  if (loading) return <LoadingFallback />;
+  const esDeEntrega = loc.pathname.endsWith('/mis-documentos') || new URLSearchParams(loc.search).has('solicitud');
+  if (esDeEntrega && !canView('CONTRATACION_PUBLICA')) return <Navigate to="/documentos" replace />;
+  return <>{children}</>;
+}
+
+// «Documentos» (2026-12-18): quien ve Contratación Pública lo tiene dentro de su módulo; los demás, en /documentos.
+function DocumentosSegunUsuario() {
+  const { canView, loading } = usePerm();
+  const loc = useLocation();
+  if (loading) return <LoadingFallback />;
+  if (canView('CONTRATACION_PUBLICA')) return <Navigate to={`/contratacion-publica/documentos${loc.search}`} replace />;
+  return <DocumentosPage />;
 }
 
 // Sistemas → Agentes: la ve quien tenga SISTEMAS; el administrador de empresa y el gerente (rol MANAGER) entran
@@ -561,6 +583,11 @@ function AppInner() {
             </ProtectedLayout>
           }
         />
+        {/* Documentos (2026-12-17): cualquier persona entrega lo que le pidieron y pide documentos a otras. Sin
+            SectionRoute a propósito: no depende de ningún módulo; el servidor solo deja ver y entregar lo asignado. */}
+        {/* Documentos (2026-12-18): quien ve CP lo usa dentro de su módulo; /documentos le redirige conservando pestaña y filtros. */}
+        <Route path="/documentos" element={<ProtectedLayout><DocumentosSegunUsuario /></ProtectedLayout>} />
+        <Route path="/contratacion-publica/documentos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><DocumentosPage enCP /></SectionRoute></ProtectedLayout>} />
         <Route
           path="/profile"
           element={
@@ -628,9 +655,12 @@ function AppInner() {
         {/* Dashboard (2026-11-18): primero del submenú; el encabezado del módulo abre aquí. */}
         <Route path="/contratacion-publica" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPDashboard /></SectionRoute></ProtectedLayout>} />
         <Route path="/contratacion-publica/entidades" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadesPublicasList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/por-revisar" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPPorRevisar /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
+        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
+        {/* «Por aprobar» de CP (revisión con IA) se unió a Documentos → «Por aprobar» (2026-12-18): la ruta vieja redirige. */}
+        <Route path="/contratacion-publica/por-revisar" element={<Navigate to="/documentos?pestana=por-aprobar" replace />} />
+        {/* Inventario de Operaciones visto desde Contratación Pública (2026-12-17): solo lectura. */}
+        <Route path="/contratacion-publica/inventario" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPInventario /></SectionRoute></ProtectedLayout>} />
         {/* Configuración de Contratación Pública (2026-11-05): campos de la entidad y carpeta de Drive. Los códigos de turno y su horario pasaron a Operaciones. */}
         <Route path="/contratacion-publica/configuracion" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Operaciones (2026-11-05): contratos, horarios y bitácoras de guardianía, con su propia sección de permisos. */}
@@ -654,6 +684,9 @@ function AppInner() {
         <Route path="/operaciones/llegue" element={<Navigate to="/guardia" replace />} />
         <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><ListadoGuardiasOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/inventario" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpInventario /></SectionRoute></ProtectedLayout>} />
+        {/* Los permisos de la empresa pasaron al módulo Documentos (2026-12-18): las rutas viejas (avisos y marcadores guardados) llevan a su pestaña. */}
+        <Route path="/operaciones/permisos" element={<Navigate to="/documentos?pestana=documentos" replace />} />
+        <Route path="/contratacion-publica/permisos" element={<Navigate to="/documentos?pestana=documentos" replace />} />
         <Route path="/operaciones/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Las URLs de antes de mover el módulo siguen funcionando (avisos, correos y marcadores guardados). */}
         {/* Contratos con sus puestos y turnos también en Contratación Pública (2026-11-16): mismas pantallas que Operaciones. */}

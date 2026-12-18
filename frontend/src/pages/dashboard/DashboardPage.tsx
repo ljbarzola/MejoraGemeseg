@@ -8,6 +8,7 @@ import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
+import DocumentosPorEntregarBanner from '../../components/documentos/DocumentosPorEntregarBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
 import { LayoutGrid, Plus, Search } from 'lucide-react';
 import { CeldaPersonasTarea, CeldaAvance, LeyendaPersonas } from '../../components/tasks/TareaCeldas';
@@ -441,6 +442,7 @@ export default function DashboardPage() {
 
       <main className="page-container">
         <PendingSurveysBanner />
+        <DocumentosPorEntregarBanner />
 
         <div className="admin-section dashboard-referir" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <div>

@@ -54,6 +54,8 @@ import {
   type EstadoMantenimiento,
   type MovimientoCalculo,
 } from './inventario.util';
+import { esSinFechas } from '../contratacion-publica/contratos/contratos.service';
+import { regionDeProvincia } from '../contratacion-publica/dashboard/economista/cp-region.util';
 import { claseEquipo, indicePuestosPorNombre, normalizarPuesto, puestoDeRegistro, puestoDeTenedor, type ClaseEquipo } from './inventario-puestos.util';
 import { lotesDeTenedor, lotesEnBodega, type MovLote } from './inventario-lotes.util';
 
@@ -1596,7 +1598,7 @@ export class InventarioService {
     const [contratos, puestos, armasTodas, tenencias] = await Promise.all([
       this.prisma.cPContrato.findMany({
         where: { companyId },
-        select: { id: true, numero: true, estado: true, fechaFin: true, entidad: { select: { id: true, nombre: true, tipo: true } } },
+        select: { id: true, numero: true, objeto: true, estado: true, fechaFin: true, entidad: { select: { id: true, nombre: true, tipo: true } } },
       }),
       this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true, contratoId: true }, orderBy: { nombre: 'asc' } }),
       this.listarArmas(companyId),
@@ -1617,6 +1619,8 @@ export class InventarioService {
       contratoEstado: string | null;
       contratoFechaFin: string | null;
       contratoTerminado: boolean;
+      /** Orden cargada sin fechas reales («POR COMPLETAR…»): sus fechas son de relleno, no está terminada. */
+      contratoSinFechas: boolean;
       entidad: string;
       tipoEntidad: string | null;
       armas: ReturnType<InventarioService['vistaArma']>[];
@@ -1634,7 +1638,8 @@ export class InventarioService {
         contratoNumero: c?.numero ?? null,
         contratoEstado: c?.estado ?? null,
         contratoFechaFin: fin,
-        contratoTerminado: !!c && (c.estado === 'FINALIZADO' || (!!fin && fin < hoy)),
+        contratoSinFechas: !!c && esSinFechas(c),
+        contratoTerminado: !!c && (c.estado === 'FINALIZADO' || (!esSinFechas(c) && !!fin && fin < hoy)),
         entidad: c?.entidad?.nombre ?? 'Sin entidad',
         tipoEntidad: c?.entidad?.tipo ?? null,
         armas: [],
@@ -1649,7 +1654,7 @@ export class InventarioService {
           k,
           (f = {
             key: k, puestoId: null, nombre, contratoId: null, contratoNumero: null, contratoEstado: null, contratoFechaFin: null,
-            contratoTerminado: false, entidad: 'Puestos sin registrar en la aplicación', tipoEntidad: null, armas: [], equipo: [],
+            contratoTerminado: false, contratoSinFechas: false, entidad: 'Puestos sin registrar en la aplicación', tipoEntidad: null, armas: [], equipo: [],
           }),
         );
       return f;
@@ -1690,6 +1695,164 @@ export class InventarioService {
         .filter((f) => f.contratoTerminado && (f.totalArmas > 0 || f.totalEquipo > 0))
         .map((f) => ({ puestoId: f.puestoId, puesto: f.nombre, contratoNumero: f.contratoNumero, entidad: f.entidad, armas: f.totalArmas, equipo: f.totalEquipo })),
     };
+  }
+
+  /**
+   * Armas entregadas que no están en ningún puesto de la aplicación (solo lee; para la vista de Contratación Pública).
+   * Cada una lleva su observación (la nota o lo que se anotó al dejarla sin puesto) y, si esa anotación nombra la orden,
+   * la orden y la entidad.
+   */
+  async armasSinPuesto(companyId: number) {
+    const [armasTodas, puestos, contratos] = await Promise.all([
+      this.listarArmas(companyId, 'ASIGNADA'),
+      this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true } }),
+      this.prisma.cPContrato.findMany({ where: { companyId }, select: { numero: true, entidad: { select: { nombre: true } } } }),
+    ]);
+    const indice = indicePuestosPorNombre(puestos);
+    const sueltas = armasTodas.filter((a) => puestoDeRegistro(indice, a.puestoId, a.puestoNombre) == null);
+    const ids = sueltas.map((a) => a.id);
+    const eventos = ids.length
+      ? await this.prisma.$queryRaw<{ armaId: number; detalle: string | null }[]>`
+          SELECT DISTINCT ON ("armaId") "armaId", "detalle" FROM "InvArmaEvento"
+          WHERE "armaId" = ANY(${ids}::int[]) AND "tipo" = 'EDICION' AND "detalle" ILIKE '%sin puesto%'
+          ORDER BY "armaId", "createdAt" DESC, "id" DESC`
+      : [];
+    const detalle = new Map(eventos.map((e) => [e.armaId, e.detalle ?? '']));
+    const porNumero = new Map(contratos.map((c) => [c.numero.toUpperCase(), c.entidad?.nombre ?? null]));
+    // Texto corto para la tabla (el completo va en el tooltip): «Falta indicar el puesto (desde 17/12/2026)» o la primera frase de la nota.
+    const resumenObservacion = (t: string | null): string | null => {
+      const x = limpio(t);
+      if (!x) return null;
+      if (/queda sin puesto/i.test(x)) {
+        const desde = x.match(/(\d{2}\/\d{2}\/\d{4})/)?.[1];
+        return desde ? `Falta indicar el puesto (desde ${desde})` : 'Falta indicar el puesto';
+      }
+      if (/^Nombre del puesto corregido/i.test(x)) return 'Nombre del puesto corregido';
+      const frase = x.replace(/^CORREGIR\s*(\([^)]*\))?:?\s*/i, '').split(/[;.]/)[0].trim();
+      const corta = frase.length > 60 ? `${frase.slice(0, 57).trim()}…` : frase;
+      return corta ? corta.charAt(0).toUpperCase() + corta.slice(1) : null;
+    };
+    // El inventario no debe mencionar de dónde salieron los datos: se quita la mención del archivo en las notas.
+    const limpio = (t: string | null) =>
+      (t ?? '').replace(/\s*\((?:leído|cargado)[^)]*\)/gi, '').replace(/\b(?:del|el)\s+Excel(?:\s+de\s+Operaciones)?/gi, 'la carga').trim() || null;
+    return sueltas
+      .map((a) => {
+        const texto = detalle.get(a.id) ?? null;
+        const numero = texto?.match(/\borden\s+([A-Za-z0-9-]+)/i)?.[1]?.toUpperCase() ?? null;
+        const conocido = numero != null && porNumero.has(numero);
+        return {
+          id: a.id,
+          serie: a.serie,
+          clase: a.clase,
+          categoria: a.categoria ?? null,
+          marca: a.marca,
+          modelo: a.modelo,
+          calibre: a.calibre,
+          puestoNombre: a.puestoNombre,
+          ciudad: a.ciudad,
+          guardiaNombre: a.guardiaNombre,
+          contratoNumero: conocido ? numero : null,
+          entidad: conocido ? (porNumero.get(numero!) ?? null) : null,
+          observacion: limpio(texto) ?? limpio(a.notas),
+          observacionCorta: resumenObservacion(texto) ?? resumenObservacion(a.notas),
+        };
+      })
+      // Primero las que se pudieron ligar a una orden (por entidad y orden); después las demás, por el nombre de puesto anotado.
+      .sort((x, y) => (x.contratoNumero ? 0 : 1) - (y.contratoNumero ? 0 : 1) || (x.entidad ?? '').localeCompare(y.entidad ?? '', 'es') || (x.contratoNumero ?? '').localeCompare(y.contratoNumero ?? '', 'es') || (x.puestoNombre ?? '').localeCompare(y.puestoNombre ?? '', 'es'));
+  }
+
+  /**
+   * Armas por tipo y por contrato, para la pestaña Inventario del Dashboard de Contratación Pública (solo lee; reutiliza las mismas
+   * lecturas que el inventario de Operaciones). Tres cifras por tipo de arma: entregadas en contratos, libres en el rastrillo
+   * (disponibles y operativas, las que se pueden asignar) y entregadas sin puesto. Los filtros de tipo de entidad y región solo
+   * recortan lo entregado en contratos: el rastrillo y las armas sin puesto no pertenecen a un contrato.
+   */
+  async armasPorContratoCP(companyId: number, filtros: { tipo?: string; region?: string } = {}) {
+    const CLASES = ['REVOLVER', 'PISTOLA', 'ESCOPETA', 'OTRA'] as const;
+    // Clase de poder del arma (letal, letal móvil, fogueo, traumática): InvArma.categoria. Sin dato = «SIN_CLASE» (nunca se inventa).
+    const CATEGORIAS = ['LETAL', 'LETAL_MOVIL', 'TRAUMATICA', 'FOGUEO', 'SIN_CLASE'] as const;
+    const [porPuestos, rastrillo, sinPuesto, datos] = await Promise.all([
+      this.inventarioPorPuestos(companyId),
+      this.listarArmas(companyId, 'DISPONIBLE'),
+      this.armasSinPuesto(companyId),
+      this.prisma.$queryRaw<{ id: number; region: string | null; provincia: string | null; provinciaEntidad: string | null }[]>`
+        SELECT c.id, x.region, x.provincia, e.provincia AS "provinciaEntidad"
+          FROM "CPContrato" c
+          JOIN "CPEntidadPublica" e ON e.id = c."entidadId"
+          LEFT JOIN "CPContratoEconomia" x ON x."contratoId" = c.id
+         WHERE c."companyId" = ${companyId}`.catch(() => [] as { id: number; region: string | null; provincia: string | null; provinciaEntidad: string | null }[]),
+    ]);
+    const regionDe = new Map(datos.map((d) => [d.id, d.region ?? regionDeProvincia(d.provincia ?? d.provinciaEntidad) ?? 'SIN_REGION']));
+    const claseDe = (c: string) => ((CLASES as readonly string[]).includes(c) ? c : 'OTRA');
+    const vacioClases = () => Object.fromEntries(CLASES.map((c) => [c, 0])) as Record<string, number>;
+    const categoriaDe = (c: string | null | undefined) => ((CATEGORIAS as readonly string[]).includes(c ?? '') ? (c as string) : 'SIN_CLASE');
+    const vacioCategorias = () => Object.fromEntries(CATEGORIAS.map((c) => [c, 0])) as Record<string, number>;
+
+    type Contrato = {
+      contratoId: number; numero: string | null; entidad: string; tipoEntidad: string | null; region: string; terminado: boolean; sinFechas: boolean;
+      total: number; porClase: Record<string, number>; porCategoria: Record<string, number>;
+      armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string }[];
+    };
+    const contratos = new Map<number, Contrato>();
+    for (const p of porPuestos.puestos) {
+      if (p.contratoId == null || p.armas.length === 0) continue;
+      const region = regionDe.get(p.contratoId) ?? 'SIN_REGION';
+      if (filtros.tipo && p.tipoEntidad !== filtros.tipo) continue;
+      if (filtros.region && region !== filtros.region) continue;
+      let c = contratos.get(p.contratoId);
+      if (!c) {
+        c = { contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, tipoEntidad: p.tipoEntidad, region, terminado: p.contratoTerminado, sinFechas: !!p.contratoSinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [] };
+        contratos.set(p.contratoId, c);
+      }
+      for (const a of p.armas) {
+        const clase = claseDe(a.clase);
+        c.total += 1;
+        c.porClase[clase] += 1;
+        const categoria = categoriaDe(a.categoria);
+        c.porCategoria[categoria] += 1;
+        c.armas.push({ id: a.id, serie: a.serie, clase, categoria, marca: a.marca, modelo: a.modelo, calibre: a.calibre, puestoNombre: p.nombre });
+      }
+    }
+    const lista = [...contratos.values()].sort((a, b) => a.entidad.localeCompare(b.entidad, 'es') || (a.numero ?? '').localeCompare(b.numero ?? '', 'es'));
+    for (const c of lista) c.armas.sort((a, b) => a.clase.localeCompare(b.clase) || a.serie.localeCompare(b.serie, 'es'));
+
+    const entregadas = vacioClases();
+    for (const c of lista) for (const k of CLASES) entregadas[k] += c.porClase[k];
+    const libres = vacioClases();
+    const fuera = vacioClases();
+    for (const a of rastrillo) (a.operativa !== false ? libres : fuera)[claseDe(a.clase)] += 1;
+    const sueltas = vacioClases();
+    for (const a of sinPuesto) sueltas[claseDe(a.clase)] += 1;
+    // Lo mismo por clase de poder. Todo arma cae en una sola ficha de cada vista: así la suma de las fichas siempre cuadra con el total.
+    const entC = vacioCategorias(); const libC = vacioCategorias(); const fueC = vacioCategorias(); const sueC = vacioCategorias();
+    for (const c of lista) for (const k of CATEGORIAS) entC[k] += c.porCategoria[k];
+    for (const a of rastrillo) (a.operativa !== false ? libC : fueC)[categoriaDe(a.categoria)] += 1;
+    for (const a of sinPuesto) sueC[categoriaDe(a.categoria)] += 1;
+    const suma = (o: Record<string, number>) => Object.values(o).reduce((n, v) => n + v, 0);
+    return {
+      tipos: CLASES.map((clase) => ({ clase, entregadas: entregadas[clase], libres: libres[clase], fuera: fuera[clase], sinPuesto: sueltas[clase] })),
+      categorias: CATEGORIAS.map((categoria) => ({ categoria, entregadas: entC[categoria], libres: libC[categoria], fuera: fueC[categoria], sinPuesto: sueC[categoria] })),
+      totales: {
+        entregadas: suma(entregadas),
+        libres: suma(libres),
+        fuera: suma(fuera),
+        sinPuesto: suma(sueltas),
+        contratos: lista.length,
+      },
+      contratos: lista,
+    };
+  }
+
+  /**
+   * Las armas libres en el rastrillo (estado DISPONIBLE), con lo justo para mirarlas desde Contratación Pública. Es la misma lectura de
+   * `listarArmas` que usa el Dashboard: «operativa» = true cuenta como «Libres en rastrillo»; las demás están en el rastrillo pero fuera de servicio.
+   */
+  async rastrilloCP(companyId: number) {
+    const armas = await this.listarArmas(companyId, 'DISPONIBLE');
+    return armas.map((a) => ({
+      id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, calibre: a.calibre,
+      operativa: a.operativa !== false, motivos: a.motivosNoOperativa ?? [],
+    }));
   }
 
   // ───────────────────────── Caducidad y plan de reposición (Fase 1, M-112) ─────────────────────────

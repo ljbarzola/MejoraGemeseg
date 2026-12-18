@@ -4,6 +4,8 @@ import { getUser, removeToken } from '../../services/auth.service';
 import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { getMisDocumentos } from '../../services/contratacion-publica.service';
+import { EVENTO_DOCUMENTOS } from '../../utils/documentosEvento';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
@@ -50,7 +52,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
-  const { canView, canWrite, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
+  const { canView, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
   const user = getUser();
   const { collapsed: collapsedPref, setCollapsed } = useSidebar();
   // Colapsar a iconos es una preferencia de escritorio (se guarda en
@@ -107,6 +109,27 @@ export default function Sidebar() {
   // Quien llega a una pantalla de la Bitácora (por un aviso de la campana, por ejemplo) la ve abierta en el menú.
   useEffect(() => { if (enBitacora) setBitacoraOpen(true); }, [enBitacora]);
 
+  // «Documentos» (para toda persona): cuántos documentos le pidieron y siguen por entregar. Se vuelve a leer al
+  // cambiar de pantalla, así baja al entregar uno. Sin sesión de empresa (super admin) no hay pedidos.
+  const [docsPorEntregar, setDocsPorEntregar] = useState(0);
+  const [recargaDocs, setRecargaDocs] = useState(0);
+  // «Documentos» avisa cuando entrega o recarga algo: así el número baja al entregar, sin cambiar de pantalla.
+  useEffect(() => {
+    const alCambiar = () => setRecargaDocs((n) => n + 1);
+    window.addEventListener(EVENTO_DOCUMENTOS, alCambiar);
+    return () => window.removeEventListener(EVENTO_DOCUMENTOS, alCambiar);
+  }, []);
+  useEffect(() => {
+    if (isSuperAdmin) return;
+    let vigente = true;
+    getMisDocumentos()
+      .then((r) => vigente && setDocsPorEntregar(r.length))
+      .catch(() => vigente && setDocsPorEntregar(0));
+    return () => {
+      vigente = false;
+    };
+  }, [isSuperAdmin, location.pathname, recargaDocs]);
+
   // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.
   const monitoreo = useMonitoreo();
   const alarmasSinAtender = agruparAlertas(alarmasAbiertas(monitoreo.datos)).length;
@@ -117,7 +140,16 @@ export default function Sidebar() {
     navigate('/login');
   };
 
-  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/');
+  // Un ítem con «?clave=valor» (atajo a una pestaña) solo se marca si la dirección trae ese mismo parámetro.
+  const isActive = (path: string) => {
+    const [ruta, consulta] = path.split('?');
+    if (consulta) {
+      const pedido = new URLSearchParams(consulta);
+      const actual = new URLSearchParams(location.search);
+      return location.pathname === ruta && Array.from(pedido.entries()).every(([k, v]) => actual.get(k) === v);
+    }
+    return location.pathname === path || location.pathname.startsWith(path + '/');
+  };
   const isPersonalActive = location.pathname.startsWith('/rrhh');
   const isVentasActive = location.pathname.startsWith('/ventas');
   const isCacaoActive = location.pathname.startsWith('/cacao');
@@ -130,6 +162,9 @@ export default function Sidebar() {
 
   const navItems = [
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
+    // Pedir y entregar documentos entre áreas (2026-12-17): para toda persona, sin permiso de módulo.
+    // Quien ve Contratación Pública lo tiene DENTRO de su módulo (2026-12-18, Leidy: CP es quien más asigna); una sola puerta por persona.
+    { label: 'Documentos', path: '/documentos', icon: '📥', show: !isSuperAdmin && !canView('CONTRATACION_PUBLICA'), insignia: docsPorEntregar },
     // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente.
     { label: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS') },
     { label: 'Encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS') },
@@ -263,11 +298,13 @@ export default function Sidebar() {
     { label: 'Entidades', path: '/contratacion-publica/entidades', icon: '🏛️', grupo: 'Clientes' },
     // Contratos con sus puestos y turnos (2026-11-16): Contratación Pública los crea y Operaciones ve lo mismo.
     { label: 'Contratos', path: '/contratacion-publica/contratos', icon: '📑' },
-    { label: 'Por entregar', path: '/contratacion-publica/mis-documentos', icon: '📥', grupo: 'Documentos del mes' },
-    // Solo el personal de Contratación Pública aprueba; el resto tiene "Por entregar".
-    ...(canWrite('CONTRATACION_PUBLICA')
-      ? [{ label: 'Por aprobar', path: '/contratacion-publica/por-revisar', icon: '🔎' }]
-      : []),
+    // Lo que Operaciones tiene entregado en cada puesto, solo para ver (2026-12-17).
+    { label: 'Inventario', path: '/contratacion-publica/inventario', icon: '🎒' },
+    // Documentos dentro de CP (2026-12-18, Leidy): la MISMA página de /documentos, con cabecera de CP y la insignia de
+    // pendientes; para quien ve CP no hay ítem en el menú principal. «Documentos de la empresa» y «Pedidos» salieron.
+    { label: 'Documentos', path: '/contratacion-publica/documentos', icon: '📥', grupo: 'Cumplimiento', insignia: docsPorEntregar },
+    // «Por aprobar» de CP salió (2026-12-18): revisaba las mismas entregas que Documentos → «Por aprobar», donde la revisión
+    // de la IA ya sale en «Revisar» (y su etiqueta en la fila). La ruta vieja redirige.
     { label: 'Configuración', path: '/contratacion-publica/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
@@ -287,6 +324,7 @@ export default function Sidebar() {
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
           { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Armas y dotación' },
+          // «Documentos de la empresa» salió (2026-12-18): se entra por «Documentos» del menú principal.
           // Los guardias se ven desde Operaciones (fecha de ingreso y estado se pueden corregir); la ficha completa sigue en Recursos Humanos.
           { label: 'Guardias', path: '/operaciones/guardias', icon: '👮', grupo: 'Personal' },
           { label: 'Configuración', path: '/operaciones/configuracion', icon: '⚙️', separadorAntes: true },
@@ -433,6 +471,9 @@ export default function Sidebar() {
           >
             <span className="sidebar-icon">{item.icon}</span>
             {!collapsed && <span className="sidebar-label">{item.label}</span>}
+            {!collapsed && !!item.insignia && item.insignia > 0 && (
+              <span className="sidebar-insignia" role="status" aria-label={`${item.insignia} por entregar`}>{item.insignia > 99 ? '99+' : item.insignia}</span>
+            )}
           </button>
         ))}
 

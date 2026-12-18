@@ -34,7 +34,7 @@ export class EconomistaQueryDto {
   horas?: string;
 
   @IsOptional()
-  @IsIn(['LETAL', 'FOGUEO', 'TRAUMATICO', 'SIN_ARMA', 'MOVIL', 'OTRO'], { message: 'El armamento no es válido' })
+  @IsIn(['LETAL', 'FOGUEO', 'TRAUMATICO', 'SIN_ARMA', 'MOVIL', 'REVOLVER', 'PISTOLA', 'ESCOPETA', 'SIN_DATO', 'OTRO'], { message: 'El tipo de arma no es válido' })
   armamento?: string;
 
   @IsOptional()

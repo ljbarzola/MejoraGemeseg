@@ -8,3 +8,34 @@
   .tabla-informe .tasks-table th,
   .tabla-informe .tasks-table td { padding: 8px 4px; font-size: 12px; }
 }
+/* Filas que cuelgan de otra (provincia → ciudades, 2026-12-17): mismas columnas que la tabla, con fondo suave y el nombre sangrado. */
+.tabla-informe .tasks-table tr.tabla-informe-subfila td { background: #f8fafc; font-size: 12.5px; color: #2d3748; }
+.tabla-informe .tasks-table tr.tabla-informe-subfila td:nth-child(2) { padding-left: 22px; }
+.tabla-informe .tasks-table tr.tabla-informe-subfila--clic { cursor: pointer; }
+.tabla-informe .tasks-table tr.tabla-informe-subfila--clic:hover td { background: #edf2f7; }
+.tabla-informe .tasks-table td .btn-icon-toolbar { width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Ronda 5 (2026-12-17) */
+/* Números y textos en el color del texto (el color solo significa algo: rojo vencido o falta, ámbar pendiente, verde vigente). */
+.tabla-informe .tasks-table td { color: #1a202c; font-variant-numeric: tabular-nums; }
+.tabla-informe .tasks-table tr.tabla-informe-subfila td { color: #1a202c; }
+/* Filas que se abren: una línea fina encima de cada una; ciudades con 32 px de sangría. */
+.tabla-informe .tasks-table tr.fila-desplegable > td { border-top: 1px solid #d9dee5; }
+.tabla-informe .tasks-table tr.tabla-informe-subfila td:nth-child(2) { padding-left: 32px; }
+/* Cabecera fija mientras se recorre la tabla: la tabla tiene su propio alto y su cabecera se queda arriba. */
+.tabla-informe .tasks-table-wrapper { max-height: calc(100vh - 150px); }
+.tabla-informe .tasks-table thead th { position: sticky; top: 0; z-index: 2; background: #f7f8fa; }
+/* Total: negrita azul marino con una línea a la izquierda. */
+.tabla-informe .tasks-table th.col-total, .tabla-informe .tasks-table td.col-total { border-left: 1px solid #d9dee5; }
+.tabla-informe .tasks-table td.col-total { font-weight: 700; color: #1a2340; }
+/* La última columna deja 80 px libres: ahí flotan la campana, el chat y la llave. */
+.tabla-informe--margen .tasks-table th:last-child, .tabla-informe--margen .tasks-table td:last-child { padding-right: 80px; }
+.tabla-informe .tasks-table td.col-nowrap { white-space: nowrap; }
+
+/* Ronda 8 (2026-12-18): las tablas del informe son redimensionables (resizable-table). El título se corta con «…» (el título completo sale en el tooltip) y nunca se encima con el botón de ordenar y filtrar, que ocupa los 40 px de la derecha. */
+.tabla-informe .tasks-table.resizable-table th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 40px; padding-left: 8px; }
+.tabla-informe .tasks-table.resizable-table th.col-flecha { padding: 0; }
+.tabla-informe .tasks-table.resizable-table th.col-flecha .col-resizer { display: none; }
+.tabla-informe .tasks-table.resizable-table td { overflow-wrap: anywhere; }
+.tabla-informe .tasks-table.resizable-table td.col-nowrap { overflow-wrap: normal; }
+.tabla-informe .tasks-table.resizable-table th .col-resizer { z-index: 3; }

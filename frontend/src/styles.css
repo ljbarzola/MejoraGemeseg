@@ -6542,7 +6542,7 @@ textarea.chat-input {
 @media (max-width: 1400px) { .contratos-tabla { min-width: 1210px; } } /* «Entidad» no baja de ~140 px; la tabla se desplaza */
 .contratos-tabla th, .contratos-tabla td { padding-left: 10px; padding-right: 10px; }
 .contratos-tabla th { white-space: normal; line-height: 1.25; }
-.resizable-table.contratos-tabla th:nth-child(1) { width: 146px; }
+.resizable-table.contratos-tabla th:nth-child(1) { width: 170px; }
 .resizable-table.contratos-tabla th:nth-child(3) { width: 88px; }
 .resizable-table.contratos-tabla th:nth-child(4) { width: 104px; }
 .resizable-table.contratos-tabla th:nth-child(5) { width: 134px; }

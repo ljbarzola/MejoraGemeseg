@@ -120,6 +120,11 @@ export default function EliminarEntidadModal({
           {impacto && (
             <>
               <p style={{ margin: 0 }}>{resumen(impacto)}</p>
+              {!!impacto.documentosDeEmpresa && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: '#4a5568' }}>
+                  Hay {plural(impacto.documentosDeEmpresa, 'documento', 'documentos')} de esta entidad en Documentos. No se borran: quedan sin entidad.
+                </p>
+              )}
               {hayInventario && (
                 <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: '#4a5568' }}>
                   Hay {[

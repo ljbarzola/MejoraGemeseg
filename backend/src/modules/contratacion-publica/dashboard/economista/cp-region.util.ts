@@ -111,3 +111,22 @@ const PROVINCIA_DE_LUGAR: Record<string, string> = {
 
 export const provinciaDeLugar = (lugar: string | null | undefined): string | null =>
   (lugar && PROVINCIA_DE_LUGAR[sinTildes(lugar)]) || null;
+
+// Tildes de las ciudades que el Excel del área escribe en mayúsculas y sin ellas.
+const CON_TILDE: Record<string, string> = { QUININDE: 'Quinindé', DURAN: 'Durán', JUNIN: 'Junín', PAJAN: 'Paján', TULCAN: 'Tulcán', MANABI: 'Manabí', SUCUMBIOS: 'Sucumbíos', CANAR: 'Cañar' };
+
+/**
+ * Ciudad del servicio, en el formato de la pantalla (2026-12-17). «Lugar del servicio» a veces trae solo la provincia («TUNGURAHUA»):
+ * eso no es una ciudad y queda sin ciudad (null); nada se inventa. Santa Elena es la excepción porque también es una ciudad.
+ */
+export function ciudadDeLugar(lugar: string | null | undefined, provincia: string | null | undefined): string | null {
+  const k = sinTildes(lugar ?? '');
+  if (!k) return null;
+  if (provincia && sinTildes(provincia) === k && k !== 'SANTA ELENA') return null;
+  if (CON_TILDE[k]) return CON_TILDE[k];
+  return k
+    .toLowerCase()
+    .split(' ')
+    .map((p, i) => (i > 0 && ['de', 'del', 'la', 'los', 'las', 'y'].includes(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
+}

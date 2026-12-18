@@ -24,7 +24,7 @@ import { COLOR_PERMISO, formatoFecha, haceCuanto, mensajeError, nombreArticulo, 
 
 // Las claves de la URL se conservan («existencias», «contratos») porque hay avisos guardados que apuntan a ellas.
 type Pestana = 'resumen' | 'contratos' | 'existencias' | 'armas' | 'tenencias' | 'movimientos';
-const PESTANAS: PageTab<Pestana>[] = [
+const PESTANAS_BASE: PageTab<Pestana>[] = [
   { key: 'resumen', label: 'Resumen', title: 'Lo que pide atención hoy' },
   { key: 'contratos', label: 'Por contrato', title: 'Cada contrato con sus puestos y lo que tiene cada uno: enviar, retirar o mover armas y dotación' },
   { key: 'armas', label: 'Armas', title: 'Cada arma por serie: dónde está, permisos, inspección y mantenimiento' },
@@ -378,7 +378,7 @@ export default function InventarioPage() {
   // «puestos» fue el nombre de «Por contrato» en la versión 2: se conserva el enlace.
   const pedidaCruda = searchParams.get('pestana');
   const pedida = (pedidaCruda === 'puestos' ? 'contratos' : pedidaCruda) as Pestana | null;
-  const pestana: Pestana = PESTANAS.some((t) => t.key === pedida) ? (pedida as Pestana) : 'resumen';
+  const pestana: Pestana = PESTANAS_BASE.some((t) => t.key === pedida) ? (pedida as Pestana) : 'resumen';
   // `extra`: parámetros que viajan con el enlace (p. ej. filtro=noOperativas o buscar=<serie>); sin ellos se limpian los anteriores.
   const irA = useCallback(
     (p: Pestana, extra?: Record<string, string>) => {
@@ -465,7 +465,7 @@ export default function InventarioPage() {
         onVerArmasNoOperativas={() => irA('armas', { filtro: 'rastrilloFuera' })}
         onVerMaterial={() => irA('existencias')}
       />
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={(p) => irA(p)} label="Secciones del inventario" />
+      <PageTabs tabs={PESTANAS_BASE} value={pestana} onChange={(p) => irA(p)} label="Secciones del inventario" />
       <div className="inv-frase" data-testid="frase-pestana">
         <span className="inv-frase-texto">{FRASE[pestana]}</span>
         {pestana === 'armas' && resumen && resumen.armas.total > 0 && <Reparto total={resumen.armas.total} unidad={resumen.armas.total === 1 ? 'arma' : 'armas'} partes={repartoArmas(resumen)} conPuntos />}
