@@ -50,6 +50,10 @@ export interface PersonaFila {
   entrenamientoVence: string | null;
   nivelI: boolean | null;
   nivelII: boolean | null;
+  /** Bachiller: Sí / No / sin dato. Nivel I y Nivel II no vencen; su fecha es opcional (AAAA-MM-DD). */
+  bachiller: boolean | null;
+  nivelIFecha: string | null;
+  nivelIIFecha: string | null;
   /** Fecha de ingreso del periodo ACTUAL (ver los periodos en `GET :id/periodos`). */
   fechaIngreso: string | null;
   activo: boolean;
@@ -204,7 +208,8 @@ export class PadronService implements OnModuleInit {
     try {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
-               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII",
+               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII", g."bachiller",
+               to_char(g."nivelIFecha", 'YYYY-MM-DD') AS "nivelIFecha", to_char(g."nivelIIFecha", 'YYYY-MM-DD') AS "nivelIIFecha",
                COALESCE(NULLIF(trim(fp."camposPersonalizados"->>'fecha_nacimiento'), ''), to_char(fp."fechaNacimiento" AT TIME ZONE 'UTC', 'YYYY-MM-DD')) AS "fechaNacimiento",
                to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
@@ -279,7 +284,8 @@ export class PadronService implements OnModuleInit {
       if (id === null && !clave) throw new BadRequestException('Indica el id o la clave de la persona.');
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
         SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
-               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII",
+               g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII", g."bachiller",
+               to_char(g."nivelIFecha", 'YYYY-MM-DD') AS "nivelIFecha", to_char(g."nivelIIFecha", 'YYYY-MM-DD') AS "nivelIIFecha",
                to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", m."nombre" AS "motivoNombre",
@@ -415,6 +421,9 @@ export class PadronService implements OnModuleInit {
         ?? (ultimoEntrenamiento ? sumarMesesDia(ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO) : null);
       const nivelI = logicoONulo(b.nivelI);
       const nivelII = logicoONulo(b.nivelII);
+      const bachiller = logicoONulo(b.bachiller);
+      const nivelIFecha = validarFechaEntrenamiento(b.nivelIFecha, 'Fecha del Nivel I');
+      const nivelIIFecha = validarFechaEntrenamiento(b.nivelIIFecha, 'Fecha del Nivel II');
       // Esta alta es la de «Guardias»: solo personal de seguridad. El área sale del cargo y no se elige aquí; el personal
       // administrativo se da de alta en su propio submódulo.
       const { cargo, areaOrg } = await this.cargoYArea(actor.companyId, b.cargo, undefined);
@@ -424,9 +433,9 @@ export class PadronService implements OnModuleInit {
       await this.exigirLibre(actor.companyId, cedula, nombre, null);
       const fila = await this.prisma.$queryRaw<{ id: number }[]>`
         INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "notas", "origen", "creadoPor", "cargo", "areaOrg", "provincia", "esCustodio",
-                                 "sexo", "estadoCivil", "lugarResidencia", "ultimoEntrenamiento", "entrenamientoVence", "nivelI", "nivelII")
+                                 "sexo", "estadoCivil", "lugarResidencia", "ultimoEntrenamiento", "entrenamientoVence", "nivelI", "nivelII", "bachiller", "nivelIFecha", "nivelIIFecha")
         VALUES (${actor.companyId}, ${cedula}, ${cedula}, ${nombre}, ${telefono}, ${correo}, ${fechaIngreso}::date, ${notas}, 'RRHH', ${actor.userId}, ${cargo}, ${areaOrg}, ${provincia}, ${esCustodio},
-                ${sexo}, ${estadoCivil}, ${lugarResidencia}, ${ultimoEntrenamiento}::date, ${entrenamientoVence}::date, ${nivelI}, ${nivelII})
+                ${sexo}, ${estadoCivil}, ${lugarResidencia}, ${ultimoEntrenamiento}::date, ${entrenamientoVence}::date, ${nivelI}, ${nivelII}, ${bachiller}, ${nivelIFecha}::date, ${nivelIIFecha}::date)
         RETURNING "id"`;
       const id = fila[0].id;
       await this.prisma.$executeRaw`
@@ -465,6 +474,9 @@ export class PadronService implements OnModuleInit {
       const lugarResidencia = 'lugarResidencia' in b ? texto(b.lugarResidencia, 120) || null : undefined;
       const nivelI = 'nivelI' in b ? logicoONulo(b.nivelI) : undefined;
       const nivelII = 'nivelII' in b ? logicoONulo(b.nivelII) : undefined;
+      const bachiller = 'bachiller' in b ? logicoONulo(b.bachiller) : undefined;
+      const nivelIFecha = 'nivelIFecha' in b ? validarFechaEntrenamiento(b.nivelIFecha, 'Fecha del Nivel I') : undefined;
+      const nivelIIFecha = 'nivelIIFecha' in b ? validarFechaEntrenamiento(b.nivelIIFecha, 'Fecha del Nivel II') : undefined;
       // Entrenamiento: al cambiar el último entrenamiento el vencimiento se recalcula (+24 meses), salvo que en el mismo guardado se haya
       // escrito a mano otro vencimiento distinto del que ya tenía. Sin reentrenamiento el vencimiento también se puede escribir solo.
       const ultimoEntrenamiento: string | null | undefined = 'ultimoEntrenamiento' in b ? validarFechaEntrenamiento(b.ultimoEntrenamiento, 'Último entrenamiento') : undefined;
@@ -497,6 +509,9 @@ export class PadronService implements OnModuleInit {
           "entrenamientoVence" = CASE WHEN ${entrenamientoVence !== undefined} THEN ${entrenamientoVence ?? null}::date ELSE "entrenamientoVence" END,
           "nivelI" = CASE WHEN ${nivelI !== undefined} THEN ${nivelI ?? null} ELSE "nivelI" END,
           "nivelII" = CASE WHEN ${nivelII !== undefined} THEN ${nivelII ?? null} ELSE "nivelII" END,
+          "bachiller" = CASE WHEN ${bachiller !== undefined} THEN ${bachiller ?? null} ELSE "bachiller" END,
+          "nivelIFecha" = CASE WHEN ${nivelIFecha !== undefined} THEN ${nivelIFecha ?? null}::date ELSE "nivelIFecha" END,
+          "nivelIIFecha" = CASE WHEN ${nivelIIFecha !== undefined} THEN ${nivelIIFecha ?? null}::date ELSE "nivelIIFecha" END,
           "cargo" = CASE WHEN ${cargo !== undefined} THEN ${cargo ?? null} ELSE "cargo" END,
           "areaOrg" = CASE WHEN ${areaOrg !== undefined} THEN ${areaOrg ?? 'SEGURIDAD'} ELSE "areaOrg" END,
           "actualizadoEn" = now()

@@ -276,7 +276,7 @@ export class PadronPerfilService {
       t('tipo', 'Público o privado', 'Según la entidad donde trabaja.', ['Público', 'Privado']),
       t('entidad', 'Por entidad', 'Quien trabaja en varias cuenta en cada una.'),
       t('puesto', 'Por puesto de servicio', 'Puesto y, entre paréntesis, su entidad.'),
-      t('entrenamiento', 'Estado del entrenamiento', 'Vigente, por vencer (30 días o menos) o vencido.', ['Vigente', 'Por vencer', 'Vencido', 'No aplica (ya salió)']),
+      t('entrenamiento', 'Estado del entrenamiento', 'Vigente, por vencer (60 días o menos) o vencido.', ['Vigente', 'Por vencer', 'Vencido', 'No aplica (ya salió)']),
       t('niveles', 'Niveles de capacitación', 'Nivel I y Nivel II registrados en la ficha.', ['Nivel I y II', 'Solo Nivel II', 'Solo Nivel I', 'Sin nivel']),
     ];
   }

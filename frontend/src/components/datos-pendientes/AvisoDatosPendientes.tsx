@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardCheck, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, ClipboardCheck, X } from 'lucide-react';
+import './aviso-datos-pendientes.css';
 import PersonaFichaModal from '../personal/padron/PersonaFichaModal';
 import type { InicialPersona } from '../personal/padron/PersonaPadronModal';
 import { mensajeDeError } from '../custodias/ClienteSelect';
@@ -67,6 +68,24 @@ for (const [t, [uno, varios, corto]] of Object.entries(COMUN)) {
   GRUPO[t] = { titulo: (n) => `${n} ${n === 1 ? uno : varios}`, corto };
 }
 const ORDEN = Object.keys(GRUPO);
+
+/**
+ * Importancia de cada tipo (2026-12-18). Alta = el dato puede estar mal de verdad o frena el trabajo (cédula repetida o ausente,
+ * fechas imposibles, personas mezcladas o repetidas, estado incorrecto, puesto sin definir). Media = hay que confirmar algo, pero la
+ * persona sigue operando. Baja = forma de escribir (nombre en otro orden, correo mal escrito). Lo que no está aquí cuenta como media.
+ * La tabla completa está en .agents/modules/recursos-humanos.md.
+ */
+type Importancia = 'ALTA' | 'MEDIA' | 'BAJA';
+const IMPORTANCIA: Record<string, Importancia> = {
+  CEDULA_CON_OTRA_PERSONA: 'ALTA', FALTA_CEDULA: 'ALTA', SALIDA_ANTES_DE_INGRESO: 'ALTA', DATOS_CONTRADICTORIOS: 'ALTA',
+  DATOS_POSIBLEMENTE_MEZCLADOS: 'ALTA', POSIBLE_DUPLICADO: 'ALTA', ESTADO_INCORRECTO: 'ALTA', ACTIVO_SIN_LISTADO: 'ALTA',
+  PUESTO_SIN_DEFINIR: 'ALTA', ORDEN_REPETIDA: 'ALTA',
+  NOMBRE_ORDEN: 'BAJA', NOMBRE_ESCRITO_DISTINTO: 'BAJA', NOMBRE_DISTINTO: 'BAJA', NOMBRE_INCOMPLETO: 'BAJA',
+  CORREO_INVALIDO: 'BAJA', CAMPOS_POCO_CLAROS: 'BAJA',
+};
+const importanciaDe = (tipo: string): Importancia => IMPORTANCIA[tipo] ?? 'MEDIA';
+const NIVELES: { k: Importancia; texto: string }[] = [{ k: 'ALTA', texto: 'alta' }, { k: 'MEDIA', texto: 'media' }, { k: 'BAJA', texto: 'baja' }];
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Un tipo que no está en la lista (lo trae una carga) se muestra con su propio nombre: «NOMBRE_DISTINTO_ENTRE_HOJAS» → «Nombre distinto entre hojas». */
 const legible = (tipo: string) => { const t = tipo.replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
 const grupoDe = (tipo: string) => GRUPO[tipo] ?? { titulo: (n: number) => `${legible(tipo)} (${n})`, corto: legible(tipo).toLowerCase() };
@@ -105,6 +124,9 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
   const [ficha, setFicha] = useState<DatoPendiente | null>(null);
   const [lista, setLista] = useState(false);
   const [busqueda, setBusqueda] = useState('');
+  // Resumen cerrado por defecto; al pulsar un tipo, la lista de avisos se abre ya filtrada por él.
+  const [desplegado, setDesplegado] = useState(false);
+  const [tipoFiltro, setTipoFiltro] = useState<{ etiqueta: string; tipos: string[] } | null>(null);
 
   const cargar = useCallback(() => {
     getDatosPendientes(area).then((r) => setItems(Array.isArray(r) ? r : [])).catch(() => setItems([]));
@@ -132,10 +154,27 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
 
   const grupos = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    const visibles = q ? items.filter((i) => `${i.nombre} ${i.detalle} ${i.cedula ?? ''}`.toLowerCase().includes(q)) : items;
+    const porTipo = tipoFiltro ? items.filter((i) => tipoFiltro.tipos.includes(i.tipo)) : items;
+    const visibles = q ? porTipo.filter((i) => `${i.nombre} ${i.detalle} ${i.cedula ?? ''}`.toLowerCase().includes(q)) : porTipo;
     const tipos = [...ORDEN, ...Array.from(new Set(items.map((i) => i.tipo))).filter((t) => !ORDEN.includes(t))];
     return tipos.map((t) => ({ tipo: t, filas: visibles.filter((i) => i.tipo === t), total: items.filter((i) => i.tipo === t).length })).filter((g) => g.filas.length > 0);
-  }, [items, busqueda]);
+  }, [items, busqueda, tipoFiltro]);
+
+  // Resumen por importancia; dentro de cada una, los tipos con su cantidad. Los tipos con el mismo nombre se juntan en uno
+  // («estado por confirmar» llegaba por dos tipos distintos).
+  const porImportancia = useMemo(() => NIVELES.map((nv) => {
+    const mapa = new Map<string, { etiqueta: string; tipos: string[]; n: number }>();
+    for (const i of items) {
+      if (importanciaDe(i.tipo) !== nv.k) continue;
+      const etiqueta = mayuscula(grupoDe(i.tipo).corto);
+      const g = mapa.get(etiqueta) ?? { etiqueta, tipos: [], n: 0 };
+      if (!g.tipos.includes(i.tipo)) g.tipos.push(i.tipo);
+      g.n += 1;
+      mapa.set(etiqueta, g);
+    }
+    const tipos = [...mapa.values()].sort((a, b) => b.n - a.n || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+    return { ...nv, total: tipos.reduce((s, t) => s + t.n, 0), tipos };
+  }), [items]);
 
   if (items.length === 0) return null;
 
@@ -166,16 +205,15 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
     );
   };
 
-  const franja = { display: 'flex', alignItems: 'flex-start', gap: 10, background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', margin: '12px 0', fontSize: '0.85rem', lineHeight: 1.5 } as const;
+  const hayAlta = (porImportancia[0]?.total ?? 0) > 0;
+  const abrirLista = (f: { etiqueta: string; tipos: string[] } | null) => { setBusqueda(''); setTipoFiltro(f); setLista(true); };
   const enLinea = items.length <= MAX_EN_LINEA;
-  const resumen = ORDEN.concat(Array.from(new Set(items.map((i) => i.tipo))).filter((t) => !ORDEN.includes(t)))
-    .map((t) => ({ t, n: items.filter((i) => i.tipo === t).length })).filter((x) => x.n > 0)
-    .map((x) => `${x.n} ${grupoDe(x.t).corto}`).join(' · ');
 
   return (
     <>
-      <div role="note" style={franja}>
-        <ClipboardCheck size={16} aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
+      <div role="note" className={`dp-aviso${hayAlta ? ' dp-aviso--alta' : ''}`}>
+        <div className="dp-aviso-fila">
+        <ClipboardCheck size={16} aria-hidden="true" className="dp-aviso-ico" />
         <div style={{ minWidth: 0, flex: 1 }}>
           {enLinea ? (
             grupos.map((g) => (
@@ -191,13 +229,43 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
               </div>
             ))
           ) : (
-            <>
-              <strong>{items.length} datos pendientes</strong> ({resumen}). Solo tu área puede completarlos.
-              {' '}
-              <button type="button" style={botonEnlace} onClick={() => { setBusqueda(''); setLista(true); }}>Ver los avisos →</button>
-            </>
+            <div className="dp-aviso-resumen">
+              <strong>{items.length} datos por revisar</strong>
+              <span className="dp-aviso-niveles">
+                {porImportancia.filter((p) => p.total > 0).map((p) => (
+                  <span key={p.k} className={`dp-nivel dp-nivel--${p.k.toLowerCase()}`}><i aria-hidden />{p.total} importancia {p.texto}</span>
+                ))}
+              </span>
+            </div>
           )}
         </div>
+        {!enLinea && (
+          <div className="dp-aviso-acciones">
+            <button type="button" className="dp-enlace" onClick={() => abrirLista(null)}>Ver los avisos →</button>
+            <button type="button" className="dp-desplegar" aria-expanded={desplegado} aria-controls="dp-detalle" onClick={() => setDesplegado((v) => !v)}>
+              {desplegado ? 'Ocultar tipos' : 'Ver por tipo'} {desplegado ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+            </button>
+          </div>
+        )}
+        </div>
+        {!enLinea && desplegado && (
+          <div id="dp-detalle" className="dp-detalle">
+            {porImportancia.filter((p) => p.total > 0).map((p) => (
+              <section key={p.k} className={`dp-col dp-col--${p.k.toLowerCase()}`} aria-label={`Importancia ${p.texto}`}>
+                <h6><i aria-hidden />Importancia {p.texto} <span>{p.total}</span></h6>
+                <ul>
+                  {p.tipos.map((t) => (
+                    <li key={t.etiqueta}>
+                      <button type="button" onClick={() => abrirLista({ etiqueta: t.etiqueta, tipos: t.tipos })} title={`Ver los avisos de «${t.etiqueta.toLowerCase()}»`}>
+                        {t.etiqueta} <b>{t.n}</b>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </div>
 
       {lista && (
@@ -213,6 +281,11 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
               </p>
               {items.length > MIN_PARA_BUSCAR && (
                 <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre, cédula o dato" aria-label="Buscar avisos" />
+              )}
+              {tipoFiltro && (
+                <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569' }}>
+                  Solo «{tipoFiltro.etiqueta.toLowerCase()}». <button type="button" style={botonEnlace} onClick={() => setTipoFiltro(null)}>Ver todos los avisos</button>
+                </p>
               )}
               {grupos.length === 0 && <p style={{ margin: 0, fontSize: '0.82rem', color: '#718096' }}>Ningún aviso coincide con la búsqueda.</p>}
               {grupos.map((g) => (

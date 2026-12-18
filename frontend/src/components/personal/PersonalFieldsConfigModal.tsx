@@ -17,7 +17,11 @@ const TYPE_LABEL: Record<PersonalFieldType, string> = {
   NUMBER: 'Número',
   DATE: 'Fecha',
   BOOLEAN: 'Sí/No',
+  LIST: 'Lista de opciones',
 };
+
+/** «Alta, Media, Baja» → ["Alta","Media","Baja"] (sin vacíos ni repetidas). */
+const opcionesDeTexto = (t: string): string[] => [...new Set(t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
 
 // Nombres, apellidos y cédula nunca son PersonalFieldDefinition — son la
 // identidad de la persona (se editan en la parte de arriba de la ficha, ver
@@ -33,6 +37,7 @@ const CAMPOS_FIJOS: Record<PersonalFieldScope, string[]> = {
 const CATEGORY_LABEL: Record<PersonalFieldCategory, string> = {
   PERSONAL: 'Datos personales',
   LABORAL: 'Datos laborales',
+  ENTRENAMIENTO: 'Entrenamientos',
 };
 
 /**
@@ -60,6 +65,7 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
   const [newType, setNewType] = useState<PersonalFieldType>('TEXT');
   const [newCategory, setNewCategory] = useState<PersonalFieldCategory>(onlyCategory || 'PERSONAL');
   const [newRequired, setNewRequired] = useState(false);
+  const [newOptions, setNewOptions] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Edición de una fila: se editan etiqueta, tipo y "requerido" a la vez y
@@ -70,6 +76,9 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
   const [editingLabel, setEditingLabel] = useState('');
   const [editingType, setEditingType] = useState<PersonalFieldType>('TEXT');
   const [editingRequired, setEditingRequired] = useState(false);
+  const [editingOptions, setEditingOptions] = useState('');
+  /** Los campos de Guardias también se pueden mostrar en «Entrenamientos» y ofrecer una lista de opciones; el personal administrativo no. */
+  const categoriasDisponibles: PersonalFieldCategory[] = scope === 'GUARDIA' ? ['PERSONAL', 'LABORAL', 'ENTRENAMIENTO'] : ['PERSONAL', 'LABORAL'];
   const [confirmandoGuardar, setConfirmandoGuardar] = useState<PersonalFieldDefinition | null>(null);
   const [guardando, setGuardando] = useState(false);
 
@@ -88,10 +97,15 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
   const handleCreate = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!newLabel.trim()) return;
+    if (newType === 'LIST' && opcionesDeTexto(newOptions).length === 0) {
+      setError('Escribe al menos una opción para la lista, separadas por coma.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await createPersonalFieldDefinition({ label: newLabel.trim(), type: newType, scope, category: newCategory, required: newRequired });
+      await createPersonalFieldDefinition({ label: newLabel.trim(), type: newType, scope, category: newCategory, required: newRequired, ...(newType === 'LIST' ? { options: opcionesDeTexto(newOptions) } : {}) });
+      setNewOptions('');
       setNewLabel('');
       setNewType('TEXT');
       setNewCategory(onlyCategory || 'PERSONAL');
@@ -111,6 +125,7 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
     setEditingLabel(f.label);
     setEditingType(f.type);
     setEditingRequired(!!f.required);
+    setEditingOptions((f.options ?? []).join(', '));
   };
 
   const cancelarEdicion = () => {
@@ -122,11 +137,16 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
   const hayCambios = (f: PersonalFieldDefinition) =>
     editingLabel.trim() !== f.label ||
     editingType !== f.type ||
-    editingRequired !== !!f.required;
+    editingRequired !== !!f.required ||
+    (editingType === 'LIST' && opcionesDeTexto(editingOptions).join('|') !== (f.options ?? []).join('|'));
 
   const pedirConfirmacion = (f: PersonalFieldDefinition) => {
     if (!editingLabel.trim()) {
       setError('El nombre del campo no puede quedar vacío.');
+      return;
+    }
+    if (editingType === 'LIST' && opcionesDeTexto(editingOptions).length === 0) {
+      setError('Escribe al menos una opción para la lista, separadas por coma.');
       return;
     }
     if (!hayCambios(f)) {
@@ -146,6 +166,7 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
         label: editingLabel.trim(),
         type: editingType,
         required: editingRequired,
+        ...(editingType === 'LIST' ? { options: opcionesDeTexto(editingOptions) } : {}),
       });
       setConfirmandoGuardar(null);
       setEditingId(null);
@@ -204,7 +225,7 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
               {fields.filter((f) => !onlyCategory || f.category === onlyCategory).length === 0 && (
                 <p style={{ fontSize: '0.82rem', color: '#94a3b8', margin: 0 }}>No hay campos personalizados todavía.</p>
               )}
-              {(onlyCategory ? [onlyCategory] : (['PERSONAL', 'LABORAL'] as PersonalFieldCategory[])).map((cat) => {
+              {(onlyCategory ? [onlyCategory] : categoriasDisponibles).map((cat) => {
                 const catFields = fields.filter((f) => f.category === cat);
                 if (catFields.length === 0) return null;
                 return (
@@ -243,7 +264,18 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
                                 <option value="NUMBER">Número</option>
                                 <option value="DATE">Fecha</option>
                                 <option value="BOOLEAN">Sí/No</option>
+                                {scope === 'GUARDIA' && <option value="LIST">Lista de opciones</option>}
                               </select>
+                              {editingType === 'LIST' && (
+                                <input
+                                  type="text"
+                                  value={editingOptions}
+                                  onChange={(e) => setEditingOptions(e.target.value)}
+                                  placeholder="Opciones separadas por coma"
+                                  aria-label="Opciones de la lista"
+                                  style={{ flex: '1 1 100%', minWidth: 0 }}
+                                />
+                              )}
                               <label style={{ display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer', fontSize: '0.75rem', color: '#4a5568', whiteSpace: 'nowrap' }}>
                                 <input
                                   type="checkbox"
@@ -268,6 +300,9 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
                               <span className="status-badge" style={{ background: '#eef2f7', color: '#475569', fontSize: '0.7rem' }}>
                                 {TYPE_LABEL[f.type]}
                               </span>
+                              {f.type === 'LIST' && !!f.options?.length && (
+                                <span style={{ fontSize: '0.72rem', color: '#718096' }} title={f.options.join(', ')}>{f.options.length} opciones: {f.options.slice(0, 3).join(', ')}{f.options.length > 3 ? '…' : ''}</span>
+                              )}
                               {f.required && (
                                 <span
                                   className="status-badge"
@@ -309,14 +344,22 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
                 <option value="NUMBER">Número</option>
                 <option value="DATE">Fecha</option>
                 <option value="BOOLEAN">Sí/No</option>
+                {scope === 'GUARDIA' && <option value="LIST">Lista de opciones</option>}
               </select>
             </div>
+            {newType === 'LIST' && (
+              <div className="form-group" style={{ flex: '1 1 220px', margin: 0 }}>
+                <label>Opciones (separadas por coma)</label>
+                <input type="text" value={newOptions} onChange={(e) => setNewOptions(e.target.value)} placeholder="Ej: Alta, Media, Baja" />
+              </div>
+            )}
             {!onlyCategory && (
               <div className="form-group" style={{ flex: '0 0 160px', margin: 0 }}>
                 <label>Se muestra en</label>
                 <select value={newCategory} onChange={(e) => setNewCategory(e.target.value as PersonalFieldCategory)}>
                   <option value="PERSONAL">Datos personales</option>
                   <option value="LABORAL">Datos laborales</option>
+                  {scope === 'GUARDIA' && <option value="ENTRENAMIENTO">Entrenamientos</option>}
                 </select>
               </div>
             )}
