@@ -225,7 +225,7 @@ function filaProducto(
   return {
     codigo: item.code,
     nombre: conPlazo
-      ? `${item.name} · ${meses} ${meses === 1 ? 'mes' : 'meses'}`
+      ? `${item.name} · ${meses === 1 ? 'mensual' : meses === 12 ? 'anual' : `${meses} meses`}`
       : item.name,
     modelo: item.model,
     descripcion: item.description,
