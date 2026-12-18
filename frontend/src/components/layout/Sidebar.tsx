@@ -263,6 +263,8 @@ export default function Sidebar() {
     { label: 'Entidades', path: '/contratacion-publica/entidades', icon: '🏛️', grupo: 'Clientes' },
     // Contratos con sus puestos y turnos (2026-11-16): Contratación Pública los crea y Operaciones ve lo mismo.
     { label: 'Contratos', path: '/contratacion-publica/contratos', icon: '📑' },
+    // Permisos de la empresa (2026-12-17): la misma pantalla que en Operaciones.
+    { label: 'Permisos', path: '/contratacion-publica/permisos', icon: '🪪', grupo: 'Cumplimiento' },
     { label: 'Por entregar', path: '/contratacion-publica/mis-documentos', icon: '📥', grupo: 'Documentos del mes' },
     // Solo el personal de Contratación Pública aprueba; el resto tiene "Por entregar".
     ...(canWrite('CONTRATACION_PUBLICA')
@@ -287,6 +289,8 @@ export default function Sidebar() {
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
           { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Armas y dotación' },
+          // Permisos de la empresa (2026-12-17): vigencia, checklist y avisos. También está en Contratación Pública.
+          { label: 'Permisos', path: '/operaciones/permisos', icon: '🪪', grupo: 'Cumplimiento' },
           // Los guardias se ven desde Operaciones (fecha de ingreso y estado se pueden corregir); la ficha completa sigue en Recursos Humanos.
           { label: 'Guardias', path: '/operaciones/guardias', icon: '👮', grupo: 'Personal' },
           { label: 'Configuración', path: '/operaciones/configuracion', icon: '⚙️', separadorAntes: true },

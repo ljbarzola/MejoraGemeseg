@@ -1,0 +1,19 @@
+/* ============================================================================================
+   PERMISOS (2026-12-17, versión simple): lista con semáforo, ventana de agregar/actualizar y «Por provincia».
+   Se apoya en las variables del dashboard (--v-tinta, --v-suave, --v-linea, --v-fondo-suave).
+   ============================================================================================ */
+
+/* Nombre del permiso: puede pasar a otra línea en vez de cortarse. */
+.perm-nombre .nombre-ficha-enlace { white-space: normal; text-align: left; overflow: visible; text-overflow: clip; max-width: 100%; }
+.perm-nombre-simple { font-weight: 600; overflow-wrap: anywhere; }
+.perm-nombre small { display: block; margin-top: 2px; font-size: 0.76rem; font-weight: 400; color: var(--v-suave); }
+
+.perm-acciones { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: nowrap; }
+
+/* Límite de puestos por provincia */
+.perm-umbral { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; font-size: 0.9rem; color: var(--v-tinta); }
+.perm-umbral input { width: 96px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 10px; font: inherit; }
+.perm-umbral small { color: var(--v-suave); }
+
+.perm-ayuda { margin: 0 0 14px; font-size: 0.88rem; color: var(--v-suave); line-height: 1.5; }
+.perm-pdf-actual { font-size: 0.82rem; color: var(--v-suave); margin: 6px 0 0; }

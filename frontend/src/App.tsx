@@ -86,6 +86,7 @@ const OpHorarioMensualList = lazy(() => import('./pages/operaciones/horarios/Hor
 const OpHorarioMensualEditor = lazy(() => import('./pages/operaciones/horarios/HorarioMensualEditor'));
 const OpResumen = lazy(() => import('./pages/operaciones/OperacionesResumenPage'));
 const OpInventario = lazy(() => import('./pages/operaciones/inventario/InventarioPage'));
+const OpPermisos = lazy(() => import('./pages/operaciones/permisos/PermisosPage'));
 const OpConfiguracion = lazy(() => import('./pages/operaciones/config/ConfiguracionOperacionesPage'));
 const OpSupervision = lazy(() => import('./pages/operaciones/supervision/SupervisionPage'));
 const OpCronogramaEditor = lazy(() => import('./pages/operaciones/supervision/CronogramaEditor'));
@@ -654,6 +655,9 @@ function AppInner() {
         <Route path="/operaciones/llegue" element={<Navigate to="/guardia" replace />} />
         <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><ListadoGuardiasOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/inventario" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpInventario /></SectionRoute></ProtectedLayout>} />
+        {/* Permisos de la empresa (2026-12-17): la misma pantalla y los mismos datos en Operaciones y en Contratación Pública. */}
+        <Route path="/operaciones/permisos" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpPermisos /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contratacion-publica/permisos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><OpPermisos /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Las URLs de antes de mover el módulo siguen funcionando (avisos, correos y marcadores guardados). */}
         {/* Contratos con sus puestos y turnos también en Contratación Pública (2026-11-16): mismas pantallas que Operaciones. */}

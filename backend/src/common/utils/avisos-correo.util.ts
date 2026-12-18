@@ -13,6 +13,7 @@ export const AVISOS_CLAVES = {
   RECORDATORIOS_TAREAS: 'notificaciones:recordatorios-tareas',
   CONTRATACION_PUBLICA: 'notificaciones:contratacion-publica',
   OPERACIONES: 'notificaciones:operaciones-resumen',
+  PERMISOS: 'notificaciones:permisos',
 } as const;
 
 /** Valor guardado cuando la persona pide el aviso también por correo. */

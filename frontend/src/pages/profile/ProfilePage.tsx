@@ -11,7 +11,7 @@ import { usePerm } from '../../contexts/PermissionsContext';
 // pedirlo (valor 'correo'). Mismas claves y valores que el backend (common/utils/avisos-correo.util.ts).
 const SOLO_NOTIFICACIONES = 'solo-notificaciones';
 const CORREO = 'correo';
-const TIPOS_AVISO: { clave: string; titulo: string; detalle: string; seccion?: string }[] = [
+const TIPOS_AVISO: { clave: string; titulo: string; detalle: string; seccion?: string; tambien?: string }[] = [
   {
     clave: 'notificaciones:tareas-avisos',
     titulo: 'Tareas: asignaciones y cambios',
@@ -33,6 +33,13 @@ const TIPOS_AVISO: { clave: string; titulo: string; detalle: string; seccion?: s
     titulo: 'Operaciones: resumen diario',
     detalle: 'Una sola notificación cada mañana con lo pendiente: faltas sin cubrir, puestos sin cobertura, bitácoras sin subir, armas por vencer, inventario bajo el mínimo, supervisión, horarios sin aprobar y contratos por vencer. Si no hay nada pendiente, no llega.',
     seccion: 'OPERACIONES',
+  },
+  {
+    clave: 'notificaciones:permisos',
+    titulo: 'Permisos de la empresa',
+    detalle: 'Cuando un permiso (operación, armas, uniformes, convenio marco…) está por vencer o venció. En la app llega siempre; aquí eliges si además quieres correo.',
+    seccion: 'OPERACIONES',
+    tambien: 'CONTRATACION_PUBLICA',
   },
 ];
 
@@ -286,7 +293,7 @@ export default function ProfilePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {TIPOS_AVISO.filter((t) => !t.seccion || canView(t.seccion)).map((t) => (
+                  {TIPOS_AVISO.filter((t) => !t.seccion || canView(t.seccion) || (t.tambien ? canView(t.tambien) : false)).map((t) => (
                     <tr key={t.clave}>
                       <td>
                         <strong>{t.titulo}</strong>
