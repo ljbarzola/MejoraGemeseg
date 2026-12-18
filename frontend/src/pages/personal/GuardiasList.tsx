@@ -1044,7 +1044,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                           <td key={k} title={vence ? `Último reentrenamiento: ${r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : 'sin fecha'}. Vence el ${diaLegible(vence)}.` : 'Sin fecha de reentrenamiento'}>
                             <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px', whiteSpace: 'nowrap' }}>
                               <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[e].bg, color: ENTRENAMIENTO_COLOR[e].fg, letterSpacing: 0, padding: '3px 8px', whiteSpace: 'nowrap' }}>{ENTRENAMIENTO_ETIQUETA[e]}</span>
-                              {vence && <span style={{ fontSize: '0.72rem', color: '#64748b' }}>vence {diaLegible(vence)}</span>}
+                              {vence && <span style={{ fontSize: '0.72rem', color: '#64748b' }}>{diaLegible(vence)}</span>}
                             </span>
                           </td>
                         );
