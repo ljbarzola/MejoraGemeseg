@@ -194,10 +194,25 @@ export function textoPara(s: { entidad?: { nombre: string } | null; entidadNombr
   return s.entidad?.nombre ?? (s.entidadNombre?.trim() || 'la empresa');
 }
 
+/** Días que un pedido puede estar en borrador antes de que la campana le recuerde a quien lo creó que falta enviarlo. */
+export const DIAS_BORRADOR_SIN_ENVIAR = 2;
+
+/**
+ * ¿Toca recordar un pedido en borrador? Cuando lleva `DIAS_BORRADOR_SIN_ENVIAR` días o más desde que se creó y no se le
+ * avisó en los últimos `DIAS_BORRADOR_SIN_ENVIAR` días (así se repite cada 2 días hasta que se envíe o se borre).
+ */
+export function borradorTocaRecordatorio(creadaAt: Date, ultimoAvisoAt: Date | null, ahora: Date = new Date()): boolean {
+  const limite = DIAS_BORRADOR_SIN_ENVIAR * MS_DIA;
+  if (ahora.getTime() - creadaAt.getTime() < limite) return false;
+  return !ultimoAvisoAt || ahora.getTime() - ultimoAvisoAt.getTime() >= limite;
+}
+
 /** Dónde entrega quien recibe un pedido: la página «Documentos», que no pide permiso de Contratación Pública. */
 export const RUTA_MIS_DOCUMENTOS = '/documentos';
 /** Dónde ve sus pedidos (y revisa lo entregado) quien pidió. */
 export const RUTA_PEDIDOS_MIOS = '/documentos?pestana=pedidos';
+/** Dónde ve el personal de Contratación Pública lo pedido desde su área (su módulo; ahí también están los borradores por enviar). */
+export const RUTA_PEDIDOS_CP = '/contratacion-publica/mis-documentos';
 
 /** Área que se guarda cuando quien pide no tiene área asignada (la pantalla no la muestra). */
 export const SIN_AREA = 'Sin área';
@@ -236,3 +251,11 @@ export function idsDeEntidades(ids: (number | null)[]): number[] {
   return ids.filter((id): id is number => id !== null);
 }
 
+
+/** Mensaje corto cuando este equipo no tiene credenciales de Google Drive (equipo de pruebas): queda el enlace o la nota. */
+export const MENSAJE_SIN_DRIVE = 'Google Drive no está conectado en este equipo. Pega un enlace al documento o escribe una nota.';
+
+/** ¿El fallo es «no hay credenciales de Drive»? (DriveService lo dice con un texto técnico que no debe llegar a la pantalla.) */
+export function esDriveSinCredenciales(err: unknown): boolean {
+  return /Google Drive no configurado/i.test((err as Error)?.message ?? '');
+}

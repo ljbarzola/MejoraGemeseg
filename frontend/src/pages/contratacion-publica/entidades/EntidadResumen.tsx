@@ -10,6 +10,7 @@ import {
 import type { CPEntidadCampo } from '../../../types/contratacion-publica';
 import { MESES_ES } from '../../../types/contratacion-publica';
 import EliminarEntidadModal from './EliminarEntidadModal';
+import DocumentosDeEntidad from '../../../components/documentos/biblioteca/DocumentosDeEntidad';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { dinero, formatoDia } from '../../../components/ventas/dashboard/DashboardBits';
 import { ESTADO_COLOR, ESTADO_LABEL, mensajeError } from '../../../utils/entregasCp';
@@ -178,6 +179,8 @@ export default function EntidadResumen({
           </div>
         )}
       </div>
+
+      <DocumentosDeEntidad entidadId={entidad.id} />
 
       <div className="dash-grid dash-grid--2">
         {/* ---------------- documentos por resolver ---------------- */}

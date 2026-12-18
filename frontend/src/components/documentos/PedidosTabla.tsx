@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { BellRing, Search } from 'lucide-react';
+import { BellRing, Search, Send } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
-import { aprobarDocumento, recordarDocumento, rechazarDocumento } from '../../services/contratacion-publica.service';
+import { aprobarDocumento, enviarSolicitud, recordarDocumento, rechazarDocumento } from '../../services/contratacion-publica.service';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
 import RevisionPanel from '../contratacion-publica/RevisionPanel';
 import ParaCelda from './ParaCelda';
+import './biblioteca/documentos.css';
 import TipoPedidoTag from '../contratacion-publica/TipoPedidoTag';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
@@ -16,8 +17,9 @@ import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError } from '../../ut
 import { aRevisable, paraDe, pidioDe } from './documentosComun';
 
 // Entregados (por revisar) primero, luego rechazados, atrasados y pendientes; lo aprobado al final.
+// Los borradores (falta enviarlos) van arriba de todo.
 const prioridadPedido = (f: CPDocumentoBandeja) =>
-  (f.estado === 'ENTREGADO' ? 0 : f.estado === 'RECHAZADO' ? 1 : f.vencida ? 2 : f.estado === 'PENDIENTE' ? 3 : 4) * 1e13 + Date.parse(f.fechaLimite);
+  (f.borrador ? -1 : f.estado === 'ENTREGADO' ? 0 : f.estado === 'RECHAZADO' ? 1 : f.vencida ? 2 : f.estado === 'PENDIENTE' ? 3 : 4) * 1e13 + Date.parse(f.fechaLimite);
 
 /**
  * Lista de pedidos: «Pedidos por mí» (lo que pedí yo, de cualquier área) y la vista de Contratación Pública (todo lo
@@ -49,6 +51,7 @@ export default function PedidosTabla({
   const [search, setSearch] = useState('');
   const [viendoId, setViendoId] = useState<number | null>(null);
   const [recordando, setRecordando] = useState<CPDocumentoBandeja | null>(null);
+  const [enviando, setEnviando] = useState<CPDocumentoBandeja | null>(null);
   const [aviso, setAviso] = useState('');
   const [error, setError] = useState('');
 
@@ -58,7 +61,7 @@ export default function PedidosTabla({
     { key: 'pidio', etiqueta: 'Lo pidió', tipo: 'valores', getValues: (f) => ({ valor: pidioDe(f), etiqueta: pidioDe(f) }) },
     { key: 'responsables', etiqueta: 'Responsables', tipo: 'valores', getValues: (f) => (f.responsablesNombres ?? []).map((n) => ({ valor: n, etiqueta: n })) },
     { key: 'fechaLimite', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaLimite },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO_LABEL[f.estado] }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['BORRADOR', ...Object.keys(ESTADO_LABEL)], getValues: (f) => (f.borrador ? { valor: 'BORRADOR', etiqueta: 'Borrador · falta enviar' } : { valor: f.estado, etiqueta: ESTADO_LABEL[f.estado] }) },
   ]);
 
   const filtradas = cf.filas.filter((f) => {
@@ -137,7 +140,7 @@ export default function PedidosTabla({
                   {ordenadas.map((f) => (
                     <tr key={f.id}>
                       <td>
-                        <span className="truncate" title={f.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{f.nombre}</span>
+                        <span className="truncate" title={f.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{f.nombre}</span>{f.renovacion && <span className="doc-chip" title="Al aprobarlo pasa a ser el documento vigente">Renovación</span>}{f.tipoNombre && !f.renovacion && <span className="doc-chip" style={{ background: '#edf2f7', color: '#4a5568' }} title="Tipo de documento">{f.tipoNombre}</span>}
                         {f.descripcion && <div style={{ fontSize: '0.75rem', color: '#718096' }}>{f.descripcion}</div>}
                       </td>
                       <td>
@@ -157,15 +160,24 @@ export default function PedidosTabla({
                         {f.vencida && <div style={{ color: '#c53030', fontWeight: 700, fontSize: '0.72rem' }}>Vencido</div>}
                       </td>
                       <td>
-                        <span className="status-badge" style={{ background: ESTADO_COLOR[f.estado].bg, color: ESTADO_COLOR[f.estado].fg }}>{ESTADO_LABEL[f.estado]}</span>
+                        {f.borrador ? (
+                          <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>Borrador · falta enviar</span>
+                        ) : (
+                          <span className="status-badge" style={{ background: ESTADO_COLOR[f.estado].bg, color: ESTADO_COLOR[f.estado].fg }}>{ESTADO_LABEL[f.estado]}</span>
+                        )}
                         {f.estado === 'RECHAZADO' && f.motivoRechazo && <div style={{ fontSize: '0.72rem', color: '#c53030', marginTop: 2 }}>{f.motivoRechazo}</div>}
                         {f.estado !== 'PENDIENTE' && f.entregadoPorNombre && <div style={{ fontSize: '0.72rem', color: '#718096', marginTop: 2 }}>Entregó {f.entregadoPorNombre}</div>}
                       </td>
                       <td>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch' }}>
-                          {f.url && (
+                          {(f.url || f.origen === 'NOTA') && (
                             <button className={f.estado === 'ENTREGADO' && f.puedeRevisar ? 'auth-btn' : 'btn-secondary'} style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap', justifyContent: 'center' }} onClick={() => setViendoId(f.id)}>
                               <Search size={13} /> {f.estado === 'ENTREGADO' && f.puedeRevisar ? 'Revisar' : 'Ver detalle'}
+                            </button>
+                          )}
+                          {f.borrador && (
+                            <button className="auth-btn" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap', justifyContent: 'center' }} onClick={() => setEnviando(f)} title="Envía el pedido para que le llegue a quien debe entregarlo">
+                              <Send size={13} /> Enviar
                             </button>
                           )}
                           {f.puedeRevisar && (f.estado === 'PENDIENTE' || f.estado === 'RECHAZADO') && (
@@ -186,13 +198,35 @@ export default function PedidosTabla({
 
       {viendoId !== null && (
         <RevisionPanel
-          items={filas.filter((f) => f.url).map(aRevisable)}
+          items={filas.filter((f) => f.url || f.origen === 'NOTA').map(aRevisable)}
           inicioId={viendoId}
           puedeRevisar={filas.find((f) => f.id === viendoId)?.puedeRevisar ?? false}
           conIA={conIA}
           onClose={() => { setViendoId(null); onRecargar(); }}
-          onAprobar={async (id) => { await aprobarDocumento(id); }}
+          onAprobar={async (id, datos) => { await aprobarDocumento(id, datos); }}
           onRechazar={async (id, motivo) => { await rechazarDocumento(id, motivo); }}
+        />
+      )}
+
+      {enviando && (
+        <ConfirmDialog
+          title="Enviar el pedido"
+          message={`Se enviará todo el pedido de ${paraDe(enviando)} (${filas.filter((x) => x.solicitudId === enviando.solicitudId).length} documento(s)) y se avisará, dentro del sistema y por correo, a quien debe entregarlo. ¿Enviar?`}
+          confirmLabel="Enviar pedido"
+          onCancel={() => setEnviando(null)}
+          onConfirm={async () => {
+            const doc = enviando;
+            setEnviando(null);
+            setError('');
+            try {
+              await enviarSolicitud(doc.solicitudId);
+              setAviso('Pedido enviado. Ya se avisó a quien debe entregarlo.');
+              onRecargar();
+            } catch (err) {
+              console.error(err);
+              setError(mensajeError(err, 'No se pudo enviar el pedido. Inténtalo de nuevo.'));
+            }
+          }}
         />
       )}
 

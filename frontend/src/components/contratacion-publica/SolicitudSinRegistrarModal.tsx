@@ -107,7 +107,7 @@ export default function SolicitudSinRegistrarModal({
     if (!solicitud) return;
     setPanel({
       inicioId: e.id,
-      items: filas.filter((d) => d.url).map((d) => ({
+      items: filas.filter((d) => d.url || d.origen === 'NOTA').map((d) => ({
         id: d.id,
         nombre: d.nombre,
         descripcion: d.descripcion,
@@ -118,6 +118,8 @@ export default function SolicitudSinRegistrarModal({
         vencida: d.vencida,
         origen: d.origen,
         url: d.url,
+        nota: d.notaEntrega ?? null,
+        renovacion: !!d.renovacion,
         motivoRechazo: d.motivoRechazo,
         entregadoPorNombre: d.entregadoPorNombre,
         entregadoAt: d.entregadoAt,
@@ -285,7 +287,7 @@ export default function SolicitudSinRegistrarModal({
             inicioId={panel.inicioId}
             puedeRevisar={canEdit}
             onClose={() => setPanel(null)}
-            onAprobar={async (docId) => { aplicar(await aprobarDocumento(docId)); }}
+            onAprobar={async (docId, datos) => { aplicar(await aprobarDocumento(docId, datos)); }}
             onRechazar={async (docId, motivo) => { aplicar(await rechazarDocumento(docId, motivo)); }}
           />
         </div>

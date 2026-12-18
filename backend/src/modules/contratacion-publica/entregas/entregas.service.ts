@@ -33,7 +33,9 @@ import {
   personasConCorreo,
 } from '../../../common/utils/avisos-correo.util';
 import { PermissionsService } from '../../permissions/permissions.service';
+import { DocumentosService } from '../../documentos/documentos.service';
 import {
+  AprobarEntregaDto,
   CreateEntregaDto,
   CreatePedidoDto,
   CreateSolicitudDto,
@@ -63,6 +65,8 @@ import {
   hoyEcuador,
   nombreMes,
   trasladarFechaAMes,
+  esDriveSinCredenciales,
+  MENSAJE_SIN_DRIVE,
 } from './entregas.util';
 import { cicloDelMes, cicloTextoCorto, corteDeEntidad, type CicloMensual } from '../shared/ciclo.util';
 
@@ -106,6 +110,7 @@ export class EntregasService {
     private readonly notifications: NotificationsService,
     private readonly mail: GmailMailService,
     private readonly permissions: PermissionsService,
+    private readonly documentos: DocumentosService,
   ) {}
 
   // ------------------------------------------------------------ ciclo mensual
@@ -212,6 +217,7 @@ export class EntregasService {
       throw new NotFoundException('Solicitud no encontrada');
     }
     const hoy = hoyEcuador();
+    const extras = await this.extrasDeEntregas(s.entregas.map((x) => x.id));
     const entregas = s.entregas
       .filter(
         (e) =>
@@ -231,6 +237,7 @@ export class EntregasService {
           vencida: estaVencida(e.estado, e.fechaLimite, hoy),
           origen: e.origen,
           url: e.url,
+          ...extras.get(e.id),
           motivoRechazo: e.motivoRechazo,
           entregadoPorNombre: e.entregadoPorNombre,
           entregadoAt: e.entregadoAt,
@@ -352,7 +359,8 @@ export class EntregasService {
    */
   async crearPedido(dto: CreatePedidoDto, actor: Actor) {
     const responsableIds = await this.validarResponsables(dto.responsableIds, actor.companyId);
-    if (responsableIds.length === 0) throw new BadRequestException('Elige a quién se le pide el documento.');
+    // «Adjuntar el vigente»: el documento ya existe y se entrega con el pedido, así que no hace falta pedírselo a nadie.
+    if (responsableIds.length === 0 && !dto.adjuntarVersionId) throw new BadRequestException('Elige a quién se le pide el documento.');
     if (responsableIds.includes(actor.userId)) {
       throw new BadRequestException('No puedes pedirte un documento a ti mismo. Quita tu nombre de la lista.');
     }
@@ -360,6 +368,15 @@ export class EntregasService {
       throw new BadRequestException('La fecha límite ya pasó. Elige hoy o una fecha posterior.');
     }
     if (dto.departmentId) await this.validarDepartamento(dto.departmentId);
+    // Tipo de documento y, en una renovación, el documento que se renueva (su tipo manda).
+    let tipoId: number | null = null;
+    if (dto.documentoId) {
+      const doc = await this.documentos.documentoParaRenovar(actor.companyId, dto.documentoId);
+      tipoId = doc.tipoId;
+    } else if (dto.tipoId) {
+      tipoId = (await this.documentos.tipoDePedido(actor.companyId, dto.tipoId)).id;
+    }
+    if (dto.adjuntarVersionId && !tipoId) throw new BadRequestException('Elige el tipo de documento para adjuntar el vigente.');
     const fecha = fechaDesdeTexto(dto.fechaLimite);
 
     const persona = await this.prisma.user.findFirst({
@@ -384,9 +401,13 @@ export class EntregasService {
         responsables: { create: responsableIds.map((userId) => ({ userId })) },
       },
     });
+    await this.anotarTipo(creada.id, tipoId, dto.documentoId ?? null);
+    if (dto.adjuntarVersionId) {
+      await this.entregarConVigente(creada.id, { solicitud: s, nombre: creada.nombre }, dto.adjuntarVersionId, actor);
+    }
     const quien = persona?.fullName ?? 'Alguien';
     const paraQue = areaPide ? (areaPide === SIN_AREA ? '' : `(${areaPide})`) : `para ${textoPara(s)}`;
-    await this.avisar(responsableIds, actor.companyId, {
+    if (responsableIds.length > 0) await this.avisar(responsableIds, actor.companyId, {
       titulo: 'Nuevo documento por entregar',
       mensaje: `${quien} te pide "${creada.nombre}"${paraQue ? ` ${paraQue}` : ''}. Vence el ${formatoFecha(creada.fechaLimite)}.`,
       link: this.linkResponsable(),
@@ -574,6 +595,8 @@ export class EntregasService {
       actor.companyId,
     );
     if (dto.departmentId) await this.validarDepartamento(dto.departmentId);
+    const tipoId = dto.tipoId ? (await this.documentos.tipoDePedido(actor.companyId, dto.tipoId)).id : null;
+    if (dto.adjuntarVersionId && !tipoId) throw new BadRequestException('Elige el tipo de documento para adjuntar el vigente.');
 
     const creada = await this.prisma.cPEntregaDocumento.create({
       data: {
@@ -588,7 +611,9 @@ export class EntregasService {
         responsables: { create: responsableIds.map((userId) => ({ userId })) },
       },
     });
-    if (s.estado === 'ENVIADA') {
+    await this.anotarTipo(creada.id, tipoId, null);
+    if (dto.adjuntarVersionId) await this.entregarConVigente(creada.id, { solicitud: s, nombre: creada.nombre }, dto.adjuntarVersionId, actor);
+    if (s.estado === 'ENVIADA' && !dto.adjuntarVersionId) {
       await this.avisar(responsableIds, actor.companyId, {
         titulo: 'Nuevo documento por entregar',
         mensaje: `Se te asignó "${creada.nombre}" para ${textoPara(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Vence el ${formatoFecha(creada.fechaLimite)}.`,
@@ -761,6 +786,8 @@ export class EntregasService {
       );
       return { url };
     } catch (err) {
+      // Sin credenciales de Drive (equipo de pruebas): mensaje corto en vez del técnico.
+      if (esDriveSinCredenciales(err)) throw new ServiceUnavailableException(MENSAJE_SIN_DRIVE);
       // Mensajes ya pensados para la persona (p. ej. falta la carpeta raíz).
       if (err instanceof BadRequestException) throw err;
       this.logger.error(
@@ -775,8 +802,28 @@ export class EntregasService {
   async entregar(id: number, dto: EntregarDto, actor: Actor) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
-    const url = dto.url.trim();
-    if (!/^https?:\/\/\S+$/i.test(url)) {
+    const extra = (await this.extrasDeEntregas([id])).get(id);
+    let origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' = dto.origen;
+    let url: string | null = (dto.url ?? '').trim();
+    let notaEntrega: string | null = null;
+    let versionUsada: number | null = null;
+    if (dto.usarVersionId) {
+      // «Usar el vigente»: lo entregado es el documento vigente de la empresa (no vale en una renovación: ahí hay que traer uno nuevo).
+      if (extra?.documentoId) throw new BadRequestException('Este pedido es una renovación: entrega el documento nuevo, no el vigente.');
+      const r = await this.resolverVigente(e, dto.usarVersionId, actor.companyId);
+      origen = r.origen;
+      url = r.url;
+      notaEntrega = r.nota;
+      versionUsada = dto.usarVersionId;
+    } else if (origen === 'NOTA') {
+      // Sin archivo: solo si el tipo de documento no lo exige.
+      if (extra?.tipoExigeArchivo) {
+        throw new BadRequestException('Este documento exige un archivo o un enlace. Sube el archivo o pega el enlace.');
+      }
+      notaEntrega = (dto.nota ?? '').trim();
+      if (notaEntrega.length < 3) throw new BadRequestException('Escribe una nota que diga qué entregas (por ejemplo «Carpeta lista en la oficina»).');
+      url = null;
+    } else if (!/^https?:\/\/\S+$/i.test(url)) {
       throw new BadRequestException(
         'El enlace no es válido. Debe empezar con http:// o https://.',
       );
@@ -785,7 +832,7 @@ export class EntregasService {
     // "Reemplazar el anterior": se borra ANTES de registrar. Si Drive falla, no se
     // registra nada y la persona puede reintentar (o elegir conservar ambos).
     if (dto.reemplazarAnterior) {
-      await this.borrarArchivoAnterior(e, url, actor.companyId);
+      await this.borrarArchivoAnterior(e, url ?? '', actor.companyId);
     }
 
     const persona = await this.prisma.user.findUnique({
@@ -797,7 +844,7 @@ export class EntregasService {
         where: { id },
         data: {
           estado: 'ENTREGADO',
-          origen: dto.origen,
+          origen,
           url,
           motivoRechazo: null,
           entregadoPorId: actor.userId,
@@ -812,12 +859,13 @@ export class EntregasService {
         data: {
           entregaId: id,
           accion: 'ENTREGADO',
-          origen: dto.origen,
+          origen,
           usuarioId: actor.userId,
           usuarioNombre: persona?.fullName ?? null,
         },
       }),
     ]);
+    await this.prisma.$executeRaw`UPDATE "CPEntregaDocumento" SET "notaEntrega" = ${notaEntrega}::text, "versionId" = ${versionUsada}::int WHERE "id" = ${id}`;
     const s = e.solicitud;
     // A todo el personal de Contratación Pública que revisa (no solo a quien
     // creó la solicitud, que podía estar ausente) y solo por campana.
@@ -888,7 +936,7 @@ export class EntregasService {
     }
   }
 
-  async aprobar(id: number, actor: Actor) {
+  async aprobar(id: number, actor: Actor, datos: AprobarEntregaDto = {}) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeGestionar(e, actor);
     if (e.estado !== 'ENTREGADO') {
@@ -896,10 +944,22 @@ export class EntregasService {
         'Solo se puede aprobar un documento que ya fue entregado.',
       );
     }
+    // Un pedido ligado a un documento («Renovar»): lo entregado pasa a ser la versión vigente. Se comprueba ANTES de aprobar
+    // (hace falta la fecha de vencimiento nueva) para no dejar el pedido aprobado y el documento sin actualizar.
+    const plan = await this.documentos.planDeAprobacion(actor.companyId, id, datos);
     const revisor = await this.marcarRevision(id, actor, {
       estado: 'APROBADO',
       motivoRechazo: null,
     });
+    let falloDocumento = false;
+    if (plan) {
+      try {
+        await this.documentos.aplicarAprobacion(plan, revisor);
+      } catch (err) {
+        falloDocumento = true;
+        this.logger.error(`Se aprobó el pedido ${id} pero no se pudo actualizar el documento ${plan.documentoId}: ${(err as Error).message}`);
+      }
+    }
     await this.avisar(
       e.responsables.map((r) => r.userId),
       actor.companyId,
@@ -910,6 +970,9 @@ export class EntregasService {
         correo: false,
       },
     );
+    if (falloDocumento) {
+      throw new ServiceUnavailableException('Se aprobó el pedido, pero no se pudo actualizar el documento. Actualízalo desde la pestaña «Documentos».');
+    }
     return this.respuestaDeRevision(e, actor);
   }
 
@@ -1174,6 +1237,7 @@ export class EntregasService {
         solicitud: {
           select: {
             id: true,
+            createdBy: true,
             anio: true,
             mes: true,
             entidadId: true,
@@ -1185,6 +1249,8 @@ export class EntregasService {
       },
     });
     const cortes = await this.cortesPorEntidad(actor.companyId, idsDeEntidades(filas.map((f) => f.solicitud.entidadId)));
+    const quienPidio = await this.quienPidio(filas);
+    const extras = await this.extrasDeEntregas(filas.map((f) => f.id));
     const orden = (f: (typeof filas)[number]) =>
       f.estado === 'RECHAZADO' ? 0 : estaVencida(f.estado, f.fechaLimite, hoy) ? 1 : 2;
     return filas
@@ -1206,12 +1272,13 @@ export class EntregasService {
         // y pregunte si se reemplaza o se conservan ambos.
         origen: f.origen,
         url: f.url,
+        ...extras.get(f.id),
         entregadoPorNombre: f.entregadoPorNombre,
         entregadoAt: f.entregadoAt,
         revisadoPorNombre: f.revisadoPorNombre,
         revisadoAt: f.revisadoAt,
         areaPide: f.solicitud.areaPide,
-        pedidoPorNombre: f.pedidoPorNombre,
+        pedidoPorNombre: quienPidio(f),
         solicitudId: f.solicitud.id,
         anio: f.solicitud.anio,
         mes: f.solicitud.mes,
@@ -1224,13 +1291,37 @@ export class EntregasService {
   }
 
   /**
+   * Quién pidió cada documento. Los pedidos hechos antes de que se guardara ese dato (`pedidoPorNombre` vacío) salen
+   * con quien creó la solicitud, que en Contratación Pública es quien los pidió. Una sola consulta para toda la lista.
+   */
+  private async quienPidio(
+    filas: { pedidoPorId: number | null; pedidoPorNombre: string | null; solicitud: { createdBy: number } }[],
+  ): Promise<(f: { pedidoPorId: number | null; pedidoPorNombre: string | null; solicitud: { createdBy: number } }) => string | null> {
+    const idDe = (f: { pedidoPorId: number | null; solicitud: { createdBy: number } }) => f.pedidoPorId ?? f.solicitud.createdBy;
+    const faltan = [...new Set(filas.filter((f) => !f.pedidoPorNombre?.trim()).map(idDe))];
+    const nombres = new Map<number, string>();
+    if (faltan.length > 0) {
+      const usuarios = await this.prisma.user.findMany({
+        where: { id: { in: faltan } },
+        select: { id: true, fullName: true },
+      });
+      for (const u of usuarios) nombres.set(u.id, u.fullName);
+    }
+    return (f) => f.pedidoPorNombre?.trim() || nombres.get(idDe(f)) || null;
+  }
+
+  /**
    * Vista de Contratación Pública de TODOS los pedidos en curso (enviados y sin aprobar): pendientes, entregados,
    * rechazados y atrasados, de cualquier entidad, proceso o general, con quién debe entregar cada uno.
    */
   async listarPedidos(actor: Actor) {
     return this.filasDePedidos(actor, {
       estado: { in: ['PENDIENTE', 'ENTREGADO', 'RECHAZADO'] },
-      solicitud: { companyId: actor.companyId, estado: 'ENVIADA', areaPide: null },
+      OR: [
+        { solicitud: { companyId: actor.companyId, estado: 'ENVIADA', areaPide: null } },
+        // Los borradores solo los ve quien los creó: les falta «Enviar» para que le llegue el aviso a quien debe entregar.
+        { solicitud: { companyId: actor.companyId, estado: 'BORRADOR', areaPide: null, createdBy: actor.userId } },
+      ],
     });
   }
 
@@ -1239,9 +1330,23 @@ export class EntregasService {
    * para aprobarlos o rechazarlos y recordar a quien debe entregarlos.
    */
   async listarPedidosMios(actor: Actor) {
+    // Los pedidos viejos no guardaron quién pidió cada documento (`pedidoPorId` vacío): son de quien creó la solicitud.
+    const mio = {
+      OR: [
+        { pedidoPorId: actor.userId },
+        { pedidoPorId: null, solicitud: { createdBy: actor.userId } },
+      ],
+    };
     return this.filasDePedidos(actor, {
-      pedidoPorId: actor.userId,
-      solicitud: { companyId: actor.companyId, estado: 'ENVIADA' },
+      AND: [
+        mio,
+        {
+          OR: [
+            { solicitud: { companyId: actor.companyId, estado: 'ENVIADA' } },
+            { solicitud: { companyId: actor.companyId, estado: 'BORRADOR' } },
+          ],
+        },
+      ],
     });
   }
 
@@ -1254,6 +1359,8 @@ export class EntregasService {
         solicitud: {
           select: {
             id: true,
+            createdBy: true,
+            estado: true,
             anio: true,
             mes: true,
             entidadId: true,
@@ -1265,8 +1372,10 @@ export class EntregasService {
       },
     });
     const cortes = await this.cortesPorEntidad(actor.companyId, idsDeEntidades(filas.map((f) => f.solicitud.entidadId)));
+    const quienPidio = await this.quienPidio(filas);
+    const extras = await this.extrasDeEntregas(filas.map((f) => f.id));
     const orden = (f: (typeof filas)[number]) =>
-      f.estado === 'RECHAZADO' ? 0 : estaVencida(f.estado, f.fechaLimite, hoy) ? 1 : f.estado === 'ENTREGADO' ? 2 : f.estado === 'PENDIENTE' ? 3 : 4;
+      f.solicitud.estado === 'BORRADOR' ? -1 : f.estado === 'RECHAZADO' ? 0 : estaVencida(f.estado, f.fechaLimite, hoy) ? 1 : f.estado === 'ENTREGADO' ? 2 : f.estado === 'PENDIENTE' ? 3 : 4;
     return filas
       .sort((a, b) => orden(a) - orden(b) || a.fechaLimite.getTime() - b.fechaLimite.getTime() || a.id - b.id)
       .map((f) => ({
@@ -1279,14 +1388,19 @@ export class EntregasService {
         motivoRechazo: f.motivoRechazo,
         origen: f.origen,
         url: f.url,
+        ...extras.get(f.id),
         entregadoPorNombre: f.entregadoPorNombre,
         entregadoAt: f.entregadoAt,
         revisadoPorNombre: f.revisadoPorNombre,
         revisadoAt: f.revisadoAt,
         responsablesNombres: f.responsables.map((r) => r.user.fullName),
         areaPide: f.solicitud.areaPide,
-        pedidoPorNombre: f.pedidoPorNombre,
-        puedeRevisar: puedeGestionarPedido({ pedidoPorId: f.pedidoPorId, solicitud: f.solicitud }, actor),
+        pedidoPorNombre: quienPidio(f),
+        // Un borrador no se revisa: primero hay que enviarlo.
+        borrador: f.solicitud.estado === 'BORRADOR',
+        puedeRevisar:
+          f.solicitud.estado === 'ENVIADA' &&
+          puedeGestionarPedido({ pedidoPorId: f.pedidoPorId ?? f.solicitud.createdBy, solicitud: f.solicitud }, actor),
         solicitudId: f.solicitud.id,
         anio: f.solicitud.anio,
         mes: f.solicitud.mes,
@@ -1312,6 +1426,7 @@ export class EntregasService {
         solicitud: {
           select: {
             id: true,
+            createdBy: true,
             anio: true,
             mes: true,
             entidadId: true,
@@ -1322,10 +1437,14 @@ export class EntregasService {
       },
     });
     const cortes = await this.cortesPorEntidad(actor.companyId, idsDeEntidades(filas.map((f) => f.solicitud.entidadId)));
+    const quienPidio = await this.quienPidio(filas);
+    const extras = await this.extrasDeEntregas(filas.map((f) => f.id));
     return filas.map((f) => ({
       id: f.id,
       nombre: f.nombre,
       descripcion: f.descripcion,
+      ...extras.get(f.id),
+      pedidoPorNombre: quienPidio(f),
       departmentName: f.department?.name ?? null,
       estado: f.estado,
       fechaLimite: f.fechaLimite.toISOString().slice(0, 10),
@@ -1346,6 +1465,116 @@ export class EntregasService {
       sinRegistrar: f.solicitud.entidadId === null,
       tipoPedido: tipoDeSolicitud(f.solicitud),
     }));
+  }
+
+  // ------------------------------------------------- unión con «Documentos»
+
+  /** Guarda de qué tipo es lo pedido y, en una renovación, a qué documento se refiere (columnas aditivas, sin modelo Prisma). */
+  private async anotarTipo(entregaId: number, tipoId: number | null, documentoId: number | null) {
+    if (tipoId === null && documentoId === null) return;
+    await this.prisma.$executeRaw`UPDATE "CPEntregaDocumento" SET "tipoId" = ${tipoId}::int, "documentoId" = ${documentoId}::int WHERE "id" = ${entregaId}`;
+  }
+
+  /**
+   * Lo que cada documento pedido sabe de «Documentos»: su tipo (y si exige archivo), el documento que renueva y la nota de entrega.
+   * Si la tabla de tipos no está disponible, los pedidos siguen funcionando sin estos datos.
+   */
+  private async extrasDeEntregas(ids: number[]) {
+    const out = new Map<
+      number,
+      { tipoId: number | null; tipoNombre: string | null; tipoExigeArchivo: boolean; documentoId: number | null; renovacion: boolean; notaEntrega: string | null }
+    >();
+    if (ids.length === 0) return out;
+    try {
+      const filas = await this.prisma.$queryRaw<
+        { id: number; tipoId: number | null; tipoNombre: string | null; exigeArchivo: boolean | null; documentoId: number | null; versionId: number | null; notaEntrega: string | null }[]
+      >`
+        SELECT e."id", e."tipoId", t."nombre" AS "tipoNombre", t."exigeArchivo", e."documentoId", e."versionId", e."notaEntrega"
+        FROM "CPEntregaDocumento" e LEFT JOIN "DocTipo" t ON t."id" = e."tipoId"
+        WHERE e."id" = ANY(${ids}::int[])`;
+      for (const f of filas) {
+        out.set(f.id, {
+          tipoId: f.tipoId,
+          tipoNombre: f.tipoNombre,
+          tipoExigeArchivo: !!f.exigeArchivo,
+          documentoId: f.documentoId,
+          renovacion: f.documentoId !== null && f.versionId === null,
+          notaEntrega: f.notaEntrega,
+        });
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudieron leer los datos de tipo de los pedidos: ${(err as Error).message}`);
+    }
+    return out;
+  }
+
+  /**
+   * «Usar el vigente»: lo que se entrega es la versión vigente de un documento de la empresa. Archivo → se copia a la carpeta
+   * del mes del pedido si todavía no está ahí (así la vista previa y el borrado de archivos funcionan igual que con un archivo
+   * subido); enlace → el mismo enlace; nota → la misma nota. Sin credenciales de Drive, falla con un mensaje corto.
+   */
+  private async resolverVigente(
+    e: { solicitud: { entidadId: number | null; areaPide?: string | null; anio: number; mes: number; entidadNombre: string | null; entidad?: { nombre: string } | null }; nombre: string },
+    versionId: number,
+    companyId: number,
+  ): Promise<{ origen: 'ARCHIVO' | 'ENLACE' | 'NOTA'; url: string | null; nota: string | null }> {
+    const v = await this.documentos.versionDeEmpresa(companyId, versionId);
+    if (v.driveFileId) {
+      try {
+        const baseFolder = await this.carpetaBaseParaSubir(e.solicitud, companyId);
+        const mesFolder = await this.asegurarSubcarpeta(baseFolder, `${e.solicitud.anio}-${String(e.solicitud.mes).padStart(2, '0')}`);
+        const meta = await this.driveService.getFileMetadata(v.driveFileId);
+        if (!meta.trashed && meta.parents.includes(mesFolder)) {
+          return { origen: 'ARCHIVO', url: `https://drive.google.com/file/d/${v.driveFileId}/view`, nota: null };
+        }
+        const bytes = await this.documentos.bytesDeDrive(v.driveFileId);
+        const { url } = await this.driveService.uploadFile(
+          mesFolder,
+          bytes,
+          `${nombreCarpeta(e.nombre)} - ${v.archivoNombre ?? 'documento'}`,
+          v.archivoMime ?? 'application/octet-stream',
+        );
+        return { origen: 'ARCHIVO', url, nota: null };
+      } catch (err) {
+        if (esDriveSinCredenciales(err)) throw new ServiceUnavailableException(MENSAJE_SIN_DRIVE);
+        if (err instanceof HttpException) throw err;
+        this.logger.error(`No se pudo copiar el documento vigente ${versionId} a la carpeta del mes: ${(err as Error).message}`);
+        throw new ServiceUnavailableException('No se pudo copiar el archivo en Google Drive. Intenta de nuevo.');
+      }
+    }
+    if (v.enlace) return { origen: 'ENLACE', url: v.enlace, nota: null };
+    return { origen: 'NOTA', url: null, nota: v.nota ?? 'Documento vigente de la empresa.' };
+  }
+
+  /**
+   * «Adjuntar el vigente» al pedir: el pedido nace ya entregado con el documento vigente de la empresa (queda por aprobar
+   * por quien lo pidió, que es quien lo adjuntó). Si algo falla el pedido queda pendiente y se avisa del motivo.
+   */
+  private async entregarConVigente(
+    entregaId: number,
+    e: { solicitud: { entidadId: number | null; areaPide?: string | null; anio: number; mes: number; entidadNombre: string | null; entidad?: { nombre: string } | null }; nombre: string },
+    versionId: number,
+    actor: Actor,
+  ) {
+    const r = await this.resolverVigente(e, versionId, actor.companyId);
+    const persona = await this.nombreDe(actor);
+    await this.prisma.$transaction([
+      this.prisma.cPEntregaDocumento.update({
+        where: { id: entregaId },
+        data: {
+          estado: 'ENTREGADO',
+          origen: r.origen,
+          url: r.url,
+          entregadoPorId: actor.userId,
+          entregadoPorNombre: persona,
+          entregadoAt: new Date(),
+        },
+      }),
+      this.prisma.cPEntregaHistorial.create({
+        data: { entregaId, accion: 'ENTREGADO', origen: r.origen, usuarioId: actor.userId, usuarioNombre: persona },
+      }),
+    ]);
+    await this.prisma.$executeRaw`UPDATE "CPEntregaDocumento" SET "notaEntrega" = ${r.nota}::text, "versionId" = ${versionId}::int WHERE "id" = ${entregaId}`;
   }
 
   // ------------------------------------------------------------------ carpeta

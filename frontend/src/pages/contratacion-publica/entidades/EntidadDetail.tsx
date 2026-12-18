@@ -233,7 +233,7 @@ export default function EntidadDetail() {
   const abrirPanel = (e: CPEntregaDocumento) => {
     if (!solicitud) return;
     const items: DocumentoRevisable[] = filasDocs
-      .filter((d) => d.url)
+      .filter((d) => d.url || d.origen === 'NOTA')
       .map((d) => ({
         id: d.id,
         nombre: d.nombre,
@@ -245,6 +245,8 @@ export default function EntidadDetail() {
         vencida: d.vencida,
         origen: d.origen,
         url: d.url,
+        nota: d.notaEntrega ?? null,
+        renovacion: !!d.renovacion,
         motivoRechazo: d.motivoRechazo,
         entregadoPorNombre: d.entregadoPorNombre,
         entregadoAt: d.entregadoAt,
@@ -630,7 +632,7 @@ export default function EntidadDetail() {
           inicioId={panel.inicioId}
           puedeRevisar={canEdit}
           onClose={() => setPanel(null)}
-          onAprobar={async (docId) => { aplicarSolicitud(await aprobarDocumento(docId)); }}
+          onAprobar={async (docId, datos) => { aplicarSolicitud(await aprobarDocumento(docId, datos)); }}
           onRechazar={async (docId, motivo) => { aplicarSolicitud(await rechazarDocumento(docId, motivo)); }}
         />
       )}

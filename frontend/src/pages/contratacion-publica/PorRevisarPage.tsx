@@ -33,6 +33,8 @@ const aRevisable = (f: CPDocumentoBandeja): DocumentoRevisable => ({
   vencida: f.vencida,
   origen: f.origen ?? null,
   url: f.url ?? null,
+  nota: f.notaEntrega ?? null,
+  renovacion: !!f.renovacion,
   motivoRechazo: f.motivoRechazo,
   entregadoPorNombre: f.entregadoPorNombre ?? null,
   entregadoAt: f.entregadoAt ?? null,
@@ -237,7 +239,7 @@ export default function PorRevisarPage() {
           inicioId={panel.inicioId}
           puedeRevisar
           onClose={cerrarPanel}
-          onAprobar={async (id) => { await aprobarDocumento(id); }}
+          onAprobar={async (id, datos) => { await aprobarDocumento(id, datos); }}
           onRechazar={async (id, motivo) => { await rechazarDocumento(id, motivo); }}
         />
       )}

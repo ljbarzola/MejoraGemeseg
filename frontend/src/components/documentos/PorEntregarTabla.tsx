@@ -6,6 +6,7 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import EntregarModal from '../contratacion-publica/EntregarModal';
 import RevisionPanel from '../contratacion-publica/RevisionPanel';
 import ParaCelda from './ParaCelda';
+import './biblioteca/documentos.css';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -99,7 +100,7 @@ export default function PorEntregarTabla({
                 {ordenadas.map((f) => (
                   <tr key={f.id}>
                     <td>
-                      <span className="truncate" title={f.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{f.nombre}</span>
+                      <span className="truncate" title={f.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{f.nombre}</span>{f.renovacion && <span className="doc-chip" title="Al aprobarlo pasa a ser el documento vigente">Renovación</span>}{f.tipoNombre && !f.renovacion && <span className="doc-chip" style={{ background: '#edf2f7', color: '#4a5568' }} title="Tipo de documento">{f.tipoNombre}</span>}
                       {f.descripcion && <div style={{ fontSize: '0.75rem', color: '#718096' }}>{f.descripcion}</div>}
                     </td>
                     <td><ParaCelda f={f} /></td>
@@ -118,7 +119,7 @@ export default function PorEntregarTabla({
                     </td>
                     <td>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch' }}>
-                        {f.url && (
+                        {(f.url || f.origen === 'NOTA') && (
                           <button className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap', justifyContent: 'center' }} onClick={() => setViendoId(f.id)}>
                             <Search size={13} /> Ver detalle
                           </button>
@@ -138,7 +139,7 @@ export default function PorEntregarTabla({
 
       {viendoId !== null && (
         <RevisionPanel
-          items={filas.filter((f) => f.url).map(aRevisable)}
+          items={filas.filter((f) => f.url || f.origen === 'NOTA').map(aRevisable)}
           inicioId={viendoId}
           puedeRevisar={false}
           conIA={false}

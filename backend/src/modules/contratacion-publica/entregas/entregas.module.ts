@@ -4,6 +4,7 @@ import { PermissionsModule } from '../../permissions/permissions.module';
 import { PersonalModule } from '../../personal/personal.module';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { MailModule } from '../../mail/mail.module';
+import { DocumentosModule } from '../../documentos/documentos.module';
 import { AgentsModule } from '../../agents/agents.module';
 import { GoogleAuthService } from '../../../common/services/google-auth.service';
 import { CPEntidadesModule } from '../entidades/entidades.module';
@@ -24,6 +25,7 @@ import { EntregaRevisorController } from './revision-ia/entrega-revisor.controll
     NotificationsModule,
     MailModule,
     AgentsModule,
+    DocumentosModule,
   ],
   controllers: [EntregasController, EntregasCronController, EntregaRevisorController],
   providers: [

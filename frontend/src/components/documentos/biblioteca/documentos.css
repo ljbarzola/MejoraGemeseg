@@ -1,0 +1,18 @@
+/* Documentos (2026-12-18): lista con semáforo, ventanas y «Por provincia». Usa las variables del dashboard (--v-suave, --v-linea). */
+.doc-nombre-texto { font-weight: 700; color: var(--azul-oscuro); overflow-wrap: anywhere; }
+.doc-nombre small { display: block; margin-top: 2px; font-size: 0.76rem; font-weight: 400; color: var(--v-suave); }
+.doc-nombre small:empty { display: none; }
+.doc-acciones { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.doc-ayuda { margin: 0 0 14px; font-size: 0.88rem; color: var(--v-suave); line-height: 1.5; }
+.doc-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #ebf8ff; color: #2a4365; white-space: nowrap; }
+.doc-umbral { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; font-size: 0.9rem; }
+.doc-umbral input { width: 110px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 10px; font: inherit; }
+.doc-umbral small { color: var(--v-suave); }
+.doc-parecidos { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid #fbd38d; font-size: 0.82rem; color: #744210; }
+.doc-parecidos button { margin: 4px 6px 0 0; }
+.doc-renovar-desde { font-size: 0.8rem; color: var(--v-suave); margin-top: 4px; }
+.doc-renovar-desde b { color: var(--azul-oscuro); }
+.doc-dias-aviso { display: flex; flex-wrap: wrap; gap: 6px; }
+.doc-dias-aviso label { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: 0.85rem; }
+.doc-bloque-vigente { border: 1px solid #c6f6d5; background: #f0fff4; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; }
+.doc-bloque-vigente label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; cursor: pointer; padding: 4px 0; }

@@ -4,6 +4,8 @@ import { EntregasService } from './entregas.service';
 import {
   nombreDeSolicitud,
   RUTA_MIS_DOCUMENTOS,
+  RUTA_PEDIDOS_CP,
+  borradorTocaRecordatorio,
   textoPara,
   DIAS_AVISO_PREVIO,
   diasEntre,
@@ -16,6 +18,8 @@ import {
 export interface ResultadoRecordatorios {
   documentos: number;
   personas: number;
+  /** Pedidos en borrador sin enviar de los que se avisó a quien los creó. */
+  borradores: number;
 }
 
 /**
@@ -96,9 +100,49 @@ export class EntregasRecordatoriosService {
         data: { ultimoRecordatorioAt: ahora },
       });
     }
+    const borradores = await this.recordarBorradores(ahora);
     this.logger.log(
-      `Recordatorios: ${tocan.length} documento(s), ${porPersona.size} persona(s).`,
+      `Recordatorios: ${tocan.length} documento(s), ${porPersona.size} persona(s), ${borradores} borrador(es).`,
     );
-    return { documentos: tocan.length, personas: porPersona.size };
+    return { documentos: tocan.length, personas: porPersona.size, borradores };
+  }
+
+  /**
+   * Un pedido que se armó pero no se envió no le llega a nadie: a quien lo creó se le recuerda en la campana (sin correo)
+   * cuando lleva 2 días sin enviarse y cada 2 días mientras siga igual. Solo cuenta si ya tiene algún documento.
+   */
+  private async recordarBorradores(ahora: Date): Promise<number> {
+    try {
+      const filas = await this.prisma.$queryRaw<
+        { id: number; createdBy: number; companyId: number; createdAt: Date; recordatorioBorradorAt: Date | null; documentos: number }[]
+      >`
+        SELECT s."id", s."createdBy", s."companyId", s."createdAt", s."recordatorioBorradorAt",
+               (SELECT count(*)::int FROM "CPEntregaDocumento" e WHERE e."solicitudId" = s."id") AS "documentos"
+        FROM "CPSolicitudMensual" s
+        WHERE s."estado" = 'BORRADOR' AND s."areaPide" IS NULL`;
+      let avisados = 0;
+      for (const f of filas) {
+        if (f.documentos === 0 || !borradorTocaRecordatorio(f.createdAt, f.recordatorioBorradorAt, ahora)) continue;
+        const s = await this.prisma.cPSolicitudMensual.findUnique({
+          where: { id: f.id },
+          select: { id: true, anio: true, mes: true, entidadNombre: true, entidad: { select: { nombre: true } } },
+        });
+        if (!s) continue;
+        const dias = Math.max(1, Math.floor((ahora.getTime() - f.createdAt.getTime()) / 86_400_000));
+        await this.entregas.avisar([f.createdBy], f.companyId, {
+          titulo: 'Pedido sin enviar',
+          mensaje: `Tienes un pedido en borrador para ${textoPara(s)} (${nombreMes(s.mes)} de ${s.anio}) desde hace ${dias} días: ${f.documentos === 1 ? 'su documento' : `sus ${f.documentos} documentos`} no se ${f.documentos === 1 ? 'ha' : 'han'} pedido todavía. Envíalo para que se avise a quien debe entregarlo.`,
+          link: RUTA_PEDIDOS_CP,
+          correo: false,
+        });
+        await this.prisma.$executeRaw`UPDATE "CPSolicitudMensual" SET "recordatorioBorradorAt" = ${ahora} WHERE "id" = ${f.id}`;
+        avisados++;
+      }
+      return avisados;
+    } catch (err) {
+      // Un fallo aquí no debe frenar los recordatorios de entregas.
+      this.logger.warn(`No se pudieron revisar los pedidos en borrador: ${(err as Error).message}`);
+      return 0;
+    }
   }
 }

@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import FileOrLinkInput from '../common/FileOrLinkInput';
 import ErrorBanner from '../common/ErrorBanner';
 import HistorialEntrega from './HistorialEntrega';
+import { getVigentes } from '../../services/documentos.service';
+import type { DocumentoVigente } from '../../types/documentos';
 import { entregarDocumento, pedirRevisionIA, subirArchivoEntrega } from '../../services/contratacion-publica.service';
 import type { CPEstadoEntrega, CPSolicitudMensual } from '../../types/contratacion-publica';
 import { ARCHIVOS_ACEPTADOS, formatoFecha, mensajeError } from '../../utils/entregasCp';
@@ -16,7 +18,12 @@ export interface DocumentoPorEntregar {
   estado: CPEstadoEntrega;
   motivoRechazo: string | null;
   /** 'ARCHIVO' = ya hay un archivo entregado antes en Drive (se pregunta si se reemplaza). */
-  origen?: 'ARCHIVO' | 'ENLACE' | null;
+  origen?: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
+  /** Datos de «Documentos»: de qué tipo es lo pedido, si exige archivo y si es la renovación de un documento. */
+  tipoId?: number | null;
+  tipoNombre?: string | null;
+  tipoExigeArchivo?: boolean;
+  renovacion?: boolean;
 }
 
 export default function EntregarModal({
@@ -29,6 +36,15 @@ export default function EntregarModal({
   onEntregada: (s: CPSolicitudMensual) => void;
 }) {
   const [url, setUrl] = useState('');
+  const [modo, setModo] = useState<'archivo' | 'nota' | 'vigente'>('archivo');
+  const [nota, setNota] = useState('');
+  const [vigentes, setVigentes] = useState<DocumentoVigente[]>([]);
+  const [versionElegida, setVersionElegida] = useState<number | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+  // Entregar sin archivo (solo una nota) vale cuando el tipo de documento no exige archivo; «Usar el vigente», cuando ya hay uno
+  // de ese tipo (no en una renovación: ahí hay que traer el documento nuevo).
+  const puedeNota = !entrega.tipoExigeArchivo;
+  const puedeVigente = !!entrega.tipoId && !entrega.renovacion && vigentes.length > 0;
   const [origen, setOrigen] = useState<'ARCHIVO' | 'ENLACE'>('ARCHIVO');
   const subioArchivo = useRef(false);
   const [guardando, setGuardando] = useState(false);
@@ -38,9 +54,19 @@ export default function EntregarModal({
   const hayAnterior = entrega.origen === 'ARCHIVO';
   const [queHacerConAnterior, setQueHacerConAnterior] = useState<'reemplazar' | 'conservar' | null>(null);
 
+  useEffect(() => {
+    if (!entrega.tipoId || entrega.renovacion) return;
+    getVigentes(entrega.tipoId).then(setVigentes).catch((err) => console.error(err));
+  }, [entrega.tipoId, entrega.renovacion]);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
+
   const entregar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (!url.trim()) { setError('Sube un archivo o pega un enlace.'); return; }
+    if (modo === 'archivo' && !url.trim()) { setError('Sube un archivo o pega un enlace.'); return; }
+    if (modo === 'nota' && nota.trim().length < 3) { setError('Escribe una nota que diga qué entregas (por ejemplo «Carpeta lista en la oficina»).'); return; }
+    if (modo === 'vigente' && versionElegida === null) { setError('Elige cuál documento vigente entregas.'); return; }
     if (hayAnterior && !queHacerConAnterior) {
       setError('Elige qué hacer con el archivo anterior: reemplazarlo o conservar ambos.');
       return;
@@ -48,16 +74,19 @@ export default function EntregarModal({
     setGuardando(true);
     setError('');
     try {
+      const base = modo === 'nota' ? { origen: 'NOTA' as const, nota: nota.trim() }
+        : modo === 'vigente' ? { origen: 'ARCHIVO' as const, usarVersionId: versionElegida ?? undefined }
+        : { origen, url: url.trim() };
       const entregada = await entregarDocumento(entrega.id, {
-        origen,
-        url: url.trim(),
+        ...base,
         ...(hayAnterior ? { reemplazarAnterior: queHacerConAnterior === 'reemplazar' } : {}),
       });
       // El agente revisor lee el archivo mientras la persona sigue con lo suyo: es una petición
       // aparte (no frena la entrega) y si falla no importa, quien aprueba la puede pedir desde su panel.
-      if (origen === 'ARCHIVO') void pedirRevisionIA(entrega.id).catch(() => undefined);
+      if (modo === 'archivo' && origen === 'ARCHIVO') void pedirRevisionIA(entrega.id).catch(() => undefined);
       onEntregada(entregada);
     } catch (err) {
+      console.error(err);
       setError(mensajeError(err, 'No se pudo registrar la entrega.'));
     } finally {
       setGuardando(false);
@@ -73,7 +102,7 @@ export default function EntregarModal({
         </div>
         <form onSubmit={entregar}>
           <div className="modal-body">
-            <ErrorBanner mensaje={error} />
+            <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
             <p style={{ margin: '0 0 4px', fontWeight: 700 }}>{entrega.nombre}</p>
             {entrega.descripcion && <p style={{ margin: '0 0 8px', fontSize: '0.85rem', color: '#4a5568' }}>{entrega.descripcion}</p>}
             <p style={{ margin: '0 0 12px', fontSize: '0.82rem', color: '#718096' }}>Fecha límite: {formatoFecha(entrega.fechaLimite)}</p>
@@ -85,7 +114,38 @@ export default function EntregarModal({
             <div style={{ marginBottom: 12 }}>
               <HistorialEntrega entregaId={entrega.id} ocultarSiVacio />
             </div>
-            <div className="form-group">
+            {(puedeNota || puedeVigente) && (
+              <div role="group" aria-label="Cómo entregarlo" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                <button type="button" className={modo === 'archivo' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'archivo'} onClick={() => { setModo('archivo'); setError(''); }}>Archivo o enlace</button>
+                {puedeVigente && <button type="button" className={modo === 'vigente' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'vigente'} onClick={() => { setModo('vigente'); setError(''); }}>Usar el vigente</button>}
+                {puedeNota && <button type="button" className={modo === 'nota' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'nota'} onClick={() => { setModo('nota'); setError(''); }}>Solo una nota</button>}
+              </div>
+            )}
+            {modo === 'nota' && (
+              <div className="form-group">
+                <label htmlFor="ent-nota">Nota de entrega *</label>
+                <textarea id="ent-nota" rows={3} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} placeholder="Ej.: La carpeta está lista en la oficina de Quito." />
+                <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>Sin archivo: quien lo pidió lo revisa con tu nota y lo aprueba o lo rechaza.</p>
+              </div>
+            )}
+            {modo === 'vigente' && (
+              <div className="form-group">
+                <label>Documento vigente a entregar *</label>
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                  {vigentes.map((v) => (
+                    <label key={v.versionId} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', fontWeight: 400, cursor: 'pointer' }}>
+                      <input type="radio" name="ent-vigente" checked={versionElegida === v.versionId} onChange={() => setVersionElegida(v.versionId)} style={{ marginTop: 3 }} />
+                      <span>
+                        {v.nombre}{v.aplicaA && v.aplicaA !== 'General' && !v.nombre.includes(v.aplicaA) ? ` · ${v.aplicaA}` : ''}
+                        <span style={{ display: 'block', fontSize: '0.76rem', color: '#718096' }}>{v.venceEl ? `Vence ${formatoFecha(v.venceEl)}` : 'No vence'} · {v.tipo === 'ARCHIVO' ? 'Archivo' : v.tipo === 'ENLACE' ? 'Enlace' : 'Nota'}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>Se entrega una copia del documento que ya está cargado en «Documentos».</p>
+              </div>
+            )}
+            <div className="form-group" style={modo === 'archivo' ? undefined : { display: 'none' }}>
               <label>Archivo o enlace *</label>
               <FileOrLinkInput
                 value={url}

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { AdminUser } from '../../services/user.service';
 import type { CPEntregaDocumento } from '../../types/contratacion-publica';
@@ -36,6 +36,9 @@ export default function DocumentoModal({
   fechaMinima,
   usuarios,
   departamentos,
+  nombreSugerido,
+  responsablesIniciales,
+  responsablesOpcionales = false,
   onCancel,
   onGuardar,
 }: {
@@ -57,6 +60,12 @@ export default function DocumentoModal({
   fechaMinima?: string;
   usuarios: AdminUser[];
   departamentos: { id: number; name: string }[];
+  /** Nombre que se propone mientras la persona no lo escriba (en «Pedir documento»: el del tipo elegido). */
+  nombreSugerido?: string;
+  /** Responsables marcados al abrir (en «Renovar»: quien tramita el documento). */
+  responsablesIniciales?: number[];
+  /** Los responsables no son obligatorios (cuando el pedido se adjunta ya entregado con el documento vigente). */
+  responsablesOpcionales?: boolean;
   onCancel: () => void;
   onGuardar: (payload: DocumentoPayload) => Promise<void>;
 }) {
@@ -66,11 +75,23 @@ export default function DocumentoModal({
   const [departmentId, setDepartmentId] = useState<string>(editando?.departmentId ? String(editando.departmentId) : '');
   const [fechaLimite, setFechaLimite] = useState(editando?.fechaLimite ?? sugerida);
   const [fechaTocada, setFechaTocada] = useState(!!editando);
-  const [seleccion, setSeleccion] = useState<number[]>(editando?.responsables.map((r) => r.id) ?? []);
+  const [seleccion, setSeleccion] = useState<number[]>(editando?.responsables.map((r) => r.id) ?? responsablesIniciales ?? []);
+  const [nombreTocado, setNombreTocado] = useState(!!editando);
+  const errorRef = useRef<HTMLDivElement>(null);
   const [filtroArea, setFiltroArea] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+
+  // Mientras no escriba el nombre, se usa el sugerido (el del tipo elegido).
+  useEffect(() => {
+    if (!nombreTocado && nombreSugerido !== undefined) setNombre(nombreSugerido);
+  }, [nombreSugerido, nombreTocado]);
+
+  // El aviso de error se pinta arriba: si la persona ya bajó hasta el botón, hay que llevarlo a la vista.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   // Si todavía no tocó la fecha, sigue al mes elegido arriba.
   useEffect(() => {
@@ -90,7 +111,7 @@ export default function DocumentoModal({
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!nombre.trim()) { setError('El nombre del documento es obligatorio.'); return; }
-    if (seleccion.length === 0) { setError('Elige al menos una persona responsable.'); return; }
+    if (seleccion.length === 0 && !responsablesOpcionales) { setError('Elige al menos una persona responsable.'); return; }
     if (fechaMinima && fechaLimite < fechaMinima) { setError('La fecha límite ya pasó. Elige hoy o una fecha posterior.'); return; }
     setGuardando(true);
     setError('');
@@ -103,6 +124,7 @@ export default function DocumentoModal({
         responsableIds: seleccion,
       });
     } catch (err) {
+      console.error(err);
       setError(mensajeError(err, 'No se pudo guardar el documento.'));
     } finally {
       setGuardando(false);
@@ -118,7 +140,7 @@ export default function DocumentoModal({
         </div>
         <form onSubmit={guardar}>
           <div className="modal-body" style={{ maxHeight: '70vh', overflowY: 'auto' }}>
-            <ErrorBanner mensaje={error} />
+            <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
             {destino}
             {enviada && (
               <div style={{ background: '#ebf8ff', color: '#2a4365', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', marginBottom: 12 }}>
@@ -127,7 +149,7 @@ export default function DocumentoModal({
             )}
             <div className="form-group">
               <label>Documento *</label>
-              <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Planilla de aportes al IESS" required />
+              <input value={nombre} onChange={(e) => { setNombre(e.target.value); setNombreTocado(true); }} placeholder="Ej: Planilla de aportes al IESS" required />
             </div>
             <div className="form-group">
               <label>Descripción</label>
@@ -149,7 +171,7 @@ export default function DocumentoModal({
               </div>
             </div>
             <div className="form-group">
-              <label>Responsables * ({seleccion.length} elegido{seleccion.length === 1 ? '' : 's'})</label>
+              <label>Responsables{responsablesOpcionales ? '' : ' *'} ({seleccion.length} elegido{seleccion.length === 1 ? '' : 's'})</label>
               <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                 <select value={filtroArea} onChange={(e) => setFiltroArea(e.target.value)} style={{ flex: '0 1 180px' }}>
                   <option value="">Todas las áreas</option>

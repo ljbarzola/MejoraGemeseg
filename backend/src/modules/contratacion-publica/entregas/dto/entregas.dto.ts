@@ -56,6 +56,16 @@ export class CreateEntregaDto {
   @ArrayMaxSize(30)
   @IsInt({ each: true })
   responsableIds: number[];
+
+  /** Tipo de documento (catálogo de «Documentos»): permite «Usar el vigente» y saber si exige archivo. */
+  @IsInt()
+  @IsOptional()
+  tipoId?: number;
+
+  /** «Adjuntar el vigente»: la versión vigente de un documento de la empresa que ya se entrega con el pedido. */
+  @IsInt()
+  @IsOptional()
+  adjuntarVersionId?: number;
 }
 
 export class UpdateEntregaDto {
@@ -87,12 +97,26 @@ export class UpdateEntregaDto {
 }
 
 export class EntregarDto {
-  @IsIn(['ARCHIVO', 'ENLACE'])
-  origen: 'ARCHIVO' | 'ENLACE';
+  /** NOTA = sin archivo: solo una nota (permitido cuando el tipo de documento no exige archivo). */
+  @IsIn(['ARCHIVO', 'ENLACE', 'NOTA'])
+  origen: 'ARCHIVO' | 'ENLACE' | 'NOTA';
 
+  /** Obligatoria con ARCHIVO o ENLACE; no se usa con NOTA ni con «Usar el vigente». */
   @IsString()
+  @IsOptional()
   @MaxLength(2000)
-  url: string;
+  url?: string;
+
+  /** La nota de entrega (origen NOTA). */
+  @IsString()
+  @IsOptional()
+  @MaxLength(2000)
+  nota?: string;
+
+  /** «Usar el vigente»: la versión vigente de un documento de la empresa (se copia a la carpeta del mes si hace falta). */
+  @IsInt()
+  @IsOptional()
+  usarVersionId?: number;
 
   /**
    * Solo si ya había un archivo entregado antes (p. ej. uno rechazado): `true` borra
@@ -109,6 +133,22 @@ export class RechazarEntregaDto {
   @MinLength(10, { message: 'El motivo del rechazo debe tener al menos 10 caracteres.' })
   @MaxLength(1000)
   motivo: string;
+}
+
+/** Al aprobar un pedido ligado a un documento («Renovar»): los datos nuevos del documento (el archivo ya viene en la entrega). */
+export class AprobarEntregaDto {
+  @IsString()
+  @IsOptional()
+  @MaxLength(80)
+  numero?: string;
+
+  @Matches(FECHA, { message: MSG_FECHA })
+  @IsOptional()
+  emitidoEl?: string;
+
+  @Matches(FECHA, { message: MSG_FECHA })
+  @IsOptional()
+  venceEl?: string;
 }
 
 export class SaveCarpetaEntregasDto {
@@ -167,6 +207,21 @@ export class CreatePedidoDto {
   @IsOptional()
   @MaxLength(200)
   entidadNombre?: string;
+
+  /** Tipo de documento pedido (catálogo de «Documentos»). */
+  @IsInt()
+  @IsOptional()
+  tipoId?: number;
+
+  /** «Renovar»: el documento vivo que este pedido renueva (su tipo sale del documento). */
+  @IsInt()
+  @IsOptional()
+  documentoId?: number;
+
+  /** «Adjuntar el vigente»: ya se entrega con el pedido (no hace falta elegir a quién pedírselo). */
+  @IsInt()
+  @IsOptional()
+  adjuntarVersionId?: number;
 }
 
 export class VincularSolicitudDto {

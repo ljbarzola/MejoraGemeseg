@@ -67,6 +67,8 @@ export interface CPEntidadImpacto {
   conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
   /** Armas y equipo entregados en esos puestos: solo se informa; siguen en Inventario sin puesto. */
   inventario: { armas: number; equipo: number };
+  /** Documentos (permisos, pólizas…) que aplican a esta entidad: no se borran, quedan sin entidad. */
+  documentosDeEmpresa?: number;
 }
 export const getImpactoEliminacionEntidad = (id: number): Promise<CPEntidadImpacto> =>
   api.get(`${BASE}/entidades/${id}/impacto-eliminacion`).then((r) => r.data);
@@ -595,6 +597,12 @@ export const createPedido = (data: {
   fechaLimite: string;
   responsableIds: number[];
   entidadNombre?: string;
+  /** Tipo de documento (de «Documentos»); en una renovación basta `documentoId`. */
+  tipoId?: number;
+  /** Renovación: el documento de «Documentos» que se renueva. */
+  documentoId?: number;
+  /** «Adjuntar el vigente»: el pedido nace entregado con esa versión del documento. */
+  adjuntarVersionId?: number;
 }): Promise<{ id: number; solicitudId: number }> => api.post(`${ENTREGAS}/pedidos`, data).then((r) => r.data);
 
 /** Los documentos que pedí yo (de cualquier área). */
@@ -620,6 +628,8 @@ export interface EntregaPayload {
   departmentId?: number | null;
   fechaLimite: string;
   responsableIds: number[];
+  tipoId?: number;
+  adjuntarVersionId?: number;
 }
 
 export const addDocumentoSolicitud = (
@@ -647,8 +657,13 @@ export const subirArchivoEntrega = (id: number, file: File): Promise<{ url: stri
 export const entregarDocumento = (
   id: number,
   data: {
-    origen: 'ARCHIVO' | 'ENLACE';
-    url: string;
+    origen: 'ARCHIVO' | 'ENLACE' | 'NOTA';
+    /** Obligatoria con archivo o enlace; en una nota no se manda. */
+    url?: string;
+    /** Entrega sin archivo (solo si el tipo de documento no exige archivo). */
+    nota?: string;
+    /** «Usar el vigente»: la versión del documento vigente de la empresa que se entrega. */
+    usarVersionId?: number;
     /** Solo si ya había un archivo en Drive: true lo borra, false lo conserva junto al nuevo. */
     reemplazarAnterior?: boolean;
   },
@@ -659,8 +674,9 @@ export const recordarDocumento = (id: number): Promise<{ avisados: number }> =>
   api.post(`${ENTREGAS}/documentos/${id}/recordar`).then((r) => r.data);
 
 // En un pedido de otra área responden solo `{ ok: true }` (la solicitud es de Contratación Pública): se vuelve a cargar la lista.
-export const aprobarDocumento =(id: number): Promise<CPSolicitudMensual> =>
-  api.post(`${ENTREGAS}/documentos/${id}/aprobar`).then((r) => r.data);
+/** Aprueba. En una renovación (pedido ligado a un documento) se mandan los datos del documento nuevo: al menos «Vence». */
+export const aprobarDocumento = (id: number, datos?: { numero?: string; emitidoEl?: string; venceEl?: string }): Promise<CPSolicitudMensual> =>
+  api.post(`${ENTREGAS}/documentos/${id}/aprobar`, datos ?? {}).then((r) => r.data);
 
 export const rechazarDocumento = (id: number, motivo: string): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/documentos/${id}/rechazar`, { motivo }).then((r) => r.data);

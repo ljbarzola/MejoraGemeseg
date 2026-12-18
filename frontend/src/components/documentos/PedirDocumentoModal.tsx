@@ -9,6 +9,12 @@ import {
   type CPSolicitudSinRegistrarResumen,
 } from '../../services/contratacion-publica.service';
 import { getUsers, type AdminUser } from '../../services/user.service';
+import { getTiposDocumento, getVigentes } from '../../services/documentos.service';
+import type { Documento, DocumentoVigente, TipoDocumento } from '../../types/documentos';
+import { ALCANCE_LABEL } from '../../types/documentos';
+import BuscadorSelect from '../common/BuscadorSelect';
+import TipoDocumentoModal from './biblioteca/TipoDocumentoModal';
+import { formatoFecha } from './biblioteca/documentosUi';
 import { MESES_ES, type CPEntidadPublica, type CPSolicitudResumen, type CPTipoPedido } from '../../types/contratacion-publica';
 import { tituloMes } from '../../utils/entregasCp';
 import { getUser } from '../../services/auth.service';
@@ -25,6 +31,8 @@ export interface DocumentoCreado {
   periodo?: string;
   /** false = la solicitud de la entidad sigue en borrador: nadie ha recibido aviso todavía. */
   enviada: boolean;
+  /** Se adjuntó el documento vigente: el pedido nace entregado y queda por aprobar. */
+  adjuntado?: boolean;
 }
 
 
@@ -35,10 +43,13 @@ export interface DocumentoCreado {
  */
 export default function PedirDocumentoModal({
   puedeElegirDestino,
+  renovar = null,
   onCancel,
   onCreado,
 }: {
   puedeElegirDestino: boolean;
+  /** «Renovar» un documento: el pedido nace ligado a él y, al aprobarlo, lo entregado pasa a ser el vigente. */
+  renovar?: Documento | null;
   onCancel: () => void;
   onCreado: (r: DocumentoCreado) => void;
 }) {
@@ -53,6 +64,11 @@ export default function PedirDocumentoModal({
   const [falloCarga, setFalloCarga] = useState(false);
   const [proceso, setProceso] = useState('');
   const [procesosPrevios, setProcesosPrevios] = useState<CPSolicitudSinRegistrarResumen[]>([]);
+  const [tipos, setTipos] = useState<TipoDocumento[]>([]);
+  const [tipoId, setTipoId] = useState<number | ''>(renovar?.tipoId ?? '');
+  const [vigentes, setVigentes] = useState<DocumentoVigente[]>([]);
+  const [versionAdjunta, setVersionAdjunta] = useState<number | null>(null);
+  const [creandoTipo, setCreandoTipo] = useState(false);
 
   useEffect(() => {
     getUsers({ isActive: 'true' }).then(setUsuarios).catch(() => setUsuarios([]));
@@ -60,6 +76,20 @@ export default function PedirDocumentoModal({
     getEntidadesPublicas().then(setEntidades).catch(() => { setEntidades([]); setFalloCarga(true); });
     getSolicitudesSinRegistrar().then(setProcesosPrevios).catch(() => setProcesosPrevios([]));
   }, [puedeElegirDestino]);
+
+  useEffect(() => {
+    getTiposDocumento().then(setTipos).catch((err) => console.error(err));
+  }, []);
+
+  // Los documentos vigentes del tipo elegido, para «Adjuntar el vigente» (no en una renovación: ahí hace falta uno nuevo).
+  useEffect(() => {
+    setVigentes([]);
+    setVersionAdjunta(null);
+    if (!tipoId || renovar) return;
+    let vivo = true;
+    getVigentes(tipoId).then((v) => { if (vivo) setVigentes(v); }).catch((err) => console.error(err));
+    return () => { vivo = false; };
+  }, [tipoId, renovar]);
 
   // Las solicitudes de la entidad elegida, para decir si ese mes ya existe.
   useEffect(() => {
@@ -89,7 +119,57 @@ export default function PedirDocumentoModal({
   const nombresPrevios = [...new Set(procesosPrevios.filter((s) => s.tipoPedido === 'PROCESO').map((s) => s.entidadNombre))];
   const falta = paraQue === 'ENTIDAD' ? !entidadId || solicitudes === null : paraQue === 'PROCESO' ? !proceso.trim() : false;
 
-  const destino = puedeElegirDestino ? (
+  const tipo = tipos.find((x) => x.id === tipoId) ?? null;
+  const nombreSugerido = renovar ? `Renovación: ${renovar.nombre}${renovar.alcance !== 'GENERAL' ? ` (${renovar.aplicaA})` : ''}` : tipo?.nombre;
+
+  const bloqueTipo = (
+    <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', marginBottom: 14, background: '#f8fafc' }}>
+      {renovar ? (
+        <div style={{ fontSize: '0.85rem', color: '#2a4365' }}>
+          Renovación de <strong>{renovar.nombre}</strong>{renovar.alcance !== 'GENERAL' ? ` (${renovar.aplicaA})` : ''}
+          {renovar.venceEl ? <> · vence {formatoFecha(renovar.venceEl)}</> : null}. Al aprobar lo entregado, pasa a ser el documento vigente y el anterior queda en «Versiones anteriores».
+        </div>
+      ) : (
+        <>
+          <div className="form-group" style={{ marginBottom: vigentes.length > 0 ? 12 : 0 }}>
+            <label htmlFor="pd-tipo">Tipo de documento (opcional)</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <BuscadorSelect
+                  id="pd-tipo"
+                  value={tipoId}
+                  options={tipos.map((x) => ({ value: x.id, label: x.nombre, detalle: ALCANCE_LABEL[x.alcance] }))}
+                  onChange={(v) => setTipoId(v === '' ? '' : Number(v))}
+                  placeholder="Elige un tipo si es uno que se repite…"
+                  vacio="Sin tipo (pedido libre)"
+                />
+              </div>
+              <button type="button" className="btn-secondary" onClick={() => setCreandoTipo(true)} title="Crear un tipo que todavía no existe">Tipo nuevo</button>
+            </div>
+            <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: 4 }}>Con un tipo, quien lo entrega puede usar el documento vigente de la empresa, o entregarlo sin archivo si el tipo no lo exige.</div>
+          </div>
+          {vigentes.length > 0 && (
+            <div className="doc-bloque-vigente" role="group" aria-label="Adjuntar el vigente">
+              <strong>Ya hay un documento vigente de este tipo. ¿Lo adjuntas?</strong>
+              <label>
+                <input type="radio" name="pd-vigente" checked={versionAdjunta === null} onChange={() => setVersionAdjunta(null)} />
+                <span>No, lo entrega otra persona</span>
+              </label>
+              {vigentes.map((v) => (
+                <label key={v.versionId}>
+                  <input type="radio" name="pd-vigente" checked={versionAdjunta === v.versionId} onChange={() => setVersionAdjunta(v.versionId)} />
+                  <span>{v.nombre}{v.aplicaA && v.aplicaA !== 'General' && !v.nombre.includes(v.aplicaA) ? ` · ${v.aplicaA}` : ''}{v.venceEl ? ` · vence ${formatoFecha(v.venceEl)}` : ''}</span>
+                </label>
+              ))}
+              {versionAdjunta !== null && <div style={{ fontSize: '0.78rem', color: '#276749', marginTop: 4 }}>El pedido se crea ya entregado y queda por aprobar. No hace falta elegir responsables.</div>}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
+  const destino = puedeElegirDestino && !renovar ? (
     <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '12px 14px', marginBottom: 14, background: '#f8fafc' }}>
       <div className="form-group" style={{ marginBottom: paraQue === 'GENERAL' ? 0 : 12 }}>
         <label>¿Para qué es? (opcional)</label>
@@ -158,6 +238,7 @@ export default function PedirDocumentoModal({
   ) : undefined;
 
   return (
+    <>
     <DocumentoModal
       titulo="Pedir documento"
       textoGuardar="Pedir documento"
@@ -165,7 +246,10 @@ export default function PedirDocumentoModal({
       anio={anio}
       mes={mes}
       enviada={false}
-      destino={destino}
+      destino={<>{bloqueTipo}{destino}</>}
+      nombreSugerido={nombreSugerido}
+      responsablesIniciales={renovar?.responsableId ? [renovar.responsableId] : undefined}
+      responsablesOpcionales={versionAdjunta !== null}
       bloqueado={falta}
       sinArea
       usuarios={sinMi}
@@ -184,13 +268,19 @@ export default function PedirDocumentoModal({
             fechaLimite: p.fechaLimite,
             responsableIds: p.responsableIds,
             entidadNombre: nombreProceso || undefined,
+            ...(renovar ? { documentoId: renovar.id } : tipoId ? { tipoId } : {}),
+            ...(versionAdjunta !== null ? { adjuntarVersionId: versionAdjunta } : {}),
           });
-          onCreado({ tipo: nombreProceso ? 'PROCESO' : 'GENERAL', nombre: p.nombre, paraNombre: nombreProceso, entidadId: null, solicitudId: r.solicitudId, enviada: true });
+          onCreado({ tipo: nombreProceso ? 'PROCESO' : 'GENERAL', nombre: p.nombre, paraNombre: nombreProceso, entidadId: null, solicitudId: r.solicitudId, enviada: true, adjuntado: versionAdjunta !== null });
           return;
         }
         const id = Number(entidadId);
         const solicitud = existente ?? (await createSolicitud(id, { anio, mes, copiarMesAnterior: false }));
-        await addDocumentoSolicitud(solicitud.id, datos);
+        await addDocumentoSolicitud(solicitud.id, {
+          ...datos,
+          ...(tipoId ? { tipoId } : {}),
+          ...(versionAdjunta !== null ? { adjuntarVersionId: versionAdjunta } : {}),
+        });
         onCreado({
           tipo: 'ENTIDAD',
           nombre: p.nombre,
@@ -199,8 +289,18 @@ export default function PedirDocumentoModal({
           solicitudId: solicitud.id,
           periodo: tituloMes(anio, mes, existente?.periodoCiclo ?? null),
           enviada: (existente ? existente.estado : 'BORRADOR') === 'ENVIADA',
+          adjuntado: versionAdjunta !== null,
         });
       }}
     />
+    {creandoTipo && (
+      <TipoDocumentoModal
+        tipo={null}
+        tipos={tipos}
+        onClose={() => setCreandoTipo(false)}
+        onGuardado={(nuevo) => { setCreandoTipo(false); setTipos((l) => [...l.filter((x) => x.id !== nuevo.id), nuevo]); setTipoId(nuevo.id); }}
+      />
+    )}
+    </>
   );
 }

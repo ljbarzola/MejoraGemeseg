@@ -25,6 +25,7 @@ import { Section } from '../../../common/decorators/section.decorator';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { Actor, EntregasService } from './entregas.service';
 import {
+  AprobarEntregaDto,
   CreateEntregaDto,
   CreatePedidoDto,
   CreateSolicitudDto,
@@ -301,8 +302,9 @@ export class EntregasController {
   async aprobar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
+    @Body() dto: AprobarEntregaDto,
   ) {
-    return this.service.aprobar(id, await this.actor(req));
+    return this.service.aprobar(id, await this.actor(req), dto);
   }
 
   @Post('documentos/:id/rechazar')

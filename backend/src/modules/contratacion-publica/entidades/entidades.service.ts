@@ -13,6 +13,7 @@ import {
   DRIVE_FOLDER_TYPE_ENTREGAS,
   claveNombre,
   NOMBRE_CARPETA_PEDIDOS,
+  NOMBRE_CARPETA_EMPRESA,
   nombreCarpeta,
 } from './entidad-folder.util';
 import { normalizarCamposExtra } from './entidad-campos.util';
@@ -386,6 +387,8 @@ export class CPEntidadesService {
     for (const carpeta of carpetas) {
       // «Documentos solicitados» guarda los pedidos generales y de procesos: no es una entidad.
       if (claveNombre(carpeta.name) === claveNombre(NOMBRE_CARPETA_PEDIDOS)) continue;
+      // «Documentación de la empresa» guarda los permisos y pólizas de la empresa: tampoco es una entidad.
+      if (claveNombre(carpeta.name) === claveNombre(NOMBRE_CARPETA_EMPRESA)) continue;
       const duena = ancladas.get(carpeta.id);
       if (duena) {
         if (!duena.archivada && claveNombre(duena.nombre) !== claveNombre(carpeta.name)) {

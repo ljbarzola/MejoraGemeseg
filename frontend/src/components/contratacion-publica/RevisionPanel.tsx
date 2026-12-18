@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, X, XCircle } from 'lucide-react';
 import FilePreview from '../common/FilePreview';
+import DateInput from '../common/DateInput';
 import ErrorBanner from '../common/ErrorBanner';
 import HistorialEntrega from './HistorialEntrega';
 import RevisionIA from './RevisionIA';
@@ -21,13 +22,24 @@ export interface DocumentoRevisable {
   estado: CPEstadoEntrega;
   fechaLimite: string;
   vencida: boolean;
-  origen: 'ARCHIVO' | 'ENLACE' | null;
+  origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   url: string | null;
+  /** La nota de entrega (origen NOTA: se entregó sin archivo). */
+  nota?: string | null;
+  /** Pedido de renovación de un documento: al aprobar hay que dar los datos del documento nuevo. */
+  renovacion?: boolean;
   motivoRechazo: string | null;
   entregadoPorNombre: string | null;
   entregadoAt: string | null;
   revisadoPorNombre: string | null;
   revisadoAt: string | null;
+}
+
+/** Datos del documento nuevo al aprobar una renovación. */
+export interface DatosRenovacion {
+  numero?: string;
+  emitidoEl?: string;
+  venceEl?: string;
 }
 
 interface Props {
@@ -39,7 +51,7 @@ interface Props {
   puedeRevisar: boolean;
   /** El agente revisor solo lo ve el personal de Contratación Pública (por defecto sí). */
   conIA?: boolean;
-  onAprobar: (id: number) => Promise<void>;
+  onAprobar: (id: number, datos?: DatosRenovacion) => Promise<void>;
   onRechazar: (id: number, motivo: string) => Promise<void>;
   onClose: () => void;
 }
@@ -59,6 +71,8 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
   const [error, setError] = useState('');
   const [recargarHistorial, setRecargarHistorial] = useState(0);
   const [sinPendientes, setSinPendientes] = useState(false);
+  const [datosNuevo, setDatosNuevo] = useState<DatosRenovacion>({});
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const con = (i: DocumentoRevisable): DocumentoRevisable => ({ ...i, ...cambios[i.id] });
   const actual = items[idx] ? con(items[idx]) : null;
@@ -68,7 +82,13 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
     setMotivo('');
     setTocado(false);
     setError('');
+    setDatosNuevo({});
   }, [actual?.id]);
+
+  // El aviso de error se pinta arriba del botón: si la persona ya bajó, hay que llevarlo a la vista.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -111,7 +131,7 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
     setGuardando(true);
     setError('');
     try {
-      await onAprobar(actual.id);
+      await onAprobar(actual.id, actual.renovacion ? datosNuevo : undefined);
       terminarRevision(actual.id, { estado: 'APROBADO', motivoRechazo: null });
     } catch (err) {
       setError(mensajeError(err, 'No se pudo aprobar el documento.'));
@@ -171,7 +191,9 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
               urlExterna={actual.url}
               nombreArchivo={actual.nombre}
               mensajeSinVista={
-                actual.url
+                actual.origen === 'NOTA'
+                  ? 'Se entregó sin archivo, solo con una nota. Léela a la derecha y aprueba o rechaza.'
+                  : actual.url
                   ? 'Este documento se entregó como enlace externo. Ábrelo en una pestaña nueva para revisarlo; aquí abajo puedes aprobarlo o rechazarlo igual.'
                   : 'Todavía no hay nada entregado en este documento.'
               }
@@ -200,6 +222,11 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
               )}
               {actual.estado === 'RECHAZADO' && actual.motivoRechazo && (
                 <div style={{ color: '#c53030' }}>Motivo del rechazo: {actual.motivoRechazo}</div>
+              )}
+              {actual.origen === 'NOTA' && (
+                <div style={{ background: '#f7fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 12px', whiteSpace: 'pre-wrap' }}>
+                  <span style={{ color: '#718096' }}>Nota de entrega:</span> {actual.nota || 'Sin texto.'}
+                </div>
               )}
               {actual.url && (
                 <div style={{ marginTop: 4 }}>
@@ -237,7 +264,26 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
 
             {puedeRevisar && (puedeAprobar || puedeRechazar) && (
               <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <ErrorBanner mensaje={error} />
+                <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
+                {puedeAprobar && actual.renovacion && (
+                  <div style={{ background: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#276749' }}>Es una renovación: al aprobar, esto pasa a ser el documento vigente.</div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label htmlFor="renov-vence">Vence *</label>
+                      <DateInput id="renov-vence" value={datosNuevo.venceEl ?? ''} onChange={(v) => setDatosNuevo((d) => ({ ...d, venceEl: v }))} />
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <div className="form-group" style={{ margin: 0, flex: '1 1 120px' }}>
+                        <label htmlFor="renov-emision">Emisión</label>
+                        <DateInput id="renov-emision" value={datosNuevo.emitidoEl ?? ''} onChange={(v) => setDatosNuevo((d) => ({ ...d, emitidoEl: v }))} />
+                      </div>
+                      <div className="form-group" style={{ margin: 0, flex: '1 1 120px' }}>
+                        <label htmlFor="renov-numero">Número</label>
+                        <input id="renov-numero" type="text" value={datosNuevo.numero ?? ''} maxLength={80} onChange={(e) => setDatosNuevo((d) => ({ ...d, numero: e.target.value }))} />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 {puedeAprobar && (
                   <button type="button" className="auth-btn" onClick={aprobar} disabled={guardando} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                     <CheckCircle2 size={15} /> {guardando ? 'Guardando...' : 'Aprobar'}

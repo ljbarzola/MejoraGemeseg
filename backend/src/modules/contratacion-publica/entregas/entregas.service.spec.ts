@@ -11,6 +11,7 @@ import { CPEntidadesService } from '../entidades/entidades.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { GmailMailService } from '../../mail/gmail-mail.service';
 import { PermissionsService } from '../../permissions/permissions.service';
+import { DocumentosService } from '../../documentos/documentos.service';
 import {
   Actor,
   EntregasService,
@@ -147,6 +148,9 @@ describe('EntregasService', () => {
           ),
       },
       $transaction: jest.fn().mockResolvedValue([]),
+      // Columnas de «Documentos» (tipo, nota, versión): SQL directo.
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     notifications = { create: jest.fn().mockResolvedValue({}) };
     mail = { sendMail: jest.fn().mockResolvedValue(undefined) };
@@ -167,6 +171,7 @@ describe('EntregasService', () => {
       notifications as unknown as NotificationsService,
       mail as unknown as GmailMailService,
       permissions as unknown as PermissionsService,
+      { planDeAprobacion: jest.fn().mockResolvedValue(null) } as unknown as DocumentosService,
     );
   });
 
@@ -785,6 +790,7 @@ describe('EntregasService: historial, vista previa y bandejas', () => {
       { create: jest.fn() } as unknown as NotificationsService,
       { sendMail: jest.fn() } as unknown as GmailMailService,
       { getCompanyUserIdsWithWriteAccess: jest.fn() } as unknown as PermissionsService,
+      { planDeAprobacion: jest.fn().mockResolvedValue(null) } as unknown as DocumentosService,
     );
   });
 
@@ -1061,6 +1067,9 @@ describe('EntregasService: entregar de nuevo (reemplazar o conservar el archivo 
       },
       notificationConfig: { findUnique: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn().mockResolvedValue([]),
+      // Columnas de «Documentos» (tipo, nota, versión): SQL directo.
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     drive = {
       findChildFolderByName: jest.fn().mockResolvedValue({ id: 'MES', name: '2026-09' }),
@@ -1083,6 +1092,7 @@ describe('EntregasService: entregar de nuevo (reemplazar o conservar el archivo 
       {
         getCompanyUserIdsWithWriteAccess: jest.fn().mockResolvedValue([1]),
       } as unknown as PermissionsService,
+      { planDeAprobacion: jest.fn().mockResolvedValue(null) } as unknown as DocumentosService,
     );
   });
 
@@ -1215,6 +1225,9 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
       department: { findUnique: jest.fn() },
       userPreference: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn().mockResolvedValue([]),
+      // Columnas de «Documentos» (tipo, nota, versión): SQL directo.
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
     };
     notifications = { create: jest.fn().mockResolvedValue({}) };
     drive = {
@@ -1230,6 +1243,7 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
       notifications as unknown as NotificationsService,
       { sendMail: jest.fn() } as unknown as GmailMailService,
       { getCompanyUserIdsWithWriteAccess: jest.fn().mockResolvedValue([1]) } as unknown as PermissionsService,
+      { planDeAprobacion: jest.fn().mockResolvedValue(null) } as unknown as DocumentosService,
     );
   });
 

@@ -11,4 +11,12 @@ export const CP_ENTREGAS_ENTIDAD_LIBRE_DDL = [
   'ALTER TABLE "CPSolicitudMensual" ADD COLUMN IF NOT EXISTS "areaPide" TEXT',
   'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "pedidoPorId" INTEGER',
   'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "pedidoPorNombre" TEXT',
+  // Recordatorio de un pedido que lleva días en borrador sin enviarse (2026-12-18): cuándo se le avisó a quien lo creó.
+  'ALTER TABLE "CPSolicitudMensual" ADD COLUMN IF NOT EXISTS "recordatorioBorradorAt" TIMESTAMP(3)',
+  // Documentos unidos a los pedidos (2026-12-18): de qué tipo es el documento pedido, a qué documento vivo se refiere (renovarlo
+  // o usar el vigente), qué versión se usó o se creó al aprobar, y la nota cuando se entrega sin archivo (origen NOTA). Sin FK.
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "tipoId" INTEGER',
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "documentoId" INTEGER',
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "versionId" INTEGER',
+  'ALTER TABLE "CPEntregaDocumento" ADD COLUMN IF NOT EXISTS "notaEntrega" TEXT',
 ];

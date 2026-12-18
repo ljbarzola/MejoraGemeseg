@@ -438,8 +438,16 @@ export interface CPEntregaDocumento {
   fechaLimite: string;
   estado: CPEstadoEntrega;
   vencida: boolean;
-  origen: 'ARCHIVO' | 'ENLACE' | null;
+  /** NOTA = se entregó sin archivo, solo una nota (cuando el tipo de documento no exige archivo). */
+  origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   url: string | null;
+  /** Datos de «Documentos» (2026-12-18): tipo, si exige archivo, si es una renovación y la nota de entrega. */
+  tipoId?: number | null;
+  tipoNombre?: string | null;
+  tipoExigeArchivo?: boolean;
+  documentoId?: number | null;
+  renovacion?: boolean;
+  notaEntrega?: string | null;
   motivoRechazo: string | null;
   entregadoPorNombre: string | null;
   entregadoAt: string | null;
@@ -532,10 +540,19 @@ export interface CPDocumentoBandeja {
   responsablesNombres?: string[];
   /** En las listas de pedidos: la persona puede aprobar o rechazar este documento. */
   puedeRevisar?: boolean;
+  /** El pedido (la solicitud del mes) sigue en borrador: falta enviarlo y todavía no le llegó a nadie. */
+  borrador?: boolean;
   // Solo en "Por aprobar":
   departmentName?: string | null;
-  origen?: 'ARCHIVO' | 'ENLACE' | null;
+  origen?: 'ARCHIVO' | 'ENLACE' | 'NOTA' | null;
   url?: string | null;
+  tipoId?: number | null;
+  tipoNombre?: string | null;
+  tipoExigeArchivo?: boolean;
+  documentoId?: number | null;
+  /** Pedido de renovación de un documento de «Documentos»: al aprobarlo, lo entregado pasa a ser el vigente. */
+  renovacion?: boolean;
+  notaEntrega?: string | null;
   entregadoPorNombre?: string | null;
   entregadoAt?: string | null;
   revisadoPorNombre?: string | null;
