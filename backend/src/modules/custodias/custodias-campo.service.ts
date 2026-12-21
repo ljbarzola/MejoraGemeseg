@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -41,6 +42,7 @@ import { cargaFaltante, guiaConCargaDeColumnas } from './custodias-carga.util';
 import {
   ETIQUETA_ROL,
   MAX_FIRMA_BYTES,
+  MENSAJE_FIRMA_PESADA,
   MAX_FOTO_BYTES,
   MAX_ITEMS_EVENTOS,
   MAX_MINIATURA_BYTES,
@@ -874,6 +876,10 @@ export class CustodiasCampoService {
     let cargo = texto(cuerpo.cargo, 80);
     const firmadaEn = fechaDe(cuerpo.firmadaEn);
     if (!firmadaEn) throw new BadRequestException('La hora de la firma no es válida.');
+    // Más pesada que el límite: 413 con un mensaje claro (el celular lo muestra y la firma no se queda en la cola).
+    if (typeof cuerpo.imagenPng === 'string' && cuerpo.imagenPng.length > Math.ceil((MAX_FIRMA_BYTES * 4) / 3) + 8) {
+      throw new PayloadTooLargeException(MENSAJE_FIRMA_PESADA);
+    }
     const imagen = decodificarBase64(cuerpo.imagenPng, MAX_FIRMA_BYTES);
     if (!imagen || !esPng(imagen)) throw new BadRequestException('La imagen de la firma no es válida o es muy grande.');
 

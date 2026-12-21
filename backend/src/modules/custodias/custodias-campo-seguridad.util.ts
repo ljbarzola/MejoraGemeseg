@@ -9,7 +9,10 @@ export const PREFIJO_TOKEN_SESION = 'cs_';
 export const MAX_ITEMS_EVENTOS = 50;
 export const MAX_FOTO_BYTES = 1.5 * 1024 * 1024;
 export const MAX_MINIATURA_BYTES = 200 * 1024;
-export const MAX_FIRMA_BYTES = 300 * 1024;
+// 2 MB de imagen (2026-12-21): holgado para una firma de pantalla grande. El celular la reduce antes de enviar, así que en la
+// práctica pesa decenas de KB. En base64 son unos 2,8 MB de texto: por eso el lector JSON de la ruta de firmas (main.ts) admite 3 MB.
+export const MAX_FIRMA_BYTES = 2 * 1024 * 1024;
+export const MENSAJE_FIRMA_PESADA = 'La firma no se pudo guardar porque es muy pesada. Vuelve a firmar.';
 
 // OBSERVACION: algo de los datos del viaje que el custodio avisa que está mal o distinto (no cambia el estado).
 // MARCACION: la marcación periódica del viaje en camino (Fase C); lleva `datos.intacta`.

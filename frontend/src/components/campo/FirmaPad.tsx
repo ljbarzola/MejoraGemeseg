@@ -7,7 +7,7 @@ import { avisoCedula } from '../../utils/validacionDatos';
 
 const ANCHO = 640;
 const ALTO = 320;
-/** El servidor acepta hasta 300 KB de imagen: en base64 pesa un tercio más. */
+/** El servidor acepta hasta 2 MB, pero el celular la reduce desde ~300 KB (en base64 pesa un tercio más): una firma normal pesa decenas de KB. */
 const MAX_BASE64 = 300 * 1024 * 1.33;
 
 function exportarPng(origen: HTMLCanvasElement): string {

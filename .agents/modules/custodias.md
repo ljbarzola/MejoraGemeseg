@@ -100,7 +100,7 @@ Origen: el Google Doc «Custodias en campo» (2026-11-24) y su plan por fases, c
 
 ### Seguridad de las rutas públicas
 - `/api/custodias/campo/*` no lleva el guardia de usuario a propósito: el celular se identifica con `Authorization: Bearer cd_…` (`CampoDispositivoGuard`) y la persona con `X-Sesion-Custodio: cs_…` (`CampoSesionGuard`), el patrón de la extensión de la Bitácora. Ninguna ruta devuelve cédulas, correos, montos ni datos de otros viajes; todo con `Cache-Control: no-store` y `X-Robots-Tag: noindex`. Fotos hasta 1,5 MB y miniaturas hasta 200 KB (se revisa el tipo real, no el nombre), firma hasta 300 KB.
-- **Trampa de `main.ts`:** la firma llega en base64 y supera el límite normal de 100 KB; solo `/api/custodias/campo/firmas` lleva un lector JSON de 600 KB, registrado antes del de Nest. Va envuelto en una función con otro nombre: si se registra `json()` directo, Nest ve una capa llamada «jsonParser», cree que el lector general ya está puesto y deja TODA la API sin leer el cuerpo (login incluido). No «simplificarlo».
+- **Trampa de `main.ts`:** la firma llega en base64 y supera el límite normal de 100 KB; solo `/api/custodias/campo/firmas` lleva un lector JSON de 3 MB (firma de hasta 2 MB; antes 600 KB), registrado antes del de Nest pero DESPUÉS de CORS (si va antes, el 413 sale sin cabeceras CORS y el celular lo toma por «sin señal» y reintenta sin parar). Va envuelto en una función con otro nombre: si se registra `json()` directo, Nest ve una capa llamada «jsonParser», cree que el lector general ya está puesto y deja TODA la API sin leer el cuerpo (login incluido). No «simplificarlo».
 - `GET /api/public/custodias/fotos/:token` y `/:token/:fotoId` (enlace del cliente): el código del enlace es la única credencial.
 
 ### Tablas y columnas (creadas al arrancar, sin migraciones)
@@ -318,4 +318,58 @@ Pregunta: cómo dar acceso a los custodios, a los guardias de puesto y a los cli
 - **Quitar siempre disponible (formulario de la oficina).** Cada hacienda y cada contenedor tiene su botón «Quitar» aunque haya uno solo; con la lista vacía queda «Agregar hacienda/contenedor». Si algún campo del bloque es obligatorio para la oficina y la lista queda vacía, el guardado pide «Falta: Hacienda/Contenedor». En el celular del custodio no existe «quitar» (no se pidió).
 
 - **Verificación (2026-12-21, copia de gemeseg_equipo, API 3260):** sin cambios de esquema; con la versión nueva ninguna tabla cambió y los PDF y la «guía firmada» de viajes antiguos (Hacienda, Contenedores, VIP) salen igual. Casos de error por API probados (sin sesión, sesión vencida, no a cargo, momento no pedido, firma repetida, 250/298/320 KB, viaje terminado, cambio de quién va a cargo en camino, otra empresa, sin firma, ambos). Ajustes de pantalla: con el chofer a cargo los textos dicen «Chofer a cargo»; el botón «Reintentar» de la barra de señal mide 44 px; el PDF deja más aire entre las filas de firmas.
-- **Pendiente anotado (no tocado):** una firma cuyo cuerpo pase de 600 KB (límite de main.ts) responde 500 «Error interno del servidor» en vez de un 4xx corto; el celular reduce la imagen antes de enviar, así que casi no ocurre. Está en el filtro global de errores (archivo compartido).
+
+## Errores posibles de Custodias en campo (2026-12-21)
+Regla: el servidor responde con mensajes cortos en español (nunca texto de Prisma ni de librerías) y el celular los muestra tal cual. Un 4xx se quita de la cola con su aviso rojo («No se pudo enviar «X»: …» y «Entendido»); un 401 cierra la sesión; **solo** la falta de señal y los 5xx/408/429 se reintentan solos. Si aparece un error nuevo, agregarlo aquí.
+
+**Firma (`POST /custodias/campo/firmas`)**
+| Qué pasa | Qué mensaje ve la persona | Qué debe hacer |
+|---|---|---|
+| Sin sesión o sesión vencida (401) | «Tu sesión terminó. Entra de nuevo con tu cédula y tu PIN.» | Entrar otra vez; lo que quedó por subir se envía solo |
+| Firma muy pesada: más de 2 MB de imagen, o cuerpo de más de 3 MB (413) | «La firma no se pudo guardar porque es muy pesada. Vuelve a firmar.» (también se ve dentro de «Llegamos») | Firmar de nuevo; el celular ya reduce la imagen, así que casi no ocurre |
+| Otra ruta con un cuerpo mayor a 100 KB (413) | «El archivo o los datos son demasiado grandes.» | Reducir lo que se envía |
+| Imagen que no es un PNG válido | «La imagen de la firma no es válida o es muy grande.» | Firmar de nuevo |
+| Quien firma por el equipo no es quien va a cargo | «Solo firma quien va a cargo del viaje.» | Que firme quien va a cargo (la oficina puede cambiarlo en el viaje) |
+| El viaje no pide la firma del equipo en ese momento (sin firma, solo salida o solo llegada) | «Este viaje no pide la firma del custodio a cargo en ese momento.» | Ninguna: la firma no es obligatoria |
+| Momento, uuid u hora de la firma inválidos | «El momento de la firma no es válido.» / «La firma no es válida.» / «La hora de la firma no es válida.» | Reintentar; si sigue, avisar a Sistemas |
+| Hora en el futuro | «La hora no puede estar en el futuro. Revisa el reloj del celular.» | Corregir la hora del celular |
+| Firma del cliente sin nombre | «Escribe el nombre de quien firma.» | Escribirlo |
+| Firma después de terminar el viaje (pasado el margen de llegada) | «El viaje ya terminó.» | Ninguna |
+| Firma repetida | Sin mensaje: el reintento con el mismo uuid no duplica; una firma nueva reemplaza a la anterior y una vieja atrasada no pisa a la nueva | Ninguna |
+| No se pudo guardar el archivo (almacenamiento) (503) | El celular dice «El servidor no responde ahora. Se intentará de nuevo.» y reintenta | Esperar |
+
+**Entrar y ver el viaje**
+| Qué pasa | Qué mensaje ve la persona | Qué debe hacer |
+|---|---|---|
+| Cédula o PIN malos | «Cédula o PIN incorrectos» | Revisar; «¿Olvidaste tu PIN?» → Operaciones genera otro |
+| 5 fallos seguidos (429) | «Demasiados intentos. Espera 15 minutos o pide ayuda a Operaciones» | Esperar o pedir ayuda |
+| Demasiadas solicitudes desde la misma conexión (429) | «Demasiadas solicitudes desde esta conexión. Espera unos minutos e inténtalo de nuevo.» | Esperar |
+| No va a cargo de ningún viaje (custodio que no va a cargo, o sin viaje) | «No tienes un viaje asignado por ahora.» | Pedir a Operaciones que lo asignen |
+| Oficina cambia quién va a cargo con el viaje en camino | El anterior ve «Tu sesión se cerró. Entra de nuevo; lo que quedó por subir se enviará.»; el nuevo entra y lo ve | Entrar el nuevo; el anterior deja de verlo |
+| Viaje de otra empresa | No lo ve ni lo puede tocar (404 «Custodia no encontrada.» en la oficina; en el celular «No tienes un viaje asignado por ahora.») | Ninguna |
+| Dos viajes en camino para la misma persona (409) | «<Nombre> ya tiene abierto el viaje GEM-0000. Marca primero su llegada.» | Marcar la llegada del otro |
+
+**Sin señal y cola**
+| Qué pasa | Qué mensaje ve la persona | Qué debe hacer |
+|---|---|---|
+| Sin señal | Barra «Sin señal · N por subir» y botón «Reintentar»; lo hecho queda en el celular | Seguir; sube solo al volver la señal |
+| Servidor caído, lento o 5xx | «El servidor no responde ahora. Se intentará de nuevo.» | Esperar |
+| El servidor rechaza un registro (4xx) | Aviso rojo con el motivo y «Entendido»; el registro sale de la cola (no se reintenta) | Corregir y volver a enviar |
+| «Llegamos» sin la firma del equipo o sin la del cliente | No hay error: las firmas son opcionales (si la configuración pide la del cliente, se pide su nombre y su firma antes de confirmar) | Confirmar igual |
+| No se pudo guardar la firma en el celular | «No se pudo guardar la firma en el celular. Inténtalo de nuevo.» | Reintentar |
+
+**Salida, llegada y datos (los más comunes)**
+| Qué pasa | Qué mensaje ve la persona |
+|---|---|
+| Registro antes de marcar la salida | «Primero marca la salida del viaje.» |
+| Salida repetida / viaje ya terminado | «El viaje ya salió.» / «El viaje ya terminó.» |
+| Faltan datos obligatorios al llegar | «Faltan datos por completar: …» |
+| Firma del cliente obligatoria (si la configuración la exige) y falta | «Falta la firma de entrega en origen» / «Falta la firma de recepción en destino» |
+| Fotos: formato o tamaño (JPEG hasta 1,5 MB; miniatura hasta 200 KB) o tope de fotos | «La foto debe ser una imagen JPEG de hasta 1,5 MB.» / «La miniatura debe ser una imagen JPEG de hasta 200 KB.» / «Se alcanzó el máximo de fotos de este viaje.» |
+| Dato que solo completa la oficina | «Ese dato lo completa la oficina» |
+| Hora futura de un registro | «La fecha y hora no pueden ser futuras.» |
+| Novedad, parada o observación incompletas | «Elige el tipo de novedad.» / «Elige el motivo de la parada.» / «Escribe la observación.» |
+| Carga, sellos y haciendas fuera de reglas | «Un viaje puede llevar hasta N contenedores / haciendas / sellos.» y similares |
+| Error del servidor no previsto (500) | «Error interno del servidor» en la API; el celular muestra «El servidor no responde ahora. Se intentará de nuevo.» |
+
+**Límites de la firma (por qué):** imagen hasta 2 MB (`MAX_FIRMA_BYTES`) y lector JSON de esa ruta de 3 MB (`main.ts`, va después de CORS para que el 413 lleve las cabeceras y el celular lo vea como rechazo y no como «sin señal»). La imagen se guarda tal cual (sin recompresión en el servidor: no hay librería de imágenes instalada): en la base local (`StoredFile`, bytea) o, con `CUSTODIAS_FOTOS_BUCKET`, en Cloud Storage; en la práctica una firma del celular pesa decenas de KB porque el celular la reduce antes de enviar. El PDF las incrusta tal cual.

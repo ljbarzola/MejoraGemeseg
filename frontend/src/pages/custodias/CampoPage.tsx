@@ -407,7 +407,7 @@ export default function CampoPage() {
       await encolar({
         tipo: 'firma',
         payload: { clientUuid: nuevoUuid(), momento: 'EQUIPO', cuando, imagenPng: png, firmadaEn: new Date().toISOString(), ...(u ? { lat: u.lat, lng: u.lng } : {}) },
-      }, idViaje(), 'Firma del custodio a cargo');
+      }, idViaje(), `Firma del ${viajeRef.current?.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo`);
       await despues();
     },
     onFirma: async (momento, f) => {

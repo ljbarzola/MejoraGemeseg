@@ -160,7 +160,7 @@
 .cp-msg--error { background: #fee2e2; color: #7f1d1d; border: 1px solid #fca5a5; }
 .cp-msg--aviso { background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; }
 .cp-msg--ok { background: #dcfce7; color: #14532d; border: 1px solid #86efac; }
-.cp-msg button { margin-top: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid currentColor; background: transparent; color: inherit; font-weight: 700; font-size: 0.95rem; }
+.cp-msg button { margin-top: 8px; font-family: inherit; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid currentColor; background: transparent; color: inherit; font-weight: 700; font-size: 0.95rem; }
 
 /* ---- Fotos pedidas ---- */
 .cp-foto-fila { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #e2e8f0; }
