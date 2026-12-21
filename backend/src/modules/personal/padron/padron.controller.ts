@@ -1,5 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Headers, HttpCode, Param, ParseIntPipe, Patch, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { MovimientoPersonalService } from '../services/movimiento-personal.service';
@@ -10,6 +12,7 @@ import { PadronPerfilService } from './padron-perfil.service';
 import { PadronPuestosService } from './padron-puestos.service';
 import { DriveLecturaService } from './drive-lectura.service';
 import { PadronPuestosFichaService } from './padron-puestos-ficha.service';
+import { FilaEntrada, PadronImportarService } from './padron-importar.service';
 
 interface AuthedRequest {
   user: { userId: number; email: string; role: string; companyId: number };
@@ -41,10 +44,39 @@ export class PadronController {
     private readonly lectura: DriveLecturaService,
     private readonly puestosFicha: PadronPuestosFichaService,
     private readonly movimientos: MovimientoPersonalService,
+    private readonly importar: PadronImportarService,
   ) {}
 
   private actor(req: AuthedRequest) {
     return { userId: req.user.userId, companyId: req.user.companyId };
+  }
+
+  // ── Importar desde Excel (RRHH escribe; nada de esto toca Drive) ──
+  /** Paso 1 y 2: lee el archivo (varias hojas, columnas en cualquier orden) y propone qué es cada columna. */
+  @Post('importar/analizar') @HttpCode(200) @Section('RRHH', 'write')
+  @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } }))
+  analizarImportacion(@Req() req: AuthedRequest, @UploadedFile() archivo?: { buffer: Buffer; originalname: string }) {
+    return this.importar.analizar(this.actor(req), archivo);
+  }
+
+  /** Paso 3: arma el borrador con las hojas y el emparejamiento elegidos (estado de cada fila, errores, duplicados). */
+  @Post('importar/borrador') @HttpCode(200) @Section('RRHH', 'write')
+  borradorImportacion(@Req() req: AuthedRequest, @Body() b: { hojas?: { nombre: string; mapa: (string | null)[]; filas: { fila: number; celdas: string[] }[] }[] }) {
+    return this.importar.borrador(this.actor(req), b?.hojas ?? []);
+  }
+
+  /** Vuelve a revisar el borrador tras editar celdas, excluir filas o cambiar la acción de las que ya existen. */
+  @Post('importar/revisar') @HttpCode(200) @Section('RRHH', 'write')
+  async revisarImportacion(@Req() req: AuthedRequest, @Body() b: { filas?: FilaEntrada[] }) {
+    if (!Array.isArray(b?.filas)) throw new BadRequestException('No hay filas para revisar.');
+    return { filas: await this.importar.revisar(this.actor(req), b.filas) };
+  }
+
+  /** Paso 4: crea y actualiza las fichas en masa (por lotes) y devuelve el resumen. */
+  @Post('importar/crear') @HttpCode(200) @Section('RRHH', 'write')
+  crearImportacion(@Req() req: AuthedRequest, @Body() b: { filas?: FilaEntrada[] }) {
+    if (!Array.isArray(b?.filas)) throw new BadRequestException('No hay filas para crear.');
+    return this.importar.crear(this.actor(req), b.filas);
   }
 
   // ── Listado ──

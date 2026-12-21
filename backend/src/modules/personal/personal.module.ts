@@ -55,6 +55,8 @@ import { PadronPuestosService } from './padron/padron-puestos.service';
 import { DriveLecturaService } from './padron/drive-lectura.service';
 import { CustodiasPersonalService } from '../custodias/custodias-personal.service';
 import { PadronPuestosFichaService } from './padron/padron-puestos-ficha.service';
+import { PadronImportarService } from './padron/padron-importar.service';
+import { VertexChatClient } from '../ai/vertex-chat.client';
 // Misma clase que usa Operaciones en «Editar / asignar guardias» (solo depende de PrismaService): la ficha asigna y quita con la misma lógica.
 import { CPPuestosService } from '../contratacion-publica/puestos/puestos.service';
 
@@ -84,6 +86,9 @@ import { CPPuestosService } from '../contratacion-publica/puestos/puestos.servic
     PadronPerfilService,
     PadronPuestosService,
     PadronPuestosFichaService,
+    // Importar guardias desde Excel: la IA identifica las columnas (VertexChatClient se provee aquí, como en Bitácora, sin importar AiModule entero).
+    PadronImportarService,
+    VertexChatClient,
     CPPuestosService,
     DriveLecturaService,
     PersonalService,

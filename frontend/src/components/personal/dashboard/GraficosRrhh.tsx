@@ -270,7 +270,7 @@ export function RepartoDos({ titulo, partes, total, onAbrir }: {
 
 const ESTADOS_ENTR = [
   { et: 'Vigente', color: VERDE, fondo: '#f0fff4', borde: '#c6f6d5', Icono: CheckCircle2, texto: 'Al día' },
-  { et: 'Por vencer', color: AMBAR, fondo: '#fffaf0', borde: '#fbd38d', Icono: Clock, texto: 'Vence en 30 días o menos' },
+  { et: 'Por vencer', color: AMBAR, fondo: '#fffaf0', borde: '#fbd38d', Icono: Clock, texto: 'Vence en 60 días o menos' },
   { et: 'Vencido', color: ROJO, fondo: '#fff5f5', borde: '#fed7d7', Icono: AlertTriangle, texto: 'Hay que renovarlo' },
 ] as const;
 

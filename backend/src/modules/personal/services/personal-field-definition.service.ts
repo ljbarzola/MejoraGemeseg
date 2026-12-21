@@ -1,10 +1,23 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   CreatePersonalFieldDefinitionDto,
   UpdatePersonalFieldDefinitionDto,
   DEFAULT_FIELDS_BY_SCOPE,
 } from '../dto/personal-field-definition.dto';
+
+/** Opciones de un campo tipo Lista: sin vacíos ni repetidas, máximo 30. */
+function limpiarOpciones(opciones: string[] | undefined): string[] {
+  const vistas = new Set<string>();
+  const salida: string[] = [];
+  for (const o of opciones ?? []) {
+    const t = String(o ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!t || vistas.has(t.toLowerCase())) continue;
+    vistas.add(t.toLowerCase());
+    salida.push(t);
+  }
+  return salida.slice(0, 30);
+}
 
 // Campos personalizados de la Ficha Personal, creables desde la UI por
 // cualquier usuario con acceso al módulo (sin requerir un cambio de código).
@@ -77,6 +90,10 @@ export class PersonalFieldDefinitionService {
   async create(companyId: number, dto: CreatePersonalFieldDefinitionDto) {
     const scope = dto.scope || 'GUARDIA';
     const category = dto.category || 'PERSONAL';
+    const opciones = limpiarOpciones(dto.options);
+    if (dto.type === 'LIST' && opciones.length === 0) {
+      throw new BadRequestException('Escribe al menos una opción para la lista.');
+    }
     const key = await this.buildUniqueKey(companyId, scope, dto.label);
     const ultimo = await this.prisma.personalFieldDefinition.findFirst({
       where: { companyId, scope },
@@ -92,6 +109,7 @@ export class PersonalFieldDefinitionService {
         label: dto.label.trim(),
         type: dto.type,
         required: dto.required ?? false,
+        ...(dto.type === 'LIST' ? { options: opciones } : {}),
         order: (ultimo?.order ?? -1) + 1,
       },
     });
@@ -102,7 +120,13 @@ export class PersonalFieldDefinitionService {
     companyId: number,
     dto: UpdatePersonalFieldDefinitionDto,
   ) {
-    await this.findOne(id, companyId);
+    const actual = await this.findOne(id, companyId);
+    const tipoFinal = dto.type ?? actual.type;
+    const opciones = dto.options !== undefined ? limpiarOpciones(dto.options) : undefined;
+    if (tipoFinal === 'LIST') {
+      const finales = opciones ?? (Array.isArray(actual.options) ? (actual.options as string[]) : []);
+      if (finales.length === 0) throw new BadRequestException('Escribe al menos una opción para la lista.');
+    }
     return this.prisma.personalFieldDefinition.update({
       where: { id },
       data: {
@@ -112,6 +136,7 @@ export class PersonalFieldDefinitionService {
         // Ver nota en UpdatePersonalFieldDefinitionDto: cambiar el tipo no
         // toca los valores ya guardados en camposPersonalizados.
         type: dto.type as never,
+        ...(opciones !== undefined && tipoFinal === 'LIST' ? { options: opciones } : {}),
       },
     });
   }

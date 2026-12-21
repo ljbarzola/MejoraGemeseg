@@ -25,6 +25,13 @@ async function bootstrap() {
     return lectorFirmas(req, res, next);
   });
 
+  // Importar guardias desde Excel: el borrador y las fichas viajan como JSON (hasta 2000 filas), más que el límite normal de 100 KB.
+  // Misma precaución que arriba: función con otro nombre.
+  const lectorImportacion = json({ limit: '5mb' });
+  app.use('/api/personal/padron/importar', function lectorImportacionGuardias(req: Parameters<typeof lectorImportacion>[0], res: Parameters<typeof lectorImportacion>[1], next: Parameters<typeof lectorImportacion>[2]) {
+    return lectorImportacion(req, res, next);
+  });
+
   app.use(
     helmet({
       contentSecurityPolicy: false,

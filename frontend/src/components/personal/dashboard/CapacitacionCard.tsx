@@ -34,7 +34,7 @@ export default function CapacitacionCard({ cap, planVencidas }: { cap: ResumenCa
       <Fila etiqueta="Nivel I certificado" v={cap.nivelI} color="#2f855a" />
       <Fila etiqueta="Nivel II certificado" v={cap.nivelII} color="#2f855a" />
       <Fila etiqueta="Entrenamiento vencido" v={cap.vencidos} color="#c53030" />
-      <Fila etiqueta="Vence en 30 días" v={cap.porVencer} color="#d97706" />
+      <Fila etiqueta="Vence en 60 días" v={cap.porVencer} color="#d97706" />
       {sinNada && planVencidas !== null && (
         <p style={{ margin: '4px 0 0', fontSize: 12, color: '#718096' }}>
           Plan de capacitación de la empresa: {planVencidas === 0 ? 'ninguna capacitación vencida' : `${planVencidas} capacitación(es) vencida(s)`}.

@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Briefcase, GraduationCap, User } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, Briefcase, ExternalLink, FileText, FolderOpen, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import DateInput from '../../common/DateInput';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
   crearPersonaPadron, editarPersonaPadron, getCargos, getPeriodosPersona, ponerCedulaPadron,
-  ESTADOS_CIVILES, SEXOS,
+  ESTADOS_CIVILES, SEXOS, TIPO_DOCUMENTO_ETIQUETA,
   type CargoPersonal, type PeriodosPersona, type PersonaPadron,
 } from '../../../services/padron.service';
 import {
   getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
 import {
-  CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, duracionLegible, estadoEntrenamiento, sumarMesesDia,
+  CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, duracionLegible, estadoEntrenamiento, hoyEcuador, sumarMesesDia,
 } from './fechas';
 import PuestosPersonaBloque from './PuestosPersonaBloque';
 import HistorialPuestosBloque from './HistorialPuestosBloque';
@@ -31,20 +31,35 @@ const esClaveInterna = (clave: string) => /^(ID|TEMP|SC)-/i.test(clave.trim());
 const CLAVES_EMERGENCIA = ['contacto_emergencia_nombre', 'contacto_emergencia_telefono'];
 const ETIQUETA_EMERGENCIA: Record<string, string> = { contacto_emergencia_nombre: 'Nombre', contacto_emergencia_telefono: 'Teléfono' };
 
-/** Tarjeta con título e ícono, igual a las de la «Ficha personal» (GuardiaFichaModal). */
-function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; title: string; subtitle?: string; children: ReactNode }) {
+/** Sección de la ficha con ancla (para la barra de secciones), ícono y título. */
+function FichaSeccion({ id, icon, title, subtitle, children, rejilla = true }: { id: string; icon: ReactNode; title: string; subtitle?: string; children: ReactNode; rejilla?: boolean }) {
   return (
-    <div style={{ background: '#f8fafc', border: '1px solid #dfe3ea', borderRadius: '14px', padding: '16px 18px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: subtitle ? '2px' : '12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', width: '26px', height: '26px', borderRadius: '8px', background: 'var(--azul-oscuro)', color: '#fff', flexShrink: 0 }}>
-          {icon}
-        </div>
-        <strong style={{ fontSize: '0.9rem', color: 'var(--azul-oscuro)' }}>{title}</strong>
-      </div>
-      {subtitle && <p style={{ margin: '0 0 12px 34px', fontSize: '0.78rem', color: '#718096' }}>{subtitle}</p>}
-      <div className="ficha-grid">
-        {children}
-      </div>
+    <section id={id} className="ficha-sec" aria-labelledby={`${id}-t`}>
+      <header>
+        <span className="ficha-sec-ico" aria-hidden>{icon}</span>
+        <h5 id={`${id}-t`}>{title}</h5>
+      </header>
+      {subtitle && <p className="ficha-sec-sub">{subtitle}</p>}
+      {rejilla ? <div className="ficha-grid">{children}</div> : children}
+    </section>
+  );
+}
+
+const SECCIONES = [
+  { id: 'ficha-sec-personales', texto: 'Datos personales' },
+  { id: 'ficha-sec-laborales', texto: 'Laborales' },
+  { id: 'ficha-sec-formacion', texto: 'Formación y entrenamientos' },
+  { id: 'ficha-sec-documentos', texto: 'Documentos' },
+];
+
+/** Sí / No / Sin dato como botones de una sola elección (en vez de la casilla del navegador, que no distingue «No» de «sin dato»). */
+function TresEstados({ valor, onChange, etiqueta, sinDato = true }: { valor: boolean | null; onChange: (v: boolean | null) => void; etiqueta: string; sinDato?: boolean }) {
+  const opciones: { v: boolean | null; t: string }[] = [{ v: true, t: 'Sí' }, { v: false, t: 'No' }, ...(sinDato ? [{ v: null, t: 'Sin dato' }] : [])];
+  return (
+    <div className="ficha-seg" role="radiogroup" aria-label={etiqueta}>
+      {opciones.map((o) => (
+        <button key={o.t} type="button" role="radio" aria-checked={valor === o.v} className={valor === o.v ? `activo activo--${o.t === 'Sí' ? 'si' : o.t === 'No' ? 'no' : 'nd'}` : ''} onClick={() => onChange(o.v)}>{o.t}</button>
+      ))}
     </div>
   );
 }
@@ -61,6 +76,7 @@ function SeccionCard({ icon, title, subtitle, children }: { icon: ReactNode; tit
 export interface InicialPersona {
   apellidos?: string; nombres?: string; cedula?: string; cargo?: string; fechaIngreso?: string; sexo?: string;
   lugarResidencia?: string; ultimoEntrenamiento?: string; entrenamientoVence?: string; nivelI?: boolean | null; nivelII?: boolean | null;
+  bachiller?: boolean | null; nivelIFecha?: string; nivelIIFecha?: string;
   telefono?: string; correo?: string;
 }
 
@@ -103,6 +119,9 @@ export default function PersonaPadronModal({
   const [entrenamientoVence, setEntrenamientoVence] = useState(persona?.entrenamientoVence ?? inicial?.entrenamientoVence ?? '');
   const [nivelI, setNivelI] = useState<boolean | null>(persona?.nivelI ?? inicial?.nivelI ?? null);
   const [nivelII, setNivelII] = useState<boolean | null>(persona?.nivelII ?? inicial?.nivelII ?? null);
+  const [bachiller, setBachiller] = useState<boolean | null>(persona?.bachiller ?? inicial?.bachiller ?? null);
+  const [nivelIFecha, setNivelIFecha] = useState(persona?.nivelIFecha ?? inicial?.nivelIFecha ?? '');
+  const [nivelIIFecha, setNivelIIFecha] = useState(persona?.nivelIIFecha ?? inicial?.nivelIIFecha ?? '');
   const [periodos, setPeriodos] = useState<PeriodosPersona | null>(null);
   const [periodosError, setPeriodosError] = useState(false);
   // Campos de la ficha por su `key` (telefono, email, direccion, horario, … y los personalizados). Todo texto.
@@ -186,6 +205,8 @@ export default function PersonaPadronModal({
   // El contacto de emergencia va junto, bajo su subtítulo, con etiquetas cortas («Nombre» y «Teléfono»).
   const camposEmergencia = CLAVES_EMERGENCIA.map((k) => fieldDefs.find((f) => f.category === 'PERSONAL' && f.key === k)).filter((f): f is PersonalFieldDefinition => !!f);
   const camposLaborales = fieldDefs.filter((f) => f.category === 'LABORAL' && f.key !== 'fecha_ingreso');
+  // Los que RRHH crea en «Entrenamientos» salen en la sección «Formación y entrenamientos».
+  const camposEntrenamiento = fieldDefs.filter((f) => f.category === 'ENTRENAMIENTO');
   const correoRequerido = fieldDefs.some((f) => f.key === 'email' && f.required);
   // Informativo (nunca bloquea): campos marcados «requerido» en la configuración de la ficha que aún no tienen valor.
   const requeridosSinCompletar = fieldDefs.filter((f) => f.required && !(f.key === 'fecha_ingreso' ? fechaIngreso : (campos[f.key] ?? '').trim())).length;
@@ -248,6 +269,10 @@ export default function PersonaPadronModal({
       entrenamientoVence: entrenamientoVence || null,
       nivelI,
       nivelII,
+      bachiller,
+      // Nivel I y II no vencen; su fecha es opcional y solo vale si el nivel está hecho.
+      nivelIFecha: nivelI === true ? (nivelIFecha || null) : null,
+      nivelIIFecha: nivelII === true ? (nivelIIFecha || null) : null,
       ...(fechaIngreso ? { fechaIngreso } : {}),
     };
     setSaving(true);
@@ -291,12 +316,11 @@ export default function PersonaPadronModal({
     const id = `persona-ficha-${f.key}`;
     const rotulo = <>{etiqueta ?? f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</>;
     if (f.type === 'BOOLEAN') {
+      const v = campos[f.key] === 'true' ? true : campos[f.key] === 'false' ? false : null;
       return (
         <div className="form-group" key={f.id}>
-          <label htmlFor={id} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-            <input id={id} type="checkbox" checked={campos[f.key] === 'true'} onChange={(e) => poner(f.key, String(e.target.checked))} style={{ width: '16px', height: '16px' }} />
-            {rotulo}
-          </label>
+          <label id={`${id}-l`}>{rotulo}</label>
+          <TresEstados valor={v} etiqueta={f.label} onChange={(n) => poner(f.key, n === null ? '' : String(n))} />
         </div>
       );
     }
@@ -305,6 +329,12 @@ export default function PersonaPadronModal({
         <label htmlFor={id}>{rotulo}</label>
         {f.type === 'DATE' ? (
           <DateInput id={id} value={campos[f.key] ?? ''} onChange={(v) => poner(f.key, v)} min="1900-01-01" />
+        ) : f.type === 'LIST' ? (
+          <select id={id} value={campos[f.key] ?? ''} onChange={(e) => poner(f.key, e.target.value)}>
+            <option value="">Sin dato</option>
+            {campos[f.key] && !(f.options ?? []).includes(campos[f.key]) && <option value={campos[f.key]}>{campos[f.key]}</option>}
+            {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
         ) : (
           <input
             id={id}
@@ -319,12 +349,50 @@ export default function PersonaPadronModal({
     );
   };
 
+  // ───────────── Cabecera: quién es y qué requiere atención ─────────────
+  const nombreVivo = `${apellidos} ${nombres}`.replace(/\s+/g, ' ').trim();
+  const iniciales = (`${nombres.trim()[0] ?? ''}${apellidos.trim()[0] ?? ''}` || '?').toUpperCase();
+  const cedulaVista = edicion && persona!.cedula ? persona!.cedula : cedula;
+  const hoy = hoyEcuador();
+  const venceOk = /^\d{4}-\d{2}-\d{2}$/.test(entrenamientoVence) ? entrenamientoVence : '';
+  const textoPlazo = !venceOk ? 'Sin fecha de reentrenamiento'
+    : estadoEntr === 'VENCIDO' ? `Venció hace ${duracionLegible(venceOk, hoy)}`
+      : `Faltan ${duracionLegible(hoy, venceOk)}`;
+  // Cuánto del plazo de 24 meses ya pasó (solo si hay última fecha y vencimiento).
+  const progreso = (() => {
+    if (!ultimoEntrenamiento || !venceOk) return null;
+    const d = (s: string) => Date.parse(`${s}T00:00:00Z`);
+    const total = d(venceOk) - d(ultimoEntrenamiento);
+    if (!(total > 0)) return null;
+    return Math.max(0, Math.min(100, Math.round(((d(hoy) - d(ultimoEntrenamiento)) / total) * 100)));
+  })();
+  const alertas: { texto: string; bg: string; fg: string }[] = [];
+  if (estadoEntr === 'VENCIDO' || estadoEntr === 'POR_VENCER') alertas.push({ texto: `Reentrenamiento ${ENTRENAMIENTO_ETIQUETA[estadoEntr].toLowerCase()}`, ...ENTRENAMIENTO_COLOR[estadoEntr] });
+  if (edicion && !persona!.cedula) alertas.push({ texto: 'Sin cédula', bg: '#fed7d7', fg: '#c53030' });
+  if (requeridosSinCompletar > 0) alertas.push({ texto: `${requeridosSinCompletar} ${requeridosSinCompletar === 1 ? 'dato requerido' : 'datos requeridos'} sin completar`, bg: '#fefcbf', fg: '#975a16' });
+  if (edicion && persona!.carpeta.estado === 'SIN_CARPETA') alertas.push({ texto: 'Sin carpeta en Drive', bg: '#fefcbf', fg: '#975a16' });
+
+  const [seccionActiva, setSeccionActiva] = useState(SECCIONES[0].id);
+  const cabeceraRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const cuerpo = cabeceraRef.current?.closest('.modal-body');
+    if (!cuerpo || typeof IntersectionObserver === 'undefined') return;
+    const visibles = new Set<string>();
+    const obs = new IntersectionObserver((entradas) => {
+      for (const e of entradas) { if (e.isIntersecting) visibles.add(e.target.id); else visibles.delete(e.target.id); }
+      const primera = SECCIONES.find((s) => visibles.has(s.id));
+      if (primera) setSeccionActiva(primera.id);
+    }, { root: cuerpo, rootMargin: '-60px 0px -55% 0px', threshold: 0 });
+    SECCIONES.forEach((s) => { const el = document.getElementById(s.id); if (el) obs.observe(el); });
+    return () => obs.disconnect();
+  }, [fichaLista]);
+  const irA = (id: string) => { setSeccionActiva(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+
+  const carpeta = persona?.carpeta;
+
   return (
     <FormModal
-      title={edicion ? `Ficha de ${persona!.nombre}` : 'Nueva persona'}
-      descripcion={edicion
-        ? `${persona!.activo ? 'En servicio' : 'Ya salió'}. Aquí están sus datos personales y laborales (los mismos del alta). ${requeridosSinCompletar > 0 ? `Faltan ${requeridosSinCompletar} campo(s) marcados como requeridos. ` : ''}${persona!.cedula ? 'La cédula ya puesta no se cambia.' : 'Aún no tiene cédula: puedes escribirla aquí.'}`
-        : 'Agrega a una persona de seguridad al listado. Operaciones la verá en su propio listado.'}
+      title={edicion ? 'Ficha de la persona' : 'Nueva persona'}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel={edicion ? 'Guardar cambios' : 'Agregar al listado'}
@@ -336,13 +404,43 @@ export default function PersonaPadronModal({
       soloLectura={soloLectura}
     >
       <fieldset disabled={soloLectura} style={{ display: 'contents', border: 0, padding: 0, margin: 0 }}>
+      <div className="ficha-cabecera" ref={cabeceraRef}>
+        <div className="ficha-avatar" aria-hidden>{iniciales}</div>
+        <div className="ficha-cabecera-datos">
+          <h4>{nombreVivo || 'Persona nueva'}</h4>
+          <p>
+            <span className="ficha-cedula">{cedulaVista || 'Sin cédula todavía'}</span>
+            {cargo && <span className="ficha-cargo">{cargo}</span>}
+            {edicion && (
+              <span className="status-badge" style={persona!.activo ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>
+                {persona!.activo ? 'En servicio' : 'Ya salió'}
+              </span>
+            )}
+          </p>
+        </div>
+        {alertas.length > 0 && (
+          <div className="ficha-alertas" role="status" aria-label="Qué requiere atención">
+            {alertas.map((a) => (
+              <span key={a.texto} className="status-badge" style={{ background: a.bg, color: a.fg }}><AlertTriangle size={11} aria-hidden /> {a.texto}</span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <nav className="ficha-nav" aria-label="Secciones de la ficha">
+        {SECCIONES.map((s) => (
+          <button key={s.id} type="button" className={seccionActiva === s.id ? 'activa' : ''} aria-current={seccionActiva === s.id ? 'true' : undefined} onClick={() => irA(s.id)}>{s.texto}</button>
+        ))}
+      </nav>
+
       {!fichaDisponible && (
         <p style={{ margin: 0, fontSize: '0.8rem', color: '#975a16' }}>
           No se pudo leer su ficha personal; se guardarán solo los datos del listado y la ficha quedará como está.
         </p>
       )}
 
-      <SeccionCard
+      <FichaSeccion
+        id="ficha-sec-personales"
         icon={<User size={14} />}
         title="Datos personales"
         subtitle={edicion ? undefined : 'La cédula se puede escribir después, abriendo su ficha. El correo de contacto es el que usa Cumplimiento para los recordatorios.'}
@@ -359,7 +457,7 @@ export default function PersonaPadronModal({
           <label htmlFor="persona-cedula">Cédula o documento</label>
           <input
             id="persona-cedula" type="text" maxLength={20} autoComplete="off"
-            value={edicion && persona!.cedula ? persona!.cedula : cedula}
+            value={cedulaVista}
             // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
             onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
             placeholder="Cédula, pasaporte u otro documento"
@@ -400,39 +498,9 @@ export default function PersonaPadronModal({
             {camposEmergencia.map((f) => renderCampo(f, ETIQUETA_EMERGENCIA[f.key]))}
           </>
         )}
-      </SeccionCard>
+      </FichaSeccion>
 
-      <SeccionCard
-        icon={<GraduationCap size={14} />}
-        title="Entrenamiento"
-        subtitle="El vencimiento se calcula solo a 24 meses del último entrenamiento. Si no hubo reentrenamiento, puedes escribir el vencimiento a mano."
-      >
-        <div className="form-group">
-          <label htmlFor="persona-ultimo-entrenamiento">Último entrenamiento</label>
-          <DateInput id="persona-ultimo-entrenamiento" value={ultimoEntrenamiento} onChange={cambiarUltimoEntrenamiento} min="2000-01-01" max="2100-12-31" />
-        </div>
-        <div className="form-group">
-          <label htmlFor="persona-entrenamiento-vence">Vence</label>
-          <DateInput id="persona-entrenamiento-vence" value={entrenamientoVence} onChange={setEntrenamientoVence} min="2000-01-01" max="2100-12-31" />
-          <span>
-            <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[estadoEntr].bg, color: ENTRENAMIENTO_COLOR[estadoEntr].fg }}>{ENTRENAMIENTO_ETIQUETA[estadoEntr]}</span>
-          </span>
-        </div>
-        <div className="form-group">
-          <label htmlFor="persona-nivel-i" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-            <input id="persona-nivel-i" type="checkbox" checked={nivelI === true} onChange={(e) => setNivelI(e.target.checked)} style={{ width: '16px', height: '16px' }} />
-            Nivel I completo
-          </label>
-        </div>
-        <div className="form-group">
-          <label htmlFor="persona-nivel-ii" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-            <input id="persona-nivel-ii" type="checkbox" checked={nivelII === true} onChange={(e) => setNivelII(e.target.checked)} style={{ width: '16px', height: '16px' }} />
-            Nivel II completo
-          </label>
-        </div>
-      </SeccionCard>
-
-      <SeccionCard icon={<Briefcase size={14} />} title="Datos laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
+      <FichaSeccion id="ficha-sec-laborales" icon={<Briefcase size={14} />} title="Laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
         <div className="form-group">
           <label htmlFor="persona-cargo">Cargo *</label>
           <select id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
@@ -445,12 +513,10 @@ export default function PersonaPadronModal({
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
           <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max="2100-12-31" min="1950-01-01" onInvalidoChange={setFechaInvalida} />
         </div>
-        <div className="form-group ficha-ancho">
-          <label htmlFor="persona-es-custodio" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-            <input id="persona-es-custodio" type="checkbox" checked={esCustodio} onChange={(e) => setEsCustodio(e.target.checked)} style={{ width: '16px', height: '16px' }} />
-            Es custodio
-          </label>
-          <span style={{ fontSize: '0.75rem', color: '#718096' }}>Aparece primero al armar un viaje y es lo que muestra por defecto el listado de Guardias de Custodias. El cargo sigue siendo el mismo.</span>
+        <div className="form-group">
+          <label id="persona-es-custodio-l">Es custodio</label>
+          <TresEstados valor={esCustodio} etiqueta="Es custodio" sinDato={false} onChange={(n) => setEsCustodio(n === true)} />
+          <span style={{ fontSize: '0.72rem', color: '#718096', lineHeight: 1.3 }}>Aparece primero al armar un viaje.</span>
         </div>
         {persona ? (
           // Entidad, contrato y puesto: se ponen y quitan aquí mismo (RRHH y Operaciones); se guardan al momento.
@@ -503,7 +569,96 @@ export default function PersonaPadronModal({
             <textarea id="persona-notas" rows={2} value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" />
           </div>
         )}
-      </SeccionCard>
+      </FichaSeccion>
+
+      <FichaSeccion
+        id="ficha-sec-formacion"
+        icon={<GraduationCap size={14} />}
+        title="Formación y entrenamientos"
+        subtitle="Bachiller y Nivel I y II no vencen. El reentrenamiento vence a los 24 meses de su última fecha."
+        rejilla={false}
+      >
+        <div className="ficha-formacion">
+          <div className="ficha-bloque">
+            <span className="ficha-bloque-t">Bachiller</span>
+            <TresEstados valor={bachiller} etiqueta="Bachiller" onChange={setBachiller} />
+            <span className="ficha-bloque-f ficha-bloque-n">Es un dato fijo: no tiene fecha ni vence.</span>
+          </div>
+          <div className="ficha-bloque">
+            <span className="ficha-bloque-t">Nivel I</span>
+            <TresEstados valor={nivelI} etiqueta="Nivel I" onChange={(n) => { setNivelI(n); if (n !== true) setNivelIFecha(''); }} />
+            <label htmlFor="persona-nivel-i-fecha" className="ficha-bloque-f">Fecha (opcional)</label>
+            <DateInput id="persona-nivel-i-fecha" value={nivelIFecha} onChange={(v) => { setNivelIFecha(v); if (v) setNivelI(true); }} min="1990-01-01" max="2100-12-31" />
+          </div>
+          <div className="ficha-bloque">
+            <span className="ficha-bloque-t">Nivel II</span>
+            <TresEstados valor={nivelII} etiqueta="Nivel II" onChange={(n) => { setNivelII(n); if (n !== true) setNivelIIFecha(''); }} />
+            <label htmlFor="persona-nivel-ii-fecha" className="ficha-bloque-f">Fecha (opcional)</label>
+            <DateInput id="persona-nivel-ii-fecha" value={nivelIIFecha} onChange={(v) => { setNivelIIFecha(v); if (v) setNivelII(true); }} min="1990-01-01" max="2100-12-31" />
+          </div>
+        </div>
+
+        <div className={`ficha-reent ficha-reent--${estadoEntr.toLowerCase()}`} data-testid="bloque-reentrenamiento">
+          <div className="ficha-reent-fechas">
+            <div className="form-group">
+              <label htmlFor="persona-ultimo-entrenamiento">Reentrenamiento: última fecha</label>
+              <DateInput id="persona-ultimo-entrenamiento" value={ultimoEntrenamiento} onChange={cambiarUltimoEntrenamiento} min="2000-01-01" max="2100-12-31" />
+            </div>
+            <div className="form-group">
+              <label htmlFor="persona-entrenamiento-vence">Vence</label>
+              <DateInput id="persona-entrenamiento-vence" value={entrenamientoVence} onChange={setEntrenamientoVence} min="2000-01-01" max="2100-12-31" />
+            </div>
+          </div>
+          <div className="ficha-reent-estado" aria-live="polite">
+            <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[estadoEntr].bg, color: ENTRENAMIENTO_COLOR[estadoEntr].fg }}>{ENTRENAMIENTO_ETIQUETA[estadoEntr]}</span>
+            <strong>{textoPlazo}</strong>
+            {progreso !== null ? (
+              <div className="ficha-barra" role="img" aria-label={`Han pasado ${progreso}% de los 24 meses`}>
+                <i style={{ width: `${progreso}%` }} />
+              </div>
+            ) : (
+              <span className="ficha-reent-ayuda">Escribe la última fecha y el vencimiento se calcula solo. Sin reentrenamiento previo, puedes escribir el vencimiento a mano.</span>
+            )}
+          </div>
+        </div>
+
+        {camposEntrenamiento.length > 0 && (
+          <>
+            <p className="ficha-subtitulo" style={{ margin: '4px 0 6px' }}>Otros entrenamientos</p>
+            <div className="ficha-grid">{camposEntrenamiento.map((f) => renderCampo(f))}</div>
+          </>
+        )}
+      </FichaSeccion>
+
+      <FichaSeccion id="ficha-sec-documentos" icon={<FolderOpen size={14} />} title="Documentos" subtitle="Lo que se ve en su carpeta de Drive. Solo se leen los nombres de los archivos; desde aquí no se sube ni se cambia nada." rejilla={false}>
+        {!carpeta ? (
+          <p className="ficha-asignacion-vacia">Agrega primero a la persona; sus documentos aparecerán cuando tenga carpeta en Drive.</p>
+        ) : carpeta.estado === 'ENCONTRADA' ? (
+          <div className="ficha-docs">
+            <div className="ficha-docs-cab">
+              <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Con carpeta</span>
+              <span>{carpeta.documentos.length} {carpeta.documentos.length === 1 ? 'documento' : 'documentos'}</span>
+              {carpeta.url && /^https:\/\//i.test(carpeta.url) && (
+                <a className="enlace-tabla" href={carpeta.url} target="_blank" rel="noreferrer">Abrir en Drive <ExternalLink size={12} aria-hidden /></a>
+              )}
+            </div>
+            {carpeta.faltantes.length > 0 && <p className="ficha-docs-falta"><AlertTriangle size={13} aria-hidden /> Falta: {carpeta.faltantes.join(', ')}</p>}
+            {carpeta.documentos.length > 0 && (
+              <ul>
+                {carpeta.documentos.map((d) => (
+                  <li key={d.id}><FileText size={14} aria-hidden /><span title={d.nombre}>{d.nombre}</span><em>{TIPO_DOCUMENTO_ETIQUETA[d.tipo] ?? d.tipo}</em></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <p className="ficha-asignacion-vacia">
+            {carpeta.estado === 'SIN_CARPETA'
+              ? 'En la última lectura no se encontró una carpeta de esta persona en Drive.'
+              : 'Todavía no se ha leído Drive para esta persona. Usa «Sincronizar Drive» en el listado.'}
+          </p>
+        )}
+      </FichaSeccion>
       </fieldset>
     </FormModal>
   );

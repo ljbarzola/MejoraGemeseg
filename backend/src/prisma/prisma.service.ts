@@ -19,6 +19,7 @@ import { TASK_AVANCE_DDL } from './task-avance.schema';
 import { INV_ARMA_CAMPOS_DDL } from './inv-arma-campos.schema';
 import { CUSTODIA_CAMPO_DDL } from './custodia-campo.schema';
 import { RRHH_PLANTILLAS_DATOS_DDL } from './rrhh-plantillas-datos.schema';
+import { RRHH_CAMPOS_LISTA_DDL } from './rrhh-campos-lista.schema';
 import { CP_HORARIO_REASIGNAR_DDL } from './cp-horario-reasignar.schema';
 import { PERSONA_PUESTO_HISTORIAL_DDL } from './persona-puesto-historial.schema';
 
@@ -117,6 +118,7 @@ export class PrismaService
       ...INV_ARMA_CAMPOS_DDL,
       ...CUSTODIA_CAMPO_DDL,
       ...RRHH_PLANTILLAS_DATOS_DDL,
+      ...RRHH_CAMPOS_LISTA_DDL,
       ...CP_HORARIO_REASIGNAR_DDL,
       ...PERSONA_PUESTO_HISTORIAL_DDL,
     ]) {

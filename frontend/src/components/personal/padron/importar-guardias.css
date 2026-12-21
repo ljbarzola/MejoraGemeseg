@@ -1,0 +1,115 @@
+/* Importar guardias desde Excel (RRHH, 2026-12-18). Colores con significado: verde = nuevo/ok, azul = ya existe, ámbar = revisar, rojo = error. */
+.modal.imp-modal { display: flex; flex-direction: column; max-height: 94vh; max-width: 1480px; width: 97vw; }
+.imp-header { gap: 18px; align-items: center; flex-wrap: nowrap; }
+.imp-titulo { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1 1 auto; color: var(--azul-claro); }
+.imp-titulo h3 { margin: 0; font-size: 1.05rem; }
+.imp-titulo p { margin: 2px 0 0; font-size: 0.78rem; color: #718096; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 420px; }
+
+.imp-pasos { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; flex: 0 0 auto; }
+.imp-pasos li { display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 6px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; color: #94a3b8; }
+.imp-pasos li span { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: #e8edf3; color: #64748b; font-size: 0.7rem; }
+.imp-pasos li.activo { background: rgba(18, 55, 95, 0.08); color: var(--azul-claro); }
+.imp-pasos li.activo span { background: var(--azul-claro); color: #fff; }
+.imp-pasos li.hecho { color: #276749; }
+.imp-pasos li.hecho span { background: #c6f6d5; color: #276749; }
+
+.imp-cuerpo { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+.imp-pie { align-items: center; }
+.imp-pie-info { margin-right: auto; font-size: 0.82rem; color: #475569; }
+
+/* 1. Archivo */
+.imp-soltar { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 34px 20px 22px; border: 2px dashed #b8c4d4; border-radius: 16px; background: #f8fafc; color: var(--azul-claro); transition: border-color 0.15s, background 0.15s; }
+.imp-soltar--sobre { border-color: var(--azul-claro); background: rgba(18, 55, 95, 0.05); }
+.imp-soltar strong { font-size: 1.05rem; }
+.imp-soltar > span { font-size: 0.84rem; color: #64748b; max-width: 520px; }
+.imp-notas { margin: 10px 0 0; padding: 12px 0 0; border-top: 1px solid #e2e8f0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #718096; max-width: 640px; text-align: left; }
+.imp-notas li::before { content: '•'; margin-right: 8px; color: #a0aec0; }
+
+/* 2. Columnas */
+.imp-ia { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 0.78rem; color: #64748b; }
+.imp-ia svg { color: #7c6fd4; flex: 0 0 auto; }
+.imp-hojas { display: flex; flex-wrap: wrap; gap: 6px; }
+.imp-hoja { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 10px; border: 1px solid #d3dce8; border-radius: 10px; background: #fff; }
+.imp-hoja.activa { border-color: var(--azul-claro); background: rgba(18, 55, 95, 0.05); }
+.imp-hoja button { background: none; border: none; cursor: pointer; font: inherit; font-size: 0.84rem; font-weight: 600; color: var(--azul-claro); padding: 3px 0; }
+.imp-hoja small { font-weight: 400; color: #718096; margin-left: 4px; }
+.imp-nota { margin: 0; font-size: 0.8rem; color: #64748b; display: flex; align-items: center; gap: 6px; }
+.imp-nota--aviso { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 12px; }
+
+.imp-tabla-envoltura { border: 1px solid #e2e8f0; border-radius: 12px; overflow: auto; background: #fff; max-height: 44vh; }
+.imp-tabla-envoltura--borrador { max-height: none; flex: 1 1 auto; min-height: 220px; }
+.imp-tabla-envoltura table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
+.imp-tabla-envoltura th { position: sticky; top: 0; z-index: 2; background: #f1f5f9; color: #475569; text-align: left; font-weight: 700; font-size: 0.76rem; padding: 8px 10px; border-bottom: 1px solid #d9e1ec; white-space: nowrap; }
+.imp-tabla-envoltura td { padding: 6px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
+.imp-tabla-envoltura tbody tr:last-child td { border-bottom: none; }
+.imp-columnas td:nth-child(3) { width: 320px; }
+.imp-columnas td:nth-child(1) { width: 220px; }
+.imp-sin-uso td strong { color: #94a3b8; font-weight: 600; }
+.imp-ejemplos { display: flex; gap: 6px; flex-wrap: wrap; }
+.imp-ejemplos span { background: #f1f5f9; border-radius: 6px; padding: 2px 8px; font-size: 0.76rem; color: #475569; }
+.imp-ejemplos em { color: #a0aec0; font-size: 0.78rem; }
+.imp-repetido { display: block; margin-top: 3px; font-size: 0.72rem; color: #92400e; }
+
+/* 3. Borrador */
+.imp-resumen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.imp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid #d3dce8; border-radius: 999px; background: #fff; font: inherit; font-size: 0.8rem; color: #475569; cursor: pointer; }
+.imp-chip b { color: var(--azul-oscuro); }
+.imp-chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.imp-chip.activo { border-color: var(--azul-claro); background: rgba(18, 55, 95, 0.07); color: var(--azul-claro); font-weight: 600; }
+.imp-chip:disabled { opacity: 0.45; cursor: default; }
+.imp-masiva { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #475569; }
+.imp-masiva select { width: auto; padding: 5px 10px; }
+
+.imp-borrador td { white-space: nowrap; }
+.imp-borrador .imp-c-inc { width: 36px; text-align: center; }
+.imp-borrador .imp-c-fila { width: 44px; color: #94a3b8; }
+.imp-borrador .imp-c-estado { width: 128px; }
+.imp-borrador .imp-fila--con-nota td { border-bottom: none; padding-bottom: 2px; }
+.imp-borrador .imp-nota-fila td { padding-top: 0; padding-bottom: 7px; white-space: normal; }
+/* La nota se queda a la vista aunque la tabla scrollee de lado y se parte en líneas (no se corta a la derecha). */
+.imp-borrador .imp-nota-caja { position: sticky; left: 310px; width: min(1040px, calc(94vw - 430px)); display: flex; flex-wrap: wrap; gap: 1px 16px; white-space: normal; }
+.imp-borrador .imp-nota-caja > span { display: inline-block; font-size: 0.76rem; line-height: 1.35; }
+.imp-borrador .imp-err { color: #c53030; font-weight: 600; }
+.imp-borrador .imp-av { color: #92400e; }
+.imp-borrador .imp-existe { color: #1d4ed8; }
+.imp-borrador .imp-existe b { font-weight: 700; }
+.modal.imp-modal .imp-borrador .imp-existe select { width: auto; display: inline-block; margin-left: 6px; padding: 2px 8px; font-size: 0.76rem; }
+.imp-vacio { text-align: center; color: #94a3b8; padding: 24px !important; }
+.imp-excluida td { opacity: 0.5; }
+.imp-excluida .imp-c-inc { opacity: 1; }
+
+/* Con «.modal.imp-modal» para ganarle al estilo general de campos dentro de ventanas (borde de 2 px y relleno grande). */
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda,
+.modal.imp-modal .imp-columnas select,
+.modal.imp-modal .imp-masiva select {
+  width: 100%; min-width: 0; height: auto; padding: 4px 8px; font: inherit; font-size: 0.8rem; line-height: 1.3;
+  border: 1px solid #d3dce8; border-radius: 7px; background-color: #fff; color: #1a202c; box-sizing: border-box; box-shadow: none;
+}
+.modal.imp-modal .imp-columnas select { padding: 6px 10px; font-size: 0.84rem; }
+.modal.imp-modal .imp-masiva select { width: auto; padding: 4px 10px; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda { border-color: transparent; background-color: transparent; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:hover:not(:disabled) { border-color: #cbd5e0; background-color: #fff; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:focus { outline: none; border-color: var(--azul-claro); background-color: #fff; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda--error { border-color: #fc8181; background-color: #fff5f5; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda--aviso { border-color: #f6c667; background-color: #fffbeb; }
+.imp-tabla-envoltura td { max-width: 220px; }
+.imp-borrador td:nth-child(4) { min-width: 118px; }
+
+/* 4. Resultado */
+.imp-resultado { display: flex; flex-direction: column; gap: 14px; }
+.imp-cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.imp-cifra { display: flex; flex-direction: column; gap: 2px; padding: 16px 18px; border: 1px solid #e2e8f0; border-radius: 14px; background: #f8fafc; }
+.imp-cifra b { font-size: 1.9rem; line-height: 1; color: var(--azul-oscuro); }
+.imp-cifra span { font-size: 0.82rem; color: #64748b; }
+.imp-cifra--ok { background: #f0fff4; border-color: #b7ebc6; }
+.imp-cifra--ok b { color: #276749; }
+.imp-cifra--info { background: #eff6ff; border-color: #bfdbfe; }
+.imp-cifra--info b { color: #1d4ed8; }
+.imp-cifra--error { background: #fff5f5; border-color: #feb2b2; }
+.imp-cifra--error b { color: #c53030; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.spin { animation: imp-giro 0.9s linear infinite; }
+@keyframes imp-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (max-width: 900px) { .imp-pasos li:not(.activo) { display: none; } .imp-cifras { grid-template-columns: repeat(2, 1fr); } }
