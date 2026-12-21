@@ -202,7 +202,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             <Dato etiqueta="Cliente" valor={custodia.cliente} />
             <Dato etiqueta="Guía del cliente" valor={guia.numeroGuiaCliente} mono />
             <Dato etiqueta="Firma del cliente" valor={momento ? etiquetaMomento(momento) : '—'} />
-            {custodia.custodioACargo && <Dato etiqueta="Custodio a cargo" valor={quienACargo(custodia.custodioACargo)} />}
+            {custodia.custodioACargo && <Dato etiqueta={custodia.custodioACargo === 'chofer' ? 'Chofer a cargo' : 'Custodio a cargo'} valor={quienACargo(custodia.custodioACargo)} />}
           </div>
 
           <div>

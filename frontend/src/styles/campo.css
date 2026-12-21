@@ -68,7 +68,8 @@
 .cp-senal--sin { background: #b91c1c; }
 .cp-senal button {
   margin-left: auto;
-  min-height: 36px;
+  min-height: 44px;
+  font-family: inherit;
   padding: 0 12px;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.6);

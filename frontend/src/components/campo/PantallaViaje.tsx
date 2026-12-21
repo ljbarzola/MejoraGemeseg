@@ -656,7 +656,7 @@ function PantallaViajeInterna({
             )}
             {pideFirmaSalida && personaACargo && (
               <div id="firma-acargo-SALIDA" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
-                <h3>Firma del custodio a cargo (opcional)</h3>
+                <h3>Firma del {viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo (opcional)</h3>
                 {firmaACargoSalida ? (
                   <div className="cp-firma-ok"><CheckCircle2 size={22} /> Firmó {firmaACargoSalida.nombre} a las {horaEC(firmaACargoSalida.firmadaEn)}{firmaACargoSalida.pendiente ? ' · por subir' : ''}</div>
                 ) : (
@@ -749,7 +749,7 @@ function PantallaViajeInterna({
                 {pedidasLlegada.length > 0 ? ', las fotos de llegada' : ''}
                 {faltaCargaYHacienda.length > 0 ? `, ${viaje.tipo === 'PUERTO' ? 'el número del contenedor y sus datos' : 'la hacienda, sus sacos y sus datos'} (los anotas en «${viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}»)` : ''}
                 {faltanDatos.length > 0 ? ', los datos que faltan' : ''}
-                {pideFirmaLlegada && personaACargo ? ', la firma del custodio a cargo' : ''}
+                {pideFirmaLlegada && personaACargo ? `, la firma del ${viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo` : ''}
                 {pideFirmaLlegada ? ' y la firma del cliente' : ''}. Al final confirmas.
               </p>
               <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={() => { setMensaje(''); setHoja({ tipo: 'llegada' }); }}><Flag size={26} /> Llegamos</button>

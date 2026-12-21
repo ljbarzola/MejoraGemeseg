@@ -266,6 +266,9 @@ function CambiosGuia({ cambios }: { cambios: NonNullable<CampoDeViaje['cambiosGu
   );
 }
 
+/** Quién firma por el equipo: el chofer o el custodio que va a cargo (el cargo lo pone el servidor). */
+const quien = (cargo?: string | null) => (cargo?.startsWith('Chofer') ? 'Chofer a cargo' : 'Custodio a cargo');
+
 function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
   if (!firmas.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay firmas.</div>;
   return (
@@ -273,10 +276,10 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
       {firmas.map((f) => (
         <div key={f.id} style={{ padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>
-            {f.momento === 'SALIDA' ? 'Entrega en origen' : f.momento === 'LLEGADA' ? 'Recepción en destino' : f.momento === 'EQUIPO:SALIDA' ? 'Custodio a cargo, al salir' : 'Custodio a cargo, al llegar'}
+            {f.momento === 'SALIDA' ? 'Entrega en origen' : f.momento === 'LLEGADA' ? 'Recepción en destino' : f.momento === 'EQUIPO:SALIDA' ? `${quien(f.cargo)}, al salir` : `${quien(f.cargo)}, al llegar`}
           </div>
           <FirmaAutenticada firmaId={f.id} alt={`Firma de ${f.nombre}`} style={{ width: '100%', height: 90, background: '#fff', borderBottom: '1px solid #cbd5e0' }} />
-          <div style={{ fontSize: '0.84rem', fontWeight: 600, marginTop: 4 }}>{f.nombre}{f.cargo ? ` · ${f.cargo}` : ''}</div>
+          <div style={{ fontSize: '0.84rem', fontWeight: 600, marginTop: 4, overflowWrap: 'anywhere' }}>{f.nombre}{f.cargo ? ` · ${f.cargo}` : ''}</div>
           <div style={{ fontSize: '0.74rem', color: '#718096' }}>
             {f.cedula ? `${f.cedula} · ` : ''}{fechaHoraEC(f.firmadaEn)}{f.autorNombre ? ` · registrada por ${f.autorNombre}` : ''}
           </div>

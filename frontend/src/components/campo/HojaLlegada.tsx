@@ -183,7 +183,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
           <section id="llegada-equipo" className="cp-paso">
             <h3>
               <span className={`cp-paso-num${sinFirmarEquipo.length === 0 ? ' cp-paso-num--ok' : ''}`}>{pasoEquipo}</span>
-              Firma del custodio a cargo (opcional)
+              Firma del {viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo (opcional)
             </h3>
             <p className="cp-texto">Quien va a cargo del viaje firma con el dedo. Su firma sale en el documento que recibe el cliente.</p>
             {equipo.map((p) => {

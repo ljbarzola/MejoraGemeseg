@@ -763,8 +763,8 @@ export class PdfService {
       // Con las cuatro firmas (al salir y al llegar) van de a dos por fila: arriba las de salida y abajo las de llegada.
       const porFila = firmas.length === 4 ? 2 : 3;
       const colW = ancho / porFila;
-      // Con el cargo de quien recibe, la firma lleva un renglón más.
-      const altoFila = firmas.some((f) => f.cargo) ? 88 : 78;
+      // Con el cargo de quien recibe, o con cédula y hora de la firma, la firma lleva un renglón más.
+      const altoFila = firmas.some((f) => f.cargo || (f.firmadaEn && f.cedula)) ? 90 : 78;
       // Un viaje sin firma (por ejemplo Contenedores) no lleva esta sección.
       if (firmas.length) y = seccion(doc, 'Firmas de conformidad', y + 4);
       for (let i = 0; i < firmas.length; i += porFila) {
