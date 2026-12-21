@@ -967,12 +967,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           <div className="empty-state">Aún no hay personas en el listado.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            {/* Con muchas columnas activadas la tabla no se aplasta: pasa de un ancho mínimo y scrollea dentro de su caja. */}
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas} style={visibles.length > 10 ? { minWidth: `${190 + visibles.length * 112 + (hayAcciones ? 90 : 0)}px` } : undefined}>
               <thead>
                 <tr>
-                  <th {...thProps('apellidos')} style={{ width: '16%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
+                  <th {...thProps('apellidos')} style={{ width: visibles.length > 10 ? '190px' : '16%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '112px' } : k === 'bachiller' || k === 'nivelI' || k === 'nivelII' ? { minWidth: '88px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k, ORDEN_CALCULADAS[k])} /></th>
+                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: visibles.length > 10 ? '150px' : '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '112px' } : k === 'bachiller' || k === 'nivelI' || k === 'nivelII' ? { minWidth: '88px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k, ORDEN_CALCULADAS[k])} /></th>
                   ))}
                   {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
                 </tr>

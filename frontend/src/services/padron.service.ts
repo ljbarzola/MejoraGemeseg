@@ -592,4 +592,4 @@ export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (stri
 export const revisarImportacionGuardias = (filas: FilaImportacion[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
   api.post('/personal/padron/importar/revisar', { filas }).then((r) => r.data);
 export const crearImportacionGuardias = (filas: FilaImportacion[]): Promise<ResumenImportacion> =>
-  api.post('/personal/padron/importar/crear', { filas }, { timeout: 120000 }).then((r) => r.data);
+  api.post('/personal/padron/importar/crear', { filas }, { timeout: 280000 }).then((r) => r.data);

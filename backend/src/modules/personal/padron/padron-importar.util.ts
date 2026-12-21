@@ -247,7 +247,7 @@ export function leerCedula(valor: unknown): CedulaLeida {
     return { valor: t, error: 'Cédula inválida: debe tener 10 dígitos.' };
   }
   if (!/^[A-Z0-9]{5,20}$/.test(t)) return { valor: t, error: 'Cédula inválida: usa 10 dígitos (o un documento de 5 a 20 letras y números).' };
-  return { valor: t, aviso };
+  return { valor: t, aviso: aviso ?? (/[A-Z]/.test(t) ? 'Tiene letras: se tomó como pasaporte u otro documento, no como cédula.' : undefined) };
 }
 
 /** Teléfono: solo dígitos y +; repone el 0 que Excel quita a los celulares de 9 dígitos. */
@@ -299,7 +299,7 @@ const SINONIMOS: { campo: string; exactos: string[]; contiene?: string[] }[] = [
   { campo: 'telefono', exactos: ['telefono', 'tel', 'celular', 'movil', 'whatsapp', 'numero de celular', 'telefono celular', 'cel', 'contacto'], contiene: ['telefono', 'celular'] },
   { campo: 'correo', exactos: ['correo', 'email', 'e mail', 'mail', 'correo electronico', 'e-mail'], contiene: ['correo', 'email', 'e mail'] },
   { campo: 'cargo', exactos: ['cargo', 'puesto', 'funcion', 'rol', 'cargo actual'], contiene: ['cargo'] },
-  { campo: 'fechaIngreso', exactos: ['fecha de ingreso', 'fecha ingreso', 'ingreso', 'f ingreso', 'fecha de inicio', 'inicio', 'fecha de contratacion', 'fecha inicio'], contiene: ['fecha de ingreso', 'fecha ingreso'] },
+  { campo: 'fechaIngreso', exactos: ['fecha de ingreso', 'fecha ingreso', 'ingreso', 'f ingreso', 'fecha de inicio', 'inicio', 'fecha de contratacion', 'fecha inicio', 'f de ingreso', 'f ingreso', 'fecha entrada'], contiene: ['fecha de ingreso', 'fecha ingreso'] },
   { campo: 'sexo', exactos: ['sexo', 'genero'] },
   { campo: 'estadoCivil', exactos: ['estado civil', 'est civil'], contiene: ['estado civil'] },
   { campo: 'lugarResidencia', exactos: ['residencia', 'lugar de residencia', 'ciudad', 'ciudad de residencia', 'domicilio'], contiene: ['residencia'] },
@@ -371,7 +371,7 @@ export function emparejarColumnas(columnas: ColumnaLeida[], personalizados: Camp
     for (const s of SINONIMOS) {
       if (s.exactos.includes(t)) { asignar(i, s.campo, 8); return; }
     }
-    const parcial = personalizados.find((p) => { const e = normalizar(p.etiqueta); return e.length > 3 && (t.includes(e) || e.includes(t)); });
+    const parcial = personalizados.find((p) => { const e = normalizar(p.etiqueta); return e.length > 3 && (t.includes(e) || (t.length >= 4 && e.includes(t))); });
     if (parcial) { asignar(i, parcial.clave, 6); return; }
     for (const s of SINONIMOS) {
       if (s.contiene?.some((x) => t.includes(x))) { asignar(i, s.campo, 5); return; }

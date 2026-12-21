@@ -68,5 +68,5 @@ export const GUARDIAS_LISTADO_DDL: string[] = [
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "bachiller" BOOLEAN`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelIFecha" DATE`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelIIFecha" DATE`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx"ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx" ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
 ];

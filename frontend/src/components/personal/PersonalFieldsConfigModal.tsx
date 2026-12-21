@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { X, Plus, Pencil, Trash2, Check, Settings2 } from 'lucide-react';
 import {
   getPersonalFieldDefinitions,
@@ -21,7 +21,7 @@ const TYPE_LABEL: Record<PersonalFieldType, string> = {
 };
 
 /** «Alta, Media, Baja» → ["Alta","Media","Baja"] (sin vacíos ni repetidas). */
-const opcionesDeTexto = (t: string): string[] => [...new Set(t.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
+const opcionesDeTexto = (t: string): string[] => [...new Set(t.split(/[,;\n]/).map((x) => x.trim().slice(0, 60)).filter(Boolean))].slice(0, 30);
 
 // Nombres, apellidos y cédula nunca son PersonalFieldDefinition — son la
 // identidad de la persona (se editan en la parte de arriba de la ficha, ver
@@ -60,6 +60,9 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
   const [fields, setFields] = useState<PersonalFieldDefinition[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const errorRef = useRef<HTMLDivElement>(null);
+  // El formulario de «Agregar campo» está abajo: si el aviso se pinta arriba y ya se bajó, no se vería y parecería que no pasó nada.
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
 
   const [newLabel, setNewLabel] = useState('');
   const [newType, setNewType] = useState<PersonalFieldType>('TEXT');
@@ -204,7 +207,7 @@ export default function PersonalFieldsConfigModal({ scope = 'GUARDIA', onClose, 
             Los campos que agregues aquí aparecen en la Ficha Personal de {scope === 'PERSONAL_ADMIN' ? 'todo el personal administrativo' : 'todos los guardias'} de la empresa.
           </p>
 
-          {error && <div className="form-error" style={{ marginBottom: '14px' }}>{error}</div>}
+          {error && <div ref={errorRef} className="form-error" role="alert" style={{ marginBottom: '14px' }}>{error}</div>}
 
           {!onlyCategory || onlyCategory === 'PERSONAL' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '18px' }}>

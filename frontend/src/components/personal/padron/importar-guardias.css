@@ -66,7 +66,9 @@
 .imp-borrador .imp-c-estado { width: 128px; }
 .imp-borrador .imp-fila--con-nota td { border-bottom: none; padding-bottom: 2px; }
 .imp-borrador .imp-nota-fila td { padding-top: 0; padding-bottom: 7px; white-space: normal; }
-.imp-borrador .imp-nota-fila td > span { display: inline-block; margin-right: 14px; font-size: 0.76rem; line-height: 1.35; }
+/* La nota se queda a la vista aunque la tabla scrollee de lado y se parte en líneas (no se corta a la derecha). */
+.imp-borrador .imp-nota-caja { position: sticky; left: 310px; width: min(1040px, calc(94vw - 430px)); display: flex; flex-wrap: wrap; gap: 1px 16px; white-space: normal; }
+.imp-borrador .imp-nota-caja > span { display: inline-block; font-size: 0.76rem; line-height: 1.35; }
 .imp-borrador .imp-err { color: #c53030; font-weight: 600; }
 .imp-borrador .imp-av { color: #92400e; }
 .imp-borrador .imp-existe { color: #1d4ed8; }

@@ -107,7 +107,9 @@ export class PadronImportarService {
       const hojas: HojaLeida[] = [];
       let total = 0;
       matrices.forEach((m, indice) => {
-        const filasUtiles = m.filas.map((celdas, i) => ({ fila: i + 1, celdas })).filter((f) => f.celdas.some((c) => c.trim() !== ''));
+        const filasUtiles = m.filas.map((celdas, i) => ({ fila: i + 1, celdas })).filter((f) => f.celdas.some((c) => c.trim() !== ''))
+          // Celdas combinadas (p. ej. «Observaciones: ninguna» a lo ancho) repiten el mismo texto en varias columnas: no es una persona.
+          .filter((f) => { const llenas = f.celdas.filter((c) => c.trim() !== ''); return !(llenas.length >= 3 && llenas.every((c) => c === llenas[0])); });
         if (filasUtiles.length === 0) return;
         const posEnc = detectarFilaEncabezado(filasUtiles.map((f) => f.celdas), campos.personalizados);
         const encRaw = filasUtiles[posEnc].celdas;
@@ -121,7 +123,7 @@ export class PadronImportarService {
         hojas.push({ indice, nombre: m.nombre, encabezados, filas, mapa, usar: false });
       });
       if (hojas.length === 0) throw new BadRequestException('No se encontraron filas con datos en el archivo.');
-      if (total > MAX_FILAS) throw new BadRequestException(`El archivo tiene ${total} filas y el máximo es ${MAX_FILAS}. Divídelo en partes.`);
+      if (total > MAX_FILAS) throw new BadRequestException(`El archivo tiene más de ${MAX_FILAS} filas, que es el máximo. Divídelo en partes.`);
 
       // La IA identifica las columnas; si no está disponible o falla, queda el emparejamiento por nombres y por la forma del dato.
       const validos = new Set<string>([...CAMPOS_FIJOS_IMPORT, ...CAMPOS_NOMBRE_JUNTO, ...campos.personalizados].map((c) => c.clave));
@@ -435,6 +437,8 @@ export class PadronImportarService {
       for (const r of revisadas) {
         const sinCedulaValida = r.errores.some((e) => e.campo === 'cedula') || !r.valores.cedula;
         if (!r.incluir) { r.estado = 'EXCLUIDA'; continue; }
+        // Una persona que YA está en el sistema no necesita nombre en el archivo (p. ej. una lista de solo cédula + Nivel I): no se bloquea por eso.
+        if (!sinCedulaValida && porCedula.has(r.valores.cedula) && r.errores.length && r.errores.every((e) => (e.campo === 'apellidos' || e.campo === 'nombres') && /^Faltan /.test(e.mensaje))) r.errores = [];
         if (r.errores.length) { r.estado = 'ERROR'; continue; }
         if (!sinCedulaValida && primera.has(r.valores.cedula)) {
           r.estado = 'DUPLICADO_ARCHIVO';
@@ -450,6 +454,7 @@ export class PadronImportarService {
         } else {
           const nombre = formatNombrePersona(r.valores.apellidos, r.valores.nombres);
           const parecida = personasParecidas(nombre, nombres)[0];
+          if (!r.valores.fechaIngreso) r.avisos.push({ campo: 'fechaIngreso', mensaje: 'Falta la fecha de ingreso: la ficha se crea sin ella; complétala después en la ficha.' });
           if (parecida) r.avisos.push({ campo: 'apellidos', mensaje: `Se parece a «${parecida.nombre}», que ya está en el listado${parecida.cedula ? ` con la cédula ${parecida.cedula}` : ' sin cédula'}.` });
         }
       }

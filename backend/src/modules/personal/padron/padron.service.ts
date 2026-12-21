@@ -158,7 +158,12 @@ function validarLista(valor: unknown, lista: readonly string[], que: string): st
 
 /** Fecha de entrenamiento: un día real entre 2000 y 2100. Vacía = sin dato. */
 function validarFechaEntrenamiento(valor: unknown, que: string): string | null {
-  const f = validarFecha(valor);
+  let f: string | null;
+  try {
+    f = validarFecha(valor);
+  } catch {
+    throw new BadRequestException(`${que}: la fecha no es válida (usa día/mes/año).`);
+  }
   if (!f) return null;
   if (f < '2000-01-01' || f > '2100-12-31') throw new BadRequestException(`${que}: escribe una fecha entre 2000 y 2100.`);
   return f;

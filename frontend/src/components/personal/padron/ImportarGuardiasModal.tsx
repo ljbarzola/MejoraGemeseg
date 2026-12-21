@@ -34,7 +34,7 @@ const ACCIONES: { valor: AccionExiste; texto: string }[] = [
 /** Columnas del borrador que se ven siempre (el resto aparece solo si el archivo las trae). */
 const COLUMNAS_BASE = ['cedula', 'apellidos', 'nombres'];
 const ORDEN_COLUMNAS = ['cedula', 'apellidos', 'nombres', 'cargo', 'bachiller', 'nivelI', 'nivelIFecha', 'nivelII', 'nivelIIFecha', 'ultimoEntrenamiento', 'fechaIngreso', 'telefono', 'correo', 'sexo', 'estadoCivil', 'lugarResidencia'];
-const ANCHO_COLUMNA: Record<string, number> = { cedula: 112, apellidos: 190, nombres: 130, cargo: 110, bachiller: 78, nivelI: 78, nivelII: 78, telefono: 104, correo: 160, lugarResidencia: 120 };
+const ANCHO_COLUMNA: Record<string, number> = { cedula: 112, apellidos: 190, nombres: 130, cargo: 152, bachiller: 84, nivelI: 92, nivelII: 92, nivelIFecha: 112, nivelIIFecha: 112, ultimoEntrenamiento: 124, fechaIngreso: 112, sexo: 112, estadoCivil: 128, telefono: 112, correo: 170, lugarResidencia: 130 };
 
 const esIso = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const mostrar = (v: string, tipo: string) => (tipo === 'fecha' && esIso(v) ? diaLegible(v) : v);
@@ -57,10 +57,10 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
 
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
   useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !ocupado) onClose(); };
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !ocupado && (paso === 0 || paso === 3)) onClose(); };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [onClose, ocupado]);
+  }, [onClose, ocupado, paso]);
 
   const campos = useMemo(() => {
     const todos: CampoImportacion[] = analisis ? [...analisis.campos.fijos, ...analisis.campos.personalizados] : [];
@@ -75,6 +75,8 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
       setError(/\.xls$/i.test(f.name) ? 'Ese formato es muy antiguo. Ábrelo en Excel y guárdalo como .xlsx.' : 'Ese tipo de archivo no se puede leer. Sube un Excel (.xlsx) o un .csv.');
       return;
     }
+    if (f.size === 0) { setError('El archivo está vacío.'); return; }
+    if (f.size > 5 * 1024 * 1024) { setError('El archivo pesa más de 5 MB. Divídelo en partes.'); return; }
     setArchivo(f);
     setOcupado('Leyendo el archivo…');
     try {
@@ -171,7 +173,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
       setPaso(3);
       onTerminado();
     } catch (err) {
-      setError(mensajeDeError(err, 'No se pudieron crear las fichas. No se guardó nada de esta tanda; inténtalo de nuevo.'));
+      setError(mensajeDeError(err, 'No llegó la respuesta del servidor. Mira el listado de Guardias antes de reintentar: puede que ya se hayan creado algunas fichas. Si vuelves a subir el archivo, las que ya están salen como «Ya existe».'));
     } finally {
       setOcupado('');
     }
@@ -223,8 +225,9 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
 
   const etiquetaColumna = (k: string) => campos.get(k)?.etiqueta.replace(' (Sí/No)', '').replace('Reentrenamiento: última fecha', 'Reentrenamiento') ?? k;
 
+  // Con columnas o borrador a medias no se cierra por un clic fuera ni con Escape: se perdería lo corregido.
   return (
-    <div className="modal-overlay" onClick={() => { if (!ocupado) onClose(); }}>
+    <div className="modal-overlay" onClick={() => { if (!ocupado && (paso === 0 || paso === 3)) onClose(); }}>
       <div className="modal modal-ventas-xl imp-modal" role="dialog" aria-modal="true" aria-labelledby="imp-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header imp-header">
           <div className="imp-titulo">
@@ -394,6 +397,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                             <tr className={`imp-nota-fila${f.incluir ? '' : ' imp-excluida'}`}>
                               <td colSpan={3} />
                               <td colSpan={columnasDatos.length}>
+                                <div className="imp-nota-caja">
                                 {f.errores.map((e, i) => <span key={`e${i}`} className="imp-err">{e.mensaje}</span>)}
                                 {f.duplicadaDe && <span className="imp-av">Misma cédula que la fila {filas.find((x) => x.n === f.duplicadaDe)?.fila ?? f.duplicadaDe}: se salta.</span>}
                                 {f.avisos.map((a, i) => <span key={`a${i}`} className="imp-av">{a.mensaje}</span>)}
@@ -405,6 +409,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                                     </select>
                                   </span>
                                 )}
+                                </div>
                               </td>
                             </tr>
                           )}
