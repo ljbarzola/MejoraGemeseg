@@ -8,6 +8,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { Seccion, Rejilla, Campo } from '../ui';
 
 const MAX_MB = 10;
 
@@ -93,51 +94,68 @@ export default function SupplierDocumentsModal({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-md cc-modal" role="dialog" aria-modal="true" aria-label={`Documentos de ${supplierName}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Documentos de {supplierName}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
         <div className="modal-body">
-          <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>
-            Cédula, RUT, certificados de origen u otros papeles del proveedor. PDF o imagen (JPG, PNG, WebP), hasta {MAX_MB} MB cada uno.
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
+            Cédula, RUC, certificados de origen u otros papeles del proveedor. PDF o imagen (JPG, PNG, WebP), hasta {MAX_MB} MB cada uno.
           </p>
           <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
 
-          <div className="form-row" style={{ alignItems: 'flex-end' }}>
-            <div className="form-group">
-              <label htmlFor="doc-nombre">Nombre del documento (opcional)</label>
-              <input id="doc-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Cédula, RUC, Certificado orgánico" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={alElegirArchivo} style={{ display: 'none' }} />
-              <button type="button" className="auth-btn" disabled={subiendo}
-                onClick={() => (puedeEditar ? inputRef.current?.click() : setSoloAdmin('suba documentos'))}>
-                <Upload size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />{subiendo ? 'Subiendo…' : 'Subir documento'}
-              </button>
-            </div>
-          </div>
+          <Seccion titulo="Agregar documento">
+            <Rejilla>
+              <Campo etiqueta="Nombre del documento (opcional)" htmlFor="doc-nombre" ancho={8}>
+                <input id="doc-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Cédula, RUC, Certificado orgánico" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+              </Campo>
+              <div className="cc-c4" style={{ alignSelf: 'end' }}>
+                <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={alElegirArchivo} style={{ display: 'none' }} />
+                <button type="button" className="auth-btn" disabled={subiendo} style={{ width: '100%', minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                  onClick={() => (puedeEditar ? inputRef.current?.click() : setSoloAdmin('suba documentos'))}>
+                  <Upload size={14} aria-hidden />{subiendo ? 'Subiendo…' : 'Elegir archivo'}
+                </button>
+              </div>
+            </Rejilla>
+          </Seccion>
 
-          {loading ? (
-            <div className="loading-state">Cargando documentos...</div>
-          ) : docs.length === 0 ? (
-            <div className="empty-state">Este proveedor todavía no tiene documentos.</div>
-          ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {docs.map((d) => (
-                <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                  <FileText size={18} color="#718096" />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="truncate" style={{ fontWeight: 600 }}>{d.name}</div>
-                    <div style={{ fontSize: 12, color: '#718096' }}>{tamano(d.size)} · {new Date(d.createdAt).toLocaleDateString('es-EC')}</div>
-                  </div>
-                  <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title="Abrir" aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
-                  <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                    onClick={() => (puedeEditar ? setBorrando(d) : setSoloAdmin('elimine documentos'))} title="Eliminar" aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <Seccion titulo="Documentos guardados" nota={docs.length > 0 ? `${docs.length} ${docs.length === 1 ? 'archivo' : 'archivos'}` : undefined}>
+            {loading ? (
+              <div className="loading-state">Cargando documentos...</div>
+            ) : docs.length === 0 ? (
+              <div className="empty-state">Este proveedor todavía no tiene documentos. Elige un archivo arriba para agregar el primero.</div>
+            ) : (
+              <div className="tasks-table-wrapper">
+                <table className="tasks-table">
+                  <thead>
+                    <tr>
+                      <th>Documento</th>
+                      <th className="cc-num">Tamaño</th>
+                      <th>Subido</th>
+                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {docs.map((d) => (
+                      <tr key={d.id}>
+                        <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}><FileText size={16} color="#718096" aria-hidden /><span className="truncate">{d.name}</span></span></td>
+                        <td className="cc-num">{tamano(d.size)}</td>
+                        <td className="cc-num">{new Date(d.createdAt).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
+                        <td className="col-acciones col-acciones--ancha">
+                          <div className="tools-actions-cell">
+                            <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title="Abrir" aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
+                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
+                              onClick={() => (puedeEditar ? setBorrando(d) : setSoloAdmin('elimine documentos'))} title="Eliminar" aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Seccion>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>

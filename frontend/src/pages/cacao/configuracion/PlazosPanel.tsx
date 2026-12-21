@@ -3,6 +3,7 @@ import { getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.servi
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { Rejilla, Campo, Tarjeta } from '../ui';
 
 /** Un entero de 0 a 365 escrito en un campo; vacío o inválido da NaN. */
 const dias = (t: string) => (t.trim() === '' ? NaN : Number(t));
@@ -58,27 +59,25 @@ export default function PlazosPanel({ puedeEditar }: { puedeEditar: boolean }) {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="page-card" style={{ maxWidth: '640px' }}>
-        <div className="cacao-form">
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="plz-1">Plazo de pago a proveedores (días)</label>
-              <input id="plz-1" type="number" min="0" max="365" step="1" disabled={!puedeEditar} value={form.plazoPagoDias}
-                onChange={(e) => { setGuardado(false); setForm({ ...form, plazoPagoDias: e.target.value }); }} />
-              <span style={{ fontSize: '11px', color: '#718096' }}>Se cuenta desde que se aprueba la liquidación</span>
-            </div>
-            <div className="form-group">
-              <label htmlFor="plz-2">Plazo de cobro a clientes (días)</label>
-              <input id="plz-2" type="number" min="0" max="365" step="1" disabled={!puedeEditar} value={form.plazoCobroDias}
-                onChange={(e) => { setGuardado(false); setForm({ ...form, plazoCobroDias: e.target.value }); }} />
-              <span style={{ fontSize: '11px', color: '#718096' }}>Se cuenta desde la fecha del embarque</span>
-            </div>
+      <div style={{ maxWidth: 760 }}>
+        <Tarjeta titulo="Plazos de arranque">
+          <div className="cc-modal">
+            <Rejilla>
+              <Campo etiqueta="Plazo de pago a proveedores (días)" htmlFor="plz-1" ancho={6} ayuda="Se cuenta desde que se aprueba la liquidación.">
+                <input id="plz-1" type="number" min="0" max="365" step="1" disabled={!puedeEditar} value={form.plazoPagoDias}
+                  onChange={(e) => { setGuardado(false); setForm({ ...form, plazoPagoDias: e.target.value }); }} />
+              </Campo>
+              <Campo etiqueta="Plazo de cobro a clientes (días)" htmlFor="plz-2" ancho={6} ayuda="Se cuenta desde la fecha del embarque.">
+                <input id="plz-2" type="number" min="0" max="365" step="1" disabled={!puedeEditar} value={form.plazoCobroDias}
+                  onChange={(e) => { setGuardado(false); setForm({ ...form, plazoCobroDias: e.target.value }); }} />
+              </Campo>
+            </Rejilla>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
+            {guardado && <span className="cc-pos" style={{ fontSize: '0.85rem' }}>Plazos guardados</span>}
             <button className="auth-btn" onClick={() => requiere('cambie los plazos', guardar)} disabled={saving}>{saving ? 'Guardando...' : 'Guardar plazos'}</button>
-            {guardado && <span style={{ fontSize: '13px', color: '#276749' }}>Plazos guardados</span>}
           </div>
-        </div>
+        </Tarjeta>
       </div>
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>

@@ -5,12 +5,15 @@ import PageTabs, { type PageTab } from '../../../components/common/PageTabs';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getPayables, payPayable, voidPayment, getCacaoConfig, createPaymentRequest } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
-import { formatDateEc, estadoCuenta, apiErrorMessage } from '../utils';
+import { formatDateEc, formatMoney, estadoCuenta, apiErrorMessage } from '../utils';
 import FormModal from '../../../components/common/FormModal';
 import PaymentsHistoryModal from '../PaymentsHistoryModal';
 import PaymentRequestsPanel from './PaymentRequestsPanel';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { useTablaCacao } from '../useTablaCacao';
+import { Estado, Codigo, Rejilla, Campo } from '../ui';
+import '../../../components/common/select-flecha.css';
+import '../cacao-pagos.css';
 
 type Pestana = 'cuentas' | 'solicitudes';
 
@@ -97,7 +100,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     } finally { setSaving(false); }
   }
 
-  const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const fmt = formatMoney;
   const history = payables.find((p) => p.id === historyId);
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
@@ -111,39 +114,32 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         key: 'liquidacion', filtro: { tipo: 'texto', getValue: (p) => (p.settlement?.id ? `LIQ-${String(p.settlement.id).padStart(4, '0')}` : '') }, excel: { valor: (p) => (p.settlement?.id ? `LIQ-${String(p.settlement.id).padStart(4, '0')}` : '') }, ancho: 120,
         label: 'Liquidación',
         orden: (p) => p.settlement?.id,
-        celda: (p) => (p.settlement?.id ? `LIQ-${String(p.settlement.id).padStart(4, '0')}` : '—'),
+        celda: (p) => (p.settlement?.id ? <Codigo>{`LIQ-${String(p.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.totalAmount }, excel: { tipo: 'moneda', titulo: 'Monto Total ($)' }, label: 'Monto Total', orden: (p) => p.totalAmount, celda: (p) => fmt(p.totalAmount) },
-      { key: 'pagado', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.paidAmount }, excel: { tipo: 'moneda', titulo: 'Pagado ($)' }, label: 'Pagado', orden: (p) => p.paidAmount, celda: (p) => fmt(p.paidAmount) },
+      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.totalAmount }, excel: { tipo: 'moneda', titulo: 'Monto Total ($)' }, derecha: true, ancho: 130, label: 'Monto total', orden: (p) => p.totalAmount, celda: (p) => fmt(p.totalAmount) },
+      { key: 'pagado', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.paidAmount }, excel: { tipo: 'moneda', titulo: 'Pagado ($)' }, derecha: true, ancho: 130, label: 'Pagado', orden: (p) => p.paidAmount, celda: (p) => fmt(p.paidAmount) },
       {
-        key: 'saldo', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => (p.status === 'CANCELLED' ? null : remainingOf(p)) }, excel: { tipo: 'moneda', titulo: 'Saldo ($)' },
+        key: 'saldo', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => (p.status === 'CANCELLED' ? null : remainingOf(p)) }, excel: { tipo: 'moneda', titulo: 'Saldo ($)' }, derecha: true, ancho: 130,
         label: 'Saldo',
         orden: (p) => (p.status === 'CANCELLED' ? null : remainingOf(p)),
-        celda: (p) => {
-          const remaining = remainingOf(p);
-          return (
-            <span style={{ fontWeight: 600, color: p.status === 'CANCELLED' ? '#718096' : remaining > 0 ? '#e53e3e' : '#38a169' }}>
-              {p.status === 'CANCELLED' ? '—' : fmt(remaining)}
-            </span>
-          );
-        },
+        celda: (p) => (p.status === 'CANCELLED' ? <span className="cc-vacio">—</span> : <strong className={remainingOf(p) > 0 ? 'cc-neg' : 'cc-pos'}>{fmt(remainingOf(p))}</strong>),
       },
       {
-        key: 'tramite', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => comprometidoDe(p) }, excel: { tipo: 'moneda', titulo: 'En trámite ($)', valor: (p) => comprometidoDe(p) }, ancho: 130, label: 'En trámite',
+        key: 'tramite', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => comprometidoDe(p) }, excel: { tipo: 'moneda', titulo: 'En trámite ($)', valor: (p) => comprometidoDe(p) }, ancho: 130, label: 'En trámite', derecha: true,
         ocultaPorDefecto: !exigeAutorizacion,
         orden: (p) => comprometidoDe(p),
         celda: (p) => (comprometidoDe(p) > 0
-          ? <span title="Pedido o autorizado, todavía sin pagar" style={{ color: '#2b6cb0', fontWeight: 600 }}>{fmt(comprometidoDe(p))}</span>
-          : '—'),
+          ? <span title="Pedido o autorizado, todavía sin pagar">{fmt(comprometidoDe(p))}</span>
+          : <span className="cc-vacio">—</span>),
       },
-      { key: 'vence', filtro: { tipo: 'fecha', soloDia: true, getValue: (p) => p.dueDate }, excel: { tipo: 'fecha' }, ancho: 140, label: 'Fecha Vencimiento', orden: (p) => new Date(p.dueDate).getTime(), celda: (p) => formatDateEc(p.dueDate) },
+      { key: 'vence', filtro: { tipo: 'fecha', soloDia: true, getValue: (p) => p.dueDate }, excel: { tipo: 'fecha', titulo: 'Fecha de vencimiento' }, ancho: 120, label: 'Vence', orden: (p) => new Date(p.dueDate).getTime(), celda: (p) => formatDateEc(p.dueDate) },
       {
         key: 'estado', filtro: { tipo: 'valores', getValues: (p) => ({ valor: p.status, etiqueta: estadoCuenta(p.status).label }) }, ancho: 120,
         label: 'Estado',
         orden: (p) => estadoCuenta(p.status).label,
         celda: (p) => {
           const estado = estadoCuenta(p.status);
-          return <span className="status-badge" style={{ backgroundColor: estado.bg, color: estado.color }}>{estado.label}</span>;
+          return <Estado tono={estado.tono}>{estado.label}</Estado>;
         },
       },
     ],
@@ -151,7 +147,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
       const puedePagar = (p.status === 'PENDING' || p.status === 'PARTIAL') && p.settlement?.status === 'APPROVED'
         && (!exigeAutorizacion || disponibleDe(p) > 0);
       return (
-        <div style={{ display: 'flex', gap: '6px' }}>
+        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           {puedePagar && <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : undefined} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>}
           {p.payments?.length > 0 && (
             <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }}>Pagos</button>
@@ -165,7 +161,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     <div className="page-container">
       <PageHeader
         eyebrow="Cacao"
-        title="Cuentas por Pagar"
+        title="Cuentas por pagar"
         description={exigeAutorizacion
           ? 'Lo que debes a tus proveedores. Cada cuenta nace al aprobar una liquidación; para pagarla se solicita el pago, otra persona lo autoriza y el administrador lo registra.'
           : 'Lo que debes a tus proveedores. Cada cuenta nace cuando se aprueba una liquidación.'}
@@ -206,32 +202,39 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
           descripcion={exigeAutorizacion
             ? 'Tu empresa exige autorización: el pago no se registra todavía. Otra persona debe autorizarlo y luego el administrador lo paga.'
             : 'Anota lo que le pagaste al proveedor; el saldo de la cuenta baja de inmediato.'}
+          tamano="sm"
+          className="cc-modal"
           submitLabel={exigeAutorizacion ? 'Solicitar pago' : 'Registrar pago'}
           saving={saving}
           error={error}
           onClose={() => setEditingId(null)}
           onSubmit={handlePay}
         >
-          <p style={{ margin: 0, color: '#4a5568', fontSize: '13px' }}>
-            <strong>{editing.supplier?.name}</strong> · Saldo pendiente {fmt(remainingOf(editing))}
-            {exigeAutorizacion && comprometidoDe(editing) > 0 && <> · Ya en trámite {fmt(comprometidoDe(editing))} · Se puede pedir {fmt(disponibleDe(editing))}</>}
-          </p>
-          <div className="form-group">
-            <label htmlFor="pago-monto">Monto ($) *</label>
-            <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+          <div className="cp-cuenta-resumen">
+            <strong>{editing.supplier?.name}</strong>
+            <span>Saldo pendiente <strong className="cp-cuenta-cifra">{fmt(remainingOf(editing))}</strong></span>
+            {exigeAutorizacion && comprometidoDe(editing) > 0 && (
+              <>
+                <span>En trámite <strong className="cp-cuenta-cifra">{fmt(comprometidoDe(editing))}</strong></span>
+                <span>Se puede pedir <strong className="cp-cuenta-cifra">{fmt(disponibleDe(editing))}</strong></span>
+              </>
+            )}
           </div>
-          <div className="form-group">
-            <label htmlFor="pago-metodo">Método de pago</label>
-            <select id="pago-metodo" value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
-              <option value="TRANSFER">Transferencia</option>
-              <option value="CASH">Efectivo</option>
-              <option value="CHECK">Cheque</option>
-            </select>
-          </div>
-          <div className="form-group">
-            <label htmlFor="pago-ref">Referencia</label>
-            <input id="pago-ref" type="text" maxLength={120} autoComplete="off" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Nro. de comprobante o de transferencia" />
-          </div>
+          <Rejilla>
+            <Campo etiqueta="Monto ($)" htmlFor="pago-monto" obligatorio ancho={6}>
+              <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
+            </Campo>
+            <Campo etiqueta="Método de pago" htmlFor="pago-metodo" ancho={6}>
+              <select id="pago-metodo" className="select-flecha" value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
+                <option value="TRANSFER">Transferencia</option>
+                <option value="CASH">Efectivo</option>
+                <option value="CHECK">Cheque</option>
+              </select>
+            </Campo>
+            <Campo etiqueta="Referencia" htmlFor="pago-ref" ancho={12}>
+              <input id="pago-ref" type="text" maxLength={120} autoComplete="off" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Nro. de comprobante o de transferencia" />
+            </Campo>
+          </Rejilla>
         </FormModal>
       )}
 

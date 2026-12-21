@@ -5,12 +5,17 @@ import { getPriceFixings, createPriceFixing, fixPrice, voidPriceFixing, getLots,
 import { getUser } from '../../../services/auth.service';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, apiErrorMessage } from '../utils';
+import { formatDateEc, formatNum, apiErrorMessage } from '../utils';
+import type { FaltaFormulario } from '../../../components/common/FormModal';
 import DateInput from '../../../components/common/DateInput';
 import { useTablaCacao } from '../useTablaCacao';
 import MotivoDialog from '../MotivoDialog';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import ErrorBanner from '../../../components/common/ErrorBanner';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import { Plus, Pencil } from 'lucide-react';
+import { Seccion, Rejilla, Campo, Calculado, Codigo, Estado, Tarjeta, Ficha, Par, type Tono } from '../ui';
+import '../cacao-ux-flujos.css';
 
 // Tope razonable de un precio por kilo: el servidor rechaza lo que lo supere (suele ser un cero de más).
 const PRECIO_MAXIMO_KG = 30;
@@ -24,6 +29,9 @@ function errorDePrecio(texto: string): string | null {
 }
 
 const etiquetaEstado = (status: string) => (status === 'OPEN' ? 'Abierta' : status === 'VOIDED' ? 'Borrada' : 'Fijada');
+/** Dolares con signo: +$200, -$150. */
+const usdConSigno = (n: number, conMas = false) => `${n < 0 ? '−' : conMas && n > 0 ? '+' : ''}$${formatNum(Math.abs(n), 0)}`;
+const tonoEstado = (status: string): Tono => (status === 'OPEN' ? 'espera' : status === 'VOIDED' ? 'neutro' : 'ok');
 
 export default function PriceFixingsList() {
   const [fixings, setFixings] = useState<any[]>([]);
@@ -163,12 +171,11 @@ export default function PriceFixingsList() {
     return diff;
   }
 
-  function getDeadlineColor(days: number | null) {
-    if (days === null) return '#718096';
-    if (days < 0) return '#e53e3e';
-    if (days <= 3) return '#dd6b20';
-    if (days <= 7) return '#b7791f';
-    return '#38a169';
+  /** Color solo cuando importa: vencida (rojo) o por vencer en 3 días (naranja); lo demás va en gris. */
+  function getDeadlineClase(days: number | null) {
+    if (days !== null && days < 0) return 'cc-neg';
+    if (days !== null && days <= 3) return 'cc-aviso-texto';
+    return 'cc-gris';
   }
 
   const esAdmin = getUser()?.role === 'ADMIN';
@@ -192,109 +199,82 @@ export default function PriceFixingsList() {
     filas: fixings,
     idFila: (f) => f.id,
     ordenInicial: 'limite',
-    estiloFila: (f) => ({ backgroundColor: f.status === 'FIXED' ? '#f0fff4' : f.status === 'VOIDED' ? '#f7fafc' : 'white', opacity: f.status === 'VOIDED' ? 0.65 : 1 }),
+    estiloFila: (f) => (f.status === 'VOIDED' ? { opacity: 0.55 } : undefined),
     principal: {
-      key: 'lote', filtro: { tipo: 'texto', getValue: (f) => f.lot?.code }, ancho: 140,
+      key: 'lote', filtro: { tipo: 'texto', getValue: (f) => f.lot?.code }, ancho: 170,
       label: 'Lote',
       orden: (f) => f.lot?.code,
-      celda: (f) => <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{f.lot?.code || '—'}</span>,
+      celda: (f) => <Codigo>{f.lot?.code}</Codigo>,
     },
     columnas: [
       {
-        key: 'calidad', filtro: { tipo: 'valores', vacio: 'Sin calidad', getValues: (f) => f.lot?.quality?.name }, ancho: 130,
+        key: 'calidad', filtro: { tipo: 'valores', vacio: 'Sin calidad', getValues: (f) => f.lot?.quality?.name }, ancho: 190,
         label: 'Calidad',
         orden: (f) => f.lot?.quality?.name,
-        celda: (f) => <span style={{ fontSize: '12px', color: '#718096' }}>{f.lot?.quality?.name || '—'}</span>,
+        celda: (f) => f.lot?.quality?.name || '—',
       },
       {
-        key: 'pendiente', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (f) => pendienteDe(f) }, excel: { titulo: 'Cant. Pendiente (kg)' }, ancho: 140,
-        label: 'Cant. Pendiente',
+        key: 'pendiente', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (f) => pendienteDe(f) }, excel: { titulo: 'Cantidad pendiente (kg)' }, ancho: 150,
+        label: 'Pendiente',
         derecha: true,
         orden: (f) => pendienteDe(f),
-        celda: (f) => {
-          const pendingWeight = pendienteDe(f);
-          return (
-            <span style={{ fontWeight: 700, color: pendingWeight > 0 ? '#b7791f' : '#38a169' }}>
-              {pendingWeight > 0 ? `${pendingWeight.toLocaleString()} kg` : '—'}
-            </span>
-          );
-        },
+        celda: (f) => (pendienteDe(f) > 0 ? `${formatNum(pendienteDe(f))} kg` : '—'),
       },
       {
-        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0 }, excel: { titulo: 'Peso Original (kg)' }, ancho: 130,
-        label: 'Peso Original',
+        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0 }, excel: { titulo: 'Peso original (kg)' }, ancho: 150,
+        label: 'Original',
+        ocultaPorDefecto: true,
         derecha: true,
         orden: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0,
-        celda: (f) => <span style={{ color: '#718096' }}>{(f.lot?.receivedKg ?? f.lot?.netWeight ?? 0).toLocaleString()} kg</span>,
+        celda: (f) => `${formatNum(f.lot?.receivedKg ?? f.lot?.netWeight ?? 0)} kg`,
       },
       {
-        key: 'referencia', excel: { tipo: 'moneda', titulo: 'Precio Ref. Hoy ($/T)', valor: () => (iceConfigurado ? ice : null) }, ancho: 130,
-        label: 'Precio Ref. Hoy',
+        // Es el mismo precio ICE de la tarjeta de arriba para todas las filas: arranca oculta.
+        key: 'referencia', excel: { tipo: 'moneda', titulo: 'Precio ref. hoy ($/T)', valor: () => (iceConfigurado ? ice : null) }, ancho: 160,
+        label: 'Referencia hoy',
         derecha: true,
-        celda: () => !iceConfigurado ? '—' : (
-          <span style={{ fontWeight: 600 }}>
-            ${ice.toLocaleString()}/T
-            <div style={{ fontSize: '11px', color: '#718096' }}>${(ice / 1000).toFixed(4)}/kg</div>
-          </span>
-        ),
+        ocultaPorDefecto: true,
+        celda: () => (iceConfigurado ? `$${formatNum(ice)}/T` : '—'),
       },
       {
-        key: 'diferencial', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(0)}/T`, getValue: (f) => f.differential || 0 }, excel: { titulo: 'Diferencial ($/T)' }, ancho: 110,
+        key: 'diferencial', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(0)}/T`, getValue: (f) => f.differential || 0 }, excel: { titulo: 'Diferencial ($/T)' }, ancho: 150,
         label: 'Diferencial',
         derecha: true,
         orden: (f) => f.differential || null,
-        celda: (f) =>
-          f.differential ? (
-            <span style={{ color: f.differential >= 0 ? '#38a169' : '#e53e3e' }}>
-              {f.differential >= 0 ? '+' : ''}${f.differential.toFixed(0)}/T
-            </span>
-          ) : '—',
+        celda: (f) => (f.differential ? `${usdConSigno(f.differential, true)}/T` : '—'),
       },
       {
-        key: 'fijado', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(4)}/kg`, getValue: (f) => f.fixedPrice }, excel: { tipo: 'moneda', titulo: 'Precio Fijado ($/kg)' }, ancho: 150,
-        label: 'Precio Fijado',
+        key: 'fijado', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(4)}/kg`, getValue: (f) => f.fixedPrice }, excel: { tipo: 'moneda', titulo: 'Precio fijado ($/kg)' }, ancho: 160,
+        label: 'Precio fijado',
         derecha: true,
         orden: (f) => f.fixedPrice || null,
-        celda: (f) => (
-          <span style={{ fontWeight: 700, color: f.fixedPrice ? '#276749' : '#a0aec0' }}>
-            {f.fixedPrice ? `$${f.fixedPrice.toFixed(4)}/kg` : '—'}
-          </span>
-        ),
+        celda: (f) => (f.fixedPrice ? `$${f.fixedPrice.toFixed(4)}/kg` : '—'),
       },
       {
-        key: 'limite', filtro: { tipo: 'fecha', soloDia: true, getValue: (f) => f.deadline }, excel: { tipo: 'fecha' }, ancho: 160,
-        label: 'Fecha Límite',
+        key: 'limite', filtro: { tipo: 'fecha', soloDia: true, getValue: (f) => f.deadline }, excel: { tipo: 'fecha' }, ancho: 170,
+        label: 'Fecha límite',
         orden: (f) => (f.deadline ? new Date(f.deadline).getTime() : null),
         celda: (f) => {
           if (!f.deadline) return '—';
-          const days = getDaysUntilDeadline(f.deadline);
-          const deadlineColor = getDeadlineColor(days);
+          // La cuenta de días solo sirve mientras la fijación sigue abierta.
+          const days = f.status === 'OPEN' ? getDaysUntilDeadline(f.deadline) : null;
           return (
-            <div>
-              <div style={{ fontSize: '12px', color: deadlineColor, fontWeight: 600 }}>{formatDateEc(f.deadline)}</div>
-              <div style={{ fontSize: '11px', color: deadlineColor, fontWeight: 700 }}>
-                {days !== null && (
-                  days < 0 ? `Vencido hace ${Math.abs(days)}d` :
-                  days === 0 ? 'Vence hoy' :
-                  `${days}d restantes`
-                )}
-              </div>
-            </div>
+            <span>
+              {formatDateEc(f.deadline)}
+              {days !== null && (
+                <span className={`cc-sub ${getDeadlineClase(days)}`}>
+                  {days < 0 ? `vencida hace ${Math.abs(days)} d` : days === 0 ? 'vence hoy' : `faltan ${days} d`}
+                </span>
+              )}
+            </span>
           );
         },
       },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'FIXED', 'VOIDED'], getValues: (f) => ({ valor: f.status, etiqueta: etiquetaEstado(f.status) }) }, excel: { valor: (f) => etiquetaEstado(f.status) }, ancho: 110,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['OPEN', 'FIXED', 'VOIDED'], getValues: (f) => ({ valor: f.status, etiqueta: etiquetaEstado(f.status) }) }, excel: { valor: (f) => etiquetaEstado(f.status) }, ancho: 120,
         label: 'Estado',
         orden: (f) => f.status,
-        celda: (f) => (
-          <span className="status-badge" style={{
-            backgroundColor: f.status === 'OPEN' ? '#fefcbf' : f.status === 'VOIDED' ? '#e2e8f0' : '#c6f6d5',
-            color: f.status === 'OPEN' ? '#975a16' : f.status === 'VOIDED' ? '#4a5568' : '#276749',
-          }} title={f.status === 'VOIDED' && f.voidReason ? `Motivo: ${f.voidReason}` : undefined}>
-            {etiquetaEstado(f.status)}
-          </span>
-        ),
+        celda: (f) => <Estado tono={tonoEstado(f.status)} title={f.status === 'VOIDED' && f.voidReason ? `Motivo: ${f.voidReason}` : undefined}>{etiquetaEstado(f.status)}</Estado>,
       },
     ],
     acciones: (f) => f.status === 'VOIDED' ? null : (
@@ -312,16 +292,36 @@ export default function PriceFixingsList() {
     ),
   });
 
+  // Datos del lote elegido en «Nueva fijación» y precio que sugiere el ICE más el diferencial.
+  const loteElegido = provisionalLots.find((l: any) => l.id === Number(form.lotId));
+  const difElegido = loteElegido ? (loteElegido.differential || loteElegido.receptions?.[0]?.differential || 0) : 0;
+  const sugerido = loteElegido ? (ice + difElegido) / 1000 : null;
+  const opcionesLote = provisionalLots.map((l: any) => {
+    const dif = l.differential || l.receptions?.[0]?.differential || 0;
+    return { value: String(l.id), label: l.code, detalle: `${formatNum(l.netWeight)} kg · ${l.quality?.name || 'Sin calidad'} · precio calculado $${((ice + dif) / 1000).toFixed(2)}/kg` };
+  });
+  const faltanCrear: FaltaFormulario[] = [];
+  if (!form.lotId) faltanCrear.push({ id: 'fij-lote', etiqueta: 'Lote' });
+  if (form.fixedPrice.trim() === '') faltanCrear.push({ id: 'fij-precio', etiqueta: 'Precio fijado' });
+  else if (errorDePrecio(form.fixedPrice)) faltanCrear.push({ id: 'fij-precio', etiqueta: `Precio fijado (de 0 a $${PRECIO_MAXIMO_KG}/kg)`, tipo: 'revisar' });
+
+  const fixingEditando = editingId ? fixings.find((f) => f.id === editingId) : null;
+  const faltanEditar: FaltaFormulario[] = [];
+  if (editForm.fixedPrice.trim() === '') faltanEditar.push({ id: 'fij-edit-precio', etiqueta: 'Precio fijado' });
+  else if (errorDePrecio(editForm.fixedPrice)) faltanEditar.push({ id: 'fij-edit-precio', etiqueta: `Precio fijado (de 0 a $${PRECIO_MAXIMO_KG}/kg)`, tipo: 'revisar' });
+  const faltanIce: FaltaFormulario[] = [];
+  if (iceInput.trim() === '' || !(Number(iceInput) > 0)) faltanIce.push({ id: 'fij-ice', etiqueta: 'Precio ICE' });
+
   return (
     <div className="page-container">
       <PageHeader
         eyebrow="Cacao"
-        title="Fijaciones de Precio"
+        title="Fijaciones de precio"
         description="Registro del precio que acordaste con el proveedor para un lote comprado a precio provisional."
         actions={
           <>
-            <button className="auth-btn" onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
-              + Nueva fijación
+            <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
+              <Plus size={16} aria-hidden /> Nueva fijación
             </button>
           </>
         }
@@ -333,42 +333,27 @@ export default function PriceFixingsList() {
         Las liquidaciones se pagan al precio del lote; si el precio fijado es distinto, la liquidación te lo avisa.
       </div>
 
-      {/* Precio ICE Cocoa - Editable */}
-      <div style={{ padding: '14px 20px', backgroundColor: '#fffbeb', border: '1px solid #fbd38d', borderRadius: '10px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '24px' }}>📊</span>
-        <div style={{ flex: 1, minWidth: '200px' }}>
-          <div style={{ fontSize: '12px', color: '#975a16', fontWeight: 600, textTransform: 'uppercase' }}>Precio ICE Cocoa (Referencia)</div>
-          {editingIce ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-              <span style={{ fontSize: '20px', fontWeight: 800, color: '#975a16' }}>$</span>
-              <input
-                type="number"
-                step="0.01"
-                value={iceInput}
-                onChange={(e) => setIceInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') saveIcePrice(); if (e.key === 'Escape') setEditingIce(false); }}
-                placeholder="Ej: 8000"
-                autoFocus
-                style={{ fontSize: '20px', fontWeight: 800, color: '#975a16', width: '140px', padding: '4px 8px', border: '2px solid #fbd38d', borderRadius: '6px', backgroundColor: 'white' }}
-              />
-              <span style={{ fontSize: '14px', color: '#975a16' }}>/T</span>
-              <button onClick={saveIcePrice} disabled={guardandoIce} style={{ padding: '4px 10px', backgroundColor: '#38a169', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>{guardandoIce ? '...' : '✓'}</button>
-              <button onClick={() => setEditingIce(false)} style={{ padding: '4px 10px', backgroundColor: '#e2e8f0', color: '#4a5568', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Cancelar</button>
-            </div>
-          ) : (
-            <button type="button" onClick={empezarEdicionIce} aria-label={iceConfigurado ? 'Editar el precio ICE de referencia' : 'Configurar el precio ICE de referencia'}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', cursor: 'pointer', background: 'none', border: 'none', padding: 0, font: 'inherit', textAlign: 'left' }}>
-              <span style={{ fontSize: '24px', fontWeight: 800, color: '#975a16' }}>{iceConfigurado ? `$${ice.toLocaleString()}/T` : 'Sin configurar'}</span>
-              <span style={{ fontSize: '11px', color: '#b7791f', padding: '2px 8px', backgroundColor: '#fefcbf', borderRadius: '4px', border: '1px solid #f6e05e' }}>{iceConfigurado ? '✏️ Editar' : 'Configurar precio'}</span>
+      {/* Precio ICE de referencia: lo escribe cada empresa; es la base del diferencial. */}
+      <div style={{ marginBottom: 16 }}>
+        <Tarjeta
+          titulo="Precio ICE de referencia"
+          acciones={
+            <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={empezarEdicionIce} aria-label={iceConfigurado ? 'Editar el precio ICE de referencia' : 'Configurar el precio ICE de referencia'}>
+              <Pencil size={14} aria-hidden /> {iceConfigurado ? 'Editar' : 'Configurar precio'}
             </button>
-          )}
-          {iceError && <div className="auth-error-banner" style={{ marginTop: '8px' }}>{iceError}</div>}
-          <div style={{ fontSize: '11px', color: '#b7791f', marginTop: '4px' }}>
-            {iceConfigurado
-              ? 'Precio base para calcular el diferencial. Haz clic para editar; se guarda para tu empresa.'
-              : 'Tu empresa aún no tiene precio de referencia. Escríbelo (dólares por tonelada) para poder crear y fijar precios.'}
+          }
+        >
+          <div className={iceConfigurado ? 'cc-destacado' : 'cc-destacado cc-destacado--vacio'}>
+            <strong>{iceConfigurado ? `$${formatNum(ice)}/T` : 'Sin configurar'}</strong>
+            {iceConfigurado && <span>= ${(ice / 1000).toFixed(4)} por kg</span>}
           </div>
-        </div>
+          <p className="cc-ayuda" style={{ marginTop: 6 }}>
+            {iceConfigurado
+              ? 'Precio base para calcular el diferencial. Se guarda para tu empresa.'
+              : 'Tu empresa aún no tiene precio de referencia. Escríbelo (dólares por tonelada) para poder crear y fijar precios.'}
+          </p>
+        </Tarjeta>
+        {!editingIce && iceError && <div className="auth-error-banner" style={{ marginTop: 8 }}>{iceError}</div>}
       </div>
 
       {showForm && (
@@ -376,62 +361,57 @@ export default function PriceFixingsList() {
           title="Nueva fijación"
           descripcion="Fija el precio definitivo de un lote que compraste a precio provisional."
           submitLabel="Crear fijación"
-          ancho={640}
+          tamano="md"
+          className="cc-modal"
           saving={saving}
           error={error}
+          faltan={faltanCrear}
           onClose={() => { setShowForm(false); setError(''); }}
           onSubmit={handleCreate}
         >
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="fij-lote">Lote (solo precios provisionales) *</label>
-              <select id="fij-lote" value={form.lotId} onChange={(e) => setForm({ ...form, lotId: e.target.value })}>
-                <option value="">Seleccionar lote...</option>
-                {provisionalLots.map((l) => {
-                  const dif = l.differential || l.receptions?.[0]?.differential || 0;
-                  const calcPrice = ((ice + dif) / 1000).toFixed(2);
-                  return <option key={l.id} value={l.id}>{l.code} ({l.netWeight} kg) — Precio calc: ${calcPrice}/kg</option>;
-                })}
-              </select>
-            </div>
-            <div className="form-group">
-              <label htmlFor="fij-precio">Precio fijado ($/kg) *</label>
-              <input id="fij-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={form.fixedPrice} onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })} placeholder="Precio definitivo por kg" />
-            </div>
-          </div>
-          {form.lotId && (() => {
-            const selectedLot = provisionalLots.find((l: any) => l.id === Number(form.lotId));
-            if (!selectedLot) return null;
-            const dif = selectedLot.differential || selectedLot.receptions?.[0]?.differential || 0;
-            return (
-              <div style={{ padding: '14px 18px', backgroundColor: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '8px', fontSize: '13px' }}>
-                <div style={{ fontWeight: 700, color: '#2b6cb0', marginBottom: '8px', textTransform: 'uppercase', fontSize: '11px' }}>Datos del lote seleccionado</div>
-                <div style={{ display: 'flex', gap: '24px', flexWrap: 'wrap' }}>
-                  <div><strong>Código:</strong> {selectedLot.code}</div>
-                  <div><strong>Calidad:</strong> {selectedLot.quality?.name || '—'}</div>
-                  <div><strong>Peso:</strong> {selectedLot.netWeight.toLocaleString()} kg</div>
-                  <div><strong>Costo promedio:</strong> ${selectedLot.averageCost?.toFixed(2)}/kg</div>
-                  <div><strong>Diferencial:</strong> ${dif}/T</div>
-                  <div><strong>Proveedor:</strong> {selectedLot.receptions?.[0]?.supplier?.name || '—'}</div>
-                </div>
-                <div style={{ marginTop: '8px', padding: '8px 12px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '6px' }}>
-                  <span style={{ fontWeight: 600, color: '#975a16' }}>Precio sugerido: </span>
-                  <span style={{ fontWeight: 700, color: '#975a16', fontSize: '15px' }}>${(((ice + dif) / 1000)).toFixed(4)}/kg</span>
-                  <span style={{ fontSize: '11px', color: '#b7791f', marginLeft: '8px' }}>(ICE ${ice.toLocaleString()} + Dif ${dif}) / 1000</span>
-                </div>
+          <Seccion titulo="Lote" nota="Solo lotes con precio provisional">
+            <Rejilla>
+              <Campo etiqueta="Lote" htmlFor="fij-lote" obligatorio ancho={12}>
+                <BuscadorSelect
+                  id="fij-lote"
+                  value={form.lotId}
+                  options={opcionesLote}
+                  onChange={(v) => setForm({ ...form, lotId: String(v) })}
+                  placeholder="Busca por código de lote"
+                  sinOpciones="No hay lotes con precio provisional por fijar"
+                />
+              </Campo>
+            </Rejilla>
+            {loteElegido && (
+              <div style={{ marginTop: 10 }}>
+                <Ficha>
+                  <Par etiqueta="Calidad">{loteElegido.quality?.name}</Par>
+                  <Par etiqueta="Peso">{formatNum(loteElegido.netWeight)} kg</Par>
+                  <Par etiqueta="Costo promedio">{loteElegido.averageCost != null ? `$${loteElegido.averageCost.toFixed(2)}/kg` : null}</Par>
+                  <Par etiqueta="Diferencial">{usdConSigno(difElegido)}/T</Par>
+                  <Par etiqueta="Proveedor">{loteElegido.receptions?.[0]?.supplier?.name}</Par>
+                </Ficha>
               </div>
-            );
-          })()}
-          <div className="form-group">
-            <label>Fecha límite para fijar</label>
-            <DateInput value={form.deadline} onChange={(v) => setForm({ ...form, deadline: v })} />
-          </div>
+            )}
+          </Seccion>
+          <Seccion titulo="Precio">
+            <Rejilla>
+              <Campo etiqueta="Precio fijado ($/kg)" htmlFor="fij-precio" obligatorio ancho={4}>
+                <input id="fij-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={form.fixedPrice} onChange={(e) => setForm({ ...form, fixedPrice: e.target.value })} placeholder="Precio definitivo" />
+              </Campo>
+              <Campo etiqueta="Fecha límite para fijar" ancho={4}>
+                <DateInput value={form.deadline} onChange={(v) => setForm({ ...form, deadline: v })} />
+              </Campo>
+              <Calculado etiqueta="Precio sugerido ($/kg)" ancho={4} valor={sugerido !== null ? `$${sugerido.toFixed(4)}` : '—'} />
+              {sugerido !== null && <p className="cc-ayuda cc-c12" style={{ margin: 0 }}>Sugerido = (ICE ${formatNum(ice)} + diferencial {usdConSigno(difElegido)}) ÷ 1000. Es solo una referencia.</p>}
+            </Rejilla>
+          </Seccion>
         </FormModal>
       )}
 
       {provisionalLots.length === 0 && !showForm && (
-        <div style={{ padding: '16px 20px', backgroundColor: '#f7fafc', borderRadius: '10px', marginBottom: '16px', fontSize: '14px', color: '#718096' }}>
-          No hay lotes con precio provisional disponible para fijar. Los lotes con precio fijo no requieren fijación.
+        <div className="cc-nota" style={{ marginBottom: 16 }}>
+          <span>No hay lotes con precio provisional por fijar. Los lotes con precio fijo no requieren fijación.</span>
         </div>
       )}
 
@@ -446,16 +426,14 @@ export default function PriceFixingsList() {
 
       <ErrorBanner mensaje={errorLista} />
 
-      {/* Tabla de Exposición Abierta */}
+      {/* Exposición abierta: lo que todavía no tiene precio definitivo */}
       <div className="admin-section">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-          <h2 style={{ fontSize: '16px', fontWeight: 600, margin: 0 }}>Tabla de Exposición Abierta</h2>
-          <span style={{ fontSize: '11px', color: '#718096', padding: '2px 8px', backgroundColor: '#edf2f7', borderRadius: '4px' }}>
-            Control de riesgo de precio
-          </span>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
+          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta</h2>
+          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Control de riesgo de precio</span>
         </div>
         {loading ? (
-          <div className="loading-state">Cargando fijaciones...</div>
+          <div className="loading-state">Cargando fijaciones…</div>
         ) : fixings.length === 0 ? (
           <div className="empty-state">Todavía no hay fijaciones. Cuando compres cacao a precio provisional, aquí fijas su precio definitivo.</div>
         ) : (
@@ -465,42 +443,62 @@ export default function PriceFixingsList() {
 
       {editingId && (
         <FormModal
-          title={`Fijar precio — ${fixings.find((f) => f.id === editingId)?.lot?.code ?? ''}`}
+          title={`Fijar precio — ${fixingEditando?.lot?.code ?? ''}`}
           descripcion="Escribe el precio definitivo por kilogramo que acordaste con el proveedor."
           submitLabel="Fijar precio"
-          ancho={560}
+          tamano="md"
+          className="cc-modal"
           saving={saving}
           error={error}
+          faltan={faltanEditar}
           onClose={() => { setEditingId(null); setError(''); }}
           onSubmit={handleUpdate}
         >
-          {(() => {
-            const fixing = fixings.find((f) => f.id === editingId);
-            if (!fixing) return null;
-            return (
-              <div style={{ padding: '14px 18px', backgroundColor: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '8px', fontSize: '13px' }}>
-                <div style={{ fontWeight: 700, color: '#2b6cb0', marginBottom: '8px', textTransform: 'uppercase', fontSize: '11px' }}>Datos del lote</div>
-                <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-                  <div><strong>Código:</strong> {fixing.lot?.code}</div>
-                  <div><strong>Calidad:</strong> {fixing.lot?.quality?.name || '—'}</div>
-                  <div><strong>Peso:</strong> {(fixing.pendingWeight || fixing.lot?.netWeight || 0).toLocaleString()} kg</div>
-                  <div><strong>Diferencial:</strong> ${fixing.differential?.toFixed(0) || '0'}/T</div>
-                </div>
-                <div style={{ marginTop: '8px', padding: '8px 12px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '6px' }}>
-                  <span style={{ fontWeight: 600, color: '#975a16' }}>ICE hoy: </span>
-                  <span style={{ fontWeight: 700, color: '#975a16' }}>${ice.toLocaleString()}/T = ${(ice / 1000).toFixed(4)}/kg</span>
-                </div>
+          {fixingEditando && (
+            <Seccion titulo="Lote">
+              <Ficha>
+                <Par etiqueta="Código"><Codigo>{fixingEditando.lot?.code}</Codigo></Par>
+                <Par etiqueta="Calidad">{fixingEditando.lot?.quality?.name}</Par>
+                <Par etiqueta="Peso pendiente">{formatNum(fixingEditando.pendingWeight || fixingEditando.lot?.netWeight || 0)} kg</Par>
+                <Par etiqueta="Diferencial">{usdConSigno(fixingEditando.differential || 0)}/T</Par>
+              </Ficha>
+              <div className="cc-nota" style={{ marginTop: 10 }}>
+                <span>ICE hoy <strong>${formatNum(ice)}/T</strong> = <strong>${(ice / 1000).toFixed(4)}/kg</strong></span>
               </div>
-            );
-          })()}
-          <div className="form-group">
-            <label htmlFor="fij-edit-precio">Precio fijado ($/kg) *</label>
-            <input id="fij-edit-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={editForm.fixedPrice} onChange={(e) => setEditForm({ ...editForm, fixedPrice: e.target.value })} placeholder="Precio definitivo por kilogramo" />
-          </div>
-          <div className="form-group">
-            <label>Fecha límite</label>
-            <DateInput value={editForm.deadline} onChange={(v) => setEditForm({ ...editForm, deadline: v })} />
-          </div>
+            </Seccion>
+          )}
+          <Seccion titulo="Precio">
+            <Rejilla>
+              <Campo etiqueta="Precio fijado ($/kg)" htmlFor="fij-edit-precio" obligatorio ancho={6}>
+                <input id="fij-edit-precio" type="number" inputMode="decimal" step="0.0001" min="0" max={PRECIO_MAXIMO_KG} value={editForm.fixedPrice} onChange={(e) => setEditForm({ ...editForm, fixedPrice: e.target.value })} placeholder="Precio definitivo" />
+              </Campo>
+              <Campo etiqueta="Fecha límite" ancho={6}>
+                <DateInput value={editForm.deadline} onChange={(v) => setEditForm({ ...editForm, deadline: v })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
+        </FormModal>
+      )}
+      {editingIce && (
+        <FormModal
+          title="Precio ICE de referencia"
+          descripcion="Precio del cacao en bolsa, en dólares por tonelada. Es la base para calcular el diferencial."
+          submitLabel="Guardar"
+          tamano="sm"
+          className="cc-modal"
+          saving={guardandoIce}
+          error={iceError}
+          faltan={faltanIce}
+          onClose={() => { setEditingIce(false); setIceError(''); }}
+          onSubmit={saveIcePrice}
+        >
+          <Seccion titulo="Precio">
+            <Rejilla>
+              <Campo etiqueta="Precio ICE ($/T)" htmlFor="fij-ice" obligatorio ancho={12} ayuda={Number(iceInput) > 0 ? `Equivale a $${(Number(iceInput) / 1000).toFixed(4)} por kilogramo.` : 'Ej: 8000. Se guarda para tu empresa.'}>
+                <input id="fij-ice" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 8000" value={iceInput} onChange={(e) => setIceInput(e.target.value)} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
         </FormModal>
       )}
       {borrando && (

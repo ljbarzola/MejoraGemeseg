@@ -1,15 +1,24 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import { useCacaoUnidades } from '../useCacaoUnidades';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Printer, Pencil } from 'lucide-react';
 import { getLotById, setLotDryWeight } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { formatDateEc, formatMoney, apiErrorMessage } from '../utils';
+import PageHeader from '../../../components/common/PageHeader';
+import FormModal from '../../../components/common/FormModal';
+import { formatDateEc, formatMoney, formatNum, apiErrorMessage } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL } from '../useCacaoUnidades';
+import { Tarjeta, Ficha, Par, Estado, Codigo, Seccion, Rejilla, Campo, type Tono } from '../ui';
+import '../cacao-ux-flujos.css';
 
+const estadoLote = (status: string): { label: string; tono: Tono } =>
+  status === 'OPEN' ? { label: 'Abierto', tono: 'ok' }
+  : status === 'VOIDED' ? { label: 'Anulado', tono: 'alerta' }
+  : { label: 'Cerrado', tono: 'neutro' };
 
 export default function LotDetail() {
   const { factor: factorUnidad } = useCacaoUnidades();
@@ -23,6 +32,7 @@ export default function LotDetail() {
   const [loading, setLoading] = useState(true);
   // Peso seco: quien no es administrador ve el botón igual y, al usarlo, se le explica a quién acudir.
   const [pesoSeco, setPesoSeco] = useState('');
+  const [editandoSeco, setEditandoSeco] = useState(false);
   const [guardandoSeco, setGuardandoSeco] = useState(false);
   const [errorSeco, setErrorSeco] = useState('');
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
@@ -31,9 +41,17 @@ export default function LotDetail() {
     if (id) {
       getLotById(Number(id))
         .then((l) => { setLot(l); setPesoSeco(l.dryWeight != null ? String(l.dryWeight) : ''); })
+        .catch((err) => console.error(err))
         .finally(() => setLoading(false));
     }
   }, [id]);
+
+  function abrirPesoSeco() {
+    if (getUser()?.role !== 'ADMIN') { setSoloAdmin('registre el peso seco'); return; }
+    setErrorSeco('');
+    setPesoSeco(lot?.dryWeight != null ? String(lot.dryWeight) : '');
+    setEditandoSeco(true);
+  }
 
   async function guardarPesoSeco(quitar = false) {
     if (getUser()?.role !== 'ADMIN') { setSoloAdmin('registre el peso seco'); return; }
@@ -46,7 +64,9 @@ export default function LotDetail() {
       const actualizado = await setLotDryWeight(lot.id, valor);
       setLot(actualizado);
       setPesoSeco(actualizado.dryWeight != null ? String(actualizado.dryWeight) : '');
+      setEditandoSeco(false);
     } catch (err: any) {
+      console.error(err);
       setErrorSeco(apiErrorMessage(err, 'No se pudo guardar el peso seco. Inténtalo de nuevo.'));
     } finally { setGuardandoSeco(false); }
   }
@@ -60,10 +80,10 @@ export default function LotDetail() {
     if (!unit || unit === 'KG') return null;
     const factor = factorUnidad(unit);
     if (!factor) return null;
-    return { value: (kg / factor).toFixed(2), abbr: UNIT_ABBR[unit] || unit, full: UNIT_FULL[unit] || unit };
+    return { value: formatNum(kg / factor), abbr: UNIT_ABBR[unit] || unit, full: UNIT_FULL[unit] || unit };
   }
 
-  if (loading) return <div className="loading-state">Cargando lote...</div>;
+  if (loading) return <div className="loading-state">Cargando lote…</div>;
   if (!lot) return <div className="empty-state">Lote no encontrado.</div>;
 
   // El servidor devuelve la lista `receptions` (cada recepción forma su propio lote, así que es una).
@@ -72,6 +92,12 @@ export default function LotDetail() {
   // Lo recibido (suma de las entregas), no `lot.netWeight`: ese baja con cada embarque.
   const origWeight = getOrigWeight(lot.receivedKg ?? lot.netWeight, receptionUnit);
   const unitAbbr = UNIT_ABBR[receptionUnit] || 'kg';
+  const estado = estadoLote(lot.status);
+  const pesadas: any[] = Array.isArray(lot.weighings) ? lot.weighings : [];
+  const sumaPesadas = (campo: 'grossWeight' | 'tare' | 'netWeight') => pesadas.reduce((s, w) => s + w[campo], 0);
+  const pesoSecoNum = Number(pesoSeco.trim());
+  const faltanSeco = pesoSeco.trim() === '' || !Number.isFinite(pesoSecoNum) || pesoSecoNum <= 0
+    ? [{ id: 'lote-seco', etiqueta: 'Peso seco' }] : [];
 
   return (
     <div className="page-container">
@@ -79,7 +105,7 @@ export default function LotDetail() {
         @media print {
           .no-print { display: none !important; }
           .page-container { padding: 8px !important; font-size: 11px !important; }
-          .page-card, .admin-section { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
+          .page-card, .admin-section, .cc-ficha-tarjeta { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
           .page-card { max-width: 100% !important; }
           .print-only { display: block !important; }
           .print-header { display: flex !important; }
@@ -96,176 +122,134 @@ export default function LotDetail() {
         {theme.logoUrl && <img src={theme.logoUrl} alt={theme.name} style={{ height: '40px' }} />}
         <div>
           <div style={{ fontSize: '16px', fontWeight: 800, color: '#1a202c' }}>{theme.name}</div>
-          <div style={{ fontSize: '10px', color: '#718096' }}>Kárdex de Inventario</div>
+          <div style={{ fontSize: '10px', color: '#718096' }}>Kárdex de inventario</div>
         </div>
       </div>
-      <div className="page-header-row no-print">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => navigate(location.state?.from || '/cacao/lots')}>← Volver</button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>{lot.code}</h1>
-          </div>
-        </div>
-        <button
-          onClick={() => window.print()}
-          style={{
-            padding: '8px 16px',
-            backgroundColor: '#e53e3e',
-            color: 'white',
-            border: 'none',
-            borderRadius: '8px',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          🖨️ Descargar PDF
-        </button>
+
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Cacao"
+          title={lot.code}
+          onVolver={() => navigate(location.state?.from || '/cacao/lots')}
+          actions={
+            <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => window.print()}>
+              <Printer size={14} aria-hidden /> Descargar PDF
+            </button>
+          }
+        />
       </div>
 
-      <div className="page-card" style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px' }}>
-          <div><strong>Calidad:</strong> {lot.quality?.name || '—'}</div>
-          <div>
-            <strong>Peso Neto:</strong> {lot.netWeight.toLocaleString()} kg
-            {origWeight && (
-              <span style={{ fontSize: '13px', color: '#2b6cb0', marginLeft: '8px', fontWeight: 600 }}>
-                ({origWeight.value} {origWeight.abbr} recibidos)
-              </span>
-            )}
-          </div>
-          {conDinero && <div><strong>Costo Promedio:</strong> ${lot.averageCost.toFixed(2)}/kg</div>}
-          <div>
-            <strong>Estado:</strong>{' '}
-            <span className="status-badge" style={{ backgroundColor: lot.status === 'OPEN' ? '#c6f6d5' : '#fed7d7', color: lot.status === 'OPEN' ? '#276749' : '#9b2c2c' }}>
-              {lot.status === 'OPEN' ? 'Abierto' : 'Cerrado'}
-            </span>
-          </div>
-        </div>
-
-        {/* Unidad de entrada info */}
+      <Tarjeta titulo="Resumen del lote">
+        <Ficha>
+          <Par etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>
+          <Par etiqueta="Calidad">{lot.quality?.name}</Par>
+          <Par etiqueta="Peso neto actual">
+            {formatNum(lot.netWeight)} kg
+            {origWeight && <span className="cc-sub">({origWeight.value} {origWeight.abbr} recibidos)</span>}
+          </Par>
+          {conDinero && <Par etiqueta="Costo promedio">{formatMoney(lot.averageCost)}/kg</Par>}
+        </Ficha>
+        {/* Unidad de entrada: solo cuando el lote entró en otra unidad que el kilo. */}
         {receptionUnit && receptionUnit !== 'KG' && (
-          <div style={{
-            marginTop: '16px',
-            padding: '14px 18px',
-            backgroundColor: '#ebf8ff',
-            border: '1px solid #bee3f8',
-            borderRadius: '8px',
-            fontSize: '13px',
-          }}>
-            <div style={{ fontWeight: 700, color: '#2b6cb0', marginBottom: '6px', textTransform: 'uppercase', fontSize: '11px' }}>
-              Unidad de Entrada Original
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-              <span>Se recibió en: <strong>{UNIT_FULL[receptionUnit]}</strong></span>
-              <span>Peso original recibido: <strong>{origWeight?.value} {unitAbbr}</strong></span>
-              <span>Factor de conversión: <strong>1 {unitAbbr} = {factorUnidad(receptionUnit) ?? '—'} kg</strong></span>
-            </div>
-            <div style={{ marginTop: '6px', color: '#718096', fontSize: '12px' }}>
-              El lote almacena en kilogramos. El kárdex también está en kg.
-            </div>
+          <div className="cc-nota" style={{ marginTop: 14 }}>
+            <span>Se recibió en <strong>{UNIT_FULL[receptionUnit]}</strong></span>
+            <span>Peso original <strong>{origWeight?.value} {unitAbbr}</strong></span>
+            <span>1 {unitAbbr} = <strong>{factorUnidad(receptionUnit) ?? '—'} kg</strong></span>
+            <span>El lote y el kárdex están en kilogramos.</span>
           </div>
         )}
+      </Tarjeta>
 
-        {recepcion && (
-          <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e2e8f0', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px 32px', fontSize: '14px' }}>
-            <div><strong>Proveedor:</strong> {recepcion.supplier?.name || '—'}</div>
-            <div><strong>Guía:</strong> {recepcion.guideNumber}</div>
-            <div><strong>Fecha Recepción:</strong> {formatDateEc(recepcion.date)}</div>
-            {recepcion.ticketNumber && <div><strong>Ticket:</strong> {recepcion.ticketNumber}</div>}
-            {recepcion.weighingProfile && <div><strong>Perfil de pesaje:</strong> {recepcion.weighingProfile === 'BULTOS' ? 'Por bultos' : 'En báscula'}</div>}
-            {recepcion.driverName && <div><strong>Chofer:</strong> {recepcion.driverName}</div>}
-            {recepcion.vehiclePlate && <div><strong>Placa:</strong> {recepcion.vehiclePlate}</div>}
-            {recepcion.consigned && <div><strong>Consignación:</strong> Sí, se paga después de venderla</div>}
-          </div>
-        )}
+      {recepcion && (
+        <Tarjeta titulo="Recepción">
+          <Ficha>
+            <Par etiqueta="Proveedor">{recepcion.supplier?.name}</Par>
+            <Par etiqueta="Fecha de recepción">{formatDateEc(recepcion.date)}</Par>
+            <Par etiqueta="Guía de remisión"><Codigo>{recepcion.guideNumber}</Codigo></Par>
+            {recepcion.ticketNumber && <Par etiqueta="Ticket"><Codigo>{recepcion.ticketNumber}</Codigo></Par>}
+            {recepcion.weighingProfile && <Par etiqueta="Perfil de pesaje">{recepcion.weighingProfile === 'BULTOS' ? 'Por bultos' : 'En báscula'}</Par>}
+            {recepcion.driverName && <Par etiqueta="Chofer">{recepcion.driverName}</Par>}
+            {recepcion.vehiclePlate && <Par etiqueta="Placa"><Codigo>{recepcion.vehiclePlate}</Codigo></Par>}
+            {recepcion.consigned && <Par etiqueta="Consignación">Sí, se paga después de venderla</Par>}
+          </Ficha>
+        </Tarjeta>
+      )}
 
-        {/* Pesadas: solo si el ticket se pesó por tandas. */}
-        {Array.isArray(lot.weighings) && lot.weighings.length > 0 && (
-          <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
-            <div style={{ fontWeight: 700, color: '#4a5568', marginBottom: '8px', textTransform: 'uppercase', fontSize: '11px' }}>
-              Pesadas del ticket ({lot.weighings.length})
-            </div>
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table" style={{ fontSize: '13px' }}>
-                <thead>
-                  <tr><th>Pesada</th><th>Bruto (kg)</th><th>Tara (kg)</th><th>Neto (kg)</th></tr>
-                </thead>
-                <tbody>
-                  {lot.weighings.map((w: any) => (
-                    <tr key={w.id}>
-                      <td>{w.lineNo}</td>
-                      <td>{w.grossWeight.toLocaleString()}</td>
-                      <td>{w.tare.toLocaleString()}</td>
-                      <td style={{ fontWeight: 600 }}>{w.netWeight.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                  <tr style={{ fontWeight: 700 }}>
-                    <td>Total</td>
-                    <td>{lot.weighings.reduce((s: number, w: any) => s + w.grossWeight, 0).toLocaleString()}</td>
-                    <td>{lot.weighings.reduce((s: number, w: any) => s + w.tare, 0).toLocaleString()}</td>
-                    <td>{lot.weighings.reduce((s: number, w: any) => s + w.netWeight, 0).toLocaleString()}</td>
+      {/* Pesadas: solo si el ticket se pesó por tandas. */}
+      {pesadas.length > 0 && (
+        <Tarjeta titulo={`Pesadas del ticket (${pesadas.length})`}>
+          <div className="cc-tabla-ficha tasks-table-wrapper">
+            <table className="tasks-table">
+              <thead>
+                <tr><th>Pesada</th><th className="cc-num">Bruto (kg)</th><th className="cc-num">Tara (kg)</th><th className="cc-num">Neto (kg)</th></tr>
+              </thead>
+              <tbody>
+                {pesadas.map((w: any) => (
+                  <tr key={w.id}>
+                    <td>{w.lineNo}</td>
+                    <td className="cc-num">{formatNum(w.grossWeight)}</td>
+                    <td className="cc-num">{formatNum(w.tare)}</td>
+                    <td className="cc-num">{formatNum(w.netWeight)}</td>
                   </tr>
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td>Total</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('grossWeight'))}</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('tare'))}</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('netWeight'))}</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-        )}
+        </Tarjeta>
+      )}
 
-        {/* Merma de secado: lo que perdió de peso el cacao al secarse, contra lo recibido. */}
-        <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
-          <div style={{ fontWeight: 700, color: '#4a5568', marginBottom: '8px', textTransform: 'uppercase', fontSize: '11px' }}>Merma de secado</div>
-          <div className="no-print"><ErrorBanner mensaje={errorSeco} /></div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px 32px', fontSize: '14px', alignItems: 'center' }}>
-            <div><strong>Recibido:</strong> {lot.receivedKg.toLocaleString()} kg</div>
-            <div><strong>Peso seco:</strong> {lot.dryWeight != null ? `${lot.dryWeight.toLocaleString()} kg` : 'Sin medir'}</div>
-            <div>
-              <strong>Merma:</strong>{' '}
-              {lot.shrinkagePct != null
-                ? <span style={{ fontWeight: 700, color: '#9b2c2c' }}>{lot.shrinkageKg.toLocaleString()} kg ({lot.shrinkagePct}%)</span>
-                : '—'}
-            </div>
+      {/* Merma de secado: lo que perdió de peso el cacao al secarse, contra lo recibido. */}
+      <Tarjeta
+        titulo="Merma de secado"
+        acciones={lot.status !== 'VOIDED' ? (
+          <div className="no-print" style={{ display: 'flex', gap: 8 }}>
+            {lot.dryWeight != null && (
+              <button type="button" className="btn-secondary" onClick={() => guardarPesoSeco(true)} disabled={guardandoSeco}>Quitar</button>
+            )}
+            <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={abrirPesoSeco}>
+              <Pencil size={14} aria-hidden /> {lot.dryWeight != null ? 'Cambiar peso seco' : 'Registrar peso seco'}
+            </button>
           </div>
-          {lot.status !== 'VOIDED' && (
-            <div className="no-print" style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', marginTop: '12px', flexWrap: 'wrap' }}>
-              <div className="form-group" style={{ margin: 0 }}>
-                <label htmlFor="lote-seco">Peso después de secar (kg)</label>
-                <input id="lote-seco" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 950" value={pesoSeco} onChange={(e) => setPesoSeco(e.target.value)} />
-              </div>
-              <button type="button" className="auth-btn" onClick={() => guardarPesoSeco()} disabled={guardandoSeco}>{guardandoSeco ? 'Guardando…' : 'Guardar peso seco'}</button>
-              {lot.dryWeight != null && (
-                <button type="button" className="btn-secondary" onClick={() => { setPesoSeco(''); guardarPesoSeco(true); }} disabled={guardandoSeco}>Quitar</button>
-              )}
-            </div>
-          )}
-          <div style={{ marginTop: '6px', color: '#718096', fontSize: '12px' }}>
-            Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.
-          </div>
-        </div>
-      </div>
+        ) : undefined}
+      >
+        {!editandoSeco && <div className="no-print"><ErrorBanner mensaje={errorSeco} /></div>}
+        <Ficha>
+          <Par etiqueta="Recibido">{formatNum(lot.receivedKg)} kg</Par>
+          <Par etiqueta="Peso seco">{lot.dryWeight != null ? `${formatNum(lot.dryWeight)} kg` : 'Sin medir'}</Par>
+          <Par etiqueta="Merma">{lot.shrinkagePct != null ? `${formatNum(lot.shrinkageKg)} kg (${formatNum(lot.shrinkagePct)}%)` : null}</Par>
+        </Ficha>
+        <p className="cc-ayuda" style={{ marginTop: 10 }}>Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.</p>
+      </Tarjeta>
 
-      <div className="admin-section">
-        <h2 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Kardex</h2>
+      <Tarjeta titulo="Kárdex">
         {!lot.kardex?.length ? (
-          <div className="empty-state">Sin movimientos en kardex.</div>
+          <div className="empty-state">Este lote todavía no tiene movimientos.</div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table" style={{ fontSize: '13px', borderCollapse: 'collapse', width: '100%' }}>
+          <div className="cc-tabla-ficha cc-kardex tasks-table-wrapper">
+            <table className="tasks-table">
               <thead>
                 <tr>
-                  <th rowSpan={2} style={{ border: '1px solid #e2e8f0', padding: '6px 8px', background: '#f7fafc', textAlign: 'center', verticalAlign: 'middle', width: '80px' }}>Fecha</th>
-                  <th rowSpan={2} style={{ border: '1px solid #e2e8f0', padding: '6px 8px', background: '#f7fafc', textAlign: 'center', verticalAlign: 'middle', width: '160px' }}>Detalles</th>
-                  <th colSpan={conDinero ? 4 : 2} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#c6f6d5', color: '#276749', textAlign: 'center', fontWeight: 700 }}>Entradas</th>
-                  <th colSpan={conDinero ? 4 : 2} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#fed7d7', color: '#9b2c2c', textAlign: 'center', fontWeight: 700 }}>Salidas</th>
-                  <th colSpan={conDinero ? 3 : 1} style={{ border: '1px solid #e2e8f0', padding: '4px', background: '#ebf8ff', color: '#2b6cb0', textAlign: 'center', fontWeight: 700 }}>Saldos</th>
+                  <th rowSpan={2}>Fecha</th>
+                  <th rowSpan={2} className="cc-texto">Detalle</th>
+                  <th colSpan={conDinero ? 3 : 1} className="cc-grupo cc-grupo-ini"><span>Entradas</span></th>
+                  <th colSpan={conDinero ? 3 : 1} className="cc-grupo cc-grupo-ini"><span>Salidas</span></th>
+                  <th colSpan={conDinero ? 3 : 1} className="cc-grupo cc-grupo-ini"><span>Saldo</span></th>
                 </tr>
                 <tr>
-                  {['#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Unds', 'Vr. Unitario', 'Vr. Total', '#', 'Vr. Unitario', 'Vr. Total']
-                    // Sin el permiso de Pagos y cobros se quitan los valores (posiciones 2, 3, 6, 7, 9 y 10).
-                    .filter((_, i) => conDinero || ![2, 3, 6, 7, 9, 10].includes(i))
-                    .map((h, i) => (
-                    <th key={i} style={{ border: '1px solid #e2e8f0', padding: '4px 6px', background: '#f7fafc', textAlign: 'center', fontWeight: 600, fontSize: '10px', color: '#4a5568' }}>{h}</th>
+                  {[0, 1, 2].map((g) => (
+                    <Fragment key={g}>
+                      <th className="cc-num cc-grupo-ini">Kg</th>
+                      {conDinero && <th className="cc-num">Unitario</th>}
+                      {conDinero && <th className="cc-num">Total</th>}
+                    </Fragment>
                   ))}
                 </tr>
               </thead>
@@ -274,49 +258,26 @@ export default function LotDetail() {
                   const isEntry = k.type === 'ENTRY';
                   const refUnit = k.referenceUnit || receptionUnit || 'KG';
                   const refUnitAbbr = UNIT_ABBR[refUnit] || refUnit;
-                  const referenceLabel = k.reference?.includes('RECEPCIÓN') || k.reference?.startsWith('REC-') ? `RECEPCIÓN (${refUnitAbbr})` :
-                    k.reference?.includes('EMBARQUE') || k.reference?.startsWith('EMB-') ? `EMBARQUE (${refUnitAbbr})` :
+                  const referenceLabel = k.reference?.includes('RECEPCIÓN') || k.reference?.startsWith('REC-') ? `Recepción (${refUnitAbbr})` :
+                    k.reference?.includes('EMBARQUE') || k.reference?.startsWith('EMB-') ? `Embarque (${refUnitAbbr})` :
                     k.reference || '—';
                   return (
                     <tr key={k.id}>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'center', whiteSpace: 'nowrap', fontSize: '11px' }}>{formatDateEc(k.date)}</td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', fontSize: '11px', color: '#4a5568' }}>{referenceLabel}</td>
+                      <td>{formatDateEc(k.date)}</td>
+                      <td className="cc-texto">{referenceLabel}</td>
                       {/* Entradas */}
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
-                        {isEntry ? k.quantity.toLocaleString() : ''}
-                      </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: isEntry ? '#718096' : '#a0aec0', fontSize: '10px' }}>
-                        {isEntry ? (UNIT_ABBR[refUnit] || refUnit) : ''}
-                      </td>
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
-                        {isEntry ? `$${k.unitCost.toFixed(2)}` : ''}
-                      </td>}
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: isEntry ? '#276749' : '#a0aec0', fontSize: '11px' }}>
-                        {isEntry ? `$${k.totalCost.toFixed(2)}` : ''}
-                      </td>}
+                      <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity) : ''}</td>
+                      {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.totalCost) : ''}</td>}
                       {/* Salidas */}
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
-                        {!isEntry ? k.quantity.toLocaleString() : ''}
-                      </td>
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: !isEntry ? '#718096' : '#a0aec0', fontSize: '10px' }}>
-                        {!isEntry ? (UNIT_ABBR[refUnit] || refUnit) : ''}
-                      </td>
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
-                        {!isEntry ? `$${k.unitCost.toFixed(2)}` : ''}
-                      </td>}
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 600, color: !isEntry ? '#9b2c2c' : '#a0aec0', fontSize: '11px' }}>
-                        {!isEntry ? `$${k.totalCost.toFixed(2)}` : ''}
-                      </td>}
-                      {/* Saldos */}
-                      <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: '#2b6cb0', background: '#ebf8ff10', fontSize: '11px' }}>
-                        {k.balanceQty.toLocaleString()}
-                      </td>
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', color: '#2b6cb0', fontSize: '11px' }}>
-                        ${k.balanceCost.toFixed(2)}
-                      </td>}
-                      {conDinero && <td style={{ border: '1px solid #e2e8f0', padding: '6px 8px', textAlign: 'right', fontWeight: 700, color: '#2b6cb0', background: '#ebf8ff10', fontSize: '11px' }}>
-                        {formatMoney(k.balanceQty * k.balanceCost)}
-                      </td>}
+                      <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity) : ''}</td>
+                      {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.totalCost) : ''}</td>}
+                      {/* Saldo */}
+                      <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty)}</td>
+                      {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
+                      {conDinero && <td className="cc-num">{formatMoney(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0)}</td>}
+                      {conDinero && <td className="cc-num cc-saldo">{formatMoney(k.balanceCost)}</td>}
                     </tr>
                   );
                 })}
@@ -324,7 +285,31 @@ export default function LotDetail() {
             </table>
           </div>
         )}
-      </div>
+      </Tarjeta>
+
+      {editandoSeco && (
+        <FormModal
+          title="Peso seco del lote"
+          descripcion="El peso del cacao después de secarlo, para calcular cuánto perdió."
+          tamano="sm"
+          className="cc-modal"
+          submitLabel="Guardar"
+          saving={guardandoSeco}
+          error={errorSeco}
+          faltan={faltanSeco}
+          onClose={() => { setEditandoSeco(false); setErrorSeco(''); }}
+          onSubmit={() => guardarPesoSeco()}
+        >
+          <Seccion titulo="Después de secar">
+            <Rejilla>
+              <Campo etiqueta="Peso después de secar (kg)" htmlFor="lote-seco" obligatorio ancho={12}
+                ayuda={`Recibido: ${formatNum(lot.receivedKg)} kg. Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.`}>
+                <input id="lote-seco" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 950" value={pesoSeco} onChange={(e) => setPesoSeco(e.target.value)} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
+        </FormModal>
+      )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );

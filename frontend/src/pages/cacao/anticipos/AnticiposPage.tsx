@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import '../../../components/common/select-flecha.css';
 import { useSearchParams } from 'react-router-dom';
-import { Wallet } from 'lucide-react';
+import { Wallet, Plus } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import FormModal from '../../../components/common/FormModal';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { getAnticiposResumen, getSuppliers, type ResumenAnticipo } from '../../../services/cacao.service';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -12,6 +13,8 @@ import { getUser } from '../../../services/auth.service';
 import { useTablaCacao } from '../useTablaCacao';
 import { apiErrorMessage, formatDateEc, formatMoney } from '../utils';
 import SupplierAdvancesModal from '../suppliers/SupplierAdvancesModal';
+import { Codigo, Rejilla, Campo } from '../ui';
+import '../cacao-pagos.css';
 
 interface ProveedorLista { id: number; name: string; idNumber?: string | null }
 
@@ -65,11 +68,11 @@ export default function AnticiposPage() {
     direccionInicial: 'desc',
     principal: { key: 'proveedor', ancho: 210, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (f) => f.nombre }, orden: (f) => f.nombre, celda: (f) => f.nombre },
     columnas: [
-      { key: 'identificacion', ancho: 120, label: 'Cédula/RUC', filtro: { tipo: 'texto', getValue: (f) => f.idNumber }, orden: (f) => f.idNumber, celda: (f) => f.idNumber || '—' },
+      { key: 'identificacion', ancho: 120, label: 'Cédula/RUC', filtro: { tipo: 'texto', getValue: (f) => f.idNumber }, orden: (f) => f.idNumber, celda: (f) => <Codigo>{f.idNumber}</Codigo> },
       { key: 'anticipado', ancho: 110, label: 'Anticipado', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.anticipado, formato: (n: number) => formatMoney(n) }, orden: (f) => f.anticipado, excel: { tipo: 'moneda', titulo: 'Anticipado ($)' }, celda: (f) => formatMoney(f.anticipado) },
       { key: 'descontado', ancho: 110, label: 'Descontado', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.descontado, formato: (n: number) => formatMoney(n) }, orden: (f) => f.descontado, excel: { tipo: 'moneda', titulo: 'Descontado en liquidaciones ($)' }, celda: (f) => formatMoney(f.descontado) },
-      { key: 'saldo', ancho: 100, label: 'Saldo', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.saldo, formato: (n: number) => formatMoney(n) }, orden: (f) => f.saldo, excel: { tipo: 'moneda', titulo: 'Saldo a favor ($)' }, celda: (f) => <span style={{ fontWeight: 700, color: f.saldo > 0 ? '#276749' : '#718096' }}>{formatMoney(f.saldo)}</span> },
-      { key: 'ultima', ancho: 120, label: 'Último', filtro: { tipo: 'fecha', soloDia: true, getValue: (f) => f.ultimaFecha?.slice(0, 10) }, orden: (f) => f.ultimaFecha, excel: { tipo: 'fecha', titulo: 'Último anticipo' }, celda: (f) => (f.ultimaFecha ? formatDateEc(f.ultimaFecha) : '—') },
+      { key: 'saldo', ancho: 100, label: 'Saldo', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.saldo, formato: (n: number) => formatMoney(n) }, orden: (f) => f.saldo, excel: { tipo: 'moneda', titulo: 'Saldo a favor ($)' }, celda: (f) => <strong className={f.saldo > 0 ? 'cc-pos' : 'cc-vacio'}>{formatMoney(f.saldo)}</strong> },
+      { key: 'ultima', ancho: 140, label: 'Último anticipo', filtro: { tipo: 'fecha', soloDia: true, getValue: (f) => f.ultimaFecha?.slice(0, 10) }, orden: (f) => f.ultimaFecha, excel: { tipo: 'fecha', titulo: 'Último anticipo' }, celda: (f) => (f.ultimaFecha ? formatDateEc(f.ultimaFecha) : '—') },
       { key: 'movimientos', ancho: 110, label: 'Registros', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.movimientos }, orden: (f) => f.movimientos, celda: (f) => f.movimientos },
     ],
     acciones: (f) => (
@@ -98,7 +101,7 @@ export default function AnticiposPage() {
         description={filas.length > 0
           ? `Dinero adelantado a proveedores y lo que ya se les descontó. Saldo a favor de todos: ${formatMoney(totalSaldo)}.`
           : 'Dinero que le adelantas a un proveedor y se le descuenta cuando le liquidas.'}
-        actions={<button className="auth-btn" onClick={() => { setErrorElegir(''); setEligiendo(true); }}>+ Nuevo anticipo</button>}
+        actions={<button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { setErrorElegir(''); setEligiendo(true); }}><Plus size={16} aria-hidden /> Nuevo anticipo</button>}
       />
 
       <div className="filter-bar filter-bar--cacao">
@@ -112,32 +115,39 @@ export default function AnticiposPage() {
 
       <ErrorBanner mensaje={error} />
 
+      <div className="admin-section">
       {cargando ? (
         <div className="loading-state">Cargando anticipos...</div>
       ) : filas.length === 0 && !error ? (
-        <div className="empty-state">Todavía no le has dado anticipos a ningún proveedor. Pulsa «+ Nuevo anticipo» para registrar el primero.</div>
+        <div className="empty-state">Todavía no le has dado anticipos a ningún proveedor. Pulsa «Nuevo anticipo» para registrar el primero.</div>
       ) : (
         t.tabla
       )}
+      </div>
 
       {eligiendo && (
         <FormModal
           title="Nuevo anticipo"
+          tamano="sm"
+          className="cc-modal"
           descripcion="Elige el proveedor; en la siguiente ventana pones el monto, la fecha y cómo se entregó."
           submitLabel="Continuar"
           error={errorElegir}
           onClose={() => setEligiendo(false)}
           onSubmit={continuarElegido}
         >
-          <div className="form-group">
-            <label htmlFor="ant-proveedor">Proveedor *</label>
-            <select className="select-flecha" id="ant-proveedor" value={elegido} onChange={(e) => setElegido(e.target.value)}>
-              <option value="">Elige un proveedor…</option>
-              {proveedores.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}{p.idNumber ? ` — ${p.idNumber}` : ''}</option>
-              ))}
-            </select>
-          </div>
+          <Rejilla>
+            <Campo etiqueta="Proveedor" htmlFor="ant-proveedor" obligatorio ancho={12}>
+              <BuscadorSelect
+                id="ant-proveedor"
+                value={elegido}
+                options={proveedores.map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber || 'Sin identificación' }))}
+                onChange={(v) => setElegido(String(v))}
+                placeholder="Busca por nombre o RUC / cédula"
+                sinOpciones="No hay proveedores: créalos en Proveedores"
+              />
+            </Campo>
+          </Rejilla>
         </FormModal>
       )}
 

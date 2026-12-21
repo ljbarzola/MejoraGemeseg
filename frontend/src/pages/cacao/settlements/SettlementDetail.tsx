@@ -2,7 +2,12 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { getSettlement, approveSettlement, rejectSettlement, cancelSettlement } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
-import { formatDateEc, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
+import { Download } from 'lucide-react';
+import PageHeader from '../../../components/common/PageHeader';
+import { formatDateEc, formatNum, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
+import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
+import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
+import '../cacao-pagos.css';
 import { useCompany } from '../../../contexts/ThemeContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import MotivoDialog from '../MotivoDialog';
@@ -15,6 +20,7 @@ export default function SettlementDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
+  const { unidad, setUnidad } = useUnidadPrecio();
   const me = getUser();
   const [settlement, setSettlement] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -67,13 +73,43 @@ export default function SettlementDetail() {
     }
   }
 
+  const unidadAbrev = unidad === 'QQ' ? 'qq' : 'kg';
+  const dec = unidad === 'QQ' ? 2 : 4;
+  const precioNum = (porKg: number) => '$' + desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const selectorUnidad = (
+    <span className="cc-precio-unidad no-print" role="group" aria-label="Unidad de los precios" title="Unidad en que se muestran los precios">
+      <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
+      <button type="button" aria-pressed={unidad === 'KG'} onClick={() => setUnidad('KG')}>$/kg</button>
+    </span>
+  );
+
+  // Columna izquierda (quién y cuándo) y derecha (cifras), intercaladas porque la ficha se llena por filas.
+  const izquierda = [
+    <Par key="prov" etiqueta="Proveedor">{settlement.supplier?.name}</Par>,
+    <Par key="fecha" etiqueta="Fecha">{formatDateEc(settlement.date)}</Par>,
+    <Par key="periodo" etiqueta="Periodo">{formatDateEc(settlement.periodStart)} – {formatDateEc(settlement.periodEnd)}</Par>,
+    <Par key="estado" etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>,
+  ];
+  const derecha = [
+    <Par key="peso" etiqueta="Peso neto">{formatNum(settlement.totalNetWeight)} kg</Par>,
+    <Par key="desc" etiqueta="Descuentos">{formatNum(settlement.totalDeductions)} kg</Par>,
+    <Par key="valor" etiqueta="Valor del cacao">{fmt(settlement.totalAmount)}</Par>,
+    ...(settlement.advanceApplied > 0 ? [<Par key="ant" etiqueta="Anticipo descontado"><span className="cc-neg">−{fmt(settlement.advanceApplied)}</span></Par>] : []),
+    <Par key="apagar" etiqueta="A pagar" total>{fmt(aPagar)}</Par>,
+  ];
+  const filas = Math.max(izquierda.length, derecha.length);
+  const paresFicha = Array.from({ length: filas }).flatMap((_, k) => [
+    izquierda[k] ?? <div key={`vl${k}`} aria-hidden />,
+    derecha[k] ?? <div key={`vr${k}`} aria-hidden />,
+  ]);
+
   return (
     <div className="page-container">
       <style>{`
         @media print {
           .no-print { display: none !important; }
           .page-container { padding: 8px !important; font-size: 12px !important; }
-          .page-card, .admin-section { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
+          .page-card, .admin-section, .cc-ficha-tarjeta { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
           .page-card { max-width: 100% !important; }
           .print-header { display: flex !important; }
           body { background: white !important; }
@@ -91,152 +127,131 @@ export default function SettlementDetail() {
         </div>
       </div>
 
-      <div className="page-header-row no-print">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => navigate(location.state?.from || '/cacao/settlements')}>← Volver</button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>Liquidación {code}</h1>
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {settlement.status === 'PENDING' && puedeDecidir && (
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Cacao"
+          title={`Liquidación ${code}`}
+          onVolver={() => navigate(location.state?.from || '/cacao/settlements')}
+          actions={
             <>
-              <button className="btn-secondary" onClick={() => setAccion('reject')} disabled={busy}>Rechazar</button>
-              <button className="auth-btn" onClick={() => setAccion('approve')} disabled={busy || esQuienLaCreo || enCero} title={enCero ? 'Está en $0: no se puede aprobar' : esQuienLaCreo ? 'La debe aprobar otra persona, no quien la creó' : undefined}>Aprobar</button>
+              {settlement.status === 'PENDING' && puedeDecidir && (
+                <button type="button" className="btn-secondary" onClick={() => setAccion('reject')} disabled={busy}>Rechazar</button>
+              )}
+              {puedeAnular && puedeDecidir && (
+                <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => setAccion('cancel')} disabled={busy}>Anular liquidación</button>
+              )}
+              <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => window.print()}>
+                <Download size={14} aria-hidden /> Descargar PDF
+              </button>
+              {settlement.status === 'PENDING' && puedeDecidir && (
+                <button type="button" className="auth-btn" onClick={() => setAccion('approve')} disabled={busy || esQuienLaCreo || enCero} title={enCero ? 'Está en $0: no se puede aprobar' : esQuienLaCreo ? 'La debe aprobar otra persona, no quien la creó' : undefined}>Aprobar</button>
+              )}
             </>
-          )}
-          {puedeAnular && puedeDecidir && (
-            <button className="btn-secondary" style={{ color: '#c53030' }} onClick={() => setAccion('cancel')} disabled={busy}>Anular liquidación</button>
-          )}
-          <button onClick={() => window.print()} style={{ padding: '8px 16px', backgroundColor: '#e53e3e', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-            🖨️ Descargar PDF
-          </button>
-        </div>
+          }
+        />
       </div>
 
       <div className="no-print"><ErrorBanner mensaje={error} /></div>
 
       {settlement.status === 'PENDING' && (
-        <div className="no-print" style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '13px', color: '#975a16', marginBottom: '16px' }}>
+        <p className="cc-nota no-print" style={{ marginBottom: 16 }}>
           Esta liquidación está por aprobar. La cuenta por pagar se genera cuando un gerente la apruebe
           {esQuienLaCreo && puedeDecidir ? '; como la creaste tú, debe aprobarla otra persona.' : '.'}
-        </div>
+        </p>
       )}
       {settlement.status === 'PENDING' && enCero && (
-        <div className="no-print" style={{ padding: '10px 14px', backgroundColor: '#fff5f5', border: '1px solid #feb2b2', borderRadius: '8px', fontSize: '13px', color: '#9b2c2c', marginBottom: '16px' }}>
-          Esta liquidación está en $0 y no se puede aprobar: recházala y créala de nuevo con el precio del lote.
+        <div className="cc-aviso no-print" role="note">
+          <strong>Está en $0</strong>
+          <span>No se puede aprobar: recházala y créala de nuevo con el precio del lote.</span>
         </div>
       )}
       {(settlement.status === 'REJECTED' || settlement.status === 'CANCELLED') && settlement.decisionReason && (
-        <div style={{ padding: '10px 14px', backgroundColor: '#fff5f5', border: '1px solid #feb2b2', borderRadius: '8px', fontSize: '13px', color: '#9b2c2c', marginBottom: '16px' }}>
-          <strong>{settlement.status === 'REJECTED' ? 'Motivo del rechazo:' : 'Motivo de la anulación:'}</strong> {settlement.decisionReason}
+        <div className="cc-aviso" role="note">
+          <strong>{settlement.status === 'REJECTED' ? 'Motivo del rechazo' : 'Motivo de la anulación'}</strong>
+          <span>{settlement.decisionReason}</span>
         </div>
       )}
 
-      <div className="page-card" style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px' }}>
-          <div><strong>ID:</strong> {code}</div>
-          <div><strong>Fecha:</strong> {formatDateEc(settlement.date)}</div>
-          <div><strong>Proveedor:</strong> {settlement.supplier?.name || '—'}</div>
-          <div>
-            <strong>Estado:</strong>{' '}
-            <span className="status-badge" style={{ backgroundColor: estado.bg, color: estado.color }}>{estado.label}</span>
-          </div>
-        </div>
-        <div style={{ marginTop: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px', fontSize: '14px' }}>
-          <div><strong>Periodo:</strong> {formatDateEc(settlement.periodStart)} — {formatDateEc(settlement.periodEnd)}</div>
-          <div><strong>Peso Neto Total:</strong> {settlement.totalNetWeight.toLocaleString()} kg</div>
-          <div><strong>Descuentos:</strong> {settlement.totalDeductions.toLocaleString()} kg</div>
-          <div><strong>{settlement.advanceApplied > 0 ? 'Valor del cacao:' : 'Monto Total:'}</strong> <span style={{ color: '#276749', fontWeight: 700 }}>{fmt(settlement.totalAmount)}</span></div>
-          {settlement.advanceApplied > 0 && (
-            <>
-              <div><strong>Anticipo descontado:</strong> <span style={{ color: '#c53030', fontWeight: 700 }}>-{fmt(settlement.advanceApplied)}</span></div>
-              <div><strong>A pagar al proveedor:</strong> <span style={{ color: '#276749', fontWeight: 700 }}>{fmt(aPagar)}</span></div>
-            </>
-          )}
-        </div>
+      <Tarjeta titulo="Resumen">
+        <Ficha>{paresFicha}</Ficha>
         {Array.isArray(settlement.paymentPlan) && settlement.paymentPlan.length > 0 && (
-          <div style={{ marginTop: '16px', fontSize: '14px' }}>
-            <strong>Forma de pago prevista:</strong>{' '}
-            {settlement.paymentPlan.map((p: any) => `${PAYMENT_METHOD_LABEL[p.method] || p.method} ${fmt(p.amount)}`).join(' · ')}
+          <div className="cc-nota" style={{ marginTop: 14 }}>
+            <span>Forma de pago prevista</span>
+            {settlement.paymentPlan.map((p: any, k: number) => (
+              <span key={k}>{PAYMENT_METHOD_LABEL[p.method] || p.method} <strong>{fmt(p.amount)}</strong></span>
+            ))}
           </div>
         )}
-      </div>
+      </Tarjeta>
 
-      <div className="admin-section">
-        <h2 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Lotes Incluidos</h2>
+      <Tarjeta titulo="Lotes incluidos" acciones={selectorUnidad}>
         {!settlement.lots?.length ? (
           <div className="empty-state">No hay lotes en esta liquidación.</div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper cp-tabla-detalle">
             <table className="tasks-table">
               <thead>
                 <tr>
                   <th>Lote</th>
-                  <th>Calidad</th>
-                  <th>Cantidad (kg)</th>
-                  <th>Humedad %</th>
-                  <th>Impurezas %</th>
-                  <th>Calificación %</th>
-                  <th>Castigo $/kg</th>
-                  <th>Peso Neto (kg)</th>
-                  <th>Costo Unitario</th>
-                  <th>Subtotal</th>
+                  <th className="cc-num">Cantidad</th>
+                  <th className="cc-num">Humedad</th>
+                  <th className="cc-num">Impurezas</th>
+                  <th className="cc-num">Calificación</th>
+                  <th className="cc-num">Castigo</th>
+                  <th className="cc-num">Peso neto</th>
+                  <th className="cc-num">Precio</th>
+                  <th className="cc-num">Subtotal</th>
                 </tr>
               </thead>
               <tbody>
                 {settlement.lots.map((sl: any) => (
                   <tr key={sl.id}>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{sl.lot?.code || '—'}</td>
-                    <td>{sl.lot?.quality?.name || '—'}</td>
-                    <td>{sl.quantity.toLocaleString()} kg</td>
-                    <td>
-                      {sl.humidityPct ?? '—'}
-                      {sl.measured && <div style={{ fontSize: '10px', color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : '#718096' }}>Medido: {sl.measured.humidityPct}%</div>}
+                    <td><Codigo>{sl.lot?.code}</Codigo><span className="cp-celda-pie" style={{ textAlign: 'left' }}>{sl.lot?.quality?.name || ''}</span></td>
+                    <td className="cc-num">{formatNum(sl.quantity)} kg</td>
+                    <td className="cc-num">
+                      {sl.humidityPct != null ? `${sl.humidityPct}%` : '—'}
+                      {sl.measured && <span className="cp-celda-pie" style={{ color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : undefined }}>Medido {sl.measured.humidityPct}%</span>}
                     </td>
-                    <td>
-                      {sl.impurityPct ?? '—'}
-                      {sl.measured && <div style={{ fontSize: '10px', color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : '#718096' }}>Medido: {sl.measured.impurityPct}%</div>}
+                    <td className="cc-num">
+                      {sl.impurityPct != null ? `${sl.impurityPct}%` : '—'}
+                      {sl.measured && <span className="cp-celda-pie" style={{ color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : undefined }}>Medido {sl.measured.impurityPct}%</span>}
                     </td>
-                    <td>{sl.ratingPct ? `${sl.ratingPct}` : '—'}</td>
-                    <td>{sl.qualityPunishment ? fmt(sl.qualityPunishment) : '—'}</td>
-                    <td>{sl.netKg != null ? sl.netKg.toLocaleString() : '—'}</td>
-                    <td>{fmt(sl.unitCost)}/kg</td>
-                    <td style={{ fontWeight: 700, color: '#276749' }}>{fmt(sl.amount ?? sl.quantity * sl.unitCost)}</td>
+                    <td className="cc-num">{sl.ratingPct ? `${sl.ratingPct}%` : <span className="cc-vacio">—</span>}</td>
+                    <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>{sl.qualityPunishment ? `${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : <span className="cc-vacio">—</span>}</td>
+                    <td className="cc-num">{sl.netKg != null ? `${formatNum(sl.netKg)} kg` : '—'}</td>
+                    <td className="cc-num" title={precioEnAmbas(sl.unitCost, unidad)}>{precioNum(sl.unitCost)}<span className="cc-sub">/{unidadAbrev}</span></td>
+                    <td className="cc-num"><strong>{fmt(sl.amount ?? sl.quantity * sl.unitCost)}</strong></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
-
-      {avisosFijacion.length > 0 && (
-        <div role="note" className="no-print" style={{ marginTop: '12px', padding: '10px 14px', backgroundColor: '#fffaf0', border: '1px solid #fbd38d', borderRadius: '8px', fontSize: '12px', color: '#7b341e' }}>
-          <div style={{ fontWeight: 700, marginBottom: '4px' }}>Precio fijado distinto del liquidado</div>
-          <ul style={{ margin: 0, paddingLeft: '18px' }}>
-            {avisosFijacion.map((a, k) => <li key={k}>{a}</li>)}
-          </ul>
-          <div style={{ marginTop: '4px' }}>La fijación de precio es un registro informativo: no cambia el costo del lote ni lo que se paga.</div>
-        </div>
-      )}
-
-      {settlement.payable && (
-        <div className="page-card" style={{ marginTop: '16px' }}>
-          <div style={{ fontSize: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px 32px', alignItems: 'center' }}>
-            <div><strong>CxP Asociada:</strong> PAGO-{String(settlement.payable.id).padStart(4, '0')}</div>
-            <div><strong>Monto:</strong> {fmt(settlement.payable.totalAmount)}</div>
-            <div><strong>Pagado:</strong> {fmt(settlement.payable.paidAmount)}</div>
-            <div><strong>Vence:</strong> {formatDateEc(settlement.payable.dueDate)}</div>
-            <div>
-              <span className="status-badge" style={{ backgroundColor: estadoCuenta(settlement.payable.status).bg, color: estadoCuenta(settlement.payable.status).color }}>
-                {estadoCuenta(settlement.payable.status).label}
-              </span>
-            </div>
+        {avisosFijacion.length > 0 && (
+          <div role="note" className="cc-aviso no-print" style={{ display: 'block', marginTop: 14, marginBottom: 0 }}>
+            <strong>Precio fijado distinto del liquidado</strong>
+            <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+              {avisosFijacion.map((a, k) => <li key={k}>{a}</li>)}
+            </ul>
+            <div style={{ marginTop: 4 }}>La fijación de precio es un registro informativo: no cambia el costo del lote ni lo que se paga.</div>
           </div>
-        </div>
-      )}
+        )}
+      </Tarjeta>
+
+      {settlement.payable && (() => {
+        const cuenta = estadoCuenta(settlement.payable.status);
+        return (
+          <Tarjeta titulo="Cuenta por pagar asociada">
+            <Ficha>
+              <Par etiqueta="Cuenta"><Codigo>{`PAGO-${String(settlement.payable.id).padStart(4, '0')}`}</Codigo></Par>
+              <Par etiqueta="Vence">{formatDateEc(settlement.payable.dueDate)}</Par>
+              <Par etiqueta="Monto">{fmt(settlement.payable.totalAmount)}</Par>
+              <Par etiqueta="Estado"><Estado tono={cuenta.tono}>{cuenta.label}</Estado></Par>
+              <Par etiqueta="Pagado">{fmt(settlement.payable.paidAmount)}</Par>
+            </Ficha>
+          </Tarjeta>
+        );
+      })()}
 
       {accion === 'approve' && (
         <ConfirmDialog

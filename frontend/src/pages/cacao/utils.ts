@@ -10,8 +10,15 @@ export function formatMoney(n: number): string {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+/** Peso con separador de miles y hasta 2 decimales (mismo formato que el dinero: 1,234.5 kg). */
 export function formatKg(n: number): string {
-  return n.toLocaleString('es-EC', { minimumFractionDigits: 0 }) + ' kg';
+  return formatNum(n) + ' kg';
+}
+
+/** Cifra con separador de miles; por defecto hasta 2 decimales sin ceros de relleno. */
+export function formatNum(n: number | null | undefined, decimales = 2, fijo = false): string {
+  const v = Number(n) || 0;
+  return v.toLocaleString('en-US', { minimumFractionDigits: fijo ? decimales : 0, maximumFractionDigits: decimales });
 }
 
 /**
@@ -37,6 +44,8 @@ export function apiErrorMessage(err: any, fallback: string): string {
 
 export interface EstadoVisual {
   label: string;
+  /** Tono de la pastilla `<Estado>` (ui.tsx). */
+  tono: 'neutro' | 'espera' | 'info' | 'ok' | 'alerta' | 'naranja' | 'morado';
   bg: string;
   color: string;
 }
@@ -44,11 +53,11 @@ export interface EstadoVisual {
 /** Estados de una liquidación: PENDING (por aprobar) → APPROVED → PAID; REJECTED y CANCELLED. */
 export function estadoLiquidacion(status: string): EstadoVisual {
   switch (status) {
-    case 'APPROVED': return { label: 'Aprobada', bg: '#bee3f8', color: '#2b6cb0' };
-    case 'PAID': return { label: 'Pagada', bg: '#c6f6d5', color: '#276749' };
-    case 'REJECTED': return { label: 'Rechazada', bg: '#fed7d7', color: '#9b2c2c' };
-    case 'CANCELLED': return { label: 'Anulada', bg: '#e2e8f0', color: '#4a5568' };
-    default: return { label: 'Por aprobar', bg: '#fefcbf', color: '#975a16' };
+    case 'APPROVED': return { tono: 'info', label: 'Aprobada', bg: '#bee3f8', color: '#2b6cb0' };
+    case 'PAID': return { tono: 'ok', label: 'Pagada', bg: '#c6f6d5', color: '#276749' };
+    case 'REJECTED': return { tono: 'alerta', label: 'Rechazada', bg: '#fed7d7', color: '#9b2c2c' };
+    case 'CANCELLED': return { tono: 'neutro', label: 'Anulada', bg: '#e2e8f0', color: '#4a5568' };
+    default: return { tono: 'espera', label: 'Por aprobar', bg: '#fefcbf', color: '#975a16' };
   }
 }
 
@@ -56,10 +65,10 @@ export function estadoLiquidacion(status: string): EstadoVisual {
 export function estadoCuenta(status: string): EstadoVisual {
   switch (status) {
     case 'PAID':
-    case 'RECEIVED': return { label: status === 'PAID' ? 'Pagada' : 'Cobrada', bg: '#c6f6d5', color: '#276749' };
-    case 'PARTIAL': return { label: 'Parcial', bg: '#fefcbf', color: '#975a16' };
-    case 'CANCELLED': return { label: 'Anulada', bg: '#e2e8f0', color: '#4a5568' };
-    default: return { label: 'Pendiente', bg: '#fed7d7', color: '#9b2c2c' };
+    case 'RECEIVED': return { tono: 'ok', label: status === 'PAID' ? 'Pagada' : 'Cobrada', bg: '#c6f6d5', color: '#276749' };
+    case 'PARTIAL': return { tono: 'info', label: 'Parcial', bg: '#fefcbf', color: '#975a16' };
+    case 'CANCELLED': return { tono: 'neutro', label: 'Anulada', bg: '#e2e8f0', color: '#4a5568' };
+    default: return { tono: 'espera', label: 'Pendiente', bg: '#fed7d7', color: '#9b2c2c' };
   }
 }
 
@@ -70,3 +79,22 @@ export const PAYMENT_METHOD_LABEL: Record<string, string> = {
   // Solo en la forma de pago prevista de una liquidación: la parte que se deja a plazo.
   CREDIT: 'Crédito',
 };
+
+/**
+ * Descuento de peso que se le paga menos al proveedor (humedad + impurezas + calificación medidas en los tickets
+ * del lote, ponderado por peso neto), en %. Mismo cálculo que el servidor usa para «Inventario valorado» y para
+ * pre-llenar la liquidación. Sin tickets medidos, 0.
+ */
+export function descuentoMedidoPct(receptions: { netWeight: number; humidity?: number | null; impurities?: number | null; calificacionPct?: number | null; voidedAt?: string | null }[] | null | undefined): number {
+  const medidas = (receptions ?? []).filter((r) => !r.voidedAt && Number.isFinite(r.humidity) && Number.isFinite(r.impurities));
+  const total = medidas.reduce((s, r) => s + r.netWeight, 0);
+  if (total <= 0) return 0;
+  const pond = (f: (r: (typeof medidas)[number]) => number) => Math.round((medidas.reduce((s, r) => s + f(r) * r.netWeight, 0) / total) * 100) / 100;
+  const pct = pond((r) => Number(r.humidity)) + pond((r) => Number(r.impurities)) + pond((r) => Number(r.calificacionPct ?? 0));
+  return Math.min(Math.max(pct, 0), 100);
+}
+
+/** Valor de un lote a lo que se paga: peso físico rebajado por los descuentos medidos, por el costo por kg. */
+export function valorPagableLote(l: { netWeight: number; averageCost: number; receptions?: any[] | null }): number {
+  return l.netWeight * (1 - descuentoMedidoPct(l.receptions) / 100) * l.averageCost;
+}

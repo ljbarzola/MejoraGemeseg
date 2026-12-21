@@ -11,13 +11,15 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
+import { Estado, Codigo, type Tono } from '../ui';
+import '../../../components/common/select-flecha.css';
 
-const ESTADO: Record<string, { label: string; bg: string; color: string; orden: number }> = {
-  REQUESTED: { label: 'Por autorizar', bg: '#fefcbf', color: '#975a16', orden: 0 },
-  AUTHORIZED: { label: 'Autorizada', bg: '#bee3f8', color: '#2b6cb0', orden: 1 },
-  PAID: { label: 'Pagada', bg: '#c6f6d5', color: '#276749', orden: 2 },
-  REJECTED: { label: 'Rechazada', bg: '#fed7d7', color: '#9b2c2c', orden: 3 },
-  CANCELLED: { label: 'Cancelada', bg: '#e2e8f0', color: '#4a5568', orden: 4 },
+const ESTADO: Record<string, { label: string; tono: Tono; orden: number }> = {
+  REQUESTED: { label: 'Por autorizar', tono: 'espera', orden: 0 },
+  AUTHORIZED: { label: 'Autorizada', tono: 'info', orden: 1 },
+  PAID: { label: 'Pagada', tono: 'ok', orden: 2 },
+  REJECTED: { label: 'Rechazada', tono: 'alerta', orden: 3 },
+  CANCELLED: { label: 'Cancelada', tono: 'neutro', orden: 4 },
 };
 
 const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -96,9 +98,9 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         key: 'liquidacion', ancho: 120, label: 'Liquidación', ocultaPorDefecto: true,
         excel: { valor: (s) => (s.payable?.settlement?.id ? `LIQ-${String(s.payable.settlement.id).padStart(4, '0')}` : '') },
         orden: (s) => s.payable?.settlement?.id,
-        celda: (s) => (s.payable?.settlement?.id ? `LIQ-${String(s.payable.settlement.id).padStart(4, '0')}` : '—'),
+        celda: (s) => (s.payable?.settlement?.id ? <Codigo>{`LIQ-${String(s.payable.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'monto', excel: { tipo: 'moneda', titulo: 'Monto ($)' }, label: 'Monto', orden: (s) => s.amount, celda: (s) => <strong>{fmt(s.amount)}</strong> },
+      { key: 'monto', excel: { tipo: 'moneda', titulo: 'Monto ($)' }, derecha: true, label: 'Monto', orden: (s) => s.amount, celda: (s) => <strong>{fmt(s.amount)}</strong> },
       { key: 'metodo', ancho: 130, label: 'Método', excel: { valor: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method }, orden: (s) => s.method, celda: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method },
       { key: 'referencia', ancho: 130, label: 'Referencia', ocultaPorDefecto: true, orden: (s) => s.reference, celda: (s) => s.reference || '—' },
       { key: 'solicito', ancho: 170, label: 'Solicitó', orden: (s) => s.requestedByName, celda: (s) => s.requestedByName || '—' },
@@ -107,14 +109,14 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         excel: { valor: (s) => (s.decidedByName ? `${s.decidedByName} (${fechaHora(s.decidedAt)})` : '') },
         orden: (s) => s.decidedByName,
         celda: (s) => (s.decidedByName
-          ? <span title={s.decisionReason || undefined}>{s.decidedByName} <span style={{ color: '#718096', fontSize: 12 }}>{fechaHora(s.decidedAt)}</span></span>
+          ? <span title={s.decisionReason || undefined}>{s.decidedByName} <span className="cc-sub">{fechaHora(s.decidedAt)}</span></span>
           : '—'),
       },
       {
         key: 'pago', ancho: 190, label: 'Pagó',
         excel: { valor: (s) => (s.paidByName ? `${s.paidByName} (${fechaHora(s.paidAt)})` : '') },
         orden: (s) => s.paidByName,
-        celda: (s) => (s.paidByName ? <span>{s.paidByName} <span style={{ color: '#718096', fontSize: 12 }}>{fechaHora(s.paidAt)}</span></span> : '—'),
+        celda: (s) => (s.paidByName ? <span>{s.paidByName} <span className="cc-sub">{fechaHora(s.paidAt)}</span></span> : '—'),
       },
       {
         key: 'estado', ancho: 140, label: 'Estado',
@@ -122,7 +124,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         orden: (s) => ESTADO[s.status]?.orden,
         celda: (s) => {
           const e = ESTADO[s.status] || ESTADO.REQUESTED;
-          return <span className="status-badge" style={{ backgroundColor: e.bg, color: e.color }} title={s.decisionReason || undefined}>{e.label}</span>;
+          return <Estado tono={e.tono} title={s.decisionReason || undefined}>{e.label}</Estado>;
         },
       },
     ],
@@ -156,7 +158,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
-          <select className="filter-select" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Estado de la solicitud">
+          <select className="filter-select select-flecha" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Estado de la solicitud">
             <option value="ABIERTAS">Por autorizar y autorizadas</option>
             <option value="TODAS">Todas</option>
             {Object.entries(ESTADO).map(([k, e]) => <option key={k} value={k}>{e.label}</option>)}

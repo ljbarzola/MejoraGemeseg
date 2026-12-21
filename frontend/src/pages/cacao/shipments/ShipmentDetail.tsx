@@ -1,16 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { Printer } from 'lucide-react';
 import { getShipments, cancelShipment } from '../../../services/cacao.service';
-import { formatDateEc } from '../utils';
+import { formatDateEc, formatMoney, formatNum } from '../utils';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { getUser } from '../../../services/auth.service';
 import MotivoDialog from '../MotivoDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { apiErrorMessage } from '../utils';
+import PageHeader from '../../../components/common/PageHeader';
+import { apiErrorMessage, estadoCuenta } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-
+import { Tarjeta, Ficha, Par, Estado, Codigo, type Tono } from '../ui';
+import '../cacao-ux-flujos.css';
 
 export default function ShipmentDetail() {
   const { id } = useParams<{ id: string }>();
@@ -30,7 +33,7 @@ export default function ShipmentDetail() {
   const cargar = () => getShipments().then((data: any[]) => {
     const found = data.find((s: any) => s.id === Number(id));
     setShipment(found || null);
-  }).finally(() => setLoading(false));
+  }).catch((err) => console.error(err)).finally(() => setLoading(false));
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { cargar(); }, [id]);
@@ -42,6 +45,7 @@ export default function ShipmentDetail() {
       await cancelShipment(shipment.id, reason);
       await cargar();
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo anular el embarque.'));
     }
   }
@@ -51,19 +55,22 @@ export default function ShipmentDetail() {
     return () => { document.title = 'GEMESEG Mejora'; };
   }, [shipment, theme.name]);
 
-  if (loading) return <div className="loading-state">Cargando embarque...</div>;
+  if (loading) return <div className="loading-state">Cargando embarque…</div>;
   if (!shipment) return <div className="empty-state">Embarque no encontrado.</div>;
 
-  const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const codigo = `EMB-${String(shipment.id).padStart(4, '0')}`;
   const unitAbbr = UNIT_ABBR[shipment.unitOfMeasure] || 'kg';
   const anulado = shipment.status === 'CANCELLED';
-  const estado = anulado
-    ? { label: 'Anulado', bg: '#fed7d7', color: '#9b2c2c' }
+  const estado: { label: string; tono: Tono } = anulado
+    ? { label: 'Anulado', tono: 'alerta' }
     : !conDinero
-      ? { label: 'Registrado', bg: '#c6f6d5', color: '#276749' }
+      ? { label: 'Registrado', tono: 'info' }
       : shipment.status === 'COMPLETED'
-      ? { label: 'Completado', bg: '#c6f6d5', color: '#276749' }
-      : { label: 'Pendiente', bg: '#fefcbf', color: '#975a16' };
+      ? { label: 'Completado', tono: 'ok' }
+      : { label: 'Pendiente', tono: 'espera' };
+  const lotes: any[] = shipment.lots || [];
+  const totalKg = lotes.reduce((s, sl) => s + (sl.quantityKg || 0), 0);
+  const totalVenta = lotes.reduce((s, sl) => s + (sl.saleAmount || 0), 0);
 
   return (
     <div className="page-container">
@@ -71,7 +78,7 @@ export default function ShipmentDetail() {
         @media print {
           .no-print { display: none !important; }
           .page-container { padding: 8px !important; font-size: 12px !important; }
-          .page-card, .admin-section { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
+          .page-card, .admin-section, .cc-ficha-tarjeta { box-shadow: none !important; border: none !important; margin: 0 !important; padding: 8px 0 !important; }
           .page-card { max-width: 100% !important; }
           .print-header { display: flex !important; }
           body { background: white !important; }
@@ -85,106 +92,107 @@ export default function ShipmentDetail() {
         {theme.logoUrl && <img src={theme.logoUrl} alt={theme.name} style={{ height: '40px' }} />}
         <div>
           <div style={{ fontSize: '16px', fontWeight: 800, color: '#1a202c' }}>{theme.name}</div>
-          <div style={{ fontSize: '10px', color: '#718096' }}>Embarque EMB-{String(shipment.id).padStart(4, '0')}</div>
+          <div style={{ fontSize: '10px', color: '#718096' }}>Embarque {codigo}</div>
         </div>
       </div>
 
-      <div className="page-header-row no-print">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => navigate(location.state?.from || '/cacao/shipments')}>← Volver</button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>Embarque EMB-{String(shipment.id).padStart(4, '0')}</h1>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {!anulado && (
-            <button className="btn-secondary" style={{ color: '#c53030' }} onClick={() => (esAdmin ? setAnulando(true) : setSoloAdmin('anule embarques'))}>
-              Anular embarque
-            </button>
-          )}
-          <button onClick={() => window.print()} style={{ padding: '8px 16px', backgroundColor: '#e53e3e', color: 'white', border: 'none', borderRadius: '8px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-          🖨️ Descargar PDF
-          </button>
-        </div>
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Cacao"
+          title={`Embarque ${codigo}`}
+          onVolver={() => navigate(location.state?.from || '/cacao/shipments')}
+          actions={
+            <>
+              {!anulado && (
+                <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => (esAdmin ? setAnulando(true) : setSoloAdmin('anule embarques'))}>
+                  Anular embarque
+                </button>
+              )}
+              <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => window.print()}>
+                <Printer size={14} aria-hidden /> Descargar PDF
+              </button>
+            </>
+          }
+        />
       </div>
 
-      <ErrorBanner mensaje={error} />
+      <div className="no-print"><ErrorBanner mensaje={error} /></div>
       {anulado && (
         <div className="auth-error-banner no-print" style={{ marginBottom: 16 }}>
           <strong>Embarque anulado</strong>{shipment.cancelledAt ? ` el ${formatDateEc(shipment.cancelledAt)}` : ''}: {shipment.cancelReason || 'sin motivo'}. Los kilos volvieron a sus lotes y la cuenta por cobrar quedó anulada.
         </div>
       )}
 
-      <div className="page-card" style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px' }}>
-          <div><strong>ID:</strong> EMB-{String(shipment.id).padStart(4, '0')}</div>
-          <div><strong>Fecha:</strong> {formatDateEc(shipment.date)}</div>
-          <div><strong>Cliente:</strong> {shipment.client?.name || '—'}</div>
-          <div><strong>Referencia:</strong> {shipment.contractRef}</div>
-          <div>
-            <strong>Estado:</strong>{' '}
-            <span className="status-badge" style={{ backgroundColor: estado.bg, color: estado.color }}>
-              {estado.label}
-            </span>
-          </div>
-        </div>
-        <div style={{ marginTop: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px 32px', fontSize: '14px' }}>
-          <div><strong>Peso Total:</strong> {shipment.totalWeight.toLocaleString()} {unitAbbr} ({shipment.totalWeightKg?.toLocaleString() || '—'} kg)</div>
-          {conDinero && <div><strong>Costo Total:</strong> {fmt(shipment.totalCost)}</div>}
-          {conDinero && <div><strong>Precio Venta:</strong> {fmt(shipment.salePrice)}/kg</div>}
-          {conDinero && <div><strong>Margen:</strong> <span style={{ color: shipment.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{shipment.margin}%</span></div>}
-        </div>
-      </div>
+      <Tarjeta titulo="Resumen del embarque">
+        <Ficha>
+          <Par etiqueta="Código"><Codigo>{codigo}</Codigo></Par>
+          <Par etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>
+          <Par etiqueta="Fecha">{formatDateEc(shipment.date)}</Par>
+          <Par etiqueta="Cliente">{shipment.client?.name}</Par>
+          <Par etiqueta="Referencia"><Codigo>{shipment.contractRef}</Codigo></Par>
+          <Par etiqueta="Peso total">
+            {formatNum(shipment.totalWeight)} {unitAbbr}
+            {shipment.totalWeightKg != null && unitAbbr !== 'kg' && <span className="cc-sub">({formatNum(shipment.totalWeightKg)} kg)</span>}
+          </Par>
+          {conDinero && <Par etiqueta="Costo total">{formatMoney(shipment.totalCost)}</Par>}
+          {conDinero && <Par etiqueta="Precio de venta">{formatMoney(shipment.salePrice)}/kg</Par>}
+          {conDinero && <Par etiqueta="Margen"><span className={shipment.margin < 0 ? 'cc-neg' : undefined}>{formatNum(shipment.margin)}%</span></Par>}
+        </Ficha>
+      </Tarjeta>
 
-      <div className="admin-section">
-        <h2 style={{ fontSize: '16px', fontWeight: 600, marginBottom: '12px' }}>Lotes Incluidos</h2>
-        {!shipment.lots?.length ? (
-          <div className="empty-state">No hay lotes en este embarque.</div>
+      <Tarjeta titulo="Lotes incluidos">
+        {!lotes.length ? (
+          <div className="empty-state">Este embarque no tiene lotes.</div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="cc-tabla-ficha tasks-table-wrapper">
             <table className="tasks-table">
               <thead>
                 <tr>
                   <th>Lote</th>
-                  <th>Calidad</th>
-                  <th>Cantidad ({unitAbbr})</th>
-                  <th>Cantidad (kg)</th>
-                  {conDinero && <th>Costo Unit.</th>}
-                  {conDinero && <th>Monto Venta</th>}
+                  <th className="cc-texto">Calidad</th>
+                  <th className="cc-num">Cantidad ({unitAbbr})</th>
+                  {unitAbbr !== 'kg' && <th className="cc-num">Cantidad (kg)</th>}
+                  {conDinero && <th className="cc-num">Costo unitario ($/kg)</th>}
+                  {conDinero && <th className="cc-num">Monto de venta</th>}
                 </tr>
               </thead>
               <tbody>
-                {shipment.lots.map((sl: any) => (
+                {lotes.map((sl: any) => (
                   <tr key={sl.id}>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{sl.lot?.code || '—'}</td>
-                    <td>{sl.lot?.quality?.name || '—'}</td>
-                    <td>{sl.quantity.toLocaleString()} {unitAbbr}</td>
-                    <td>{sl.quantityKg?.toLocaleString() || '—'} kg</td>
-                    {conDinero && <td>{fmt(sl.unitCost)}/kg</td>}
-                    {conDinero && <td style={{ fontWeight: 700, color: '#276749' }}>{fmt(sl.saleAmount)}</td>}
+                    <td><Codigo>{sl.lot?.code}</Codigo></td>
+                    <td className="cc-texto">{sl.lot?.quality?.name || '—'}</td>
+                    <td className="cc-num">{formatNum(sl.quantity)}</td>
+                    {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg) : '—'}</td>}
+                    {conDinero && <td className="cc-num">{formatMoney(sl.unitCost)}</td>}
+                    {conDinero && <td className="cc-num">{formatMoney(sl.saleAmount)}</td>}
                   </tr>
                 ))}
               </tbody>
+              {lotes.length > 1 && (
+                <tfoot>
+                  <tr>
+                    <td colSpan={unitAbbr !== 'kg' ? 3 : 2}>Total</td>
+                    <td className="cc-num">{formatNum(totalKg)}</td>
+                    {conDinero && <td />}
+                    {conDinero && <td className="cc-num">{formatMoney(totalVenta)}</td>}
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}
-      </div>
+      </Tarjeta>
 
       {conDinero && shipment.receivable && (
-        <div className="page-card" style={{ marginTop: '16px' }}>
-          <div style={{ fontSize: '14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px 32px', alignItems: 'center' }}>
-            <div><strong>CxC Asociada:</strong> COB-{String(shipment.receivable.id).padStart(4, '0')}</div>
-            <div><strong>Monto:</strong> {fmt(shipment.receivable.totalAmount)}</div>
-            <div><strong>Cobrado:</strong> {fmt(shipment.receivable.receivedAmount)}</div>
-            <div><strong>Vence:</strong> {formatDateEc(shipment.receivable.dueDate)}</div>
-            <div>
-              <span className="status-badge" style={{ backgroundColor: shipment.receivable.status === 'RECEIVED' ? '#c6f6d5' : '#fed7d7', color: shipment.receivable.status === 'RECEIVED' ? '#276749' : '#9b2c2c' }}>
-                {shipment.receivable.status === 'RECEIVED' ? 'Cobrada' : shipment.receivable.status === 'CANCELLED' ? 'Anulada' : shipment.receivable.status === 'PARTIAL' ? 'Parcial' : 'Pendiente'}
-              </span>
-            </div>
-          </div>
-        </div>
+        <Tarjeta titulo="Cuenta por cobrar">
+          <Ficha>
+            <Par etiqueta="Cuenta"><Codigo>{`COB-${String(shipment.receivable.id).padStart(4, '0')}`}</Codigo></Par>
+            <Par etiqueta="Estado"><Estado tono={estadoCuenta(shipment.receivable.status).tono}>{estadoCuenta(shipment.receivable.status).label}</Estado></Par>
+            <Par etiqueta="Monto">{formatMoney(shipment.receivable.totalAmount)}</Par>
+            <Par etiqueta="Cobrado">{formatMoney(shipment.receivable.receivedAmount)}</Par>
+            <Par etiqueta="Vence">{formatDateEc(shipment.receivable.dueDate)}</Par>
+          </Ficha>
+        </Tarjeta>
       )}
       {anulando && (
         <MotivoDialog

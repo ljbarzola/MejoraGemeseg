@@ -27,6 +27,10 @@ const TODAS_LAS_PESTANAS: PageTab<Pestana>[] = [
 // Los reportes de dinero (cuentas por pagar y por cobrar, ventas) son del permiso CACAO_PAGOS; Inventario es de acopio.
 const PESTANAS_DE_DINERO: Pestana[] = ['cxp', 'cxc', 'ventas'];
 
+// Las cifras van en azul oscuro; el naranja se reserva para lo que hay que atender (vencido, margen negativo).
+const NEUTRO = '#1a365d';
+const ALERTA = '#c05621';
+
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 
 export default function ReportesCacao() {
@@ -42,8 +46,8 @@ export default function ReportesCacao() {
         eyebrow="Cacao"
         title="Reportes"
         description={verDinero
-          ? 'Lo que necesita mirar gerencia: cuánto vence, cuánto se vendió y qué cacao hay. Todos se pueden buscar, ordenar y descargar en Excel.'
-          : 'El cacao que tienes por calidad. Se puede buscar, ordenar y descargar en Excel.'}
+          ? 'Lo que necesita mirar gerencia: cuánto vence, cuánto se vendió y qué cacao hay. Todos se pueden buscar, ordenar y exportar.'
+          : 'El cacao que tienes por calidad. Se puede buscar, ordenar y exportar.'}
       />
       <PageTabs tabs={PESTANAS} value={pestana} onChange={(key) => setParams({ tab: key }, { replace: true })} label="Reportes de Cacao" />
       {pestana === 'cxp' && <AntiguedadTab tipo="cxp" />}
@@ -116,7 +120,7 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
   const dinero2 = (campo: keyof FilaAntiguedad, titulo: string) => ({
     orden: (f: FilaAntiguedad) => f[campo] as number,
     excel: { tipo: 'moneda' as const, titulo },
-    celda: (f: FilaAntiguedad) => ((f[campo] as number) > 0 ? dinero(f[campo] as number) : '—'),
+    celda: (f: FilaAntiguedad) => ((f[campo] as number) > 0 ? dinero(f[campo] as number) : <span className="cc-vacio">—</span>),
     derecha: true,
     ancho: 150,
   });
@@ -144,18 +148,18 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
 
   const quien = esPagar ? 'proveedores' : 'clientes';
   return (
-    <>
+    <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo={esPagar ? 'Por pagar' : 'Por cobrar'} valor={dinero(tot.total)} color={esPagar ? '#e53e3e' : '#38a169'} detalle={`${numero(tot.cuentas)} ${tot.cuentas === 1 ? 'cuenta' : 'cuentas'} · ${filas.length} ${quien}`} />
-        <Contador titulo="Vencido" valor={dinero(tot.vencido)} color={tot.vencido > 0 ? '#c05621' : '#276749'} detalle={tot.total > 0 ? `${Math.round((tot.vencido / tot.total) * 100)}% del total` : 'Nada pendiente'} />
-        <Contador titulo="Al día" valor={dinero(tot.alDia)} color="#2b6cb0" detalle="Aún no vence" />
-        <Contador titulo="Vencido +90 días" valor={dinero(tot.d90)} color={tot.d90 > 0 ? '#c53030' : '#276749'} detalle={tot.d90 > 0 ? 'Lo más urgente' : 'Nada tan atrasado'} />
+        <Contador titulo={esPagar ? 'Por pagar' : 'Por cobrar'} valor={dinero(tot.total)} color={NEUTRO} detalle={`${numero(tot.cuentas)} ${tot.cuentas === 1 ? 'cuenta' : 'cuentas'} · ${filas.length} ${quien}`} />
+        <Contador titulo="Vencido" valor={dinero(tot.vencido)} color={tot.vencido > 0 ? ALERTA : NEUTRO} detalle={tot.total > 0 ? `${Math.round((tot.vencido / tot.total) * 100)}% del total` : 'Nada pendiente'} />
+        <Contador titulo="Al día" valor={dinero(tot.alDia)} color={NEUTRO} detalle="Aún no vence" />
+        <Contador titulo="Vencido +90 días" valor={dinero(tot.d90)} color={tot.d90 > 0 ? ALERTA : NEUTRO} detalle={tot.d90 > 0 ? 'Lo más urgente' : 'Nada tan atrasado'} />
       </KpiFila>
       <BarraReporte tabla={t} />
       <div className="admin-section">
         {filas.length === 0 ? <SinDatos texto={esPagar ? 'No debes nada a tus proveedores en este momento.' : 'Tus clientes no te deben nada en este momento.'} /> : t.tabla}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -213,20 +217,20 @@ function VentasTab() {
       { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
       { key: 'venta', ancho: 140, label: 'Venta', derecha: true, orden: (f) => f.venta, excel: { tipo: 'moneda', titulo: 'Venta ($)' }, celda: (f) => dinero(f.venta) },
       { key: 'costo', ancho: 140, label: 'Costo', derecha: true, orden: (f) => f.costo, excel: { tipo: 'moneda', titulo: 'Costo ($)' }, celda: (f) => dinero(f.costo) },
-      { key: 'margen', ancho: 140, label: 'Margen', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Margen ($)' }, celda: (f) => <span style={{ color: f.margen >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{dinero(f.margen)}</span> },
-      { key: 'margenpct', ancho: 130, label: 'Margen %', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, celda: (f) => (f.margenPct === null ? '—' : `${f.margenPct}%`) },
+      { key: 'margen', ancho: 140, label: 'Margen', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Margen ($)' }, celda: (f) => <span className={f.margen >= 0 ? 'cc-pos' : 'cc-neg'}>{dinero(f.margen)}</span> },
+      { key: 'margenpct', ancho: 130, label: 'Margen %', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, celda: (f) => (f.margenPct === null ? <span className="cc-vacio">—</span> : `${f.margenPct}%`) },
     ],
   });
 
   if (!datos) return <Cargando error={error} recargar={recargar} />;
 
   return (
-    <>
+    <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo="Venta total" valor={dinero(total.venta)} color="#1a365d" detalle={`${numero(total.embarques)} ${total.embarques === 1 ? 'embarque' : 'embarques'} · ${filas.length} ${filas.length === 1 ? 'cliente' : 'clientes'}`} />
-        <Contador titulo="Costo" valor={dinero(total.costo)} color="#718096" detalle="Costo de los lotes vendidos" />
-        <Contador titulo="Margen" valor={dinero(total.margen)} color={total.margen >= 0 ? '#276749' : '#c53030'} detalle={total.margenPct === null ? undefined : `${total.margenPct}% sobre el costo`} />
-        <Contador titulo="Peso vendido" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color="#2b6cb0" detalle={`${numero(total.kg)} kg`} />
+        <Contador titulo="Venta total" valor={dinero(total.venta)} color={NEUTRO} detalle={`${numero(total.embarques)} ${total.embarques === 1 ? 'embarque' : 'embarques'} · ${filas.length} ${filas.length === 1 ? 'cliente' : 'clientes'}`} />
+        <Contador titulo="Costo" valor={dinero(total.costo)} color={NEUTRO} detalle="Costo de los lotes vendidos" />
+        <Contador titulo="Margen" valor={dinero(total.margen)} color={total.margen >= 0 ? NEUTRO : ALERTA} detalle={total.margenPct === null ? undefined : `${total.margenPct}% sobre el costo`} />
+        <Contador titulo="Peso vendido" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
       </KpiFila>
       <BarraReporte
         tabla={t}
@@ -241,7 +245,7 @@ function VentasTab() {
       <div className="admin-section">
         {filas.length === 0 ? <SinDatos texto="No hay embarques en este periodo." /> : t.tabla}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -273,7 +277,7 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
       { key: 'qq', ancho: 130, label: 'Quintales', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
       ...(verDinero
         ? [
-            { key: 'costo', ancho: 170, label: 'Costo promedio', derecha: true, orden: (f: FilaInventarioCalidad) => f.costoPromedioKg, excel: { tipo: 'moneda' as const, titulo: 'Costo promedio ($/kg)' }, celda: (f: FilaInventarioCalidad) => (f.costoPromedioKg === null ? '—' : `${dinero(f.costoPromedioKg)}/kg`) },
+            { key: 'costo', ancho: 170, label: 'Costo promedio', derecha: true, orden: (f: FilaInventarioCalidad) => f.costoPromedioKg, excel: { tipo: 'moneda' as const, titulo: 'Costo promedio ($/kg)' }, celda: (f: FilaInventarioCalidad) => (f.costoPromedioKg === null ? <span className="cc-vacio">—</span> : `${dinero(f.costoPromedioKg)} / kg`) },
             { key: 'valor', ancho: 150, label: 'Valor', derecha: true, orden: (f: FilaInventarioCalidad) => f.valor, excel: { tipo: 'moneda' as const, titulo: 'Valor ($)' }, celda: (f: FilaInventarioCalidad) => dinero(f.valor) },
           ]
         : []),
@@ -283,17 +287,17 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   if (!datos) return <Cargando error={error} recargar={recargar} />;
 
   return (
-    <>
+    <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro">
-        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color="#2b6cb0" detalle="Lotes abiertos, a su costo" />}
-        <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color="#1a365d" detalle={`${numero(total.kg)} kg`} />
-        <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color="#2f855a" detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
-        {verDinero && <Contador titulo="Costo promedio" valor={total.kg > 0 ? `${dinero(total.valor / total.kg)}/kg` : '—'} color="#b7791f" detalle={total.kg > 0 ? `${dinero((total.valor / total.kg) * KG_POR_QUINTAL)} por quintal` : undefined} />}
+        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle="Lotes abiertos, a su costo" />}
+        <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
+        <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color={NEUTRO} detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
+        {verDinero && <Contador titulo="Costo promedio" valor={total.kg > 0 ? `${dinero(total.valor / total.kg)}/kg` : '—'} color={NEUTRO} detalle={total.kg > 0 ? `${dinero((total.valor / total.kg) * KG_POR_QUINTAL)} por quintal` : undefined} />}
       </KpiFila>
       <BarraReporte tabla={t} />
       <div className="admin-section">
         {filas.length === 0 ? <SinDatos texto="No tienes lotes con existencia en este momento." /> : t.tabla}
       </div>
-    </>
+    </div>
   );
 }

@@ -1,0 +1,27 @@
+/* Guía del módulo de Cacao (2026-12-21): sobria, sin colores por paso; usa las tarjetas de cacao-ux.css. */
+.cc-guia > * + * { margin-top: 16px; }
+.cc-guia-titulo { margin: 24px 0 0; font-size: 1rem; font-weight: 700; color: var(--azul-oscuro); }
+
+/* Flujo: cada tramo «origen → destino» en una fila de la cuadrícula. */
+.cc-flujo { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 8px 24px; }
+.cc-flujo-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #f0f2f5; min-width: 0; }
+.cc-flujo-nodo { padding: 4px 12px; border-radius: 8px; background: #f1f5f9; color: var(--azul-oscuro); font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.cc-flujo-paso { display: inline-flex; align-items: center; gap: 6px; color: #718096; flex: 1 1 auto; min-width: 0; justify-content: center; }
+.cc-flujo-paso small { font-size: 0.74rem; line-height: 1.2; text-align: center; }
+
+/* Cabecera de cada paso */
+.cc-guia-num { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--azul-oscuro); color: #fff; font-size: 0.9rem; font-weight: 700; }
+.cc-guia-paso { font-size: 0.74rem; color: #718096; font-weight: 600; }
+.cc-guia-nombre { margin: 0; font-size: 1rem; font-weight: 700; color: var(--azul-oscuro); }
+
+/* Datos de un paso: nombre a la izquierda, texto a la derecha. */
+.cc-guia-lista { margin: 0; display: grid; grid-template-columns: 1fr; }
+.cc-guia-dato { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr); gap: 4px 24px; padding: 10px 0; border-top: 1px solid #f0f2f5; font-size: 0.85rem; line-height: 1.55; }
+.cc-guia-dato:first-child { border-top: 0; }
+.cc-guia-dato dt { color: #2d3748; font-weight: 600; }
+.cc-guia-dato dd { margin: 0; color: #4a5568; max-width: 900px; }
+
+@media (max-width: 768px) {
+  .cc-guia-dato { grid-template-columns: 1fr; }
+  .cc-flujo { grid-template-columns: 1fr; }
+}

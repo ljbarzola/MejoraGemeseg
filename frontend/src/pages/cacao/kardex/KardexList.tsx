@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getKardex, getLots } from '../../../services/cacao.service';
-import { formatDateEc, formatMoney, formatKg } from '../utils';
-import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
+import { formatDateEc, formatMoney, formatKg, formatNum } from '../utils';
+import PageHeader from '../../../components/common/PageHeader';
+import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
+import '../cacao-ux-flujos.css';
 
 
 interface KardexEntry {
@@ -72,298 +74,112 @@ export default function KardexList() {
   const totalEntradas = entradaRows.reduce((s, e) => s + e.quantity, 0);
   const totalSalidas = salidaRows.reduce((s, e) => s + e.quantity, 0);
 
+  const filas = (rows: KardexEntry[]) => rows.map((e) => (
+    <tr key={e.id}>
+      <td>{formatDateEc(e.date)}</td>
+      <td className="cc-texto">{e.reference}</td>
+      <td className="cc-num">{formatNum(e.quantity)}</td>
+      <td className="cc-num">{formatMoney(e.unitCost)}</td>
+      <td className="cc-num">{formatMoney(e.totalCost)}</td>
+    </tr>
+  ));
+  const tabla = (titulo: string, rows: KardexEntry[], total: number, vacio: string) => (
+    <Tarjeta titulo={`${titulo}${rows.length > 0 ? ` (${rows.length})` : ''}`}>
+      {rows.length === 0 ? (
+        <div className="cc-kx-vacio">{vacio}</div>
+      ) : (
+        <div className="cc-tabla-ficha tasks-table-wrapper">
+          <table className="tasks-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th className="cc-texto">Concepto</th>
+                <th className="cc-num">Cantidad (kg)</th>
+                <th className="cc-num">Vr. unitario</th>
+                <th className="cc-num">Vr. total</th>
+              </tr>
+            </thead>
+            <tbody>{filas(rows)}</tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={2}>Total</td>
+                <td className="cc-num">{formatNum(total)}</td>
+                <td />
+                <td className="cc-num">{formatMoney(rows.reduce((s, e) => s + e.totalCost, 0))}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </Tarjeta>
+  );
+
   return (
     <div className="page-container">
-      <div className="page-header-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => navigate(location.state?.from || '/cacao')}>
-            ← Volver
-          </button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>Kardex de Inventario</h1>
-          </div>
-        </div>
-      </div>
+      <PageHeader eyebrow="Cacao" title="Kárdex de inventario" onVolver={() => navigate(location.state?.from || '/cacao')} description="Elige un lote para ver sus entradas, salidas y saldo." />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '24px', alignItems: 'start' }}>
-        {/* ─── LOT LIST (LEFT) ─── */}
-        <div className="page-card" style={{ padding: 0, overflow: 'hidden' }}>
-          <div style={{ padding: '16px', borderBottom: '1px solid #e2e8f0' }}>
-            <input
-              className="filter-select"
-              style={{ width: '100%', boxSizing: 'border-box' }}
-              placeholder="Buscar lote..."
-              value={lotSearch}
-              onChange={(e) => setLotSearch(e.target.value)}
-            />
+      <div className="cc-kx">
+        <div className="cc-kx-lista">
+          <div className="cc-kx-buscar">
+            <input placeholder="Buscar por código o calidad" aria-label="Buscar lote" value={lotSearch} onChange={(e) => setLotSearch(e.target.value)} />
           </div>
-          <div style={{ maxHeight: 'calc(100vh - 220px)', overflowY: 'auto' }}>
+          <div className="cc-kx-items">
             {loadingLots ? (
-              <div className="loading-state">Cargando lotes...</div>
+              <div className="loading-state">Cargando lotes…</div>
             ) : filteredLots.length === 0 ? (
               <div className="empty-state">No hay lotes.</div>
             ) : (
               filteredLots.map((lot) => (
-                <div
-                  key={lot.id}
-                  onClick={() => setSelectedLotId(lot.id)}
-                  style={{
-                    padding: '14px 16px',
-                    cursor: 'pointer',
-                    borderBottom: '1px solid #f0f0f0',
-                    backgroundColor: lot.id === selectedLotId ? '#ebf8ff' : 'transparent',
-                    borderLeft: lot.id === selectedLotId ? '4px solid #3182ce' : '4px solid transparent',
-                    transition: 'background-color 0.15s, border-color 0.15s',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (lot.id !== selectedLotId) e.currentTarget.style.backgroundColor = '#f7fafc';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (lot.id !== selectedLotId) e.currentTarget.style.backgroundColor = 'transparent';
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                    <span style={{ fontWeight: 700, fontSize: '14px', color: '#1a202c' }}>{lot.code}</span>
-                    <span
-                      className="status-badge"
-                      style={{
-                        backgroundColor: lot.status === 'OPEN' ? '#c6f6d5' : '#fed7d7',
-                        color: lot.status === 'OPEN' ? '#276749' : '#9b2c2c',
-                        fontSize: '10px',
-                        padding: '2px 8px',
-                      }}
-                    >
-                      {lot.status === 'OPEN' ? 'Abierto' : 'Cerrado'}
-                    </span>
+                <button key={lot.id} type="button" className={lot.id === selectedLotId ? 'cc-kx-item cc-kx-item--activo' : 'cc-kx-item'} onClick={() => setSelectedLotId(lot.id)}>
+                  <div className="cc-kx-item-linea">
+                    <Codigo>{lot.code}</Codigo>
+                    <Estado tono={lot.status === 'OPEN' ? 'ok' : lot.status === 'VOIDED' ? 'alerta' : 'neutro'}>{lot.status === 'OPEN' ? 'Abierto' : lot.status === 'VOIDED' ? 'Anulado' : 'Cerrado'}</Estado>
                   </div>
-                  <div style={{ fontSize: '12px', color: '#718096', display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                  <div className="cc-kx-item-sub">
                     <span>{lot.quality?.name || '—'}</span>
                     <span>{formatKg(lot.netWeight)}</span>
-                    <span>${lot.averageCost.toFixed(2)}/kg</span>
+                    <span>{formatMoney(lot.averageCost)}/kg</span>
                   </div>
-                </div>
+                </button>
               ))
             )}
           </div>
         </div>
 
-        {/* ─── KARDEX CARD (RIGHT) ─── */}
         <div>
           {selectedLot == null ? (
-            <div className="page-card">
-              <div className="empty-state" style={{ padding: '60px 20px', color: '#a0aec0' }}>
-                <div style={{ fontSize: '40px', marginBottom: '12px' }}>📋</div>
-                Seleccione un lote para ver su kardex
-              </div>
-            </div>
+            <div className="cc-ficha-tarjeta"><div className="empty-state">Elige un lote de la lista para ver su kárdex.</div></div>
           ) : loadingKardex ? (
-            <div className="page-card">
-              <div className="loading-state">Cargando kardex...</div>
-            </div>
+            <div className="cc-ficha-tarjeta"><div className="loading-state">Cargando kárdex…</div></div>
           ) : (
-            <div className="page-card" style={{ padding: 0, overflow: 'hidden' }}>
-              {/* ── Card Header ── */}
-              <div style={{
-                padding: '20px 24px',
-                backgroundColor: '#1a202c',
-                color: '#fff',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '12px',
-              }}>
-                <div>
-                  <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#a0aec0', marginBottom: '2px' }}>
-                    Artículo
-                  </div>
-                  <div style={{ fontSize: '20px', fontWeight: 800 }}>{selectedLot.code}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#a0aec0', marginBottom: '2px' }}>
-                    Código (Calidad)
-                  </div>
-                  <div style={{ fontSize: '15px', fontWeight: 600 }}>{selectedLot.quality?.name || '—'}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#a0aec0', marginBottom: '2px' }}>
-                    Proveedor
-                  </div>
-                  <div style={{ fontSize: '15px', fontWeight: 600 }}>
-                    {entriesSorted.length > 0 ? (selectedLot as any).reception?.supplier?.name || '—' : '—'}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '1px', color: '#a0aec0', marginBottom: '2px' }}>
-                    Saldo Actual
-                  </div>
-                  <div style={{ fontSize: '20px', fontWeight: 800, color: '#68d391' }}>
-                    {lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(selectedLot.netWeight)}
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#a0aec0' }}>
-                    {lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(selectedLot.netWeight * selectedLot.averageCost)}
-                  </div>
-                </div>
-              </div>
-
-              {/* ── ENTRADAS | SALIDAS ── */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', minHeight: '200px' }}>
-                {/* ENTRADAS */}
-                <div style={{ borderRight: '1px solid #e2e8f0' }}>
-                  <div style={{
-                    padding: '10px 16px',
-                    backgroundColor: '#f0fff4',
-                    borderBottom: '2px solid #c6f6d5',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '1px',
-                    color: '#276749',
-                  }}>
-                    Entradas {entradaRows.length > 0 && <span style={{ fontWeight: 400, opacity: 0.7 }}>({entradaRows.length})</span>}
-                  </div>
-                  {entradaRows.length === 0 ? (
-                    <div style={{ padding: '24px', textAlign: 'center', color: '#a0aec0', fontSize: '13px' }}>
-                      Sin entradas registradas
-                    </div>
-                  ) : (
-                    <table className="tasks-table" style={{ margin: 0 }}>
-                      <thead>
-                        <tr>
-                          <th>Fecha</th>
-                          <th>Concepto</th>
-                          <th style={{ textAlign: 'right' }}>Unds</th>
-                          <th style={{ textAlign: 'right' }}>Cantidad</th>
-                          <th style={{ textAlign: 'right' }}>Vr. Unit.</th>
-                          <th style={{ textAlign: 'right' }}>Vr. Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {entradaRows.map((e) => (
-                          <tr key={e.id}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{formatDateEc(e.date)}</td>
-                            <td>{e.reference}</td>
-                            <td style={{ textAlign: 'right', fontSize: '12px', color: '#718096' }}>{UNIT_ABBR[e.referenceUnit || 'KG'] || 'kg'}</td>
-                            <td style={{ fontWeight: 600, textAlign: 'right' }}>{e.quantity.toLocaleString()} kg</td>
-                            <td style={{ textAlign: 'right' }}>${e.unitCost.toFixed(2)}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatMoney(e.totalCost)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr style={{ backgroundColor: '#f0fff4', fontWeight: 700 }}>
-                          <td colSpan={3} style={{ padding: '8px 12px', fontSize: '12px' }}>Total Entradas</td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{totalEntradas.toLocaleString()} kg</td>
-                          <td></td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>
-                            {formatMoney(entradaRows.reduce((s, e) => s + e.totalCost, 0))}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  )}
-                </div>
-
-                {/* SALIDAS */}
-                <div>
-                  <div style={{
-                    padding: '10px 16px',
-                    backgroundColor: '#fff5f5',
-                    borderBottom: '2px solid #fed7d7',
-                    fontWeight: 700,
-                    fontSize: '12px',
-                    textTransform: 'uppercase',
-                    letterSpacing: '1px',
-                    color: '#9b2c2c',
-                  }}>
-                    Salidas {salidaRows.length > 0 && <span style={{ fontWeight: 400, opacity: 0.7 }}>({salidaRows.length})</span>}
-                  </div>
-                  {salidaRows.length === 0 ? (
-                    <div style={{ padding: '24px', textAlign: 'center', color: '#a0aec0', fontSize: '13px' }}>
-                      Sin salidas registradas
-                    </div>
-                  ) : (
-                    <table className="tasks-table" style={{ margin: 0 }}>
-                      <thead>
-                        <tr>
-                          <th>Fecha</th>
-                          <th>Concepto</th>
-                          <th style={{ textAlign: 'right' }}>Unds</th>
-                          <th style={{ textAlign: 'right' }}>Cantidad</th>
-                          <th style={{ textAlign: 'right' }}>Vr. Unit.</th>
-                          <th style={{ textAlign: 'right' }}>Vr. Total</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {salidaRows.map((e) => (
-                          <tr key={e.id}>
-                            <td style={{ whiteSpace: 'nowrap' }}>{formatDateEc(e.date)}</td>
-                            <td>{e.reference}</td>
-                            <td style={{ textAlign: 'right', fontSize: '12px', color: '#718096' }}>{UNIT_ABBR[e.referenceUnit || 'KG'] || 'kg'}</td>
-                            <td style={{ fontWeight: 600, textAlign: 'right' }}>{e.quantity.toLocaleString()} kg</td>
-                            <td style={{ textAlign: 'right' }}>${e.unitCost.toFixed(2)}</td>
-                            <td style={{ textAlign: 'right', fontWeight: 600 }}>{formatMoney(e.totalCost)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr style={{ backgroundColor: '#fff5f5', fontWeight: 700 }}>
-                          <td colSpan={3} style={{ padding: '8px 12px', fontSize: '12px' }}>Total Salidas</td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>{totalSalidas.toLocaleString()} kg</td>
-                          <td></td>
-                          <td style={{ textAlign: 'right', padding: '8px 12px' }}>
-                            {formatMoney(salidaRows.reduce((s, e) => s + e.totalCost, 0))}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  )}
-                </div>
-              </div>
-
-              {/* ── SALDOS ── */}
-              <div style={{
-                borderTop: '2px solid #e2e8f0',
-                padding: '16px 24px',
-                backgroundColor: '#f7fafc',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '16px',
-              }}>
-                <div style={{ fontWeight: 700, fontSize: '13px', textTransform: 'uppercase', letterSpacing: '1px', color: '#2d3748' }}>
-                  Saldos
-                </div>
-                <div style={{ display: 'flex', gap: '32px', fontSize: '14px' }}>
-                  <div>
-                    <span style={{ color: '#718096', fontSize: '12px' }}>Cantidad: </span>
-                    <strong style={{ fontSize: '16px' }}>
-                      {lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(0)}
-                    </strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#718096', fontSize: '12px' }}>Vr. Unitario: </span>
-                    <strong style={{ fontSize: '16px' }}>
-                      ${lastEntry ? lastEntry.unitCost.toFixed(2) : '0.00'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span style={{ color: '#718096', fontSize: '12px' }}>Vr. Total: </span>
-                    <strong style={{ fontSize: '16px', color: '#2b6cb0' }}>
-                      {lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(0)}
-                    </strong>
-                  </div>
-                </div>
-              </div>
-
-              {entriesSorted.length === 0 && (
-                <div style={{ padding: '32px 24px', textAlign: 'center', color: '#a0aec0', fontSize: '13px', borderTop: '1px solid #e2e8f0' }}>
-                  No hay movimientos de kardex para este lote.
+            <>
+              <Tarjeta titulo="Lote">
+                <Ficha>
+                  <Par etiqueta="Código"><Codigo>{selectedLot.code}</Codigo></Par>
+                  <Par etiqueta="Calidad">{selectedLot.quality?.name}</Par>
+                  <Par etiqueta="Proveedor">{entriesSorted.length > 0 ? (selectedLot as any).reception?.supplier?.name : null}</Par>
+                  <Par etiqueta="Saldo actual" total>{lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(selectedLot.netWeight)}</Par>
+                  <Par etiqueta="Valor del saldo">{lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(selectedLot.netWeight * selectedLot.averageCost)}</Par>
+                </Ficha>
+              </Tarjeta>
+              {entriesSorted.length === 0 ? (
+                <div className="cc-ficha-tarjeta"><div className="empty-state">Este lote todavía no tiene movimientos.</div></div>
+              ) : (
+                <div className="cc-kx-dos" style={{ marginTop: 16 }}>
+                  {tabla('Entradas', entradaRows, totalEntradas, 'Sin entradas registradas.')}
+                  {tabla('Salidas', salidaRows, totalSalidas, 'Sin salidas registradas.')}
                 </div>
               )}
-            </div>
+              {entriesSorted.length > 0 && (
+                <Tarjeta titulo="Saldo">
+                  <Ficha columnas={3}>
+                    <Par etiqueta="Cantidad">{lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(0)}</Par>
+                    <Par etiqueta="Vr. unitario">{formatMoney(lastEntry ? lastEntry.unitCost : 0)}</Par>
+                    <Par etiqueta="Vr. total">{lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(0)}</Par>
+                  </Ficha>
+                </Tarjeta>
+              )}
+            </>
           )}
         </div>
       </div>

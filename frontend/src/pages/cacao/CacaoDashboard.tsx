@@ -15,7 +15,8 @@ import { AreaGrafico } from '../../components/ventas/dashboard/DashboardGraficos
 import { useTablaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { apiErrorMessage } from './utils';
+import { Codigo } from './ui';
+import { apiErrorMessage, formatDateEc } from './utils';
 
 // El dashboard de Ventas pasó a un periodo único con calendario; el de Cacao conserva su selector de
 // «últimos N días» (se movió aquí desde DashboardBits, donde ya no lo usa nadie más).
@@ -36,7 +37,7 @@ function periodoDesdeDias(dias: number): { desde: string; hasta: string } {
 
 function SelectorPeriodo({ dias, onChange }: { dias: number; onChange: (d: number) => void }) {
   return (
-    <select className="filter-select select-flecha" value={dias} onChange={(e) => onChange(Number(e.target.value))} aria-label="Periodo">
+    <select id="cacao-periodo" className="filter-select select-flecha" value={dias} onChange={(e) => onChange(Number(e.target.value))} aria-label="Periodo">
       {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.label}</option>)}
     </select>
   );
@@ -48,7 +49,7 @@ const periodoTexto = (dias: number) => (dias === 365 ? 'último año' : dias ===
 const PASOS_INICIALES: Array<{ clave: 'calidades' | 'saco' | 'puntos' | 'proveedores' | 'recepciones'; titulo: string; texto: string; ruta: string; opcional?: boolean }> = [
   { clave: 'calidades', titulo: 'Crea tus calidades de cacao', texto: 'Define cuánto se descuenta por humedad e impurezas en cada calidad.', ruta: '/cacao/configuracion?tab=calidades' },
   { clave: 'proveedores', titulo: 'Registra a tus proveedores', texto: 'Las personas y empresas a las que les compras cacao.', ruta: '/cacao/suppliers' },
-  { clave: 'recepciones', titulo: 'Registra tu primera recepción', texto: 'Al guardarla se crea su lote y entra al inventario.', ruta: '/cacao/receptions/new' },
+  { clave: 'recepciones', titulo: 'Registra tu primera recepción', texto: 'Al guardarla se crea su lote y entra al inventario.', ruta: '/cacao/receptions?nueva=1' },
   { clave: 'saco', titulo: 'Configura el peso de tu saco', texto: 'Solo si compras o vendes en sacos; las toneladas, los quintales y los kilos no lo necesitan.', ruta: '/cacao/configuracion?tab=unidades', opcional: true },
   { clave: 'puntos', titulo: 'Crea tus puntos de acopio', texto: 'Solo si recibes cacao en varias sucursales; así cada recepción dice dónde se recibió.', ruta: '/cacao/configuracion?tab=puntos', opcional: true },
 ];
@@ -81,6 +82,9 @@ const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimum
 const fmtKg = (n: number) => `${numero(n)} kg`;
 const etiquetaDia = (clave: string) => clave.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 const KG_POR_QQ = 45.359237;
+// Las cifras van en azul oscuro; el naranja se reserva para lo que hay que atender.
+const NEUTRO = '#1a365d';
+const ALERTA = '#c05621';
 
 type Pestana = 'acopio' | 'dinero';
 
@@ -174,8 +178,8 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
   return (
     <div className="dash-pila">
       {pasosPendientes.length > 0 && (
-        <div style={{ padding: '18px 20px', background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px' }}>
-          <h2 style={{ fontSize: '15px', fontWeight: 700, color: '#2c5282', margin: '0 0 4px' }}>Primeros pasos</h2>
+        <div style={{ padding: '18px 20px', background: '#fff', border: '1px solid #edf0f4', borderRadius: '14px', boxShadow: '0 1px 3px rgba(15, 23, 42, 0.06)' }}>
+          <h2 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--azul-oscuro)', margin: '0 0 4px' }}>Primeros pasos</h2>
           <p style={{ fontSize: '13px', color: '#4a5568', margin: '0 0 12px' }}>
             Antes de registrar tu primera compra, deja listo lo propio de tu empresa. Esta guía desaparece cuando completes los tres primeros pasos; los marcados «opcional» son solo si te aplican.
           </p>
@@ -186,7 +190,7 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
                 <button
                   key={p.clave}
                   onClick={() => navigate(p.ruta)}
-                  style={{ textAlign: 'left', padding: '12px 14px', background: hecho ? '#f0fff4' : 'white', border: `1px solid ${hecho ? '#c6f6d5' : '#bee3f8'}`, borderRadius: '8px', cursor: 'pointer' }}
+                  style={{ textAlign: 'left', padding: '12px 14px', background: hecho ? '#f7fafc' : 'white', border: `1px solid ${hecho ? '#e2e8f0' : '#cbd5e0'}`, borderRadius: '10px', cursor: 'pointer' }}
                 >
                   <div style={{ fontSize: '13px', fontWeight: 600, color: hecho ? '#276749' : '#2d3748' }}>
                     {hecho ? '✓' : p.opcional ? '•' : `${i + 1}.`} {p.titulo}{p.opcional && !hecho ? ' (opcional)' : ''}
@@ -211,11 +215,11 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
       ) : (
         <>
           <KpiFila className="dash-kpis--cuatro">
-            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color="#2b6cb0" detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
-            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color="#2f855a" detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Entregas" valor={numero(t.entregas)} color="#1a365d" detalle={`${t.liquidadas} liquidadas · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? '#c05621' : '#276749'} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} cerradas sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? '#c05621' : '#2d3748'} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
+            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} liquidadas · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} cerradas sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? ALERTA : NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
 
           {t.entregas === 0 ? (
@@ -248,7 +252,7 @@ function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
 
         <Tarjeta titulo="Cacao por calidad" hint="Cuánto entró de cada calidad.">
           {compras.porCalidad.map((c) => (
-            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2f855a" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
+            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2b6cb0" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
           ))}
         </Tarjeta>
 
@@ -261,7 +265,7 @@ function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
         </Tarjeta>
       </div>
 
-      <Tarjeta titulo="Detalle por proveedor" hint="Lo que entregó cada proveedor. Puedes buscar, ordenar y descargarlo en Excel.">
+      <Tarjeta titulo="Detalle por proveedor" hint="Lo que entregó cada proveedor. Puedes buscar, ordenar y descargarlo con «Exportar».">
         <DetalleAcopio filas={compras.porProveedor} />
       </Tarjeta>
     </>
@@ -270,7 +274,7 @@ function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
 
 function BarraTabla({ t }: { t: Pick<ReturnType<typeof useTablaCacao>, 'buscador' | 'selectorColumnas' | 'botonExportar' | 'limpiarBusqueda' | 'hayBusqueda'> }) {
   return (
-    <div className="filter-bar">
+    <div className="filter-bar filter-bar--cacao">
       <div className="filter-bar-fields">{t.buscador}</div>
       <div className="filter-bar-actions">
         {t.selectorColumnas}
@@ -338,11 +342,11 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
       <BarraPeriodo dias={dias} setDias={setDias} />
 
       <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo="Por pagar · hoy" valor={dinero(data.totalPayables || 0)} color="#e53e3e" detalle={data.payableCount ? `${data.payableCount} ${data.payableCount === 1 ? 'cuenta' : 'cuentas'} a proveedores` : 'Nada pendiente'} onClick={() => navigate('/cacao/payables')} />
-        <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color="#38a169" detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
-        <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color="#6b46c1" detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
-        <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color="#1a365d" detalle={`A costo de lote · ${periodo}`} />
-        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color="#2b6cb0" detalle={`${fmtKg(data.totalInventoryKg || 0)} a costo`} onClick={() => navigate('/cacao/lots')} />
+        <Contador titulo="Por pagar · hoy" valor={dinero(data.totalPayables || 0)} color={NEUTRO} detalle={data.payableCount ? `${data.payableCount} ${data.payableCount === 1 ? 'cuenta' : 'cuentas'} a proveedores` : 'Nada pendiente'} onClick={() => navigate('/cacao/payables')} />
+        <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color={NEUTRO} detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
+        <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color={NEUTRO} detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
+        <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color={NEUTRO} detalle={`Con descuentos · ${periodo}`} />
+        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={`${fmtKg(data.totalInventoryKg || 0)} · a lo que se paga`} onClick={() => navigate('/cacao/lots')} />
       </KpiFila>
 
       {errorCompras ? (
@@ -359,7 +363,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
       <Tarjeta
         titulo="Últimos embarques"
         hint="Los cinco más recientes."
-        accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/cacao/shipments')}>Ver todos</button>}
+        accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/cacao/shipments')}>Ver todos</button>}
       >
         {!data.recentShipments?.length ? (
           <SinDatos texto="No hay embarques recientes." />
@@ -371,20 +375,20 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
                   <th>Fecha</th>
                   <th>Cliente</th>
                   <th>Referencia</th>
-                  <th>Peso total</th>
-                  <th>Precio de venta</th>
-                  <th>Margen</th>
+                  <th className="cc-num">Peso total</th>
+                  <th className="cc-num">Precio de venta</th>
+                  <th className="cc-num">Margen</th>
                 </tr>
               </thead>
               <tbody>
                 {data.recentShipments.map((s: any) => (
                   <tr key={s.id}>
-                    <td>{new Date(s.date).toLocaleDateString('es-EC', { timeZone: 'UTC' })}</td>
-                    <td>{s.client?.name || '—'}</td>
-                    <td>{s.contractRef}</td>
-                    <td>{fmtKg(s.totalWeightKg ?? s.totalWeight ?? 0)}</td>
-                    <td>{dinero(s.salePrice)}/kg</td>
-                    <td style={{ color: s.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{s.margin}%</td>
+                    <td className="cc-num">{formatDateEc(s.date)}</td>
+                    <td>{s.client?.name || <span className="cc-vacio">—</span>}</td>
+                    <td><Codigo>{s.contractRef}</Codigo></td>
+                    <td className="cc-num">{fmtKg(s.totalWeightKg ?? s.totalWeight ?? 0)}</td>
+                    <td className="cc-num">{dinero(s.salePrice)} / kg</td>
+                    <td className={`cc-num ${s.margin >= 0 ? 'cc-pos' : 'cc-neg'}`}>{s.margin}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -430,7 +434,7 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
           {puntosPrecio.length === 0 ? (
             <SinDatos texto="Aún no hay precios para graficar." />
           ) : (
-            <AreaGrafico puntos={puntosPrecio} color="#b7791f" aria="Precio promedio por quintal en el tiempo" />
+            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" />
           )}
         </Tarjeta>
 
@@ -438,11 +442,11 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
         <Tarjeta
           titulo="Precios por fijar"
           hint="Cacao comprado cuyo precio final todavía no se acuerda. Es informativo."
-          accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
+          accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
         >
           {sinFijarKg > 0 ? (
             <>
-              <p style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: '#b7791f' }}>{dinero(data.openFixingValue || 0)}</p>
+              <p style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: NEUTRO, fontVariantNumeric: 'tabular-nums' }}>{dinero(data.openFixingValue || 0)}</p>
               <p style={{ margin: '4px 0 0', fontSize: 13, color: '#718096' }}>{fmtKg(sinFijarKg)} pendientes de fijar.</p>
             </>
           ) : (
@@ -451,7 +455,7 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
         </Tarjeta>
       </div>
 
-      <Tarjeta titulo="Detalle por proveedor" hint="Lo que compraste a cada proveedor. Puedes buscar, ordenar y descargarlo en Excel.">
+      <Tarjeta titulo="Detalle por proveedor" hint="Lo que compraste a cada proveedor. Puedes buscar, ordenar y descargarlo con «Exportar».">
         <DetalleDinero filas={compras.porProveedor} />
       </Tarjeta>
     </>

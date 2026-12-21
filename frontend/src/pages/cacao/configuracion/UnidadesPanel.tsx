@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Trash2, Pencil } from 'lucide-react';
+import { Trash2, Pencil, Plus } from 'lucide-react';
 import { getUnitConfig, createUnitConfig, updateUnitConfig, deleteUnitConfig } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
-import FormModal from '../../../components/common/FormModal';
+import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { apiErrorMessage } from '../utils';
+import { apiErrorMessage, formatNum } from '../utils';
+import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
 
 const FORM_VACIO = { name: '', displayName: '', kgPerUnit: '', isDefault: false };
 
@@ -89,6 +90,10 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
     }
   }
 
+  const faltan: FaltaFormulario[] = [];
+  if (!form.displayName.trim()) faltan.push({ id: 'uni-nombre', etiqueta: 'Nombre' });
+  if (form.kgPerUnit.trim() === '') faltan.push({ id: 'uni-peso', etiqueta: 'Peso por unidad' });
+
   return (
     <>
       <div className="config-intro">
@@ -96,13 +101,13 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           Define cuánto pesa un saco en tu empresa. La unidad marcada «Por defecto» es la que se usa al registrar
           recepciones y embarques en sacos. Las toneladas (1.000 kg), los quintales (100 libras, 45,36 kg) y los kilogramos no necesitan configuración.
         </p>
-        <button className="auth-btn" onClick={() => requiere('cree la unidad de medida', () => { resetForm(); setShowForm(true); })}>+ Nueva unidad</button>
+        <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiere('cree la unidad de medida', () => { resetForm(); setShowForm(true); })}><Plus size={15} aria-hidden /> Nueva unidad</button>
       </div>
 
       {sinSaco && (
-        <div style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '13px', color: '#975a16', marginBottom: '16px' }}>
-          Todavía no configuraste el peso del saco, así que no se puede registrar ni embarcar en sacos. Crea una unidad con
-          lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.
+        <div className="cc-aviso">
+          <strong>Falta el peso del saco.</strong>
+          <span>Así no se puede registrar ni embarcar en sacos. Crea una unidad con lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.</span>
         </div>
       )}
 
@@ -117,23 +122,21 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           error={error}
           onClose={resetForm}
           onSubmit={handleSubmit}
+          tamano="sm"
+          className="cc-modal"
+          faltan={faltan}
         >
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="uni-nombre">Nombre *</label>
-              <input id="uni-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Saco estándar" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="uni-peso">Peso por unidad (kg) *</label>
-              <input id="uni-peso" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 70" value={form.kgPerUnit} onChange={(e) => setForm({ ...form, kgPerUnit: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-group">
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input type="checkbox" checked={form.isDefault} onChange={(e) => setForm({ ...form, isDefault: e.target.checked })} />
-              Usar como unidad por defecto
-            </label>
-          </div>
+          <Seccion titulo="Unidad">
+            <Rejilla>
+              <Campo etiqueta="Nombre" htmlFor="uni-nombre" obligatorio ancho={12}>
+                <input id="uni-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Saco estándar" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Peso por unidad (kg)" htmlFor="uni-peso" obligatorio ancho={6}>
+                <input id="uni-peso" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 70" value={form.kgPerUnit} onChange={(e) => setForm({ ...form, kgPerUnit: e.target.value })} />
+              </Campo>
+              <Casilla checked={form.isDefault} onChange={(v) => setForm({ ...form, isDefault: v })}>Usar como unidad por defecto</Casilla>
+            </Rejilla>
+          </Seccion>
         </FormModal>
       )}
 
@@ -148,7 +151,7 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
               <thead>
                 <tr>
                   <th>Nombre</th>
-                  <th>Peso por unidad</th>
+                  <th className="cc-num">Peso por unidad</th>
                   <th>Por defecto</th>
                   <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
@@ -157,10 +160,10 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
                 {unidades.map((u) => (
                   <tr key={u.id}>
                     <td className="tasks-table-title">{u.displayName}</td>
-                    <td>{u.kgPerUnit} kg</td>
+                    <td className="cc-num">{formatNum(u.kgPerUnit)} kg</td>
                     <td>
                       {u.isDefault ? (
-                        <span className="status-badge" style={{ backgroundColor: '#c6f6d5', color: '#276749' }}>Por defecto</span>
+                        <Estado tono="ok">Por defecto</Estado>
                       ) : (
                         <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('cambie la unidad por defecto', () => marcarPorDefecto(u.id))}>Marcar por defecto</button>
                       )}

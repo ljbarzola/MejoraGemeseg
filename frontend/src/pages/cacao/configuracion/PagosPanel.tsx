@@ -3,6 +3,7 @@ import { getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.servi
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { Rejilla, Campo, Casilla, Tarjeta } from '../ui';
 
 /**
  * Cómo se paga a los proveedores. Por defecto el administrador registra el pago directo desde la cuenta
@@ -72,43 +73,42 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="page-card" style={{ maxWidth: '720px' }}>
-        <div className="form-section-title">Autorización de pagos</div>
-        <label style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', cursor: 'pointer' }}>
-          <input type="checkbox" checked={exige} disabled={saving} style={{ marginTop: 4 }}
-            onChange={(e) => cambiar(e.target.checked)} />
-          <span>
-            <strong>Los pagos a proveedores necesitan autorización</strong>
-            <span style={{ display: 'block', fontSize: '13px', color: '#718096', marginTop: 2 }}>
-              {exige
-                ? 'Activado: en Cuentas por Pagar se solicita el pago, otra persona (administrador o gerente) lo autoriza y el administrador lo paga.'
-                : 'Desactivado: el administrador registra el pago directo desde la cuenta por pagar.'}
-            </span>
-          </span>
-        </label>
-        <p style={{ margin: '16px 0 0', fontSize: '12px', color: '#718096' }}>
-          Al activarlo, lo que ya está pagado no cambia. Quien solicita un pago no puede autorizarlo él mismo.
-        </p>
-      </div>
+      <div style={{ maxWidth: 820 }}>
+        <Tarjeta titulo="Autorización de pagos">
+          <div className="cc-modal">
+            <Rejilla>
+              <Casilla checked={exige} onChange={cambiar}
+                ayuda={exige
+                  ? 'Activado: en Cuentas por pagar se solicita el pago, otra persona (administrador o gerente) lo autoriza y el administrador lo paga.'
+                  : 'Desactivado: el administrador registra el pago directo desde la cuenta por pagar.'}>
+                <strong>Los pagos a proveedores necesitan autorización</strong>
+              </Casilla>
+            </Rejilla>
+          </div>
+          <p className="cc-ayuda" style={{ marginTop: 14 }}>
+            Al activarlo, lo que ya está pagado no cambia. Quien solicita un pago no puede autorizarlo él mismo.
+          </p>
+        </Tarjeta>
 
-      <div className="page-card" style={{ maxWidth: '720px', marginTop: 16 }}>
-        <div className="form-section-title">Aprobación de liquidaciones por monto</div>
-        <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#718096' }}>
-          Hoy una liquidación la aprueba otro administrador o un gerente. Si pones un monto, las liquidaciones que lo
-          superen solo las puede aprobar un administrador; las de ese monto o menos las siguen aprobando ambos.
-          Déjalo vacío para que un gerente pueda aprobar cualquiera.
-        </p>
-        <div className="form-row" style={{ alignItems: 'flex-end' }}>
-          <div className="form-group">
-            <label htmlFor="pag-monto">Monto desde el cual solo aprueba un administrador ($)</label>
-            <input id="pag-monto" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Sin tope" value={monto}
-              onChange={(e) => { setMonto(e.target.value); setMontoGuardado(false); }} />
+        <Tarjeta titulo="Aprobación de liquidaciones por monto">
+          <p className="cc-ayuda" style={{ marginBottom: 14, fontSize: '0.82rem' }}>
+            Hoy una liquidación la aprueba otro administrador o un gerente. Si pones un monto, las liquidaciones que lo
+            superen solo las puede aprobar un administrador; las de ese monto o menos las siguen aprobando ambos.
+            Déjalo vacío para que un gerente pueda aprobar cualquiera.
+          </p>
+          <div className="cc-modal">
+            <Rejilla>
+              <Campo etiqueta="Monto desde el cual solo aprueba un administrador ($)" htmlFor="pag-monto" ancho={8}>
+                <input id="pag-monto" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Sin tope" value={monto}
+                  onChange={(e) => { setMonto(e.target.value); setMontoGuardado(false); }} />
+              </Campo>
+              <div className="cc-c4" style={{ alignSelf: 'end' }}>
+                <button className="auth-btn" style={{ width: '100%', minHeight: 40 }} onClick={guardarMonto} disabled={saving}>{saving ? 'Guardando...' : 'Guardar monto'}</button>
+              </div>
+            </Rejilla>
           </div>
-          <div className="form-group">
-            <button className="auth-btn" onClick={guardarMonto} disabled={saving}>{saving ? 'Guardando...' : 'Guardar monto'}</button>
-          </div>
-        </div>
-        {montoGuardado && <p style={{ margin: '8px 0 0', fontSize: '13px', color: '#276749' }}>Monto guardado.</p>}
+          {montoGuardado && <p className="cc-pos" style={{ margin: '10px 0 0', fontSize: '0.85rem' }}>Monto guardado.</p>}
+        </Tarjeta>
       </div>
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>

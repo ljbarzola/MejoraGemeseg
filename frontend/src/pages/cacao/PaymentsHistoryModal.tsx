@@ -2,6 +2,8 @@ import { useState } from 'react';
 import MotivoDialog from './MotivoDialog';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from './utils';
+import { Estado } from './ui';
+import './cacao-pagos.css';
 
 interface Props {
   title: string;
@@ -32,7 +34,7 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, o
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{title}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
@@ -47,29 +49,30 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, o
                 <thead>
                   <tr>
                     <th>Fecha</th>
-                    <th>Monto</th>
+                    <th className="cc-num">Monto</th>
                     <th>Método</th>
                     <th>Referencia</th>
                     <th>Estado</th>
-                    {canVoid && <th></th>}
+                    {canVoid && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {payments.map((p) => {
                     const anulado = !!p.voidedAt;
                     return (
-                      <tr key={p.id} style={anulado ? { color: '#a0aec0' } : undefined}>
+                      <tr key={p.id} className={anulado ? 'cp-anulado' : undefined}>
                         <td>{formatDateEc(p.createdAt)}</td>
-                        <td style={anulado ? { textDecoration: 'line-through' } : { fontWeight: 600 }}>{formatMoney(p.amount)}</td>
+                        <td className="cc-num">{anulado ? <s>{formatMoney(p.amount)}</s> : <strong>{formatMoney(p.amount)}</strong>}</td>
                         <td>{PAYMENT_METHOD_LABEL[p.method] || p.method}</td>
                         <td>{p.reference || '—'}</td>
                         <td>
-                          {anulado ? (
-                            <span title={p.voidReason || undefined}>Anulado{p.voidReason ? `: ${p.voidReason}` : ''}</span>
-                          ) : 'Vigente'}
+                          {anulado
+                            ? <Estado tono="neutro" title={p.voidReason || undefined}>Anulado</Estado>
+                            : <Estado tono="ok">Vigente</Estado>}
+                          {anulado && p.voidReason && <span className="cc-sub" title={p.voidReason}>{p.voidReason}</span>}
                         </td>
                         {canVoid && (
-                          <td>
+                          <td className="col-acciones">
                             {!anulado && (
                               <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => setVoidingId(p.id)}>Anular</button>
                             )}

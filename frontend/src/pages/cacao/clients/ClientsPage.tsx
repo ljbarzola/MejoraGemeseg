@@ -7,7 +7,8 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage } from '../utils';
-import { Trash2, Pencil } from 'lucide-react';
+import { Trash2, Pencil, Plus } from 'lucide-react';
+import { Seccion, Rejilla, Campo } from '../ui';
 import { useTablaCacao } from '../useTablaCacao';
 
 export default function ClientsPage() {
@@ -87,10 +88,10 @@ export default function ClientsPage() {
     ordenInicial: 'nombre',
     principal: { key: 'nombre', filtro: { tipo: 'texto', getValue: (c) => c.name }, ancho: 220, label: 'Nombre', clase: 'tasks-table-title', orden: (c) => c.name, celda: (c) => c.name },
     columnas: [
-      { key: 'identificacion', filtro: { tipo: 'texto', getValue: (c) => c.idNumber }, excel: { valor: (c) => (c.idNumber ? `${c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''} ${c.idNumber}`.trim() : '') }, ancho: 190, label: 'RUC o cédula', orden: (c) => c.idNumber, celda: (c) => (c.idNumber ? <span><span style={{ color: '#718096', fontSize: 11, marginRight: 4 }}>{c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''}</span>{c.idNumber}</span> : '—') },
+      { key: 'identificacion', filtro: { tipo: 'texto', getValue: (c) => c.idNumber }, excel: { valor: (c) => (c.idNumber ? `${c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''} ${c.idNumber}`.trim() : '') }, ancho: 190, label: 'RUC o cédula', orden: (c) => c.idNumber, celda: (c) => (c.idNumber ? <span><span className="cc-sub" style={{ marginLeft: 0, marginRight: 6 }}>{c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''}</span><span className="cc-id">{c.idNumber}</span></span> : <span className="cc-vacio">—</span>) },
       { key: 'pais', filtro: { tipo: 'valores', vacio: 'Sin país', getValues: (c) => c.country }, ancho: 120, label: 'País', orden: (c) => c.country, celda: (c) => c.country || '—' },
       { key: 'contacto', filtro: { tipo: 'texto', getValue: (c) => c.contact }, ancho: 160, label: 'Contacto', orden: (c) => c.contact, celda: (c) => c.contact || '—' },
-      { key: 'email', filtro: { tipo: 'texto', getValue: (c) => c.email }, ancho: 220, label: 'Email', orden: (c) => c.email, celda: (c) => c.email || '—' },
+      { key: 'email', filtro: { tipo: 'texto', getValue: (c) => c.email }, ancho: 220, label: 'Correo', orden: (c) => c.email, celda: (c) => c.email || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (c) => c.phone }, ancho: 130, label: 'Teléfono', orden: (c) => c.phone, celda: (c) => c.phone || '—' },
     ],
     acciones: (c) => (
@@ -109,7 +110,7 @@ export default function ClientsPage() {
         description="Los compradores y exportadores a los que les vendes tu cacao."
         actions={
           <>
-            <button className="auth-btn" onClick={() => { resetForm(); setShowForm(true); }}>+ Nuevo cliente</button>
+            <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nuevo cliente</button>
           </>
         }
       />
@@ -134,46 +135,45 @@ export default function ClientsPage() {
           error={error}
           onClose={resetForm}
           onSubmit={handleSubmit}
+          tamano="md"
+          className="cc-modal"
+          faltan={form.name.trim() ? [] : [{ id: 'cli-nombre', etiqueta: 'Nombre' }]}
         >
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="cli-nombre">Nombre *</label>
-              <input id="cli-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Chocolates del Mundo S.A." value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="cli-pais">País</label>
-              <input id="cli-pais" type="text" maxLength={80} autoComplete="off" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="cli-idtipo">Tipo de identificación</label>
-              <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
-                <option value="RUC">RUC</option>
-                <option value="CEDULA">Cédula</option>
-                <option value="PASAPORTE">Pasaporte</option>
-                <option value="OTRO">Otro</option>
-              </select>
-            </div>
-            <div className="form-group">
-              <label htmlFor="cli-idnumero">RUC o cédula</label>
-              <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="cli-contacto">Persona de contacto</label>
-              <input id="cli-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="cli-telefono">Teléfono</label>
-              <input id="cli-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-group">
-            <label htmlFor="cli-email">Correo electrónico</label>
-            <input id="cli-email" type="email" maxLength={160} autoComplete="off" spellCheck={false} placeholder="nombre@empresa.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </div>
+          <Seccion titulo="Identificación">
+            <Rejilla>
+              <Campo etiqueta="Nombre" htmlFor="cli-nombre" obligatorio ancho={8}>
+                <input id="cli-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Chocolates del Mundo S.A." value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="País" htmlFor="cli-pais" ancho={4}>
+                <input id="cli-pais" type="text" maxLength={80} autoComplete="off" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Tipo de identificación" htmlFor="cli-idtipo" ancho={4}>
+                <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
+                  <option value="RUC">RUC</option>
+                  <option value="CEDULA">Cédula</option>
+                  <option value="PASAPORTE">Pasaporte</option>
+                  <option value="OTRO">Otro</option>
+                </select>
+              </Campo>
+              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8}>
+                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
+
+          <Seccion titulo="Contacto">
+            <Rejilla>
+              <Campo etiqueta="Persona de contacto" htmlFor="cli-contacto" ancho={6}>
+                <input id="cli-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Teléfono" htmlFor="cli-telefono" ancho={6}>
+                <input id="cli-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Correo electrónico" htmlFor="cli-email" ancho={12}>
+                <input id="cli-email" type="email" maxLength={160} autoComplete="off" spellCheck={false} placeholder="nombre@empresa.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
         </FormModal>
       )}
 
@@ -181,7 +181,7 @@ export default function ClientsPage() {
         {loading ? (
           <div className="loading-state">Cargando clientes...</div>
         ) : clients.length === 0 ? (
-          <div className="empty-state">Todavía no tienes clientes. Crea el primero con «+ Nuevo cliente» para poder registrar embarques.</div>
+          <div className="empty-state">Todavía no tienes clientes. Crea el primero con «Nuevo cliente» para poder registrar embarques.</div>
         ) : (
           tabla
         )}

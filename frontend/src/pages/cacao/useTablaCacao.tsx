@@ -10,6 +10,7 @@ import { useSortableTable } from '../../hooks/useSortableTable';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { exportarExcel, type CeldaExcel, type TipoColumnaExcel } from './exportarExcel';
 import './cacao-tablas.css';
+import './cacao-ux.css';
 
 /**
  * Las tablas de listado de Cacao (proveedores, recepciones, lotes, liquidaciones…) comparten
@@ -178,13 +179,14 @@ export function useTablaCacao<T>({
   }
 
   const encabezado = (c: ColumnaCacao<T>) => {
-    const estilo = { ...(c.derecha ? { textAlign: 'right' as const } : {}), width: anchoDe(c) };
+    const estilo = { width: anchoDe(c) };
+    const clase = c.derecha ? 'cc-num' : undefined;
     return c.orden ? (
-      <th key={c.key} {...thProps(c.key)} style={estilo}>
+      <th key={c.key} {...thProps(c.key)} className={[thProps(c.key).className, clase].filter(Boolean).join(' ') || undefined} style={estilo}>
         {c.label} <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={ordenDe(c.key)} />
       </th>
     ) : (
-      <th key={c.key} style={estilo}>{c.label} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
+      <th key={c.key} className={clase} style={estilo}>{c.label} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
     );
   };
 
@@ -197,7 +199,7 @@ export function useTablaCacao<T>({
         value={busqueda}
         onChange={(e) => setBusqueda(e.target.value)}
         placeholder="Buscar…"
-        style={{ width: '100%', padding: '10px 14px 10px 34px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
+        style={{ width: '100%', padding: '8px 12px 8px 34px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: '0.88rem', background: '#fff' }}
       />
     </label>
   );
@@ -220,11 +222,11 @@ export function useTablaCacao<T>({
       className="btn-secondary"
       onClick={exportar}
       disabled={exportando || ordenadas.length === 0}
-      title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga como Excel lo que ves en la tabla'}
+      title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga en una hoja de cálculo lo que ves en la tabla'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', ...(falloExportar ? { color: '#c53030' } : {}) }}
     >
       <Download size={14} aria-hidden />
-      {exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar a Excel'}
+      {exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar'}
     </button>
   );
 
@@ -255,9 +257,9 @@ export function useTablaCacao<T>({
           )}
           {ordenadas.map((f) => (
             <tr key={idFila(f)} style={estiloFila?.(f)}>
-              <td className={principal.clase} style={principal.derecha ? { textAlign: 'right' } : undefined}>{principal.celda(f)}</td>
+              <td className={[principal.clase, principal.derecha ? 'cc-num' : ''].filter(Boolean).join(' ') || undefined}>{principal.celda(f)}</td>
               {visibles.map((c) => (
-                <td key={c.key} className={c.clase} style={c.derecha ? { textAlign: 'right' } : undefined}>{c.celda(f)}</td>
+                <td key={c.key} className={[c.clase, c.derecha ? 'cc-num' : ''].filter(Boolean).join(' ') || undefined}>{c.celda(f)}</td>
               ))}
               {acciones && <td className="col-acciones col-acciones--ancha no-print">{acciones(f)}</td>}
             </tr>

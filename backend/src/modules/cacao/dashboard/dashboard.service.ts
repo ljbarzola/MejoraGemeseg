@@ -3,6 +3,18 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../cache/cache.service';
 import { liquidadoPorLote } from '../common/liquidado.util';
 import { calcularCompras, type RecepcionCompra } from './compras.util';
+import { medidoDeRecepciones } from '../settlements/settlements.service';
+
+/**
+ * Descuento de peso (humedad + impurezas + calificación) que se le paga menos al proveedor, en %. Es el mismo que
+ * la liquidación pre-llena (lo medido en los tickets). Sin tickets medidos, 0. (2026-12-21: la compra y el
+ * inventario valorado tomaban el peso físico entero por el costo y salían más altos que lo que se paga.)
+ */
+function descuentoMedidoPct(receptions: { netWeight: number; humidity: number; impurities: number; calificacionPct?: number | null }[]): number {
+  const m = medidoDeRecepciones(receptions);
+  if (!m) return 0;
+  return Math.min(Math.max(m.humidityPct + m.impurityPct + m.ratingPct, 0), 100);
+}
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -141,6 +153,7 @@ export class CacaoDashboardService {
       qualityName: r.lot?.quality?.name ?? null,
       netWeight: r.netWeight,
       costoPorKg: r.lot?.averageCost ?? r.provisionalPrice,
+      descuentoPct: descuentoMedidoPct([r]),
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       closedAt: r.closedAt,
       origin: r.origin,
@@ -193,7 +206,14 @@ export class CacaoDashboardService {
     ] = await Promise.all([
       this.prisma.cacaoLot.findMany({
         where: { companyId, status: 'OPEN' },
-        select: { netWeight: true, averageCost: true },
+        select: {
+          netWeight: true,
+          averageCost: true,
+          receptions: {
+            where: { voidedAt: null },
+            select: { netWeight: true, humidity: true, impurities: true, calificacionPct: true },
+          },
+        },
       }),
       this.prisma.cacaoPriceFixing.findMany({
         where: { companyId, status: 'OPEN' },
@@ -222,8 +242,9 @@ export class CacaoDashboardService {
     ]);
 
     const totalInventoryKg = lots.reduce((sum, l) => sum + l.netWeight, 0);
+    // A costo de lo que se paga: el peso físico rebajado por los descuentos medidos (lo húmedo y lo sucio no se paga).
     const inventoryValue = lots.reduce(
-      (sum, l) => sum + l.netWeight * l.averageCost,
+      (sum, l) => sum + l.netWeight * (1 - descuentoMedidoPct(l.receptions) / 100) * l.averageCost,
       0,
     );
     const openFixingKg = fixings.reduce(

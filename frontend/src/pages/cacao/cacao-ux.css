@@ -1,0 +1,175 @@
+/* ══════════════════════════════════════════════════════════════════
+   Cacao: sistema visual del módulo (2026-12-21, rediseño UX/UI pedido por Leidy).
+   - Formularios en ventana (`FormModal` con className="cc-modal"): secciones con título sobrio, cuadrícula de
+     12 columnas con anchos según el dato y campos más compactos que el estándar (menos carga visual).
+   - Fichas de detalle (`.cc-ficha`): etiqueta y valor en pares, dos columnas.
+   - Códigos e ids en monoespaciada (`.cc-id`), cifras a la derecha con separadores (`.cc-num`).
+   - Estados con una sola pastilla (`.cc-estado`), color solo cuando significa algo.
+   Las piezas de React están en `ui.tsx`.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ---------- Ventana de formulario ---------- */
+.modal.cc-modal .modal-body { gap: 0; padding-top: 12px; }
+.modal.cc-modal .modal-body > p:first-child { margin-bottom: 4px !important; }
+.modal.cc-modal .modal-body > .form-error { margin: 8px 0; }
+
+.cc-seccion { padding: 14px 0 16px; border-top: 1px solid #edf0f4; }
+.cc-seccion:first-of-type { border-top: 0; padding-top: 8px; }
+.cc-seccion:last-child { padding-bottom: 4px; }
+.cc-seccion-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.cc-seccion-titulo { margin: 0; font-size: 0.86rem; font-weight: 700; color: var(--azul-oscuro); letter-spacing: 0; }
+.cc-seccion-nota { font-size: 0.76rem; color: #718096; font-weight: 400; }
+
+.cc-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px 14px; align-items: start; }
+.cc-c2 { grid-column: span 2; }
+.cc-c3 { grid-column: span 3; }
+.cc-c4 { grid-column: span 4; }
+.cc-c5 { grid-column: span 5; }
+.cc-c6 { grid-column: span 6; }
+.cc-c7 { grid-column: span 7; }
+.cc-c8 { grid-column: span 8; }
+.cc-c9 { grid-column: span 9; }
+.cc-c12 { grid-column: 1 / -1; }
+
+/* Campos compactos dentro de la ventana de Cacao: 40 px de alto, borde fino. */
+.cc-modal .form-group { gap: 4px; min-width: 0; }
+.cc-modal .form-group > label,
+.cc-campo-etiqueta { font-size: 0.78rem; font-weight: 600; color: #4a5568; line-height: 1.25; }
+.cc-modal :is(.form-group, .cc-grid) :is(input:not([type='checkbox']):not([type='radio']):not([type='color']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--borde-input);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background-color: #fff;
+}
+.cc-modal :is(.form-group, .cc-grid) select { padding-right: 34px; }
+.cc-modal :is(.form-group, .cc-grid) :is(input, select, textarea):focus { border-color: var(--azul-claro); outline: none; box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.12); }
+.cc-modal :is(.form-group, .cc-grid) input[type='number'] { font-variant-numeric: tabular-nums; padding-right: 6px; }
+.cc-modal :is(.form-group, .cc-grid) :is(input, select):disabled { background: #f7fafc; color: #718096; cursor: not-allowed; }
+.cc-modal .form-group input.input-error, .cc-modal .form-group select.input-error { border-color: #e53e3e !important; }
+.cc-modal .field-error { margin-top: 0; font-size: 0.75rem; }
+.cc-ayuda { font-size: 0.74rem; color: #718096; line-height: 1.4; margin: 0; }
+.cc-ayuda--aviso { color: #975a16; }
+
+/* Casilla con su texto (en vez del checkbox suelto del navegador). */
+.cc-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.84rem; color: #2d3748; cursor: pointer; line-height: 1.35; font-weight: 500; }
+.cc-check input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--azul-claro); flex: 0 0 auto; cursor: pointer; }
+.cc-check small { display: block; color: #718096; font-weight: 400; font-size: 0.74rem; }
+
+/* Dato calculado de solo lectura dentro de la cuadrícula (mismo alto que un campo). */
+.cc-calculado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cc-calculado-valor {
+  min-height: 40px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end;
+  padding: 8px 12px; border-radius: 10px; background: #f1f5f9; color: var(--azul-oscuro);
+  font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cc-calculado-valor small { font-weight: 500; color: #718096; margin-left: 6px; font-size: 0.78rem; }
+
+/* Línea informativa sobria (calidad elegida, conversión de unidad). */
+.cc-nota { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 12px; border-radius: 10px; background: #f7fafc; border: 1px solid #edf0f4; font-size: 0.8rem; color: #4a5568; }
+.cc-nota strong { color: #2d3748; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Resumen fijo en la barra de botones (peso neto, total). */
+.form-modal-resumen { margin-right: auto; display: flex; align-items: center; gap: 18px; min-width: 0; flex-wrap: wrap; }
+.cc-resumen-item { display: flex; flex-direction: column; line-height: 1.15; }
+.cc-resumen-item span { font-size: 0.7rem; color: #718096; font-weight: 600; }
+.cc-resumen-item strong { font-size: 1.02rem; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-resumen-item--fuerte strong { color: #276749; }
+.modal.cc-modal .modal-actions:has(.form-modal-resumen) .form-falta { flex: 0 1 auto; }
+
+/* Filas repetibles (pesadas por tandas): encabezado una sola vez. */
+.cc-filas { display: flex; flex-direction: column; gap: 6px; }
+.cc-fila { display: grid; grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) 130px 36px; gap: 10px; align-items: center; }
+.cc-fila--cab { font-size: 0.74rem; font-weight: 600; color: #718096; }
+.cc-fila-n { font-size: 0.8rem; color: #4a5568; font-weight: 600; }
+.cc-fila-neto { text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; }
+.cc-fila .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.cc-agregar { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font-size: 0.84rem; }
+
+@media (max-width: 640px) {
+  .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-grid > * { grid-column: 1 / -1; }
+  .cc-grid > :is(.cc-c2, .cc-c3, .cc-c4) { grid-column: span 1; }
+  .cc-fila { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .cc-fila .cc-fila-neto { display: none; }
+  .form-modal-resumen { flex: 1 1 100%; }
+}
+
+/* ---------- Ids, códigos y cifras ---------- */
+.cc-id {
+  font-family: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.82rem; font-weight: 600; color: #2d3748; letter-spacing: 0; white-space: nowrap;
+}
+a.cc-id, button.cc-id { color: var(--azul-claro); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
+.cc-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tasks-table :is(td, th).cc-num { text-align: right; }
+.tasks-table th.cc-num { justify-content: flex-end; }
+.cc-sub { color: #718096; font-size: 0.75rem; font-weight: 500; margin-left: 4px; }
+.cc-pos { color: #276749; }
+.cc-neg { color: #c53030; }
+.cc-vacio { color: #a0aec0; }
+
+/* ---------- Pastilla de estado (una sola en todo el módulo) ---------- */
+.cc-estado {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.6;
+  background: #edf2f7; color: #4a5568;
+}
+.cc-estado::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.75; }
+.cc-estado--neutro { background: #edf2f7; color: #4a5568; }
+.cc-estado--espera { background: #fef6d8; color: #8a5a00; }
+.cc-estado--info { background: #e6f0fb; color: #2b6cb0; }
+.cc-estado--ok { background: #e3f4ea; color: #276749; }
+.cc-estado--alerta { background: #fde8e8; color: #9b2c2c; }
+.cc-estado--naranja { background: #feecd9; color: #9c4221; }
+.cc-estado--morado { background: #efe7fb; color: #553c9a; }
+
+/* ---------- Ficha de detalle: etiqueta y valor en pares ---------- */
+.cc-ficha-tarjeta { background: #fff; border-radius: 16px; padding: 20px 24px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); border: 1px solid #edf0f4; }
+.cc-ficha-tarjeta + .cc-ficha-tarjeta { margin-top: 16px; }
+.cc-ficha-tarjeta > h2, .cc-ficha-tarjeta > .cc-seccion-cab > h2 { margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--azul-oscuro); }
+.cc-ficha-tarjeta > h2 { margin-bottom: 12px; }
+.cc-ficha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; margin: 0; }
+.cc-ficha--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cc-par { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-bottom: 1px solid #f0f2f5; min-width: 0; }
+.cc-par dt { color: #718096; font-size: 0.82rem; font-weight: 500; flex: 0 0 auto; }
+.cc-par dd { margin: 0; color: #1a202c; font-size: 0.9rem; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cc-par--total dt { color: #2d3748; font-weight: 700; }
+.cc-par--total dd { font-size: 1.05rem; color: #276749; }
+@media (max-width: 768px) {
+  .cc-ficha, .cc-ficha--3 { grid-template-columns: 1fr; }
+  .cc-ficha-tarjeta { padding: 16px; }
+}
+
+/* ---------- Cabecera de una ficha (código + estado) ---------- */
+.cc-titulo-codigo { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- Barra de herramientas de las listas: botones del tamaño de las demás tablas ---------- */
+.filter-bar--cacao .filter-bar-actions .btn-secondary { padding: 8px 14px; font-size: 0.85rem; border-radius: 10px; }
+.filter-bar--cacao .filter-bar-actions .btn-secondary.icon-btn { padding: 8px 10px; }
+
+/* ---------- Aviso sobrio sobre la tabla (algo que hay que atender) ---------- */
+.cc-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #fffaf0; border: 1px solid #f6e0b5; border-left: 4px solid #dd8a1e; font-size: 0.85rem; color: #6b3a10; }
+.cc-aviso strong { font-weight: 700; }
+.cc-resumen-item span { white-space: nowrap; }
+.modal.cc-modal .modal-actions > button { white-space: nowrap; }
+/* Cabecera y botones fijos; solo el contenido se desplaza (también en el celular). */
+.modal.cc-modal { display: flex; flex-direction: column; overflow: hidden; }
+.modal.cc-modal > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.modal.cc-modal > form > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* ---------- Precio con unidad ($/qq o $/kg) ---------- */
+.cc-precio { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.cc-precio > input { flex: 1 1 auto; min-width: 0; }
+.cc-precio-unidad { display: inline-flex; flex: 0 0 auto; border: 1.5px solid var(--borde-input); border-radius: 10px; overflow: hidden; background: #fff; }
+.cc-precio-unidad button { border: 0; background: transparent; padding: 0 10px; font: inherit; font-size: 0.8rem; font-weight: 600; color: #718096; cursor: pointer; min-height: 37px; }
+.cc-precio-unidad button[aria-pressed='true'] { background: var(--azul-oscuro); color: #fff; }
+.cc-precio-unidad button:disabled { cursor: not-allowed; opacity: 0.6; }
+.cc-precio-unidad button:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: -2px; }
+.cc-ayuda strong { color: #2d3748; font-variant-numeric: tabular-nums; }

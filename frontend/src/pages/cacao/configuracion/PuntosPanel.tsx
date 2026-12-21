@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Trash2, Pencil, EyeOff, Eye } from 'lucide-react';
+import { Trash2, Pencil, EyeOff, Eye, Plus } from 'lucide-react';
 import {
   getCacaoPuntos, createCacaoPunto, updateCacaoPunto, deleteCacaoPunto,
 } from '../../../services/cacao.service';
@@ -7,7 +7,8 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import FormModal from '../../../components/common/FormModal';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { apiErrorMessage } from '../utils';
+import { apiErrorMessage, formatNum } from '../utils';
+import { Seccion, Rejilla, Campo, Estado } from '../ui';
 
 interface Punto { id: number; nombre: string; direccion: string | null; activo: boolean; recepciones: number }
 
@@ -74,34 +75,37 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           no piden punto; apenas actives uno, cada recepción deberá decir en cuál se recibió. Un punto con recepciones
           no se elimina: se desactiva y deja de ofrecerse.
         </p>
-        <button className="auth-btn" onClick={() => requiere('agregue puntos de acopio', () => { setErrorForm(''); setNuevo(true); })}>+ Nuevo punto de acopio</button>
+        <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiere('agregue puntos de acopio', () => { setErrorForm(''); setNuevo(true); })}><Plus size={15} aria-hidden /> Nuevo punto de acopio</button>
       </div>
 
-      <div className="page-card" style={{ maxWidth: '760px', marginBottom: '16px' }}>
-        <div className="form-section-title">Puntos de acopio</div>
-        <ErrorBanner mensaje={error} />
+      <ErrorBanner mensaje={error} />
+
+      <div className="admin-section">
 
         {loading ? (
           <div className="loading-state">Cargando puntos de acopio...</div>
         ) : puntos.length === 0 ? (
-          <div className="empty-state">Aún no hay puntos de acopio. Las recepciones se registran sin indicar punto. Crea el primero con «+ Nuevo punto de acopio».</div>
+          <div className="empty-state">Aún no hay puntos de acopio. Las recepciones se registran sin indicar punto. Crea el primero con «Nuevo punto de acopio».</div>
         ) : (
           <>
             <div className="tasks-table-wrapper">
               <table className="tasks-table">
+                <thead>
+                  <tr>
+                    <th>Punto de acopio</th>
+                    <th>Dirección</th>
+                    <th className="cc-num">Recepciones</th>
+                    <th>Estado</th>
+                    <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>
+                  </tr>
+                </thead>
                 <tbody>
                   {puntos.map((p) => (
                     <tr key={p.id}>
-                      <td style={{ opacity: p.activo ? 1 : 0.55 }}>
-                        <div style={{ fontWeight: 600 }}>
-                          {p.nombre}
-                          {!p.activo && <span className="status-badge" style={{ marginLeft: 8, background: '#edf2f7', color: '#4a5568' }}>Desactivado</span>}
-                        </div>
-                        {p.direccion && <div style={{ fontSize: '12px', color: '#718096' }}>{p.direccion}</div>}
-                      </td>
-                      <td style={{ opacity: p.activo ? 1 : 0.55, fontSize: '13px', color: '#4a5568', whiteSpace: 'nowrap' }}>
-                        {p.recepciones === 1 ? '1 recepción' : `${p.recepciones} recepciones`}
-                      </td>
+                      <td className="tasks-table-title" style={{ opacity: p.activo ? 1 : 0.6 }}>{p.nombre}</td>
+                      <td style={{ opacity: p.activo ? 1 : 0.6 }}>{p.direccion || <span className="cc-vacio">—</span>}</td>
+                      <td className="cc-num">{formatNum(p.recepciones, 0)}</td>
+                      <td><Estado tono={p.activo ? 'ok' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Estado></td>
                       <td className="col-acciones col-acciones--iconos">
                         <div className="acciones-iconos">
                           <button className="btn-secondary icon-btn" title="Cambiar nombre y dirección" aria-label="Cambiar nombre y dirección"
@@ -119,7 +123,7 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
                 </tbody>
               </table>
             </div>
-            <p style={{ margin: '12px 0 0', fontSize: '12px', color: '#718096' }}>
+            <p className="cc-nota" style={{ marginTop: 12 }}>
               {activos === 0
                 ? 'Todos están desactivados: las recepciones no piden punto.'
                 : `${activos} activo${activos === 1 ? '' : 's'}: cada recepción nueva debe indicar su punto de acopio.`}
@@ -181,16 +185,21 @@ function PuntoForm({ punto, saving, error, onCancel, onSave }: {
       error={falta || error}
       onClose={onCancel}
       onSubmit={guardar}
+      tamano="sm"
+      className="cc-modal"
+      faltan={nombre.trim() ? [] : [{ id: 'punto-nombre', etiqueta: 'Nombre' }]}
     >
-      <div className="form-group">
-        <label htmlFor="punto-nombre">Nombre *</label>
-        <input id="punto-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Centro de acopio Norte" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-      </div>
-      <div className="form-group">
-        <label htmlFor="punto-dir">Dirección</label>
-        <input id="punto-dir" type="text" maxLength={200} autoComplete="off" placeholder="Opcional" value={direccion} onChange={(e) => setDireccion(e.target.value)} />
-      </div>
-      {punto && <p style={{ margin: 0, fontSize: '12px', color: '#718096' }}>Las recepciones ya registradas conservan este punto con su nuevo nombre.</p>}
+      <Seccion titulo="Punto de acopio">
+        <Rejilla>
+          <Campo etiqueta="Nombre" htmlFor="punto-nombre" obligatorio ancho={12}>
+            <input id="punto-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Centro de acopio Norte" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+          </Campo>
+          <Campo etiqueta="Dirección" htmlFor="punto-dir" ancho={12}>
+            <input id="punto-dir" type="text" maxLength={200} autoComplete="off" placeholder="Opcional" value={direccion} onChange={(e) => setDireccion(e.target.value)} />
+          </Campo>
+        </Rejilla>
+        {punto && <p className="cc-ayuda" style={{ marginTop: 10 }}>Las recepciones ya registradas conservan este punto con su nuevo nombre.</p>}
+      </Seccion>
     </FormModal>
   );
 }

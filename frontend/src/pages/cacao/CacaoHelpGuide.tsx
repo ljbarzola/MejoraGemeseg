@@ -1,32 +1,31 @@
 import { useNavigate } from 'react-router-dom';
 import { useCompany } from '../../contexts/ThemeContext';
+import { ArrowRight } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
+import { Tarjeta } from './ui';
+import './CacaoHelpGuide.css';
 
 const STEPS = [
   {
     num: 1,
     title: 'Configuración inicial',
-    icon: '⚙️',
-    color: '#4a5568',
     description: 'Tu empresa empieza sin nada cargado: antes de registrar la primera compra, deja listo lo propio de tu empresa.',
     details: [
       { label: 'Proveedores', desc: 'Registra cada proveedor con su nombre (lo único obligatorio), identificación (cédula, RUC o pasaporte, que no se repite entre proveedores), contacto, correo, dirección, condiciones de pago, cuenta bancaria (banco, tipo, número y titular) y una calificación de 1 a 5 estrellas. Los proveedores aparecerán al crear recepciones y liquidaciones.', path: '/cacao/suppliers' },
       { label: 'Documentos del proveedor', desc: 'Con el clip de la fila de cada proveedor adjuntas su cédula, RUC, certificados u otros papeles (PDF o imagen de hasta 10 MB) y los abres cuando los necesites. Subir y borrar es del administrador.', path: '/cacao/suppliers' },
-      { label: 'Anticipos', desc: 'Si le adelantas dinero a un proveedor, regístralo en Pagos a proveedores → Anticipos (o con el monedero de su fila en Proveedores): fecha, monto, cómo se entregó y una referencia. La pantalla muestra, por proveedor, lo anticipado, lo ya descontado y el saldo, que se descuenta al liquidarle. Es parte del permiso «Cacao · Pagos y cobros».', path: '/cacao/anticipos' },
-      { label: 'Clientes / Exportadores', desc: 'Registra los destinos de exportación: nombre, país, contacto. Se usarán al crear embarques.', path: '/cacao/clients' },
+      { label: 'Anticipos', desc: 'Si le adelantas dinero a un proveedor, regístralo en Pagos a proveedores → Anticipos (o con el monedero de su fila en Proveedores): fecha, monto, cómo se entregó y una referencia. La lista muestra, por proveedor, lo anticipado, lo ya descontado y el saldo, que se descuenta al liquidarle. Es parte del permiso «Cacao · Pagos y cobros».', path: '/cacao/anticipos' },
+      { label: 'Clientes / Exportadores', desc: 'Registra los destinos de exportación: nombre, país, RUC o cédula y contacto. Se usarán al crear embarques. Si repites un RUC o cédula, el sistema avisa.', path: '/cacao/clients' },
       { label: 'Calidades de cacao', desc: 'Crea las calidades que maneja tu empresa con sus descuentos por humedad e impurezas, y si tienen precio fijo o provisional. También puedes poner un precio mínimo y máximo esperado ($/kg): si una recepción trae un precio fuera de ese rango, el sistema avisa y pide confirmar. Está en Configuración → Calidades.', path: '/cacao/configuracion?tab=calidades' },
       { label: 'Unidades de medida', desc: 'Indica cuánto pesa un saco en tu empresa. Solo hace falta si compras o vendes en sacos; las toneladas, los quintales (100 libras) y los kilos no necesitan configuración.', path: '/cacao/configuracion?tab=unidades' },
       { label: 'Plazos', desc: 'Define en cuántos días se paga a un proveedor y en cuántos se cobra a un cliente. Cada liquidación y cada embarque puede cambiar el suyo.', path: '/cacao/configuracion?tab=plazos' },
       { label: 'Motivos (opcional)', desc: 'Arma tu lista de motivos para rechazar o anular liquidaciones y pagos, cerrar entregas sin liquidar y anular recepciones y embarques. Si no armas ninguna, el motivo se escribe a mano.', path: '/cacao/configuracion?tab=motivos' },
     ],
-    tip: 'El menú tiene tres grupos: Acopio (proveedores, recepciones y lotes), Pagos a proveedores (liquidaciones, anticipos, cuentas por pagar y fijaciones) y Ventas (clientes, embarques y cuentas por cobrar). El dinero tiene su propio permiso, «Cacao · Pagos y cobros»: sin él, esas pantallas no aparecen. El Dashboard (pestañas «Acopio» y «Dinero») y Reportes resumen lo recibido, lo comprado, lo vendido y lo que vence; las listas se pueden buscar y descargar en Excel. El sistema no trae calidades, pesos, plazos, motivos ni precio ICE de fábrica: son los de tu empresa. El Dashboard te muestra qué pasos te faltan.',
+    tip: 'El menú tiene tres grupos: Acopio (proveedores, recepciones y lotes), Pagos a proveedores (liquidaciones, anticipos, cuentas por pagar y fijaciones) y Ventas (clientes, embarques y cuentas por cobrar). El dinero tiene su propio permiso, «Cacao · Pagos y cobros»: sin él, esas pantallas no aparecen. El Dashboard (pestañas «Acopio» y «Dinero») y Reportes resumen lo recibido, lo comprado, lo vendido y lo que vence; las listas se pueden buscar y exportar. El sistema no trae calidades, pesos, plazos, motivos ni precio ICE de fábrica: son los de tu empresa. El Dashboard te muestra qué pasos te faltan.',
   },
   {
     num: 2,
-    title: 'Recepción de Cacao (Ingreso a Inventario)',
-    icon: '📦',
-    color: '#2b6cb0',
-    description: 'Cada vez que un proveedor entrega cacao, registra una recepción. El sistema generará automáticamente un lote que viajará por todo el sistema.',
+    title: 'Recepción de cacao (ingreso a inventario)',
+    description: 'Cada vez que un proveedor entrega cacao, registra una recepción en Recepciones → «Nueva recepción» (se abre en una ventana). El sistema genera automáticamente un lote que viajará por todo el sistema.',
     details: [
       { label: 'Datos que registra', desc: 'Fecha, proveedor, guía de remisión, unidad de medida (TON/QQ/KG/SACO), peso bruto, tara, humedad %, impurezas %, calidad, precio provisional y diferencial pactado.' },
       { label: 'Cerrar sin liquidar', desc: 'Si una entrega no se le va a pagar al proveedor, en Recepciones pulsa «Cerrar» e indica el motivo: deja de ofrecerse al liquidar y queda registrado quién, cuándo y por qué. «Reabrir» la devuelve. No se puede cerrar una entrega que ya está liquidada por completo.' },
@@ -46,17 +45,15 @@ const STEPS = [
   },
   {
     num: 3,
-    title: 'Liquidación de Compra',
-    icon: '📋',
-    color: '#6b46c1',
-    description: 'Cierra la recepción: aplica descuentos de calidad, calcula el valor neto a pagar al proveedor. La cuenta por pagar se genera cuando un gerente aprueba la liquidación.',
+    title: 'Liquidación de compra',
+    description: 'Se registra en Liquidaciones → «Nueva liquidación» (una ventana). Cierra la recepción: aplica descuentos de calidad y calcula el valor neto a pagar al proveedor. La cuenta por pagar se genera cuando un gerente aprueba la liquidación.',
     details: [
       { label: 'Proceso', desc: 'Selecciona el proveedor y el periodo. El sistema muestra los lotes de ese proveedor con el peso que aún está pendiente de liquidar; no deja liquidar dos veces el mismo peso.' },
-      { label: 'Descuentos', desc: 'Los descuentos de humedad e impurezas se proponen con lo MEDIDO en la recepción (el ticket de pesaje); solo si el lote no trae medición se usa el porcentaje de su calidad. Debajo de cada casilla se ve el porcentaje medido y el de la calidad, y puedes editarlos por lote (también el castigo de calidad en $/kg); el botón ↺ vuelve a lo medido. Peso neto = peso × (1 − descuento %). Si descuentas menos de lo medido, el formulario te avisa. Se muestra el desglose completo.' },
+      { label: 'Descuentos', desc: 'Los descuentos de humedad e impurezas se proponen con lo MEDIDO en la recepción (el ticket de pesaje); solo si el lote no trae medición se usa el porcentaje de su calidad. Debajo de cada casilla se ve el porcentaje medido y el de la calidad, y puedes editarlos por lote (también el castigo de calidad en $/kg); el botón ↺ vuelve a lo medido. Peso neto = peso × (1 − descuento %). Si descuentas menos de lo medido, la ventana te avisa. Se muestra el desglose completo.' },
       { label: 'Resultado', desc: 'Peso neto descontado × precio/kg = subtotal por lote. Total = monto a pagar al proveedor, calculado por el sistema al guardar. La liquidación queda "Por aprobar".' },
       { label: 'Agrupación', desc: 'Una liquidación puede agrupar varios lotes del mismo proveedor en un periodo determinado. También se indica el plazo de pago en días (30 por defecto).' },
       { label: 'Aprobar varias a la vez', desc: 'En la lista de Liquidaciones marca las casillas de las pendientes (o usa «Seleccionar por aprobar») y pulsa «Aprobar seleccionadas». Cada una sigue la misma regla: no la aprueba quien la creó. Al terminar te dice cuáles se aprobaron y cuáles no, y por qué.' },
-      { label: 'Anticipo del proveedor', desc: 'Si el proveedor tiene anticipos por descontar, el formulario propone descontar todo su saldo (puedes bajarlo). No cambia el valor del cacao: cambia lo que se le debe pagar, y la cuenta por pagar nace por «valor del cacao menos anticipo». No puede superar el saldo ni cubrir toda la liquidación. Si la liquidación se rechaza o se anula, el anticipo vuelve a su saldo.' },
+      { label: 'Anticipo del proveedor', desc: 'Si el proveedor tiene anticipos por descontar, la ventana propone descontar todo su saldo (puedes bajarlo). No cambia el valor del cacao: cambia lo que se le debe pagar, y la cuenta por pagar nace por «valor del cacao menos anticipo». No puede superar el saldo ni cubrir toda la liquidación. Si la liquidación se rechaza o se anula, el anticipo vuelve a su saldo.' },
       { label: 'Forma de pago prevista', desc: 'Opcional: indica cómo piensas pagar lo que queda (transferencia, efectivo, cheque o crédito a plazo). Si la llenas, tiene que sumar exactamente lo que se debe pagar; el sistema te dice cuánto falta o sobra. El pago real se sigue registrando en Cuentas por pagar.' },
       { label: 'Aprobación', desc: 'Un gerente (o administrador) distinto de quien la creó la aprueba o la rechaza con un motivo. Al aprobarla nace la cuenta por pagar. Una liquidación en $0 no se puede aprobar. Si se aprobó por error y aún no tiene pagos, puede anularse (se anulan también sus solicitudes de pago abiertas). En Configuración → Pagos el administrador puede fijar un monto: las liquidaciones que lo superen solo las aprueba un administrador; las demás, también un gerente.' },
     ],
@@ -65,9 +62,7 @@ const STEPS = [
   },
   {
     num: 4,
-    title: 'Fijación de Precio',
-    icon: '💰',
-    color: '#b7791f',
+    title: 'Fijación de precio',
     description: 'Registro del precio que acordaste con el proveedor para un lote comprado a precio provisional. Es informativo: sirve para controlar cuánto cacao tienes sin fijar, pero no cambia el costo del lote ni lo que se paga.',
     details: [
       { label: 'Tabla de exposición', desc: 'Muestra las fijaciones registradas por lote, junto con el precio de referencia del día y la fecha límite. Una fijación abierta cuenta como cacao pendiente de fijar.' },
@@ -81,8 +76,6 @@ const STEPS = [
   {
     num: 5,
     title: 'Kárdex (integrado en Lotes)',
-    icon: '📊',
-    color: '#e53e3e',
     description: 'El kárdex está integrado en la sección de Lotes. Haz clic en "Ver Kardex" de cualquier lote para ver su historial de movimientos de entrada y salida.',
     details: [
       { label: 'Método', desc: 'Costeo promedio ponderado. Cada entrada recalcula el costo promedio del lote.' },
@@ -96,10 +89,8 @@ const STEPS = [
   },
   {
     num: 6,
-    title: 'Embarque / Exportación (Salida de Inventario)',
-    icon: '🚢',
-    color: '#2f855a',
-    description: 'Registra la venta o exportación de cacao (solo con el permiso «Cacao · Pagos y cobros»; sin él puedes ver los embarques, pero sin precios ni montos). Descuenta del kárdex por lote, calcula el costo de venta y genera la cuenta por cobrar.',
+    title: 'Embarque / exportación (salida de inventario)',
+    description: 'Registra la venta o exportación de cacao en Embarques → «Nuevo embarque» (una ventana; solo con el permiso «Cacao · Pagos y cobros»; sin él puedes ver los embarques, pero sin precios ni montos). Descuenta del kárdex por lote, calcula el costo de venta y genera la cuenta por cobrar.',
     details: [
       { label: 'Datos que registra', desc: 'Fecha, cliente, referencia del contrato, unidad de venta (TON/KG/SACO), lotes a embarcar con cantidades.' },
       { label: 'Conversión', desc: 'Si vendes en Sacos, el sistema convierte a kg para validar contra el kárdex y registrar la salida.' },
@@ -111,9 +102,7 @@ const STEPS = [
   },
   {
     num: 7,
-    title: 'Cuentas por Pagar (CxP)',
-    icon: '📤',
-    color: '#c53030',
+    title: 'Cuentas por pagar (CxP)',
     description: 'Se generan cuando se aprueba una liquidación de compra. Controla pagos parciales, saldos y antigüedad.',
     details: [
       { label: 'Origen', desc: 'Cada liquidación aprobada crea una CxP con el monto total a pagar al proveedor. Una liquidación anulada anula también su CxP.' },
@@ -126,9 +115,7 @@ const STEPS = [
   },
   {
     num: 8,
-    title: 'Cuentas por Cobrar (CxC)',
-    icon: '📥',
-    color: '#276749',
+    title: 'Cuentas por cobrar (CxC)',
     description: 'Generadas automáticamente por los embarques/exportaciones. Controla cobros, saldos y antigüedad.',
     details: [
       { label: 'Origen', desc: 'Cada embarque crea una CxC con el monto total a cobrar al cliente.' },
@@ -141,8 +128,6 @@ const STEPS = [
   {
     num: 9,
     title: 'Agente de Cacao (el asistente del chat)',
-    icon: '🍫',
-    color: '#8a5a2b',
     description: 'Un asistente de inteligencia artificial que explica cómo se hace cada cosa en Cacao y consulta los datos de tu empresa. Lo encuentras en el botón del chat, eligiendo «Agente de Cacao» en el selector de agentes.',
     details: [
       { label: 'Cómo se hace', desc: 'Pregúntale «¿cómo registro una liquidación con anticipo?» o «¿cómo registro una recepción por tandas?» y te lo explica paso a paso con los nombres de los botones de esta guía.' },
@@ -155,14 +140,31 @@ const STEPS = [
 ];
 
 const FLOW = [
-  { from: 'Proveedor', to: 'Recepción', label: 'Entrega cacao', color: '#2b6cb0' },
-  { from: 'Recepción', to: 'Lote', label: 'Se genera lote', color: '#2c7a7b' },
-  { from: 'Lote', to: 'Liquidación', label: 'Se aplica descuentos', color: '#6b46c1' },
-  { from: 'Liquidación', to: 'CxP', label: 'Al aprobarla, nace la deuda', color: '#c53030' },
-  { from: 'Lote', to: 'Fijación', label: 'Se fija precio', color: '#b7791f' },
-  { from: 'Lote', to: 'Embarque', label: 'Se vende/exporta', color: '#2f855a' },
-  { from: 'Embarque', to: 'CxC', label: 'Se genera cobro', color: '#276749' },
-  { from: 'Embarque', to: 'Kárdex', label: 'Descuenta inventario', color: '#e53e3e' },
+  { from: 'Proveedor', to: 'Recepción', label: 'Entrega cacao' },
+  { from: 'Recepción', to: 'Lote', label: 'Se genera lote' },
+  { from: 'Lote', to: 'Liquidación', label: 'Se aplica descuentos' },
+  { from: 'Liquidación', to: 'CxP', label: 'Al aprobarla, nace la deuda' },
+  { from: 'Lote', to: 'Fijación', label: 'Se fija precio' },
+  { from: 'Lote', to: 'Embarque', label: 'Se vende/exporta' },
+  { from: 'Embarque', to: 'CxC', label: 'Se genera cobro' },
+  { from: 'Embarque', to: 'Kárdex', label: 'Descuenta inventario' },
+];
+
+const GLOSARIO = [
+  { term: 'Lote', def: 'Unidad de cacao que viaja por todo el sistema. Se genera automáticamente al crear una recepción.' },
+  { term: 'Kárdex', def: 'Registro de cada movimiento de entrada/salida de inventario por lote. Siempre en kilogramos.' },
+  { term: 'Costo promedio', def: 'Costo por kilogramo calculado con el método de promedio ponderado.' },
+  { term: 'Diferencial', def: 'Monto pactado ($/T) sobre el precio de referencia del mercado. Se guarda como dato de la fijación de precio; no cambia lo que se paga.' },
+  { term: 'Fijación', def: 'Registro informativo del precio definitivo acordado con el proveedor para un lote comprado a precio provisional. No cambia el costo del lote ni lo que se paga.' },
+  { term: 'Liquidación', def: 'Cierre contable de una recepción: aplica descuentos y calcula lo que se debe al proveedor. Debe aprobarla un gerente antes de poder pagarse.' },
+  { term: 'Pagos y cobros', def: 'Permiso aparte de Cacao para ver y mover el dinero: liquidaciones, anticipos, cuentas por pagar y por cobrar, fijaciones y la pestaña «Dinero» del dashboard. Se suma al permiso de Cacao.' },
+  { term: 'Anticipo', def: 'Dinero que le adelantas a un proveedor y se le descuenta cuando le liquidas. Su saldo es lo anticipado menos lo ya descontado.' },
+  { term: 'Consignación', def: 'Entrega de cacao que se le paga al proveedor después de venderla. En el sistema es una marca en la recepción.' },
+  { term: 'Merma', def: 'Peso que pierde el cacao al secarse, medido contra lo recibido.' },
+  { term: 'CxP', def: 'Cuenta por pagar. Deuda con proveedores que se genera al aprobar una liquidación de compra.' },
+  { term: 'CxC', def: 'Cuenta por cobrar. Derecho de cobro generado por embarques/exportaciones.' },
+  { term: 'Unidad de medida', def: 'TON (toneladas = 1000 kg), QQ (quintales = 100 libras = 45,36 kg), KG (kilogramos), SACO (sacos: el peso lo defines tú en Configuración → Unidades de medida).' },
+  { term: 'Guía de remisión', def: 'Documento fiscal que acompaña al cacao al momento de la entrega. Número único por recepción.' },
 ];
 
 export default function CacaoHelpGuide() {
@@ -174,194 +176,83 @@ export default function CacaoHelpGuide() {
       <PageHeader
         eyebrow="Cacao"
         title="Guía del módulo"
-        description="Cómo se conectan las pantallas de Cacao, de la compra al proveedor hasta el cobro al cliente."
+        description="Cómo se conectan las secciones de Cacao, de la compra al proveedor hasta el cobro al cliente."
         actions={<button className="btn-secondary" onClick={() => navigate('/cacao')}>Ir al Dashboard</button>}
       />
 
-      {/* Intro */}
-      <div style={{
-        padding: '24px 28px',
-        background: 'linear-gradient(135deg, #2d3748 0%, #1a365d 100%)',
-        borderRadius: '14px',
-        color: 'white',
-        marginBottom: '24px',
-      }}>
-        <h2 style={{ fontSize: '20px', fontWeight: 700, marginBottom: '8px', marginTop: 0 }}>Bienvenido al Módulo de Cacao</h2>
-        <p style={{ fontSize: '14px', lineHeight: 1.7, margin: 0, opacity: 0.9 }}>
-          Este módulo controla el flujo completo del cacao de {theme.name}: desde la recepción del grano del proveedor hasta la exportación al cliente final.
-          Cada paso está conectado: un cambio en recepción afecta el lote, el lote afecta la liquidación, la liquidación, una vez aprobada, genera la CxP, y así sucesivamente.
-        </p>
-      </div>
+      <div className="cc-guia">
+        <Tarjeta titulo="Bienvenido al módulo de Cacao">
+          <p style={{ fontSize: '0.9rem', lineHeight: 1.65, margin: 0, color: '#4a5568', maxWidth: 900 }}>
+            Este módulo controla el flujo completo del cacao de {theme.name}: desde la recepción del grano del proveedor hasta la exportación al cliente final.
+            Cada paso está conectado: un cambio en recepción afecta el lote, el lote afecta la liquidación, la liquidación, una vez aprobada, genera la cuenta por pagar, y así sucesivamente.
+          </p>
+        </Tarjeta>
 
-      {/* Flujo visual */}
-      <div style={{
-        padding: '24px 28px',
-        background: 'white',
-        border: '1px solid #e2e8f0',
-        borderRadius: '14px',
-        marginBottom: '24px',
-      }}>
-        <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#2d3748', marginTop: 0, marginBottom: '16px' }}>Flujo del Sistema</h2>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
-          {FLOW.map((f, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{
-                padding: '6px 12px',
-                backgroundColor: `${f.color}12`,
-                border: `1px solid ${f.color}40`,
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: f.color,
-              }}>{f.from}</span>
-              <span style={{ fontSize: '11px', color: '#a0aec0', maxWidth: '80px', textAlign: 'center', lineHeight: 1.2 }}>
-                {f.label}
-                <span style={{ color: f.color, fontSize: '14px' }}> → </span>
-              </span>
-              <span style={{
-                padding: '6px 12px',
-                backgroundColor: `${f.color}12`,
-                border: `1px solid ${f.color}40`,
-                borderRadius: '6px',
-                fontSize: '12px',
-                fontWeight: 600,
-                color: f.color,
-              }}>{f.to}</span>
-            </div>
-          ))}
-        </div>
-      </div>
+        <Tarjeta titulo="Flujo del sistema">
+          <ol className="cc-flujo">
+            {FLOW.map((f, i) => (
+              <li key={i} className="cc-flujo-item">
+                <span className="cc-flujo-nodo">{f.from}</span>
+                <span className="cc-flujo-paso"><ArrowRight size={14} aria-hidden /><small>{f.label}</small></span>
+                <span className="cc-flujo-nodo">{f.to}</span>
+              </li>
+            ))}
+          </ol>
+        </Tarjeta>
 
-      {/* Pasos detallados */}
-      <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#2d3748', marginBottom: '16px' }}>Guía Paso a Paso</h2>
+        <h2 className="cc-guia-titulo">Guía paso a paso</h2>
 
-      {STEPS.map((step) => (
-        <div key={step.num} style={{
-          background: 'white',
-          border: '1px solid #e2e8f0',
-          borderRadius: '14px',
-          marginBottom: '16px',
-          overflow: 'hidden',
-        }}>
-          {/* Header */}
-          <div style={{
-            padding: '18px 24px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '14px',
-            borderBottom: '1px solid #f0f0f0',
-          }}>
-            <div style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '10px',
-              backgroundColor: `${step.color}12`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '20px',
-              flexShrink: 0,
-            }}>
-              {step.icon}
-            </div>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '11px', color: '#a0aec0', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Paso {step.num}
+        {STEPS.map((step) => (
+          <section key={step.num} className="cc-ficha-tarjeta">
+            <div className="cc-seccion-cab" style={{ alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <span className="cc-guia-num" aria-hidden>{step.num}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div className="cc-guia-paso">Paso {step.num}</div>
+                  <h3 className="cc-guia-nombre">{step.title}</h3>
+                </div>
               </div>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: '#2d3748', margin: 0 }}>{step.title}</h3>
+              {step.path && (
+                <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
+                  onClick={() => navigate(step.path, { state: { from: '/cacao/guia' } })}>
+                  Ir a esta sección <ArrowRight size={14} aria-hidden />
+                </button>
+              )}
             </div>
-            {step.path && (
-              <button
-                onClick={() => navigate(step.path, { state: { from: '/cacao/guia' } })}
-                style={{
-                  padding: '8px 16px',
-                  backgroundColor: step.color,
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                Ir →
-              </button>
-            )}
-          </div>
 
-          {/* Body */}
-          <div style={{ padding: '18px 24px' }}>
-            <p style={{ fontSize: '14px', color: '#4a5568', lineHeight: 1.6, margin: '0 0 14px 0' }}>{step.description}</p>
+            <p style={{ fontSize: '0.88rem', color: '#4a5568', lineHeight: 1.6, margin: '0 0 12px', maxWidth: 900 }}>{step.description}</p>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px', marginBottom: '14px' }}>
+            <dl className="cc-guia-lista">
               {step.details.map((d, i) => (
-                <div key={i} style={{
-                  padding: '12px 14px',
-                  backgroundColor: '#f7fafc',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                }}>
-                  <strong style={{ color: '#2d3748' }}>{d.label}:</strong>{' '}
-                  <span style={{ color: '#718096' }}>{d.desc}</span>
-                  {'path' in d && d.path && (
-                    <span
-                      onClick={() => navigate(d.path, { state: { from: '/cacao/guia' } })}
-                      style={{ color: step.color, cursor: 'pointer', marginLeft: '6px', fontWeight: 600, textDecoration: 'underline' }}
-                    >
-                      Ver →
-                    </span>
-                  )}
+                <div key={i} className="cc-guia-dato">
+                  <dt>{d.label}</dt>
+                  <dd>
+                    {d.desc}
+                    {'path' in d && d.path && (
+                      <button type="button" className="cc-id" style={{ fontFamily: 'inherit', fontSize: 'inherit', marginLeft: 6 }}
+                        onClick={() => navigate(d.path, { state: { from: '/cacao/guia' } })}>
+                        Ver
+                      </button>
+                    )}
+                  </dd>
                 </div>
               ))}
-            </div>
+            </dl>
 
-            <div style={{
-              padding: '10px 14px',
-              backgroundColor: '#fffbeb',
-              border: '1px solid #f6e05e',
-              borderRadius: '8px',
-              fontSize: '12px',
-              color: '#975a16',
-            }}>
-              <strong>💡 Tip:</strong> {step.tip}
-            </div>
-          </div>
-        </div>
-      ))}
+            <p className="cc-nota" style={{ marginTop: 14 }}><span><strong>Tip.</strong> {step.tip}</span></p>
+          </section>
+        ))}
 
-      {/* Glossary */}
-      <div style={{
-        padding: '24px 28px',
-        background: 'white',
-        border: '1px solid #e2e8f0',
-        borderRadius: '14px',
-        marginTop: '8px',
-      }}>
-        <h2 style={{ fontSize: '16px', fontWeight: 700, color: '#2d3748', marginTop: 0, marginBottom: '16px' }}>Glosario</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
-          {[
-            { term: 'Lote', def: 'Unidad de cacao que viaja por todo el sistema. Se genera automáticamente al crear una recepción.' },
-            { term: 'Kárdex', def: 'Registro de cada movimiento de entrada/salida de inventario por lote. Siempre en kilogramos.' },
-            { term: 'Costo Promedio', def: 'Costo por kilogramo calculado con el método de promedio ponderado.' },
-            { term: 'Diferencial', def: 'Monto pactado ($/T) sobre el precio de referencia del mercado. Se guarda como dato de la fijación de precio; no cambia lo que se paga.' },
-            { term: 'Fijación', def: 'Registro informativo del precio definitivo acordado con el proveedor para un lote comprado a precio provisional. No cambia el costo del lote ni lo que se paga.' },
-            { term: 'Liquidación', def: 'Cierre contable de una recepción: aplica descuentos y calcula lo que se debe al proveedor. Debe aprobarla un gerente antes de poder pagarse.' },
-            { term: 'Pagos y cobros', def: 'Permiso aparte de Cacao para ver y mover el dinero: liquidaciones, anticipos, cuentas por pagar y por cobrar, fijaciones y la pestaña «Dinero» del dashboard. Se suma al permiso de Cacao.' },
-            { term: 'Anticipo', def: 'Dinero que le adelantas a un proveedor y se le descuenta cuando le liquidas. Su saldo es lo anticipado menos lo ya descontado.' },
-            { term: 'Consignación', def: 'Entrega de cacao que se le paga al proveedor después de venderla. En el sistema es una marca en la recepción.' },
-            { term: 'Merma', def: 'Peso que pierde el cacao al secarse, medido contra lo recibido.' },
-            { term: 'CxP', def: 'Cuenta por Pagar. Deuda con proveedores que se genera al aprobar una liquidación de compra.' },
-            { term: 'CxC', def: 'Cuenta por Cobrar. Derecho de cobro generado por embarques/exportaciones.' },
-            { term: 'Unidad de Medida', def: 'TON (Toneladas = 1000 kg), QQ (Quintales = 100 libras = 45,36 kg), KG (Kilogramos), SACO (Sacos: el peso lo defines tú en Configuración → Unidades de medida).' },
-            { term: 'Guía de Remisión', def: 'Documento fiscal que acompaña al cacao al momento de la entrega. Número único por recepción.' },
-          ].map((g, i) => (
-            <div key={i} style={{ fontSize: '13px' }}>
-              <strong style={{ color: '#2d3748' }}>{g.term}:</strong>{' '}
-              <span style={{ color: '#718096' }}>{g.def}</span>
-            </div>
-          ))}
-        </div>
+        <Tarjeta titulo="Glosario">
+          <dl className="cc-guia-lista">
+            {GLOSARIO.map((g) => (
+              <div key={g.term} className="cc-guia-dato">
+                <dt>{g.term}</dt>
+                <dd>{g.def}</dd>
+              </div>
+            ))}
+          </dl>
+        </Tarjeta>
       </div>
     </div>
   );

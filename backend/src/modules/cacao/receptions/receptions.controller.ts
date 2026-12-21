@@ -113,8 +113,8 @@ export class CacaoReceptionsController {
   }
 
   @Post()
-  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
-  @Roles(UserRole.ADMIN)
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  // Cualquier persona con Cacao en escritura registra la entrega (la báscula no es administradora, 2026-12-21).
   @Section('CACAO', 'write')
   async create(@Body() dto: CreateReceptionDto, @Req() req: any) {
     // Sin el permiso de Pagos y cobros no se escribe dinero: el precio sale de la calidad (o queda sin

@@ -9,12 +9,13 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatMoney } from '../utils';
-import { Trash2, Pencil, Paperclip, Wallet, Upload } from 'lucide-react';
+import { Trash2, Pencil, Paperclip, Wallet, Upload, Plus } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
 import { useTablaCacao } from '../useTablaCacao';
 import ImportarCacaoModal from '../ImportarCacaoModal';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
+import { Seccion, Rejilla, Campo } from '../ui';
 
 const FORM_VACIO = {
   name: '', contact: '', phone: '', paymentTerms: '', bank: '',
@@ -139,7 +140,7 @@ export default function SuppliersPage() {
       { key: 'cuenta', filtro: { tipo: 'texto', getValue: (s) => s.bankAccountNumber }, ancho: 200, label: 'Cuenta bancaria', orden: (s) => s.bankAccountNumber, celda: (s) => (s.bankAccountNumber ? `${TIPOS_CUENTA[s.bankAccountType] ? TIPOS_CUENTA[s.bankAccountType] + ' ' : ''}${s.bankAccountNumber}` : '—'), ocultaPorDefecto: true },
       { key: 'calificacion', filtro: { tipo: 'valores', vacio: 'Sin calificar', getValues: (s) => (s.rating ? `${s.rating} ${s.rating === 1 ? 'estrella' : 'estrellas'}` : '') }, ancho: 130, label: 'Calificación', orden: (s) => s.rating, celda: (s) => <span title={s.rating ? `${s.rating} de 5` : 'Sin calificar'} style={{ color: '#d69e2e', letterSpacing: 1 }}>{estrellas(s.rating)}</span>, ocultaPorDefecto: true },
       ...(verAnticipos
-        ? [{ key: 'anticipos', ancho: 140, label: 'Anticipos', derecha: true, orden: (s: any) => s.advanceBalance ?? 0, celda: (s: any) => (s.advanceBalance > 0 ? <span title="Saldo de anticipos que aún no se descuenta en una liquidación" style={{ fontWeight: 600 }}>{formatMoney(s.advanceBalance)}</span> : '—') }]
+        ? [{ key: 'anticipos', ancho: 140, label: 'Anticipos', derecha: true, orden: (s: any) => s.advanceBalance ?? 0, celda: (s: any) => (s.advanceBalance > 0 ? <span className="cc-num" title="Saldo de anticipos que aún no se descuenta en una liquidación">{formatMoney(s.advanceBalance)}</span> : <span className="cc-vacio">—</span>) }]
         : []),
       { key: 'documentos', ancho: 120, label: 'Documentos', orden: (s) => s.documentCount ?? 0, celda: (s) => (s.documentCount ? `${s.documentCount} ${s.documentCount === 1 ? 'archivo' : 'archivos'}` : '—'), ocultaPorDefecto: true },
     ],
@@ -163,10 +164,10 @@ export default function SuppliersPage() {
         description="Las personas y empresas a las que les compras cacao."
         actions={
           <>
-            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => (puedeEditar ? setImportando(true) : setSoloAdmin(true))} title="Crear muchos proveedores desde un Excel">
+            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => (puedeEditar ? setImportando(true) : setSoloAdmin(true))} title="Crear muchos proveedores desde una hoja de cálculo">
               <Upload size={14} aria-hidden /> Importar
             </button>
-            <button className="auth-btn" onClick={() => { resetForm(); setShowForm(true); }}>+ Nuevo proveedor</button>
+            <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nuevo proveedor</button>
           </>
         }
       />
@@ -191,89 +192,82 @@ export default function SuppliersPage() {
           error={error}
           onClose={resetForm}
           onSubmit={handleSubmit}
-          ancho={640}
+          tamano="md"
+          className="cc-modal"
+          faltan={form.name.trim() ? [] : [{ id: 'prov-nombre', etiqueta: 'Nombre' }]}
         >
-          <div className="form-group">
-            <label htmlFor="prov-nombre">Nombre *</label>
-            <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="prov-idtipo">Tipo de identificación</label>
-              <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
-                <option value="">Sin especificar</option>
-                {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label htmlFor="prov-idnum">Número de identificación</label>
-              <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value })} />
-              <span style={{ fontSize: '11px', color: '#718096' }}>No se puede repetir entre proveedores.</span>
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="prov-contacto">Persona de contacto</label>
-              <input id="prov-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="prov-telefono">Teléfono</label>
-              <input id="prov-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="prov-correo">Correo</label>
-              <input id="prov-correo" type="email" maxLength={120} autoComplete="off" placeholder="nombre@correo.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="prov-direccion">Dirección</label>
-              <input id="prov-direccion" type="text" maxLength={200} autoComplete="off" placeholder="Finca, recinto o ciudad" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </div>
-          </div>
+          <Seccion titulo="Identificación">
+            <Rejilla>
+              <Campo etiqueta="Nombre" htmlFor="prov-nombre" obligatorio ancho={12}>
+                <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Tipo de identificación" htmlFor="prov-idtipo" ancho={4}>
+                <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
+                  <option value="">Sin especificar</option>
+                  {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Campo>
+              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores.">
+                <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
 
-          <div className="form-section-title">Cómo se le paga</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="prov-condiciones">Condiciones de pago</label>
-              <input id="prov-condiciones" type="text" maxLength={120} autoComplete="off" placeholder="Ej: 30 días" value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="prov-banco">Banco</label>
-              <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="prov-ctatipo">Tipo de cuenta</label>
-              <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
-                <option value="">Sin especificar</option>
-                {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label htmlFor="prov-ctanum">Número de cuenta</label>
-              <input id="prov-ctanum" type="text" inputMode="numeric" maxLength={30} autoComplete="off" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-group">
-            <label htmlFor="prov-titular">Titular de la cuenta</label>
-            <input id="prov-titular" type="text" maxLength={120} autoComplete="off" placeholder="A nombre de quién está la cuenta" value={form.bankAccountHolder} onChange={(e) => setForm({ ...form, bankAccountHolder: e.target.value })} />
-          </div>
+          <Seccion titulo="Contacto">
+            <Rejilla>
+              <Campo etiqueta="Persona de contacto" htmlFor="prov-contacto" ancho={6}>
+                <input id="prov-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Teléfono" htmlFor="prov-telefono" ancho={6}>
+                <input id="prov-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Correo" htmlFor="prov-correo" ancho={6}>
+                <input id="prov-correo" type="email" maxLength={120} autoComplete="off" placeholder="nombre@correo.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Dirección" htmlFor="prov-direccion" ancho={6}>
+                <input id="prov-direccion" type="text" maxLength={200} autoComplete="off" placeholder="Finca, recinto o ciudad" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
 
-          <div className="form-section-title">Calificación</div>
-          <div className="form-group">
-            <label htmlFor="prov-calif">Qué tan bueno es como proveedor</label>
-            <select className="select-flecha" id="prov-calif" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
-              <option value="">Sin calificar</option>
-              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{estrellas(n)} ({n} de 5)</option>)}
-            </select>
-          </div>
-          {editingId && (
-            <p style={{ margin: 0, fontSize: '12px', color: '#718096' }}>
-              Los documentos del proveedor (cédula, RUC, certificados) se adjuntan con el clip <Paperclip size={12} style={{ verticalAlign: '-2px' }} /> de su fila.
-            </p>
-          )}
+          <Seccion titulo="Cómo se le paga">
+            <Rejilla>
+              <Campo etiqueta="Condiciones de pago" htmlFor="prov-condiciones" ancho={4}>
+                <input id="prov-condiciones" type="text" maxLength={120} autoComplete="off" placeholder="Ej: 30 días" value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Banco" htmlFor="prov-banco" ancho={4}>
+                <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Tipo de cuenta" htmlFor="prov-ctatipo" ancho={4}>
+                <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
+                  <option value="">Sin especificar</option>
+                  {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </Campo>
+              <Campo etiqueta="Número de cuenta" htmlFor="prov-ctanum" ancho={5}>
+                <input id="prov-ctanum" type="text" inputMode="numeric" maxLength={30} autoComplete="off" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Titular de la cuenta" htmlFor="prov-titular" ancho={7}>
+                <input id="prov-titular" type="text" maxLength={120} autoComplete="off" placeholder="A nombre de quién está la cuenta" value={form.bankAccountHolder} onChange={(e) => setForm({ ...form, bankAccountHolder: e.target.value })} />
+              </Campo>
+            </Rejilla>
+          </Seccion>
+
+          <Seccion titulo="Calificación">
+            <Rejilla>
+              <Campo etiqueta="Qué tan bueno es como proveedor" htmlFor="prov-calif" ancho={6}>
+                <select className="select-flecha" id="prov-calif" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
+                  <option value="">Sin calificar</option>
+                  {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{estrellas(n)} ({n} de 5)</option>)}
+                </select>
+              </Campo>
+            </Rejilla>
+            {editingId && (
+              <p className="cc-ayuda" style={{ marginTop: 10 }}>
+                Los documentos del proveedor (cédula, RUC, certificados) se adjuntan con el clip <Paperclip size={12} style={{ verticalAlign: '-2px' }} aria-hidden /> de su fila.
+              </p>
+            )}
+          </Seccion>
         </FormModal>
       )}
 
@@ -283,7 +277,7 @@ export default function SuppliersPage() {
         ) : errorCarga ? (
           <ErrorBanner mensaje={errorCarga} />
         ) : suppliers.length === 0 ? (
-          <div className="empty-state">Todavía no tienes proveedores. Crea el primero con «+ Nuevo proveedor» para poder registrar sus entregas.</div>
+          <div className="empty-state">Todavía no tienes proveedores. Crea el primero con «Nuevo proveedor» para poder registrar sus entregas.</div>
         ) : (
           tabla
         )}
@@ -291,7 +285,7 @@ export default function SuppliersPage() {
 
       {importando && (
         <ImportarCacaoModal
-          titulo="Importar proveedores desde Excel"
+          titulo="Importar proveedores"
           descripcion="Descarga la plantilla, llena un proveedor por fila (solo el nombre es obligatorio) y súbela. Antes de guardar verás qué filas entran, cuáles tienen error y cuáles ya existen (por identificación); no se crea nada hasta que confirmes."
           clave="importar-proveedores"
           etiquetaReferencia="Nombre"

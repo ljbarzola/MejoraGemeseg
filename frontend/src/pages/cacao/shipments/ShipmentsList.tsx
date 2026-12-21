@@ -1,68 +1,81 @@
 import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Plus, X } from 'lucide-react';
 import { getShipments } from '../../../services/cacao.service';
-import { formatDateEc } from '../utils';
+import { formatDateEc, formatNum, formatMoney } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { usePerm } from '../../../contexts/PermissionsContext';
+import { Codigo, Estado, type Tono } from '../ui';
+import { ShipmentFormModal } from './ShipmentForm';
+import '../cacao-ux-flujos.css';
+
+const codigoEmbarque = (id: number) => `EMB-${String(id).padStart(4, '0')}`;
 
 // Sin el permiso de Pagos y cobros no llega la cuenta por cobrar: el estado solo dice si el embarque sigue vigente.
-function getDisplayStatus(s: any, conDinero = true) {
-  if (s.status === 'CANCELLED') return { label: 'Anulado', bg: '#fed7d7', color: '#9b2c2c' };
-  if (!conDinero) return { label: 'Registrado', bg: '#c6f6d5', color: '#276749' };
-  if (s.receivable?.status === 'RECEIVED') return { label: 'Cobrado', bg: '#c6f6d5', color: '#276749' };
-  if (s.receivable?.status === 'PARTIAL') return { label: 'Parcial', bg: '#fefcbf', color: '#975a16' };
-  if (s.status === 'COMPLETED') return { label: 'Completado', bg: '#c6f6d5', color: '#276749' };
-  return { label: 'Pendiente', bg: '#fefcbf', color: '#975a16' };
+function getDisplayStatus(s: any, conDinero = true): { label: string; tono: Tono } {
+  if (s.status === 'CANCELLED') return { label: 'Anulado', tono: 'alerta' };
+  if (!conDinero) return { label: 'Registrado', tono: 'info' };
+  if (s.receivable?.status === 'RECEIVED') return { label: 'Cobrado', tono: 'ok' };
+  if (s.receivable?.status === 'PARTIAL') return { label: 'Parcial', tono: 'info' };
+  if (s.status === 'COMPLETED') return { label: 'Completado', tono: 'ok' };
+  return { label: 'Pendiente', tono: 'espera' };
 }
 
 export default function ShipmentsList() {
   const navigate = useNavigate();
   const { canView, canWrite } = usePerm();
   const conDinero = canView('CACAO_PAGOS');
+  const puedeCrear = canWrite('CACAO_PAGOS');
+  const [params, setParams] = useSearchParams();
+  // «Nuevo embarque» es una ventana encima de la lista; ?nueva=1 la abre (desde la guía o la ruta vieja /new).
+  const [creando, setCreando] = useState(params.get('nueva') === '1');
+  useEffect(() => {
+    if (params.get('nueva') === '1') { setCreando(true); params.delete('nueva'); setParams(params, { replace: true }); }
+  }, [params, setParams]);
   const [shipments, setShipments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  // Embarque recién creado: se avisa sobre la tabla con un enlace a su ficha.
+  const [creado, setCreado] = useState<number | null>(null);
 
-  useEffect(() => {
-    getShipments().then(setShipments).finally(() => setLoading(false));
-  }, []);
+  const load = () => getShipments().then(setShipments).catch((err) => console.error(err)).finally(() => setLoading(false));
+  useEffect(() => { void load(); }, []);
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
     clave: 'embarques',
     filas: shipments,
     idFila: (s) => s.id,
+    estiloFila: (s) => (s.status === 'CANCELLED' ? { opacity: 0.55 } : undefined),
     ordenInicial: 'id',
     direccionInicial: 'desc',
     principal: {
-      key: 'id', filtro: { tipo: 'texto', getValue: (s) => `EMB-${String(s.id).padStart(4, '0')}` }, excel: { valor: (s) => `EMB-${String(s.id).padStart(4, '0')}` }, ancho: 100,
-      label: 'ID',
+      key: 'id', filtro: { tipo: 'texto', getValue: (s) => codigoEmbarque(s.id) }, excel: { valor: (s) => codigoEmbarque(s.id) }, ancho: 120,
+      label: 'Código',
       orden: (s) => s.id,
-      celda: (s) => (
-        <span style={{ fontFamily: 'monospace', fontWeight: 600, color: '#2f855a' }}>EMB-{String(s.id).padStart(4, '0')}</span>
-      ),
+      celda: (s) => <Codigo>{codigoEmbarque(s.id)}</Codigo>,
     },
     columnas: [
-      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
-      { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (s) => (s.client?.name ? { valor: String(s.client.id ?? s.client.name), etiqueta: s.client.name } : null) }, ancho: 200, label: 'Cliente', orden: (s) => s.client?.name, celda: (s) => s.client?.name || '—' },
-      { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 150, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => s.contractRef },
+      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 120, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
+      { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (s) => (s.client?.name ? { valor: String(s.client.id ?? s.client.name), etiqueta: s.client.name } : null) }, ancho: 130, label: 'Cliente', orden: (s) => s.client?.name, celda: (s) => s.client?.name || '—' },
+      { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 140, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => <Codigo>{s.contractRef}</Codigo> },
       // `totalWeight` está en la unidad del embarque (sacos, quintales…); los kilos van en `totalWeightKg`.
-      { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso Total (kg)' }, label: 'Peso Total', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${(s.totalWeightKg ?? s.totalWeight).toLocaleString()} kg` },
-      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo Total ($)' }, label: 'Costo Total', orden: (s) => s.totalCost, celda: (s) => `$${s.totalCost.toFixed(2)}` },
-      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}/kg`, getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio Venta ($/kg)' }, label: 'Precio Venta', orden: (s) => s.salePrice, celda: (s) => `$${s.salePrice.toFixed(2)}/kg` },
+      { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso total (kg)' }, ancho: 120, derecha: true, label: 'Peso', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${formatNum(s.totalWeightKg ?? s.totalWeight)} kg` },
+      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo total ($)' }, ancho: 130, derecha: true, ocultaPorDefecto: true, label: 'Costo total', orden: (s) => s.totalCost, celda: (s) => formatMoney(s.totalCost) },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${formatMoney(n)}/kg`, getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 112, derecha: true, label: 'Precio', orden: (s) => s.salePrice, celda: (s) => `${formatMoney(s.salePrice)}/kg` },
       {
-        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' },
+        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, ancho: 125, derecha: true,
         label: 'Margen',
         orden: (s) => s.margin,
-        celda: (s) => <span style={{ color: s.margin >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{s.margin}%</span>,
+        celda: (s) => <span className={s.margin < 0 ? 'cc-neg' : undefined}>{formatNum(s.margin)}%</span>,
       },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['Registrado', 'Pendiente', 'Parcial', 'Completado', 'Cobrado'], getValues: (s) => getDisplayStatus(s, conDinero).label }, ancho: 120,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['Registrado', 'Pendiente', 'Parcial', 'Completado', 'Cobrado', 'Anulado'], getValues: (s) => getDisplayStatus(s, conDinero).label }, ancho: 140,
         label: 'Estado',
         orden: (s) => getDisplayStatus(s, conDinero).label,
         celda: (s) => {
           const st = getDisplayStatus(s, conDinero);
-          return <span className="status-badge" style={{ backgroundColor: st.bg, color: st.color }}>{st.label}</span>;
+          return <Estado tono={st.tono}>{st.label}</Estado>;
         },
       },
     ],
@@ -79,7 +92,7 @@ export default function ShipmentsList() {
         description={conDinero ? 'Ventas y exportaciones. Cada embarque descuenta el inventario y genera su cuenta por cobrar.' : 'Ventas y exportaciones: qué cacao salió, de qué lotes y para qué cliente.'}
         actions={
           <>
-            {canWrite('CACAO_PAGOS') && <button className="auth-btn" onClick={() => navigate('/cacao/shipments/new')}>+ Nuevo Embarque</button>}
+            {puedeCrear && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setCreando(true)}><Plus size={16} aria-hidden /> Nuevo embarque</button>}
           </>
         }
       />
@@ -93,15 +106,30 @@ export default function ShipmentsList() {
         </div>
       </div>
 
+      {creado !== null && (
+        <div className="cc-exito" role="status">
+          <span>Embarque <Codigo>{codigoEmbarque(creado)}</Codigo> creado: el inventario ya está descontado.</span>
+          <Link className="enlace-tabla" to={`/cacao/shipments/${creado}`} state={{ from: '/cacao/shipments' }}>Ver detalle</Link>
+          <button type="button" className="btn-secondary icon-btn" onClick={() => setCreado(null)} title="Cerrar aviso" aria-label="Cerrar aviso"><X size={14} aria-hidden /></button>
+        </div>
+      )}
+
       <div className="admin-section">
         {loading ? (
-          <div className="loading-state">Cargando embarques...</div>
+          <div className="loading-state">Cargando embarques…</div>
         ) : shipments.length === 0 ? (
-          <div className="empty-state">Todavía no hay embarques. Cuando vendas cacao a un cliente, regístralo con «+ Nuevo Embarque»: descuenta del inventario y crea la cuenta por cobrar.</div>
+          <div className="empty-state">Todavía no hay embarques. Cuando vendas cacao a un cliente, regístralo con «Nuevo embarque»: descuenta del inventario y crea la cuenta por cobrar.</div>
         ) : (
           tabla
         )}
       </div>
+
+      {creando && puedeCrear && (
+        <ShipmentFormModal
+          onClose={() => setCreando(false)}
+          onCreated={(id) => { setCreando(false); setCreado(id); void load(); }}
+        />
+      )}
     </div>
   );
 }

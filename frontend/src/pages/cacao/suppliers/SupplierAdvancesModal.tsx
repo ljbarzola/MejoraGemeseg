@@ -8,6 +8,9 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import PromptDialog from '../../../components/common/PromptDialog';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from '../utils';
+import { Seccion, Rejilla, Campo, Estado } from '../ui';
+import '../../../components/common/select-flecha.css';
+import '../cacao-pagos.css';
 
 function hoy() {
   const d = new Date();
@@ -61,6 +64,7 @@ export default function SupplierAdvancesModal({
       setData(await getSupplierAdvances(supplierId));
       onChange();
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo registrar el anticipo. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
@@ -80,56 +84,50 @@ export default function SupplierAdvancesModal({
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-md cc-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Anticipos de {supplierName}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
         <div className="modal-body">
-          <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
             Dinero que le adelantaste. Al crear una liquidación de este proveedor se propone descontarlo de lo que se le debe pagar.
           </p>
           <ErrorBanner mensaje={error} />
 
-          <div style={{ padding: '12px 16px', backgroundColor: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 8 }}>
-            <div style={{ fontSize: 12, color: '#276749', fontWeight: 600, textTransform: 'uppercase' }}>Saldo disponible</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#22543d' }}>{data ? formatMoney(data.saldo) : '…'}</div>
+          <div className="cp-saldo">
+            <span>Saldo disponible</span>
+            <strong>{data ? formatMoney(data.saldo) : '…'}</strong>
           </div>
 
-          <div className="form-section-title">Registrar un anticipo</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Fecha *</label>
-              <DateInput value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
+          <Seccion titulo="Registrar un anticipo">
+            <Rejilla>
+              <Campo etiqueta="Fecha" obligatorio ancho={4}>
+                <DateInput value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
+              </Campo>
+              <Campo etiqueta="Monto ($)" htmlFor="ant-monto" obligatorio ancho={4}>
+                <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Cómo se entregó" htmlFor="ant-metodo" ancho={4}>
+                <select id="ant-metodo" className="select-flecha" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
+                  <option value="TRANSFER">Transferencia</option>
+                  <option value="CASH">Efectivo</option>
+                  <option value="CHECK">Cheque</option>
+                </select>
+              </Campo>
+              <Campo etiqueta="Referencia" htmlFor="ant-ref" ancho={6}>
+                <input id="ant-ref" type="text" maxLength={120} autoComplete="off" placeholder="N.º de transferencia o cheque" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Nota" htmlFor="ant-nota" ancho={6}>
+                <input id="ant-nota" type="text" maxLength={300} autoComplete="off" placeholder="Para qué fue el adelanto" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </Campo>
+            </Rejilla>
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="auth-btn" onClick={registrar} disabled={saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
             </div>
-            <div className="form-group">
-              <label htmlFor="ant-monto">Monto ($) *</label>
-              <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="ant-metodo">Cómo se entregó</label>
-              <select id="ant-metodo" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CASH">Efectivo</option>
-                <option value="CHECK">Cheque</option>
-              </select>
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="ant-ref">Referencia</label>
-              <input id="ant-ref" type="text" maxLength={120} autoComplete="off" placeholder="N.º de transferencia o cheque" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="ant-nota">Nota</label>
-              <input id="ant-nota" type="text" maxLength={300} autoComplete="off" placeholder="Para qué fue el adelanto" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </div>
-          </div>
-          <div>
-            <button type="button" className="auth-btn" onClick={registrar} disabled={saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
-          </div>
+          </Seccion>
 
-          <div className="form-section-title">Movimientos</div>
+          <Seccion titulo="Movimientos">
           {!data ? (
             <div className="loading-state">Cargando anticipos...</div>
           ) : data.anticipos.length === 0 ? (
@@ -138,16 +136,16 @@ export default function SupplierAdvancesModal({
             <div className="tasks-table-wrapper">
               <table className="tasks-table">
                 <thead>
-                  <tr><th>Fecha</th><th>Monto</th><th>Cómo</th><th>Referencia</th><th>Estado</th><th className="col-acciones"><span className="visually-hidden">Acciones</span></th></tr>
+                  <tr><th>Fecha</th><th className="cc-num">Monto</th><th>Cómo</th><th>Referencia</th><th>Estado</th><th className="col-acciones"><span className="visually-hidden">Acciones</span></th></tr>
                 </thead>
                 <tbody>
                   {data.anticipos.map((a) => (
-                    <tr key={a.id} style={a.voidedAt ? { opacity: 0.55 } : undefined}>
+                    <tr key={a.id} className={a.voidedAt ? 'cp-anulado' : undefined}>
                       <td>{formatDateEc(a.date)}</td>
-                      <td style={{ fontWeight: 700 }}>{formatMoney(a.amount)}</td>
+                      <td className="cc-num">{a.voidedAt ? <s>{formatMoney(a.amount)}</s> : <strong>{formatMoney(a.amount)}</strong>}</td>
                       <td>{PAYMENT_METHOD_LABEL[a.method] || a.method}</td>
                       <td><span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span></td>
-                      <td>{a.voidedAt ? <span title={a.voidReason || undefined}>Anulado</span> : 'Vigente'}</td>
+                      <td>{a.voidedAt ? <Estado tono="neutro" title={a.voidReason || undefined}>Anulado</Estado> : <Estado tono="ok">Vigente</Estado>}</td>
                       <td className="col-acciones">
                         {!a.voidedAt ? (
                           <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
@@ -160,6 +158,7 @@ export default function SupplierAdvancesModal({
               </table>
             </div>
           )}
+          </Seccion>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>

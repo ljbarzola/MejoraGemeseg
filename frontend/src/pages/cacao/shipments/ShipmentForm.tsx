@@ -1,31 +1,45 @@
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Navigate } from 'react-router-dom';
+import { Plus, Trash2 } from 'lucide-react';
 import { getClients, getLots, createShipment, getUnitConfig, getNextShipmentId, getCacaoConfig } from '../../../services/cacao.service';
-import { apiErrorMessage } from '../utils';
+import { apiErrorMessage, formatNum, formatMoney } from '../utils';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
-import { Trash2 } from 'lucide-react';
+import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL, KG_POR_QUINTAL } from '../useCacaoUnidades';
-import ErrorBanner from '../../../components/common/ErrorBanner';
+import { Seccion, Rejilla, Campo, ResumenItem, Codigo } from '../ui';
+import '../cacao-ux-flujos.css';
 
-// Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
+// Toneladas, quintales y kilos son universales; el peso del saco es el de cada empresa (Cacao → Configuración).
 const UNIT_FACTORS: Record<string, number> = { TON: 1000, QQ: KG_POR_QUINTAL, KG: 1 };
 function round4(n: number) { return Math.round(n * 10000) / 10000; }
 function getTodayLocal() {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function ShipmentForm() {
-  const navigate = useNavigate();
-  const location = useLocation();
+/**
+ * La ruta vieja /cacao/shipments/new ya no es una pantalla: abre la ventana «Nuevo embarque» encima de la lista
+ * (2026-12-21, rediseño). Así siguen funcionando los enlaces guardados y la guía del módulo.
+ */
+export default function NuevoEmbarqueRuta() {
+  return <Navigate to="/cacao/shipments?nueva=1" replace />;
+}
+
+/**
+ * Ventana «Nuevo embarque»: una venta de cacao. Descuenta los kilos de cada lote en el inventario y crea la
+ * cuenta por cobrar. Secciones: Datos del embarque · Lotes que se embarcan. Los totales quedan fijos abajo.
+ */
+export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
   const [clients, setClients] = useState<any[]>([]);
   const [lots, setLots] = useState<any[]>([]);
   const [unitConfigs, setUnitConfigs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [createdId, setCreatedId] = useState<number | null>(null);
   const [nextIdCode, setNextIdCode] = useState<string | null>(null);
   const [form, setForm] = useState({
     date: getTodayLocal(),
@@ -37,8 +51,7 @@ export default function ShipmentForm() {
   });
   const [selectedLots, setSelectedLots] = useState<{ lotId: number; quantity: string; unitCost: number }[]>([]);
   const isDirty = useRef(false);
-  const [showUnsaved, setShowUnsaved] = useState(false);
-  const pendingNav = useRef<(() => void) | null>(null);
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
   const [confirmandoMargenNegativo, setConfirmandoMargenNegativo] = useState(false);
 
   useEffect(() => {
@@ -47,19 +60,12 @@ export default function ShipmentForm() {
         setClients(c);
         setLots(l);
         setUnitConfigs(uc);
-        setNextIdCode(nid.code);
+        setNextIdCode(nid?.code ?? null);
         // El plazo de cobro arranca con el que la empresa configuró; este embarque puede cambiarlo.
-        setForm(prev => ({ ...prev, dueDays: String(cfg.plazoCobroDias) }));
+        setForm((prev) => ({ ...prev, dueDays: String(cfg.plazoCobroDias) }));
       })
+      .catch((err) => { console.error(err); setErrorCarga(apiErrorMessage(err, 'No se pudieron cargar los clientes y los lotes. Cierra la ventana e inténtalo de nuevo.')); })
       .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (isDirty.current) { e.preventDefault(); }
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
   }, []);
 
   function setField(field: string, value: string) {
@@ -67,28 +73,18 @@ export default function ShipmentForm() {
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function confirmNavigate(go: () => void) {
-    if (isDirty.current) {
-      pendingNav.current = go;
-      setShowUnsaved(true);
-    } else {
-      go();
-    }
-  }
+  const cerrar = () => { if (isDirty.current) setConfirmarSalir(true); else onClose(); };
 
   const kgPorSaco: number | null = unitConfigs.find((c: any) => c.isDefault)?.kgPerUnit ?? null;
-  const getUnitFactor = () => {
-    if (form.unitOfMeasure === 'SACO') return kgPorSaco ?? 1;
-    return UNIT_FACTORS[form.unitOfMeasure] || 1;
-  };
-
-  const unitFactor = getUnitFactor();
+  const unitFactor = form.unitOfMeasure === 'SACO' ? (kgPorSaco ?? 1) : (UNIT_FACTORS[form.unitOfMeasure] || 1);
   const totalWeightInUnit = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0), 0);
   const totalWeightKg = totalWeightInUnit * unitFactor;
   const totalCost = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0) * sl.unitCost * unitFactor, 0);
   const salePrice = Number(form.salePrice) || 0;
   const salePricePerKg = totalWeightKg > 0 ? (totalWeightInUnit * salePrice * unitFactor) / totalWeightKg : salePrice;
   const margin = totalWeightKg > 0 && salePrice > 0 ? ((salePricePerKg - (totalCost / totalWeightKg)) / (totalCost / totalWeightKg) * 100).toFixed(1) : '0';
+  const unitAbbr = UNIT_ABBR[form.unitOfMeasure] || 'kg';
+  const isNotKg = form.unitOfMeasure !== 'KG';
 
   function addLot() {
     isDirty.current = true;
@@ -101,9 +97,7 @@ export default function ShipmentForm() {
     if (field === 'lotId') {
       updated[index].lotId = Number(value);
       const lot = lots.find((l) => l.id === Number(value));
-      if (lot) {
-        updated[index].unitCost = lot.averageCost;
-      }
+      if (lot) updated[index].unitCost = lot.averageCost;
     } else {
       (updated[index] as any)[field] = value;
     }
@@ -115,19 +109,36 @@ export default function ShipmentForm() {
     setSelectedLots(selectedLots.filter((_, i) => i !== index));
   }
 
+  // Lo que impide guardar: se lista junto al botón («Falta: Cliente, Referencia») y cada nombre lleva al campo.
+  const faltan: FaltaFormulario[] = [];
+  if (!form.clientId) faltan.push({ id: 'emb-cliente', etiqueta: 'Cliente' });
+  if (!form.contractRef.trim()) faltan.push({ id: 'emb-referencia', etiqueta: 'Referencia' });
+  if (!form.salePrice || Number(form.salePrice) <= 0) faltan.push({ id: 'emb-precio', etiqueta: 'Precio de venta' });
+  const dueDays = Number(form.dueDays);
+  if (form.dueDays === '' || !Number.isInteger(dueDays) || dueDays < 0 || dueDays > 365) faltan.push({ id: 'emb-plazo', etiqueta: 'Plazo de cobro (0 a 365 días)' });
+  if (selectedLots.length === 0) faltan.push({ id: 'emb-agregar-lote', etiqueta: 'Al menos un lote' });
+  selectedLots.forEach((sl, i) => {
+    if (!sl.lotId) faltan.push({ id: `emb-lote-${i}`, etiqueta: `Lote de la fila ${i + 1}` });
+    else if (!sl.quantity || Number(sl.quantity) <= 0) faltan.push({ id: `emb-cant-${i}`, etiqueta: `Cantidad de la fila ${i + 1}` });
+    else {
+      const lot = lots.find((l) => l.id === sl.lotId);
+      if (lot && Number(sl.quantity) * unitFactor > lot.netWeight + 0.001) faltan.push({ id: `emb-cant-${i}`, etiqueta: `Cantidad excede el lote ${lot.code}`, tipo: 'revisar' });
+    }
+  });
+
   async function handleSubmit() {
+    if (faltan.length > 0) return;
     if (!form.clientId) { setError('El cliente es requerido'); return; }
     if (!form.contractRef.trim()) { setError('La referencia del contrato es requerida'); return; }
     if (!form.salePrice || Number(form.salePrice) <= 0) { setError('El precio de venta debe ser mayor a 0'); return; }
     if (selectedLots.length === 0) { setError('Debe agregar al menos un lote'); return; }
-    const dueDays = Number(form.dueDays);
     if (form.dueDays === '' || !Number.isInteger(dueDays) || dueDays < 0 || dueDays > 365) { setError('El plazo de cobro debe ser un número entero de días entre 0 y 365'); return; }
 
     for (const sl of selectedLots) {
       if (!sl.lotId) { setError('Debe seleccionar un lote en todas las filas'); return; }
       if (!sl.quantity || Number(sl.quantity) <= 0) { setError('La cantidad de cada lote debe ser mayor a 0'); return; }
       const lot = lots.find((l) => l.id === sl.lotId);
-      if (!lot) { setError(`Lote no encontrado`); return; }
+      if (!lot) { setError('Lote no encontrado'); return; }
       const quantityKg = Number(sl.quantity) * unitFactor;
       if (quantityKg > lot.netWeight + 0.001) {
         setError(`El lote ${lot.code} solo tiene ${lot.netWeight} kg disponibles. No puede enviar ${Number(sl.quantity)} ${UNIT_FULL[form.unitOfMeasure]} (${quantityKg.toFixed(0)} kg).`);
@@ -162,225 +173,176 @@ export default function ShipmentForm() {
         })),
       });
       isDirty.current = false;
-      setCreatedId(result.id);
+      onCreated(result.id);
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo crear el embarque. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
 
-  if (loading) return <div className="loading-state">Cargando datos...</div>;
+  const opcionesCliente = clients.map((c) => ({ value: String(c.id), label: c.name, detalle: c.idNumber ? `${c.idType || 'Identificación'} ${c.idNumber}` : 'Sin identificación' }));
+  const opcionesLote = lots.map((l) => {
+    const recvUnit = l.receptions?.[0]?.unitOfMeasure;
+    // Solo se aclara cuando el lote entró en otra unidad; «= kg» a secas no decía nada.
+    const recvAbbr = recvUnit && recvUnit !== 'KG' ? UNIT_ABBR[recvUnit] || recvUnit : null;
+    return {
+      value: l.id as number,
+      label: l.code,
+      detalle: `${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${formatMoney(l.averageCost)}/kg${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
+    };
+  });
 
-  if (createdId) {
-    return (
-      <div className="page-container">
-        <div className="page-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button className="cacao-back-btn" onClick={() => navigate('/cacao/shipments')}>← Volver</button>
-            <div>
-              <p className="page-eyebrow">CACAO</p>
-              <h1>Embarque Creado</h1>
-            </div>
-          </div>
-        </div>
-        <div className="page-card" style={{ textAlign: 'center', padding: '40px' }}>
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>✅</div>
-          <h2 style={{ fontSize: '22px', fontWeight: 700, color: '#276749', marginBottom: '8px' }}>Embarque creado exitosamente</h2>
-          <div style={{ fontSize: '28px', fontWeight: 800, color: '#2f855a', fontFamily: 'monospace', marginBottom: '24px' }}>EMB-{String(createdId).padStart(4, '0')}</div>
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-            <button className="btn-secondary" onClick={() => navigate('/cacao/shipments')}>Ver Embarques</button>
-            <button className="auth-btn" onClick={() => navigate(`/cacao/shipments/${createdId}`, { state: { from: '/cacao/shipments' } })}>Ver Detalle</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const unitAbbr = UNIT_ABBR[form.unitOfMeasure] || 'kg';
-  const isNotKg = form.unitOfMeasure !== 'KG';
+  const resumen = (
+    <>
+      <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatNum(totalWeightKg)} kg` : '—'} fuerte={totalWeightKg > 0} />
+      <ResumenItem etiqueta="Costo total" valor={totalCost > 0 ? formatMoney(totalCost) : '—'} />
+      <ResumenItem etiqueta="Margen" valor={totalWeightKg > 0 && salePrice > 0 && totalCost > 0 ? <span className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</span> : '—'} />
+    </>
+  );
 
   return (
-    <div className="page-container">
-      <div className="page-header-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => confirmNavigate(() => navigate(location.state?.from || '/cacao/shipments'))}>← Volver</button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>Nuevo Embarque</h1>
-          </div>
-        </div>
-      </div>
-
-      <div className="page-card">
-        <div className="cacao-form">
-          <ErrorBanner mensaje={error} />
-
-          {nextIdCode && (
-            <div style={{ padding: '16px 20px', backgroundColor: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <span style={{ fontSize: '20px' }}>🚢</span>
-              <div>
-                <div style={{ fontSize: '12px', color: '#2b6cb0', fontWeight: 600, textTransform: 'uppercase' }}>Embarque que se asignará</div>
-                <div style={{ fontSize: '22px', fontWeight: 800, color: '#2c5282', fontFamily: 'monospace' }}>{nextIdCode}</div>
-              </div>
-            </div>
-          )}
-
-          <div className="form-section-title">Datos del Embarque</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Fecha *</label>
-              <DateInput value={form.date} onChange={(v) => setField('date', v)} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="emb-1">Cliente *</label>
-              <select id="emb-1" value={form.clientId} onChange={(e) => setField('clientId', e.target.value)}>
-                <option value="">Seleccionar...</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.idNumber ? ` · ${c.idNumber}` : ''}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="emb-2">Referencia (Contrato) *</label>
-              <input id="emb-2" type="text" placeholder="Ej: CNT-2026-005" value={form.contractRef} onChange={(e) => setField('contractRef', e.target.value)} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="emb-3">Unidad de Venta (salida) *</label>
-              <select id="emb-3" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
-                <option value="KG">Kilogramos (KG)</option>
-                <option value="TON">Toneladas (T)</option>
-                <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(2)} kg)</option>
-                {kgPorSaco
-                  ? <option value="SACO">Sacos ({kgPorSaco} kg)</option>
-                  : <option value="SACO" disabled>Sacos (configura el peso del saco)</option>}
-              </select>
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <label htmlFor="emb-4">Precio Venta ($/kg) *</label>
-              <input id="emb-4" type="number" step="0.0001" min="0" value={form.salePrice} onChange={(e) => setField('salePrice', e.target.value)} />
-              <div style={{ fontSize: '12px', color: '#718096', marginTop: '4px' }}>Precio por kilogramo, sin importar la unidad en que se embarca</div>
-            </div>
-            <div className="form-group">
-              <label htmlFor="emb-5">Plazo de cobro (días) *</label>
-              <input id="emb-5" type="number" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
-              <div style={{ fontSize: '12px', color: '#718096', marginTop: '4px' }}>Arranca con el plazo de tu empresa (Cacao → Configuración)</div>
-            </div>
-          </div>
-
-          <div className="form-section-title">Lotes (cantidades en {UNIT_FULL[form.unitOfMeasure]})</div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <span style={{ fontSize: '13px', color: '#718096' }}>{selectedLots.length} lote(s) seleccionado(s) | Disponibles: {lots.length}</span>
-            <button className="btn-secondary" onClick={addLot}>+ Agregar Lote</button>
-          </div>
-          {selectedLots.map((sl, i) => {
-            const lot = lots.find((l) => l.id === sl.lotId);
-            const quantityKg = round4((Number(sl.quantity) || 0) * unitFactor);
-            const exceeds = lot && quantityKg > lot.netWeight + 0.001;
-            const receptionUnit = lot?.receptions?.[0]?.unitOfMeasure;
-            return (
-              <div key={i} style={{ marginBottom: '12px' }}>
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                  <select value={sl.lotId} onChange={(e) => updateLot(i, 'lotId', e.target.value)} style={{ flex: 2, borderColor: exceeds ? '#e53e3e' : undefined }}>
-                    <option value="">Seleccionar lote...</option>
-                    {lots.map((l) => {
-                      const recvUnit = l.receptions?.[0]?.unitOfMeasure;
-                      // Solo se aclara cuando el lote entró en otra unidad; «= kg» a secas no decía nada.
-                      const recvAbbr = recvUnit && recvUnit !== 'KG' ? UNIT_ABBR[recvUnit] || recvUnit : null;
-                      return (
-                        <option key={l.id} value={l.id}>
-                          {l.code} ({l.netWeight.toLocaleString()} kg{recvAbbr ? `, recibido en ${recvAbbr}` : ''} - ${l.averageCost.toFixed(2)}/kg){l.quality?.isFixedPrice ? ' [Fijo]' : ''}
-                        </option>
-                      );
-                    })}
+    <>
+      <FormModal
+        title="Nuevo embarque"
+        descripcion={nextIdCode ? undefined : 'Una venta de cacao: descuenta del inventario y crea su cuenta por cobrar.'}
+        tamano="lg"
+        className="cc-modal cc-modal--embarque"
+        onClose={cerrar}
+        onSubmit={handleSubmit}
+        submitLabel="Crear embarque"
+        saving={saving}
+        error={error || errorCarga}
+        faltan={loading ? [] : faltan}
+        resumen={resumen}
+      >
+        {nextIdCode && (
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
+            Al guardar se crea el embarque <Codigo>{nextIdCode}</Codigo>, se descuenta del inventario y se crea su cuenta por cobrar.
+          </p>
+        )}
+        {loading ? (
+          <div className="loading-state">Cargando clientes y lotes…</div>
+        ) : (
+          <>
+            <Seccion titulo="Datos del embarque">
+              <Rejilla>
+                <Campo etiqueta="Cliente" htmlFor="emb-cliente" obligatorio ancho={6}>
+                  <BuscadorSelect
+                    id="emb-cliente"
+                    value={form.clientId}
+                    options={opcionesCliente}
+                    onChange={(v) => setField('clientId', String(v))}
+                    placeholder="Busca por nombre o RUC / cédula"
+                    sinOpciones="No hay clientes: créalos en Clientes"
+                  />
+                </Campo>
+                <Campo etiqueta="Referencia (contrato)" htmlFor="emb-referencia" obligatorio ancho={3}>
+                  <input id="emb-referencia" type="text" autoComplete="off" placeholder="CNT-2026-005" value={form.contractRef} onChange={(e) => setField('contractRef', e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Fecha" obligatorio ancho={3}>
+                  <DateInput value={form.date} onChange={(v) => setField('date', v)} />
+                </Campo>
+                <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4}>
+                  <select id="emb-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
+                    <option value="KG">Kilogramos (kg)</option>
+                    <option value="TON">Toneladas (T)</option>
+                    <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(2)} kg)</option>
+                    {kgPorSaco
+                      ? <option value="SACO">Sacos ({kgPorSaco} kg)</option>
+                      : <option value="SACO" disabled>Sacos (configura el peso del saco)</option>}
                   </select>
-                  <input type="number" step="0.0001" min="0" placeholder={`Cant. ${unitAbbr}`} value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} style={{ flex: 1, borderColor: exceeds ? '#e53e3e' : undefined }} />
-                  {lot && <button type="button" className="btn-secondary" style={{ fontSize: '11px', padding: '4px 8px', whiteSpace: 'nowrap' }} onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight / unitFactor)))}>Usar todo</button>}
-                  <span style={{ fontSize: '13px', color: '#718096', minWidth: '120px', textAlign: 'right' }}>
-                    = {quantityKg.toFixed(0)} kg
-                  </span>
-                  <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label="Quitar lote"><Trash2 size={14} /></button>
-                  {exceeds && <span style={{ color: '#e53e3e', fontSize: '11px', fontWeight: 700, whiteSpace: 'nowrap' }}>¡Excede {lot.netWeight}kg!</span>}
-                </div>
-                {/* Per-lot conversion display */}
-                {isNotKg && Number(sl.quantity) > 0 && lot && (
-                  <div style={{ fontSize: '12px', color: '#2b6cb0', marginLeft: '8px', marginTop: '4px' }}>
-                    {round4(Number(sl.quantity))} {unitAbbr} × {unitFactor} kg/{unitAbbr} = <strong>{quantityKg.toFixed(2)} kg</strong>
-                    {receptionUnit && receptionUnit !== form.unitOfMeasure && (
-                      <span style={{ color: '#718096', marginLeft: '8px' }}>(lote recibido en {UNIT_ABBR[receptionUnit] || receptionUnit})</span>
-                    )}
+                </Campo>
+                <Campo etiqueta="Precio de venta ($/kg)" htmlFor="emb-precio" obligatorio ancho={4} ayuda="Por kilogramo, sin importar la unidad en que se embarca.">
+                  <input id="emb-precio" type="number" inputMode="decimal" step="0.0001" min="0" value={form.salePrice} onChange={(e) => setField('salePrice', e.target.value)} />
+                </Campo>
+                <Campo etiqueta="Plazo de cobro (días)" htmlFor="emb-plazo" obligatorio ancho={4} ayuda="Arranca con el plazo de tu empresa (Cacao → Configuración).">
+                  <input id="emb-plazo" type="number" inputMode="numeric" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
+                </Campo>
+              </Rejilla>
+            </Seccion>
+
+            <Seccion titulo={`Lotes que se embarcan (cantidades en ${(UNIT_FULL[form.unitOfMeasure] || 'kilogramos').toLowerCase()})`} nota={`${selectedLots.length} elegido${selectedLots.length === 1 ? '' : 's'} · ${lots.length} disponible${lots.length === 1 ? '' : 's'}`}>
+              <div className="cc-lotes">
+                {selectedLots.length === 0 ? (
+                  <div className="cc-lotes-vacio">Todavía no elegiste ningún lote. Agrega uno para indicar cuánto cacao sale.</div>
+                ) : (
+                  <div className="cc-lote-fila cc-lote-fila--cab" aria-hidden>
+                    <span>Lote</span><span>Cantidad ({unitAbbr})</span><span /><span>En kilos</span><span />
                   </div>
                 )}
+                {selectedLots.map((sl, i) => {
+                  const lot = lots.find((l) => l.id === sl.lotId);
+                  const quantityKg = round4((Number(sl.quantity) || 0) * unitFactor);
+                  const exceeds = lot && quantityKg > lot.netWeight + 0.001;
+                  const receptionUnit = lot?.receptions?.[0]?.unitOfMeasure;
+                  return (
+                    <div key={i}>
+                      <div className="cc-lote-fila">
+                        <BuscadorSelect
+                          id={`emb-lote-${i}`}
+                          value={sl.lotId || ''}
+                          options={opcionesLote}
+                          onChange={(v) => updateLot(i, 'lotId', v)}
+                          placeholder="Busca un lote"
+                          sinOpciones="No hay lotes con existencia"
+                        />
+                        <div className="form-group" style={{ margin: 0 }}>
+                          <input id={`emb-cant-${i}`} type="number" inputMode="decimal" step="0.0001" min="0" aria-label={`Cantidad de la fila ${i + 1} en ${unitAbbr}`} placeholder={unitAbbr} className={exceeds ? 'input-error' : undefined} value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} />
+                        </div>
+                        {lot ? (
+                          <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight / unitFactor)))}>Usar todo</button>
+                        ) : <span />}
+                        <span className="cc-lote-kg">{quantityKg > 0 ? `${formatNum(quantityKg)} kg` : '—'}</span>
+                        <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label={`Quitar la fila ${i + 1}`}><Trash2 size={15} aria-hidden /></button>
+                      </div>
+                      {exceeds && <p className="cc-lote-aviso cc-lote-aviso--error">Excede lo disponible del lote: {formatNum(lot.netWeight)} kg.</p>}
+                      {!exceeds && isNotKg && Number(sl.quantity) > 0 && lot && (
+                        <p className="cc-lote-aviso">
+                          {formatNum(Number(sl.quantity), 4)} {unitAbbr} × {formatNum(unitFactor, 4)} kg/{unitAbbr} = {formatNum(quantityKg)} kg
+                          {receptionUnit && receptionUnit !== form.unitOfMeasure && ` (lote recibido en ${UNIT_ABBR[receptionUnit] || receptionUnit})`}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+                <button id="emb-agregar-lote" type="button" className="btn-secondary cc-agregar" onClick={addLot}>
+                  <Plus size={14} aria-hidden /> Agregar lote
+                </button>
               </div>
-            );
-          })}
 
-          {/* CONVERSION VISUAL */}
-          {totalWeightInUnit > 0 && (
-            <div style={{
-              padding: '20px 24px',
-              backgroundColor: isNotKg ? '#ebf8ff' : '#f0fff4',
-              border: `2px solid ${isNotKg ? '#90cdf4' : '#9ae6b4'}`,
-              borderRadius: '12px',
-              marginTop: '12px',
-            }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: isNotKg ? '#2b6cb0' : '#276749', textTransform: 'uppercase', marginBottom: '12px', letterSpacing: '0.5px' }}>
-                {isNotKg ? '🔄 Conversión de Salida a Kilogramos (para kárdex)' : '✅ Cantidades en kilogramos'}
-              </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', marginBottom: '6px' }}>
-                <span style={{ color: '#4a5568' }}>Peso Total a enviar:</span>
-                <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{totalWeightInUnit.toLocaleString()} {unitAbbr}</span>
-                {isNotKg && (
-                  <>
-                    <span style={{ color: '#718096', fontSize: '18px' }}>×</span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{unitFactor.toLocaleString()} kg/{unitAbbr}</span>
-                    <span style={{ color: '#718096' }}>=</span>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '16px', color: '#2b6cb0' }}>{totalWeightKg.toLocaleString()} kg</span>
-                  </>
-                )}
-              </div>
-              <div style={{ fontSize: '12px', color: '#718096', marginBottom: '8px' }}>
-                El kárdex registrará una salida de {totalWeightKg.toLocaleString()} kg de los lotes seleccionados.
-              </div>
-
-              <div style={{ display: 'flex', gap: '32px', fontSize: '14px', flexWrap: 'wrap', borderTop: `1px solid ${isNotKg ? '#bee3f8' : '#c6f6d5'}`, paddingTop: '10px' }}>
-                <div><strong>Costo Total:</strong> ${totalCost.toFixed(2)}</div>
-                <div><strong>Margen:</strong> <span style={{ color: Number(margin) >= 0 ? '#38a169' : '#e53e3e', fontWeight: 600 }}>{margin}%</span></div>
-              </div>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
-            <button className="btn-secondary" onClick={() => confirmNavigate(() => navigate('/cacao/shipments'))}>Cancelar</button>
-            <button className="auth-btn" onClick={handleSubmit} disabled={saving}>{saving ? 'Guardando...' : 'Crear Embarque'}</button>
-          </div>
-        </div>
-      </div>
-
-      {showUnsaved && (
-        <div className="unsaved-dialog-overlay" onClick={() => { setShowUnsaved(false); pendingNav.current = null; }}>
-          <div className="unsaved-dialog" onClick={(e) => e.stopPropagation()}>
-            <h3>Cambios sin guardar</h3>
-            <p>Tienes datos sin guardar. ¿Qué deseas hacer?</p>
-            <div className="unsaved-dialog-actions">
-              <button className="btn-secondary" onClick={() => { setShowUnsaved(false); pendingNav.current = null; }}>Seguir editando</button>
-              <button className="btn-danger" onClick={() => { isDirty.current = false; pendingNav.current?.(); setShowUnsaved(false); }}>Descartar</button>
-              <button className="auth-btn" onClick={() => { setShowUnsaved(false); handleSubmit(); }}>Guardar</button>
-            </div>
-          </div>
-        </div>
-      )}
+              {totalWeightInUnit > 0 && (
+                <div className="cc-nota" style={{ marginTop: 12 }}>
+                  <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 4)} {unitAbbr}</strong></span>
+                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatNum(unitFactor, 4)} kg</strong></span>}
+                  <span>El kárdex registrará una salida de <strong>{formatNum(totalWeightKg)} kg</strong> de los lotes elegidos.</span>
+                </div>
+              )}
+            </Seccion>
+          </>
+        )}
+      </FormModal>
 
       {confirmandoMargenNegativo && (
         <ConfirmDialog
           title="Margen negativo"
-          message="El margen es negativo. ¿Desea continuar de todas formas?"
+          message="El margen es negativo: se vende por debajo del costo. ¿Quieres continuar de todas formas?"
           confirmLabel="Sí, continuar"
+          cancelLabel="Corregir"
           onConfirm={confirmarCrearEmbarque}
           onCancel={() => setConfirmandoMargenNegativo(false)}
         />
       )}
-    </div>
+      {confirmarSalir && (
+        <ConfirmDialog
+          title="¿Descartar el embarque?"
+          message="Escribiste datos que todavía no se guardaron. Si cierras la ventana se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmarSalir(false); isDirty.current = false; onClose(); }}
+          onCancel={() => setConfirmarSalir(false)}
+        />
+      )}
+    </>
   );
 }
