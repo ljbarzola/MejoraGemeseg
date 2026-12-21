@@ -5,6 +5,7 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ExportTableButton from '../common/ExportTableButton';
 import EntregarModal from '../contratacion-publica/EntregarModal';
+import AvisoExito from '../../pages/operaciones/inventario/AvisoExito';
 import RevisionPanel from '../contratacion-publica/RevisionPanel';
 import RowActionsMenu from '../common/RowActionsMenu';
 import { AplicaCelda, MarcaRepite } from './AplicaCelda';
@@ -44,6 +45,7 @@ export default function PorEntregarTabla({
   const [search, setSearch] = useState('');
   const [foco, setFoco] = useState<Foco>(null);
   const [entregando, setEntregando] = useState<CPDocumentoBandeja | null>(null);
+  const [aviso, setAviso] = useState('');
   const [viendoId, setViendoId] = useState<number | null>(null);
 
   const enSemana = (f: CPDocumentoBandeja) => !f.vencida && diasDesdeHoy(f.fechaLimite) <= 7;
@@ -90,6 +92,7 @@ export default function PorEntregarTabla({
 
   return (
     <>
+      {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
       <div className="dash-kpis doc-kpis" role="group" aria-label="Filtrar lo que te pidieron">
         {kpi('atrasados', 'Atrasados', cifras.atrasados, cifras.atrasados ? 'Pasó la fecha límite' : 'Nada atrasado', 'rojo')}
         {kpi('semana', 'Vencen esta semana', cifras.semana, 'Fecha límite en 7 días o menos', 'ambar')}
@@ -160,7 +163,7 @@ export default function PorEntregarTabla({
                       </td>
                       <td>
                         <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
-                        {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub truncate" style={{ color: '#c53030' }} title={f.motivoRechazo}>{f.motivoRechazo}</span>}
+                        {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub doc-partir" style={{ color: '#c53030' }}>{f.motivoRechazo}</span>}
                       </td>
                       <td className="col-acciones doc-col-acciones">
                         <div className="doc-acciones">
@@ -198,7 +201,7 @@ export default function PorEntregarTabla({
         <EntregarModal
           entrega={entregando}
           onCancel={() => setEntregando(null)}
-          onEntregada={() => { setEntregando(null); onRecargar(); }}
+          onEntregada={() => { setAviso(`Entregaste «${entregando.nombre}». Quien lo pidió ya puede revisarlo.`); setEntregando(null); onRecargar(); }}
         />
       )}
     </>

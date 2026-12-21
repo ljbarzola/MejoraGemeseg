@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
-import FileOrLinkInput from '../common/FileOrLinkInput';
+import { CheckCircle2, Upload, X } from 'lucide-react';
+import { formatBytes } from '../../utils/formatoCampo';
+import '../documentos/biblioteca/documentos.css';
 import ErrorBanner from '../common/ErrorBanner';
 import HistorialEntrega from './HistorialEntrega';
 import { getVigentes } from '../../services/documentos.service';
@@ -26,6 +27,9 @@ export interface DocumentoPorEntregar {
   renovacion?: boolean;
 }
 
+/** Mismo límite que «Subir documento» y que el servidor (2026-12-21). */
+const MAX_ENTREGA_BYTES = 10 * 1024 * 1024;
+
 export default function EntregarModal({
   entrega,
   onCancel,
@@ -46,7 +50,11 @@ export default function EntregarModal({
   const puedeNota = !entrega.tipoExigeArchivo;
   const puedeVigente = !!entrega.tipoId && !entrega.renovacion && vigentes.length > 0;
   const [origen, setOrigen] = useState<'ARCHIVO' | 'ENLACE'>('ARCHIVO');
-  const subioArchivo = useRef(false);
+  // Subir archivo o pegar enlace (2026-12-21): el mismo botón «Elegir archivo» de «Subir documento», sin el campo del navegador.
+  const [subido, setSubido] = useState<{ nombre: string; peso: number } | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
+  const [errorArchivo, setErrorArchivo] = useState('');
+  const archivoRef = useRef<HTMLInputElement>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   // Con un archivo anterior en Drive hay que decidir qué hacer con él. Sin opción
@@ -64,7 +72,7 @@ export default function EntregarModal({
 
   const entregar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (modo === 'archivo' && !url.trim()) { setError('Sube un archivo o pega un enlace.'); return; }
+    if (modo === 'archivo' && !url.trim()) { setErrorArchivo(origen === 'ARCHIVO' ? 'Elige el archivo que entregas.' : 'Pega el enlace del documento.'); return; }
     if (modo === 'nota' && nota.trim().length < 3) { setError('Escribe una nota que diga qué entregas (por ejemplo «Carpeta lista en la oficina»).'); return; }
     if (modo === 'vigente' && versionElegida === null) { setError('Elige cuál documento vigente entregas.'); return; }
     if (hayAnterior && !queHacerConAnterior) {
@@ -111,14 +119,12 @@ export default function EntregarModal({
                 Fue rechazado: {entrega.motivoRechazo}
               </div>
             )}
-            <div style={{ marginBottom: 12 }}>
-              <HistorialEntrega entregaId={entrega.id} ocultarSiVacio />
-            </div>
+            <HistorialEntrega entregaId={entrega.id} ocultarSiVacio />
             {(puedeNota || puedeVigente) && (
-              <div role="group" aria-label="Cómo entregarlo" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                <button type="button" className={modo === 'archivo' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'archivo'} onClick={() => { setModo('archivo'); setError(''); }}>Archivo o enlace</button>
-                {puedeVigente && <button type="button" className={modo === 'vigente' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'vigente'} onClick={() => { setModo('vigente'); setError(''); }}>Usar el vigente</button>}
-                {puedeNota && <button type="button" className={modo === 'nota' ? 'btn-secondary active' : 'btn-secondary'} aria-pressed={modo === 'nota'} onClick={() => { setModo('nota'); setError(''); }}>Solo una nota</button>}
+              <div role="group" aria-label="Cómo entregarlo" className="doc-seg" style={{ margin: '12px 0' }}>
+                <button type="button" aria-pressed={modo === 'archivo'} onClick={() => { setModo('archivo'); setError(''); }}>Archivo o enlace</button>
+                {puedeVigente && <button type="button" aria-pressed={modo === 'vigente'} onClick={() => { setModo('vigente'); setError(''); }}>Usar el vigente</button>}
+                {puedeNota && <button type="button" aria-pressed={modo === 'nota'} onClick={() => { setModo('nota'); setError(''); }}>Solo una nota</button>}
               </div>
             )}
             {modo === 'nota' && (
@@ -146,24 +152,57 @@ export default function EntregarModal({
               </div>
             )}
             <div className="form-group" style={modo === 'archivo' ? undefined : { display: 'none' }}>
-              <label>Archivo o enlace *</label>
-              <FileOrLinkInput
-                value={url}
-                defaultMode="file"
-                accept={ARCHIVOS_ACEPTADOS}
-                onChange={(valor) => {
-                  setUrl(valor);
-                  if (subioArchivo.current) { subioArchivo.current = false; setOrigen('ARCHIVO'); }
-                  else setOrigen('ENLACE');
-                }}
-                uploadFn={(file) => {
-                  subioArchivo.current = true;
-                  return subirArchivoEntrega(entrega.id, file).catch((err) => {
-                    subioArchivo.current = false;
-                    throw err;
-                  });
-                }}
-              />
+              <label htmlFor="entregar-archivo">{origen === 'ARCHIVO' ? 'Archivo *' : 'Enlace *'}</label>
+              <div className="doc-seg" role="group" aria-label="Archivo o enlace" style={{ marginBottom: 8, maxWidth: 320 }}>
+                <button type="button" aria-pressed={origen === 'ARCHIVO'} onClick={() => { if (origen !== 'ARCHIVO') { setOrigen('ARCHIVO'); setUrl(''); setErrorArchivo(''); } }}>Subir archivo</button>
+                <button type="button" aria-pressed={origen === 'ENLACE'} onClick={() => { if (origen !== 'ENLACE') { setOrigen('ENLACE'); setUrl(''); setSubido(null); setErrorArchivo(''); } }}>Pegar enlace</button>
+              </div>
+              {origen === 'ARCHIVO' ? (
+                <div id="entregar-archivo" tabIndex={-1} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <input
+                    ref={archivoRef}
+                    type="file"
+                    accept={ARCHIVOS_ACEPTADOS}
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      e.target.value = '';
+                      if (!f) return;
+                      if (f.size > MAX_ENTREGA_BYTES) { setErrorArchivo('El archivo pesa más de 10 MB. Reduce su tamaño e inténtalo de nuevo.'); return; }
+                      if (f.size === 0) { setErrorArchivo('El archivo está vacío.'); return; }
+                      setErrorArchivo('');
+                      setSubiendo(true);
+                      try {
+                        const r = await subirArchivoEntrega(entrega.id, f);
+                        setUrl(r.url);
+                        setSubido({ nombre: f.name, peso: f.size });
+                      } catch (err) {
+                        console.error(err);
+                        setUrl('');
+                        setSubido(null);
+                        setErrorArchivo(mensajeError(err, 'No se pudo subir el archivo. Inténtalo de nuevo.'));
+                      } finally {
+                        setSubiendo(false);
+                      }
+                    }}
+                  />
+                  <button type="button" className="btn-secondary" onClick={() => archivoRef.current?.click()} disabled={subiendo}>
+                    <Upload size={15} /> {subiendo ? 'Subiendo…' : subido ? 'Cambiar archivo' : 'Elegir archivo'}
+                  </button>
+                  {subido ? (
+                    <>
+                      <CheckCircle2 size={15} color="#2f855a" aria-hidden />
+                      <span style={{ fontSize: '0.85rem', fontWeight: 600, wordBreak: 'break-all' }}>{subido.nombre}</span>
+                      <span style={{ fontSize: '0.78rem', color: '#718096' }}>{formatBytes(subido.peso)}</span>
+                    </>
+                  ) : (
+                    <span style={{ fontSize: '0.78rem', color: '#718096' }}>PDF, Word, Excel, imagen o ZIP, hasta 10 MB.</span>
+                  )}
+                </div>
+              ) : (
+                <input id="entregar-archivo" type="url" value={url} onChange={(e) => { setUrl(e.target.value); setErrorArchivo(''); }} maxLength={2000} placeholder="https://…" />
+              )}
+              {errorArchivo && <div className="form-error" role="alert" style={{ fontSize: '0.8rem', marginTop: 6 }}>{errorArchivo}</div>}
               <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>
                 Lo más fácil es subir el archivo: quien lo revisa lo ve en el sistema sin pedir permisos. Si pegas un enlace (por ejemplo de Google Drive), compártelo para que se pueda abrir.
               </p>
@@ -196,7 +235,7 @@ export default function EntregarModal({
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={guardando}>{guardando ? 'Guardando...' : 'Entregar'}</button>
+            <button type="submit" className="auth-btn" disabled={guardando || subiendo}>{guardando ? 'Guardando...' : 'Entregar'}</button>
           </div>
         </form>
       </div>

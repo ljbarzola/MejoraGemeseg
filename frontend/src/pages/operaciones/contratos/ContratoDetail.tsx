@@ -391,10 +391,14 @@ export default function ContratoDetail() {
                   <button className="btn-secondary" onClick={() => setEditandoEconomia(true)} title="Lugar, región, puestos contratados, horas y CUR para el informe mensual">
                     <ClipboardList size={16} /> Datos de la orden
                   </button>
-                  <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
-                    <RefreshCw size={16} /> Renovar
-                  </button>
-                  {contrato.estado === 'FINALIZADO' && (
+                  {/* Solo la acción que tiene sentido (2026-12-21): sin fechas reales o dado de baja no se renueva; dado de baja
+                      tampoco se reactiva (se corrige en «Datos de la orden»). */}
+                  {!contrato.sinFechas && !contrato.baja && (
+                    <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
+                      <RefreshCw size={16} /> Renovar
+                    </button>
+                  )}
+                  {contrato.estado === 'FINALIZADO' && !contrato.baja && (
                     <button className="btn-secondary" onClick={() => setCambiandoEstado('reactivar')}>
                       <RotateCcw size={16} /> Reactivar contrato
                     </button>
@@ -444,7 +448,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ESTADO</div>
-            <div><span className="status-badge">{contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
+            <div><span className="status-badge">{contrato.baja ? 'Baja por mutuo acuerdo' : contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
           </div>
         </div>
       </div>

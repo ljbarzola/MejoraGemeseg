@@ -219,10 +219,22 @@ export class CPEntidadesService {
         },
       }),
     ]);
+    // «Baja por mutuo acuerdo» de «Datos de la orden»: la misma palabra que Contratos y el Dashboard (2026-12-21).
+    const bajas = new Set<number>();
+    if (contratos.length > 0) {
+      try {
+        const f = await this.prisma.$queryRawUnsafe<{ contratoId: number }[]>(
+          `SELECT "contratoId" FROM "CPContratoEconomia" WHERE baja = true AND "contratoId" = ANY($1::int[])`, contratos.map((c) => c.id));
+        for (const x of f) bajas.add(x.contratoId);
+      } catch {
+        // sin la tabla de datos de la orden no hay bajas
+      }
+    }
     const hoy = hoyEcuador();
     return {
       entidad,
       contratos: contratos.map((c) => ({
+        baja: bajas.has(c.id),
         id: c.id, numero: c.numero, objeto: c.objeto, estado: c.estado,
         fechaInicio: c.fechaInicio.toISOString().slice(0, 10), fechaFin: c.fechaFin.toISOString().slice(0, 10),
         valorTotal: c.valorTotal, administradorNombre: c.administradorNombre, tipoCompra: c.tipoCompra, puestos: c._count.puestos,

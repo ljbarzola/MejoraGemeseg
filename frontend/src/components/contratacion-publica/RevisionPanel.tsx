@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, X, XCircle } from 'lucide-react';
 import FilePreview from '../common/FilePreview';
 import DateInput from '../common/DateInput';
@@ -28,6 +29,12 @@ export interface DocumentoRevisable {
   nota?: string | null;
   /** Pedido de renovación de un documento: al aprobar hay que dar los datos del documento nuevo. */
   renovacion?: boolean;
+  /** El tipo vence: solo entonces «Vence» es obligatorio al aprobar una renovación. */
+  tipoVence?: boolean;
+  /** Primera vez que se pide (no hay versión anterior): no es una renovación. */
+  primeraVez?: boolean;
+  /** Documento de «Documentos» al que pasa lo aprobado (para «Ver en Documentos»). */
+  documentoId?: number | null;
   motivoRechazo: string | null;
   entregadoPorNombre: string | null;
   entregadoAt: string | null;
@@ -71,6 +78,8 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
   const [error, setError] = useState('');
   const [recargarHistorial, setRecargarHistorial] = useState(0);
   const [sinPendientes, setSinPendientes] = useState(false);
+  // Recién revisado (2026-12-21): se queda en el mismo documento con el aviso; «Siguiente» lo pasa la persona.
+  const [hecho, setHecho] = useState<{ id: number; estado: 'APROBADO' | 'RECHAZADO' } | null>(null);
   const [datosNuevo, setDatosNuevo] = useState<DatosRenovacion>({});
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -102,11 +111,13 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
   const pendientesDeRevisar = items.filter((i) => con(i).estado === 'ENTREGADO').length;
   const motivoCorto = motivo.trim().length < MIN_MOTIVO_RECHAZO;
   const puedeAprobar = puedeRevisar && actual.estado === 'ENTREGADO';
-  const puedeRechazar = puedeRevisar && (actual.estado === 'ENTREGADO' || actual.estado === 'APROBADO');
+  // Lo aprobado ya no se devuelve (el servidor también lo impide, 2026-12-21).
+  const puedeRechazar = puedeRevisar && actual.estado === 'ENTREGADO';
 
   const irA = (nuevo: number) => {
     if (nuevo < 0 || nuevo >= total) return;
     setSinPendientes(false);
+    setHecho(null);
     setIdx(nuevo);
   };
 
@@ -122,9 +133,8 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
     const tras = { ...cambios, [id]: { ...cambios[id], ...nuevo, revisadoAt: new Date().toISOString() } };
     setCambios(tras);
     setRecargarHistorial((n) => n + 1);
-    const sig = siguientePendiente(idx, tras);
-    if (sig >= 0) setIdx(sig);
-    else setSinPendientes(true);
+    setHecho({ id, estado: nuevo.estado === 'RECHAZADO' ? 'RECHAZADO' : 'APROBADO' });
+    if (siguientePendiente(idx, tras) < 0) setSinPendientes(true);
   };
 
   const aprobar = async () => {
@@ -192,9 +202,9 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
               nombreArchivo={actual.nombre}
               mensajeSinVista={
                 actual.origen === 'NOTA'
-                  ? 'Se entregó sin archivo, solo con una nota. Léela a la derecha y aprueba o rechaza.'
+                  ? actual.estado === 'ENTREGADO' && puedeRevisar ? 'Se entregó sin archivo, solo con una nota. Léela a la derecha y aprueba o rechaza.' : 'Se entregó sin archivo, solo con una nota. Léela a la derecha.'
                   : actual.url
-                  ? 'Este documento se entregó como enlace externo. Ábrelo en una pestaña nueva para revisarlo; aquí abajo puedes aprobarlo o rechazarlo igual.'
+                  ? actual.estado === 'ENTREGADO' && puedeRevisar ? 'Este documento se entregó como enlace externo. Ábrelo en una pestaña nueva para revisarlo; aquí abajo puedes aprobarlo o rechazarlo igual.' : 'Este documento se entregó como enlace externo. Ábrelo en una pestaña nueva para verlo.'
                   : 'Todavía no hay nada entregado en este documento.'
               }
             />
@@ -253,11 +263,16 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
 
             <HistorialEntrega entregaId={actual.id} recargar={recargarHistorial} />
 
-            {sinPendientes && (
-              <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 12px', fontSize: '0.84rem' }}>
-                Ya no quedan documentos por revisar en esta lista.
-                <div style={{ marginTop: 8 }}>
-                  <button type="button" className="auth-btn" onClick={onClose}>Terminar</button>
+            {hecho && hecho.id === actual.id && (
+              <div role="status" style={{ background: hecho.estado === 'APROBADO' ? '#f0fff4' : '#fffaf0', border: `1px solid ${hecho.estado === 'APROBADO' ? '#9ae6b4' : '#fbd38d'}`, color: hecho.estado === 'APROBADO' ? '#276749' : '#9c4221', borderRadius: 8, padding: '10px 12px', fontSize: '0.84rem' }}>
+                <b>{hecho.estado === 'APROBADO' ? (actual.documentoId ? 'Aprobado · quedó en Documentos' : 'Aprobado') : 'Devuelto: se le avisó para que lo corrija'}</b>
+                {hecho.estado === 'APROBADO' && actual.documentoId && (
+                  <> · <Link to={`/documentos?pestana=documentos&documento=${actual.documentoId}`} onClick={onClose}>Ver en Documentos</Link></>
+                )}
+                <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {sinPendientes
+                    ? <><span style={{ alignSelf: 'center' }}>Ya no quedan documentos por revisar en esta lista.</span><button type="button" className="auth-btn" onClick={onClose}>Terminar</button></>
+                    : <button type="button" className="auth-btn" onClick={() => irA(siguientePendiente(idx, cambios))}>Siguiente por revisar ({pendientesDeRevisar})</button>}
                 </div>
               </div>
             )}
@@ -267,9 +282,9 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
                 <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
                 {puedeAprobar && actual.renovacion && (
                   <div style={{ background: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#276749' }}>Es una renovación: al aprobar, esto pasa a ser el documento vigente.</div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#276749' }}>{actual.primeraVez ? 'Al aprobar, queda guardado en Documentos con estos datos.' : 'Es una renovación: al aprobar, esto pasa a ser el documento vigente.'}</div>
                     <div className="form-group" style={{ margin: 0 }}>
-                      <label htmlFor="renov-vence">Vence *</label>
+                      <label htmlFor="renov-vence">Vence{actual.tipoVence === false ? '' : ' *'}</label>
                       <DateInput id="renov-vence" value={datosNuevo.venceEl ?? ''} onChange={(v) => setDatosNuevo((d) => ({ ...d, venceEl: v }))} />
                     </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -288,9 +303,6 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
                   <button type="button" className="auth-btn" onClick={aprobar} disabled={guardando} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                     <CheckCircle2 size={15} /> {guardando ? 'Guardando...' : 'Aprobar'}
                   </button>
-                )}
-                {actual.estado === 'APROBADO' && (
-                  <div style={{ fontSize: '0.78rem', color: '#718096' }}>Ya está aprobado. Si encontraste un problema puedes rechazarlo para reabrirlo.</div>
                 )}
 
                 <div>

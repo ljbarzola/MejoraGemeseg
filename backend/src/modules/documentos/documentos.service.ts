@@ -794,7 +794,9 @@ export class DocumentosService {
         : alcance === 'ENTIDAD' ? f.entidadId === destino.entidadId
           : alcance === 'ARMA' ? f.armaId === destino.armaId
             : true);
-    const igual = mismoDestino.find((f) => claveTexto(f.nombre ?? '') === claveTexto(nombre)) ?? mismoDestino[0];
+    // Solo se reusa el documento con el MISMO título (es su renovación). Antes caía en el primero del tipo y el aprobado
+    // quedaba con el nombre de un documento viejo y como «Renovación» (2026-12-21).
+    const igual = mismoDestino.find((f) => claveTexto(f.nombre ?? '') === claveTexto(nombre));
     if (igual) return igual.id;
     const filas = await this.prisma.$queryRaw<{ id: number }[]>`
       INSERT INTO "DocDocumento" ("companyId", "tipoId", "nombre", "alcance", "provincia", "entidadId", "entidadNombre", "armaId", "armaSerie", "creadoPorNombre")

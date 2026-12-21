@@ -20,13 +20,15 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useSortableTable } from '../../../hooks/useSortableTable';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
 
-const ESTADO_LABEL: Record<string, string> = { ACTIVO: 'Activo', FINALIZADO: 'Finalizado', FINALIZADO_SIN_FECHAS: 'Finalizado · faltan fechas' };
+const ESTADO_LABEL: Record<string, string> = { ACTIVO: 'Activo', FINALIZADO: 'Finalizado', FINALIZADO_SIN_FECHAS: 'Finalizado · faltan fechas', BAJA: 'Baja por mutuo acuerdo' };
 /** Cerrado pero sin fechas reales: no se muestra solo «Finalizado» junto a «Sin fechas» (Leidy, 2026-12-21). */
-const estadoDe = (c: { estado: string; sinFechas?: boolean }) => (c.estado === 'FINALIZADO' && c.sinFechas ? 'FINALIZADO_SIN_FECHAS' : c.estado);
+// Una sola fuente (2026-12-21): dada de baja en «Datos de la orden» dice «Baja por mutuo acuerdo», igual que el Dashboard.
+const estadoDe = (c: { estado: string; sinFechas?: boolean; baja?: boolean }) => (c.baja ? 'BAJA' : c.estado === 'FINALIZADO' && c.sinFechas ? 'FINALIZADO_SIN_FECHAS' : c.estado);
 const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
   ACTIVO: { bg: '#c6f6d5', fg: '#276749' },
   FINALIZADO: { bg: '#e2e8f0', fg: '#4a5568' },
   FINALIZADO_SIN_FECHAS: { bg: '#fffbeb', fg: '#92400e' },
+  BAJA: { bg: '#fff5f5', fg: '#c53030' },
 };
 
 const formatFecha = (date: string) => fechaCorta(date);

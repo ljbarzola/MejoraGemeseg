@@ -309,3 +309,4 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 **Contratos (2026-12-18):** la columna «Número» de la lista mide 170 px (antes 146) y lleva tooltip con el número completo; el ancho guardado se reinició (`cp-contratos-v3`).
 
 - **Ronda 9 (2026-12-21, Leidy):** una orden cerrada sin fechas reales se muestra «Finalizado · faltan fechas» (Contratos, ficha, entidad, tabla de órdenes), nunca solo «Finalizado»; sigue en el aviso «órdenes sin fechas» (su dinero no cae en ningún mes) y el aviso dice cuántas son finalizadas/dadas de baja. Inventario del Dashboard: «Por clase» primero y por defecto.
+- **Estado de un contrato (2026-12-21):** «Baja por mutuo acuerdo» sale de `CPContratoEconomia.baja` (Datos de la orden) y se muestra igual en Contratos, ficha, entidad y Dashboard. Sin fechas reales o dado de baja no ofrece «Renovar»; dado de baja tampoco «Reactivar». Ficha de entidad: la línea de Documentos va antes de los contratos.

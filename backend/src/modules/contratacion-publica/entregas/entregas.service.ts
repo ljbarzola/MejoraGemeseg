@@ -357,7 +357,69 @@ export class EntregasService {
    * Contratación Pública puede ser de un proceso por participar; para el resto es general y queda a nombre del área de
    * quien pide. Quien pide es quien lo aprueba o rechaza.
    */
+  /**
+   * «Pedir documento» (2026-12-21, Leidy): uno o varios documentos en el mismo pedido («+ Agregar otro documento»), cada uno
+   * con sus responsables; la entidad, el mes (el de la fecha límite del pedido) y a qué aplica se comparten. Con `borrador`
+   * (solo entidad registrada) se guarda sin avisar a nadie; sin él se envía: si el mes de la entidad estaba en borrador
+   * (p. ej. armado desde la ficha), se envía entero y cada persona recibe un solo aviso con lo suyo.
+   */
   async crearPedido(dto: CreatePedidoDto, actor: Actor) {
+    const items = [
+      { nombre: dto.nombre, descripcion: dto.descripcion, tipoId: dto.tipoId, responsableIds: dto.responsableIds, fechaLimite: dto.fechaLimite },
+      ...(dto.otros ?? []).map((o) => ({ ...o, fechaLimite: o.fechaLimite || dto.fechaLimite })),
+    ];
+    const varios = items.length > 1;
+    if (varios && (dto.adjuntarVersionId || dto.documentoId)) {
+      throw new BadRequestException('Para renovar o adjuntar el vigente se pide un solo documento. Quita los demás.');
+    }
+    const alcance = dto.alcance ?? (dto.entidadId ? 'ENTIDAD' : null);
+    const entidadId = alcance === 'ENTIDAD' ? dto.entidadId ?? null : null;
+    if (dto.borrador) {
+      if (!entidadId || !actor.puedeEscribir) throw new BadRequestException('Solo un pedido para una entidad se guarda como borrador. Pulsa «Enviar».');
+      if (dto.repetirCadaMeses) throw new BadRequestException('Un borrador no se repite. Envíalo o quita «Repetir».');
+    }
+    // Todo se revisa ANTES de guardar nada, para no dejar el pedido a medias.
+    const hoy = hoyEcuador().getTime();
+    for (const it of items) {
+      const ids = await this.validarResponsables(it.responsableIds, actor.companyId);
+      if (ids.length === 0 && !dto.adjuntarVersionId) throw new BadRequestException(`Elige a quién se le pide «${it.nombre.trim()}».`);
+      if (ids.includes(actor.userId)) throw new BadRequestException('No puedes pedirte un documento a ti mismo. Quita tu nombre de la lista.');
+      if (fechaDesdeTexto(it.fechaLimite).getTime() < hoy) throw new BadRequestException(`La fecha límite de «${it.nombre.trim()}» ya pasó. Elige hoy o una fecha posterior.`);
+      if (it.tipoId) await this.documentos.tipoDePedido(actor.companyId, it.tipoId);
+    }
+    const mesDe = fechaDesdeTexto(dto.fechaLimite);
+    let previa: { id: number; estado: string } | null = null;
+    if (entidadId) {
+      const anio = mesDe.getUTCFullYear();
+      const mes = mesDe.getUTCMonth() + 1;
+      const s = await this.prisma.cPSolicitudMensual.findFirst({
+        where: { entidadId, anio, mes, companyId: actor.companyId },
+        select: { id: true, estado: true, entregas: { select: { nombre: true, _count: { select: { responsables: true } } } } },
+      });
+      if (s && dto.borrador && s.estado !== 'BORRADOR') {
+        throw new BadRequestException(`El pedido de ${nombreMes(mes)} de ${anio} para esta entidad ya se envió: lo que agregues se envía al guardar. Pulsa «Enviar».`);
+      }
+      const sinResponsable = s && !dto.borrador && s.estado === 'BORRADOR' ? s.entregas.filter((e) => e._count.responsables === 0) : [];
+      if (sinResponsable.length > 0) {
+        throw new BadRequestException(`El borrador de ${nombreMes(mes)} de esta entidad tiene documentos sin responsable: ${sinResponsable.map((e) => `«${e.nombre}»`).join(', ')}. Ábrelo en «Por aprobar» y complétalo.`);
+      }
+      previa = s ? { id: s.id, estado: s.estado } : null;
+    }
+
+    const creados: Awaited<ReturnType<EntregasService['crearUnPedido']>>[] = [];
+    for (const it of items) {
+      creados.push(await this.crearUnPedido({ ...dto, ...it, otros: undefined }, actor, { borrador: !!dto.borrador, mesDe }));
+    }
+    const primero = creados[0];
+    let enviada = primero.enviada;
+    if (entidadId && !dto.borrador && (previa?.estado === 'BORRADOR' || !primero.enviada)) {
+      await this.enviarSolicitud(primero.solicitudId, actor);
+      enviada = true;
+    }
+    return { ...primero, ids: creados.map((c) => c.id), enviada };
+  }
+
+  private async crearUnPedido(dto: CreatePedidoDto, actor: Actor, extra: { borrador: boolean; mesDe: Date }) {
     const responsableIds = await this.validarResponsables(dto.responsableIds, actor.companyId);
     // «Adjuntar el vigente»: el documento ya existe y se entrega con el pedido, así que no hace falta pedírselo a nadie.
     if (responsableIds.length === 0 && !dto.adjuntarVersionId) throw new BadRequestException('Elige a quién se le pide el documento.');
@@ -423,6 +485,8 @@ export class EntregasService {
       armaId: destino?.armaId ?? null,
       armaSerie: destino?.armaSerie ?? null,
       reglaId: null,
+      borrador: extra.borrador,
+      mesDe: extra.mesDe,
     });
     if (dto.adjuntarVersionId) {
       await this.entregarConVigente(creado.id, { solicitud: creado.solicitud, nombre }, dto.adjuntarVersionId, actor);
@@ -516,14 +580,20 @@ export class EntregasService {
     armaId: number | null;
     armaSerie: string | null;
     reglaId: number | null;
+    /** Si la solicitud del mes de la entidad no existe, se crea en borrador (sin avisar). */
+    borrador?: boolean;
+    /** Fecha que fija el mes de la solicitud (varios documentos en un pedido comparten mes). Vacía = la fecha límite. */
+    mesDe?: Date;
   }) {
-    const anio = p.fecha.getUTCFullYear();
-    const mes = p.fecha.getUTCMonth() + 1;
+    const anio = (p.mesDe ?? p.fecha).getUTCFullYear();
+    const mes = (p.mesDe ?? p.fecha).getUTCMonth() + 1;
     const actorPide: Actor = { userId: p.pedidoPorId, companyId: p.companyId, puedeEscribir: p.areaPide === null };
     const s = p.entidadId
       ? (await this.prisma.cPSolicitudMensual.findUnique({ where: { entidadId_anio_mes: { entidadId: p.entidadId, anio, mes } } }))
         ?? (await this.prisma.cPSolicitudMensual.create({
-          data: { entidadId: p.entidadId, anio, mes, estado: 'ENVIADA', enviadaAt: new Date(), companyId: p.companyId, createdBy: p.pedidoPorId },
+          data: p.borrador
+            ? { entidadId: p.entidadId, anio, mes, estado: 'BORRADOR', companyId: p.companyId, createdBy: p.pedidoPorId }
+            : { entidadId: p.entidadId, anio, mes, estado: 'ENVIADA', enviadaAt: new Date(), companyId: p.companyId, createdBy: p.pedidoPorId },
         }))
       : await this.solicitudSinEntidad(p.proceso, p.areaPide, anio, mes, actorPide);
     if (s.companyId !== p.companyId) throw new BadRequestException('Esa entidad ya no existe. Elige otra.');
@@ -556,7 +626,7 @@ export class EntregasService {
       const paraQue = p.areaPide ? (p.areaPide === SIN_AREA ? '' : `(${p.areaPide})`) : `para ${textoPara(solicitud)}`;
       await this.avisar(p.responsableIds, p.companyId, {
         titulo: 'Nuevo documento por entregar',
-        mensaje: `${quien} te pide "${creada.nombre}"${paraQue ? ` ${paraQue}` : ''}. Vence el ${formatoFecha(creada.fechaLimite)}.`,
+        mensaje: `${quien} te pide "${creada.nombre}"${paraQue ? ` ${paraQue}` : ''}. Fecha límite: ${formatoFecha(creada.fechaLimite)}.`,
         link: this.linkResponsable(),
         correo: true,
       });
@@ -722,7 +792,7 @@ export class EntregasService {
         titulo: 'Documentos por entregar',
         mensaje:
           `Tienes ${docs.length} documento(s) por entregar a Contratación Pública para ${textoPara(s)} (${periodo}). ` +
-          `El más próximo vence el ${formatoFecha(proxima)}.`,
+          `La fecha límite más próxima es el ${formatoFecha(proxima)}.`,
         link: this.linkResponsable(),
         correo: true,
       });
@@ -764,7 +834,7 @@ export class EntregasService {
     if (s.estado === 'ENVIADA' && !dto.adjuntarVersionId) {
       await this.avisar(responsableIds, actor.companyId, {
         titulo: 'Nuevo documento por entregar',
-        mensaje: `Se te asignó "${creada.nombre}" para ${textoPara(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Vence el ${formatoFecha(creada.fechaLimite)}.`,
+        mensaje: `Se te asignó "${creada.nombre}" para ${textoPara(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Fecha límite: ${formatoFecha(creada.fechaLimite)}.`,
         link: this.linkResponsable(),
         correo: true,
       });
@@ -826,7 +896,7 @@ export class EntregasService {
       const ctx = `${textoPara(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)})`;
       await this.avisar(agregados, actor.companyId, {
         titulo: 'Nuevo documento por entregar',
-        mensaje: `Se te asignó "${nombre}" para ${ctx}. Vence el ${formatoFecha(fecha)}.`,
+        mensaje: `Se te asignó "${nombre}" para ${ctx}. Fecha límite: ${formatoFecha(fecha)}.`,
         link: this.linkResponsable(),
         correo: true,
       });
@@ -908,6 +978,8 @@ export class EntregasService {
   ): Promise<{ url: string }> {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
+    this.assertNoEntregadoYa(e);
+    if (file && file.size > 10 * 1024 * 1024) throw new BadRequestException('El archivo pesa más de 10 MB. Reduce su tamaño e inténtalo de nuevo.');
 
     const ext = path.extname(file.originalname).toLowerCase();
     if (!EXTENSIONES_PERMITIDAS.includes(ext)) {
@@ -950,9 +1022,16 @@ export class EntregasService {
     }
   }
 
+  /** Lo ya entregado o aprobado no se vuelve a entregar (pisaba la nota anterior); solo lo devuelto (2026-12-21). */
+  private assertNoEntregadoYa(e: { estado: string }) {
+    if (e.estado === 'ENTREGADO') throw new BadRequestException('Este documento ya se entregó y está por revisar. Si te equivocaste, pide que te lo devuelvan.');
+    if (e.estado === 'APROBADO') throw new BadRequestException('Este documento ya está aprobado: no hace falta entregarlo otra vez.');
+  }
+
   async entregar(id: number, dto: EntregarDto, actor: Actor) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
+    this.assertNoEntregadoYa(e);
     const extra = (await this.extrasDeEntregas([id])).get(id);
     let origen: 'ARCHIVO' | 'ENLACE' | 'NOTA' = dto.origen;
     let url: string | null = (dto.url ?? '').trim();
@@ -1130,7 +1209,8 @@ export class EntregasService {
   async rechazar(id: number, dto: RechazarEntregaDto, actor: Actor) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeGestionar(e, actor);
-    if (e.estado !== 'ENTREGADO' && e.estado !== 'APROBADO') {
+    if (e.estado === 'APROBADO') throw new BadRequestException('Este documento ya está aprobado: no se puede devolver.');
+    if (e.estado !== 'ENTREGADO') {
       throw new BadRequestException(
         'Solo se puede rechazar un documento que ya fue entregado.',
       );
@@ -1148,7 +1228,7 @@ export class EntregasService {
       actor.companyId,
       {
         titulo: 'Documento rechazado',
-        mensaje: `"${e.nombre}" para ${textoPara(e.solicitud)} fue rechazado. Motivo: ${motivo}. Entrégalo de nuevo antes del ${formatoFecha(e.fechaLimite)}.`,
+        mensaje: `"${e.nombre}" para ${textoPara(e.solicitud)} fue rechazado. Motivo: ${motivo.replace(/[.\s]+$/, '')}. Entrégalo de nuevo antes del ${formatoFecha(e.fechaLimite)}.`,
         link: this.linkResponsable(),
         correo: true,
       },
@@ -1642,7 +1722,7 @@ export class EntregasService {
     const out = new Map<
       number,
       {
-        tipoId: number | null; tipoNombre: string | null; tipoExigeArchivo: boolean; documentoId: number | null; renovacion: boolean; notaEntrega: string | null;
+        tipoId: number | null; tipoNombre: string | null; tipoExigeArchivo: boolean; tipoVence: boolean; documentoId: number | null; renovacion: boolean; notaEntrega: string | null;
         alcance: string | null; provincia: string | null; armaSerie: string | null; repiteCadaMeses: number | null; recordadoAt: Date | null;
         /** El documento ligado aún no tiene ninguna versión: es la primera vez que se pide (no una renovación). */
         primeraVez: boolean;
@@ -1652,11 +1732,11 @@ export class EntregasService {
     try {
       const filas = await this.prisma.$queryRaw<
         {
-          id: number; tipoId: number | null; tipoNombre: string | null; exigeArchivo: boolean | null; documentoId: number | null; versionId: number | null; notaEntrega: string | null;
+          id: number; tipoId: number | null; tipoNombre: string | null; exigeArchivo: boolean | null; tipoVence: boolean | null; documentoId: number | null; versionId: number | null; notaEntrega: string | null;
           alcance: string | null; provincia: string | null; armaSerie: string | null; cadaMeses: number | null; recordadoAt: Date | null; primeraVez: boolean;
         }[]
       >`
-        SELECT e."id", e."tipoId", t."nombre" AS "tipoNombre", t."exigeArchivo", e."documentoId", e."versionId", e."notaEntrega",
+        SELECT e."id", e."tipoId", t."nombre" AS "tipoNombre", t."exigeArchivo", t."vence" AS "tipoVence", e."documentoId", e."versionId", e."notaEntrega",
                e."alcance", e."provincia", e."armaSerie", r."cadaMeses", e."recordadoAt",
                (e."documentoId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "DocVersion" v WHERE v."documentoId" = e."documentoId")) AS "primeraVez"
         FROM "CPEntregaDocumento" e LEFT JOIN "DocTipo" t ON t."id" = e."tipoId"
@@ -1667,6 +1747,7 @@ export class EntregasService {
           tipoId: f.tipoId,
           tipoNombre: f.tipoNombre,
           tipoExigeArchivo: !!f.exigeArchivo,
+          tipoVence: !!f.tipoVence,
           documentoId: f.documentoId,
           renovacion: f.documentoId !== null && f.versionId === null,
           notaEntrega: f.notaEntrega,

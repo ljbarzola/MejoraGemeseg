@@ -195,6 +195,8 @@ export interface CPContrato {
   puedeEliminar?: boolean;
   /** Orden cargada sin fechas reales: sus fechas guardadas son de relleno y no se muestran (2026-12-17). */
   sinFechas?: boolean;
+  /** Dado de baja por mutuo acuerdo («Datos de la orden»), 2026-12-21. */
+  baja?: boolean;
   /** Solo en la lista: provincia y región donde se presta el servicio (de «Datos de la orden» o de la entidad). */
   provinciaServicio?: string | null;
   regionServicio?: string | null;
@@ -570,4 +572,6 @@ export interface CPDocumentoBandeja {
   pedidoAt?: string | null;
   /** El documento ligado aún no tiene versión: se pide por primera vez (no es una renovación). */
   primeraVez?: boolean;
+  /** El tipo del pedido vence (2026-12-21): «Vence» solo es obligatorio si vence. */
+  tipoVence?: boolean;
 }

@@ -154,3 +154,28 @@
 .doc-tono-azul { color: #2a4365; font-weight: 700; }
 .doc-linea-acciones { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .doc-ia { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* «+ Agregar otro documento» (2026-12-21) */
+.doc-otro { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px 4px; background: #f8fafc; min-width: 0; }
+.doc-otro-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: #2d3748; }
+.doc-otro-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 12px; }
+@media (max-width: 720px) { .doc-otro-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Borradores sin enviar, arriba de «Por aprobar» (2026-12-21) */
+.doc-borradores { border-left: 4px solid #d69e2e; background: #fffdf5; padding: 12px 16px; margin-bottom: 14px; }
+.doc-borradores-titulo { margin: 0 0 8px; color: #744210; font-size: 0.9rem; }
+.doc-borradores ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.doc-borradores li { display: flex; align-items: center; gap: 10px; color: #975a16; }
+.doc-borradores-que { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; color: #2d3748; }
+.doc-borradores-que b, .doc-borradores-que small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-borradores-que small { color: #718096; }
+
+/* Texto que se parte en líneas en vez de cortarse (2026-12-21) */
+.doc-partir { display: block; white-space: normal; overflow-wrap: anywhere; }
+/* Celular (390 px): la barra «A qué aplica» no corta «Entidad» ni «Arma» (2026-12-21). */
+@media (max-width: 520px) {
+  .doc-seg { flex-wrap: wrap; }
+  .doc-seg button { flex: 1 1 45%; min-width: 0; padding: 8px 4px; font-size: 0.8rem; white-space: nowrap; }
+  .doc-seg button:nth-child(3) { border-left: 0; }
+  .doc-seg button:nth-child(n + 3) { border-top: 1px solid #cfd6df; }
+}
+@media (max-width: 520px) { .doc-nuevo .doc-grid { grid-template-columns: minmax(0, 1fr); } }

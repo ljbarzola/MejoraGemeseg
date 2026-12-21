@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing,
+  ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing, Users,
 } from 'lucide-react';
 import {
   getSolicitudesDeEntidad,
@@ -26,6 +26,7 @@ import type {
 import { MESES_ES } from '../../../types/contratacion-publica';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import AQuienDelPedidoModal from '../../../components/documentos/AQuienDelPedidoModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import CPPageHeader from '../../../components/contratacion-publica/CPPageHeader';
 import EntregarModal from '../../../components/contratacion-publica/EntregarModal';
@@ -204,6 +205,8 @@ export default function EntidadDetail() {
   const [entregando, setEntregando] = useState<CPEntregaDocumento | null>(null);
   const [panel, setPanel] = useState<{ items: DocumentoRevisable[]; inicioId: number } | null>(null);
   const [confirmarEnviar, setConfirmarEnviar] = useState(false);
+  // «A quién» de todo el borrador (responsables por petición, 2026-12-21).
+  const [aQuien, setAQuien] = useState(false);
   const [confirmarEliminarSolicitud, setConfirmarEliminarSolicitud] = useState(false);
   const [confirmarQuitar, setConfirmarQuitar] = useState<CPEntregaDocumento | null>(null);
   const [confirmarRecordar, setConfirmarRecordar] = useState<CPEntregaDocumento | null>(null);
@@ -491,6 +494,11 @@ export default function EntidadDetail() {
                       <button className="btn-secondary" onClick={() => setDocModal({ editando: null })}>
                         <Plus size={14} /> Agregar documento
                       </button>
+                      {solicitud.estado === 'BORRADOR' && solicitud.entregas.length > 0 && (
+                        <button type="button" className="btn-secondary" onClick={() => setAQuien(true)} title="Cambia las personas de todos los documentos de este pedido">
+                          <Users size={14} /> A quién
+                        </button>
+                      )}
                       {solicitud.estado === 'BORRADOR' && (
                         <button className="auth-btn" onClick={() => setConfirmarEnviar(true)}>
                           <Send size={14} /> Enviar solicitud
@@ -648,6 +656,9 @@ export default function EntidadDetail() {
         />
       )}
 
+      {aQuien && solicitud && (
+        <AQuienDelPedidoModal solicitud={solicitud} onClose={() => setAQuien(false)} onGuardado={() => { setAQuien(false); cargarSolicitud(solicitud.id); }} />
+      )}
       {confirmarEnviar && solicitud && (
         <ConfirmDialog
           title="Enviar solicitud"

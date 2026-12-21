@@ -4,7 +4,7 @@ import { getUser, removeToken } from '../../services/auth.service';
 import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
-import { getMisDocumentos } from '../../services/contratacion-publica.service';
+import { getMisDocumentos, getPedidosMios, getPorRevisar } from '../../services/contratacion-publica.service';
 import { EVENTO_DOCUMENTOS } from '../../utils/documentosEvento';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
@@ -122,12 +122,23 @@ export default function Sidebar() {
   useEffect(() => {
     if (isSuperAdmin) return;
     let vigente = true;
-    getMisDocumentos()
-      .then((r) => vigente && setDocsPorEntregar(r.length))
+    // La insignia suma lo que me toca entregar y lo que me toca aprobar (entregado y por revisar), 2026-12-21.
+    const esCP = canView('CONTRATACION_PUBLICA');
+    Promise.all([
+      getMisDocumentos().catch(() => []),
+      getPedidosMios().catch(() => []),
+      esCP ? getPorRevisar().catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([mios, pedi, cp]) => {
+        if (!vigente) return;
+        const porRevisar = new Set([...pedi, ...cp].filter((f) => f.estado === 'ENTREGADO' && !f.borrador && f.puedeRevisar !== false).map((f) => f.id));
+        setDocsPorEntregar(mios.length + porRevisar.size);
+      })
       .catch(() => vigente && setDocsPorEntregar(0));
     return () => {
       vigente = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSuperAdmin, location.pathname, recargaDocs]);
 
   // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.

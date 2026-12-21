@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Repeat, Save, Send, X } from 'lucide-react';
+import { FilePlus, Repeat, Save, Send, Trash2, X } from 'lucide-react';
 import BuscadorSelect, { type OpcionBuscador } from '../common/BuscadorSelect';
 import DateInput from '../common/DateInput';
 import ErrorBanner from '../common/ErrorBanner';
@@ -28,12 +28,23 @@ export interface PresetNuevo {
   alcance?: AlcanceDocumento;
   entidadId?: number;
   provincia?: string;
+  /** «Renovar» (2026-12-21): el mismo «Pedir documento», ya lleno con el documento que se renueva. */
+  renovarDocumentoId?: number;
+  tipoId?: number;
+  titulo?: string;
+  armaId?: number;
+  personas?: number[];
 }
 
 export interface ResultadoNuevo {
   modo: Modo;
   aviso: string;
 }
+
+/** Otro documento del mismo pedido («+ Agregar otro documento», 2026-12-21): tipo, qué documento y, si cambia, su fecha.
+ *  «A quién» es del pedido entero (Leidy, 2026-12-21): todos los documentos llevan las mismas personas. */
+interface OtroDoc { key: number; tipoId: number | ''; nombre: string; fechaLimite: string }
+let sigOtro = 1;
 
 const textoCada = (n: number) => (n === 1 ? 'cada mes' : n === 12 ? 'cada año' : n % 12 === 0 ? `cada ${n / 12} años` : `cada ${n} meses`);
 const diaDe = (iso: string) => Number(iso.slice(8, 10));
@@ -65,12 +76,13 @@ export default function NuevoDocumentoModal({
   const tituloId = useId();
   // Quien no puede guardar en Documentos solo pide, aunque le llegue «guardo».
   const modo: Modo = puedeGuardar ? (preset?.modo ?? 'pido') : 'pido';
-  const [tipoId, setTipoId] = useState<number | ''>('');
+  const renovarId = preset?.renovarDocumentoId ?? null;
+  const [tipoId, setTipoId] = useState<number | ''>(preset?.tipoId ?? '');
   const [alcance, setAlcance] = useState<AlcanceDocumento>(preset?.alcance ?? (preset?.entidadId ? 'ENTIDAD' : 'GENERAL'));
   const [provincia, setProvincia] = useState(preset?.provincia ?? '');
   const [entidadId, setEntidadId] = useState<number | ''>(preset?.entidadId ?? '');
-  const [armaId, setArmaId] = useState<number | ''>('');
-  const [titulo, setTitulo] = useState('');
+  const [armaId, setArmaId] = useState<number | ''>(preset?.armaId ?? '');
+  const [titulo, setTitulo] = useState(preset?.titulo ?? '');
   const [venceEl, setVenceEl] = useState('');
   const [renovarDesde, setRenovarDesde] = useState('');
   const [desdeTocado, setDesdeTocado] = useState(false);
@@ -79,9 +91,11 @@ export default function NuevoDocumentoModal({
   const [archivo, setArchivo] = useState<File | null>(null);
   const [enlace, setEnlace] = useState('');
   const [responsableId, setResponsableId] = useState<number | string | ''>('');
-  const [personas, setPersonas] = useState<number[]>([]);
+  const [personas, setPersonas] = useState<number[]>(() => (preset?.personas ?? []).filter((id) => id !== getUser()?.id));
   const [fechaLimite, setFechaLimite] = useState('');
   const [nota, setNota] = useState('');
+  const [otros, setOtros] = useState<OtroDoc[]>([]);
+  const cambiarOtro = (key: number, cambio: Partial<OtroDoc>) => setOtros((l) => l.map((o) => (o.key === key ? { ...o, ...cambio } : o)));
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [entidades, setEntidades] = useState<EntidadOpcion[]>([]);
   const [armas, setArmas] = useState<ArmaOpcion[]>([]);
@@ -140,9 +154,14 @@ export default function NuevoDocumentoModal({
     ...(modo === 'guardo' && cadaMeses && !responsableId ? [{ id: 'nuevo-responsable', etiqueta: 'Responsable (para repetir)' }] : []),
     ...(modo === 'pido' && personas.length === 0 ? [{ id: 'nuevo-personas', etiqueta: 'A quién se lo pides' }] : []),
     ...(modo === 'pido' && !fechaLimite && !fechaInvalida ? [{ id: 'nuevo-limite', etiqueta: 'Fecha límite' }] : []),
+    ...(modo === 'pido' ? otros.flatMap((o, i) => [
+      ...(!o.nombre.trim() ? [{ id: `otro-nombre-${o.key}`, etiqueta: `Documento ${i + 2}: nombre` }] : []),
+    ]) : []),
   ];
+  // «Guardar como borrador»: solo un pedido para una entidad, y sin repetir (2026-12-21).
+  const puedeBorrador = modo === 'pido' && alcance === 'ENTIDAD' && puedeEntidad && !cadaMeses;
 
-  const guardar = async () => {
+  const guardar = async (borrador = false) => {
     if (faltan.length || saving) return;
     setSaving(true);
     setError('');
@@ -178,13 +197,19 @@ export default function NuevoDocumentoModal({
           ...(alcance === 'ENTIDAD' && entidadId !== '' ? { entidadId } : {}),
           ...(alcance === 'ARMA' && armaId !== '' ? { armaId } : {}),
           ...(cadaMeses ? { repetirCadaMeses: cadaMeses } : {}),
+          ...(borrador ? { borrador: true } : {}),
+          ...(renovarId ? { documentoId: renovarId } : {}),
+          ...(otros.length ? { otros: otros.map((o) => ({ nombre: o.nombre.trim(), responsableIds: personas, ...(o.tipoId ? { tipoId: o.tipoId } : {}), ...(o.fechaLimite ? { fechaLimite: o.fechaLimite } : {}) })) } : {}),
         });
         const nombres = usuarios.filter((u) => personas.includes(u.id)).map((u) => u.fullName).join(', ');
-        onCreado({ modo, aviso: `Pedido enviado a ${nombres || 'las personas elegidas'}.${cadaMeses ? ` Se pedirá de nuevo ${textoCada(cadaMeses)}.` : ''}` });
+        const cuantos = otros.length ? `Los ${otros.length + 1} documentos` : 'El pedido';
+        onCreado({ modo, aviso: borrador
+          ? `Borrador guardado: todavía no le llega a nadie. Envíalo desde «Por aprobar» cuando esté listo.`
+          : `${cuantos} se ${otros.length ? 'enviaron' : 'envió'} a ${nombres || 'las personas elegidas'}.${cadaMeses ? ` Se pedirá de nuevo ${textoCada(cadaMeses)}.` : ''}` });
       }
     } catch (err) {
       console.error(err);
-      setError(mensajeError(err, modo === 'guardo' ? 'No se pudo guardar el documento. Inténtalo de nuevo.' : 'No se pudo enviar el pedido. Inténtalo de nuevo.'));
+      setError(mensajeError(err, modo === 'guardo' ? 'No se pudo guardar el documento. Inténtalo de nuevo.' : borrador ? 'No se pudo guardar el borrador. Inténtalo de nuevo.' : 'No se pudo enviar el pedido. Inténtalo de nuevo.'));
     } finally {
       setSaving(false);
     }
@@ -211,7 +236,7 @@ export default function NuevoDocumentoModal({
           <form onSubmit={(e) => { e.preventDefault(); guardar(); }} noValidate>
             <div className="modal-header">
               <div>
-                <h3 id={tituloId}>{modo === 'guardo' ? 'Subir documento' : 'Pedir documento'}</h3>
+                <h3 id={tituloId}>{modo === 'guardo' ? 'Subir documento' : renovarId ? 'Pedir la renovación' : 'Pedir documento'}</h3>
                 <span className="doc-paso">{modo === 'guardo' ? 'Ya lo tienes: queda en Documentos y, si vence, avisamos antes al responsable.' : 'Le llega el aviso a quien elijas; si se atrasa, les avisamos a los dos.'}</span>
               </div>
               <button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Cerrar">✕</button>
@@ -325,6 +350,34 @@ export default function NuevoDocumentoModal({
                         <label htmlFor="nuevo-nota">Nota para quien lo entrega</label>
                         <input id="nuevo-nota" type="text" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} placeholder="Opcional. Ej.: PDF con sello, del mes anterior." />
                       </div>
+                      {personas.length > 1 && <small className="doc-nota-campo doc-ancho" style={{ marginTop: -6 }}>Cualquiera de estas personas puede entregar cada documento.</small>}
+                      {otros.map((o, i) => (
+                        <div key={o.key} className="doc-otro doc-ancho">
+                          <div className="doc-otro-cab">
+                            <b>Documento {i + 2}</b>
+                            <button type="button" className="btn-secondary icon-btn" onClick={() => setOtros((l) => l.filter((x) => x.key !== o.key))} title="Quitar este documento" aria-label={`Quitar el documento ${i + 2}`}><Trash2 size={15} /></button>
+                          </div>
+                          <div className="doc-otro-grid">
+                            <div className="form-group">
+                              <label htmlFor={`otro-tipo-${o.key}`}>Tipo</label>
+                              <BuscadorSelect id={`otro-tipo-${o.key}`} value={o.tipoId} options={opcionesTipo} vacio="Sin tipo" onChange={(v) => { const t = tipos.find((x) => x.id === v); cambiarOtro(o.key, { tipoId: v === '' ? '' : Number(v), ...(t && !o.nombre.trim() ? { nombre: t.nombre } : {}) }); }} placeholder="Opcional…" sinOpciones="No hay tipos" />
+                            </div>
+                            <div className="form-group">
+                              <label htmlFor={`otro-nombre-${o.key}`}>Qué documento *</label>
+                              <input id={`otro-nombre-${o.key}`} type="text" value={o.nombre} onChange={(e) => cambiarOtro(o.key, { nombre: e.target.value })} maxLength={200} placeholder="Ej.: Extracto del SUT" />
+                            </div>
+                            <div className="form-group">
+                              <label htmlFor={`otro-limite-${o.key}`}>Fecha límite</label>
+                              <DateInput id={`otro-limite-${o.key}`} value={o.fechaLimite} onChange={(v) => cambiarOtro(o.key, { fechaLimite: v })} />
+                              {!o.fechaLimite && <small className="doc-nota-campo">Vacía: la del pedido.</small>}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      {!renovarId && <div className="doc-ancho">
+                        <button type="button" className="btn-secondary" onClick={() => setOtros((l) => [...l, { key: sigOtro++, tipoId: '', nombre: '', fechaLimite: '' }])}><FilePlus size={15} aria-hidden /> Agregar otro documento</button>
+                        <small className="doc-nota-campo" style={{ marginLeft: 10 }}>Mismo pedido: a qué aplica, las mismas personas y la fecha límite (salvo que cambies la de una fila); cada documento se entrega y aprueba por separado.</small>
+                      </div>}
                     </>
                   )}
                 </div>
@@ -333,8 +386,11 @@ export default function NuevoDocumentoModal({
               <FaltaLista faltan={faltan} />
                 <>
                   <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
+                  {puedeBorrador && (
+                    <button type="button" className="btn-secondary" onClick={() => guardar(true)} disabled={saving || faltan.length > 0} title="Se guarda sin avisar a nadie; lo envías después desde «Por aprobar»"><Save size={16} aria-hidden /> Guardar como borrador</button>
+                  )}
                   <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>
-                    {modo === 'guardo' ? <Save size={16} aria-hidden /> : <Send size={16} aria-hidden />} {saving ? 'Guardando…' : modo === 'guardo' ? 'Guardar documento' : 'Pedir documento'}
+                    {modo === 'guardo' ? <Save size={16} aria-hidden /> : <Send size={16} aria-hidden />} {saving ? 'Guardando…' : modo === 'guardo' ? 'Guardar documento' : 'Enviar'}
                   </button>
                 </>
             </div>

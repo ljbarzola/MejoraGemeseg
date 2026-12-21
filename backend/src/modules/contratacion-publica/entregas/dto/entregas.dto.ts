@@ -12,7 +12,9 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const MSG_FECHA = 'La fecha debe tener el formato AAAA-MM-DD.';
@@ -258,6 +260,45 @@ export class CreatePedidoDto {
   @Min(1)
   @Max(28)
   repetirDia?: number;
+
+  /** «Guardar como borrador» (2026-12-21, Leidy): no se envía ni avisa; solo para una entidad registrada. Se envía luego con «Enviar». */
+  @IsBoolean()
+  @IsOptional()
+  borrador?: boolean;
+
+  /** «+ Agregar otro documento»: más documentos en el mismo pedido (misma entidad, mes y a qué aplica; cada uno con sus responsables). */
+  @IsArray()
+  @IsOptional()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => PedidoOtroDocumentoDto)
+  otros?: PedidoOtroDocumentoDto[];
+}
+
+export class PedidoOtroDocumentoDto {
+  @IsString()
+  @IsNotEmpty({ message: 'Escribe qué documento necesitas.' })
+  @MaxLength(200)
+  nombre: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(1000)
+  descripcion?: string;
+
+  @IsInt()
+  @IsOptional()
+  tipoId?: number;
+
+  @IsArray()
+  @ArrayMaxSize(30)
+  @IsInt({ each: true })
+  responsableIds: number[];
+
+  /** Vacío = la del pedido. */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha límite no es válida.' })
+  @IsOptional()
+  fechaLimite?: string;
 }
 
 export class VincularSolicitudDto {

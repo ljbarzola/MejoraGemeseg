@@ -610,7 +610,11 @@ export const createPedido = (data: {
   armaId?: number;
   repetirCadaMeses?: number;
   repetirDia?: number;
-}): Promise<{ id: number; solicitudId: number; enviada: boolean; entidadId: number | null }> => api.post(`${ENTREGAS}/pedidos`, data).then((r) => r.data);
+  /** «Guardar como borrador» (solo entidad): no avisa a nadie hasta «Enviar». */
+  borrador?: boolean;
+  /** «+ Agregar otro documento»: más documentos en el mismo pedido. */
+  otros?: { nombre: string; tipoId?: number; responsableIds: number[]; fechaLimite?: string; descripcion?: string }[];
+}): Promise<{ id: number; ids?: number[]; solicitudId: number; enviada: boolean; entidadId: number | null }> => api.post(`${ENTREGAS}/pedidos`, data).then((r) => r.data);
 
 /** Lo pedido para una entidad (bloque «Documentos de esta entidad» de su ficha). */
 export const getPedidosDeEntidad = (entidadId: number): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/entidades/${entidadId}/pedidos`).then((r) => r.data);

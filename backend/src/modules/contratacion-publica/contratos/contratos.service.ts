@@ -105,14 +105,14 @@ export class CPContratosService {
     });
     // Provincia y región donde se presta el servicio (de «Datos de la orden»; si no, la de la entidad): la lista las filtra y el
     // Dashboard enlaza a ella con esos filtros (2026-12-16). Tabla aditiva sin modelo Prisma: si aún no existe, se usa la entidad.
-    const servicio = new Map<number, { provincia: string | null; region: string | null }>();
+    const servicio = new Map<number, { provincia: string | null; region: string | null; baja: boolean }>();
     if (contratos.length > 0) {
       try {
-        const filas = await this.prisma.$queryRawUnsafe<{ contratoId: number; provincia: string | null; region: string | null }[]>(
-          `SELECT "contratoId", provincia, region FROM "CPContratoEconomia" WHERE "contratoId" = ANY($1::int[])`,
+        const filas = await this.prisma.$queryRawUnsafe<{ contratoId: number; provincia: string | null; region: string | null; baja: boolean | null }[]>(
+          `SELECT "contratoId", provincia, region, baja FROM "CPContratoEconomia" WHERE "contratoId" = ANY($1::int[])`,
           contratos.map((c) => c.id),
         );
-        for (const f of filas) servicio.set(f.contratoId, { provincia: f.provincia, region: f.region });
+        for (const f of filas) servicio.set(f.contratoId, { provincia: f.provincia, region: f.region, baja: !!f.baja });
       } catch {
         // sin datos de la orden: se usa la provincia de la entidad
       }
@@ -121,7 +121,8 @@ export class CPContratosService {
     return contratos.map((c) => {
       const s = servicio.get(c.id);
       const provinciaServicio = s?.provincia ?? c.entidad?.provincia ?? null;
-      return { ...c, puedeEliminar: sePuedeEliminar(c._count), sinFechas: esSinFechas(c), provinciaServicio, regionServicio: s?.region ?? regionDeProvincia(provinciaServicio) };
+      // «Baja por mutuo acuerdo» (de «Datos de la orden»): la misma fuente y palabra que el Dashboard (2026-12-21).
+      return { ...c, puedeEliminar: sePuedeEliminar(c._count), sinFechas: esSinFechas(c), baja: !!s?.baja, provinciaServicio, regionServicio: s?.region ?? regionDeProvincia(provinciaServicio) };
     });
   }
 
@@ -139,7 +140,17 @@ export class CPContratosService {
       },
     });
     if (!contrato) throw new NotFoundException('Contrato no encontrado');
-    return { ...contrato, puedeEliminar: sePuedeEliminar(contrato._count), sinFechas: esSinFechas(contrato) };
+    return { ...contrato, puedeEliminar: sePuedeEliminar(contrato._count), sinFechas: esSinFechas(contrato), baja: await this.esBaja(contrato.id) };
+  }
+
+  /** Dado de baja por mutuo acuerdo en «Datos de la orden» (tabla aditiva: si no existe, no hay baja). */
+  private async esBaja(contratoId: number): Promise<boolean> {
+    try {
+      const f = await this.prisma.$queryRawUnsafe<{ baja: boolean | null }[]>(`SELECT baja FROM "CPContratoEconomia" WHERE "contratoId" = $1`, contratoId);
+      return !!f[0]?.baja;
+    } catch {
+      return false;
+    }
   }
 
   async create(dto: CreateContratoDto, companyId: number, createdBy: number) {

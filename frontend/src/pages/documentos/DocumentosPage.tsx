@@ -15,8 +15,8 @@ import PedidosTabla from '../../components/documentos/PedidosTabla';
 import DocumentosTab from '../../components/documentos/biblioteca/DocumentosTab';
 import PorProvinciaTab from '../../components/documentos/biblioteca/PorProvinciaTab';
 import NuevoDocumentoModal from '../../components/documentos/NuevoDocumentoModal';
+import BorradoresPorEnviar from '../../components/documentos/BorradoresPorEnviar';
 import type { Documento, TipoDocumento } from '../../types/documentos';
-import PedirDocumentoModal from '../../components/documentos/PedirDocumentoModal';
 import { mensajeError } from '../../utils/entregasCp';
 import { avisarCambioDocumentos } from '../../utils/documentosEvento';
 import '../../components/documentos/biblioteca/documentos.css';
@@ -155,6 +155,13 @@ export default function DocumentosPage({ enCP = false }: {
       )}
 
       {pestana === 'por-aprobar' && (
+        <BorradoresPorEnviar
+          filas={todosPedidos}
+          onAbrir={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`) : undefined}
+          onEnviado={(t) => { setAviso(t); cargarPedidos(true); cargarCP(true); cargarEntregar(true); }}
+        />
+      )}
+      {pestana === 'por-aprobar' && (
         <PedidosTabla
           filas={todosPedidos}
           loading={cargandoP || cargandoCP}
@@ -204,12 +211,26 @@ export default function DocumentosPage({ enCP = false }: {
           }}
         />
       )}
+      {/* «Renovar» abre el mismo «Pedir documento», ya lleno (2026-12-21). */}
       {renovando && (
-        <PedirDocumentoModal
-          puedeElegirDestino={esCP}
-          renovar={renovando}
-          onCancel={() => setRenovando(null)}
-          onCreado={() => { setRenovando(null); setAviso('Se pidió la renovación al responsable.'); setRecargarLista((n) => n + 1); cargarPedidos(true); cargarCP(true); irA('por-aprobar'); }}
+        <NuevoDocumentoModal
+          tipos={tipos}
+          puedeGuardar={puedeEscribirDocumentos}
+          puedeEntidad={esCP}
+          preset={{
+            modo: 'pido',
+            renovarDocumentoId: renovando.id,
+            tipoId: renovando.tipoId,
+            titulo: renovando.nombre,
+            alcance: renovando.alcance,
+            ...(renovando.provincia ? { provincia: renovando.provincia } : {}),
+            ...(renovando.entidadId ? { entidadId: renovando.entidadId } : {}),
+            ...(renovando.armaId ? { armaId: renovando.armaId } : {}),
+            ...(renovando.responsableId ? { personas: [renovando.responsableId] } : {}),
+          }}
+          onClose={() => setRenovando(null)}
+          onTipoCreado={(t) => setTipos((l) => [...l.filter((x) => x.id !== t.id), t])}
+          onCreado={(r) => { setRenovando(null); setAviso(r.aviso); setRecargarLista((n) => n + 1); cargarPedidos(true); cargarCP(true); irA('por-aprobar'); }}
         />
       )}
     </div>

@@ -30,8 +30,9 @@ const esSinFechas = (c: { numero: string; objeto?: string | null }) =>
   /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
 
 /** El estado de un contrato en palabras de pantalla (igual que «Contratos por estado» del Dashboard). */
-function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string; numero: string; objeto?: string | null }) {
+function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string; numero: string; objeto?: string | null; baja?: boolean }) {
   const hoy = hoyLocal();
+  if (c.baja) return { texto: 'Baja por mutuo acuerdo', bg: '#fff5f5', fg: '#c53030' };
   if (c.estado !== 'ACTIVO') return esSinFechas(c) ? { texto: 'Finalizado · faltan fechas', bg: '#fffbeb', fg: '#92400e' } : { texto: 'Finalizado', bg: '#edf2f7', fg: '#4a5568' };
   if (esSinFechas(c)) return { texto: 'Por completar', bg: '#fffbeb', fg: '#92400e' };
   if (c.fechaFin < hoy) return { texto: 'Vencido sin cerrar', bg: '#fff5f5', fg: '#c53030' };
@@ -158,6 +159,9 @@ export default function EntidadResumen({
         )}
       </div>
 
+      {/* Documentos arriba, antes de los contratos (2026-12-21, Leidy). */}
+      <DocumentosDeEntidad entidadId={entidad.id} onNuevo={onNuevoDocumento} recargar={recargarDocs} />
+
       {/* ---------------- contratos ---------------- */}
       <div className="admin-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -199,8 +203,6 @@ export default function EntidadResumen({
           </div>
         )}
       </div>
-
-      <DocumentosDeEntidad entidadId={entidad.id} onNuevo={onNuevoDocumento} recargar={recargarDocs} />
 
       {/* «Documentos por resolver» salió (2026-12-18, Leidy): lo pendiente se ve en la línea de Documentos de arriba. */}
       <div>

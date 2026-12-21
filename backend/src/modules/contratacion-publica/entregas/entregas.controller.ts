@@ -241,7 +241,8 @@ export class EntregasController {
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
-      limits: { fileSize: 15 * 1024 * 1024 },
+      // Tope duro; el límite real (10 MB, el mismo de «Subir documento») lo revisa el servicio con un mensaje en español.
+      limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   async subirArchivo(

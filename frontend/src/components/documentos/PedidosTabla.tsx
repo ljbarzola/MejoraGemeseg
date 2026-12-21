@@ -245,7 +245,7 @@ export default function PedidosTabla({
                   {ordenadas.map((f) => {
                     const est = estadoPedido(f);
                     const aviso = avisoFecha(f.fechaLimite, abierto(f));
-                    const sub = f.renovacion && !f.primeraVez ? 'Renovación' : f.tipoNombre ?? (f.tipoPedido === 'ENTIDAD' ? tituloMes(f.anio, f.mes, f.periodoCiclo) : null);
+                    const sub = f.renovacion && !f.primeraVez ? (f.tipoNombre ? `${f.tipoNombre} · renovación` : 'Renovación') : f.tipoNombre ?? (f.tipoPedido === 'ENTIDAD' ? tituloMes(f.anio, f.mes, f.periodoCiclo) : null);
                     const abrir = f.url || f.origen === 'NOTA' ? () => setViendoId(f.id) : onAbrirPedido && f.tipoPedido !== 'GENERAL' ? () => onAbrirPedido(f) : null;
                     return (
                       <tr key={f.id}>
@@ -260,7 +260,7 @@ export default function PedidosTabla({
                         </td>
                         <td><AplicaCelda f={f} /></td>
                         <td>
-                          <span className="truncate" title={debe(f)}>{debe(f)}</span>
+                          <span className="doc-partir">{debe(f)}</span>
                           {seguimiento(f) && <span className="doc-sub truncate" title={seguimiento(f)}>{seguimiento(f)}</span>}
                         </td>
                         <td>
@@ -302,7 +302,7 @@ export default function PedidosTabla({
       {enviando && (
         <ConfirmDialog
           title="Enviar el pedido"
-          message={`Se enviará todo el pedido de ${paraDe(enviando)} (${filas.filter((x) => x.solicitudId === enviando.solicitudId).length} documento(s)) y se avisará, dentro del sistema y por correo, a quien debe entregarlo. ¿Enviar?`}
+          message={`Se enviará todo el pedido de ${paraDe(enviando)} (${filas.filter((x) => x.solicitudId === enviando.solicitudId).length} documento(s)) y se avisará en la app a quien debe entregarlo. ¿Enviar?`}
           confirmLabel="Enviar pedido"
           onCancel={() => setEnviando(null)}
           onConfirm={async () => {
