@@ -1,7 +1,7 @@
 import '../../../components/common/select-flecha.css';
 import { useState, useEffect, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Plus, Trash2, RotateCcw, HelpCircle } from 'lucide-react';
+import { Plus, Trash2, RotateCcw } from 'lucide-react';
 import { getSuppliers, getAvailableLots, createSettlement, getNextSettlementId, getCacaoConfig, getSupplierAdvances } from '../../../services/cacao.service';
 import { useCacaoUnidades } from '../useCacaoUnidades';
 import DateInput from '../../../components/common/DateInput';
@@ -10,7 +10,7 @@ import FormModal, { type FaltaFormulario } from '../../../components/common/Form
 import SelectorCacao from '../SelectorCacao';
 import { apiErrorMessage, formatNum, formatMoney } from '../utils';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
-import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo } from '../ui';
+import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
 import { useUnidadPrecio, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
 import '../cacao-pagos.css';
 
@@ -428,13 +428,13 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   const totalImpurezasKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.impurityDiscountKg || 0), 0));
   const totalCalificacionKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.ratingDiscountKg || 0), 0));
   const pctDe = (kg: number) => (totalPesoLotes > 0 ? (kg / totalPesoLotes) * 100 : 0);
-  /** «−12.5 kg», o «0 kg» cuando no hay descuento (nunca «−0 kg»). */
-  const kgMenos = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `−${formatNum(kg, dec)} kg` : '0 kg');
+  /** «12.5 kg» (sin signo, igual que en el detalle de la liquidación), o «0 kg» cuando no hay descuento. */
+  const kgTxt = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatNum(kg, dec)} kg` : '0 kg');
 
   const resumen = (
     <>
       <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatNum(totalNetWeight, 1)} kg` : '—'} />
-      <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgMenos(totalDiscountKg) : '—'} />
+      <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgTxt(totalDiscountKg) : '—'} />
       <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
     </>
   );
@@ -561,8 +561,9 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                         <th className="cc-num">Peso</th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
-                        <th className="cc-num" title="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)">Calificación % <HelpCircle size={12} aria-hidden className="cp-ayuda-icono" /></th>
-                        <th className="cc-num" title={`Rebaja al PRECIO (no al peso): se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga este lote`}>Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'} <HelpCircle size={12} aria-hidden className="cp-ayuda-icono" /></th>
+                        <th className="cc-num">Calificación %<Ayuda texto="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)." /></th>
+                        <th className="cc-num">Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja al precio (no al peso): se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga este lote.`} /></th>
+                        <th className="cc-num" title="Suma de lo que se descuenta del peso por humedad, impurezas y calificación">Descontado</th>
                         <th className="cc-num" title="Peso que se paga: peso menos los descuentos">Neto</th>
                         <th className="cc-num" title="Neto × precio del lote">Subtotal</th>
                         <th><span className="visually-hidden">Restablecer</span></th>
@@ -585,7 +586,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 className={b.humidityPct !== b.defaultHumidityPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'humidityPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.humidityDiscountKg)}</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.humidityDiscountKg)}</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityHumidityPct}%`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Impurezas %">
@@ -594,7 +595,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 className={b.impurityPct !== b.defaultImpurityPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'impurityPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.impurityDiscountKg)}</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.impurityDiscountKg)}</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityImpurityPct}%`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Calificación %">
@@ -603,16 +604,20 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 className={b.ratingPct !== b.defaultRatingPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'ratingPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.ratingDiscountKg)}</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.ratingDiscountKg)}</span>
                             <span className="cp-celda-pie">Ticket {b.defaultRatingPct}%</span>
                           </td>
                           <td className="cc-num" data-etq={`Castigo ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
                             <div className="cp-celda-input">
                               <input type="number" inputMode="decimal" step={unidad === 'QQ' ? '0.01' : '0.0001'} min="0" aria-label={`Castigo en dólares por ${unidad === 'QQ' ? 'quintal' : 'kilo'} del lote ${b.code}`} value={selectedLots[i]?.punishmentText ?? ''}
-                                className={b.qualityPunishment > 0 ? 'cp-castigo' : undefined}
+                                className={b.qualityPunishment > 0 ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'punishmentText', e.target.value)} />
                             </div>
                             <span className="cp-celda-pie" title={precioEnAmbas(b.effectiveCost, unidad)}>Precio {precioTxt(b.effectiveCost)}</span>
+                          </td>
+                          <td className="cc-num" data-etq="Descontado">
+                            {kgTxt(b.totalDiscountKg)}
+                            <span className="cp-celda-pie">{formatNum(b.grossWeight > 0 ? (b.totalDiscountKg / b.grossWeight) * 100 : 0)}%</span>
                           </td>
                           <td className="cc-num" data-etq="Neto">
                             <strong>{formatNum(b.netWeightAfterDiscount, 1)} kg</strong>
@@ -626,39 +631,19 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                         </tr>
                       ))}
                     </tbody>
-                  </table>
-                </div>
-                <div className="cp-resumen-desc" role="group" aria-label="Cuánto se descuenta del peso">
-                  <h4>Cuánto se descuenta del peso</h4>
-                  <table className="cp-desc-tabla">
-                    <thead>
-                      <tr>
-                        <th>Lote</th>
-                        <th className="cc-num">Por humedad</th>
-                        <th className="cc-num">Por impurezas</th>
-                        {totalCalificacionKg > 0 && <th className="cc-num">Por calificación</th>}
-                        <th className="cc-num">Total descontado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedLotBreakdowns.map(({ breakdown: b, index: i }) => b && (
-                        <tr key={i}>
-                          <td><Codigo>{b.code}</Codigo></td>
-                          <td className="cc-num" data-etq="Por humedad">{kgMenos(b.humidityDiscountKg)} <span className="cp-pct">({formatNum(b.humidityPct)}%)</span></td>
-                          <td className="cc-num" data-etq="Por impurezas">{kgMenos(b.impurityDiscountKg)} <span className="cp-pct">({formatNum(b.impurityPct)}%)</span></td>
-                          {totalCalificacionKg > 0 && <td className="cc-num" data-etq="Por calificación">{kgMenos(b.ratingDiscountKg)} <span className="cp-pct">({formatNum(b.ratingPct)}%)</span></td>}
-                          <td className="cc-num" data-etq="Total descontado"><strong>{kgMenos(b.totalDiscountKg)}</strong></td>
-                        </tr>
-                      ))}
-                    </tbody>
                     {selectedLotBreakdowns.length > 1 && (
                       <tfoot>
                         <tr>
                           <td>Total</td>
-                          <td className="cc-num" data-etq="Por humedad">{kgMenos(totalHumedadKg)} <span className="cp-pct">({formatNum(pctDe(totalHumedadKg))}%)</span></td>
-                          <td className="cc-num" data-etq="Por impurezas">{kgMenos(totalImpurezasKg)} <span className="cp-pct">({formatNum(pctDe(totalImpurezasKg))}%)</span></td>
-                          {totalCalificacionKg > 0 && <td className="cc-num" data-etq="Por calificación">{kgMenos(totalCalificacionKg)} <span className="cp-pct">({formatNum(pctDe(totalCalificacionKg))}%)</span></td>}
-                          <td className="cc-num" data-etq="Total descontado"><strong>{kgMenos(totalDiscountKg)}</strong> <span className="cp-pct">({formatNum(pctDe(totalDiscountKg))}%)</span></td>
+                          <td className="cc-num" data-etq="Peso">{formatNum(totalPesoLotes)} kg</td>
+                          <td className="cc-num" data-etq="Humedad %">{kgTxt(totalHumedadKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalHumedadKg))}%</span></td>
+                          <td className="cc-num" data-etq="Impurezas %">{kgTxt(totalImpurezasKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalImpurezasKg))}%</span></td>
+                          <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>
+                          <td className="cp-tfoot-vacio" aria-hidden />
+                          <td className="cc-num" data-etq="Descontado">{kgTxt(totalDiscountKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalDiscountKg))}%</span></td>
+                          <td className="cc-num" data-etq="Neto">{formatNum(totalNetWeight, 1)} kg</td>
+                          <td className="cc-num" data-etq="Subtotal">{formatMoney(totalAmount)}</td>
+                          <td aria-hidden />
                         </tr>
                       </tfoot>
                     )}

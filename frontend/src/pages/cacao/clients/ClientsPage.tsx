@@ -12,10 +12,11 @@ import { getUser } from '../../../services/auth.service';
 import { Trash2, Pencil, Plus } from 'lucide-react';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 import { useTablaCacao } from '../useTablaCacao';
+import SoloConPagos from '../SoloConPagos';
 
 const FORM_VACIO = { name: '', country: 'Ecuador', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' };
 
-export default function ClientsPage() {
+function ClientsPageContenido() {
   const exito = useAvisoExito();
   // El servidor solo deja crear, editar y borrar clientes al administrador: quien no puede, no ve esos botones.
   const puedeEditar = getUser()?.role === 'ADMIN';
@@ -181,10 +182,10 @@ export default function ClientsPage() {
           <Seccion titulo="Identificación">
             <Rejilla>
               <Campo etiqueta="Nombre" htmlFor="cli-nombre" obligatorio ancho={8}>
-                <input id="cli-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Chocolates del Mundo S.A." value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <input id="cli-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Chocolates del Mundo S.A." value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Campo>
               <Campo etiqueta="País" htmlFor="cli-pais" ancho={4}>
-                <input id="cli-pais" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Ecuador" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+                <input id="cli-pais" type="text" maxLength={80} autoComplete="off" placeholder="Ej.: Ecuador" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="cli-idtipo" ancho={4}>
                 <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
@@ -195,7 +196,7 @@ export default function ClientsPage() {
                 </select>
               </Campo>
               <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={idTocado && errorId}>
-                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
+                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>
@@ -203,10 +204,10 @@ export default function ClientsPage() {
           <Seccion titulo="Contacto">
             <Rejilla>
               <Campo etiqueta="Persona de contacto" htmlFor="cli-contacto" ancho={6}>
-                <input id="cli-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+                <input id="cli-contacto" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: María Pérez" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
               </Campo>
               <Campo etiqueta="Teléfono" htmlFor="cli-telefono" ancho={6}>
-                <input id="cli-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <input id="cli-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" placeholder="Ej.: 0991234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </Campo>
               <Campo etiqueta="Correo electrónico" htmlFor="cli-email" ancho={12}>
                 <input id="cli-email" type="email" maxLength={160} autoComplete="off" spellCheck={false} placeholder="nombre@empresa.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -250,4 +251,9 @@ export default function ClientsPage() {
       )}
     </div>
   );
+}
+
+// Solo con el permiso de Pagos y cobros (ver SoloConPagos).
+export default function ClientsPage() {
+  return <SoloConPagos><ClientsPageContenido /></SoloConPagos>;
 }

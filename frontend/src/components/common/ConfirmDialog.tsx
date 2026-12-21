@@ -32,7 +32,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onCancel}>
-      <div className="modal" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {danger && <AlertTriangle size={18} color="#c53030" />}

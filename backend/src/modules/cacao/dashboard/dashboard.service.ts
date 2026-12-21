@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../cache/cache.service';
 import { castigoPorLote, liquidadoPorLote } from '../common/liquidado.util';
+import { valoresDeLotes } from '../common/valor-lote.util';
 import { calcularCompras, type RecepcionCompra } from './compras.util';
 import { medidoDeRecepciones } from '../settlements/settlements.service';
 
@@ -152,6 +153,12 @@ export class CacaoDashboardService {
       companyId,
       recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
     );
+    // Valor real de cada lote (liquidación si existe; si no, provisional): la compra de cada entrega es su parte.
+    const valores = await valoresDeLotes(
+      this.prisma,
+      companyId,
+      recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
+    );
     const costoNeto = (costo: number, lotId: number | null): number => {
       const c = costo;
       if (!(c > 0) || lotId === null) return costo;
@@ -166,6 +173,7 @@ export class CacaoDashboardService {
       netWeight: r.netWeight,
       costoPorKg: costoNeto(r.lot?.averageCost ?? r.provisionalPrice, r.lotId),
       descuentoPct: descuentoMedidoPct([r]),
+      compraReal: r.lotId !== null && valores.has(r.lotId) ? r.netWeight * valores.get(r.lotId)!.costoKg : undefined,
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       closedAt: r.closedAt,
       origin: r.origin,
@@ -219,6 +227,7 @@ export class CacaoDashboardService {
       this.prisma.cacaoLot.findMany({
         where: { companyId, status: 'OPEN' },
         select: {
+          id: true,
           netWeight: true,
           averageCost: true,
           receptions: {
@@ -255,8 +264,10 @@ export class CacaoDashboardService {
 
     const totalInventoryKg = lots.reduce((sum, l) => sum + l.netWeight, 0);
     // A costo de lo que se paga: el peso físico rebajado por los descuentos medidos (lo húmedo y lo sucio no se paga).
+    // Lo que queda en bodega al costo real por kg del lote (liquidado según la liquidación; lo demás provisional).
+    const valoresInv = await valoresDeLotes(this.prisma, companyId, lots.map((l) => l.id));
     const inventoryValue = lots.reduce(
-      (sum, l) => sum + l.netWeight * (1 - descuentoMedidoPct(l.receptions) / 100) * l.averageCost,
+      (sum, l) => sum + l.netWeight * (valoresInv.get(l.id)?.costoKg ?? 0),
       0,
     );
     const openFixingKg = fixings.reduce(

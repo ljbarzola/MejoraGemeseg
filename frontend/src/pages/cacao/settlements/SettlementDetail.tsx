@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { getSettlement, approveSettlement, rejectSettlement, cancelSettlement } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
 import { Download } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import { formatDateEc, formatNum, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
-import { Tarjeta, Ficha, Par, Estado, Codigo, Ayuda, NoEncontrado, esIdValido } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, Ayuda, NoEncontrado, esIdValido, useAvisoExito } from '../ui';
 import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
 import '../cacao-pagos.css';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -27,6 +27,7 @@ export default function SettlementDetail() {
   const [accion, setAccion] = useState<Accion>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const exito = useAvisoExito();
 
   useEffect(() => {
     if (!esIdValido(id)) { setSettlement(null); setLoading(false); return; }
@@ -61,11 +62,12 @@ export default function SettlementDetail() {
   const esQuienLaCreo = me?.id === settlement.createdBy;
   const puedeAnular = settlement.status === 'APPROVED' && !(settlement.payable?.paidAmount > 0);
 
-  async function ejecutar(fn: () => Promise<any>, falla: string) {
+  async function ejecutar(fn: () => Promise<any>, falla: string, exitoMsg?: { texto: ReactNode; accion?: ReactNode }) {
     setBusy(true);
     setError('');
     try {
       setSettlement(await fn());
+      if (exitoMsg) exito.mostrar(exitoMsg.texto, exitoMsg.accion);
     } catch (err: any) {
       setError(apiErrorMessage(err, falla));
     } finally {
@@ -152,7 +154,7 @@ export default function SettlementDetail() {
         />
       </div>
 
-      <div className="no-print"><ErrorBanner mensaje={error} /></div>
+      <div className="no-print"><ErrorBanner mensaje={error} />{exito.aviso}</div>
 
       {settlement.status === 'PENDING' && (
         <p className="cc-nota no-print" style={{ marginBottom: 16 }}>
@@ -242,9 +244,8 @@ export default function SettlementDetail() {
       {settlement.payable && (() => {
         const cuenta = estadoCuenta(settlement.payable.status);
         return (
-          <Tarjeta titulo="Cuenta por pagar asociada">
+          <Tarjeta titulo={`Cuenta por pagar #${settlement.payable.id}`}>
             <Ficha>
-              <Par etiqueta="Cuenta"><Codigo>{`PAGO-${String(settlement.payable.id).padStart(4, '0')}`}</Codigo></Par>
               <Par etiqueta="Vence">{formatDateEc(settlement.payable.dueDate)}</Par>
               <Par etiqueta={settlement.advanceApplied > 0 ? 'A pagar (descontado el anticipo)' : 'A pagar'}>{fmt(settlement.payable.totalAmount)}</Par>
               <Par etiqueta="Estado"><Estado tono={cuenta.tono}>{cuenta.label}</Estado></Par>
@@ -260,7 +261,9 @@ export default function SettlementDetail() {
           message={`Vas a aprobar ${code} por ${fmt(settlement.totalAmount)}${settlement.advanceApplied > 0 ? `, con un anticipo descontado de ${fmt(settlement.advanceApplied)} (a pagar ${fmt(aPagar)})` : ''}. Se generará la cuenta por pagar y ya se podrá pagar.`}
           confirmLabel="Aprobar"
           onCancel={() => setAccion(null)}
-          onConfirm={() => ejecutar(() => approveSettlement(settlement.id), 'No se pudo aprobar la liquidación.')}
+          onConfirm={() => ejecutar(() => approveSettlement(settlement.id), 'No se pudo aprobar la liquidación.', {
+            texto: <>Liquidación <Codigo>{code}</Codigo> aprobada: la cuenta por pagar ya existe.</>,
+          })}
         />
       )}
       {accion === 'reject' && (

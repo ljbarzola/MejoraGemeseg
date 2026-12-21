@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, CircleHelp, SearchX, X } from 'lucide-react';
 import './cacao-ux.css';
@@ -141,10 +142,96 @@ export function useAvisoExito() {
  * etiqueta o una cabecera de tabla; el texto sale al pasar el mouse (title) y lo lee el lector de pantalla.
  */
 export function Ayuda({ texto }: { texto: string }) {
+  const id = useId();
+  const botonRef = useRef<HTMLButtonElement>(null);
+  const globoRef = useRef<HTMLSpanElement>(null);
+  const [fijo, setFijo] = useState(false);
+  const [encima, setEncima] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const abierto = fijo || encima;
+
+  // Coloca el globo bajo el icono (o encima si abajo no cabe) sin salirse de la pantalla.
+  useLayoutEffect(() => {
+    if (!abierto) { setPos(null); return; }
+    const b = botonRef.current?.getBoundingClientRect();
+    const g = globoRef.current;
+    if (!b || !g) return;
+    const margen = 8;
+    const ancho = g.offsetWidth;
+    const alto = g.offsetHeight;
+    const left = Math.max(margen, Math.min(b.left + b.width / 2 - ancho / 2, window.innerWidth - ancho - margen));
+    let top = b.bottom + 8;
+    if (top + alto > window.innerHeight - margen && b.top - alto - 8 >= margen) top = b.top - alto - 8;
+    setPos({ top, left });
+  }, [abierto, texto]);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const cerrar = () => { setFijo(false); setEncima(false); };
+    const alTocarFuera = (e: PointerEvent) => {
+      const t = e.target as Node | null;
+      if (t && (botonRef.current?.contains(t) || globoRef.current?.contains(t))) return;
+      cerrar();
+      // Tocar el fondo oscuro de una ventana solo cierra el globo; la ventana se queda.
+      if ((t as Element | null)?.classList?.contains('modal-overlay')) {
+        const tragar = (ev: MouseEvent) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener('click', tragar, { capture: true, once: true });
+        window.setTimeout(() => window.removeEventListener('click', tragar, true), 500);
+      }
+    };
+    // En captura y en window: corre antes que el Escape de la ventana (FormModal) y lo frena.
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      cerrar();
+      botonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', alTocarFuera, true);
+    window.addEventListener('keydown', alTeclear, true);
+    window.addEventListener('scroll', cerrar, true);
+    window.addEventListener('resize', cerrar);
+    return () => {
+      document.removeEventListener('pointerdown', alTocarFuera, true);
+      window.removeEventListener('keydown', alTeclear, true);
+      window.removeEventListener('scroll', cerrar, true);
+      window.removeEventListener('resize', cerrar);
+    };
+  }, [abierto]);
+
   return (
-    <span className="cc-ayuda-icono" title={texto} aria-label={texto} role="img" tabIndex={0} onClick={(e) => e.stopPropagation()}>
-      <CircleHelp size={13} aria-hidden />
-    </span>
+    <>
+      <button
+        ref={botonRef}
+        type="button"
+        className="cc-ayuda-icono"
+        aria-label="Ayuda"
+        aria-expanded={abierto}
+        aria-describedby={abierto ? id : undefined}
+        onPointerEnter={(e) => { if (e.pointerType === 'mouse') setEncima(true); }}
+        onPointerLeave={(e) => { if (e.pointerType === 'mouse') setEncima(false); }}
+        onClick={(e) => {
+          // No ordena la columna, no activa la etiqueta ni envía el formulario.
+          e.stopPropagation();
+          e.preventDefault();
+          if (fijo) { setFijo(false); setEncima(false); } else setFijo(true);
+        }}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+      >
+        <CircleHelp size={13} aria-hidden />
+      </button>
+      {abierto && createPortal(
+        <span
+          ref={globoRef}
+          id={id}
+          role="tooltip"
+          className="cc-ayuda-globo"
+          style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, visibility: pos ? 'visible' : 'hidden' }}
+        >
+          {texto}
+        </span>,
+        document.body,
+      )}
+    </>
   );
 }
 

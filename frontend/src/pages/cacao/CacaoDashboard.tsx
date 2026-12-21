@@ -81,7 +81,7 @@ interface ComprasDinero {
 }
 
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
-const fmtKg = (n: number) => `${numero(n)} kg`;
+const fmtKg = (n: number) => `${numero(n)} kg`;
 const etiquetaDia = (clave: string) => clave.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 const KG_POR_QQ = 45.359237;
 // Las cifras van en azul oscuro; el naranja se reserva para lo que hay que atender.
@@ -217,11 +217,11 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
       ) : (
         <>
           <KpiFila className="dash-kpis--cuatro cc-kpis">
-            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
-            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
+            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'cerrada' : 'cerradas'} sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
 
           {t.entregas === 0 ? (
@@ -248,13 +248,13 @@ function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
       <div className="dash-grid">
         <Tarjeta titulo="Top 5 proveedores" hint="Por cacao entregado en el periodo.">
           {top5.map((p) => (
-            <BarraH key={p.supplierId} etiqueta={p.nombre} valor={p.pesoNetoKg} max={maxProveedor} color="#2b6cb0" detalle={`${numero(p.pesoNetoQq, 2)} qq · ${p.pctPeso}%`} />
+            <BarraH key={p.supplierId} etiqueta={p.nombre} valor={p.pesoNetoKg} max={maxProveedor} color="#2b6cb0" detalle={`${numero(p.pesoNetoQq, 2)} qq · ${p.pctPeso}%`} />
           ))}
         </Tarjeta>
 
         <Tarjeta titulo="Cacao por calidad" hint="Cuánto entró de cada calidad.">
           {compras.porCalidad.map((c) => (
-            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2b6cb0" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
+            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2b6cb0" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
           ))}
         </Tarjeta>
 
@@ -350,8 +350,8 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
         <Contador titulo="Por pagar · hoy" valor={dinero(data.totalPayables || 0)} color={NEUTRO} detalle={data.payableCount ? `${data.payableCount} ${data.payableCount === 1 ? 'cuenta' : 'cuentas'} a proveedores` : 'Nada pendiente'} onClick={() => navigate('/cacao/payables')} />
         <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color={NEUTRO} detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
         <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color={NEUTRO} detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
-        <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color={NEUTRO} detalle={`Con descuentos · ${periodo}`} />
-        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={`${fmtKg(data.totalInventoryKg || 0)} · a lo que se paga`} onClick={() => navigate('/cacao/lots')} />
+        <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color={NEUTRO} detalle={`Liquidado + provisional · ${periodo}`} />
+        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={`${fmtKg(data.totalInventoryKg || 0)} · liquidado + provisional`} onClick={() => navigate('/cacao/lots')} />
       </KpiFila>
 
       {errorCompras ? (

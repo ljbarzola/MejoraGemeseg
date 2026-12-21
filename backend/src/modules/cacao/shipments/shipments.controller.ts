@@ -28,14 +28,14 @@ export class CacaoShipmentsController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view') // el embarque lleva cliente, precio y cobro: sin Pagos y cobros no se lista
   findAll(@Req() req: any) {
     return this.service.findAll(req.user.companyId);
   }
 
   @Get('next-id')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   nextId(@Req() req: any) {
     return this.service.getNextId(req.user.companyId);
   }
@@ -52,7 +52,7 @@ export class CacaoShipmentsController {
   @Post(':id/cancel')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   cancel(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReasonDto,

@@ -22,6 +22,11 @@ export interface RecepcionCompra {
    * descuento, por el costo; antes se tomaba el peso neto entero y la compra salía más alta que lo liquidado (2026-12-21).
    */
   descuentoPct?: number;
+  /**
+   * Lo que vale esta entrega con la fuente única de valor-lote.util (lo liquidado según la liquidación; lo demás
+   * provisional). Si viene, manda sobre peso × descuento × costo (2026-12-21).
+   */
+  compraReal?: number;
   /** Kilos ya liquidados al proveedor. */
   liquidadoKg: number;
   closedAt: Date | null;
@@ -64,6 +69,7 @@ export function calcularCompras(
   agrupar: 'dia' | 'semana',
 ) {
   const compraDe = (r: RecepcionCompra) =>
+    r.compraReal ??
     r.netWeight * (1 - Math.min(Math.max(r.descuentoPct ?? 0, 0), 100) / 100) * r.costoPorKg;
   // El precio promedio por quintal es el PACTADO (peso neto por el precio), no se rebaja con los descuentos de peso.
   const pactadoDe = (r: RecepcionCompra) => r.netWeight * r.costoPorKg;

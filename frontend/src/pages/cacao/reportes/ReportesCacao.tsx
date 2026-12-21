@@ -125,7 +125,7 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
     celda: (f: FilaAntiguedad) => ((f[campo] as number) > 0 ? dinero(f[campo] as number) : <span className="cc-vacio">—</span>),
     derecha: true,
     ancho: 110,
-    anchoExacto: true,
+    unaLinea: true,
   });
 
   const t = useTablaCacao<FilaAntiguedad>({
@@ -134,7 +134,7 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
     idFila: (f) => f.nombre,
     ordenInicial: 'vencido',
     direccionInicial: 'desc',
-    principal: { key: 'nombre', ancho: 200, label: esPagar ? 'Proveedor' : 'Cliente', clase: 'tasks-table-title', orden: (f) => f.nombre, celda: (f) => f.nombre },
+    principal: { key: 'nombre', ancho: 180, label: esPagar ? 'Proveedor' : 'Cliente', clase: 'tasks-table-title', orden: (f) => f.nombre, celda: (f) => f.nombre },
     columnas: [
       { key: 'total', label: 'Total', ...dinero2('total', 'Total pendiente ($)'), ancho: 120 },
       { key: 'vencido', label: 'Vencido', ...dinero2('vencido', 'Total vencido ($)'), ancho: 120 },
@@ -257,7 +257,7 @@ function VentasTab() {
 function InventarioTab({ verDinero }: { verDinero: boolean }) {
   const { datos, error, recargar } = useDatos(async () => {
     const lista: any[] = await getLots({ status: 'OPEN' });
-    // Misma fórmula que «Inventario valorado» del tablero y «Valor» de Lotes: a lo que se paga (peso menos descuentos medidos).
+    // Fuente única (valorActual del servidor): lo liquidado según la liquidación, lo demás provisional; igual que el tablero.
     return lista.map((l) => ({ calidad: l.quality?.name || 'Sin calidad', kg: l.netWeight as number, costoPorKg: l.netWeight > 0 ? valorPagableLote(l) / l.netWeight : 0 }));
   });
 
@@ -301,7 +301,7 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   return (
     <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro cc-kpis">
-        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle="Lotes abiertos, a su costo" />}
+        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle="Liquidado según la liquidación; el resto provisional" />}
         <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
         <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color={NEUTRO} detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
         {verDinero && <Contador titulo="Costo promedio" valor={total.costoKg !== null ? `${dinero(total.costoKg * KG_POR_QUINTAL)}/qq` : '—'} color={NEUTRO} detalle={total.costoKg !== null ? `${dinero(total.costoKg)} por kg · solo lotes con precio` : 'Ningún lote tiene precio todavía'} />}

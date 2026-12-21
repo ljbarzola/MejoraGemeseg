@@ -30,7 +30,7 @@ export class CacaoClientsController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view') // RUC, correo y teléfono de los clientes: quien opera la báscula no los ve
   findAll(@Req() req: any) {
     return this.service.findAll(req.user.companyId);
   }

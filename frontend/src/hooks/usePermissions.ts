@@ -158,11 +158,10 @@ export function usePermissions() {
 
   const landingRoute = useMemo(() => {
     if (cargando) return null;
-    // Quien de los módulos de trabajo solo tiene Cacao (una empresa de acopio) arranca en el Dashboard de Cacao, no en
-    // el Inicio general (2026-12-21). Inicio, Proyectos y Administración no cuentan como módulo de trabajo.
-    const NO_SON_MODULO = ['DASHBOARD', 'PROJECTS', 'ADMIN', 'COMPANY_SETTINGS'];
-    const modulos = LANDING_ROUTES.filter((r) => !NO_SON_MODULO.includes(r.section) && canView(r.section));
-    if (modulos.length === 1 && modulos[0].section === 'CACAO') return modulos[0].path;
+    // En una empresa de acopio (tiene Cacao activo) quien ve Cacao arranca en el Dashboard de Cacao, no en el Inicio
+    // general: báscula, gerente y dueño (2026-12-21). Contabilidad u otro módulo de apoyo no lo cambia. El super
+    // administrador (ve todo) y las empresas sin Cacao siguen como antes.
+    if (!state.isSuperAdmin && state.sections.includes('CACAO') && canView('CACAO')) return '/cacao';
     return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
   }, [cargando, canView]);
 

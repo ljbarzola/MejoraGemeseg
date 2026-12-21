@@ -4,3 +4,9 @@
 
 /* En Reportes la barra de la tabla ya queda separada por el espacio de la pila: sin el margen propio no se duplica el hueco. */
 .dash-pila > .filter-bar--cacao { margin-bottom: 0; }
+
+/* Las cifras del tablero arrancan todas arriba y miden lo mismo: una celda sin enlace es un div y las demás un botón, y el botón
+   centra su contenido y trae su propia tipografía (la cifra de «Compra del periodo» quedaba más abajo que las otras). */
+.dash-kpis.cc-kpis { align-items: stretch; }
+.dash-kpis.cc-kpis > .dash-kpi { justify-content: flex-start; align-items: flex-start; font-size: 1rem; line-height: 1.5; text-align: left; }
+.dash-kpis.cc-kpis > .dash-kpi .dash-kpi-v { white-space: nowrap; }

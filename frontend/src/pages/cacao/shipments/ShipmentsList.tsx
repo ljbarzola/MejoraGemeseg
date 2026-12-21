@@ -11,6 +11,7 @@ import { Codigo, Estado, useAvisoExito, type Tono } from '../ui';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { ShipmentFormModal } from './ShipmentForm';
 import '../cacao-ux-flujos.css';
+import SoloConPagos from '../SoloConPagos';
 
 const codigoEmbarque = (id: number) => `EMB-${String(id).padStart(4, '0')}`;
 
@@ -24,7 +25,7 @@ function getDisplayStatus(s: any, conDinero = true): { label: string; tono: Tono
   return { label: 'Pendiente', tono: 'espera' };
 }
 
-export default function ShipmentsList() {
+function ShipmentsListContenido() {
   const navigate = useNavigate();
   const { canView, canWrite } = usePerm();
   const conDinero = canView('CACAO_PAGOS');
@@ -137,4 +138,9 @@ export default function ShipmentsList() {
       )}
     </div>
   );
+}
+
+// Solo con el permiso de Pagos y cobros (ver SoloConPagos).
+export default function ShipmentsList() {
+  return <SoloConPagos><ShipmentsListContenido /></SoloConPagos>;
 }

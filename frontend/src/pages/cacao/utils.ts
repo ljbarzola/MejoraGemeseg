@@ -12,7 +12,7 @@ export function formatMoney(n: number): string {
 
 /** Peso con separador de miles y hasta 2 decimales (mismo formato que el dinero: 1,234.5 kg). */
 export function formatKg(n: number): string {
-  return formatNum(n) + ' kg';
+  return formatNum(n) + ' kg';
 }
 
 /** Cifra con separador de miles; por defecto hasta 2 decimales sin ceros de relleno. */
@@ -94,7 +94,19 @@ export function descuentoMedidoPct(receptions: { netWeight: number; humidity?: n
   return Math.min(Math.max(pct, 0), 100);
 }
 
-/** Valor de un lote a lo que se paga: peso físico rebajado por los descuentos medidos, por el costo por kg. */
-export function valorPagableLote(l: { netWeight: number; averageCost: number; receptions?: any[] | null }): number {
+/**
+ * Valor de lo que queda del lote. Fuente única (2026-12-21): el servidor manda `valorActual` = lo liquidado según la
+ * liquidación + lo no liquidado a valor provisional (peso menos descuentos medidos, por el precio). Sin ese dato
+ * (respuesta vieja) se calcula lo provisional aquí.
+ */
+export function valorPagableLote(l: { netWeight: number; averageCost: number; receptions?: any[] | null; valorActual?: number | null }): number {
+  if (typeof l.valorActual === 'number') return l.valorActual;
   return l.netWeight * (1 - descuentoMedidoPct(l.receptions) / 100) * l.averageCost;
+}
+
+/** Cómo se rotula el valor del lote: pagado según liquidación, en parte, o provisional. */
+export function rotuloValorLote(estado?: string | null): string {
+  if (estado === 'LIQUIDADO') return 'Según la liquidación';
+  if (estado === 'PARCIAL') return 'En parte según la liquidación; el resto provisional';
+  return 'Provisional: aún sin liquidar (peso menos descuentos medidos, por el precio)';
 }

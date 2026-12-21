@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Download, Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
@@ -47,6 +47,8 @@ export interface ColumnaCacao<T> {
   dinero?: boolean;
   /** Una línea simple que explica el término de la cabecera (Tara, Castigo…): sale como icono «?» con title junto al nombre. */
   ayuda?: string;
+  /** La cabecera nunca se parte en dos líneas: la columna se ensancha lo justo para el texto (p. ej. «31–60 días»). */
+  unaLinea?: boolean;
   /** El ancho de `ancho` manda aunque el nombre sea largo: la cabecera baja a dos líneas en vez de ensanchar la columna. */
   anchoExacto?: boolean;
   /** Arranca oculta (cada persona la puede mostrar con «Columnas»). */
@@ -79,8 +81,25 @@ function useEsCelular() {
 const DATOS_POR_TARJETA = 6;
 
 /** Ancho mínimo para que el encabezado (en mayúsculas, con el icono de orden) no se corte. */
-const anchoDe = (c: { label: string; ancho?: number; anchoExacto?: boolean }) =>
-  c.anchoExacto && c.ancho ? c.ancho : Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
+const anchoDe = (c: { label: string; ancho?: number; anchoExacto?: boolean; unaLinea?: boolean }) =>
+  c.unaLinea ? Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil(c.label.length * 8.4 + 50)) : c.anchoExacto && c.ancho ? c.ancho : Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
+
+/**
+ * ¿Lo que devolvió `acciones(fila)` está vacío? Null, false, texto vacío o un contenedor (div, fragmento) cuyo contenido
+ * también lo está. Un componente (p. ej. el menú «…») cuenta como contenido: decide por sí mismo si pinta algo.
+ */
+function accionesVacias(nodo: ReactNode): boolean {
+  if (nodo === null || nodo === undefined || typeof nodo === 'boolean' || nodo === '') return true;
+  if (Array.isArray(nodo)) return nodo.every(accionesVacias);
+  if (isValidElement<{ children?: ReactNode }>(nodo)) {
+    const t = nodo.type;
+    if ((typeof t === 'string' && t !== 'button' && t !== 'a' && t !== 'input') || typeof t === 'symbol') {
+      return Children.toArray(nodo.props.children).every(accionesVacias);
+    }
+    return false;
+  }
+  return false;
+}
 
 /** Minúsculas y sin tildes, para que «cooperativa» encuentre «Cooperativa» y «rio» encuentre «Río». */
 const normalizar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -90,7 +109,7 @@ export function useTablaCacao<T>({
   filas,
   principal,
   columnas: columnasEntrada,
-  acciones,
+  acciones: accionesEntrada,
   anchoAcciones,
   ordenInicial,
   direccionInicial = 'asc',
@@ -115,6 +134,9 @@ export function useTablaCacao<T>({
   estiloFila?: (fila: T) => CSSProperties | undefined;
 }) {
   const verDinero = usePerm().canView('CACAO_PAGOS');
+  // Si ninguna fila tiene acciones para esta persona (p. ej. la báscula), la columna no se pinta ni su sombra.
+  const hayAcciones = !!accionesEntrada && filas.some((f) => !accionesVacias(accionesEntrada(f)));
+  const acciones = hayAcciones ? accionesEntrada : undefined;
   const esCelular = useEsCelular();
   const columnas = useMemo(
     () => columnasEntrada.filter((c) => verDinero || !c.dinero),
@@ -204,7 +226,7 @@ export function useTablaCacao<T>({
 
   const encabezado = (c: ColumnaCacao<T>) => {
     const estilo = { width: anchoDe(c) };
-    const clase = [c.derecha ? 'cc-num' : '', c.anchoExacto ? 'cc-th-varias' : ''].filter(Boolean).join(' ') || undefined;
+    const clase = [c.derecha ? 'cc-num' : '', c.unaLinea ? 'cc-th-una' : c.anchoExacto ? 'cc-th-varias' : ''].filter(Boolean).join(' ') || undefined;
     const ayuda = c.ayuda ? <Ayuda texto={c.ayuda} /> : null;
     return c.orden ? (
       <th key={c.key} {...thProps(c.key)} className={[thProps(c.key).className, clase].filter(Boolean).join(' ') || undefined} style={estilo}>

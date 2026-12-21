@@ -8,7 +8,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, formatMoney, formatNum, apiErrorMessage } from '../utils';
+import { formatDateEc, formatMoney, formatNum, apiErrorMessage, rotuloValorLote } from '../utils';
 import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -149,6 +149,7 @@ export default function LotDetail() {
             {origWeight && <span className="cc-sub">({origWeight.value} {origWeight.abbr} recibidos)</span>}
           </Par>
           {conDinero && <Par etiqueta="Costo promedio">{lot.averageCost > 0 ? precioEnAmbas(lot.averageCost, unidadPrecio) : 'Sin precio'}</Par>}
+          {conDinero && typeof lot.valorActual === 'number' && <Par etiqueta="Valor" ayuda={rotuloValorLote(lot.valorEstado)}>{formatMoney(lot.valorActual)}{lot.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {lot.valorEstado === 'PARCIAL' ? 'en parte provisional' : 'provisional'}</span>}</Par>}
         </Ficha>
         {/* Unidad de entrada: solo cuando el lote entró en otra unidad que el kilo. */}
         {receptionUnit && receptionUnit !== 'KG' && (

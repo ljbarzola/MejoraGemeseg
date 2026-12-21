@@ -11,6 +11,7 @@ import { usePerm } from '../../../contexts/PermissionsContext';
 import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, KG_POR_QUINTAL, KG_POR_LIBRA } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo, Ayuda } from '../ui';
+import '../cacao-pagos.css';
 import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
@@ -366,7 +367,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
 
             <Seccion titulo="Calidad">
               <Rejilla>
-                <Campo etiqueta="Calidad del cacao" htmlFor="rec-calidad" obligatorio ancho={6}
+                <Campo etiqueta="Calidad del cacao" htmlFor="rec-calidad" obligatorio ancho={5}
                   ayuda={qualities.length === 0 ? <>Tu empresa aún no tiene calidades. <button type="button" className="enlace-tabla" onClick={() => navigate('/cacao/configuracion?tab=calidades')}>Crear calidades</button></> : undefined}>
                   <select id="rec-calidad" className="select-flecha" value={form.qualityId} onChange={(e) => {
                     const qId = e.target.value;
@@ -381,7 +382,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     }));
                   }}>
                     <option value="">Elegir calidad…</option>
-                    {qualities.map((q) => <option key={q.id} value={q.id}>{q.name}{conDinero ? (q.isFixedPrice ? ' · precio fijo' : ' · precio provisional') : ''}</option>)}
+                    {qualities.map((q) => <option key={q.id} value={q.id}>{q.name}{conDinero ? (q.isFixedPrice ? ' · fijo' : ' · provisional') : ''}</option>)}
                   </select>
                 </Campo>
                 <Campo etiqueta="Humedad %" htmlFor="rec-humedad" ancho={2}>
@@ -390,7 +391,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Campo etiqueta="Impurezas %" htmlFor="rec-impurezas" ancho={2}>
                   <input id="rec-impurezas" type="number" inputMode="decimal" step="0.01" min="0" max="20" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
                 </Campo>
-                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje de peso que se descuenta por la calidad del cacao, además de la humedad y las impurezas." /></>} htmlFor="rec-calificacion" ancho={2}>
+                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje de peso que se descuenta por la calidad del cacao, además de la humedad y las impurezas." /></>} htmlFor="rec-calificacion" ancho={3}>
                   <input id="rec-calificacion" type="number" inputMode="decimal" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
                 </Campo>
                 {selectedQuality && (
@@ -403,7 +404,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     {(Number(form.calificacionPct) || 0) > 0 && <span>calificación <strong>{formatNum(Number(form.calificacionPct))}%</strong></span>}
                     <span>total <strong>{formatNum((Number(form.humidity) || 0) + (Number(form.impurities) || 0) + (Number(form.calificacionPct) || 0))}%</strong></span>
                     {conDinero && selectedQuality.isFixedPrice && <span>Precio fijo <strong>{selectedQuality.fixedPrice ? precioEnAmbas(Number(selectedQuality.fixedPrice), unidadPrecio) : '—'}</strong></span>}
-                    {conDinero && !selectedQuality.isFixedPrice && <span>Precio provisional: se fija después</span>}
+                    {conDinero && !selectedQuality.isFixedPrice && <span>Precio provisional<Ayuda texto="Precio con el que se compra hoy: el precio definitivo se acuerda después con el proveedor (fijación de precio)." />: se fija después</span>}
                   </div>
                 )}
                 <Casilla checked={form.consigned} onChange={(v) => { isDirty.current = true; setForm((prev) => ({ ...prev, consigned: v })); }} ayuda="Solo la marca en las listas; no cambia cómo se liquida.">

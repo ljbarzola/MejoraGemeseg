@@ -15,8 +15,9 @@ import { usePerm } from '../../../contexts/PermissionsContext';
 import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, type Tono } from '../ui';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-ux-flujos.css';
+import SoloConPagos from '../SoloConPagos';
 
-export default function ShipmentDetail() {
+function ShipmentDetailContenido() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -212,4 +213,9 @@ export default function ShipmentDetail() {
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );
+}
+
+// Solo con el permiso de Pagos y cobros (ver SoloConPagos).
+export default function ShipmentDetail() {
+  return <SoloConPagos><ShipmentDetailContenido /></SoloConPagos>;
 }

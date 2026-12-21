@@ -247,11 +247,16 @@ export default function Sidebar() {
           { label: 'Fijaciones de precio', path: '/cacao/price-fixings', icon: '💲' },
         ]
       : []),
-    { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Ventas' },
-    { label: 'Embarques', path: '/cacao/shipments', icon: '🚢' },
-    ...(pagosCacao ? [{ label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' }] : []),
+    // Clientes (RUC, correo, teléfono), Embarques y Configuración son del permiso de dinero: quien opera la báscula no los ve.
+    ...(pagosCacao
+      ? [
+          { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Ventas' },
+          { label: 'Embarques', path: '/cacao/shipments', icon: '🚢' },
+          { label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' },
+        ]
+      : []),
     { label: 'Reportes', path: '/cacao/reportes', icon: '📈', separadorAntes: true },
-    { label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️' },
+    ...(pagosCacao ? [{ label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️' }] : []),
     { label: 'Guía del módulo', path: '/cacao/guia', icon: '📖' },
   ];
 
@@ -887,7 +892,7 @@ export default function Sidebar() {
                    debajo del nombre no le decía nada a nadie. Si todavía no
                    tiene cargo cargado se muestra el correo, que al menos
                    sirve para saber con qué cuenta se entró. */}
-              <div className="sidebar-user-role">{user.position || user.email}</div>
+              <div className="sidebar-user-role" title={user.email}>{user.position || user.email}</div>
             </div>
           </div>
         )}

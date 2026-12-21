@@ -10,6 +10,7 @@ import MotivosPanel from './MotivosPanel';
 import PuntosPanel from './PuntosPanel';
 import PagosPanel from './PagosPanel';
 import { usePerm } from '../../../contexts/PermissionsContext';
+import SoloConPagos from '../SoloConPagos';
 
 type Pestana = 'calidades' | 'puntos' | 'unidades' | 'plazos' | 'pagos' | 'motivos';
 
@@ -26,7 +27,7 @@ const PESTANAS: PageTab<Pestana>[] = [
  * Lo que cambia de una empresa a otra en Cacao (línea blanca): sus calidades, sus puntos de acopio, el peso
  * de su saco, sus plazos, cómo se autorizan sus pagos y sus motivos de rechazo y anulación. Una empresa nueva empieza sin nada de esto y lo configura aquí.
  */
-export default function ConfiguracionCacaoPage() {
+function ConfiguracionCacaoPageContenido() {
   const [params, setParams] = useSearchParams();
   // Plazos y Pagos son de dinero: solo con el permiso «Cacao · Pagos y cobros».
   const conDinero = usePerm().canView('CACAO_PAGOS');
@@ -57,4 +58,9 @@ export default function ConfiguracionCacaoPage() {
       {pestana === 'motivos' && <MotivosPanel puedeEditar={puedeEditar} />}
     </div>
   );
+}
+
+// Solo con el permiso de Pagos y cobros (ver SoloConPagos).
+export default function ConfiguracionCacaoPage() {
+  return <SoloConPagos><ConfiguracionCacaoPageContenido /></SoloConPagos>;
 }

@@ -5,6 +5,20 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { idDeQuery } from '../common/query.util';
+import { valoresDeLotes, type ValorLote } from '../common/valor-lote.util';
+
+/** Valor del lote con la fuente única (liquidación si existe; si no, provisional) y su estado para rotularlo. */
+function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorLote | undefined) {
+  if (!v) return lot;
+  return {
+    ...lot,
+    valorActual: round2(lot.netWeight * v.costoKg),
+    valorRecibido: round2(v.valorRecibido),
+    valorLiquidado: round2(v.liquidado),
+    costoKgReal: round4(v.costoKg),
+    valorEstado: v.estado,
+  };
+}
 
 const TOLERANCIA_KG = 0.001;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -47,7 +61,8 @@ export class CacaoLotsService {
       include: { quality: true, receptions: { include: { supplier: true } } },
       orderBy: { id: 'desc' },
     });
-    return lots.map(conMerma);
+    const valores = await valoresDeLotes(this.prisma, companyId, lots.map((l) => l.id));
+    return lots.map((l) => conValor(conMerma(l), valores.get(l.id)));
   }
 
   async getNextCode(companyId: number) {
@@ -76,8 +91,9 @@ export class CacaoLotsService {
       where: { companyId, receptionId: { in: lot.receptions.map((r) => r.id) } },
       orderBy: [{ receptionId: 'asc' }, { lineNo: 'asc' }],
     });
+    const valores = await valoresDeLotes(this.prisma, companyId, [lot.id]);
     return {
-      ...conMerma(lot),
+      ...conValor(conMerma(lot), valores.get(lot.id)),
       differential: lot.differential ?? lot.receptions[0]?.differential ?? null,
       weighings,
     };

@@ -196,3 +196,13 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
   - la ventana Nueva recepción muestra el descuento real que se aplicará al liquidar.
 - **Nombres:** Margen → «Ganancia sobre costo» (venta ÷ costo − 1). Pagar / Historial.
 - **Arranque:** `usePermissions` marca a quién pertenecen los permisos cargados; justo después de iniciar sesión cuenta como «cargando», así que la báscula arranca en Cacao.
+
+### Ronda 4 (2026-12-21)
+- **Valor del lote — una sola fuente** (`common/valor-lote.util.ts`): lo ya liquidado vale lo que dice la liquidación (con su castigo y sus descuentos); lo que falta liquidar se valora provisional (peso × (1 − descuentos medidos) × precio).
+  - El costo por kg recibido valora el saldo en bodega (`valorActual`) y reparte la «Compra del periodo» entre las entregas (`compraReal`).
+  - Lo usan el tablero, Lotes y Reportes. `valorEstado` (LIQUIDADO/PARCIAL/PROVISIONAL) rotula la cifra.
+- **Báscula (sin CACAO_PAGOS):** no ve ni lee Clientes, Embarques ni Configuración (`SoloConPagos.tsx` y `@Section('CACAO_PAGOS')` en esas lecturas).
+  - Calidades, unidades y puntos siguen abiertos para registrar.
+- **Ayudas:** `Ayuda` es un globo propio que se abre al tocarla o al pasar el ratón, no un `title`.
+- **Tabla:** la columna de acciones se oculta cuando ninguna fila tiene acciones; en el celular las tarjetas ya no van dentro de otra caja.
+- **Arranque:** en una empresa con Cacao activo, todo el que ve Cacao arranca en /cacao, excepto el super administrador.

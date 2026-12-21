@@ -48,3 +48,33 @@
 .tasks-table.cc-tabla tbody tr > td { transition: background-color 0.12s; }
 .tasks-table.cc-tabla tbody tr:hover > td { background-color: #e2ebf7; }
 .tasks-table.cc-tabla tbody tr:hover > td.col-acciones { background-color: #e2ebf7; }
+
+/* Ronda 4 (2026-12-21) ─────────────────────────────────────────────────────────────────── */
+
+/* Al pasar el cursor, TODA la fila se resalta igual: también la columna principal fija (data-fijas) y la de acciones,
+   que tienen fondo propio para tapar lo que pasa por debajo al desplazar. */
+.tasks-table.cc-tabla tbody tr:hover > td,
+.tasks-table.cc-tabla tbody tr:hover > td.col-acciones,
+.tabla-viva .tasks-table.cc-tabla tbody tr:hover > td { background: #e2ebf7 !important; }
+
+/* Acciones de la fila: los botones con texto miden lo mismo en todas las filas y el menú «…» queda siempre en la misma
+   posición (al final). Si en alguna fila hay menú, las filas que solo tienen botón dejan libre ese hueco. */
+.tasks-table.cc-tabla td.col-acciones > div { justify-content: flex-end; }
+.tasks-table.cc-tabla:has(td.col-acciones > div > div) td.col-acciones > div > .btn-sm-edit--texto { min-width: 100px; justify-content: center; text-align: center; }
+.tasks-table.cc-tabla:has(td.col-acciones > div > div) td.col-acciones > div:has(> .btn-sm-edit--texto:only-child) { padding-right: 42px; }
+.tasks-table.cc-tabla td.col-acciones > div > div { flex: 0 0 auto; }
+
+/* Cabecera de una columna de cifras: el texto y el icono de ordenar y filtrar terminan donde terminan las cifras (a la derecha),
+   no 40 px antes por el hueco que el icono suele ocupar a la derecha de la cabecera. */
+.tasks-table.cc-tabla th.cc-num:has(> .cf-btn) { padding-right: 16px; }
+.tasks-table.cc-tabla th.cc-num > .cf-btn { position: relative; top: auto; right: auto; transform: none; vertical-align: middle; margin: -4px -5px -4px 2px; }
+.tasks-table.cc-tabla th.cc-num > .cf-btn--segundo { right: auto; }
+/* Cabecera que no se parte en dos líneas (antigüedad de las cuentas: «31–60 días»). */
+.tasks-table.cc-tabla th.cc-th-una { white-space: nowrap; }
+
+/* Celular: las tarjetas van sueltas sobre el fondo de la página, no dentro de otra tarjeta blanca (tarjeta dentro de tarjeta). */
+@media (max-width: 640px) {
+  .admin-section:has(.cc-tarjetas) { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 0; margin-bottom: 0; }
+}
+.cc-tarjeta-par dd { min-width: 0; }
+.cc-tarjeta-par dd :is(.cc-sub, .cc-num) { white-space: nowrap; }

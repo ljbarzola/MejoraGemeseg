@@ -7,7 +7,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import SelectorCacao from '../SelectorCacao';
-import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
+import { PrecioConUnidad, aKg, desdeKg, type UnidadPrecio } from '../precioUnidad';
 import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL, KG_POR_QUINTAL } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, ResumenItem, Codigo } from '../ui';
@@ -50,7 +50,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     salePrice: '',
     dueDays: '',
   });
-  const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadPrecio();
+  // La unidad del precio parte de la de venta (kg → $/kg, qq → $/qq) y se puede cambiar; no toca la preferencia guardada de las demás pantallas.
+  const [unidadPrecio, setUnidadPrecio] = useState<UnidadPrecio>('KG');
   const [selectedLots, setSelectedLots] = useState<{ lotId: number; quantity: string; unitCost: number }[]>([]);
   const isDirty = useRef(false);
   const [confirmarSalir, setConfirmarSalir] = useState(false);
@@ -73,6 +74,19 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   function setField(field: string, value: string) {
     isDirty.current = true;
     setForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  // Al cambiar la unidad de venta el precio sigue la misma unidad (quintales → $/qq, kilos → $/kg) y lo ya escrito se convierte.
+  function cambiarUnidadVenta(unidad: string) {
+    setField('unitOfMeasure', unidad);
+    const nueva: UnidadPrecio | null = unidad === 'QQ' ? 'QQ' : unidad === 'KG' ? 'KG' : null;
+    if (!nueva || nueva === unidadPrecio) return;
+    const n = Number(form.salePrice);
+    if (form.salePrice.trim() !== '' && Number.isFinite(n)) {
+      const dec = nueva === 'QQ' ? 100 : 10000;
+      setField('salePrice', String(Math.round(desdeKg(aKg(n, unidadPrecio), nueva) * dec) / dec));
+    }
+    setUnidadPrecio(nueva);
   }
 
   const cerrar = () => { if (isDirty.current) setConfirmarSalir(true); else onClose(); };
@@ -189,18 +203,21 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     const recvUnit = l.receptions?.[0]?.unitOfMeasure;
     // Solo se aclara cuando el lote entró en otra unidad; «= kg» a secas no decía nada.
     const recvAbbr = recvUnit && recvUnit !== 'KG' ? UNIT_ABBR[recvUnit] || recvUnit : null;
+    // Se reconoce por la guía y el proveedor, no solo por el código del lote (como al liquidar); el buscador busca en ambos.
+    const recepciones: any[] = l.receptions ?? [];
+    const guias = Array.from(new Set(recepciones.map((r) => r.guideNumber).filter((g: unknown): g is string => !!g)));
+    const proveedores = Array.from(new Set(recepciones.map((r) => r.supplier?.name).filter((n: unknown): n is string => !!n)));
     return {
       value: l.id as number,
-      label: l.code,
-      detalle: `${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
+      label: guias.length > 0 ? `${l.code} · Guía ${guias.join(', ')}` : l.code,
+      detalle: `${proveedores.length > 0 ? `${proveedores.join(', ')} · ` : ''}${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
     };
   });
 
   const resumen = (
     <>
       <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatNum(totalWeightKg)} kg` : '—'} fuerte={totalWeightKg > 0} />
-      <ResumenItem etiqueta="Costo total" valor={totalCost > 0 ? formatMoney(totalCost) : '—'} />
-      <ResumenItem etiqueta="Ganancia sobre costo" valor={totalWeightKg > 0 && salePrice > 0 && totalCost > 0 ? <span className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</span> : '—'} />
+      <ResumenItem etiqueta="Monto de la venta" valor={totalWeightKg > 0 && salePrice > 0 ? formatMoney(totalWeightKg * salePrice) : '—'} />
     </>
   );
 
@@ -246,8 +263,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                 <Campo etiqueta="Fecha" obligatorio ancho={3}>
                   <DateInput value={form.date} onChange={(v) => setField('date', v)} />
                 </Campo>
-                <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4}>
-                  <select id="emb-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
+                <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4} ayuda="En esta unidad escribes la cantidad de cada lote.">
+                  <select id="emb-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => cambiarUnidadVenta(e.target.value)}>
                     <option value="KG">Kilogramos (kg)</option>
                     <option value="TON">Toneladas (T)</option>
                     <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(2)} kg)</option>
@@ -319,6 +336,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                 <div className="cc-nota" style={{ marginTop: 12 }}>
                   <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 4)} {unitAbbr}</strong></span>
                   {isNotKg && <span>1 {unitAbbr} = <strong>{formatNum(unitFactor, 4)} kg</strong></span>}
+                  {totalCost > 0 && <span>Costo total <strong>{formatMoney(totalCost)}</strong></span>}
+                  {salePrice > 0 && totalCost > 0 && <span>Ganancia sobre costo <strong className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</strong></span>}
                   <span>El kárdex registrará una salida de <strong>{formatNum(totalWeightKg)} kg</strong> de los lotes elegidos.</span>
                 </div>
               )}

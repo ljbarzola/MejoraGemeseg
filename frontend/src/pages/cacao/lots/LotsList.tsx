@@ -7,7 +7,7 @@ import { getLots } from '../../../services/cacao.service';
 import { useTablaCacao } from '../useTablaCacao';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { Codigo, Estado, type Tono } from '../ui';
-import { formatNum, formatMoney, valorPagableLote } from '../utils';
+import { formatNum, formatMoney, valorPagableLote, rotuloValorLote } from '../utils';
 
 /** Los tres estados de un lote: con existencia, vendido por completo, o anulado (recepción registrada por error). */
 const estadoLote = (status: string): { label: string; tono: Tono } =>
@@ -71,11 +71,16 @@ export default function LotsList() {
       },
       { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => l.averageCost }, excel: { tipo: 'moneda', titulo: 'Costo promedio ($/kg)' }, ancho: 168, derecha: true, label: 'Costo prom.', orden: (l) => l.averageCost, celda: (l) => (l.averageCost > 0 ? <>{formatMoney(desdeKg(l.averageCost, unidadPrecio))}<span className="cc-sub"> {sufPrecio}</span></> : <span className="cc-vacio">Sin precio</span>) },
       {
-        // Valorado a lo que se paga (peso menos los descuentos medidos), igual que «Inventario valorado» del tablero.
-        key: 'valor', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => valorPagableLote(l) }, excel: { tipo: 'moneda', titulo: 'Valor a lo que se paga ($)', valor: (l) => valorPagableLote(l) }, ancho: 130, derecha: true,
+        // Fuente única: lo liquidado según la liquidación, lo demás provisional (igual que el tablero y Reportes).
+        key: 'valor', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => valorPagableLote(l) }, excel: { tipo: 'moneda', titulo: 'Valor ($)', valor: (l) => valorPagableLote(l) }, ancho: 130, derecha: true,
         label: 'Valor',
         orden: (l) => valorPagableLote(l),
-        celda: (l) => <span title="A lo que se paga: peso menos los descuentos medidos">{formatMoney(valorPagableLote(l))}</span>,
+        celda: (l) => (
+          <span title={rotuloValorLote(l.valorEstado)}>
+            {formatMoney(valorPagableLote(l))}
+            {l.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {l.valorEstado === 'PARCIAL' ? 'parcial' : 'prov.'}</span>}
+          </span>
+        ),
       },
       { key: 'merma', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 110, derecha: true, label: 'Merma', ayuda: 'Peso que pierde el cacao al secarse, comparado con lo recibido.', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${formatNum(l.receivedKg)} kg, seco ${formatNum(l.dryWeight)} kg`}>{formatNum(l.shrinkagePct)}%</span> : '—') },
       { key: 'pesoSeco', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (l) => l.dryWeight }, excel: { titulo: 'Peso seco (kg)' }, ancho: 130, derecha: true, label: 'Peso seco', ocultaPorDefecto: true, orden: (l) => l.dryWeight, celda: (l) => (l.dryWeight != null ? `${formatNum(l.dryWeight)} kg` : '—') },

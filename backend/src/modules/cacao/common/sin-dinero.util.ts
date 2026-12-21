@@ -12,6 +12,11 @@ export const CLAVES_DE_DINERO = new Set([
   'averageCost',
   'differential',
   'provisionalPrice',
+  // Valor real del lote (valor-lote.util): solo quien maneja dinero
+  'valorActual',
+  'valorRecibido',
+  'costoKgReal',
+  'valorLiquidado',
   // Kárdex
   'unitCost',
   'totalCost',

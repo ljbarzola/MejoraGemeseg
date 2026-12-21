@@ -213,8 +213,17 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 .modal.cc-modal .modal-body > p:first-child + .cc-seccion { padding-top: 0; }
 
 /* Icono de ayuda junto a un término técnico (Tara, Castigo, Kárdex…): el texto sale en el title. */
-.cc-ayuda-icono { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: #a0aec0; cursor: help; border-radius: 50%; text-transform: none; letter-spacing: 0; }
-.cc-ayuda-icono:hover, .cc-ayuda-icono:focus-visible { color: var(--azul-claro); outline: none; }
+/* Es un botón (se puede tocar en el celular); el área de toque es mayor que el dibujo gracias al relleno con margen negativo. */
+.cc-ayuda-icono { display: inline-flex; vertical-align: -2px; margin: -5px -5px -5px 0; padding: 5px; border: 0; background: none; font: inherit; color: #a0aec0; cursor: help; border-radius: 50%; text-transform: none; letter-spacing: 0; line-height: 1; }
+.cc-ayuda-icono:hover, .cc-ayuda-icono:focus-visible, .cc-ayuda-icono[aria-expanded='true'] { color: var(--azul-claro); }
+.cc-ayuda-icono:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 0; }
+@media (pointer: coarse) { .cc-ayuda-icono { margin: -9px -9px -9px -4px; padding: 9px; } }
+/* Globo con el texto de la ayuda: se pinta en el body con posición fija para que ninguna ventana ni tabla lo corte. */
+.cc-ayuda-globo {
+  position: fixed; z-index: var(--z-popover, 1100); box-sizing: border-box; width: max-content; max-width: min(280px, calc(100vw - 16px));
+  padding: 9px 12px; border-radius: 8px; background: #1a202c; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+  font-family: inherit; font-size: 0.8rem; font-weight: 500; line-height: 1.4; letter-spacing: 0; text-transform: none; text-align: left;
+}
 .cc-par dt .cc-ayuda-icono { vertical-align: -2px; }
 
 /* Cabecera de tabla con nombre largo («Ganancia sobre costo»): baja a dos líneas en vez de ensanchar la columna. */
@@ -227,14 +236,25 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 .cc-no-encontrado p { margin: 0 0 10px; color: #718096; font-size: 0.9rem; line-height: 1.45; }
 .cc-no-encontrado .auth-btn { text-decoration: none; display: inline-flex; align-items: center; }
 
-/* Celular: los botones flotantes (chat y reportar problema) bajan y se achican en las páginas de Cacao; si hay una
-   ventana abierta se esconden (asomaban por debajo del borde de la ventana). */
-@media (max-width: 640px) {
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { bottom: 10px; right: 10px; width: 44px; height: 44px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.25rem; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { bottom: 12px; right: 62px; width: 38px; height: 38px; }
+/* Botones flotantes (chat y reportar problema) en las páginas de Cacao: no tapan datos.
+   Celular: suben a la franja de arriba, entre el menú y la campana (ahí no hay nada y las tarjetas quedan libres).
+   Escritorio: se apilan en la columna del marco (a la derecha del contenido), no sobre la última columna de las tablas.
+   Si hay una ventana abierta se esconden (asomaban por debajo del borde de la ventana). */
+@media (max-width: 768px) {
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { top: 12px; bottom: auto; right: 66px; width: 38px; height: 38px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { top: 12px; bottom: auto; right: 112px; width: 38px; height: 38px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.1rem; }
   body:has(.modal-overlay) :is(.chat-fab, .report-problem-fab) { display: none; }
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 80px; }
+}
+@media (min-width: 769px) {
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { bottom: 12px; right: 12px; width: 46px; height: 46px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.3rem; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { bottom: 66px; right: 14px; width: 42px; height: 42px; }
+  /* La tabla (y la ficha) dejan un poco más de margen a la derecha: el borde queda pasado la columna de botones. */
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) .admin-section { padding-right: 34px; }
+}
+@media (max-width: 640px) {
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 24px; }
 
   /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
   .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }

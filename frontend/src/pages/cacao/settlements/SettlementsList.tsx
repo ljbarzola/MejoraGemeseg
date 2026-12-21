@@ -4,7 +4,7 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { getSettlements, approveSettlements } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
@@ -80,9 +80,18 @@ export default function SettlementsList() {
   const totalElegidas = elegidas.reduce((suma, s) => suma + (s.totalAmount || 0), 0);
   const anticiposElegidos = elegidas.reduce((suma, s) => suma + (s.advanceApplied || 0), 0);
   const aPagarDe = (s: any) => Math.round(((s.totalAmount || 0) - (s.advanceApplied || 0)) * 100) / 100;
-  const motivoSinSeleccion = aprobables.length === 0
-    ? 'Ninguna liquidación pendiente la puedes aprobar tú: las que creaste las aprueba otra persona'
-    : 'Elige al menos una liquidación por aprobar';
+  // Si no hay nada que aprobar, se dice por qué: no hay pendientes, o las pendientes las creó la misma persona (quien crea no aprueba).
+  const pendientes = filtradas.filter((s) => s.status === 'PENDING');
+  const pendientesMias = pendientes.filter((s) => s.createdBy === me?.id);
+  const motivoSinSeleccion = aprobables.length > 0
+    ? 'Elige al menos una liquidación por aprobar'
+    : pendientes.length === 0
+      ? 'No hay liquidaciones pendientes por aprobar'
+      : pendientesMias.length === pendientes.length
+        ? (pendientes.length === 1
+          ? 'La única liquidación pendiente la creaste tú, y quien crea una liquidación no la aprueba: debe aprobarla otra persona'
+          : `Las ${pendientes.length} liquidaciones pendientes las creaste tú, y quien crea una liquidación no la aprueba: debe aprobarlas otra persona`)
+        : 'Ninguna de las liquidaciones pendientes la puedes aprobar tú';
 
   const alternar = (id: number) =>
     setSeleccion((prev) => {
@@ -261,7 +270,7 @@ export default function SettlementsList() {
             setInicial(null);
             exito.mostrar(
               <>Liquidación <Codigo>{codigoLiq(id)}</Codigo> creada. Queda por aprobar: la cuenta por pagar nace cuando un gerente la apruebe.</>,
-              <button type="button" className="enlace-tabla" onClick={() => navigate(`/cacao/settlements/${id}`, { state: { from: '/cacao/settlements' } })}>Ver detalle</button>,
+              <Link className="enlace-tabla" to={`/cacao/settlements/${id}`} state={{ from: '/cacao/settlements' }}>Ver detalle</Link>,
             );
             void load();
           }}

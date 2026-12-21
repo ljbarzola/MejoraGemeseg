@@ -247,6 +247,7 @@ export default function PriceFixingsList() {
       {
         key: 'fijado', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(4)}/kg`, getValue: (f) => f.fixedPrice }, excel: { tipo: 'moneda', titulo: 'Precio fijado ($/kg)' }, ancho: 160,
         label: 'Precio fijado',
+        ayuda: 'Fijación: el precio definitivo que acordaste con el proveedor, en dólares por kilo. Es un registro informativo: no cambia lo que se paga.',
         derecha: true,
         orden: (f) => f.fixedPrice || null,
         celda: (f) => (f.fixedPrice ? `$${f.fixedPrice.toFixed(4)}/kg` : '—'),
@@ -370,7 +371,7 @@ export default function PriceFixingsList() {
           onClose={() => { setShowForm(false); setError(''); }}
           onSubmit={handleCreate}
         >
-          <Seccion titulo="Lote" nota="Solo lotes con precio provisional">
+          <Seccion titulo="Lote" nota={<>Solo lotes con precio provisional<Ayuda texto="Precio provisional: el precio con el que se compra hoy; el definitivo se acuerda después con el proveedor y se registra aquí como fijación." /></>}>
             <Rejilla>
               <Campo etiqueta="Lote" htmlFor="fij-lote" obligatorio ancho={12}>
                 <SelectorCacao

@@ -22,7 +22,7 @@ export class CacaoConfigController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view') // plazos, precio ICE y montos son dinero; calidades, unidades, puntos y motivos tienen su propio endpoint
   get(@Req() req: any) {
     return this.service.get(req.user.companyId);
   }

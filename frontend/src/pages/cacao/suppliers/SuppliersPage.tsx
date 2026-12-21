@@ -237,7 +237,7 @@ export default function SuppliersPage() {
           <Seccion titulo="Identificación">
             <Rejilla>
               <Campo etiqueta="Nombre" htmlFor="prov-nombre" obligatorio ancho={12}>
-                <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="prov-idtipo" ancho={4}>
                 <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
@@ -254,10 +254,10 @@ export default function SuppliersPage() {
           <Seccion titulo="Contacto">
             <Rejilla>
               <Campo etiqueta="Persona de contacto" htmlFor="prov-contacto" ancho={6}>
-                <input id="prov-contacto" type="text" maxLength={120} autoComplete="off" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
+                <input id="prov-contacto" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Juan Mora" value={form.contact} onChange={(e) => setForm({ ...form, contact: e.target.value })} />
               </Campo>
               <Campo etiqueta="Teléfono" htmlFor="prov-telefono" ancho={6}>
-                <input id="prov-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                <input id="prov-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" placeholder="Ej.: 0987654321" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </Campo>
               <Campo etiqueta="Correo" htmlFor="prov-correo" ancho={6}>
                 <input id="prov-correo" type="email" maxLength={120} autoComplete="off" placeholder="nombre@correo.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
@@ -271,13 +271,13 @@ export default function SuppliersPage() {
           <Seccion titulo="Cómo se le paga">
             <Rejilla>
               <Campo etiqueta="Condiciones de pago" htmlFor="prov-condiciones" ancho={verAnticipos ? 4 : 6}>
-                <input id="prov-condiciones" type="text" maxLength={120} autoComplete="off" placeholder="Ej: 30 días" value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
+                <input id="prov-condiciones" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: 30 días" value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
               </Campo>
               {/* Los datos bancarios son de quien maneja dinero (CACAO_PAGOS). */}
               {verAnticipos && (
                 <>
                 <Campo etiqueta="Banco" htmlFor="prov-banco" ancho={4}>
-                  <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
+                  <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
                 </Campo>
                 <Campo etiqueta="Tipo de cuenta" htmlFor="prov-ctatipo" ancho={4}>
                   <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
