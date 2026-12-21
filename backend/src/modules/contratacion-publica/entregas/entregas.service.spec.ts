@@ -479,13 +479,13 @@ describe('EntregasService', () => {
       });
     });
 
-    it('un documento aprobado todavía se puede rechazar (para reabrirlo)', async () => {
+    it('un documento aprobado ya no se devuelve (2026-12-21)', async () => {
       prisma.cPEntregaDocumento.findFirst.mockResolvedValue(
         entrega({ estado: 'APROBADO' }),
       );
       await expect(
         service.rechazar(11, { motivo: 'Faltaba una firma' }, admin),
-      ).resolves.toBeDefined();
+      ).rejects.toThrow('ya está aprobado');
     });
 
     it('no se rechaza algo que nadie ha entregado', async () => {
@@ -625,11 +625,12 @@ describe('EntregasService', () => {
     it('avisa por campana y correo a los responsables de un documento pendiente', async () => {
       prisma.cPEntregaDocumento.findFirst.mockResolvedValue(entrega());
       const r = await service.recordarEntrega(11, admin);
-      expect(r).toEqual({ avisados: 1 });
+      expect(r).toEqual(expect.objectContaining({ avisados: 1 }));
       expect(notifications.create).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 4, title: 'Recordatorio de documento' }),
       );
-      expect(mail.sendMail).toHaveBeenCalledTimes(1);
+      // El correo solo sale a quien lo activó en su Perfil (2026-12-21); aquí nadie lo activó.
+      expect(mail.sendMail).not.toHaveBeenCalled();
     });
 
     it('un documento vencido se avisa como vencido', async () => {
@@ -770,6 +771,7 @@ describe('EntregasService: historial, vista previa y bandejas', () => {
       },
       cPEntregaDocumento: { findFirst: jest.fn(), findMany: jest.fn() },
       cPEntregaHistorial: { findMany: jest.fn() },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
     };
     drive = {
       findChildFolderByName: jest.fn().mockResolvedValue({ id: 'MES', name: '2026-09' }),
@@ -1189,6 +1191,7 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
     estado: 'ENVIADA',
     enviadaAt: new Date(),
     createdBy: 1,
+    companyId: 1,
     entidad: null,
     entregas: [] as any[],
     ...over,
@@ -1213,6 +1216,14 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
         findFirst: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
         create: jest.fn(),
+        // insertarPedido relee la solicitud que acaba de usar (la creada o la encontrada).
+        findUniqueOrThrow: jest.fn(async ({ where }: { where: { id: number } }) => {
+          for (const m of [prisma.cPSolicitudMensual.create, prisma.cPSolicitudMensual.findFirst]) {
+            const v = await m.mock.results.at(-1)?.value;
+            if (v?.id === where.id) return v;
+          }
+          return libre({ id: where.id });
+        }),
         update: jest.fn(),
       },
       cPEntregaDocumento: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0), create: jest.fn(), update: jest.fn() },
@@ -1254,7 +1265,7 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
     prisma.cPSolicitudMensual.create.mockResolvedValue(libre({ id: 12, anio: 2027, mes: 1 }));
     prisma.cPEntregaDocumento.create.mockResolvedValue({ id: 30, nombre: 'Permiso de tenencia de armas 2027', fechaLimite: fecha('2027-01-15') });
     const r = await service.crearPedido({ ...dtoPedido, entidadNombre: ' EJEMPLO  Subasta ' }, admin);
-    expect(r).toEqual({ id: 30, solicitudId: 12 });
+    expect(r).toEqual(expect.objectContaining({ id: 30, solicitudId: 12, ids: [30] }));
     expect(prisma.cPSolicitudMensual.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ entidadId: null, entidadNombre: 'EJEMPLO Subasta', areaPide: null, anio: 2027, mes: 1, estado: 'ENVIADA' }),
     });
@@ -1307,7 +1318,7 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
     await service.crearPedido(dtoPedido, rrhh);
     const msg = notifications.create.mock.calls[0][0].message;
     expect(msg).not.toContain('Sin área');
-    expect(msg).toContain('. Vence el');
+    expect(msg).toContain('. Fecha límite:');
   });
 
   it('el motivo de un rechazo pide al menos 10 caracteres en el servidor', async () => {
@@ -1406,8 +1417,8 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
 
   it('las listas: CP ve solo pedidos de CP; cada persona ve los que pidió, con si puede revisarlos', async () => {
     await service.listarPedidos(admin);
-    expect(prisma.cPEntregaDocumento.findMany.mock.calls[0][0].where.solicitud).toEqual(
-      expect.objectContaining({ areaPide: null, estado: 'ENVIADA' }),
+    expect(prisma.cPEntregaDocumento.findMany.mock.calls[0][0].where.OR).toContainEqual(
+      { solicitud: expect.objectContaining({ areaPide: null, estado: 'ENVIADA' }) },
     );
     prisma.cPEntregaDocumento.findMany.mockClear();
     prisma.cPEntregaDocumento.findMany.mockResolvedValue([
@@ -1416,11 +1427,11 @@ describe('EntregasService: pedir documentos (generales, de proceso y de otras á
         motivoRechazo: null, origen: 'ENLACE', url: 'https://x', entregadoPorNombre: 'Ana', entregadoAt: new Date(),
         revisadoPorNombre: null, revisadoAt: null, pedidoPorId: 8, pedidoPorNombre: 'Rosa RRHH',
         responsables: [{ user: { id: 4, fullName: 'Ana' } }],
-        solicitud: { id: 9, anio: 2026, mes: 12, entidadId: null, entidadNombre: null, areaPide: 'RRHH', entidad: null },
+        solicitud: { id: 9, anio: 2026, mes: 12, entidadId: null, entidadNombre: null, areaPide: 'RRHH', estado: 'ENVIADA', entidad: null },
       },
     ]);
     const r = await service.listarPedidosMios(rrhh);
-    expect(prisma.cPEntregaDocumento.findMany.mock.calls[0][0].where.pedidoPorId).toBe(8);
+    expect(JSON.stringify(prisma.cPEntregaDocumento.findMany.mock.calls[0][0].where)).toContain('{"pedidoPorId":8}');
     expect(r[0]).toEqual(expect.objectContaining({ tipoPedido: 'GENERAL', areaPide: 'RRHH', puedeRevisar: true, responsablesNombres: ['Ana'] }));
   });
 

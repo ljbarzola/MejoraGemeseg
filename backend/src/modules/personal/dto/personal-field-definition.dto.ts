@@ -4,6 +4,7 @@ import {
   IsIn,
   IsInt,
   IsBoolean,
+  IsArray,
   MaxLength,
 } from 'class-validator';
 
@@ -12,9 +13,10 @@ export const PERSONAL_FIELD_TYPES = [
   'NUMBER',
   'DATE',
   'BOOLEAN',
+  'LIST',
 ] as const;
 export const PERSONAL_FIELD_SCOPES = ['GUARDIA', 'PERSONAL_ADMIN'] as const;
-export const PERSONAL_FIELD_CATEGORIES = ['PERSONAL', 'LABORAL'] as const;
+export const PERSONAL_FIELD_CATEGORIES = ['PERSONAL', 'LABORAL', 'ENTRENAMIENTO'] as const;
 
 // Campos que antes eran columnas fijas de AdministrativeStaffFicha /
 // GuardiaFichaPersonal (no editables desde Configuración) y ahora se
@@ -82,6 +84,13 @@ export class CreatePersonalFieldDefinitionDto {
   @IsBoolean()
   @IsOptional()
   required?: boolean;
+
+  // Opciones de un campo tipo 'LIST' (2026-12-18).
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  @IsOptional()
+  options?: string[];
 }
 
 export class UpdatePersonalFieldDefinitionDto {
@@ -107,4 +116,10 @@ export class UpdatePersonalFieldDefinitionDto {
   @IsBoolean()
   @IsOptional()
   required?: boolean;
+
+  @IsArray()
+  @IsString({ each: true })
+  @MaxLength(60, { each: true })
+  @IsOptional()
+  options?: string[];
 }

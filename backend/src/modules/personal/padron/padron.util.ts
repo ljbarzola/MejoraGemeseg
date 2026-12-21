@@ -50,7 +50,7 @@ export const ESTADOS_CIVILES = ['Soltero/a', 'Casado/a', 'Unión de hecho', 'Div
 /** Meses que dura un entrenamiento: el vencimiento se calcula como último entrenamiento + 24 meses. */
 export const MESES_VIGENCIA_ENTRENAMIENTO = 24;
 /** Días de anticipación del semáforo «Por vencer». */
-export const DIAS_ENTRENAMIENTO_POR_VENCER = 30;
+export const DIAS_ENTRENAMIENTO_POR_VENCER = 60;
 
 /** Suma meses a un día AAAA-MM-DD (si el día no existe en el mes de destino queda el último: 29-feb + 24 meses = 28-feb). */
 export function sumarMesesDia(dia: string, meses: number): string {
@@ -69,7 +69,7 @@ export function hoyEcuadorDia(ahora: Date = new Date()): string {
 
 export type EstadoEntrenamiento = 'SIN_DATO' | 'VIGENTE' | 'POR_VENCER' | 'VENCIDO';
 
-/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 30 días o menos (incluye hoy); sin fecha = sin dato. */
+/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 60 días o menos (incluye hoy); sin fecha = sin dato. */
 export function estadoEntrenamiento(vence: string | null | undefined, hoy: string): EstadoEntrenamiento {
   if (!vence) return 'SIN_DATO';
   if (vence < hoy) return 'VENCIDO';

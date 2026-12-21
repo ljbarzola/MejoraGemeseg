@@ -49,3 +49,76 @@
 .nombre-ficha-enlace:hover:not(:disabled) { color: var(--azul-claro); border-bottom-color: var(--azul-claro); }
 .nombre-ficha-enlace:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; border-radius: 3px; }
 .nombre-ficha-enlace:disabled { cursor: default; border-bottom-color: transparent; }
+
+/* ───────────── Rediseño de la ficha (2026-12-18) ───────────── */
+.ficha-cabecera { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border: 1px solid #dfe6ee; border-radius: 14px; background: #fff; }
+.ficha-avatar { flex: 0 0 auto; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--azul-claro); color: #fff; font-weight: 700; font-size: 1rem; letter-spacing: 0.02em; }
+.ficha-cabecera-datos { min-width: 0; flex: 1 1 auto; }
+.ficha-cabecera-datos h4 { margin: 0; font-size: 1.15rem; line-height: 1.2; color: var(--azul-oscuro); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ficha-cabecera-datos p { margin: 4px 0 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 0.82rem; color: #475569; }
+.ficha-cedula { font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; font-weight: 600; color: #334155; }
+.ficha-cargo { padding-left: 8px; border-left: 1px solid #cbd5e1; }
+.ficha-alertas { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 46%; }
+.ficha-alertas .status-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; font-size: 0.74rem; }
+
+.ficha-nav { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; padding: 6px 0; margin: 0 -4px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+.ficha-nav button { background: none; border: none; font: inherit; font-size: 0.84rem; font-weight: 600; color: #64748b; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+.ficha-nav button:hover { background: #f1f5f9; color: var(--azul-claro); }
+.ficha-nav button.activa { background: rgba(18, 55, 95, 0.09); color: var(--azul-claro); }
+.ficha-nav button:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+
+.ficha-sec { scroll-margin-top: 52px; border: 1px solid #dfe6ee; border-radius: 14px; background: #f8fafc; padding: 14px 18px 6px; }
+.ficha-sec > header { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.ficha-sec-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: var(--azul-oscuro); color: #fff; flex: 0 0 auto; }
+.ficha-sec h5 { margin: 0; font-size: 0.95rem; color: var(--azul-oscuro); }
+.ficha-sec-sub { margin: 0 0 12px 32px; font-size: 0.78rem; color: #718096; max-width: 78ch; }
+
+/* Sí / No / Sin dato */
+.ficha-seg { display: inline-flex; padding: 3px; gap: 2px; background: #e8edf3; border-radius: 10px; width: fit-content; }
+.ficha-seg button { border: none; background: transparent; font: inherit; font-size: 0.82rem; font-weight: 600; color: #64748b; padding: 5px 14px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.ficha-seg button:hover { color: var(--azul-claro); }
+.ficha-seg button.activo { background: #fff; box-shadow: 0 1px 2px rgba(16, 15, 49, 0.18); }
+.ficha-seg button.activo--si { color: #276749; }
+.ficha-seg button.activo--no { color: #334155; }
+.ficha-seg button.activo--nd { color: #94a3b8; }
+.ficha-seg button:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+.ficha-seg button:disabled { cursor: default; opacity: 0.6; }
+
+/* Formación: Bachiller, Nivel I y Nivel II, y el reentrenamiento con su plazo. */
+.ficha-formacion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.ficha-bloque { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 14px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; min-width: 0; }
+.ficha-bloque-t { font-weight: 700; font-size: 0.86rem; color: var(--azul-oscuro); }
+.ficha-bloque-f { font-size: 0.74rem; color: #64748b; margin: 4px 0 0; font-weight: 600; }
+.ficha-bloque > div:last-child { width: 100%; }
+.ficha-reent { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 18px; align-items: center; padding: 10px 16px 6px; margin-bottom: 10px; border: 1px solid #e2e8f0; border-left-width: 5px; border-radius: 12px; background: #fff; }
+.ficha-reent--vigente { border-left-color: #38a169; }
+.ficha-reent--por_vencer { border-left-color: #d69e2e; }
+.ficha-reent--vencido { border-left-color: #e53e3e; }
+.ficha-reent--sin_dato { border-left-color: #cbd5e0; }
+.ficha-reent-fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ficha-reent-fechas .form-group { margin-bottom: 8px; }
+.ficha-reent-estado { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; padding-bottom: 6px; }
+.ficha-reent-estado strong { font-size: 1rem; color: var(--azul-oscuro); }
+.ficha-reent-ayuda { font-size: 0.78rem; color: #718096; max-width: 46ch; }
+.ficha-barra { width: 100%; max-width: 360px; height: 8px; background: #e8edf3; border-radius: 999px; overflow: hidden; }
+.ficha-barra i { display: block; height: 100%; border-radius: 999px; background: #38a169; transition: width 0.3s; }
+.ficha-reent--por_vencer .ficha-barra i { background: #d69e2e; }
+.ficha-reent--vencido .ficha-barra i { background: #e53e3e; }
+
+/* Documentos */
+.ficha-docs { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.ficha-docs-cab { display: flex; align-items: center; gap: 12px; font-size: 0.84rem; color: #475569; }
+.ficha-docs-cab a { display: inline-flex; align-items: center; gap: 4px; }
+.ficha-docs-falta { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.82rem; font-weight: 600; color: #92400e; }
+.ficha-docs ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ficha-docs li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 0.82rem; min-width: 0; }
+.ficha-docs li svg { flex: 0 0 auto; color: #94a3b8; }
+.ficha-docs li span { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ficha-docs li em { font-style: normal; color: #718096; font-size: 0.75rem; white-space: nowrap; }
+.ficha-sec > .ficha-asignacion-vacia { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .ficha-formacion, .ficha-reent, .ficha-docs ul { grid-template-columns: 1fr; }
+  .ficha-alertas { display: none; }
+  .ficha-nav { overflow-x: auto; }
+}
+.ficha-bloque-n { font-weight: 400; margin-top: 2px; line-height: 1.3; }

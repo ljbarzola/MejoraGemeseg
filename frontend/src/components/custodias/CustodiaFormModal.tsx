@@ -252,8 +252,8 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     camposGenerales: { ...(g.campos ?? {}) },
     firmaMomento: g.firmaMomento ?? '',
     observaciones,
-    // El chofer ya no puede ir a cargo (solo el custodio a cargo ve el viaje en el celular): un viaje antiguo queda sin elegir.
-    custodioACargo: c.custodioACargo && c.custodioACargo !== 'chofer' ? c.custodioACargo : '',
+    // Puede ir a cargo el chofer o un custodio (2026-12-17, tercera ronda): solo quien va a cargo ve el viaje en el celular.
+    custodioACargo: c.custodioACargo ?? '',
     ...intervaloDeViaje(c.intervaloMarcacionMin),
   };
   const avisoViejo = esFormatoViejo(c)
@@ -388,11 +388,11 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
     .map((p) => p.cedula.trim() || p.nombre.trim().toLowerCase());
   if (new Set(claves).size < claves.length) poner('personal', 'Chofer y custodios deben ser personas distintas.', 'Personal repetido', 'revisar');
 
-  // Custodio a cargo: obligatorio si el viaje tiene custodios, y tiene que seguir en el viaje.
+  // Custodio a cargo (el chofer o un custodio): obligatorio en cuanto el viaje tiene a alguien, y tiene que seguir en el viaje.
   if (!f.custodioACargo && ctx.rolesDelViaje.length > 0) {
-    poner('custodioACargo', 'Elige el custodio a cargo: es quien ve y llena el viaje en el celular.', 'Custodio a cargo', 'falta');
+    poner('custodioACargo', 'Elige quién va a cargo: es quien ve y llena el viaje en el celular.', 'Custodio a cargo', 'falta');
   } else if (f.custodioACargo && !ctx.rolesDelViaje.includes(f.custodioACargo)) {
-    poner('custodioACargo', 'El custodio a cargo ya no está en el viaje. Elige otro.', 'Custodio a cargo', 'revisar');
+    poner('custodioACargo', 'Quien iba a cargo ya no está en el viaje. Elige a otra persona.', 'Custodio a cargo', 'revisar');
   }
 
   // «Marcar cada»: con «Otro» tiene que ser un número entero de minutos (el servidor revisa el mínimo de producción).
@@ -681,13 +681,14 @@ export default function CustodiaFormModal({
 
   const nombresCustodios = form.custodios.map((c) => c.nombre.trim());
 
-  // Los custodios del viaje (el chofer no puede ir a cargo), con el rol con que el servidor los reconoce.
+  // Quienes pueden ir a cargo: el chofer y los custodios, con el rol con que el servidor los reconoce.
   const personasDelViaje = useMemo(() => {
     const lista: { rol: RolCustodio; etiqueta: string; nombre: string; cedula: string }[] = [
+      { rol: 'chofer', etiqueta: 'Chofer', nombre: form.chofer.nombre.trim(), cedula: form.chofer.cedula.trim() },
       ...form.custodios.map((c, i) => ({ rol: REFS[i] as RolCustodio, etiqueta: `Custodio ${i + 1}`, nombre: c.nombre.trim(), cedula: c.cedula.trim() })),
     ];
     return lista.filter((p) => p.nombre);
-  }, [form.custodios]);
+  }, [form.chofer, form.custodios]);
   const aCargo = personasDelViaje.find((p) => p.rol === form.custodioACargo);
   const avisosPin = useMemo(() => {
     const sinPunto = (t: string) => t.replace(/\.$/, '');
@@ -1129,7 +1130,7 @@ export default function CustodiaFormModal({
       <Bloque
         titulo="Custodio a cargo"
         tono="neutro"
-        ayuda="Solo el custodio a cargo ve y llena el viaje en su celular (entra con su cédula y su PIN). Si cambias al custodio a cargo, el anterior deja de verlo."
+        ayuda="Puede ir a cargo el chofer o un custodio. Solo quien va a cargo ve y llena el viaje en su celular (entra con su cédula y su PIN). Si lo cambias, el anterior deja de verlo."
       >
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
@@ -1141,7 +1142,7 @@ export default function CustodiaFormModal({
               onChange={(e) => cambiar({ custodioACargo: e.target.value as '' | RolCustodio })}
             >
               <option value="">Elegir...</option>
-              {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta}: {p.nombre}</option>)}
+              {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta} · {p.nombre}{cedulaMostrable(p.cedula) ? ` (${p.cedula})` : ''}</option>)}
             </select>
             <MensajeError mensaje={mensajeDe('custodioACargo')} />
           </div>

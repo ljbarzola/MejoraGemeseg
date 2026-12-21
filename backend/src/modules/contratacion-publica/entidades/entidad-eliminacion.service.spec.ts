@@ -52,6 +52,8 @@ describe('EntidadEliminacionService', () => {
       }),
     });
     tx = {
+      // ¿Existe la tabla de Documentos? Sí: sus documentos de la entidad se desenlazan (no se borran).
+      $queryRaw: jest.fn().mockResolvedValue([{ existe: true }]),
       $executeRaw: jest.fn(async (strings: TemplateStringsArray) => {
         const sql = sqlDe(strings);
         ejecutados.push(sql);

@@ -102,12 +102,12 @@ export const ENTRENAMIENTO_COLOR: Record<EstadoEntrenamiento, { bg: string; fg: 
   VENCIDO: { bg: '#fed7d7', fg: '#c53030' },
   SIN_DATO: { bg: '#edf2f7', fg: '#718096' },
 };
-/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 30 días o menos; sin fecha = sin dato. */
+/** Semáforo del entrenamiento: vencido = fecha pasada; por vencer = faltan 60 días o menos; sin fecha = sin dato. */
 export function estadoEntrenamiento(vence?: string | null, hoy: string = hoyEcuador()): EstadoEntrenamiento {
   if (!vence) return 'SIN_DATO';
   if (vence < hoy) return 'VENCIDO';
   const dias = Math.round((Date.parse(`${vence}T00:00:00Z`) - Date.parse(`${hoy}T00:00:00Z`)) / 86_400_000);
-  return dias <= 30 ? 'POR_VENCER' : 'VIGENTE';
+  return dias <= 60 ? 'POR_VENCER' : 'VIGENTE';
 }
 
 /** Campos de la ficha que ya no se piden (2026-12-14): «Puesto formal» y «Horario» ahora salen del cargo y del turno del puesto. */

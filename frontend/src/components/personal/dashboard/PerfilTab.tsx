@@ -71,7 +71,7 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           <p><strong>Edad</strong> = años cumplidos hoy, desde la fecha de nacimiento de la ficha. Quien no la tiene sale en «Sin dato».</p>
           <p><strong>Antigüedad</strong> = tiempo desde la fecha de ingreso del <strong>periodo vigente</strong>. Si la persona salió y volvió, la antigüedad empieza en su reingreso (los periodos anteriores se ven en su ficha). Quien ya salió cuenta hasta su fecha de salida.</p>
           <p><strong>Provincia de trabajo, entidad y puesto</strong> = los de su puesto en un contrato activo de Operaciones (o, sin puesto, su asignación de RRHH). Quien trabaja en varios puestos cuenta en cada uno, así que entidad y puesto pueden sumar más que las personas.</p>
-          <p><strong>Entrenamiento</strong> = vigente, por vencer (faltan 30 días o menos) o vencido, solo para quien está en servicio.</p>
+          <p><strong>Entrenamiento</strong> = vigente, por vencer (faltan 60 días o menos) o vencido, solo para quien está en servicio.</p>
           <p><strong>Rotación del mes</strong> = salidas que cuentan ÷ promedio de activos del mes × 100 (la misma de «Altas y salidas»).</p>
         </div>
       )}

@@ -18,3 +18,8 @@
   .franja-guardias-item:nth-child(-n+2) { border-top: 0; }
   .franja-guardias-item:nth-child(odd) { border-right: 1px solid var(--v-linea, #e2e8f0); }
 }
+/* Cifra que es un atajo a un filtro de la tabla. */
+.franja-guardias-item--boton { background: transparent; border-top: 0; border-right: 0; border-bottom: 0; font: inherit; cursor: pointer; text-align: left; }
+.franja-guardias-item--boton:hover { background: #f8fafc; }
+.franja-guardias-item--boton.activa { background: color-mix(in srgb, var(--kpi, #94a3b8) 10%, #fff); box-shadow: inset 0 -2px 0 var(--kpi, #94a3b8); }
+.franja-guardias-item--boton:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: -2px; }

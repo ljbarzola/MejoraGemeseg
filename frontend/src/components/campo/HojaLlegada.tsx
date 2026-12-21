@@ -1,12 +1,12 @@
-import { useRef, useState } from 'react';
-import { CheckCircle2, Flag } from 'lucide-react';
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
+import { CheckCircle2, Flag, PenLine } from 'lucide-react';
 import type { FotoPedida } from '../../types/custodiaCampo';
 import { camposFaltantes, cargaFaltante, gruposDeCarga, gruposDeDatos } from '../../utils/guiaCampo';
 import { horaEC } from '../../utils/formatoCampo';
 import type { AccionesViaje, VistaViaje } from './PantallaViaje';
 import Campo, { Req } from './Campo';
 import DatosGuia from './DatosGuia';
-import { FirmaCampos, type DatosFirmaPad, type EstadoFirma, type FirmaCamposHandle } from './FirmaPad';
+import FirmaPad, { FirmaCampos, type DatosFirmaPad, type EstadoFirma, type FirmaCamposHandle } from './FirmaPad';
 import FotosSlot from './FotosSlot';
 import Hoja from './Hoja';
 import { AvisoBorrador, useBorrador } from './borrador';
@@ -20,11 +20,13 @@ import CampoTextoDictado from './Dictado';
  * celular (la firma primero, la llegada después) con la hora de ese momento, y funciona igual sin señal.
  * Lo escrito se guarda como borrador por si la pantalla se cierra a medias (por ejemplo al abrir la cámara).
  */
-export default function HojaLlegada({ vista, acciones, onClose, onError }: {
+export default function HojaLlegada({ vista, acciones, onClose, onError, alertas }: {
   vista: VistaViaje;
   acciones: AccionesViaje;
   onClose: () => void;
   onError: (m: string) => void;
+  /** Avisos de lo que el servidor rechazó (por ejemplo una firma muy pesada): la hoja tapa la pantalla, así que también se ven aquí. */
+  alertas?: ReactNode;
 }) {
   const { viaje } = vista;
   const pedidas: FotoPedida[] = viaje.fotosPedidas?.LLEGADA ?? [];
@@ -36,6 +38,13 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
   const faltaCarga = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeCarga(vista.grupos))];
   const pideFirma = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const firmaHecha = vista.firmas.find((f) => f.momento === 'LLEGADA');
+  // Firma del custodio a cargo (puede ser el chofer): solo él firma por el equipo, con el dedo en este celular. No bloquea la llegada.
+  // Firma en los mismos momentos que el cliente: aquí solo si el viaje pide firma al llegar (sin firma del cliente, tampoco esta).
+  const equipo = pideFirma ? (viaje.personal ?? []).filter((p) => p.rol === viaje.aCargo) : [];
+  const firmaEquipoDe = (_rol: string) => vista.firmas.find((f) => f.momento === 'EQUIPO:LLEGADA');
+  const sinFirmarEquipo = equipo.filter((p) => !firmaEquipoDe(p.rol));
+  const [firmandoRol, setFirmandoRol] = useState<string | null>(null);
+  const firmante = equipo.find((p) => p.rol === firmandoRol) ?? null;
 
   // Si el lugar ya se conocía (lo puso Operaciones o el custodio en «Destino»), se muestra tal cual.
   const dirConocida = (viaje.llegada.direccion ?? '').trim();
@@ -98,7 +107,15 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
   const pasoFotos = pedidas.length > 0 ? paso() : 0;
   const pasoCarga = faltaCarga.length > 0 ? paso() : 0;
   const pasoDatos = faltanDatos.length > 0 ? paso() : 0;
+  const pasoEquipo = equipo.length > 0 ? paso() : 0;
   const pasoFirma = pideFirma ? paso() : 0;
+
+  // Si llega un aviso con la hoja abierta (el cuerpo de la hoja se desplaza), se lleva la vista hasta él.
+  const zonaAlertas = useRef<HTMLDivElement>(null);
+  const cuantasAlertas = Children.count(alertas);
+  useEffect(() => {
+    if (cuantasAlertas > 0) zonaAlertas.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [cuantasAlertas]);
 
   return (
     <>
@@ -106,6 +123,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
         <p className="cp-leyenda">Los campos con <Req /> son obligatorios. Lo que escribas se guarda aunque salgas de la pantalla.</p>
         <AvisoBorrador control={control} />
         {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
+        {cuantasAlertas > 0 && <div ref={zonaAlertas} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{alertas}</div>}
 
         <section className="cp-paso">
           <h3><span className="cp-paso-num">{lugar}</span> ¿Dónde llegaron?</h3>
@@ -171,6 +189,28 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
           </section>
         )}
 
+        {equipo.length > 0 && (
+          <section id="llegada-equipo" className="cp-paso">
+            <h3>
+              <span className={`cp-paso-num${sinFirmarEquipo.length === 0 ? ' cp-paso-num--ok' : ''}`}>{pasoEquipo}</span>
+              Firma del {viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo (opcional)
+            </h3>
+            <p className="cp-texto">Quien va a cargo del viaje firma con el dedo. Su firma sale en el documento que recibe el cliente.</p>
+            {equipo.map((p) => {
+              const f = firmaEquipoDe(p.rol);
+              return (
+                <div key={p.rol} className="cp-resumen-fila" style={{ alignItems: 'center', gap: 8 }}>
+                  <span style={{ flex: 1 }}><strong>{p.nombre}</strong><br /><small>{p.rol === 'chofer' ? 'Chofer a cargo' : 'Custodio a cargo'}{f ? ` · firmó a las ${horaEC(f.firmadaEn)}${f.pendiente ? ' · por subir' : ''}` : ''}</small></span>
+                  <button type="button" className={`cp-btn cp-btn--chico${f ? ' cp-btn--suave' : ''}`} disabled={guardando} onClick={() => setFirmandoRol(p.rol)}>
+                    {f ? <CheckCircle2 size={18} /> : <PenLine size={18} />} {f ? 'Firmar de nuevo' : 'Firmar'}
+                  </button>
+                </div>
+              );
+            })}
+            {sinFirmarEquipo.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Falta la firma de {sinFirmarEquipo.map((p) => p.nombre).join(', ')}. Puedes llegar igual, pero en el documento esa línea queda en blanco.</p>}
+          </section>
+        )}
+
         {pideFirma && (
           <section id="llegada-firma" className="cp-paso">
             <h3>
@@ -198,6 +238,19 @@ export default function HojaLlegada({ vista, acciones, onClose, onError }: {
         {firmaIncompleta && estadoFirma.falta.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Para confirmar falta, en la firma: {estadoFirma.falta.join(' y ')}.</p>}
         <button type="button" className="cp-btn cp-btn--suave" onClick={onClose} disabled={guardando}>Todavía no llegamos</button>
       </Hoja>
+
+      {firmante && (
+        <FirmaPad
+          titulo={`Firma de ${firmante.nombre}`}
+          formulario={`firma-equipo-${firmante.rol}`}
+          nombreFijo={firmante.nombre}
+          onClose={() => setFirmandoRol(null)}
+          onGuardar={(f) => {
+            setFirmandoRol(null);
+            acciones.onFirmaEquipo('LLEGADA', f.png).catch((err) => { console.error(err); setError('No se pudo guardar la firma en el celular. Inténtalo de nuevo.'); });
+          }}
+        />
+      )}
 
       {verDatos && (
         <DatosGuia

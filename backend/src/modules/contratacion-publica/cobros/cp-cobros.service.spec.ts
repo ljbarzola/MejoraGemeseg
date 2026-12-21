@@ -195,7 +195,7 @@ describe('órdenes sin meses', () => {
   it('una orden sin fechas reales no rompe la ficha ni los totales', async () => {
     const { service, prisma } = armar();
     const base = prisma.$queryRawUnsafe.getMockImplementation()!;
-    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [{ ...ORDEN, numero: 'POR COMPLETAR 1' }] : base(sql, ...a)));
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [{ ...ORDEN, numero: 'POR COMPLETAR 1' }] : base(sql)));
     const r = await service.cobrosDeOrden(user, 7);
     expect(r.meses).toEqual([]);
     expect(r.aviso).toBeTruthy();
@@ -205,7 +205,7 @@ describe('órdenes sin meses', () => {
   it('una orden que no existe responde «no encontrada», no un error interno', async () => {
     const { service, prisma } = armar();
     const base = prisma.$queryRawUnsafe.getMockImplementation()!;
-    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [] : base(sql, ...a)));
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPContrato" c') && sql.includes('"CPContratoEconomia"') ? [] : base(sql)));
     await expect(service.cobrosDeOrden(user, 99)).rejects.toThrow('Orden no encontrada');
   });
 });
@@ -217,7 +217,7 @@ describe('CPCobrosService.sugerirOrdenes', () => {
     prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => {
       if (sql.includes('FROM "CPEntidadPublica"')) return [{ id: 3, nombre: 'Dirección Provincial de Salud', ruc: '1760001550001' }, { id: 4, nombre: 'Otra', ruc: null }];
       if (sql.includes('"cpContratoId", "cpMes", numero')) return [{ cpContratoId: 7, cpMes: '2026-08', numero: '001-900-000000001' }];
-      return base(sql, ...a);
+      return base(sql);
     });
     const r = await service.sugerirOrdenes(user, { identificacion: '1760001550001' });
     expect(r.ordenes).toHaveLength(1);
@@ -228,7 +228,7 @@ describe('CPCobrosService.sugerirOrdenes', () => {
   it('un cliente que no es entidad no trae órdenes', async () => {
     const { service, prisma } = armar();
     const base = prisma.$queryRawUnsafe.getMockImplementation()!;
-    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPEntidadPublica"') ? [{ id: 3, nombre: 'Salud', ruc: '1760001550001' }] : base(sql, ...a)));
+    prisma.$queryRawUnsafe.mockImplementation(async (sql: string, ...a: unknown[]) => (sql.includes('FROM "CPEntidadPublica"') ? [{ id: 3, nombre: 'Salud', ruc: '1760001550001' }] : base(sql)));
     expect((await service.sugerirOrdenes(user, { identificacion: '0999999999001', nombre: 'Empresa privada' })).ordenes).toEqual([]);
   });
 });
