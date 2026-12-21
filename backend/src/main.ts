@@ -16,15 +16,6 @@ async function bootstrap() {
   // rawBody: el aviso de WhatsApp (Meta) se valida con la firma del cuerpo EXACTO que llegó.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
-  // La firma del custodio llega en base64 (hasta 300 KB de imagen son unos 400 KB de texto): más que el límite normal
-  // de 100 KB. Solo esa ruta lleva el límite mayor; va antes del lector de cuerpos de Nest, que ya no la relee.
-  // OJO: va envuelto en una función con otro nombre. Si se registra `json()` directo, Nest ve una capa llamada
-  // «jsonParser» y cree que el lector general ya está puesto, y deja TODA la API sin leer el cuerpo (login incluido).
-  const lectorFirmas = json({ limit: '600kb' });
-  app.use('/api/custodias/campo/firmas', function lectorFirmaCustodio(req: Parameters<typeof lectorFirmas>[0], res: Parameters<typeof lectorFirmas>[1], next: Parameters<typeof lectorFirmas>[2]) {
-    return lectorFirmas(req, res, next);
-  });
-
   app.use(
     helmet({
       contentSecurityPolicy: false,
@@ -108,6 +99,24 @@ async function bootstrap() {
       }
     },
   );
+
+  // La firma del custodio llega en base64 (hasta 2 MB de imagen son unos 2,8 MB de texto): más que el límite normal
+  // de 100 KB. Solo esa ruta lleva el límite mayor; va antes del lector de cuerpos de Nest, que ya no la relee.
+  // Va DESPUÉS de enableCors a propósito: si el cuerpo pasa el límite, el error (413) debe salir con las cabeceras CORS; sin ellas
+  // el navegador lo ve como «sin señal» y el celular reintentaría la firma sin parar.
+  // OJO: va envuelto en una función con otro nombre. Si se registra `json()` directo, Nest ve una capa llamada
+  // «jsonParser» y cree que el lector general ya está puesto, y deja TODA la API sin leer el cuerpo (login incluido).
+  const lectorFirmas = json({ limit: '3mb' });
+  app.use('/api/custodias/campo/firmas', function lectorFirmaCustodio(req: Parameters<typeof lectorFirmas>[0], res: Parameters<typeof lectorFirmas>[1], next: Parameters<typeof lectorFirmas>[2]) {
+    return lectorFirmas(req, res, next);
+  });
+
+  // Importar guardias desde Excel: el borrador y las fichas viajan como JSON (hasta 2000 filas), más que el límite normal de 100 KB.
+  // Misma precaución que arriba: función con otro nombre, y después de enableCors para que un 413 lleve las cabeceras CORS.
+  const lectorImportacion = json({ limit: '5mb' });
+  app.use('/api/personal/padron/importar', function lectorImportacionGuardias(req: Parameters<typeof lectorImportacion>[0], res: Parameters<typeof lectorImportacion>[1], next: Parameters<typeof lectorImportacion>[2]) {
+    return lectorImportacion(req, res, next);
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

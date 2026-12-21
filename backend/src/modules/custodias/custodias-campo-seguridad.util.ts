@@ -9,7 +9,10 @@ export const PREFIJO_TOKEN_SESION = 'cs_';
 export const MAX_ITEMS_EVENTOS = 50;
 export const MAX_FOTO_BYTES = 1.5 * 1024 * 1024;
 export const MAX_MINIATURA_BYTES = 200 * 1024;
-export const MAX_FIRMA_BYTES = 300 * 1024;
+// 2 MB de imagen (2026-12-21): holgado para una firma de pantalla grande. El celular la reduce antes de enviar, así que en la
+// práctica pesa decenas de KB. En base64 son unos 2,8 MB de texto: por eso el lector JSON de la ruta de firmas (main.ts) admite 3 MB.
+export const MAX_FIRMA_BYTES = 2 * 1024 * 1024;
+export const MENSAJE_FIRMA_PESADA = 'La firma no se pudo guardar porque es muy pesada. Vuelve a firmar.';
 
 // OBSERVACION: algo de los datos del viaje que el custodio avisa que está mal o distinto (no cambia el estado).
 // MARCACION: la marcación periódica del viaje en camino (Fase C); lleva `datos.intacta`.
@@ -23,6 +26,15 @@ export const MOMENTOS_FOTO = ['SALIDA', 'PUNTO', 'LLEGADA', 'NOVEDAD', 'LIBRE', 
 export const ORIGENES_FOTO = ['CAMARA', 'GALERIA'] as const;
 export type OrigenFoto = (typeof ORIGENES_FOTO)[number];
 export const MOMENTOS_FIRMA_CAMPO = ['SALIDA', 'LLEGADA'] as const;
+/**
+ * Firma del custodio a cargo (2026-12-18; puede ser el chofer): sigue la configuración de la firma del cliente (al salir, al
+ * llegar o en los dos). Se guarda con el momento `EQUIPO:SALIDA` o `EQUIPO:LLEGADA`, así sigue valiendo «una firma por
+ * momento» y no se confunde con la del cliente (`SALIDA` / `LLEGADA`).
+ */
+export const PREFIJO_FIRMA_EQUIPO = 'EQUIPO:';
+export const momentoFirmaEquipo = (cuando: string) => `${PREFIJO_FIRMA_EQUIPO}${cuando}`;
+/** Cómo se rotula a quien va a cargo: el chofer puede ir a cargo, entonces es «Chofer a cargo»; si no, «Custodio a cargo». */
+export const etiquetaACargo = (rol: string) => (rol === 'chofer' ? 'Chofer a cargo' : 'Custodio a cargo');
 export const ROLES_VIAJE = ['chofer', 'custodio1', 'custodio2', 'custodio3', 'custodio4'] as const;
 export type RolViaje = (typeof ROLES_VIAJE)[number];
 

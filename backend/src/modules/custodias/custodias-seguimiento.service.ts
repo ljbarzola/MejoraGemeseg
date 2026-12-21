@@ -17,7 +17,7 @@ import {
   precision,
 } from './custodias-campo-seguridad.util';
 import { leerJson } from './custodias-campo.util';
-import { personasDelViaje } from './custodias-dispositivos.service';
+import { personaACargo, personasDelViaje } from './custodias-dispositivos.service';
 import {
   CONFIG_SEGUIMIENTO_DEFECTO,
   MARGEN_UBICACION_TRAS_LLEGADA_MS,
@@ -796,12 +796,8 @@ export class CustodiasSeguimientoService {
     >();
     const personas = new Map<number, { nombre: string; cedula: string }>();
     for (const v of viajes) {
-      const lista = personasDelViaje(v);
-      // El custodio «a cargo» lleva el celular; sin él, el primer custodio del viaje.
-      const elegido =
-        lista.find((p) => p.rol === v.custodioACargo) ??
-        lista.find((p) => p.rol === 'custodio1') ??
-        lista[0];
+      // Quien va a cargo (chofer o custodio) lleva el celular; sin elegir, el primer custodio y, si no hay, el chofer.
+      const elegido = personaACargo(v);
       if (elegido)
         personas.set(v.id, { nombre: elegido.nombre, cedula: elegido.cedula });
       else resultado.set(v.id, { nombre: null, telefono: null });

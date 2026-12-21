@@ -19,6 +19,12 @@ function esMensajeTecnico(m: string): boolean {
   );
 }
 
+/** Error del lector de cuerpos de Express (body-parser) cuando el cuerpo pasa el límite: `entity.too.large`, estado 413. */
+function esCuerpoDemasiadoGrande(e: unknown): boolean {
+  const x = e as { type?: string; status?: number; statusCode?: number } | null;
+  return !!x && typeof x === 'object' && (x.type === 'entity.too.large' || ((x.status ?? x.statusCode) === 413 && e instanceof Error));
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -65,6 +71,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
             ? propios.slice(0, 3).join('. ')
             : 'Hay datos no válidos en la solicitud. Si el problema persiste, contacta a Sistemas.';
       }
+    } else if (esCuerpoDemasiadoGrande(exception)) {
+      // El lector de cuerpos de Express corta un cuerpo mayor al límite (100 KB en general; 3 MB en la firma del custodio).
+      status = HttpStatus.PAYLOAD_TOO_LARGE;
+      message = request.url.split('?')[0].endsWith('/custodias/campo/firmas')
+        ? 'La firma no se pudo guardar porque es muy pesada. Vuelve a firmar.'
+        : 'El archivo o los datos son demasiado grandes.';
+      this.logger.warn(`Cuerpo demasiado grande en ${request.method} ${request.url}`);
     } else if (exception instanceof Error) {
       this.logger.error(
         `Unhandled exception: ${exception.message}`,

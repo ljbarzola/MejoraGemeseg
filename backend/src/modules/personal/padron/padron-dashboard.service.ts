@@ -5,6 +5,7 @@ import { PadronCoreService } from './padron-core.service';
 import { PadronPuestosService } from './padron-puestos.service';
 import {
   AREA_ORG_ETIQUETA,
+  DIAS_ENTRENAMIENTO_POR_VENCER,
   DOCUMENTOS_CLAVE,
   DocumentoLeido,
   TIPO_DOCUMENTO_ETIQUETA,
@@ -233,7 +234,7 @@ export class PadronDashboardService {
 
       // Capacitación por persona de los guardias ACTIVOS: solo entran quienes tienen al menos un dato (nulo = sin dato, no se inventa).
       const hoy = hoyIso();
-      const en30 = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+      const en30 = new Date(Date.now() + DIAS_ENTRENAMIENTO_POR_VENCER * 86_400_000).toISOString().slice(0, 10);
       const filasCap = personas
         .filter((p) => p.activo && (p.induccionCompleta !== null || p.nivelI !== null || p.nivelII !== null || p.entrenamientoVence !== null))
         .map((p) => ({

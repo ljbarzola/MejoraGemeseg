@@ -1883,6 +1883,8 @@ model PersonalFieldDefinition {
   // rojo en GuardiaFichaModal/AdministrativoDetalleModal) — nunca bloquea
   // guardar la ficha ni se mezcla con el % de cumplimiento documental.
   required  Boolean  @default(false)
+  // Opciones de un campo tipo 'LIST' (arreglo JSON de textos); null en los demás tipos. Columna creada al arrancar (rrhh-campos-lista.schema.ts).
+  options   Json?
   order     Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

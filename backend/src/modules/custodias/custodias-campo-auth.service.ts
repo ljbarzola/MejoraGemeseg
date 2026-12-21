@@ -46,7 +46,7 @@ export interface ViajeDelCelular {
 /**
  * Autenticación de la página de campo. Desde 2026-12-17 no hay celulares registrados: cualquier celular sirve y la
  * persona entra solo con su cédula y su PIN de 4 dígitos (cs_…, se guarda con hash). El viaje que ve es aquel donde ella
- * es el custodio a cargo (los demás del viaje no lo ven).
+ * es quien va a cargo, el chofer o un custodio (los demás del viaje no lo ven).
  */
 @Injectable()
 export class CustodiasCampoAuthService {
@@ -82,7 +82,7 @@ export class CustodiasCampoAuthService {
              OR upper(regexp_replace(COALESCE("custodio3Cedula", ''), '\\s+', '', 'g')) = ${cedula}
              OR upper(regexp_replace(COALESCE("custodio4Cedula", ''), '\\s+', '', 'g')) = ${cedula})`;
     // Doble revisión en código: la persona debe seguir con nombre y esa cédula en algún puesto.
-    // Solo el custodio a cargo ve el viaje (si cambian al custodio a cargo, el anterior deja de verlo).
+    // Solo quien va a cargo ve el viaje (si cambian quién va a cargo, el anterior deja de verlo).
     const suyos = filas.filter((f) => personaACargo(f as Record<string, string | null>)?.cedula === cedula);
     const ms = (d: unknown) => (d instanceof Date ? d.getTime() : d ? new Date(String(d)).getTime() : 0);
     const llego = (f: (typeof suyos)[number]) => ms(f.fechaHoraLlegada) || ms(f.updatedAt);

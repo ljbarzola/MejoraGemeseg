@@ -63,5 +63,10 @@ export const GUARDIAS_LISTADO_DDL: string[] = [
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "estadoCivil" TEXT`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "lugarResidencia" TEXT`,
   `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "ultimoEntrenamiento" DATE`,
+  // Formación del guardia (2026-12-18; aditivas y nulas = «sin dato»): Bachiller (Sí/No) y la fecha opcional en que hizo Nivel I y Nivel II
+  // (esos niveles no vencen). El reentrenamiento reutiliza `ultimoEntrenamiento` / `entrenamientoVence` (+24 meses).
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "bachiller" BOOLEAN`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelIFecha" DATE`,
+  `ALTER TABLE "OpGuardia" ADD COLUMN IF NOT EXISTS "nivelIIFecha" DATE`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "OpGuardia_company_clave_idx" ON "OpGuardia"("companyId", "claveRrhh") WHERE "claveRrhh" IS NOT NULL`,
 ];

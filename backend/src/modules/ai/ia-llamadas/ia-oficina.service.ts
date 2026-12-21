@@ -79,6 +79,7 @@ const FUNCIONES_FIJAS: { clave: string; nombre: string; area: string; tipo: 'FUN
   { clave: 'contabilidad-extractos', nombre: 'Lector de extractos bancarios', area: 'Contabilidad', tipo: 'FUNCION' },
   { clave: 'rrhh-reclutamiento', nombre: 'Reclutamiento con IA', area: 'RRHH', tipo: 'FUNCION' },
   { clave: 'rrhh-documentos', nombre: 'Lector de fechas de documentos', area: 'RRHH', tipo: 'FUNCION' },
+  { clave: 'rrhh-importar-guardias', nombre: 'Importador de guardias desde Excel', area: 'RRHH', tipo: 'FUNCION' },
   { clave: 'marketing-asistente', nombre: 'Asistente de campañas', area: 'Marketing', tipo: 'FUNCION' },
   { clave: 'mejora-continua', nombre: 'Mejora continua', area: 'Sistemas', tipo: 'RUTINA' },
 ];

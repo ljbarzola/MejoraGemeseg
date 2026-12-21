@@ -57,7 +57,8 @@ export interface VistaViaje {
   /** Lo que el custodio ya avisó sobre los datos del viaje (las que aún no subieron llevan `pendiente`). */
   observaciones: { clientUuid: string; texto: string; ocurridoEn: string; autorNombre?: string | null; pendiente: boolean }[];
   fotos: FotoVista[];
-  firmas: { momento: 'SALIDA' | 'LLEGADA'; nombre: string; cargo?: string; firmadaEn: string; pendiente: boolean }[];
+  /** `momento`: SALIDA o LLEGADA (el cliente) o `EQUIPO:<rol>` (chofer o custodio del viaje). */
+  firmas: { momento: string; nombre: string; cargo?: string; firmadaEn: string; pendiente: boolean }[];
 }
 
 export interface AccionesViaje {
@@ -70,6 +71,8 @@ export interface AccionesViaje {
   onNovedad: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<void>;
   onFotoLibre: (foto: FotoTomada, comentario: string) => Promise<void>;
   onFirma: (momento: 'SALIDA' | 'LLEGADA', f: { png: string; nombre: string; cedula: string; cargo: string }) => Promise<void>;
+  /** Firma del custodio a cargo (puede ser el chofer), al salir o al llegar: el servidor pone su nombre y su cédula. */
+  onFirmaEquipo: (cuando: 'SALIDA' | 'LLEGADA', png: string) => Promise<void>;
   /** Contenedores, haciendas y sellos que llena el custodio. Con `foto`, la foto de un sello (va a la cola ANTES que las operaciones). */
   onCarga: (operaciones: OperacionCarga[], foto?: { foto: FotoTomada; uuid: string; etiqueta: string } | null) => Promise<void>;
   onDatos: (cambios: CambioGuia[]) => Promise<void>;
@@ -340,6 +343,7 @@ type HojaAbierta =
   | { tipo: 'parada' }
   | { tipo: 'llegada' }
   | { tipo: 'firma'; momento: 'SALIDA' }
+  | { tipo: 'firma-acargo' }
   | { tipo: 'faltan'; momento: 'SALIDA'; faltan: string[] }
   | { tipo: 'carga'; carga: HojaCarga }
   | { tipo: 'menu' };
@@ -393,6 +397,9 @@ function PantallaViajeInterna({
     lista.filter((p) => p.obligatoria && fotosDe(momento, p.nombre).length === 0).map((p) => p.nombre);
   const firmaDe = (m: 'SALIDA' | 'LLEGADA') => vista.firmas.find((f) => f.momento === m);
   const pideFirmaSalida = viaje.firmaMomento === 'SALIDA' || viaje.firmaMomento === 'AMBOS';
+  // Quien va a cargo firma en los mismos momentos que el cliente y nunca es obligatorio.
+  const personaACargo = (viaje.personal ?? []).find((p) => p.rol === viaje.aCargo) ?? null;
+  const firmaACargoSalida = vista.firmas.find((f) => f.momento === 'EQUIPO:SALIDA');
   const pideFirmaLlegada = viaje.firmaMomento === 'LLEGADA' || viaje.firmaMomento === 'AMBOS';
   const faltanDatos = camposFaltantes(gruposDeDatos(vista.grupos));
   const faltaCargaYHacienda = [...cargaFaltante(vista.guia, viaje.tipo), ...camposFaltantes(gruposDeCarga(vista.grupos))];
@@ -623,7 +630,7 @@ function PantallaViajeInterna({
               <Dato key={s.id} etiqueta={`Sello ${s.tipo}`} valor={[s.numero, dondeVaElSello(s, vista.guia.contenedores ?? [])].filter(Boolean).join(' · ')} />
             ))}
             {vista.firmas.map((f) => (
-              <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : 'Firma en destino'} valor={`${f.nombre}${f.cargo ? ` (${f.cargo})` : ''} · ${horaEC(f.firmadaEn)}`} />
+              <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : f.momento === 'LLEGADA' ? 'Firma en destino' : f.momento === 'EQUIPO:SALIDA' ? 'Custodio a cargo, al salir' : 'Custodio a cargo, al llegar'} valor={`${f.nombre}${f.cargo ? ` (${f.cargo})` : ''} · ${horaEC(f.firmadaEn)}`} />
             ))}
           </section>
         )}
@@ -646,6 +653,19 @@ function PantallaViajeInterna({
             )}
             {pideFirmaSalida && (
               <BloqueFirma momento="SALIDA" titulo="Firma de entrega en origen" firma={firmaDe('SALIDA')} obligatoria={viaje.firmaObligatoria} error={errorFirmaSalida} onAbrir={() => { setErrorFirmaSalida(''); setHoja({ tipo: 'firma', momento: 'SALIDA' }); }} />
+            )}
+            {pideFirmaSalida && personaACargo && (
+              <div id="firma-acargo-SALIDA" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
+                <h3>Firma del {viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo (opcional)</h3>
+                {firmaACargoSalida ? (
+                  <div className="cp-firma-ok"><CheckCircle2 size={22} /> Firmó {firmaACargoSalida.nombre} a las {horaEC(firmaACargoSalida.firmadaEn)}{firmaACargoSalida.pendiente ? ' · por subir' : ''}</div>
+                ) : (
+                  <p className="cp-texto">{personaACargo.nombre} va a cargo del viaje. Su firma sale en el documento que recibe el cliente.</p>
+                )}
+                <button type="button" className={`cp-btn${firmaACargoSalida ? ' cp-btn--suave' : ''}`} onClick={() => setHoja({ tipo: 'firma-acargo' })}>
+                  <PenLine size={22} /> {firmaACargoSalida ? 'Firmar de nuevo' : 'Firmar'}
+                </button>
+              </div>
             )}
             {botonDatos}
             <PreparacionSalida s={seguimiento} />
@@ -729,6 +749,7 @@ function PantallaViajeInterna({
                 {pedidasLlegada.length > 0 ? ', las fotos de llegada' : ''}
                 {faltaCargaYHacienda.length > 0 ? `, ${viaje.tipo === 'PUERTO' ? 'el número del contenedor y sus datos' : 'la hacienda, sus sacos y sus datos'} (los anotas en «${viaje.tipo === 'PUERTO' ? 'Contenedores y sellos' : 'Haciendas y sellos'}»)` : ''}
                 {faltanDatos.length > 0 ? ', los datos que faltan' : ''}
+                {pideFirmaLlegada && personaACargo ? `, la firma del ${viaje.aCargo === 'chofer' ? 'chofer' : 'custodio'} a cargo` : ''}
                 {pideFirmaLlegada ? ' y la firma del cliente' : ''}. Al final confirmas.
               </p>
               <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={() => { setMensaje(''); setHoja({ tipo: 'llegada' }); }}><Flag size={26} /> Llegamos</button>
@@ -744,7 +765,7 @@ function PantallaViajeInterna({
         />
       )}
       {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null))} />}
-      {hoja?.tipo === 'llegada' && <HojaLlegada vista={vista} acciones={acciones} onClose={cerrar} onError={avisar} />}
+      {hoja?.tipo === 'llegada' && <HojaLlegada vista={vista} acciones={acciones} onClose={cerrar} onError={avisar} alertas={alertas} />}
       {hoja?.tipo === 'novedad' && (
         <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto))} />
       )}
@@ -781,6 +802,15 @@ function PantallaViajeInterna({
           formulario="firma-salida"
           onClose={cerrar}
           onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f)); }}
+        />
+      )}
+      {hoja?.tipo === 'firma-acargo' && personaACargo && (
+        <FirmaPad
+          titulo={`Firma de ${personaACargo.nombre}`}
+          formulario="firma-acargo-salida"
+          nombreFijo={personaACargo.nombre}
+          onClose={cerrar}
+          onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png)); }}
         />
       )}
       {hoja?.tipo === 'faltan' && (

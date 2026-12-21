@@ -55,21 +55,28 @@ describe('CustodiasCampoAuthService (sin celulares registrados)', () => {
       expect((await service.viajeDePersona(1, '1111111111'))?.id).toBe(5);
     });
 
-    it('solo el custodio a cargo ve el viaje: ni el chofer ni los otros custodios', async () => {
+    it('solo quien va a cargo ve el viaje: ni los otros custodios ni el chofer si no va a cargo', async () => {
       const dosCustodios = viaje({
         id: 8, choferName: 'Beto', choferCedula: '3333333333', custodio2Name: 'Carla', custodio2Cedula: '2222222222', custodioACargo: 'custodio2',
       });
       prisma.$queryRaw.mockResolvedValue([dosCustodios]);
       expect((await service.viajeDePersona(1, '2222222222'))?.id).toBe(8); // el custodio a cargo
       expect(await service.viajeDePersona(1, '1111111111')).toBeNull(); // otro custodio del viaje
-      expect(await service.viajeDePersona(1, '3333333333')).toBeNull(); // el chofer
+      expect(await service.viajeDePersona(1, '3333333333')).toBeNull(); // el chofer, que no va a cargo
     });
 
-    it('sin custodio a cargo elegido, entra el primer custodio; el chofer nunca, ni con el viaje sin custodios', async () => {
+    it('el chofer puede ir a cargo: él ve el viaje y los custodios dejan de verlo', async () => {
+      prisma.$queryRaw.mockResolvedValue([viaje({ id: 11, choferName: 'Beto', choferCedula: '3333333333', custodioACargo: 'chofer' })]);
+      expect((await service.viajeDePersona(1, '3333333333'))?.id).toBe(11);
+      expect(await service.viajeDePersona(1, '1111111111')).toBeNull();
+    });
+
+    it('sin quien va a cargo elegido, entra el primer custodio; si no hay custodios, el chofer', async () => {
       prisma.$queryRaw.mockResolvedValue([viaje({ id: 9, custodioACargo: null, choferName: 'Beto', choferCedula: '3333333333' })]);
       expect((await service.viajeDePersona(1, '1111111111'))?.id).toBe(9);
-      prisma.$queryRaw.mockResolvedValue([viaje({ id: 10, custodio1Name: '', custodio1Cedula: '', choferName: 'Beto', choferCedula: '3333333333', custodioACargo: 'chofer' })]);
       expect(await service.viajeDePersona(1, '3333333333')).toBeNull();
+      prisma.$queryRaw.mockResolvedValue([viaje({ id: 10, custodio1Name: '', custodio1Cedula: '', choferName: 'Beto', choferCedula: '3333333333', custodioACargo: null })]);
+      expect((await service.viajeDePersona(1, '3333333333'))?.id).toBe(10);
     });
 
     it('un viaje donde esa cédula no está en ningún puesto no cuenta', async () => {

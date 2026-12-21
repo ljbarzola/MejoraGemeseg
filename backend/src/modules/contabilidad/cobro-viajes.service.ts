@@ -142,7 +142,7 @@ export class CobroViajesService {
         SELECT c."id", c."horaProgramadaSalida" AS "programada",
                h."esperaHoras"::text AS "esperaHoras", h."kmExtra"::text AS "kmExtra", h."novedades", h."guiaFirmadaManual",
                h."observacionesConta",
-               (SELECT COUNT(*)::int FROM "CustodiaFirma" f WHERE f."custodiaId" = c."id") AS "firmas",
+               (SELECT COUNT(*)::int FROM "CustodiaFirma" f WHERE f."custodiaId" = c."id" AND f."momento" IN ('SALIDA', 'LLEGADA')) AS "firmas",
                p."precioBase"::text AS "precioBase", p."precioExtras"::text AS "precioExtras", p."extrasDetalle", p."notaConta",
                (SELECT MAX(l."creadaEn") FROM "ContabCobroViajeLog" l WHERE l."custodiaId" = c."id" AND l."campo" <> 'Nota de Contabilidad') AS "precioEn",
                fv."facturaId", fa."numero" AS "facturaNumero", fa."estado"::text AS "facturaEstado"

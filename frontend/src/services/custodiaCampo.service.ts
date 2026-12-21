@@ -158,9 +158,12 @@ export function enviarFoto(foto: Blob, miniatura: Blob, datos: DatosFoto) {
 
 export interface DatosFirma {
   clientUuid: string;
-  momento: 'SALIDA' | 'LLEGADA';
+  /** `EQUIPO` = firma de una persona del viaje (chofer o custodio): lleva `rol` y el servidor pone su nombre y cédula. */
+  momento: 'SALIDA' | 'LLEGADA' | 'EQUIPO';
+  /** Solo con `EQUIPO`: al salir o al llegar (el servidor revisa que el viaje pida la firma en ese momento). */
+  cuando?: 'SALIDA' | 'LLEGADA';
   /** Quien firma (recibe o entrega): nombre, y si los dio, su cédula y su cargo. */
-  nombre: string;
+  nombre?: string;
   cedula?: string;
   cargo?: string;
   imagenPng: string;

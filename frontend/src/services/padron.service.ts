@@ -72,6 +72,10 @@ export interface PersonaPadron {
   entrenamientoVence: string | null;
   nivelI: boolean | null;
   nivelII: boolean | null;
+  /** Bachiller: Sí / No / sin dato. Nivel I y Nivel II no vencen; su fecha es opcional. */
+  bachiller: boolean | null;
+  nivelIFecha: string | null;
+  nivelIIFecha: string | null;
   /** Ingreso del periodo ACTUAL (los anteriores están en getPeriodosPersona). */
   fechaIngreso: string | null;
   activo: boolean;
@@ -143,6 +147,9 @@ export interface PersonaNueva {
   entrenamientoVence?: string | null;
   nivelI?: boolean | null;
   nivelII?: boolean | null;
+  bachiller?: boolean | null;
+  nivelIFecha?: string | null;
+  nivelIIFecha?: string | null;
 }
 export const crearPersonaPadron = (b: PersonaNueva): Promise<{ id: number; clave: string }> => api.post('/personal/padron', b).then((r) => r.data);
 /** Poner la cédula a quien aún no la tiene (desde su ficha): la misma operación del antiguo «Poner cédula». */
@@ -520,3 +527,69 @@ export const getAvisoQuitarPuesto = (id: number, asignacionId: number): Promise<
 /** `hasta`: último día en el puesto (AAAA-MM-DD, hoy o pasado); sin él, hoy. */
 export const quitarPuestoPersona = (id: number, asignacionId: number, hasta?: string): Promise<{ persona: PersonaPadron; turnosPorReasignar: number }> =>
   api.delete(`/personal/padron/${id}/puestos/${asignacionId}`, { params: hasta ? { hasta } : undefined }).then((r) => r.data);
+
+// ───────────── Importar guardias desde Excel (2026-12-18) ─────────────
+
+export interface CampoImportacion {
+  clave: string;
+  etiqueta: string;
+  tipo: string;
+  opciones?: string[];
+  personalizado?: boolean;
+}
+export interface HojaImportacion {
+  indice: number;
+  nombre: string;
+  encabezados: string[];
+  filas: { fila: number; celdas: string[] }[];
+  /** Campo de cada columna (null = no se usa). */
+  mapa: (string | null)[];
+  usar: boolean;
+}
+export interface AnalisisImportacion {
+  archivo: string;
+  hojas: HojaImportacion[];
+  campos: { fijos: CampoImportacion[]; nombreJunto: CampoImportacion[]; personalizados: CampoImportacion[] };
+  /** no-disponible = sin IA en este servidor; usada = la IA identificó las columnas; fallo = la IA no respondió. */
+  ia: 'no-disponible' | 'usada' | 'fallo';
+  usadaIA: boolean;
+}
+export type AccionExiste = 'ACTUALIZAR_VACIOS' | 'ACTUALIZAR_TODO' | 'SALTAR';
+export type EstadoFilaImportacion = 'NUEVO' | 'EXISTE' | 'DUPLICADO_ARCHIVO' | 'ERROR' | 'EXCLUIDA';
+export interface FilaImportacion {
+  n: number;
+  fila: number;
+  hoja: string;
+  valores: Record<string, string>;
+  incluir: boolean;
+  accion?: AccionExiste;
+}
+export interface FilaImportacionRevisada extends FilaImportacion {
+  estado: EstadoFilaImportacion;
+  errores: { campo: string; mensaje: string }[];
+  avisos: { campo?: string; mensaje: string }[];
+  existe?: { id: number; nombre: string; cargo: string | null; activo: boolean };
+  duplicadaDe?: number;
+}
+export interface DetalleFilaImportacion { n: number; fila: number; hoja: string; nombre: string; mensaje: string }
+export interface ResumenImportacion {
+  creadas: number;
+  actualizadas: number;
+  sinCambios: number;
+  saltadas: number;
+  excluidas: number;
+  conErrores: DetalleFilaImportacion[];
+  fallidas: DetalleFilaImportacion[];
+}
+
+export const analizarImportacionGuardias = (archivo: File): Promise<AnalisisImportacion> => {
+  const fd = new FormData();
+  fd.append('archivo', archivo);
+  return api.post('/personal/padron/importar/analizar', fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
+};
+export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (string | null)[]; filas: { fila: number; celdas: string[] }[] }[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
+  api.post('/personal/padron/importar/borrador', { hojas }).then((r) => r.data);
+export const revisarImportacionGuardias = (filas: FilaImportacion[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
+  api.post('/personal/padron/importar/revisar', { filas }).then((r) => r.data);
+export const crearImportacionGuardias = (filas: FilaImportacion[]): Promise<ResumenImportacion> =>
+  api.post('/personal/padron/importar/crear', { filas }, { timeout: 280000 }).then((r) => r.data);
