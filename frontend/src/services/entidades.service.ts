@@ -361,9 +361,9 @@ export const setGuardiaFicha = (
 // CAMPOS PERSONALIZADOS DE LA FICHA PERSONAL — creables desde la UI por
 // cualquier usuario con acceso al módulo (ver PersonalFieldsConfigModal).
 
-export type PersonalFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'BOOLEAN';
+export type PersonalFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'BOOLEAN' | 'LIST';
 export type PersonalFieldScope = 'GUARDIA' | 'PERSONAL_ADMIN';
-export type PersonalFieldCategory = 'PERSONAL' | 'LABORAL';
+export type PersonalFieldCategory = 'PERSONAL' | 'LABORAL' | 'ENTRENAMIENTO';
 
 export interface PersonalFieldDefinition {
   id: number;
@@ -375,16 +375,18 @@ export interface PersonalFieldDefinition {
   // completar" en la Ficha Personal) — nunca bloquea guardar, y no se mezcla
   // con compliancePercent (esa métrica mide documentos, no campos).
   required: boolean;
+  /** Opciones de un campo tipo Lista (null en los demás tipos). */
+  options?: string[] | null;
   order: number;
 }
 
 export const getPersonalFieldDefinitions = (scope: PersonalFieldScope = 'GUARDIA'): Promise<PersonalFieldDefinition[]> =>
   api.get('/personal/personal-field-definitions', { params: { scope } }).then((r) => r.data);
 
-export const createPersonalFieldDefinition = (data: { label: string; type: PersonalFieldType; scope?: PersonalFieldScope; category?: PersonalFieldCategory; required?: boolean }): Promise<PersonalFieldDefinition> =>
+export const createPersonalFieldDefinition = (data: { label: string; type: PersonalFieldType; scope?: PersonalFieldScope; category?: PersonalFieldCategory; required?: boolean; options?: string[] }): Promise<PersonalFieldDefinition> =>
   api.post('/personal/personal-field-definitions', data).then((r) => r.data);
 
-export const updatePersonalFieldDefinition = (id: number, data: { label?: string; order?: number; required?: boolean; type?: PersonalFieldType }): Promise<PersonalFieldDefinition> =>
+export const updatePersonalFieldDefinition = (id: number, data: { label?: string; order?: number; required?: boolean; type?: PersonalFieldType; options?: string[] }): Promise<PersonalFieldDefinition> =>
   api.patch(`/personal/personal-field-definitions/${id}`, data).then((r) => r.data);
 
 export const deletePersonalFieldDefinition = (id: number) => api.delete(`/personal/personal-field-definitions/${id}`);
