@@ -62,7 +62,7 @@ export default function AQuienDelPedidoModal({ solicitud, onClose, onGuardado }:
         <div className="modal-body">
           <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
           <p className="doc-nota-campo" style={{ marginTop: 0 }}>
-            Vale para los {entregas.length} documento(s) de este pedido. Cualquiera de estas personas puede entregar cada documento.
+            {entregas.length === 1 ? 'Vale para el documento de este pedido.' : `Vale para los ${entregas.length} documentos de este pedido.`} Cualquiera de estas personas puede entregar cada documento.
           </p>
           {distintas && (
             <p className="doc-nota-campo" style={{ color: '#975a16' }}>

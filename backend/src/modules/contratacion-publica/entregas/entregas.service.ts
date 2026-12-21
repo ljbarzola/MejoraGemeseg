@@ -34,6 +34,7 @@ import {
 } from '../../../common/utils/avisos-correo.util';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { DocumentosService } from '../../documentos/documentos.service';
+import { MAX_ARCHIVO_BYTES } from '../../documentos/documentos.util';
 import {
   AprobarEntregaDto,
   CreateEntregaDto,
@@ -77,7 +78,7 @@ import { cicloDelMes, cicloTextoCorto, corteDeEntidad, type CicloMensual } from 
  */
 export const NOMBRE_REMITENTE_CP = 'Contratación Pública GEMESEG';
 
-/** Igual al límite de subida del controlador (15 MB). */
+/** Tope para LEER un archivo ya guardado (vista previa de enlaces); el de SUBIR es MAX_ARCHIVO_BYTES, 10 MB. */
 const TAMANO_MAXIMO_ARCHIVO = 15 * 1024 * 1024;
 
 const EXTENSIONES_PERMITIDAS = [
@@ -823,11 +824,13 @@ export class EntregasService {
       const proxima = docs
         .map((d) => d.fechaLimite)
         .sort((a, b) => a.getTime() - b.getTime())[0];
+      const nombres = docs.map((d) => `«${d.nombre}»`).join(', ');
       await this.avisar([userId], actor.companyId, {
         titulo: 'Documentos por entregar',
-        mensaje:
-          `Tienes ${docs.length} documento(s) por entregar a Contratación Pública para ${textoPara(s)} (${periodo}). ` +
-          `La fecha límite más próxima es el ${formatoFecha(proxima)}.`,
+        mensaje: docs.length === 1
+          ? `Tienes que entregar ${nombres} a Contratación Pública para ${textoPara(s)} (${periodo}). Fecha límite: ${formatoFecha(proxima)}.`
+          : `Tienes ${docs.length} documentos por entregar a Contratación Pública para ${textoPara(s)} (${periodo}): ${nombres}. ` +
+            `La fecha límite más próxima es el ${formatoFecha(proxima)}.`,
         link: this.linkResponsable(),
         correo: true,
       });
@@ -1021,7 +1024,7 @@ export class EntregasService {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertPuedeEntregar(e, actor);
     this.assertNoEntregadoYa(e);
-    if (file && file.size > 10 * 1024 * 1024) throw new BadRequestException('El archivo pesa más de 10 MB. Reduce su tamaño e inténtalo de nuevo.');
+    if (file && file.size > MAX_ARCHIVO_BYTES) throw new BadRequestException('El archivo pesa más de 10 MB. Reduce su tamaño e inténtalo de nuevo.');
 
     const ext = path.extname(file.originalname).toLowerCase();
     if (!EXTENSIONES_PERMITIDAS.includes(ext)) {
@@ -1147,12 +1150,32 @@ export class EntregasService {
     const destinatarios = [
       ...new Set([...(deCP ? [s.createdBy] : []), ...(e.pedidoPorId ? [e.pedidoPorId] : []), ...equipo]),
     ].filter((u) => u !== actor.userId);
+    const quien = persona?.fullName ?? 'Alguien';
+    const periodoTxt = await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes);
+    const deNuevo = e.estado === 'RECHAZADO';
     await this.avisar(destinatarios, actor.companyId, {
-      titulo: 'Documento entregado',
-      mensaje: `${persona?.fullName ?? 'Alguien'} entregó "${e.nombre}" para ${textoPara(s)} (${await this.periodoLegible(actor.companyId, s.entidadId, s.anio, s.mes)}). Falta revisarlo.`,
+      titulo: deNuevo ? 'Documento entregado de nuevo' : 'Documento entregado',
+      mensaje: deNuevo
+        ? `«${e.nombre}» para ${textoPara(s)} (${periodoTxt}): ${quien} lo entregó de nuevo. Falta revisarlo.`
+        : `${quien} entregó «${e.nombre}» para ${textoPara(s)} (${periodoTxt}). Falta revisarlo.`,
       link: deCP ? this.link(s.entidadId, s.id) : RUTA_PEDIDOS_MIOS,
       correo: false,
     });
+    // Dos o más responsables (ronda 12): los demás saben que ya se entregó y su aviso de «por entregar» de este documento queda leído.
+    const otros = e.responsables.map((r) => r.userId).filter((u) => u !== actor.userId);
+    if (otros.length > 0) {
+      await this.prisma.$executeRaw`
+        UPDATE "Notification" SET "leida" = true
+        WHERE "companyId" = ${actor.companyId} AND "userId" = ANY(${otros}::int[]) AND "leida" = false
+          AND "title" IN ('Documentos por entregar', 'Nuevo documento por entregar', 'Recordatorio de documento', 'Recordatorio de entregas', 'Cambió una fecha de entrega', 'Documento rechazado')
+          AND position(${e.nombre} in "message") > 0`;
+      await this.avisar(otros, actor.companyId, {
+        titulo: 'Documento ya entregado',
+        mensaje: `${quien} ya entregó «${e.nombre}» para ${textoPara(s)} (${periodoTxt}); no tienes que hacer nada.`,
+        link: this.linkResponsable(),
+        correo: false,
+      });
+    }
     // Quien entrega desde otra área no ve la solicitud (es de Contratación Pública): solo la confirmación.
     return s.areaPide ? { ok: true } : this.obtenerSolicitud(s.id, actor);
   }
@@ -1498,11 +1521,22 @@ export class EntregasService {
   }
 
   /** Bandeja de quien entrega: sus documentos pendientes o rechazados, de todas las entidades. */
-  async misDocumentos(actor: Actor) {
+  /**
+   * «Para mí» → «Entregados (esperando revisión)» (ronda 12): lo que la persona ya entregó (o entregó alguien más del mismo
+   * documento), para que vea si está por revisar o ya aprobado. Lo aprobado sale solo 60 días.
+   */
+  async misEntregados(actor: Actor) {
+    return this.misDocumentos(actor, 'ENTREGADOS');
+  }
+
+  async misDocumentos(actor: Actor, vista: 'PENDIENTES' | 'ENTREGADOS' = 'PENDIENTES') {
     const hoy = hoyEcuador();
+    const hace60 = new Date(Date.now() - 60 * 86_400_000);
     const filas = await this.prisma.cPEntregaDocumento.findMany({
       where: {
-        estado: { in: ['PENDIENTE', 'RECHAZADO'] },
+        ...(vista === 'ENTREGADOS'
+          ? { OR: [{ estado: 'ENTREGADO' }, { estado: 'APROBADO', revisadoAt: { gte: hace60 } }] }
+          : { estado: { in: ['PENDIENTE', 'RECHAZADO'] } }),
         solicitud: { companyId: actor.companyId, estado: 'ENVIADA' },
         responsables: { some: { userId: actor.userId } },
       },
@@ -1526,12 +1560,15 @@ export class EntregasService {
     const extras = await this.extrasDeEntregas(filas.map((f) => f.id));
     const orden = (f: (typeof filas)[number]) =>
       f.estado === 'RECHAZADO' ? 0 : estaVencida(f.estado, f.fechaLimite, hoy) ? 1 : 2;
+    const cuando = (f: (typeof filas)[number]) => (f.revisadoAt ?? f.entregadoAt ?? f.createdAt).getTime();
     return filas
       .sort(
         (a, b) =>
-          orden(a) - orden(b) ||
-          a.fechaLimite.getTime() - b.fechaLimite.getTime() ||
-          a.id - b.id,
+          vista === 'ENTREGADOS'
+            ? cuando(b) - cuando(a) || b.id - a.id
+            : orden(a) - orden(b) ||
+              a.fechaLimite.getTime() - b.fechaLimite.getTime() ||
+              a.id - b.id,
       )
       .map((f) => ({
         id: f.id,

@@ -731,6 +731,10 @@ export const fetchArchivoEntrega = (documentoId: number, original = false, comoP
     .then((r) => r.data);
 
 /** Lo que le asignaron a quien entrega, de todas las entidades. */
+/** «Para mí» → Entregados: lo ya entregado, por revisar o aprobado (60 días). */
+export const getMisEntregados = (): Promise<CPDocumentoBandeja[]> =>
+  api.get(`${ENTREGAS}/mis-entregados`).then((r) => r.data);
+
 export const getMisDocumentos = (): Promise<CPDocumentoBandeja[]> =>
   api.get(`${ENTREGAS}/mis-documentos`).then((r) => r.data);
 

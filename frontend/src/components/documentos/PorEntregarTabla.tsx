@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, Upload } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -14,17 +14,23 @@ import './biblioteca/documentos.css';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { formatoFecha, tituloMes } from '../../utils/entregasCp';
+import { getMisEntregados } from '../../services/contratacion-publica.service';
 import { aRevisable, aplicaDe, avisoFecha, diasDesdeHoy, prioridad, textoAplica } from './documentosComun';
 
 type Foco = 'atrasados' | 'semana' | null;
 
-/** Estado de lo que me pidieron: atrasado (pasó la fecha), rechazado (hay que volver a entregarlo) o pendiente. */
+/** Estado de lo que me pidieron: atrasado (pasó la fecha), rechazado (hay que volver a entregarlo) o pendiente; en
+ * «Entregados», por revisar o aprobado. */
 const estadoParaMi = (f: CPDocumentoBandeja) =>
-  f.vencida ? { clave: 'ATRASADO', texto: 'Atrasado', bg: '#fed7d7', fg: '#c53030' }
+  f.estado === 'APROBADO' ? { clave: 'APROBADO', texto: 'Aprobado', bg: '#c6f6d5', fg: '#276749' }
+  : f.estado === 'ENTREGADO' ? { clave: 'ENTREGADO', texto: 'Por revisar', bg: '#bee3f8', fg: '#2a4365' }
+  : f.vencida ? { clave: 'ATRASADO', texto: 'Atrasado', bg: '#fed7d7', fg: '#c53030' }
     : f.estado === 'RECHAZADO' ? { clave: 'RECHAZADO', texto: 'Rechazado', bg: '#fed7d7', fg: '#c53030' }
       : { clave: 'PENDIENTE', texto: 'Pendiente', bg: '#edf2f7', fg: '#4a5568' };
 
 const pidio = (f: CPDocumentoBandeja) => f.pedidoPorNombre ?? '—';
+/** Pedido en los últimos 3 días y aún sin entregar: lleva la marca «Nuevo». */
+const esNuevo = (f: CPDocumentoBandeja) => f.estado === 'PENDIENTE' && !!f.pedidoAt && Date.now() - new Date(f.pedidoAt).getTime() < 3 * 86_400_000;
 const areaPidio = (f: CPDocumentoBandeja) => (f.areaPide === 'Sin área' ? '' : f.areaPide || 'Contratación Pública');
 
 /**
@@ -33,7 +39,7 @@ const areaPidio = (f: CPDocumentoBandeja) => (f.areaPide === 'Sin área' ? '' : 
  * Se entrega con un archivo, un enlace o una nota; lo rechazado se vuelve a entregar desde aquí.
  */
 export default function PorEntregarTabla({
-  filas,
+  filas: pendientes,
   loading,
   onRecargar,
 }: {
@@ -42,6 +48,17 @@ export default function PorEntregarTabla({
   onRecargar: () => void;
 }) {
   const tablaRef = useResizableColumns('doc-para-mi');
+  // «Entregados (esperando revisión)» (ronda 12): lo que ya entregaste, para ver si está por revisar o aprobado.
+  const [vista, setVista] = useState<'pendientes' | 'entregados'>('pendientes');
+  const [entregados, setEntregados] = useState<CPDocumentoBandeja[]>([]);
+  const [cargandoEnt, setCargandoEnt] = useState(false);
+  const cargarEntregados = useCallback(() => {
+    setCargandoEnt(true);
+    getMisEntregados().then(setEntregados).catch((err) => { console.error(err); setEntregados([]); }).finally(() => setCargandoEnt(false));
+  }, []);
+  useEffect(() => { cargarEntregados(); }, [cargarEntregados]);
+  const verEntregados = vista === 'entregados';
+  const filas = verEntregados ? entregados : pendientes;
   const [search, setSearch] = useState('');
   const [foco, setFoco] = useState<Foco>(null);
   const [entregando, setEntregando] = useState<CPDocumentoBandeja | null>(null);
@@ -60,7 +77,7 @@ export default function PorEntregarTabla({
     { key: 'cual', etiqueta: 'Cuál', tipo: 'valores', vacio: 'General', getValues: (f) => aplicaDe(f).cual || null },
     { key: 'pidio', etiqueta: 'Lo pidió', tipo: 'valores', getValues: (f) => pidio(f) },
     { key: 'fechaLimite', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaLimite },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ATRASADO', 'RECHAZADO', 'PENDIENTE'], getValues: (f) => ({ valor: estadoParaMi(f).clave, etiqueta: estadoParaMi(f).texto }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ATRASADO', 'RECHAZADO', 'PENDIENTE', 'ENTREGADO', 'APROBADO'], getValues: (f) => ({ valor: estadoParaMi(f).clave, etiqueta: estadoParaMi(f).texto }) },
   ]);
 
   const q = search.trim().toLowerCase();
@@ -93,11 +110,19 @@ export default function PorEntregarTabla({
   return (
     <>
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
+      <div className="doc-seg doc-seg--vista" role="group" aria-label="Qué ver">
+        <button type="button" aria-pressed={!verEntregados} onClick={() => setVista('pendientes')}>Por entregar ({pendientes.length})</button>
+        <button type="button" aria-pressed={verEntregados} onClick={() => setVista('entregados')}>Entregados ({entregados.length})</button>
+      </div>
+      {verEntregados ? (
+        <p className="doc-nota-vista">Lo que ya entregaste (tú u otra persona a quien también se lo pidieron): <b>Por revisar</b> mientras quien lo pidió lo revisa, <b>Aprobado</b> cuando lo acepta. Si te lo devuelven, vuelve a «Por entregar» con el motivo.</p>
+      ) : (
       <div className="dash-kpis doc-kpis" role="group" aria-label="Filtrar lo que te pidieron">
         {kpi('atrasados', 'Atrasados', cifras.atrasados, cifras.atrasados ? 'Pasó la fecha límite' : 'Nada atrasado', 'rojo')}
         {kpi('semana', 'Vencen esta semana', cifras.semana, 'Fecha límite en 7 días o menos', 'ambar')}
         {kpi(null, 'Pendientes', filas.length, filas.length ? 'Todo lo que te pidieron' : 'No te han pedido nada', '')}
       </div>
+      )}
 
       <div className="filter-bar">
         <div className="filter-bar-fields">
@@ -118,8 +143,10 @@ export default function PorEntregarTabla({
       <ChipsFiltros cf={cf} />
 
       <div className="admin-section">
-        {loading ? (
+        {(verEntregados ? cargandoEnt : loading) ? (
           <div className="loading-state">Cargando tus documentos...</div>
+        ) : verEntregados && filas.length === 0 ? (
+          <div className="empty-state">Todavía no has entregado nada. Lo que entregues aparecerá aquí mientras lo revisan.</div>
         ) : filas.length === 0 ? (
           <div className="empty-state">
             No tienes documentos por entregar. Cuando alguien te pida uno, aparecerá aquí con su fecha límite.
@@ -148,28 +175,36 @@ export default function PorEntregarTabla({
                   const sub = f.renovacion && !f.primeraVez ? 'Renovación' : f.tipoNombre ?? (f.tipoPedido === 'ENTIDAD' ? tituloMes(f.anio, f.mes, f.periodoCiclo) : null);
                   return (
                     <tr key={f.id}>
-                      <td className="doc-nombre">
-                        <button type="button" className="doc-nombre-boton" onClick={() => setEntregando(f)} title={f.descripcion ?? 'Ver el pedido y entregarlo'}>{f.nombre}</button>
+                      <td className="doc-nombre" data-label="Documento">
+                        <button type="button" className="doc-nombre-boton" onClick={() => (verEntregados ? setViendoId(f.id) : setEntregando(f))} title={f.descripcion ?? (verEntregados ? 'Ver lo entregado' : 'Ver el pedido y entregarlo')}>{f.nombre}</button>
+                        {esNuevo(f) && <span className="doc-nuevo-marca">Nuevo</span>}
                         <div className="doc-subnombre">{sub && <span>{sub}</span>}<MarcaRepite cadaMeses={f.repiteCadaMeses} /></div>
                       </td>
-                      <td><AplicaCelda f={f} /></td>
-                      <td>
+                      <td data-label="Aplica a"><AplicaCelda f={f} /></td>
+                      <td data-label="Lo pidió">
                         <span className="truncate" title={pidio(f)}>{pidio(f)}</span>
                         {areaPidio(f) && <span className="doc-sub truncate">{areaPidio(f)}</span>}
                       </td>
-                      <td>
+                      <td data-label="Fecha límite">
                         {formatoFecha(f.fechaLimite)}
-                        {aviso && <span className={`doc-sub doc-tono-${aviso.tono}`}>{aviso.texto}</span>}
+                        {!verEntregados && aviso && <span className={`doc-sub doc-tono-${aviso.tono}`}>{aviso.texto}</span>}
                       </td>
-                      <td>
+                      <td data-label="Estado" className="doc-td-estado">
                         <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
+                        {verEntregados && f.entregadoPorNombre && <span className="doc-sub doc-partir">Lo entregó {f.entregadoPorNombre}{f.revisadoPorNombre && f.estado === 'APROBADO' ? ` · aprobó ${f.revisadoPorNombre}` : ''}</span>}
                         {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub doc-partir" style={{ color: '#c53030' }}>{f.motivoRechazo}</span>}
                       </td>
                       <td className="col-acciones doc-col-acciones">
                         <div className="doc-acciones">
+                          {verEntregados ? (
+                            <button type="button" className="btn-secondary btn-compacto doc-accion" onClick={() => setViendoId(f.id)}>
+                              <Search size={14} /> Ver
+                            </button>
+                          ) : (
                           <button type="button" className="auth-btn btn-compacto doc-accion" onClick={() => setEntregando(f)} title={f.estado === 'RECHAZADO' ? 'Entregar de nuevo' : undefined}>
                             <Upload size={14} /> Entregar
                           </button>
+                          )}
                           <span className="doc-accion-hueco" aria-hidden="true" />
                           {f.url || f.origen === 'NOTA'
                             ? <RowActionsMenu actions={[{ label: 'Ver lo entregado', icon: <Search size={14} />, onClick: () => setViendoId(f.id) }]} />
@@ -201,7 +236,7 @@ export default function PorEntregarTabla({
         <EntregarModal
           entrega={entregando}
           onCancel={() => setEntregando(null)}
-          onEntregada={() => { setAviso(`Entregaste «${entregando.nombre}». Quien lo pidió ya puede revisarlo.`); setEntregando(null); onRecargar(); }}
+          onEntregada={() => { setAviso(`Entregaste «${entregando.nombre}». Quien lo pidió ya puede revisarlo; lo sigues en «Entregados».`); setEntregando(null); onRecargar(); cargarEntregados(); }}
         />
       )}
     </>

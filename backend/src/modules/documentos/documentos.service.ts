@@ -681,6 +681,8 @@ export class DocumentosService {
       FROM "CPEntregaDocumento" e JOIN "CPSolicitudMensual" s ON s."id" = e."solicitudId"
       WHERE e."id" = ${entregaId} AND s."companyId" = ${companyId}`;
     const e = filas[0];
+    // Pedido sin tipo (ronda 12): al aprobarse también queda en Documentos, con el tipo «Otro» y su mismo título.
+    if (e && !e.documentoId && !e.versionId) e.documentoId = await this.documentoSinTipo(companyId, entregaId);
     if (!e?.documentoId || e.versionId) return null;
     const doc = await this.prisma.$queryRaw<{ id: number }[]>`SELECT "id" FROM "DocDocumento" WHERE "id" = ${e.documentoId} AND "companyId" = ${companyId}`;
     if (!doc[0]) return null; // el documento se borró: se aprueba el pedido y no hay nada que actualizar
@@ -704,6 +706,42 @@ export class DocumentosService {
       nota: e.notaEntrega,
       entregadoPorNombre: e.entregadoPorNombre,
     };
+  }
+
+  /** El tipo «Otro» de la empresa (no vence, no es básico): lo usan los pedidos aprobados que no tenían tipo. */
+  private async tipoOtro(companyId: number): Promise<number> {
+    await this.prisma.$executeRaw`
+      INSERT INTO "DocTipo" ("companyId", "codigo", "nombre", "alcance", "vence", "vigenciaMeses", "diasRenovar", "diasAviso",
+        "exigeArchivo", "enlaceVerificar", "esencial", "descripcion")
+      VALUES (${companyId}, 'OTRO', 'Otro', 'GENERAL', false, NULL, 0, ${diasAvisoATexto([])}, false, NULL, false,
+        'Documentos pedidos sin tipo: quedan aquí al aprobarse.')
+      ON CONFLICT ("companyId", "codigo") DO NOTHING`;
+    const t = await this.prisma.$queryRaw<{ id: number }[]>`SELECT "id" FROM "DocTipo" WHERE "companyId" = ${companyId} AND "codigo" = 'OTRO'`;
+    if (!t[0]) throw new BadRequestException('No se pudo guardar el documento en Documentos. Inténtalo de nuevo.');
+    return t[0].id;
+  }
+
+  /** Une un pedido sin tipo a un documento de la biblioteca (tipo «Otro»), en el lugar al que aplica el pedido. */
+  private async documentoSinTipo(companyId: number, entregaId: number): Promise<number> {
+    const f = (await this.prisma.$queryRaw<{ nombre: string; alcance: string | null; provincia: string | null; armaId: number | null; armaSerie: string | null; entidadId: number | null; entidadNombre: string | null; pedidoPorNombre: string | null }[]>`
+      SELECT e."nombre", e."alcance", e."provincia", e."armaId", e."armaSerie", s."entidadId", COALESCE(ent."nombre", s."entidadNombre") AS "entidadNombre", e."pedidoPorNombre"
+      FROM "CPEntregaDocumento" e JOIN "CPSolicitudMensual" s ON s."id" = e."solicitudId"
+      LEFT JOIN "CPEntidadPublica" ent ON ent."id" = s."entidadId"
+      WHERE e."id" = ${entregaId} AND s."companyId" = ${companyId}`)[0];
+    if (!f) throw new BadRequestException('Ese documento ya no existe.');
+    const alcance: AlcanceDocumento = f.alcance === 'PROVINCIA' && f.provincia ? 'PROVINCIA'
+      : f.alcance === 'ARMA' && f.armaId ? 'ARMA'
+        : f.entidadId ? 'ENTIDAD' : 'GENERAL';
+    const tipoId = await this.tipoOtro(companyId);
+    const documentoId = await this.documentoParaPedido(companyId, tipoId, alcance, {
+      provincia: alcance === 'PROVINCIA' ? f.provincia : null,
+      entidadId: alcance === 'ENTIDAD' ? f.entidadId : null,
+      entidadNombre: alcance === 'ENTIDAD' ? f.entidadNombre : null,
+      armaId: alcance === 'ARMA' ? f.armaId : null,
+      armaSerie: alcance === 'ARMA' ? f.armaSerie : null,
+    }, f.nombre, f.pedidoPorNombre);
+    await this.prisma.$executeRaw`UPDATE "CPEntregaDocumento" SET "tipoId" = ${tipoId}, "documentoId" = ${documentoId} WHERE "id" = ${entregaId}`;
+    return documentoId;
   }
 
   /** Lo entregado y aprobado pasa a ser la versión vigente; la anterior queda en «Versiones anteriores». */

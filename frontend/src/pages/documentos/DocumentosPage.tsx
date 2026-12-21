@@ -180,6 +180,7 @@ export default function DocumentosPage({ enCP = false }: {
           puedeEscribir={puedeEscribirDocumentos}
           onRenovar={setRenovando}
           resaltarId={resaltarId}
+          buscarInicial={searchParams.get('q') ?? undefined}
           accion={accion}
           onAccionAtendida={() => setAccion(null)}
           vistaControl={vistaControl}

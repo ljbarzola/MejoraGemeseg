@@ -167,7 +167,7 @@ export default function EntidadResumen({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <h3 style={{ margin: 0 }}>
             Contratos <span style={{ fontWeight: 400, fontSize: '0.82rem', color: '#718096' }}>
-              {activos.length} activo(s){valorVigente > 0 ? ` · ${dinero(valorVigente)}` : ''}
+              {activos.length === 1 ? '1 activo' : `${activos.length} activos`}{valorVigente > 0 ? ` · ${dinero(valorVigente)}` : ''}
             </span>
           </h3>
           <button type="button" className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/contratacion-publica/contratos')}>Ver todos los contratos →</button>

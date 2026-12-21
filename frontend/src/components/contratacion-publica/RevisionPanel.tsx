@@ -11,6 +11,7 @@ import type { CPEstadoEntrega } from '../../types/contratacion-publica';
 import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError } from '../../utils/entregasCp';
 import { MIN_MOTIVO_RECHAZO_ENTREGA as MIN_MOTIVO_RECHAZO, MOTIVOS_RECHAZO_RAPIDOS } from '../../utils/motivosRechazo';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
+import { getUser } from '../../services/auth.service';
 
 /** Lo que el panel necesita saber de un documento (viene del detalle de la entidad o de la bandeja). */
 export interface DocumentoRevisable {
@@ -130,7 +131,7 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
   };
 
   const terminarRevision = (id: number, nuevo: Partial<DocumentoRevisable>) => {
-    const tras = { ...cambios, [id]: { ...cambios[id], ...nuevo, revisadoAt: new Date().toISOString() } };
+    const tras = { ...cambios, [id]: { ...cambios[id], ...nuevo, revisadoAt: new Date().toISOString(), revisadoPorNombre: getUser()?.fullName ?? null } };
     setCambios(tras);
     setRecargarHistorial((n) => n + 1);
     setHecho({ id, estado: nuevo.estado === 'RECHAZADO' ? 'RECHAZADO' : 'APROBADO' });
@@ -265,9 +266,10 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
 
             {hecho && hecho.id === actual.id && (
               <div role="status" style={{ background: hecho.estado === 'APROBADO' ? '#f0fff4' : '#fffaf0', border: `1px solid ${hecho.estado === 'APROBADO' ? '#9ae6b4' : '#fbd38d'}`, color: hecho.estado === 'APROBADO' ? '#276749' : '#9c4221', borderRadius: 8, padding: '10px 12px', fontSize: '0.84rem' }}>
-                <b>{hecho.estado === 'APROBADO' ? (actual.documentoId ? 'Aprobado · quedó en Documentos' : 'Aprobado') : 'Devuelto: se le avisó para que lo corrija'}</b>
-                {hecho.estado === 'APROBADO' && actual.documentoId && (
-                  <> · <Link to={`/documentos?pestana=documentos&documento=${actual.documentoId}`} onClick={onClose}>Ver en Documentos</Link></>
+                <b>{hecho.estado === 'APROBADO' ? 'Aprobado · quedó en Documentos' : 'Devuelto: se le avisó para que lo corrija'}</b>
+                {hecho.estado === 'APROBADO' && (
+                  // Sin tipo, el documento se crea al aprobar (tipo «Otro»): se abre la pestaña, ya con el buscador puesto en su nombre.
+                  <> · <Link to={actual.documentoId ? `/documentos?pestana=documentos&documento=${actual.documentoId}` : `/documentos?pestana=documentos&q=${encodeURIComponent(actual.nombre)}`} onClick={onClose}>Ver en Documentos</Link></>
                 )}
                 <div style={{ marginTop: 8, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {sinPendientes

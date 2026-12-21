@@ -213,7 +213,7 @@ export default function EntregarModal({
                   {entrega.estado === 'RECHAZADO' ? 'El archivo rechazado, ¿qué hacemos con él? *' : 'Ya hay un archivo entregado, ¿qué hacemos con él? *'}
                 </legend>
                 {([
-                  { valor: 'reemplazar', titulo: 'Reemplazar el anterior', detalle: 'Se borra de Drive el archivo anterior y queda solo el nuevo.' },
+                  { valor: 'reemplazar', titulo: 'Reemplazar el anterior', detalle: 'El anterior queda reemplazado en el sistema: solo se revisa el nuevo.' },
                   { valor: 'conservar', titulo: 'Conservar ambos', detalle: 'El archivo anterior se queda en la carpeta de Drive junto al nuevo.' },
                 ] as const).map((o) => (
                   <label key={o.valor} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '6px 0', cursor: 'pointer' }}>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing, Users,
@@ -40,7 +40,6 @@ import {
   tituloMes,
 } from '../../../utils/entregasCp';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
-import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -211,6 +210,9 @@ export default function EntidadDetail() {
   const [confirmarQuitar, setConfirmarQuitar] = useState<CPEntregaDocumento | null>(null);
   const [confirmarRecordar, setConfirmarRecordar] = useState<CPEntregaDocumento | null>(null);
   const [avisoEnviado, setAvisoEnviado] = useState('');
+  // El aviso aparece junto al mes que se envió: se lleva a la vista para que no parezca que «no pasó nada».
+  const avisoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (avisoEnviado) avisoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [avisoEnviado]);
   // «Nuevo documento» (maqueta v4, 2026-12-18): el mismo «Nuevo» de Documentos, con esta entidad ya elegida.
   const [nuevoDoc, setNuevoDoc] = useState(false);
   const [tiposDoc, setTiposDoc] = useState<TipoDocumento[]>([]);
@@ -486,9 +488,6 @@ export default function EntidadDetail() {
                       }}
                     />
                   )}
-                  {solicitud.entregas.length > 0 && (
-                    <ClearFiltersButton onClear={cfDocs.limpiar} disabled={!cfDocs.hayFiltros} />
-                  )}
                   {canEdit && (
                     <>
                       <button className="btn-secondary" onClick={() => setDocModal({ editando: null })}>
@@ -519,7 +518,7 @@ export default function EntidadDetail() {
               )}
 
               {avisoEnviado && (
-                <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>
+                <div ref={avisoRef} role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>
                   {avisoEnviado}
                 </div>
               )}
@@ -662,12 +661,17 @@ export default function EntidadDetail() {
       {confirmarEnviar && solicitud && (
         <ConfirmDialog
           title="Enviar solicitud"
-          message={`Se avisará, dentro del sistema y por correo, a las ${new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.id))).size} persona(s) responsables de los ${solicitud.entregas.length} documento(s) de ${tituloMes(solicitud.anio, solicitud.mes)}. ¿Enviar?`}
+          message={((nP: number, nD: number) => `Se avisará en la app a ${nP === 1 ? 'la persona responsable' : `las ${nP} personas responsables`} de ${nD === 1 ? 'el documento' : `los ${nD} documentos`} de ${tituloMes(solicitud.anio, solicitud.mes)}. ¿Enviar?`)(new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.id))).size, solicitud.entregas.length)}
           confirmLabel="Enviar solicitud"
           onCancel={() => setConfirmarEnviar(false)}
           onConfirm={() => {
             setConfirmarEnviar(false);
-            ejecutar(() => enviarSolicitud(solicitud.id), 'No se pudo enviar la solicitud.');
+            const nombres = [...new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.nombre)))].join(', ');
+            void ejecutar(async () => {
+              const s = await enviarSolicitud(solicitud.id);
+              setAvisoEnviado(`Se envió a ${nombres}: cada persona recibió su aviso.`);
+              return s;
+            }, 'No se pudo enviar la solicitud.');
           }}
         />
       )}

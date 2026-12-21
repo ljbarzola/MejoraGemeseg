@@ -136,6 +136,7 @@ export default function DocumentosTab({
   puedeEscribir,
   onRenovar,
   resaltarId,
+  buscarInicial,
   accion,
   onAccionAtendida,
   vistaControl,
@@ -158,6 +159,8 @@ export default function DocumentosTab({
   onRenovar: (d: Documento) => void;
   /** Documento al que se llega desde un aviso (se resalta la fila). */
   resaltarId?: number | null;
+  /** Texto con el que abre el buscador (p. ej. el título de lo recién aprobado). */
+  buscarInicial?: string;
 }) {
   const columnPrefs = useColumnPreferences('documentos-lista-v4', DEFAULT_VISIBLE);
   const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
@@ -170,7 +173,7 @@ export default function DocumentosTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(buscarInicial ?? '');
   const [verPdf, setVerPdf] = useState<Documento | null>(null);
   const [verVersiones, setVerVersiones] = useState<Documento | null>(null);
   const [verTipos, setVerTipos] = useState(false);

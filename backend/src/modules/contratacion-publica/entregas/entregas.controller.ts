@@ -97,6 +97,12 @@ export class EntregasController {
     return this.service.misDocumentos(await this.actor(req));
   }
 
+  // «Para mí» → Entregados: lo que ya entregó (por revisar o aprobado). Sin @Section, igual que mis-documentos.
+  @Get('mis-entregados')
+  async misEntregados(@Req() req: AuthedRequest) {
+    return this.service.misEntregados(await this.actor(req));
+  }
+
   // Pedir un documento: cualquier persona (cada área pide lo suyo). Sin @Section: el servicio decide si el pedido puede
   // ser de un proceso (solo personal de CP) o es general.
   @Post('pedidos')

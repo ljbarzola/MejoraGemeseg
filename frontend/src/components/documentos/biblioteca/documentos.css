@@ -179,3 +179,22 @@
   .doc-seg button:nth-child(n + 3) { border-top: 1px solid #cfd6df; }
 }
 @media (max-width: 520px) { .doc-nuevo .doc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ronda 12: vista «Por entregar | Entregados», marca «Nuevo» y tarjetas en el celular (estado y botón sin desplazar). */
+.doc-seg--vista { display: inline-flex; margin-bottom: 12px; }
+.doc-seg--vista button { flex: 0 0 auto; padding: 9px 16px; }
+.doc-nota-vista { margin: 0 0 12px; font-size: 0.84rem; color: #4a5568; line-height: 1.5; }
+.doc-nuevo-marca { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fefcbf; color: #744210; font-size: 0.68rem; font-weight: 700; vertical-align: middle; }
+@media (max-width: 600px) {
+  .doc-tabla, .doc-tabla tbody { display: block; width: 100% !important; min-width: 0 !important; }
+  .doc-tabla colgroup, .doc-tabla thead { display: none; }
+  .doc-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 4px; border-bottom: 1px solid #e2e8f0; }
+  .doc-tabla td { display: block; width: auto !important; max-width: none !important; padding: 0 !important; border: 0 !important; white-space: normal; }
+  .doc-tabla td.doc-nombre { grid-column: 1 / -1; }
+  .doc-tabla td[data-label]:not(.doc-nombre):not(.doc-td-estado)::before { content: attr(data-label) ": "; color: #718096; font-size: 0.75rem; }
+  .doc-tabla td[data-label]:not(.doc-nombre):not(.doc-td-estado) { grid-column: 1 / -1; font-size: 0.84rem; }
+  .doc-tabla td.doc-td-estado { grid-column: 1; align-self: center; }
+  .doc-tabla td.doc-col-acciones { grid-column: 2; grid-row: auto; align-self: center; justify-self: end; }
+  .doc-tabla td .truncate { white-space: normal; }
+  .doc-tabla tr:has(td[colspan]) { display: block; }
+}

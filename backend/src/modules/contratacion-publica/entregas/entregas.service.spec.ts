@@ -295,7 +295,8 @@ describe('EntregasService', () => {
       const aviso4 = notifications.create.mock.calls.find(
         (c) => c[0].userId === 4,
       )![0];
-      expect(aviso4.message).toContain('2 documento(s)');
+      expect(aviso4.message).toContain('2 documentos');
+      expect(aviso4.message).toContain('«Planilla», «Factura»'); // nombra los documentos (ronda 12)
       expect(aviso4.message).toContain('20/09/2026'); // el más próximo
       expect(aviso4.link).toBe('/documentos'); // quien entrega va a su página, que no pide permiso de CP
     });
@@ -342,7 +343,10 @@ describe('EntregasService', () => {
     it('si quien entrega es de CP, no se avisa a sí mismo', async () => {
       await service.entregar(11, dto, admin);
       const avisados = notifications.create.mock.calls.map((c) => c[0].userId);
-      expect(avisados).toEqual([2]);
+      expect(avisados).not.toContain(1);
+      expect(avisados).toContain(2);
+      // La otra responsable (4) sabe que ya se entregó y no tiene que hacer nada (ronda 12).
+      expect(notifications.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 4, title: 'Documento ya entregado' }));
     });
 
     it('el aviso al equipo es solo por campana: no manda correos', async () => {

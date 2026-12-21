@@ -249,7 +249,7 @@ export default function PedidosTabla({
                     const abrir = f.url || f.origen === 'NOTA' ? () => setViendoId(f.id) : onAbrirPedido && f.tipoPedido !== 'GENERAL' ? () => onAbrirPedido(f) : null;
                     return (
                       <tr key={f.id}>
-                        <td className="doc-nombre">
+                        <td className="doc-nombre" data-label="Documento">
                           {/* El nombre abre el detalle: lo entregado o, si aún no hay entrega, el pedido de la entidad. */}
                           {abrir ? (
                             <button type="button" className="doc-nombre-boton" onClick={abrir} title={f.descripcion ?? 'Ver el detalle'}>{f.nombre}</button>
@@ -258,16 +258,16 @@ export default function PedidosTabla({
                           )}
                           <div className="doc-subnombre">{sub && <span>{sub}</span>}<MarcaRepite cadaMeses={f.repiteCadaMeses} />{conPidio && f.pedidoPorNombre && f.pedidoPorNombre !== miNombre && <span>Pidió {f.pedidoPorNombre}</span>}</div>
                         </td>
-                        <td><AplicaCelda f={f} /></td>
-                        <td>
+                        <td data-label="Aplica a"><AplicaCelda f={f} /></td>
+                        <td data-label="Lo debe">
                           <span className="doc-partir">{debe(f)}</span>
                           {seguimiento(f) && <span className="doc-sub truncate" title={seguimiento(f)}>{seguimiento(f)}</span>}
                         </td>
-                        <td>
+                        <td data-label="Fecha límite">
                           {formatoFecha(f.fechaLimite)}
                           {aviso && <span className={`doc-sub doc-tono-${aviso.tono}`}>{aviso.texto}</span>}
                         </td>
-                        <td>
+                        <td data-label="Estado" className="doc-td-estado">
                           <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
                           {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub truncate" style={{ color: '#c53030' }} title={f.motivoRechazo}>{f.motivoRechazo}</span>}
                           {f.estado === 'ENTREGADO' && notasIA[f.id] && notasIA[f.id] !== 'NO_LEIDO' && (
@@ -302,7 +302,7 @@ export default function PedidosTabla({
       {enviando && (
         <ConfirmDialog
           title="Enviar el pedido"
-          message={`Se enviará todo el pedido de ${paraDe(enviando)} (${filas.filter((x) => x.solicitudId === enviando.solicitudId).length} documento(s)) y se avisará en la app a quien debe entregarlo. ¿Enviar?`}
+          message={`Se enviará todo el pedido de ${paraDe(enviando)} (${((n) => n === 1 ? '1 documento' : `${n} documentos`)(filas.filter((x) => x.solicitudId === enviando.solicitudId).length)}) y se avisará en la app a quien debe entregarlo. ¿Enviar?`}
           confirmLabel="Enviar pedido"
           onCancel={() => setEnviando(null)}
           onConfirm={async () => {
