@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { Printer } from 'lucide-react';
 import { getShipments, cancelShipment } from '../../../services/cacao.service';
-import { formatDateEc, formatMoney, formatNum } from '../utils';
+import { formatDateEc, formatMoney, formatNum, formatKg } from '../utils';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { getUser } from '../../../services/auth.service';
@@ -77,6 +77,9 @@ function ShipmentDetailContenido() {
   const lotes: any[] = shipment.lots || [];
   const totalKg = lotes.reduce((s, sl) => s + (sl.quantityKg || 0), 0);
   const totalVenta = lotes.reduce((s, sl) => s + (sl.saleAmount || 0), 0);
+  // Un lote sin precio (costo 0 al embarcar) o con recepciones sin proveedor identificado deja el costo, y la ganancia, sin valor real.
+  const loteSinDatos = (sl: any) => !(sl.unitCost > 0) || (sl.lot?.receptions ?? []).some((r: any) => r.supplier?.esGenerico);
+  const hayLotesSinDatos = !anulado && conDinero && lotes.some(loteSinDatos);
 
   return (
     <div className="page-container">
@@ -129,6 +132,12 @@ function ShipmentDetailContenido() {
         </div>
       )}
 
+      {hayLotesSinDatos && (
+        <div className="cc-aviso no-print" role="alert">
+          <strong>La ganancia de este embarque no es real:</strong> incluye lotes sin precio (o sin proveedor). Ponles precio para que el costo sea correcto.
+        </div>
+      )}
+
       <Tarjeta titulo="Resumen del embarque">
         <Ficha>
           <Par etiqueta="Código"><Codigo>{codigo}</Codigo></Par>
@@ -138,7 +147,7 @@ function ShipmentDetailContenido() {
           <Par etiqueta="Referencia"><Codigo>{shipment.contractRef}</Codigo></Par>
           <Par etiqueta="Peso total">
             {formatNum(shipment.totalWeight)} {unitAbbr}
-            {shipment.totalWeightKg != null && unitAbbr !== 'kg' && <span className="cc-sub">({formatNum(shipment.totalWeightKg)} kg)</span>}
+            {shipment.totalWeightKg != null && unitAbbr !== 'kg' && <span className="cc-sub">({formatKg(shipment.totalWeightKg)})</span>}
           </Par>
           {conDinero && <Par etiqueta="Costo total">{formatMoney(shipment.totalCost)}</Par>}
           {conDinero && <Par etiqueta="Precio de venta">{precioTxt(shipment.salePrice)}</Par>}
@@ -165,7 +174,7 @@ function ShipmentDetailContenido() {
               <tbody>
                 {lotes.map((sl: any) => (
                   <tr key={sl.id}>
-                    <td><Codigo>{sl.lot?.code}</Codigo></td>
+                    <td>{sl.lot ? <Link className="cc-id" to={`/cacao/lots/${sl.lot.id}`} state={{ from: `/cacao/shipments/${shipment.id}` }} title="Abrir el lote">{sl.lot.code}</Link> : <Codigo>{null}</Codigo>}</td>
                     <td className="cc-texto">{sl.lot?.quality?.name || '—'}</td>
                     <td className="cc-num">{formatNum(sl.quantity)}</td>
                     {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg) : '—'}</td>}

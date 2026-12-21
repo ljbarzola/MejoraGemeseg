@@ -153,7 +153,14 @@ export default function SupplierAdvancesModal({
                       <td className="cc-num">{a.voidedAt ? <s>{formatMoney(a.amount)}</s> : <strong>{formatMoney(a.amount)}</strong>}</td>
                       <td>{PAYMENT_METHOD_LABEL[a.method] || a.method}</td>
                       <td><span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span></td>
-                      <td>{a.voidedAt ? <Estado tono="neutro" title={a.voidReason || undefined}>Anulado</Estado> : <Estado tono="ok">Vigente</Estado>}</td>
+                      <td>
+                        {a.voidedAt ? (
+                          <>
+                            <Estado tono="neutro">Anulado</Estado>
+                            <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{a.voidReason ? `Motivo: ${a.voidReason}` : 'Sin motivo registrado'}</span>
+                          </>
+                        ) : <Estado tono="ok">Vigente</Estado>}
+                      </td>
                       <td className="col-acciones">
                         {!a.voidedAt ? (
                           <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"

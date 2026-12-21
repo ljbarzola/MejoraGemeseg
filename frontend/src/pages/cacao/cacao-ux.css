@@ -204,7 +204,7 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 
 /* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
    página deja un espacio libre al final del alto de esos botones (2026-12-21). */
-.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 96px; }
+.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 96px; }
 
 /* ══════════ Ronda 3 (2026-12-21) ══════════ */
 
@@ -241,20 +241,20 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
    Escritorio: se apilan en la columna del marco (a la derecha del contenido), no sobre la última columna de las tablas.
    Si hay una ventana abierta se esconden (asomaban por debajo del borde de la ventana). */
 @media (max-width: 768px) {
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { top: 12px; bottom: auto; right: 66px; width: 38px; height: 38px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { top: 12px; bottom: auto; right: 112px; width: 38px; height: 38px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.1rem; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .report-problem-fab { top: 12px; bottom: auto; right: 66px; width: 38px; height: 38px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab { top: 12px; bottom: auto; right: 112px; width: 38px; height: 38px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab-icon { font-size: 1.1rem; }
   body:has(.modal-overlay) :is(.chat-fab, .report-problem-fab) { display: none; }
 }
 @media (min-width: 769px) {
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { bottom: 12px; right: 12px; width: 46px; height: 46px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.3rem; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { bottom: 66px; right: 14px; width: 42px; height: 42px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab { bottom: 12px; right: 12px; width: 46px; height: 46px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab-icon { font-size: 1.3rem; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .report-problem-fab { bottom: 66px; right: 14px; width: 42px; height: 42px; }
   /* La tabla (y la ficha) dejan un poco más de margen a la derecha: el borde queda pasado la columna de botones. */
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) .admin-section { padding-right: 34px; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) .admin-section { padding-right: 34px; }
 }
 @media (max-width: 640px) {
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 24px; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 24px; }
 
   /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
   .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
@@ -266,4 +266,26 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 /* Celular: el campo de precio (con su selector $/qq · $/kg) necesita el ancho completo para verse. */
 @media (max-width: 640px) {
   .cc-grid > :is(.cc-c2, .cc-c3, .cc-c4):has(.cc-precio) { grid-column: 1 / -1; }
+}
+
+/* ══════════ Ronda 5 (2026-12-21) ══════════ */
+
+/* D. Botones flotantes: en las pantallas de detalle y en la Guía las tarjetas dejan libre la columna de los botones
+   (chat y reportar problema), así que ya no tapan «Pagado» ni el final de la página, ni al cargar ni al bajar. */
+@media (min-width: 769px) {
+  .main-content:has(.cc-ficha, .cc-guia) .page-container:has(.cc-ficha-tarjeta) { padding-right: 52px; }
+}
+
+/* E. La etiqueta («prov.», «parcial») va debajo de la cifra, en su propia línea, y no la corta la columna. */
+.cc-sub.cc-sub--bloque { display: block; margin-left: 0; line-height: 1.15; }
+
+/* G. Botones de acción de la fila: un solo estilo y el mismo ancho en todas las tablas (también donde no hay menú «⋯»).
+   (La sombra vertical de la columna fija de acciones se quitó en cacao-tablas.css.) */
+.tasks-table.cc-tabla td.col-acciones .btn-sm-edit--texto { min-width: 100px; justify-content: center; text-align: center; }
+/* Dos botones con sitio propio («Pagar» + «Historial»): si falta el primero, el segundo no se mueve. */
+.cc-acciones-fijas { display: grid; grid-template-columns: 100px 100px; gap: 6px; justify-content: end; align-items: center; }
+.cc-acciones-fijas > .btn-sm-edit--texto { width: 100%; min-width: 0; }
+/* D. Con la columna libre a la derecha, las tablas de las fichas (liquidación: 9 columnas) pierden unos píxeles: celdas un poco más juntas para que no haga falta desplazarlas. */
+@media (min-width: 769px) {
+  .cc-ficha-tarjeta .tasks-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
 }

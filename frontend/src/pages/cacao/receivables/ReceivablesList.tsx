@@ -93,12 +93,16 @@ export default function ReceivablesList() {
       },
       { key: 'cobrado', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => r.receivedAmount }, excel: { tipo: 'moneda', titulo: 'Cobrado ($)' }, derecha: true, ancho: 130, label: 'Cobrado', orden: (r) => r.receivedAmount, celda: (r) => fmt(r.receivedAmount) },
     ],
+    // «Cobrar» e «Historial» tienen cada uno su sitio fijo: si la fila no tiene «Cobrar», el hueco queda y «Historial» no se mueve.
+    anchoAcciones: 224,
     acciones: (r) => (
-      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-        {r.status !== 'RECEIVED' && r.status !== 'CANCELLED' && <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => startReceive(r)}>Cobrar</button>}
-        {r.payments?.length > 0 && (
-          <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(r.id); }} title="Historial de cobros de esta cuenta" aria-label="Historial de cobros">Historial</button>
-        )}
+      <div className="cc-acciones-fijas">
+        {r.status !== 'RECEIVED' && r.status !== 'CANCELLED'
+          ? <button className="btn-sm-edit btn-sm-edit--texto" title="Registrar un cobro de esta cuenta" onClick={() => startReceive(r)}>Cobrar</button>
+          : <span aria-hidden />}
+        {r.payments?.length > 0
+          ? <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(r.id); }} title="Historial de cobros de esta cuenta" aria-label="Historial de cobros">Historial</button>
+          : <span aria-hidden />}
       </div>
     ),
   });

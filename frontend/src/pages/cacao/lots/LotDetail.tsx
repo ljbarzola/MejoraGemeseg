@@ -8,7 +8,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, formatMoney, formatNum, apiErrorMessage, rotuloValorLote } from '../utils';
+import { formatDateEc, formatMoney, formatNum, formatKg, apiErrorMessage, rotuloValorLote } from '../utils';
 import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -145,7 +145,7 @@ export default function LotDetail() {
           <Par etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>
           <Par etiqueta="Calidad">{lot.quality?.name}</Par>
           <Par etiqueta="Peso neto actual">
-            {formatNum(lot.netWeight)} kg
+            {formatKg(lot.netWeight)}
             {origWeight && <span className="cc-sub">({origWeight.value} {origWeight.abbr} recibidos)</span>}
           </Par>
           {conDinero && <Par etiqueta="Costo promedio">{lot.averageCost > 0 ? precioEnAmbas(lot.averageCost, unidadPrecio) : 'Sin precio'}</Par>}
@@ -224,9 +224,9 @@ export default function LotDetail() {
       >
         {!editandoSeco && <div className="no-print"><ErrorBanner mensaje={errorSeco} /></div>}
         <Ficha>
-          <Par etiqueta="Recibido">{formatNum(lot.receivedKg)} kg</Par>
-          <Par etiqueta="Peso seco">{lot.dryWeight != null ? `${formatNum(lot.dryWeight)} kg` : 'Sin medir'}</Par>
-          <Par etiqueta="Merma" ayuda="Peso que pierde el cacao al secarse, comparado con lo recibido.">{lot.shrinkagePct != null ? `${formatNum(lot.shrinkageKg)} kg (${formatNum(lot.shrinkagePct)}%)` : null}</Par>
+          <Par etiqueta="Recibido">{formatKg(lot.receivedKg)}</Par>
+          <Par etiqueta="Peso seco">{lot.dryWeight != null ? `${formatKg(lot.dryWeight)}` : 'Sin medir'}</Par>
+          <Par etiqueta="Merma" ayuda="Peso que pierde el cacao al secarse, comparado con lo recibido.">{lot.shrinkagePct != null ? `${formatKg(lot.shrinkageKg)} (${formatNum(lot.shrinkagePct)}%)` : null}</Par>
         </Ficha>
         <p className="cc-ayuda" style={{ marginTop: 10 }}>La merma es el peso que pierde el cacao al secarse, comparado con lo recibido. Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.</p>
       </Tarjeta>
@@ -306,7 +306,7 @@ export default function LotDetail() {
           <Seccion titulo="Después de secar">
             <Rejilla>
               <Campo etiqueta="Peso después de secar (kg)" htmlFor="lote-seco" obligatorio ancho={12}
-                ayuda={`Recibido: ${formatNum(lot.receivedKg)} kg. Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.`}>
+                ayuda={`Recibido: ${formatKg(lot.receivedKg)}. Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.`}>
                 <input id="lote-seco" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 950" value={pesoSeco} onChange={(e) => setPesoSeco(e.target.value)} />
               </Campo>
             </Rejilla>

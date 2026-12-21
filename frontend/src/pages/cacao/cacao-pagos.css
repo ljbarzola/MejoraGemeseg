@@ -171,3 +171,7 @@
 button.enlace-tabla { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--azul-claro); cursor: pointer; text-decoration: none; }
 button.enlace-tabla:hover { color: var(--azul-oscuro); }
 .cc-exito .enlace-tabla { white-space: nowrap; }
+
+/* Ronda 5: el resumen del pie de «Nueva liquidación» (Peso neto · Descuentos · A pagar) va siempre en una sola línea. */
+.cc-liq-modal .form-modal-resumen { flex-wrap: nowrap; flex-shrink: 0; }
+.cc-liq-modal .cc-resumen-item { white-space: nowrap; }

@@ -86,7 +86,7 @@ function ShipmentsListContenido() {
         },
       },
     ],
-    anchoAcciones: 84,
+    anchoAcciones: 116,
     acciones: (s) => (
       <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => navigate(`/cacao/shipments/${s.id}`, { state: { from: '/cacao/shipments' } })}>Ver</button>
     ),

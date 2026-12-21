@@ -10,9 +10,12 @@ export function formatMoney(n: number): string {
   return '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-/** Peso con separador de miles y hasta 2 decimales (mismo formato que el dinero: 1,234.5 kg). */
-export function formatKg(n: number): string {
-  return formatNum(n) + ' kg';
+/**
+ * Peso con separador de miles y hasta 2 decimales (mismo formato que el dinero: 1,234.5 kg). UN solo formato para todo el
+ * módulo: el espacio antes de «kg» es duro (no se parte en dos líneas). Los «NN kg» no se escriben a mano.
+ */
+export function formatKg(n: number | null | undefined, decimales = 2): string {
+  return formatNum(n, decimales) + '\u00A0kg';
 }
 
 /** Cifra con separador de miles; por defecto hasta 2 decimales sin ceros de relleno. */

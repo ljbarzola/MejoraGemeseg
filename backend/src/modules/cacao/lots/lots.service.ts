@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { idDeQuery } from '../common/query.util';
-import { valoresDeLotes, type ValorLote } from '../common/valor-lote.util';
+import { valoresDeLotes, valorarKardex, type ValorLote } from '../common/valor-lote.util';
 
 /** Valor del lote con la fuente única (liquidación si existe; si no, provisional) y su estado para rotularlo. */
 function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorLote | undefined) {
@@ -17,6 +17,7 @@ function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorL
     valorLiquidado: round2(v.liquidado),
     costoKgReal: round4(v.costoKg),
     valorEstado: v.estado,
+    sinPrecio: !(v.costoKg > 0),
   };
 }
 
@@ -94,6 +95,8 @@ export class CacaoLotsService {
     const valores = await valoresDeLotes(this.prisma, companyId, [lot.id]);
     return {
       ...conValor(conMerma(lot), valores.get(lot.id)),
+      // El kárdex del lote se valora con la misma regla que el lote: los dos cuadran en la misma página.
+      kardex: valorarKardex(lot.kardex, valores),
       differential: lot.differential ?? lot.receptions[0]?.differential ?? null,
       weighings,
     };

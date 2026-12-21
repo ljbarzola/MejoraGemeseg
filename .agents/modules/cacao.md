@@ -206,3 +206,12 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Ayudas:** `Ayuda` es un globo propio que se abre al tocarla o al pasar el ratón, no un `title`.
 - **Tabla:** la columna de acciones se oculta cuando ninguna fila tiene acciones; en el celular las tarjetas ya no van dentro de otra caja.
 - **Arranque:** en una empresa con Cacao activo, todo el que ve Cacao arranca en /cacao, excepto el super administrador.
+
+## Ronda 5 de UX (2026-12-21)
+- **Regla única de valor:** cada kg de un lote vale `costoKg` de `common/valor-lote.util.ts` (lo liquidado = monto de la liquidación; lo pendiente = precio × peso pagable, sin humedad, impurezas ni calificación medidas). El lote, el kárdex (`valorarKardex`, se recalcula al leer; las filas guardadas no cambian), el costo y la ganancia de los embarques (findAll y create), el inventario del panel y Reportes → Inventario usan ese número. Verificado: 30 lotes, 0 descuadres lote/kárdex.
+- Inventario: el panel y Reportes dicen «Valorado: X kg de Y kg · Z kg sin precio todavía»; Reportes por calidad tiene la columna «Sin precio» y el costo promedio solo de kg con precio.
+- Embarques: no se pueden elegir lotes sin precio o sin proveedor (front + `validarLotesEmbarcables` en servidor); el detalle avisa si la ganancia no es real; unidad por defecto qq; calidad por lote.
+- Báscula (sin Pagos) aterriza en /cacao/receptions; ve el lote creado y «Para corregir una entrega, pide al administrador».
+- Liquidar: desde/hasta se proponen con las fechas de los lotes elegidos (solo filtran si la persona los escribe).
+- RUC repetido se avisa al salir del campo (lista cargada). Anticipo anulado muestra su motivo.
+- UI: `Ayuda` se pega al icono y no tapa el pie del modal; botones de fila mín. 100 px; Pagar/Historial en casillas fijas; sin sombra en la columna fija; Guía y detalles dejan 52 px para los botones flotantes; pesos con `formatKg`; gráfica de precio con eje desde el mínimo (`ejeDesdeMinimo`).

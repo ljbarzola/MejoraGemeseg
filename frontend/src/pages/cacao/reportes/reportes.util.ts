@@ -148,6 +148,8 @@ export interface FilaInventarioCalidad {
   kg: number;
   valor: number;
   costoPromedioKg: number | null;
+  /** Kilos de lotes que aún no tienen precio (valen $0 y no entran al costo promedio). */
+  kgSinPrecio: number;
 }
 
 /**
@@ -172,6 +174,7 @@ export function inventarioPorCalidad(lotes: LoteInventario[]): FilaInventarioCal
       kg: Math.round(f.kg * 10000) / 10000,
       valor: round2(f.valor),
       costoPromedioKg: f.kgConPrecio > 0 ? Math.round((f.valor / f.kgConPrecio) * 10000) / 10000 : null,
+      kgSinPrecio: Math.round((f.kg - f.kgConPrecio) * 10000) / 10000,
     }))
     .sort((a, b) => b.valor - a.valor);
 }

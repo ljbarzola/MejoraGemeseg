@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import '../../components/common/select-flecha.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Boxes, Wallet } from 'lucide-react';
+import { Boxes, CheckCircle2, Wallet } from 'lucide-react';
 import {
   getDashboard, getDashboardCompras, getDashboardDinero, getDashboardComprasDinero,
 } from '../../services/cacao.service';
@@ -16,7 +16,7 @@ import { useTablaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { Ayuda, Codigo } from './ui';
-import { apiErrorMessage, formatDateEc } from './utils';
+import { apiErrorMessage, formatDateEc, formatKg } from './utils';
 import { useUnidadPrecio, desdeKg } from './precioUnidad';
 import './CacaoDashboard.css';
 
@@ -81,7 +81,7 @@ interface ComprasDinero {
 }
 
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
-const fmtKg = (n: number) => `${numero(n)} kg`;
+const fmtKg = (n: number) => formatKg(n, 0);
 const etiquetaDia = (clave: string) => clave.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 const KG_POR_QQ = 45.359237;
 // Las cifras van en azul oscuro; el naranja se reserva para lo que hay que atender.
@@ -220,9 +220,10 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
             <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
             <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'cerrada' : 'cerradas'} sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'marcada' : 'marcadas'} «No liquidar» (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
+          <p className="cc-dash-nota">Liquidar = calcular y aprobar lo que se le paga al proveedor por una entrega.</p>
 
           {t.entregas === 0 ? (
             <Tarjeta titulo="Sin entregas en este periodo" hint={`No hay recepciones en los ${periodo}.`}>
@@ -351,7 +352,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
         <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color={NEUTRO} detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
         <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color={NEUTRO} detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
         <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color={NEUTRO} detalle={`Liquidado + provisional · ${periodo}`} />
-        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={`${fmtKg(data.totalInventoryKg || 0)} · liquidado + provisional`} onClick={() => navigate('/cacao/lots')} />
+        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={(data.inventoryKgSinPrecio || 0) > 0 ? `Valorado: ${fmtKg((data.totalInventoryKg || 0) - data.inventoryKgSinPrecio)} de ${fmtKg(data.totalInventoryKg || 0)} · ${fmtKg(data.inventoryKgSinPrecio)} sin precio todavía` : `${fmtKg(data.totalInventoryKg || 0)} · liquidado + provisional`} onClick={() => navigate('/cacao/lots')} />
       </KpiFila>
 
       {errorCompras ? (
@@ -439,24 +440,29 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
           {puntosPrecio.length === 0 ? (
             <SinDatos texto="Aún no hay precios para graficar." />
           ) : (
-            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" etiquetas="clave" formato={(n) => `${numero(n, 0)}`} />
+            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" etiquetas="clave" formato={(n) => `${numero(n, 0)}`} ejeDesdeMinimo />
           )}
         </Tarjeta>
 
         {/* La exposición sin fijar ya no es una cifra principal: queda aquí, como aviso, con su pantalla. */}
         <Tarjeta
           titulo="Precios por fijar"
-          hint="Cacao comprado a precio provisional (el precio definitivo se acuerda después con el proveedor). Fijar el precio es registrar ese acuerdo; es informativo y no cambia lo que se paga."
-          accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
+          hint="Cacao comprado a precio provisional."
+          className="cc-por-fijar"
         >
           {sinFijarKg > 0 ? (
-            <>
-              <p style={{ margin: 0, fontSize: '1.6rem', fontWeight: 700, color: NEUTRO, fontVariantNumeric: 'tabular-nums' }}>{dinero(data.openFixingValue || 0)}</p>
-              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#718096' }}>{fmtKg(sinFijarKg)} pendientes de fijar.</p>
-            </>
+            <div className="cc-por-fijar-cuerpo">
+              <p className="cc-por-fijar-cifra">{dinero(data.openFixingValue || 0)}</p>
+              <p className="cc-por-fijar-sub">{fmtKg(sinFijarKg)} pendientes de fijar.</p>
+            </div>
           ) : (
-            <SinDatos texto="No hay cacao pendiente de fijar." />
+            <div className="cc-por-fijar-cuerpo cc-por-fijar-cuerpo--vacio">
+              <CheckCircle2 size={18} aria-hidden />
+              <span>Todo el cacao tiene su precio definitivo.</span>
+            </div>
           )}
+          <p className="cc-por-fijar-nota">Fijar el precio es registrar el acuerdo con el proveedor. Es informativo: no cambia lo que se paga.</p>
+          <button type="button" className="btn-secondary cc-por-fijar-boton" onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>
         </Tarjeta>
       </div>
 

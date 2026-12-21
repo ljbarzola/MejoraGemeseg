@@ -292,8 +292,8 @@ export function useTablaCacao<T>({
       {ordenadas.map((f) => (
         <article key={idFila(f)} className="cc-tarjeta" style={estiloFila?.(f)}>
           <div className="cc-tarjeta-cab">
-            <span className="cc-tarjeta-principal">{principal.celda(f)}</span>
             <span className="cc-tarjeta-etq">{principal.label}</span>
+            <span className="cc-tarjeta-principal">{principal.celda(f)}</span>
           </div>
           <dl className="cc-tarjeta-datos">
             {visibles.slice(0, DATOS_POR_TARJETA).map((c) => (

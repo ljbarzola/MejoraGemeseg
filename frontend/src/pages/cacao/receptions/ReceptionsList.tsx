@@ -3,7 +3,7 @@ import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getReceptions, getSuppliers, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
-import { formatDateEc, apiErrorMessage, formatNum } from '../utils';
+import { formatDateEc, apiErrorMessage, formatNum, formatKg } from '../utils';
 import { ReceptionFormModal } from './ReceptionForm';
 import { Estado, Codigo, Campo, Rejilla, useAvisoExito, type Tono } from '../ui';
 import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
@@ -131,7 +131,7 @@ export default function ReceptionsList() {
     const orig = getOrigWeight(kg, unit);
     return (
       <span style={negrita ? { fontWeight: 700 } : undefined} title={orig ? `${orig.value} ${orig.abbr}` : undefined}>
-        {formatNum(kg)} kg
+        {formatKg(kg)}
         {orig && <span className="cc-sub">{formatNum(Number(orig.value))} {orig.abbr}</span>}
       </span>
     );
@@ -259,8 +259,8 @@ export default function ReceptionsList() {
     principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
     columnas: [
       { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 190, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
-      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 150, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo>{r.guideNumber}</Codigo> },
-      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
+      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 180, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
+      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
       { key: 'precio', dinero: true, ancho: 140, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, derecha: true, label: 'Precio', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
       {
         key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 150,
@@ -272,7 +272,7 @@ export default function ReceptionsList() {
             ? `Anulada el ${formatDateEc(r.voidedAt)}: ${r.voidReason || 'sin motivo'}`
             : r.closedAt
             ? `Marcada «No liquidar» el ${formatDateEc(r.closedAt)}: ${r.closeReason || 'sin motivo'}`
-            : `Liquidado ${(r.liquidadoKg || 0).toLocaleString()} de ${r.netWeight.toLocaleString()} kg`;
+            : `Liquidado ${formatNum(r.liquidadoKg || 0)} de ${formatKg(r.netWeight)}`;
           return (
             <Estado tono={e.tono} title={detalle}>{e.label}</Estado>
           );
@@ -290,7 +290,7 @@ export default function ReceptionsList() {
       { key: 'ticket', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (r) => r.ticketNumber }, ancho: 160, label: 'Ticket', orden: (r) => r.ticketNumber, celda: (r) => <Codigo>{r.ticketNumber}</Codigo> },
       { key: 'humedad', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.humidity }, excel: { tipo: 'porcentaje', titulo: 'Humedad (%)' }, derecha: true, label: 'Humedad %', orden: (r) => r.humidity, celda: (r) => `${r.humidity}%` },
       { key: 'impurezas', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.impurities }, excel: { tipo: 'porcentaje', titulo: 'Impurezas (%)' }, derecha: true, label: 'Impurezas %', orden: (r) => r.impurities, celda: (r) => `${r.impurities}%` },
-      { key: 'bruto', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.grossWeight }, excel: { titulo: 'Peso Bruto (kg)' }, ancho: 150, derecha: true, label: 'Peso bruto', orden: (r) => r.grossWeight, celda: (r) => pesoConUnidad(r.grossWeight, r.unitOfMeasure) },
+      { key: 'bruto', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.grossWeight }, excel: { titulo: 'Peso Bruto (kg)' }, ancho: 150, derecha: true, label: 'Peso bruto', orden: (r) => r.grossWeight, celda: (r) => pesoConUnidad(r.grossWeight, r.unitOfMeasure) },
       { key: 'punto', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin punto', getValues: (r) => r.punto?.nombre }, ancho: 150, label: 'Punto de acopio', orden: (r) => r.punto?.nombre, celda: (r) => r.punto?.nombre || '—' },
       {
         key: 'origen', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['Manual', 'Importado', 'Escaneado'], getValues: (r) => ORIGEN[r.origin]?.label ?? 'Manual' },
@@ -314,7 +314,7 @@ export default function ReceptionsList() {
         ancho: 90,
         celda: (r) => UNIT_ABBR[r.unitOfMeasure || 'KG'] || r.unitOfMeasure || 'kg',
       },
-      { key: 'tara', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', ayuda: 'Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto.', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
+      { key: 'tara', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', ayuda: 'Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto.', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
       {
         key: 'consignacion', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['En consignación', 'Compra directa'], getValues: (r) => (r.consigned ? 'En consignación' : 'Compra directa') },
         excel: { valor: (r) => (r.consigned ? 'En consignación' : 'Compra directa') }, ancho: 140,
@@ -328,7 +328,7 @@ export default function ReceptionsList() {
       { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
       { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
       { key: 'pesadas', filtro: { tipo: 'numero', formato: (n) => `${n} pesadas`, getValue: (r) => r.weighingCount || 1 }, excel: { valor: (r) => r.weighingCount || 1, titulo: 'Pesadas' }, ancho: 100, derecha: true, label: 'Pesadas', orden: (r) => r.weighingCount || 1, celda: (r) => (r.weighingCount > 1 ? <span title="El ticket se pesó por tandas: el detalle está en el lote">{r.weighingCount} pesadas</span> : '—'), ocultaPorDefecto: true },
-      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ayuda: 'Porcentaje de peso que se descuenta por la calidad del cacao, además de la humedad y las impurezas.', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
+      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ayuda: 'Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga.', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
     ],
     // Una sola acción principal por fila, la que sigue en el camino de la entrega: Asignar (falta el proveedor) →
     // Poner precio (falta el precio) → Liquidar. Lo demás («No liquidar», corregir, anular) va detrás de «⋯».
@@ -441,6 +441,9 @@ export default function ReceptionsList() {
           tabla
         )}
       </div>
+      {!esAdmin && !loading && receptions.length > 0 && (
+        <p className="cc-ayuda" style={{ margin: '8px 2px 0' }}>Para corregir una entrega, pide al administrador.</p>
+      )}
 
       {cerrando && (
         <MotivoDialog
@@ -554,8 +557,8 @@ export default function ReceptionsList() {
             return (
               <>
                 <div style={{ fontSize: 13, color: '#4a5568' }}>
-                  Peso bruto (protegido): <strong>{corrigiendo.rec.grossWeight.toLocaleString()} kg</strong> · Peso neto hoy: <strong>{corrigiendo.rec.netWeight.toLocaleString()} kg</strong>
-                  {neto !== null && neto !== corrigiendo.rec.netWeight && <> · Quedaría en: <strong>{neto.toLocaleString()} kg</strong></>}
+                  Peso bruto (protegido): <strong>{formatKg(corrigiendo.rec.grossWeight)}</strong> · Peso neto hoy: <strong>{formatKg(corrigiendo.rec.netWeight)}</strong>
+                  {neto !== null && neto !== corrigiendo.rec.netWeight && <> · Quedaría en: <strong>{formatKg(neto)}</strong></>}
                 </div>
                 <div className="form-row">
                   <div className="form-group">
@@ -606,7 +609,7 @@ export default function ReceptionsList() {
                     <div style={{ fontWeight: 600, color: '#2d3748' }}>{c.createdByName} · {new Date(c.createdAt).toLocaleString('es-EC')}</div>
                     <div style={{ color: '#4a5568', marginTop: 4 }}>Motivo: {c.reason}</div>
                     <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: '#4a5568' }}>
-                      {c.tareBefore !== c.tareAfter && <li>Tara: {c.tareBefore.toLocaleString()} kg → {c.tareAfter.toLocaleString()} kg (neto {c.netBefore.toLocaleString()} → {c.netAfter.toLocaleString()} kg)</li>}
+                      {c.tareBefore !== c.tareAfter && <li>Tara: {formatKg(c.tareBefore)} → {formatKg(c.tareAfter)} (neto {formatNum(c.netBefore)} → {formatKg(c.netAfter)})</li>}
                       {c.humidityBefore !== c.humidityAfter && <li>Humedad: {c.humidityBefore}% → {c.humidityAfter}%</li>}
                       {c.impuritiesBefore !== c.impuritiesAfter && <li>Impurezas: {c.impuritiesBefore}% → {c.impuritiesAfter}%</li>}
                     </ul>
@@ -618,7 +621,7 @@ export default function ReceptionsList() {
           </div>
         </div>
       )}
-      {creando && <ReceptionFormModal onClose={() => setCreando(false)} onCreated={() => { setCreando(false); exito.mostrar('Recepción registrada'); void load(); }} />}
+      {creando && <ReceptionFormModal onClose={() => setCreando(false)} onCreated={(codigoLote) => { setCreando(false); exito.mostrar(codigoLote ? `Recepción registrada · Lote ${codigoLote}` : 'Recepción registrada'); void load(); }} />}
     </div>
   );
 }

@@ -97,3 +97,26 @@ export async function valoresDeLotes(
     lotes.map((l) => [l.id, calcularValorLote(l.averageCost, l.receptions, porLote.get(l.id) ?? [])]),
   );
 }
+
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
+
+/**
+ * Kárdex valorado con LA MISMA regla que el lote (2026-12-21): cada movimiento vale sus kg × el costo por kg del lote
+ * (lo liquidado según la liquidación, lo demás provisional sobre el peso pagable). Lo guardado en la tabla era
+ * kg × precio sobre el peso físico y no cuadraba con el valor del lote; aquí solo se recalcula para mostrar.
+ */
+export function valorarKardex<
+  T extends { lotId: number; quantity: number; balanceQty: number; unitCost: number; totalCost: number; balanceCost: number },
+>(filas: T[], valores: Map<number, ValorLote>): T[] {
+  return filas.map((f) => {
+    const v = valores.get(f.lotId);
+    if (!v) return f;
+    return {
+      ...f,
+      unitCost: r4(v.costoKg),
+      totalCost: r2(f.quantity * v.costoKg),
+      balanceCost: r2(f.balanceQty * v.costoKg),
+    };
+  });
+}

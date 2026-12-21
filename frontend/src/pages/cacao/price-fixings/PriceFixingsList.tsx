@@ -5,7 +5,7 @@ import { getPriceFixings, createPriceFixing, fixPrice, voidPriceFixing, getLots,
 import { getUser } from '../../../services/auth.service';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, formatNum, apiErrorMessage } from '../utils';
+import { formatDateEc, formatNum, formatKg, apiErrorMessage } from '../utils';
 import type { FaltaFormulario } from '../../../components/common/FormModal';
 import DateInput from '../../../components/common/DateInput';
 import { useTablaCacao } from '../useTablaCacao';
@@ -214,19 +214,19 @@ export default function PriceFixingsList() {
         celda: (f) => f.lot?.quality?.name || '—',
       },
       {
-        key: 'pendiente', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (f) => pendienteDe(f) }, excel: { titulo: 'Cantidad pendiente (kg)' }, ancho: 150,
+        key: 'pendiente', filtro: { tipo: 'numero', formato: (n) => `${formatKg(n)}`, getValue: (f) => pendienteDe(f) }, excel: { titulo: 'Cantidad pendiente (kg)' }, ancho: 150,
         label: 'Pendiente',
         derecha: true,
         orden: (f) => pendienteDe(f),
-        celda: (f) => (pendienteDe(f) > 0 ? `${formatNum(pendienteDe(f))} kg` : '—'),
+        celda: (f) => (pendienteDe(f) > 0 ? `${formatKg(pendienteDe(f))}` : '—'),
       },
       {
-        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0 }, excel: { titulo: 'Peso original (kg)' }, ancho: 150,
+        key: 'original', filtro: { tipo: 'numero', formato: (n) => `${formatKg(n)}`, getValue: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0 }, excel: { titulo: 'Peso original (kg)' }, ancho: 150,
         label: 'Original',
         ocultaPorDefecto: true,
         derecha: true,
         orden: (f) => f.lot?.receivedKg ?? f.lot?.netWeight ?? 0,
-        celda: (f) => `${formatNum(f.lot?.receivedKg ?? f.lot?.netWeight ?? 0)} kg`,
+        celda: (f) => `${formatKg(f.lot?.receivedKg ?? f.lot?.netWeight ?? 0)}`,
       },
       {
         // Es el mismo precio ICE de la tarjeta de arriba para todas las filas: arranca oculta.
@@ -300,7 +300,7 @@ export default function PriceFixingsList() {
   const sugerido = loteElegido ? (ice + difElegido) / 1000 : null;
   const opcionesLote = provisionalLots.map((l: any) => {
     const dif = l.differential || l.receptions?.[0]?.differential || 0;
-    return { value: String(l.id), label: l.code, detalle: `${formatNum(l.netWeight)} kg · ${l.quality?.name || 'Sin calidad'} · precio calculado $${((ice + dif) / 1000).toFixed(2)}/kg` };
+    return { value: String(l.id), label: l.code, detalle: `${formatKg(l.netWeight)} · ${l.quality?.name || 'Sin calidad'} · precio calculado $${((ice + dif) / 1000).toFixed(2)}/kg` };
   });
   const faltanCrear: FaltaFormulario[] = [];
   if (!form.lotId) faltanCrear.push({ id: 'fij-lote', etiqueta: 'Lote' });
@@ -351,8 +351,8 @@ export default function PriceFixingsList() {
           </div>
           <p className="cc-ayuda" style={{ marginTop: 6 }}>
             {iceConfigurado
-              ? 'Precio del cacao en la bolsa de Nueva York (ICE), en dólares por tonelada. Es la base para calcular el diferencial. Se guarda para tu empresa.'
-              : 'Es el precio del cacao en la bolsa de Nueva York (ICE), en dólares por tonelada. Tu empresa aún no lo tiene: escríbelo para poder crear y fijar precios.'}
+              ? 'ICE es la bolsa de Nueva York donde se negocia el cacao: su precio sirve de referencia mundial. Va en dólares por tonelada y es la base del diferencial (lo que se pacta por encima o por debajo de ese precio). Se guarda para tu empresa.'
+              : 'ICE es la bolsa de Nueva York donde se negocia el cacao: su precio sirve de referencia mundial. Tu empresa aún no lo tiene: escríbelo, en dólares por tonelada, para poder crear y fijar precios.'}
           </p>
         </Tarjeta>
         {!editingIce && iceError && <div className="auth-error-banner" style={{ marginTop: 8 }}>{iceError}</div>}
@@ -388,7 +388,7 @@ export default function PriceFixingsList() {
               <div style={{ marginTop: 10 }}>
                 <Ficha>
                   <Par etiqueta="Calidad">{loteElegido.quality?.name}</Par>
-                  <Par etiqueta="Peso">{formatNum(loteElegido.netWeight)} kg</Par>
+                  <Par etiqueta="Peso">{formatKg(loteElegido.netWeight)}</Par>
                   <Par etiqueta="Costo promedio">{loteElegido.averageCost != null ? `$${loteElegido.averageCost.toFixed(2)}/kg` : null}</Par>
                   <Par etiqueta="Diferencial" ayuda="Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en dólares por tonelada.">{usdConSigno(difElegido)}/T</Par>
                   <Par etiqueta="Proveedor">{loteElegido.receptions?.[0]?.supplier?.name}</Par>
@@ -432,7 +432,7 @@ export default function PriceFixingsList() {
       <div className="admin-section">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
           <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta<Ayuda texto="Cacao comprado a precio provisional que todavía no tiene precio definitivo: mientras no se fije, su valor puede variar." /></h2>
-          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao que aún no tiene precio definitivo</span>
+          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao comprado a precio provisional, todavía sin precio definitivo</span>
         </div>
         {loading ? (
           <div className="loading-state">Cargando fijaciones…</div>
@@ -461,7 +461,7 @@ export default function PriceFixingsList() {
               <Ficha>
                 <Par etiqueta="Código"><Codigo>{fixingEditando.lot?.code}</Codigo></Par>
                 <Par etiqueta="Calidad">{fixingEditando.lot?.quality?.name}</Par>
-                <Par etiqueta="Peso pendiente">{formatNum(fixingEditando.pendingWeight || fixingEditando.lot?.netWeight || 0)} kg</Par>
+                <Par etiqueta="Peso pendiente">{formatKg(fixingEditando.pendingWeight || fixingEditando.lot?.netWeight || 0)}</Par>
                 <Par etiqueta="Diferencial" ayuda="Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en dólares por tonelada.">{usdConSigno(fixingEditando.differential || 0)}/T</Par>
               </Ficha>
               <div className="cc-nota" style={{ marginTop: 10 }}>
@@ -484,7 +484,7 @@ export default function PriceFixingsList() {
       {editingIce && (
         <FormModal
           title="Precio ICE de referencia"
-          descripcion="Precio del cacao en bolsa, en dólares por tonelada. Es la base para calcular el diferencial."
+          descripcion="ICE es la bolsa de Nueva York donde se negocia el cacao. Escribe su precio en dólares por tonelada: es la base para calcular el diferencial."
           submitLabel="Guardar"
           tamano="sm"
           className="cc-modal"

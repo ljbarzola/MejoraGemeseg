@@ -151,15 +151,19 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
           : <span className="cc-vacio">—</span>),
       },
     ],
+    // «Pagar» e «Historial» tienen cada uno su sitio fijo: si la fila no tiene «Pagar», el hueco queda y «Historial» no se mueve.
+    anchoAcciones: 224,
     acciones: (p) => {
       const puedePagar = (p.status === 'PENDING' || p.status === 'PARTIAL') && p.settlement?.status === 'APPROVED'
         && (!exigeAutorizacion || disponibleDe(p) > 0);
       return (
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-          {puedePagar && <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : undefined} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>}
-          {p.payments?.length > 0 && (
-            <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }} title="Historial de pagos de esta cuenta" aria-label="Historial de pagos">Historial</button>
-          )}
+        <div className="cc-acciones-fijas">
+          {puedePagar
+            ? <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : 'Registrar un pago de esta cuenta'} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>
+            : <span aria-hidden />}
+          {p.payments?.length > 0
+            ? <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }} title="Historial de pagos de esta cuenta" aria-label="Historial de pagos">Historial</button>
+            : <span aria-hidden />}
         </div>
       );
     },

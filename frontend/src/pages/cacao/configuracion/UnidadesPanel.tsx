@@ -4,7 +4,7 @@ import { getUnitConfig, createUnitConfig, updateUnitConfig, deleteUnitConfig } f
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import { apiErrorMessage, formatNum } from '../utils';
+import { apiErrorMessage, formatKg } from '../utils';
 import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
 import '../cacao-tablas.css';
 
@@ -158,7 +158,7 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
                 {unidades.map((u) => (
                   <tr key={u.id}>
                     <td className="tasks-table-title">{u.displayName}</td>
-                    <td className="cc-num">{formatNum(u.kgPerUnit)} kg</td>
+                    <td className="cc-num">{formatKg(u.kgPerUnit)}</td>
                     <td>
                       {u.isDefault ? (
                         <Estado tono="ok">Por defecto</Estado>

@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { getClients, getLots, createShipment, getUnitConfig, getNextShipmentId, getCacaoConfig } from '../../../services/cacao.service';
-import { apiErrorMessage, formatNum, formatMoney } from '../utils';
+import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
@@ -46,12 +46,12 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     date: getTodayLocal(),
     clientId: '',
     contractRef: '',
-    unitOfMeasure: 'KG',
+    unitOfMeasure: 'QQ',
     salePrice: '',
     dueDays: '',
   });
-  // La unidad del precio parte de la de venta (kg → $/kg, qq → $/qq) y se puede cambiar; no toca la preferencia guardada de las demás pantallas.
-  const [unidadPrecio, setUnidadPrecio] = useState<UnidadPrecio>('KG');
+  // La unidad de venta por defecto es el quintal (la que se usa al comprar y vender) y el precio parte de ella (qq → $/qq, kg → $/kg) y se puede cambiar; no toca la preferencia guardada de las demás pantallas.
+  const [unidadPrecio, setUnidadPrecio] = useState<UnidadPrecio>('QQ');
   const [selectedLots, setSelectedLots] = useState<{ lotId: number; quantity: string; unitCost: number }[]>([]);
   const isDirty = useRef(false);
   const [confirmarSalir, setConfirmarSalir] = useState(false);
@@ -135,8 +135,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   if (form.dueDays === '' || !Number.isInteger(dueDays) || dueDays < 0 || dueDays > 365) faltan.push({ id: 'emb-plazo', etiqueta: 'Plazo de cobro (0 a 365 días)' });
   if (selectedLots.length === 0) faltan.push({ id: 'emb-agregar-lote', etiqueta: 'Al menos un lote' });
   selectedLots.forEach((sl, i) => {
-    if (!sl.lotId) faltan.push({ id: `emb-lote-${i}`, etiqueta: `Lote de la fila ${i + 1}` });
-    else if (!sl.quantity || Number(sl.quantity) <= 0) faltan.push({ id: `emb-cant-${i}`, etiqueta: `Cantidad de la fila ${i + 1}` });
+    if (!sl.lotId) faltan.push({ id: `emb-lote-${i}`, etiqueta: `elegir el lote en la fila ${i + 1}` });
+    else if (!sl.quantity || Number(sl.quantity) <= 0) faltan.push({ id: `emb-cant-${i}`, etiqueta: `indicar la cantidad en la fila ${i + 1}` });
     else {
       const lot = lots.find((l) => l.id === sl.lotId);
       if (lot && Number(sl.quantity) * unitFactor > lot.netWeight + 0.001) faltan.push({ id: `emb-cant-${i}`, etiqueta: `Cantidad excede el lote ${lot.code}`, tipo: 'revisar' });
@@ -207,16 +207,25 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     const recepciones: any[] = l.receptions ?? [];
     const guias = Array.from(new Set(recepciones.map((r) => r.guideNumber).filter((g: unknown): g is string => !!g)));
     const proveedores = Array.from(new Set(recepciones.map((r) => r.supplier?.name).filter((n: unknown): n is string => !!n)));
+    // Sin precio (costo 0 y sin liquidación) o con una recepción sin proveedor identificado: el costo, y con él la ganancia, saldrían mal.
+    const sinPrecio = !(l.averageCost > 0) && (l.valorEstado == null || l.valorEstado === 'PROVISIONAL');
+    const sinProveedor = recepciones.some((r) => !r.voidedAt && r.supplier?.esGenerico);
+    const motivo = sinProveedor ? 'Sin proveedor: asígnalo en Recepciones' : sinPrecio ? 'Sin precio: ponlo en Recepciones → Poner precio' : undefined;
     return {
       value: l.id as number,
+      deshabilitada: !!motivo,
+      motivo,
       label: guias.length > 0 ? `${l.code} · Guía ${guias.join(', ')}` : l.code,
-      detalle: `${proveedores.length > 0 ? `${proveedores.join(', ')} · ` : ''}${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
+      detalle: `${proveedores.length > 0 ? `${proveedores.join(', ')} · ` : ''}${formatKg(l.netWeight)}${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
     };
   });
 
+  const bloqueados = opcionesLote.filter((o) => o.deshabilitada).length;
+  const disponibles = opcionesLote.length - bloqueados;
+
   const resumen = (
     <>
-      <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatNum(totalWeightKg)} kg` : '—'} fuerte={totalWeightKg > 0} />
+      <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatKg(totalWeightKg)}` : '—'} fuerte={totalWeightKg > 0} />
       <ResumenItem etiqueta="Monto de la venta" valor={totalWeightKg > 0 && salePrice > 0 ? formatMoney(totalWeightKg * salePrice) : '—'} />
     </>
   );
@@ -282,7 +291,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
               </Rejilla>
             </Seccion>
 
-            <Seccion titulo={`Lotes que se embarcan (cantidades en ${(UNIT_FULL[form.unitOfMeasure] || 'kilogramos').toLowerCase()})`} nota={`${selectedLots.length} elegido${selectedLots.length === 1 ? '' : 's'} · ${lots.length} disponible${lots.length === 1 ? '' : 's'}`}>
+            <Seccion titulo={`Lotes que se embarcan (cantidades en ${(UNIT_FULL[form.unitOfMeasure] || 'kilogramos').toLowerCase()})`} nota={`${selectedLots.length} elegido${selectedLots.length === 1 ? '' : 's'} · ${disponibles} disponible${disponibles === 1 ? '' : 's'}${bloqueados > 0 ? ` · ${bloqueados} sin precio o proveedor` : ''}`}>
               <div className="cc-lotes">
                 {selectedLots.length === 0 ? (
                   <div className="cc-lotes-vacio">Todavía no elegiste ningún lote. Agrega uno para indicar cuánto cacao sale.</div>
@@ -314,13 +323,13 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                         {lot ? (
                           <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight / unitFactor)))}>Usar todo</button>
                         ) : <span />}
-                        <span className="cc-lote-kg">{quantityKg > 0 ? `${formatNum(quantityKg)} kg` : '—'}</span>
+                        <span className="cc-lote-kg">{quantityKg > 0 ? `${formatKg(quantityKg)}` : '—'}</span>
                         <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label={`Quitar la fila ${i + 1}`}><Trash2 size={15} aria-hidden /></button>
                       </div>
-                      {exceeds && <p className="cc-lote-aviso cc-lote-aviso--error">Excede lo disponible del lote: {formatNum(lot.netWeight)} kg.</p>}
+                      {exceeds && <p className="cc-lote-aviso cc-lote-aviso--error">Excede lo disponible del lote: {formatKg(lot.netWeight)}.</p>}
                       {!exceeds && isNotKg && Number(sl.quantity) > 0 && lot && (
                         <p className="cc-lote-aviso">
-                          {formatNum(Number(sl.quantity), 4)} {unitAbbr} × {formatNum(unitFactor, 4)} kg/{unitAbbr} = {formatNum(quantityKg)} kg
+                          {formatNum(Number(sl.quantity), 4)} {unitAbbr} × {formatKg(unitFactor, 4)}/{unitAbbr} = {formatKg(quantityKg)}
                           {receptionUnit && receptionUnit !== form.unitOfMeasure && ` (lote recibido en ${UNIT_ABBR[receptionUnit] || receptionUnit})`}
                         </p>
                       )}
@@ -335,10 +344,10 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
               {totalWeightInUnit > 0 && (
                 <div className="cc-nota" style={{ marginTop: 12 }}>
                   <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 4)} {unitAbbr}</strong></span>
-                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatNum(unitFactor, 4)} kg</strong></span>}
+                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatKg(unitFactor, 4)}</strong></span>}
                   {totalCost > 0 && <span>Costo total <strong>{formatMoney(totalCost)}</strong></span>}
                   {salePrice > 0 && totalCost > 0 && <span>Ganancia sobre costo <strong className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</strong></span>}
-                  <span>El kárdex registrará una salida de <strong>{formatNum(totalWeightKg)} kg</strong> de los lotes elegidos.</span>
+                  <span>El kárdex registrará una salida de <strong>{formatKg(totalWeightKg)}</strong> de los lotes elegidos.</span>
                 </div>
               )}
             </Seccion>

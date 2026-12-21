@@ -161,7 +161,8 @@ export function usePermissions() {
     // En una empresa de acopio (tiene Cacao activo) quien ve Cacao arranca en el Dashboard de Cacao, no en el Inicio
     // general: báscula, gerente y dueño (2026-12-21). Contabilidad u otro módulo de apoyo no lo cambia. El super
     // administrador (ve todo) y las empresas sin Cacao siguen como antes.
-    if (!state.isSuperAdmin && state.sections.includes('CACAO') && canView('CACAO')) return '/cacao';
+    // Quien no maneja dinero (la báscula) trabaja en Recepciones: arranca ahí, no en el panel.
+    if (!state.isSuperAdmin && state.sections.includes('CACAO') && canView('CACAO')) return canView('CACAO_PAGOS') ? '/cacao' : '/cacao/receptions';
     return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
   }, [cargando, canView]);
 

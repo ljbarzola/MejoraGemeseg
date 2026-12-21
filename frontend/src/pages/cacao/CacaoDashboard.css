@@ -10,3 +10,22 @@
 .dash-kpis.cc-kpis { align-items: stretch; }
 .dash-kpis.cc-kpis > .dash-kpi { justify-content: flex-start; align-items: flex-start; font-size: 1rem; line-height: 1.5; text-align: left; }
 .dash-kpis.cc-kpis > .dash-kpi .dash-kpi-v { white-space: nowrap; }
+
+/* Ronda 5: línea que explica qué es liquidar, justo bajo las cifras del Acopio. */
+.cc-dash-nota { margin: -6px 0 0; padding: 0 4px; font-size: 0.78rem; color: #718096; }
+
+/* Precios por fijar: tarjeta baja (no se estira con las demás), con el texto corto arriba y el botón al pie. */
+.dash-card.cc-por-fijar { align-self: start; }
+.cc-por-fijar-cuerpo { margin-top: 2px; }
+.cc-por-fijar-cifra { margin: 0; font-size: 1.6rem; font-weight: 700; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; }
+.cc-por-fijar-sub { margin: 2px 0 0; font-size: 0.82rem; color: #718096; }
+.cc-por-fijar-cuerpo--vacio { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #f0faf4; color: #276749; font-size: 0.86rem; font-weight: 600; }
+.cc-por-fijar-cuerpo--vacio svg { flex: 0 0 auto; }
+.cc-por-fijar-nota { margin: 12px 0 0; font-size: 0.76rem; line-height: 1.4; color: #718096; }
+.cc-por-fijar-boton { align-self: flex-start; margin-top: 12px; padding: 7px 14px; font-size: 0.82rem; white-space: nowrap; }
+
+/* Celular: dos cifras por fila; con la letra grande «$117,836.69» se cortaba en el borde. */
+@media (max-width: 640px) {
+  .dash-kpis.cc-kpis > .dash-kpi { padding-left: 14px; padding-right: 10px; }
+  .dash-kpis.cc-kpis > .dash-kpi .dash-kpi-v { font-size: 1.3rem; }
+}

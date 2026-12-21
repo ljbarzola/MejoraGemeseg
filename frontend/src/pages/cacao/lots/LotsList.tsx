@@ -7,7 +7,7 @@ import { getLots } from '../../../services/cacao.service';
 import { useTablaCacao } from '../useTablaCacao';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { Codigo, Estado, type Tono } from '../ui';
-import { formatNum, formatMoney, valorPagableLote, rotuloValorLote } from '../utils';
+import { formatNum, formatKg, formatMoney, valorPagableLote, rotuloValorLote } from '../utils';
 
 /** Los tres estados de un lote: con existencia, vendido por completo, o anulado (recepción registrada por error). */
 const estadoLote = (status: string): { label: string; tono: Tono } =>
@@ -50,14 +50,14 @@ export default function LotsList() {
     columnas: [
       { key: 'calidad', filtro: { tipo: 'valores', vacio: 'Sin calidad', getValues: (l) => l.quality?.name }, ancho: 155, label: 'Calidad', orden: (l) => l.quality?.name, celda: (l) => l.quality?.name || '—' },
       {
-        key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (l) => l.netWeight }, excel: { titulo: 'Peso neto (kg)' }, ancho: 175, derecha: true,
+        key: 'peso', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (l) => l.netWeight }, excel: { titulo: 'Peso neto (kg)' }, ancho: 175, derecha: true,
         label: 'Peso neto',
         orden: (l) => l.netWeight,
         celda: (l) => {
           const orig = getOrigWeight(l.netWeight, unidadDe(l));
           return (
             <span>
-              {formatNum(l.netWeight)} kg
+              {formatKg(l.netWeight)}
               {orig && <span className="cc-sub">({orig.value} {orig.abbr})</span>}
             </span>
           );
@@ -78,12 +78,12 @@ export default function LotsList() {
         celda: (l) => (
           <span title={rotuloValorLote(l.valorEstado)}>
             {formatMoney(valorPagableLote(l))}
-            {l.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {l.valorEstado === 'PARCIAL' ? 'parcial' : 'prov.'}</span>}
+            {l.valorEstado !== 'LIQUIDADO' && <span className="cc-sub cc-sub--bloque">{l.valorEstado === 'PARCIAL' ? 'parcial' : 'prov.'}</span>}
           </span>
         ),
       },
-      { key: 'merma', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 110, derecha: true, label: 'Merma', ayuda: 'Peso que pierde el cacao al secarse, comparado con lo recibido.', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${formatNum(l.receivedKg)} kg, seco ${formatNum(l.dryWeight)} kg`}>{formatNum(l.shrinkagePct)}%</span> : '—') },
-      { key: 'pesoSeco', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (l) => l.dryWeight }, excel: { titulo: 'Peso seco (kg)' }, ancho: 130, derecha: true, label: 'Peso seco', ocultaPorDefecto: true, orden: (l) => l.dryWeight, celda: (l) => (l.dryWeight != null ? `${formatNum(l.dryWeight)} kg` : '—') },
+      { key: 'merma', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 110, derecha: true, label: 'Merma', ayuda: 'Peso que pierde el cacao al secarse, comparado con lo recibido.', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${formatKg(l.receivedKg)}, seco ${formatKg(l.dryWeight)}`}>{formatNum(l.shrinkagePct)}%</span> : '—') },
+      { key: 'pesoSeco', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (l) => l.dryWeight }, excel: { titulo: 'Peso seco (kg)' }, ancho: 130, derecha: true, label: 'Peso seco', ocultaPorDefecto: true, orden: (l) => l.dryWeight, celda: (l) => (l.dryWeight != null ? formatKg(l.dryWeight) : '—') },
       {
         key: 'entrada', filtro: { tipo: 'valores', vacio: 'Sin dato', orden: ['KG', 'TON', 'SACO'], getValues: (l) => unidadDe(l) },
         label: 'Entrada', ancho: 100, ocultaPorDefecto: true,

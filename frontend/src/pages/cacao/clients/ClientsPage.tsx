@@ -7,7 +7,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatDateEc } from '../utils';
-import { errorIdentificacion, esPaisExterior } from '../identificacion';
+import { errorIdentificacion, esPaisExterior, registroConIdentificacion } from '../identificacion';
 import { getUser } from '../../../services/auth.service';
 import { Trash2, Pencil, Plus } from 'lucide-react';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
@@ -59,10 +59,13 @@ function ClientsPageContenido() {
   // Un cliente del exterior (país distinto de Ecuador) puede tener cualquier identificación.
   const exterior = esPaisExterior(form.country);
   const errorId = errorIdentificacion(form.idType, form.idNumber, exterior);
+  // El servidor no deja repetir el número: se avisa al salir del campo, con la lista que ya está cargada.
+  const repetido = registroConIdentificacion(clients, form.idNumber, editingId);
+  const avisoRepetido = repetido ? `Ya existe un cliente con este número: «${repetido.name}».` : '';
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
-    if (errorId) { setIdTocado(true); return; }
+    if (errorId || repetido) { setIdTocado(true); return; }
     setSaving(true);
     setError('');
     try {
@@ -177,6 +180,7 @@ function ClientsPageContenido() {
           faltan={[
             ...(form.name.trim() ? [] : [{ id: 'cli-nombre', etiqueta: 'Nombre' }]),
             ...(errorId ? [{ id: 'cli-idnumero', etiqueta: 'RUC o cédula con 10 o 13 dígitos' }] : []),
+            ...(!errorId && repetido ? [{ id: 'cli-idnumero', etiqueta: 'RUC o cédula repetido', tipo: 'revisar' as const }] : []),
           ]}
         >
           <Seccion titulo="Identificación">
@@ -195,7 +199,7 @@ function ClientsPageContenido() {
                   <option value="OTRO">Otro</option>
                 </select>
               </Campo>
-              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={idTocado && errorId}>
+              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={idTocado && (errorId || avisoRepetido)}>
                 <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>

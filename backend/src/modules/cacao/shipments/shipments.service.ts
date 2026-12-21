@@ -1,3 +1,4 @@
+import { valoresDeLotes } from '../common/valor-lote.util';
 import {
   Injectable,
   BadRequestException,
@@ -9,6 +10,7 @@ import { CreateShipmentDto } from './dto/create-shipment.dto';
 import { CacaoUnitConfigService } from '../unit-config/unit-config.service';
 import { CacaoConfigService } from '../config/cacao-config.service';
 import { CacheService } from '../../cache/cache.service';
+import { ESTADOS_QUE_LIBERAN_LOTE } from '../common/liquidado.util';
 
 const TOLERANCIA_KG = 0.001;
 
@@ -35,14 +37,44 @@ export class CacaoShipmentsService {
   }
 
   async findAll(companyId: number) {
-    return this.prisma.cacaoShipment.findMany({
+    const embarques = await this.prisma.cacaoShipment.findMany({
       where: { companyId },
       include: {
         client: true,
-        lots: { include: { lot: true } },
+        // Calidad de cada lote y proveedor de sus recepciones: el detalle avisa si algún lote no tenía precio o proveedor.
+        lots: {
+          include: {
+            lot: {
+              include: {
+                quality: true,
+                receptions: {
+                  where: { voidedAt: null },
+                  select: { id: true, supplier: { select: { id: true, name: true, esGenerico: true } } },
+                },
+              },
+            },
+          },
+        },
         receivable: true,
       },
       orderBy: { date: 'desc' },
+    });
+    // Costo de lo vendido con la MISMA regla que el lote y el kárdex (valor-lote.util): kg × costo por kg del lote.
+    // Así el costo y la ganancia cuadran con el valor del lote aunque la liquidación haya cambiado el castigo.
+    const valores = await valoresDeLotes(
+      this.prisma,
+      companyId,
+      embarques.flatMap((e) => e.lots.map((l) => l.lotId)),
+    );
+    return embarques.map((e) => {
+      const lots = e.lots.map((l) => {
+        const v = valores.get(l.lotId);
+        return v ? { ...l, unitCost: round4(v.costoKg) } : l;
+      });
+      const totalCost = round2(lots.reduce((s, l) => s + l.quantityKg * l.unitCost, 0));
+      const totalSale = round2(lots.reduce((s, l) => s + (l.saleAmount ?? 0), 0));
+      const margin = totalCost > 0 ? round1((totalSale / totalCost - 1) * 100) : 0;
+      return { ...e, lots, totalCost, margin };
     });
   }
 
@@ -76,12 +108,17 @@ export class CacaoShipmentsService {
     const plazoCobro = dto.dueDays ?? (await this.config.plazoCobro(companyId));
     const fecha = new Date(dto.date);
 
+    // Costo por kg de cada lote con la regla única (valor-lote.util), igual que el lote y el kárdex.
+    const valoresAntes = await valoresDeLotes(this.prisma, companyId, lotIds);
+
     const shipment = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "CacaoLot" WHERE "id" IN (${Prisma.join(lotIds)}) FOR UPDATE`;
 
       const lots = await tx.cacaoLot.findMany({
         where: { id: { in: lotIds }, companyId },
       });
+
+      await this.validarLotesEmbarcables(tx, lots, companyId);
 
       const lines = dto.lots.map((input) => {
         const lot = lots.find((l) => l.id === input.lotId);
@@ -98,8 +135,8 @@ export class CacaoShipmentsService {
           lot,
           quantity: input.quantity,
           quantityKg,
-          unitCost: lot.averageCost,
-          cost: round2(quantityKg * lot.averageCost),
+          unitCost: round4(valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost),
+          cost: round2(quantityKg * (valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost)),
           sale: round2(quantityKg * dto.salePrice),
         };
       });
@@ -290,6 +327,51 @@ export class CacaoShipmentsService {
         receivable: true,
       },
     });
+  }
+
+  /**
+   * Un lote sin precio (costo 0 y sin liquidación) o con una recepción sin proveedor identificado
+   * (el proveedor genérico «Sin proveedor») no se puede embarcar: el costo del embarque, y con él la
+   * ganancia, saldrían mal. Se pide ponerle precio o asignarle el proveedor en Recepciones.
+   */
+  private async validarLotesEmbarcables(
+    tx: Prisma.TransactionClient,
+    lots: { id: number; code: string; averageCost: number }[],
+    companyId: number,
+  ): Promise<void> {
+    if (lots.length === 0) return;
+    const ids = lots.map((l) => l.id);
+    const [liquidados, sinProveedor] = await Promise.all([
+      tx.cacaoSettlementLot.findMany({
+        where: {
+          lotId: { in: ids },
+          settlement: { companyId, status: { notIn: ESTADOS_QUE_LIBERAN_LOTE } },
+        },
+        select: { lotId: true },
+      }),
+      tx.cacaoReception.findMany({
+        where: {
+          lotId: { in: ids },
+          voidedAt: null,
+          supplier: { esGenerico: true },
+        },
+        select: { lotId: true },
+      }),
+    ]);
+    const conLiquidacion = new Set(liquidados.map((l) => l.lotId));
+    const lotesSinProveedor = new Set(sinProveedor.map((r) => r.lotId));
+    for (const lot of lots) {
+      if (lotesSinProveedor.has(lot.id)) {
+        throw new BadRequestException(
+          `El lote ${lot.code} no tiene proveedor identificado: asígnalo en Recepciones antes de embarcarlo`,
+        );
+      }
+      if (!(lot.averageCost > 0) && !conLiquidacion.has(lot.id)) {
+        throw new BadRequestException(
+          `El lote ${lot.code} no tiene precio: ponlo en Recepciones → Poner precio antes de embarcarlo`,
+        );
+      }
+    }
   }
 
   async invalidateCache(companyId: number): Promise<void> {

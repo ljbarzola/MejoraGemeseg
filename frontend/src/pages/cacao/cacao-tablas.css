@@ -27,16 +27,17 @@
 /* Acciones de la fila SIEMPRE a la vista (2026-12-21): la columna de acciones queda fija a la derecha
    aunque la tabla tenga más columnas de las que caben; una sombra marca que hay datos por debajo. */
 .tasks-table.cc-tabla :is(th, td).col-acciones { position: sticky; right: 0; z-index: 2; }
-.tasks-table.cc-tabla td.col-acciones { background: #fff; box-shadow: -10px 0 10px -10px rgba(16, 15, 49, 0.28); }
+.tasks-table.cc-tabla td.col-acciones { background: #fff; box-shadow: none; }
 .tasks-table.cc-tabla tbody tr:hover > td.col-acciones { background: #f6f7f9; }
 .tasks-table.cc-tabla th.col-acciones { background: var(--gris-claro, #f7f8fa); z-index: 4; }
 
 /* Celular: tarjetas en vez de tabla. */
 .cc-tarjetas { display: flex; flex-direction: column; gap: 10px; }
 .cc-tarjeta { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #fff; }
-.cc-tarjeta-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.cc-tarjeta-principal { font-weight: 700; color: var(--azul-oscuro); font-size: 0.95rem; min-width: 0; }
-.cc-tarjeta-etq { font-size: 0.72rem; color: #a0aec0; flex: 0 0 auto; }
+/* La fila principal se lee igual que las demás: etiqueta a la izquierda y valor a la derecha (el valor, un poco más fuerte). */
+.cc-tarjeta-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; }
+.cc-tarjeta-principal { font-weight: 700; color: var(--azul-oscuro); font-size: 0.95rem; min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.cc-tarjeta-etq { font-size: 0.84rem; color: #718096; flex: 0 0 auto; }
 .cc-tarjeta-datos { margin: 0; display: grid; grid-template-columns: 1fr; }
 .cc-tarjeta-par { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5px 0; border-top: 1px solid #f0f2f5; font-size: 0.84rem; }
 .cc-tarjeta-par dt { color: #718096; flex: 0 0 auto; }

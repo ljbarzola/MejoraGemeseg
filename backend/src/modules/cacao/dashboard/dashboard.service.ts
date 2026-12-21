@@ -270,6 +270,11 @@ export class CacaoDashboardService {
       (sum, l) => sum + l.netWeight * (valoresInv.get(l.id)?.costoKg ?? 0),
       0,
     );
+    // Kilos que sí tienen valor y kilos que aún no tienen precio (valen $0): el tablero los dice aparte.
+    const inventoryKgSinPrecio = lots.reduce(
+      (sum, l) => sum + (valoresInv.get(l.id)?.costoKg ? 0 : l.netWeight),
+      0,
+    );
     const openFixingKg = fixings.reduce(
       (sum, f) => sum + (f.pendingWeight || 0),
       0,
@@ -289,6 +294,7 @@ export class CacaoDashboardService {
 
     return {
       inventoryValue,
+      inventoryKgSinPrecio: Math.round(inventoryKgSinPrecio * 10000) / 10000,
       totalInventoryKg,
       openFixingValue,
       openFixingKg,

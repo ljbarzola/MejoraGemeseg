@@ -8,7 +8,7 @@ import DateInput from '../../../components/common/DateInput';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import SelectorCacao from '../SelectorCacao';
-import { apiErrorMessage, formatNum, formatMoney } from '../utils';
+import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
 import { useUnidadPrecio, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
@@ -115,6 +115,8 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   const [anticipoEditado, setAnticipoEditado] = useState(false);
   // Forma de pago prevista (opcional): si se llena, tiene que sumar lo que se debe pagar.
   const [plan, setPlan] = useState<{ method: string; amount: string }[]>([]);
+  // El periodo se propone solo con las fechas de los lotes elegidos; si la persona lo escribe a mano, se respeta lo suyo.
+  const [periodoManual, setPeriodoManual] = useState(false);
   const isDirty = useRef(false);
   const [confirmarSalir, setConfirmarSalir] = useState(false);
   const cerrar = () => { if (isDirty.current) setConfirmarSalir(true); else onClose(); };
@@ -191,7 +193,8 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
     }
     // Se le paga al proveedor lo que entregó, aunque el lote ya se haya embarcado (y esté cerrado).
     let filtered = allLots.filter((lot: any) => lot.netWeight > 0);
-    if (form.periodStart && form.periodEnd) {
+    // Solo filtra el periodo que la persona escribió: el propuesto sale de los lotes elegidos y no debe esconder los demás.
+    if (periodoManual && form.periodStart && form.periodEnd) {
       // Se compara por día (aaaa-mm-dd): una entrega registrada a media jornada también cae en su día.
       filtered = filtered.filter((lot: any) => {
         const dia = lot.receptions?.[0]?.date ? String(lot.receptions[0].date).slice(0, 10) : null;
@@ -199,7 +202,21 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
       });
     }
     setAvailableLots(filtered);
-  }, [form.supplierId, form.periodStart, form.periodEnd, allLots]);
+  }, [form.supplierId, form.periodStart, form.periodEnd, allLots, periodoManual]);
+
+  // Periodo desde/hasta = fecha más antigua y más reciente de las entregas de los lotes elegidos (se ajusta al agregar o quitar).
+  useEffect(() => {
+    if (periodoManual) return;
+    const dias = selectedLots
+      .map((sl) => allLots.find((l: any) => l.id === sl.lotId)?.receptions?.[0]?.date)
+      .filter(Boolean)
+      .map((d: any) => String(d).slice(0, 10))
+      .sort();
+    if (dias.length === 0) return;
+    const desde = dias[0];
+    const hasta = dias[dias.length - 1];
+    setForm((prev) => (prev.periodStart === desde && prev.periodEnd === hasta ? prev : { ...prev, periodStart: desde, periodEnd: hasta }));
+  }, [selectedLots, allLots, periodoManual]);
 
   function setField(field: string, value: string) {
     isDirty.current = true;
@@ -352,7 +369,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   if (!form.periodEnd) faltan.push({ id: 'liq-hasta', etiqueta: 'Fin del periodo' });
   if (form.periodStart && form.periodEnd && form.periodStart > form.periodEnd) faltan.push({ id: 'liq-desde', etiqueta: 'Inicio posterior al fin', tipo: 'revisar' });
   if (form.dueDays === '' || !Number.isInteger(dueDaysNum) || dueDaysNum < 0 || dueDaysNum > 365) faltan.push({ id: 'liq-plazo', etiqueta: 'Plazo de pago (0 a 365 días)' });
-  if (form.supplierId && !selectedLots.some((sl) => sl.lotId && Number(sl.quantity) > 0)) faltan.push({ id: 'liq-lote-0', etiqueta: 'Un lote con su cantidad' });
+  if (form.supplierId && !selectedLots.some((sl) => sl.lotId && Number(sl.quantity) > 0)) faltan.push({ id: 'liq-lote-0', etiqueta: 'elegir un lote y su cantidad' });
 
   async function handleSubmit() {
     if (!form.supplierId) { setError('El proveedor es requerido'); return; }
@@ -429,11 +446,11 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   const totalCalificacionKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.ratingDiscountKg || 0), 0));
   const pctDe = (kg: number) => (totalPesoLotes > 0 ? (kg / totalPesoLotes) * 100 : 0);
   /** «12.5 kg» (sin signo, igual que en el detalle de la liquidación), o «0 kg» cuando no hay descuento. */
-  const kgTxt = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatNum(kg, dec)} kg` : '0 kg');
+  const kgTxt = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatKg(kg, dec)}` : '0 kg');
 
   const resumen = (
     <>
-      <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatNum(totalNetWeight, 1)} kg` : '—'} />
+      <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatKg(totalNetWeight, 1)}` : '—'} />
       <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgTxt(totalDiscountKg) : '—'} />
       <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
     </>
@@ -478,10 +495,10 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                   <DateInput value={form.date} onChange={(v) => setField('date', v)} />
                 </Campo>
                 <Campo etiqueta="Periodo desde" htmlFor="liq-desde" obligatorio ancho={4}>
-                  <DateInput id="liq-desde" value={form.periodStart} onChange={(v) => setField('periodStart', v)} />
+                  <DateInput id="liq-desde" value={form.periodStart} onChange={(v) => { setPeriodoManual(true); setField('periodStart', v); }} />
                 </Campo>
                 <Campo etiqueta="Periodo hasta" htmlFor="liq-hasta" obligatorio ancho={4}>
-                  <DateInput id="liq-hasta" value={form.periodEnd} onChange={(v) => setField('periodEnd', v)} />
+                  <DateInput id="liq-hasta" value={form.periodEnd} onChange={(v) => { setPeriodoManual(true); setField('periodEnd', v); }} />
                 </Campo>
                 <Campo etiqueta="Plazo de pago (días)" htmlFor="liq-plazo" obligatorio ancho={4}>
                   <input id="liq-plazo" type="number" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
@@ -525,7 +542,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 // Se reconoce por la guía y el proveedor, no solo por el código del lote.
                                 const nombre = l.guias.length > 0 ? `${l.code} · Guía ${l.guias.join(', ')}` : l.code;
                                 return l.averageCost > 0
-                                  ? { value: l.id, label: nombre, detalle: `${nombreProveedor} · ${formatNum(l.netWeight)} kg por liquidar · ${precioTxt(l.averageCost)}` }
+                                  ? { value: l.id, label: nombre, detalle: `${nombreProveedor} · ${formatKg(l.netWeight)} por liquidar · ${precioTxt(l.averageCost)}` }
                                   : { value: l.id, label: nombre, deshabilitada: true, motivo: `${nombreProveedor} · Sin precio: ponlo en Recepciones → Poner precio` };
                               })}
                             onChange={(v) => updateLot(i, 'lotId', String(v))} />
@@ -536,7 +553,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                         {lot ? <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight)))} title="Liquidar todo lo que queda de este lote">Usar todo</button> : <span />}
                         <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label={`Quitar el lote ${i + 1}`}><Trash2 size={14} /></button>
                         {isDuplicate && <p className="cp-fila-error">Este lote ya está en otra fila.</p>}
-                        {exceeds && <p className="cp-fila-error">Excede lo disponible: {formatNum(lot.netWeight)} kg.</p>}
+                        {exceeds && <p className="cp-fila-error">Excede lo disponible: {formatKg(lot.netWeight)}.</p>}
                       </div>
                     );
                   })}
@@ -551,7 +568,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
             {hayCifras && (
               <Seccion titulo="Descuentos por lote" nota="Editables; el borde ámbar marca lo que cambiaste">
                 <p className="cc-nota" style={{ marginBottom: 10 }}>
-                  Humedad e impurezas vienen de la recepción (o de la calidad si no hubo medición). Peso neto = peso × (1 − humedad − impurezas − calificación).
+                  Del peso recibido se descuenta el agua (humedad), la basura (impurezas) y la calificación del ticket, porque solo se paga el cacao seco y limpio. Peso neto = peso × (1 − humedad − impurezas − calificación).
                 </p>
                 <div className="cp-lotes-tabla-caja">
                   <table className="cp-lotes-tabla">
@@ -561,7 +578,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                         <th className="cc-num">Peso</th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
-                        <th className="cc-num">Calificación %<Ayuda texto="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)." /></th>
+                        <th className="cc-num">Calificación %<Ayuda texto="Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga." /></th>
                         <th className="cc-num">Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja al precio (no al peso): se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga este lote.`} /></th>
                         <th className="cc-num" title="Suma de lo que se descuenta del peso por humedad, impurezas y calificación">Descontado</th>
                         <th className="cc-num" title="Peso que se paga: peso menos los descuentos">Neto</th>
@@ -577,7 +594,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <span className="cp-celda-pie" style={{ textAlign: 'left' }}>{b.qualityName}</span>
                           </td>
                           <td className="cc-num" data-etq="Peso">
-                            {formatNum(b.grossWeight)} kg
+                            {formatKg(b.grossWeight)}
                             {b.origQty && <span className="cp-celda-pie">{b.origQty.value} {b.origQty.abbr}</span>}
                           </td>
                           <td className="cc-num" data-etq="Humedad %">
@@ -587,7 +604,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 onChange={(e) => updateLot(i, 'humidityPct', parseFloat(e.target.value) || 0)} />
                             </div>
                             <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.humidityDiscountKg)}</span>
-                            <span className="cp-celda-pie" title={`Calidad: ${b.qualityHumidityPct}%`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
+                            <span className="cp-celda-pie" title={b.measuredHumidityPct !== null ? 'Lo que se midió en la recepción (ticket de la báscula)' : `Esta recepción no trae medición: se usa el porcentaje de la calidad (${b.qualityHumidityPct}%)`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Impurezas %">
                             <div className="cp-celda-input">
@@ -596,7 +613,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 onChange={(e) => updateLot(i, 'impurityPct', parseFloat(e.target.value) || 0)} />
                             </div>
                             <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.impurityDiscountKg)}</span>
-                            <span className="cp-celda-pie" title={`Calidad: ${b.qualityImpurityPct}%`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
+                            <span className="cp-celda-pie" title={b.measuredImpurityPct !== null ? 'Lo que se midió en la recepción (ticket de la báscula)' : `Esta recepción no trae medición: se usa el porcentaje de la calidad (${b.qualityImpurityPct}%)`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Calificación %">
                             <div className="cp-celda-input">
@@ -605,7 +622,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 onChange={(e) => updateLot(i, 'ratingPct', parseFloat(e.target.value) || 0)} />
                             </div>
                             <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.ratingDiscountKg)}</span>
-                            <span className="cp-celda-pie">Ticket {b.defaultRatingPct}%</span>
+                            <span className="cp-celda-pie" title="Lo que trae el ticket de la recepción">Ticket {b.defaultRatingPct}%</span>
                           </td>
                           <td className="cc-num" data-etq={`Castigo ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
                             <div className="cp-celda-input">
@@ -620,7 +637,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <span className="cp-celda-pie">{formatNum(b.grossWeight > 0 ? (b.totalDiscountKg / b.grossWeight) * 100 : 0)}%</span>
                           </td>
                           <td className="cc-num" data-etq="Neto">
-                            <strong>{formatNum(b.netWeightAfterDiscount, 1)} kg</strong>
+                            <strong>{formatKg(b.netWeightAfterDiscount, 1)}</strong>
                           </td>
                           <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
                           <td className="cp-celda-accion">
@@ -635,13 +652,13 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                       <tfoot>
                         <tr>
                           <td>Total</td>
-                          <td className="cc-num" data-etq="Peso">{formatNum(totalPesoLotes)} kg</td>
+                          <td className="cc-num" data-etq="Peso">{formatKg(totalPesoLotes)}</td>
                           <td className="cc-num" data-etq="Humedad %">{kgTxt(totalHumedadKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalHumedadKg))}%</span></td>
                           <td className="cc-num" data-etq="Impurezas %">{kgTxt(totalImpurezasKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalImpurezasKg))}%</span></td>
                           <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>
                           <td className="cp-tfoot-vacio" aria-hidden />
                           <td className="cc-num" data-etq="Descontado">{kgTxt(totalDiscountKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalDiscountKg))}%</span></td>
-                          <td className="cc-num" data-etq="Neto">{formatNum(totalNetWeight, 1)} kg</td>
+                          <td className="cc-num" data-etq="Neto">{formatKg(totalNetWeight, 1)}</td>
                           <td className="cc-num" data-etq="Subtotal">{formatMoney(totalAmount)}</td>
                           <td aria-hidden />
                         </tr>
@@ -650,6 +667,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                   </table>
                 </div>
                 <dl className="cp-leyenda">
+                  <div><dt>Medido · Calidad · Ticket</dt><dd>debajo de cada porcentaje se ve de dónde sale. «Medido»: lo que se midió en la recepción (el ticket de la báscula). «Calidad»: el porcentaje de la calidad, solo si la recepción no trae medición. «Ticket»: la calificación que trae el ticket.</dd></div>
                   <div><dt>Calificación %</dt><dd>porcentaje del peso que se descuenta según la calificación del ticket de recepción; si el ticket no trae, queda en 0%.</dd></div>
                   <div><dt>Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}</dt><dd>rebaja al precio, no al peso: se resta del precio por {unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga ese lote.</dd></div>
                 </dl>

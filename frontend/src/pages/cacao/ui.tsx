@@ -150,18 +150,25 @@ export function Ayuda({ texto }: { texto: string }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const abierto = fijo || encima;
 
-  // Coloca el globo bajo el icono (o encima si abajo no cabe) sin salirse de la pantalla.
+  // Coloca el globo pegado al icono: debajo si cabe y, si no, encima. Dentro de una ventana, «debajo» se acaba donde empieza su pie
+  // fijo («Falta: …» y los botones), que el globo nunca tapa. Sin salirse de la pantalla.
   useLayoutEffect(() => {
     if (!abierto) { setPos(null); return; }
-    const b = botonRef.current?.getBoundingClientRect();
+    const bt = botonRef.current;
+    const b = bt?.getBoundingClientRect();
     const g = globoRef.current;
     if (!b || !g) return;
     const margen = 8;
+    const hueco = 6;
     const ancho = g.offsetWidth;
     const alto = g.offsetHeight;
     const left = Math.max(margen, Math.min(b.left + b.width / 2 - ancho / 2, window.innerWidth - ancho - margen));
-    let top = b.bottom + 8;
-    if (top + alto > window.innerHeight - margen && b.top - alto - 8 >= margen) top = b.top - alto - 8;
+    const pie = bt?.closest('.modal')?.querySelector('.modal-actions')?.getBoundingClientRect();
+    const limiteInferior = Math.min(window.innerHeight - margen, pie ? pie.top - 4 : Infinity);
+    const abajo = b.bottom + hueco;
+    const arriba = b.top - alto - hueco;
+    let top = abajo;
+    if (abajo + alto > limiteInferior) top = arriba >= margen ? arriba : Math.max(margen, limiteInferior - alto);
     setPos({ top, left });
   }, [abierto, texto]);
 

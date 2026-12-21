@@ -4,7 +4,7 @@ import { getSettlement, approveSettlement, rejectSettlement, cancelSettlement } 
 import { getUser } from '../../../services/auth.service';
 import { Download } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
-import { formatDateEc, formatNum, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
+import { formatDateEc, formatKg, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
 import { Tarjeta, Ficha, Par, Estado, Codigo, Ayuda, NoEncontrado, esIdValido, useAvisoExito } from '../ui';
 import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
 import '../cacao-pagos.css';
@@ -94,8 +94,8 @@ export default function SettlementDetail() {
     <Par key="estado" etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>,
   ];
   const derecha = [
-    <Par key="peso" etiqueta="Peso neto">{formatNum(settlement.totalNetWeight)} kg</Par>,
-    <Par key="desc" etiqueta="Descuentos">{formatNum(settlement.totalDeductions)} kg</Par>,
+    <Par key="peso" etiqueta="Peso neto">{formatKg(settlement.totalNetWeight)}</Par>,
+    <Par key="desc" etiqueta="Descuentos">{formatKg(settlement.totalDeductions)}</Par>,
     <Par key="valor" etiqueta="Valor del cacao">{fmt(settlement.totalAmount)}</Par>,
     ...(settlement.advanceApplied > 0 ? [<Par key="ant" etiqueta="Anticipo descontado"><span className="cc-neg">−{fmt(settlement.advanceApplied)}</span></Par>] : []),
     <Par key="apagar" etiqueta="A pagar" total>{fmt(aPagar)}</Par>,
@@ -199,7 +199,7 @@ export default function SettlementDetail() {
                   <th className="cc-num">Cantidad</th>
                   <th className="cc-num">Humedad</th>
                   <th className="cc-num">Impurezas</th>
-                  <th className="cc-num">Calificación<Ayuda texto="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)." /></th>
+                  <th className="cc-num">Calificación<Ayuda texto="Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga." /></th>
                   <th className="cc-num">Castigo<Ayuda texto="Rebaja al precio (no al peso): se resta del precio con el que se paga este lote." /></th>
                   <th className="cc-num">Peso neto</th>
                   <th className="cc-num">Precio</th>
@@ -210,7 +210,7 @@ export default function SettlementDetail() {
                 {settlement.lots.map((sl: any) => (
                   <tr key={sl.id}>
                     <td><Codigo>{sl.lot?.code}</Codigo><span className="cp-celda-pie" style={{ textAlign: 'left' }}>{sl.lot?.quality?.name || ''}</span></td>
-                    <td className="cc-num">{formatNum(sl.quantity)} kg</td>
+                    <td className="cc-num">{formatKg(sl.quantity)}</td>
                     <td className="cc-num">
                       {sl.humidityPct != null ? `${sl.humidityPct}%` : '—'}
                       {sl.measured && <span className="cp-celda-pie" style={{ color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : undefined }}>Medido {sl.measured.humidityPct}%</span>}
@@ -221,7 +221,7 @@ export default function SettlementDetail() {
                     </td>
                     <td className="cc-num">{sl.ratingPct ? `${sl.ratingPct}%` : <span className="cc-vacio">—</span>}</td>
                     <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>{sl.qualityPunishment ? `${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : <span className="cc-vacio">—</span>}</td>
-                    <td className="cc-num">{sl.netKg != null ? `${formatNum(sl.netKg)} kg` : '—'}</td>
+                    <td className="cc-num">{sl.netKg != null ? `${formatKg(sl.netKg)}` : '—'}</td>
                     <td className="cc-num" title={precioEnAmbas(sl.unitCost, unidad)}>{precioNum(sl.unitCost)}<span className="cc-sub">/{unidadAbrev}</span></td>
                     <td className="cc-num"><strong>{fmt(sl.amount ?? sl.quantity * sl.unitCost)}</strong></td>
                   </tr>

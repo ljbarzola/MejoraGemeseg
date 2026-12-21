@@ -9,7 +9,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatMoney, formatDateEc } from '../utils';
-import { errorIdentificacion } from '../identificacion';
+import { errorIdentificacion, registroConIdentificacion } from '../identificacion';
 import { Trash2, Pencil, Paperclip, Wallet, Upload, Plus } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
@@ -80,13 +80,16 @@ export default function SuppliersPage() {
   const cerrarForm = () => { if (JSON.stringify(form) !== formInicial) setConfirmandoDescartar(true); else resetForm(); };
 
   const errorId = errorIdentificacion(form.idType, form.idNumber);
+  // El servidor no deja repetir el número: se avisa al salir del campo, con la lista que ya está cargada.
+  const repetido = registroConIdentificacion(suppliers, form.idNumber, editingId);
+  const avisoRepetido = repetido ? `Ya existe un proveedor con este número: «${repetido.name}».` : '';
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
     // El servidor valida lo mismo, pero aquí el mensaje sale claro y sin ir y volver.
     if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) { setError('El correo no es válido: revisa que tenga @ y un dominio'); return; }
     if (form.idNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.idNumber.trim())) { setError('La identificación solo admite letras, números y guion, sin espacios'); return; }
-    if (errorId) { setIdTocado(true); return; }
+    if (errorId || repetido) { setIdTocado(true); return; }
     if (verAnticipos && form.bankAccountNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.bankAccountNumber.trim())) { setError('El número de cuenta solo admite letras, números y guion, sin espacios'); return; }
     setSaving(true);
     setError('');
@@ -174,13 +177,13 @@ export default function SuppliersPage() {
     acciones: (s) => (
       <div className="acciones-iconos">
         {verAnticipos && (
-          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos de ${s.name} (saldo ${formatMoney(s.advanceBalance)})` : `Anticipos de ${s.name}`} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
+          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Ver anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Ver anticipos'} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
         )}
-        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos de ${s.name} (${s.documentCount})` : `Documentos de ${s.name}`} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos adjuntos (${s.documentCount})` : 'Documentos adjuntos'} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
         {puedeEditar && (
           <>
-            <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title={`Editar a ${s.name}`} aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
-            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title={`Eliminar a ${s.name}`} aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
+            <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar proveedor" aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
+            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
           </>
         )}
       </div>
@@ -232,6 +235,7 @@ export default function SuppliersPage() {
           faltan={[
             ...(form.name.trim() ? [] : [{ id: 'prov-nombre', etiqueta: 'Nombre' }]),
             ...(errorId ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC con 10 o 13 dígitos' }] : []),
+            ...(!errorId && repetido ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC repetido', tipo: 'revisar' as const }] : []),
           ]}
         >
           <Seccion titulo="Identificación">
@@ -245,7 +249,7 @@ export default function SuppliersPage() {
                   {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Campo>
-              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13." error={idTocado && errorId}>
+              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13." error={idTocado && (errorId || avisoRepetido)}>
                 <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>

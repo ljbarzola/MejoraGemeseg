@@ -10,7 +10,7 @@ import { KpiFila, Contador, SinDatos, dinero } from '../../../components/ventas/
 import { getPayables, getReceivables, getShipments, getLots } from '../../../services/cacao.service';
 import { KG_POR_QUINTAL } from '../useCacaoUnidades';
 import { useTablaCacao } from '../useTablaCacao';
-import { valorPagableLote } from '../utils';
+import { valorPagableLote, formatKg } from '../utils';
 import '../CacaoDashboard.css';
 import {
   antiguedad, totalesAntiguedad, ventasPorCliente, inventarioPorCalidad, hoyComoDia,
@@ -220,7 +220,7 @@ function VentasTab() {
       { key: 'margen', ancho: 130, label: 'Ganancia', ayuda: 'Lo que se vendió menos lo que costó el cacao, en dólares.', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Ganancia ($)' }, celda: (f) => <span className={f.margen >= 0 ? 'cc-pos' : 'cc-neg'}>{dinero(f.margen)}</span> },
       { key: 'margenpct', ancho: 160, anchoExacto: true, label: 'Ganancia sobre costo', ayuda: 'Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1). Ej.: 10% = por cada $100 de costo, se vendió en $110.', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, celda: (f) => (f.margenPct === null ? <span className="cc-vacio">—</span> : `${f.margenPct}%`) },
       { key: 'costo', ancho: 120, label: 'Costo', derecha: true, orden: (f) => f.costo, excel: { tipo: 'moneda', titulo: 'Costo ($)' }, celda: (f) => dinero(f.costo) },
-      { key: 'kg', ancho: 130, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
+      { key: 'kg', ancho: 130, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
       { key: 'embarques', ancho: 130, label: 'Embarques', derecha: true, orden: (f) => f.embarques, celda: (f) => numero(f.embarques) },
     ],
   });
@@ -233,7 +233,7 @@ function VentasTab() {
         <Contador titulo="Venta total" valor={dinero(total.venta)} color={NEUTRO} detalle={`${numero(total.embarques)} ${total.embarques === 1 ? 'embarque' : 'embarques'} · ${filas.length} ${filas.length === 1 ? 'cliente' : 'clientes'}`} />
         <Contador titulo="Costo" valor={dinero(total.costo)} color={NEUTRO} detalle="Costo de los lotes vendidos" />
         <Contador titulo="Ganancia" valor={dinero(total.margen)} color={total.margen >= 0 ? NEUTRO : ALERTA} detalle={total.margenPct === null ? undefined : `${total.margenPct}% sobre el costo`} />
-        <Contador titulo="Peso vendido" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
+        <Contador titulo="Peso vendido" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${formatKg(total.kg)}`} />
       </KpiFila>
       <BarraReporte
         tabla={t}
@@ -272,6 +272,7 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
       kg: conKg.reduce((s, l) => s + l.kg, 0),
       valor: Math.round(valor * 100) / 100,
       costoKg: kgConPrecio > 0 ? valor / kgConPrecio : null,
+      kgConPrecio,
       lotes: conKg.length,
     };
   }, [datos]);
@@ -282,15 +283,16 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
     idFila: (f) => f.calidad,
     ordenInicial: verDinero ? 'valor' : 'kg',
     direccionInicial: 'desc',
-    principal: { key: 'calidad', ancho: 220, label: 'Calidad', clase: 'tasks-table-title', orden: (f) => f.calidad, celda: (f) => f.calidad },
+    principal: { key: 'calidad', ancho: 180, label: 'Calidad', clase: 'tasks-table-title', orden: (f) => f.calidad, celda: (f) => f.calidad },
     columnas: [
-      { key: 'lotes', label: 'Lotes', derecha: true, orden: (f) => f.lotes, celda: (f) => numero(f.lotes) },
-      { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
-      { key: 'qq', ancho: 130, label: 'Quintales', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
+      { key: 'lotes', ancho: 95, label: 'Lotes', derecha: true, orden: (f) => f.lotes, celda: (f) => numero(f.lotes) },
+      { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
+      { key: 'qq', ancho: 115, label: 'Quintales', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
       ...(verDinero
         ? [
-            { key: 'costo', ancho: 170, label: 'Costo promedio', derecha: true, orden: (f: FilaInventarioCalidad) => f.costoPromedioKg, excel: { tipo: 'moneda' as const, titulo: 'Costo promedio ($/kg)' }, celda: (f: FilaInventarioCalidad) => (f.costoPromedioKg === null ? <span className="cc-vacio">—</span> : <>{dinero(f.costoPromedioKg * KG_POR_QUINTAL)}<span className="cc-sub"> /qq</span></>) },
-            { key: 'valor', ancho: 150, label: 'Valor', derecha: true, orden: (f: FilaInventarioCalidad) => f.valor, excel: { tipo: 'moneda' as const, titulo: 'Valor ($)' }, celda: (f: FilaInventarioCalidad) => dinero(f.valor) },
+            { key: 'sinPrecio', ancho: 135, label: 'Sin precio', derecha: true, ayuda: 'Kilos de lotes que todavía no tienen precio: valen $0 y no entran al costo promedio.', orden: (f: FilaInventarioCalidad) => f.kgSinPrecio, excel: { titulo: 'Kg sin precio' }, celda: (f: FilaInventarioCalidad) => (f.kgSinPrecio > 0 ? `${formatKg(f.kgSinPrecio)}` : <span className="cc-vacio">—</span>) },
+            { key: 'costo', ancho: 210, label: 'Costo promedio', ayuda: 'Solo de los kilos con precio: kilos con precio × costo promedio = valor.', derecha: true, orden: (f: FilaInventarioCalidad) => f.costoPromedioKg, excel: { tipo: 'moneda' as const, titulo: 'Costo promedio ($/kg)' }, celda: (f: FilaInventarioCalidad) => (f.costoPromedioKg === null ? <span className="cc-vacio">—</span> : <>{dinero(f.costoPromedioKg * KG_POR_QUINTAL)}<span className="cc-sub"> /qq</span></>) },
+            { key: 'valor', ancho: 130, label: 'Valor', derecha: true, orden: (f: FilaInventarioCalidad) => f.valor, excel: { tipo: 'moneda' as const, titulo: 'Valor ($)' }, celda: (f: FilaInventarioCalidad) => dinero(f.valor) },
           ]
         : []),
     ],
@@ -301,8 +303,8 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   return (
     <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro cc-kpis">
-        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle="Liquidado según la liquidación; el resto provisional" />}
-        <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
+        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle={total.kg - total.kgConPrecio > 0.0001 ? `Valorado: ${formatKg(total.kgConPrecio)} de ${formatKg(total.kg)} · ${formatKg(total.kg - total.kgConPrecio)} sin precio todavía` : 'Liquidado según la liquidación; el resto provisional'} />}
+        <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${formatKg(total.kg)}`} />
         <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color={NEUTRO} detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
         {verDinero && <Contador titulo="Costo promedio" valor={total.costoKg !== null ? `${dinero(total.costoKg * KG_POR_QUINTAL)}/qq` : '—'} color={NEUTRO} detalle={total.costoKg !== null ? `${dinero(total.costoKg)} por kg · solo lotes con precio` : 'Ningún lote tiene precio todavía'} />}
       </KpiFila>

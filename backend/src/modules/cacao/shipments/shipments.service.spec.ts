@@ -13,6 +13,8 @@ function armar() {
     cacaoShipment: { create: jest.fn(), findUniqueOrThrow: jest.fn() },
     cacaoKardex: { findFirst: jest.fn(), create: jest.fn() },
     cacaoReceivable: { create: jest.fn() },
+    cacaoSettlementLot: { findMany: jest.fn().mockResolvedValue([]) },
+    cacaoReception: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const prisma = {
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
@@ -81,6 +83,21 @@ describe('CacaoShipmentsService.create', () => {
     await expect(service.create(dto(), 4, 9)).rejects.toThrow(
       /Lote 2 no encontrado/,
     );
+  });
+
+  it('rechaza un lote sin precio (costo 0 y sin liquidación)', async () => {
+    const { tx, service } = armar();
+    tx.cacaoLot.findMany.mockResolvedValue([{ ...lote, averageCost: 0 }]);
+    await expect(service.create(dto(), 4, 9)).rejects.toThrow(/no tiene precio/);
+    expect(tx.cacaoShipment.create).not.toHaveBeenCalled();
+  });
+
+  it('rechaza un lote con recepciones sin proveedor identificado', async () => {
+    const { tx, service } = armar();
+    tx.cacaoLot.findMany.mockResolvedValue([lote]);
+    tx.cacaoReception.findMany.mockResolvedValue([{ lotId: 2 }]);
+    await expect(service.create(dto(), 4, 9)).rejects.toThrow(/no tiene proveedor/);
+    expect(tx.cacaoShipment.create).not.toHaveBeenCalled();
   });
 
   it('no embarca más de lo que hay y no toca nada', async () => {
