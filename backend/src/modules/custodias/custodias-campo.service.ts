@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -21,7 +22,7 @@ import { MAX_MOTIVO_PARADA } from './custodias-seguimiento.util';
 import { segundosParaVerDetalle } from './custodias-detalle-campo.util';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasCampoAuthService, type SesionAutenticada } from './custodias-campo-auth.service';
-import { personasDelViaje } from './custodias-dispositivos.service';
+import { personaACargo, personasDelViaje } from './custodias-dispositivos.service';
 import { leerJson } from './custodias-campo.util';
 import { fotosPedidasDeViaje } from './custodias-fotos-pedidas.util';
 import {
@@ -41,10 +42,13 @@ import { cargaFaltante, guiaConCargaDeColumnas } from './custodias-carga.util';
 import {
   ETIQUETA_ROL,
   MAX_FIRMA_BYTES,
+  MENSAJE_FIRMA_PESADA,
   MAX_FOTO_BYTES,
   MAX_ITEMS_EVENTOS,
   MAX_MINIATURA_BYTES,
   MOMENTOS_FIRMA_CAMPO,
+  momentoFirmaEquipo,
+  etiquetaACargo,
   MOMENTOS_FOTO,
   ORIGENES_FOTO,
   TIPOS_EVENTO,
@@ -289,6 +293,8 @@ export class CustodiasCampoService {
         patrulla: '',
         placa: '',
         personal: personasDelViaje(v).map((p) => ({ rol: p.rol, etiqueta: ETIQUETA_ROL[p.rol], nombre: p.nombre })),
+        // Quien va a cargo es el único que firma por el equipo (decisión de Leidy, 2026-12-18).
+        aCargo: personaACargo(v)?.rol ?? null,
         ruta: null,
         guia: { numeroGuiaCliente: '', campos: {}, contenedores: [], furgon: null, haciendas: [], sellos: [] },
         tiposSello: cfg.tiposSello,
@@ -336,6 +342,8 @@ export class CustodiasCampoService {
       placa: v.placa ?? '',
       // Sin cédulas: solo el puesto y el nombre.
       personal: personasDelViaje(v).map((p) => ({ rol: p.rol, etiqueta: ETIQUETA_ROL[p.rol], nombre: p.nombre })),
+      // Quien va a cargo es el único que firma por el equipo (decisión de Leidy, 2026-12-18).
+      aCargo: personaACargo(v)?.rol ?? null,
       ruta: ruta
         ? {
             nombre: ruta.nombre,
@@ -852,14 +860,26 @@ export class CustodiasCampoService {
 
   async subirFirma(sesion: SesionAutenticada, cuerpo: unknown) {
     if (!esObjeto(cuerpo) || !esClientUuid(cuerpo.clientUuid)) throw new BadRequestException('La firma no es válida.');
-    const momento = typeof cuerpo.momento === 'string' ? cuerpo.momento : '';
-    if (!(MOMENTOS_FIRMA_CAMPO as readonly string[]).includes(momento)) throw new BadRequestException('El momento de la firma no es válido.');
-    const nombre = texto(cuerpo.nombre, 120);
-    if (!nombre) throw new BadRequestException('Escribe el nombre de quien firma.');
-    const cedula = texto(cuerpo.cedula, 30);
-    const cargo = texto(cuerpo.cargo, 80);
+    const momentoPedido = typeof cuerpo.momento === 'string' ? cuerpo.momento : '';
+    // «EQUIPO»: firma del custodio a cargo (puede ser el chofer). Sigue la MISMA configuración que la del cliente (al
+    // salir, al llegar o en los dos; viaje → cliente → tipo de servicio → general) y nunca es obligatoria. El servidor
+    // pone su nombre y su cédula (salen del viaje, nunca del celular) y la guarda como `EQUIPO:SALIDA` o `EQUIPO:LLEGADA`.
+    const esEquipo = momentoPedido === 'EQUIPO';
+    const cuando = typeof cuerpo.cuando === 'string' ? cuerpo.cuando : '';
+    const rolEquipo = typeof cuerpo.rol === 'string' ? cuerpo.rol : '';
+    if (esEquipo ? !(MOMENTOS_FIRMA_CAMPO as readonly string[]).includes(cuando) : !(MOMENTOS_FIRMA_CAMPO as readonly string[]).includes(momentoPedido)) {
+      throw new BadRequestException('El momento de la firma no es válido.');
+    }
+    let nombre = texto(cuerpo.nombre, 120);
+    if (!nombre && !esEquipo) throw new BadRequestException('Escribe el nombre de quien firma.');
+    let cedula = texto(cuerpo.cedula, 30);
+    let cargo = texto(cuerpo.cargo, 80);
     const firmadaEn = fechaDe(cuerpo.firmadaEn);
     if (!firmadaEn) throw new BadRequestException('La hora de la firma no es válida.');
+    // Más pesada que el límite: 413 con un mensaje claro (el celular lo muestra y la firma no se queda en la cola).
+    if (typeof cuerpo.imagenPng === 'string' && cuerpo.imagenPng.length > Math.ceil((MAX_FIRMA_BYTES * 4) / 3) + 8) {
+      throw new PayloadTooLargeException(MENSAJE_FIRMA_PESADA);
+    }
     const imagen = decodificarBase64(cuerpo.imagenPng, MAX_FIRMA_BYTES);
     if (!imagen || !esPng(imagen)) throw new BadRequestException('La imagen de la firma no es válida o es muy grande.');
 
@@ -867,6 +887,19 @@ export class CustodiasCampoService {
     const errHora = errorDeHora(firmadaEn, v.createdAt);
     if (errHora) throw new BadRequestException(errHora);
     if (!aceptaTrasLlegada(v, firmadaEn)) throw new BadRequestException('El viaje ya terminó.');
+    let momento = momentoPedido;
+    if (esEquipo) {
+      // Solo firma quien va a cargo del viaje (puede ser el chofer): los demás custodios no firman.
+      const persona = personaACargo(v);
+      if (!persona || (rolEquipo && persona.rol !== rolEquipo)) throw new BadRequestException('Solo firma quien va a cargo del viaje.');
+      // Solo en el momento que el viaje pide para la firma del cliente (sin firma del cliente, tampoco esta).
+      const pide = await this.guias.firmaEfectiva(v.companyId, v.guia, v.clienteId, String(v.tipoCustodia));
+      if (pide !== 'AMBOS' && pide !== cuando) throw new BadRequestException('Este viaje no pide la firma del custodio a cargo en ese momento.');
+      momento = momentoFirmaEquipo(cuando);
+      nombre = persona.nombre;
+      cedula = persona.cedula;
+      cargo = etiquetaACargo(persona.rol);
+    }
 
     const uuid = cuerpo.clientUuid;
     const otra = await this.prisma.$queryRaw<{ custodiaId: number }[]>`

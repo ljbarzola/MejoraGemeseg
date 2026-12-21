@@ -65,13 +65,13 @@ function PinMostrado({ pin, onClose }: { pin: PinCreado; onClose: () => void }) 
         <div className="modal-body" style={{ textAlign: 'center' }}>
           <div style={{ fontFamily: 'monospace', fontSize: '3rem', fontWeight: 800, letterSpacing: '0.3em', color: '#1e3a5f', paddingLeft: '0.3em' }}>{pin.pin}</div>
           <p style={{ margin: '8px 0 0', fontSize: '0.95rem', color: '#1e3a5f', fontWeight: 700, lineHeight: 1.5 }}>
-            Díselo al custodio; no se volverá a mostrar.
+            Díselo a la persona; no se volverá a mostrar.
           </p>
           <p style={{ margin: '8px 0 0', fontSize: '0.88rem', color: '#4a5568', lineHeight: 1.5 }}>
             Si lo olvida, crea uno nuevo desde la lista.
           </p>
           <p style={{ margin: '8px 0 0', fontSize: '0.88rem', color: '#4a5568', lineHeight: 1.5 }}>
-            El custodio lo usa con su cédula, desde cualquier celular, para entrar a su viaje.
+            La persona lo usa con su cédula, desde cualquier celular, para entrar al viaje donde va a cargo.
           </p>
         </div>
         <div className="modal-actions">

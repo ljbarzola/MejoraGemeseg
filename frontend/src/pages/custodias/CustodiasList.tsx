@@ -93,7 +93,7 @@ function FechaHora({ date }: { date?: string | null }) {
   );
 }
 
-/** Los nombres del viaje con su rol, de más a menos importante: el custodio a cargo primero. */
+/** Los nombres del viaje con su rol, de más a menos importante: quien va a cargo primero. */
 function personasDelViaje(c: any): { rol: string; nombre: string }[] {
   const todas = [
     { clave: 'custodio1', rol: 'Custodio 1', nombre: c.custodio1Name },
@@ -302,7 +302,7 @@ export default function CustodiasList() {
       case 'guiaCliente': return <span className="truncate" style={{ fontFamily: 'monospace' }}>{guiaCliente(c) || '—'}</span>;
       case 'placa': return <span style={{ fontFamily: 'monospace' }}>{c.placa || '—'}</span>;
       case 'personal': {
-        // Solo el custodio a cargo; el resto del equipo, en el «+N» (con su detalle al pasar el cursor) y en el detalle del viaje.
+        // Solo quien va a cargo; el resto del equipo, en el «+N» (con su detalle al pasar el cursor) y en el detalle del viaje.
         const personas = personasDelViaje(c);
         if (personas.length === 0) return <span style={{ color: '#a0aec0' }}>—</span>;
         const resto = personas.slice(1);

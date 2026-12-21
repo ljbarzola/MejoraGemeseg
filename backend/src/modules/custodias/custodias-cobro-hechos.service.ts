@@ -88,7 +88,8 @@ export class CustodiasCobroHechosService {
         FROM "CustodiaCobroHechos" x LEFT JOIN "User" u ON u."id" = x."actualizadoPor"
         WHERE x."custodiaId" = ${id} AND x."companyId" = ${companyId}`,
       this.prisma.$queryRaw<{ n: number }[]>`
-        SELECT COUNT(*)::int AS "n" FROM "CustodiaFirma" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId}`,
+        SELECT COUNT(*)::int AS "n" FROM "CustodiaFirma" WHERE "custodiaId" = ${id} AND "companyId" = ${companyId}
+          AND "momento" IN ('SALIDA', 'LLEGADA')`,
       this.prisma.$queryRaw<{ tipo: string; texto: string | null; novedadTipo: string | null; ocurridoEn: Date; autorNombre: string | null }[]>`
         SELECT "tipo", "texto", "novedadTipo", "ocurridoEn", "autorNombre" FROM "CustodiaEvento"
         WHERE "custodiaId" = ${id} AND "companyId" = ${companyId} AND "tipo" IN ('NOVEDAD', 'OBSERVACION')

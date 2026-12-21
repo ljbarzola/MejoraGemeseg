@@ -7,7 +7,7 @@ import { avisoCedula } from '../../utils/validacionDatos';
 
 const ANCHO = 640;
 const ALTO = 320;
-/** El servidor acepta hasta 300 KB de imagen: en base64 pesa un tercio más. */
+/** El servidor acepta hasta 2 MB, pero el celular la reduce desde ~300 KB (en base64 pesa un tercio más): una firma normal pesa decenas de KB. */
 const MAX_BASE64 = 300 * 1024 * 1.33;
 
 function exportarPng(origen: HTMLCanvasElement): string {
@@ -49,20 +49,23 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
   formulario: string;
   quien?: 'recibe' | 'entrega';
   onEstado?: (e: EstadoFirma) => void;
-}>(function FirmaCampos({ formulario, quien = 'recibe', onEstado }, ref) {
+  /** Firma de alguien que ya se sabe quién es (chofer o custodio del viaje): no se pide nombre, cédula ni cargo. */
+  nombreFijo?: string;
+}>(function FirmaCampos({ formulario, quien = 'recibe', onEstado, nombreFijo }, ref) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const dibujando = useRef(false);
   const [conTrazo, setConTrazo] = useState(false);
   const borrador = useBorrador(formulario, { nombre: '', cedula: '', cargo: '' });
-  const { nombre, cedula, cargo } = borrador.valor;
+  const { cedula, cargo } = borrador.valor;
+  const nombre = nombreFijo ?? borrador.valor.nombre;
   const verbo = quien === 'recibe' ? 'recibe' : 'entrega';
   const avisoDoc = avisoCedula(cedula);
   const avisar = useRef(onEstado);
   avisar.current = onEstado;
   useEffect(() => {
     const falta = [...(nombre.trim() ? [] : [`el nombre de quien ${verbo}`]), ...(conTrazo ? [] : ['la firma'])];
-    avisar.current?.({ completo: falta.length === 0, algo: nombre.trim() !== '' || cedula.trim() !== '' || cargo.trim() !== '' || conTrazo, falta });
-  }, [nombre, cedula, cargo, conTrazo, verbo]);
+    avisar.current?.({ completo: falta.length === 0, algo: (!nombreFijo && (nombre.trim() !== '' || cedula.trim() !== '' || cargo.trim() !== '')) || conTrazo, falta });
+  }, [nombre, cedula, cargo, conTrazo, verbo, nombreFijo]);
   const { errores, limpiar, fallar } = useErrores();
   const idNombre = `${formulario}-nombre`;
   const idLienzo = `${formulario}-lienzo`;
@@ -116,27 +119,33 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
   useImperativeHandle(ref, () => ({
     validar: (enfocar = true) => {
       const fallos = [];
-      if (!nombre.trim()) fallos.push({ id: idNombre, mensaje: `Escribe el nombre de quien ${verbo}.` });
+      if (!nombreFijo && !nombre.trim()) fallos.push({ id: idNombre, mensaje: `Escribe el nombre de quien ${verbo}.` });
       if (!conTrazo) fallos.push({ id: idLienzo, mensaje: 'Falta la firma. Pídele que firme con el dedo.' });
       if (fallos.length || !lienzo.current) { fallar(fallos, enfocar); return null; }
-      return { png: exportarPng(lienzo.current), nombre: nombre.trim(), cedula: cedula.trim(), cargo: cargo.trim() };
+      return { png: exportarPng(lienzo.current), nombre: nombre.trim(), cedula: nombreFijo ? '' : cedula.trim(), cargo: nombreFijo ? '' : cargo.trim() };
     },
-    tieneAlgo: () => conTrazo || nombre.trim() !== '',
+    tieneAlgo: () => conTrazo || (!nombreFijo && nombre.trim() !== ''),
     terminar: () => borrador.terminar(),
   }));
 
   return (
     <>
-      <AvisoBorrador control={borrador} />
-      <Campo id={idNombre} etiqueta={`Nombre de quien ${verbo}`} obligatorio error={errores[idNombre]}>
-        <input id={idNombre} value={nombre} onChange={(e) => { borrador.poner({ nombre: e.target.value }); limpiar(idNombre); }} maxLength={120} placeholder="Ej: María Pérez" autoComplete="off" aria-invalid={!!errores[idNombre]} />
-      </Campo>
-      <Campo id={`${formulario}-cedula`} etiqueta="Cédula (opcional)" aviso={avisoDoc}>
-        <input id={`${formulario}-cedula`} value={cedula} onChange={(e) => borrador.poner({ cedula: e.target.value })} inputMode="numeric" maxLength={20} placeholder="Ej: 0912345678" autoComplete="off" />
-      </Campo>
-      <Campo id={`${formulario}-cargo`} etiqueta="Cargo (opcional)">
-        <input id={`${formulario}-cargo`} value={cargo} onChange={(e) => borrador.poner({ cargo: e.target.value })} maxLength={80} placeholder="Ej: Jefe de bodega" autoComplete="off" />
-      </Campo>
+      {nombreFijo ? (
+        <div className="cp-dato"><small>Firma de</small><span>{nombreFijo}</span></div>
+      ) : (
+        <>
+          <AvisoBorrador control={borrador} />
+          <Campo id={idNombre} etiqueta={`Nombre de quien ${verbo}`} obligatorio error={errores[idNombre]}>
+            <input id={idNombre} value={nombre} onChange={(e) => { borrador.poner({ nombre: e.target.value }); limpiar(idNombre); }} maxLength={120} placeholder="Ej: María Pérez" autoComplete="off" aria-invalid={!!errores[idNombre]} />
+          </Campo>
+          <Campo id={`${formulario}-cedula`} etiqueta="Cédula (opcional)" aviso={avisoDoc}>
+            <input id={`${formulario}-cedula`} value={cedula} onChange={(e) => borrador.poner({ cedula: e.target.value })} inputMode="numeric" maxLength={20} placeholder="Ej: 0912345678" autoComplete="off" />
+          </Campo>
+          <Campo id={`${formulario}-cargo`} etiqueta="Cargo (opcional)">
+            <input id={`${formulario}-cargo`} value={cargo} onChange={(e) => borrador.poner({ cargo: e.target.value })} maxLength={80} placeholder="Ej: Jefe de bodega" autoComplete="off" />
+          </Campo>
+        </>
+      )}
       <div className={`cp-campo${errores[idLienzo] ? ' cp-campo--error' : ''}`}>
         <label htmlFor={idLienzo}>Firma<Req /></label>
         <canvas
@@ -154,8 +163,10 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
 
 /** La firma en su propia ventana (la de entrega en origen, al salir). */
 export default function FirmaPad({
-  titulo, formulario, quien = 'entrega', onClose, onGuardar,
+  titulo, formulario, quien = 'entrega', nombreFijo, onClose, onGuardar,
 }: {
+  /** Si ya se sabe quién firma (equipo del viaje): solo se pide el trazo. */
+  nombreFijo?: string;
   titulo: string;
   /** Nombre del borrador (uno por firma: «firma-salida»). */
   formulario: string;
@@ -167,8 +178,8 @@ export default function FirmaPad({
   const [estado, setEstado] = useState<EstadoFirma>({ completo: false, algo: false, falta: [] });
   return (
     <Hoja titulo={titulo} onClose={onClose}>
-      <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
-      <FirmaCampos ref={campos} formulario={formulario} quien={quien} onEstado={setEstado} />
+      {!nombreFijo && <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>}
+      <FirmaCampos ref={campos} formulario={formulario} quien={quien} onEstado={setEstado} nombreFijo={nombreFijo} />
       <button type="button" className="cp-btn cp-btn--primario" disabled={!estado.completo} onClick={() => {
         const d = campos.current?.validar();
         if (!d) { if (!campos.current) irAlCampo(`${formulario}-nombre`); return; }
