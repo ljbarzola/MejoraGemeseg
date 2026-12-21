@@ -130,8 +130,13 @@ export class CacaoSupplierAdvancesService {
   private async findProveedor(id: number, companyId: number) {
     const supplier = await this.prisma.cacaoSupplier.findFirst({
       where: { id, companyId },
-      select: { id: true },
+      select: { id: true, esGenerico: true },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) {
+      throw new BadRequestException(
+        'Elige un proveedor real: «Sin proveedor» no recibe anticipos',
+      );
+    }
   }
 }

@@ -421,6 +421,9 @@ model CacaoSupplier {
   bankAccountNumber String?
   bankAccountHolder String?
   rating            Int? // 1 a 5
+  // Proveedor genérico «Sin proveedor» (2026-12-21): recibe los tickets que llegan sin proveedor hasta que se
+  // les asigna el real. Uno por empresa, creado cuando hace falta. Columna creada al arrancar.
+  esGenerico        Boolean @default(false)
   companyId    Int
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
@@ -513,6 +516,9 @@ model CacaoClient {
   contact     String?
   email       String?
   phone       String?
+  // RUC o cédula (2026-12-21). Columnas creadas al arrancar.
+  idType      String?
+  idNumber    String?
   companyId   Int
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
@@ -664,6 +670,12 @@ model CacaoReception {
   // Entrega en consignación: se le paga al proveedor después de venderla (2026-11-10). Solo es una
   // marca para listas e informe; no cambia las reglas de liquidar. Columna creada al arrancar.
   consigned        Boolean       @default(false)
+  // Calificación en % (2026-12-21): un solo porcentaje por ticket que descuenta peso al liquidar, además de
+  // humedad e impurezas (null = 0). Quién y cuándo se asignó el proveedor real a un ticket «Sin proveedor».
+  // Columnas creadas al arrancar, ver cacao-config.schema.ts.
+  calificacionPct     Float?
+  proveedorAsignadoAt DateTime?
+  proveedorAsignadoBy Int?
   // Cómo entró el ticket (2026-12-07): MANUAL (digitado) | IMPORTED (importado o sincronizado) | SCANNED
   // (escaneado). Las anteriores a este cambio quedan MANUAL. Una recepción que no es manual está protegida:
   // su peso no se edita y solo se corrigen tara y descuentos, con motivo. Columna creada al arrancar.
@@ -716,6 +728,8 @@ model CacaoSettlementLot {
   humidityPct       Float?
   impurityPct       Float?
   qualityPunishment Float?
+  // Calificación % aplicada al peso (2026-12-21). Columna creada al arrancar.
+  ratingPct         Float?
   netKg             Float?
   amount            Float?
   lot               CacaoLot        @relation(fields: [lotId], references: [id])

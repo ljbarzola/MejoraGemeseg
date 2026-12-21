@@ -1,3 +1,4 @@
+import '../../../components/common/select-flecha.css';
 import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
@@ -14,7 +15,7 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState({ name: '', country: '', contact: '', email: '', phone: '' });
+  const [form, setForm] = useState({ name: '', country: '', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
@@ -30,7 +31,7 @@ export default function ClientsPage() {
 
   function resetForm() {
     setErrorLista('');
-    setForm({ name: '', country: '', contact: '', email: '', phone: '' });
+    setForm({ name: '', country: '', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' });
     setEditingId(null);
     setShowForm(false);
     setError('');
@@ -41,21 +42,25 @@ export default function ClientsPage() {
     setSaving(true);
     setError('');
     try {
+      // Sin número no hay tipo de identificación que guardar.
+      const idNumber = form.idNumber.trim();
+      const datos = { ...form, idNumber: idNumber || null, idType: idNumber ? form.idType : null };
       if (editingId) {
-        await updateClient(editingId, form);
+        await updateClient(editingId, datos);
       } else {
-        await createClient(form);
+        await createClient(datos);
       }
       resetForm();
       load();
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo guardar el cliente. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
 
   function startEdit(c: any) {
     setErrorLista('');
-    setForm({ name: c.name, country: c.country || '', contact: c.contact || '', email: c.email || '', phone: c.phone || '' });
+    setForm({ name: c.name, country: c.country || '', contact: c.contact || '', email: c.email || '', phone: c.phone || '', idType: c.idType || 'RUC', idNumber: c.idNumber || '' });
     setEditingId(c.id);
     setError('');
     setShowForm(true);
@@ -82,6 +87,7 @@ export default function ClientsPage() {
     ordenInicial: 'nombre',
     principal: { key: 'nombre', filtro: { tipo: 'texto', getValue: (c) => c.name }, ancho: 220, label: 'Nombre', clase: 'tasks-table-title', orden: (c) => c.name, celda: (c) => c.name },
     columnas: [
+      { key: 'identificacion', filtro: { tipo: 'texto', getValue: (c) => c.idNumber }, excel: { valor: (c) => (c.idNumber ? `${c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''} ${c.idNumber}`.trim() : '') }, ancho: 190, label: 'RUC o cédula', orden: (c) => c.idNumber, celda: (c) => (c.idNumber ? <span><span style={{ color: '#718096', fontSize: 11, marginRight: 4 }}>{c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''}</span>{c.idNumber}</span> : '—') },
       { key: 'pais', filtro: { tipo: 'valores', vacio: 'Sin país', getValues: (c) => c.country }, ancho: 120, label: 'País', orden: (c) => c.country, celda: (c) => c.country || '—' },
       { key: 'contacto', filtro: { tipo: 'texto', getValue: (c) => c.contact }, ancho: 160, label: 'Contacto', orden: (c) => c.contact, celda: (c) => c.contact || '—' },
       { key: 'email', filtro: { tipo: 'texto', getValue: (c) => c.email }, ancho: 220, label: 'Email', orden: (c) => c.email, celda: (c) => c.email || '—' },
@@ -137,6 +143,21 @@ export default function ClientsPage() {
             <div className="form-group">
               <label htmlFor="cli-pais">País</label>
               <input id="cli-pais" type="text" maxLength={80} autoComplete="off" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="cli-idtipo">Tipo de identificación</label>
+              <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
+                <option value="RUC">RUC</option>
+                <option value="CEDULA">Cédula</option>
+                <option value="PASAPORTE">Pasaporte</option>
+                <option value="OTRO">Otro</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="cli-idnumero">RUC o cédula</label>
+              <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} />
             </div>
           </div>
           <div className="form-row">

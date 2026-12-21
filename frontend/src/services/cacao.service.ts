@@ -128,6 +128,7 @@ export const updateCacaoConfig = (data: { plazoPagoDias?: number; plazoCobroDias
 export const closeReception = (id: number, reason: string) => api.post(`/cacao/receptions/${id}/close`, { reason }).then(r => r.data);
 export const reopenReception = (id: number) => api.post(`/cacao/receptions/${id}/reopen`).then(r => r.data);
 // Ponerle precio ($/kg) a una entrega que entró sin precio (quien opera la báscula no ve dinero); solo CACAO_PAGOS
+export const assignReceptionSupplier = (id: number, supplierId: number) => api.post(`/cacao/receptions/${id}/proveedor`, { supplierId }).then(r => r.data);
 export const setReceptionPrice = (id: number, price: number) => api.post(`/cacao/receptions/${id}/precio`, { price }).then(r => r.data);
 
 // Compras de un periodo para el dashboard: `desde` y `hasta` son días AAAA-MM-DD (ambos incluidos)

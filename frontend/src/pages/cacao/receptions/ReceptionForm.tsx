@@ -35,6 +35,8 @@ export default function ReceptionForm() {
   const [form, setForm] = useState({
     date: getTodayLocal(),
     supplierId: '',
+    // El ticket llegó sin proveedor identificado: queda «Sin proveedor» hasta asignarle el real.
+    sinProveedor: false,
     puntoId: '',
     guideNumber: '',
     unitOfMeasure: 'KG',
@@ -47,6 +49,8 @@ export default function ReceptionForm() {
     tare: '',
     humidity: '',
     impurities: '',
+    // Calificación %: un solo porcentaje que descuenta peso al liquidar (opcional).
+    calificacionPct: '',
     provisionalPrice: '',
     differential: '',
     qualityId: '',
@@ -181,7 +185,7 @@ export default function ReceptionForm() {
 
   async function handleSubmit() {
     const errors: Record<string, boolean> = {};
-    if (!form.supplierId) errors.supplierId = true;
+    if (!form.sinProveedor && !form.supplierId) errors.supplierId = true;
     if (puntos.length > 0 && !form.puntoId) errors.puntoId = true;
     if (!form.guideNumber) errors.guideNumber = true;
     if (!porTandas && !form.grossWeight) errors.grossWeight = true;
@@ -237,7 +241,8 @@ export default function ReceptionForm() {
         confirmPriceOutOfRange: precioConfirmado || undefined,
         consigned: form.consigned || undefined,
         date: form.date,
-        supplierId: Number(form.supplierId),
+        ...(form.sinProveedor ? { sinProveedor: true } : { supplierId: Number(form.supplierId) }),
+        calificacionPct: Number(form.calificacionPct) > 0 ? Number(form.calificacionPct) : undefined,
         puntoId: form.puntoId ? Number(form.puntoId) : undefined,
         guideNumber: form.guideNumber,
         unitOfMeasure: form.unitOfMeasure,
@@ -297,11 +302,15 @@ export default function ReceptionForm() {
             </div>
             <div className="form-group">
               <label htmlFor="rec-1">Proveedor *</label>
-              <select id="rec-1" ref={supplierRef} value={form.supplierId} onChange={(e) => { setField('supplierId', e.target.value); clearFieldError('supplierId'); }} className={`select-flecha ${fieldErrors.supplierId ? 'input-error' : ''}`}>
-                <option value="">Seleccionar proveedor...</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              <select id="rec-1" ref={supplierRef} value={form.supplierId} disabled={form.sinProveedor} onChange={(e) => { setField('supplierId', e.target.value); clearFieldError('supplierId'); }} className={`select-flecha ${fieldErrors.supplierId ? 'input-error' : ''}`}>
+                <option value="">{form.sinProveedor ? 'Sin proveedor todavía' : 'Seleccionar proveedor...'}</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.idNumber ? ` · ${s.idNumber}` : ''}</option>)}
               </select>
               {fieldErrors.supplierId && <span className="field-error">Este campo es requerido</span>}
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', marginTop: '6px', fontSize: '13px' }}>
+                <input type="checkbox" checked={form.sinProveedor} onChange={(e) => { isDirty.current = true; clearFieldError('supplierId'); setForm((prev) => ({ ...prev, sinProveedor: e.target.checked, supplierId: e.target.checked ? '' : prev.supplierId })); }} />
+                Sin proveedor todavía (se asigna en Recepciones antes de liquidar)
+              </label>
             </div>
           </div>
           {puntos.length > 0 && (
@@ -531,6 +540,13 @@ export default function ReceptionForm() {
             <div className="form-group">
               <label htmlFor="rec-14">Impurezas %</label>
               <input id="rec-14" type="number" step="0.0001" min="0" max="20" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
+            </div>
+          </div>
+          <div className="form-row">
+            <div className="form-group">
+              <label htmlFor="rec-14b">Calificación %</label>
+              <input id="rec-14b" type="number" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} />
+              <span style={{ fontSize: '11px', color: '#718096' }}>Opcional. Un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas.</span>
             </div>
           </div>
 

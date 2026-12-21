@@ -29,6 +29,7 @@ import { CloseReceptionDto } from './dto/close-reception.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { SetReceptionPriceDto } from './dto/set-price.dto';
+import { AssignSupplierDto } from './dto/assign-supplier.dto';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
@@ -125,6 +126,24 @@ export class CacaoReceptionsController {
       dto.confirmPriceOutOfRange = undefined;
     }
     return this.service.create(dto, req.user.companyId, req.user.userId);
+  }
+
+  /** Asigna el proveedor real a un ticket que entró «Sin proveedor» (admin o gerente). */
+  @Post(':id/proveedor')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @Section('CACAO', 'write')
+  asignarProveedor(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignSupplierDto,
+    @Req() req: any,
+  ) {
+    return this.service.asignarProveedor(
+      id,
+      req.user.companyId,
+      req.user.userId,
+      dto.supplierId,
+    );
   }
 
   /** Le pone precio a una entrega que entró sin precio (solo con el permiso de Pagos y cobros). */

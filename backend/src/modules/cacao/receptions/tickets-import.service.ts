@@ -22,6 +22,7 @@ import {
   CacaoRecepcionImportadaService,
   type TicketImportado,
 } from './recepcion-importada.service';
+import { proveedorSinProveedor } from '../common/proveedor-generico.util';
 
 /** Hasta cuántos tickets entran en una importación (cada uno crea lote, recepción y kárdex). */
 export const MAX_FILAS_TICKETS = 500;
@@ -57,7 +58,7 @@ const PERFILES: Record<string, string> = {
 export const COLUMNAS_TICKETS: ColumnaImportacion[] = [
   { clave: 'ticketNumber', titulo: 'Número de ticket', requerida: true, ancho: 20, alias: ['Ticket', 'Nro. de ticket', 'N° ticket'], nota: 'El número que imprimió la báscula. No se puede repetir: si ya está registrado, la fila se salta. Hasta 40 caracteres.', ejemplo: 'EJEMPLO-T-0001' },
   { clave: 'date', titulo: 'Fecha', requerida: true, ancho: 14, alias: ['Fecha de recepción', 'Fecha de pesaje'], nota: 'Día de la entrega: dd/mm/aaaa (o una fecha de Excel). No puede ser futura.', ejemplo: '05/12/2026' },
-  { clave: 'supplierId', titulo: 'Identificación del proveedor', requerida: true, ancho: 26, alias: ['Identificacion', 'Cédula/RUC', 'RUC', 'Cédula del proveedor'], nota: 'Cédula, RUC o pasaporte del proveedor tal como está en su ficha. El proveedor debe existir: impórtalo antes.', ejemplo: '0912345678' },
+  { clave: 'supplierId', titulo: 'Identificación del proveedor', ancho: 26, alias: ['Identificacion', 'Cédula/RUC', 'RUC', 'Cédula del proveedor'], nota: 'Cédula, RUC o pasaporte del proveedor tal como está en su ficha. El proveedor debe existir: impórtalo antes. Si el ticket llegó sin proveedor, déjala vacía: queda «Sin proveedor» hasta que se lo asignes en Recepciones.', ejemplo: '0912345678' },
   { clave: 'quality', titulo: 'Calidad', requerida: true, ancho: 22, nota: 'Nombre de una calidad ya creada en Configuración → Calidades.', ejemplo: 'Fino de aroma' },
   { clave: 'punto', titulo: 'Punto de acopio', ancho: 22, alias: ['Punto', 'Sucursal'], nota: 'Nombre del punto donde se recibió. Si tu empresa tiene varios puntos, es obligatorio; con uno solo se usa ese; sin puntos se deja vacío.', ejemplo: 'Centro de acopio' },
   { clave: 'unit', titulo: 'Unidad', requerida: true, ancho: 12, alias: ['Unidad de medida', 'UM'], lista: ['QQ', 'LB', 'KG', 'TON', 'SACO'], nota: 'Unidad en la que vienen el peso bruto y la tara: QQ (quintal = 100 libras), LB (libra), KG (kilo), TON (tonelada) o SACO (peso del saco configurado).', ejemplo: 'LB' },
@@ -65,6 +66,7 @@ export const COLUMNAS_TICKETS: ColumnaImportacion[] = [
   { clave: 'tare', titulo: 'Tara', ancho: 12, nota: 'Peso de los sacos o del vehículo, en la misma unidad. Si queda vacío, 0.', ejemplo: '100' },
   { clave: 'humidity', titulo: 'Humedad (%)', ancho: 14, alias: ['Humedad'], nota: 'De 0 a 100. Si queda vacío, 0.', ejemplo: '8,5' },
   { clave: 'impurities', titulo: 'Impurezas (%)', ancho: 15, alias: ['Impurezas'], nota: 'De 0 a 100. Si queda vacío, 0.', ejemplo: '1' },
+  { clave: 'rating', titulo: 'Calificación (%)', ancho: 16, alias: ['Calificacion', 'Calificación %', 'Castigo'], nota: 'Opcional. Un solo porcentaje que descuenta peso al liquidar, además de humedad e impurezas (de 0 a 99,99). Si queda vacío, 0.', ejemplo: '0,5' },
   { clave: 'guide', titulo: 'Guía de remisión', ancho: 20, alias: ['Guia', 'Nro. guía'], nota: 'Opcional. Si queda vacía se usa el número de ticket.', ejemplo: 'GR-001-000123' },
   { clave: 'price', titulo: 'Precio provisional ($/kg)', ancho: 22, alias: ['Precio provisional', 'Precio'], nota: 'En dólares por KILO. Si la fila no trae precio se usa el precio fijo de la calidad; si la calidad tampoco tiene precio configurado, la fila NO se importa (nunca se crea un lote a costo $0).', ejemplo: '4,20' },
   { clave: 'profile', titulo: 'Perfil de pesaje', ancho: 16, alias: ['Perfil'], lista: ['Bultos', 'Báscula'], nota: 'Opcional: Bultos o Báscula.', ejemplo: 'Báscula' },
@@ -126,8 +128,11 @@ export function validarTicket(
 
   const idTexto = texto(c.supplierId, 'La identificación del proveedor', 40);
   if (idTexto.error) return error(idTexto.error);
-  if (!idTexto.valor) return error('Falta la identificación del proveedor');
-  const proveedor = cat.proveedores.get(idTexto.valor.replace(/\s/g, '').toUpperCase());
+  // Sin identificación: el ticket entra «Sin proveedor» (id 0 = se resuelve al guardar) y se asigna después.
+  const sinProveedor = !idTexto.valor;
+  const proveedor = sinProveedor
+    ? { id: 0, name: 'Sin proveedor' }
+    : cat.proveedores.get((idTexto.valor as string).replace(/\s/g, '').toUpperCase());
 
   const fecha = aFecha(c.date);
   if (fecha === null) return error('Falta la fecha');
@@ -171,7 +176,13 @@ export function validarTicket(
   if (impurezas === undefined) return fallo('Las impurezas no son un número');
   if ((impurezas ?? 0) < 0 || (impurezas ?? 0) > 100) return fallo('Las impurezas deben ir de 0 a 100');
 
+  const calificacion = aNumero(c.rating);
+  if (calificacion === undefined) return fallo('La calificación no es un número');
+  if ((calificacion ?? 0) < 0 || (calificacion ?? 0) >= 100) return fallo('La calificación debe ir de 0 a menos de 100');
+  if ((humedad ?? 0) + (impurezas ?? 0) + (calificacion ?? 0) >= 100) return fallo('Humedad, impurezas y calificación no pueden sumar 100% o más');
+
   const avisos: string[] = [];
+  if (sinProveedor) avisos.push('Sin proveedor: se registra como «Sin proveedor» y se asigna en Recepciones');
 
   // Punto de acopio
   let puntoId: number | null = null;
@@ -259,6 +270,7 @@ export function validarTicket(
       tare: tara ?? 0,
       humidity: humedad ?? 0,
       impurities: impurezas ?? 0,
+      calificacionPct: calificacion ?? 0,
       provisionalPrice: precio,
       guideNumber: guia.valor,
       weighingProfile: perfil,
@@ -386,8 +398,13 @@ export class CacaoTicketsImportService {
               await tx.$executeRaw`SELECT pg_advisory_xact_lock(7102, ${companyId})`;
               const resultado = await this.analizar(tx, companyId, tabla.filas);
               let n = 0;
+              let sinProveedorId: number | null = null;
               for (const r of resultado) {
                 if (r.estado !== 'VALIDA' || !r.datos) continue;
+                if (r.datos.supplierId === 0) {
+                  sinProveedorId ??= (await proveedorSinProveedor(tx, companyId)).id;
+                  r.datos.supplierId = sinProveedorId;
+                }
                 await this.importada.crear(tx, companyId, userId, r.datos);
                 n++;
               }

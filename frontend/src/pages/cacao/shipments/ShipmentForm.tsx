@@ -234,7 +234,7 @@ export default function ShipmentForm() {
               <label htmlFor="emb-1">Cliente *</label>
               <select id="emb-1" value={form.clientId} onChange={(e) => setField('clientId', e.target.value)}>
                 <option value="">Seleccionar...</option>
-                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}{c.idNumber ? ` · ${c.idNumber}` : ''}</option>)}
               </select>
             </div>
           </div>

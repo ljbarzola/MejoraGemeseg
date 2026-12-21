@@ -12,6 +12,7 @@ import { CacaoConfigService } from '../config/cacao-config.service';
 import { ESTADOS_QUE_LIBERAN_LOTE } from '../common/liquidado.util';
 import { saldoAnticipos } from '../common/anticipos.util';
 import { TOLERANCIA_MONTO } from '../common/payment.dto';
+import { MSG_ASIGNA_PROVEEDOR } from '../common/proveedor-generico.util';
 
 // Los estados que dejan libre el peso de un lote viven en ../common/liquidado.util.ts.
 export { ESTADOS_QUE_LIBERAN_LOTE };
@@ -32,10 +33,13 @@ export function calcularLoteLiquidacion(
   impurityPct: number,
   qualityPunishment: number,
   averageCost: number,
+  ratingPct = 0,
 ) {
   const humidityKg = round4(quantityKg * (humidityPct / 100));
   const impurityKg = round4(quantityKg * (impurityPct / 100));
-  const discountKg = round4(humidityKg + impurityKg);
+  // Calificación %: un solo porcentaje por ticket que descuenta peso, además de humedad e impurezas.
+  const ratingKg = round4(quantityKg * (ratingPct / 100));
+  const discountKg = round4(humidityKg + impurityKg + ratingKg);
   const netKg = round4(quantityKg - discountKg);
   const effectiveCost = Math.max(0, averageCost - qualityPunishment);
   const amount = round2(netKg * effectiveCost);
@@ -48,7 +52,12 @@ export function calcularLoteLiquidacion(
  * pre-llenar el descuento de la liquidación; la calidad solo es el respaldo si no hay medición.
  */
 export function medidoDeRecepciones(
-  receptions: { netWeight: number; humidity: number; impurities: number }[],
+  receptions: {
+    netWeight: number;
+    humidity: number;
+    impurities: number;
+    calificacionPct?: number | null;
+  }[],
 ) {
   // Solo cuentan las recepciones con la medición completa (si falta, se usa el % de la calidad).
   const medidas = receptions.filter(
@@ -58,7 +67,15 @@ export function medidoDeRecepciones(
   if (medidas.length === 0 || total <= 0) return null;
   const pond = (campo: 'humidity' | 'impurities') =>
     round2(medidas.reduce((s, r) => s + r[campo] * r.netWeight, 0) / total);
-  return { humidityPct: pond('humidity'), impurityPct: pond('impurities') };
+  const ratingPct = round2(
+    medidas.reduce((s, r) => s + (r.calificacionPct ?? 0) * r.netWeight, 0) /
+      total,
+  );
+  return {
+    humidityPct: pond('humidity'),
+    impurityPct: pond('impurities'),
+    ratingPct,
+  };
 }
 
 @Injectable()
@@ -118,6 +135,7 @@ export class CacaoSettlementsService {
                     netWeight: true,
                     humidity: true,
                     impurities: true,
+                    calificacionPct: true,
                   },
                 },
               },
@@ -168,6 +186,7 @@ export class CacaoSettlementsService {
       where: { id: supplierId, companyId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) throw new BadRequestException(MSG_ASIGNA_PROVEEDOR);
 
     const lots = await this.prisma.cacaoLot.findMany({
       where: {
@@ -244,6 +263,8 @@ export class CacaoSettlementsService {
       where: { id: dto.supplierId, companyId },
     });
     if (!supplier) throw new BadRequestException('Proveedor no encontrado');
+    // Un ticket «Sin proveedor» no se liquida: primero se le asigna el proveedor real.
+    if (supplier.esGenerico) throw new BadRequestException(MSG_ASIGNA_PROVEEDOR);
 
     const periodStart = new Date(dto.periodStart);
     const periodEnd = new Date(dto.periodEnd);
@@ -328,9 +349,11 @@ export class CacaoSettlementsService {
           input.humidityPct ?? medido?.humidityPct ?? lot.quality.humidityDiscount;
         const impurityPct =
           input.impurityPct ?? medido?.impurityPct ?? lot.quality.impurityDiscount;
-        if (humidityPct + impurityPct >= 100) {
+        // Calificación %: lo que la persona escribió; si no, la del ticket (promedio ponderado); si no, 0.
+        const ratingPct = input.ratingPct ?? medido?.ratingPct ?? 0;
+        if (humidityPct + impurityPct + ratingPct >= 100) {
           throw new BadRequestException(
-            `Los descuentos del lote ${lot.code} no pueden sumar 100% o más`,
+            `Los descuentos del lote ${lot.code} (humedad, impurezas y calificación) no pueden sumar 100% o más`,
           );
         }
         const qualityPunishment = input.qualityPunishment ?? 0;
@@ -340,6 +363,7 @@ export class CacaoSettlementsService {
           impurityPct,
           qualityPunishment,
           lot.averageCost,
+          ratingPct,
         );
         return {
           lotId: lot.id,
@@ -347,6 +371,7 @@ export class CacaoSettlementsService {
           unitCost: lot.averageCost,
           humidityPct,
           impurityPct,
+          ratingPct,
           qualityPunishment,
           netKg: calc.netKg,
           amount: calc.amount,
@@ -423,6 +448,7 @@ export class CacaoSettlementsService {
               unitCost: l.unitCost,
               humidityPct: l.humidityPct,
               impurityPct: l.impurityPct,
+              ratingPct: l.ratingPct,
               qualityPunishment: l.qualityPunishment,
               netKg: l.netKg,
               amount: l.amount,

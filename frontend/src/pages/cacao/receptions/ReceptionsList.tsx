@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate } from 'react-router-dom';
-import { getReceptions, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
+import { getReceptions, getSuppliers, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
@@ -60,6 +60,8 @@ export default function ReceptionsList() {
   const puedePonerPrecio = canWrite('CACAO_PAGOS');
   // Entrega que se registró sin precio (la calidad es de precio provisional y quien la registró no ve dinero).
   const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; error: string; guardando: boolean } | null>(null);
+  // Ticket que entró «Sin proveedor»: se le asigna el real antes de liquidar.
+  const [asignando, setAsignando] = useState<{ rec: any; proveedores: any[] | null; supplierId: string; error: string; guardando: boolean } | null>(null);
   const [receptions, setReceptions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -148,6 +150,34 @@ export default function ReceptionsList() {
     }
   }
 
+  async function abrirAsignar(r: any) {
+    setAsignando({ rec: r, proveedores: null, supplierId: '', error: '', guardando: false });
+    try {
+      const lista = await getSuppliers();
+      setAsignando((a) => (a ? { ...a, proveedores: lista } : a));
+    } catch (err) {
+      console.error(err);
+      setAsignando((a) => (a ? { ...a, proveedores: [], error: apiErrorMessage(err, 'No se pudo cargar la lista de proveedores. Inténtalo de nuevo.') } : a));
+    }
+  }
+
+  async function guardarAsignacion() {
+    if (!asignando) return;
+    if (!asignando.supplierId) {
+      setAsignando({ ...asignando, error: 'Elige el proveedor de este ticket' });
+      return;
+    }
+    setAsignando({ ...asignando, guardando: true, error: '' });
+    try {
+      await assignReceptionSupplier(asignando.rec.id, Number(asignando.supplierId));
+      setAsignando(null);
+      await load();
+    } catch (err) {
+      console.error(err);
+      setAsignando((a) => (a ? { ...a, guardando: false, error: apiErrorMessage(err, 'No se pudo asignar el proveedor. Inténtalo de nuevo.') } : a));
+    }
+  }
+
   function pedirMotivo() {
     if (!corrigiendo) return;
     const { rec, tare, humidity, impurities } = corrigiendo;
@@ -194,6 +224,8 @@ export default function ReceptionsList() {
     }
   }
 
+  const sinProveedor = receptions.filter((r) => r.supplier?.esGenerico && !r.voidedAt && !r.closedAt).length;
+
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
     clave: 'recepciones',
     filas: receptions,
@@ -203,7 +235,7 @@ export default function ReceptionsList() {
     direccionInicial: 'desc',
     principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime(), celda: (r) => formatDateEc(r.date) },
     columnas: [
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 200, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => r.supplier?.name || '—' },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 200, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <span className="status-badge" style={{ backgroundColor: '#feebc8', color: '#9c4221' }} title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</span> : (r.supplier?.name || '—')) },
       { key: 'punto', filtro: { tipo: 'valores', vacio: 'Sin punto', getValues: (r) => r.punto?.nombre }, ancho: 150, label: 'Punto de acopio', orden: (r) => r.punto?.nombre, celda: (r) => r.punto?.nombre || '—' },
       { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 130, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => r.guideNumber },
       { key: 'ticket', filtro: { tipo: 'texto', getValue: (r) => r.ticketNumber }, ancho: 130, label: 'Ticket', orden: (r) => r.ticketNumber, celda: (r) => r.ticketNumber || '—' },
@@ -245,6 +277,7 @@ export default function ReceptionsList() {
       { key: 'neto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 170, label: 'Peso Neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, '#2b6cb0', true) },
       { key: 'humedad', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.humidity }, excel: { tipo: 'porcentaje', titulo: 'Humedad (%)' }, label: 'Humedad %', orden: (r) => r.humidity, celda: (r) => `${r.humidity}%` },
       { key: 'impurezas', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.impurities }, excel: { tipo: 'porcentaje', titulo: 'Impurezas (%)' }, label: 'Impurezas %', orden: (r) => r.impurities, celda: (r) => `${r.impurities}%` },
+      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, label: 'Calificación %', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
       { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, label: 'Precio Prov.', orden: (r) => r.provisionalPrice, celda: (r) => `$${r.provisionalPrice.toFixed(2)}` },
       {
         key: 'lote', filtro: { tipo: 'valores', vacio: 'Sin lote', getValues: (r) => r.lot?.code }, ancho: 150,
@@ -288,7 +321,9 @@ export default function ReceptionsList() {
     acciones: (r) => {
       if (r.voidedAt) return null;
       let principal = null;
-      if (r.closedAt) {
+      if (r.supplier?.esGenerico) {
+        principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Asignar proveedor: este ticket no tiene proveedor y no se puede liquidar sin uno" aria-label="Asignar proveedor" onClick={() => requiere('asigne el proveedor de un ticket', () => abrirAsignar(r))}>Asignar</button>;
+      } else if (r.closedAt) {
         principal = <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('reabra entregas cerradas', () => setReabriendo(r))}>Reabrir</button>;
       } else if (estadoLiquidacionEntrega(r).orden !== 2) {
         principal = (
@@ -358,6 +393,12 @@ export default function ReceptionsList() {
 
       <ErrorBanner mensaje={error} />
 
+      {sinProveedor > 0 && (
+        <div className="auth-error-banner" style={{ background: '#fffaf0', color: '#7b341e', border: '1px solid #fbd38d' }} role="status">
+          {sinProveedor === 1 ? 'Hay 1 ticket sin proveedor' : `Hay ${sinProveedor} tickets sin proveedor`}: no se pueden liquidar hasta asignarles el proveedor real (botón «Asignar» en su fila; filtra la columna Proveedor por «Sin proveedor» para verlos juntos).
+        </div>
+      )}
+
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando recepciones...</div>
@@ -425,6 +466,25 @@ export default function ReceptionsList() {
           onClose={() => setImportando(false)}
           onDone={() => { void load(); }}
         />
+      )}
+      {asignando && (
+        <FormModal
+          title="Asignar proveedor al ticket"
+          descripcion={`Ticket ${asignando.rec.ticketNumber || asignando.rec.guideNumber}: llegó sin proveedor. Elige el proveedor real; después se liquida como cualquier otro. Queda registrado quién lo asignó y cuándo.`}
+          submitLabel="Asignar proveedor"
+          saving={asignando.guardando}
+          error={asignando.error}
+          onClose={() => setAsignando(null)}
+          onSubmit={guardarAsignacion}
+        >
+          <div className="form-group">
+            <label htmlFor="rec-asignar">Proveedor *</label>
+            <select id="rec-asignar" className="select-flecha" value={asignando.supplierId} disabled={asignando.proveedores === null} onChange={(e) => setAsignando({ ...asignando, supplierId: e.target.value, error: '' })}>
+              <option value="">{asignando.proveedores === null ? 'Cargando proveedores...' : 'Seleccionar proveedor...'}</option>
+              {(asignando.proveedores ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.idNumber ? ` · ${p.idNumber}` : ''}</option>)}
+            </select>
+          </div>
+        </FormModal>
       )}
       {poniendoPrecio && (
         <FormModal

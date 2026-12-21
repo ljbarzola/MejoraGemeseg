@@ -45,8 +45,9 @@ export class CacaoSuppliersService {
 
   /** `conDinero`: solo con el permiso de Pagos y cobros (CACAO_PAGOS) se calcula y se manda el saldo de anticipos. */
   async findAll(companyId: number, conDinero = true) {
+    // «Sin proveedor» (genérico) no es un proveedor de verdad: no sale en la lista ni en los selectores.
     const proveedores = await this.prisma.cacaoSupplier.findMany({
-      where: { companyId },
+      where: { companyId, esGenerico: false },
       orderBy: { name: 'asc' },
     });
     // Cuántos documentos tiene cada uno, para mostrarlo en la lista sin pedirlos todos.
@@ -82,6 +83,9 @@ export class CacaoSuppliersService {
       where: { id, companyId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) {
+      throw new BadRequestException('«Sin proveedor» es de uso interno: no se edita');
+    }
     const data = this.normalizar(dto);
     await this.assertIdentificacionLibre(data.idNumber, companyId, id);
     return this.prisma.cacaoSupplier.update({ where: { id }, data });
@@ -92,6 +96,9 @@ export class CacaoSuppliersService {
       where: { id, companyId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) {
+      throw new BadRequestException('«Sin proveedor» es de uso interno: no se elimina');
+    }
     // Con entregas o liquidaciones a su nombre no se borra: se perdería el rastro de lo comprado.
     const [recepciones, liquidaciones] = await Promise.all([
       this.prisma.cacaoReception.count({ where: { supplierId: id } }),

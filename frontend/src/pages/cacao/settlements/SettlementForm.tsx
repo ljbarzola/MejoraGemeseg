@@ -1,3 +1,4 @@
+import '../../../components/common/select-flecha.css';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getSuppliers, getAvailableLots, createSettlement, getNextSettlementId, getCacaoConfig, getSupplierAdvances } from '../../../services/cacao.service';
@@ -28,6 +29,8 @@ interface LotSelection {
   quantity: string;
   humidityPct: number | null;
   impurityPct: number | null;
+  // Calificación %: un solo porcentaje por ticket que descuenta peso (null = la del ticket).
+  ratingPct: number | null;
   qualityPunishment: number;
 }
 
@@ -39,6 +42,7 @@ function descuentoPropuesto(lot: any) {
   return {
     humedad: lot.measured?.humidityPct ?? lot.quality?.humidityDiscount ?? 0,
     impurezas: lot.measured?.impurityPct ?? lot.quality?.impurityDiscount ?? 0,
+    calificacion: lot.measured?.ratingPct ?? 0,
     deMedicion: !!lot.measured,
   };
 }
@@ -167,7 +171,7 @@ export default function SettlementForm() {
 
   function addLot() {
     isDirty.current = true;
-    setSelectedLots([...selectedLots, { lotId: 0, quantity: '', humidityPct: null, impurityPct: null, qualityPunishment: 0 }]);
+    setSelectedLots([...selectedLots, { lotId: 0, quantity: '', humidityPct: null, impurityPct: null, ratingPct: null, qualityPunishment: 0 }]);
   }
 
   function updateLot(index: number, field: string, value: any) {
@@ -181,6 +185,7 @@ export default function SettlementForm() {
         const d = descuentoPropuesto(lot);
         updated[index].humidityPct = d.humedad;
         updated[index].impurityPct = d.impurezas;
+        updated[index].ratingPct = d.calificacion;
         updated[index].qualityPunishment = 0;
       }
     } else {
@@ -197,6 +202,7 @@ export default function SettlementForm() {
       const d = descuentoPropuesto(lot);
       updated[index].humidityPct = d.humedad;
       updated[index].impurityPct = d.impurezas;
+      updated[index].ratingPct = d.calificacion;
       updated[index].qualityPunishment = 0;
       setSelectedLots(updated);
     }
@@ -217,7 +223,9 @@ export default function SettlementForm() {
     const iPct = sl.impurityPct ?? propuesto.impurezas;
     const humidityDiscount = round4(qty * (hPct / 100));
     const impurityDiscount = round4(qty * (iPct / 100));
-    const totalDiscount = round4(humidityDiscount + impurityDiscount);
+    const rPct = sl.ratingPct ?? propuesto.calificacion;
+    const ratingDiscount = round4(qty * (rPct / 100));
+    const totalDiscount = round4(humidityDiscount + impurityDiscount + ratingDiscount);
     const netWeightAfterDiscount = round4(qty - totalDiscount);
     const avgCost = lot.averageCost || 0;
     const punishment = sl.qualityPunishment || 0;
@@ -242,6 +250,9 @@ export default function SettlementForm() {
       lotFixedPrice: lot.fixedPrice ?? null,
       impurityPct: iPct,
       impurityDiscountKg: impurityDiscount,
+      ratingPct: rPct,
+      ratingDiscountKg: ratingDiscount,
+      defaultRatingPct: propuesto.calificacion,
       defaultImpurityPct: propuesto.impurezas,
       qualityImpurityPct: q.impurityDiscount,
       qualityPunishment: punishment,
@@ -350,6 +361,7 @@ export default function SettlementForm() {
           quantity: Number(sl.quantity),
           humidityPct: sl.humidityPct ?? undefined,
           impurityPct: sl.impurityPct ?? undefined,
+          ratingPct: sl.ratingPct ?? undefined,
           qualityPunishment: sl.qualityPunishment || 0,
         })),
       });
@@ -422,9 +434,9 @@ export default function SettlementForm() {
             </div>
             <div className="form-group">
               <label htmlFor="liq-1">Proveedor *</label>
-              <select id="liq-1" value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}>
+              <select id="liq-1" className="select-flecha" value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}>
                 <option value="">Seleccionar proveedor...</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.idNumber ? ` · ${s.idNumber}` : ''}</option>)}
               </select>
             </div>
           </div>
@@ -464,7 +476,7 @@ export default function SettlementForm() {
                 const exceeds = lot && Number(sl.quantity) > lot.netWeight + 0.001;
                 return (
                   <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '10px' }}>
-                    <select value={sl.lotId} onChange={(e) => updateLot(i, 'lotId', e.target.value)} style={{ flex: 2, borderColor: isDuplicate || exceeds ? '#e53e3e' : undefined }}>
+                    <select className="select-flecha" value={sl.lotId} onChange={(e) => updateLot(i, 'lotId', e.target.value)} style={{ flex: 2, borderColor: isDuplicate || exceeds ? '#e53e3e' : undefined }}>
                       <option value="">Seleccionar lote...</option>
                       {availableLots
                         .filter((l: any) => !selectedLots.some((s, si) => si !== i && s.lotId === l.id))
@@ -487,7 +499,7 @@ export default function SettlementForm() {
             <>
               <div className="form-section-title">Desglose por Lote (Descuentos Editables)</div>
               <div style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '12px', color: '#975a16', marginBottom: '12px' }}>
-                <strong>💡</strong> Los descuentos de humedad e impurezas vienen prellenados con lo <strong>medido en la recepción</strong> (el ticket de pesaje); si un lote no trae medición, con los de su calidad. Debajo de cada casilla se ve de dónde viene cada porcentaje y puedes editarlo por lote. El «Castigo» es una deducción adicional en $/kg. Peso neto = peso × (1 − descuento %).
+                <strong>💡</strong> Los descuentos de humedad e impurezas vienen prellenados con lo <strong>medido en la recepción</strong> (el ticket de pesaje); si un lote no trae medición, con los de su calidad. Debajo de cada casilla se ve de dónde viene cada porcentaje y puedes editarlo por lote. La «Calificación %» es un solo porcentaje por ticket que también descuenta peso (viene del ticket). El «Castigo» es otra deducción, en $/kg. Peso neto = peso × (1 − humedad % − impurezas % − calificación %).
               </div>
               <div className="tasks-table-wrapper" style={{ overflowX: 'auto' }}>
                 <table className="tasks-table">
@@ -498,6 +510,7 @@ export default function SettlementForm() {
                       <th>Peso (kg)</th>
                       <th>Humedad %</th>
                       <th>Impurezas %</th>
+                      <th>Calificación %</th>
                       <th>Castigo $/kg</th>
                       <th>Desc. Total</th>
                       <th>Peso Neto</th>
@@ -543,6 +556,22 @@ export default function SettlementForm() {
                           </div>
                           <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.impurityDiscountKg.toFixed(1)} kg</div>
                           <div style={{ fontSize: '10px', color: '#718096' }}>{b.measuredImpurityPct !== null ? `Medido: ${b.measuredImpurityPct}%` : 'Sin medición'}<br />Calidad: {b.qualityImpurityPct}%</div>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              max="99"
+                              value={b.ratingPct}
+                              onChange={(e) => updateLot(i, 'ratingPct', parseFloat(e.target.value) || 0)}
+                              style={{ width: '68px', padding: '4px 6px', fontSize: '12px', border: b.ratingPct !== b.defaultRatingPct ? '2px solid #b7791f' : '1px solid #e2e8f0', borderRadius: '4px' }}
+                            />
+                            <span style={{ fontSize: '11px', color: '#718096' }}>%</span>
+                          </div>
+                          <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.ratingDiscountKg.toFixed(1)} kg</div>
+                          <div style={{ fontSize: '10px', color: '#718096' }}>Del ticket: {b.defaultRatingPct}%</div>
                         </td>
                         <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -628,7 +657,7 @@ export default function SettlementForm() {
                 </div>
                 {plan.map((p, i) => (
                   <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '8px' }}>
-                    <select value={p.method} onChange={(e) => setPlanRow(i, 'method', e.target.value)} style={{ flex: 1 }} aria-label="Forma de pago">
+                    <select className="select-flecha" value={p.method} onChange={(e) => setPlanRow(i, 'method', e.target.value)} style={{ flex: 1 }} aria-label="Forma de pago">
                       {METODOS_PLAN.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
                     </select>
                     <input type="number" inputMode="decimal" step="0.01" min="0" placeholder="Monto $" value={p.amount} onChange={(e) => setPlanRow(i, 'amount', e.target.value)} style={{ flex: 1 }} aria-label="Monto de esta forma de pago" />

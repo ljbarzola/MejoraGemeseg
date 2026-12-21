@@ -61,6 +61,16 @@ export class SettlementLotDto {
   @Max(100)
   impurityPct?: number;
 
+  /**
+   * Calificación en %: un solo porcentaje por ticket que descuenta peso (además de humedad e impurezas).
+   * Si falta, se usa la del ticket recibido.
+   */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(99.99, { message: 'La calificación debe ser menor a 100%' })
+  ratingPct?: number;
+
   /** Castigo de calidad en $/kg. */
   @IsOptional()
   @IsNumber()

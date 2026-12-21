@@ -49,8 +49,25 @@ export class CreateReceptionDto {
   @IsDateString()
   date: string;
 
-  @IsInt()
-  supplierId: number;
+  /** Proveedor de la entrega. No se manda cuando `sinProveedor` es verdadero. */
+  @ValidateIf((o: { sinProveedor?: boolean }) => !o.sinProveedor)
+  @IsInt({ message: 'Selecciona el proveedor o marca «Sin proveedor todavía»' })
+  supplierId?: number;
+
+  /**
+   * El ticket llegó sin proveedor identificado (p. ej. un camión en la báscula): se registra a nombre de
+   * «Sin proveedor» y se asigna el real antes de liquidar.
+   */
+  @IsOptional()
+  @IsBoolean()
+  sinProveedor?: boolean;
+
+  /** Calificación en %: un solo porcentaje que descuenta peso al liquidar (además de humedad e impurezas). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(99.99, { message: 'La calificación debe ser menor a 100%' })
+  calificacionPct?: number;
 
   @IsString()
   @MinLength(1, { message: 'La guía de remisión es requerida' })

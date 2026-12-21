@@ -178,6 +178,7 @@ export default function SettlementDetail() {
                   <th>Cantidad (kg)</th>
                   <th>Humedad %</th>
                   <th>Impurezas %</th>
+                  <th>Calificación %</th>
                   <th>Castigo $/kg</th>
                   <th>Peso Neto (kg)</th>
                   <th>Costo Unitario</th>
@@ -198,6 +199,7 @@ export default function SettlementDetail() {
                       {sl.impurityPct ?? '—'}
                       {sl.measured && <div style={{ fontSize: '10px', color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : '#718096' }}>Medido: {sl.measured.impurityPct}%</div>}
                     </td>
+                    <td>{sl.ratingPct ? `${sl.ratingPct}` : '—'}</td>
                     <td>{sl.qualityPunishment ? fmt(sl.qualityPunishment) : '—'}</td>
                     <td>{sl.netKg != null ? sl.netKg.toLocaleString() : '—'}</td>
                     <td>{fmt(sl.unitCost)}/kg</td>

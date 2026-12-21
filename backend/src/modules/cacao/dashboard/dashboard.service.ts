@@ -162,7 +162,7 @@ export class CacaoDashboardService {
         }),
         // Lo que ya está configurado: alimenta la guía de primeros pasos de una empresa nueva.
         this.prisma.cacaoQuality.count({ where: { companyId } }),
-        this.prisma.cacaoSupplier.count({ where: { companyId } }),
+        this.prisma.cacaoSupplier.count({ where: { companyId, esGenerico: false } }),
         this.prisma.cacaoReception.count({ where: { companyId } }),
         this.prisma.cacaoUnitConfig.count({
           where: { companyId, isDefault: true },

@@ -11,6 +11,7 @@ import { CacaoUnitConfigService } from '../unit-config/unit-config.service';
 import { CacheService } from '../../cache/cache.service';
 import { liquidadoPorLote } from '../common/liquidado.util';
 import { fechaDeQuery, idDeQuery } from '../common/query.util';
+import { proveedorSinProveedor } from '../common/proveedor-generico.util';
 
 const INTENTOS_CODIGO_DE_LOTE = 5;
 
@@ -26,6 +27,8 @@ export const esProtegida = (origin: string | null | undefined) =>
 export interface RecepcionACrear {
   fecha: Date;
   supplierId: number;
+  /** Calificación % del ticket (descuenta peso al liquidar); null = sin calificación. */
+  calificacionPct?: number | null;
   guideNumber: string;
   /** Unidad en la que se recibió (solo informativa; los pesos van en kg). */
   unit: string;
@@ -396,10 +399,22 @@ export class CacaoReceptionsService {
       );
     }
 
-    const supplier = await this.prisma.cacaoSupplier.findFirst({
-      where: { id: dto.supplierId, companyId },
-    });
-    if (!supplier) throw new BadRequestException('Proveedor no encontrado');
+    // Sin proveedor identificado: se registra a nombre de «Sin proveedor» y se asigna el real antes de liquidar.
+    let supplierId: number;
+    if (dto.sinProveedor) {
+      supplierId = (await proveedorSinProveedor(this.prisma, companyId)).id;
+    } else {
+      const supplier = await this.prisma.cacaoSupplier.findFirst({
+        where: { id: dto.supplierId ?? -1, companyId },
+      });
+      if (!supplier) throw new BadRequestException('Proveedor no encontrado');
+      if (supplier.esGenerico) {
+        throw new BadRequestException(
+          'Para un ticket sin proveedor marca «Sin proveedor todavía» en lugar de elegirlo de la lista',
+        );
+      }
+      supplierId = supplier.id;
+    }
 
     const quality = await this.prisma.cacaoQuality.findFirst({
       where: { id: dto.qualityId, companyId },
@@ -501,7 +516,8 @@ export class CacaoReceptionsService {
 
     const datos: RecepcionACrear = {
       fecha,
-      supplierId: dto.supplierId,
+      supplierId,
+      calificacionPct: dto.calificacionPct ?? null,
       guideNumber: dto.guideNumber.trim(),
       unit,
       ticketNumber: dto.ticketNumber ?? null,
@@ -581,6 +597,7 @@ export class CacaoReceptionsService {
       data: {
         date: d.fecha,
         supplierId: d.supplierId,
+        calificacionPct: d.calificacionPct ?? null,
         guideNumber: d.guideNumber,
         unitOfMeasure: d.unit,
         ticketNumber: d.ticketNumber,
@@ -785,6 +802,56 @@ export class CacaoReceptionsService {
         },
       });
     });
+    await this.invalidateCache(companyId);
+    return this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+      include: { supplier: true, lot: true, punto: true },
+    });
+  }
+
+  /**
+   * Le asigna el proveedor real a un ticket que entró «Sin proveedor». Solo se puede mientras el ticket siga
+   * a nombre de «Sin proveedor» y no esté anulado; queda registrado quién y cuándo. Después de esto el
+   * ticket se liquida como cualquier otro.
+   */
+  async asignarProveedor(
+    id: number,
+    companyId: number,
+    userId: number,
+    supplierId: number,
+  ) {
+    const recepcion = await this.prisma.cacaoReception.findFirst({
+      where: { id, companyId },
+      include: { supplier: true },
+    });
+    if (!recepcion) throw new NotFoundException('Recepción no encontrada');
+    if (recepcion.voidedAt) {
+      throw new BadRequestException('Esta recepción está anulada');
+    }
+    if (!recepcion.supplier.esGenerico) {
+      throw new BadRequestException(
+        'Este ticket ya tiene proveedor: solo se asigna a los que están «Sin proveedor»',
+      );
+    }
+    const proveedor = await this.prisma.cacaoSupplier.findFirst({
+      where: { id: supplierId, companyId },
+    });
+    if (!proveedor) throw new BadRequestException('Proveedor no encontrado');
+    if (proveedor.esGenerico) {
+      throw new BadRequestException('Elige un proveedor real, no «Sin proveedor»');
+    }
+    // Solo cambia si sigue sin proveedor: si otra persona lo asignó a la vez, esta recibe el aviso.
+    const cambio = await this.prisma.cacaoReception.updateMany({
+      where: { id, companyId, supplierId: recepcion.supplierId },
+      data: {
+        supplierId: proveedor.id,
+        proveedorAsignadoAt: new Date(),
+        proveedorAsignadoBy: userId,
+      },
+    });
+    if (cambio.count === 0) {
+      throw new BadRequestException('Este ticket ya tiene proveedor');
+    }
     await this.invalidateCache(companyId);
     return this.prisma.cacaoReception.findFirst({
       where: { id, companyId },
