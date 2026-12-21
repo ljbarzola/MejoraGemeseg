@@ -21,7 +21,8 @@ export function TabInventario({ nav }: { nav: NavCP }) {
   const [error, setError] = useState(false);
   const [intento, setIntento] = useState(0);
   // Las mismas fichas y columnas, vistas por tipo (revólver, pistola, escopeta) o por clase (letal, fogueo, traumática…).
-  const [vista, setVista] = useState<Vista>('tipo');
+  // Primero «Por clase» y abierta por defecto (Leidy, 2026-12-21).
+  const [vista, setVista] = useState<Vista>('clase');
 
   useEffect(() => {
     let vigente = true;
@@ -95,8 +96,8 @@ export function TabInventario({ nav }: { nav: NavCP }) {
       <SeccionCP titulo="Armas" texto="Entregadas en contratos y libres en el rastrillo."
         accion={(
           <div className="cp3-seg" role="group" aria-label="Ver las armas por">
-            <button type="button" aria-pressed={vista === 'tipo'} onClick={() => setVista('tipo')}>Por tipo</button>
             <button type="button" aria-pressed={vista === 'clase'} onClick={() => setVista('clase')}>Por clase</button>
+            <button type="button" aria-pressed={vista === 'tipo'} onClick={() => setVista('tipo')}>Por tipo</button>
           </div>
         )}>
         <div className="cp3-fichas">

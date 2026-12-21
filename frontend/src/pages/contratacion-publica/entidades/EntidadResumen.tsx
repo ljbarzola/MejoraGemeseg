@@ -32,7 +32,7 @@ const esSinFechas = (c: { numero: string; objeto?: string | null }) =>
 /** El estado de un contrato en palabras de pantalla (igual que «Contratos por estado» del Dashboard). */
 function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string; numero: string; objeto?: string | null }) {
   const hoy = hoyLocal();
-  if (c.estado !== 'ACTIVO') return { texto: 'Finalizado', bg: '#edf2f7', fg: '#4a5568' };
+  if (c.estado !== 'ACTIVO') return esSinFechas(c) ? { texto: 'Finalizado · faltan fechas', bg: '#fffbeb', fg: '#92400e' } : { texto: 'Finalizado', bg: '#edf2f7', fg: '#4a5568' };
   if (esSinFechas(c)) return { texto: 'Por completar', bg: '#fffbeb', fg: '#92400e' };
   if (c.fechaFin < hoy) return { texto: 'Vencido sin cerrar', bg: '#fff5f5', fg: '#c53030' };
   if (c.fechaInicio > hoy) return { texto: 'Por iniciar', bg: '#ebf8ff', fg: '#2c5282' };

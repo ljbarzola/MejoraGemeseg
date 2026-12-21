@@ -316,7 +316,7 @@ export class CPEconomistaService {
       // Órdenes sin fechas reales (también las dadas de baja): no cuentan en ningún mes. Alimentan el aviso ámbar del Dashboard (2026-12-17).
       sinFechas: contratos
         .filter((c) => (!filtros.tipo || c.tipoEntidad === filtros.tipo) && (!filtros.region || c.region === filtros.region) && !tieneFechas(c))
-        .map((c) => ({ id: c.id, numero: c.numero, entidad: c.entidad, baja: c.baja })),
+        .map((c) => ({ id: c.id, numero: c.numero, entidad: c.entidad, baja: c.baja, finalizada: !c.baja && c.estadoContrato === 'FINALIZADO' })),
     };
     // Mes anterior (mismos filtros) para comparar regiones y entidades; y sector/tipo de cada entidad para la pestaña Entidades.
     const ant = resumenMes(contratos, sumarMeses(mes, -1), filtros);

@@ -157,6 +157,9 @@ export default function DashboardCPPage() {
   // Órdenes sin fechas reales (también las dadas de baja), con los filtros de arriba: aviso ámbar en todas las pestañas del informe.
   const sinFechas = inf?.datosFaltantes.sinFechas ?? [];
   const bajas = sinFechas.filter((o) => o.baja).length;
+  // Las cerradas sin fechas siguen en el aviso (su dinero no cae en ningún mes), pero se dicen aparte (2026-12-21).
+  const finalizadas = sinFechas.filter((o) => o.finalizada).length;
+  const detalleSinFechas = [finalizadas > 0 ? `${finalizadas} ${finalizadas === 1 ? 'finalizada' : 'finalizadas'}` : '', bajas > 0 ? `${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja` : ''].filter(Boolean).join(', ');
 
   const nav: NavCP = {
     mes, tipo, region: regionEfectiva, horas: horasEfectiva, arma: armaEfectiva,
@@ -286,8 +289,8 @@ export default function DashboardCPPage() {
                     <AlertTriangle size={16} aria-hidden />
                     <span>
                       {sinFechas.length === 1
-                        ? <><strong>1 orden sin fechas</strong>: {sinFechas[0].entidad} ({sinFechas[0].numero}){sinFechas[0].baja ? ', dada de baja' : ''}. </>
-                        : <><strong>{sinFechas.length} órdenes sin fechas</strong>{bajas > 0 ? ` (${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja)` : ''}. </>}
+                        ? <><strong>1 orden sin fechas</strong>: {sinFechas[0].entidad} ({sinFechas[0].numero}){sinFechas[0].baja ? ', dada de baja' : sinFechas[0].finalizada ? ', finalizada' : ''}. </>
+                        : <><strong>{sinFechas.length} órdenes sin fechas</strong>{detalleSinFechas ? ` (${detalleSinFechas})` : ''}. </>}
                       No cuentan en ningún mes hasta tener sus fechas.
                     </span>
                     <button type="button" onClick={() => (sinFechas.length === 1 ? navigate(`/contratacion-publica/contratos/${sinFechas[0].id}`) : navigate(rutaContratosCP({ inicio: 'sin' })))}>Completar</button>

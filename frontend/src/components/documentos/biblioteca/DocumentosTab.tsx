@@ -146,7 +146,7 @@ export default function DocumentosTab({
   puedeEscribir: boolean;
   /** «Lista / Por provincia»: va en la barra de filtros. */
   vistaControl?: ReactNode;
-  /** Cambia cuando se creó algo desde «Nuevo» de la cabecera: la lista se vuelve a cargar. */
+  /** Cambia cuando se creó algo desde «Subir/Pedir documento» de la cabecera: la lista se vuelve a cargar. */
   recargar?: number;
   /** Llegó desde la ficha de una entidad («Ver todo en Documentos»): solo los de esa entidad. */
   entidadId?: number | null;
@@ -417,7 +417,7 @@ export default function DocumentosTab({
         {loading ? (
           <div className="loading-state">Cargando documentos...</div>
         ) : filas.length === 0 ? (
-          <div className="empty-state">Todavía no hay documentos. Pulsa «Nuevo documento» para cargar el primero.</div>
+          <div className="empty-state">Todavía no hay documentos. Pulsa «Subir documento» para cargar el primero.</div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table doc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>

@@ -29,10 +29,11 @@ export const TIPOS_ARMA_CLASE = [['REVOLVER', 'Revólver'], ['PISTOLA', 'Pistola
 export const ETQ_TIPO_ARMA: Record<string, string> = Object.fromEntries([...TIPOS_ARMA_CATEGORIA, ...TIPOS_ARMA_CLASE, ['SIN_DATO', 'Sin dato']]);
 export const ETQ_REGION: Record<string, string> = { COSTA: 'Costa', SIERRA: 'Sierra', AMAZONIA: 'Amazonía', INSULAR: 'Insular', SIN_REGION: 'Sin región' };
 export const ETQ_ARMA: Record<string, string> = Object.fromEntries(ARMAMENTO);
-export const ETQ_ESTADO: Record<string, string> = { VIGENTE: 'Vigente', FINALIZADO: 'Finalizado', PROXIMO_A_INICIAR: 'Próximo a iniciar', POR_COMPLETAR: 'Por completar', BAJA: 'Baja por mutuo acuerdo' };
+export const ETQ_ESTADO: Record<string, string> = { VIGENTE: 'Vigente', FINALIZADO: 'Finalizado', FINALIZADO_SIN_FECHAS: 'Finalizado · faltan fechas', PROXIMO_A_INICIAR: 'Próximo a iniciar', POR_COMPLETAR: 'Por completar', BAJA: 'Baja por mutuo acuerdo' };
 export const COLOR_ESTADO: Record<string, { fondo: string; color: string }> = {
   VIGENTE: { fondo: '#f0fff4', color: '#276749' },
   FINALIZADO: { fondo: '#edf2f7', color: '#4a5568' },
+  FINALIZADO_SIN_FECHAS: { fondo: '#fffbeb', color: '#92400e' },
   PROXIMO_A_INICIAR: { fondo: '#ebf8ff', color: '#2b6cb0' },
   POR_COMPLETAR: { fondo: '#fffaf0', color: '#b7791f' },
   BAJA: { fondo: '#fff5f5', color: '#c53030' },
@@ -40,6 +41,9 @@ export const COLOR_ESTADO: Record<string, { fondo: string; color: string }> = {
 // Identidad fija de cada región (validada para daltonismo con la skill dataviz). Amazonía deja el ámbar: el ámbar es «vence».
 export const COLOR_REGION: Record<string, string> = { COSTA: '#2b6cb0', SIERRA: '#2f855a', AMAZONIA: '#805ad5', INSULAR: '#b83280', SIN_REGION: '#a0aec0' };
 export const AZUL = '#2b6cb0', VERDE = '#2f855a', ROJO = '#c53030', AMBAR = '#b7791f', GRIS = '#718096';
+
+/** Una orden cerrada sin fechas reales no se muestra solo como «Finalizado»: le faltan las fechas (Leidy, 2026-12-21). */
+export const estadoVisible = (f: { estado: string; fin: string | null }) => (f.estado === 'FINALIZADO' && !f.fin ? 'FINALIZADO_SIN_FECHAS' : f.estado);
 
 export const Estado = ({ e }: { e: string }) => (
   <span className="status-badge" style={{ ...(COLOR_ESTADO[e] ? { background: COLOR_ESTADO[e].fondo, color: COLOR_ESTADO[e].color } : {}), textTransform: 'none', letterSpacing: 0 }}>{ETQ_ESTADO[e] ?? e}</span>

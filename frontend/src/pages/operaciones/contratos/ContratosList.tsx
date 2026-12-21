@@ -20,10 +20,13 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useSortableTable } from '../../../hooks/useSortableTable';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
 
-const ESTADO_LABEL: Record<string, string> = { ACTIVO: 'Activo', FINALIZADO: 'Finalizado' };
+const ESTADO_LABEL: Record<string, string> = { ACTIVO: 'Activo', FINALIZADO: 'Finalizado', FINALIZADO_SIN_FECHAS: 'Finalizado · faltan fechas' };
+/** Cerrado pero sin fechas reales: no se muestra solo «Finalizado» junto a «Sin fechas» (Leidy, 2026-12-21). */
+const estadoDe = (c: { estado: string; sinFechas?: boolean }) => (c.estado === 'FINALIZADO' && c.sinFechas ? 'FINALIZADO_SIN_FECHAS' : c.estado);
 const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
   ACTIVO: { bg: '#c6f6d5', fg: '#276749' },
   FINALIZADO: { bg: '#e2e8f0', fg: '#4a5568' },
+  FINALIZADO_SIN_FECHAS: { bg: '#fffbeb', fg: '#92400e' },
 };
 
 const formatFecha = (date: string) => fechaCorta(date);
@@ -88,7 +91,7 @@ export default function ContratosList() {
     { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', sinFecha: 'Sin fechas', getValue: (c) => (c.sinFechas ? null : c.fechaFin) },
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
     { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio), getFin: (c) => c.fechaFin },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_LABEL[c.estado] || c.estado }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => { const e = estadoDe(c); return { valor: e, etiqueta: ESTADO_LABEL[e] || e }; } },
   ], { inicial: filtrosDeEnlace(searchParams) });
 
   const quitarDelDashboard = () => {
@@ -224,8 +227,8 @@ export default function ContratosList() {
                       </>
                     )}
                     <td>
-                      <span className="status-badge" style={{ background: ESTADO_COLOR[c.estado]?.bg, color: ESTADO_COLOR[c.estado]?.fg }}>
-                        {ESTADO_LABEL[c.estado] || c.estado}
+                      <span className="status-badge" style={{ background: ESTADO_COLOR[estadoDe(c)]?.bg, color: ESTADO_COLOR[estadoDe(c)]?.fg }}>
+                        {ESTADO_LABEL[estadoDe(c)] || c.estado}
                       </span>
                     </td>
                     <td className="col-acciones col-acciones--ancha" onClick={(e) => e.stopPropagation()}>

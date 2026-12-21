@@ -912,7 +912,7 @@ export interface InformeEconomista {
   cobros: ItemCobro[];
   matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
   ordenes: OrdenEco[];
-  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[]; sinFechas?: { id: number; numero: string; entidad: string; baja: boolean }[] };
+  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[]; sinFechas?: { id: number; numero: string; entidad: string; baja: boolean; finalizada?: boolean }[] };
   armas: { total: number; porCategoria: { categoria: string; total: number; enBodega: number }[] } | null;
   /** Avisos del Dashboard: provincias con tantos contratos vigentes o más como dice la Configuración (sin filtros de pantalla). */
   alertas: { umbralProvincia: number; provincias: { provincia: string; contratos: number; puestos: number; ids: number[] }[] };

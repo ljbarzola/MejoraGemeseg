@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, Plus } from 'lucide-react';
+import { ExternalLink, Send } from 'lucide-react';
 import { getDocumentosDeEntidad } from '../../../services/documentos.service';
 import { getPedidosDeEntidad } from '../../../services/contratacion-publica.service';
 import './documentos.css';
@@ -9,12 +9,12 @@ interface Cuentas { atrasados: number; porRevisar: number; esperando: number; po
 
 /**
  * «Documentos» en la ficha de la entidad (2026-12-18, Leidy: una sola puerta). No repite la lista: una línea con las cuentas
- * de esta entidad, «Ver en Documentos» (Documentos filtrado por la entidad) y «Nuevo» con la entidad ya puesta.
+ * de esta entidad, «Ver en Documentos» (Documentos filtrado por la entidad) y «Pedir documento» con la entidad ya puesta.
  * Si falla la carga no se muestra nada (la ficha sigue igual).
  */
 export default function DocumentosDeEntidad({ entidadId, onNuevo, recargar }: {
   entidadId: number;
-  /** Abre el «Nuevo» de Documentos con esta entidad elegida (solo si la persona puede pedir para entidades). */
+  /** Abre «Pedir documento» con esta entidad elegida (solo si la persona puede pedir para entidades). */
   onNuevo?: () => void;
   recargar?: number;
 }) {
@@ -59,7 +59,7 @@ export default function DocumentosDeEntidad({ entidadId, onNuevo, recargar }: {
       </span>
       <span className="doc-linea-acciones">
         <button type="button" className="doc-ver-todo" onClick={() => navigate(`/documentos?pestana=documentos&entidad=${entidadId}`)}>Ver en Documentos <ExternalLink size={14} aria-hidden /></button>
-        {onNuevo && <button type="button" className="auth-btn btn-compacto" onClick={onNuevo}><Plus size={14} /> Nuevo</button>}
+        {onNuevo && <button type="button" className="auth-btn btn-compacto" onClick={onNuevo}><Send size={14} /> Pedir documento</button>}
       </span>
     </section>
   );

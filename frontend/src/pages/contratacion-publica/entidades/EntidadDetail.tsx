@@ -724,7 +724,7 @@ export default function EntidadDetail() {
           tipos={tiposDoc}
           puedeGuardar={canWrite('OPERACIONES') || canEdit}
           puedeEntidad={canEdit}
-          preset={{ entidadId, alcance: 'ENTIDAD' }}
+          preset={{ modo: 'pido', entidadId, alcance: 'ENTIDAD' }}
           onClose={() => setNuevoDoc(false)}
           onTipoCreado={(t) => setTiposDoc((l) => [...l.filter((x) => x.id !== t.id), t])}
           onCreado={(r) => { setNuevoDoc(false); setAvisoEnviado(r.aviso); setRecargarDocs((n) => n + 1); void cargarLista(); }}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Repeat, Save, Send, X } from 'lucide-react';
 import BuscadorSelect, { type OpcionBuscador } from '../common/BuscadorSelect';
 import DateInput from '../common/DateInput';
@@ -39,9 +39,9 @@ const textoCada = (n: number) => (n === 1 ? 'cada mes' : n === 12 ? 'cada año' 
 const diaDe = (iso: string) => Number(iso.slice(8, 10));
 
 /**
- * «Nuevo» de Documentos (maqueta v4, 2026-12-18): una sola puerta para todo. Paso 1: ¿ya lo tienes? Paso 2: el formulario
- * libre (tipo con «+ Tipo nuevo», a qué aplica, título, vence con «Renovar desde», repetir). «Lo guardo» crea el documento;
- * «Se lo pido a alguien» crea el pedido (y, si se repite, la regla que lo vuelve a pedir cada período).
+ * «Pedir documento» y «Subir documento» (2026-12-21, Leidy): el botón ya dice qué se hace, sin la pregunta «¿Ya lo tienes?».
+ * Formulario libre (tipo con «+ Tipo nuevo», a qué aplica, título, vence con «Renovar desde», repetir). «Subir» crea el
+ * documento; «Pedir» crea el pedido (y, si se repite, la regla que lo vuelve a pedir cada período).
  */
 export default function NuevoDocumentoModal({
   tipos,
@@ -63,8 +63,8 @@ export default function NuevoDocumentoModal({
   onTipoCreado: (t: TipoDocumento) => void;
 }) {
   const tituloId = useId();
-  const [paso, setPaso] = useState<1 | 2>(preset?.modo || !puedeGuardar ? 2 : 1);
-  const [modo, setModo] = useState<Modo>(preset?.modo ?? (puedeGuardar ? 'guardo' : 'pido'));
+  // Quien no puede guardar en Documentos solo pide, aunque le llegue «guardo».
+  const modo: Modo = puedeGuardar ? (preset?.modo ?? 'pido') : 'pido';
   const [tipoId, setTipoId] = useState<number | ''>('');
   const [alcance, setAlcance] = useState<AlcanceDocumento>(preset?.alcance ?? (preset?.entidadId ? 'ENTIDAD' : 'GENERAL'));
   const [provincia, setProvincia] = useState(preset?.provincia ?? '');
@@ -127,7 +127,7 @@ export default function NuevoDocumentoModal({
   const opcionesPedir = useMemo(() => usuarios.filter((u) => u.id !== miId && !personas.includes(u.id)).map(opcionPersona), [usuarios, personas, miId]);
 
   const exigeArchivo = modo === 'guardo' && !!tipo?.exigeArchivo;
-  const faltan: FaltaFormulario[] = paso === 1 ? [] : [
+  const faltan: FaltaFormulario[] = [
     ...(!tipoId ? [{ id: 'nuevo-tipo', etiqueta: 'Tipo' }] : []),
     ...(alcance === 'PROVINCIA' && !provincia ? [{ id: 'nuevo-provincia', etiqueta: 'Provincia' }] : []),
     ...(alcance === 'ENTIDAD' && !entidadId ? [{ id: 'nuevo-entidad', etiqueta: 'Entidad' }] : []),
@@ -203,39 +203,21 @@ export default function NuevoDocumentoModal({
   };
 
   const persona = (id: number) => usuarios.find((u) => u.id === id);
-  const opcion = (m: Modo, titulo1: string, icono: ReactNode, texto: string) => (
-    <button type="button" className={`doc-opcion${modo === m ? ' doc-opcion--sel' : ''}`} aria-pressed={modo === m} onClick={() => setModo(m)}>
-      <span className={`doc-punto${modo === m ? ' doc-punto--sel' : ''}`} aria-hidden />
-      <span><b>{icono} {titulo1}</b><small>{texto}</small></span>
-    </button>
-  );
 
   return (
     <>
       <div className="modal-overlay" onClick={() => { if (!saving) onClose(); }}>
         <div className="modal modal-ventas-lg doc-nuevo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onClick={(e) => e.stopPropagation()}>
-          <form onSubmit={(e) => { e.preventDefault(); if (paso === 1) setPaso(2); else guardar(); }} noValidate>
+          <form onSubmit={(e) => { e.preventDefault(); guardar(); }} noValidate>
             <div className="modal-header">
               <div>
-                <h3 id={tituloId}>Nuevo documento</h3>
-                <span className="doc-paso">
-                  Paso {paso} de 2{paso === 2 && <>: {modo === 'guardo' ? 'lo guardas tú' : 'se lo pides a alguien'}{puedeGuardar && <button type="button" className="doc-link-label" onClick={() => setPaso(1)}>Cambiar</button>}</>}
-                </span>
+                <h3 id={tituloId}>{modo === 'guardo' ? 'Subir documento' : 'Pedir documento'}</h3>
+                <span className="doc-paso">{modo === 'guardo' ? 'Ya lo tienes: queda en Documentos y, si vence, avisamos antes al responsable.' : 'Le llega el aviso a quien elijas; si se atrasa, les avisamos a los dos.'}</span>
               </div>
               <button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Cerrar">✕</button>
             </div>
             <div className="modal-body">
               <ErrorBanner mensaje={error} />
-              {paso === 1 ? (
-                <>
-                  <p className="doc-pregunta">¿Ya lo tienes?</p>
-                  <div className="doc-opciones">
-                    {opcion('guardo', 'Sí, lo guardo', <Save size={18} />, 'Subes el archivo o pegas el enlace. Queda en Documentos y, si vence, avisamos antes al responsable.')}
-                    {opcion('pido', 'No, se lo pido a alguien', <Send size={18} />, 'Eliges a quién y hasta cuándo. Le llega el aviso, y si se atrasa, les avisamos a los dos.')}
-                  </div>
-                  <p className="doc-nota-paso">En el siguiente paso eliges el tipo, a qué aplica, si vence y si se repite.</p>
-                </>
-              ) : (
                 <div className="doc-grid">
                   <div className="form-group">
                     <label htmlFor="nuevo-tipo">Tipo *<button type="button" className="doc-link-label" onClick={() => setCreandoTipo(true)}>+ Tipo nuevo</button></label>
@@ -346,23 +328,15 @@ export default function NuevoDocumentoModal({
                     </>
                   )}
                 </div>
-              )}
             </div>
             <div className="modal-actions">
               <FaltaLista faltan={faltan} />
-              {paso === 1 ? (
                 <>
-                  <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-                  <button type="submit" className="auth-btn">Siguiente</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="btn-secondary" onClick={() => (puedeGuardar && !preset?.modo ? setPaso(1) : onClose())} disabled={saving}>{puedeGuardar && !preset?.modo ? 'Atrás' : 'Cancelar'}</button>
+                  <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
                   <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>
                     {modo === 'guardo' ? <Save size={16} aria-hidden /> : <Send size={16} aria-hidden />} {saving ? 'Guardando…' : modo === 'guardo' ? 'Guardar documento' : 'Pedir documento'}
                   </button>
                 </>
-              )}
             </div>
           </form>
         </div>

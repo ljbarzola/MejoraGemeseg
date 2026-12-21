@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ListChecks, Plus } from 'lucide-react';
+import { ListChecks, Send, Upload } from 'lucide-react';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { getMisDocumentos, getPedidosCP, getPedidosMios } from '../../services/contratacion-publica.service';
 import { getTiposDocumento } from '../../services/documentos.service';
@@ -30,7 +30,8 @@ export type AccionCabecera = 'nuevo' | 'tipos' | null;
  * - «Para mí»: lo que le pidieron a la persona (de cualquier área), para entregarlo.
  * - «Por aprobar»: lo que pidió (y, en Contratación Pública, todo lo pedido desde CP): revisar, aprobar, recordar.
  * - «Documentos» (quien ve Operaciones o CP): la biblioteca con su vigencia, en «Lista» o «Por provincia».
- * Un solo botón «Nuevo»: primero «¿ya lo tienes?» (lo guardo / se lo pido a alguien) y después el formulario.
+ * Botón de la cabecera (2026-12-21, Leidy): «Pedir documento» en «Para mí» y «Por aprobar»; «Subir documento» en «Documentos»
+ * (quien no puede guardar ahí solo ve «Pedir»). Cada uno abre su formulario directo, sin la pregunta «¿Ya lo tienes?».
  * Enlaces viejos que siguen funcionando: `?pestana=pedidos|cp` → Por aprobar, `?pestana=empresa` → Documentos,
  * `?pestana=provincia` → Documentos en «Por provincia», `?filtro=por-aprobar` → Por aprobar.
  */
@@ -62,7 +63,7 @@ export default function DocumentosPage({ enCP = false }: {
   const [cargandoCP, setCargandoCP] = useState(esCP);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
-  const [nuevo, setNuevo] = useState(false);
+  const [nuevo, setNuevo] = useState<'guardo' | 'pido' | null>(null);
   const [tipos, setTipos] = useState<TipoDocumento[]>([]);
   const [renovando, setRenovando] = useState<Documento | null>(null);
   const [accion, setAccion] = useState<AccionCabecera>(null);
@@ -137,7 +138,9 @@ export default function DocumentosPage({ enCP = false }: {
             {pestana === 'documentos' && (
               <button type="button" className="btn-secondary" onClick={() => setAccion('tipos')} title="Ver o crear los tipos de documento"><ListChecks size={16} /> Tipos</button>
             )}
-            <button type="button" className="auth-btn" onClick={() => setNuevo(true)}><Plus size={16} /> Nuevo</button>
+            {pestana === 'documentos' && puedeEscribirDocumentos
+              ? <button type="button" className="auth-btn" onClick={() => setNuevo('guardo')}><Upload size={16} /> Subir documento</button>
+              : <button type="button" className="auth-btn" onClick={() => setNuevo('pido')}><Send size={16} /> Pedir documento</button>}
           </>
         }
       />
@@ -160,7 +163,7 @@ export default function DocumentosPage({ enCP = false }: {
           conIA={esCP}
           claveTabla="doc-por-aprobar"
           sinAvisoRevisar
-          vacio="Todavía no has pedido documentos. Pulsa «Nuevo» y elige «Se lo pido a alguien»."
+          vacio="Todavía no has pedido documentos. Pulsa «Pedir documento»."
           onAbrirPedido={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`) : undefined}
         />
       )}
@@ -187,11 +190,11 @@ export default function DocumentosPage({ enCP = false }: {
           tipos={tipos}
           puedeGuardar={puedeEscribirDocumentos}
           puedeEntidad={esCP}
-          preset={entidadFiltro ? { entidadId: entidadFiltro, alcance: 'ENTIDAD' } : undefined}
-          onClose={() => setNuevo(false)}
+          preset={{ modo: nuevo, ...(entidadFiltro ? { entidadId: entidadFiltro, alcance: 'ENTIDAD' as const } : {}) }}
+          onClose={() => setNuevo(null)}
           onTipoCreado={(t) => setTipos((l) => [...l.filter((x) => x.id !== t.id), t])}
           onCreado={(r) => {
-            setNuevo(false);
+            setNuevo(null);
             setAviso(r.aviso);
             setRecargarLista((n) => n + 1);
             cargarPedidos(true);

@@ -444,7 +444,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ESTADO</div>
-            <div><span className="status-badge">{contrato.estado === 'ACTIVO' ? 'Activo' : 'Finalizado'}</span></div>
+            <div><span className="status-badge">{contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
           </div>
         </div>
       </div>

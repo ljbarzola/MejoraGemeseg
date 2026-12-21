@@ -120,7 +120,7 @@ export default function PorEntregarTabla({
         ) : filas.length === 0 ? (
           <div className="empty-state">
             No tienes documentos por entregar. Cuando alguien te pida uno, aparecerá aquí con su fecha límite.
-            Para pedirle uno a otra persona, pulsa <strong>«Nuevo»</strong>.
+            Para pedirle uno a otra persona, pulsa <strong>«Pedir documento»</strong>.
           </div>
         ) : (
           <div className="tasks-table-wrapper">
