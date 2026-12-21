@@ -9,6 +9,7 @@ import KanbanPage from './pages/tasks/KanbanPage';
 import CreateTaskPage from './pages/tasks/CreateTaskPage';
 import TaskDetailPage from './pages/tasks/TaskDetailPage';
 import ProtectedRoute from './components/ProtectedRoute';
+import { PantallaSinAcceso, PantallaNoExiste } from './components/common/PantallaSinAcceso';
 import Sidebar from './components/layout/Sidebar';
 import ChatFloatingButton from './components/chat/ChatFloatingButton';
 import ChatDrawer from './components/chat/ChatDrawer';
@@ -216,6 +217,10 @@ function SectionRoute({ section, children }: { section: string; children: React.
   const { canView, loading, landingRoute } = usePerm();
   if (loading) return <LoadingFallback />;
   if (!canView(section)) {
+    // Una pantalla concreta abierta por dirección (2026-12-21): se dice que no tiene acceso, con botón para volver,
+    // en vez de saltar a otra (o quedar en blanco). El Dashboard general sigue redirigiendo: es la pantalla a la que
+    // se llega por defecto y, si no la tiene, debe caer en la primera que sí puede ver.
+    if (section !== 'DASHBOARD' && landingRoute) return <PantallaSinAcceso />;
     // Se redirige a la primera seccion que este usuario SI puede ver, nunca
     // a una fija. Antes esto mandaba siempre a /dashboard, y como el
     // Dashboard tambien es una seccion que se puede negar por usuario, a
@@ -762,6 +767,8 @@ function AppInner() {
         <Route path="/marketing/campanias/:id" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCampaniaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/biblioteca" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingBibliotecaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/configuracion" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingConfiguracionPage /></SectionRoute></ProtectedLayout>} />
+        {/* Dirección que no es de la app: aviso dentro del menú en vez de una página en blanco (2026-12-21). */}
+        <Route path="*" element={<ProtectedLayout><PantallaNoExiste /></ProtectedLayout>} />
       </Routes>
       </Suspense>
 

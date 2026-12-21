@@ -1,0 +1,6 @@
+/* Franja de cifras del tablero de Cacao: las celdas se reparten el ancho de cada fila (sin huecos vacíos al envolver). */
+.dash-kpis.cc-kpis { display: flex; flex-wrap: wrap; }
+.dash-kpis.cc-kpis > .dash-kpi { flex: 1 1 150px; }
+
+/* En Reportes la barra de la tabla ya queda separada por el espacio de la pila: sin el margen propio no se duplica el hueco. */
+.dash-pila > .filter-bar--cacao { margin-bottom: 0; }

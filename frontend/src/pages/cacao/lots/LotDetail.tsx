@@ -9,6 +9,7 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import FormModal from '../../../components/common/FormModal';
 import { formatDateEc, formatMoney, formatNum, apiErrorMessage } from '../utils';
+import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL } from '../useCacaoUnidades';
@@ -22,6 +23,7 @@ const estadoLote = (status: string): { label: string; tono: Tono } =>
 
 export default function LotDetail() {
   const { factor: factorUnidad } = useCacaoUnidades();
+  const { unidad: unidadPrecio } = useUnidadPrecio();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,7 +149,7 @@ export default function LotDetail() {
             {formatNum(lot.netWeight)} kg
             {origWeight && <span className="cc-sub">({origWeight.value} {origWeight.abbr} recibidos)</span>}
           </Par>
-          {conDinero && <Par etiqueta="Costo promedio">{formatMoney(lot.averageCost)}/kg</Par>}
+          {conDinero && <Par etiqueta="Costo promedio">{lot.averageCost > 0 ? precioEnAmbas(lot.averageCost, unidadPrecio) : 'Sin precio'}</Par>}
         </Ficha>
         {/* Unidad de entrada: solo cuando el lote entró en otra unidad que el kilo. */}
         {receptionUnit && receptionUnit !== 'KG' && (
@@ -230,6 +232,7 @@ export default function LotDetail() {
       </Tarjeta>
 
       <Tarjeta titulo="Kárdex">
+        <p className="cc-ayuda" style={{ marginBottom: 10 }}>El kárdex es la libreta del lote: cada entrada y salida de cacao, con lo que queda después de cada una.</p>
         {!lot.kardex?.length ? (
           <div className="empty-state">Este lote todavía no tiene movimientos.</div>
         ) : (

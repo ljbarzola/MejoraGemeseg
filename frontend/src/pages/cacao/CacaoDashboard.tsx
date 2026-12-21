@@ -17,6 +17,8 @@ import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { Codigo } from './ui';
 import { apiErrorMessage, formatDateEc } from './utils';
+import { useUnidadPrecio, desdeKg } from './precioUnidad';
+import './CacaoDashboard.css';
 
 // El dashboard de Ventas pasó a un periodo único con calendario; el de Cacao conserva su selector de
 // «últimos N días» (se movió aquí desde DashboardBits, donde ya no lo usa nadie más).
@@ -214,12 +216,12 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
         <div className="loading-state">Cargando cifras...</div>
       ) : (
         <>
-          <KpiFila className="dash-kpis--cuatro">
+          <KpiFila className="dash-kpis--cuatro cc-kpis">
             <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
             <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} liquidadas · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} cerradas sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={t.manualesPct > 50 ? ALERTA : NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'cerrada' : 'cerradas'} sin pagar` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Tickets manuales" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
 
           {t.entregas === 0 ? (
@@ -260,7 +262,7 @@ function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
           {puntos.length === 0 ? (
             <SinDatos texto="Aún no hay entregas para graficar." />
           ) : (
-            <AreaGrafico puntos={puntos} color="#2b6cb0" aria="Quintales de cacao recibidos en el tiempo" />
+            <AreaGrafico puntos={puntos} color="#2b6cb0" aria="Quintales de cacao recibidos en el tiempo" etiquetas="clave" formato={(n) => numero(n, 0)} />
           )}
         </Tarjeta>
       </div>
@@ -313,6 +315,9 @@ function DetalleAcopio({ filas }: { filas: ProveedorAcopio[] }) {
 
 function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
   const navigate = useNavigate();
+  // Los precios de venta se ven en la misma unidad que en las compras ($/qq o $/kg).
+  const { unidad } = useUnidadPrecio();
+  const abrevPrecio = unidad === 'QQ' ? 'qq' : 'kg';
   const [data, setData] = useState<any>(null);
   const [errorHoy, setErrorHoy] = useState('');
   const [compras, setCompras] = useState<ComprasDinero | null>(null);
@@ -341,7 +346,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
     <div className="dash-pila">
       <BarraPeriodo dias={dias} setDias={setDias} />
 
-      <KpiFila className="dash-kpis--cuatro">
+      <KpiFila className="dash-kpis--cuatro cc-kpis">
         <Contador titulo="Por pagar · hoy" valor={dinero(data.totalPayables || 0)} color={NEUTRO} detalle={data.payableCount ? `${data.payableCount} ${data.payableCount === 1 ? 'cuenta' : 'cuentas'} a proveedores` : 'Nada pendiente'} onClick={() => navigate('/cacao/payables')} />
         <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color={NEUTRO} detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
         <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color={NEUTRO} detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
@@ -376,7 +381,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
                   <th>Cliente</th>
                   <th>Referencia</th>
                   <th className="cc-num">Peso total</th>
-                  <th className="cc-num">Precio de venta</th>
+                  <th className="cc-num">Precio de venta ($/{abrevPrecio})</th>
                   <th className="cc-num">Margen</th>
                 </tr>
               </thead>
@@ -387,7 +392,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
                     <td>{s.client?.name || <span className="cc-vacio">—</span>}</td>
                     <td><Codigo>{s.contractRef}</Codigo></td>
                     <td className="cc-num">{fmtKg(s.totalWeightKg ?? s.totalWeight ?? 0)}</td>
-                    <td className="cc-num">{dinero(s.salePrice)} / kg</td>
+                    <td className="cc-num">{dinero(desdeKg(s.salePrice, unidad))}</td>
                     <td className={`cc-num ${s.margin >= 0 ? 'cc-pos' : 'cc-neg'}`}>{s.margin}%</td>
                   </tr>
                 ))}
@@ -434,14 +439,14 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
           {puntosPrecio.length === 0 ? (
             <SinDatos texto="Aún no hay precios para graficar." />
           ) : (
-            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" />
+            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" etiquetas="clave" formato={(n) => `${numero(n, 0)}`} />
           )}
         </Tarjeta>
 
         {/* La exposición sin fijar ya no es una cifra principal: queda aquí, como aviso, con su pantalla. */}
         <Tarjeta
           titulo="Precios por fijar"
-          hint="Cacao comprado cuyo precio final todavía no se acuerda. Es informativo."
+          hint="Fijar el precio es acordar con el proveedor cuánto se paga al final por un cacao comprado con precio provisional."
           accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
         >
           {sinFijarKg > 0 ? (

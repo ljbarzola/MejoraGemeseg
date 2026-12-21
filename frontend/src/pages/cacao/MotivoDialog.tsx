@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import '../../components/common/select-flecha.css';
 import { getCacaoMotivos, type TipoMotivo } from '../../services/cacao.service';
-import PromptDialog from '../../components/common/PromptDialog';
 import { Seccion, Rejilla, Campo } from './ui';
 
 interface MotivoDialogProps {
@@ -24,6 +23,7 @@ export default function MotivoDialog({ tipo, title, message, confirmLabel, onCon
   const [motivos, setMotivos] = useState<{ id: number; nombre: string }[] | null>(null);
   const [elegido, setElegido] = useState('');
   const [detalle, setDetalle] = useState('');
+  const [texto, setTexto] = useState('');
 
   useEffect(() => {
     let vigente = true;
@@ -43,9 +43,36 @@ export default function MotivoDialog({ tipo, title, message, confirmLabel, onCon
     );
   }
 
-  // Sin catálogo: texto libre, igual que antes.
+  const cabecera = (
+    <div className="modal-header">
+      <h3>{title}</h3>
+      <button type="button" className="modal-close" onClick={onCancel} aria-label="Cerrar">✕</button>
+    </div>
+  );
+
+  // Sin catálogo: texto libre, con su etiqueta «Motivo» y el mismo formato de las demás ventanas.
   if (motivos.length === 0) {
-    return <PromptDialog title={title} message={message} confirmLabel={confirmLabel} required onCancel={onCancel} onConfirm={onConfirm} />;
+    const confirmarTexto = () => { if (texto.trim()) onConfirm(texto); };
+    return (
+      <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onCancel}>
+        <div className="modal modal-ventas-sm cc-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+          {cabecera}
+          <div className="modal-body">
+            <p style={{ margin: '0 0 4px', color: '#2d3748', lineHeight: 1.5, fontSize: '0.88rem' }}>{message}</p>
+            <Rejilla>
+              <Campo etiqueta="Motivo" htmlFor="mot-libre" obligatorio ancho={12}>
+                <input id="mot-libre" type="text" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') confirmarTexto(); }} placeholder="Ej.: error de digitación" />
+              </Campo>
+            </Rejilla>
+          </div>
+          <div className="modal-actions">
+            <button type="button" onClick={onCancel} className="btn-secondary">Cancelar</button>
+            <button type="button" onClick={confirmarTexto} className="auth-btn" disabled={!texto.trim()}>{confirmLabel}</button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const confirmar = () => {
@@ -57,9 +84,7 @@ export default function MotivoDialog({ tipo, title, message, confirmLabel, onCon
   return (
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onCancel}>
       <div className="modal modal-ventas-sm cc-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h3>{title}</h3>
-        </div>
+        {cabecera}
         <div className="modal-body">
           <p style={{ margin: '0 0 4px', color: '#2d3748', lineHeight: 1.5, fontSize: '0.88rem' }}>{message}</p>
           <Seccion titulo="Motivo">

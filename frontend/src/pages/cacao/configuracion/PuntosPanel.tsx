@@ -9,6 +9,7 @@ import FormModal from '../../../components/common/FormModal';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatNum } from '../utils';
 import { Seccion, Rejilla, Campo, Estado } from '../ui';
+import '../cacao-tablas.css';
 
 interface Punto { id: number; nombre: string; direccion: string | null; activo: boolean; recepciones: number }
 
@@ -89,7 +90,7 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
         ) : (
           <>
             <div className="tasks-table-wrapper">
-              <table className="tasks-table">
+              <table className="tasks-table cc-tabla">
                 <thead>
                   <tr>
                     <th>Punto de acopio</th>

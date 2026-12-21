@@ -8,7 +8,11 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import PromptDialog from '../../../components/common/PromptDialog';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from '../utils';
-import { Seccion, Rejilla, Campo, Estado } from '../ui';
+import { Seccion, Rejilla, Campo, Estado, useAvisoExito } from '../ui';
+import SelectorCacao from '../SelectorCacao';
+// Métodos de pago que se pueden elegir al registrar un pago o cobro.
+const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'CASH', label: 'Efectivo' }, { value: 'CHECK', label: 'Cheque' }];
+
 import '../../../components/common/select-flecha.css';
 import '../cacao-pagos.css';
 
@@ -34,6 +38,7 @@ export default function SupplierAdvancesModal({
   /** Avisa a la lista que cambió el saldo. */
   onChange: () => void;
 }) {
+  const exito = useAvisoExito();
   const [data, setData] = useState<SupplierAdvances | null>(null);
   const [form, setForm] = useState(FORM_VACIO);
   const [saving, setSaving] = useState(false);
@@ -62,6 +67,7 @@ export default function SupplierAdvancesModal({
       });
       setForm(FORM_VACIO());
       setData(await getSupplierAdvances(supplierId));
+      exito.mostrar(`Anticipo de ${formatMoney(monto)} registrado`);
       onChange();
     } catch (err: any) {
       console.error(err);
@@ -76,6 +82,7 @@ export default function SupplierAdvancesModal({
     setError('');
     try {
       setData(await voidSupplierAdvance(a.id, motivo));
+      exito.mostrar('Anticipo anulado');
       onChange();
     } catch (err: any) {
       setError(apiErrorMessage(err, 'No se pudo anular el anticipo.'));
@@ -94,6 +101,7 @@ export default function SupplierAdvancesModal({
             Dinero que le adelantaste. Al crear una liquidación de este proveedor se propone descontarlo de lo que se le debe pagar.
           </p>
           <ErrorBanner mensaje={error} />
+          {exito.aviso}
 
           <div className="cp-saldo">
             <span>Saldo disponible</span>
@@ -109,11 +117,7 @@ export default function SupplierAdvancesModal({
                 <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
               </Campo>
               <Campo etiqueta="Cómo se entregó" htmlFor="ant-metodo" ancho={4}>
-                <select id="ant-metodo" className="select-flecha" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-                  <option value="TRANSFER">Transferencia</option>
-                  <option value="CASH">Efectivo</option>
-                  <option value="CHECK">Cheque</option>
-                </select>
+                <SelectorCacao id="ant-metodo" value={form.method} options={METODOS_PAGO} onChange={(v) => setForm({ ...form, method: String(v) || 'TRANSFER' })} />
               </Campo>
               <Campo etiqueta="Referencia" htmlFor="ant-ref" ancho={6}>
                 <input id="ant-ref" type="text" maxLength={120} autoComplete="off" placeholder="N.º de transferencia o cheque" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />

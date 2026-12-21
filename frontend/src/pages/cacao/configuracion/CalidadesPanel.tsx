@@ -9,6 +9,7 @@ import { apiErrorMessage } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
 import { formatNum, formatMoney } from '../utils';
+import '../cacao-tablas.css';
 
 const FORM_VACIO = { name: '', humidityDiscount: '', impurityDiscount: '', isFixedPrice: false, fixedPrice: '', minPrice: '', maxPrice: '' };
 
@@ -202,7 +203,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
           <div className="empty-state">Aún no hay calidades. Crea la primera para poder registrar recepciones.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table className="tasks-table cc-tabla">
               <thead>
                 <tr>
                   <th style={{ minWidth: 200 }}>Nombre</th>

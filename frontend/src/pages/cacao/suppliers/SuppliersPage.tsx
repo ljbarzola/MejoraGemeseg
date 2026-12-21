@@ -15,7 +15,7 @@ import SupplierDocumentsModal from './SupplierDocumentsModal';
 import { useTablaCacao } from '../useTablaCacao';
 import ImportarCacaoModal from '../ImportarCacaoModal';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { Seccion, Rejilla, Campo } from '../ui';
+import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 
 const FORM_VACIO = {
   name: '', contact: '', phone: '', paymentTerms: '', bank: '',
@@ -29,6 +29,7 @@ const TIPOS_CUENTA: Record<string, string> = { AHORRO: 'Ahorros', CORRIENTE: 'Co
 const estrellas = (n?: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—');
 
 export default function SuppliersPage() {
+  const exito = useAvisoExito();
   const puedeEditar = getUser()?.role === 'ADMIN';
   // Proveedor cuyos documentos se están viendo.
   const [conDocumentos, setConDocumentos] = useState<any | null>(null);
@@ -87,8 +88,10 @@ export default function SuppliersPage() {
       };
       if (editingId) {
         await updateSupplier(editingId, data);
+        exito.mostrar(`Proveedor «${form.name.trim()}» actualizado`);
       } else {
         await createSupplier(data);
+        exito.mostrar(`Proveedor «${form.name.trim()}» creado`);
       }
       resetForm();
       load();
@@ -119,7 +122,8 @@ export default function SuppliersPage() {
     if (!id) return;
     setConfirmandoEliminar(null);
     setErrorLista('');
-    try { await deleteSupplier(id); load(); } catch (err: any) {
+    const nombre = suppliers.find((x) => x.id === id)?.name;
+    try { await deleteSupplier(id); exito.mostrar(nombre ? `Proveedor «${nombre}» eliminado` : 'Proveedor eliminado'); load(); } catch (err: any) {
       setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el proveedor. Si ya tiene recepciones, liquidaciones o anticipos, no se puede borrar.'));
     }
   }
@@ -131,11 +135,11 @@ export default function SuppliersPage() {
     ordenInicial: 'nombre',
     principal: { key: 'nombre', filtro: { tipo: 'texto', getValue: (s) => s.name }, ancho: 220, label: 'Nombre', clase: 'tasks-table-title', orden: (s) => s.name, celda: (s) => s.name },
     columnas: [
+      { key: 'identificacion', filtro: { tipo: 'texto', getValue: (s) => s.idNumber }, ancho: 160, label: 'Identificación', orden: (s) => s.idNumber, celda: (s) => (s.idNumber ? `${TIPOS_ID[s.idType] ? TIPOS_ID[s.idType] + ' ' : ''}${s.idNumber}` : '—') },
       { key: 'contacto', filtro: { tipo: 'texto', getValue: (s) => s.contact }, ancho: 160, label: 'Contacto', orden: (s) => s.contact, celda: (s) => s.contact || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (s) => s.phone }, ancho: 130, label: 'Teléfono', orden: (s) => s.phone, celda: (s) => s.phone || '—' },
       { key: 'condiciones', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin condiciones', getValues: (s) => s.paymentTerms }, ancho: 160, label: 'Condiciones', orden: (s) => s.paymentTerms, celda: (s) => s.paymentTerms || '—' },
       { key: 'banco', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin banco', getValues: (s) => s.bank }, ancho: 160, label: 'Banco', orden: (s) => s.bank, celda: (s) => s.bank || '—' },
-      { key: 'identificacion', filtro: { tipo: 'texto', getValue: (s) => s.idNumber }, ancho: 160, label: 'Identificación', orden: (s) => s.idNumber, celda: (s) => (s.idNumber ? `${TIPOS_ID[s.idType] ? TIPOS_ID[s.idType] + ' ' : ''}${s.idNumber}` : '—') },
       { key: 'correo', filtro: { tipo: 'texto', getValue: (s) => s.email }, ancho: 190, label: 'Correo', orden: (s) => s.email, celda: (s) => s.email || '—', ocultaPorDefecto: true },
       { key: 'cuenta', filtro: { tipo: 'texto', getValue: (s) => s.bankAccountNumber }, ancho: 200, label: 'Cuenta bancaria', orden: (s) => s.bankAccountNumber, celda: (s) => (s.bankAccountNumber ? `${TIPOS_CUENTA[s.bankAccountType] ? TIPOS_CUENTA[s.bankAccountType] + ' ' : ''}${s.bankAccountNumber}` : '—'), ocultaPorDefecto: true },
       { key: 'calificacion', filtro: { tipo: 'valores', vacio: 'Sin calificar', getValues: (s) => (s.rating ? `${s.rating} ${s.rating === 1 ? 'estrella' : 'estrellas'}` : '') }, ancho: 130, label: 'Calificación', orden: (s) => s.rating, celda: (s) => <span title={s.rating ? `${s.rating} de 5` : 'Sin calificar'} style={{ color: '#d69e2e', letterSpacing: 1 }}>{estrellas(s.rating)}</span>, ocultaPorDefecto: true },
@@ -145,13 +149,13 @@ export default function SuppliersPage() {
       { key: 'documentos', ancho: 120, label: 'Documentos', orden: (s) => s.documentCount ?? 0, celda: (s) => (s.documentCount ? `${s.documentCount} ${s.documentCount === 1 ? 'archivo' : 'archivos'}` : '—'), ocultaPorDefecto: true },
     ],
     acciones: (s) => (
-      <div className="tools-actions-cell">
+      <div className="acciones-iconos">
         {verAnticipos && (
-          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Anticipos'} aria-label="Anticipos"><Wallet size={14} /></button>
+          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Anticipos'} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
         )}
-        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos (${s.documentCount})` : 'Documentos'} aria-label="Documentos"><Paperclip size={14} /></button>
-        <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label="Eliminar proveedor"><Trash2 size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos (${s.documentCount})` : 'Documentos'} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar proveedor" aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
       </div>
     ),
   });
@@ -182,6 +186,8 @@ export default function SuppliersPage() {
       </div>
 
       <ErrorBanner mensaje={errorLista} />
+
+      {exito.aviso}
 
       {showForm && (
         <FormModal

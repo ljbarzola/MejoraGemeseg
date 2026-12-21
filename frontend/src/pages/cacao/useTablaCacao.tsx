@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Download, Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
@@ -58,6 +58,21 @@ export interface ColumnaCacao<T> {
 
 const ANCHO_POR_DEFECTO = 110;
 
+/** ¿Pantalla de celular? En el celular la tabla se ve como tarjetas (2026-12-21). */
+function useEsCelular() {
+  const consulta = '(max-width: 640px)';
+  const [es, setEs] = useState(() => typeof window !== 'undefined' && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(consulta);
+    const cambio = () => setEs(mq.matches);
+    mq.addEventListener('change', cambio);
+    return () => mq.removeEventListener('change', cambio);
+  }, []);
+  return es;
+}
+/** Cuántos datos (además del principal) muestra cada tarjeta del celular: las primeras columnas visibles. */
+const DATOS_POR_TARJETA = 6;
+
 /** Ancho mínimo para que el encabezado (en mayúsculas, con el icono de orden) no se corte. */
 const anchoDe = (c: { label: string; ancho?: number }) =>
   Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
@@ -92,6 +107,7 @@ export function useTablaCacao<T>({
   estiloFila?: (fila: T) => CSSProperties | undefined;
 }) {
   const verDinero = usePerm().canView('CACAO_PAGOS');
+  const esCelular = useEsCelular();
   const columnas = useMemo(
     () => columnasEntrada.filter((c) => verDinero || !c.dinero),
     [columnasEntrada, verDinero],
@@ -233,11 +249,45 @@ export function useTablaCacao<T>({
   const hayFiltrosActivos = consulta !== '' || cf.hayFiltros;
   const columnasTotales = 1 + visibles.length + (acciones ? 1 : 0);
 
-  const tabla = (
+  // Celular: una tarjeta por fila con el dato principal, las primeras columnas elegidas y las acciones siempre a la vista.
+  const tarjetas = (
+    <div className="cc-tarjetas">
+      {ordenadas.length === 0 && filas.length > 0 && hayFiltrosActivos && (
+        <div className="empty-state">
+          Ningún registro coincide con la búsqueda y los filtros.{' '}
+          <button type="button" className="enlace-tabla" onClick={() => { setBusqueda(''); cf.limpiar(); }}>Limpiar filtros</button>
+        </div>
+      )}
+      {ordenadas.map((f) => (
+        <article key={idFila(f)} className="cc-tarjeta" style={estiloFila?.(f)}>
+          <div className="cc-tarjeta-cab">
+            <span className="cc-tarjeta-principal">{principal.celda(f)}</span>
+            <span className="cc-tarjeta-etq">{principal.label}</span>
+          </div>
+          <dl className="cc-tarjeta-datos">
+            {visibles.slice(0, DATOS_POR_TARJETA).map((c) => (
+              <div key={c.key} className="cc-tarjeta-par">
+                <dt>{c.label}</dt>
+                <dd className={c.derecha ? 'cc-num' : undefined}>{c.celda(f)}</dd>
+              </div>
+            ))}
+          </dl>
+          {acciones && <div className="cc-tarjeta-acciones">{acciones(f)}</div>}
+        </article>
+      ))}
+    </div>
+  );
+
+  const tabla = esCelular ? (
+    <>
+      <ChipsFiltros cf={cf} />
+      {tarjetas}
+    </>
+  ) : (
     <>
     <ChipsFiltros cf={cf} />
     <div className="tasks-table-wrapper">
-      <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+      <table className="tasks-table resizable-table cc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
         <thead>
           <tr>
             {encabezado(principal)}

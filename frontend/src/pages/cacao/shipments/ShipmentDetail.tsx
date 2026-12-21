@@ -13,6 +13,7 @@ import PageHeader from '../../../components/common/PageHeader';
 import { apiErrorMessage, estadoCuenta } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { Tarjeta, Ficha, Par, Estado, Codigo, type Tono } from '../ui';
+import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-ux-flujos.css';
 
 export default function ShipmentDetail() {
@@ -29,6 +30,10 @@ export default function ShipmentDetail() {
   const esAdmin = getUser()?.role === 'ADMIN';
   // Costo, precio, margen y cuenta por cobrar son dinero: solo con el permiso «Cacao · Pagos y cobros».
   const conDinero = usePerm().canView('CACAO_PAGOS');
+  // Los precios se ven en la misma unidad que en las compras ($/qq o $/kg).
+  const { unidad: unidadPrecio } = useUnidadPrecio();
+  const abrevPrecio = unidadPrecio === 'QQ' ? 'qq' : 'kg';
+  const precioTxt = (porKg: number) => `${formatMoney(desdeKg(porKg, unidadPrecio))}/${abrevPrecio}`;
 
   const cargar = () => getShipments().then((data: any[]) => {
     const found = data.find((s: any) => s.id === Number(id));
@@ -135,7 +140,7 @@ export default function ShipmentDetail() {
             {shipment.totalWeightKg != null && unitAbbr !== 'kg' && <span className="cc-sub">({formatNum(shipment.totalWeightKg)} kg)</span>}
           </Par>
           {conDinero && <Par etiqueta="Costo total">{formatMoney(shipment.totalCost)}</Par>}
-          {conDinero && <Par etiqueta="Precio de venta">{formatMoney(shipment.salePrice)}/kg</Par>}
+          {conDinero && <Par etiqueta="Precio de venta">{precioTxt(shipment.salePrice)}</Par>}
           {conDinero && <Par etiqueta="Margen"><span className={shipment.margin < 0 ? 'cc-neg' : undefined}>{formatNum(shipment.margin)}%</span></Par>}
         </Ficha>
       </Tarjeta>
@@ -152,7 +157,7 @@ export default function ShipmentDetail() {
                   <th className="cc-texto">Calidad</th>
                   <th className="cc-num">Cantidad ({unitAbbr})</th>
                   {unitAbbr !== 'kg' && <th className="cc-num">Cantidad (kg)</th>}
-                  {conDinero && <th className="cc-num">Costo unitario ($/kg)</th>}
+                  {conDinero && <th className="cc-num">Costo unitario ($/{abrevPrecio})</th>}
                   {conDinero && <th className="cc-num">Monto de venta</th>}
                 </tr>
               </thead>
@@ -163,7 +168,7 @@ export default function ShipmentDetail() {
                     <td className="cc-texto">{sl.lot?.quality?.name || '—'}</td>
                     <td className="cc-num">{formatNum(sl.quantity)}</td>
                     {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg) : '—'}</td>}
-                    {conDinero && <td className="cc-num">{formatMoney(sl.unitCost)}</td>}
+                    {conDinero && <td className="cc-num">{formatMoney(desdeKg(sl.unitCost, unidadPrecio))}</td>}
                     {conDinero && <td className="cc-num">{formatMoney(sl.saleAmount)}</td>}
                   </tr>
                 ))}

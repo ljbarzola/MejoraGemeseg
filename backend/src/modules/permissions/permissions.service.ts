@@ -119,6 +119,16 @@ export function esAdminDeEmpresaEnSeccionBase(
   );
 }
 
+/**
+ * Un EMPLEADO (rol EMPLOYEE) sin fila de permiso NO entra a Administración ni a Mi Empresa (2026-12-21): ahí
+ * están los datos de todos los usuarios y la configuración de la empresa. Antes, sin fila = abierto, y un usuario
+ * de báscula creado solo con Cacao veía esas pantallas. Con fila manda su casilla, como siempre; administrador y
+ * gerente no cambian.
+ */
+export function empleadoSinFilaEnSeccionBase(user: { role: string }, section: string): boolean {
+  return user.role === 'EMPLOYEE' && SECCIONES_BASE_DEL_ADMIN.includes(section);
+}
+
 /** Secciones que no se pueden negar usuario por usuario (ver ALL_SECTIONS). */
 export const SECCIONES_SIEMPRE_VISIBLES: string[] = ALL_SECTIONS.filter(
   (s) => (s as { siempreVisible?: boolean }).siempreVisible,
@@ -314,6 +324,7 @@ export class PermissionsService implements OnModuleInit {
     const perms = await this.getUserPermissions(user.userId);
     const perm = perms.find((p) => p.section === section);
     if (!perm) {
+      if (empleadoSinFilaEnSeccionBase(user, section)) return false;
       return access === 'write' ? permiteEscribirSinFila(section) : permiteSinFila(section);
     }
 
@@ -343,6 +354,7 @@ export class PermissionsService implements OnModuleInit {
           isActive: true,
           fullName: true,
           email: true,
+          role: true,
           company: { select: { name: true } },
           permissions: {
             where: { section: { in: validas } },
@@ -389,6 +401,7 @@ export class PermissionsService implements OnModuleInit {
         if (esSeccionSiempreVisible(section) || SECCIONES_ABIERTAS_SI_ACTIVA.includes(section) || fijas.get(companyId)?.has(section)) return true;
         const perm = u.permissions.find((p) => p.section === section);
         if (perm && !perm.canView) negada = true;
+        if (!perm && empleadoSinFilaEnSeccionBase(u, section)) return false;
         return perm ? perm.canView : permiteSinFila(section);
       });
       if (tieneAcceso) {
@@ -745,7 +758,7 @@ export class PermissionsService implements OnModuleInit {
     return this.getUserPermissions(userId);
   }
 
-  async getMyPermissions(userId: number, companyId: number | null) {
+  async getMyPermissions(userId: number, companyId: number | null, role?: string) {
     if (!companyId) {
       return {
         isSuperAdmin: true,
@@ -765,6 +778,14 @@ export class PermissionsService implements OnModuleInit {
     for (const section of SECCIONES_CERRADAS_POR_DEFECTO) {
       if (!userPerms.some((p) => p.section === section)) {
         userPerms.push({ section, canView: false, canWrite: false });
+      }
+    }
+    // Empleado sin fila en Administración / Mi Empresa: cerradas (ver empleadoSinFilaEnSeccionBase).
+    if (role) {
+      for (const section of SECCIONES_BASE_DEL_ADMIN) {
+        if (empleadoSinFilaEnSeccionBase({ role }, section) && !userPerms.some((p) => p.section === section)) {
+          userPerms.push({ section, canView: false, canWrite: false });
+        }
       }
     }
     // En las de «solo ver sin fila», sin fila = ve pero no escribe (el frontend toma la fila como final).

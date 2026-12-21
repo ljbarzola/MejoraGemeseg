@@ -7,6 +7,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatNum } from '../utils';
 import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
+import '../cacao-tablas.css';
 
 const FORM_VACIO = { name: '', displayName: '', kgPerUnit: '', isDefault: false };
 
@@ -147,7 +148,7 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           <div className="empty-state">Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table className="tasks-table cc-tabla">
               <thead>
                 <tr>
                   <th>Nombre</th>

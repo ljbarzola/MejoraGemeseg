@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
-import { Plus, X } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { getShipments } from '../../../services/cacao.service';
 import { formatDateEc, formatNum, formatMoney } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Codigo, Estado, type Tono } from '../ui';
+import { Codigo, Estado, useAvisoExito, type Tono } from '../ui';
+import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { ShipmentFormModal } from './ShipmentForm';
 import '../cacao-ux-flujos.css';
 
@@ -37,7 +38,11 @@ export default function ShipmentsList() {
   const [shipments, setShipments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   // Embarque recién creado: se avisa sobre la tabla con un enlace a su ficha.
-  const [creado, setCreado] = useState<number | null>(null);
+  const exito = useAvisoExito();
+  // Los precios se ven en la misma unidad que en las compras ($/qq o $/kg).
+  const { unidad } = useUnidadPrecio();
+  const abrev = unidad === 'QQ' ? 'qq' : 'kg';
+  const precioTxt = (porKg: number) => `${formatMoney(desdeKg(porKg, unidad))}/${abrev}`;
 
   const load = () => getShipments().then(setShipments).catch((err) => console.error(err)).finally(() => setLoading(false));
   useEffect(() => { void load(); }, []);
@@ -62,7 +67,7 @@ export default function ShipmentsList() {
       // `totalWeight` está en la unidad del embarque (sacos, quintales…); los kilos van en `totalWeightKg`.
       { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso total (kg)' }, ancho: 120, derecha: true, label: 'Peso', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${formatNum(s.totalWeightKg ?? s.totalWeight)} kg` },
       { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo total ($)' }, ancho: 130, derecha: true, ocultaPorDefecto: true, label: 'Costo total', orden: (s) => s.totalCost, celda: (s) => formatMoney(s.totalCost) },
-      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${formatMoney(n)}/kg`, getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 112, derecha: true, label: 'Precio', orden: (s) => s.salePrice, celda: (s) => `${formatMoney(s.salePrice)}/kg` },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => precioTxt(n), getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 112, derecha: true, label: `Precio ($/${abrev})`, orden: (s) => s.salePrice, celda: (s) => precioTxt(s.salePrice) },
       {
         key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, ancho: 125, derecha: true,
         label: 'Margen',
@@ -106,13 +111,7 @@ export default function ShipmentsList() {
         </div>
       </div>
 
-      {creado !== null && (
-        <div className="cc-exito" role="status">
-          <span>Embarque <Codigo>{codigoEmbarque(creado)}</Codigo> creado: el inventario ya está descontado.</span>
-          <Link className="enlace-tabla" to={`/cacao/shipments/${creado}`} state={{ from: '/cacao/shipments' }}>Ver detalle</Link>
-          <button type="button" className="btn-secondary icon-btn" onClick={() => setCreado(null)} title="Cerrar aviso" aria-label="Cerrar aviso"><X size={14} aria-hidden /></button>
-        </div>
-      )}
+      {exito.aviso}
 
       <div className="admin-section">
         {loading ? (
@@ -127,7 +126,11 @@ export default function ShipmentsList() {
       {creando && puedeCrear && (
         <ShipmentFormModal
           onClose={() => setCreando(false)}
-          onCreated={(id) => { setCreando(false); setCreado(id); void load(); }}
+          onCreated={(id) => {
+            setCreando(false);
+            exito.mostrar(<>Embarque <Codigo>{codigoEmbarque(id)}</Codigo> creado: el inventario ya está descontado.</>, <Link className="enlace-tabla" to={`/cacao/shipments/${id}`} state={{ from: '/cacao/shipments' }}>Ver detalle</Link>);
+            void load();
+          }}
         />
       )}
     </div>

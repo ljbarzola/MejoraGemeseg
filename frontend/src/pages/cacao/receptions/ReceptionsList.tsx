@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { getReceptions, getSuppliers, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage, formatNum } from '../utils';
 import { ReceptionFormModal } from './ReceptionForm';
-import { Estado, Codigo, Campo, Rejilla, type Tono } from '../ui';
+import { Estado, Codigo, Campo, Rejilla, useAvisoExito, type Tono } from '../ui';
 import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
@@ -17,6 +17,7 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import FormModal from '../../../components/common/FormModal';
 import ImportarCacaoModal from '../ImportarCacaoModal';
+import SelectorCacao from '../SelectorCacao';
 import { Upload, ShieldCheck, Plus } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 
@@ -48,7 +49,7 @@ function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; 
   // Una recepción anulada (registrada por error) se muestra aparte de todo lo demás.
   if (r.voidedAt) return { orden: 4, label: 'Anulada', tono: 'alerta' };
   // Una entrega cerrada sin liquidar se muestra aparte, sin importar cuánto se liquidó.
-  if (r.closedAt) return { orden: 3, label: 'Cerrada', tono: 'neutro' };
+  if (r.closedAt) return { orden: 3, label: 'No se liquida', tono: 'neutro' };
   const liquidado = r.liquidadoKg || 0;
   // Misma tolerancia de redondeo que usa el servidor al topar la liquidación.
   if (liquidado <= 0.001) return { orden: 0, label: 'Sin liquidar', tono: 'espera' };
@@ -58,6 +59,7 @@ function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; 
 
 export default function ReceptionsList() {
   const { factor: factorUnidad } = useCacaoUnidades();
+  const exito = useAvisoExito();
   const [params, setParams] = useSearchParams();
   // «Nueva recepción» es una ventana encima de la lista; ?nueva=1 la abre (desde el tablero o la ruta vieja /new).
   const [creando, setCreando] = useState(params.get('nueva') === '1');
@@ -99,10 +101,11 @@ export default function ReceptionsList() {
 
   useEffect(() => { load(); }, []);
 
-  async function ejecutar(fn: () => Promise<unknown>, fallback: string) {
+  async function ejecutar(fn: () => Promise<unknown>, fallback: string, exitoTexto?: string) {
     setError('');
     try {
       await fn();
+      if (exitoTexto) exito.mostrar(exitoTexto);
       await load();
     } catch (err: any) {
       setError(apiErrorMessage(err, fallback));
@@ -152,6 +155,7 @@ export default function ReceptionsList() {
     setPoniendoPrecio({ ...poniendoPrecio, guardando: true, error: '' });
     try {
       await setReceptionPrice(poniendoPrecio.rec.id, precio);
+      exito.mostrar('Precio guardado');
       setPoniendoPrecio(null);
       await load();
     } catch (err) {
@@ -180,6 +184,7 @@ export default function ReceptionsList() {
     setAsignando({ ...asignando, guardando: true, error: '' });
     try {
       await assignReceptionSupplier(asignando.rec.id, Number(asignando.supplierId));
+      exito.mostrar('Proveedor asignado');
       setAsignando(null);
       await load();
     } catch (err) {
@@ -215,6 +220,7 @@ export default function ReceptionsList() {
     setGuardandoCorreccion(true);
     try {
       await correctReception(rec.id, datos);
+      exito.mostrar('Corrección guardada');
       setCorrigiendo(null);
       await load();
     } catch (err: any) {
@@ -245,12 +251,42 @@ export default function ReceptionsList() {
     direccionInicial: 'desc',
     principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime(), celda: (r) => formatDateEc(r.date) },
     columnas: [
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 230, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
-      { key: 'punto', filtro: { tipo: 'valores', vacio: 'Sin punto', getValues: (r) => r.punto?.nombre }, ancho: 150, label: 'Punto de acopio', orden: (r) => r.punto?.nombre, celda: (r) => r.punto?.nombre || '—' },
-      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 160, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo>{r.guideNumber}</Codigo> },
-      { key: 'ticket', filtro: { tipo: 'texto', getValue: (r) => r.ticketNumber }, ancho: 160, label: 'Ticket', orden: (r) => r.ticketNumber, celda: (r) => <Codigo>{r.ticketNumber}</Codigo> },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 190, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
+      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 150, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo>{r.guideNumber}</Codigo> },
+      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, derecha: true, label: 'Precio', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
       {
-        key: 'origen', filtro: { tipo: 'valores', orden: ['Manual', 'Importado', 'Escaneado'], getValues: (r) => ORIGEN[r.origin]?.label ?? 'Manual' },
+        key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 150,
+        label: 'Liquidación',
+        orden: (r) => estadoLiquidacionEntrega(r).orden,
+        celda: (r) => {
+          const e = estadoLiquidacionEntrega(r);
+          const detalle = r.voidedAt
+            ? `Anulada el ${formatDateEc(r.voidedAt)}: ${r.voidReason || 'sin motivo'}`
+            : r.closedAt
+            ? `Marcada «No liquidar» el ${formatDateEc(r.closedAt)}: ${r.closeReason || 'sin motivo'}`
+            : `Liquidado ${(r.liquidadoKg || 0).toLocaleString()} de ${r.netWeight.toLocaleString()} kg`;
+          return (
+            <Estado tono={e.tono} title={detalle}>{e.label}</Estado>
+          );
+        },
+      },
+      {
+        key: 'lote', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin lote', getValues: (r) => r.lot?.code }, ancho: 150,
+        label: 'Lote',
+        orden: (r) => r.lot?.code,
+        celda: (r) =>
+          r.lot ? (
+            <Codigo>{r.lot.code}</Codigo>
+          ) : '—',
+      },
+      { key: 'ticket', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (r) => r.ticketNumber }, ancho: 160, label: 'Ticket', orden: (r) => r.ticketNumber, celda: (r) => <Codigo>{r.ticketNumber}</Codigo> },
+      { key: 'humedad', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.humidity }, excel: { tipo: 'porcentaje', titulo: 'Humedad (%)' }, derecha: true, label: 'Humedad %', orden: (r) => r.humidity, celda: (r) => `${r.humidity}%` },
+      { key: 'impurezas', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.impurities }, excel: { tipo: 'porcentaje', titulo: 'Impurezas (%)' }, derecha: true, label: 'Impurezas %', orden: (r) => r.impurities, celda: (r) => `${r.impurities}%` },
+      { key: 'bruto', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.grossWeight }, excel: { titulo: 'Peso Bruto (kg)' }, ancho: 150, derecha: true, label: 'Peso bruto', orden: (r) => r.grossWeight, celda: (r) => pesoConUnidad(r.grossWeight, r.unitOfMeasure) },
+      { key: 'punto', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin punto', getValues: (r) => r.punto?.nombre }, ancho: 150, label: 'Punto de acopio', orden: (r) => r.punto?.nombre, celda: (r) => r.punto?.nombre || '—' },
+      {
+        key: 'origen', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['Manual', 'Importado', 'Escaneado'], getValues: (r) => ORIGEN[r.origin]?.label ?? 'Manual' },
         excel: { valor: (r) => ORIGEN[r.origin]?.label ?? 'Manual' }, ancho: 130, label: 'Origen',
         orden: (r) => ORIGEN[r.origin]?.label ?? 'Manual',
         celda: (r) => {
@@ -264,35 +300,16 @@ export default function ReceptionsList() {
           );
         },
       },
-      { key: 'perfil', filtro: { tipo: 'valores', vacio: 'Sin perfil', getValues: (r) => PERFIL_PESAJE[r.weighingProfile] }, excel: { valor: (r) => PERFIL_PESAJE[r.weighingProfile] || '' }, ancho: 130, label: 'Perfil de pesaje', ocultaPorDefecto: true, orden: (r) => r.weighingProfile, celda: (r) => PERFIL_PESAJE[r.weighingProfile] || '—' },
-      { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
-      { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
       {
-        key: 'entrada', filtro: { tipo: 'valores', orden: ['KG', 'TON', 'SACO', 'QQ', 'LB'], getValues: (r) => r.unitOfMeasure || 'KG' },
+        key: 'entrada', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['KG', 'TON', 'SACO', 'QQ', 'LB'], getValues: (r) => r.unitOfMeasure || 'KG' },
         label: 'Entrada',
         orden: (r) => r.unitOfMeasure || 'KG',
         ancho: 90,
         celda: (r) => UNIT_ABBR[r.unitOfMeasure || 'KG'] || r.unitOfMeasure || 'kg',
       },
-      { key: 'bruto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.grossWeight }, excel: { titulo: 'Peso Bruto (kg)' }, ancho: 150, derecha: true, label: 'Peso bruto', orden: (r) => r.grossWeight, celda: (r) => pesoConUnidad(r.grossWeight, r.unitOfMeasure) },
-      { key: 'pesadas', filtro: { tipo: 'numero', formato: (n) => `${n} pesadas`, getValue: (r) => r.weighingCount || 1 }, excel: { valor: (r) => r.weighingCount || 1, titulo: 'Pesadas' }, ancho: 100, derecha: true, label: 'Pesadas', orden: (r) => r.weighingCount || 1, celda: (r) => (r.weighingCount > 1 ? <span title="El ticket se pesó por tandas: el detalle está en el lote">{r.weighingCount} pesadas</span> : '—'), ocultaPorDefecto: true },
-      { key: 'tara', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
-      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
-      { key: 'humedad', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.humidity }, excel: { tipo: 'porcentaje', titulo: 'Humedad (%)' }, derecha: true, label: 'Humedad %', orden: (r) => r.humidity, celda: (r) => `${r.humidity}%` },
-      { key: 'impurezas', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.impurities }, excel: { tipo: 'porcentaje', titulo: 'Impurezas (%)' }, derecha: true, label: 'Impurezas %', orden: (r) => r.impurities, celda: (r) => `${r.impurities}%` },
-      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
-      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, derecha: true, label: 'Precio prov.', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
+      { key: 'tara', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
       {
-        key: 'lote', filtro: { tipo: 'valores', vacio: 'Sin lote', getValues: (r) => r.lot?.code }, ancho: 150,
-        label: 'Lote',
-        orden: (r) => r.lot?.code,
-        celda: (r) =>
-          r.lot ? (
-            <Codigo>{r.lot.code}</Codigo>
-          ) : '—',
-      },
-      {
-        key: 'consignacion', filtro: { tipo: 'valores', orden: ['En consignación', 'Compra directa'], getValues: (r) => (r.consigned ? 'En consignación' : 'Compra directa') },
+        key: 'consignacion', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['En consignación', 'Compra directa'], getValues: (r) => (r.consigned ? 'En consignación' : 'Compra directa') },
         excel: { valor: (r) => (r.consigned ? 'En consignación' : 'Compra directa') }, ancho: 140,
         label: 'Consignación',
         orden: (r) => (r.consigned ? 1 : 0),
@@ -300,22 +317,11 @@ export default function ReceptionsList() {
           ? <Estado tono="morado" title="Se le paga al proveedor después de venderla">En consignación</Estado>
           : '—'),
       },
-      {
-        key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 130,
-        label: 'Liquidación',
-        orden: (r) => estadoLiquidacionEntrega(r).orden,
-        celda: (r) => {
-          const e = estadoLiquidacionEntrega(r);
-          const detalle = r.voidedAt
-            ? `Anulada el ${formatDateEc(r.voidedAt)}: ${r.voidReason || 'sin motivo'}`
-            : r.closedAt
-            ? `Cerrada sin liquidar el ${formatDateEc(r.closedAt)}: ${r.closeReason || 'sin motivo'}`
-            : `Liquidado ${(r.liquidadoKg || 0).toLocaleString()} de ${r.netWeight.toLocaleString()} kg`;
-          return (
-            <Estado tono={e.tono} title={detalle}>{e.label}</Estado>
-          );
-        },
-      },
+      { key: 'perfil', filtro: { tipo: 'valores', vacio: 'Sin perfil', getValues: (r) => PERFIL_PESAJE[r.weighingProfile] }, excel: { valor: (r) => PERFIL_PESAJE[r.weighingProfile] || '' }, ancho: 130, label: 'Perfil de pesaje', ocultaPorDefecto: true, orden: (r) => r.weighingProfile, celda: (r) => PERFIL_PESAJE[r.weighingProfile] || '—' },
+      { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
+      { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
+      { key: 'pesadas', filtro: { tipo: 'numero', formato: (n) => `${n} pesadas`, getValue: (r) => r.weighingCount || 1 }, excel: { valor: (r) => r.weighingCount || 1, titulo: 'Pesadas' }, ancho: 100, derecha: true, label: 'Pesadas', orden: (r) => r.weighingCount || 1, celda: (r) => (r.weighingCount > 1 ? <span title="El ticket se pesó por tandas: el detalle está en el lote">{r.weighingCount} pesadas</span> : '—'), ocultaPorDefecto: true },
+      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
     ],
     // Cerrar una entrega sin liquidarla (o reabrirla si ya se cerró). Una liquidada por completo no tiene nada que cerrar.
     // Anular (error de registro) va detrás de «⋯», solo para el administrador.
@@ -328,8 +334,8 @@ export default function ReceptionsList() {
         principal = <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('reabra entregas cerradas', () => setReabriendo(r))}>Reabrir</button>;
       } else if (estadoLiquidacionEntrega(r).orden !== 2) {
         principal = (
-          <button className="btn-sm-edit btn-sm-edit--texto" title="Cerrar sin liquidar" onClick={() => requiere('cierre entregas sin liquidar', () => setCerrando(r))}>
-            Cerrar entrega
+          <button className="btn-sm-edit btn-sm-edit--texto" title="Esta entrega no se le pagará al proveedor y deja de ofrecerse al liquidar. Se revierte con Reabrir." onClick={() => requiere('marque entregas como «No liquidar»', () => setCerrando(r))}>
+            No liquidar
           </button>
         );
       }
@@ -401,6 +407,8 @@ export default function ReceptionsList() {
         </div>
       )}
 
+      {exito.aviso}
+
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando recepciones...</div>
@@ -416,14 +424,14 @@ export default function ReceptionsList() {
       {cerrando && (
         <MotivoDialog
           tipo="RECEPCION"
-          title="Cerrar entrega sin liquidar"
-          message={`Indica por qué no se le va a liquidar al proveedor esta entrega (guía ${cerrando.guideNumber}). Dejará de ofrecerse al liquidar; puedes reabrirla después.`}
-          confirmLabel="Cerrar entrega"
+          title="No liquidar esta entrega"
+          message={`Esta entrega (guía ${cerrando.guideNumber}) no se le pagará al proveedor; deja de ofrecerse al liquidar. Puedes revertirlo con Reabrir.`}
+          confirmLabel="No liquidar"
           onCancel={() => setCerrando(null)}
           onConfirm={(reason) => {
             const r = cerrando;
             setCerrando(null);
-            ejecutar(() => closeReception(r.id, reason), 'No se pudo cerrar la entrega.');
+            ejecutar(() => closeReception(r.id, reason), 'No se pudo marcar la entrega como «No liquidar».', 'Entrega marcada como «No liquidar»');
           }}
         />
       )}
@@ -436,7 +444,7 @@ export default function ReceptionsList() {
           onConfirm={() => {
             const r = reabriendo;
             setReabriendo(null);
-            ejecutar(() => reopenReception(r.id), 'No se pudo reabrir la entrega.');
+            ejecutar(() => reopenReception(r.id), 'No se pudo reabrir la entrega.', 'Entrega reabierta: vuelve a ofrecerse al liquidar');
           }}
         />
       )}
@@ -450,7 +458,7 @@ export default function ReceptionsList() {
           onConfirm={(reason) => {
             const r = anulando;
             setAnulando(null);
-            ejecutar(() => voidReception(r.id, reason), 'No se pudo anular la recepción.');
+            ejecutar(() => voidReception(r.id, reason), 'No se pudo anular la recepción.', 'Recepción anulada');
           }}
         />
       )}
@@ -481,10 +489,11 @@ export default function ReceptionsList() {
         >
           <div className="form-group">
             <label htmlFor="rec-asignar">Proveedor *</label>
-            <select id="rec-asignar" className="select-flecha" value={asignando.supplierId} disabled={asignando.proveedores === null} onChange={(e) => setAsignando({ ...asignando, supplierId: e.target.value, error: '' })}>
-              <option value="">{asignando.proveedores === null ? 'Cargando proveedores...' : 'Seleccionar proveedor...'}</option>
-              {(asignando.proveedores ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.idNumber ? ` (${p.idNumber})` : ''}</option>)}
-            </select>
+            <SelectorCacao id="rec-asignar" value={asignando.supplierId} disabled={asignando.proveedores === null}
+              options={(asignando.proveedores ?? []).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${p.idType || 'Identificación'} ${p.idNumber}` : 'Sin identificación' }))}
+              onChange={(v) => setAsignando({ ...asignando, supplierId: String(v), error: '' })}
+              placeholder={asignando.proveedores === null ? 'Cargando proveedores…' : 'Busca por nombre o RUC / cédula'}
+              sinOpciones="No hay proveedores: créalos en Proveedores" />
           </div>
         </FormModal>
       )}
@@ -588,7 +597,7 @@ export default function ReceptionsList() {
           </div>
         </div>
       )}
-      {creando && <ReceptionFormModal onClose={() => setCreando(false)} onCreated={() => { setCreando(false); void load(); }} />}
+      {creando && <ReceptionFormModal onClose={() => setCreando(false)} onCreated={() => { setCreando(false); exito.mostrar('Recepción registrada'); void load(); }} />}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );

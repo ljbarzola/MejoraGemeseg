@@ -116,7 +116,7 @@ export default function KardexList() {
 
   return (
     <div className="page-container">
-      <PageHeader eyebrow="Cacao" title="Kárdex de inventario" onVolver={() => navigate(location.state?.from || '/cacao')} description="Elige un lote para ver sus entradas, salidas y saldo." />
+      <PageHeader eyebrow="Cacao" title="Kárdex de inventario" onVolver={() => navigate(location.state?.from || '/cacao')} description="El kárdex es la libreta de un lote: cada entrada y salida de cacao, con su saldo. Elige un lote para verla." />
 
       <div className="cc-kx">
         <div className="cc-kx-lista">

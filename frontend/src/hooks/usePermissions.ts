@@ -147,6 +147,11 @@ export function usePermissions() {
   // mostrarle un mensaje en vez de redirigirlo a algun lado.
   const landingRoute = useMemo(() => {
     if (state.loading) return null;
+    // Quien de los módulos de trabajo solo tiene Cacao (una empresa de acopio) arranca en el Dashboard de Cacao, no en
+    // el Inicio general (2026-12-21). Inicio, Proyectos y Administración no cuentan como módulo de trabajo.
+    const NO_SON_MODULO = ['DASHBOARD', 'PROJECTS', 'ADMIN', 'COMPANY_SETTINGS'];
+    const modulos = LANDING_ROUTES.filter((r) => !NO_SON_MODULO.includes(r.section) && canView(r.section));
+    if (modulos.length === 1 && modulos[0].section === 'CACAO') return modulos[0].path;
     return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
   }, [state.loading, canView]);
 

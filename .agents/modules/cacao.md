@@ -175,3 +175,11 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Precio en $/qq o $/kg** (`precioUnidad.tsx`): se elige en el campo (recordado por navegador, por defecto $/qq) y se muestra la conversión; SIEMPRE se guarda $/kg. Usado en Nueva recepción, «Poner precio» y liquidación.
 - **Báscula sin ser administrador:** `POST /cacao/receptions` solo exige CACAO escritura (antes rol ADMIN). Sin CACAO_PAGOS el servidor sigue quitando precio y diferencial.
 - **Compra del periodo e Inventario valorado** = lo que se paga: peso neto × (1 − humedad − impurezas − calificación medidas) × costo (`descuentoMedidoPct`, mismo cálculo que pre-llena la liquidación). El precio promedio por quintal sigue siendo el pactado. «Valor» de Lotes usa `valorPagableLote` para coincidir. El kárdex (costo contable) no cambia.
+
+### Ronda 2 (2026-12-21, tras revisión independiente)
+- **Precio $/qq:** `aKg` redondea a 4 decimales y `SetReceptionPriceDto` redondea en el servidor (antes se rechazaba como «datos no válidos»). Los DTO de recepción y liquidación llevan mensajes en español que nombran el campo.
+- **Promedios y valorización:** los promedios de precio del tablero (KPI, por proveedor, gráfica por periodo) cuentan SOLO entregas con precio. Reportes → Inventario usa la misma fórmula que el tablero (`valorPagableLote`), y su costo promedio solo cuenta los lotes con precio.
+- **Piezas nuevas:** `SelectorCacao` (lista en portal, nunca se corta en una ventana; opciones deshabilitadas con motivo; no se abre al recibir foco), `useAvisoExito()` en `ui.tsx` (aviso de éxito único), `.cc-casilla`, sin flechitas numéricas en `.cc-modal`/`.cc-sin-flechas`.
+- **Tablas:** `useTablaCacao` fija la columna de acciones a la derecha (`cc-tabla`) y en ≤640 px muestra tarjetas. Las columnas secundarias van con `ocultaPorDefecto`.
+- **Textos:** «Cerrar entrega» → «No liquidar» (estado «No se liquida»); «Monto total» → «Valor del cacao» / «A pagar (descontado el anticipo)».
+- **Permisos (compartido):** un EMPLEADO sin fila de permiso ya no entra a Administración ni a Mi Empresa (`empleadoSinFilaEnSeccionBase`, en el servicio y en el guard). Una pantalla sin acceso muestra «No tienes acceso…» y una dirección inexistente muestra «Esta pantalla no existe», ambas dentro del menú. Quien de los módulos de trabajo solo tiene Cacao arranca en `/cacao`.

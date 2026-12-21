@@ -10,7 +10,7 @@ import { getSettlements, approveSettlements } from '../../../services/cacao.serv
 import { getUser } from '../../../services/auth.service';
 import { formatDateEc, formatMoney, formatKg, estadoLiquidacion, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
-import { Estado, Codigo } from '../ui';
+import { Estado, Codigo, useAvisoExito } from '../ui';
 import { SettlementFormModal } from './SettlementForm';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-pagos.css';
@@ -22,6 +22,7 @@ interface Resultado { aprobadas: number[]; omitidas: { id: number; motivo: strin
 
 export default function SettlementsList() {
   const navigate = useNavigate();
+  const exito = useAvisoExito();
   const { unidad, setUnidad } = useUnidadPrecio();
   const abrev = unidad === 'QQ' ? 'qq' : 'kg';
   const dec = unidad === 'QQ' ? 2 : 4;
@@ -29,7 +30,6 @@ export default function SettlementsList() {
   const [params, setParams] = useSearchParams();
   // «Nueva liquidación» es una ventana encima de la lista; ?nueva=1 la abre (la ruta vieja /new redirige aquí).
   const [creando, setCreando] = useState(params.get('nueva') === '1');
-  const [creada, setCreada] = useState<number | null>(null);
   useEffect(() => {
     if (params.get('nueva') === '1') { setCreando(true); params.delete('nueva'); setParams(params, { replace: true }); }
   }, [params, setParams]);
@@ -63,7 +63,13 @@ export default function SettlementsList() {
   const filtradas = settlements;
   const aprobables = filtradas.filter(seleccionable);
   const elegidas = settlements.filter((s) => seleccion.has(s.id) && seleccionable(s));
+  // «Valor del cacao» = lo que vale lo entregado; «a pagar» = ese valor menos el anticipo que se descuenta.
   const totalElegidas = elegidas.reduce((suma, s) => suma + (s.totalAmount || 0), 0);
+  const anticiposElegidos = elegidas.reduce((suma, s) => suma + (s.advanceApplied || 0), 0);
+  const aPagarDe = (s: any) => Math.round(((s.totalAmount || 0) - (s.advanceApplied || 0)) * 100) / 100;
+  const motivoSinSeleccion = aprobables.length === 0
+    ? 'Ninguna liquidación pendiente la puedes aprobar tú: las que creaste las aprueba otra persona'
+    : 'Elige al menos una liquidación por aprobar';
 
   const alternar = (id: number) =>
     setSeleccion((prev) => {
@@ -81,7 +87,11 @@ export default function SettlementsList() {
     setError('');
     try {
       const r = await approveSettlements(elegidas.map((s) => s.id));
-      setResultado(r);
+      if (r.omitidas.length === 0 && r.aprobadas.length > 0) {
+        exito.mostrar(`Se aprobaron ${liquidaciones(r.aprobadas.length)}: ${r.aprobadas.map(codigoLiq).join(', ')}`);
+      } else {
+        setResultado(r);
+      }
       setSeleccion(new Set());
       await load();
     } catch (err: any) {
@@ -106,20 +116,10 @@ export default function SettlementsList() {
       ),
     },
     columnas: [
-      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (s) => (s.supplier?.name ? { valor: String(s.supplier.id ?? s.supplier.name), etiqueta: s.supplier.name } : null) }, ancho: 200, label: 'Proveedor', orden: (s) => s.supplier?.name, celda: (s) => s.supplier?.name || '—' },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (s) => (s.supplier?.name ? { valor: String(s.supplier.id ?? s.supplier.name), etiqueta: s.supplier.name } : null) }, ancho: 180, label: 'Proveedor', orden: (s) => s.supplier?.name, celda: (s) => s.supplier?.name || '—' },
+      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 138, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
       {
-        key: 'periodo', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.periodStart, getFin: (s) => s.periodEnd }, excel: { valor: (s) => `${formatDateEc(s.periodStart)} - ${formatDateEc(s.periodEnd)}` }, ancho: 190, ocultaPorDefecto: true,
-        label: 'Periodo',
-        orden: (s) => new Date(s.periodStart).getTime(),
-        celda: (s) => `${formatDateEc(s.periodStart)} – ${formatDateEc(s.periodEnd)}`,
-      },
-      { key: 'peso', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalNetWeight }, excel: { titulo: 'Peso Neto Total (kg)' }, derecha: true, ancho: 130, label: 'Peso neto', orden: (s) => s.totalNetWeight, celda: (s) => formatKg(s.totalNetWeight) },
-      { key: 'descuentos', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalDeductions }, excel: { titulo: 'Descuentos (kg)' }, derecha: true, ancho: 130, ocultaPorDefecto: true, label: 'Descuentos', orden: (s) => s.totalDeductions, celda: (s) => formatKg(s.totalDeductions) },
-      { key: 'precio', filtro: { tipo: 'numero', formato: (n) => `${precioTxt(n)}/${abrev}`, getValue: (s) => s.finalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Final ($/kg)' }, derecha: true, ancho: 130, label: 'Precio final', orden: (s) => s.finalPrice, celda: (s) => <>{precioTxt(s.finalPrice)}<span className="cc-sub">/{abrev}</span></> },
-      { key: 'monto', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalAmount }, excel: { tipo: 'moneda', titulo: 'Monto Total ($)' }, derecha: true, ancho: 130, label: 'Monto total', orden: (s) => s.totalAmount, celda: (s) => <strong>{formatMoney(s.totalAmount)}</strong> },
-      {
-        key: 'estado', filtro: { tipo: 'valores', getValues: (s) => ({ valor: s.status, etiqueta: estadoLiquidacion(s.status).label }) }, ancho: 130,
+        key: 'estado', filtro: { tipo: 'valores', getValues: (s) => ({ valor: s.status, etiqueta: estadoLiquidacion(s.status).label }) }, ancho: 140,
         label: 'Estado',
         orden: (s) => estadoLiquidacion(s.status).label,
         celda: (s) => {
@@ -127,13 +127,24 @@ export default function SettlementsList() {
           return <Estado tono={e.tono}>{e.label}</Estado>;
         },
       },
+      { key: 'monto', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalAmount }, excel: { tipo: 'moneda', titulo: 'Valor del cacao ($)' }, derecha: true, ancho: 130, label: 'Valor del cacao', orden: (s) => s.totalAmount, celda: (s) => <span title="Lo que vale el cacao liquidado, antes de descontar el anticipo">{formatMoney(s.totalAmount)}</span> },
+      { key: 'apagar', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => aPagarDe(s) }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)', valor: (s) => aPagarDe(s) }, derecha: true, ancho: 120, label: 'A pagar', orden: (s) => aPagarDe(s), celda: (s) => <strong title={s.advanceApplied > 0 ? `Valor del cacao menos ${formatMoney(s.advanceApplied)} de anticipo` : 'Sin anticipo descontado'}>{formatMoney(aPagarDe(s))}</strong> },
+      { key: 'peso', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalNetWeight }, excel: { titulo: 'Peso Neto Total (kg)' }, derecha: true, ancho: 130, label: 'Peso neto', orden: (s) => s.totalNetWeight, celda: (s) => formatKg(s.totalNetWeight) },
+      { key: 'precio', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${precioTxt(n)}/${abrev}`, getValue: (s) => s.finalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Final ($/kg)' }, derecha: true, ancho: 130, label: 'Precio final', orden: (s) => s.finalPrice, celda: (s) => <>{precioTxt(s.finalPrice)}<span className="cc-sub">/{abrev}</span></> },
+      {
+        key: 'periodo', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.periodStart, getFin: (s) => s.periodEnd }, excel: { valor: (s) => `${formatDateEc(s.periodStart)} - ${formatDateEc(s.periodEnd)}` }, ancho: 190, ocultaPorDefecto: true,
+        label: 'Periodo',
+        orden: (s) => new Date(s.periodStart).getTime(),
+        celda: (s) => `${formatDateEc(s.periodStart)} – ${formatDateEc(s.periodEnd)}`,
+      },
+      { key: 'descuentos', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalDeductions }, excel: { titulo: 'Descuentos (kg)' }, derecha: true, ancho: 130, ocultaPorDefecto: true, label: 'Descuentos', orden: (s) => s.totalDeductions, celda: (s) => formatKg(s.totalDeductions) },
     ],
     // La casilla de «aprobar» vive junto a «Ver» (no antes del código): así los códigos quedan alineados a la izquierda.
     acciones: (s) => (
       <div className="cp-acciones-fila">
         {puedeDecidir && (
           seleccionable(s)
-            ? <input type="checkbox" checked={seleccion.has(s.id)} onChange={() => alternar(s.id)} aria-label={`Marcar ${codigoLiq(s.id)} para aprobar`} title="Marcar para aprobar" />
+            ? <input type="checkbox" className="cc-casilla" checked={seleccion.has(s.id)} onChange={() => alternar(s.id)} aria-label={`Marcar ${codigoLiq(s.id)} para aprobar`} title="Marcar para aprobar" />
             : <span className="cp-acciones-hueco" aria-hidden />
         )}
         <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => navigate(`/cacao/settlements/${s.id}`, { state: { from: '/cacao/settlements' } })}>Ver</button>
@@ -154,42 +165,41 @@ export default function SettlementsList() {
         }
       />
 
-      <div className="filter-bar filter-bar--cacao">
+      <div className="filter-bar filter-bar--cacao filter-bar--liq">
         <div className="filter-bar-fields">
           {buscador}
-          <span className="cc-precio-unidad" role="group" aria-label="Unidad del precio" title="Unidad en que se muestra el precio final">
+          <span className="cc-precio-unidad cp-unidad-barra" role="group" aria-label="Unidad del precio" title="Unidad en que se muestra el precio final">
             <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
             <button type="button" aria-pressed={unidad === 'KG'} onClick={() => setUnidad('KG')}>$/kg</button>
           </span>
         </div>
         <div className="filter-bar-actions">
           {/* Siempre visibles (no aparecen ni desaparecen): se desactivan cuando no aplican. */}
+          <div className="cp-seleccion">
           <button className="btn-secondary cp-btn-barra" disabled={puedeDecidir && aprobables.length === 0}
-            title="Marca o desmarca todas las pendientes que puedes aprobar"
+            title={puedeDecidir && aprobables.length === 0 ? motivoSinSeleccion : 'Marca o desmarca todas las pendientes que puedes aprobar'}
             onClick={() => (puedeDecidir ? alternarTodas() : setSoloAdmin('apruebe liquidaciones'))}>
             Seleccionar por aprobar
           </button>
           <button className="auth-btn cp-btn-barra cp-btn-barra--aprobar" disabled={aprobando || (puedeDecidir && elegidas.length === 0)}
+            title={puedeDecidir && elegidas.length === 0 ? motivoSinSeleccion : undefined}
             onClick={() => (puedeDecidir ? setConfirmando(true) : setSoloAdmin('apruebe liquidaciones'))}>
             {aprobando ? 'Aprobando…' : `Aprobar seleccionadas (${elegidas.length})`}
           </button>
+          </div>
           {selectorColumnas}
           {botonExportar}
           <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
 
+      {puedeDecidir && elegidas.length === 0 && !aprobando && settlements.some((s) => s.status === 'PENDING') && (
+        <p className="cc-nota" style={{ margin: '-4px 0 12px' }}>{motivoSinSeleccion}.</p>
+      )}
+
       <ErrorBanner mensaje={error} />
 
-      {creada !== null && (
-        <div className="auth-info-banner" role="status" style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span>Liquidación <Codigo>{codigoLiq(creada)}</Codigo> creada. Queda por aprobar: la cuenta por pagar se genera cuando un gerente la apruebe.</span>
-          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={() => setCreada(null)}>Entendido</button>
-            <button className="auth-btn" onClick={() => navigate(`/cacao/settlements/${creada}`, { state: { from: '/cacao/settlements' } })}>Ver detalle</button>
-          </span>
-        </div>
-      )}
+      {exito.aviso}
 
       {resultado && (
         <div ref={resultadoRef} className={resultado.omitidas.length > 0 ? 'auth-error-banner' : 'auth-info-banner'} style={{ marginBottom: 16 }}>
@@ -223,7 +233,7 @@ export default function SettlementsList() {
       {confirmando && (
         <ConfirmDialog
           title="Aprobar liquidaciones"
-          message={`Vas a aprobar ${liquidaciones(elegidas.length)} por ${formatMoney(totalElegidas)}. Se generará la cuenta por pagar de cada una y ya se podrán pagar.`}
+          message={`Vas a aprobar ${liquidaciones(elegidas.length)}. Valor del cacao: ${formatMoney(totalElegidas)}${anticiposElegidos > 0 ? `; se descuentan ${formatMoney(anticiposElegidos)} de anticipos, así que se pagará ${formatMoney(totalElegidas - anticiposElegidos)}` : '; no se descuenta ningún anticipo'}. Se generará la cuenta por pagar de cada una y ya se podrán pagar.`}
           confirmLabel="Aprobar"
           onCancel={() => setConfirmando(false)}
           onConfirm={aprobarElegidas}
@@ -232,7 +242,14 @@ export default function SettlementsList() {
       {creando && (
         <SettlementFormModal
           onClose={() => setCreando(false)}
-          onCreated={(id) => { setCreando(false); setCreada(id); void load(); }}
+          onCreated={(id) => {
+            setCreando(false);
+            exito.mostrar(
+              <>Liquidación <Codigo>{codigoLiq(id)}</Codigo> creada. Queda por aprobar: la cuenta por pagar nace cuando un gerente la apruebe.</>,
+              <button type="button" className="enlace-tabla" onClick={() => navigate(`/cacao/settlements/${id}`, { state: { from: '/cacao/settlements' } })}>Ver detalle</button>,
+            );
+            void load();
+          }}
         />
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}

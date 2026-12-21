@@ -6,7 +6,8 @@ import { apiErrorMessage, formatNum, formatMoney } from '../utils';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
-import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import SelectorCacao from '../SelectorCacao';
+import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
 import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL, KG_POR_QUINTAL } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, ResumenItem, Codigo } from '../ui';
@@ -49,6 +50,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     salePrice: '',
     dueDays: '',
   });
+  const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadPrecio();
   const [selectedLots, setSelectedLots] = useState<{ lotId: number; quantity: string; unitCost: number }[]>([]);
   const isDirty = useRef(false);
   const [confirmarSalir, setConfirmarSalir] = useState(false);
@@ -80,7 +82,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   const totalWeightInUnit = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0), 0);
   const totalWeightKg = totalWeightInUnit * unitFactor;
   const totalCost = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0) * sl.unitCost * unitFactor, 0);
-  const salePrice = Number(form.salePrice) || 0;
+  // El precio se escribe en $/qq o $/kg (como en las compras); al servidor siempre va en $/kg.
+  const salePrice = aKg(Number(form.salePrice) || 0, unidadPrecio);
   const salePricePerKg = totalWeightKg > 0 ? (totalWeightInUnit * salePrice * unitFactor) / totalWeightKg : salePrice;
   const margin = totalWeightKg > 0 && salePrice > 0 ? ((salePricePerKg - (totalCost / totalWeightKg)) / (totalCost / totalWeightKg) * 100).toFixed(1) : '0';
   const unitAbbr = UNIT_ABBR[form.unitOfMeasure] || 'kg';
@@ -181,6 +184,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   }
 
   const opcionesCliente = clients.map((c) => ({ value: String(c.id), label: c.name, detalle: c.idNumber ? `${c.idType || 'Identificación'} ${c.idNumber}` : 'Sin identificación' }));
+  const precioLote = (porKg: number) => unidadPrecio === 'QQ' ? `${formatMoney(desdeKg(porKg, 'QQ'))}/qq` : `${formatMoney(porKg)}/kg`;
   const opcionesLote = lots.map((l) => {
     const recvUnit = l.receptions?.[0]?.unitOfMeasure;
     // Solo se aclara cuando el lote entró en otra unidad; «= kg» a secas no decía nada.
@@ -188,7 +192,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     return {
       value: l.id as number,
       label: l.code,
-      detalle: `${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${formatMoney(l.averageCost)}/kg${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
+      detalle: `${formatNum(l.netWeight)} kg${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
     };
   });
 
@@ -227,7 +231,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
             <Seccion titulo="Datos del embarque">
               <Rejilla>
                 <Campo etiqueta="Cliente" htmlFor="emb-cliente" obligatorio ancho={6}>
-                  <BuscadorSelect
+                  <SelectorCacao
                     id="emb-cliente"
                     value={form.clientId}
                     options={opcionesCliente}
@@ -237,7 +241,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                   />
                 </Campo>
                 <Campo etiqueta="Referencia (contrato)" htmlFor="emb-referencia" obligatorio ancho={3}>
-                  <input id="emb-referencia" type="text" autoComplete="off" placeholder="CNT-2026-005" value={form.contractRef} onChange={(e) => setField('contractRef', e.target.value)} />
+                  <input id="emb-referencia" type="text" autoComplete="off" placeholder="Ej.: CNT-2026-005" value={form.contractRef} onChange={(e) => setField('contractRef', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Fecha" obligatorio ancho={3}>
                   <DateInput value={form.date} onChange={(v) => setField('date', v)} />
@@ -252,8 +256,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                       : <option value="SACO" disabled>Sacos (configura el peso del saco)</option>}
                   </select>
                 </Campo>
-                <Campo etiqueta="Precio de venta ($/kg)" htmlFor="emb-precio" obligatorio ancho={4} ayuda="Por kilogramo, sin importar la unidad en que se embarca.">
-                  <input id="emb-precio" type="number" inputMode="decimal" step="0.0001" min="0" value={form.salePrice} onChange={(e) => setField('salePrice', e.target.value)} />
+                <Campo etiqueta="Precio de venta" htmlFor="emb-precio" obligatorio ancho={4}>
+                  <PrecioConUnidad id="emb-precio" valor={form.salePrice} onChange={(v) => setField('salePrice', v)} unidad={unidadPrecio} onUnidad={setUnidadPrecio} />
                 </Campo>
                 <Campo etiqueta="Plazo de cobro (días)" htmlFor="emb-plazo" obligatorio ancho={4} ayuda="Arranca con el plazo de tu empresa (Cacao → Configuración).">
                   <input id="emb-plazo" type="number" inputMode="numeric" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
@@ -278,8 +282,9 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                   return (
                     <div key={i}>
                       <div className="cc-lote-fila">
-                        <BuscadorSelect
+                        <SelectorCacao
                           id={`emb-lote-${i}`}
+                          aria-label={`Lote de la fila ${i + 1}`}
                           value={sl.lotId || ''}
                           options={opcionesLote}
                           onChange={(v) => updateLot(i, 'lotId', v)}

@@ -73,3 +73,47 @@
 /* ---------- Detalle de liquidación: tabla de lotes en una línea por celda ---------- */
 .cp-tabla-detalle .tasks-table th, .cp-tabla-detalle .tasks-table td { white-space: nowrap; }
 .cp-tabla-detalle .cp-celda-pie { text-align: right; }
+
+/* ---------- Barra de Liquidaciones: botones de selección agrupados (2026-12-21, ronda 2) ---------- */
+.cp-seleccion { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 768px) {
+  /* Buscador y selector $/qq en la misma fila; los dos botones de selección en la siguiente, a medias; el resto debajo. */
+  .filter-bar.filter-bar--liq .filter-bar-fields { flex-wrap: nowrap; gap: 8px; }
+  .filter-bar.filter-bar--liq .filter-bar-fields > label { flex: 1 1 0 !important; min-width: 0; }
+  .filter-bar.filter-bar--liq .cp-seleccion { display: flex; flex: 1 1 100%; gap: 8px; }
+  .filter-bar.filter-bar--liq .filter-bar-actions .cp-seleccion .cp-btn-barra { flex: 1 1 0; min-width: 0; padding: 7px 8px; font-size: 0.8rem; line-height: 1.15; white-space: normal; text-align: center; }
+}
+
+/* ---------- Descuentos por lote: ayuda, cabeceras alineadas y versión para celular (ronda 2) ---------- */
+.cp-lotes-tabla th.cc-num { text-align: right; }
+.cp-lotes-tabla th .cp-ayuda-icono { vertical-align: -2px; margin-left: 2px; color: #a0aec0; cursor: help; }
+.cp-lotes-tabla td.cp-celda-accion { text-align: right; padding-top: 14px; }
+.cp-leyenda { margin: 10px 0 0; display: grid; gap: 4px; font-size: 0.78rem; color: #718096; }
+.cp-leyenda > div { display: flex; gap: 6px; align-items: baseline; }
+.cp-leyenda dt { font-weight: 600; color: #4a5568; flex: 0 0 auto; }
+.cp-leyenda dt::after { content: ':'; }
+.cp-leyenda dd { margin: 0; }
+
+@media (max-width: 640px) {
+  /* Cada lote se lee como una tarjeta de dos columnas (etiqueta arriba de cada dato), no como una tabla que se corta. */
+  .cp-lotes-tabla-caja { overflow: visible; border: 0; }
+  .cp-lotes-tabla, .cp-lotes-tabla tbody { display: block; }
+  .cp-lotes-tabla thead { display: none; }
+  .cp-lotes-tabla tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px; margin-bottom: 8px; border: 1px solid #edf0f4; border-radius: 10px; }
+  .cp-lotes-tabla tr:last-child td { border-bottom: 0; }
+  .cp-lotes-tabla td, .cp-lotes-tabla td.cc-num, .cp-lotes-tabla td:first-child { display: block; padding: 0; border: 0; text-align: left; }
+  .cp-lotes-tabla td:first-child { grid-column: 1 / -1; }
+  .cp-lotes-tabla td[data-etq]::before { content: attr(data-etq); display: block; font-size: 0.72rem; font-weight: 600; color: #718096; margin-bottom: 3px; }
+  .cp-lotes-tabla .cp-celda-pie { text-align: left; }
+  .cp-lotes-tabla .cp-celda-input { justify-content: flex-start; }
+  .cc-modal .cp-lotes-tabla .cp-celda-input input { width: 100%; }
+  .cp-lotes-tabla td.cp-celda-accion { grid-column: 1 / -1; text-align: right; }
+  .cp-leyenda > div { flex-direction: column; gap: 0; }
+
+  /* Pie de la ventana más bajo: resumen en una sola línea y botones sin tanto aire. */
+  .cc-liq-modal .modal-actions { padding-top: 8px; padding-bottom: 10px; gap: 8px; }
+  .cc-liq-modal .form-modal-resumen { gap: 12px; flex-wrap: nowrap; }
+  .cc-liq-modal .cc-resumen-item strong { font-size: 0.88rem; }
+  .cc-liq-modal .cc-resumen-item span { font-size: 0.66rem; }
+  .cc-liq-modal .modal-actions > button { padding: 8px 14px; font-size: 0.88rem; }
+}

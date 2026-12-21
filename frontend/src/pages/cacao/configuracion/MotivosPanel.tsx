@@ -9,6 +9,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
 import { Rejilla, Campo, Estado, Tarjeta } from '../ui';
+import '../cacao-tablas.css';
 
 interface Motivo { id: number; tipo: TipoMotivo; nombre: string; activo: boolean }
 
@@ -100,7 +101,7 @@ function ListaMotivos({ tipo, titulo, ayuda, puedeEditar }: { tipo: TipoMotivo; 
         <div className="empty-state" style={{ padding: "14px 0", fontSize: "0.85rem" }}>Aún no hay motivos. Mientras tanto, el motivo se escribe a mano.</div>
       ) : (
         <div className="tasks-table-wrapper">
-          <table className="tasks-table">
+          <table className="tasks-table cc-tabla">
             <thead>
               <tr>
                 <th>Motivo</th>

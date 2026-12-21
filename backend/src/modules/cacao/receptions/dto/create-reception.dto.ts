@@ -36,11 +36,11 @@ const textoOpcional = ({ value }: { value: unknown }) => {
 
 /** Una pesada de un ticket pesado por tandas, en la unidad de la recepción. */
 export class ReceptionWeighingDto {
-  @IsNumber()
+  @IsNumber({}, { message: 'El peso bruto debe ser un número' })
   @IsPositive({ message: 'El peso bruto de cada pesada debe ser mayor a cero' })
   grossWeight: number;
 
-  @IsNumber()
+  @IsNumber({}, { message: 'La tara debe ser un número' })
   @Min(0, { message: 'La tara de cada pesada no puede ser negativa' })
   tare: number;
 }
@@ -64,8 +64,8 @@ export class CreateReceptionDto {
 
   /** Calificación en %: un solo porcentaje que descuenta peso al liquidar (además de humedad e impurezas). */
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'La calificación % debe ser un número' })
+  @Min(0, { message: 'La calificación % no puede ser negativa' })
   @Max(99.99, { message: 'La calificación debe ser menor a 100%' })
   calificacionPct?: number;
 
@@ -83,14 +83,14 @@ export class CreateReceptionDto {
    * servidor suma el de todas las pesadas.
    */
   @ValidateIf((o: { weighings?: unknown[] }) => !o.weighings?.length)
-  @IsNumber()
+  @IsNumber({}, { message: 'El peso bruto debe ser un número' })
   @IsPositive({ message: 'El peso bruto debe ser mayor a cero' })
   grossWeight?: number;
 
   /** Tara en la unidad indicada (con tandas, el servidor suma la de cada pesada). */
   @ValidateIf((o: { weighings?: unknown[] }) => !o.weighings?.length)
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'La tara debe ser un número' })
+  @Min(0, { message: 'La tara no puede ser negativa' })
   tare?: number;
 
   /**
@@ -105,24 +105,24 @@ export class CreateReceptionDto {
   weighings?: ReceptionWeighingDto[];
 
   /** Humedad medida, en %. */
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'La humedad % debe ser un número' })
+  @Min(0, { message: 'La humedad % no puede ser negativa' })
   @Max(100)
   humidity: number;
 
   /** Impurezas medidas, en %. */
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'Las impurezas % deben ser un número' })
+  @Min(0, { message: 'Las impurezas % no pueden ser negativas' })
   @Max(100)
   impurities: number;
 
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'El precio provisional debe ser un número' })
+  @Min(0, { message: 'El precio provisional no puede ser negativo' })
   provisionalPrice?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({}, { message: 'El diferencial debe ser un número' })
   differential?: number;
 
   /**

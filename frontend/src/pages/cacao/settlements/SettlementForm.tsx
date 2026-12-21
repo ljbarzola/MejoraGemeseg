@@ -1,13 +1,13 @@
 import '../../../components/common/select-flecha.css';
 import { useState, useEffect, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { Plus, Trash2, RotateCcw } from 'lucide-react';
+import { Plus, Trash2, RotateCcw, HelpCircle } from 'lucide-react';
 import { getSuppliers, getAvailableLots, createSettlement, getNextSettlementId, getCacaoConfig, getSupplierAdvances } from '../../../services/cacao.service';
 import { useCacaoUnidades } from '../useCacaoUnidades';
 import DateInput from '../../../components/common/DateInput';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
-import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import SelectorCacao from '../SelectorCacao';
 import { apiErrorMessage, formatNum, formatMoney } from '../utils';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo } from '../ui';
@@ -421,7 +421,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
       <FormModal
         title="Nueva liquidación"
         tamano="lg"
-        className="cc-modal"
+        className="cc-modal cc-liq-modal"
         onClose={cerrar}
         onSubmit={handleSubmit}
         submitLabel="Crear liquidación"
@@ -442,7 +442,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
             <Seccion titulo="Proveedor y periodo">
               <Rejilla>
                 <Campo etiqueta="Proveedor" htmlFor="liq-proveedor" obligatorio ancho={8}>
-                  <BuscadorSelect
+                  <SelectorCacao
                     id="liq-proveedor"
                     value={form.supplierId}
                     options={opcionesProveedor}
@@ -489,19 +489,19 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                   )}
                   {selectedLots.map((sl, i) => {
                     const lot = allLots.find((l: any) => l.id === sl.lotId);
-                    const isDuplicate = sl.lotId && selectedLots.filter(s => s.lotId === sl.lotId).length > 1;
+                    const isDuplicate = !!sl.lotId && selectedLots.filter(s => s.lotId === sl.lotId).length > 1;
                     const exceeds = lot && Number(sl.quantity) > lot.netWeight + 0.001;
                     return (
                       <div key={i} className="cp-lote-fila">
                         <div className="form-group">
-                          <select id={`liq-lote-${i}`} className={`select-flecha${isDuplicate || exceeds ? ' input-error' : ''}`} aria-label={`Lote ${i + 1}`} value={sl.lotId} onChange={(e) => updateLot(i, 'lotId', e.target.value)}>
-                            <option value="">Seleccionar lote…</option>
-                            {availableLots
+                          <SelectorCacao id={`liq-lote-${i}`} aria-label={`Lote ${i + 1}`} invalido={isDuplicate || !!exceeds} value={sl.lotId} placeholder="Seleccionar lote…"
+                            sinOpciones="No hay lotes por liquidar"
+                            options={availableLots
                               .filter((l: any) => !selectedLots.some((s, si) => si !== i && s.lotId === l.id))
-                              .map((l: any) => (
-                                <option key={l.id} value={l.id} title={precioEnAmbas(l.averageCost, unidad)}>{l.code} · {formatNum(l.netWeight)} kg por liquidar · {precioTxt(l.averageCost)}</option>
-                              ))}
-                          </select>
+                              .map((l: any) => (l.averageCost > 0
+                                ? { value: l.id, label: l.code, detalle: `${formatNum(l.netWeight)} kg por liquidar · ${precioTxt(l.averageCost)}` }
+                                : { value: l.id, label: l.code, deshabilitada: true, motivo: 'Sin precio: ponlo en Recepciones → Poner precio' }))}
+                            onChange={(v) => updateLot(i, 'lotId', String(v))} />
                         </div>
                         <div className="form-group">
                           <input type="number" step="0.0001" min="0" max={lot?.netWeight || 99999} placeholder="Cantidad en kg" aria-label={`Cantidad del lote ${i + 1} en kg`} className={exceeds ? 'input-error' : undefined} value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} />
@@ -524,8 +524,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
             {hayCifras && (
               <Seccion titulo="Descuentos por lote" nota="Editables; el borde ámbar marca lo que cambiaste">
                 <p className="cc-nota" style={{ marginBottom: 10 }}>
-                  Humedad e impurezas vienen de la recepción (o de la calidad si no hubo medición); la calificación, del ticket. El castigo es otra deducción, en {unidad === 'QQ' ? '$/qq' : '$/kg'}.
-                  Peso neto = peso × (1 − humedad − impurezas − calificación).
+                  Humedad e impurezas vienen de la recepción (o de la calidad si no hubo medición). Peso neto = peso × (1 − humedad − impurezas − calificación).
                 </p>
                 <div className="cp-lotes-tabla-caja">
                   <table className="cp-lotes-tabla">
@@ -535,10 +534,10 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                         <th className="cc-num">Peso</th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
-                        <th className="cc-num">Calificación %</th>
-                        <th className="cc-num">Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}</th>
-                        <th className="cc-num">Neto</th>
-                        <th className="cc-num">Subtotal</th>
+                        <th className="cc-num" title="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)">Calificación % <HelpCircle size={12} aria-hidden className="cp-ayuda-icono" /></th>
+                        <th className="cc-num" title={`Rebaja al PRECIO (no al peso): se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga este lote`}>Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'} <HelpCircle size={12} aria-hidden className="cp-ayuda-icono" /></th>
+                        <th className="cc-num" title="Peso que se paga: peso menos los descuentos">Neto</th>
+                        <th className="cc-num" title="Neto × precio del lote">Subtotal</th>
                         <th><span className="visually-hidden">Restablecer</span></th>
                       </tr>
                     </thead>
@@ -549,11 +548,11 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             <Codigo>{b.code}</Codigo>
                             <span className="cp-celda-pie" style={{ textAlign: 'left' }}>{b.qualityName}</span>
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq="Peso">
                             {formatNum(b.grossWeight)} kg
                             {b.origQty && <span className="cp-celda-pie">{b.origQty.value} {b.origQty.abbr}</span>}
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq="Humedad %">
                             <div className="cp-celda-input">
                               <input type="number" step="0.1" min="0" max="30" aria-label={`Humedad % del lote ${b.code}`} value={b.humidityPct}
                                 className={b.humidityPct !== b.defaultHumidityPct ? 'cp-cambiado' : undefined}
@@ -562,7 +561,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.humidityDiscountKg, 1)} kg</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityHumidityPct}%`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq="Impurezas %">
                             <div className="cp-celda-input">
                               <input type="number" step="0.1" min="0" max="20" aria-label={`Impurezas % del lote ${b.code}`} value={b.impurityPct}
                                 className={b.impurityPct !== b.defaultImpurityPct ? 'cp-cambiado' : undefined}
@@ -571,7 +570,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.impurityDiscountKg, 1)} kg</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityImpurityPct}%`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq="Calificación %">
                             <div className="cp-celda-input">
                               <input type="number" step="0.01" min="0" max="99" aria-label={`Calificación % del lote ${b.code}`} value={b.ratingPct}
                                 className={b.ratingPct !== b.defaultRatingPct ? 'cp-cambiado' : undefined}
@@ -580,7 +579,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.ratingDiscountKg, 1)} kg</span>
                             <span className="cp-celda-pie">Ticket {b.defaultRatingPct}%</span>
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq={`Castigo ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
                             <div className="cp-celda-input">
                               <input type="number" inputMode="decimal" step={unidad === 'QQ' ? '0.01' : '0.0001'} min="0" aria-label={`Castigo en dólares por ${unidad === 'QQ' ? 'quintal' : 'kilo'} del lote ${b.code}`} value={selectedLots[i]?.punishmentText ?? ''}
                                 className={b.qualityPunishment > 0 ? 'cp-castigo' : undefined}
@@ -588,12 +587,12 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             </div>
                             <span className="cp-celda-pie" title={precioEnAmbas(b.effectiveCost, unidad)}>Precio {precioTxt(b.effectiveCost)}</span>
                           </td>
-                          <td className="cc-num">
+                          <td className="cc-num" data-etq="Neto">
                             <strong>{formatNum(b.netWeightAfterDiscount, 1)} kg</strong>
                             <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.totalDiscountKg, 1)} kg</span>
                           </td>
-                          <td className="cc-num"><strong>{formatMoney(b.lotAmount)}</strong></td>
-                          <td>
+                          <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
+                          <td className="cp-celda-accion">
                             <button type="button" className="btn-secondary icon-btn cp-restablecer" onClick={() => resetDiscounts(i)} title="Volver a lo medido en la recepción" aria-label={`Restablecer los descuentos del lote ${b.code}`}>
                               <RotateCcw size={13} />
                             </button>
@@ -603,6 +602,10 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                     </tbody>
                   </table>
                 </div>
+                <dl className="cp-leyenda">
+                  <div><dt>Calificación %</dt><dd>porcentaje del peso que se descuenta según la calificación del ticket de recepción; si el ticket no trae, queda en 0%.</dd></div>
+                  <div><dt>Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}</dt><dd>rebaja al precio, no al peso: se resta del precio por {unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga ese lote.</dd></div>
+                </dl>
                 {avisosLotes.length > 0 && (
                   <div role="note" className="cc-aviso" style={{ marginTop: 12, marginBottom: 0, display: 'block' }}>
                     <strong>Revisa antes de crear</strong>
@@ -637,7 +640,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                         onChange={(e) => { isDirty.current = true; setAnticipoEditado(true); setAnticipoTexto(e.target.value); }}
                       />
                     </Campo>
-                    <Calculado etiqueta="Lo que se debe pagar" valor={formatMoney(aPagar)} ancho={4} />
+                    <Calculado etiqueta="A pagar (descontado el anticipo)" valor={formatMoney(aPagar)} ancho={4} />
                   </Rejilla>
                 </Seccion>
 
@@ -646,9 +649,8 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                     {plan.map((p, i) => (
                       <div key={i} className="cp-plan-fila">
                         <div className="form-group">
-                          <select className="select-flecha" value={p.method} onChange={(e) => setPlanRow(i, 'method', e.target.value)} aria-label="Forma de pago">
-                            {METODOS_PLAN.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                          </select>
+                          <SelectorCacao value={p.method} aria-label="Forma de pago" options={METODOS_PLAN.map((m) => ({ value: m.value, label: m.label }))}
+                            onChange={(v) => setPlanRow(i, 'method', String(v))} />
                         </div>
                         <div className="form-group">
                           <input type="number" inputMode="decimal" step="0.01" min="0" placeholder="Monto en $" value={p.amount} onChange={(e) => setPlanRow(i, 'amount', e.target.value)} aria-label="Monto de esta forma de pago" />

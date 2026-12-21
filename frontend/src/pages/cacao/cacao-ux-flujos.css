@@ -45,8 +45,8 @@
 .cc-destacado--vacio strong { font-size: 1.1rem; color: #a0aec0; font-weight: 600; }
 
 /* ---------- Aviso de éxito sobrio sobre la tabla ---------- */
-.cc-exito { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #f0faf4; border: 1px solid #c6e8d3; border-left: 4px solid #38a169; font-size: 0.85rem; color: #22543d; }
-.cc-exito button { margin-left: auto; }
+
+
 
 /* ---------- Kárdex (pantalla de dos paneles) ---------- */
 .cc-kx { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }

@@ -173,3 +173,35 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 .cc-precio-unidad button:disabled { cursor: not-allowed; opacity: 0.6; }
 .cc-precio-unidad button:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: -2px; }
 .cc-ayuda strong { color: #2d3748; font-variant-numeric: tabular-nums; }
+
+/* ---------- Aviso de éxito único (useAvisoExito) ---------- */
+.cc-exito { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #f0faf4; border: 1px solid #c6e8d3; border-left: 4px solid #38a169; font-size: 0.86rem; color: #22543d; }
+.cc-exito-icono { color: #38a169; flex: 0 0 auto; }
+.cc-exito-cerrar { margin-left: auto; border: 0; background: transparent; color: #22543d; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+.cc-exito-cerrar:hover { background: rgba(56, 161, 105, 0.12); }
+
+/* ---------- Sin controles del navegador en Cacao ---------- */
+/* Campos numéricos sin flechitas (tapaban el valor). */
+.cc-modal input[type='number']::-webkit-outer-spin-button,
+.cc-modal input[type='number']::-webkit-inner-spin-button,
+.cc-sin-flechas input[type='number']::-webkit-outer-spin-button,
+.cc-sin-flechas input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cc-modal input[type='number'], .cc-sin-flechas input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+/* Casillas con el estilo de la app. */
+.cc-check input[type='checkbox'], .cc-casilla {
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; flex: 0 0 auto; margin: 1px 0 0;
+  border: 1.5px solid #a0aec0; border-radius: 5px; background: #fff; cursor: pointer; display: inline-grid; place-content: center;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.cc-check input[type='checkbox']::before, .cc-casilla::before {
+  content: ''; width: 10px; height: 10px; transform: scale(0); transition: transform 0.12s;
+  background: #fff; clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.cc-check input[type='checkbox']:checked, .cc-casilla:checked { background: var(--azul-oscuro); border-color: var(--azul-oscuro); }
+.cc-check input[type='checkbox']:checked::before, .cc-casilla:checked::before { transform: scale(1); }
+.cc-check input[type='checkbox']:focus-visible, .cc-casilla:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.cc-casilla:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
+   página deja un espacio libre al final del alto de esos botones (2026-12-21). */
+.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 96px; }

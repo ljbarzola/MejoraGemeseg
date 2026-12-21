@@ -150,15 +150,19 @@ export interface FilaInventarioCalidad {
   costoPromedioKg: number | null;
 }
 
-/** Inventario abierto agrupado por calidad: kilos, valor y costo promedio ponderado. Ignora lotes en cero. */
+/**
+ * Inventario abierto agrupado por calidad: kilos, valor y costo promedio ponderado. Ignora lotes en cero.
+ * El costo promedio solo cuenta los lotes CON precio (2026-12-21): un lote sin precio entraba con $0 y bajaba el promedio.
+ */
 export function inventarioPorCalidad(lotes: LoteInventario[]): FilaInventarioCalidad[] {
-  const porCalidad = new Map<string, { lotes: number; kg: number; valor: number }>();
+  const porCalidad = new Map<string, { lotes: number; kg: number; valor: number; kgConPrecio: number }>();
   for (const l of lotes) {
     if (!(l.kg > 0)) continue;
-    const f = porCalidad.get(l.calidad) ?? { lotes: 0, kg: 0, valor: 0 };
+    const f = porCalidad.get(l.calidad) ?? { lotes: 0, kg: 0, valor: 0, kgConPrecio: 0 };
     f.lotes++;
     f.kg += l.kg;
     f.valor += l.kg * l.costoPorKg;
+    if (l.costoPorKg > 0) f.kgConPrecio += l.kg;
     porCalidad.set(l.calidad, f);
   }
   return [...porCalidad.entries()]
@@ -167,7 +171,7 @@ export function inventarioPorCalidad(lotes: LoteInventario[]): FilaInventarioCal
       lotes: f.lotes,
       kg: Math.round(f.kg * 10000) / 10000,
       valor: round2(f.valor),
-      costoPromedioKg: f.kg > 0 ? Math.round((f.valor / f.kg) * 10000) / 10000 : null,
+      costoPromedioKg: f.kgConPrecio > 0 ? Math.round((f.valor / f.kgConPrecio) * 10000) / 10000 : null,
     }))
     .sort((a, b) => b.valor - a.valor);
 }

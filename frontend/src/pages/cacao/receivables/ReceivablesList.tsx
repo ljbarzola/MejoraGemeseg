@@ -7,11 +7,16 @@ import { formatDateEc, formatMoney, estadoCuenta, apiErrorMessage } from '../uti
 import FormModal from '../../../components/common/FormModal';
 import PaymentsHistoryModal from '../PaymentsHistoryModal';
 import { useTablaCacao } from '../useTablaCacao';
-import { Estado, Codigo, Rejilla, Campo } from '../ui';
+import { Estado, Codigo, Rejilla, Campo, useAvisoExito } from '../ui';
+import SelectorCacao from '../SelectorCacao';
+// Métodos de pago que se pueden elegir al registrar un pago o cobro.
+const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'CASH', label: 'Efectivo' }, { value: 'CHECK', label: 'Cheque' }];
+
 import '../../../components/common/select-flecha.css';
 import '../cacao-pagos.css';
 
 export default function ReceivablesList() {
+  const exito = useAvisoExito();
   const [receivables, setReceivables] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -50,6 +55,7 @@ export default function ReceivablesList() {
         method: receiveForm.method,
         reference: receiveForm.reference.trim() || undefined,
       });
+      exito.mostrar('Cobro registrado');
       setEditingId(null);
       load();
     } catch (err: any) {
@@ -68,8 +74,7 @@ export default function ReceivablesList() {
     principal: { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (r) => (r.client?.name ? { valor: String(r.client.id ?? r.client.name), etiqueta: r.client.name } : null) }, ancho: 200, label: 'Cliente', orden: (r) => r.client?.name, celda: (r) => r.client?.name || '—' },
     columnas: [
       { key: 'embarque', filtro: { tipo: 'texto', getValue: (r) => r.shipment?.contractRef }, ancho: 150, label: 'Embarque', orden: (r) => r.shipment?.contractRef, celda: (r) => <Codigo>{r.shipment?.contractRef}</Codigo> },
-      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => r.totalAmount }, excel: { tipo: 'moneda', titulo: 'Monto Total ($)' }, derecha: true, ancho: 130, label: 'Monto total', orden: (r) => r.totalAmount, celda: (r) => fmt(r.totalAmount) },
-      { key: 'cobrado', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => r.receivedAmount }, excel: { tipo: 'moneda', titulo: 'Cobrado ($)' }, derecha: true, ancho: 130, label: 'Cobrado', orden: (r) => r.receivedAmount, celda: (r) => fmt(r.receivedAmount) },
+      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => r.totalAmount }, excel: { tipo: 'moneda', titulo: 'Valor de la venta ($)' }, derecha: true, ancho: 130, label: 'Venta', orden: (r) => r.totalAmount, celda: (r) => fmt(r.totalAmount) },
       {
         key: 'saldo', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => remainingOf(r) }, excel: { tipo: 'moneda', titulo: 'Saldo ($)' }, derecha: true, ancho: 130,
         label: 'Saldo',
@@ -78,7 +83,7 @@ export default function ReceivablesList() {
       },
       { key: 'vence', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.dueDate }, excel: { tipo: 'fecha', titulo: 'Fecha de vencimiento' }, ancho: 120, label: 'Vence', orden: (r) => new Date(r.dueDate).getTime(), celda: (r) => formatDateEc(r.dueDate) },
       {
-        key: 'estado', filtro: { tipo: 'valores', getValues: (r) => ({ valor: r.status, etiqueta: estadoCuenta(r.status).label }) }, ancho: 120,
+        key: 'estado', filtro: { tipo: 'valores', getValues: (r) => ({ valor: r.status, etiqueta: estadoCuenta(r.status).label }) }, ancho: 140,
         label: 'Estado',
         orden: (r) => estadoCuenta(r.status).label,
         celda: (r) => {
@@ -86,6 +91,7 @@ export default function ReceivablesList() {
           return <Estado tono={estado.tono}>{estado.label}</Estado>;
         },
       },
+      { key: 'cobrado', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (r) => r.receivedAmount }, excel: { tipo: 'moneda', titulo: 'Cobrado ($)' }, derecha: true, ancho: 130, label: 'Cobrado', orden: (r) => r.receivedAmount, celda: (r) => fmt(r.receivedAmount) },
     ],
     acciones: (r) => (
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
@@ -109,6 +115,8 @@ export default function ReceivablesList() {
           <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
+
+      {exito.aviso}
 
       <div className="admin-section">
         {loading ? (
@@ -141,11 +149,7 @@ export default function ReceivablesList() {
               <input id="cobro-monto" type="number" inputMode="decimal" step="0.01" min="0" value={receiveForm.amount} onChange={(e) => setReceiveForm({ ...receiveForm, amount: e.target.value })} />
             </Campo>
             <Campo etiqueta="Método de cobro" htmlFor="cobro-metodo" ancho={6}>
-              <select id="cobro-metodo" className="select-flecha" value={receiveForm.method} onChange={(e) => setReceiveForm({ ...receiveForm, method: e.target.value })}>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CASH">Efectivo</option>
-                <option value="CHECK">Cheque</option>
-              </select>
+              <SelectorCacao id="cobro-metodo" value={receiveForm.method} options={METODOS_PAGO} onChange={(v) => setReceiveForm({ ...receiveForm, method: String(v) || 'TRANSFER' })} />
             </Campo>
             <Campo etiqueta="Referencia" htmlFor="cobro-ref" ancho={12}>
               <input id="cobro-ref" type="text" maxLength={120} autoComplete="off" value={receiveForm.reference} onChange={(e) => setReceiveForm({ ...receiveForm, reference: e.target.value })} placeholder="Nro. de comprobante o de transferencia" />

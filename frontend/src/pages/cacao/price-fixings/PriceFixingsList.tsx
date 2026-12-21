@@ -12,7 +12,7 @@ import { useTablaCacao } from '../useTablaCacao';
 import MotivoDialog from '../MotivoDialog';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import SelectorCacao from '../SelectorCacao';
 import { Plus, Pencil } from 'lucide-react';
 import { Seccion, Rejilla, Campo, Calculado, Codigo, Estado, Tarjeta, Ficha, Par, type Tono } from '../ui';
 import '../cacao-ux-flujos.css';
@@ -328,7 +328,7 @@ export default function PriceFixingsList() {
       />
 
       <div role="note" className="auth-info-banner" style={{ marginBottom: 16 }}>
-        <strong>La fijación es un registro informativo.</strong> Guarda el precio que acordaste con el proveedor y sirve para
+        <strong>Fijar el precio es acordar con el proveedor cuánto se paga al final por un cacao comprado a precio provisional.</strong> Aquí se guarda ese precio como registro informativo, y sirve para
         controlar cuánto cacao te queda por fijar, pero <strong>no cambia el costo del lote, ni lo que se paga, ni el kárdex, ni el margen</strong>.
         Las liquidaciones se pagan al precio del lote; si el precio fijado es distinto, la liquidación te lo avisa.
       </div>
@@ -372,7 +372,7 @@ export default function PriceFixingsList() {
           <Seccion titulo="Lote" nota="Solo lotes con precio provisional">
             <Rejilla>
               <Campo etiqueta="Lote" htmlFor="fij-lote" obligatorio ancho={12}>
-                <BuscadorSelect
+                <SelectorCacao
                   id="fij-lote"
                   value={form.lotId}
                   options={opcionesLote}

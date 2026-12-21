@@ -11,7 +11,11 @@ import PaymentsHistoryModal from '../PaymentsHistoryModal';
 import PaymentRequestsPanel from './PaymentRequestsPanel';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { useTablaCacao } from '../useTablaCacao';
-import { Estado, Codigo, Rejilla, Campo } from '../ui';
+import { Estado, Codigo, Rejilla, Campo, useAvisoExito } from '../ui';
+import SelectorCacao from '../SelectorCacao';
+// Métodos de pago que se pueden elegir al registrar un pago o cobro.
+const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'CASH', label: 'Efectivo' }, { value: 'CHECK', label: 'Cheque' }];
+
 import '../../../components/common/select-flecha.css';
 import '../cacao-pagos.css';
 
@@ -33,6 +37,7 @@ export default function PayablesList() {
 }
 
 function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
+  const exito = useAvisoExito();
   const [payables, setPayables] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -86,10 +91,12 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
       const datos = { amount, method: payForm.method, reference: payForm.reference.trim() || undefined };
       if (exigeAutorizacion) {
         await createPaymentRequest(editing.id, datos);
+        exito.mostrar('Solicitud de pago enviada');
         setVersionSolicitudes((v) => v + 1);
         setPestana('solicitudes');
       } else {
         await payPayable(editing.id, datos);
+        exito.mostrar('Pago registrado');
       }
       setEditingId(null);
       load();
@@ -116,21 +123,13 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         orden: (p) => p.settlement?.id,
         celda: (p) => (p.settlement?.id ? <Codigo>{`LIQ-${String(p.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.totalAmount }, excel: { tipo: 'moneda', titulo: 'Monto Total ($)' }, derecha: true, ancho: 130, label: 'Monto total', orden: (p) => p.totalAmount, celda: (p) => fmt(p.totalAmount) },
-      { key: 'pagado', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.paidAmount }, excel: { tipo: 'moneda', titulo: 'Pagado ($)' }, derecha: true, ancho: 130, label: 'Pagado', orden: (p) => p.paidAmount, celda: (p) => fmt(p.paidAmount) },
+      { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.totalAmount }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)' }, derecha: true, ancho: 120, label: 'A pagar', orden: (p) => p.totalAmount, celda: (p) => <span title="Valor de la liquidación menos el anticipo descontado">{fmt(p.totalAmount)}</span> },
+      { key: 'pagado', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.paidAmount }, excel: { tipo: 'moneda', titulo: 'Pagado ($)' }, derecha: true, ancho: 130, label: 'Pagado', orden: (p) => p.paidAmount, celda: (p) => fmt(p.paidAmount) },
       {
         key: 'saldo', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => (p.status === 'CANCELLED' ? null : remainingOf(p)) }, excel: { tipo: 'moneda', titulo: 'Saldo ($)' }, derecha: true, ancho: 130,
         label: 'Saldo',
         orden: (p) => (p.status === 'CANCELLED' ? null : remainingOf(p)),
         celda: (p) => (p.status === 'CANCELLED' ? <span className="cc-vacio">—</span> : <strong className={remainingOf(p) > 0 ? 'cc-neg' : 'cc-pos'}>{fmt(remainingOf(p))}</strong>),
-      },
-      {
-        key: 'tramite', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => comprometidoDe(p) }, excel: { tipo: 'moneda', titulo: 'En trámite ($)', valor: (p) => comprometidoDe(p) }, ancho: 130, label: 'En trámite', derecha: true,
-        ocultaPorDefecto: !exigeAutorizacion,
-        orden: (p) => comprometidoDe(p),
-        celda: (p) => (comprometidoDe(p) > 0
-          ? <span title="Pedido o autorizado, todavía sin pagar">{fmt(comprometidoDe(p))}</span>
-          : <span className="cc-vacio">—</span>),
       },
       { key: 'vence', filtro: { tipo: 'fecha', soloDia: true, getValue: (p) => p.dueDate }, excel: { tipo: 'fecha', titulo: 'Fecha de vencimiento' }, ancho: 120, label: 'Vence', orden: (p) => new Date(p.dueDate).getTime(), celda: (p) => formatDateEc(p.dueDate) },
       {
@@ -141,6 +140,14 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
           const estado = estadoCuenta(p.status);
           return <Estado tono={estado.tono}>{estado.label}</Estado>;
         },
+      },
+      {
+        key: 'tramite', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => comprometidoDe(p) }, excel: { tipo: 'moneda', titulo: 'En trámite ($)', valor: (p) => comprometidoDe(p) }, ancho: 130, label: 'En trámite', derecha: true,
+        ocultaPorDefecto: !exigeAutorizacion,
+        orden: (p) => comprometidoDe(p),
+        celda: (p) => (comprometidoDe(p) > 0
+          ? <span title="Pedido o autorizado, todavía sin pagar">{fmt(comprometidoDe(p))}</span>
+          : <span className="cc-vacio">—</span>),
       },
     ],
     acciones: (p) => {
@@ -164,12 +171,14 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         title="Cuentas por pagar"
         description={exigeAutorizacion
           ? 'Lo que debes a tus proveedores. Cada cuenta nace al aprobar una liquidación; para pagarla se solicita el pago, otra persona lo autoriza y el administrador lo registra.'
-          : 'Lo que debes a tus proveedores. Cada cuenta nace cuando se aprueba una liquidación.'}
+          : 'Lo que debes a tus proveedores. Cada cuenta nace cuando se aprueba una liquidación; «A pagar» es el valor del cacao menos el anticipo descontado.'}
       />
 
       {exigeAutorizacion && (
         <PageTabs tabs={PESTANAS} value={pestana} onChange={setPestana} label="Cuentas por pagar y solicitudes de pago" />
       )}
+
+      {exito.aviso}
 
       {exigeAutorizacion && pestana === 'solicitudes' ? (
         <PaymentRequestsPanel version={versionSolicitudes} recargar={load} />
@@ -225,11 +234,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
               <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
             </Campo>
             <Campo etiqueta="Método de pago" htmlFor="pago-metodo" ancho={6}>
-              <select id="pago-metodo" className="select-flecha" value={payForm.method} onChange={(e) => setPayForm({ ...payForm, method: e.target.value })}>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CASH">Efectivo</option>
-                <option value="CHECK">Cheque</option>
-              </select>
+              <SelectorCacao id="pago-metodo" value={payForm.method} options={METODOS_PAGO} onChange={(v) => setPayForm({ ...payForm, method: String(v) || 'TRANSFER' })} />
             </Campo>
             <Campo etiqueta="Referencia" htmlFor="pago-ref" ancho={12}>
               <input id="pago-ref" type="text" maxLength={120} autoComplete="off" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Nro. de comprobante o de transferencia" />

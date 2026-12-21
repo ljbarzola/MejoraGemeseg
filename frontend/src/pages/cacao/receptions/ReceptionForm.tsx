@@ -5,7 +5,7 @@ import { getSuppliers, getQualities, createReception, getNextLotCode, getUnitCon
 import DateInput from '../../../components/common/DateInput';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
-import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import SelectorCacao from '../SelectorCacao';
 import { apiErrorMessage, formatNum } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import '../../../components/common/select-flecha.css';
@@ -250,7 +250,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   {form.sinProveedor ? (
                     <input id="rec-proveedor" type="text" value="Sin proveedor todavía" disabled />
                   ) : (
-                    <BuscadorSelect
+                    <SelectorCacao
                       id="rec-proveedor"
                       value={form.supplierId}
                       options={opcionesProveedor}
@@ -271,7 +271,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   El ticket llegó sin proveedor identificado
                 </Casilla>
                 <Campo etiqueta="Guía de remisión" htmlFor="rec-guia" obligatorio ancho={puntos.length > 0 ? 4 : 6}>
-                  <input id="rec-guia" type="text" autoComplete="off" placeholder="Ej: TR-2026-0045" value={form.guideNumber} onChange={(e) => setField('guideNumber', e.target.value)} />
+                  <input id="rec-guia" type="text" autoComplete="off" placeholder="Ej.: TR-2026-0045" value={form.guideNumber} onChange={(e) => setField('guideNumber', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Nro. de ticket" htmlFor="rec-ticket" ancho={puntos.length > 0 ? 4 : 6} ayuda="El que imprimió la báscula. No se repite.">
                   <input id="rec-ticket" type="text" autoComplete="off" maxLength={40} placeholder="Opcional" value={form.ticketNumber} onChange={(e) => setField('ticketNumber', e.target.value)} />
@@ -293,7 +293,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   <input id="rec-chofer" type="text" autoComplete="off" maxLength={80} placeholder="Quien transporta" value={form.driverName} onChange={(e) => setField('driverName', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Placa" htmlFor="rec-placa" ancho={3}>
-                  <input id="rec-placa" type="text" autoComplete="off" maxLength={15} placeholder="ABC-1234" value={form.vehiclePlate} onChange={(e) => setField('vehiclePlate', e.target.value.toUpperCase())} />
+                  <input id="rec-placa" type="text" autoComplete="off" maxLength={15} placeholder="Ej.: ABC-1234" value={form.vehiclePlate} onChange={(e) => setField('vehiclePlate', e.target.value.toUpperCase())} />
                 </Campo>
                 <Campo etiqueta="Perfil de pesaje" htmlFor="rec-perfil" ancho={4}>
                   <select id="rec-perfil" className="select-flecha" value={form.weighingProfile} onChange={(e) => setField('weighingProfile', e.target.value)}>
@@ -319,10 +319,10 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 {!porTandas && (
                   <>
                     <Campo etiqueta={`Peso bruto (${unitAbbr})`} htmlFor="rec-bruto" obligatorio ancho={3}>
-                      <input id="rec-bruto" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={EJEMPLO_BRUTO[form.unitOfMeasure]} value={form.grossWeight} onChange={(e) => setField('grossWeight', e.target.value)} />
+                      <input id="rec-bruto" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_BRUTO[form.unitOfMeasure]}`} value={form.grossWeight} onChange={(e) => setField('grossWeight', e.target.value)} />
                     </Campo>
                     <Campo etiqueta={`Tara (${unitAbbr})`} htmlFor="rec-tara" ancho={3}>
-                      <input id="rec-tara" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={EJEMPLO_TARA[form.unitOfMeasure]} value={form.tare} onChange={(e) => setField('tare', e.target.value)} />
+                      <input id="rec-tara" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_TARA[form.unitOfMeasure]}`} value={form.tare} onChange={(e) => setField('tare', e.target.value)} />
                     </Campo>
                   </>
                 )}
@@ -424,7 +424,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                       disabled={form.isFixedPrice && !!selectedQuality?.fixedPrice} invalido={precioSinConfigurar} />
                   </Campo>
                   <Campo etiqueta="Diferencial pactado ($/T)" htmlFor="rec-diferencial" ancho={5} ayuda="Solo informativo, para la fijación de precio: no cambia lo que se paga.">
-                    <input id="rec-diferencial" type="number" inputMode="decimal" step="0.01" placeholder="Ej: -200" value={form.differential} onChange={(e) => setField('differential', e.target.value)} />
+                    <input id="rec-diferencial" type="number" inputMode="decimal" step="0.01" placeholder="Ej.: -200" value={form.differential} onChange={(e) => setField('differential', e.target.value)} />
                   </Campo>
                 </Rejilla>
               </Seccion>

@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { CheckCircle2, X } from 'lucide-react';
 import './cacao-ux.css';
 
 /**
@@ -109,4 +110,27 @@ export function Tarjeta({ titulo, acciones, children }: { titulo?: string; accio
       {children}
     </section>
   );
+}
+
+/**
+ * Aviso de éxito ÚNICO del módulo (2026-12-21): toda acción que guarda (recepción, cliente, anticipo, precio, pago,
+ * liquidación, embarque) lo muestra igual, arriba de la tabla: «✓ Recepción registrada» + enlace opcional + cerrar.
+ * Se cierra solo a los 8 s. Uso: `const exito = useAvisoExito();` … `exito.mostrar('Pago registrado')` … `{exito.aviso}`.
+ */
+export function useAvisoExito() {
+  const [msg, setMsg] = useState<{ texto: ReactNode; accion?: ReactNode; n: number } | null>(null);
+  useEffect(() => {
+    if (!msg) return;
+    const t = window.setTimeout(() => setMsg(null), 8000);
+    return () => window.clearTimeout(t);
+  }, [msg]);
+  const aviso = msg ? (
+    <div className="cc-exito" role="status" key={msg.n}>
+      <CheckCircle2 size={16} aria-hidden className="cc-exito-icono" />
+      <span>{msg.texto}</span>
+      {msg.accion}
+      <button type="button" className="cc-exito-cerrar" onClick={() => setMsg(null)} title="Cerrar aviso" aria-label="Cerrar aviso"><X size={14} aria-hidden /></button>
+    </div>
+  ) : null;
+  return { aviso, mostrar: (texto: ReactNode, accion?: ReactNode) => setMsg({ texto, accion, n: Date.now() }), cerrar: () => setMsg(null) };
 }

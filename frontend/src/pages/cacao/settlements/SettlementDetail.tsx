@@ -245,7 +245,7 @@ export default function SettlementDetail() {
             <Ficha>
               <Par etiqueta="Cuenta"><Codigo>{`PAGO-${String(settlement.payable.id).padStart(4, '0')}`}</Codigo></Par>
               <Par etiqueta="Vence">{formatDateEc(settlement.payable.dueDate)}</Par>
-              <Par etiqueta="Monto">{fmt(settlement.payable.totalAmount)}</Par>
+              <Par etiqueta={settlement.advanceApplied > 0 ? 'A pagar (descontado el anticipo)' : 'A pagar'}>{fmt(settlement.payable.totalAmount)}</Par>
               <Par etiqueta="Estado"><Estado tono={cuenta.tono}>{cuenta.label}</Estado></Par>
               <Par etiqueta="Pagado">{fmt(settlement.payable.paidAmount)}</Par>
             </Ficha>

@@ -43,21 +43,21 @@ export class SettlementLotDto {
   lotId: number;
 
   /** Peso bruto a liquidar, en kg, antes de descuentos. */
-  @IsNumber()
+  @IsNumber({}, { message: 'El peso a liquidar debe ser un número' })
   @IsPositive()
   quantity: number;
 
   /** Descuento de humedad en %. Si falta, se usa el de la calidad del lote. */
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'La humedad % debe ser un número' })
+  @Min(0, { message: 'La humedad % no puede ser negativa' })
   @Max(100)
   humidityPct?: number;
 
   /** Descuento de impurezas en %. Si falta, se usa el de la calidad del lote. */
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'Las impurezas % deben ser un número' })
+  @Min(0, { message: 'Las impurezas % no pueden ser negativas' })
   @Max(100)
   impurityPct?: number;
 
@@ -66,20 +66,20 @@ export class SettlementLotDto {
    * Si falta, se usa la del ticket recibido.
    */
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'La calificación % debe ser un número' })
+  @Min(0, { message: 'La calificación % no puede ser negativa' })
   @Max(99.99, { message: 'La calificación debe ser menor a 100%' })
   ratingPct?: number;
 
   /** Castigo de calidad en $/kg. */
   @IsOptional()
-  @IsNumber()
-  @Min(0)
+  @IsNumber({}, { message: 'El castigo de calidad debe ser un número' })
+  @Min(0, { message: 'El castigo de calidad no puede ser negativo' })
   qualityPunishment?: number;
 
   /** Se ignora: el servidor usa el costo del lote. Se acepta por compatibilidad. */
   @IsOptional()
-  @IsNumber()
+  @IsNumber({}, { message: 'El precio del lote debe ser un número' })
   unitCost?: number;
 }
 

@@ -8,10 +8,11 @@ import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage } from '../utils';
 import { Trash2, Pencil, Plus } from 'lucide-react';
-import { Seccion, Rejilla, Campo } from '../ui';
+import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 import { useTablaCacao } from '../useTablaCacao';
 
 export default function ClientsPage() {
+  const exito = useAvisoExito();
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -48,8 +49,10 @@ export default function ClientsPage() {
       const datos = { ...form, idNumber: idNumber || null, idType: idNumber ? form.idType : null };
       if (editingId) {
         await updateClient(editingId, datos);
+        exito.mostrar(`Cliente «${datos.name.trim()}» actualizado`);
       } else {
         await createClient(datos);
+        exito.mostrar(`Cliente «${datos.name.trim()}» creado`);
       }
       resetForm();
       load();
@@ -76,7 +79,8 @@ export default function ClientsPage() {
     if (!id) return;
     setConfirmandoEliminar(null);
     setErrorLista('');
-    try { await deleteClient(id); load(); } catch (err: any) {
+    const nombre = clients.find((x) => x.id === id)?.name;
+    try { await deleteClient(id); exito.mostrar(nombre ? `Cliente «${nombre}» eliminado` : 'Cliente eliminado'); load(); } catch (err: any) {
       setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el cliente. Si ya tiene embarques, no se puede borrar.'));
     }
   }
@@ -90,14 +94,14 @@ export default function ClientsPage() {
     columnas: [
       { key: 'identificacion', filtro: { tipo: 'texto', getValue: (c) => c.idNumber }, excel: { valor: (c) => (c.idNumber ? `${c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''} ${c.idNumber}`.trim() : '') }, ancho: 190, label: 'RUC o cédula', orden: (c) => c.idNumber, celda: (c) => (c.idNumber ? <span><span className="cc-sub" style={{ marginLeft: 0, marginRight: 6 }}>{c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''}</span><span className="cc-id">{c.idNumber}</span></span> : <span className="cc-vacio">—</span>) },
       { key: 'pais', filtro: { tipo: 'valores', vacio: 'Sin país', getValues: (c) => c.country }, ancho: 120, label: 'País', orden: (c) => c.country, celda: (c) => c.country || '—' },
-      { key: 'contacto', filtro: { tipo: 'texto', getValue: (c) => c.contact }, ancho: 160, label: 'Contacto', orden: (c) => c.contact, celda: (c) => c.contact || '—' },
       { key: 'email', filtro: { tipo: 'texto', getValue: (c) => c.email }, ancho: 220, label: 'Correo', orden: (c) => c.email, celda: (c) => c.email || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (c) => c.phone }, ancho: 130, label: 'Teléfono', orden: (c) => c.phone, celda: (c) => c.phone || '—' },
+      { key: 'contacto', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (c) => c.contact }, ancho: 160, label: 'Contacto', orden: (c) => c.contact, celda: (c) => c.contact || '—' },
     ],
     acciones: (c) => (
       <div className="tools-actions-cell">
-        <button className="btn-secondary icon-btn" onClick={() => startEdit(c)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(c.id)} title="Eliminar cliente" aria-label="Eliminar cliente"><Trash2 size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => startEdit(c)} title="Editar cliente" aria-label={`Editar a ${c.name}`}><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(c.id)} title="Eliminar cliente" aria-label={`Eliminar a ${c.name}`}><Trash2 size={14} /></button>
       </div>
     ),
   });
@@ -125,6 +129,8 @@ export default function ClientsPage() {
       </div>
 
       <ErrorBanner mensaje={errorLista} />
+
+      {exito.aviso}
 
       {showForm && (
         <FormModal
