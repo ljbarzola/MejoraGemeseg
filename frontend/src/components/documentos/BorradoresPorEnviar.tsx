@@ -4,6 +4,7 @@ import ErrorBanner from '../common/ErrorBanner';
 import { enviarSolicitud } from '../../services/contratacion-publica.service';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import { mensajeError } from './biblioteca/documentosUi';
+import { textoAplica } from './documentosComun';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
@@ -26,7 +27,7 @@ export default function BorradoresPorEnviar({ filas, onAbrir, onEnviado }: {
   const grupos = new Map<number, Borrador>();
   for (const f of filas) {
     if (!f.borrador) continue;
-    const g = grupos.get(f.solicitudId) ?? { solicitudId: f.solicitudId, entidadId: f.entidadId, para: f.entidadNombre || 'General', periodo: `${MESES[f.mes - 1] ?? ''} ${f.anio}`.trim(), docs: [] };
+    const g = grupos.get(f.solicitudId) ?? { solicitudId: f.solicitudId, entidadId: f.entidadId, para: f.entidadId !== null ? f.entidadNombre : textoAplica(f), periodo: `${MESES[f.mes - 1] ?? ''} ${f.anio}`.trim(), docs: [] };
     g.docs.push(f);
     grupos.set(f.solicitudId, g);
   }

@@ -332,6 +332,8 @@ export class EntregasService {
         entidadId: null,
         anio,
         mes,
+        // Un borrador sin entidad es aparte (ronda 11): lo enviado no se mezcla con lo que aún no se envía.
+        NOT: { estado: 'BORRADOR' },
         areaPide: areaPide === null ? null : { equals: areaPide, mode: 'insensitive' },
         entidadNombre: nombre === null ? null : { equals: nombre, mode: 'insensitive' },
       },
@@ -360,7 +362,7 @@ export class EntregasService {
   /**
    * «Pedir documento» (2026-12-21, Leidy): uno o varios documentos en el mismo pedido («+ Agregar otro documento»), cada uno
    * con sus responsables; la entidad, el mes (el de la fecha límite del pedido) y a qué aplica se comparten. Con `borrador`
-   * (solo entidad registrada) se guarda sin avisar a nadie; sin él se envía: si el mes de la entidad estaba en borrador
+   * (cualquier «A qué aplica», solo Contratación Pública; sin entidad cada borrador es un pedido aparte que al enviarse se une al del mismo mes) se guarda sin avisar a nadie; sin él se envía: si el mes de la entidad estaba en borrador
    * (p. ej. armado desde la ficha), se envía entero y cada persona recibe un solo aviso con lo suyo.
    */
   async crearPedido(dto: CreatePedidoDto, actor: Actor) {
@@ -375,7 +377,7 @@ export class EntregasService {
     const alcance = dto.alcance ?? (dto.entidadId ? 'ENTIDAD' : null);
     const entidadId = alcance === 'ENTIDAD' ? dto.entidadId ?? null : null;
     if (dto.borrador) {
-      if (!entidadId || !actor.puedeEscribir) throw new BadRequestException('Solo un pedido para una entidad se guarda como borrador. Pulsa «Enviar».');
+      if (!actor.puedeEscribir) throw new BadRequestException('Solo Contratación Pública guarda pedidos como borrador. Pulsa «Enviar».');
       if (dto.repetirCadaMeses) throw new BadRequestException('Un borrador no se repite. Envíalo o quita «Repetir».');
     }
     // Todo se revisa ANTES de guardar nada, para no dejar el pedido a medias.
@@ -408,7 +410,9 @@ export class EntregasService {
 
     const creados: Awaited<ReturnType<EntregasService['crearUnPedido']>>[] = [];
     for (const it of items) {
-      creados.push(await this.crearUnPedido({ ...dto, ...it, otros: undefined }, actor, { borrador: !!dto.borrador, mesDe }));
+      // Sin entidad, el borrador nace con el primer documento y los demás van a ese mismo borrador.
+      const enBorrador = dto.borrador && !entidadId && creados[0] ? creados[0].solicitudId : undefined;
+      creados.push(await this.crearUnPedido({ ...dto, ...it, otros: undefined }, actor, { borrador: !!dto.borrador, mesDe, solicitudId: enBorrador }));
     }
     const primero = creados[0];
     let enviada = primero.enviada;
@@ -419,7 +423,7 @@ export class EntregasService {
     return { ...primero, ids: creados.map((c) => c.id), enviada };
   }
 
-  private async crearUnPedido(dto: CreatePedidoDto, actor: Actor, extra: { borrador: boolean; mesDe: Date }) {
+  private async crearUnPedido(dto: CreatePedidoDto, actor: Actor, extra: { borrador: boolean; mesDe: Date; solicitudId?: number }) {
     const responsableIds = await this.validarResponsables(dto.responsableIds, actor.companyId);
     // «Adjuntar el vigente»: el documento ya existe y se entrega con el pedido, así que no hace falta pedírselo a nadie.
     if (responsableIds.length === 0 && !dto.adjuntarVersionId) throw new BadRequestException('Elige a quién se le pide el documento.');
@@ -487,6 +491,7 @@ export class EntregasService {
       reglaId: null,
       borrador: extra.borrador,
       mesDe: extra.mesDe,
+      solicitudId: extra.solicitudId,
     });
     if (dto.adjuntarVersionId) {
       await this.entregarConVigente(creado.id, { solicitud: creado.solicitud, nombre }, dto.adjuntarVersionId, actor);
@@ -584,6 +589,8 @@ export class EntregasService {
     borrador?: boolean;
     /** Fecha que fija el mes de la solicitud (varios documentos en un pedido comparten mes). Vacía = la fecha límite. */
     mesDe?: Date;
+    /** Borrador sin entidad ya creado por el primer documento del mismo pedido. */
+    solicitudId?: number;
   }) {
     const anio = (p.mesDe ?? p.fecha).getUTCFullYear();
     const mes = (p.mesDe ?? p.fecha).getUTCMonth() + 1;
@@ -595,7 +602,13 @@ export class EntregasService {
             ? { entidadId: p.entidadId, anio, mes, estado: 'BORRADOR', companyId: p.companyId, createdBy: p.pedidoPorId }
             : { entidadId: p.entidadId, anio, mes, estado: 'ENVIADA', enviadaAt: new Date(), companyId: p.companyId, createdBy: p.pedidoPorId },
         }))
-      : await this.solicitudSinEntidad(p.proceso, p.areaPide, anio, mes, actorPide);
+      : p.solicitudId
+        ? await this.prisma.cPSolicitudMensual.findFirstOrThrow({ where: { id: p.solicitudId, companyId: p.companyId, estado: 'BORRADOR' } })
+        : p.borrador
+          ? await this.prisma.cPSolicitudMensual.create({
+            data: { entidadId: null, entidadNombre: p.proceso?.trim().replace(/\s+/g, ' ') || null, areaPide: p.areaPide, anio, mes, estado: 'BORRADOR', companyId: p.companyId, createdBy: p.pedidoPorId },
+          })
+          : await this.solicitudSinEntidad(p.proceso, p.areaPide, anio, mes, actorPide);
     if (s.companyId !== p.companyId) throw new BadRequestException('Esa entidad ya no existe. Elige otra.');
 
     const total = await this.prisma.cPEntregaDocumento.count({ where: { solicitudId: s.id } });
@@ -771,10 +784,32 @@ export class EntregasService {
       );
     }
 
-    await this.prisma.cPSolicitudMensual.update({
-      where: { id },
-      data: { estado: 'ENVIADA', enviadaAt: new Date() },
-    });
+    let destinoId = id;
+    if (s.entidadId === null) {
+      const enviado = await this.prisma.cPSolicitudMensual.findFirst({
+        where: {
+          companyId: actor.companyId, entidadId: null, anio: s.anio, mes: s.mes, id: { not: id }, NOT: { estado: 'BORRADOR' },
+          areaPide: s.areaPide === null ? null : { equals: s.areaPide, mode: 'insensitive' },
+          entidadNombre: s.entidadNombre === null ? null : { equals: s.entidadNombre, mode: 'insensitive' },
+        },
+        select: { id: true, _count: { select: { entregas: true } } },
+      });
+      if (enviado) destinoId = enviado.id;
+      if (enviado) {
+        // Mismo nombre y mismo mes = mismo pedido (como al pedir sin borrador): se unen y el borrador vacío se elimina.
+        const base = enviado._count.entregas;
+        await this.prisma.$transaction([
+          ...s.entregas.map((e, i) => this.prisma.cPEntregaDocumento.update({ where: { id: e.id }, data: { solicitudId: enviado.id, orden: base + i } })),
+          this.prisma.cPSolicitudMensual.delete({ where: { id } }),
+        ]);
+      }
+    }
+    if (destinoId === id) {
+      await this.prisma.cPSolicitudMensual.update({
+        where: { id },
+        data: { estado: 'ENVIADA', enviadaAt: new Date() },
+      });
+    }
 
     // Un solo aviso por persona, con todos sus documentos de esta solicitud.
     const porPersona = new Map<number, typeof s.entregas>();
@@ -797,7 +832,7 @@ export class EntregasService {
         correo: true,
       });
     }
-    return this.obtenerSolicitud(id, actor);
+    return this.obtenerSolicitud(destinoId, actor);
   }
 
   // --------------------------------------------------------------- documento
@@ -830,6 +865,13 @@ export class EntregasService {
       },
     });
     await this.anotarTipo(creada.id, tipoId, null);
+    // Borrador sin entidad (ronda 11): lo agregado aplica a lo mismo que el resto del pedido (provincia, arma…).
+    const hermano = s.entidadId === null && s.estado === 'BORRADOR' ? s.entregas[0] : undefined;
+    if (hermano) {
+      await this.prisma.$executeRaw`
+        UPDATE "CPEntregaDocumento" d SET "alcance" = h."alcance", "provincia" = h."provincia", "armaId" = h."armaId", "armaSerie" = h."armaSerie"
+        FROM "CPEntregaDocumento" h WHERE d."id" = ${creada.id} AND h."id" = ${hermano.id}`;
+    }
     if (dto.adjuntarVersionId) await this.entregarConVigente(creada.id, { solicitud: s, nombre: creada.nombre }, dto.adjuntarVersionId, actor);
     if (s.estado === 'ENVIADA' && !dto.adjuntarVersionId) {
       await this.avisar(responsableIds, actor.companyId, {

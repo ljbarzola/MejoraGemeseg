@@ -158,8 +158,8 @@ export default function NuevoDocumentoModal({
       ...(!o.nombre.trim() ? [{ id: `otro-nombre-${o.key}`, etiqueta: `Documento ${i + 2}: nombre` }] : []),
     ]) : []),
   ];
-  // «Guardar como borrador»: solo un pedido para una entidad, y sin repetir (2026-12-21).
-  const puedeBorrador = modo === 'pido' && alcance === 'ENTIDAD' && puedeEntidad && !cadaMeses;
+  // «Guardar como borrador»: Contratación Pública, en cualquier «A qué aplica», sin repetir (una regla crea pedidos ya enviados).
+  const puedeBorrador = modo === 'pido' && puedeEntidad && !cadaMeses;
 
   const guardar = async (borrador = false) => {
     if (faltan.length || saving) return;

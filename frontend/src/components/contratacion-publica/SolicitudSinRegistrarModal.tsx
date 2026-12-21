@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BellRing, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BellRing, Pencil, Plus, Search, Send, Trash2, Upload, Users, X } from 'lucide-react';
 import {
   addDocumentoSolicitud,
   aprobarDocumento,
   deleteDocumentoSolicitud,
   deleteSolicitud,
+  enviarSolicitud,
   getSolicitud,
   rechazarDocumento,
   recordarDocumento,
@@ -26,6 +27,7 @@ import { ESTADO_COLOR, ESTADO_LABEL, formatoFecha, mensajeError, tituloMes } fro
 import DocumentoModal from './DocumentoModal';
 import EntregarModal from './EntregarModal';
 import RevisionPanel, { type DocumentoRevisable } from './RevisionPanel';
+import AQuienDelPedidoModal from '../documentos/AQuienDelPedidoModal';
 
 /**
  * Pedido a nombre de una entidad que NO está registrada (Por entregar › Nuevo documento › «Otra»). No hay ficha de
@@ -58,6 +60,12 @@ export default function SolicitudSinRegistrarModal({
   const [confirmarRecordar, setConfirmarRecordar] = useState<CPEntregaDocumento | null>(null);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
   const [confirmarVincular, setConfirmarVincular] = useState(false);
+  // Borrador sin entidad (ronda 11): se completa aquí y se envía; hasta entonces no le llega nada a nadie.
+  const [aQuien, setAQuien] = useState(false);
+  const [confirmarEnviar, setConfirmarEnviar] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
 
   const cargar = useCallback(() => {
     setError('');
@@ -90,6 +98,7 @@ export default function SolicitudSinRegistrarModal({
   };
 
   const entregas = useMemo(() => solicitud?.entregas ?? [], [solicitud]);
+  const esBorrador = solicitud?.estado === 'BORRADOR';
   const cf = useColumnFilters<CPEntregaDocumento>(entregas, [
     { key: 'nombre', etiqueta: 'Documento', tipo: 'texto', getValue: (e) => e.nombre },
     { key: 'fechaLimite', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (e) => e.fechaLimite },
@@ -134,18 +143,19 @@ export default function SolicitudSinRegistrarModal({
       <div className="modal modal-lg" style={{ width: "min(1040px, 94vw)", maxWidth: "94vw" }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            {solicitud?.tipoPedido === 'GENERAL' ? 'Documentos generales de la empresa' : (solicitud?.entidadNombre ?? 'Pedido')}
+            {esBorrador ? 'Borrador del pedido' : solicitud?.tipoPedido === 'GENERAL' ? 'Documentos generales de la empresa' : (solicitud?.entidadNombre ?? 'Pedido')}
             <TipoPedidoTag tipo={solicitud?.tipoPedido} />
+            {esBorrador && <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Borrador</span>}
           </h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="modal-body">
-          <ErrorBanner mensaje={error} />
+          <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
           {cargando && <div className="loading-state">Cargando pedido...</div>}
           {solicitud && (
             <>
               <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#718096' }}>
-                {periodo}
+                {periodo}{esBorrador && ' · Todavía no le llega a nadie: agrega, cambia o quita documentos y pulsa «Enviar».'}
               </p>
 
               {canEdit && solicitud.entidadSugerida && (
@@ -168,7 +178,13 @@ export default function SolicitudSinRegistrarModal({
                   {canEdit && (
                     <>
                       <button className="btn-secondary" onClick={() => setDocModal({ editando: null })}><Plus size={14} /> Agregar documento</button>
-                      <button type="button" className="btn-icon-toolbar" style={{ color: '#c53030' }} title="Eliminar pedido" aria-label="Eliminar pedido" onClick={() => setConfirmarEliminar(true)}>
+                      {esBorrador && entregas.length > 0 && (
+                        <button type="button" className="btn-secondary" onClick={() => setAQuien(true)} title="Cambiar las personas de todos los documentos"><Users size={14} aria-hidden /> A quién</button>
+                      )}
+                      {esBorrador && (
+                        <button type="button" className="auth-btn" onClick={() => setConfirmarEnviar(true)} disabled={enviando || entregas.length === 0}><Send size={14} aria-hidden /> {enviando ? 'Enviando…' : 'Enviar'}</button>
+                      )}
+                      <button type="button" className="btn-secondary icon-btn" style={{ color: "#c53030" }} title="Eliminar pedido" aria-label="Eliminar pedido" onClick={() => setConfirmarEliminar(true)}>
                         <Trash2 size={16} />
                       </button>
                     </>
@@ -222,7 +238,7 @@ export default function SolicitudSinRegistrarModal({
                               {/* Cada botón tiene su lugar fijo: si no aplica queda un hueco, así los iconos se alinean entre filas. */}
                               {[
                                 e.puedeEntregar ? { label: e.estado === 'PENDIENTE' ? 'Entregar' : 'Entregar de nuevo', icon: <Upload size={16} />, onClick: () => setEntregando(e) } : null,
-                                canEdit && (e.estado === 'PENDIENTE' || e.estado === 'RECHAZADO') && e.responsables.length > 0
+                                canEdit && !esBorrador && (e.estado === 'PENDIENTE' || e.estado === 'RECHAZADO') && e.responsables.length > 0
                                   ? { label: 'Recordar al responsable', icon: <BellRing size={16} />, onClick: () => setConfirmarRecordar(e) } : null,
                                 canEdit ? { label: 'Editar', icon: <Pencil size={16} />, onClick: () => setDocModal({ editando: e }) } : null,
                                 canEdit ? { label: 'Quitar', icon: <Trash2 size={16} />, danger: true, onClick: () => setConfirmarQuitar(e) } : null,
@@ -255,7 +271,7 @@ export default function SolicitudSinRegistrarModal({
             editando={docModal.editando}
             anio={solicitud.anio}
             mes={solicitud.mes}
-            enviada
+            enviada={!esBorrador}
             usuarios={usuarios}
             departamentos={departamentos}
             onCancel={() => setDocModal(null)}
@@ -293,6 +309,35 @@ export default function SolicitudSinRegistrarModal({
         </div>
       )}
 
+      {aQuien && solicitud && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <AQuienDelPedidoModal solicitud={solicitud} onClose={() => setAQuien(false)} onGuardado={(s) => { setAQuien(false); aplicar(s); }} />
+        </div>
+      )}
+      {confirmarEnviar && solicitud && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <ConfirmDialog
+            title="Enviar el pedido"
+            message={`Se avisará en la app a cada responsable de sus ${entregas.length === 1 ? 'documento' : `${entregas.length} documentos`}. ¿Enviar?`}
+            confirmLabel="Enviar"
+            onCancel={() => setConfirmarEnviar(false)}
+            onConfirm={async () => {
+              setConfirmarEnviar(false);
+              setEnviando(true);
+              setError('');
+              try {
+                aplicar(await enviarSolicitud(solicitud.id));
+                setAviso('Pedido enviado: cada responsable recibió su aviso.');
+              } catch (err) {
+                console.error(err);
+                setError(mensajeError(err, 'No se pudo enviar el pedido. Inténtalo de nuevo.'));
+              } finally {
+                setEnviando(false);
+              }
+            }}
+          />
+        </div>
+      )}
       {confirmarVincular && solicitud?.entidadSugerida && (
         <ConfirmDialog
           title="Vincular a una entidad"
