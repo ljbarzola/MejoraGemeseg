@@ -8,13 +8,13 @@ import { getSuppliers, createSupplier, updateSupplier, deleteSupplier, importarP
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import { apiErrorMessage, formatMoney } from '../utils';
+import { apiErrorMessage, formatMoney, formatDateEc } from '../utils';
+import { errorIdentificacion } from '../identificacion';
 import { Trash2, Pencil, Paperclip, Wallet, Upload, Plus } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
 import { useTablaCacao } from '../useTablaCacao';
 import ImportarCacaoModal from '../ImportarCacaoModal';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 
 const FORM_VACIO = {
@@ -37,12 +37,15 @@ export default function SuppliersPage() {
   const navigate = useNavigate();
   const verAnticipos = usePerm().canView('CACAO_PAGOS');
   const [importando, setImportando] = useState(false);
-  const [soloAdmin, setSoloAdmin] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState(FORM_VACIO);
+  // Cómo estaba el formulario al abrirlo: sirve para avisar si se cierra con cambios sin guardar.
+  const [formInicial, setFormInicial] = useState(JSON.stringify(FORM_VACIO));
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  const [idTocado, setIdTocado] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
@@ -65,25 +68,36 @@ export default function SuppliersPage() {
   function resetForm() {
     setErrorLista('');
     setForm(FORM_VACIO);
+    setFormInicial(JSON.stringify(FORM_VACIO));
+    setConfirmandoDescartar(false);
+    setIdTocado(false);
     setEditingId(null);
     setShowForm(false);
     setError('');
   }
+
+  // Cerrar la ventana con datos escritos pide confirmar antes de perderlos.
+  const cerrarForm = () => { if (JSON.stringify(form) !== formInicial) setConfirmandoDescartar(true); else resetForm(); };
+
+  const errorId = errorIdentificacion(form.idType, form.idNumber);
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
     // El servidor valida lo mismo, pero aquí el mensaje sale claro y sin ir y volver.
     if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) { setError('El correo no es válido: revisa que tenga @ y un dominio'); return; }
     if (form.idNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.idNumber.trim())) { setError('La identificación solo admite letras, números y guion, sin espacios'); return; }
-    if (form.bankAccountNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.bankAccountNumber.trim())) { setError('El número de cuenta solo admite letras, números y guion, sin espacios'); return; }
+    if (errorId) { setIdTocado(true); return; }
+    if (verAnticipos && form.bankAccountNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.bankAccountNumber.trim())) { setError('El número de cuenta solo admite letras, números y guion, sin espacios'); return; }
     setSaving(true);
     setError('');
     try {
       // Lo que se deja vacío se manda como «sin dato» para que también borre lo que había.
+      // Sin el permiso de dinero no se mandan los datos bancarios: el proveedor conserva los que ya tenía.
+      const { bank, bankAccountType, bankAccountNumber, bankAccountHolder, ...sinBanco } = form;
       const data = {
-        ...form,
+        ...sinBanco,
+        ...(verAnticipos ? { bank, bankAccountType: bankAccountType || null, bankAccountNumber, bankAccountHolder } : {}),
         idType: form.idType || null,
-        bankAccountType: form.bankAccountType || null,
         rating: form.rating ? Number(form.rating) : null,
       };
       if (editingId) {
@@ -96,18 +110,22 @@ export default function SuppliersPage() {
       resetForm();
       load();
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo guardar el proveedor. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
 
   function startEdit(s: any) {
     setErrorLista('');
-    setForm({
+    const datos = {
       name: s.name, contact: s.contact || '', phone: s.phone || '', paymentTerms: s.paymentTerms || '', bank: s.bank || '',
       idType: s.idType || '', idNumber: s.idNumber || '', email: s.email || '', address: s.address || '',
       bankAccountType: s.bankAccountType || '', bankAccountNumber: s.bankAccountNumber || '', bankAccountHolder: s.bankAccountHolder || '',
       rating: s.rating ? String(s.rating) : '',
-    });
+    };
+    setForm(datos);
+    setFormInicial(JSON.stringify(datos));
+    setIdTocado(false);
     setEditingId(s.id);
     setError('');
     setShowForm(true);
@@ -124,6 +142,7 @@ export default function SuppliersPage() {
     setErrorLista('');
     const nombre = suppliers.find((x) => x.id === id)?.name;
     try { await deleteSupplier(id); exito.mostrar(nombre ? `Proveedor «${nombre}» eliminado` : 'Proveedor eliminado'); load(); } catch (err: any) {
+      console.error(err);
       setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el proveedor. Si ya tiene recepciones, liquidaciones o anticipos, no se puede borrar.'));
     }
   }
@@ -132,30 +151,38 @@ export default function SuppliersPage() {
     clave: 'proveedores',
     filas: suppliers,
     idFila: (s) => s.id,
-    ordenInicial: 'nombre',
+    // Los recién creados salen primero.
+    ordenInicial: 'registrado',
+    direccionInicial: 'desc',
     principal: { key: 'nombre', filtro: { tipo: 'texto', getValue: (s) => s.name }, ancho: 220, label: 'Nombre', clase: 'tasks-table-title', orden: (s) => s.name, celda: (s) => s.name },
     columnas: [
       { key: 'identificacion', filtro: { tipo: 'texto', getValue: (s) => s.idNumber }, ancho: 160, label: 'Identificación', orden: (s) => s.idNumber, celda: (s) => (s.idNumber ? `${TIPOS_ID[s.idType] ? TIPOS_ID[s.idType] + ' ' : ''}${s.idNumber}` : '—') },
-      { key: 'contacto', filtro: { tipo: 'texto', getValue: (s) => s.contact }, ancho: 160, label: 'Contacto', orden: (s) => s.contact, celda: (s) => s.contact || '—' },
+      { key: 'contacto', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (s) => s.contact }, ancho: 160, label: 'Contacto', orden: (s) => s.contact, celda: (s) => s.contact || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (s) => s.phone }, ancho: 130, label: 'Teléfono', orden: (s) => s.phone, celda: (s) => s.phone || '—' },
       { key: 'condiciones', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin condiciones', getValues: (s) => s.paymentTerms }, ancho: 160, label: 'Condiciones', orden: (s) => s.paymentTerms, celda: (s) => s.paymentTerms || '—' },
-      { key: 'banco', ocultaPorDefecto: true, filtro: { tipo: 'valores', vacio: 'Sin banco', getValues: (s) => s.bank }, ancho: 160, label: 'Banco', orden: (s) => s.bank, celda: (s) => s.bank || '—' },
+      // Los datos bancarios son de quien maneja dinero (CACAO_PAGOS): el servidor tampoco los manda al resto.
+      ...(verAnticipos ? [{ key: 'banco', ocultaPorDefecto: true, filtro: { tipo: 'valores' as const, vacio: 'Sin banco', getValues: (s: any) => s.bank }, ancho: 160, label: 'Banco', orden: (s: any) => s.bank, celda: (s: any) => s.bank || '—' }] : []),
       { key: 'correo', filtro: { tipo: 'texto', getValue: (s) => s.email }, ancho: 190, label: 'Correo', orden: (s) => s.email, celda: (s) => s.email || '—', ocultaPorDefecto: true },
-      { key: 'cuenta', filtro: { tipo: 'texto', getValue: (s) => s.bankAccountNumber }, ancho: 200, label: 'Cuenta bancaria', orden: (s) => s.bankAccountNumber, celda: (s) => (s.bankAccountNumber ? `${TIPOS_CUENTA[s.bankAccountType] ? TIPOS_CUENTA[s.bankAccountType] + ' ' : ''}${s.bankAccountNumber}` : '—'), ocultaPorDefecto: true },
+      ...(verAnticipos ? [{ key: 'cuenta', filtro: { tipo: 'texto' as const, getValue: (s: any) => s.bankAccountNumber }, ancho: 200, label: 'Cuenta bancaria', orden: (s: any) => s.bankAccountNumber, celda: (s: any) => (s.bankAccountNumber ? `${TIPOS_CUENTA[s.bankAccountType] ? TIPOS_CUENTA[s.bankAccountType] + ' ' : ''}${s.bankAccountNumber}` : '—'), ocultaPorDefecto: true }] : []),
       { key: 'calificacion', filtro: { tipo: 'valores', vacio: 'Sin calificar', getValues: (s) => (s.rating ? `${s.rating} ${s.rating === 1 ? 'estrella' : 'estrellas'}` : '') }, ancho: 130, label: 'Calificación', orden: (s) => s.rating, celda: (s) => <span title={s.rating ? `${s.rating} de 5` : 'Sin calificar'} style={{ color: '#d69e2e', letterSpacing: 1 }}>{estrellas(s.rating)}</span>, ocultaPorDefecto: true },
       ...(verAnticipos
         ? [{ key: 'anticipos', ancho: 140, label: 'Anticipos', derecha: true, orden: (s: any) => s.advanceBalance ?? 0, celda: (s: any) => (s.advanceBalance > 0 ? <span className="cc-num" title="Saldo de anticipos que aún no se descuenta en una liquidación">{formatMoney(s.advanceBalance)}</span> : <span className="cc-vacio">—</span>) }]
         : []),
+      { key: 'registrado', ocultaPorDefecto: true, ancho: 120, label: 'Registrado', orden: (s) => s.id, celda: (s) => (s.createdAt ? formatDateEc(s.createdAt) : '—'), excel: { valor: (s) => (s.createdAt ? formatDateEc(s.createdAt) : '') } },
       { key: 'documentos', ancho: 120, label: 'Documentos', orden: (s) => s.documentCount ?? 0, celda: (s) => (s.documentCount ? `${s.documentCount} ${s.documentCount === 1 ? 'archivo' : 'archivos'}` : '—'), ocultaPorDefecto: true },
     ],
     acciones: (s) => (
       <div className="acciones-iconos">
         {verAnticipos && (
-          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Anticipos'} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
+          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Anticipos de ${s.name} (saldo ${formatMoney(s.advanceBalance)})` : `Anticipos de ${s.name}`} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
         )}
-        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos (${s.documentCount})` : 'Documentos'} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
-        <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar proveedor" aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
-        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos de ${s.name} (${s.documentCount})` : `Documentos de ${s.name}`} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
+        {puedeEditar && (
+          <>
+            <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title={`Editar a ${s.name}`} aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
+            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title={`Eliminar a ${s.name}`} aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
+          </>
+        )}
       </div>
     ),
   });
@@ -166,14 +193,15 @@ export default function SuppliersPage() {
         eyebrow="Cacao"
         title="Proveedores"
         description="Las personas y empresas a las que les compras cacao."
-        actions={
+        // El servidor solo deja crear, importar, editar y borrar al administrador: quien no puede, no ve esos botones.
+        actions={puedeEditar ? (
           <>
-            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => (puedeEditar ? setImportando(true) : setSoloAdmin(true))} title="Crear muchos proveedores desde una hoja de cálculo">
+            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setImportando(true)} title="Crear muchos proveedores desde una hoja de cálculo">
               <Upload size={14} aria-hidden /> Importar
             </button>
             <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nuevo proveedor</button>
           </>
-        }
+        ) : undefined}
       />
 
       <div className="filter-bar filter-bar--cacao">
@@ -196,11 +224,15 @@ export default function SuppliersPage() {
           submitLabel={editingId ? 'Guardar cambios' : 'Crear proveedor'}
           saving={saving}
           error={error}
-          onClose={resetForm}
+          onClose={cerrarForm}
           onSubmit={handleSubmit}
+          onIrACampo={(id) => { if (id === 'prov-idnum') setIdTocado(true); }}
           tamano="md"
           className="cc-modal"
-          faltan={form.name.trim() ? [] : [{ id: 'prov-nombre', etiqueta: 'Nombre' }]}
+          faltan={[
+            ...(form.name.trim() ? [] : [{ id: 'prov-nombre', etiqueta: 'Nombre' }]),
+            ...(errorId ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC con 10 o 13 dígitos' }] : []),
+          ]}
         >
           <Seccion titulo="Identificación">
             <Rejilla>
@@ -213,8 +245,8 @@ export default function SuppliersPage() {
                   {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Campo>
-              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores.">
-                <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value })} />
+              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13." error={idTocado && errorId}>
+                <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>
@@ -238,24 +270,29 @@ export default function SuppliersPage() {
 
           <Seccion titulo="Cómo se le paga">
             <Rejilla>
-              <Campo etiqueta="Condiciones de pago" htmlFor="prov-condiciones" ancho={4}>
+              <Campo etiqueta="Condiciones de pago" htmlFor="prov-condiciones" ancho={verAnticipos ? 4 : 6}>
                 <input id="prov-condiciones" type="text" maxLength={120} autoComplete="off" placeholder="Ej: 30 días" value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} />
               </Campo>
-              <Campo etiqueta="Banco" htmlFor="prov-banco" ancho={4}>
-                <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
-              </Campo>
-              <Campo etiqueta="Tipo de cuenta" htmlFor="prov-ctatipo" ancho={4}>
-                <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
-                  <option value="">Sin especificar</option>
-                  {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
-              </Campo>
-              <Campo etiqueta="Número de cuenta" htmlFor="prov-ctanum" ancho={5}>
-                <input id="prov-ctanum" type="text" inputMode="numeric" maxLength={30} autoComplete="off" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
-              </Campo>
-              <Campo etiqueta="Titular de la cuenta" htmlFor="prov-titular" ancho={7}>
-                <input id="prov-titular" type="text" maxLength={120} autoComplete="off" placeholder="A nombre de quién está la cuenta" value={form.bankAccountHolder} onChange={(e) => setForm({ ...form, bankAccountHolder: e.target.value })} />
-              </Campo>
+              {/* Los datos bancarios son de quien maneja dinero (CACAO_PAGOS). */}
+              {verAnticipos && (
+                <>
+                <Campo etiqueta="Banco" htmlFor="prov-banco" ancho={4}>
+                  <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
+                </Campo>
+                <Campo etiqueta="Tipo de cuenta" htmlFor="prov-ctatipo" ancho={4}>
+                  <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
+                    <option value="">Sin especificar</option>
+                    {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </Campo>
+                <Campo etiqueta="Número de cuenta" htmlFor="prov-ctanum" ancho={5}>
+                  <input id="prov-ctanum" type="text" inputMode="numeric" maxLength={30} autoComplete="off" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
+                </Campo>
+                <Campo etiqueta="Titular de la cuenta" htmlFor="prov-titular" ancho={7}>
+                  <input id="prov-titular" type="text" maxLength={120} autoComplete="off" placeholder="A nombre de quién está la cuenta" value={form.bankAccountHolder} onChange={(e) => setForm({ ...form, bankAccountHolder: e.target.value })} />
+                </Campo>
+                </>
+              )}
             </Rejilla>
           </Seccion>
 
@@ -304,7 +341,6 @@ export default function SuppliersPage() {
           onDone={load}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion="importe proveedores" onClose={() => setSoloAdmin(false)} />}
 
       {conDocumentos && (
         <SupplierDocumentsModal
@@ -313,6 +349,18 @@ export default function SuppliersPage() {
           puedeEditar={puedeEditar}
           onClose={() => setConDocumentos(null)}
           onChange={load}
+        />
+      )}
+
+      {confirmandoDescartar && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Escribiste datos que todavía no se guardaron. Si cierras la ventana se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={resetForm}
+          onCancel={() => setConfirmandoDescartar(false)}
         />
       )}
 

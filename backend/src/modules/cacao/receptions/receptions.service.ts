@@ -101,7 +101,8 @@ export class CacaoReceptionsService {
     const recepciones = await this.prisma.cacaoReception.findMany({
       where,
       include: { supplier: true, lot: true, punto: true },
-      orderBy: { date: 'desc' },
+      // Las del mismo día salen la más nueva primero.
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
     });
 
     // Cuánto de cada entrega ya se liquidó al proveedor. Cada recepción forma su propio lote, así

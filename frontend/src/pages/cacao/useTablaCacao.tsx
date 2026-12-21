@@ -9,6 +9,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { exportarExcel, type CeldaExcel, type TipoColumnaExcel } from './exportarExcel';
+import { Ayuda } from './ui';
 import './cacao-tablas.css';
 import './cacao-ux.css';
 
@@ -44,6 +45,10 @@ export interface ColumnaCacao<T> {
    * (CACAO_PAGOS). Para el resto la columna no existe: ni se ve, ni sale en «Columnas», ni en el Excel.
    */
   dinero?: boolean;
+  /** Una línea simple que explica el término de la cabecera (Tara, Castigo…): sale como icono «?» con title junto al nombre. */
+  ayuda?: string;
+  /** El ancho de `ancho` manda aunque el nombre sea largo: la cabecera baja a dos líneas en vez de ensanchar la columna. */
+  anchoExacto?: boolean;
   /** Arranca oculta (cada persona la puede mostrar con «Columnas»). */
   ocultaPorDefecto?: boolean;
   /** Ancho inicial en px (por defecto 110). Con `table-layout: fixed`, una columna sin ancho queda aplastada por las que sí lo tienen. */
@@ -74,8 +79,8 @@ function useEsCelular() {
 const DATOS_POR_TARJETA = 6;
 
 /** Ancho mínimo para que el encabezado (en mayúsculas, con el icono de orden) no se corte. */
-const anchoDe = (c: { label: string; ancho?: number }) =>
-  Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
+const anchoDe = (c: { label: string; ancho?: number; anchoExacto?: boolean }) =>
+  c.anchoExacto && c.ancho ? c.ancho : Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
 
 /** Minúsculas y sin tildes, para que «cooperativa» encuentre «Cooperativa» y «rio» encuentre «Río». */
 const normalizar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -86,6 +91,7 @@ export function useTablaCacao<T>({
   principal,
   columnas: columnasEntrada,
   acciones,
+  anchoAcciones,
   ordenInicial,
   direccionInicial = 'asc',
   idFila,
@@ -100,6 +106,8 @@ export function useTablaCacao<T>({
   columnas: ColumnaCacao<T>[];
   /** Celda de acciones de la fila (botones). Sin ella no hay columna de acciones. */
   acciones?: (fila: T) => ReactNode;
+  /** Ancho de la columna de acciones en px (por defecto 160): una lista con un solo botón corto («Ver») no necesita tanto. */
+  anchoAcciones?: number;
   ordenInicial?: string;
   direccionInicial?: 'asc' | 'desc';
   idFila: (fila: T) => string | number;
@@ -196,13 +204,14 @@ export function useTablaCacao<T>({
 
   const encabezado = (c: ColumnaCacao<T>) => {
     const estilo = { width: anchoDe(c) };
-    const clase = c.derecha ? 'cc-num' : undefined;
+    const clase = [c.derecha ? 'cc-num' : '', c.anchoExacto ? 'cc-th-varias' : ''].filter(Boolean).join(' ') || undefined;
+    const ayuda = c.ayuda ? <Ayuda texto={c.ayuda} /> : null;
     return c.orden ? (
       <th key={c.key} {...thProps(c.key)} className={[thProps(c.key).className, clase].filter(Boolean).join(' ') || undefined} style={estilo}>
-        {c.label} <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={ordenDe(c.key)} />
+        {c.label}{ayuda} <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={ordenDe(c.key)} />
       </th>
     ) : (
-      <th key={c.key} className={clase} style={estilo}>{c.label} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
+      <th key={c.key} className={clase} style={estilo}>{c.label}{ayuda} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
     );
   };
 
@@ -267,7 +276,7 @@ export function useTablaCacao<T>({
           <dl className="cc-tarjeta-datos">
             {visibles.slice(0, DATOS_POR_TARJETA).map((c) => (
               <div key={c.key} className="cc-tarjeta-par">
-                <dt>{c.label}</dt>
+                <dt>{c.label}{c.ayuda && <Ayuda texto={c.ayuda} />}</dt>
                 <dd className={c.derecha ? 'cc-num' : undefined}>{c.celda(f)}</dd>
               </div>
             ))}
@@ -293,7 +302,7 @@ export function useTablaCacao<T>({
             {encabezado(principal)}
             {visibles.map(encabezado)}
             {acciones && (
-              <th className="col-acciones col-acciones--ancha no-print"><span className="visually-hidden">Acciones</span></th>
+              <th className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}><span className="visually-hidden">Acciones</span></th>
             )}
           </tr>
         </thead>
@@ -311,7 +320,7 @@ export function useTablaCacao<T>({
               {visibles.map((c) => (
                 <td key={c.key} className={[c.clase, c.derecha ? 'cc-num' : ''].filter(Boolean).join(' ') || undefined}>{c.celda(f)}</td>
               ))}
-              {acciones && <td className="col-acciones col-acciones--ancha no-print">{acciones(f)}</td>}
+              {acciones && <td className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}>{acciones(f)}</td>}
             </tr>
           ))}
         </tbody>

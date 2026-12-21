@@ -4,10 +4,9 @@ import { getQualities, createQuality, updateQuality, deleteQuality } from '../..
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
+import { Seccion, Rejilla, Campo, Casilla, Estado, Ayuda } from '../ui';
 import { formatNum, formatMoney } from '../utils';
 import '../cacao-tablas.css';
 
@@ -31,9 +30,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
-  // Quien no puede editar ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
-  const requiere = (accion: string, fn: () => void) => (puedeEditar ? fn() : setSoloAdmin(accion));
+  // El servidor solo deja crear, editar y borrar al administrador: quien no puede, no ve esos botones.
 
   const load = () => {
     setLoading(true);
@@ -130,7 +127,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
           Cada calidad define cuánto se descuenta del peso por humedad e impurezas al liquidar a un proveedor.
           Estos porcentajes son los de tu empresa: el sistema no trae ninguno de fábrica.
         </p>
-        <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiere('cree la calidad', () => { resetForm(); setShowForm(true); })}><Plus size={15} aria-hidden /> Nueva calidad</button>
+        {puedeEditar && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nueva calidad</button>}
       </div>
 
       {!showForm && <ErrorBanner mensaje={error} />}
@@ -200,7 +197,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
         {loading ? (
           <div className="loading-state">Cargando calidades...</div>
         ) : qualities.length === 0 ? (
-          <div className="empty-state">Aún no hay calidades. Crea la primera para poder registrar recepciones.</div>
+          <div className="empty-state">{puedeEditar ? 'Aún no hay calidades. Crea la primera para poder registrar recepciones.' : 'Aún no hay calidades. Pide a un administrador de tu empresa que las cree para poder registrar recepciones.'}</div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table cc-tabla">
@@ -209,10 +206,10 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                   <th style={{ minWidth: 200 }}>Nombre</th>
                   <th className="cc-num">Descuento por humedad</th>
                   <th className="cc-num">Descuento por impurezas</th>
-                  {conDinero && <th>Tipo de precio</th>}
+                  {conDinero && <th>Tipo de precio<Ayuda texto="Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación)." /></th>}
                   {conDinero && <th className="cc-num">Precio fijo</th>}
                   {conDinero && <th className="cc-num">Rango esperado</th>}
-                  <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
+                  {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -221,15 +218,17 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                     <td className="tasks-table-title">{q.name}</td>
                     <td className="cc-num">{formatNum(q.humidityDiscount, 2)} %</td>
                     <td className="cc-num">{formatNum(q.impurityDiscount, 2)} %</td>
-                    {conDinero && <td><Estado tono={q.isFixedPrice ? 'ok' : 'espera'}>{q.isFixedPrice ? 'Fijo' : 'Provisional'}</Estado></td>}
+                    {conDinero && <td><Estado tono={q.isFixedPrice ? 'ok' : 'espera'} title={q.isFixedPrice ? 'El precio de esta calidad no cambia' : 'El precio definitivo se acuerda después con el proveedor (fijación)'}>{q.isFixedPrice ? 'Fijo' : 'Provisional'}</Estado></td>}
                     {conDinero && <td className="cc-num">{q.fixedPrice ? `${formatMoney(q.fixedPrice)} / kg` : <span className="cc-vacio">—</span>}</td>}
                     {conDinero && <td className="cc-num">{q.minPrice != null || q.maxPrice != null ? `${q.minPrice != null ? formatMoney(q.minPrice) : '—'} a ${q.maxPrice != null ? formatMoney(q.maxPrice) : '—'} / kg` : <span className="cc-vacio">—</span>}</td>}
-                    <td className="col-acciones">
-                      <div className="tools-actions-cell">
-                        <button className="btn-secondary icon-btn" onClick={() => requiere('edite la calidad', () => startEdit(q))} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-                        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => requiere('elimine la calidad', () => setConfirmandoEliminar(q.id))} title="Eliminar calidad" aria-label="Eliminar calidad"><Trash2 size={14} /></button>
-                      </div>
-                    </td>
+                    {puedeEditar && (
+                      <td className="col-acciones">
+                        <div className="tools-actions-cell">
+                          <button className="btn-secondary icon-btn" onClick={() => startEdit(q)} title="Editar calidad" aria-label={`Editar la calidad ${q.name}`}><Pencil size={14} /></button>
+                          <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(q.id)} title="Eliminar calidad" aria-label={`Eliminar la calidad ${q.name}`}><Trash2 size={14} /></button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -248,7 +247,6 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
           onCancel={() => setConfirmandoEliminar(null)}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

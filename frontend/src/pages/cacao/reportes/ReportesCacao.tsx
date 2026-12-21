@@ -22,7 +22,7 @@ type Pestana = 'cxp' | 'cxc' | 'ventas' | 'inventario';
 const TODAS_LAS_PESTANAS: PageTab<Pestana>[] = [
   { key: 'cxp', label: 'Cuentas por pagar', icon: Clock, title: 'Antigüedad de lo que debes a tus proveedores' },
   { key: 'cxc', label: 'Cuentas por cobrar', icon: Receipt, title: 'Antigüedad de lo que te deben tus clientes' },
-  { key: 'ventas', label: 'Ventas por cliente', icon: TrendingUp, title: 'Lo vendido y el margen por cliente' },
+  { key: 'ventas', label: 'Ventas por cliente', icon: TrendingUp, title: 'Lo vendido y la ganancia por cliente' },
   { key: 'inventario', label: 'Inventario', icon: Boxes, title: 'El cacao que tienes por calidad' },
 ];
 
@@ -124,7 +124,8 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
     excel: { tipo: 'moneda' as const, titulo },
     celda: (f: FilaAntiguedad) => ((f[campo] as number) > 0 ? dinero(f[campo] as number) : <span className="cc-vacio">—</span>),
     derecha: true,
-    ancho: 96,
+    ancho: 110,
+    anchoExacto: true,
   });
 
   const t = useTablaCacao<FilaAntiguedad>({
@@ -135,9 +136,9 @@ function AntiguedadTab({ tipo }: { tipo: 'cxp' | 'cxc' }) {
     direccionInicial: 'desc',
     principal: { key: 'nombre', ancho: 200, label: esPagar ? 'Proveedor' : 'Cliente', clase: 'tasks-table-title', orden: (f) => f.nombre, celda: (f) => f.nombre },
     columnas: [
-      { key: 'total', label: 'Total', ...dinero2('total', 'Total pendiente ($)'), ancho: 118 },
-      { key: 'vencido', label: 'Vencido', ...dinero2('vencido', 'Total vencido ($)'), ancho: 118 },
-      { key: 'alDia', label: 'Al día', ...dinero2('alDia', 'Al día ($)'), ancho: 118 },
+      { key: 'total', label: 'Total', ...dinero2('total', 'Total pendiente ($)'), ancho: 120 },
+      { key: 'vencido', label: 'Vencido', ...dinero2('vencido', 'Total vencido ($)'), ancho: 120 },
+      { key: 'alDia', label: 'Al día', ...dinero2('alDia', 'Al día ($)'), ancho: 110 },
       { key: 'd1_30', label: '1–30 días', ...dinero2('d1_30', 'Vencido 1–30 días ($)') },
       { key: 'd31_60', label: '31–60 días', ...dinero2('d31_60', 'Vencido 31–60 días ($)') },
       { key: 'd61_90', label: '61–90 días', ...dinero2('d61_90', 'Vencido 61–90 días ($)') },
@@ -213,14 +214,14 @@ function VentasTab() {
     idFila: (f) => f.cliente,
     ordenInicial: 'venta',
     direccionInicial: 'desc',
-    principal: { key: 'cliente', ancho: 220, label: 'Cliente', clase: 'tasks-table-title', orden: (f) => f.cliente, celda: (f) => f.cliente },
+    principal: { key: 'cliente', ancho: 200, label: 'Cliente', clase: 'tasks-table-title', orden: (f) => f.cliente, celda: (f) => f.cliente },
     columnas: [
-      { key: 'venta', ancho: 140, label: 'Venta', derecha: true, orden: (f) => f.venta, excel: { tipo: 'moneda', titulo: 'Venta ($)' }, celda: (f) => dinero(f.venta) },
-      { key: 'margen', ancho: 140, label: 'Margen', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Margen ($)' }, celda: (f) => <span className={f.margen >= 0 ? 'cc-pos' : 'cc-neg'}>{dinero(f.margen)}</span> },
-      { key: 'margenpct', ancho: 130, label: 'Margen %', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, celda: (f) => (f.margenPct === null ? <span className="cc-vacio">—</span> : `${f.margenPct}%`) },
-      { key: 'costo', ancho: 140, label: 'Costo', derecha: true, orden: (f) => f.costo, excel: { tipo: 'moneda', titulo: 'Costo ($)' }, celda: (f) => dinero(f.costo) },
-      { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
-      { key: 'embarques', label: 'Embarques', derecha: true, orden: (f) => f.embarques, celda: (f) => numero(f.embarques) },
+      { key: 'venta', ancho: 120, label: 'Venta', derecha: true, orden: (f) => f.venta, excel: { tipo: 'moneda', titulo: 'Venta ($)' }, celda: (f) => dinero(f.venta) },
+      { key: 'margen', ancho: 130, label: 'Ganancia', ayuda: 'Lo que se vendió menos lo que costó el cacao, en dólares.', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Ganancia ($)' }, celda: (f) => <span className={f.margen >= 0 ? 'cc-pos' : 'cc-neg'}>{dinero(f.margen)}</span> },
+      { key: 'margenpct', ancho: 160, anchoExacto: true, label: 'Ganancia sobre costo', ayuda: 'Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1). Ej.: 10% = por cada $100 de costo, se vendió en $110.', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, celda: (f) => (f.margenPct === null ? <span className="cc-vacio">—</span> : `${f.margenPct}%`) },
+      { key: 'costo', ancho: 120, label: 'Costo', derecha: true, orden: (f) => f.costo, excel: { tipo: 'moneda', titulo: 'Costo ($)' }, celda: (f) => dinero(f.costo) },
+      { key: 'kg', ancho: 130, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${numero(f.kg)} kg` },
+      { key: 'embarques', ancho: 130, label: 'Embarques', derecha: true, orden: (f) => f.embarques, celda: (f) => numero(f.embarques) },
     ],
   });
 
@@ -231,7 +232,7 @@ function VentasTab() {
       <KpiFila className="dash-kpis--cuatro cc-kpis">
         <Contador titulo="Venta total" valor={dinero(total.venta)} color={NEUTRO} detalle={`${numero(total.embarques)} ${total.embarques === 1 ? 'embarque' : 'embarques'} · ${filas.length} ${filas.length === 1 ? 'cliente' : 'clientes'}`} />
         <Contador titulo="Costo" valor={dinero(total.costo)} color={NEUTRO} detalle="Costo de los lotes vendidos" />
-        <Contador titulo="Margen" valor={dinero(total.margen)} color={total.margen >= 0 ? NEUTRO : ALERTA} detalle={total.margenPct === null ? undefined : `${total.margenPct}% sobre el costo`} />
+        <Contador titulo="Ganancia" valor={dinero(total.margen)} color={total.margen >= 0 ? NEUTRO : ALERTA} detalle={total.margenPct === null ? undefined : `${total.margenPct}% sobre el costo`} />
         <Contador titulo="Peso vendido" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${numero(total.kg)} kg`} />
       </KpiFila>
       <BarraReporte

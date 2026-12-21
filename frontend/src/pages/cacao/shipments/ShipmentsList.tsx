@@ -55,27 +55,28 @@ export default function ShipmentsList() {
     ordenInicial: 'id',
     direccionInicial: 'desc',
     principal: {
-      key: 'id', filtro: { tipo: 'texto', getValue: (s) => codigoEmbarque(s.id) }, excel: { valor: (s) => codigoEmbarque(s.id) }, ancho: 120,
+      key: 'id', filtro: { tipo: 'texto', getValue: (s) => codigoEmbarque(s.id) }, excel: { valor: (s) => codigoEmbarque(s.id) }, ancho: 110,
       label: 'Código',
       orden: (s) => s.id,
       celda: (s) => <Codigo>{codigoEmbarque(s.id)}</Codigo>,
     },
     columnas: [
-      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 120, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
-      { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (s) => (s.client?.name ? { valor: String(s.client.id ?? s.client.name), etiqueta: s.client.name } : null) }, ancho: 130, label: 'Cliente', orden: (s) => s.client?.name, celda: (s) => s.client?.name || '—' },
-      { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 140, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => <Codigo>{s.contractRef}</Codigo> },
+      { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 110, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
+      { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (s) => (s.client?.name ? { valor: String(s.client.id ?? s.client.name), etiqueta: s.client.name } : null) }, ancho: 200, label: 'Cliente', orden: (s) => s.client?.name, celda: (s) => s.client?.name || '—' },
       // `totalWeight` está en la unidad del embarque (sacos, quintales…); los kilos van en `totalWeightKg`.
       { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso total (kg)' }, ancho: 120, derecha: true, label: 'Peso', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${formatNum(s.totalWeightKg ?? s.totalWeight)} kg` },
       { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo total ($)' }, ancho: 130, derecha: true, ocultaPorDefecto: true, label: 'Costo total', orden: (s) => s.totalCost, celda: (s) => formatMoney(s.totalCost) },
-      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => precioTxt(n), getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 112, derecha: true, label: `Precio ($/${abrev})`, orden: (s) => s.salePrice, celda: (s) => precioTxt(s.salePrice) },
+      { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 150, ocultaPorDefecto: true, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => <Codigo>{s.contractRef}</Codigo> },
+      { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => precioTxt(n), getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 130, derecha: true, label: 'Precio', orden: (s) => s.salePrice, celda: (s) => precioTxt(s.salePrice) },
       {
-        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Margen (%)' }, ancho: 125, derecha: true,
-        label: 'Margen',
+        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, ancho: 160, anchoExacto: true, derecha: true,
+        label: 'Ganancia sobre costo',
+        ayuda: 'Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1). Ej.: 10% = por cada $100 de costo, se vendió en $110.',
         orden: (s) => s.margin,
         celda: (s) => <span className={s.margin < 0 ? 'cc-neg' : undefined}>{formatNum(s.margin)}%</span>,
       },
       {
-        key: 'estado', filtro: { tipo: 'valores', orden: ['Registrado', 'Pendiente', 'Parcial', 'Completado', 'Cobrado', 'Anulado'], getValues: (s) => getDisplayStatus(s, conDinero).label }, ancho: 140,
+        key: 'estado', filtro: { tipo: 'valores', orden: ['Registrado', 'Pendiente', 'Parcial', 'Completado', 'Cobrado', 'Anulado'], getValues: (s) => getDisplayStatus(s, conDinero).label }, ancho: 130,
         label: 'Estado',
         orden: (s) => getDisplayStatus(s, conDinero).label,
         celda: (s) => {
@@ -84,6 +85,7 @@ export default function ShipmentsList() {
         },
       },
     ],
+    anchoAcciones: 84,
     acciones: (s) => (
       <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => navigate(`/cacao/shipments/${s.id}`, { state: { from: '/cacao/shipments' } })}>Ver</button>
     ),

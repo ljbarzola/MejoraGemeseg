@@ -30,6 +30,7 @@ import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 import { PermissionsService } from '../../permissions/permissions.service';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/suppliers')
 @UseInterceptors(CacaoEmpresaInterceptor)
@@ -39,6 +40,21 @@ export class CacaoSuppliersController {
     private readonly importador: CacaoSuppliersImportService,
     private readonly permisos: PermissionsService,
   ) {}
+
+  /**
+   * Quien no maneja dinero (sin CACAO_PAGOS) no ve los datos bancarios y tampoco los cambia: se ignoran los
+   * que mande, así lo que ya estaba guardado no se borra ni se pisa.
+   */
+  private async sinDatosBancarios(
+    dto: CreateSupplierDto | UpdateSupplierDto,
+    user: { userId: number; role: string; companyId: number | null },
+  ) {
+    if (await this.permisos.hasSectionAccess(user, 'CACAO_PAGOS', 'view')) return;
+    dto.bank = undefined;
+    dto.bankAccountType = undefined;
+    dto.bankAccountNumber = undefined;
+    dto.bankAccountHolder = undefined;
+  }
 
   // ─── Importar proveedores desde Excel ───
 
@@ -88,6 +104,8 @@ export class CacaoSuppliersController {
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
   @Section('CACAO', 'view')
+  // Sin CACAO_PAGOS se quitan también los datos bancarios del proveedor (a dónde se le paga).
+  @UseInterceptors(CacaoSinDineroInterceptor)
   async findAll(@Req() req: any) {
     // El saldo de anticipos es dinero: solo se manda a quien tiene el permiso de Pagos y cobros.
     const conDinero = await this.permisos.hasSectionAccess(req.user, 'CACAO_PAGOS', 'view');
@@ -98,7 +116,9 @@ export class CacaoSuppliersController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
   @Section('CACAO', 'write')
-  create(@Body() dto: CreateSupplierDto, @Req() req: any) {
+  @UseInterceptors(CacaoSinDineroInterceptor)
+  async create(@Body() dto: CreateSupplierDto, @Req() req: any) {
+    await this.sinDatosBancarios(dto, req.user);
     return this.service.create(dto, req.user.companyId);
   }
 
@@ -106,11 +126,13 @@ export class CacaoSuppliersController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
   @Section('CACAO', 'write')
-  update(
+  @UseInterceptors(CacaoSinDineroInterceptor)
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateSupplierDto,
     @Req() req: any,
   ) {
+    await this.sinDatosBancarios(dto, req.user);
     return this.service.update(id, dto, req.user.companyId);
   }
 

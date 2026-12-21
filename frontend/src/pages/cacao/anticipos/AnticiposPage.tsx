@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import '../../../components/common/select-flecha.css';
 import { useSearchParams } from 'react-router-dom';
-import { Wallet, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import FormModal from '../../../components/common/FormModal';
 import DateInput from '../../../components/common/DateInput';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import SelectorCacao from '../SelectorCacao';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { getAnticiposResumen, getSuppliers, createSupplierAdvance, type ResumenAnticipo } from '../../../services/cacao.service';
@@ -46,6 +47,10 @@ export default function AnticiposPage() {
   const [errorForm, setErrorForm] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
+  // Hay algo escrito en «Nuevo anticipo» que todavía no se guardó.
+  const sucio = form.supplierId !== '' || form.amount.trim() !== '' || form.reference.trim() !== '' || form.note.trim() !== '';
+  const cerrarNuevo = () => { if (sucio) setConfirmarSalir(true); else setCreando(false); };
   // Proveedor cuya ventana de anticipos está abierta.
   const [abierto, setAbierto] = useState<{ id: number; nombre: string } | null>(null);
 
@@ -90,7 +95,7 @@ export default function AnticiposPage() {
     ],
     acciones: (f) => (
       <div className="tools-actions-cell">
-        <button className="btn-secondary icon-btn" onClick={() => setAbierto({ id: f.supplierId, nombre: f.nombre })} title="Ver movimientos y registrar anticipo" aria-label={`Anticipos de ${f.nombre}`}><Wallet size={14} /></button>
+        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => setAbierto({ id: f.supplierId, nombre: f.nombre })} title="Ver los movimientos de este proveedor, registrar o anular un anticipo" aria-label={`Movimientos de anticipos de ${f.nombre}`}>Movimientos</button>
       </div>
     ),
   });
@@ -175,7 +180,7 @@ export default function AnticiposPage() {
           submitLabel="Registrar anticipo"
           saving={guardando}
           error={errorForm}
-          onClose={() => setCreando(false)}
+          onClose={cerrarNuevo}
           onSubmit={guardarAnticipo}
         >
           <Rejilla>
@@ -223,6 +228,17 @@ export default function AnticiposPage() {
           puedeEditar={puedeEditar}
           onClose={() => setAbierto(null)}
           onChange={cargar}
+        />
+      )}
+      {confirmarSalir && (
+        <ConfirmDialog
+          title="¿Descartar cambios?"
+          message="Escribiste un anticipo que todavía no se registró. Si cierras la ventana se pierde."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmarSalir(false); setCreando(false); }}
+          onCancel={() => setConfirmarSalir(false)}
         />
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}

@@ -8,7 +8,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacaoConfigService } from '../config/cacao-config.service';
 import { CacaoPayablesService } from './payables.service';
-import { PaymentDto, round2, TOLERANCIA_MONTO } from '../common/payment.dto';
+import { PaymentDto, round2, TOLERANCIA_MONTO, usd } from '../common/payment.dto';
 
 /** Estados de una solicitud que todavía comprometen parte del saldo de la cuenta. */
 export const ESTADOS_ABIERTOS = ['REQUESTED', 'AUTHORIZED'];
@@ -117,7 +117,7 @@ export class CacaoPaymentRequestsService {
       );
       if (amount > libre + TOLERANCIA_MONTO) {
         throw new BadRequestException(
-          `El monto excede lo que falta por pagar sin solicitud ($${Math.max(0, libre).toFixed(2)})`,
+          `El monto excede lo que falta por pagar sin solicitud (${usd(Math.max(0, libre))})`,
         );
       }
 

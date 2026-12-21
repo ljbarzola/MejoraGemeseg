@@ -48,6 +48,8 @@ interface PermissionsState {
   loading: boolean;
   /** No se pudieron cargar los permisos (y no hay una carga buena anterior que mostrar). */
   error: boolean;
+  /** De quién son estos permisos. Justo después del login el estado todavía es el de «sin sesión» (2026-12-21). */
+  userId?: number | null;
 }
 
 const EMPTY: PermissionsState = {
@@ -78,6 +80,8 @@ export function usePermissions() {
       setState({ ...EMPTY, loading: false });
       return;
     }
+    // La última carga buena de OTRA persona no sirve de respaldo para esta.
+    if (lastGood.current && lastGood.current.userId !== (user.id ?? null)) lastGood.current = null;
     for (let intento = 0; ; intento++) {
       try {
         const data = await getMyPermissions();
@@ -92,6 +96,7 @@ export function usePermissions() {
           fixedSections: data.fixedSections || [],
           loading: false,
           error: false,
+          userId: user.id ?? null,
         };
         lastGood.current = next;
         setState(next);
@@ -104,7 +109,7 @@ export function usePermissions() {
           await esperar(REINTENTOS_MS[intento]);
           continue;
         }
-        setState(lastGood.current ?? { ...EMPTY, loading: false, error: true });
+        setState(lastGood.current ?? { ...EMPTY, loading: false, error: true, userId: user.id ?? null });
         return;
       }
     }
@@ -145,15 +150,21 @@ export function usePermissions() {
   // Ruta de aterrizaje real de este usuario: la primera seccion que de
   // verdad puede ver. null = no puede ver ninguna, y entonces hay que
   // mostrarle un mensaje en vez de redirigirlo a algun lado.
+  // Recién iniciada la sesión, el estado aún es el de antes del login: se trata como «cargando» para que la raíz
+  // no decida la pantalla de inicio con permisos vacíos (la báscula caía en el Inicio general y no en Cacao).
+  const usuarioActual = getUser();
+  const desfasado = !!usuarioActual && state.userId !== (usuarioActual.id ?? null);
+  const cargando = state.loading || desfasado;
+
   const landingRoute = useMemo(() => {
-    if (state.loading) return null;
+    if (cargando) return null;
     // Quien de los módulos de trabajo solo tiene Cacao (una empresa de acopio) arranca en el Dashboard de Cacao, no en
     // el Inicio general (2026-12-21). Inicio, Proyectos y Administración no cuentan como módulo de trabajo.
     const NO_SON_MODULO = ['DASHBOARD', 'PROJECTS', 'ADMIN', 'COMPANY_SETTINGS'];
     const modulos = LANDING_ROUTES.filter((r) => !NO_SON_MODULO.includes(r.section) && canView(r.section));
     if (modulos.length === 1 && modulos[0].section === 'CACAO') return modulos[0].path;
     return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
-  }, [state.loading, canView]);
+  }, [cargando, canView]);
 
-  return { ...state, canView, canWrite, tieneModulo, landingRoute, reload: load };
+  return { ...state, loading: cargando, canView, canWrite, tieneModulo, landingRoute, reload: load };
 }

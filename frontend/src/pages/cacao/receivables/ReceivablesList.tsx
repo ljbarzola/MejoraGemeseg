@@ -46,7 +46,7 @@ export default function ReceivablesList() {
     if (!editing) return;
     const amount = Number(receiveForm.amount);
     if (!receiveForm.amount || !(amount > 0)) { setError('El monto debe ser mayor a cero'); return; }
-    if (amount > remainingOf(editing) + 0.005) { setError(`El monto no puede superar el saldo pendiente ($${remainingOf(editing).toFixed(2)})`); return; }
+    if (amount > remainingOf(editing) + 0.005) { setError(`El monto no puede superar el saldo pendiente (${formatMoney(remainingOf(editing))})`); return; }
     setSaving(true);
     setError('');
     try {
@@ -97,7 +97,7 @@ export default function ReceivablesList() {
       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
         {r.status !== 'RECEIVED' && r.status !== 'CANCELLED' && <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => startReceive(r)}>Cobrar</button>}
         {r.payments?.length > 0 && (
-          <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(r.id); }}>Cobros</button>
+          <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(r.id); }} title="Historial de cobros de esta cuenta" aria-label="Historial de cobros">Historial</button>
         )}
       </div>
     ),
@@ -130,7 +130,7 @@ export default function ReceivablesList() {
 
       {editing && (
         <FormModal
-          title="Registrar cobro"
+          title="Cobrar"
           descripcion="Anota lo que te pagó el cliente; el saldo de la cuenta baja de inmediato."
           tamano="sm"
           className="cc-modal"
@@ -160,7 +160,7 @@ export default function ReceivablesList() {
 
       {history && (
         <PaymentsHistoryModal
-          title={`Cobros de ${history.client?.name || 'la cuenta'}`}
+          title={`Historial de cobros de ${history.client?.name || 'la cuenta'}`}
           noun="cobro"
           payments={history.payments || []}
           canVoid={canVoid}

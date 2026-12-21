@@ -77,7 +77,7 @@ export default function LotsList() {
         orden: (l) => valorPagableLote(l),
         celda: (l) => <span title="A lo que se paga: peso menos los descuentos medidos">{formatMoney(valorPagableLote(l))}</span>,
       },
-      { key: 'merma', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 110, derecha: true, label: 'Merma', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${formatNum(l.receivedKg)} kg, seco ${formatNum(l.dryWeight)} kg`}>{formatNum(l.shrinkagePct)}%</span> : '—') },
+      { key: 'merma', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (l) => l.shrinkagePct }, excel: { tipo: 'porcentaje', titulo: 'Merma de secado (%)' }, ancho: 110, derecha: true, label: 'Merma', ayuda: 'Peso que pierde el cacao al secarse, comparado con lo recibido.', orden: (l) => l.shrinkagePct, celda: (l) => (l.shrinkagePct != null ? <span title={`Recibido ${formatNum(l.receivedKg)} kg, seco ${formatNum(l.dryWeight)} kg`}>{formatNum(l.shrinkagePct)}%</span> : '—') },
       { key: 'pesoSeco', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (l) => l.dryWeight }, excel: { titulo: 'Peso seco (kg)' }, ancho: 130, derecha: true, label: 'Peso seco', ocultaPorDefecto: true, orden: (l) => l.dryWeight, celda: (l) => (l.dryWeight != null ? `${formatNum(l.dryWeight)} kg` : '—') },
       {
         key: 'entrada', filtro: { tipo: 'valores', vacio: 'Sin dato', orden: ['KG', 'TON', 'SACO'], getValues: (l) => unidadDe(l) },

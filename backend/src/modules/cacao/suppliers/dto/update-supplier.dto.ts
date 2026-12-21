@@ -12,6 +12,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { IdentificacionEcuatoriana } from '../../common/identificacion.util';
 import { TIPOS_CUENTA, TIPOS_IDENTIFICACION } from './create-supplier.dto';
 
 /** Al editar, todo es opcional: lo que no se manda no se cambia; `null` o vacío borra el dato. */
@@ -49,6 +50,7 @@ export class UpdateSupplierDto {
   @Matches(/^[A-Za-z0-9-]*$/, {
     message: 'La identificación solo admite letras, números y guion',
   })
+  @IdentificacionEcuatoriana()
   idNumber?: string | null;
 
   @ValidateIf((o: { email?: string | null }) => !!o.email)

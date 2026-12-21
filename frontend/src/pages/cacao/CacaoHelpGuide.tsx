@@ -67,7 +67,7 @@ const STEPS = [
     details: [
       { label: 'Tabla de exposición', desc: 'Muestra las fijaciones registradas por lote, junto con el precio de referencia del día y la fecha límite. Una fijación abierta cuenta como cacao pendiente de fijar.' },
       { label: 'Cómo registrar', desc: 'Elige el lote y escribe el precio fijado por kilo (mayor a cero y de hasta $30/kg). El precio ICE y el diferencial se guardan como referencia. Un lote ya fijado no se ofrece otra vez: edita su fijación. Se rechaza repetir la misma fijación (mismo lote y mismo precio).' },
-      { label: 'Qué NO hace', desc: 'La fijación no cambia el costo del lote, ni lo que se paga en la liquidación, ni el kárdex, ni el margen de los embarques. La liquidación se paga al precio que tiene el lote desde la recepción; si el precio fijado es distinto, la pantalla de liquidación te lo avisa para que lo revises antes de aprobar.' },
+      { label: 'Qué NO hace', desc: 'La fijación no cambia el costo del lote, ni lo que se paga en la liquidación, ni el kárdex, ni la ganancia de los embarques. La liquidación se paga al precio que tiene el lote desde la recepción; si el precio fijado es distinto, la pantalla de liquidación te lo avisa para que lo revises antes de aprobar.' },
       { label: 'Corregir', desc: 'Si te equivocaste, edita la fijación o bórrala desde el menú «⋯» de su fila (solo administradores): pide un motivo y queda registrada como «Borrada». Borrar una fijación no mueve dinero.' },
     ],
     path: '/cacao/price-fixings',
@@ -76,12 +76,12 @@ const STEPS = [
   {
     num: 5,
     title: 'Kárdex (integrado en Lotes)',
-    description: 'El kárdex está integrado en la sección de Lotes. Haz clic en "Ver Kardex" de cualquier lote para ver su historial de movimientos de entrada y salida.',
+    description: 'El kárdex está integrado en la sección de Lotes. Haz clic en «Ver kárdex» de cualquier lote para ver su historial de movimientos de entrada y salida.',
     details: [
       { label: 'Método', desc: 'Costeo promedio ponderado. Cada entrada recalcula el costo promedio del lote.' },
       { label: 'Entradas', desc: 'Se registran automáticamente al crear una recepción.' },
       { label: 'Salidas', desc: 'Se registran automáticamente al crear un embarque. Descuenta del saldo.' },
-      { label: 'Cómo acceder', desc: 'Ve a Lotes → haz clic en "Ver Kardex" → ve el detalle con entradas, salidas y saldos. Puedes descargar en PDF.' },
+      { label: 'Cómo acceder', desc: 'Ve a Lotes → haz clic en «Ver kárdex» → ve el detalle con entradas, salidas y saldos. Puedes descargar en PDF.' },
       { label: 'Merma de secado', desc: 'En el detalle del lote, el administrador puede anotar el peso después de secar. El sistema calcula cuánto se perdió contra lo recibido, en kg y en %, y la lista de Lotes muestra la columna «Merma %». Es solo un dato de control: no cambia el kárdex ni lo que se paga al proveedor.' },
     ],
     path: '/cacao/lots',
@@ -94,7 +94,7 @@ const STEPS = [
     details: [
       { label: 'Datos que registra', desc: 'Fecha, cliente, referencia del contrato, unidad de venta (TON/KG/SACO), lotes a embarcar con cantidades.' },
       { label: 'Conversión', desc: 'Si vendes en Sacos, el sistema convierte a kg para validar contra el kárdex y registrar la salida.' },
-      { label: 'Precio de venta', desc: 'Se auto-calcula del precio fijo + margen, pero es editable. El margen se muestra en tiempo real.' },
+      { label: 'Precio de venta', desc: 'Es el precio al que vendes; lo escribes tú. La «ganancia sobre costo» (cuánto ganas sobre lo que costó el cacao) se muestra en tiempo real.' },
       { label: 'Resultado', desc: 'Descuenta del kárdex, actualiza el estado del lote (si se agota se cierra), y genera la cuenta por cobrar.' },
     ],
     path: '/cacao/shipments/new',

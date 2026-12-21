@@ -15,7 +15,7 @@ import { AreaGrafico } from '../../components/ventas/dashboard/DashboardGraficos
 import { useTablaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { Codigo } from './ui';
+import { Ayuda, Codigo } from './ui';
 import { apiErrorMessage, formatDateEc } from './utils';
 import { useUnidadPrecio, desdeKg } from './precioUnidad';
 import './CacaoDashboard.css';
@@ -382,7 +382,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
                   <th>Referencia</th>
                   <th className="cc-num">Peso total</th>
                   <th className="cc-num">Precio de venta ($/{abrevPrecio})</th>
-                  <th className="cc-num">Margen</th>
+                  <th className="cc-num">Ganancia sobre costo<Ayuda texto="Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1)." /></th>
                 </tr>
               </thead>
               <tbody>
@@ -446,7 +446,7 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
         {/* La exposición sin fijar ya no es una cifra principal: queda aquí, como aviso, con su pantalla. */}
         <Tarjeta
           titulo="Precios por fijar"
-          hint="Fijar el precio es acordar con el proveedor cuánto se paga al final por un cacao comprado con precio provisional."
+          hint="Cacao comprado a precio provisional (el precio definitivo se acuerda después con el proveedor). Fijar el precio es registrar ese acuerdo; es informativo y no cambia lo que se paga."
           accion={<button className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/cacao/price-fixings')}>Ver fijaciones</button>}
         >
           {sinFijarKg > 0 ? (

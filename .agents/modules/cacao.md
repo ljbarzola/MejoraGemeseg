@@ -183,3 +183,16 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Tablas:** `useTablaCacao` fija la columna de acciones a la derecha (`cc-tabla`) y en ≤640 px muestra tarjetas. Las columnas secundarias van con `ocultaPorDefecto`.
 - **Textos:** «Cerrar entrega» → «No liquidar» (estado «No se liquida»); «Monto total» → «Valor del cacao» / «A pagar (descontado el anticipo)».
 - **Permisos (compartido):** un EMPLEADO sin fila de permiso ya no entra a Administración ni a Mi Empresa (`empleadoSinFilaEnSeccionBase`, en el servicio y en el guard). Una pantalla sin acceso muestra «No tienes acceso…» y una dirección inexistente muestra «Esta pantalla no existe», ambas dentro del menú. Quien de los módulos de trabajo solo tiene Cacao arranca en `/cacao`.
+
+### Ronda 3 (2026-12-21)
+- **Botones por rol:** cada pantalla muestra solo lo que el servidor permite.
+  - Proveedores, clientes y configuración se editan solo con rol ADMIN.
+  - Recepciones: Asignar, No liquidar y Reabrir los usan admin y gerente; Poner precio y Liquidar, un admin con Pagos; Corregir, Anular e Importar, admin.
+  - Los datos bancarios del proveedor están en `CLAVES_DE_DINERO`: sin CACAO_PAGOS no se ven ni se guardan.
+- **Cédula / RUC:** 10 o 13 dígitos cuando el tipo es Cédula o RUC; los clientes con país distinto de Ecuador quedan exentos. La regla vive en `common/identificacion.util.ts` y en `pages/cacao/identificacion.ts`.
+- **Compra del periodo y precio promedio:** descuentan el castigo que aplicó la liquidación vigente (`castigoPorLote`, en `common/liquidado.util.ts`).
+- **Recepciones:**
+  - la acción principal de cada fila es la que falta (Asignar → Poner precio → Liquidar); «Liquidar» abre la liquidación con el proveedor, el lote y el periodo ya puestos;
+  - la ventana Nueva recepción muestra el descuento real que se aplicará al liquidar.
+- **Nombres:** Margen → «Ganancia sobre costo» (venta ÷ costo − 1). Pagar / Historial.
+- **Arranque:** `usePermissions` marca a quién pertenecen los permisos cargados; justo después de iniciar sesión cuenta como «cargando», así que la báscula arranca en Cacao.

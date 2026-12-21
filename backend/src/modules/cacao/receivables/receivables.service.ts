@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { PaymentDto, round2, TOLERANCIA_MONTO } from '../common/payment.dto';
+import { PaymentDto, round2, TOLERANCIA_MONTO, usd } from '../common/payment.dto';
 
 @Injectable()
 export class CacaoReceivablesService {
@@ -55,7 +55,7 @@ export class CacaoReceivablesService {
       );
       if (amount > balance + TOLERANCIA_MONTO)
         throw new BadRequestException(
-          `El monto excede el saldo pendiente ($${balance.toFixed(2)})`,
+          `El monto excede el saldo pendiente (${usd(balance)})`,
         );
 
       const newReceived = round2(receivable.receivedAmount + amount);

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getReceptions, getSuppliers, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage, formatNum } from '../utils';
 import { ReceptionFormModal } from './ReceptionForm';
@@ -13,7 +13,6 @@ import { getUser } from '../../../services/auth.service';
 import MotivoDialog from '../MotivoDialog';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import FormModal from '../../../components/common/FormModal';
 import ImportarCacaoModal from '../ImportarCacaoModal';
@@ -67,8 +66,8 @@ export default function ReceptionsList() {
     if (params.get('nueva') === '1') { setCreando(true); params.delete('nueva'); setParams(params, { replace: true }); }
   }, [params, setParams]);
   const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadPrecio();
+  const navigate = useNavigate();
   const { canWrite } = usePerm();
-  const puedePonerPrecio = canWrite('CACAO_PAGOS');
   // Entrega que se registró sin precio (la calidad es de precio provisional y quien la registró no ve dinero).
   const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; error: string; guardando: boolean } | null>(null);
   // Ticket que entró «Sin proveedor»: se le asigna el real antes de liquidar.
@@ -83,13 +82,21 @@ export default function ReceptionsList() {
   const [corrigiendo, setCorrigiendo] = useState<EstadoCorreccion | null>(null);
   const [guardandoCorreccion, setGuardandoCorreccion] = useState(false);
   const [verCorrecciones, setVerCorrecciones] = useState<{ rec: any; lista: CorreccionRecepcion[] | null; error: string } | null>(null);
-  // Quien no puede decidir ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
+  // Cada acción se muestra solo a quien el servidor se la permite (2026-12-21): la báscula no ve botones que se le negarían.
+  //  · Asignar proveedor, «No liquidar» y Reabrir: administrador o gerente.
+  //  · Poner precio y Liquidar: administrador con permiso de Pagos y cobros (es dinero).
+  //  · Anular, corregir y importar: administrador.
   const rol = getUser()?.role;
-  const puedeDecidir = rol === 'ADMIN' || rol === 'MANAGER';
-  const requiere = (accion: string, fn: () => void) => (puedeDecidir ? fn() : setSoloAdmin(accion));
-  // Anular es solo del administrador (corrige un error de registro y toca el inventario).
-  const requiereAdmin = (accion: string, fn: () => void) => (rol === 'ADMIN' ? fn() : setSoloAdmin(accion));
+  const esAdmin = rol === 'ADMIN';
+  const puedeDecidir = esAdmin || rol === 'MANAGER';
+  const conDinero = esAdmin && canWrite('CACAO_PAGOS');
+
+  /** Abre «Nueva liquidación» con el proveedor, el lote y el periodo (el día de la entrega) ya puestos. */
+  function liquidar(r: any) {
+    const dia = new Date(r.date).toISOString().slice(0, 10);
+    const q = new URLSearchParams({ nueva: '1', proveedor: String(r.supplier?.id ?? r.supplierId), lote: String(r.lot?.id ?? r.lotId), desde: dia, hasta: dia });
+    navigate(`/cacao/settlements?${q.toString()}`);
+  }
 
   // Si la lista no carga (p. ej. el super administrador, que no tiene empresa), se muestra el motivo
   // del servidor en lugar de la lista vacía.
@@ -249,7 +256,7 @@ export default function ReceptionsList() {
     estiloFila: (r) => (r.voidedAt ? { opacity: 0.55 } : undefined),
     ordenInicial: 'fecha',
     direccionInicial: 'desc',
-    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime(), celda: (r) => formatDateEc(r.date) },
+    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
     columnas: [
       { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 190, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
       { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 150, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo>{r.guideNumber}</Codigo> },
@@ -307,7 +314,7 @@ export default function ReceptionsList() {
         ancho: 90,
         celda: (r) => UNIT_ABBR[r.unitOfMeasure || 'KG'] || r.unitOfMeasure || 'kg',
       },
-      { key: 'tara', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
+      { key: 'tara', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${n.toLocaleString()} kg`, getValue: (r) => r.tare }, excel: { titulo: 'Tara (kg)' }, ancho: 130, derecha: true, label: 'Tara', ayuda: 'Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto.', orden: (r) => r.tare, celda: (r) => pesoConUnidad(r.tare, r.unitOfMeasure) },
       {
         key: 'consignacion', ocultaPorDefecto: true, filtro: { tipo: 'valores', orden: ['En consignación', 'Compra directa'], getValues: (r) => (r.consigned ? 'En consignación' : 'Compra directa') },
         excel: { valor: (r) => (r.consigned ? 'En consignación' : 'Compra directa') }, ancho: 140,
@@ -317,57 +324,69 @@ export default function ReceptionsList() {
           ? <Estado tono="morado" title="Se le paga al proveedor después de venderla">En consignación</Estado>
           : '—'),
       },
-      { key: 'perfil', filtro: { tipo: 'valores', vacio: 'Sin perfil', getValues: (r) => PERFIL_PESAJE[r.weighingProfile] }, excel: { valor: (r) => PERFIL_PESAJE[r.weighingProfile] || '' }, ancho: 130, label: 'Perfil de pesaje', ocultaPorDefecto: true, orden: (r) => r.weighingProfile, celda: (r) => PERFIL_PESAJE[r.weighingProfile] || '—' },
+      { key: 'perfil', filtro: { tipo: 'valores', vacio: 'Sin perfil', getValues: (r) => PERFIL_PESAJE[r.weighingProfile] }, excel: { valor: (r) => PERFIL_PESAJE[r.weighingProfile] || '' }, ancho: 130, label: 'Perfil de pesaje', ayuda: 'Cómo se pesó el cacao: por bultos (sacos contados) o en báscula.', ocultaPorDefecto: true, orden: (r) => r.weighingProfile, celda: (r) => PERFIL_PESAJE[r.weighingProfile] || '—' },
       { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
       { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
       { key: 'pesadas', filtro: { tipo: 'numero', formato: (n) => `${n} pesadas`, getValue: (r) => r.weighingCount || 1 }, excel: { valor: (r) => r.weighingCount || 1, titulo: 'Pesadas' }, ancho: 100, derecha: true, label: 'Pesadas', orden: (r) => r.weighingCount || 1, celda: (r) => (r.weighingCount > 1 ? <span title="El ticket se pesó por tandas: el detalle está en el lote">{r.weighingCount} pesadas</span> : '—'), ocultaPorDefecto: true },
-      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
+      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ayuda: 'Porcentaje de peso que se descuenta por la calidad del cacao, además de la humedad y las impurezas.', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
     ],
-    // Cerrar una entrega sin liquidarla (o reabrirla si ya se cerró). Una liquidada por completo no tiene nada que cerrar.
-    // Anular (error de registro) va detrás de «⋯», solo para el administrador.
+    // Una sola acción principal por fila, la que sigue en el camino de la entrega: Asignar (falta el proveedor) →
+    // Poner precio (falta el precio) → Liquidar. Lo demás («No liquidar», corregir, anular) va detrás de «⋯».
     acciones: (r) => {
       if (r.voidedAt) return null;
+      const orden = estadoLiquidacionEntrega(r).orden;
+      const sinProveedorReal = !!r.supplier?.esGenerico;
+      const sinPrecio = !r.closedAt && !(r.provisionalPrice > 0) && !(r.liquidadoKg > 0);
+      const porLiquidar = !r.closedAt && (orden === 0 || orden === 1);
       let principal = null;
-      if (r.supplier?.esGenerico) {
-        principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Asignar proveedor: este ticket no tiene proveedor y no se puede liquidar sin uno" aria-label="Asignar proveedor" onClick={() => requiere('asigne el proveedor de un ticket', () => abrirAsignar(r))}>Asignar</button>;
-      } else if (r.closedAt) {
-        principal = <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('reabra entregas cerradas', () => setReabriendo(r))}>Reabrir</button>;
-      } else if (estadoLiquidacionEntrega(r).orden !== 2) {
-        principal = (
-          <button className="btn-sm-edit btn-sm-edit--texto" title="Esta entrega no se le pagará al proveedor y deja de ofrecerse al liquidar. Se revierte con Reabrir." onClick={() => requiere('marque entregas como «No liquidar»', () => setCerrando(r))}>
-            No liquidar
-          </button>
-        );
+      if (r.closedAt) {
+        if (puedeDecidir) principal = <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => setReabriendo(r)}>Reabrir</button>;
+      } else if (sinProveedorReal) {
+        if (puedeDecidir) principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Este ticket no tiene proveedor y no se puede liquidar sin uno" aria-label="Asignar proveedor" onClick={() => abrirAsignar(r)}>Asignar</button>;
+      } else if (sinPrecio) {
+        if (conDinero) principal = <button className="btn-sm-edit btn-sm-edit--texto" title="La entrega se registró sin precio: con él se liquida" onClick={() => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false })}>Poner precio</button>;
+      } else if (porLiquidar && conDinero) {
+        principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Abre la liquidación de esta entrega con el proveedor y el lote ya elegidos" onClick={() => liquidar(r)}>Liquidar</button>;
       }
       const extras: RowAction[] = [];
-      if (puedePonerPrecio && !r.closedAt && !(r.provisionalPrice > 0) && !(r.liquidadoKg > 0)) {
-        extras.unshift({
+      // Si falta el proveedor, «Asignar» es lo primero; el precio queda aquí hasta que se asigne.
+      if (conDinero && sinProveedorReal && sinPrecio) {
+        extras.push({
           label: 'Poner precio',
           hint: 'La entrega se registró sin precio: con este precio se liquida y se valora el lote',
-          onClick: () => requiereAdmin('ponga el precio de una entrega', () => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false })),
+          onClick: () => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false }),
+        });
+      }
+      if (puedeDecidir && !r.closedAt && orden !== 2) {
+        extras.push({
+          label: 'No liquidar',
+          hint: 'Esta entrega no se le pagará al proveedor y deja de ofrecerse al liquidar. Se revierte con Reabrir.',
+          onClick: () => setCerrando(r),
         });
       }
       // Un ticket protegido no se edita: solo se corrigen la tara y los descuentos, con motivo.
-      if (r.protegida) {
+      if (esAdmin && r.protegida) {
         extras.push({
           label: 'Corregir tara y descuentos',
           hint: 'Ticket protegido: el peso bruto no se cambia; queda registro con tu motivo',
-          onClick: () => requiereAdmin('corrija tickets protegidos', () => abrirCorreccion(r)),
+          onClick: () => abrirCorreccion(r),
         });
       }
       if (r.correctionCount > 0) {
         extras.push({ label: `Ver correcciones (${r.correctionCount})`, onClick: () => abrirHistorial(r) });
       }
-      extras.push({
-        label: 'Anular recepción',
-        danger: true,
-        hint: 'Para un error de registro: el lote queda en cero',
-        onClick: () => requiereAdmin('anule recepciones', () => setAnulando(r)),
-      });
+      if (esAdmin) {
+        extras.push({
+          label: 'Anular recepción',
+          danger: true,
+          hint: 'Para un error de registro: el lote queda en cero',
+          onClick: () => setAnulando(r),
+        });
+      }
       return (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {principal}
-          <RowActionsMenu actions={extras} />
+          {extras.length > 0 && <RowActionsMenu actions={extras} />}
         </div>
       );
     },
@@ -381,9 +400,11 @@ export default function ReceptionsList() {
         description="Cada entrega de cacao que recibes. Al guardarla se crea su lote y entra al inventario."
         actions={
           <>
-            <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('importe tickets', () => setImportando(true))} title="Crear recepciones desde una hoja de cálculo o CSV de tickets de pesaje">
-              <Upload size={14} aria-hidden /> Importar tickets
-            </button>
+            {esAdmin && (
+              <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setImportando(true)} title="Crear recepciones desde una hoja de cálculo o CSV de tickets de pesaje">
+                <Upload size={14} aria-hidden /> Importar tickets
+              </button>
+            )}
             <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setCreando(true)}><Plus size={16} aria-hidden /> Nueva recepción</button>
           </>
         }
@@ -403,7 +424,7 @@ export default function ReceptionsList() {
       {sinProveedor > 0 && (
         <div className="cc-aviso" role="status">
           <strong>{sinProveedor === 1 ? '1 ticket sin proveedor' : `${sinProveedor} tickets sin proveedor`}</strong>
-          <span>No se pueden liquidar hasta asignarles el proveedor real con «Asignar» en su fila.</span>
+          <span>{puedeDecidir ? 'No se pueden liquidar hasta asignarles el proveedor real con «Asignar» en su fila.' : 'No se pueden liquidar hasta que un gerente o un administrador les asigne el proveedor real.'}</span>
         </div>
       )}
 
@@ -598,7 +619,6 @@ export default function ReceptionsList() {
         </div>
       )}
       {creando && <ReceptionFormModal onClose={() => setCreando(false)} onCreated={() => { setCreando(false); exito.mostrar('Recepción registrada'); void load(); }} />}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );
 }

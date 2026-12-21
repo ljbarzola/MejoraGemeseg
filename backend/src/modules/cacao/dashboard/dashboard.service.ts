@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../cache/cache.service';
-import { liquidadoPorLote } from '../common/liquidado.util';
+import { castigoPorLote, liquidadoPorLote } from '../common/liquidado.util';
 import { calcularCompras, type RecepcionCompra } from './compras.util';
 import { medidoDeRecepciones } from '../settlements/settlements.service';
 
@@ -146,13 +146,25 @@ export class CacaoDashboardService {
       recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
     );
 
+    // Castigo de calidad que ya aplicó la liquidación: la compra y el precio promedio lo descuentan igual que ella.
+    const castigo = await castigoPorLote(
+      this.prisma,
+      companyId,
+      recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
+    );
+    const costoNeto = (costo: number, lotId: number | null): number => {
+      const c = costo;
+      if (!(c > 0) || lotId === null) return costo;
+      return Math.max(0, c - (castigo.get(lotId) ?? 0));
+    };
+
     const entregas: RecepcionCompra[] = recepciones.map((r) => ({
       date: r.date,
       supplierId: r.supplierId,
       supplierName: r.supplier.name,
       qualityName: r.lot?.quality?.name ?? null,
       netWeight: r.netWeight,
-      costoPorKg: r.lot?.averageCost ?? r.provisionalPrice,
+      costoPorKg: costoNeto(r.lot?.averageCost ?? r.provisionalPrice, r.lotId),
       descuentoPct: descuentoMedidoPct([r]),
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       closedAt: r.closedAt,

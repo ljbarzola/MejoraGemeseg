@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Ban } from 'lucide-react';
 import {
   getSupplierAdvances, createSupplierAdvance, voidSupplierAdvance, type SupplierAdvances, type SupplierAdvance,
 } from '../../../services/cacao.service';
 import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import PromptDialog from '../../../components/common/PromptDialog';
+import MotivoDialog from '../MotivoDialog';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from '../utils';
 import { Seccion, Rejilla, Campo, Estado, useAvisoExito } from '../ui';
@@ -45,6 +45,10 @@ export default function SupplierAdvancesModal({
   const [error, setError] = useState('');
   const [anulando, setAnulando] = useState<SupplierAdvance | null>(null);
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
+  // Hay algo escrito en «Registrar un anticipo» que todavía no se guardó.
+  const sucio = form.amount.trim() !== '' || form.reference.trim() !== '' || form.note.trim() !== '';
+  const cerrar = () => { if (sucio) setConfirmarSalir(true); else onClose(); };
 
   useEffect(() => {
     getSupplierAdvances(supplierId)
@@ -90,11 +94,11 @@ export default function SupplierAdvancesModal({
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md cc-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={cerrar}>
+      <div className="modal modal-ventas-lg cc-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Anticipos de {supplierName}</h3>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar">✕</button>
         </div>
         <div className="modal-body">
           <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
@@ -152,9 +156,9 @@ export default function SupplierAdvancesModal({
                       <td>{a.voidedAt ? <Estado tono="neutro" title={a.voidReason || undefined}>Anulado</Estado> : <Estado tono="ok">Vigente</Estado>}</td>
                       <td className="col-acciones">
                         {!a.voidedAt ? (
-                          <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                            onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular anticipo" aria-label="Anular anticipo"><Ban size={14} /></button>
-                        ) : <span className="icon-btn" />}
+                          <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"
+                            onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular este anticipo (solo si todavía no se descontó en una liquidación)">Anular</button>
+                        ) : null}
                       </td>
                     </tr>
                   ))}
@@ -165,18 +169,29 @@ export default function SupplierAdvancesModal({
           </Seccion>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={cerrar}>Cerrar</button>
         </div>
       </div>
 
       {anulando && (
-        <PromptDialog
+        <MotivoDialog
+          tipo="PAGO"
           title="Anular anticipo"
           message={`Indica por qué se anula el anticipo de ${formatMoney(anulando.amount)}. Solo se puede si todavía no se descontó en una liquidación.`}
-          confirmLabel="Anular"
-          required
+          confirmLabel="Anular anticipo"
           onCancel={() => setAnulando(null)}
           onConfirm={anular}
+        />
+      )}
+      {confirmarSalir && (
+        <ConfirmDialog
+          title="¿Descartar cambios?"
+          message="Escribiste un anticipo que todavía no se registró. Si cierras la ventana se pierde."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmarSalir(false); onClose(); }}
+          onCancel={() => setConfirmarSalir(false)}
         />
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}

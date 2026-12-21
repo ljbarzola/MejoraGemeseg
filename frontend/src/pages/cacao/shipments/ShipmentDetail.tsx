@@ -12,7 +12,7 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import { apiErrorMessage, estadoCuenta } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Tarjeta, Ficha, Par, Estado, Codigo, type Tono } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, type Tono } from '../ui';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-ux-flujos.css';
 
@@ -35,10 +35,10 @@ export default function ShipmentDetail() {
   const abrevPrecio = unidadPrecio === 'QQ' ? 'qq' : 'kg';
   const precioTxt = (porKg: number) => `${formatMoney(desdeKg(porKg, unidadPrecio))}/${abrevPrecio}`;
 
-  const cargar = () => getShipments().then((data: any[]) => {
+  const cargar = () => (!esIdValido(id) ? Promise.resolve().then(() => setShipment(null)).finally(() => setLoading(false)) : getShipments().then((data: any[]) => {
     const found = data.find((s: any) => s.id === Number(id));
     setShipment(found || null);
-  }).catch((err) => console.error(err)).finally(() => setLoading(false));
+  }).catch((err) => console.error(err)).finally(() => setLoading(false)));
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { cargar(); }, [id]);
@@ -61,7 +61,7 @@ export default function ShipmentDetail() {
   }, [shipment, theme.name]);
 
   if (loading) return <div className="loading-state">Cargando embarque…</div>;
-  if (!shipment) return <div className="empty-state">Embarque no encontrado.</div>;
+  if (!shipment) return <NoEncontrado titulo="Embarque no encontrado" mensaje="Este embarque no existe o ya no está disponible. Revisa el enlace o busca el embarque en la lista." volverA="/cacao/shipments" volverTexto="Volver a Embarques" />;
 
   const codigo = `EMB-${String(shipment.id).padStart(4, '0')}`;
   const unitAbbr = UNIT_ABBR[shipment.unitOfMeasure] || 'kg';
@@ -141,7 +141,7 @@ export default function ShipmentDetail() {
           </Par>
           {conDinero && <Par etiqueta="Costo total">{formatMoney(shipment.totalCost)}</Par>}
           {conDinero && <Par etiqueta="Precio de venta">{precioTxt(shipment.salePrice)}</Par>}
-          {conDinero && <Par etiqueta="Margen"><span className={shipment.margin < 0 ? 'cc-neg' : undefined}>{formatNum(shipment.margin)}%</span></Par>}
+          {conDinero && <Par etiqueta="Ganancia sobre costo" ayuda="Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1)."><span className={shipment.margin < 0 ? 'cc-neg' : undefined}>{formatNum(shipment.margin)}%</span></Par>}
         </Ficha>
       </Tarjeta>
 

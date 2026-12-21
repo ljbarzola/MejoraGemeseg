@@ -6,7 +6,6 @@ import {
 } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
 import { Seccion, Rejilla, Campo } from '../ui';
 
@@ -16,7 +15,7 @@ const tamano = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 102
 
 /**
  * Documentos de un proveedor (cédula, RUT, certificados de origen...). Se ven y se abren desde aquí;
- * subir y borrar es del administrador (quien no puede ve los botones y se le explica a quién acudir).
+ * subir y borrar es del administrador (el servidor no deja a nadie más): quien no puede, no ve esos botones.
  */
 export default function SupplierDocumentsModal({
   supplierId, supplierName, puedeEditar, onClose, onChange,
@@ -34,7 +33,6 @@ export default function SupplierDocumentsModal({
   const [nombre, setNombre] = useState('');
   const [error, setError] = useState('');
   const [borrando, setBorrando] = useState<SupplierDocument | null>(null);
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -105,7 +103,7 @@ export default function SupplierDocumentsModal({
           </p>
           <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
 
-          <Seccion titulo="Agregar documento">
+          {puedeEditar && <Seccion titulo="Agregar documento">
             <Rejilla>
               <Campo etiqueta="Nombre del documento (opcional)" htmlFor="doc-nombre" ancho={8}>
                 <input id="doc-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Cédula, RUC, Certificado orgánico" value={nombre} onChange={(e) => setNombre(e.target.value)} />
@@ -113,18 +111,18 @@ export default function SupplierDocumentsModal({
               <div className="cc-c4" style={{ alignSelf: 'end' }}>
                 <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={alElegirArchivo} style={{ display: 'none' }} />
                 <button type="button" className="auth-btn" disabled={subiendo} style={{ width: '100%', minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-                  onClick={() => (puedeEditar ? inputRef.current?.click() : setSoloAdmin('suba documentos'))}>
+                  onClick={() => inputRef.current?.click()}>
                   <Upload size={14} aria-hidden />{subiendo ? 'Subiendo…' : 'Elegir archivo'}
                 </button>
               </div>
             </Rejilla>
-          </Seccion>
+          </Seccion>}
 
           <Seccion titulo="Documentos guardados" nota={docs.length > 0 ? `${docs.length} ${docs.length === 1 ? 'archivo' : 'archivos'}` : undefined}>
             {loading ? (
               <div className="loading-state">Cargando documentos...</div>
             ) : docs.length === 0 ? (
-              <div className="empty-state">Este proveedor todavía no tiene documentos. Elige un archivo arriba para agregar el primero.</div>
+              <div className="empty-state">{puedeEditar ? 'Este proveedor todavía no tiene documentos. Elige un archivo arriba para agregar el primero.' : 'Este proveedor todavía no tiene documentos. Un administrador de tu empresa puede agregarlos.'}</div>
             ) : (
               <div className="tasks-table-wrapper">
                 <table className="tasks-table">
@@ -144,9 +142,11 @@ export default function SupplierDocumentsModal({
                         <td className="cc-num">{new Date(d.createdAt).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
                         <td className="col-acciones col-acciones--ancha">
                           <div className="tools-actions-cell">
-                            <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title="Abrir" aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
-                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                              onClick={() => (puedeEditar ? setBorrando(d) : setSoloAdmin('elimine documentos'))} title="Eliminar" aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
+                            <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title={`Abrir ${d.name}`} aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
+                            {puedeEditar && (
+                              <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
+                                onClick={() => setBorrando(d)} title={`Eliminar ${d.name}`} aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -172,7 +172,6 @@ export default function SupplierDocumentsModal({
           onCancel={() => setBorrando(null)}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );
 }

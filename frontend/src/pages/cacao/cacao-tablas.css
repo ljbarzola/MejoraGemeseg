@@ -43,3 +43,8 @@
 .cc-tarjeta-par dd { margin: 0; text-align: right; color: #1a202c; min-width: 0; overflow-wrap: anywhere; }
 .cc-tarjeta-acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f2f5; }
 .cc-tarjeta-acciones .col-acciones, .cc-tarjeta-acciones > div { display: flex; gap: 8px; align-items: center; }
+
+/* Fila bajo el mouse: se nota (azul muy claro) sin competir con los datos (2026-12-21). */
+.tasks-table.cc-tabla tbody tr > td { transition: background-color 0.12s; }
+.tasks-table.cc-tabla tbody tr:hover > td { background-color: #e2ebf7; }
+.tasks-table.cc-tabla tbody tr:hover > td.col-acciones { background-color: #e2ebf7; }

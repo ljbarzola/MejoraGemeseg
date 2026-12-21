@@ -13,7 +13,7 @@ import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, NOMBRE_UNIDAD as UNIT_FULL } from '../useCacaoUnidades';
-import { Tarjeta, Ficha, Par, Estado, Codigo, Seccion, Rejilla, Campo, type Tono } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, Seccion, Rejilla, Campo, Ayuda, NoEncontrado, esIdValido, type Tono } from '../ui';
 import '../cacao-ux-flujos.css';
 
 const estadoLote = (status: string): { label: string; tono: Tono } =>
@@ -40,12 +40,11 @@ export default function LotDetail() {
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
 
   useEffect(() => {
-    if (id) {
-      getLotById(Number(id))
-        .then((l) => { setLot(l); setPesoSeco(l.dryWeight != null ? String(l.dryWeight) : ''); })
-        .catch((err) => console.error(err))
-        .finally(() => setLoading(false));
-    }
+    if (!esIdValido(id)) { setLot(null); setLoading(false); return; }
+    getLotById(Number(id))
+      .then((l) => { setLot(l); setPesoSeco(l.dryWeight != null ? String(l.dryWeight) : ''); })
+      .catch((err) => console.error(err))
+      .finally(() => setLoading(false));
   }, [id]);
 
   function abrirPesoSeco() {
@@ -86,7 +85,7 @@ export default function LotDetail() {
   }
 
   if (loading) return <div className="loading-state">Cargando lote…</div>;
-  if (!lot) return <div className="empty-state">Lote no encontrado.</div>;
+  if (!lot) return <NoEncontrado titulo="Lote no encontrado" mensaje="Este lote no existe o ya no está disponible. Revisa el enlace o busca el lote en la lista." volverA="/cacao/lots" volverTexto="Volver a Lotes" />;
 
   // El servidor devuelve la lista `receptions` (cada recepción forma su propio lote, así que es una).
   const recepcion = lot.receptions?.[0] || null;
@@ -169,7 +168,7 @@ export default function LotDetail() {
             <Par etiqueta="Fecha de recepción">{formatDateEc(recepcion.date)}</Par>
             <Par etiqueta="Guía de remisión"><Codigo>{recepcion.guideNumber}</Codigo></Par>
             {recepcion.ticketNumber && <Par etiqueta="Ticket"><Codigo>{recepcion.ticketNumber}</Codigo></Par>}
-            {recepcion.weighingProfile && <Par etiqueta="Perfil de pesaje">{recepcion.weighingProfile === 'BULTOS' ? 'Por bultos' : 'En báscula'}</Par>}
+            {recepcion.weighingProfile && <Par etiqueta="Perfil de pesaje" ayuda="Cómo se pesó el cacao: por bultos (sacos contados) o en báscula. Es un dato de referencia: no cambia los cálculos.">{recepcion.weighingProfile === 'BULTOS' ? 'Por bultos' : 'En báscula'}</Par>}
             {recepcion.driverName && <Par etiqueta="Chofer">{recepcion.driverName}</Par>}
             {recepcion.vehiclePlate && <Par etiqueta="Placa"><Codigo>{recepcion.vehiclePlate}</Codigo></Par>}
             {recepcion.consigned && <Par etiqueta="Consignación">Sí, se paga después de venderla</Par>}
@@ -183,7 +182,7 @@ export default function LotDetail() {
           <div className="cc-tabla-ficha tasks-table-wrapper">
             <table className="tasks-table">
               <thead>
-                <tr><th>Pesada</th><th className="cc-num">Bruto (kg)</th><th className="cc-num">Tara (kg)</th><th className="cc-num">Neto (kg)</th></tr>
+                <tr><th>Pesada</th><th className="cc-num">Bruto (kg)</th><th className="cc-num">Tara (kg)<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></th><th className="cc-num">Neto (kg)</th></tr>
               </thead>
               <tbody>
                 {pesadas.map((w: any) => (
@@ -226,9 +225,9 @@ export default function LotDetail() {
         <Ficha>
           <Par etiqueta="Recibido">{formatNum(lot.receivedKg)} kg</Par>
           <Par etiqueta="Peso seco">{lot.dryWeight != null ? `${formatNum(lot.dryWeight)} kg` : 'Sin medir'}</Par>
-          <Par etiqueta="Merma">{lot.shrinkagePct != null ? `${formatNum(lot.shrinkageKg)} kg (${formatNum(lot.shrinkagePct)}%)` : null}</Par>
+          <Par etiqueta="Merma" ayuda="Peso que pierde el cacao al secarse, comparado con lo recibido.">{lot.shrinkagePct != null ? `${formatNum(lot.shrinkageKg)} kg (${formatNum(lot.shrinkagePct)}%)` : null}</Par>
         </Ficha>
-        <p className="cc-ayuda" style={{ marginTop: 10 }}>Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.</p>
+        <p className="cc-ayuda" style={{ marginTop: 10 }}>La merma es el peso que pierde el cacao al secarse, comparado con lo recibido. Es solo un dato de control: no cambia el kárdex ni lo que se le paga al proveedor.</p>
       </Tarjeta>
 
       <Tarjeta titulo="Kárdex">

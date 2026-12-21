@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { saldoAnticipos, saldosAnticipos } from '../common/anticipos.util';
-import { round2, TOLERANCIA_MONTO } from '../common/payment.dto';
+import { round2, TOLERANCIA_MONTO, usd } from '../common/payment.dto';
 import { CreateAdvanceDto } from './dto/advance.dto';
 
 /**
@@ -111,7 +111,7 @@ export class CacaoSupplierAdvancesService {
       const saldo = await saldoAnticipos(tx, companyId, anticipo.supplierId);
       if (saldo - anticipo.amount < -TOLERANCIA_MONTO) {
         throw new BadRequestException(
-          `Este anticipo ya se descontó en una liquidación vigente (saldo actual $${saldo.toFixed(2)}): rechaza o anula esa liquidación antes de anularlo`,
+          `Este anticipo ya se descontó en una liquidación vigente (saldo actual ${usd(saldo)}): rechaza o anula esa liquidación antes de anularlo`,
         );
       }
       await tx.cacaoSupplierAdvance.update({

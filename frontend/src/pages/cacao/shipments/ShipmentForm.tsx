@@ -200,7 +200,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     <>
       <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatNum(totalWeightKg)} kg` : '—'} fuerte={totalWeightKg > 0} />
       <ResumenItem etiqueta="Costo total" valor={totalCost > 0 ? formatMoney(totalCost) : '—'} />
-      <ResumenItem etiqueta="Margen" valor={totalWeightKg > 0 && salePrice > 0 && totalCost > 0 ? <span className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</span> : '—'} />
+      <ResumenItem etiqueta="Ganancia sobre costo" valor={totalWeightKg > 0 && salePrice > 0 && totalCost > 0 ? <span className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</span> : '—'} />
     </>
   );
 
@@ -329,8 +329,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
 
       {confirmandoMargenNegativo && (
         <ConfirmDialog
-          title="Margen negativo"
-          message="El margen es negativo: se vende por debajo del costo. ¿Quieres continuar de todas formas?"
+          title="Ganancia negativa"
+          message="La ganancia sobre costo es negativa: se vende por debajo del costo. ¿Quieres continuar de todas formas?"
           confirmLabel="Sí, continuar"
           cancelLabel="Corregir"
           onConfirm={confirmarCrearEmbarque}

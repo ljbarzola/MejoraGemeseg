@@ -6,18 +6,28 @@ import { getClients, createClient, updateClient, deleteClient } from '../../../s
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import { apiErrorMessage } from '../utils';
+import { apiErrorMessage, formatDateEc } from '../utils';
+import { errorIdentificacion, esPaisExterior } from '../identificacion';
+import { getUser } from '../../../services/auth.service';
 import { Trash2, Pencil, Plus } from 'lucide-react';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 import { useTablaCacao } from '../useTablaCacao';
 
+const FORM_VACIO = { name: '', country: 'Ecuador', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' };
+
 export default function ClientsPage() {
   const exito = useAvisoExito();
+  // El servidor solo deja crear, editar y borrar clientes al administrador: quien no puede, no ve esos botones.
+  const puedeEditar = getUser()?.role === 'ADMIN';
   const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState({ name: '', country: '', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' });
+  const [form, setForm] = useState(FORM_VACIO);
+  // Cómo estaba el formulario al abrirlo: sirve para avisar si se cierra con cambios sin guardar.
+  const [formInicial, setFormInicial] = useState(JSON.stringify(FORM_VACIO));
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  const [idTocado, setIdTocado] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
@@ -26,21 +36,32 @@ export default function ClientsPage() {
 
   const load = () => {
     setLoading(true);
-    getClients().then(setClients).finally(() => setLoading(false));
+    getClients().then(setClients).catch((err) => { console.error(err); setErrorLista('No se pudieron cargar los clientes. Recarga la página o inténtalo más tarde.'); }).finally(() => setLoading(false));
   };
 
   useEffect(() => { load(); }, []);
 
   function resetForm() {
     setErrorLista('');
-    setForm({ name: '', country: '', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' });
+    setForm(FORM_VACIO);
+    setFormInicial(JSON.stringify(FORM_VACIO));
+    setConfirmandoDescartar(false);
+    setIdTocado(false);
     setEditingId(null);
     setShowForm(false);
     setError('');
   }
 
+  // Cerrar la ventana con datos escritos pide confirmar antes de perderlos.
+  const cerrarForm = () => { if (JSON.stringify(form) !== formInicial) setConfirmandoDescartar(true); else resetForm(); };
+
+  // Un cliente del exterior (país distinto de Ecuador) puede tener cualquier identificación.
+  const exterior = esPaisExterior(form.country);
+  const errorId = errorIdentificacion(form.idType, form.idNumber, exterior);
+
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
+    if (errorId) { setIdTocado(true); return; }
     setSaving(true);
     setError('');
     try {
@@ -64,7 +85,10 @@ export default function ClientsPage() {
 
   function startEdit(c: any) {
     setErrorLista('');
-    setForm({ name: c.name, country: c.country || '', contact: c.contact || '', email: c.email || '', phone: c.phone || '', idType: c.idType || 'RUC', idNumber: c.idNumber || '' });
+    const datos = { name: c.name, country: c.country || '', contact: c.contact || '', email: c.email || '', phone: c.phone || '', idType: c.idType || 'RUC', idNumber: c.idNumber || '' };
+    setForm(datos);
+    setFormInicial(JSON.stringify(datos));
+    setIdTocado(false);
     setEditingId(c.id);
     setError('');
     setShowForm(true);
@@ -81,6 +105,7 @@ export default function ClientsPage() {
     setErrorLista('');
     const nombre = clients.find((x) => x.id === id)?.name;
     try { await deleteClient(id); exito.mostrar(nombre ? `Cliente «${nombre}» eliminado` : 'Cliente eliminado'); load(); } catch (err: any) {
+      console.error(err);
       setErrorLista(apiErrorMessage(err, 'No se pudo eliminar el cliente. Si ya tiene embarques, no se puede borrar.'));
     }
   }
@@ -89,21 +114,27 @@ export default function ClientsPage() {
     clave: 'clientes',
     filas: clients,
     idFila: (c) => c.id,
-    ordenInicial: 'nombre',
+    // Los recién creados salen primero.
+    ordenInicial: 'registrado',
+    direccionInicial: 'desc',
     principal: { key: 'nombre', filtro: { tipo: 'texto', getValue: (c) => c.name }, ancho: 220, label: 'Nombre', clase: 'tasks-table-title', orden: (c) => c.name, celda: (c) => c.name },
     columnas: [
       { key: 'identificacion', filtro: { tipo: 'texto', getValue: (c) => c.idNumber }, excel: { valor: (c) => (c.idNumber ? `${c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''} ${c.idNumber}`.trim() : '') }, ancho: 190, label: 'RUC o cédula', orden: (c) => c.idNumber, celda: (c) => (c.idNumber ? <span><span className="cc-sub" style={{ marginLeft: 0, marginRight: 6 }}>{c.idType === 'CEDULA' ? 'Cédula' : c.idType === 'PASAPORTE' ? 'Pasaporte' : c.idType === 'RUC' ? 'RUC' : ''}</span><span className="cc-id">{c.idNumber}</span></span> : <span className="cc-vacio">—</span>) },
       { key: 'pais', filtro: { tipo: 'valores', vacio: 'Sin país', getValues: (c) => c.country }, ancho: 120, label: 'País', orden: (c) => c.country, celda: (c) => c.country || '—' },
       { key: 'email', filtro: { tipo: 'texto', getValue: (c) => c.email }, ancho: 220, label: 'Correo', orden: (c) => c.email, celda: (c) => c.email || '—' },
       { key: 'telefono', filtro: { tipo: 'texto', getValue: (c) => c.phone }, ancho: 130, label: 'Teléfono', orden: (c) => c.phone, celda: (c) => c.phone || '—' },
+      // Casi nunca se llena: arranca oculta y se muestra con «Columnas».
       { key: 'contacto', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (c) => c.contact }, ancho: 160, label: 'Contacto', orden: (c) => c.contact, celda: (c) => c.contact || '—' },
+      { key: 'registrado', ocultaPorDefecto: true, ancho: 120, label: 'Registrado', orden: (c) => c.id, celda: (c) => (c.createdAt ? formatDateEc(c.createdAt) : '—'), excel: { valor: (c) => (c.createdAt ? formatDateEc(c.createdAt) : '') } },
     ],
-    acciones: (c) => (
-      <div className="tools-actions-cell">
-        <button className="btn-secondary icon-btn" onClick={() => startEdit(c)} title="Editar cliente" aria-label={`Editar a ${c.name}`}><Pencil size={14} /></button>
-        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(c.id)} title="Eliminar cliente" aria-label={`Eliminar a ${c.name}`}><Trash2 size={14} /></button>
-      </div>
-    ),
+    acciones: puedeEditar
+      ? (c) => (
+          <div className="tools-actions-cell">
+            <button className="btn-secondary icon-btn" onClick={() => startEdit(c)} title={`Editar a ${c.name}`} aria-label={`Editar a ${c.name}`}><Pencil size={14} /></button>
+            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(c.id)} title={`Eliminar a ${c.name}`} aria-label={`Eliminar a ${c.name}`}><Trash2 size={14} /></button>
+          </div>
+        )
+      : undefined,
   });
 
   return (
@@ -112,11 +143,9 @@ export default function ClientsPage() {
         eyebrow="Cacao"
         title="Clientes"
         description="Los compradores y exportadores a los que les vendes tu cacao."
-        actions={
-          <>
-            <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nuevo cliente</button>
-          </>
-        }
+        actions={puedeEditar ? (
+          <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nuevo cliente</button>
+        ) : undefined}
       />
 
       <div className="filter-bar filter-bar--cacao">
@@ -139,11 +168,15 @@ export default function ClientsPage() {
           submitLabel={editingId ? 'Guardar cambios' : 'Crear cliente'}
           saving={saving}
           error={error}
-          onClose={resetForm}
+          onClose={cerrarForm}
           onSubmit={handleSubmit}
+          onIrACampo={(id) => { if (id === 'cli-idnumero') setIdTocado(true); }}
           tamano="md"
           className="cc-modal"
-          faltan={form.name.trim() ? [] : [{ id: 'cli-nombre', etiqueta: 'Nombre' }]}
+          faltan={[
+            ...(form.name.trim() ? [] : [{ id: 'cli-nombre', etiqueta: 'Nombre' }]),
+            ...(errorId ? [{ id: 'cli-idnumero', etiqueta: 'RUC o cédula con 10 o 13 dígitos' }] : []),
+          ]}
         >
           <Seccion titulo="Identificación">
             <Rejilla>
@@ -151,7 +184,7 @@ export default function ClientsPage() {
                 <input id="cli-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Chocolates del Mundo S.A." value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Campo>
               <Campo etiqueta="País" htmlFor="cli-pais" ancho={4}>
-                <input id="cli-pais" type="text" maxLength={80} autoComplete="off" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
+                <input id="cli-pais" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Ecuador" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="cli-idtipo" ancho={4}>
                 <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
@@ -161,8 +194,8 @@ export default function ClientsPage() {
                   <option value="OTRO">Otro</option>
                 </select>
               </Campo>
-              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8}>
-                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} />
+              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={idTocado && errorId}>
+                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>
@@ -192,6 +225,18 @@ export default function ClientsPage() {
           tabla
         )}
       </div>
+
+      {confirmandoDescartar && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Escribiste datos que todavía no se guardaron. Si cierras la ventana se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={resetForm}
+          onCancel={() => setConfirmandoDescartar(false)}
+        />
+      )}
 
       {confirmandoEliminar !== null && (
         <ConfirmDialog

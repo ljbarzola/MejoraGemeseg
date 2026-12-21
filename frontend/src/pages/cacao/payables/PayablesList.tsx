@@ -81,8 +81,8 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     if (!payForm.amount || !(amount > 0)) { setError('El monto debe ser mayor a cero'); return; }
     if (amount > disponibleDe(editing) + 0.005) {
       setError(exigeAutorizacion
-        ? `El monto no puede superar lo que falta por pagar sin solicitud ($${disponibleDe(editing).toFixed(2)})`
-        : `El monto no puede superar el saldo pendiente ($${remainingOf(editing).toFixed(2)})`);
+        ? `El monto no puede superar lo que falta por pagar sin solicitud (${fmt(disponibleDe(editing))})`
+        : `El monto no puede superar el saldo pendiente (${fmt(remainingOf(editing))})`);
       return;
     }
     setSaving(true);
@@ -157,7 +157,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
           {puedePagar && <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : undefined} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>}
           {p.payments?.length > 0 && (
-            <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }}>Pagos</button>
+            <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }} title="Historial de pagos de esta cuenta" aria-label="Historial de pagos">Historial</button>
           )}
         </div>
       );
@@ -207,7 +207,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
 
       {editing && (
         <FormModal
-          title={exigeAutorizacion ? 'Solicitar pago' : 'Registrar pago'}
+          title={exigeAutorizacion ? 'Solicitar pago' : 'Pagar'}
           descripcion={exigeAutorizacion
             ? 'Tu empresa exige autorización: el pago no se registra todavía. Otra persona debe autorizarlo y luego el administrador lo paga.'
             : 'Anota lo que le pagaste al proveedor; el saldo de la cuenta baja de inmediato.'}
@@ -222,6 +222,11 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
           <div className="cp-cuenta-resumen">
             <strong>{editing.supplier?.name}</strong>
             <span>Saldo pendiente <strong className="cp-cuenta-cifra">{fmt(remainingOf(editing))}</strong></span>
+            {(editing.settlement?.advanceApplied ?? 0) > 0 && (
+              <span title="El anticipo se descontó al aprobar la liquidación: el saldo pendiente ya es lo que queda por pagar">
+                Anticipo ya descontado en la liquidación: <strong className="cp-cuenta-cifra">{fmt(editing.settlement.advanceApplied)}</strong>
+              </span>
+            )}
             {exigeAutorizacion && comprometidoDe(editing) > 0 && (
               <>
                 <span>En trámite <strong className="cp-cuenta-cifra">{fmt(comprometidoDe(editing))}</strong></span>
@@ -247,7 +252,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
 
       {history && (
         <PaymentsHistoryModal
-          title={`Pagos de ${history.supplier?.name || 'la cuenta'}`}
+          title={`Historial de pagos de ${history.supplier?.name || 'la cuenta'}`}
           noun="pago"
           payments={history.payments || []}
           canVoid={canVoid}

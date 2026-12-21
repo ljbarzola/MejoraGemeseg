@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
 import { Rejilla, Campo, Tarjeta } from '../ui';
 
@@ -20,8 +19,6 @@ export default function PlazosPanel({ puedeEditar }: { puedeEditar: boolean }) {
   const [error, setError] = useState('');
   const [guardado, setGuardado] = useState(false);
   // Quien no puede editar ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
-  const requiere = (accion: string, fn: () => void) => (puedeEditar ? fn() : setSoloAdmin(accion));
 
   useEffect(() => {
     getCacaoConfig()
@@ -75,11 +72,10 @@ export default function PlazosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12, marginTop: 16 }}>
             {guardado && <span className="cc-pos" style={{ fontSize: '0.85rem' }}>Plazos guardados</span>}
-            <button className="auth-btn" onClick={() => requiere('cambie los plazos', guardar)} disabled={saving}>{saving ? 'Guardando...' : 'Guardar plazos'}</button>
+            {puedeEditar && <button className="auth-btn" onClick={guardar} disabled={saving}>{saving ? 'Guardando...' : 'Guardar plazos'}</button>}
           </div>
         </Tarjeta>
       </div>
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

@@ -69,7 +69,10 @@ export default function NuevaLiquidacionRuta() {
  * los calcula el servidor; aquí solo se elige qué lotes, qué descuentos, el anticipo y la forma de pago prevista.
  * Secciones: Proveedor y periodo · Lotes a liquidar · Anticipo · Forma de pago.
  */
-export function SettlementFormModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+/** Lo que llega ya elegido desde «Liquidar» en Recepciones: proveedor, lote y periodo (en texto, como viene en la dirección). */
+export interface InicialLiquidacion { supplierId: string; lotId: string; desde: string; hasta: string }
+
+export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: () => void; onCreated: (id: number) => void; inicial?: InicialLiquidacion | null }) {
   const { factor: factorUnidad } = useCacaoUnidades();
   const { unidad, setUnidad } = useUnidadPrecio();
   const abrevPrecio = unidad === 'QQ' ? 'qq' : 'kg';
@@ -97,11 +100,13 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
   const [nextIdCode, setNextIdCode] = useState<string | null>(null);
   const [form, setForm] = useState({
     date: getTodayLocal(),
-    supplierId: '',
-    periodStart: '',
-    periodEnd: '',
+    supplierId: inicial?.supplierId ?? '',
+    periodStart: inicial?.desde ?? '',
+    periodEnd: inicial?.hasta ?? '',
     dueDays: '',
   });
+  // El lote que vino elegido desde Recepciones se agrega una sola vez, cuando llega la lista de lotes del proveedor.
+  const loteInicial = useRef<string>(inicial?.lotId ?? '');
   const [selectedLots, setSelectedLots] = useState<LotSelection[]>([]);
   // Anticipos: saldo disponible del proveedor y lo que se descuenta. Mientras la persona no lo toque, se
   // propone descontar todo el saldo (sin pasar de lo que se le debe); si lo edita, se respeta lo suyo.
@@ -138,18 +143,28 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
     getAvailableLots(Number(form.supplierId))
       .then((data: any[]) => {
         if (cancelled) return;
-        setAllLots(data.map((l) => ({
+        const lotes = data.map((l) => ({
           id: l.id,
           code: l.code,
           status: l.status,
           netWeight: l.availableKg,
           averageCost: l.averageCost,
           quality: l.quality,
+          guias: (l.guideNumbers ?? []) as string[],
           receptions: [{ date: l.firstReceptionDate, unitOfMeasure: l.unitOfMeasure }],
           // Lo medido en la báscula (de ahí sale el descuento propuesto) y el precio fijado, si hay.
           measured: l.measured ?? null,
           fixedPrice: l.fixedPrice ?? null,
-        })));
+        }));
+        setAllLots(lotes);
+        // Llegó desde «Liquidar» en Recepciones: el lote de esa entrega queda elegido, con todo lo que queda por liquidar.
+        const pedido = Number(loteInicial.current);
+        loteInicial.current = '';
+        const lote = pedido ? lotes.find((l) => l.id === pedido) : null;
+        if (lote && lote.netWeight > 0 && lote.quality) {
+          const d = descuentoPropuesto(lote);
+          setSelectedLots([{ lotId: lote.id, quantity: String(round4(lote.netWeight)), humidityPct: d.humedad, impurityPct: d.impurezas, ratingPct: d.calificacion, punishmentText: '' }]);
+        }
       })
       .catch((err) => { if (!cancelled) { console.error(err); setAllLots([]); setError(apiErrorMessage(err, 'No se pudieron cargar los lotes del proveedor')); } });
     return () => { cancelled = true; };
@@ -177,11 +192,10 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
     // Se le paga al proveedor lo que entregó, aunque el lote ya se haya embarcado (y esté cerrado).
     let filtered = allLots.filter((lot: any) => lot.netWeight > 0);
     if (form.periodStart && form.periodEnd) {
-      const start = new Date(form.periodStart);
-      const end = new Date(form.periodEnd);
+      // Se compara por día (aaaa-mm-dd): una entrega registrada a media jornada también cae en su día.
       filtered = filtered.filter((lot: any) => {
-        const lotDate = lot.receptions?.[0]?.date ? new Date(lot.receptions[0].date) : null;
-        return lotDate && lotDate >= start && lotDate <= end;
+        const dia = lot.receptions?.[0]?.date ? String(lot.receptions[0].date).slice(0, 10) : null;
+        return dia && dia >= form.periodStart && dia <= form.periodEnd;
       });
     }
     setAvailableLots(filtered);
@@ -407,11 +421,20 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
 
   const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${s.idType || 'Identificación'} ${s.idNumber}` : 'Sin identificación' }));
   const hayCifras = selectedLotBreakdowns.length > 0;
+  const nombreProveedor = suppliers.find((s) => String(s.id) === form.supplierId)?.name ?? '';
+  // Descuentos de peso por motivo, para mostrarlos claros por lote y en el total (M8).
+  const totalPesoLotes = selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.grossWeight || 0), 0);
+  const totalHumedadKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.humidityDiscountKg || 0), 0));
+  const totalImpurezasKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.impurityDiscountKg || 0), 0));
+  const totalCalificacionKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.ratingDiscountKg || 0), 0));
+  const pctDe = (kg: number) => (totalPesoLotes > 0 ? (kg / totalPesoLotes) * 100 : 0);
+  /** «−12.5 kg», o «0 kg» cuando no hay descuento (nunca «−0 kg»). */
+  const kgMenos = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `−${formatNum(kg, dec)} kg` : '0 kg');
 
   const resumen = (
     <>
       <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatNum(totalNetWeight, 1)} kg` : '—'} />
-      <ResumenItem etiqueta="Descuentos" valor={hayCifras ? `−${formatNum(totalDiscountKg, 1)} kg` : '—'} />
+      <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgMenos(totalDiscountKg) : '—'} />
       <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
     </>
   );
@@ -498,9 +521,13 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                             sinOpciones="No hay lotes por liquidar"
                             options={availableLots
                               .filter((l: any) => !selectedLots.some((s, si) => si !== i && s.lotId === l.id))
-                              .map((l: any) => (l.averageCost > 0
-                                ? { value: l.id, label: l.code, detalle: `${formatNum(l.netWeight)} kg por liquidar · ${precioTxt(l.averageCost)}` }
-                                : { value: l.id, label: l.code, deshabilitada: true, motivo: 'Sin precio: ponlo en Recepciones → Poner precio' }))}
+                              .map((l: any) => {
+                                // Se reconoce por la guía y el proveedor, no solo por el código del lote.
+                                const nombre = l.guias.length > 0 ? `${l.code} · Guía ${l.guias.join(', ')}` : l.code;
+                                return l.averageCost > 0
+                                  ? { value: l.id, label: nombre, detalle: `${nombreProveedor} · ${formatNum(l.netWeight)} kg por liquidar · ${precioTxt(l.averageCost)}` }
+                                  : { value: l.id, label: nombre, deshabilitada: true, motivo: `${nombreProveedor} · Sin precio: ponlo en Recepciones → Poner precio` };
+                              })}
                             onChange={(v) => updateLot(i, 'lotId', String(v))} />
                         </div>
                         <div className="form-group">
@@ -558,7 +585,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                                 className={b.humidityPct !== b.defaultHumidityPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'humidityPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.humidityDiscountKg, 1)} kg</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.humidityDiscountKg)}</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityHumidityPct}%`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Impurezas %">
@@ -567,7 +594,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                                 className={b.impurityPct !== b.defaultImpurityPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'impurityPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.impurityDiscountKg, 1)} kg</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.impurityDiscountKg)}</span>
                             <span className="cp-celda-pie" title={`Calidad: ${b.qualityImpurityPct}%`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
                           </td>
                           <td className="cc-num" data-etq="Calificación %">
@@ -576,7 +603,7 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                                 className={b.ratingPct !== b.defaultRatingPct ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'ratingPct', parseFloat(e.target.value) || 0)} />
                             </div>
-                            <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.ratingDiscountKg, 1)} kg</span>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgMenos(b.ratingDiscountKg)}</span>
                             <span className="cp-celda-pie">Ticket {b.defaultRatingPct}%</span>
                           </td>
                           <td className="cc-num" data-etq={`Castigo ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
@@ -589,7 +616,6 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                           </td>
                           <td className="cc-num" data-etq="Neto">
                             <strong>{formatNum(b.netWeightAfterDiscount, 1)} kg</strong>
-                            <span className="cp-celda-pie cp-celda-pie--kg">−{formatNum(b.totalDiscountKg, 1)} kg</span>
                           </td>
                           <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
                           <td className="cp-celda-accion">
@@ -600,6 +626,42 @@ export function SettlementFormModal({ onClose, onCreated }: { onClose: () => voi
                         </tr>
                       ))}
                     </tbody>
+                  </table>
+                </div>
+                <div className="cp-resumen-desc" role="group" aria-label="Cuánto se descuenta del peso">
+                  <h4>Cuánto se descuenta del peso</h4>
+                  <table className="cp-desc-tabla">
+                    <thead>
+                      <tr>
+                        <th>Lote</th>
+                        <th className="cc-num">Por humedad</th>
+                        <th className="cc-num">Por impurezas</th>
+                        {totalCalificacionKg > 0 && <th className="cc-num">Por calificación</th>}
+                        <th className="cc-num">Total descontado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedLotBreakdowns.map(({ breakdown: b, index: i }) => b && (
+                        <tr key={i}>
+                          <td><Codigo>{b.code}</Codigo></td>
+                          <td className="cc-num" data-etq="Por humedad">{kgMenos(b.humidityDiscountKg)} <span className="cp-pct">({formatNum(b.humidityPct)}%)</span></td>
+                          <td className="cc-num" data-etq="Por impurezas">{kgMenos(b.impurityDiscountKg)} <span className="cp-pct">({formatNum(b.impurityPct)}%)</span></td>
+                          {totalCalificacionKg > 0 && <td className="cc-num" data-etq="Por calificación">{kgMenos(b.ratingDiscountKg)} <span className="cp-pct">({formatNum(b.ratingPct)}%)</span></td>}
+                          <td className="cc-num" data-etq="Total descontado"><strong>{kgMenos(b.totalDiscountKg)}</strong></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {selectedLotBreakdowns.length > 1 && (
+                      <tfoot>
+                        <tr>
+                          <td>Total</td>
+                          <td className="cc-num" data-etq="Por humedad">{kgMenos(totalHumedadKg)} <span className="cp-pct">({formatNum(pctDe(totalHumedadKg))}%)</span></td>
+                          <td className="cc-num" data-etq="Por impurezas">{kgMenos(totalImpurezasKg)} <span className="cp-pct">({formatNum(pctDe(totalImpurezasKg))}%)</span></td>
+                          {totalCalificacionKg > 0 && <td className="cc-num" data-etq="Por calificación">{kgMenos(totalCalificacionKg)} <span className="cp-pct">({formatNum(pctDe(totalCalificacionKg))}%)</span></td>}
+                          <td className="cc-num" data-etq="Total descontado"><strong>{kgMenos(totalDiscountKg)}</strong> <span className="cp-pct">({formatNum(pctDe(totalDiscountKg))}%)</span></td>
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
                 <dl className="cp-leyenda">

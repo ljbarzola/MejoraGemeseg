@@ -10,7 +10,7 @@ import { apiErrorMessage, formatNum } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, KG_POR_QUINTAL, KG_POR_LIBRA } from '../useCacaoUnidades';
-import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo } from '../ui';
+import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo, Ayuda } from '../ui';
 import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
@@ -212,12 +212,10 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
 
   const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${s.idType || 'Identificación'} ${s.idNumber}` : 'Sin identificación' }));
 
-  // El peso neto queda fijo junto a los botones apenas hay un peso válido.
-  const resumen = netWeightInUnit > 0 ? (
-    <>
-      <ResumenItem etiqueta="Peso neto" valor={`${formatNum(netWeightKg)} kg`} fuerte />
-      {isNotKg && <ResumenItem etiqueta={`En ${unitAbbr}`} valor={`${formatNum(netWeightInUnit)} ${unitAbbr}`} />}
-    </>
+  // El peso neto ya se ve en su campo «Peso neto» (no se repite aquí). Junto a los botones queda fijo lo que NO está en
+  // un campo: con otra unidad de entrada, los kg con los que entra el lote al inventario.
+  const resumen = netWeightInUnit > 0 && isNotKg ? (
+    <ResumenItem etiqueta="Entra al inventario" valor={`${formatNum(netWeightKg)} kg`} fuerte />
   ) : undefined;
 
   return (
@@ -295,7 +293,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Campo etiqueta="Placa" htmlFor="rec-placa" ancho={3}>
                   <input id="rec-placa" type="text" autoComplete="off" maxLength={15} placeholder="Ej.: ABC-1234" value={form.vehiclePlate} onChange={(e) => setField('vehiclePlate', e.target.value.toUpperCase())} />
                 </Campo>
-                <Campo etiqueta="Perfil de pesaje" htmlFor="rec-perfil" ancho={4}>
+                <Campo etiqueta={<>Perfil de pesaje<Ayuda texto="Cómo se pesó el cacao: por bultos (sacos contados) o en báscula. Es un dato de referencia: no cambia los cálculos." /></>} htmlFor="rec-perfil" ancho={4}>
                   <select id="rec-perfil" className="select-flecha" value={form.weighingProfile} onChange={(e) => setField('weighingProfile', e.target.value)}>
                     <option value="">Sin especificar</option>
                     <option value="BULTOS">Por bultos</option>
@@ -321,7 +319,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     <Campo etiqueta={`Peso bruto (${unitAbbr})`} htmlFor="rec-bruto" obligatorio ancho={3}>
                       <input id="rec-bruto" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_BRUTO[form.unitOfMeasure]}`} value={form.grossWeight} onChange={(e) => setField('grossWeight', e.target.value)} />
                     </Campo>
-                    <Campo etiqueta={`Tara (${unitAbbr})`} htmlFor="rec-tara" ancho={3}>
+                    <Campo etiqueta={<>{`Tara (${unitAbbr})`}<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></>} htmlFor="rec-tara" ancho={3}>
                       <input id="rec-tara" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_TARA[form.unitOfMeasure]}`} value={form.tare} onChange={(e) => setField('tare', e.target.value)} />
                     </Campo>
                   </>
@@ -334,7 +332,6 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 {isNotKg && (
                   <div className="cc-nota cc-c12">
                     <span>1 {unitAbbr} = <strong>{formatNum(unitFactor, 4)} kg</strong></span>
-                    {netWeightInUnit > 0 && <span>El lote entra al inventario con <strong>{formatNum(netWeightKg)} kg</strong></span>}
                   </div>
                 )}
                 <Casilla checked={porTandas} onChange={activarTandas} ayuda="Cada pesada con su bruto y su tara; el sistema suma todas. Es el mismo cacao, la misma calidad y un solo lote.">
@@ -343,7 +340,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 {porTandas && (
                   <div className="cc-filas cc-c12">
                     <div className="cc-fila cc-fila--cab" aria-hidden>
-                      <span>Pesada</span><span>Bruto ({unitAbbr})</span><span>Tara ({unitAbbr})</span><span style={{ textAlign: 'right' }}>Neto</span><span />
+                      <span>Pesada</span><span>Bruto ({unitAbbr})</span><span>Tara ({unitAbbr})<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></span><span style={{ textAlign: 'right' }}>Neto</span><span />
                     </div>
                     {tandas.map((t, i) => {
                       const neto = round4((parseFloat(t.gross) || 0) - (parseFloat(t.tare) || 0));
@@ -393,13 +390,18 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Campo etiqueta="Impurezas %" htmlFor="rec-impurezas" ancho={2}>
                   <input id="rec-impurezas" type="number" inputMode="decimal" step="0.01" min="0" max="20" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
                 </Campo>
-                <Campo etiqueta="Calificación %" htmlFor="rec-calificacion" ancho={2}>
+                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje de peso que se descuenta por la calidad del cacao, además de la humedad y las impurezas." /></>} htmlFor="rec-calificacion" ancho={2}>
                   <input id="rec-calificacion" type="number" inputMode="decimal" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
                 </Campo>
                 {selectedQuality && (
                   <div className="cc-nota cc-c12">
-                    <span>Descuento por humedad <strong>{selectedQuality.humidityDiscount}%</strong></span>
-                    <span>por impurezas <strong>{selectedQuality.impurityDiscount}%</strong></span>
+                    {/* Es lo que se aplicará al liquidar: lo medido aquí (la liquidación usa la medición del ticket; el % de la calidad solo es respaldo cuando no hay medición, y una recepción nueva siempre la trae). */}
+                    <span title="Es el descuento de peso que se aplicará al liquidar: sale de lo que mediste en este ticket">
+                      Descuento al liquidar: humedad <strong>{formatNum(Number(form.humidity) || 0)}%</strong>
+                    </span>
+                    <span>impurezas <strong>{formatNum(Number(form.impurities) || 0)}%</strong></span>
+                    {(Number(form.calificacionPct) || 0) > 0 && <span>calificación <strong>{formatNum(Number(form.calificacionPct))}%</strong></span>}
+                    <span>total <strong>{formatNum((Number(form.humidity) || 0) + (Number(form.impurities) || 0) + (Number(form.calificacionPct) || 0))}%</strong></span>
                     {conDinero && selectedQuality.isFixedPrice && <span>Precio fijo <strong>{selectedQuality.fixedPrice ? precioEnAmbas(Number(selectedQuality.fixedPrice), unidadPrecio) : '—'}</strong></span>}
                     {conDinero && !selectedQuality.isFixedPrice && <span>Precio provisional: se fija después</span>}
                   </div>
@@ -414,7 +416,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
               <Seccion titulo="Precio">
                 <Rejilla>
                   <Campo
-                    etiqueta={form.isFixedPrice ? 'Precio fijo (según la calidad)' : 'Precio provisional'}
+                    etiqueta={form.isFixedPrice ? 'Precio fijo (según la calidad)' : <>Precio provisional<Ayuda texto="Precio con el que se compra hoy: el precio definitivo se acuerda después con el proveedor (fijación de precio)." /></>}
                     htmlFor="rec-precio"
                     ancho={7}
                     error={precioSinConfigurar ? 'Esta calidad no tiene precio configurado: escríbelo aquí' : false}
@@ -423,7 +425,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                       onChange={(v) => { setField('provisionalPrice', v); setPrecioSinConfigurar(false); }}
                       disabled={form.isFixedPrice && !!selectedQuality?.fixedPrice} invalido={precioSinConfigurar} />
                   </Campo>
-                  <Campo etiqueta="Diferencial pactado ($/T)" htmlFor="rec-diferencial" ancho={5} ayuda="Solo informativo, para la fijación de precio: no cambia lo que se paga.">
+                  <Campo etiqueta="Diferencial pactado ($/T)" htmlFor="rec-diferencial" ancho={5} ayuda="Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en $ por tonelada. Solo informativo, para la fijación de precio: no cambia lo que se paga.">
                     <input id="rec-diferencial" type="number" inputMode="decimal" step="0.01" placeholder="Ej.: -200" value={form.differential} onChange={(e) => setField('differential', e.target.value)} />
                   </Campo>
                 </Rejilla>

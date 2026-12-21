@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CheckCircle2, CircleHelp, SearchX, X } from 'lucide-react';
 import './cacao-ux.css';
 
 /**
@@ -91,10 +92,10 @@ export function Ficha({ children, columnas = 2 }: { children: ReactNode; columna
   return <dl className={columnas === 3 ? 'cc-ficha cc-ficha--3' : 'cc-ficha'}>{children}</dl>;
 }
 
-export function Par({ etiqueta, children, total }: { etiqueta: string; children: ReactNode; total?: boolean }) {
+export function Par({ etiqueta, children, total, ayuda }: { etiqueta: string; children: ReactNode; total?: boolean; ayuda?: string }) {
   return (
     <div className={total ? 'cc-par cc-par--total' : 'cc-par'}>
-      <dt>{etiqueta}</dt>
+      <dt>{etiqueta}{ayuda && <Ayuda texto={ayuda} />}</dt>
       <dd>{children === null || children === undefined || children === '' ? <span className="cc-vacio">—</span> : children}</dd>
     </div>
   );
@@ -134,3 +135,32 @@ export function useAvisoExito() {
   ) : null;
   return { aviso, mostrar: (texto: ReactNode, accion?: ReactNode) => setMsg({ texto, accion, n: Date.now() }), cerrar: () => setMsg(null) };
 }
+
+/**
+ * Icono de ayuda con una línea simple que explica un término técnico (Tara, Castigo, Kárdex…). Va junto a una
+ * etiqueta o una cabecera de tabla; el texto sale al pasar el mouse (title) y lo lee el lector de pantalla.
+ */
+export function Ayuda({ texto }: { texto: string }) {
+  return (
+    <span className="cc-ayuda-icono" title={texto} aria-label={texto} role="img" tabIndex={0} onClick={(e) => e.stopPropagation()}>
+      <CircleHelp size={13} aria-hidden />
+    </span>
+  );
+}
+
+/** Pantalla de detalle cuyo registro no existe (id inventado o ya borrado): tarjeta con el mensaje y el camino de vuelta. */
+export function NoEncontrado({ titulo, mensaje, volverA, volverTexto }: { titulo: string; mensaje: string; volverA: string; volverTexto: string }) {
+  return (
+    <div className="page-container">
+      <section className="cc-ficha-tarjeta cc-no-encontrado" role="alert">
+        <SearchX size={30} aria-hidden className="cc-no-encontrado-icono" />
+        <h2>{titulo}</h2>
+        <p>{mensaje}</p>
+        <Link to={volverA} className="auth-btn">{volverTexto}</Link>
+      </section>
+    </div>
+  );
+}
+
+/** ¿El id de la ruta es un número entero positivo? Si no, ni se le pide ese registro al servidor. */
+export const esIdValido = (id: string | undefined): id is string => !!id && /^\d+$/.test(id) && Number(id) > 0;

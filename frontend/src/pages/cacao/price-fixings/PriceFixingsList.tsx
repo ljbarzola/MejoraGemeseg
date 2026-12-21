@@ -14,7 +14,7 @@ import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SelectorCacao from '../SelectorCacao';
 import { Plus, Pencil } from 'lucide-react';
-import { Seccion, Rejilla, Campo, Calculado, Codigo, Estado, Tarjeta, Ficha, Par, type Tono } from '../ui';
+import { Seccion, Rejilla, Campo, Calculado, Codigo, Estado, Tarjeta, Ficha, Par, Ayuda, type Tono } from '../ui';
 import '../cacao-ux-flujos.css';
 
 // Tope razonable de un precio por kilo: el servidor rechaza lo que lo supere (suele ser un cero de más).
@@ -239,6 +239,7 @@ export default function PriceFixingsList() {
       {
         key: 'diferencial', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(0)}/T`, getValue: (f) => f.differential || 0 }, excel: { titulo: 'Diferencial ($/T)' }, ancho: 150,
         label: 'Diferencial',
+        ayuda: 'Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en dólares por tonelada.',
         derecha: true,
         orden: (f) => f.differential || null,
         celda: (f) => (f.differential ? `${usdConSigno(f.differential, true)}/T` : '—'),
@@ -317,7 +318,7 @@ export default function PriceFixingsList() {
       <PageHeader
         eyebrow="Cacao"
         title="Fijaciones de precio"
-        description="Registro del precio que acordaste con el proveedor para un lote comprado a precio provisional."
+        description="Registro informativo del precio definitivo que acordaste con el proveedor para un lote comprado a precio provisional. No cambia lo que se paga."
         actions={
           <>
             <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
@@ -329,7 +330,7 @@ export default function PriceFixingsList() {
 
       <div role="note" className="auth-info-banner" style={{ marginBottom: 16 }}>
         <strong>Fijar el precio es acordar con el proveedor cuánto se paga al final por un cacao comprado a precio provisional.</strong> Aquí se guarda ese precio como registro informativo, y sirve para
-        controlar cuánto cacao te queda por fijar, pero <strong>no cambia el costo del lote, ni lo que se paga, ni el kárdex, ni el margen</strong>.
+        controlar cuánto cacao te queda por fijar, pero <strong>no cambia el costo del lote, ni lo que se paga, ni el kárdex (el registro de entradas y salidas del lote), ni la ganancia de los embarques</strong>.
         Las liquidaciones se pagan al precio del lote; si el precio fijado es distinto, la liquidación te lo avisa.
       </div>
 
@@ -349,8 +350,8 @@ export default function PriceFixingsList() {
           </div>
           <p className="cc-ayuda" style={{ marginTop: 6 }}>
             {iceConfigurado
-              ? 'Precio base para calcular el diferencial. Se guarda para tu empresa.'
-              : 'Tu empresa aún no tiene precio de referencia. Escríbelo (dólares por tonelada) para poder crear y fijar precios.'}
+              ? 'Precio del cacao en la bolsa de Nueva York (ICE), en dólares por tonelada. Es la base para calcular el diferencial. Se guarda para tu empresa.'
+              : 'Es el precio del cacao en la bolsa de Nueva York (ICE), en dólares por tonelada. Tu empresa aún no lo tiene: escríbelo para poder crear y fijar precios.'}
           </p>
         </Tarjeta>
         {!editingIce && iceError && <div className="auth-error-banner" style={{ marginTop: 8 }}>{iceError}</div>}
@@ -388,7 +389,7 @@ export default function PriceFixingsList() {
                   <Par etiqueta="Calidad">{loteElegido.quality?.name}</Par>
                   <Par etiqueta="Peso">{formatNum(loteElegido.netWeight)} kg</Par>
                   <Par etiqueta="Costo promedio">{loteElegido.averageCost != null ? `$${loteElegido.averageCost.toFixed(2)}/kg` : null}</Par>
-                  <Par etiqueta="Diferencial">{usdConSigno(difElegido)}/T</Par>
+                  <Par etiqueta="Diferencial" ayuda="Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en dólares por tonelada.">{usdConSigno(difElegido)}/T</Par>
                   <Par etiqueta="Proveedor">{loteElegido.receptions?.[0]?.supplier?.name}</Par>
                 </Ficha>
               </div>
@@ -429,8 +430,8 @@ export default function PriceFixingsList() {
       {/* Exposición abierta: lo que todavía no tiene precio definitivo */}
       <div className="admin-section">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
-          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta</h2>
-          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Control de riesgo de precio</span>
+          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta<Ayuda texto="Cacao comprado a precio provisional que todavía no tiene precio definitivo: mientras no se fije, su valor puede variar." /></h2>
+          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao que aún no tiene precio definitivo</span>
         </div>
         {loading ? (
           <div className="loading-state">Cargando fijaciones…</div>
@@ -460,7 +461,7 @@ export default function PriceFixingsList() {
                 <Par etiqueta="Código"><Codigo>{fixingEditando.lot?.code}</Codigo></Par>
                 <Par etiqueta="Calidad">{fixingEditando.lot?.quality?.name}</Par>
                 <Par etiqueta="Peso pendiente">{formatNum(fixingEditando.pendingWeight || fixingEditando.lot?.netWeight || 0)} kg</Par>
-                <Par etiqueta="Diferencial">{usdConSigno(fixingEditando.differential || 0)}/T</Par>
+                <Par etiqueta="Diferencial" ayuda="Lo acordado por encima (+) o por debajo (−) del precio de bolsa (ICE), en dólares por tonelada.">{usdConSigno(fixingEditando.differential || 0)}/T</Par>
               </Ficha>
               <div className="cc-nota" style={{ marginTop: 10 }}>
                 <span>ICE hoy <strong>${formatNum(ice)}/T</strong> = <strong>${(ice / 1000).toFixed(4)}/kg</strong></span>

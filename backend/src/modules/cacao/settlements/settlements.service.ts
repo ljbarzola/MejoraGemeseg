@@ -11,7 +11,7 @@ import { CreateSettlementDto } from './dto/create-settlement.dto';
 import { CacaoConfigService } from '../config/cacao-config.service';
 import { ESTADOS_QUE_LIBERAN_LOTE } from '../common/liquidado.util';
 import { saldoAnticipos } from '../common/anticipos.util';
-import { TOLERANCIA_MONTO } from '../common/payment.dto';
+import { TOLERANCIA_MONTO, usd } from '../common/payment.dto';
 import { MSG_ASIGNA_PROVEEDOR } from '../common/proveedor-generico.util';
 
 // Los estados que dejan libre el peso de un lote viven en ../common/liquidado.util.ts.
@@ -115,7 +115,7 @@ export class CacaoSettlementsService {
         },
         payable: true,
       },
-      orderBy: { date: 'desc' },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
     });
   }
 
@@ -250,6 +250,10 @@ export class CacaoSettlementsService {
         settledKg,
         availableKg: cerrada ? 0 : Math.max(0, round4(receivedKg - settledKg)),
         firstReceptionDate: lot.receptions[0]?.date ?? null,
+        // Guías de remisión de lo que este proveedor entregó en el lote (para reconocerlo al elegir).
+        guideNumbers: lot.receptions
+          .map((r) => r.guideNumber)
+          .filter((g): g is string => !!g),
         unitOfMeasure: lot.receptions[0]?.unitOfMeasure ?? 'KG',
         // Lo medido en la báscula (de dónde sale el descuento propuesto) y el precio fijado, si hay.
         measured: medidoDeRecepciones(lot.receptions),
@@ -400,7 +404,7 @@ export class CacaoSettlementsService {
         const saldo = await saldoAnticipos(tx, companyId, dto.supplierId);
         if (advanceApplied > saldo + TOLERANCIA_MONTO) {
           throw new BadRequestException(
-            `El anticipo ($${advanceApplied.toFixed(2)}) supera el saldo disponible del proveedor ($${Math.max(0, saldo).toFixed(2)})`,
+            `El anticipo (${usd(advanceApplied)}) supera el saldo disponible del proveedor (${usd(Math.max(0, saldo))})`,
           );
         }
       }
@@ -420,7 +424,7 @@ export class CacaoSettlementsService {
         const sumaPlan = round2(paymentPlan.reduce((s, p) => s + p.amount, 0));
         if (Math.abs(sumaPlan - netAmount) > TOLERANCIA_MONTO) {
           throw new BadRequestException(
-            `La forma de pago suma $${sumaPlan.toFixed(2)} y lo que se debe pagar es $${netAmount.toFixed(2)}: ajústala para que cuadre`,
+            `La forma de pago suma ${usd(sumaPlan)} y lo que se debe pagar es ${usd(netAmount)}:ajústala para que cuadre`,
           );
         }
       }
@@ -498,7 +502,7 @@ export class CacaoSettlementsService {
       const tope = await this.config.montoAprobacionAdmin(companyId);
       if (tope !== null && settlement.totalAmount > tope) {
         throw new ForbiddenException(
-          `Esta liquidación supera $${tope.toFixed(2)}: la debe aprobar un administrador`,
+          `Esta liquidación supera ${usd(tope)}:la debe aprobar un administrador`,
         );
       }
     }

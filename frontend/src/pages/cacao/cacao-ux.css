@@ -205,3 +205,45 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 /* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
    página deja un espacio libre al final del alto de esos botones (2026-12-21). */
 .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 96px; }
+
+/* ══════════ Ronda 3 (2026-12-21) ══════════ */
+
+/* Intro de una ventana: aire entre el texto introductorio y la primera sección/etiqueta. */
+.modal.cc-modal .modal-body > p:first-child { margin-bottom: 14px !important; }
+.modal.cc-modal .modal-body > p:first-child + .cc-seccion { padding-top: 0; }
+
+/* Icono de ayuda junto a un término técnico (Tara, Castigo, Kárdex…): el texto sale en el title. */
+.cc-ayuda-icono { display: inline-flex; vertical-align: -2px; margin-left: 5px; color: #a0aec0; cursor: help; border-radius: 50%; text-transform: none; letter-spacing: 0; }
+.cc-ayuda-icono:hover, .cc-ayuda-icono:focus-visible { color: var(--azul-claro); outline: none; }
+.cc-par dt .cc-ayuda-icono { vertical-align: -2px; }
+
+/* Cabecera de tabla con nombre largo («Ganancia sobre costo»): baja a dos líneas en vez de ensanchar la columna. */
+.tasks-table.cc-tabla th.cc-th-varias { white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+
+/* Registro no encontrado (id inventado o ya borrado). */
+.cc-no-encontrado { max-width: 520px; margin: 48px auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 28px; }
+.cc-no-encontrado-icono { color: #a0aec0; }
+.cc-no-encontrado h2 { margin: 4px 0 0; font-size: 1.05rem; color: var(--azul-oscuro); }
+.cc-no-encontrado p { margin: 0 0 10px; color: #718096; font-size: 0.9rem; line-height: 1.45; }
+.cc-no-encontrado .auth-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Celular: los botones flotantes (chat y reportar problema) bajan y se achican en las páginas de Cacao; si hay una
+   ventana abierta se esconden (asomaban por debajo del borde de la ventana). */
+@media (max-width: 640px) {
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab { bottom: 10px; right: 10px; width: 44px; height: 44px; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .chat-fab-icon { font-size: 1.25rem; }
+  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina)) .report-problem-fab { bottom: 12px; right: 62px; width: 38px; height: 38px; }
+  body:has(.modal-overlay) :is(.chat-fab, .report-problem-fab) { display: none; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-pagina) { padding-bottom: 80px; }
+
+  /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
+  .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
+  .modal.cc-modal .modal-actions > button { flex: 1 1 0; padding: 9px 12px; font-size: 0.88rem; }
+  .modal.cc-modal .form-modal-resumen { gap: 14px; flex: 1 1 100%; }
+  .cc-resumen-item strong { font-size: 0.95rem; }
+}
+
+/* Celular: el campo de precio (con su selector $/qq · $/kg) necesita el ancho completo para verse. */
+@media (max-width: 640px) {
+  .cc-grid > :is(.cc-c2, .cc-c3, .cc-c4):has(.cc-precio) { grid-column: 1 / -1; }
+}

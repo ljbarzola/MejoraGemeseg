@@ -5,7 +5,7 @@ import { getUser } from '../../../services/auth.service';
 import { Download } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import { formatDateEc, formatNum, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
-import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, Ayuda, NoEncontrado, esIdValido } from '../ui';
 import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
 import '../cacao-pagos.css';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -29,6 +29,7 @@ export default function SettlementDetail() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!esIdValido(id)) { setSettlement(null); setLoading(false); return; }
     getSettlement(Number(id))
       .then(setSettlement)
       .catch(() => setSettlement(null))
@@ -41,7 +42,7 @@ export default function SettlementDetail() {
   }, [settlement, theme.name]);
 
   if (loading) return <div className="loading-state">Cargando liquidación...</div>;
-  if (!settlement) return <div className="empty-state">Liquidación no encontrada.</div>;
+  if (!settlement) return <NoEncontrado titulo="Liquidación no encontrada" mensaje="Esta liquidación no existe o ya no está disponible. Revisa el enlace o búscala en la lista." volverA="/cacao/settlements" volverTexto="Volver a Liquidaciones" />;
 
   const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const estado = estadoLiquidacion(settlement.status);
@@ -196,8 +197,8 @@ export default function SettlementDetail() {
                   <th className="cc-num">Cantidad</th>
                   <th className="cc-num">Humedad</th>
                   <th className="cc-num">Impurezas</th>
-                  <th className="cc-num">Calificación</th>
-                  <th className="cc-num">Castigo</th>
+                  <th className="cc-num">Calificación<Ayuda texto="Porcentaje de peso que se descuenta según la calificación del ticket de recepción (0% si no trae)." /></th>
+                  <th className="cc-num">Castigo<Ayuda texto="Rebaja al precio (no al peso): se resta del precio con el que se paga este lote." /></th>
                   <th className="cc-num">Peso neto</th>
                   <th className="cc-num">Precio</th>
                   <th className="cc-num">Subtotal</th>

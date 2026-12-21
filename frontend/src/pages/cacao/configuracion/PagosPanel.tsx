@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
 import { Rejilla, Campo, Casilla, Tarjeta } from '../ui';
 
@@ -15,7 +14,6 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
   // Monto desde el cual una liquidación solo la aprueba un administrador (vacío = sin tope).
   const [monto, setMonto] = useState('');
   const [montoGuardado, setMontoGuardado] = useState(false);
@@ -31,7 +29,7 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
   }, []);
 
   async function cambiar(valor: boolean) {
-    if (!puedeEditar) { setSoloAdmin('cambie cómo se pagan los proveedores'); return; }
+    if (!puedeEditar) return;
     setSaving(true);
     setError('');
     try {
@@ -43,7 +41,7 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
   }
 
   async function guardarMonto() {
-    if (!puedeEditar) { setSoloAdmin('cambie el monto de aprobación'); return; }
+    if (!puedeEditar) return;
     const texto = monto.trim();
     const valor = texto === '' ? null : Number(texto);
     if (valor !== null && (!Number.isFinite(valor) || valor <= 0)) { setError('El monto debe ser mayor a cero, o déjalo vacío para no poner tope'); return; }
@@ -76,14 +74,20 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
       <div style={{ maxWidth: 820 }}>
         <Tarjeta titulo="Autorización de pagos">
           <div className="cc-modal">
-            <Rejilla>
-              <Casilla checked={exige} onChange={cambiar}
-                ayuda={exige
-                  ? 'Activado: en Cuentas por pagar se solicita el pago, otra persona (administrador o gerente) lo autoriza y el administrador lo paga.'
-                  : 'Desactivado: el administrador registra el pago directo desde la cuenta por pagar.'}>
-                <strong>Los pagos a proveedores necesitan autorización</strong>
-              </Casilla>
-            </Rejilla>
+            {puedeEditar ? (
+              <Rejilla>
+                <Casilla checked={exige} onChange={cambiar}
+                  ayuda={exige
+                    ? 'Activado: en Cuentas por pagar se solicita el pago, otra persona (administrador o gerente) lo autoriza y el administrador lo paga.'
+                    : 'Desactivado: el administrador registra el pago directo desde la cuenta por pagar.'}>
+                  <strong>Los pagos a proveedores necesitan autorización</strong>
+                </Casilla>
+              </Rejilla>
+            ) : (
+              <p className="cc-nota">
+                <strong>Los pagos a proveedores {exige ? 'necesitan' : 'no necesitan'} autorización.</strong> Solo un administrador puede cambiarlo.
+              </p>
+            )}
           </div>
           <p className="cc-ayuda" style={{ marginTop: 14 }}>
             Al activarlo, lo que ya está pagado no cambia. Quien solicita un pago no puede autorizarlo él mismo.
@@ -99,18 +103,19 @@ export default function PagosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           <div className="cc-modal">
             <Rejilla>
               <Campo etiqueta="Monto desde el cual solo aprueba un administrador ($)" htmlFor="pag-monto" ancho={8}>
-                <input id="pag-monto" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Sin tope" value={monto}
+                <input id="pag-monto" disabled={!puedeEditar} type="number" inputMode="decimal" step="0.01" min="0" placeholder="Sin tope" value={monto}
                   onChange={(e) => { setMonto(e.target.value); setMontoGuardado(false); }} />
               </Campo>
-              <div className="cc-c4" style={{ alignSelf: 'end' }}>
-                <button className="auth-btn" style={{ width: '100%', minHeight: 40 }} onClick={guardarMonto} disabled={saving}>{saving ? 'Guardando...' : 'Guardar monto'}</button>
-              </div>
+              {puedeEditar && (
+                <div className="cc-c4" style={{ alignSelf: 'end' }}>
+                  <button className="auth-btn" style={{ width: '100%', minHeight: 40 }} onClick={guardarMonto} disabled={saving}>{saving ? 'Guardando...' : 'Guardar monto'}</button>
+                </div>
+              )}
             </Rejilla>
           </div>
           {montoGuardado && <p className="cc-pos" style={{ margin: '10px 0 0', fontSize: '0.85rem' }}>Monto guardado.</p>}
         </Tarjeta>
       </div>
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

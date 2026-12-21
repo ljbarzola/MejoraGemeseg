@@ -4,7 +4,6 @@ import { getUnitConfig, createUnitConfig, updateUnitConfig, deleteUnitConfig } f
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatNum } from '../utils';
 import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
 import '../cacao-tablas.css';
@@ -25,8 +24,6 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
   // Quien no puede editar ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
-  const requiere = (accion: string, fn: () => void) => (puedeEditar ? fn() : setSoloAdmin(accion));
 
   const load = () => {
     setLoading(true);
@@ -102,13 +99,13 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           Define cuánto pesa un saco en tu empresa. La unidad marcada «Por defecto» es la que se usa al registrar
           recepciones y embarques en sacos. Las toneladas (1.000 kg), los quintales (100 libras, 45,36 kg) y los kilogramos no necesitan configuración.
         </p>
-        <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiere('cree la unidad de medida', () => { resetForm(); setShowForm(true); })}><Plus size={15} aria-hidden /> Nueva unidad</button>
+        {puedeEditar && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nueva unidad</button>}
       </div>
 
       {sinSaco && (
         <div className="cc-aviso">
           <strong>Falta el peso del saco.</strong>
-          <span>Así no se puede registrar ni embarcar en sacos. Crea una unidad con lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.</span>
+          <span>{puedeEditar ? 'Así no se puede registrar ni embarcar en sacos. Crea una unidad con lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.' : 'Así no se puede registrar ni embarcar en sacos. Pide a un administrador de tu empresa que cree la unidad con lo que pesa el saco.'}</span>
         </div>
       )}
 
@@ -145,7 +142,7 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
         {loading ? (
           <div className="loading-state">Cargando unidades...</div>
         ) : unidades.length === 0 ? (
-          <div className="empty-state">Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).</div>
+          <div className="empty-state">{puedeEditar ? 'Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).' : 'Aún no hay unidades configuradas. Un administrador de tu empresa debe crear la que pesa el saco.'}</div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table cc-tabla">
@@ -154,7 +151,7 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
                   <th>Nombre</th>
                   <th className="cc-num">Peso por unidad</th>
                   <th>Por defecto</th>
-                  <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
+                  {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -165,16 +162,18 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
                     <td>
                       {u.isDefault ? (
                         <Estado tono="ok">Por defecto</Estado>
+                      ) : puedeEditar ? (
+                        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => marcarPorDefecto(u.id)}>Marcar por defecto</button>
                       ) : (
-                        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('cambie la unidad por defecto', () => marcarPorDefecto(u.id))}>Marcar por defecto</button>
+                        <span className="cc-vacio">—</span>
                       )}
                     </td>
-                    <td className="col-acciones">
+                    {puedeEditar && <td className="col-acciones">
                       <div className="tools-actions-cell">
-                        <button className="btn-secondary icon-btn" onClick={() => requiere('edite la unidad de medida', () => startEdit(u))} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-                        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => requiere('elimine la unidad de medida', () => setConfirmandoEliminar(u.id))} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
+                        <button className="btn-secondary icon-btn" onClick={() => startEdit(u)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
+                        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(u.id)} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
                       </div>
-                    </td>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -193,7 +192,6 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           onCancel={() => setConfirmandoEliminar(null)}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

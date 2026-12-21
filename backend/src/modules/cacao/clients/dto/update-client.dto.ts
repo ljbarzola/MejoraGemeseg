@@ -9,6 +9,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { IdentificacionEcuatoriana } from '../../common/identificacion.util';
 
 export class UpdateClientDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -49,5 +50,6 @@ export class UpdateClientDto {
   @Matches(/^[A-Za-z0-9-]*$/, {
     message: 'La identificación solo admite letras, números y guion',
   })
+  @IdentificacionEcuatoriana({ conPais: true })
   idNumber?: string | null;
 }

@@ -31,8 +31,12 @@ export const CLAVES_DE_DINERO = new Set([
   'precioIce',
   'montoAprobacionAdmin',
   'pagosRequierenAutorizacion',
-  // Proveedores
+  // Proveedores: saldo de anticipos y datos bancarios (a dónde se les paga)
   'advanceBalance',
+  'bank',
+  'bankAccountType',
+  'bankAccountNumber',
+  'bankAccountHolder',
 ]);
 
 const MENSAJE_PRECIO =

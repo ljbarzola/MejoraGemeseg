@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { esCedulaORucValido, MENSAJE_IDENTIFICACION } from '../common/identificacion.util';
 import {
   aNumero,
   aTexto,
@@ -55,7 +56,7 @@ const TIPOS_CUENTA: Record<string, string> = {
 export const COLUMNAS_PROVEEDORES: ColumnaImportacion[] = [
   { clave: 'name', titulo: 'Nombre', requerida: true, ancho: 34, nota: 'Nombre del proveedor (persona, finca o empresa). Hasta 120 letras.', ejemplo: 'EJEMPLO Hacienda La Esperanza' },
   { clave: 'idType', titulo: 'Tipo de identificación', ancho: 22, alias: ['Tipo de ID', 'Tipo identificacion'], lista: ['Cédula', 'RUC', 'Pasaporte', 'Otro'], nota: 'Cédula, RUC, Pasaporte u Otro. Puede quedar vacío.', ejemplo: 'Cédula' },
-  { clave: 'idNumber', titulo: 'Número de identificación', ancho: 24, alias: ['Identificación', 'Identificacion', 'Cédula/RUC', 'Cedula'], nota: 'Letras, números y guion, sin espacios, hasta 20. No se puede repetir: si ya existe, la fila se salta.', ejemplo: '0912345678' },
+  { clave: 'idNumber', titulo: 'Número de identificación', ancho: 24, alias: ['Identificación', 'Identificacion', 'Cédula/RUC', 'Cedula'], nota: 'Cédula: 10 dígitos; RUC: 13 (solo números). Pasaporte u Otro: letras, números y guion, hasta 20. No se puede repetir: si ya existe, la fila se salta.', ejemplo: '0912345678' },
   { clave: 'contact', titulo: 'Persona de contacto', ancho: 26, alias: ['Contacto'], nota: 'Hasta 120 letras.', ejemplo: 'Ana Pérez' },
   { clave: 'phone', titulo: 'Teléfono', ancho: 18, alias: ['Telefono', 'Celular'], nota: 'Hasta 40 caracteres.', ejemplo: '0991234567' },
   { clave: 'email', titulo: 'Correo', ancho: 28, alias: ['Email', 'Correo electrónico'], nota: 'Un correo válido, con @.', ejemplo: 'ana@ejemplo.com' },
@@ -149,6 +150,8 @@ export function validarProveedor(f: FilaLeida): { datos?: Proveedor; error?: str
     const num = idNum.valor.replace(/\s/g, '');
     if (num.length > 20) return { error: 'La identificación admite como máximo 20 caracteres' };
     if (!/^[A-Za-z0-9-]+$/.test(num)) return { error: 'La identificación solo admite letras, números y guion, sin espacios' };
+    // Cédula y RUC llevan 10 o 13 dígitos (si Excel le quitó el cero de la izquierda, aquí se avisa).
+    if ((p.idType === 'CEDULA' || p.idType === 'RUC') && !esCedulaORucValido(num)) return { error: MENSAJE_IDENTIFICACION };
     p.idNumber = num.toUpperCase();
   }
 

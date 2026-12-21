@@ -6,7 +6,6 @@ import {
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import FormModal from '../../../components/common/FormModal';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatNum } from '../utils';
 import { Seccion, Rejilla, Campo, Estado } from '../ui';
 import '../cacao-tablas.css';
@@ -29,8 +28,6 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
   const [eliminando, setEliminando] = useState<Punto | null>(null);
   const [errorForm, setErrorForm] = useState('');
   // Quien no puede editar ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
-  const requiere = (accion: string, fn: () => void) => (puedeEditar ? fn() : setSoloAdmin(accion));
 
   const load = () => {
     getCacaoPuntos(true)
@@ -76,7 +73,7 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           no piden punto; apenas actives uno, cada recepción deberá decir en cuál se recibió. Un punto con recepciones
           no se elimina: se desactiva y deja de ofrecerse.
         </p>
-        <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiere('agregue puntos de acopio', () => { setErrorForm(''); setNuevo(true); })}><Plus size={15} aria-hidden /> Nuevo punto de acopio</button>
+        {puedeEditar && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { setErrorForm(''); setNuevo(true); }}><Plus size={15} aria-hidden /> Nuevo punto de acopio</button>}
       </div>
 
       <ErrorBanner mensaje={error} />
@@ -86,7 +83,7 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
         {loading ? (
           <div className="loading-state">Cargando puntos de acopio...</div>
         ) : puntos.length === 0 ? (
-          <div className="empty-state">Aún no hay puntos de acopio. Las recepciones se registran sin indicar punto. Crea el primero con «Nuevo punto de acopio».</div>
+          <div className="empty-state">Aún no hay puntos de acopio. Las recepciones se registran sin indicar punto.{puedeEditar ? ' Crea el primero con «Nuevo punto de acopio».' : ''}</div>
         ) : (
           <>
             <div className="tasks-table-wrapper">
@@ -97,7 +94,7 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
                     <th>Dirección</th>
                     <th className="cc-num">Recepciones</th>
                     <th>Estado</th>
-                    <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>
+                    {puedeEditar && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -107,18 +104,18 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
                       <td style={{ opacity: p.activo ? 1 : 0.6 }}>{p.direccion || <span className="cc-vacio">—</span>}</td>
                       <td className="cc-num">{formatNum(p.recepciones, 0)}</td>
                       <td><Estado tono={p.activo ? 'ok' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Estado></td>
-                      <td className="col-acciones col-acciones--iconos">
+                      {puedeEditar && <td className="col-acciones col-acciones--iconos">
                         <div className="acciones-iconos">
                           <button className="btn-secondary icon-btn" title="Cambiar nombre y dirección" aria-label="Cambiar nombre y dirección"
-                            onClick={() => requiere('cambie puntos de acopio', () => { setErrorForm(''); setEditando(p); })}><Pencil size={14} /></button>
+                            onClick={() => { setErrorForm(''); setEditando(p); }}><Pencil size={14} /></button>
                           <button className="btn-secondary icon-btn" title={p.activo ? 'Desactivar (deja de ofrecerse)' : 'Activar'} aria-label={p.activo ? 'Desactivar' : 'Activar'}
-                            onClick={() => requiere('cambie puntos de acopio', () => ejecutar(() => updateCacaoPunto(p.id, { activo: !p.activo }), 'No se pudo cambiar el punto de acopio.'))}>
+                            onClick={() => ejecutar(() => updateCacaoPunto(p.id, { activo: !p.activo }), 'No se pudo cambiar el punto de acopio.')}>
                             {p.activo ? <EyeOff size={14} /> : <Eye size={14} />}
                           </button>
                           <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar"
-                            onClick={() => requiere('elimine puntos de acopio', () => setEliminando(p))}><Trash2 size={14} /></button>
+                            onClick={() => setEliminando(p)}><Trash2 size={14} /></button>
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -156,7 +153,6 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           }}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

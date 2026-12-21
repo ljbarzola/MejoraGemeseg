@@ -41,3 +41,7 @@ export const round2 = (n: number) =>
 
 /** Diferencia máxima que se tolera al comparar montos en dólares. */
 export const TOLERANCIA_MONTO = 0.005;
+
+/** Un monto en dólares para los mensajes: «$6,422.34» (con separador de miles y dos decimales). */
+export const usd = (n: number) =>
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

@@ -11,7 +11,7 @@ import { getUser } from '../../../services/auth.service';
 import { formatDateEc, formatMoney, formatKg, estadoLiquidacion, apiErrorMessage } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { Estado, Codigo, useAvisoExito } from '../ui';
-import { SettlementFormModal } from './SettlementForm';
+import { SettlementFormModal, type InicialLiquidacion } from './SettlementForm';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-pagos.css';
 
@@ -29,9 +29,22 @@ export default function SettlementsList() {
   const precioTxt = (porKg: number) => `$${desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
   const [params, setParams] = useSearchParams();
   // «Nueva liquidación» es una ventana encima de la lista; ?nueva=1 la abre (la ruta vieja /new redirige aquí).
+  // Desde «Liquidar» en Recepciones llegan además proveedor, lote y periodo: la ventana abre con eso ya elegido.
+  const leerInicial = (q: URLSearchParams): InicialLiquidacion | null => {
+    const proveedor = q.get('proveedor');
+    if (!proveedor) return null;
+    return { supplierId: proveedor, lotId: q.get('lote') || '', desde: q.get('desde') || '', hasta: q.get('hasta') || '' };
+  };
   const [creando, setCreando] = useState(params.get('nueva') === '1');
+  const [inicial, setInicial] = useState<InicialLiquidacion | null>(() => (params.get('nueva') === '1' ? leerInicial(params) : null));
   useEffect(() => {
-    if (params.get('nueva') === '1') { setCreando(true); params.delete('nueva'); setParams(params, { replace: true }); }
+    if (params.get('nueva') === '1') {
+      setInicial(leerInicial(params));
+      setCreando(true);
+      ['nueva', 'proveedor', 'lote', 'desde', 'hasta'].forEach((k) => params.delete(k));
+      setParams(params, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params, setParams]);
   const [settlements, setSettlements] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -241,9 +254,11 @@ export default function SettlementsList() {
       )}
       {creando && (
         <SettlementFormModal
-          onClose={() => setCreando(false)}
+          inicial={inicial}
+          onClose={() => { setCreando(false); setInicial(null); }}
           onCreated={(id) => {
             setCreando(false);
+            setInicial(null);
             exito.mostrar(
               <>Liquidación <Codigo>{codigoLiq(id)}</Codigo> creada. Queda por aprobar: la cuenta por pagar nace cuando un gerente la apruebe.</>,
               <button type="button" className="enlace-tabla" onClick={() => navigate(`/cacao/settlements/${id}`, { state: { from: '/cacao/settlements' } })}>Ver detalle</button>,
