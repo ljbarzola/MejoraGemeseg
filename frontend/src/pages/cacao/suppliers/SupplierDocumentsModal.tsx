@@ -8,6 +8,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage } from '../utils';
 import { Seccion, Rejilla, Campo } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 
 const MAX_MB = 10;
 
@@ -90,6 +91,28 @@ export default function SupplierDocumentsModal({
     }
   }
 
+  // Documentos guardados con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const t = useTablaCacao<SupplierDocument>({
+    clave: 'proveedor-documentos',
+    filas: docs,
+    idFila: (d) => d.id,
+    anchoAcciones: 100,
+    principal: { key: 'documento', ancho: 230, label: 'Documento', filtro: { tipo: 'texto', getValue: (d) => d.name }, orden: (d) => d.name, excel: { titulo: 'Documento', valor: (d) => d.name }, celda: (d) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}><FileText size={16} color="#718096" aria-hidden /><span className="truncate">{d.name}</span></span> },
+    columnas: [
+      { key: 'tamano', ancho: 100, anchoExacto: true, derecha: true, label: 'Tamaño', filtro: { tipo: 'numero', getValue: (d) => d.size, formato: (n: number) => tamano(n) }, orden: (d) => d.size, excel: { titulo: 'Tamaño (bytes)' }, celda: (d) => tamano(d.size) },
+      { key: 'subido', ancho: 120, anchoExacto: true, derecha: true, label: 'Subido', filtro: { tipo: 'fecha', getValue: (d) => d.createdAt }, orden: (d) => new Date(d.createdAt).getTime(), excel: { tipo: 'fecha', titulo: 'Subido' }, celda: (d) => new Date(d.createdAt).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }) },
+    ],
+    acciones: (d) => (
+      <div className="tools-actions-cell">
+        <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title={`Abrir ${d.name}`} aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
+        {puedeEditar && (
+          <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
+            onClick={() => setBorrando(d)} title={`Eliminar ${d.name}`} aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
+        )}
+      </div>
+    ),
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-md cc-modal" role="dialog" aria-modal="true" aria-label={`Documentos de ${supplierName}`} onClick={(e) => e.stopPropagation()}>
@@ -124,36 +147,10 @@ export default function SupplierDocumentsModal({
             ) : docs.length === 0 ? (
               <div className="empty-state">{puedeEditar ? 'Este proveedor todavía no tiene documentos. Elige un archivo arriba para agregar el primero.' : 'Este proveedor todavía no tiene documentos. Un administrador de tu empresa puede agregarlos.'}</div>
             ) : (
-              <div className="tasks-table-wrapper">
-                <table className="tasks-table">
-                  <thead>
-                    <tr>
-                      <th>Documento</th>
-                      <th className="cc-num">Tamaño</th>
-                      <th>Subido</th>
-                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {docs.map((d) => (
-                      <tr key={d.id}>
-                        <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}><FileText size={16} color="#718096" aria-hidden /><span className="truncate">{d.name}</span></span></td>
-                        <td className="cc-num">{tamano(d.size)}</td>
-                        <td className="cc-num">{new Date(d.createdAt).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
-                        <td className="col-acciones col-acciones--ancha">
-                          <div className="tools-actions-cell">
-                            <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title={`Abrir ${d.name}`} aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
-                            {puedeEditar && (
-                              <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                                onClick={() => setBorrando(d)} title={`Eliminar ${d.name}`} aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+                {t.tabla}
+              </>
             )}
           </Seccion>
         </div>

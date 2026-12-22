@@ -115,6 +115,7 @@ export function useTablaCacao<T>({
   direccionInicial = 'asc',
   idFila,
   estiloFila,
+  pie,
 }: {
   /** Nombre único de la tabla: guarda por persona qué columnas ve (`columnas:cacao-<clave>`). */
   clave: string;
@@ -132,6 +133,12 @@ export function useTablaCacao<T>({
   idFila: (fila: T) => string | number;
   /** Estilo de toda la fila (p. ej. fondo verde en una fijación ya hecha). */
   estiloFila?: (fila: T) => CSSProperties | undefined;
+  /**
+   * Fila de totales al pie de la tabla (kárdex, líneas de una liquidación, lotes de un embarque). La etiqueta («Total»)
+   * va en la columna principal y cada columna visible pinta lo que diga `celdas[key]` (vacío si no tiene). La función
+   * recibe las filas que se ven (con búsqueda y filtros) y todas las filas: cada pantalla elige cuál sumar.
+   */
+  pie?: { etiqueta?: ReactNode; celdas: Record<string, (visibles: T[], todas: T[]) => ReactNode> };
 }) {
   const verDinero = usePerm().canView('CACAO_PAGOS');
   // Si ninguna fila tiene acciones para esta persona (p. ej. la báscula), la columna no se pinta ni su sombra.
@@ -306,6 +313,21 @@ export function useTablaCacao<T>({
           {acciones && <div className="cc-tarjeta-acciones">{acciones(f)}</div>}
         </article>
       ))}
+      {pie && ordenadas.length > 0 && (
+        <article className="cc-tarjeta">
+          <div className="cc-tarjeta-cab">
+            <span className="cc-tarjeta-etq">{pie.etiqueta ?? 'Total'}</span>
+          </div>
+          <dl className="cc-tarjeta-datos">
+            {visibles.filter((c) => pie.celdas[c.key]).map((c) => (
+              <div key={c.key} className="cc-tarjeta-par">
+                <dt>{c.label}</dt>
+                <dd className={c.derecha ? 'cc-num' : undefined}><strong>{pie.celdas[c.key](ordenadas, filas)}</strong></dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      )}
     </div>
   );
 
@@ -346,6 +368,17 @@ export function useTablaCacao<T>({
             </tr>
           ))}
         </tbody>
+        {pie && ordenadas.length > 0 && (
+          <tfoot>
+            <tr>
+              <td>{pie.etiqueta ?? 'Total'}</td>
+              {visibles.map((c) => (
+                <td key={c.key} className={c.derecha ? 'cc-num' : undefined}>{pie.celdas[c.key]?.(ordenadas, filas) ?? null}</td>
+              ))}
+              {acciones && <td className="col-acciones col-acciones--ancha no-print" />}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
     </>

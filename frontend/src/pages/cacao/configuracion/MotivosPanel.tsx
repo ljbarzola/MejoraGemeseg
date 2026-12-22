@@ -8,6 +8,7 @@ import PromptDialog from '../../../components/common/PromptDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage } from '../utils';
 import { Rejilla, Campo, Estado, Tarjeta } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-tablas.css';
 
 interface Motivo { id: number; tipo: TipoMotivo; nombre: string; activo: boolean }
@@ -73,6 +74,30 @@ function ListaMotivos({ tipo, titulo, ayuda, puedeEditar }: { tipo: TipoMotivo; 
     await ejecutar(async () => { await createCacaoMotivo({ tipo, nombre }); setNuevo(''); }, 'No se pudo agregar el motivo. Inténtalo de nuevo.');
   }
 
+  // «Columnas»: el motivo es lo principal; el estado se puede ocultar o mover.
+  const t = useTablaCacao<Motivo>({
+    clave: `motivos-${tipo.toLowerCase()}`,
+    filas: motivos,
+    idFila: (m) => m.id,
+    anchoAcciones: 130,
+    principal: { key: 'motivo', ancho: 220, anchoExacto: true, label: 'Motivo', filtro: { tipo: 'texto', getValue: (m) => m.nombre }, orden: (m) => m.nombre, celda: (m) => <span style={{ opacity: m.activo ? 1 : 0.6 }}>{m.nombre}</span> },
+    columnas: [
+      { key: 'estado', ancho: 110, anchoExacto: true, label: 'Estado', filtro: { tipo: 'valores', getValues: (m) => (m.activo ? 'Activo' : 'Desactivado') }, orden: (m) => (m.activo ? 'Activo' : 'Desactivado'), celda: (m) => <Estado tono={m.activo ? 'ok' : 'neutro'}>{m.activo ? 'Activo' : 'Desactivado'}</Estado> },
+    ],
+    acciones: puedeEditar ? (m) => (
+      <div className="acciones-iconos">
+        <button className="btn-secondary icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre"
+          onClick={() => setRenombrando(m)}><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" title={m.activo ? 'Desactivar (deja de ofrecerse)' : 'Activar'} aria-label={m.activo ? 'Desactivar' : 'Activar'}
+          onClick={() => ejecutar(() => updateCacaoMotivo(m.id, { activo: !m.activo }), 'No se pudo cambiar el motivo.')}>
+          {m.activo ? <EyeOff size={14} /> : <Eye size={14} />}
+        </button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar"
+          onClick={() => setEliminando(m)}><Trash2 size={14} /></button>
+      </div>
+    ) : undefined,
+  });
+
   return (
     <div>
     <Tarjeta titulo={titulo}>
@@ -97,37 +122,10 @@ function ListaMotivos({ tipo, titulo, ayuda, puedeEditar }: { tipo: TipoMotivo; 
       ) : motivos.length === 0 ? (
         <div className="empty-state" style={{ padding: "14px 0", fontSize: "0.85rem" }}>Aún no hay motivos. Mientras tanto, el motivo se escribe a mano.</div>
       ) : (
-        <div className="tasks-table-wrapper">
-          <table className="tasks-table cc-tabla">
-            <thead>
-              <tr>
-                <th>Motivo</th>
-                <th>Estado</th>
-                {puedeEditar && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
-              </tr>
-            </thead>
-            <tbody>
-              {motivos.map((m) => (
-                <tr key={m.id}>
-                  <td style={{ opacity: m.activo ? 1 : 0.6 }}>{m.nombre}</td>
-                  <td><Estado tono={m.activo ? 'ok' : 'neutro'}>{m.activo ? 'Activo' : 'Desactivado'}</Estado></td>
-                  {puedeEditar && <td className="col-acciones col-acciones--iconos">
-                    <div className="acciones-iconos">
-                      <button className="btn-secondary icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre"
-                        onClick={() => setRenombrando(m)}><Pencil size={14} /></button>
-                      <button className="btn-secondary icon-btn" title={m.activo ? 'Desactivar (deja de ofrecerse)' : 'Activar'} aria-label={m.activo ? 'Desactivar' : 'Activar'}
-                        onClick={() => ejecutar(() => updateCacaoMotivo(m.id, { activo: !m.activo }), 'No se pudo cambiar el motivo.')}>
-                        {m.activo ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                      <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar"
-                        onClick={() => setEliminando(m)}><Trash2 size={14} /></button>
-                    </div>
-                  </td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{t.selectorColumnas}</div>
+          {t.tabla}
+        </>
       )}
     </Tarjeta>
 

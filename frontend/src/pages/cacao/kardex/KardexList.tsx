@@ -4,6 +4,7 @@ import { getKardex, getLots } from '../../../services/cacao.service';
 import { formatDateEc, formatMoney, unitarioKardex, valorKardex, formatKg, formatNum } from '../utils';
 import PageHeader from '../../../components/common/PageHeader';
 import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-ux-flujos.css';
 
 
@@ -74,46 +75,6 @@ export default function KardexList() {
   const totalEntradas = entradaRows.reduce((s, e) => s + e.quantity, 0);
   const totalSalidas = salidaRows.reduce((s, e) => s + e.quantity, 0);
 
-  const filas = (rows: KardexEntry[]) => rows.map((e) => (
-    <tr key={e.id}>
-      <td>{formatDateEc(e.date)}</td>
-      <td className="cc-texto">{e.reference}</td>
-      <td className="cc-num">{formatNum(e.quantity, 4)}</td>
-      <td className="cc-num">{unitarioKardex(e.unitCost)}</td>
-      <td className="cc-num">{valorKardex(e.totalCost, e.unitCost)}</td>
-    </tr>
-  ));
-  const tabla = (titulo: string, rows: KardexEntry[], total: number, vacio: string) => (
-    <Tarjeta titulo={`${titulo}${rows.length > 0 ? ` (${rows.length})` : ''}`}>
-      {rows.length === 0 ? (
-        <div className="cc-kx-vacio">{vacio}</div>
-      ) : (
-        <div className="cc-tabla-ficha tasks-table-wrapper">
-          <table className="tasks-table">
-            <thead>
-              <tr>
-                <th>Fecha</th>
-                <th className="cc-texto">Concepto</th>
-                <th className="cc-num">Cantidad (kg)</th>
-                <th className="cc-num">Vr. unitario</th>
-                <th className="cc-num">Vr. total</th>
-              </tr>
-            </thead>
-            <tbody>{filas(rows)}</tbody>
-            <tfoot>
-              <tr>
-                <td colSpan={2}>Total</td>
-                <td className="cc-num">{formatNum(total, 4)}</td>
-                <td />
-                <td className="cc-num">{rows.some((e) => e.unitCost > 0) ? formatMoney(rows.reduce((s, e) => s + e.totalCost, 0)) : '—'}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
-    </Tarjeta>
-  );
-
   return (
     <div className="page-container">
       <PageHeader eyebrow="Cacao" title="Kárdex de inventario" onVolver={() => navigate(location.state?.from || '/cacao')} description="El kárdex es la libreta de un lote: cada entrada y salida de cacao, con su saldo. Elige un lote para verla." />
@@ -166,8 +127,8 @@ export default function KardexList() {
                 <div className="cc-ficha-tarjeta"><div className="empty-state">Este lote todavía no tiene movimientos.</div></div>
               ) : (
                 <div className="cc-kx-dos" style={{ marginTop: 16 }}>
-                  {tabla('Entradas', entradaRows, totalEntradas, 'Sin entradas registradas.')}
-                  {tabla('Salidas', salidaRows, totalSalidas, 'Sin salidas registradas.')}
+                  <TablaKardex clave="kardex-entradas" titulo="Entradas" rows={entradaRows} total={totalEntradas} vacio="Sin entradas registradas." />
+                  <TablaKardex clave="kardex-salidas" titulo="Salidas" rows={salidaRows} total={totalSalidas} vacio="Sin salidas registradas." />
                 </div>
               )}
               {entriesSorted.length > 0 && (
@@ -184,5 +145,45 @@ export default function KardexList() {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Una de las dos tablas del kárdex de un lote (entradas o salidas), con su botón «Columnas» y su fila de total.
+ * Es un componente aparte porque cada tabla guarda sus propias columnas (`cacao-kardex-entradas` / `cacao-kardex-salidas`).
+ * Los valores se muestran como hasta hoy (`unitarioKardex` / `valorKardex`); el total no cambia con los filtros.
+ */
+function TablaKardex({ clave, titulo, rows, total, vacio }: { clave: string; titulo: string; rows: KardexEntry[]; total: number; vacio: string }) {
+  const hayValor = rows.some((e) => e.unitCost > 0);
+  const t = useTablaCacao<KardexEntry>({
+    clave,
+    filas: rows,
+    idFila: (e) => e.id,
+    principal: { key: 'fecha', ancho: 88, anchoExacto: true, label: 'Fecha', filtro: { tipo: 'fecha', getValue: (e) => e.date }, orden: (e) => new Date(e.date).getTime(), excel: { tipo: 'fecha' }, celda: (e) => formatDateEc(e.date) },
+    columnas: [
+      { key: 'concepto', ancho: 96, anchoExacto: true, label: 'Concepto', clase: 'cc-texto', filtro: { tipo: 'texto', getValue: (e) => e.reference }, orden: (e) => e.reference, celda: (e) => e.reference },
+      { key: 'cantidad', ancho: 84, anchoExacto: true, derecha: true, label: 'Cantidad (kg)', filtro: { tipo: 'numero', getValue: (e) => e.quantity }, orden: (e) => e.quantity, excel: { titulo: 'Cantidad (kg)' }, celda: (e) => formatNum(e.quantity, 4) },
+      { key: 'unitario', ancho: 76, anchoExacto: true, derecha: true, label: 'Vr. unitario', filtro: { tipo: 'numero', getValue: (e) => e.unitCost }, orden: (e) => e.unitCost, excel: { titulo: 'Vr. unitario ($)' }, celda: (e) => unitarioKardex(e.unitCost) },
+      { key: 'valor', ancho: 84, anchoExacto: true, derecha: true, label: 'Vr. total', filtro: { tipo: 'numero', getValue: (e) => e.totalCost }, orden: (e) => e.totalCost, excel: { titulo: 'Vr. total ($)' }, celda: (e) => valorKardex(e.totalCost, e.unitCost) },
+    ],
+    pie: {
+      etiqueta: 'Total',
+      celdas: {
+        cantidad: () => formatNum(total, 4),
+        valor: (_v, todas) => (hayValor ? formatMoney(todas.reduce((s, e) => s + e.totalCost, 0)) : '—'),
+      },
+    },
+  });
+  return (
+    <Tarjeta titulo={`${titulo}${rows.length > 0 ? ` (${rows.length})` : ''}`}>
+      {rows.length === 0 ? (
+        <div className="cc-kx-vacio">{vacio}</div>
+      ) : (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+          <div className="cc-tabla-ficha">{t.tabla}</div>
+        </>
+      )}
+    </Tarjeta>
   );
 }

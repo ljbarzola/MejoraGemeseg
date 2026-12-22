@@ -5,8 +5,9 @@ import { getUser } from '../../../services/auth.service';
 import { Download } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import { formatDateEc, formatKg, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
-import { Tarjeta, Ficha, Par, Estado, Codigo, Ayuda, NoEncontrado, esIdValido, useAvisoExito } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, useAvisoExito } from '../ui';
 import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-pagos.css';
 import { useCompany } from '../../../contexts/ThemeContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
@@ -42,10 +43,69 @@ export default function SettlementDetail() {
     return () => { document.title = 'GEMESEG Mejora'; };
   }, [settlement, theme.name]);
 
+  const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Precio con el que se paga el lote: el pactado menos la rebaja por calidad (nunca bajo cero), igual que en el servidor.
+  const precioFinal = (sl: any) => Math.max(0, (sl.unitCost || 0) - (sl.qualityPunishment || 0));
+  const unidadAbrev = unidad === 'QQ' ? 'qq' : 'kg';
+  const dec = unidad === 'QQ' ? 2 : 4;
+  const precioNum = (porKg: number) => '$' + desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+  const subtotal = (sl: any) => sl.amount ?? sl.quantity * sl.unitCost;
+
+  // Líneas de la liquidación con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const t = useTablaCacao<any>({
+    clave: 'liquidacion-lineas',
+    filas: settlement?.lots ?? [],
+    idFila: (sl) => sl.id,
+    principal: { key: 'lote', ancho: 150, anchoExacto: true, label: 'Lote', filtro: { tipo: 'texto', getValue: (sl) => sl.lot?.code }, orden: (sl) => sl.lot?.code, excel: { titulo: 'Lote', valor: (sl) => `${sl.lot?.code ?? ''} ${sl.lot?.quality?.name ?? ''}`.trim() }, celda: (sl) => <><Codigo>{sl.lot?.code}</Codigo><span className="cp-celda-pie" style={{ textAlign: 'left' }}>{sl.lot?.quality?.name || ''}</span></> },
+    columnas: [
+      { key: 'pesoBruto', ancho: 115, anchoExacto: true, derecha: true, label: 'Peso bruto', ayuda: 'Lo que pesó el lote al recibirlo, antes de descontar nada.', filtro: { tipo: 'numero', getValue: (sl) => sl.quantity }, orden: (sl) => sl.quantity, excel: { titulo: 'Peso bruto (kg)' }, celda: (sl) => formatKg(sl.quantity) },
+      {
+        key: 'humedad', ancho: 110, anchoExacto: true, derecha: true, label: 'Humedad', ayuda: 'Se descuenta completa del peso: con 8 %, 8 kg por cada 100 kg.',
+        filtro: { tipo: 'numero', getValue: (sl) => sl.humidityPct }, orden: (sl) => sl.humidityPct, excel: { titulo: 'Humedad (%)' },
+        celda: (sl) => (<>
+          {sl.humidityPct != null ? `${sl.humidityPct}%` : '—'}
+          {sl.measured && <span className="cp-celda-pie" style={{ color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : undefined }}>Medido {sl.measured.humidityPct}%</span>}
+        </>),
+      },
+      {
+        key: 'impurezas', ancho: 110, anchoExacto: true, derecha: true, label: 'Impurezas',
+        filtro: { tipo: 'numero', getValue: (sl) => sl.impurityPct }, orden: (sl) => sl.impurityPct, excel: { titulo: 'Impurezas (%)' },
+        celda: (sl) => (<>
+          {sl.impurityPct != null ? `${sl.impurityPct}%` : '—'}
+          {sl.measured && <span className="cp-celda-pie" style={{ color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : undefined }}>Medido {sl.measured.impurityPct}%</span>}
+        </>),
+      },
+      // Calificación y rebaja en una sola columna (ronda 7): a 1440 px la tabla ya no corta «Subtotal».
+      {
+        key: 'calidad', ancho: 140, anchoExacto: true, derecha: true, label: 'Calidad', ayuda: 'Calificación: % del peso que no se paga por la calidad del grano. Rebaja: lo que se resta del precio pactado por cada quintal.',
+        orden: (sl) => sl.ratingPct ?? 0,
+        excel: { titulo: 'Calidad', valor: (sl) => [sl.ratingPct ? `Calif. ${sl.ratingPct}%` : '', sl.qualityPunishment ? `Rebaja ${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : ''].filter(Boolean).join(' · ') },
+        celda: (sl) => (
+          <span title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>
+            {!sl.ratingPct && !sl.qualityPunishment && <span className="cc-vacio">—</span>}
+            {sl.ratingPct ? <span style={{ display: 'block' }}>Calif. {sl.ratingPct}%</span> : null}
+            {sl.qualityPunishment ? <span style={{ display: 'block' }}>Rebaja {precioNum(sl.qualityPunishment)}/{unidadAbrev}</span> : null}
+          </span>
+        ),
+      },
+      { key: 'pesoPagable', ancho: 120, anchoExacto: true, derecha: true, label: 'Peso pagable', ayuda: 'Peso bruto menos humedad, impurezas y calificación: es el que se paga.', filtro: { tipo: 'numero', getValue: (sl) => sl.netKg }, orden: (sl) => sl.netKg, excel: { titulo: 'Peso pagable (kg)' }, celda: (sl) => (sl.netKg != null ? formatKg(sl.netKg) : '—') },
+      {
+        key: 'precioFinal', ancho: 130, anchoExacto: true, derecha: true, label: 'Precio final', ayuda: 'Precio pactado menos la rebaja de precio: es con el que se paga el lote.',
+        orden: (sl) => precioFinal(sl), excel: { titulo: 'Precio final ($/kg)', valor: (sl) => precioFinal(sl) },
+        celda: (sl) => (
+          <span title={precioEnAmbas(precioFinal(sl), unidad)}>
+            <strong>{precioNum(precioFinal(sl))}</strong><span className="cc-sub">/{unidadAbrev}</span>
+            {sl.qualityPunishment > 0 && <span className="cp-celda-pie" title={precioEnAmbas(sl.unitCost, unidad)}>Pactado {precioNum(sl.unitCost)}</span>}
+          </span>
+        ),
+      },
+      { key: 'subtotal', ancho: 120, anchoExacto: true, derecha: true, label: 'Subtotal', ayuda: 'Peso pagable por precio final.', filtro: { tipo: 'numero', getValue: (sl) => subtotal(sl), formato: (n: number) => fmt(n) }, orden: (sl) => subtotal(sl), excel: { titulo: 'Subtotal ($)' }, celda: (sl) => <strong>{fmt(subtotal(sl))}</strong> },
+    ],
+  });
+
   if (loading) return <div className="loading-state">Cargando liquidación...</div>;
   if (!settlement) return <NoEncontrado titulo="Liquidación no encontrada" mensaje="Esta liquidación no existe o ya no está disponible. Revisa el enlace o búscala en la lista." volverA="/cacao/settlements" volverTexto="Volver a Liquidaciones" />;
 
-  const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const estado = estadoLiquidacion(settlement.status);
   const code = `LIQ-${String(settlement.id).padStart(4, '0')}`;
   // Lo que realmente se le debe pagar: el valor del cacao menos el anticipo que se le descontó.
@@ -76,11 +136,6 @@ export default function SettlementDetail() {
     }
   }
 
-  // Precio con el que se paga el lote: el pactado menos la rebaja por calidad (nunca bajo cero), igual que en el servidor.
-  const precioFinal = (sl: any) => Math.max(0, (sl.unitCost || 0) - (sl.qualityPunishment || 0));
-  const unidadAbrev = unidad === 'QQ' ? 'qq' : 'kg';
-  const dec = unidad === 'QQ' ? 2 : 4;
-  const precioNum = (porKg: number) => '$' + desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
   const selectorUnidad = (
     <span className="cc-precio-unidad no-print" role="group" aria-label="Unidad de los precios" title="Unidad en que se muestran los precios">
       <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
@@ -189,54 +244,11 @@ export default function SettlementDetail() {
         )}
       </Tarjeta>
 
-      <Tarjeta titulo="Lotes incluidos" acciones={selectorUnidad}>
+      <Tarjeta titulo="Lotes incluidos" acciones={<span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>{selectorUnidad}{!!settlement.lots?.length && t.selectorColumnas}</span>}>
         {!settlement.lots?.length ? (
           <div className="empty-state">No hay lotes en esta liquidación.</div>
         ) : (
-          <div className="tasks-table-wrapper cp-tabla-detalle">
-            <table className="tasks-table">
-              <thead>
-                <tr>
-                  <th>Lote</th>
-                  <th className="cc-num">Peso bruto<Ayuda texto="Lo que pesó el lote al recibirlo, antes de descontar nada." /></th>
-                  <th className="cc-num">Humedad<Ayuda texto="Se descuenta completa del peso: con 8 %, 8 kg por cada 100 kg." /></th>
-                  <th className="cc-num">Impurezas</th>
-                  {/* Calificación y rebaja en una sola columna (ronda 7): a 1440 px la tabla ya no corta «Subtotal». */}
-                  <th className="cc-num">Calidad<Ayuda texto="Calificación: % del peso que no se paga por la calidad del grano. Rebaja: lo que se resta del precio pactado por cada quintal." /></th>
-                  <th className="cc-num">Peso pagable<Ayuda texto="Peso bruto menos humedad, impurezas y calificación: es el que se paga." /></th>
-                  <th className="cc-num">Precio final<Ayuda texto="Precio pactado menos la rebaja de precio: es con el que se paga el lote." /></th>
-                  <th className="cc-num">Subtotal<Ayuda texto="Peso pagable por precio final." /></th>
-                </tr>
-              </thead>
-              <tbody>
-                {settlement.lots.map((sl: any) => (
-                  <tr key={sl.id}>
-                    <td><Codigo>{sl.lot?.code}</Codigo><span className="cp-celda-pie" style={{ textAlign: 'left' }}>{sl.lot?.quality?.name || ''}</span></td>
-                    <td className="cc-num">{formatKg(sl.quantity)}</td>
-                    <td className="cc-num">
-                      {sl.humidityPct != null ? `${sl.humidityPct}%` : '—'}
-                      {sl.measured && <span className="cp-celda-pie" style={{ color: sl.humidityPct < sl.measured.humidityPct ? '#b7791f' : undefined }}>Medido {sl.measured.humidityPct}%</span>}
-                    </td>
-                    <td className="cc-num">
-                      {sl.impurityPct != null ? `${sl.impurityPct}%` : '—'}
-                      {sl.measured && <span className="cp-celda-pie" style={{ color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : undefined }}>Medido {sl.measured.impurityPct}%</span>}
-                    </td>
-                    <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>
-                      {!sl.ratingPct && !sl.qualityPunishment && <span className="cc-vacio">—</span>}
-                      {sl.ratingPct ? <span style={{ display: 'block' }}>Calif. {sl.ratingPct}%</span> : null}
-                      {sl.qualityPunishment ? <span style={{ display: 'block' }}>Rebaja {precioNum(sl.qualityPunishment)}/{unidadAbrev}</span> : null}
-                    </td>
-                    <td className="cc-num">{sl.netKg != null ? `${formatKg(sl.netKg)}` : '—'}</td>
-                    <td className="cc-num" title={precioEnAmbas(precioFinal(sl), unidad)}>
-                      <strong>{precioNum(precioFinal(sl))}</strong><span className="cc-sub">/{unidadAbrev}</span>
-                      {sl.qualityPunishment > 0 && <span className="cp-celda-pie" title={precioEnAmbas(sl.unitCost, unidad)}>Pactado {precioNum(sl.unitCost)}</span>}
-                    </td>
-                    <td className="cc-num"><strong>{fmt(sl.amount ?? sl.quantity * sl.unitCost)}</strong></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <div className="cp-tabla-detalle">{t.tabla}</div>
         )}
         {!!settlement.lots?.length && (
           <p className="cc-nota" style={{ margin: '10px 0 0' }}>La humedad se descuenta por completo del peso (con 8 %, se restan 8 kg por cada 100 kg): es agua y no se paga como cacao. Se usó lo que midió la báscula en cada entrega; si no hubo medición, el porcentaje de la calidad.</p>

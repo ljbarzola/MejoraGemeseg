@@ -134,12 +134,12 @@ export function valorarKardex<
   // Última línea (la de saldo) de cada lote con precio: absorbe los centavos de redondeo, como se cuadra un asiento.
   // Su saldo es el valor exacto del lote y su movimiento es la diferencia con el saldo de la línea anterior, así
   // saldo anterior ± movimiento = saldo en todas las filas y el saldo final es lo pagado menos lo que salió.
-  const tiempo = (f: T) => new Date((f as any).date ?? 0).getTime();
   const porLote = new Map<number, T[]>();
   for (const f of filas) porLote.set(f.lotId, [...(porLote.get(f.lotId) ?? []), f]);
   const ultima = new Map<T, T | undefined>(); // última fila → la anterior
   for (const lista of porLote.values()) {
-    const orden = [...lista].sort((a, b) => tiempo(a) - tiempo(b) || ((a as any).id ?? 0) - ((b as any).id ?? 0));
+    // Por id: es el orden en que se calcularon los saldos guardados (la fecha de un embarque no lleva hora).
+    const orden = [...lista].sort((a, b) => ((a as any).id ?? 0) - ((b as any).id ?? 0));
     const ult = orden[orden.length - 1];
     if (ult) ultima.set(ult, orden[orden.length - 2]);
   }
@@ -149,12 +149,12 @@ export function valorarKardex<
     const fila = {
       ...f,
       unitCost: r4(v.costoKg),
-      totalCost: r2(f.quantity * v.costoKg),
-      balanceCost: r2(f.balanceQty * v.costoKg),
+      totalCost: r2(f.quantity * costoKgValorar(v)),
+      balanceCost: r2(f.balanceQty * costoKgValorar(v)),
     };
     if (v.costoKgExacto > 0 && ultima.has(f)) {
       const anterior = ultima.get(f);
-      const saldoAnterior = anterior ? r2(anterior.balanceQty * v.costoKg) : 0;
+      const saldoAnterior = anterior ? r2(anterior.balanceQty * costoKgValorar(v)) : 0;
       fila.balanceCost = valorSaldo(v, f.balanceQty);
       fila.totalCost = r2(Math.abs(fila.balanceCost - saldoAnterior));
     }

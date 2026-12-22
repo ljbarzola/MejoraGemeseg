@@ -84,7 +84,7 @@ export default function AnticiposPage() {
     idFila: (f) => f.supplierId,
     ordenInicial: 'saldo',
     direccionInicial: 'desc',
-    principal: { key: 'proveedor', ancho: 210, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (f) => f.nombre }, orden: (f) => f.nombre, celda: (f) => f.nombre },
+    principal: { key: 'proveedor', ancho: 260, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (f) => f.nombre }, orden: (f) => f.nombre, celda: (f) => f.nombre },
     columnas: [
       { key: 'saldo', ancho: 130, label: 'Saldo', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.saldo, formato: (n: number) => formatMoney(n) }, orden: (f) => f.saldo, excel: { tipo: 'moneda', titulo: 'Saldo a favor ($)' }, celda: (f) => <strong className={f.saldo > 0 ? 'cc-pos' : 'cc-vacio'}>{formatMoney(f.saldo)}</strong> },
       { key: 'anticipado', ancho: 110, label: 'Anticipado', derecha: true, filtro: { tipo: 'numero', getValue: (f) => f.anticipado, formato: (n: number) => formatMoney(n) }, orden: (f) => f.anticipado, excel: { tipo: 'moneda', titulo: 'Anticipado ($)' }, celda: (f) => formatMoney(f.anticipado) },

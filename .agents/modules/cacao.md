@@ -249,3 +249,13 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - `valorarKardex`: en un lote liquidado, la última línea (la de saldo) absorbe los centavos: su saldo es el valor exacto y su movimiento la diferencia con el saldo anterior.
 - Comprobado por API: 10 lotes liquidados, valor = total de la liquidación (con salidas: pagado − salidas = saldo); Σ lotes = Σ kárdex = panel = 136,242.82.
 - `GET /companies/domain/:d` responde 200 con `null` si ninguna empresa usa el dominio (antes 404 en el login); `getCompanyByDomain` devuelve `Company | null`.
+
+### Ronda 8 (2026-12-22)
+- **Centavos:** el precio por kg se guarda con 10 decimales (set-price DTO; la pantalla ya mandaba 10) y el castigo de la liquidación también. Monto = kg pagables × $/kg exacto, redondeado al centavo una sola vez (= kg ÷ 45.359237 × $/qq). Todo lote (liquidado o no) se valora con `costoKgExacto` (`costoKgValorar`); el de 4 decimales solo se muestra. Kárdex: movimientos y saldos con el costo exacto; la última fila (por id) absorbe los centavos. Kárdex ordenado por id (orden en que se calcularon los saldos; la fecha del embarque no lleva hora).
+- Lotes expone `costoKgEmbarque` (6 decimales, el que guarda shipments.service); el borrador del embarque lo usa y aplica la misma regla de «lote completo», así borrador = guardado.
+- Datos guardados no se reescribieron. Cambian solo valores calculados al leer: lotes provisionales LOTE-03 (+0.06), 10 (+0.25), 18 (−0.02), 36 (−0.01).
+- **Kárdex sin precio:** «Sin precio» y «—» (`unitarioKardex`/`valorKardex` en utils). Inventario: `textoSinPrecio` («sin contar N kg sin precio») en panel, Lotes (línea nueva) y Reportes; Reportes suma lotes al centavo como el panel.
+- **RUC/cédula:** `common/identificacion.util.ts` y su copia del front: cédula módulo 10, RUC persona natural (cédula + establecimiento), sociedades solo forma (provincia, tercer dígito, establecimiento ≠ 000; el módulo 11 NO se exige porque el SRI emite RUC nuevos que no lo cumplen). Repetido → 409 «Este RUC ya es de X», junto al campo.
+- **Unidad de precio:** `useUnidadPrecio` = cómo se VEN los precios (preferencia por usuario `columnas:cacao-unidad-precio`), `useUnidadEscritura` = unidad de un formulario. `SelectorUnidadPrecio` en Recepciones, Lotes y Embarques; la liquidación usa la de escritura.
+- Estados: «En aprobación» (liquidación PENDING, `porAprobarKg`/`valorEnAprobacion`), «Excluida» (antes «No liquidar» como estado).
+- Gerente: sigue viendo Administración y Permisos (decisión de Leidy de la ronda 5); no se cambió.

@@ -281,7 +281,7 @@ export default function LotDetail() {
                       {/* Saldo */}
                       <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty, 4)}</td>
                       {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
-                      {conDinero && <td className="cc-num">{k.unitCost > 0 ? formatUnitario(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0) : 'Sin precio'}</td>}
+                      {conDinero && <td className="cc-num">{k.unitCost > 0 ? (k.balanceQty > 0 ? formatUnitario(k.balanceCost / k.balanceQty) : '—') : 'Sin precio'}</td>}
                       {conDinero && <td className="cc-num cc-saldo">{valorKardex(k.balanceCost, k.unitCost)}</td>}
                     </tr>
                   );

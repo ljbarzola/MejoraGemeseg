@@ -7,7 +7,8 @@ import { getLots } from '../../../services/cacao.service';
 import { useTablaCacao } from '../useTablaCacao';
 import { SelectorUnidadPrecio, useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { Codigo, Estado, type Tono } from '../ui';
-import { formatNum, formatKg, formatMoney, valorPagableLote, rotuloValorLote } from '../utils';
+import { formatNum, formatKg, formatMoney, valorPagableLote, rotuloValorLote, textoSinPrecio } from '../utils';
+import { usePerm } from '../../../contexts/PermissionsContext';
 
 /** Los tres estados de un lote: con existencia, vendido por completo, o anulado (recepción registrada por error). */
 const estadoLote = (status: string): { label: string; tono: Tono } =>
@@ -93,6 +94,13 @@ export default function LotsList() {
     acciones: (l) => <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => navigate(`/cacao/lots/${l.id}`)}>Ver kárdex</button>,
   });
 
+  // Valor del inventario (lotes abiertos), igual que el panel y Reportes: cada lote al centavo y la suma; los kg sin precio
+  // no se cuentan y se dice (ronda 8).
+  const verDinero = usePerm().canView('CACAO_PAGOS');
+  const abiertos = lots.filter((l) => l.status === 'OPEN' && l.netWeight > 0);
+  const valorInventario = Math.round(abiertos.reduce((s, l) => s + (l.sinPrecio ? 0 : Math.round(valorPagableLote(l) * 100) / 100), 0) * 100) / 100;
+  const kgSinPrecioInv = abiertos.reduce((s, l) => s + (l.sinPrecio ? l.netWeight : 0), 0);
+
   return (
     <div className="page-container">
       <PageHeader eyebrow="Cacao" title="Lotes" description="El inventario de cacao: cada recepción forma un lote que viaja hasta su embarque. «Ver kárdex» abre la libreta del lote: sus entradas, salidas y saldo." />
@@ -108,6 +116,13 @@ export default function LotsList() {
           <ClearFiltersButton onClear={limpiarBusqueda} disabled={!hayBusqueda} />
         </div>
       </div>
+
+      {verDinero && abiertos.length > 0 && (
+        <p className="cc-ayuda cc-inventario-linea">
+          Inventario valorado (lotes abiertos): <strong>{formatMoney(valorInventario)}</strong>
+          {kgSinPrecioInv > 0.0001 && <> · {textoSinPrecio(kgSinPrecioInv)}</>}
+        </p>
+      )}
 
       <div className="admin-section">
         {loading ? (

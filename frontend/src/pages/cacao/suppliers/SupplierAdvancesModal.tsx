@@ -10,6 +10,7 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from '../utils';
 import { Seccion, Rejilla, Campo, Estado, useAvisoExito } from '../ui';
 import SelectorCacao from '../SelectorCacao';
+import { useTablaCacao } from '../useTablaCacao';
 // Métodos de pago que se pueden elegir al registrar un pago o cobro.
 const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'CASH', label: 'Efectivo' }, { value: 'CHECK', label: 'Cheque' }];
 
@@ -99,6 +100,40 @@ export default function SupplierAdvancesModal({
     } finally { setSaving(false); }
   }
 
+  // Movimientos con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const anticipos = data?.anticipos ?? [];
+  const t = useTablaCacao<SupplierAdvance>({
+    clave: 'proveedor-anticipos',
+    filas: anticipos,
+    idFila: (a) => a.id,
+    anchoAcciones: 100,
+    estiloFila: (a) => (a.voidedAt ? { color: '#a0aec0' } : undefined),
+    principal: { key: 'fecha', ancho: 100, anchoExacto: true, label: 'Fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (a) => a.date?.slice(0, 10) }, orden: (a) => a.date, excel: { tipo: 'fecha' }, celda: (a) => formatDateEc(a.date) },
+    columnas: [
+      { key: 'monto', ancho: 110, anchoExacto: true, derecha: true, label: 'Monto', filtro: { tipo: 'numero', getValue: (a) => a.amount, formato: (n: number) => formatMoney(n) }, orden: (a) => a.amount, excel: { tipo: 'moneda', titulo: 'Monto ($)' }, celda: (a) => (a.voidedAt ? <s>{formatMoney(a.amount)}</s> : <strong>{formatMoney(a.amount)}</strong>) },
+      { key: 'como', ancho: 120, anchoExacto: true, label: 'Cómo', filtro: { tipo: 'valores', getValues: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method }, orden: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method, celda: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method },
+      { key: 'referencia', ancho: 150, anchoExacto: true, label: 'Referencia', filtro: { tipo: 'texto', getValue: (a) => a.reference || a.note }, orden: (a) => a.reference || a.note, excel: { valor: (a) => a.reference || a.note || '' }, celda: (a) => <span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span> },
+      {
+        key: 'estado', ancho: 200, anchoExacto: true, label: 'Estado',
+        filtro: { tipo: 'valores', getValues: (a) => (a.voidedAt ? 'Anulado' : (a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0 ? 'Descontado' : 'Vigente') },
+        orden: (a) => (a.voidedAt ? 'Anulado' : 'Vigente'),
+        excel: { valor: (a) => (a.voidedAt ? `Anulado${a.voidReason ? `: ${a.voidReason}` : ''}` : (a.descontadoEn ?? []).length > 0 ? `Descontado en ${(a.descontadoEn ?? []).map((x) => codigoLiq(x.id)).join(', ')}` : 'Vigente') },
+        celda: (a) => (a.voidedAt ? (
+          <>
+            <Estado tono="neutro">Anulado</Estado>
+            <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{a.voidReason ? `Motivo: ${a.voidReason}` : 'Sin motivo registrado'}</span>
+          </>
+        ) : estadoAnticipo(a)),
+      },
+    ],
+    acciones: (a) => (
+      !a.voidedAt && !((a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0) ? (
+        <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"
+          onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular este anticipo (solo si todavía no se descontó en una liquidación)">Anular</button>
+      ) : null
+    ),
+  });
+
   async function anular(motivo: string) {
     const a = anulando;
     setAnulando(null);
@@ -161,37 +196,10 @@ export default function SupplierAdvancesModal({
           ) : data.anticipos.length === 0 ? (
             <div className="empty-state">Este proveedor todavía no tiene anticipos.</div>
           ) : (
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table">
-                <thead>
-                  <tr><th>Fecha</th><th className="cc-num">Monto</th><th>Cómo</th><th>Referencia</th><th>Estado</th><th className="col-acciones"><span className="visually-hidden">Acciones</span></th></tr>
-                </thead>
-                <tbody>
-                  {data.anticipos.map((a) => (
-                    <tr key={a.id} className={a.voidedAt ? 'cp-anulado' : undefined}>
-                      <td>{formatDateEc(a.date)}</td>
-                      <td className="cc-num">{a.voidedAt ? <s>{formatMoney(a.amount)}</s> : <strong>{formatMoney(a.amount)}</strong>}</td>
-                      <td>{PAYMENT_METHOD_LABEL[a.method] || a.method}</td>
-                      <td><span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span></td>
-                      <td>
-                        {a.voidedAt ? (
-                          <>
-                            <Estado tono="neutro">Anulado</Estado>
-                            <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{a.voidReason ? `Motivo: ${a.voidReason}` : 'Sin motivo registrado'}</span>
-                          </>
-                        ) : estadoAnticipo(a)}
-                      </td>
-                      <td className="col-acciones">
-                        {!a.voidedAt && !((a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0) ? (
-                          <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"
-                            onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular este anticipo (solo si todavía no se descontó en una liquidación)">Anular</button>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+              {t.tabla}
+            </>
           )}
           </Seccion>
         </div>

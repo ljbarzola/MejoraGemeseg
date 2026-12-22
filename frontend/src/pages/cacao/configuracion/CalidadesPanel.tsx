@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { Trash2, Pencil, Plus } from 'lucide-react';
+import { useTablaCacao } from '../useTablaCacao';
 import { getQualities, createQuality, updateQuality, deleteQuality } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Seccion, Rejilla, Campo, Casilla, Estado, Ayuda } from '../ui';
+import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
 import { formatNum, formatMoney } from '../utils';
 import '../cacao-tablas.css';
 
@@ -113,6 +114,59 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
     }
   }
 
+  const textoRango = (q: any) => `${q.minPrice != null ? formatMoney(q.minPrice) : '—'} a ${q.maxPrice != null ? formatMoney(q.maxPrice) : '—'} / kg`;
+  // «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho. Los precios solo salen con el permiso «Cacao · Pagos y cobros».
+  const t = useTablaCacao<any>({
+    clave: 'calidades',
+    filas: qualities,
+    idFila: (q) => q.id,
+    anchoAcciones: 100,
+    principal: { key: 'nombre', ancho: 200, label: 'Nombre', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (q) => q.name }, orden: (q) => q.name, celda: (q) => q.name },
+    columnas: [
+      {
+        key: 'humedad', ancho: 130, anchoExacto: true, derecha: true, label: 'Descuento por humedad',
+        ayuda: 'Es un respaldo: solo se usa cuando la entrega no trae medición. Si la báscula midió la humedad, se descuenta exactamente ese porcentaje del peso.',
+        filtro: { tipo: 'numero', getValue: (q) => Number(q.humidityDiscount) || 0, formato: (n: number) => `${formatNum(n, 2)} %` }, orden: (q) => Number(q.humidityDiscount) || 0,
+        excel: { titulo: 'Descuento por humedad (%)' },
+        celda: (q) => (q.humidityDiscount > 0 ? `${formatNum(q.humidityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuenta humedad">Sin descuento</span>),
+      },
+      {
+        key: 'impurezas', ancho: 130, anchoExacto: true, derecha: true, label: 'Descuento por impurezas',
+        ayuda: 'Es un respaldo: solo se usa cuando la entrega no trae medición de impurezas.',
+        filtro: { tipo: 'numero', getValue: (q) => Number(q.impurityDiscount) || 0, formato: (n: number) => `${formatNum(n, 2)} %` }, orden: (q) => Number(q.impurityDiscount) || 0,
+        excel: { titulo: 'Descuento por impurezas (%)' },
+        celda: (q) => (q.impurityDiscount > 0 ? `${formatNum(q.impurityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuentan impurezas">Sin descuento</span>),
+      },
+      ...(conDinero ? [
+        {
+          key: 'tipoPrecio', ancho: 130, anchoExacto: true, label: 'Tipo de precio',
+          ayuda: 'Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación).',
+          filtro: { tipo: 'valores' as const, getValues: (q: any) => (q.isFixedPrice ? 'Fijo' : 'Provisional') }, orden: (q: any) => (q.isFixedPrice ? 'Fijo' : 'Provisional'),
+          celda: (q: any) => <Estado tono={q.isFixedPrice ? 'ok' : 'espera'} title={q.isFixedPrice ? 'El precio de esta calidad no cambia' : 'El precio definitivo se acuerda después con el proveedor (fijación)'}>{q.isFixedPrice ? 'Fijo' : 'Provisional'}</Estado>,
+        },
+        {
+          key: 'precioFijo', ancho: 110, anchoExacto: true, derecha: true, label: 'Precio fijo',
+          filtro: { tipo: 'numero' as const, getValue: (q: any) => (q.fixedPrice ? Number(q.fixedPrice) : null), formato: (n: number) => formatMoney(n) }, orden: (q: any) => (q.fixedPrice ? Number(q.fixedPrice) : null),
+          excel: { titulo: 'Precio fijo ($/kg)' },
+          celda: (q: any) => (q.fixedPrice ? `${formatMoney(q.fixedPrice)} / kg` : <span className="cc-vacio">—</span>),
+        },
+        {
+          key: 'rango', ancho: 190, anchoExacto: true, derecha: true, label: 'Precio normal (mín.–máx.)',
+          ayuda: 'Solo para calidades con precio provisional. Si una recepción trae un precio fuera de este rango, el sistema pide confirmar antes de registrarla (puede ser un error al escribir).',
+          orden: (q: any) => (q.minPrice != null ? Number(q.minPrice) : q.maxPrice != null ? Number(q.maxPrice) : null),
+          excel: { titulo: 'Precio normal ($/kg)', valor: (q: any) => (q.minPrice != null || q.maxPrice != null ? textoRango(q) : '') },
+          celda: (q: any) => (q.minPrice != null || q.maxPrice != null ? textoRango(q) : <span className="cc-vacio">—</span>),
+        },
+      ] : []),
+    ],
+    acciones: puedeEditar ? (q) => (
+      <div className="tools-actions-cell">
+        <button className="btn-secondary icon-btn" onClick={() => startEdit(q)} title="Editar calidad" aria-label={`Editar la calidad ${q.name}`}><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(q.id)} title="Eliminar calidad" aria-label={`Eliminar la calidad ${q.name}`}><Trash2 size={14} /></button>
+      </div>
+    ) : undefined,
+  });
+
   // Lo que impide guardar, igual que las validaciones de «Guardar» pero a la vista.
   const faltan: FaltaFormulario[] = [];
   if (!form.name.trim()) faltan.push({ id: 'cal-nombre', etiqueta: 'Nombre' });
@@ -200,41 +254,10 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
         ) : qualities.length === 0 ? (
           <div className="empty-state">{puedeEditar ? 'Aún no hay calidades. Crea la primera para poder registrar recepciones.' : 'Aún no hay calidades. Pide a un administrador de tu empresa que las cree para poder registrar recepciones.'}</div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table cc-tabla">
-              <thead>
-                <tr>
-                  <th style={{ minWidth: 200 }}>Nombre</th>
-                  <th className="cc-num">Descuento por humedad<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición. Si la báscula midió la humedad, se descuenta exactamente ese porcentaje del peso." /></th>
-                  <th className="cc-num">Descuento por impurezas<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición de impurezas." /></th>
-                  {conDinero && <th>Tipo de precio<Ayuda texto="Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación)." /></th>}
-                  {conDinero && <th className="cc-num">Precio fijo</th>}
-                  {conDinero && <th className="cc-num" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>Precio normal (mín.–máx.)<Ayuda texto="Solo para calidades con precio provisional. Si una recepción trae un precio fuera de este rango, el sistema pide confirmar antes de registrarla (puede ser un error al escribir)." /></th>}
-                  {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
-                </tr>
-              </thead>
-              <tbody>
-                {qualities.map((q) => (
-                  <tr key={q.id}>
-                    <td className="tasks-table-title">{q.name}</td>
-                    <td className="cc-num">{q.humidityDiscount > 0 ? `${formatNum(q.humidityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuenta humedad">Sin descuento</span>}</td>
-                    <td className="cc-num">{q.impurityDiscount > 0 ? `${formatNum(q.impurityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuentan impurezas">Sin descuento</span>}</td>
-                    {conDinero && <td><Estado tono={q.isFixedPrice ? 'ok' : 'espera'} title={q.isFixedPrice ? 'El precio de esta calidad no cambia' : 'El precio definitivo se acuerda después con el proveedor (fijación)'}>{q.isFixedPrice ? 'Fijo' : 'Provisional'}</Estado></td>}
-                    {conDinero && <td className="cc-num">{q.fixedPrice ? `${formatMoney(q.fixedPrice)} / kg` : <span className="cc-vacio">—</span>}</td>}
-                    {conDinero && <td className="cc-num">{q.minPrice != null || q.maxPrice != null ? `${q.minPrice != null ? formatMoney(q.minPrice) : '—'} a ${q.maxPrice != null ? formatMoney(q.maxPrice) : '—'} / kg` : <span className="cc-vacio">—</span>}</td>}
-                    {puedeEditar && (
-                      <td className="col-acciones">
-                        <div className="tools-actions-cell">
-                          <button className="btn-secondary icon-btn" onClick={() => startEdit(q)} title="Editar calidad" aria-label={`Editar la calidad ${q.name}`}><Pencil size={14} /></button>
-                          <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(q.id)} title="Eliminar calidad" aria-label={`Eliminar la calidad ${q.name}`}><Trash2 size={14} /></button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{t.selectorColumnas}</div>
+            {t.tabla}
+          </>
         )}
       </div>
 

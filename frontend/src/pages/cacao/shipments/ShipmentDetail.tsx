@@ -12,8 +12,9 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import { apiErrorMessage, estadoCuenta } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, Ayuda, type Tono } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, type Tono } from '../ui';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-ux-flujos.css';
 import SoloConPagos from '../SoloConPagos';
 
@@ -61,6 +62,53 @@ function ShipmentDetailContenido() {
     return () => { document.title = 'GEMESEG Mejora'; };
   }, [shipment, theme.name]);
 
+  const lotes: any[] = shipment?.lots || [];
+  const totalKg = lotes.reduce((s, sl) => s + (sl.quantityKg || 0), 0);
+  const totalVenta = lotes.reduce((s, sl) => s + (sl.saleAmount || 0), 0);
+  const costoLinea = (sl: any): number => (typeof sl.cost === 'number' ? sl.cost : Math.round((sl.quantityKg || 0) * (sl.unitCost || 0) * 100) / 100);
+  const unidadEmb = shipment ? (UNIT_ABBR[shipment.unitOfMeasure] || 'kg') : 'kg';
+
+  // Lotes del embarque con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho. Costo, venta y ganancia son dinero.
+  const t = useTablaCacao<any>({
+    clave: 'embarque-lotes',
+    filas: lotes,
+    idFila: (sl) => sl.id,
+    principal: {
+      key: 'lote', ancho: 170, anchoExacto: true, label: 'Lote', filtro: { tipo: 'texto', getValue: (sl) => sl.lot?.code }, orden: (sl) => sl.lot?.code,
+      excel: { titulo: 'Lote', valor: (sl) => `${sl.lot?.code ?? ''} ${sl.lot?.quality?.name ?? ''}`.trim() },
+      celda: (sl) => (<>
+        {sl.lot ? <Link className="cc-id" to={`/cacao/lots/${sl.lot.id}`} state={{ from: `/cacao/shipments/${shipment.id}` }} title="Abrir el lote">{sl.lot.code}</Link> : <Codigo>{null}</Codigo>}
+        {sl.lot?.quality?.name && <span className="cc-sub cc-sub--bloque">{sl.lot.quality.name}</span>}
+      </>),
+    },
+    columnas: [
+      { key: 'cantidad', ancho: 130, anchoExacto: true, derecha: true, label: `Cantidad (${unidadEmb})`, filtro: { tipo: 'numero', getValue: (sl) => sl.quantity }, orden: (sl) => sl.quantity, excel: { titulo: `Cantidad (${unidadEmb})` }, celda: (sl) => formatNum(sl.quantity) },
+      ...(unidadEmb !== 'kg' ? [{ key: 'cantidadKg', ancho: 130, anchoExacto: true, derecha: true, label: 'Cantidad (kg)', filtro: { tipo: 'numero' as const, getValue: (sl: any) => sl.quantityKg }, orden: (sl: any) => sl.quantityKg, excel: { titulo: 'Cantidad (kg)' }, celda: (sl: any) => (sl.quantityKg != null ? formatNum(sl.quantityKg, 4) : '—') }] : []),
+      {
+        key: 'costoReal', dinero: true, ancho: 160, anchoExacto: true, derecha: true, label: `Costo real ($/${abrevPrecio})`,
+        ayuda: 'Lo que cuesta el cacao del lote con la humedad, las impurezas y la calidad ya descontadas. Debajo, el precio pactado con el proveedor (sobre el peso bruto).',
+        orden: (sl) => desdeKg(sl.unitCost, unidadPrecio), excel: { titulo: `Costo real ($/${abrevPrecio})`, valor: (sl) => desdeKg(sl.unitCost, unidadPrecio) },
+        celda: (sl) => (<>
+          {formatMoney(desdeKg(sl.unitCost, unidadPrecio))}
+          {sl.lot?.averageCost > 0 && <span className="cc-sub cc-sub--bloque">pactado {formatMoney(desdeKg(sl.lot.averageCost, unidadPrecio))}</span>}
+        </>),
+      },
+      { key: 'costo', dinero: true, ancho: 120, anchoExacto: true, derecha: true, label: 'Costo', filtro: { tipo: 'numero', getValue: (sl) => costoLinea(sl), formato: (n: number) => formatMoney(n) }, orden: (sl) => costoLinea(sl), excel: { titulo: 'Costo ($)', valor: (sl) => costoLinea(sl) }, celda: (sl) => formatMoney(costoLinea(sl)) },
+      { key: 'venta', dinero: true, ancho: 120, anchoExacto: true, derecha: true, label: 'Venta', filtro: { tipo: 'numero', getValue: (sl) => sl.saleAmount, formato: (n: number) => formatMoney(n) }, orden: (sl) => sl.saleAmount, excel: { titulo: 'Venta ($)' }, celda: (sl) => formatMoney(sl.saleAmount) },
+      { key: 'ganancia', dinero: true, ancho: 120, anchoExacto: true, derecha: true, label: 'Ganancia', filtro: { tipo: 'numero', getValue: (sl) => sl.saleAmount - costoLinea(sl), formato: (n: number) => formatMoney(n) }, orden: (sl) => sl.saleAmount - costoLinea(sl), excel: { titulo: 'Ganancia ($)', valor: (sl) => sl.saleAmount - costoLinea(sl) }, celda: (sl) => <span className={sl.saleAmount - costoLinea(sl) < 0 ? 'cc-neg' : ''}>{formatMoney(sl.saleAmount - costoLinea(sl))}</span> },
+    ],
+    pie: lotes.length > 1 ? {
+      etiqueta: 'Total',
+      celdas: {
+        cantidad: () => (unidadEmb === 'kg' ? formatNum(totalKg, 4) : null),
+        cantidadKg: () => formatNum(totalKg, 4),
+        costo: () => formatMoney(shipment.totalCost),
+        venta: () => formatMoney(totalVenta),
+        ganancia: () => formatMoney(totalVenta - shipment.totalCost),
+      },
+    } : undefined,
+  });
+
   if (loading) return <div className="loading-state">Cargando embarque…</div>;
   if (!shipment) return <NoEncontrado titulo="Embarque no encontrado" mensaje="Este embarque no existe o ya no está disponible. Revisa el enlace o busca el embarque en la lista." volverA="/cacao/shipments" volverTexto="Volver a Embarques" />;
 
@@ -74,12 +122,8 @@ function ShipmentDetailContenido() {
       : shipment.status === 'COMPLETED'
       ? { label: 'Completado', tono: 'ok' }
       : { label: 'Pendiente', tono: 'espera' };
-  const lotes: any[] = shipment.lots || [];
-  const totalKg = lotes.reduce((s, sl) => s + (sl.quantityKg || 0), 0);
-  const totalVenta = lotes.reduce((s, sl) => s + (sl.saleAmount || 0), 0);
   // Venta total y costo de cada línea: los mismos que calcula el servidor (common/ganancia.util).
   const ventaTotal: number = typeof shipment.totalSale === 'number' ? shipment.totalSale : Math.round(totalVenta * 100) / 100;
-  const costoLinea = (sl: any): number => (typeof sl.cost === 'number' ? sl.cost : Math.round((sl.quantityKg || 0) * (sl.unitCost || 0) * 100) / 100);
   // Un lote sin precio (costo 0 al embarcar) o con recepciones sin proveedor identificado deja el costo, y la ganancia, sin valor real.
   const loteSinDatos = (sl: any) => !(sl.unitCost > 0) || (sl.lot?.receptions ?? []).some((r: any) => r.supplier?.esGenerico);
   const hayLotesSinDatos = !anulado && conDinero && lotes.some(loteSinDatos);
@@ -95,6 +139,7 @@ function ShipmentDetailContenido() {
           .print-header { display: flex !important; }
           body { background: white !important; }
           .tasks-table { font-size: 11px !important; }
+          .cf-btn, .col-resizer { display: none !important; }
           .tasks-table th, .tasks-table td { padding: 4px 6px !important; }
         }
         .print-header { display: none; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 2px solid #1a202c; margin-bottom: 12px; }
@@ -162,56 +207,11 @@ function ShipmentDetailContenido() {
         </Ficha>
       </Tarjeta>
 
-      <Tarjeta titulo="Lotes incluidos">
+      <Tarjeta titulo="Lotes incluidos" acciones={!!lotes.length && <span className="no-print">{t.selectorColumnas}</span>}>
         {!lotes.length ? (
           <div className="empty-state">Este embarque no tiene lotes.</div>
         ) : (
-          <div className="cc-tabla-ficha tasks-table-wrapper">
-            <table className="tasks-table">
-              <thead>
-                <tr>
-                  <th>Lote</th>
-                  <th className="cc-num">Cantidad ({unitAbbr})</th>
-                  {unitAbbr !== 'kg' && <th className="cc-num">Cantidad (kg)</th>}
-                  {conDinero && <th className="cc-num">Costo real ($/{abrevPrecio})<Ayuda texto="Lo que cuesta el cacao del lote con la humedad, las impurezas y la calidad ya descontadas. Debajo, el precio pactado con el proveedor (sobre el peso bruto)." /></th>}
-                  {conDinero && <th className="cc-num">Costo</th>}
-                  {conDinero && <th className="cc-num">Venta</th>}
-                  {conDinero && <th className="cc-num">Ganancia</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {lotes.map((sl: any) => (
-                  <tr key={sl.id}>
-                    <td>
-                      {sl.lot ? <Link className="cc-id" to={`/cacao/lots/${sl.lot.id}`} state={{ from: `/cacao/shipments/${shipment.id}` }} title="Abrir el lote">{sl.lot.code}</Link> : <Codigo>{null}</Codigo>}
-                      {sl.lot?.quality?.name && <span className="cc-sub cc-sub--bloque">{sl.lot.quality.name}</span>}
-                    </td>
-                    <td className="cc-num">{formatNum(sl.quantity)}</td>
-                    {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg, 4) : '—'}</td>}
-                    {conDinero && <td className="cc-num">
-                      {formatMoney(desdeKg(sl.unitCost, unidadPrecio))}
-                      {sl.lot?.averageCost > 0 && <span className="cc-sub cc-sub--bloque">pactado {formatMoney(desdeKg(sl.lot.averageCost, unidadPrecio))}</span>}
-                    </td>}
-                    {conDinero && <td className="cc-num">{formatMoney(costoLinea(sl))}</td>}
-                    {conDinero && <td className="cc-num">{formatMoney(sl.saleAmount)}</td>}
-                    {conDinero && <td className={`cc-num ${sl.saleAmount - costoLinea(sl) < 0 ? 'cc-neg' : ''}`}>{formatMoney(sl.saleAmount - costoLinea(sl))}</td>}
-                  </tr>
-                ))}
-              </tbody>
-              {lotes.length > 1 && (
-                <tfoot>
-                  <tr>
-                    <td colSpan={unitAbbr !== 'kg' ? 2 : 1}>Total</td>
-                    <td className="cc-num">{formatNum(totalKg, 4)}</td>
-                    {conDinero && <td />}
-                    {conDinero && <td className="cc-num">{formatMoney(shipment.totalCost)}</td>}
-                    {conDinero && <td className="cc-num">{formatMoney(totalVenta)}</td>}
-                    {conDinero && <td className="cc-num">{formatMoney(totalVenta - shipment.totalCost)}</td>}
-                  </tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
+          <div className="cc-tabla-ficha">{t.tabla}</div>
         )}
       </Tarjeta>
 

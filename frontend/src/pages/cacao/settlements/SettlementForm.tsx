@@ -12,7 +12,7 @@ import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
 import { etiquetaTipoId } from '../identificacion';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
-import { useUnidadPrecio, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
+import { useUnidadEscritura, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
 import '../cacao-pagos.css';
 
 function round4(n: number) { return Math.round(n * 10000) / 10000; }
@@ -75,7 +75,8 @@ export interface InicialLiquidacion { supplierId: string; lotId: string; desde: 
 
 export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: () => void; onCreated: (id: number) => void; inicial?: InicialLiquidacion | null }) {
   const { factor: factorUnidad } = useCacaoUnidades();
-  const { unidad, setUnidad } = useUnidadPrecio();
+  // Unidad de esta ventana (rebaja y precios del borrador): cambiarla no cambia las listas (ronda 8, T4).
+  const { unidad, setUnidad } = useUnidadEscritura();
   const abrevPrecio = unidad === 'QQ' ? 'qq' : 'kg';
   const decPrecio = unidad === 'QQ' ? 2 : 4;
   // Precio por kilo → texto en la unidad elegida (la otra va en el title).

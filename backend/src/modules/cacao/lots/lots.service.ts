@@ -86,7 +86,7 @@ export class CacaoLotsService {
       include: {
         quality: true,
         receptions: { include: { supplier: true }, orderBy: { date: 'asc' } },
-        kardex: { orderBy: { date: 'asc' } },
+        kardex: { orderBy: { id: 'asc' } }, // por id: es el orden en que se calcularon los saldos (una corrección de hoy puede ir antes que un embarque fechado hoy a las 00:00)
         priceFixings: true,
       },
     });

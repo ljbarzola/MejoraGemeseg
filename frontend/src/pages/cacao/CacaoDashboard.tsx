@@ -224,6 +224,8 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
         <div className="loading-state">Cargando cifras...</div>
       ) : (
         <>
+          {/* La báscula ve kilos y quien paga ve quintales: se dice para que dos personas no comparen cifras en unidades distintas (ronda 8). */}
+          <p className="cc-ayuda cc-inventario-linea">{enKg ? 'Pesos en kilos (kg).' : 'Pesos en quintales (qq); debajo, su equivalente en kilos.'}</p>
           <KpiFila className="dash-kpis--cuatro cc-kpis">
             <Contador titulo="En bodega · hoy" valor={enKg ? fmtKg(kgBodega) : `${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${enKg ? '' : `${fmtKg(kgBodega)} `}en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
             <Contador titulo="Recibido" valor={enKg ? fmtKg(t.pesoNetoKg) : `${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={enKg ? periodo : `${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />

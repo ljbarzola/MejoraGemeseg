@@ -305,3 +305,22 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 /* Ronda 7: la columna de acciones lleva su título y un margen a la derecha (los botones ya no tocan el borde de la tabla). */
 .tasks-table.cc-tabla :is(th, td).col-acciones { padding-right: 16px; }
 .tasks-table.cc-tabla th.col-acciones { white-space: nowrap; }
+
+/* ══════════ Ronda 8 (2026-12-22) ══════════ */
+
+/* Segmentado de una opción elegida con role="radio" (periodo del panel): mismo aspecto que «$/qq | $/kg». */
+.cc-precio-unidad button[aria-checked='true'] { background: var(--azul-oscuro); color: #fff; }
+.cc-periodo button { padding: 0 12px; white-space: nowrap; }
+@media (max-width: 640px) { .cc-periodo { max-width: 100%; } .cc-periodo button { padding: 0 10px; flex: 1 1 auto; } }
+
+/* Ayudas «?» en el celular: zona táctil de unos 33 px (icono de 15 px + 9 px de relleno por lado), sin mover el texto de al lado. */
+@media (max-width: 640px), (pointer: coarse) {
+  .cc-ayuda-icono { margin: -9px -9px -9px -4px; padding: 9px; }
+  .cc-ayuda-icono svg { width: 15px; height: 15px; }
+}
+
+/* «Falta: …» en el celular: caben tres filas de etiquetas sin cortar la última. */
+@media (max-width: 640px) {
+  .modal.cc-modal > form > .modal-actions > .form-falta { max-height: 6.6em; }
+}
+.cc-inventario-linea { margin: 0 0 8px; }

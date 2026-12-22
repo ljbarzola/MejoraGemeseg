@@ -21,7 +21,7 @@ export class CacaoKardexService {
       result = await this.prisma.cacaoKardex.findMany({
         where,
         include: { lot: true },
-        orderBy: { date: 'desc' },
+        orderBy: { id: 'desc' }, // orden en que se calcularon los saldos
       });
       await this.cache.set(cacheKey, result, 30);
     }
@@ -38,7 +38,7 @@ export class CacaoKardexService {
     if (!result) {
       result = await this.prisma.cacaoKardex.findMany({
         where: { lotId, companyId },
-        orderBy: { date: 'asc' },
+        orderBy: { id: 'asc' }, // orden en que se calcularon los saldos
       });
       await this.cache.set(cacheKey, result, 30);
     }

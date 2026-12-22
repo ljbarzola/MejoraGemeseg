@@ -407,7 +407,11 @@ export default function Sidebar() {
       if (it.grupo) grupoActual = it.grupo;
       grupoDe.set(it.path, grupoActual);
     }
-    const abierto = (g: string) => gruposAbiertos[g] ?? items.some((i) => i.path === activePath && grupoDe.get(i.path) === g);
+    // Pantalla bloqueada, sin acceso o que no existe (ningún ítem del menú le corresponde; el Dashboard solo la cubre por prefijo): el
+    // primer grupo —Acopio— queda abierto en vez de plegarse todos. En una pantalla real (aunque no sea de un grupo) todo sigue igual.
+    const primerGrupo = items.find((i) => i.grupo)?.grupo;
+    const sinPantalla = activePath === null || (activePath === items[0]?.path && location.pathname !== activePath);
+    const abierto = (g: string) => gruposAbiertos[g] ?? (sinPantalla ? g === primerGrupo : items.some((i) => i.path === activePath && grupoDe.get(i.path) === g));
     return items.map((child) => {
       const g = grupoDe.get(child.path) ?? null;
       const plegado = plegables && g !== null && !abierto(g);
@@ -896,7 +900,7 @@ export default function Sidebar() {
           <div className="sidebar-user" onClick={() => navigate('/profile')}>
             <div className="sidebar-avatar">{user.fullName.charAt(0)}</div>
             <div className="sidebar-user-info">
-              <div className="sidebar-user-name">{user.fullName}</div>
+              <div className="sidebar-user-name" title={user.fullName}>{user.fullName}</div>
               {/* El CARGO de la persona, no su rol del sistema. "EMPLOYEE"
                    debajo del nombre no le decía nada a nadie. Si todavía no
                    tiene cargo cargado se muestra el correo, que al menos

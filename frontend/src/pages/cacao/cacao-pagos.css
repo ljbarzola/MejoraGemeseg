@@ -159,11 +159,10 @@
   .cp-lotes-tabla tfoot td[aria-hidden]:not([data-etq]) { display: none; }
   .cp-lotes-tabla tfoot td[data-etq]::before { content: attr(data-etq); display: block; font-size: 0.72rem; font-weight: 600; color: #718096; margin-bottom: 3px; }
 
-  /* Pie de la ventana de liquidación todavía más bajo: «Falta: …» en una sola línea que se desliza. */
+  /* Pie de la ventana de liquidación más bajo: «Falta: …» en letra más chica (2026-12-22: ya no va en una sola línea que se desliza, porque cortaba las etiquetas; baja a otra fila). */
   .cc-liq-modal .modal-actions { row-gap: 6px; }
-  .modal.cc-modal.cc-liq-modal .modal-actions > .form-falta { flex: 1 1 100%; flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; font-size: 0.74rem; line-height: 1.2; padding-bottom: 2px; scrollbar-width: none; }
-  .modal.cc-modal.cc-liq-modal .modal-actions > .form-falta::-webkit-scrollbar { display: none; }
-  .cc-liq-modal .form-falta-grupo { flex-wrap: nowrap; flex: 0 0 auto; }
+  .modal.cc-modal.cc-liq-modal .modal-actions > .form-falta { flex: 1 1 100%; flex-wrap: wrap; max-height: 5.2em; overflow-x: hidden; overflow-y: auto; font-size: 0.74rem; line-height: 1.2; padding-bottom: 2px; }
+  .cc-liq-modal .form-falta-grupo { flex-wrap: wrap; flex: 1 1 auto; }
   .cc-liq-modal .form-falta-item { white-space: nowrap; padding: 0 7px; }
 }
 

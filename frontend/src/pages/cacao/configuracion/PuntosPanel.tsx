@@ -8,6 +8,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import FormModal from '../../../components/common/FormModal';
 import { apiErrorMessage, formatNum } from '../utils';
 import { Seccion, Rejilla, Campo, Estado } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-tablas.css';
 
 interface Punto { id: number; nombre: string; direccion: string | null; activo: boolean; recepciones: number }
@@ -65,6 +66,33 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
 
   const activos = puntos.filter((p) => p.activo).length;
 
+  // «Columnas»: el punto es lo principal; dirección, recepciones y estado se pueden ocultar, mover y ensanchar.
+  const t = useTablaCacao<Punto>({
+    clave: 'puntos-acopio',
+    filas: puntos,
+    idFila: (p) => p.id,
+    anchoAcciones: 130,
+    principal: { key: 'punto', ancho: 240, anchoExacto: true, label: 'Punto de acopio', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (p) => p.nombre }, orden: (p) => p.nombre, celda: (p) => <span style={{ opacity: p.activo ? 1 : 0.6 }}>{p.nombre}</span> },
+    columnas: [
+      { key: 'direccion', ancho: 280, anchoExacto: true, label: 'Dirección', filtro: { tipo: 'texto', getValue: (p) => p.direccion }, orden: (p) => p.direccion, excel: { valor: (p) => p.direccion || '' }, celda: (p) => <span style={{ opacity: p.activo ? 1 : 0.6 }}>{p.direccion || <span className="cc-vacio">—</span>}</span> },
+      { key: 'recepciones', ancho: 130, anchoExacto: true, derecha: true, label: 'Recepciones', filtro: { tipo: 'numero', getValue: (p) => p.recepciones }, orden: (p) => p.recepciones, celda: (p) => formatNum(p.recepciones, 0) },
+      { key: 'estado', ancho: 120, anchoExacto: true, label: 'Estado', filtro: { tipo: 'valores', getValues: (p) => (p.activo ? 'Activo' : 'Desactivado') }, orden: (p) => (p.activo ? 'Activo' : 'Desactivado'), celda: (p) => <Estado tono={p.activo ? 'ok' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Estado> },
+    ],
+    acciones: puedeEditar ? (p) => (
+      <div className="acciones-iconos">
+        <button className="btn-secondary icon-btn" title="Cambiar nombre y dirección" aria-label="Cambiar nombre y dirección"
+          onClick={() => { setErrorForm(''); setEditando(p); }}><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" title={p.activo ? 'Desactivar (deja de ofrecerse)' : 'Activar'} aria-label={p.activo ? 'Desactivar' : 'Activar'}
+          onClick={() => ejecutar(() => updateCacaoPunto(p.id, { activo: !p.activo }), 'No se pudo cambiar el punto de acopio.')}>
+          {p.activo ? <EyeOff size={14} /> : <Eye size={14} />}
+        </button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar"
+          onClick={() => setEliminando(p)}><Trash2 size={14} /></button>
+      </div>
+    ) : undefined,
+  });
+
+
   return (
     <>
       <div className="config-intro">
@@ -86,41 +114,8 @@ export default function PuntosPanel({ puedeEditar }: { puedeEditar: boolean }) {
           <div className="empty-state">Aún no hay puntos de acopio. Las recepciones se registran sin indicar punto.{puedeEditar ? ' Crea el primero con «Nuevo punto de acopio».' : ''}</div>
         ) : (
           <>
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table cc-tabla">
-                <thead>
-                  <tr>
-                    <th>Punto de acopio</th>
-                    <th>Dirección</th>
-                    <th className="cc-num">Recepciones</th>
-                    <th>Estado</th>
-                    {puedeEditar && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {puntos.map((p) => (
-                    <tr key={p.id}>
-                      <td className="tasks-table-title" style={{ opacity: p.activo ? 1 : 0.6 }}>{p.nombre}</td>
-                      <td style={{ opacity: p.activo ? 1 : 0.6 }}>{p.direccion || <span className="cc-vacio">—</span>}</td>
-                      <td className="cc-num">{formatNum(p.recepciones, 0)}</td>
-                      <td><Estado tono={p.activo ? 'ok' : 'neutro'}>{p.activo ? 'Activo' : 'Desactivado'}</Estado></td>
-                      {puedeEditar && <td className="col-acciones col-acciones--iconos">
-                        <div className="acciones-iconos">
-                          <button className="btn-secondary icon-btn" title="Cambiar nombre y dirección" aria-label="Cambiar nombre y dirección"
-                            onClick={() => { setErrorForm(''); setEditando(p); }}><Pencil size={14} /></button>
-                          <button className="btn-secondary icon-btn" title={p.activo ? 'Desactivar (deja de ofrecerse)' : 'Activar'} aria-label={p.activo ? 'Desactivar' : 'Activar'}
-                            onClick={() => ejecutar(() => updateCacaoPunto(p.id, { activo: !p.activo }), 'No se pudo cambiar el punto de acopio.')}>
-                            {p.activo ? <EyeOff size={14} /> : <Eye size={14} />}
-                          </button>
-                          <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar"
-                            onClick={() => setEliminando(p)}><Trash2 size={14} /></button>
-                        </div>
-                      </td>}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{t.selectorColumnas}</div>
+            {t.tabla}
             <p className="cc-nota" style={{ marginTop: 12 }}>
               {activos === 0
                 ? 'Todos están desactivados: las recepciones no piden punto.'

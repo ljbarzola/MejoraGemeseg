@@ -6,6 +6,7 @@ import FormModal, { type FaltaFormulario } from '../../../components/common/Form
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatKg } from '../utils';
 import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-tablas.css';
 
 const FORM_VACIO = { name: '', displayName: '', kgPerUnit: '', isDefault: false };
@@ -92,6 +93,36 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
   if (!form.displayName.trim()) faltan.push({ id: 'uni-nombre', etiqueta: 'Nombre' });
   if (form.kgPerUnit.trim() === '') faltan.push({ id: 'uni-peso', etiqueta: 'Peso por unidad' });
 
+  // «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const t = useTablaCacao<any>({
+    clave: 'unidades',
+    filas: unidades,
+    idFila: (u) => u.id,
+    anchoAcciones: 100,
+    principal: { key: 'nombre', ancho: 240, label: 'Nombre', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (u) => u.displayName }, orden: (u) => u.displayName, celda: (u) => u.displayName },
+    columnas: [
+      { key: 'peso', ancho: 150, anchoExacto: true, derecha: true, label: 'Peso por unidad', filtro: { tipo: 'numero', getValue: (u) => Number(u.kgPerUnit), formato: (n: number) => formatKg(n) }, orden: (u) => Number(u.kgPerUnit), excel: { titulo: 'Peso por unidad (kg)' }, celda: (u) => formatKg(u.kgPerUnit) },
+      {
+        key: 'porDefecto', ancho: 190, anchoExacto: true, label: 'Por defecto',
+        filtro: { tipo: 'valores', getValues: (u) => (u.isDefault ? 'Por defecto' : 'No') }, orden: (u) => (u.isDefault ? 0 : 1),
+        excel: { valor: (u) => (u.isDefault ? 'Sí' : 'No') },
+        celda: (u) => (u.isDefault ? (
+          <Estado tono="ok">Por defecto</Estado>
+        ) : puedeEditar ? (
+          <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => marcarPorDefecto(u.id)}>Marcar por defecto</button>
+        ) : (
+          <span className="cc-vacio">—</span>
+        )),
+      },
+    ],
+    acciones: puedeEditar ? (u) => (
+      <div className="tools-actions-cell">
+        <button className="btn-secondary icon-btn" onClick={() => startEdit(u)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(u.id)} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
+      </div>
+    ) : undefined,
+  });
+
   return (
     <>
       <div className="config-intro">
@@ -144,41 +175,10 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
         ) : unidades.length === 0 ? (
           <div className="empty-state">{puedeEditar ? 'Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).' : 'Aún no hay unidades configuradas. Un administrador de tu empresa debe crear la que pesa el saco.'}</div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table cc-tabla">
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th className="cc-num">Peso por unidad</th>
-                  <th>Por defecto</th>
-                  {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
-                </tr>
-              </thead>
-              <tbody>
-                {unidades.map((u) => (
-                  <tr key={u.id}>
-                    <td className="tasks-table-title">{u.displayName}</td>
-                    <td className="cc-num">{formatKg(u.kgPerUnit)}</td>
-                    <td>
-                      {u.isDefault ? (
-                        <Estado tono="ok">Por defecto</Estado>
-                      ) : puedeEditar ? (
-                        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => marcarPorDefecto(u.id)}>Marcar por defecto</button>
-                      ) : (
-                        <span className="cc-vacio">—</span>
-                      )}
-                    </td>
-                    {puedeEditar && <td className="col-acciones">
-                      <div className="tools-actions-cell">
-                        <button className="btn-secondary icon-btn" onClick={() => startEdit(u)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-                        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(u.id)} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
-                      </div>
-                    </td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{t.selectorColumnas}</div>
+            {t.tabla}
+          </>
         )}
       </div>
 

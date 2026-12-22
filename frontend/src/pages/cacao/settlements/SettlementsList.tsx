@@ -136,7 +136,7 @@ export default function SettlementsList() {
       ),
     },
     columnas: [
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (s) => (s.supplier?.name ? { valor: String(s.supplier.id ?? s.supplier.name), etiqueta: s.supplier.name } : null) }, ancho: 180, label: 'Proveedor', orden: (s) => s.supplier?.name, celda: (s) => s.supplier?.name || '—' },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (s) => (s.supplier?.name ? { valor: String(s.supplier.id ?? s.supplier.name), etiqueta: s.supplier.name } : null) }, ancho: 230, label: 'Proveedor', orden: (s) => s.supplier?.name, celda: (s) => s.supplier?.name || '—' },
       { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 138, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
       {
         key: 'estado', filtro: { tipo: 'valores', getValues: (s) => ({ valor: s.status, etiqueta: estadoLiquidacion(s.status).label }) }, ancho: 140,
@@ -148,7 +148,7 @@ export default function SettlementsList() {
         },
       },
       { key: 'monto', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalAmount }, excel: { tipo: 'moneda', titulo: 'Valor del cacao ($)' }, derecha: true, ancho: 130, label: 'Valor del cacao', orden: (s) => s.totalAmount, celda: (s) => <span title="Lo que vale el cacao liquidado, antes de descontar el anticipo">{formatMoney(s.totalAmount)}</span> },
-      { key: 'apagar', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => aPagarDe(s) }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)', valor: (s) => aPagarDe(s) }, derecha: true, ancho: 120, label: 'A pagar', orden: (s) => aPagarDe(s), celda: (s) => <strong title={s.advanceApplied > 0 ? `Valor del cacao menos ${formatMoney(s.advanceApplied)} de anticipo` : 'Sin anticipo descontado'}>{formatMoney(aPagarDe(s))}</strong> },
+      { key: 'apagar', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => aPagarDe(s) }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)', valor: (s) => aPagarDe(s) }, derecha: true, ancho: 140, label: 'A pagar', orden: (s) => aPagarDe(s), celda: (s) => <strong title={s.advanceApplied > 0 ? `Valor del cacao menos ${formatMoney(s.advanceApplied)} de anticipo` : 'Sin anticipo descontado'}>{formatMoney(aPagarDe(s))}</strong> },
       { key: 'peso', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalNetWeight }, excel: { titulo: 'Peso Neto Total (kg)' }, derecha: true, ancho: 130, label: 'Peso neto', orden: (s) => s.totalNetWeight, celda: (s) => formatKg(s.totalNetWeight) },
       { key: 'precio', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${precioTxt(n)}/${abrev}`, getValue: (s) => s.finalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Final ($/kg)' }, derecha: true, ancho: 130, label: 'Precio final', orden: (s) => s.finalPrice, celda: (s) => <>{precioTxt(s.finalPrice)}<span className="cc-sub">/{abrev}</span></> },
       {

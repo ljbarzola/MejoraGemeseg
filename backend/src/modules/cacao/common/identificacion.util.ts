@@ -25,7 +25,7 @@ export function cedulaEcuatorianaValida(c: string): boolean {
   return (10 - (suma % 10)) % 10 === Number(c[9]);
 }
 
-function modulo11(digitos: string, coeficientes: number[], posicionVerificador: number): boolean {
+export function modulo11(digitos: string, coeficientes: number[], posicionVerificador: number): boolean {
   const suma = coeficientes.reduce((s, c, i) => s + c * Number(digitos[i]), 0);
   const resto = suma % 11;
   const verificador = resto === 0 ? 0 : 11 - resto;
@@ -41,8 +41,10 @@ export function rucEcuatorianoValido(r: string): boolean {
   if (!/^\d{13}$/.test(r) || !provinciaValida(r)) return false;
   const tercero = Number(r[2]);
   if (tercero < 6) return cedulaEcuatorianaValida(r.slice(0, 10)) && r.slice(10) !== '000';
-  if (tercero === 9) return r.slice(10) !== '000' && modulo11(r, [4, 3, 2, 7, 6, 5, 4, 3, 2], 9);
-  if (tercero === 6) return r.slice(9) !== '0000' && modulo11(r, [3, 2, 7, 6, 5, 4, 3, 2], 8);
+  // Sociedades: el SRI emite RUC nuevos que no cumplen el módulo 11 (Contabilidad tampoco lo exige), así que
+  // solo se revisa la forma: provincia, tercer dígito y establecimiento. El módulo 11 no se exige.
+  if (tercero === 9) return r.slice(10) !== '000';
+  if (tercero === 6) return r.slice(9) !== '0000';
   return false;
 }
 

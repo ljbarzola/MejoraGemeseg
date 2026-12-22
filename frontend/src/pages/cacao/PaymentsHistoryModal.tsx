@@ -3,6 +3,7 @@ import MotivoDialog from './MotivoDialog';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from './utils';
 import { Estado } from './ui';
+import { useTablaCacao } from './useTablaCacao';
 import './cacao-pagos.css';
 
 interface Props {
@@ -34,9 +35,38 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, n
     }
   }
 
+  // Movimientos con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho. Una clave por tipo (pagos / cobros).
+  const t = useTablaCacao<any>({
+    clave: `historial-${noun}`,
+    filas: payments,
+    idFila: (p) => p.id,
+    anchoAcciones: 100,
+    estiloFila: (p) => (p.voidedAt ? { color: '#a0aec0' } : undefined),
+    principal: { key: 'fecha', ancho: 105, anchoExacto: true, label: 'Fecha', filtro: { tipo: 'fecha', getValue: (p) => p.createdAt }, orden: (p) => new Date(p.createdAt).getTime(), excel: { tipo: 'fecha' }, celda: (p) => formatDateEc(p.createdAt) },
+    columnas: [
+      { key: 'monto', ancho: 115, anchoExacto: true, derecha: true, label: 'Monto', filtro: { tipo: 'numero', getValue: (p) => Number(p.amount), formato: (n: number) => formatMoney(n) }, orden: (p) => Number(p.amount), excel: { tipo: 'moneda', titulo: 'Monto ($)' }, celda: (p) => (p.voidedAt ? <s>{formatMoney(p.amount)}</s> : <strong>{formatMoney(p.amount)}</strong>) },
+      { key: 'metodo', ancho: 125, anchoExacto: true, label: 'Método', filtro: { tipo: 'valores', getValues: (p) => PAYMENT_METHOD_LABEL[p.method] || p.method }, orden: (p) => PAYMENT_METHOD_LABEL[p.method] || p.method, celda: (p) => PAYMENT_METHOD_LABEL[p.method] || p.method },
+      { key: 'referencia', ancho: 150, anchoExacto: true, label: 'Referencia', filtro: { tipo: 'texto', getValue: (p) => p.reference }, orden: (p) => p.reference, excel: { valor: (p) => p.reference || '' }, celda: (p) => p.reference || '—' },
+      {
+        key: 'estado', ancho: 160, anchoExacto: true, label: 'Estado',
+        filtro: { tipo: 'valores', getValues: (p) => (p.voidedAt ? 'Anulado' : 'Vigente') }, orden: (p) => (p.voidedAt ? 'Anulado' : 'Vigente'),
+        excel: { valor: (p) => (p.voidedAt ? `Anulado${p.voidReason ? `: ${p.voidReason}` : ''}` : 'Vigente') },
+        celda: (p) => (<>
+          {p.voidedAt
+            ? <Estado tono="neutro" title={p.voidReason || undefined}>Anulado</Estado>
+            : <Estado tono="ok">Vigente</Estado>}
+          {p.voidedAt && p.voidReason && <span className="cc-sub" title={p.voidReason}>{p.voidReason}</span>}
+        </>),
+      },
+    ],
+    acciones: canVoid ? (p) => (
+      !p.voidedAt ? <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => setVoidingId(p.id)}>Anular</button> : null
+    ) : undefined,
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-lg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{title}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
@@ -47,46 +77,10 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, n
           {payments.length === 0 ? (
             <div className="empty-state">No hay movimientos registrados.</div>
           ) : (
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table">
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th className="cc-num">Monto</th>
-                    <th>Método</th>
-                    <th>Referencia</th>
-                    <th>Estado</th>
-                    {canVoid && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {payments.map((p) => {
-                    const anulado = !!p.voidedAt;
-                    return (
-                      <tr key={p.id} className={anulado ? 'cp-anulado' : undefined}>
-                        <td>{formatDateEc(p.createdAt)}</td>
-                        <td className="cc-num">{anulado ? <s>{formatMoney(p.amount)}</s> : <strong>{formatMoney(p.amount)}</strong>}</td>
-                        <td>{PAYMENT_METHOD_LABEL[p.method] || p.method}</td>
-                        <td>{p.reference || '—'}</td>
-                        <td>
-                          {anulado
-                            ? <Estado tono="neutro" title={p.voidReason || undefined}>Anulado</Estado>
-                            : <Estado tono="ok">Vigente</Estado>}
-                          {anulado && p.voidReason && <span className="cc-sub" title={p.voidReason}>{p.voidReason}</span>}
-                        </td>
-                        {canVoid && (
-                          <td className="col-acciones">
-                            {!anulado && (
-                              <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => setVoidingId(p.id)}>Anular</button>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+              {t.tabla}
+            </>
           )}
         </div>
         <div className="modal-actions">
