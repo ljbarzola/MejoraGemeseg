@@ -54,7 +54,7 @@ const ORDEN_ESTADO: EstadoFilaLote[] = ['NUEVO', 'RETENCION', 'NOTA_CREDITO', 'O
 const OMITIDOS: Record<string, string> = { '03': 'liquidaciones de compra', '05': 'notas de débito', '06': 'guías de remisión' };
 const sinPlural = (n: number, plural: string) => (n === 1 ? plural.replace(/^liquidaciones de compra$/, 'liquidación de compra').replace(/^notas de débito$/, 'nota de débito').replace(/^guías de remisión$/, 'guía de remisión') : plural);
 const cant = (n: number, singular: string, pl?: string) => `${n} ${n === 1 ? singular : pl ?? plural(n, singular)}`;
-const guardable = (f: FilaLote) => f.estado === 'NUEVO' || f.estado === 'RETENCION' || f.estado === 'NOTA_CREDITO';
+const guardable = (f: FilaLote) => f.estado === 'NUEVO' || f.estado === 'RETENCION' || f.estado === 'NOTA_CREDITO' || f.estado === 'OTRO_RUC';
 /** «Marcar todo» deja afuera las facturas que se parecen a un gasto ya registrado. */
 const marcableEnBloque = (f: FilaLote) => guardable(f) && !f.factura?.posiblesDuplicados.length;
 
@@ -87,6 +87,8 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
   const [lotesConError, setLotesConError] = useState(0);
   const [confirmandoRepetidos, setConfirmandoRepetidos] = useState(false);
   const [reintentando, setReintentando] = useState(false);
+  const [claveReintento, setClaveReintento] = useState<string[]>([]);
+  const [avisoReintento, setAvisoReintento] = useState('');
   const cancelar = useRef(false);
   const arriba = useRef<HTMLDivElement>(null);
   const columnPrefs = useColumnPreferences('contabilidad-carga-lote', POR_DEFECTO);
@@ -111,7 +113,16 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
     };
   }
 
-  function recibir(nuevas: FilaLote[]) {
+  /** Si el SRI no respondió, la fila muestra lo que trae el propio archivo del SRI: proveedor, total y fecha. */
+  function conDatosDelArchivo(f: FilaLote): FilaLote {
+    if (f.estado !== 'ERROR' || !f.clave || origen !== 'sri') return f;
+    const x = leido?.claves.find((k) => k.clave === f.clave);
+    if (!x) return f;
+    return { ...f, contraparteNombre: f.contraparteNombre || x.razonSocial || '', total: f.total || x.total || 0, contraparteIdentificacion: f.contraparteIdentificacion || x.rucEmisor, numero: f.numero || x.numero, fechaEmision: f.fechaEmision || x.fecha };
+  }
+
+  function recibir(nuevas0: FilaLote[]) {
+    const nuevas = nuevas0.map(conDatosDelArchivo);
     setFilas((prev) => [...prev, ...nuevas]);
     setDec((prev) => {
       const sig = { ...prev };
@@ -124,10 +135,16 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
   async function reintentar(claves: string[]) {
     if (!claves.length) return;
     setReintentando(true);
+    setClaveReintento(claves);
+    setAvisoReintento('');
     setError('');
     try {
       const nuevas: FilaLote[] = [];
-      for (let i = 0; i < claves.length; i += TAMANO_LOTE) nuevas.push(...(await analizarClavesLote(claves.slice(i, i + TAMANO_LOTE), emisorId)));
+      for (let i = 0; i < claves.length; i += TAMANO_LOTE) nuevas.push(...(await analizarClavesLote(claves.slice(i, i + TAMANO_LOTE), emisorId)).map(conDatosDelArchivo));
+      const bien = nuevas.filter((x) => x.estado !== 'ERROR').length;
+      setAvisoReintento(bien === nuevas.length ? (nuevas.length === 1 ? 'Listo: se trajo el comprobante.' : `Listo: se trajeron los ${nuevas.length} comprobantes.`)
+        : bien > 0 ? `Se ${bien === 1 ? 'trajo 1' : `trajeron ${bien}`}; ${nuevas.length - bien === 1 ? '1 sigue' : `${nuevas.length - bien} siguen`} sin respuesta del SRI.`
+          : 'El SRI sigue sin responder. Inténtalo de nuevo en unos minutos.');
       const porClaveNueva = new Map(nuevas.map((f) => [f.clave, f]));
       setFilas((prev) => prev.map((f) => porClaveNueva.get(f.clave) ?? f));
       setDec((prev) => {
@@ -140,6 +157,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
       setError(mensajeDe(e, 'No se pudo volver a consultar. Inténtalo de nuevo en unos minutos.'));
     } finally {
       setReintentando(false);
+      setClaveReintento([]);
     }
   }
 
@@ -241,6 +259,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
     gastos: marcadas.filter((f) => f.estado === 'NUEVO'),
     retenciones: marcadas.filter((f) => f.estado === 'RETENCION'),
     notas: marcadas.filter((f) => f.estado === 'NOTA_CREDITO'),
+    otras: marcadas.filter((f) => f.estado === 'OTRO_RUC'),
   };
   const totalGastos = aGuardar.gastos.reduce((s, f) => s + f.total, 0);
   const repetidosMarcados = aGuardar.gastos.filter((f) => f.factura?.posiblesDuplicados.length);
@@ -408,16 +427,17 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
             {cuenta('OTRO_RUC') > 0 && <div><span>Otra empresa</span><strong style={{ color: '#b7791f' }}>{cuenta('OTRO_RUC')}</strong></div>}
             <div><span>Con problema</span><strong style={{ color: cuenta('ERROR') ? '#c53030' : undefined }}>{cuenta('ERROR')}</strong></div>
             <div className="lote-resumen-guardar"><span>Se guardará</span><strong>{cant(aGuardar.gastos.length, 'gasto')} · {dinero(totalGastos)}</strong>
-              <small>{aGuardar.retenciones.length} retenciones · {aGuardar.notas.length} notas de crédito</small></div>
+              <small>{aGuardar.retenciones.length} retenciones · {aGuardar.notas.length} notas de crédito{aGuardar.otras.length > 0 ? ` · ${cant(aGuardar.otras.length, 'factura')} a «Por revisar»` : ''}</small></div>
           </div>
           {omitidos.length > 0 && <div className="gasto-nota">{omitidos.map((o) => o.texto).join(' y ')} {omitidos.reduce((t, o) => t + Number.parseInt(o.texto, 10), 0) === 1 ? 'omitida' : 'omitidas'} (no son gastos).</div>}
-          {cuenta('OTRO_RUC') > 0 && <div className="gasto-nota gasto-nota--aviso">{cant(cuenta('OTRO_RUC'), 'factura')} {cuenta('OTRO_RUC') === 1 ? 'está emitida' : 'están emitidas'} a otro RUC (no a la empresa): no se registra{cuenta('OTRO_RUC') === 1 ? '' : 'n'} como gasto y {cuenta('OTRO_RUC') === 1 ? 'quedó' : 'quedaron'} en Gastos → «Por revisar».</div>}
+          {cuenta('OTRO_RUC') > 0 && <div className="gasto-nota gasto-nota--aviso">{cant(cuenta('OTRO_RUC'), 'factura')} {cuenta('OTRO_RUC') === 1 ? 'está emitida' : 'están emitidas'} a otro RUC (no a la empresa): no se {cuenta('OTRO_RUC') === 1 ? 'registra' : 'registran'} como gasto. Si las dejas marcadas, al guardar quedan en Gastos → «Por revisar»; nada se guarda antes.</div>}
           {conProblema.length > 0 && (
             <div className="gasto-nota gasto-nota--aviso">
-              {cant(conProblema.length, 'comprobante')} no se pudo traer del SRI.{' '}
-              <button type="button" className="btn-secondary" disabled={reintentando} onClick={() => void reintentar(conProblema.map((f) => f.clave))}>{reintentando ? 'Consultando...' : `Reintentar ${conProblema.length === 1 ? 'ese' : `esos ${conProblema.length}`}`}</button>
+              {conProblema.length === 1 ? '1 comprobante no se pudo traer del SRI.' : `${conProblema.length} comprobantes no se pudieron traer del SRI.`}{' '}
+              <button type="button" className="lote-reintentar" disabled={reintentando} onClick={() => void reintentar(conProblema.map((f) => f.clave))}>{reintentando ? 'Reintentando…' : conProblema.length === 1 ? 'Reintentar' : 'Reintentar todos'}</button>
             </div>
           )}
+          {avisoReintento && <div className="gasto-nota" role="status">{avisoReintento}</div>}
           {lotesConError > 0 && <div className="gasto-nota gasto-nota--aviso">No se pudo consultar {cant(lotesConError, 'grupo')} de comprobantes. Aparecen «Con problema»: cierra y vuelve a cargar el archivo; los ya registrados se saltan solos.</div>}
 
           {cuenta('NUEVO') > 0 && cat && (
@@ -478,7 +498,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
               <tbody>
                 {enPantalla.length === 0 && <FilaSinResultados columnas={visibles.length + 1} mensaje="No hay comprobantes que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
                 {enPantalla.map((f, i) => {
-                  const d = f.clave ? dec[f.clave] : undefined;
+                  const d = f.clave && guardable(f) ? dec[f.clave] : undefined;
                   const editable = f.estado === 'NUEVO' && !!d;
                   const falta = !!d?.incluir && !completa(f, d);
                   return (
@@ -538,16 +558,18 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
                         <td>
                           <span className="gasto-pastilla" style={{ background: COLOR_ESTADO[f.estado] }}>{ETIQUETA_ESTADO[f.estado]}</span>
                           {f.mensaje && <div className="lote-sub lote-sub--texto">{f.mensaje}</div>}
-                          {f.factura && !f.factura.proveedorExistente && <div className="lote-sub lote-sub--texto">Proveedor nuevo: se creará con su RUC.</div>}
-                          {f.factura?.sugerencia.motivo && <div className="lote-sub lote-sub--texto lote-sugerencia">{f.factura.sugerencia.motivo}</div>}
-                                          {f.factura?.posiblesDuplicados.map((p) => (
-                            <div key={p.id} className="lote-sub lote-sub--aviso">Se parece al gasto {p.numero} del {textoDia(p.fechaEmision)} ({dinero(p.total)}): mismo proveedor y total, con fecha dentro de 3 días antes o después. Llega desmarcado: revísalo y márcalo solo si es otro comprobante.</div>
-                          ))}
+                          {f.estado === 'NUEVO' && f.factura && !f.factura.proveedorExistente && <div className="lote-sub lote-sub--texto">Proveedor nuevo: se creará con su RUC.</div>}
+                          {f.estado === 'NUEVO' && f.factura?.sugerencia.motivo && <div className="lote-sub lote-sub--texto lote-sugerencia">{f.factura.sugerencia.motivo}</div>}
+                          {f.estado === 'NUEVO' && f.factura && f.factura.posiblesDuplicados.length > 0 && (
+                            <div className="lote-sub lote-sub--aviso">
+                              Se parece {f.factura.posiblesDuplicados.length === 1 ? 'al gasto' : `a ${f.factura.posiblesDuplicados.length} gastos ya registrados`}: {f.factura.posiblesDuplicados.slice(0, 3).map((p) => `${p.numero} del ${textoDia(p.fechaEmision)} (${dinero(p.total)})`).join(', ')}{f.factura.posiblesDuplicados.length > 3 ? ` y ${f.factura.posiblesDuplicados.length - 3} más` : ''}. Mismo proveedor y total, con fecha dentro de 3 días antes o después. Llega desmarcado: márcalo solo si es otro comprobante.
+                            </div>
+                          )}
                           {f.retencion && <div className="lote-sub lote-sub--texto">Retuvo {dinero(f.retencion.totalRenta)} de renta y {dinero(f.retencion.totalIva)} de IVA.</div>}
                           {f.notaCredito && <div className="lote-sub lote-sub--texto">Corrige la factura {f.notaCredito.numeroFacturaModificada}{f.notaCredito.motivo ? ` · ${f.notaCredito.motivo}` : ''}.</div>}
                           {f.avisos.map((a, j) => <div key={`${a}-${j}`} className="lote-sub lote-sub--aviso">{a}</div>)}
                           {f.estado === 'ERROR' && f.clave && !f.archivo && (
-                            <button type="button" className="btn-secondary lote-reintentar" disabled={reintentando} onClick={() => void reintentar([f.clave])}>{reintentando ? 'Consultando...' : 'Reintentar'}</button>
+                            <button type="button" className="lote-reintentar" disabled={reintentando} onClick={() => void reintentar([f.clave])}>{claveReintento.includes(f.clave) ? 'Reintentando…' : 'Reintentar'}</button>
                           )}
                         </td>
                       )}
@@ -577,7 +599,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
             <div><span>Con problema</span><strong style={{ color: resumen.errores ? '#c53030' : undefined }}>{resumen.errores}</strong></div>
           </div>
           {resumen.errores === 0 && <div className="gasto-nota"><CheckCircle2 size={14} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Todo lo marcado se procesó sin problemas.</div>}
-          {resumen.pendientes > 0 && <p className="gasto-ayuda">Las retenciones sin factura y las notas de crédito quedan en Gastos → «Por revisar».</p>}
+          {resumen.pendientes > 0 && <p className="gasto-ayuda">Las retenciones sin factura, las notas de crédito y las facturas emitidas a otro RUC quedan en Gastos → «Por revisar».</p>}
           {resultados.length > 0 && (
             <div className="tasks-table-wrapper tabla-tarjetas lote-tabla" ref={refTarjetasRes}>
               <table className="tasks-table tabla-compacta">

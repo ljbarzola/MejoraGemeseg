@@ -65,6 +65,26 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
     }
   }
 
+  /** Vuelve a intentar solo los correos que fallaron por un problema del envío (no los rechazados ni los ya enviados). */
+  async function reintentarFallidos() {
+    if (!resultado || resultado.accion !== 'enviar') return;
+    const ids = resultado.filas.filter((r) => r.estado === 'FALLA').map((r) => r.facturaId);
+    if (!ids.length) return;
+    setTrabajando(true);
+    try {
+      const r = await enviarFacturasLote(ids);
+      const nuevas = new Map(r.resultados.map((x) => [x.facturaId, x]));
+      const filas = resultado.filas.map((x) => nuevas.get(x.facturaId) ?? x);
+      const n = (e: ResultadoEnvioLote['estado']) => filas.filter((x) => x.estado === e).length;
+      setResultado({ ...resultado, filas, enviadas: n('ENVIADA'), rechazadas: n('RECHAZADA'), fallas: n('FALLA'), conError: n('ERROR') });
+    } catch (e) {
+      console.error(e);
+      setError(mensajeDe(e, 'No se pudo volver a intentar. Inténtalo de nuevo en unos minutos.'));
+    } finally {
+      setTrabajando(false);
+    }
+  }
+
   function cerrarResultado() {
     setResultado(null);
     onSeleccion(new Set());
@@ -161,6 +181,11 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
               {resultado.conError > 0 && <>{resultado.conError} con otro problema.</>}
             </p>
           )}
+          {resultado.accion === 'enviar' && resultado.fallas > 0 && (
+            <p style={{ margin: '0 0 10px' }}>
+              <button type="button" className="btn-secondary" disabled={trabajando} onClick={() => void reintentarFallidos()}>{trabajando ? 'Enviando...' : `Reintentar solo los fallidos (${resultado.fallas})`}</button>
+            </p>
+          )}
           <div className="tasks-table-wrapper" style={{ maxHeight: '50vh', overflow: 'auto' }}>
             <table className="tasks-table tabla-compacta">
               <thead>
@@ -182,7 +207,7 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
                       <td><span className="truncate" title={r.cliente}>{r.cliente || '—'}</span></td>
                       <td><span className="gasto-pastilla" style={{ background: r.estado === 'ENVIADA' ? '#2f855a' : ['ERROR', 'FALLA', 'RECHAZADA'].includes(r.estado) ? '#c53030' : '#b7791f' }}>
                         {{ ENVIADA: 'Enviada', YA_ENVIADA: 'Ya enviada', SIN_CORREO: 'Sin correo', OMITIDA: 'Omitida', RECHAZADA: 'Dirección rechazada', FALLA: 'No se pudo enviar', ERROR: 'Con problema' }[r.estado]}</span></td>
-                      <td>{r.estado === 'ENVIADA' ? r.destinatario : r.mensaje}</td>
+                      <td>{r.estado === 'ENVIADA' ? r.destinatario : r.estado === 'FALLA' || r.estado === 'RECHAZADA' ? (r.destinatario ? `Para ${r.destinatario}` : 'Sin dirección') : r.mensaje}</td>
                     </tr>
                   ))}
               </tbody>

@@ -306,7 +306,7 @@ export default function GastoFormModal({
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </SelectPropio>
-            {sugerencia && !gasto && categoria === sugerencia.categoria && <p className="gasto-ayuda gasto-ayuda--sugerencia">Sugerido: {sugerencia.motivo}</p>}
+            {sugerencia && !gasto && categoria === sugerencia.categoria && <p className="gasto-ayuda gasto-ayuda--sugerencia">{sugerencia.categoria ? 'Sugerido: ' : ''}{sugerencia.motivo}</p>}
           </div>
           <div className="form-group">
             <label htmlFor="gasto-centro">Centro de costo <AyudaTermino titulo="Centro de costo">Una etiqueta propia para saber a qué área o proyecto se le carga este gasto (por ejemplo «Custodias» u «Oficina»). Es opcional.</AyudaTermino></label>

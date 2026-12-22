@@ -52,7 +52,7 @@ const COLUMNAS_TABLA: { key: string; label: string }[] = [
   { key: 'pareja', label: 'Coincidencia' },
 ];
 const COLUMNAS_POR_DEFECTO = ['descripcion', 'monto', 'estado', 'pareja'];
-const ANCHO_COL: Record<string, number> = { descripcion: 230, referencia: 120, monto: 115, estado: 110, pareja: 340 };
+const ANCHO_COL: Record<string, number> = { descripcion: 200, referencia: 120, monto: 115, estado: 110, pareja: 280 };
 const netoTxt = (n: number) => `${n < 0 ? '−' : ''}${dinero(Math.abs(n))}`;
 // El número grande es lo que entró menos lo que salió («neto»); abajo se ven las dos partes.
 const flujoTxt = (f: { entro: number; salio: number }) => `Neto: entró ${dinero(f.entro)} − salió ${dinero(f.salio)}`;
@@ -314,7 +314,7 @@ export default function ConciliacionPage() {
 
           {r && (
             <div style={{ marginTop: 16 }}>
-              <KpiFila>
+              <KpiFila className="conc-kpis-6">
                 <Contador titulo="Entradas conciliadas" valor={dinero(r.conciliado.entro)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos conciliados${r.sinPareja.cantidad > 0 ? ` · ${r.sinPareja.cantidad} sin pareja` : ''} · ${pct}% resuelto`} />
                 <Contador titulo="Salidas conciliadas" valor={dinero(r.conciliado.salio)} color="#6b46c1" detalle="Lo que salió del banco y ya tiene su pago o gasto" />
                 <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
@@ -345,7 +345,7 @@ export default function ConciliacionPage() {
               {puedeEscribir && (
                 <>
                   <button
-                    className="auth-btn" disabled={sugeridos.length === 0 || ocupado} onClick={() => pedirConfirmar(sugeridos)}
+                    className="auth-btn conc-confirmar-sugeridos" disabled={sugeridos.length === 0 || ocupado} onClick={() => pedirConfirmar(sugeridos)}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     title={marcados.length ? 'Concilia solo las filas que marcaste' : 'Concilia las coincidencias de confianza alta (mismo monto, fecha cercana y referencia o nombre). Marca filas para elegir otras.'}
                   >
@@ -424,7 +424,7 @@ export default function ConciliacionPage() {
                               ))}
                               {m.estado === 'PENDIENTE' && m.propuesta && (
                                 <div title={m.propuesta.razones.join(', ')}>
-                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                                     {badge(CONF_LABEL[m.propuesta.confianza], CONF_COLOR[m.propuesta.confianza])}
                                     <span style={{ fontSize: 12, color: '#718096' }}>{m.propuesta.tipoEtiqueta}</span>
                                   </div>

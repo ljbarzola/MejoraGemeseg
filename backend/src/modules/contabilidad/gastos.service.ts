@@ -638,7 +638,9 @@ export class GastosService implements OnModuleInit {
     }
     if (datos.fechaEmision > diaEcuador(new Date())) avisos.push('La fecha de emisión del XML es futura: revísala.');
     const dias = datos.plazoDias ?? prov?.diasCredito ?? null;
-    const sugerencia = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '', datos.proveedor.razonSocial, CATEGORIAS_GASTO);
+    const sugerenciaBase = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '', datos.proveedor.razonSocial, CATEGORIAS_GASTO);
+    const sugerencia = sugerenciaBase.categoria || sugerenciaBase.motivo ? sugerenciaBase
+      : { ...sugerenciaBase, motivo: prov ? 'No hay sugerencia: este proveedor aún no tiene gastos registrados.' : 'No hay sugerencia: es un proveedor nuevo y todavía no hay historial.' };
     const posiblesDuplicados = prov && !duplicado
       ? await this.posiblesDuplicados(companyId, { proveedorId: prov.id, total: datos.importeTotal, fecha: datos.fechaEmision, numero: datos.numero })
       : [];
@@ -668,7 +670,8 @@ export class GastosService implements OnModuleInit {
       SELECT "categoria", "centroCosto", "sustento" FROM "ContabGasto"
       WHERE "companyId" = ${companyId} AND "proveedorId" = ${proveedorId} AND "estado" <> 'ANULADO'
       ORDER BY "fechaEmision" DESC, "id" DESC LIMIT ${GASTOS_A_MIRAR}`;
-    return sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '', prov.razonSocial, CATEGORIAS_GASTO);
+    const sug = sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '', prov.razonSocial, CATEGORIAS_GASTO);
+    return sug.categoria || sug.motivo ? sug : { ...sug, motivo: 'No hay sugerencia: este proveedor aún no tiene gastos registrados.' };
   }
 
   /**

@@ -123,7 +123,7 @@ export default function ComprobantesRecibidosTab({ puedeEscribir, recarga, onCam
                 <tr>
                   <th style={{ width: 105 }}>Fecha</th>
                   {visibles.map((k) => (
-                    <th key={k} style={{ textAlign: k === 'total' ? 'right' : undefined, minWidth: k === 'motivo' ? 230 : k === 'tercero' ? 170 : undefined, width: k === 'estado' ? 110 : k === 'numero' ? 150 : k === 'tipo' ? 120 : undefined }}>
+                    <th key={k} style={{ textAlign: k === 'total' ? 'right' : undefined, minWidth: k === 'motivo' ? 190 : k === 'tercero' ? 150 : undefined, width: k === 'estado' ? 110 : k === 'numero' ? 140 : k === 'tipo' ? 120 : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} {k !== 'motivo' && <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />}
                     </th>
                   ))}

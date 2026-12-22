@@ -184,7 +184,7 @@ export class GastosLoteService {
     const b = await this.prisma.$queryRaw<{ c: string; numero: string; fecha: string | null; total: number; ident: string; nombre: string; motivo: string | null }[]>`
       SELECT "claveAcceso" AS "c", "numero", "fechaEmision"::text AS "fecha", "total"::float8 AS "total", "contraparteIdentificacion" AS "ident", "contraparteNombre" AS "nombre", "motivo"
       FROM "ContabComprobanteRecibido" WHERE "companyId" = ${companyId} AND "claveAcceso" = ANY(${claves}::text[])`;
-    for (const x of b) if (!mapa.has(x.c)) mapa.set(x.c, { numero: x.numero, fechaEmision: x.fecha ?? '', total: x.total, contraparteIdentificacion: x.ident, contraparteNombre: x.nombre, mensaje: x.motivo && x.motivo.startsWith(PREFIJO_OTRO_RUC) ? `${x.motivo}. Queda en «Por revisar».` : 'Ya se cargó antes: búscala en «Por revisar».' });
+    for (const x of b) if (!mapa.has(x.c)) mapa.set(x.c, { numero: x.numero, fechaEmision: x.fecha ?? '', total: x.total, contraparteIdentificacion: x.ident, contraparteNombre: x.nombre, mensaje: x.motivo && x.motivo.startsWith(PREFIJO_OTRO_RUC) ? `${x.motivo}. Ya está en «Por revisar».` : 'Ya se cargó antes: búscala en «Por revisar».' });
     return mapa;
   }
 
@@ -211,7 +211,7 @@ export class GastosLoteService {
       try {
         if (!/^\d{49}$/.test(clave)) return { ...base, estado: 'ERROR', mensaje: 'La clave de acceso debe tener 49 dígitos.' };
         const sabida = conocidas.get(clave);
-        if (sabida) return { ...base, ...sabida, estado: sabida.mensaje?.startsWith(PREFIJO_OTRO_RUC) ? 'OTRO_RUC' : 'DUPLICADO', mensaje: sabida.mensaje ?? 'Ya está registrada en el sistema.' };
+        if (sabida) return { ...base, ...sabida, estado: 'DUPLICADO', mensaje: sabida.mensaje ?? 'Ya está registrada en el sistema.' };
         let r: ComprobanteAutorizado | null;
         try {
           r = await this.consultar(clave);
@@ -317,18 +317,9 @@ export class GastosLoteService {
     const empresa = delComprador ?? ctx.elegida;
     const ajena = !!datos.compradorIdentificacion && ctx.empresas.some((e) => e.ruc) && !delComprador;
     if (ajena) {
-      // Emitida a otro RUC: no se crea el gasto; queda anotada en «Por revisar» con el motivo.
+      // Emitida a otro RUC: no se crea el gasto. Nada se guarda aquí: al confirmar la carga queda en «Por revisar» con este motivo.
       const motivo = `${PREFIJO_OTRO_RUC} (${datos.compradorIdentificacion}), no a esta empresa`;
-      try {
-        await this.anotar(companyId, userId ?? null, {
-          clave, tipo: '01', numero: datos.numero, fecha: datos.fechaEmision, contraparte: { identificacion: datos.proveedor.identificacion, razonSocial: datos.proveedor.razonSocial },
-          relacionado: '', subtotal: datos.subtotales.subtotal15 + datos.subtotales.subtotal5 + datos.subtotales.subtotal0 + datos.subtotales.subtotalNoObjeto + datos.subtotales.subtotalExento,
-          iva: datos.iva, total: datos.importeTotal, estado: 'PENDIENTE', motivo, xml: interno,
-        });
-      } catch (err) {
-        this.logger.warn(`No se pudo anotar en «Por revisar» la factura ${clave.slice(0, 10)}…: ${(err as Error).message}`);
-      }
-      return { ...fila, estado: 'OTRO_RUC', mensaje: `${motivo}. Queda en «Por revisar».` };
+      return { ...fila, estado: 'OTRO_RUC', mensaje: `${motivo}. Al guardar la carga quedará en «Por revisar».` };
     }
     return {
       ...fila, estado: 'NUEVO', mensaje: '', avisos: [...vista.avisos],
@@ -453,13 +444,20 @@ export class GastosLoteService {
     const datos = leerFacturaXml(o.xml);
     const res = (estado: ResultadoFila['estado'], mensaje: string, gastoId?: number): ResultadoFila => ({ clave: d.clave, numero: datos.numero, estado, mensaje, gastoId });
     if (datos.claveAcceso !== d.clave) return res('ERROR', 'El comprobante no corresponde a la clave indicada.');
+    const rucs = (await this.prisma.$queryRaw<{ ruc: string }[]>`SELECT "ruc" FROM "ContabEmisor" WHERE "companyId" = ${companyId} AND "activo" = TRUE AND COALESCE("ruc", '') <> ''`).map((r) => r.ruc);
+    if (datos.compradorIdentificacion && rucs.length && !rucs.includes(datos.compradorIdentificacion)) {
+      // Emitida a otro RUC: no es gasto de esta empresa; se anota en «Por revisar» con el motivo (solo ahora, al confirmar la carga).
+      const motivo = `${PREFIJO_OTRO_RUC} (${datos.compradorIdentificacion}), no a esta empresa`;
+      const id = await this.anotar(companyId, userId, {
+        clave: d.clave, tipo: '01', numero: datos.numero, fecha: datos.fechaEmision, contraparte: { identificacion: datos.proveedor.identificacion, razonSocial: datos.proveedor.razonSocial },
+        relacionado: '', subtotal: datos.subtotales.subtotal15 + datos.subtotales.subtotal5 + datos.subtotales.subtotal0 + datos.subtotales.subtotalNoObjeto + datos.subtotales.subtotalExento,
+        iva: datos.iva, total: datos.importeTotal, estado: 'PENDIENTE', motivo, xml: o.xml,
+      });
+      return id ? res('PENDIENTE', `${motivo}. Guardada en «Por revisar».`) : res('DUPLICADO', 'Esta factura ya estaba en «Por revisar».');
+    }
     if (!d.categoria) return res('ERROR', 'Falta elegir la categoría.');
     if (!d.sustento) return res('ERROR', 'Falta elegir el sustento tributario.');
     const emisor = await this.emisores.exigir(companyId, d.emisorId);
-    const rucs = (await this.prisma.$queryRaw<{ ruc: string }[]>`SELECT "ruc" FROM "ContabEmisor" WHERE "companyId" = ${companyId} AND "activo" = TRUE AND COALESCE("ruc", '') <> ''`).map((r) => r.ruc);
-    if (datos.compradorIdentificacion && rucs.length && !rucs.includes(datos.compradorIdentificacion)) {
-      return res('ERROR', `Emitida a otro RUC (${datos.compradorIdentificacion}), no a esta empresa: no se registra como gasto.`);
-    }
     // Proveedor: el que ya existe por su RUC; si no existe, se crea con los datos del XML.
     const [existente] = await this.prisma.$queryRaw<{ id: number; diasCredito: number | null }[]>`
       SELECT "id", "diasCredito" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ${datos.proveedor.identificacion}`;

@@ -214,8 +214,16 @@ describe('GastosLoteService (con la base simulada)', () => {
     expect(fila!.estado).toBe('OTRO_RUC');
     expect(fila!.mensaje).toContain('Emitida a otro RUC (0999999999001), no a esta empresa');
     expect(fila!.factura).toBeUndefined();
-    const insertado = (prisma.$queryRaw.mock.calls as unknown[][]).some((c) => (c[0] as string[]).join('?').includes('INSERT INTO "ContabComprobanteRecibido"'));
-    expect(insertado).toBe(true);
+    const insertos = () => (prisma.$queryRaw.mock.calls as unknown[][]).filter((c) => (c[0] as string[]).join('?').includes('INSERT INTO "ContabComprobanteRecibido"')).length;
+    // Previsualizar NO guarda nada: «Por revisar» solo se llena al confirmar la carga.
+    expect(insertos()).toBe(0);
+    expect(fila!.mensaje).toContain('quedará en «Por revisar»');
+    prisma.$queryRaw.mockImplementationOnce(async () => [{ ruc: RUC_EMPRESA }]);
+    prisma.$queryRaw.mockImplementationOnce(async () => [{ id: 5 }]);
+    const [res] = await servicio.confirmar(1, 9, [{ clave: f.clave }]);
+    expect(res!.estado).toBe('PENDIENTE');
+    expect(res!.mensaje).toContain('Guardada en «Por revisar»');
+    expect(insertos()).toBe(1);
   });
 
   it('una clave ya registrada muestra proveedor, número, fecha y total; las que fallan muestran el nombre del proveedor si ya existe', async () => {

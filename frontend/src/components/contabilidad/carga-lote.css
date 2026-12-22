@@ -85,3 +85,9 @@
   .lote-resumen .lote-resumen-guardar { grid-column: 1 / -1; }
   .lote-espacio-flotantes { height: 76px; }
 }
+
+/* «Reintentar»: acción discreta (texto con subrayado), no un botón grande. */
+.lote-reintentar { background: none; border: 0; padding: 0; margin: 2px 0 0 4px; font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--azul-claro, #12375f); text-decoration: underline; cursor: pointer; }
+.lote-reintentar:hover:not(:disabled) { color: #0b2340; }
+.lote-reintentar:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
+.lote-reintentar:focus-visible { outline: 2px solid var(--azul-claro, #12375f); outline-offset: 2px; border-radius: 3px; }
