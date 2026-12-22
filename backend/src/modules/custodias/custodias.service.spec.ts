@@ -115,7 +115,7 @@ describe('CustodiasService', () => {
   });
 
   describe('personas distintas en un viaje', () => {
-    const base = { numeroGuia: 'G-9', tipoCustodia: 'hacienda' } as any;
+    const base = { numeroGuia: 'G-9', tipoCustodia: 'hacienda', cliente: 'Cliente X' } as any;
 
     it('rechaza repetir a la misma persona por cédula, o por nombre cuando aún no tiene cédula', async () => {
       prisma.custodia.findUnique.mockResolvedValue(null);
@@ -141,7 +141,7 @@ describe('CustodiasService', () => {
 
   describe('custodios 3 y 4', () => {
     const base = {
-      numeroGuia: 'G-9', tipoCustodia: 'hacienda',
+      numeroGuia: 'G-9', tipoCustodia: 'hacienda', cliente: 'Cliente X',
       choferName: 'Ana Mora', custodio1Name: 'Luis Pérez', custodio2Name: 'Eva Cruz',
     } as any;
 
@@ -185,7 +185,7 @@ describe('CustodiasService', () => {
   });
 
   describe('viajes sin haciendas ni contenedores todavía (el custodio los completa en campo)', () => {
-    const base = { numeroGuia: 'G-9', choferName: 'Chofer', custodio1Name: 'C1', custodio2Name: 'C2' };
+    const base = { numeroGuia: 'G-9', choferName: 'Chofer', custodio1Name: 'C1', custodio2Name: 'C2', cliente: 'Cliente X' };
     const sinCarga = { nombreHacienda: null, cantidadSacos: null, contenedores: [] as string[] };
 
     it('crear un viaje de Hacienda sin ninguna hacienda guarda las columnas vacías, sin fallar', async () => {
@@ -235,6 +235,14 @@ describe('CustodiasService', () => {
       expect(prisma.custodia.create).not.toHaveBeenCalled();
     });
 
+    it('no guarda un viaje sin cliente (ni elegido ni escrito)', async () => {
+      prisma.custodia.findUnique.mockResolvedValue(null);
+      await expect(
+        service.create({ numeroGuia: 'G-003', tipoCustodia: 'hacienda', choferName: 'A', custodio1Name: 'B', custodio2Name: 'C', cliente: '  ' } as any, 1, 1),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.custodia.create).not.toHaveBeenCalled();
+    });
+
     it('normalizes tipoCustodia to upper snake case', async () => {
       prisma.custodia.findUnique.mockResolvedValue(null);
       prisma.custodia.create.mockResolvedValue(makeCustodia());
@@ -243,6 +251,7 @@ describe('CustodiasService', () => {
         {
           numeroGuia: 'G-002',
           tipoCustodia: 'puerto viejo',
+          cliente: 'Cliente X',
           choferName: 'Chofer',
           custodio1Name: 'C1',
           custodio2Name: 'C2',

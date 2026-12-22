@@ -293,6 +293,24 @@ Revisor nuevo usuario → 5 puntos aprobados por Leidy + menores. El punto 6 (mo
 - **Otros**: «Dar PIN» y demás `EmpleadoSelect` pintan la lista en un portal `position: fixed` (no la corta el modal); el detalle del viaje muestra la nota «El cliente no firmó» en Firmas y el comentario de cada marcación/foto; «Firma del cliente (opcional)» sin asteriscos (`FirmaCampos opcional`); botones «Comprobar/Agregar/Enviar correo de prueba» (`.cfgb .btn-secondary`) y «Atendido» con borde; ejemplos de RUC/cédula válidos; textos de oficina («Minutos sin moverse», «Dentro de la propia aplicación», «Agregar personal de puestos y viajes», «lista de clientes de Ventas» en vez de «Directorio»).
 - `CampoPage` usa `estado` (antes quedaba declarado sin usar y rompía `tsc -b`; sigue así en `origin/main`).
 
+## Sellos dentro de cada contenedor (2026-12-22, misma rama; solo local)
+- Pedido de Leidy: un contenedor puede tener uno o más sellos; ya no hay lista suelta ni «Todo el viaje». El dato sigue en `guia.sellos[].contenedor` (índice en `guia.contenedores`); no se migró nada.
+- **Lectura:** `sellosEfectivos` (custodias-sellos.util.ts) asigna al leer un sello sin contenedor al ÚNICO contenedor del viaje; con varios queda «sin asignar» (nada se pierde ni se reescribe al arrancar). `agruparSellosPorContenedor` agrupa para detalle, PDF y portal.
+- **Escritura:** `normalizarSellosOficina` y `ponerSello` (celular) exigen contenedor si el viaje tiene 2 o más (con uno se asigna solo; con 0 se acepta sin él, para no bloquear colas viejas del celular). Un sello viejo sin contenedor se puede seguir editando sin tocarle el contenedor. Siguen `MAX_SELLOS` y la marcación «¿La carga y los sellos se ven intactos?».
+- **Celular** (`CargaSellos.tsx`): cada contenedor es un bloque con sus sellos y «Agregar sello» (la hoja trae el contenedor elegido; la foto lleva «Contenedor N · Sello tipo número»). Los sellos viejos sin asignar salen en un bloque ámbar. «Coinciden, confirmar» confirma los de la oficina de una vez.
+- **Detalle** (`CustodiaDetalleModal` + `SellosCards` de `RecorridoCampo`): «Sellos (n)» dentro de cada contenedor de un viaje de Puerto y bloque «Sellos sin contenedor asignado». Se quitó la sección aparte «Sellos».
+- **Formulario de la oficina** (`CustodiaFormModal`): los sueltos de un viaje con varios contenedores salen en un bloque ámbar con «Elegir contenedor…» y pasan al contenedor al elegirlo.
+- **PDF:** filas «Sello 1..N» dentro de la tabla de contenedores (3 renglones en blanco por contenedor si no hay sellos) y tabla «Sellos sin contenedor asignado» si hace falta. Portal del cliente (`CargaBloque`): los sellos bajo su contenedor; fotos públicas (`GuiaFotosPublicaPage`) ordenadas por «Contenedor N».
+- Pruebas: `custodias-sellos.util.spec.ts`.
+
+## Revisión de uso, ronda 4 (2026-12-22, misma rama; solo local)
+- **Enlace de la app del custodio:** visible y copiable en Configuración › «Custodios con PIN» (`PinesConfig`, `<origen>/campo`); el texto de «Todavía no tiene PIN» (Guardias) lo menciona. Sin QR ni «Dar PIN» en otras pantallas (decisión de Leidy).
+- **Monitoreo:** el teléfono sale de la ficha de Drive o, si falta, de la lista de Guardias (`OpGuardia.telefono`, por cédula) en `telefonosDe`. Aviso «Hay más viajes abajo» cuando la tabla tiene scroll interno.
+- **Viajes en el celular:** tarjetas por CSS (`.viajes-tabla` en listas.css). Botones «Marcar salida» / «Marcar llegada».
+- **Cliente obligatorio:** el formulario (`validarFormulario`, «Falta: Cliente») y el servidor (`create`, y `update` si manda el cliente vacío) lo exigen; sirve el cliente del Directorio o uno escrito. El selector ofrece «¿No existe? Crear cliente «lo escrito»» con el formulario de nuevo cliente sin salir del viaje. Un viaje viejo sin cliente se puede editar sin tocar ese campo.
+- «Cómo funciona» de Custodias › Guardias abre la guía de Custodias (paso «Guardias»). Duplicar copia el custodio a cargo. Un solo «¿Descartar lo escrito?» (el del formulario de viaje ya no ofrece guardar borrador a mano; «Seguir editando» conserva lo escrito). Cierre sin firma apagado con el motivo vacío. Comentario de cada marcación en el resumen del viaje terminado (`seguimiento.marcaciones[].texto`). Botón «Mis viajes de hoy» en la pantalla «el detalle se mostrará más tarde». Filtro y celda «PIN app» dicen «Tiene PIN» / «Sin PIN».
+- Pendiente fuera de mi terreno: el selector de «Fecha del viaje» de «Viajes por cobrar» es `FiltroFecha` (común, nativo); cambiarlo afecta a Contabilidad, Ventas y Sistemas.
+
 ## Acceso para guardias y clientes (investigación 2026-12-02)
 
 **Estado (2026-12-07):** la puerta de los clientes (portal), la consola de monitoreo y la envoltura de Android ya están construidas (Fases C y E); lo que sigue sin construirse es la puerta de los guardias de puesto, la mini aplicación de escritorio para alertas y lo de la «Hoja de ruta». El texto de abajo es la investigación original.

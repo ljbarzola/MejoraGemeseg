@@ -93,3 +93,30 @@
 /* «Atendido» sobre la tarjeta blanca de la alerta: borde para que se vea como botón (2026-12-22). */
 .monitoreo-alerta .btn-secondary { background: #fff; border: 1px solid #b8c2d1; }
 .monitoreo-alerta .btn-secondary:hover { background: #edf2f7; }
+
+/* Viajes en el celular (2026-12-22): cada viaje es una tarjeta con su guía, cliente, estado completo y acciones, no una tabla
+   cortada. Los filtros por columna siguen en la computadora; en el celular se busca por la caja de arriba. */
+@media (max-width: 768px) {
+  .tasks-table-wrapper.tabla-viva:has(.viajes-tabla) { max-height: none; overflow: visible; }
+  .viajes-tabla tr > td { background: transparent !important; }
+  .viajes-tabla { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .viajes-tabla thead { display: none; }
+  .viajes-tabla tbody { display: block; }
+  .viajes-tabla tr.viajes-fila {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px;
+    margin: 0 0 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+  }
+  .viajes-tabla tr.viajes-fila > td { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; position: static !important; box-shadow: none !important; }
+  .viajes-tabla tr.viajes-fila > td[data-etiqueta]::before {
+    content: attr(data-etiqueta); display: block; margin-bottom: 2px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #718096;
+  }
+  .viajes-tabla tr.viajes-fila > td[data-col='guia'],
+  .viajes-tabla tr.viajes-fila > td[data-col='estado'],
+  .viajes-tabla tr.viajes-fila > td[data-col='cliente'],
+  .viajes-tabla tr.viajes-fila > td[data-col='personal'],
+  .viajes-tabla tr.viajes-fila > td[data-col='ruta'],
+  .viajes-tabla tr.viajes-fila > td[data-col='observaciones'],
+  .viajes-tabla tr.viajes-fila > td[data-col='acciones'] { grid-column: 1 / -1; }
+  .viajes-tabla tr.viajes-fila > td[data-col='acciones'] .acciones-iconos { justify-content: flex-start !important; }
+  .viajes-tabla .cus-2l, .viajes-tabla .truncate { white-space: normal; }
+}

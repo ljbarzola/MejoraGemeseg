@@ -666,7 +666,7 @@ function PantallaViajeInterna({
                 <h3 style={{ marginBottom: 4 }}>Marcaciones enviadas ({viaje.seguimiento?.marcaciones.length})</h3>
                 <div className="cp-resumen">
                   {(viaje.seguimiento?.marcaciones ?? []).map((m) => (
-                    <div key={m.clientUuid} className="cp-resumen-fila"><b>{horaEC(m.ocurridoEn)}</b><span>{m.intacta ? 'Carga y sellos intactos' : 'Se encontró algo en la carga'}</span></div>
+                    <div key={m.clientUuid} className="cp-resumen-fila"><b>{horaEC(m.ocurridoEn)}</b><span>{m.intacta ? 'Carga y sellos intactos' : 'Se encontró algo en la carga'}{m.texto ? ` — ${m.texto}` : ''}</span></div>
                   ))}
                 </div>
               </div>

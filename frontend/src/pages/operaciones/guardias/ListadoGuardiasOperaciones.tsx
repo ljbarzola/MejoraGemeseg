@@ -21,6 +21,7 @@ import { filtroDeValores, type FiltrosColumna } from '../../../utils/columnFilte
 import { mensajeError } from '../../../utils/entregasCp';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
+import CustodiasComoFunciona from '../../../components/custodias/CustodiasComoFunciona';
 import {
   darDeBajaGuardiaListado,
   getGuardiasListado,
@@ -44,7 +45,7 @@ const COLUMNAS = [
   { key: 'telefono', label: 'Teléfono', ancho: 130 },
   { key: 'custodio', label: 'Custodio', ancho: 140 },
   { key: 'puestos', label: 'Puesto actual', ancho: 176 },
-  { key: 'pin', label: 'PIN app', ancho: 112 },
+  { key: 'pin', label: 'PIN app', ancho: 132 },
   { key: 'ingreso', label: 'Ingreso', ancho: 120 },
   { key: 'estado', label: 'Estado', ancho: 124 },
 ];
@@ -52,8 +53,9 @@ const COLUMNAS = [
 /** «PIN app»: vale el de la app del guardia o el de la app de Custodias (el de «Configuración › Custodios con PIN»). */
 const tienePinAlguno = (g: GuardiaListado) => !!(g.tienePin || g.tienePinCustodia);
 const textoPin = (g: GuardiaListado) => {
+  const enCustodiasTexto = window.location.pathname.startsWith('/custodias');
   const apps = [g.tienePin ? 'app del guardia' : '', g.tienePinCustodia ? 'app de Custodias' : ''].filter(Boolean);
-  return apps.length ? `Tiene PIN para la ${apps.join(' y la ')}` : 'Todavía no tiene PIN';
+  return apps.length ? `Tiene PIN para la ${apps.join(' y la ')}` : enCustodiasTexto ? `Todavía no tiene PIN. Se le da en Configuración › Custodios con PIN; entra desde ${window.location.origin}/campo` : 'Todavía no tiene PIN';
 };
 
 /** «Salió el 08/12/2026 · Renuncia» (si falta el motivo o la fecha real, usa lo que haya). */
@@ -189,19 +191,22 @@ export default function ListadoGuardiasOperaciones() {
   ];
 
   const total = guardias?.length ?? 0;
+  // En Custodias la ayuda es la de Custodias (el encabezado de Operaciones abriría la de Operaciones).
+  const ayudaCustodias = enCustodias ? <CustodiasComoFunciona pantalla="guardias" /> : null;
   const acciones: ReactNode = puedeEscribir ? (
     <>
+      {ayudaCustodias}
       <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Agregar personal de puestos y viajes', className: 'btn-secondary' }} />
       <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nueva persona</button>
     </>
-  ) : undefined;
+  ) : ayudaCustodias;
 
   return (
     <div className="page-container">
       <OperacionesPageHeader
         eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
         title="Guardias"
-        pantalla="guardias"
+        pantalla={enCustodias ? undefined : 'guardias'}
         description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Aquí puedes editar toda la ficha de una persona (haz clic en su nombre). Las altas y bajas quedan registradas con su fecha y motivo, y cada baja abre su trámite de salida igual que en RRHH."
         actions={acciones}
       />
@@ -287,7 +292,7 @@ export default function ListadoGuardiasOperaciones() {
                         if (k === 'puestos') return <td key={k}><span className="truncate" title={g.puestos.join(', ')}>{g.puestos.length === 0 ? <span style={{ color: '#a0aec0' }}>—</span> : g.puestos.length === 1 ? g.puestos[0] : `${g.puestos[0]} +${g.puestos.length - 1}`}</span></td>;
                         if (k === 'pin') return (
                           <td key={k}>
-                            <span className="status-badge" title={textoPin(g)} style={tienePinAlguno(g) ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{tienePinAlguno(g) ? 'Sí' : 'No'}</span>
+                            <span className="status-badge" title={textoPin(g)} style={tienePinAlguno(g) ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{tienePinAlguno(g) ? 'Tiene PIN' : 'Sin PIN'}</span>
                           </td>
                         );
                         if (k === 'ingreso') return <td key={k}>{g.fechaIngreso ? diaLegible(g.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>;

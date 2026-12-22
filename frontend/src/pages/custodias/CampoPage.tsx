@@ -19,7 +19,7 @@ import { useSeguimientoCampo } from '../../components/campo/useSeguimientoCampo'
 import { registrarSwCampo } from '../../utils/registrarSwCampo';
 import Campo, { Req } from '../../components/campo/Campo';
 import { irAlCampo, useErrores } from '../../components/campo/errores';
-import type { MisViajesDatos } from '../../components/campo/MisViajes';
+import { HojaMisViajes, type MisViajesDatos } from '../../components/campo/MisViajes';
 import PantallaViaje, {
   type AccionesViaje, type FotoTomada, type FotoVista, type VistaViaje,
 } from '../../components/campo/PantallaViaje';
@@ -143,6 +143,8 @@ export default function CampoPage() {
   const [estado, setEstado] = useState<EstadoCampo | null>(null);
   const [cambiandoViaje, setCambiandoViaje] = useState(false);
   const [errorCambio, setErrorCambio] = useState('');
+  // En la pantalla «el detalle se mostrará más tarde» también se puede ir a otro de los viajes de hoy.
+  const [verMisViajesOculto, setVerMisViajesOculto] = useState(false);
   const [viaje, setViaje] = useState<ViajeCampo | null>(null);
   const [sesion, setSesion] = useState<SesionGuardada | null>(() => sesionGuardada());
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
@@ -660,8 +662,14 @@ export default function CampoPage() {
             Esta pantalla se actualiza sola.
           </p>
           <button type="button" className="cp-btn cp-btn--primario" onClick={() => { void cargarViaje(); }}><RefreshCw size={20} /> Actualizar</button>
+          {misViajes && misViajes.viajes.length > 1 && (
+            <button type="button" className="cp-btn cp-btn--suave" onClick={() => setVerMisViajesOculto(true)}>Mis viajes de hoy ({misViajes.viajes.length})</button>
+          )}
           <button type="button" className="cp-btn cp-btn--suave" onClick={() => { void salir(); }}>Salir</button>
         </Centro>
+        {verMisViajesOculto && misViajes && (
+          <HojaMisViajes datos={{ ...misViajes, onCambiar: (id) => { setVerMisViajesOculto(false); misViajes.onCambiar(id); } }} onClose={() => setVerMisViajesOculto(false)} />
+        )}
       </div>
     );
   }

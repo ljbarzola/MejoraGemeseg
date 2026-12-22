@@ -63,6 +63,8 @@ export interface MarcacionCampo {
   clientUuid: string;
   ocurridoEn: string;
   intacta: boolean;
+  /** Comentario del custodio en esa marcación, si lo escribió. */
+  texto?: string | null;
 }
 
 /** Bloque `seguimiento` de GET /custodias/campo/viaje. Nunca trae cédulas ni teléfonos. */

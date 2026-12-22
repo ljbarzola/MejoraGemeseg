@@ -140,8 +140,8 @@ function valorExportar(c: any, key: string): string {
 
 /** Qué viene después de cada estado: es la acción visible de la fila (el resto va en «⋯»). */
 const SIGUIENTE: Record<string, { estado: 'EN_CAMINO' | 'LLEGO'; texto: string; ayuda: string }> = {
-  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Salió', ayuda: 'Marcar salida' }, // vale para «Programado» y «Listo para salir»
-  EN_CAMINO: { estado: 'LLEGO', texto: 'Llegó', ayuda: 'Marcar llegada' },
+  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Marcar salida', ayuda: 'Marcar salida' }, // vale para «Programado» y «Listo para salir»
+  EN_CAMINO: { estado: 'LLEGO', texto: 'Marcar llegada', ayuda: 'Marcar llegada' },
 };
 
 export default function CustodiasList() {
@@ -411,7 +411,7 @@ export default function CustodiasList() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table cus-lista viajes-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 95 }}>Guía<ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
@@ -420,7 +420,7 @@ export default function CustodiasList() {
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
-                  <th className="col-acciones col-acciones--dos"><span className="visually-hidden">Acciones</span></th>
+                  <th className="col-acciones col-acciones--dos" style={{ width: 170 }}><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -430,15 +430,15 @@ export default function CustodiasList() {
                 {filas.map((c) => {
                   const siguiente = SIGUIENTE[c.estado];
                   return (
-                    <tr key={c.id} className={c.estado === 'ANULADO' ? 'cus-fila-anulada' : undefined}>
-                      <td>
+                    <tr key={c.id} className={`viajes-fila${c.estado === 'ANULADO' ? ' cus-fila-anulada' : ''}`}>
+                      <td data-col="guia">
                         <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
                           onClick={(e) => { e.preventDefault(); setDetalle(c); }}>
                           {c.numeroGuia}
                         </a>
                       </td>
-                      {visibles.map((k) => <td key={k}>{celda(k, c)}</td>)}
-                      <td className="col-acciones col-acciones--dos">
+                      {visibles.map((k) => <td key={k} data-col={k} data-etiqueta={COLUMNAS.find((col) => col.key === k)?.label}>{celda(k, c)}</td>)}
+                      <td className="col-acciones col-acciones--dos" data-col="acciones" style={{ width: 170 }}>
                         <div className="acciones-iconos" style={{ justifyContent: 'flex-end' }}>
                           {/* El siguiente paso, con una sola palabra («Salió» / «Llegó») para que se entienda sin ensanchar la columna. */}
                           {(puedeEscribir || (esConsola && siguiente?.estado === 'EN_CAMINO')) && siguiente && (

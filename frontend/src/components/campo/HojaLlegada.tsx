@@ -271,7 +271,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
                 />
               </Campo>
               <button
-                type="button" className="cp-btn cp-btn--ok" disabled={guardando}
+                type="button" className="cp-btn cp-btn--ok" disabled={guardando || motivoSinFirma.trim().length < 3}
                 onClick={() => {
                   if (motivoSinFirma.trim().length < 3) { setErrorMotivo('Escribe el motivo (mínimo 3 letras) para cerrar sin la firma.'); return; }
                   void confirmar(motivoSinFirma.trim());
@@ -279,6 +279,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
               >
                 <Flag size={26} /> {guardando ? 'Guardando...' : 'Cerrar sin firma'}
               </button>
+              {motivoSinFirma.trim().length < 3 && <p className="cp-texto">Escribe el motivo (mínimo 3 letras) para poder cerrar sin la firma.</p>}
               <button type="button" className="cp-btn cp-btn--suave" onClick={() => setCierre(null)} disabled={guardando}>Volver a pedir la firma</button>
             </>
           ) : (

@@ -113,7 +113,10 @@ export class CustodiasService {
       { nombre: dto.custodio4Name, cedula: dto.custodio4Cedula },
     ]);
 
-    // Cliente del Directorio, ruta y guía en campo (todo opcional; el servidor revisa lo que llega).
+    // Sin cliente el viaje no se puede facturar: se elige uno del Directorio o se escribe el nombre.
+    if (!dto.clienteId && !(dto.cliente ?? '').trim()) throw new BadRequestException('Elige el cliente del viaje.');
+
+    // Cliente del Directorio, ruta y guía en campo (la ruta y la guía son opcionales; el servidor revisa lo que llega).
     const extra = await this.guias.preparar(companyId, {
       tipo: normalizedType,
       clienteId: dto.clienteId,
@@ -361,6 +364,11 @@ export class CustodiasService {
       { nombre: data.custodio3Name ?? actual.custodio3Name, cedula: data.custodio3Cedula ?? actual.custodio3Cedula },
       { nombre: data.custodio4Name ?? actual.custodio4Name, cedula: data.custodio4Cedula ?? actual.custodio4Cedula },
     ]);
+
+    // El cliente no se puede dejar vacío al editar (un viaje viejo sin cliente puede seguir editándose sin tocarlo).
+    if ((dto.clienteId !== undefined || dto.cliente !== undefined) && !dto.clienteId && !(dto.cliente ?? '').trim()) {
+      throw new BadRequestException('Elige el cliente del viaje.');
+    }
 
     // Cliente del Directorio, ruta y guía en campo.
     const extra = await this.guias.preparar(companyId, {

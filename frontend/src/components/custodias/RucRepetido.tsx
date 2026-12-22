@@ -31,9 +31,9 @@ export function AvisoRucRepetido({ cliente, onUsar, usando = false }: { cliente:
   return (
     <div className="campo-aviso" role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
       <AlertTriangle size={14} aria-hidden="true" />
-      <span style={{ flex: '1 1 200px', minWidth: 0 }}>Ya existe <strong>{cliente.name}</strong> con ese RUC. ¿Usar ese cliente?</span>
+      <span style={{ flex: '1 1 200px', minWidth: 0 }}>Ese RUC ya está registrado a nombre de <strong>{cliente.name}</strong>. Para no duplicarlo, usa el cliente que ya existe.</span>
       <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={onUsar} disabled={usando}>
-        {usando ? 'Usando...' : 'Usar ese cliente'}
+        {usando ? 'Usando...' : 'Usar el existente'}
       </button>
     </div>
   );

@@ -151,6 +151,18 @@ export default function MonitoreoPage() {
   const { datos, recibidoEn, error, cargando, silenciadaHasta } = useMonitoreo();
   const sonido = useEstadoSonido();
   const [busqueda, setBusqueda] = useState('');
+  // La tabla se desplaza por dentro (ventana con altura propia): se avisa cuando quedan viajes por ver más abajo.
+  const envolturaRef = useRef<HTMLDivElement>(null);
+  const [hayMasAbajo, setHayMasAbajo] = useState(false);
+  useEffect(() => {
+    const el = envolturaRef.current;
+    if (!el) { setHayMasAbajo(false); return; }
+    const medir = () => setHayMasAbajo(el.scrollHeight > el.clientHeight + 6 && el.scrollTop + el.clientHeight < el.scrollHeight - 6);
+    medir();
+    el.addEventListener('scroll', medir);
+    const t = window.setInterval(medir, 1500);
+    return () => { el.removeEventListener('scroll', medir); window.clearInterval(t); };
+  });
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
   const [detalle, setDetalle] = useState<Parameters<typeof CustodiaDetalleModal>[0]['custodia']>(null);
   const [errorDetalle, setErrorDetalle] = useState('');
@@ -443,6 +455,12 @@ export default function MonitoreoPage() {
       <ChipsFiltros cf={cf} />
 
       <div className="admin-section">
+        {hayMasAbajo && (
+          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', padding: '6px 10px', marginBottom: 8, background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: 8, fontSize: '0.82rem', color: '#2c5282' }}>
+            Hay más viajes abajo: la tabla se desplaza por dentro.
+            <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: '0.78rem' }} onClick={() => envolturaRef.current?.scrollTo({ top: envolturaRef.current.scrollHeight, behavior: 'smooth' })}>Ver el final</button>
+          </div>
+        )}
         {sinDatos && cargando ? (
           <div className="loading-state">Cargando el monitoreo...</div>
         ) : filas.length === 0 ? (
@@ -450,7 +468,7 @@ export default function MonitoreoPage() {
             <div>No hay viajes por salir ni en camino ahora mismo. Un viaje aparece aquí {porSalir?.porSalirMin ?? 30} min antes de su hora de salida.</div>
           </div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper" ref={envolturaRef}>
             <table className="tasks-table resizable-table monitoreo-tabla cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>

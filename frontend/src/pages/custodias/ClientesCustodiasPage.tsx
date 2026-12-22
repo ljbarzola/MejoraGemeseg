@@ -46,7 +46,7 @@ const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'dir
 // Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1190 px: cabe en 1530 px de pantalla sin barra horizontal.
 // «Contacto» lleva el nombre y, debajo, el teléfono (antes eran dos columnas y ambas salían cortadas).
 const ANCHO: Record<string, number> = {
-  ruc: 135, contacto: 170, correo: 178, direccion: 210, origen: 160, viajes: 96, ultimo: 156,
+  ruc: 128, contacto: 150, correo: 150, direccion: 190, origen: 155, viajes: 80, ultimo: 140,
 };
 // Al exportar, el teléfono sí va en su propia columna.
 const COLUMNAS_EXPORTAR = [
@@ -269,7 +269,7 @@ export default function ClientesCustodiasPage() {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input
             value={busqueda}
@@ -320,7 +320,7 @@ export default function ClientesCustodiasPage() {
             <table className="tasks-table resizable-table cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 215 }}>Cliente <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: 190 }}>Cliente <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], ...(k === 'ruc' ? { whiteSpace: 'normal', lineHeight: 1.2 } : null) }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

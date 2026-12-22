@@ -383,9 +383,9 @@ export class CustodiasSeguimientoService {
         SeguimientoFila[]
       >`SELECT * FROM "CustodiaSeguimiento" WHERE "custodiaId" = ${viaje.id}`,
       this.prisma.$queryRaw<
-        { clientUuid: string; ocurridoEn: Date; datos: unknown }[]
+        { clientUuid: string; ocurridoEn: Date; datos: unknown; texto: string | null }[]
       >`
-        SELECT "clientUuid", "ocurridoEn", "datos" FROM "CustodiaEvento"
+        SELECT "clientUuid", "ocurridoEn", "datos", "texto" FROM "CustodiaEvento"
         WHERE "custodiaId" = ${viaje.id} AND "tipo" = 'MARCACION' ORDER BY "ocurridoEn" ASC, "id" ASC`,
     ]);
     const s = segFilas[0];
@@ -410,6 +410,8 @@ export class CustodiasSeguimientoService {
         ocurridoEn: m.ocurridoEn.toISOString(),
         intacta:
           leerJson<Record<string, unknown>>(m.datos, {}).intacta !== false,
+        // Lo que el custodio escribió en la marcación (sale en el resumen del viaje terminado).
+        texto: (m.texto ?? '').trim() || null,
       })),
       servidorEn: new Date().toISOString(),
     };

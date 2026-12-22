@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import ConfirmDialog from '../common/ConfirmDialog';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   buscarClientesCustodia, createCustodia, getCamposCustodia, getCustodia, getPinesCustodia,
@@ -381,6 +381,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   if (!f.fechaLlegada && f.horaLlegada) poner('fechaLlegada', 'Falta la fecha de llegada.', 'Fecha de llegada');
   if (llegadaAntesDeSalida(f)) poner('fechaLlegada', 'La llegada no puede ser antes de la salida.', 'Llegada antes de la salida', 'revisar');
 
+  // Sin cliente el viaje no se puede facturar: se elige uno de la lista o se crea ahí mismo.
+  if (!f.clienteNombre.trim()) poner('cliente', 'Elige el cliente de la lista o créalo desde ahí.', 'Cliente');
+
   // Personal
   if (!f.chofer.nombre.trim()) poner('chofer', 'Elige al chofer de la lista.', 'Chofer');
   f.custodios.forEach((c, i) => {
@@ -477,7 +480,6 @@ function formularioDeCopia(c: any): FormState {
     ...form,
     fechaSalida: '', horaSalida: '', fechaLlegada: '', horaLlegada: '',
     numeroGuiaCliente: '',
-    custodioACargo: '',
   };
 }
 
@@ -979,8 +981,8 @@ export default function CustodiaFormModal({
           </div>
         </div>
         <div className="form-row">
-          <div className="form-group" style={{ minWidth: 280 }}>
-            <label>Cliente</label>
+          <div id={ID('cliente')} className={`form-group${mensajeDe('cliente') ? ' campo-invalido' : ''}`} style={{ minWidth: 280 }}>
+            <label>Cliente <span style={{ color: "#c53030" }}>*</span></label>
             <ClienteSelect
               value={{ id: form.clienteId, nombre: form.clienteNombre }}
               onChange={(c) => {
@@ -988,6 +990,7 @@ export default function CustodiaFormModal({
                 cambiar({ clienteId: c?.id ?? null, clienteNombre: c?.name ?? '' });
               }}
             />
+            {mensajeDe('cliente') && <MensajeError mensaje={mensajeDe('cliente')} />}
           </div>
           <div className="form-group" style={grupo}>
             <label htmlFor={ID('ruta')}>Ruta (opcional)</label>
@@ -1417,30 +1420,18 @@ export default function CustodiaFormModal({
         <textarea id={ID('observaciones')} name="observaciones" value={form.observaciones} onChange={onInput} rows={2} placeholder="Ej: El cliente pide llamar 30 minutos antes de llegar." />
       </div>
 
-      {confirmandoCierre && createPortal(
-        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setConfirmandoCierre(false)}>
-          <div className="modal" style={{ maxWidth: 460 }} role="alertdialog" aria-modal="true" aria-labelledby="cierre-borrador-titulo" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><h3 id="cierre-borrador-titulo">Hay cambios sin guardar</h3></div>
-            <div className="modal-body">
-              <p style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>
-                Si cierras ahora, lo que escribiste queda como borrador en este equipo y lo recuperarás al volver a abrir el formulario. También puedes descartarlo.
-              </p>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn-secondary" onClick={() => setConfirmandoCierre(false)}>Seguir editando</button>
-              <button
-                type="button" className="btn-secondary"
-                onClick={() => { sinBorradorRef.current = true; borrarBorradorLocal(claveBorr); setConfirmandoCierre(false); onClose(); }}
-              >
-                Descartar y cerrar
-              </button>
-              <button type="button" className="auth-btn" onClick={() => { setConfirmandoCierre(false); onClose(); }}>
-                Cerrar y guardar borrador
-              </button>
-            </div>
-          </div>
-        </div>
-      , document.body)}
+      {/* El mismo aviso «¿Descartar lo escrito?» que en todo el módulo. «Seguir editando» conserva el borrador. */}
+      {confirmandoCierre && (
+        <ConfirmDialog
+          title="¿Descartar lo escrito?"
+          message="Si sales ahora, lo que escribiste no se guardará."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { sinBorradorRef.current = true; borrarBorradorLocal(claveBorr); setConfirmandoCierre(false); onClose(); }}
+          onCancel={() => setConfirmandoCierre(false)}
+        />
+      )}
     </FormModal>
   );
 }

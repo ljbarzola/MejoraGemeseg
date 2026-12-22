@@ -234,7 +234,7 @@ export default function ClienteSelect({
             onClick={() => { setAbierto(false); setCreando(true); }}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: '#f8fafc', border: 'none', borderTop: '1px solid #e2e8f0', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, color: '#1e3a5f', padding: '10px 12px' }}
           >
-            <Plus size={14} /> ¿No existe? Crear cliente
+            <Plus size={14} /> {texto.trim() ? <>¿No existe? Crear cliente «{texto.trim().slice(0, 40)}»</> : '¿No existe? Crear cliente'}
           </button>}
         </div>
       )}
