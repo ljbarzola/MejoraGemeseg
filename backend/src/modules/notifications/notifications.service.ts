@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { agruparNotificaciones } from './notifications-agrupar.util';
 
 export interface CreateNotificationInput {
   userId: number;
@@ -28,19 +29,37 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * Los avisos idénticos (mismo título, texto y enlace) salen como UNO con su contador (`cantidad`) y la lista de
+   * filas que lo forman (`ids`): la campana no repite el mismo aviso una vez por cada reaviso (2026-12-22).
+   */
   async listForUser(userId: number) {
-    return this.prisma.notification.findMany({
+    const filas = await this.prisma.notification.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: 300,
     });
+    return agruparNotificaciones(filas).slice(0, 100);
   }
 
+  /** Cuenta avisos distintos sin leer (los repetidos cuentan una vez), igual que la lista agrupada. */
   async unreadCount(userId: number) {
-    const count = await this.prisma.notification.count({
+    const grupos = await this.prisma.notification.groupBy({
+      by: ['title', 'message', 'link'],
       where: { userId, leida: false },
     });
-    return { count };
+    return { count: grupos.length };
+  }
+
+  /** Marca leídas varias filas a la vez (las de un aviso agrupado). Solo las del propio usuario. */
+  async markManyRead(ids: number[], userId: number) {
+    const limpios = [...new Set(ids.filter((n) => Number.isInteger(n) && n > 0))].slice(0, 500);
+    if (limpios.length === 0) return { ok: true };
+    await this.prisma.notification.updateMany({
+      where: { id: { in: limpios }, userId },
+      data: { leida: true },
+    });
+    return { ok: true };
   }
 
   async markRead(id: number, userId: number) {

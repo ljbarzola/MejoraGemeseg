@@ -16,18 +16,19 @@ import {
 } from '../phone.const';
 
 export class CreateUserDto {
-  @IsString()
-  @IsNotEmpty()
+  @IsString({ message: 'Escribe el nombre completo' })
+  @IsNotEmpty({ message: 'Escribe el nombre completo' })
   fullName: string;
 
-  @IsEmail()
+  @IsEmail({}, { message: 'Escribe un correo válido, por ejemplo nombre@empresa.com' })
   email: string;
 
-  @IsString()
-  @MinLength(6)
+  // Una sola regla de clave en todo el sistema: 8 caracteres como mínimo (crear, restablecer y cambiar).
+  @IsString({ message: 'Escribe la contraseña' })
+  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
   password: string;
 
-  @IsEnum(UserRole)
+  @IsEnum(UserRole, { message: 'Elige un rol válido' })
   @IsOptional()
   role?: UserRole;
 
