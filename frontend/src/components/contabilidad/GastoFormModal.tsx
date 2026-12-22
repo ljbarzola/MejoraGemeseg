@@ -8,8 +8,8 @@ import ProveedorFormModal from './ProveedorFormModal';
 import CampoEmpresa from './CampoEmpresa';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import {
-  actualizarGasto, crearGasto, getProveedores, subirAdjuntoGasto,
-  type FormaPagoGasto, type GastoDetalle, type GastoForm, type Proveedor, type VistaPreviaXml,
+  actualizarGasto, crearGasto, getPosiblesDuplicados, getProveedores, getSugerenciaProveedor, subirAdjuntoGasto,
+  type FormaPagoGasto, type GastoDetalle, type GastoForm, type PosibleDuplicado, type Proveedor, type SugerenciaGasto, type VistaPreviaXml,
 } from '../../services/contabilidad-gastos.service';
 import { ivaDe, normalizarNumero, numeroDe, r2, useCatalogosGastos } from '../../utils/gastos';
 import { hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
@@ -92,10 +92,21 @@ export default function GastoFormModal({
   const proveedor = proveedores?.find((p) => String(p.id) === proveedorId) ?? null;
   const opciones = (proveedores ?? []).filter((p) => p.activo || String(p.id) === proveedorId);
 
-  // Categoría habitual del proveedor, si aún no se eligió una.
+  // Sugerencia según cómo se registraron los últimos gastos de este proveedor (con su motivo, siempre editable). Solo al crear:
+  // rellena lo que esté vacío; el sustento solo viene si todos los gastos recientes de esa categoría usaron el mismo.
+  const [sugerencia, setSugerencia] = useState<SugerenciaGasto | null>(xml?.sugerencia?.motivo ? xml.sugerencia : null);
   useEffect(() => {
-    if (!gasto && proveedor?.categoriaDefecto && !categoria) setCategoria(proveedor.categoriaDefecto);
-  }, [proveedor, gasto, categoria]);
+    if (gasto || !proveedorId) { setSugerencia(null); return undefined; }
+    let vivo = true;
+    getSugerenciaProveedor(Number(proveedorId)).then((sg) => {
+      if (!vivo) return;
+      setSugerencia(sg.motivo ? sg : null);
+      if (sg.categoria) setCategoria((c) => c || sg.categoria);
+      if (sg.centroCosto) setCentro((c) => c || sg.centroCosto);
+      if (sg.sustento) setSustento((c) => c || sg.sustento);
+    }).catch((e) => console.error(e));
+    return () => { vivo = false; };
+  }, [proveedorId, gasto]);
 
   const n = (k: ClaveMonto) => numeroDe(montos[k]);
   const montosMalos = MONTOS.filter((m) => n(m.k) === null).map((m) => m.k);
@@ -107,6 +118,20 @@ export default function GastoFormModal({
   const ivaFuera = ivaNum !== null && Math.abs(ivaNum - ivaCalc) > 0.05;
   const subtotal = r2(MONTOS.reduce((s, m) => s + val(m.k), 0));
   const total = r2(subtotal + (ivaNum ?? 0));
+
+  // Aviso (no bloqueo) de un gasto parecido ya registrado: mismo proveedor y total, fecha a menos de 3 días y otro número.
+  const [parecidos, setParecidos] = useState<PosibleDuplicado[]>(xml?.posiblesDuplicados ?? []);
+  useEffect(() => {
+    const nro = numero.trim();
+    if (!proveedorId || !(total > 0) || !fecha || fechaInvalida) { setParecidos([]); return undefined; }
+    let vivo = true;
+    const espera = setTimeout(() => {
+      getPosiblesDuplicados({ proveedorId: Number(proveedorId), total, fecha, numero: nro, excepto: gasto?.id })
+        .then((l) => { if (vivo) setParecidos(l); })
+        .catch((e) => console.error(e));
+    }, 400);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [proveedorId, total, fecha, numero, fechaInvalida, gasto?.id]);
 
   const conSerie = !cat || cat.tiposConSerie.includes(tipo);
   const pideAutorizacion = !!cat && cat.tiposConAutorizacion.includes(tipo);
@@ -204,6 +229,14 @@ export default function GastoFormModal({
           </div>
         )}
 
+        {parecidos.length > 0 && (
+          <div className="gasto-nota gasto-nota--aviso" role="status">
+            <strong>Se parece a un gasto ya registrado.</strong> Mismo proveedor y mismo total, con fecha cercana, pero otro número:
+            <ul>{parecidos.map((p) => <li key={p.id}>{p.numero} del {textoDia(p.fechaEmision)} por {dinero(p.total)}</li>)}</ul>
+            Si es el mismo comprobante, no lo guardes dos veces; si es otro, puedes continuar.
+          </div>
+        )}
+
         <div className="form-row">
           <div id="gasto-empresa" className={clase('gasto-empresa') ? 'gasto-campo-error' : undefined} style={{ flex: 1 }}>
             <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa" soloLectura={!!gasto}
@@ -273,6 +306,7 @@ export default function GastoFormModal({
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </SelectPropio>
+            {sugerencia && !gasto && categoria === sugerencia.categoria && <p className="gasto-ayuda gasto-ayuda--sugerencia">Sugerido: {sugerencia.motivo}</p>}
           </div>
           <div className="form-group">
             <label htmlFor="gasto-centro">Centro de costo <AyudaTermino titulo="Centro de costo">Una etiqueta propia para saber a qué área o proyecto se le carga este gasto (por ejemplo «Custodias» u «Oficina»). Es opcional.</AyudaTermino></label>

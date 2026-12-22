@@ -6,7 +6,7 @@ import { Paperclip } from 'lucide-react';
  * El `<input type="file">` queda oculto: el botón lo abre y al lado se ve el nombre elegido o «Ningún archivo elegido».
  */
 export default function ArchivoInput({
-  id, accept, onChange, disabled, etiqueta = 'Elegir archivo', cambiar = 'Elegir otro archivo',
+  id, accept, onChange, disabled, etiqueta = 'Elegir archivo', cambiar = 'Elegir otro archivo', multiple, onChangeVarios,
 }: {
   id?: string;
   accept?: string;
@@ -14,15 +14,24 @@ export default function ArchivoInput({
   disabled?: boolean;
   etiqueta?: string;
   cambiar?: string;
+  /** Permite elegir varios archivos a la vez; en ese caso la lista llega por onChangeVarios. */
+  multiple?: boolean;
+  onChangeVarios?: (archivos: File[]) => void;
 }) {
   const entrada = useRef<HTMLInputElement>(null);
   const [nombre, setNombre] = useState('');
   return (
     <div className="archivo-input">
       <input
-        ref={entrada} type="file" hidden accept={accept} tabIndex={-1} aria-hidden="true" disabled={disabled}
+        ref={entrada} type="file" hidden accept={accept} multiple={multiple} tabIndex={-1} aria-hidden="true" disabled={disabled}
         onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
+          const lista = Array.from(e.target.files ?? []);
+          if (multiple) {
+            setNombre(lista.length > 1 ? `${lista.length} archivos elegidos` : lista[0]?.name ?? '');
+            onChangeVarios?.(lista);
+            return;
+          }
+          const f = lista[0] ?? null;
           setNombre(f?.name ?? '');
           onChange(f);
         }}

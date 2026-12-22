@@ -662,12 +662,12 @@ export class GastosService implements OnModuleInit {
   /** Categoría (y centro de costo y sustento, si coinciden) según los últimos gastos del proveedor, con el motivo. */
   async sugerenciaProveedor(companyId: number, proveedorId: number) {
     const [prov] = await this.prisma.$queryRaw<{ categoriaDefecto: string }[]>`
-      SELECT categoriaDefecto FROM ContabProveedor WHERE id = ${proveedorId} AND companyId = ${companyId}`;
+      SELECT "categoriaDefecto" FROM "ContabProveedor" WHERE "id" = ${proveedorId} AND "companyId" = ${companyId}`;
     if (!prov) throw new NotFoundException('No se encontró el proveedor.');
     const recientes = await this.prisma.$queryRaw<GastoHistorial[]>`
-      SELECT categoria, centroCosto, sustento FROM ContabGasto
-      WHERE companyId = ${companyId} AND proveedorId = ${proveedorId} AND estado <> 'ANULADO'
-      ORDER BY fechaEmision DESC, id DESC LIMIT ${GASTOS_A_MIRAR}`;
+      SELECT "categoria", "centroCosto", "sustento" FROM "ContabGasto"
+      WHERE "companyId" = ${companyId} AND "proveedorId" = ${proveedorId} AND "estado" <> 'ANULADO'
+      ORDER BY "fechaEmision" DESC, "id" DESC LIMIT ${GASTOS_A_MIRAR}`;
     return sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '');
   }
 
@@ -678,12 +678,12 @@ export class GastosService implements OnModuleInit {
   async posiblesDuplicados(companyId: number, p: { proveedorId: number; total: number; fecha: string; numero?: string; excepto?: number }) {
     if (!(p.proveedorId > 0) || !fechaValida(p.fecha) || !Number.isFinite(p.total) || p.total <= 0) return [];
     return this.prisma.$queryRaw<{ id: number; numero: string; fechaEmision: string; total: number }[]>`
-      SELECT id, numero, fechaEmision::text AS fechaEmision, total::float8 AS total FROM ContabGasto
-      WHERE companyId = ${companyId} AND proveedorId = ${p.proveedorId} AND estado <> 'ANULADO'
-        AND ABS(total - ${r2(p.total)}::numeric) < 0.005
-        AND fechaEmision BETWEEN (${p.fecha}::date - 3) AND (${p.fecha}::date + 3)
-        AND numero <> ${p.numero ?? ''} AND id <> ${p.excepto ?? 0}
-      ORDER BY fechaEmision DESC, id DESC LIMIT 5`;
+      SELECT "id", "numero", "fechaEmision"::text AS "fechaEmision", "total"::float8 AS "total" FROM "ContabGasto"
+      WHERE "companyId" = ${companyId} AND "proveedorId" = ${p.proveedorId} AND "estado" <> 'ANULADO'
+        AND ABS("total" - ${r2(p.total)}::numeric) < 0.005
+        AND "fechaEmision" BETWEEN (${p.fecha}::date - 3) AND (${p.fecha}::date + 3)
+        AND "numero" <> ${p.numero ?? ''} AND "id" <> ${p.excepto ?? 0}
+      ORDER BY "fechaEmision" DESC, "id" DESC LIMIT 5`;
   }
 
   // ───────────── Pagos (cuentas por pagar) ─────────────

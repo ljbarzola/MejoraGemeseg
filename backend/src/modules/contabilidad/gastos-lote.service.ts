@@ -7,7 +7,7 @@ import { FacturacionFase3Service } from './facturacion-fase3.service';
 import { GastosService } from './gastos.service';
 import { leerFacturaXml, type FacturaXml } from './gastos.util';
 import {
-  MAX_FILAS_ARCHIVO, MAX_POR_LOTE, TIPOS_RECIBIDOS, desenvolverComprobante, leerArchivoSri, leerNotaCreditoXml, leerRetencionXml, tipoDeXml,
+  MAX_FILAS_ARCHIVO, MAX_POR_LOTE, TIPOS_RECIBIDOS, descomponerClave, desenvolverComprobante, leerArchivoSri, leerNotaCreditoXml, leerRetencionXml, tipoDeXml,
   type RetencionXml, type NotaCreditoXml,
 } from './comprobantes-recibidos.util';
 import { ConsultaSriError, consultarComprobanteRecibido, type ComprobanteAutorizado } from './sri/sri-consulta.util';
@@ -236,10 +236,12 @@ export class GastosLoteService {
   }
 
   private filaBase(clave: string): FilaLote {
-    const tipo = /^\d{49}$/.test(clave) ? clave.slice(8, 10) : '';
+    // Lo que dice la propia clave (tipo, fecha, RUC de quien emitió y número) sirve para identificar una fila aunque no se pueda traer su XML.
+    const d = /^\d{49}$/.test(clave) ? descomponerClave(clave) : null;
+    const tipo = d?.tipo ?? '';
     return {
-      clave, estado: 'ERROR', tipo, tipoNombre: TIPOS_RECIBIDOS[tipo] ?? '', mensaje: '', numero: '', fechaEmision: '',
-      contraparteIdentificacion: '', contraparteNombre: '', total: 0, avisos: [],
+      clave, estado: 'ERROR', tipo, tipoNombre: TIPOS_RECIBIDOS[tipo] ?? '', mensaje: '', numero: d?.numero ?? '', fechaEmision: d?.fecha ?? '',
+      contraparteIdentificacion: d?.rucEmisor ?? '', contraparteNombre: '', total: 0, avisos: [],
     };
   }
 

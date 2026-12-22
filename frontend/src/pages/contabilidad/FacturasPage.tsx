@@ -14,6 +14,7 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
+import AccionesLoteFacturas from '../../components/contabilidad/AccionesLoteFacturas';
 import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
 import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
@@ -134,6 +135,8 @@ export default function FacturasPage() {
   const [cobrando, setCobrando] = useState<Factura | null>(null);
   const [eliminando, setEliminando] = useState<Factura | null>(null);
   const [abrirPaso, setAbrirPaso] = useState<'emitir' | 'anular' | null>(null);
+  // Facturas marcadas con las casillas para emitirlas o enviarlas de una vez (2026-12-22).
+  const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
 
   // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
@@ -320,6 +323,8 @@ export default function FacturasPage() {
 
           <ChipsFiltros cf={cf} />
 
+          {puedeEscribir && <AccionesLoteFacturas visibles={filas} seleccion={seleccion} onSeleccion={setSeleccion} onCambio={cambio} />}
+
           <div className="admin-section">
             {loading && facturas.length === 0 ? (
               <div className="loading-state">Cargando facturas...</div>
@@ -330,7 +335,15 @@ export default function FacturasPage() {
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
-                      <th style={{ width: variasMarcadas ? 150 : 155 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
+                      <th style={{ width: variasMarcadas ? 180 : 188 }}>
+                        <span className="lote-celda">
+                        {puedeEscribir && (
+                          <input type="checkbox" className="lote-check" aria-label="Marcar o desmarcar todas las facturas que se ven"
+                            checked={filas.length > 0 && filas.every((x) => seleccion.has(x.id))}
+                            onChange={(e) => setSeleccion(e.target.checked ? new Set(filas.map((x) => x.id)) : new Set())} />
+                        )}
+                        Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} />
+                        </span></th>
                       {visibles.map((k) => (
                         <th key={k} style={{ width: (variasMarcadas ? ANCHO_CON_EMPRESA : ANCHO)[k], textAlign: NUMERICAS.includes(k) ? 'right' : undefined }}>
                           {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -346,10 +359,16 @@ export default function FacturasPage() {
                     {filas.map((f) => (
                       <tr key={f.id}>
                         <td>
+                          <span className="lote-celda">
+                          {puedeEscribir && f.estado !== 'ANULADA' && (
+                            <input type="checkbox" className="lote-check" aria-label={`Marcar ${numeroTexto(f)}`} checked={seleccion.has(f.id)}
+                              onChange={(e) => setSeleccion((prev) => { const n = new Set(prev); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n; })} />
+                          )}
                           <a href="#" className="enlace-tabla" style={{ fontFamily: f.numero ? 'monospace' : undefined, fontStyle: f.numero ? undefined : 'italic', whiteSpace: 'nowrap' }}
                             onClick={(e) => { e.preventDefault(); setDetalleId(f.id); }}>
                             {numeroTexto(f)}
                           </a>
+                          </span>
                         </td>
                         {visibles.map((k) => {
                           switch (k) {

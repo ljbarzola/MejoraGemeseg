@@ -389,6 +389,14 @@ export interface EnvioFactura {
 }
 export const getEnviosFactura = (id: number): Promise<EnvioFactura[]> =>
   api.get(`/contabilidad/facturas/${id}/envios`).then((r) => r.data);
+export interface ResultadoEmisionLote { facturaId: number; estado: 'EMITIDA' | 'ERROR'; numero: string | null; cliente: string; total: number; mensaje: string }
+export interface ResultadoEnvioLote { facturaId: number; estado: 'ENVIADA' | 'YA_ENVIADA' | 'SIN_CORREO' | 'OMITIDA' | 'ERROR'; numero: string | null; cliente: string; destinatario: string; mensaje: string }
+/** Emite varios borradores (en orden de fecha); un error no detiene a los demás. */
+export const emitirFacturasLote = (ids: number[]): Promise<{ resultados: ResultadoEmisionLote[]; emitidas: number; conError: number; totalEmitido: number }> =>
+  api.post('/contabilidad/facturas-lote/emitir', { ids }, { timeout: 180000 }).then((r) => r.data);
+export const enviarFacturasLote = (ids: number[], reenviar = false): Promise<{ resultados: ResultadoEnvioLote[]; enviadas: number; yaEnviadas: number; sinCorreo: number; omitidas: number; conError: number }> =>
+  api.post('/contabilidad/facturas-lote/enviar', { ids, reenviar }, { timeout: 180000 }).then((r) => r.data);
+
 export const enviarFactura = (id: number, destinatario?: string): Promise<{ ok: boolean; destinatario: string }> =>
   api.post(`/contabilidad/facturas/${id}/enviar`, { destinatario }).then((r) => r.data);
 
