@@ -42,7 +42,7 @@ const COLUMNAS = [
   { key: 'requisitos', label: 'Requisitos específicos' },
 ];
 const COLUMNAS_POR_DEFECTO = ['catalogo', 'tipo', 'estado', 'requisitos'];
-const ANCHO_COLUMNA: Record<string, number> = { catalogo: 190, tipo: 110, estado: 120, requisitos: 190 };
+const ANCHO_COLUMNA: Record<string, number> = { catalogo: 215, tipo: 120, estado: 125, requisitos: 170 };
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
@@ -411,17 +411,17 @@ export default function EntidadesList() {
               className="tasks-table resizable-table"
               ref={tablaRef}
               data-fijas={columnPrefs.fijas}
-              style={{ minWidth: `${320 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 190}px` }}
+              style={{ minWidth: `${280 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 170}px` }}
             >
               <thead>
                 <tr>
-                  <th style={{ width: '320px' }}>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: '280px' }}>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
                       {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
-                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '190px' }}>Acciones</th>
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '170px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>

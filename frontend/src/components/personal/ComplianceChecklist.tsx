@@ -409,7 +409,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                 {doc.fileName && (
                   <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: '2px' }}>
                     📄 {doc.fileName}
-                    {doc.uploadedAt && ` · ${new Date(doc.uploadedAt).toLocaleDateString('es-EC')}`}
+                    {doc.uploadedAt && ` · ${fechaDia(doc.uploadedAt)}`}
                   </div>
                 )}
                 {doc.review?.status === 'RECHAZADO' && doc.review.reason && (
@@ -420,7 +420,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                 {doc.review?.reviewedBy && (
                   <div style={{ fontSize: '0.72rem', color: '#a0aec0', marginTop: '2px' }}>
                     Revisado por {doc.review.reviewedBy}
-                    {doc.review.reviewedAt && ` · ${new Date(doc.review.reviewedAt).toLocaleDateString('es-EC')}`}
+                    {doc.review.reviewedAt && ` · ${fechaDia(doc.review.reviewedAt)}`}
                   </div>
                 )}
                 {allowExpiryEdit && doc.driveFileId && (
@@ -493,7 +493,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                     </div>
                     {file.uploadedAt && (
                       <div style={{ fontSize: '0.75rem', color: '#b7791f', marginTop: '2px' }}>
-                        Subido: {new Date(file.uploadedAt).toLocaleDateString('es-EC')}
+                        Subido: {fechaDia(file.uploadedAt)}
                       </div>
                     )}
                     {file.review?.status === 'RECHAZADO' && file.review.reason && (

@@ -7,6 +7,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import DatosContratoConfigModal from '../../../components/personal/DatosContratoConfigModal';
 import { cedulaVisible } from '../../../utils/postulacionValidacion';
+import { fechaDia } from '../../../components/personal/padron/fechas';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
@@ -263,7 +264,7 @@ export default function ContractsList() {
                             </span>
                           </td>
                         );
-                        case 'fecha': return <td key={k}>{new Date(c.createdAt).toLocaleDateString('es-EC')}</td>;
+                        case 'fecha': return <td key={k}>{fechaDia(c.createdAt)}</td>;
                         default: return <td key={k} />;
                       }
                     })}

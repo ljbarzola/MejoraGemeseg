@@ -6,6 +6,7 @@ import CopyLinkButton from '../../components/common/CopyLinkButton';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PageTabs from '../../components/common/PageTabs';
+import { fechaDia } from '../../components/personal/padron/fechas';
 import { useEsCelular } from '../../hooks/useEsCelular';
 import '../../styles/lista-tarjetas.css';
 import {
@@ -1384,7 +1385,7 @@ export default function ReclutamientoPage() {
                   ) : (
                     <span style={{ color: '#c53030', fontWeight: 600 }}>⚠ Aún no está en Drive: pulsa Sincronizar</span>
                   )}
-                  <span style={{ color: '#a0aec0' }}>{new Date(p.createdAt).toLocaleDateString('es-EC')}</span>
+                  <span style={{ color: '#a0aec0' }}>{fechaDia(p.createdAt)}</span>
                 </div>
               </div>
             ))}
@@ -1474,7 +1475,7 @@ export default function ReclutamientoPage() {
         ) : (
           <div className="tasks-table-wrapper">
             <table
-              className="tasks-table resizable-table"
+              className="tasks-table resizable-table cand-tabla"
               ref={tablaCandRef}
               data-fijas={columnPrefsCand.fijas}
               style={{ minWidth: `${220 + columnasCand.reduce((t, k) => t + (ANCHO_COLUMNA_CANDIDATOS[k] ?? 140), 0) + 110}px` }}
