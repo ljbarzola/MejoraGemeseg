@@ -62,6 +62,7 @@ type RenderItem =
 
 interface GuardiaHistorial {
   cedula: string;
+  cedulaReal: string | null;
   nombre: string;
   renderItems: RenderItem[]; // ya combinados y ordenados desc por sortFecha
   activa: AsignacionGuardia | null; // asignación sin fechaFin, si existe
@@ -192,23 +193,23 @@ export default function HistorialGuardia() {
   };
 
   const guardias = useMemo(() => {
-    type Acc = { cedula: string; nombre: string; asigs: AsignacionGuardia[]; movs: MovimientoPersonal[]; abierto: boolean };
+    type Acc = { cedula: string; cedulaReal: string | null; nombre: string; asigs: AsignacionGuardia[]; movs: MovimientoPersonal[]; abierto: boolean };
     const map = new Map<string, Acc>();
-    const ensure = (cedula: string, nombre: string) => {
+    const ensure = (cedula: string, nombre: string, cedulaReal?: string | null) => {
       let g = map.get(cedula);
       if (!g) {
-        g = { cedula, nombre, asigs: [], movs: [], abierto: false };
+        g = { cedula, cedulaReal: cedulaReal ?? null, nombre, asigs: [], movs: [], abierto: false };
         map.set(cedula, g);
-      }
+      } else if (!g.cedulaReal && cedulaReal) g.cedulaReal = cedulaReal;
       return g;
     };
     asignaciones.forEach((a) => {
-      const g = ensure(a.cedula, a.nombreGuardia);
+      const g = ensure(a.cedula, a.nombreGuardia, a.cedulaReal);
       g.asigs.push(a);
       if (!a.fechaFin) g.abierto = true;
     });
     movimientos.forEach((m) => {
-      const g = ensure(m.cedula, m.nombreGuardia);
+      const g = ensure(m.cedula, m.nombreGuardia, m.cedulaReal);
       g.movs.push(m);
       if (m.estado !== 'COMPLETADO') g.abierto = true;
     });
@@ -221,14 +222,14 @@ export default function HistorialGuardia() {
         (x, y) => new Date(y.sortFecha).getTime() - new Date(x.sortFecha).getTime(),
       );
       const activa = asigsAsc.find((a) => !a.fechaFin) || null;
-      return { cedula: acc.cedula, nombre: acc.nombre, renderItems, activa, abierto: acc.abierto };
+      return { cedula: acc.cedula, cedulaReal: acc.cedulaReal, nombre: acc.nombre, renderItems, activa, abierto: acc.abierto };
     });
     list.sort((a, b) => a.nombre.localeCompare(b.nombre));
     return list;
   }, [asignaciones, movimientos]);
 
   const filtered = guardias.filter((g) => {
-    const matchesSearch = !search.trim() || g.nombre.toLowerCase().includes(search.toLowerCase()) || g.cedula.includes(search.trim());
+    const matchesSearch = !search.trim() || g.nombre.toLowerCase().includes(search.toLowerCase()) || g.cedula.includes(search.trim()) || (g.cedulaReal ?? '').includes(search.trim());
     if (!matchesSearch) return false;
     if (!mostrarCerrados && !g.abierto) return false;
     return true;
@@ -326,7 +327,7 @@ export default function HistorialGuardia() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <strong style={{ color: 'var(--azul-oscuro)', fontSize: '0.92rem' }}>{g.nombre}</strong>
-                        <span style={{ fontSize: '0.75rem', color: '#718096', fontFamily: 'monospace' }}>{cedulaVisible(g.cedula)}</span>
+                        <span style={{ fontSize: '0.75rem', color: '#718096', fontFamily: 'monospace' }}>{cedulaVisible(g.cedulaReal ?? g.cedula)}</span>
                         {!g.abierto && (
                           <span className="status-badge" style={{ background: '#e2e8f0', color: '#4a5568' }}>Sin movimiento activo</span>
                         )}

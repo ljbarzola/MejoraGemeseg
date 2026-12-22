@@ -6,6 +6,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { datosPadronPorClave } from './padron-por-clave.util';
 import {
   TipoMovimientoPersonal,
   EstadoMovimientoPersonal,
@@ -67,7 +68,10 @@ export class MovimientoPersonalService implements OnModuleInit {
       include: { items: true },
       orderBy: { createdAt: 'desc' },
     });
-    return this.conNoAplica(movimientos);
+    const conItems = await this.conNoAplica(movimientos);
+    // Cédula real del padrón (la clave interna «ID-…» no es una cédula): así se ve igual que en Guardias.
+    const padron = await datosPadronPorClave(this.prisma, companyId, conItems.map((m) => m.cedula));
+    return conItems.map((m) => ({ ...m, cedulaReal: padron.get(m.cedula)?.cedulaReal ?? null }));
   }
 
   async findOne(id: number, companyId: number) {

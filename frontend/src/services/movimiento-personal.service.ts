@@ -31,6 +31,7 @@ export interface MovimientoPersonalItem {
 export interface MovimientoPersonal {
   id: number;
   cedula: string;
+  cedulaReal?: string | null;
   nombreGuardia: string;
   tipo: TipoMovimientoPersonal;
   estado: EstadoMovimientoPersonal;

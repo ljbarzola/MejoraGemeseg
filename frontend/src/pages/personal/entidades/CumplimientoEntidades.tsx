@@ -78,7 +78,7 @@ export default function CumplimientoEntidades() {
 
   // Los filtros viven en la cabecera de cada columna (useColumnFilters); aquí solo falta el buscador general.
   const cf = useColumnFilters<ComplianceOverviewItem>(overview, [
-    { key: 'guardia', etiqueta: 'Guardia', tipo: 'texto', getValue: (i) => `${i.asignacion.nombreGuardia} ${cedulaVisible(i.asignacion.cedula)}` },
+    { key: 'guardia', etiqueta: 'Guardia', tipo: 'texto', getValue: (i) => `${i.asignacion.nombreGuardia} ${cedulaVisible(i.asignacion.cedulaReal ?? i.asignacion.cedula)}` },
     {
       key: 'entidad', etiqueta: 'Entidad', tipo: 'valores',
       getValues: (i) => ({ valor: String(i.entidad.id), etiqueta: i.entidad.nombre }),
@@ -93,6 +93,7 @@ export default function CumplimientoEntidades() {
     return cf.filas.filter((item) =>
       item.asignacion.nombreGuardia.toLowerCase().includes(search.toLowerCase()) ||
       item.asignacion.cedula.includes(search) ||
+      (item.asignacion.cedulaReal ?? '').includes(search) ||
       item.requisitosFaltantes.some((r) => r.requisito.nombre.toLowerCase().includes(search.toLowerCase())) ||
       item.requisitosVencidos.some((r) => r.requisito.nombre.toLowerCase().includes(search.toLowerCase())) ||
       item.requisitosPorVencer.some((r) => r.requisito.nombre.toLowerCase().includes(search.toLowerCase())));
@@ -200,7 +201,7 @@ export default function CumplimientoEntidades() {
                     <tr key={item.asignacion.id}>
                       <td>
                         <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{item.asignacion.nombreGuardia}</div>
-                        <div style={{ fontSize: '0.72rem', color: '#718096', fontFamily: 'monospace' }}>{cedulaVisible(item.asignacion.cedula)}</div>
+                        <div style={{ fontSize: '0.72rem', color: '#718096', fontFamily: 'monospace' }}>{cedulaVisible(item.asignacion.cedulaReal ?? item.asignacion.cedula)}</div>
                       </td>
                       {visibles.map((k) => {
                         switch (k) {

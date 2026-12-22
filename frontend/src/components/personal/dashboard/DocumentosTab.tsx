@@ -45,11 +45,11 @@ function useVencimientos(): { v: Vencimientos | null; error: boolean } {
   return { v, error };
 }
 
-/** Una sola línea que dice sobre cuántas personas se calculó (ámbar si son pocas). */
-function Cobertura({ revisadas, activos, ambar }: { revisadas: number; activos: number; ambar?: boolean }) {
+/** Una sola línea que dice sobre cuántas personas se calculó. */
+function Cobertura({ revisadas, activos }: { revisadas: number; activos: number }) {
   return (
-    <p style={{ margin: '6px 0 0', fontSize: 12.5, color: ambar ? '#975a16' : '#718096' }}>
-      Calculado sobre {revisadas} de {activos} guardias revisados.
+    <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#4a5568' }}>
+      Revisados {revisadas} de {activos} guardias.
     </p>
   );
 }
@@ -64,6 +64,8 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
   const completas = Math.max(0, doc.conCarpeta - conFaltantes);
   const pct = doc.leida ? doc.porcentajeConCarpeta : null;
   const maxFalta = Math.max(1, ...doc.faltantesPorTipo.map((f) => f.faltan));
+  // Con pocas personas revisadas, «0 vencidos» no es una buena noticia: queda en gris y dice cuántas se revisaron.
+  const pocaCobertura = !!venc && venc.revisadas < doc.activos * 0.8;
 
   return (
     <div className="dash-pila">
@@ -86,8 +88,8 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
         <Contador titulo="Sin carpeta" valor={doc.leida ? doc.sinCarpeta : '—'} color={doc.leida && doc.sinCarpeta > 0 ? '#c53030' : '#718096'} detalle="No se encontró su carpeta" />
         <Contador
           titulo="Vencidos o por vencer" valor={venc ? totalVenc : '—'}
-          color={!venc ? '#718096' : venc.vencidos > 0 ? '#c53030' : venc.porVencer > 0 ? '#b7791f' : '#2f855a'}
-          detalle={venc ? `${venc.vencidos} vencidos · ${venc.porVencer} por vencer` : errorVenc ? 'No se pudo leer Cumplimiento' : 'Cargando…'}
+          color={!venc ? '#718096' : venc.vencidos > 0 ? '#c53030' : venc.porVencer > 0 ? '#b7791f' : pocaCobertura ? '#718096' : '#2f855a'}
+          detalle={venc ? `${venc.vencidos} vencidos · ${venc.porVencer} por vencer${pocaCobertura ? ` · Revisados ${venc.revisadas} de ${doc.activos}` : ''}` : errorVenc ? 'No se pudo leer Cumplimiento' : 'Cargando…'}
           onClick={() => navigate('/rrhh/cumplimiento')}
         />
       </KpiFila>
@@ -147,8 +149,8 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: 13, color: '#975a16', fontWeight: 600 }}>Sin vencidos entre los revisados.</p>
-                <Cobertura revisadas={venc.revisadas} activos={doc.activos} ambar />
+                <p style={{ margin: 0, fontSize: 13, color: '#4a5568', fontWeight: 600 }}>Sin vencidos entre los revisados.</p>
+                <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
               </>
             )
           ) : (

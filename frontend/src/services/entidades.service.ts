@@ -49,6 +49,8 @@ export interface RequisitoDocumento {
 export interface AsignacionGuardia {
   id: number;
   cedula: string;
+  /** Cédula real según el padrón (la misma que ve Guardias); `cedula` es la clave interna. */
+  cedulaReal?: string | null;
   nombreGuardia: string;
   entidadId: number;
   entidad?: Entidad;
