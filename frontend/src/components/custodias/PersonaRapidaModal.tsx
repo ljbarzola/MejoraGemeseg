@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import { AlertTriangle } from 'lucide-react';
-import { crearPersonaPadron, getCargos, getPersonaPadron } from '../../services/padron.service';
+import { crearCargo, crearPersonaPadron, getCargos, getPersonaPadron } from '../../services/padron.service';
 import { avisoCedula } from '../../utils/validacionDatos';
 import { problemaTelefono } from '../../utils/validacionCliente';
 import { mensajeDeError } from './ClienteSelect';
@@ -24,8 +24,10 @@ const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Guayaqui
  * Usa el mismo servicio de altas del padrón que la ficha completa: no duplica ninguna regla.
  */
 export default function PersonaRapidaModal({
-  nombreInicial, esCustodio = true, onClose, onGuardado,
+  nombreInicial, esCustodio = true, cargoNombre = 'Custodio', onClose, onGuardado,
 }: {
+  /** Cargo con el que nace la persona: «Custodio» o «Chofer» (si no existe en el catálogo de RRHH, se crea). */
+  cargoNombre?: string;
   /** Lo que la persona ya había escrito en el buscador. */
   nombreInicial: string;
   /** Desde Custodias nace como custodio; desde Operaciones, solo como personal de seguridad. */
@@ -53,15 +55,23 @@ export default function PersonaRapidaModal({
     return () => window.removeEventListener('keydown', alTeclear, true);
   }, []);
 
-  // El cargo «Custodio» del catálogo de RRHH, si existe y es de seguridad; si no, la persona se crea sin cargo.
+  // El cargo (Custodio o Chofer) del catálogo de RRHH, si existe y es de seguridad. «Chofer» se crea si falta; si no se puede, la persona nace sin cargo.
   useEffect(() => {
+    const igual = (x: { nombre: string }) => x.nombre.trim().toLowerCase() === cargoNombre.toLowerCase();
     getCargos()
-      .then((lista) => {
-        const c = (Array.isArray(lista) ? lista : []).find((x) => x.activo && x.area === 'SEGURIDAD' && /^custodio$/i.test(x.nombre.trim()));
-        setCargo(c ? c.nombre : null);
+      .then(async (lista) => {
+        const c = (Array.isArray(lista) ? lista : []).find((x) => x.activo && x.area === 'SEGURIDAD' && igual(x));
+        if (c) { setCargo(c.nombre); return; }
+        if (/^chofer$/i.test(cargoNombre)) {
+          try { const nuevo = await crearCargo({ nombre: 'Chofer', area: 'SEGURIDAD' }); setCargo(nuevo?.nombre ?? 'Chofer'); } catch {
+            // Si otro lo creó a la vez (ya existe), se vuelve a buscar; si no se puede, la persona nace sin cargo.
+            const otra = await getCargos().catch(() => []);
+            setCargo((Array.isArray(otra) ? otra : []).find((x) => /^chofer$/i.test(x.nombre.trim()))?.nombre ?? null);
+          }
+        } else setCargo(null);
       })
       .catch((err) => console.error(err));
-  }, []);
+  }, [cargoNombre]);
 
   const errDoc = problemaDocumento(cedula);
   const errTel = problemaTelefono(telefono);

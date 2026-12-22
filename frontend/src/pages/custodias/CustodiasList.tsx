@@ -49,7 +49,7 @@ const COLUMNAS: { key: string; label: string }[] = [
 const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'personal', 'salida', 'llegada'];
 // Los anchos de las columnas visibles de entrada (+ guía 95 y acciones 116) suman ~1000 px: caben a 1440 px (1090 de área útil) sin barra horizontal.
 const ANCHO: Record<string, number> = {
-  estado: 160, tipo: 125, cliente: 140, guiaCliente: 90, placa: 85, personal: 155, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
+  estado: 160, tipo: 152, cliente: 140, guiaCliente: 90, placa: 85, personal: 155, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
 };
 const COLUMNAS_EXPORTAR = [
   { key: 'guia', label: 'Guía' },
@@ -376,7 +376,7 @@ export default function CustodiasList() {
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar guía, cliente, placa o persona..." title="Busca por número de guía, guía del cliente, cliente, placa o persona (nombre o cédula)"
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
         </div>
         <div className="filter-bar-actions">

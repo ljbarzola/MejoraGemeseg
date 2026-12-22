@@ -61,6 +61,10 @@ function Resaltado({ texto, termino }: { texto: string; termino: string }) {
 
 interface Props {
   label: string;
+  /** Cargo con el que nace quien se crea con «Créalo aquí» (por defecto «Custodio»; el chofer lleva «Chofer»). */
+  cargoNuevo?: string;
+  /** Avisa lo que se va escribiendo en el buscador (para preguntar antes de descartar un texto a medias). */
+  onTexto?: (texto: string) => void;
   value: { nombre: string; cedula: string };
   onChange: (val: { nombre: string; cedula: string }) => void;
   excludeCedulas?: string[];
@@ -89,7 +93,7 @@ interface Props {
   soloElegir?: boolean;
 }
 
-export default function EmpleadoSelect({ label, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId, soloElegir = false }: Props) {
+export default function EmpleadoSelect({ label, cargoNuevo, onTexto, value, onChange, excludeCedulas = [], excludeNombres = [], required, source = 'CUSTODIAS', permitirCrear = false, inputId, soloElegir = false }: Props) {
   // Elegir de la lista sin aceptar texto suelto: lo piden «Créalo aquí» (permitirCrear) y «solo elegir».
   const soloLista = permitirCrear || soloElegir;
   // «Poner cédula» escribe en Operaciones: solo se ofrece a quien puede escribir ahí (RRHH no lo necesita, tiene su ficha).
@@ -250,6 +254,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   function handleInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     const v = e.target.value;
     setSearch(v);
+    onTexto?.(v);
     setTecleado(true);
     setOpen(true);
     if (!soloLista) onChange({ nombre: v, cedula: '' });
@@ -489,6 +494,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
           <PersonaRapidaModal
             nombreInicial={search.trim()}
             esCustodio={source === 'CUSTODIAS'}
+            cargoNombre={cargoNuevo}
             onClose={() => setCreando(false)}
             onGuardado={(r) => void alCrearConFicha(r)}
           />

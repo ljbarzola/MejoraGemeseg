@@ -288,6 +288,8 @@ const subtarjeta: React.CSSProperties = { padding: 12, background: '#f8fafc', bo
 const dosColumnas: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 };
 const ayudaTxt: React.CSSProperties = { fontSize: '0.75rem', color: '#718096', margin: '0 0 10px' };
 const grupo: React.CSSProperties = { minWidth: 150 };
+// Chofer y custodios: el nombre y la cédula completos (en 4 columnas de 150 px se cortaban).
+const grupoPersonal: React.CSSProperties = { minWidth: 240, flex: "1 1 240px" };
 
 const ayudaChica: React.CSSProperties = { fontSize: '0.72rem', color: '#718096' };
 
@@ -907,7 +909,7 @@ export default function CustodiaFormModal({
       ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
       : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
     : copiaDe
-      ? 'Se copiaron los datos del servicio. Las fechas y el número de guía del cliente quedan vacíos: complétalos para este viaje.'
+      ? 'Se copiaron el cliente, la ruta, el personal y los datos del servicio. Las fechas y el número de guía del cliente quedan vacíos, y los sellos no se copian (los anota el custodio en cada viaje): complétalos para este viaje.'
       : 'Registra un viaje de custodia como en la hoja de ruta. Después de guardarlo podrás descargar su orden en PDF.';
 
   return (
@@ -938,7 +940,7 @@ export default function CustodiaFormModal({
       {/* 1. Servicio */}
       <Bloque titulo="Servicio" tono="neutro">
         <div className="form-row">
-          <div className="form-group" style={grupo}>
+          <div className="form-group" style={{ minWidth: 190 }}>
             <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
             <Selector id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
@@ -1088,9 +1090,10 @@ export default function CustodiaFormModal({
         ayuda="Escribe para buscar por nombre o cédula entre los guardias del listado propio de Operaciones y Custodias (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
       >
         <div className="form-row" id={ID('personal')}>
-          <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupo}>
+          <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupoPersonal}>
             <EmpleadoSelect
               label="Chofer"
+              cargoNuevo="Chofer"
               value={form.chofer}
               onChange={(v) => cambiar({ chofer: v })}
               excludeCedulas={form.custodios.map((c) => c.cedula).filter(Boolean)}
@@ -1103,7 +1106,7 @@ export default function CustodiaFormModal({
           {form.custodios.map((c, i) => {
             const otros = [form.chofer, ...form.custodios.filter((_, j) => j !== i)];
             return (
-              <div id={ID(`custodio-${i}`)} className={`form-group${mensajeDe(`custodio-${i}`) ? ' campo-invalido' : ''}`} style={grupo} key={i}>
+              <div id={ID(`custodio-${i}`)} className={`form-group${mensajeDe(`custodio-${i}`) ? ' campo-invalido' : ''}`} style={grupoPersonal} key={i}>
                 <EmpleadoSelect
                   label={`Custodio ${i + 1}`}
                   value={c}

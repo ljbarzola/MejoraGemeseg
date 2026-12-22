@@ -312,6 +312,14 @@ Revisor nuevo usuario → 5 puntos aprobados por Leidy + menores. El punto 6 (mo
 - «Cómo funciona» de Custodias › Guardias abre la guía de Custodias (paso «Guardias»). Duplicar copia el custodio a cargo. Un solo «¿Descartar lo escrito?» (el del formulario de viaje ya no ofrece guardar borrador a mano; «Seguir editando» conserva lo escrito). Cierre sin firma apagado con el motivo vacío. Comentario de cada marcación en el resumen del viaje terminado (`seguimiento.marcaciones[].texto`). Botón «Mis viajes de hoy» en la pantalla «el detalle se mostrará más tarde». Filtro y celda «PIN app» dicen «Tiene PIN» / «Sin PIN».
 - Pendiente fuera de mi terreno: el selector de «Fecha del viaje» de «Viajes por cobrar» es `FiltroFecha` (común, nativo); cambiarlo afecta a Contabilidad, Ventas y Sistemas.
 
+## Ronda 5 de revisión (2026-12-22)
+- Celular: el detalle del viaje junta «Enviar al cliente / Novedad / Reporte» en un menú «Acciones» (clases `cdm-solo-cel` / `cdm-solo-pc` en detalleCabecera.css); las pestañas de Configuración van en una sola línea con scroll (`tabs-una-linea`); el resumen del viaje terminado agrupa los sellos por contenedor.
+- Esc cierra el detalle del viaje (si no hay un aviso encima). «Dar PIN» y «Agregar cliente» preguntan «¿Descartar lo escrito?» también con texto a medias en el buscador (`onTexto` en EmpleadoSelect/ClienteSelect).
+- «Créalo aquí» desde el campo Chofer crea la persona con cargo «Chofer» (si el cargo no existe en RRHH se crea en SEGURIDAD; `cargoNuevo` → `cargoNombre` de PersonaRapidaModal).
+- ClienteSelect: no ofrece «Crear cliente» si ya hay uno con ese nombre; si hay uno parecido avisa.
+- Duplicar avisa que los sellos no se copian. Etiquetas de origen del cliente: «Agregado a mano», «Viene de Ventas», «Por un viaje».
+- Jerga de operación (cabina interna, cabezal, lote) NO se toca por decisión de Leidy; solo se explicó mejor el aviso del dígito de control del contenedor.
+
 ## Acceso para guardias y clientes (investigación 2026-12-02)
 
 **Estado (2026-12-07):** la puerta de los clientes (portal), la consola de monitoreo y la envoltura de Android ya están construidas (Fases C y E); lo que sigue sin construirse es la puerta de los guardias de puesto, la mini aplicación de escritorio para alertas y lo de la «Hoja de ruta». El texto de abajo es la investigación original.

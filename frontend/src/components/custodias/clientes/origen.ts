@@ -2,9 +2,9 @@ import type { OrigenClienteCustodias } from '../../../services/custodiasClientes
 
 /** Cómo llegó el cliente a la lista de Custodias, con las palabras de la pantalla. */
 export const ETIQUETA_ORIGEN: Record<OrigenClienteCustodias, string> = {
-  MANUAL: 'Agregado por Custodias',
-  VENTAS: 'Llegó de Ventas',
-  VIAJE: 'Tiene viajes',
+  MANUAL: 'Agregado a mano',
+  VENTAS: 'Viene de Ventas',
+  VIAJE: 'Por un viaje',
 };
 
 export const COLOR_ORIGEN: Record<OrigenClienteCustodias, { bg: string; fg: string }> = {

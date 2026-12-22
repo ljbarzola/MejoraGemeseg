@@ -207,7 +207,7 @@ export default function ListadoGuardiasOperaciones() {
         eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
         title="Guardias"
         pantalla={enCustodias ? undefined : 'guardias'}
-        description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Aquí puedes editar toda la ficha de una persona (haz clic en su nombre). Las altas y bajas quedan registradas con su fecha y motivo, y cada baja abre su trámite de salida igual que en RRHH."
+        description="El personal de seguridad (guardias y supervisores): la misma lista que mantiene RRHH y de donde se elige a quién poner en puestos y viajes. Haz clic en un nombre para editar su ficha."
         actions={acciones}
       />
 

@@ -25,6 +25,7 @@ export default function AgregarClienteModal({
 }) {
   const [modo, setModo] = useState<Modo>('BUSCAR');
   const [elegido, setElegido] = useState<{ id: number; nombre: string } | null>(null);
+  const [textoBuscado, setTextoBuscado] = useState('');
   const [form, setForm] = useState(FORM_VACIO);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -47,7 +48,7 @@ export default function AgregarClienteModal({
         ...(errTel ? [{ id: 'agregar-cliente-telefono', etiqueta: 'Teléfono', tipo: 'revisar' as const }] : []),
         ...(errCorreo ? [{ id: 'agregar-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
       ];
-  const conCambios = modo === 'CREAR' ? Object.values(form).some((v) => v.trim()) : !!elegido;
+  const conCambios = modo === 'CREAR' ? Object.values(form).some((v) => v.trim()) : !!elegido || textoBuscado.trim().length > 0;
 
   const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
@@ -136,6 +137,7 @@ export default function AgregarClienteModal({
             value={{ id: elegido?.id ?? null, nombre: elegido?.nombre ?? '' }}
             onChange={(c) => setElegido(c ? { id: c.id, nombre: c.name } : null)}
             permitirCrear={false}
+            onTexto={setTextoBuscado}
           />
         </div>
       ) : (

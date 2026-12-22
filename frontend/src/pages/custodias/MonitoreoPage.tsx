@@ -433,7 +433,7 @@ export default function MonitoreoPage() {
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Ej: GEM-0042, Bananera del Sur o Juan Pérez"
             aria-label="Buscar viaje"
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
         </div>
         <div className="filter-bar-actions">

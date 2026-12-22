@@ -46,7 +46,7 @@ const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'dir
 // Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1190 px: cabe en 1530 px de pantalla sin barra horizontal.
 // «Contacto» lleva el nombre y, debajo, el teléfono (antes eran dos columnas y ambas salían cortadas).
 const ANCHO: Record<string, number> = {
-  ruc: 128, contacto: 150, correo: 150, direccion: 190, origen: 155, viajes: 80, ultimo: 140,
+  ruc: 128, contacto: 150, correo: 150, direccion: 190, origen: 185, viajes: 92, ultimo: 140,
 };
 // Al exportar, el teléfono sí va en su propia columna.
 const COLUMNAS_EXPORTAR = [

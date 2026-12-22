@@ -218,8 +218,10 @@ export default function CustodiasConfiguracion() {
         description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los custodios con PIN y el espacio de las fotos."
         actions={botonAyuda}
       />
-      <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
-      <div style={{ height: 12 }} />
+      {/* Una sola línea: en el celular se desplaza de lado en vez de montar el texto sobre el ícono. */}
+      <div className="tabs-una-linea" style={{ marginBottom: 12 }}>
+        <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
+      </div>
 
       {soloLectura && <p className="page-title-help" style={{ margin: '4px 0 8px' }}>Tienes acceso de solo lectura.</p>}
       <ErrorBanner mensaje={error} />

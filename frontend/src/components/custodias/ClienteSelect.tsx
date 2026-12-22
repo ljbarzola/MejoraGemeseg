@@ -130,8 +130,10 @@ export interface ClienteElegido {
  * «Cambiar» y «Quitar»; al buscar, lista hasta 20 coincidencias por nombre o RUC y, al pie, «Crear cliente».
  */
 export default function ClienteSelect({
-  value, onChange, soloLectura = false, permitirCrear = true,
+  value, onChange, soloLectura = false, permitirCrear = true, onTexto,
 }: {
+  /** Avisa lo que se va escribiendo en el buscador (para preguntar antes de descartar un texto a medias). */
+  onTexto?: (texto: string) => void;
   value: ClienteElegido;
   /** Entrega el cliente completo (con sus contactos) o null si se quitó. */
   onChange: (cliente: ClienteDirectorio | null) => void;
@@ -148,6 +150,11 @@ export default function ClienteSelect({
   const [cambiando, setCambiando] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const tieneCliente = !!value.nombre && !cambiando;
+  // Si ya hay un cliente con ese nombre no se ofrece crearlo otra vez; si hay uno parecido, se avisa.
+  const limpio = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(sa|s a|cia|ltda|cia ltda)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const buscado = limpio(texto);
+  const yaExiste = buscado.length > 0 && resultados.some((c) => limpio(c.name) === buscado);
+  const casiIgual = !yaExiste && buscado.length >= 4 && resultados.some((c) => { const n = limpio(c.name); return n.includes(buscado) || buscado.includes(n); });
 
   // Busca con una pausa corta para no pedir al servidor en cada tecla.
   useEffect(() => {
@@ -205,7 +212,7 @@ export default function ClienteSelect({
         value={texto}
         placeholder="Ej: Exportadora Andina (busca por nombre o RUC)"
         onFocus={() => setAbierto(true)}
-        onChange={(e) => { setTexto(e.target.value); setAbierto(true); }}
+        onChange={(e) => { setTexto(e.target.value); setAbierto(true); onTexto?.(e.target.value); }}
         autoComplete="off"
         style={{ width: '100%' }}
       />
@@ -229,7 +236,12 @@ export default function ClienteSelect({
               {c.ruc && <div style={{ fontSize: '0.74rem', color: '#718096' }}>RUC {c.ruc}</div>}
             </button>
           ))}
-          {permitirCrear && <button
+          {permitirCrear && casiIgual && (
+            <div role="status" style={{ padding: '8px 12px', fontSize: '0.78rem', color: '#975a16', background: '#fffaf0', borderTop: '1px solid #fbd38d' }}>
+              Hay un cliente casi igual en la lista: revisa que no sea el mismo antes de crear uno nuevo.
+            </div>
+          )}
+          {permitirCrear && !yaExiste && <button
             type="button" className="enlace-tabla"
             onClick={() => { setAbierto(false); setCreando(true); }}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: '#f8fafc', border: 'none', borderTop: '1px solid #e2e8f0', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, color: '#1e3a5f', padding: '10px 12px' }}

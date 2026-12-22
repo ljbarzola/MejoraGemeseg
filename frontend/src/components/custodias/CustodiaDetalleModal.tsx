@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FileText, Mail, Receipt } from 'lucide-react';
+import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { descargarOrdenCustodia, getCustodia } from '../../services/custodia.service';
 import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo } from '../../types/custodiaGuia';
 import type { ObservacionCustodio, SelloRecorrido } from '../../types/custodiaCampo';
@@ -106,6 +107,14 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
     return () => window.clearInterval(t);
   }, [base?.id, estadoActual]);
 
+  // Esc cierra el detalle (si no hay otra ventana encima: enviar al cliente o el reporte).
+  useEffect(() => {
+    if (!base || enviando || verTrazabilidad) return;
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="alertdialog"]')) onClose(); };
+    document.addEventListener('keydown', alTeclear);
+    return () => document.removeEventListener('keydown', alTeclear);
+  }, [base, enviando, verTrazabilidad, onClose]);
+
   if (!base) return null;
   const custodia = { ...base, ...(completa ?? {}) };
   const guia: GuiaCustodia = custodia.guia ?? {};
@@ -156,17 +165,29 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             <p style={{ margin: '4px 0 0', color: '#718096', fontSize: '0.85rem' }}>{custodia.numeroGuia}</p>
           </div>
           <div className="cdm-cab-acc">
+            {/* En el celular las tres acciones secundarias van en un menú «Acciones» y solo el PDF queda a la vista. */}
+            <span className="cdm-solo-cel">
+              <RowActionsMenu
+                label="Acciones del viaje"
+                boton={{ texto: 'Acciones', className: 'btn-secondary' }}
+                actions={[
+                  ...(puedeEnviar && custodia.estado !== 'ANULADO' ? [{ label: 'Enviar al cliente', icon: <Mail size={16} />, onClick: () => setEnviando(true) } as RowAction] : []),
+                  ...(custodia.estado !== 'ANULADO' ? [{ label: 'Novedad para cobrar', icon: <Receipt size={16} />, onClick: () => setNuevaNovedad((n) => n + 1), hint: 'Algo que Contabilidad debe cobrar' } as RowAction] : []),
+                  { label: 'Reporte de trazabilidad', icon: <FileText size={16} />, onClick: () => setVerTrazabilidad(true) },
+                ]}
+              />
+            </span>
             {puedeEnviar && custodia.estado !== 'ANULADO' && (
-              <button type="button" className="btn-secondary" onClick={() => setEnviando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setEnviando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Mail size={15} /> Enviar al cliente
               </button>
             )}
             {/* Fase 2: siempre a la vista (también con el viaje ya llegado), lleva a «Novedades para cobrar». */}
-            {custodia.estado !== 'ANULADO' && <button type="button" className="btn-secondary" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            {custodia.estado !== 'ANULADO' && <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               title="Registrar algo que Contabilidad debe cobrar: espera extra, km adicionales, gasto adicional…">
               <Receipt size={15} /> Novedad para cobrar
             </button>}
-            <button type="button" className="btn-secondary" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileText size={15} /> Reporte de trazabilidad
             </button>
             <button type="button" className="auth-btn" onClick={bajarPdf} disabled={bajando}>

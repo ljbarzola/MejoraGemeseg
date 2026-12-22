@@ -114,6 +114,7 @@ function PinMostrado({ pin, onClose }: { pin: PinCreado; onClose: () => void }) 
 function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose: () => void; onCreado: (p: PinCreado) => void }) {
   const [persona, setPersona] = useState({ nombre: fija?.nombre ?? '', cedula: fija?.cedula ?? '' });
   const [pin, setPin] = useState('');
+  const [textoPersona, setTextoPersona] = useState('');
   // Se ve mientras se escribe (pedido de Leidy, 2026-12-07): la oficina se lo dicta al custodio; el ojo lo oculta.
   const [ver, setVer] = useState(true);
   const [error, setError] = useState('');
@@ -151,6 +152,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
         ? `El PIN anterior de ${fija.nombre} deja de servir. Escribe uno nuevo de 4 números o toca «Generar».`
         : 'Con su cédula y este PIN de 4 números, la persona entra a su viaje desde cualquier celular. Todo lo que haga queda a su nombre.'}
       onClose={onClose}
+      conCambios={!fija ? (persona.nombre.trim() !== '' || persona.cedula.trim() !== '' || textoPersona.trim() !== '' || pin !== '') : pin !== ''}
       onSubmit={guardar}
       submitLabel={fija ? 'Guardar PIN nuevo' : 'Crear PIN'}
       saving={saving}
@@ -167,7 +169,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
         </div>
       ) : (
         <>
-          <EmpleadoSelect label="Persona" value={persona} onChange={setPersona} permitirCrear required inputId="pin-persona" />
+          <EmpleadoSelect label="Persona" value={persona} onChange={setPersona} onTexto={setTextoPersona} permitirCrear required inputId="pin-persona" />
           {persona.nombre && !cedulaMostrable(persona.cedula) && (
             <span style={{ fontSize: '0.78rem', color: '#c05621' }}>{SIN_CEDULA}.</span>
           )}

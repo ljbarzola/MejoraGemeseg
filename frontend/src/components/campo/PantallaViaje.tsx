@@ -18,7 +18,7 @@ import FotosSlot from './FotosSlot';
 import Hoja from './Hoja';
 import Procedimientos from './Procedimientos';
 import HojaLlegada from './HojaLlegada';
-import { HojaContenedor, HojaHacienda, HojaSello, TarjetaCarga, dondeVaElSello, type HojaCarga } from './CargaSellos';
+import { HojaContenedor, HojaHacienda, HojaSello, TarjetaCarga, type HojaCarga } from './CargaSellos';
 import Campo, { Req } from './Campo';
 import { AvisoBorrador, ViajeBorrador, guardarHojaAbierta, leerHojaAbierta, useBorrador } from './borrador';
 import { irAlCampo, useErrores } from './errores';
@@ -669,9 +669,23 @@ function PantallaViajeInterna({
               </div>
             )}
             <Dato etiqueta="Fotos" valor={String(vista.fotos.length)} />
-            {(vista.guia.sellos ?? []).map((s) => (
-              <Dato key={s.id} etiqueta={`Sello ${s.tipo}`} valor={[s.numero, dondeVaElSello(s, vista.guia.contenedores ?? [])].filter(Boolean).join(' · ')} />
-            ))}
+            {/* Los sellos van agrupados por contenedor; los viejos sin contenedor (varios contenedores) salen aparte. */}
+            {(() => {
+              const sellos = vista.guia.sellos ?? [];
+              const conts = vista.guia.contenedores ?? [];
+              const texto = (s: { tipo: string; numero: string }) => (s.numero ? `${s.tipo} ${s.numero}` : `${s.tipo} (sin número)`);
+              if (!conts.length) return sellos.map((s) => <Dato key={s.id} etiqueta="Sello" valor={texto(s)} />);
+              const sueltos = sellos.filter((s) => s.contenedor === null || s.contenedor === undefined || s.contenedor >= conts.length);
+              return (
+                <>
+                  {conts.map((c, i) => {
+                    const suyos = sellos.filter((s) => s.contenedor === i);
+                    return suyos.length ? <Dato key={`c${i}`} etiqueta={`Sellos del contenedor ${i + 1}${c.numero ? ` · ${c.numero}` : ''}`} valor={suyos.map(texto).join(' · ')} /> : null;
+                  })}
+                  {sueltos.length > 0 && <Dato etiqueta="Sellos sin contenedor asignado" valor={sueltos.map(texto).join(' · ')} />}
+                </>
+              );
+            })()}
             {vista.firmas.map((f) => (
               <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : f.momento === 'LLEGADA' ? 'Firma en destino' : f.momento === 'EQUIPO:SALIDA' ? 'Custodio a cargo, al salir' : 'Custodio a cargo, al llegar'} valor={`${f.nombre}${f.cargo ? ` (${f.cargo})` : ''} · ${horaEC(f.firmadaEn)}`} />
             ))}
