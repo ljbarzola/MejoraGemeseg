@@ -318,3 +318,14 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 - **Inventario CP**: pestaña inicial «Armas por clase y tipo» (`TabInventario`, la misma del Dashboard) con una nota que explica qué entra en cada cifra (vigentes hoy, órdenes sin fechas, contratos terminados, sin clasificar).
 - **Contratos**: en celular la tabla se vuelve tarjetas con cada dato rotulado (`data-label` + `.contratos-tabla` en `styles.css`); «¿Descartar lo escrito?» al cerrar con datos (`hooks/useDescartarCambios.tsx`, en Contrato y Entidad).
 - **Cobros detenidos** (`ResumenInforme`, `TabCobros`): «N meses con monto · M por confirmar monto (CUR pendiente)»; se cuentan meses distintos (`contratoId|mes`).
+
+### Revisión UX, ronda 3 (2026-12-22, rama `claude/operaciones-revision-ux`)
+- **Cifras del Dashboard que no cuadraban** (se explicó o se unificó la fuente, sin tocar el diseño):
+  - Variación de diciembre: una sola cifra (▲16,8%, contra lo FACTURADO en noviembre). La fila «Total» de la tabla por región usa la misma; las filas por región siguen comparando contra las órdenes de noviembre (con globito que lo dice).
+  - «Las 3 primeras»: `fraseTop3` suma las filas redondeadas tal como se ven (52,6% del mes) y aclara el 53,5% del año (`informeComun.tsx`; también en el PDF).
+  - Armas: `armasPorOrden` (`cp-economista.service.ts`) usa la regla del Inventario (arma ASIGNADA, puesto por `puestoId` o por nombre) → 31 en los dos lados.
+  - Entidades: «de N registradas» no cuenta archivadas; el KPI dice cuántas son (`kpis.entidadesArchivadas`).
+  - «Órdenes con servicio» (24) vs «vigentes al 22/12» (21): una línea en la tarjeta lo explica.
+  - Nombre de contrato en Inventario: siempre la entidad (una sola fuente).
+- Dashboard de CP: solo se corrigieron esas cifras y los selectores nativos (por `SelectorPropio`). Propuestas (NO hechas, a revisar con calma por Leidy): 3 cifras clave arriba de cada pestaña; menos bloques por pestaña.
+- `CPPageHeader` ahora carga `operaciones-flotantes.css` (las pantallas de CP tenían la marca pero no la regla); los avisos `.cp3-avisos` dejan libre el borde derecho (84 px) para que «Completar» no quede bajo los botones flotantes.

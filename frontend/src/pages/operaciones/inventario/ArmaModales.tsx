@@ -39,6 +39,7 @@ import { getOpcionesBitacora } from '../../../services/bitacoras.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import DateInput from '../../../components/common/DateInput';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 import BuscadorSelect, { type OpcionBuscador } from '../../../components/common/BuscadorSelect';
@@ -177,7 +178,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>N.º de permiso de tenencia</label>
+                <label>N.º de permiso de tenencia<AyudaTermino termino="Tenencia" texto="El permiso que autoriza a la empresa a tener el arma. Es distinto del porte, que autoriza a llevarla encima. Con la tenencia vencida el arma no se puede entregar." /></label>
                 <input type="text" value={permisoNumero} onChange={(e) => setPermisoNumero(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
@@ -188,7 +189,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>N.º de permiso de porte</label>
+                <label>N.º de permiso de porte<AyudaTermino termino="Porte" texto="El permiso que autoriza a llevar el arma consigo (al guardia en servicio). La tenencia, en cambio, autoriza a la empresa a tenerla." /></label>
                 <input type="text" value={porteNumero} onChange={(e) => setPorteNumero(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 200px' }}>

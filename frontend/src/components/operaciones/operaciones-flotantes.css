@@ -26,3 +26,11 @@
 .page-container:has([data-op-pagina]) .modal-overlay .modal {
   max-height: calc(100vh - 116px);
 }
+
+/*
+ * Ronda 3 (2026-12-22): las franjas de aviso («Completar», «Ver…») dejan libre el borde derecho, donde queda la llave y el chat
+ * cuando la página está bajada; así el enlace del aviso nunca queda justo debajo de un botón flotante.
+ */
+@media (min-width: 700px) {
+  .page-container:has([data-op-pagina]) .cp3-avisos li { margin-right: 84px; }
+}

@@ -219,7 +219,7 @@ function ResumenTab({
             <ul style={lista} data-testid="tarjeta-contratos-terminados">
               {datos.contratosTerminados.slice(0, 5).map((c, i) => (
                 <li key={i} style={filaLista}>
-                  <span><strong style={{ fontWeight: 600 }}>{c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}</span></span>
+                  <span><strong style={{ fontWeight: 600 }}>{c.entidad || c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}{c.entidad && c.puesto && c.puesto !== c.entidad ? ` · puesto ${c.puesto}` : ''}</span></span>
                   <span style={{ color: ROJO, whiteSpace: 'nowrap' }}>
                     {[c.armas > 0 && `${c.armas} ${c.armas === 1 ? 'arma' : 'armas'}`, c.equipo > 0 && `${c.equipo} de dotación`].filter(Boolean).join(' y ')}
                   </span>
@@ -456,7 +456,7 @@ export default function InventarioPage() {
       <OperacionesPageHeader
         pantalla="inventario"
         title="Inventario"
-        description="Armas y dotación: el rastrillo, los puestos y lo que toca revisar."
+        description="Armas y dotación: el rastrillo (la armería de Gemeseg, donde están las armas que no están en un puesto), los puestos y lo que toca revisar."
         actions={acciones}
       />
       <RastrilloFranja

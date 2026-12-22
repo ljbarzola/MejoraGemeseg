@@ -129,6 +129,13 @@ export default function CodigosTurnoConfig() {
 
       {error && <div className="form-error" style={{ marginBottom: '16px' }}>{error}</div>}
 
+      {codigos.some((c) => /por confirmar/i.test(c.nombre)) && (
+        <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '8px 14px', marginBottom: 14, fontSize: '0.84rem', lineHeight: 1.5 }}>
+          Los códigos «por confirmar» ({codigos.filter((c) => /por confirmar/i.test(c.nombre)).map((c) => c.codigo).join(', ')}) llegaron de horarios importados y aún no tienen hora de entrada y salida.
+          {codigos.some((c) => c.codigo === 'D/8') && codigos.some((c) => c.codigo === 'D8') && ' D/8 y D8 son dos formas de escribir el mismo turno de 8 horas: ponle sus horas a uno y usa solo ese.'}
+        </div>
+      )}
+
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando códigos...</div>

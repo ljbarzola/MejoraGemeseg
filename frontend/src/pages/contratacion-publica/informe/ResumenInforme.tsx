@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import { ColumnasMes, RankingCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
 import { getCobrosDetenidos, type CobrosPendientes, type InformeEconomista, type RegionEco } from '../../../services/contratacion-publica.service';
-import { BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
+import { fraseTop3, BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
 import './informePortada.css';
 
 // Portada del informe (pestaña «Resumen», v3.1 2026-12-16): lo básico del mes, siempre al día. Cada cifra y cada tarjeta lleva a su
@@ -74,7 +74,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <button type="button" className="dash-kpi" onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>
           <span className="dash-kpi-t">Órdenes con servicio en {mesTxt}</span>
           <span className="dash-kpi-v">{r.contratos}</span>
-          <span className="dash-kpi-d">{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {k.vigencia.vigentes.ordenes} vigentes al {diaMes(k.vigencia.corte)}</span>
+          <span className="dash-kpi-d" title={`«Con servicio en ${mesTxt}»: tuvieron al menos un día de servicio este mes. «Vigentes al ${diaMes(k.vigencia.corte)}»: siguen en pie ese día; las demás terminaron antes o empiezan después.`}>{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {inf.servicio.ordenes} vigentes al {diaMes(k.vigencia.corte)}{inf.servicio.fueraDelCorte > 0 ? `, ${inf.servicio.fueraDelCorte} solo parte del mes` : ''}</span>
           <span className="cp3-ir">Ver en Contratos</span>
         </button>
         <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })}>
@@ -134,7 +134,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
       <div className="cp3-grid cp3-grid--2">
         <Tarjeta
           titulo={`Principales entidades de ${mesTxt}`}
-          hint={inf.concentracion.filas.length >= 3 ? `Las 3 primeras del año suman el ${inf.concentracion.top3Pct}%.` : 'Clic en una entidad para ver sus órdenes.'}
+          hint={inf.concentracion.filas.length >= 3 ? fraseTop3(mesTxt, inf.entidadesMes, inf.concentracion.top3Pct) : 'Clic en una entidad para ver sus órdenes.'}
           accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
         >
           <RankingCP
@@ -151,7 +151,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
           accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver por región</BotonIr>}
         >
           <TablaRegiones filas={r.porRegion} total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
-            anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades
+            anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades variacionTotal={k.mes.facturado == null ? null : k.mes.variacionPct}
             onRegion={nav.region ? undefined : (reg) => nav.tab('ordenes', { region: reg, ancla: 'sec-entidades' })} />
         </Tarjeta>
       </div>
@@ -163,7 +163,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
  * Región × entidades, órdenes, puestos y $ del mes (todo de las órdenes con servicio en el mes, así que la fila de total cuadra con
  * «Facturación del mes» y con «Órdenes con servicio»). Con `anterior`, una columna de variación del $ frente al mes anterior.
  */
-export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, sinEntidades, primera = 'Región' }: {
+export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, sinEntidades, primera = 'Región', variacionTotal }: {
   filas: RegionEco[];
   total: { entidades: number; contratos: number; puestos: number; prorrateado: number };
   anterior?: RegionEco[];
@@ -173,6 +173,11 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
   sinEntidades?: boolean;
   /** Título de la primera columna («Región» o «Provincia»). */
   primera?: string;
+  /**
+   * Variación del TOTAL: la misma cifra que muestra «Facturación del mes» (contra lo facturado el mes anterior), para que el mismo monto no
+   * tenga dos porcentajes (16,8 % arriba y 24,3 % abajo, 22/12/2026). Cada región sigue comparándose con lo que sumaban sus órdenes el mes anterior.
+   */
+  variacionTotal?: number | null;
 }) {
   const vis = filas.filter((x) => x.contratos > 0 || (anterior?.find((a) => a.region === x.region)?.contratos ?? 0) > 0);
   if (vis.length === 0) return <p className="cp3-vacio">Sin órdenes con servicio en este mes.</p>;
@@ -213,7 +218,13 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
         <tr>
           <td>Total</td>{!sinEntidades && <td className="der">{total.entidades}</td>}<td className="der">{total.contratos}</td><td className="der">{total.puestos}</td>
           <td className="der">{dinero(total.prorrateado)}</td><td className={`cp3-col-pct${anterior ? ' der' : ''}`}>100%</td>
-          {anterior && <td className="der cp3-var">{varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}</td>}
+          {anterior && (
+            <td className="der cp3-var" title={variacionTotal != null ? 'El total se compara con lo facturado el mes anterior (igual que «Facturación del mes»). Cada región, con lo que sumaban sus órdenes ese mes.' : undefined}>
+              {variacionTotal != null
+                ? <span className={variacionTotal >= 0 ? 'cp3-sube' : 'cp3-baja'}>{variacionTotal >= 0 ? '▲' : '▼'} {Math.abs(variacionTotal).toFixed(1)}%</span>
+                : varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}
+            </td>
+          )}
         </tr>
       </tfoot>
     </table>

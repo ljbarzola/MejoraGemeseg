@@ -306,7 +306,7 @@ export class CPEconomistaExportService {
       tituloBloque(`Facturación mes a mes · ${anio}`, X0, y, cw, va.estimado ? `${mesMin(va.estimado.mes).replace(/^./, (c) => c.toUpperCase())}: proyección ${NOTA_PROYECCION}; no se suma al acumulado.` : undefined);
       columnas(X0, y + 28, cw, 190, inf.ventasMes.map((v: any) => ({ e: mesEje(v.mes, anio), v: v.valor ?? 0, sinDato: v.valor == null, est: v.origen === 'estimado', nota: v.origen === 'estimado' ? 'proyección' : undefined })), AZUL, va.meses > 1 ? va.promedio : undefined);
       const rx = X0 + cw + 20, rw = W - cw - 20;
-      let ry = tituloBloque(`Principales entidades de ${mesMin(inf.mes)}`, rx, y, rw, inf.concentracion.filas.length >= 3 ? `Las 3 primeras del año suman el ${inf.concentracion.top3Pct}%.` : undefined);
+      let ry = tituloBloque(`Principales entidades de ${mesMin(inf.mes)}`, rx, y, rw, inf.concentracion.filas.length >= 3 ? `Las 3 primeras de ${mesMin(inf.mes)} suman el ${inf.entidadesMes.slice(0, 3).reduce((s: number, x: any) => s + Math.round(x.pct * 10) / 10, 0).toFixed(1)}%. En todo el año: ${inf.concentracion.top3Pct}%.` : undefined);
       ry = ranking(rx, ry + 2, rw, inf.entidadesMes.slice(0, 5).map((e: any) => ({ e: e.entidad, v: e.prorrateado, t: usd(e.prorrateado), p: `${e.pct}%` })), AZUL);
       y = Math.max(y + 28 + 190, ry) + 10;
       const sv = inf.servicio;

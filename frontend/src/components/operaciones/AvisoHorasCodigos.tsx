@@ -29,11 +29,8 @@ export default function AvisoHorasCodigos({ enConfiguracion = false }: { enConfi
       }}
     >
       <Clock size={16} aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-      <div>
-        <strong>Faltan las horas de {faltan.length} código{faltan.length === 1 ? '' : 's'} de turno</strong> ({faltan.join(', ')}).
-        {' '}Indica a qué hora empieza y termina cada uno. Mientras falten, el sistema solo revisa si cada día hubo
-        suficientes guardias en total, no si estuvieron en el turno correcto (por ejemplo, si la noche quedó sin nadie),
-        y la revisión de bitácoras no compara las horas que anota el guardia.
+      <div title="Mientras falten, el sistema solo revisa si cada día hubo suficientes guardias en total, no si estuvieron en el turno correcto (por ejemplo, si la noche quedó sin nadie), y la revisión de bitácoras no compara las horas que anota el guardia.">
+        <strong>Faltan las horas de {faltan.length} código{faltan.length === 1 ? '' : 's'} de turno</strong> ({faltan.join(', ')}): sin ellas no se puede revisar que la noche tenga guardia.
         {!enConfiguracion && (
           <>
             {' '}

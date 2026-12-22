@@ -9,7 +9,7 @@ import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { getEvolucionEconomista, type DashboardCP, type EvolucionEconomista, type InformeEconomista } from '../../../services/contratacion-publica.service';
 import {
-  AMBAR, AZUL, BotonIr, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
+  AMBAR, AZUL, BotonIr, fraseTop3, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
 import { COLS_ACTIVAS, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
@@ -310,6 +310,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
   const pub = idsEnt.filter((id) => (info[id]?.tipo ?? 'PUBLICA') !== 'PRIVADA');
   const priv = idsEnt.filter((id) => info[id]?.tipo === 'PRIVADA');
   const totalEntidades = data?.kpis.entidades ?? null;
+  const archivadas = data?.kpis.entidadesArchivadas ?? 0;
 
   // Mapa: entidades, órdenes, puestos y $ del mes por provincia del servicio, con los nombres para el cuadro del ratón.
   const provincias: (ProvinciaMapa & { idsEntidades: number[] })[] = useMemo(() => {
@@ -383,7 +384,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         <button type="button" className="dash-kpi" onClick={() => verEntidades(idsEnt, 'Con servicio')}>
           <span className="dash-kpi-t">Entidades con servicio en {mesTxt}</span>
           <span className="dash-kpi-v">{r.entidades}</span>
-          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas${varEnt != null ? ' · ' : ''}` : ''}<Variacion pct={varEnt} contra={previo} /></span>
+          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas${archivadas > 0 ? ` (sin contar ${archivadas} ${archivadas === 1 ? 'archivada' : 'archivadas'})` : ''}${varEnt != null ? ' · ' : ''}` : ''}<Variacion pct={varEnt} contra={previo} /></span>
           <span className="cp3-ir">Ver en Entidades</span>
         </button>
         <button type="button" className="dash-kpi" onClick={() => verOrdenes(activos.map((a) => a.id), 'Con servicio')}>
@@ -418,13 +419,13 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         ) : (
           <Tarjeta titulo={`Por región · ${mesTxt}`} hint="Clic en una región para filtrar todo el Dashboard."
             accion={<BotonIr onClick={() => verOrdenes(activos.map((a) => a.id), 'Con servicio')}>Ver en Contratos</BotonIr>}>
-            <TablaRegiones filas={r.porRegion} anterior={ant.porRegion} mesAnterior={ant.mes}
+            <TablaRegiones filas={r.porRegion} anterior={ant.porRegion} mesAnterior={ant.mes} variacionTotal={inf.kpis.mes.facturado == null ? null : inf.kpis.mes.variacionPct}
               total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
               onRegion={(reg) => nav.tab('ordenes', { region: reg, ancla: 'sec-entidades' })} />
             {sumaEnt > r.entidades && <p className="cp3-pie">Una entidad con órdenes en dos regiones cuenta en las dos.</p>}
           </Tarjeta>
         )}
-        <Tarjeta titulo={`Principales entidades · ${mesTxt}`} hint={inf.concentracion.filas.length >= 3 ? `En el año, las 3 primeras suman el ${inf.concentracion.top3Pct}%.` : undefined}
+        <Tarjeta titulo={`Principales entidades · ${mesTxt}`} hint={inf.concentracion.filas.length >= 3 ? fraseTop3(mesTxt, inf.entidadesMes, inf.concentracion.top3Pct) : undefined}
           accion={<BotonIr onClick={() => verEntidades(idsEnt, 'Con servicio')}>Ver en Entidades</BotonIr>}>
           <RankingCP filas={inf.entidadesMes.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
             limite={6} onClick={(f) => verOrdenes(activos.filter((a) => a.entidadId === Number(f.clave)).map((a) => a.id), f.etiqueta)} vacio="Sin entidades con servicio en este mes." />

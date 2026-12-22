@@ -179,13 +179,16 @@ export class CPPuestosService {
     const entregado = this.inventario
       ? await this.inventario.entregadoEnPuestos(companyId, [{ id: puesto.id, nombre: puesto.nombre }])
       : { armas: [], equipo: [] };
+    const diasHorario = horario?.dias ?? 0;
     return {
       id: puesto.id,
       nombre: puesto.nombre,
+      // Un puesto sin guardias, sin horario y sin nada entregado se borra sin pedir que se escriba su nombre (2026-12-22).
+      vacio: guardias === 0 && diasHorario === 0 && entregado.armas.length === 0 && entregado.equipo.length === 0,
       contratoNumero: puesto.contrato.numero,
       entidad: puesto.contrato.entidad.nombre,
       guardias,
-      diasHorario: horario?.dias ?? 0,
+      diasHorario,
       horarios: horario?.horarios ?? 0,
       armas: entregado.armas.map((a) => ({ serie: a.serie, clase: a.clase })),
       equipo: entregado.equipo.map((e) => ({ articulo: e.articulo, variante: e.variante, cantidad: e.cantidad })),
@@ -194,12 +197,12 @@ export class CPPuestosService {
 
   /**
    * Elimina el puesto. `confirmar` es su nombre escrito por la persona (igual que al eliminar un contrato): sin él, o distinto,
-   * no se borra. Antes de borrar, sus armas y su equipo vuelven al rastrillo con su movimiento en el historial; lo que no tiene
+   * no se borra, salvo que el puesto esté vacío (sin guardias, horario ni equipo): ahí basta con confirmar en pantalla. Antes de borrar, sus armas y su equipo vuelven al rastrillo con su movimiento en el historial; lo que no tiene
    * historia (guardias, celdas del horario) se borra en cascada. Si algo no puede volver, no se borra nada.
    */
   async remove(id: number, companyId: number, userId?: number | null, confirmar?: string) {
     const impacto = await this.impactoEliminacion(id, companyId);
-    if ((confirmar ?? '').trim().toLowerCase() !== impacto.nombre.trim().toLowerCase()) {
+    if (!impacto.vacio && (confirmar ?? '').trim().toLowerCase() !== impacto.nombre.trim().toLowerCase()) {
       throw new BadRequestException('Escribe el nombre del puesto para confirmar que quieres eliminarlo.');
     }
     let devuelto = { armas: 0, equipo: 0 };

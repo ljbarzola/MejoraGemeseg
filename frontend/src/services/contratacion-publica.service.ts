@@ -334,6 +334,8 @@ export const deletePuesto = (id: number, confirmar: string) =>
 export interface ImpactoEliminacionPuesto {
   id: number;
   nombre: string;
+  /** Sin guardias, horario ni equipo: se elimina sin escribir el nombre. */
+  vacio: boolean;
   contratoNumero: string;
   entidad: string;
   guardias: number;
@@ -775,7 +777,7 @@ export interface ResumenTurnos {
 export interface DashboardCP {
   hoy: string;
   kpis: {
-    entidades: number; publicas: number; privadas: number; conContratoVigente: number; contratosVigentes: number; contratosPorCompletar: number;
+    entidades: number; entidadesArchivadas?: number; publicas: number; privadas: number; conContratoVigente: number; contratosVigentes: number; contratosPorCompletar: number;
     porVencer30: number; porVencer60: number; porVencer90: number; valorVigente: number; vigentesSinValor: number;
   };
   datosPorCompletar: { entidadId: number; nombre: string; tipo: string; contratoId: number | null; faltan: string[] }[];

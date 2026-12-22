@@ -141,6 +141,15 @@ describe('CPPuestosService: eliminar un puesto con lo que tiene dentro', () => {
     expect(inventario.devolverTodoDePuesto).not.toHaveBeenCalled();
   });
 
+  it('un puesto vacío (sin guardias, horario ni equipo) se elimina sin escribir el nombre', async () => {
+    prisma.cPPuestoGuardia.count.mockResolvedValue(0);
+    prisma.$queryRaw.mockResolvedValue([{ dias: 0, horarios: 0 }]);
+    inventario.entregadoEnPuestos.mockResolvedValue({ armas: [], equipo: [] });
+    expect((await service.impactoEliminacion(5, 1)).vacio).toBe(true);
+    await service.remove(5, 1, 9);
+    expect(prisma.cPPuestoServicio.delete).toHaveBeenCalledWith({ where: { id: 5 } });
+  });
+
   it('con el nombre correcto (sin importar mayúsculas) devuelve armas y equipo al rastrillo y luego borra', async () => {
     const r = await service.remove(5, 1, 9, ' garita NORTE ');
     expect(inventario.devolverTodoDePuesto).toHaveBeenCalledTimes(1);

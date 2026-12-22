@@ -304,6 +304,25 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     return e.nombre.toLowerCase().includes(q) || (e.ruc || '').toLowerCase().includes(q);
   });
 
+  // Al abrir solo se ven las activas: si lo buscado existe pero está oculto por un filtro (p. ej. una entidad inactiva), se dice y se ofrece verla.
+  const ocultasPorFiltro = (() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const visibles = new Set(cf.filas.map((x) => x.id));
+    return entidades.filter((x) => !visibles.has(x.id) && (x.nombre.toLowerCase().includes(q) || (x.ruc || '').toLowerCase().includes(q)));
+  })();
+  const textoOcultas = (() => {
+    const inactivas = ocultasPorFiltro.filter((x) => !x.archivada && x.estadoCalculado !== 'ACTIVA').length;
+    const archivadas = ocultasPorFiltro.filter((x) => x.archivada).length;
+    const otras = ocultasPorFiltro.length - inactivas - archivadas;
+    const partes = [
+      inactivas > 0 ? `${inactivas} ${inactivas === 1 ? 'inactiva' : 'inactivas'}` : '',
+      archivadas > 0 ? `${archivadas} ${archivadas === 1 ? 'archivada' : 'archivadas'}` : '',
+      otras > 0 ? `${otras} ${otras === 1 ? 'oculta por otro filtro' : 'ocultas por otro filtro'}` : '',
+    ].filter(Boolean);
+    return partes.join(' y ');
+  })();
+
   const hayFiltros = !!search || cf.hayFiltros || !!delDashboard;
   const limpiarTodo = () => { setSearch(''); cf.limpiar(); if (delDashboard) quitarDelDashboard(); };
 
@@ -571,6 +590,13 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       </div>
 
       <ChipsFiltros cf={cf} visibles={filtered.length} extra={delDashboard ? [{ id: 'dashboard', etiqueta: 'Del Dashboard', texto: delDashboard.que, onQuitar: quitarDelDashboard }] : []} />
+
+      {ocultasPorFiltro.length > 0 && (
+        <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '8px 14px', margin: '0 0 12px', fontSize: '0.85rem', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Con esa búsqueda hay además <strong>{textoOcultas}</strong>: los filtros de la tabla la{ocultasPorFiltro.length === 1 ? '' : 's'} esconden.</span>
+          <button type="button" className="btn-secondary" style={{ padding: '4px 12px' }} onClick={() => cf.limpiar()}>Ver también</button>
+        </div>
+      )}
 
       <div className="admin-section">
         {loading ? (

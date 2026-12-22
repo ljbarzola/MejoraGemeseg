@@ -115,7 +115,11 @@ export default function EliminarEntidadModal({
           {error && <div className="form-error" ref={errorRef}>{error}</div>}
           {cargando && <div>Revisando…</div>}
           {!puedeEliminar && (
-            <p style={{ margin: 0 }}>Con tu permiso puedes archivarla: se oculta de la lista y se conserva todo.</p>
+            <p style={{ margin: 0 }}>
+              {archivada
+                ? 'Esta entidad ya está archivada: está oculta y se conserva todo. Para borrarla del todo, pídelo a quien administra Contratación Pública (solo ahí se puede eliminar).'
+                : 'Con tu permiso puedes archivarla: se oculta de la lista y se conserva todo.'}
+            </p>
           )}
           {impacto && (
             <>

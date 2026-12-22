@@ -32,7 +32,7 @@ interface Fila {
   arma?: Arma;
 }
 
-const ESTADO_CADUCA: Record<string, string> = { VENCIDO: 'Vencido', POR_VENCER: 'Vence en 90 días', VIGENTE: 'Vigente', NO: 'No caduca' };
+const ESTADO_CADUCA: Record<string, string> = { VENCIDO: 'Vencido', POR_VENCER: 'Vigente, vence pronto (menos de 90 días)', VIGENTE: 'Vigente', NO: 'No caduca' };
 
 const situacionCaduca = (f: Fila, hoy: string): string => {
   if (!f.caduca) return 'NO';

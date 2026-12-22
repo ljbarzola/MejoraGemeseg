@@ -9,6 +9,7 @@ import {
 } from '../../../services/contratacion-publica.service';
 import type { CPPuestoServicio, TipoTurnoPuesto, TurnoPuesto } from '../../../types/contratacion-publica';
 import { turnosSugeridos, revisarCoherenciaPuesto } from './turnosPuesto';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 import { TIPOS_TURNO_PUESTO } from '../../../types/contratacion-publica';
@@ -92,7 +93,12 @@ export default function PuestoFormModal({
   useEffect(() => {
     if (enfocarGuardias) setTimeout(() => seccionGuardias.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
   }, [enfocarGuardias]);
-  const avisosCoherencia = revisarCoherenciaPuesto({ tipoTurno, plantilla: cantidadGuardias, turnos });
+  // Un puesto nuevo no muestra avisos de coherencia hasta que se toque la jornada, la plantilla o los turnos (los valores de partida no son un error).
+  const firmaCoherencia = JSON.stringify([tipoTurno, cantidadGuardias, turnos]);
+  const firmaInicial = useRef(firmaCoherencia);
+  const avisosCoherencia = puesto || firmaCoherencia !== firmaInicial.current
+    ? revisarCoherenciaPuesto({ tipoTurno, plantilla: cantidadGuardias, turnos })
+    : [];
   // Cancelar, la X, Esc y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
   const { cerrar, dialogo: dialogoDescartar } = useDescartarCambios({ nombre, tipoTurno, cantidadGuardias, guardiasSimultaneosRequeridos, turnos, canton, edificio, ubicacion }, onClose);
 
@@ -210,9 +216,9 @@ export default function PuestoFormModal({
                 />
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
-                <label htmlFor="puesto-plantilla">Plantilla de guardias</label>
+                <label htmlFor="puesto-plantilla">Plantilla de guardias<AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." /></label>
                 <input id="puesto-plantilla" type="number" min={1} value={cantidadGuardias} onChange={(e) => setCantidadGuardias(Math.max(1, Number(e.target.value)))} title="Cuántas personas forman el equipo del puesto (las que rotan entre sus turnos y descansos). No es lo mismo que los guardias por día." style={{ minWidth: 80 }} />
-                <small style={{ color: '#718096' }}>Personas que rotan en el puesto.</small>
+                <small style={{ color: '#718096' }}>Equipo total del puesto, con los que descansan.</small>
               </div>
               {turnos.length === 0 && (
                 <div className="form-group" style={{ flex: '1 1 220px' }}>

@@ -126,6 +126,11 @@ export default function GeneradorPatronModal({
   useEffect(() => {
     if (loadingInicial) return;
     setPreviewError('');
+    // Mientras falte elegir el turno de alguna fila (o no haya guardias) no se calcula nada: así no sale un error antes de tocar algo.
+    if (tramos.some((t) => !t.codigoTurno) || ordenGuardias.length === 0) {
+      setPreviewResult(null);
+      return;
+    }
     const handle = setTimeout(() => {
       setLoadingPreview(true);
       previewPatronRotacion(puestoId, {
@@ -251,7 +256,7 @@ export default function GeneradorPatronModal({
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ fontWeight: 600, fontSize: '0.85rem' }}>1. Secuencia que se repite</label>
                 <div style={{ fontSize: '0.76rem', color: '#718096', marginBottom: '6px' }}>
-                  Cada fila es un turno y cuántos días seguidos dura.
+                  Cada fila es un turno y cuántos días seguidos se trabaja. Al terminar la última fila, la secuencia vuelve a empezar.
                 </div>
                 {tramos.map((t, i) => (
                   <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
@@ -264,15 +269,16 @@ export default function GeneradorPatronModal({
                       value={t.dias}
                       onChange={(e) => updateTramo(i, { dias: Math.max(1, Number(e.target.value)) })}
                       style={{ width: '70px' }}
-                      title="Días"
+                      title="Días seguidos con este turno"
+                      aria-label="Días seguidos con este turno"
                     />
-                    <button type="button" className="btn-secondary icon-btn" title="Subir tramo" aria-label="Subir tramo" onClick={() => moveTramo(i, -1)} disabled={i === 0}><ChevronUp size={16} /></button>
-                    <button type="button" className="btn-secondary icon-btn" title="Bajar tramo" aria-label="Bajar tramo" onClick={() => moveTramo(i, 1)} disabled={i === tramos.length - 1}><ChevronDown size={16} /></button>
-                    <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar tramo" aria-label="Quitar tramo" onClick={() => removeTramo(i)} disabled={tramos.length === 1}><Trash2 size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" title="Subir este turno" aria-label="Subir este turno" onClick={() => moveTramo(i, -1)} disabled={i === 0}><ChevronUp size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" title="Bajar este turno" aria-label="Bajar este turno" onClick={() => moveTramo(i, 1)} disabled={i === tramos.length - 1}><ChevronDown size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar este turno" aria-label="Quitar este turno" onClick={() => removeTramo(i)} disabled={tramos.length === 1}><Trash2 size={16} /></button>
                   </div>
                 ))}
                 <button type="button" className="btn-secondary" onClick={addTramo} style={{ fontSize: '0.78rem' }}>
-                  <Plus size={13} /> Agregar tramo
+                  <Plus size={13} /> Agregar otro turno
                 </button>
               </div>
 
@@ -333,7 +339,7 @@ export default function GeneradorPatronModal({
               {previewResult && (
                 <div style={{ marginBottom: '10px' }}>
                   <div style={{ fontSize: '0.78rem', color: '#4a5568', marginBottom: '8px' }}>
-                    Ciclo de <strong>{previewResult.cicloLongitud}</strong> días en <strong>{previewResult.numGrupos}</strong> grupo(s) de <strong>{coberturaSimultanea}</strong> guardia(s), desfase de <strong>{previewResult.desfaseDias}</strong> días entre grupos.
+                    La secuencia completa dura <strong>{previewResult.cicloLongitud}</strong> días y se reparte en <strong>{previewResult.numGrupos}</strong> grupo(s) de <strong>{coberturaSimultanea}</strong> guardia(s); cada grupo empieza <strong>{previewResult.desfaseDias}</strong> días después del anterior.
                   </div>
                   <div style={{ overflowX: 'auto' }}>
                     <table style={{ borderCollapse: 'collapse', fontSize: '0.72rem' }}>

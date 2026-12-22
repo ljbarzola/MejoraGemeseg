@@ -52,6 +52,15 @@ export const horasTxt = (h: number | null) => (h ? `${h} horas` : '—');
 export const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 export const dia = (s: string | null) => (s ? formatoDia(s) : '—');
 export const dinCelda = (n: number | null) => (n == null ? '—' : dinero(n));
+/**
+ * Frase de concentración de clientes: la suma de las 3 primeras del MES (la que se ve en la lista, con los mismos porcentajes redondeados
+ * que se muestran) y, aparte, la del año. Antes decía solo «53,5 %» (la del año) debajo de una lista del mes que sumaba 52,6 %.
+ */
+export function fraseTop3(mesTxt: string, filasMes: { pct: number }[], top3AnioPct: number): string {
+  const delMes = filasMes.slice(0, 3).reduce((s, f) => s + Math.round(f.pct * 10) / 10, 0);
+  return `Las 3 primeras de ${mesTxt} suman el ${delMes.toFixed(1)}%. En todo el año, las 3 mayores: ${top3AnioPct}%.`;
+}
+
 export const pctTxt = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)}%`;
 
 /** Variación con flecha y color (subir facturación es bueno). */

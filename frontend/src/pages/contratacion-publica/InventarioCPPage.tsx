@@ -32,7 +32,7 @@ export default function InventarioCPPage() {
 
   return (
     <div className="page-container" data-op-pagina="">
-      <PageHeader eyebrow="Contratación Pública" title="Inventario" description="Armas y dotación entregadas en cada puesto y armas libres en el rastrillo. Solo para ver: Operaciones lo actualiza." />
+      <PageHeader eyebrow="Contratación Pública" title="Inventario" description="Armas y dotación entregadas en cada puesto y armas libres en el rastrillo (la armería de Gemeseg). Solo para ver: Operaciones lo actualiza." />
       <PageTabs tabs={PESTANAS} value={pestana} onChange={setPestana} label="Secciones del inventario" />
       {pestana === 'resumen' ? (
         <TabInventario nav={nav} />

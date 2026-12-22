@@ -1,3 +1,4 @@
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { getEconomiaContrato, guardarEconomiaContrato, type ArmasAsignadas } from '../../../services/contratacion-publica.service';
@@ -173,7 +174,7 @@ export default function ContratoEconomiaModal({ contratoId, numero, onClose, onS
                     <input type="number" min={1} value={duracion} onChange={(e) => setDuracion(e.target.value)} />
                   </div>
                   <div className="form-group" style={{ flex: '1 1 150px' }}>
-                    <label>CUR devengados</label>
+                    <label>CUR devengados<AyudaTermino termino="CUR" texto="Comprobante único de registro: el número con el que la entidad pública registra en su sistema financiero lo que le debe a Gemeseg por cada mes de servicio. Sin CUR, la entidad todavía no puede pagar ese mes." /></label>
                     <input type="number" min={0} value={cur} onChange={(e) => setCur(e.target.value)} />
                     <small style={{ color: '#718096' }}>Dato anterior. El CUR de cada mes se registra en la pestaña «Cobros» de la orden.</small>
                   </div>

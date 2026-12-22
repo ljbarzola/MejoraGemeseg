@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import PageHeader from '../common/PageHeader';
 import CPComoFunciona, { type PantallaCP } from './CPComoFunciona';
+import '../operaciones/operaciones-flotantes.css';
 
 /**
  * Encabezado de TODA pantalla de Contratación Pública (2026-10-30): el <PageHeader> estándar con

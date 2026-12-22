@@ -45,7 +45,8 @@ export default function EliminarPuestoModal({
   }, [error]);
 
   const unidadesEquipo = impacto?.equipo.reduce((n, e) => n + e.cantidad, 0) ?? 0;
-  const confirmado = !!impacto && escrito.trim().toLowerCase() === impacto.nombre.trim().toLowerCase();
+  // Un puesto vacío (sin guardias, horario ni equipo) se elimina con un solo clic; con algo adentro se pide escribir su nombre.
+  const confirmado = !!impacto && (impacto.vacio || escrito.trim().toLowerCase() === impacto.nombre.trim().toLowerCase());
 
   const eliminar = async () => {
     if (!impacto) return;
@@ -91,7 +92,7 @@ export default function EliminarPuestoModal({
 
               <p style={{ margin: '0 0 4px', fontWeight: 600 }}>Se borra:</p>
               {seBorra.length === 0 ? (
-                <p style={{ margin: '0 0 8px' }}>Nada más: el puesto no tiene guardias ni horario.</p>
+                <p style={{ margin: '0 0 8px' }}>Solo el puesto: no tiene guardias, horario ni equipo.</p>
               ) : (
                 <ul style={{ margin: '0 0 8px', paddingLeft: 20 }}>
                   {seBorra.map((t) => <li key={t}>{t}</li>)}
@@ -111,8 +112,11 @@ export default function EliminarPuestoModal({
               )}
 
               <p style={{ margin: '0 0 8px' }}>
-                Esta acción no se puede deshacer. Si solo quieres sacar a alguien del puesto, edítalo y quita al guardia: no hace falta eliminarlo.
+                {impacto.vacio
+                  ? 'Esta acción no se puede deshacer.'
+                  : 'Esta acción no se puede deshacer. Si solo quieres sacar a alguien del puesto, edítalo y quita al guardia: no hace falta eliminarlo.'}
               </p>
+              {!impacto.vacio && (<>
               <label htmlFor="eliminar-puesto-nombre" style={{ display: 'block', fontSize: '0.85rem', marginBottom: 4 }}>
                 Para confirmar, escribe el nombre del puesto: <strong>{impacto.nombre}</strong>
               </label>
@@ -126,6 +130,7 @@ export default function EliminarPuestoModal({
                 autoFocus
                 style={{ width: '100%' }}
               />
+              </>)}
             </>
           )}
         </div>
