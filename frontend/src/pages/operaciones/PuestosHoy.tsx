@@ -570,9 +570,9 @@ export default function PuestosHoy() {
           <table className="tasks-table resizable-table ph-tabla" ref={tablaRef} data-fijas="0">
             <thead>
               <tr>
-                {ver('estado') && <th style={{ width: '15%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>}
-                <th style={{ width: '24%' }}>Puesto <ColumnFilter cf={cf} col="contrato" /></th>
-                {ver('quien') && <th>Quién está <ColumnFilter cf={cf} col="quien" /></th>}
+                {ver('estado') && <th style={{ width: '13%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>}
+                <th style={{ width: '22%' }}>Puesto <ColumnFilter cf={cf} col="contrato" /></th>
+                {ver('quien') && <th style={{ minWidth: 400 }}>Quién está <ColumnFilter cf={cf} col="quien" /></th>}
                 {ver('novedad') && <th className="ph-th-novedad" style={{ width: 96 }}>Novedad</th>}
                 <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
               </tr>

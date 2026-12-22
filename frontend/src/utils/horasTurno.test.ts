@@ -24,6 +24,7 @@ describe('horas del puesto (24 h = Día y Noche)', () => {
   it('los turnos sugeridos de 24 h son Día y Noche desde la hora que se escribe', () => {
     expect(turnosSugeridos('24H', '08:00').map((t) => `${t.nombre} ${t.horaInicio}-${t.horaFin}`)).toEqual(['Día 08:00-20:00', 'Noche 20:00-08:00']);
     expect(turnosSugeridos('12H')[0].horaInicio).toBe('07:00');
+    expect(turnosSugeridos('12H')).toHaveLength(1);
   });
   it('en un puesto de 24 h no avisa por turnos de 12 h; avisa si no suman 24', () => {
     const ok = revisarCoherenciaPuesto({ tipoTurno: '24H', plantilla: 4, turnos: turnosSugeridos('24H', '08:00') });

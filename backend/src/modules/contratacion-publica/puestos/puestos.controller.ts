@@ -57,6 +57,13 @@ export class CPPuestosController {
     return this.service.guardiasAsignados(req.user.companyId, Number.isInteger(id) && id > 0 ? id : undefined);
   }
 
+  /** ¿Se cruzan los horarios ya armados de este guardia entre este puesto y otro? Va antes de «:id». */
+  @Get('guardias-coincidencias')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  guardiasCoincidencias(@Query('puestoId', ParseIntPipe) puestoId: number, @Query('cedula') cedula: string, @Req() req: any) {
+    return this.service.coincidenciasGuardia(req.user.companyId, puestoId, String(cedula ?? '').trim());
+  }
+
   @Get(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {

@@ -357,6 +357,10 @@ export const asignarGuardiaPuesto = (
 export const getGuardiasAsignados = (excluirPuestoId?: number): Promise<{ cedula: string; puestoId: number; puesto: string; contrato: string }[]> =>
   api.get(`${BASE}/puestos/guardias-asignados`, { params: excluirPuestoId ? { excluirPuestoId } : undefined }).then((r) => r.data);
 
+/** ¿Los horarios ya armados cruzan a este guardia entre este puesto y otro? (aviso de «Editar puesto»). */
+export const getCoincidenciasGuardia = (puestoId: number, cedula: string): Promise<{ coincidencias: { fecha: string; puesto: string }[] }> =>
+  api.get(`${BASE}/puestos/guardias-coincidencias`, { params: { puestoId, cedula } }).then((r) => r.data);
+
 export const removeGuardiaPuesto = (id: number, guardiaId: number) =>
   api.delete(`${BASE}/puestos/${id}/guardias/${guardiaId}`);
 

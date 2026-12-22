@@ -219,7 +219,7 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
   const horasTarjeta = [...['24', '12', '10', '8'].map((h) => ({ h, etiqueta: `${h} horas` })), ...(s.porHoras.some((x) => x.horas === 'OTRO') ? [{ h: 'OTRO', etiqueta: 'Otras o sin dato' }] : [])];
   return (
     <div className="dash-pila">
-      <SeccionCP titulo="Horas del servicio contratado" texto={`Puestos vigentes al ${corte} según las horas del servicio de cada orden (no el turno de cada guardia).`}>
+      <SeccionCP titulo="Por horas contratadas en la orden" texto={`Puestos vigentes al ${corte} según las horas del servicio que dice cada orden. Operaciones los cuenta por la jornada que se eligió en cada puesto, por eso los totales pueden ser distintos.`}>
         <KpiFila className="cp3-kpis">
           {horasTarjeta.map(({ h, etiqueta }) => {
             const x = s.porHoras.find((p) => p.horas === h);
@@ -546,7 +546,8 @@ export function TabEntregas({ data, nav }: { data: DashboardCP; nav: NavCP }) {
           <span className="dash-kpi-d">{e.aTiempo} a tiempo · {e.atrasadas} atrasados · {e.rechazadas} rechazados · {e.pendientes} pendientes</span>
         </div>
         {op && <div className="dash-kpi"><span className="dash-kpi-t">Bitácoras</span><span className="dash-kpi-v">{op.bitacoras.total}</span><span className="dash-kpi-d">{op.bitacoras.conErrores} con errores · {op.bitacoras.hallazgosAbiertos} hallazgos abiertos</span></div>}
-        {op && <div className="dash-kpi"><span className="dash-kpi-t">Faltas</span><span className="dash-kpi-v">{op.faltas.total}</span><span className="dash-kpi-d">{op.faltas.sinCubrir} sin cubrir · {plural(op.faltas.visitas, 'visita', 'visitas')}</span></div>}
+        {op && <div className="dash-kpi"><span className="dash-kpi-t">Faltas</span><span className="dash-kpi-v">{op.faltas.total}</span><span className="dash-kpi-d">{op.faltas.sinCubrir} sin cubrir</span></div>}
+        {op && <div className="dash-kpi"><span className="dash-kpi-t">Visitas de supervisión</span><span className="dash-kpi-v">{op.faltas.visitas}</span><span className="dash-kpi-d">Del periodo elegido</span></div>}
       </KpiFila>
       <div className="cp3-grid cp3-grid--3">
         <Tarjeta titulo="Atrasos por entidad" accion={<BotonIr onClick={() => nav.entidades(e.porEntidad.filter((x) => x.total > 0).map((x) => x.entidadId), queFiltros(nav, 'Con documentos'))}>Ver en Entidades</BotonIr>}>

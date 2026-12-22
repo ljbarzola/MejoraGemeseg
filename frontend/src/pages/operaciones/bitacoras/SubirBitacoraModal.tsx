@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, FileUp, Loader2, X } from 'lucide-react';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { getOpcionesBitacora, subirBitacora } from '../../../services/bitacoras.service';
 import type { OpcionPuestoBitacora } from '../../../types/bitacoras';
 import { ARCHIVOS_BITACORA } from '../../../utils/bitacoras';
@@ -99,7 +100,7 @@ export default function SubirBitacoraModal({
           <h3>Subir bitácora</h3>
           <button className="modal-close" onClick={onClose} disabled={enviando} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <div className="modal-body">
+        <div className="modal-body" style={{ minHeight: 400 }}>
           <div ref={errorRef}>{error && <div className="form-error">{error}</div>}</div>
 
           {opciones !== null && opciones.length === 0 && !error && (
@@ -110,16 +111,14 @@ export default function SubirBitacoraModal({
 
           <div className="form-group">
             <label>Puesto de la bitácora *</label>
-            <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)} disabled={enviando || opciones === null}>
-              <option value="">{opciones === null ? 'Cargando puestos…' : 'Elige el puesto'}</option>
-              {opciones?.map((o) => (
-                <optgroup key={o.contratoId} label={`${o.entidadNombre} — contrato ${o.numero}`}>
-                  {o.puestos.map((p) => (
-                    <option key={p.id} value={p.id}>{p.nombre}</option>
-                  ))}
-                </optgroup>
-              ))}
-            </select>
+            <SelectorPropio
+              value={puestoId}
+              onChange={setPuestoId}
+              disabled={enviando || opciones === null}
+              vacio="Elige el puesto"
+              placeholder={opciones === null ? 'Cargando puestos…' : 'Elige el puesto'}
+              options={(opciones ?? []).flatMap((o) => o.puestos.map((p) => ({ value: String(p.id), label: p.nombre, detalle: `${o.entidadNombre} · contrato ${o.numero}` })))}
+            />
             <small style={{ color: '#718096' }}>
               De aquí sale el horario contra el que se compara la hoja: elige el puesto de esta bitácora, no el de otra.
             </small>

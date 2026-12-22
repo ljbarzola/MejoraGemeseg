@@ -27,8 +27,8 @@ export default function PuestosTurnoVista() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ maxWidth: 760 }}>
       <Tarjeta
-        titulo="Puestos por tipo de turno"
-        hint="Puestos de los contratos vigentes hoy (los mismos de «Hoy») según su jornada, y la plantilla de guardias de cada puesto (campo «Plantilla de guardias» del puesto). El tipo de turno se elige al crear o editar cada puesto."
+        titulo="Por jornada del puesto"
+        hint="Puestos de los contratos vigentes hoy (los mismos de «Hoy») según la jornada que se eligió en cada puesto, y su plantilla de guardias. En el Dashboard de Contratación Pública el reparto es «por horas contratadas en la orden», por eso puede dar otras cifras."
         accion={<button type="button" className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.85rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/operaciones/contratos')}>Contratos →</button>}
       >
         <PuestosPorTurno tipos={datos.tipos} puestos={datos.puestos} guardias={datos.guardias} />

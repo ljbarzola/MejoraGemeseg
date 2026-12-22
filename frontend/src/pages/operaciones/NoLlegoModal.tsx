@@ -6,6 +6,7 @@ import type { MotivoAusencia, SugerenciaReemplazo } from '../../types/bitacoras'
 import { MOTIVO_AUSENCIA_LABEL } from '../../types/bitacoras';
 import EmpleadoSelect from '../../components/custodias/EmpleadoSelect';
 import { mensajeError } from '../../utils/entregasCp';
+import { useDescartarCambios } from '../../hooks/useDescartarCambios';
 import HoraInput, { HORA_VALIDA } from '../../components/operaciones/HoraInput';
 
 const NINGUNO = '__ninguno__';
@@ -50,6 +51,8 @@ export default function NoLlegoModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLDivElement>(null);
+  // Si ya escribió o eligió algo, cerrar sin guardar pide confirmación (igual que «Quién cubre» y el resto de ventanas).
+  const { cerrar, dialogo } = useDescartarCambios({ motivo, hora, nota, eleccion, otro }, onClose);
 
   useEffect(() => {
     getSugerenciasAusencia(puestoId, guardia.cedula, fecha)
@@ -98,11 +101,11 @@ export default function NoLlegoModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{cubrirId ? 'Quién cubre' : 'No llegó'}: {guardia.nombre}</h3>
-          <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <form onSubmit={guardar}>
           <div className="modal-body">
@@ -130,7 +133,7 @@ export default function NoLlegoModal({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {sugerencias.map((s) => (
                     <label key={s.cedula} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', fontSize: '0.88rem' }}>
-                      <input type="radio" name="reemplazo" checked={eleccion === s.cedula} onChange={() => setEleccion(s.cedula)} style={{ marginTop: 3 }} />
+                      <input type="radio" style={{ accentColor: 'var(--azul-claro)', width: 16, height: 16, cursor: 'pointer', marginTop: 3 }} name="reemplazo" checked={eleccion === s.cedula} onChange={() => setEleccion(s.cedula)} />
                       <span>
                         <strong style={{ fontWeight: 600 }}>{s.nombre}</strong>{' '}
                         <span style={{ color: '#718096' }}>· {s.mismoPuesto ? 'de este puesto' : `de ${s.puestoNombre}`} · {s.motivo}</span>
@@ -142,13 +145,13 @@ export default function NoLlegoModal({
                     <div style={{ color: '#718096', fontSize: '0.85rem' }}>Ningún guardia del contrato está libre ese día.</div>
                   )}
                   <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
-                    <input type="radio" name="reemplazo" checked={eleccion === OTRO} onChange={() => setEleccion(OTRO)} />
+                    <input type="radio" style={{ accentColor: 'var(--azul-claro)', width: 16, height: 16, cursor: 'pointer' }} name="reemplazo" checked={eleccion === OTRO} onChange={() => setEleccion(OTRO)} />
                     Otro guardia…
                   </label>
                   {eleccion === OTRO && <EmpleadoSelect label="" source="OPERACIONES" value={otro} onChange={setOtro} />}
                   {!cubrirId && (
                     <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', fontSize: '0.88rem' }}>
-                      <input type="radio" name="reemplazo" checked={eleccion === NINGUNO} onChange={() => setEleccion(NINGUNO)} />
+                      <input type="radio" style={{ accentColor: 'var(--azul-claro)', width: 16, height: 16, cursor: 'pointer' }} name="reemplazo" checked={eleccion === NINGUNO} onChange={() => setEleccion(NINGUNO)} />
                       Todavía no sé: lo defino después
                     </label>
                   )}
@@ -164,12 +167,13 @@ export default function NoLlegoModal({
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={saving}>
               {saving ? 'Guardando...' : cubrirId ? 'Asignar' : 'Registrar falta'}
             </button>
           </div>
         </form>
+        {dialogo}
       </div>
     </div>
   );

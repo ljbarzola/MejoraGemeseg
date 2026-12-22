@@ -14,6 +14,7 @@ import type { TurnoPuestoDto } from './dto/create-puesto.dto';
 import { armarPuestosPorTurno } from '../dashboard/cp-dashboard.util';
 import { personasParecidas } from '../shared/personas-parecidas.util';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
+import { horasEnPuesto } from '../shared/horas-turno.util';
 import {
   abrirHistorialPuesto, cerrarHistorialDePuestos, cerrarHistorialPuesto, OrigenHistorial,
   validarCierre, validarDiaHistorial, validarSinSuperponer,
@@ -94,6 +95,44 @@ export class CPPuestosService {
       select: { cedula: true, puestoId: true, puesto: { select: { nombre: true, contrato: { select: { numero: true } } } } },
     });
     return filas.map((f) => ({ cedula: f.cedula, puestoId: f.puestoId, puesto: f.puesto.nombre, contrato: f.puesto.contrato.numero }));
+  }
+
+  /**
+   * ¿Los horarios que YA existen cruzan a este guardia entre este puesto y otro? (aviso de «Editar puesto», 2026-12-22). Mira de hoy en
+   * adelante, en cualquier horario de la empresa, y solo cuenta días con turno de trabajo en los dos puestos a horas que se pisan.
+   * Devuelve máximo 10 días; sin horarios todavía, la lista viene vacía (se avisa que se revisará al armarlos).
+   */
+  async coincidenciasGuardia(companyId: number, puestoId: number, cedula: string) {
+    const puesto = await this.prisma.cPPuestoServicio.findFirst({ where: { id: puestoId, companyId }, select: { id: true } });
+    if (!puesto) throw new NotFoundException('Puesto no encontrado');
+    const filas = await this.prisma.$queryRaw<
+      { fecha: string; puestoB: string; ini1: string | null; fin1: string | null; ini2: string | null; fin2: string | null; turnosA: unknown; turnosB: unknown; hayA: number }[]
+    >`
+      SELECT to_char(a."fecha", 'YYYY-MM-DD') AS "fecha", pb."nombre" AS "puestoB", ta."horaInicio" AS "ini1", ta."horaFin" AS "fin1",
+             tb."horaInicio" AS "ini2", tb."horaFin" AS "fin2", pa."turnos" AS "turnosA", pb."turnos" AS "turnosB", 1 AS "hayA"
+        FROM "CPHorarioCelda" a
+        JOIN "CPHorarioMensual" ha ON ha."id" = a."horarioId" AND ha."companyId" = ${companyId}
+        JOIN "CPHorarioCelda" b ON b."cedula" = a."cedula" AND b."fecha" = a."fecha" AND b."puestoId" <> a."puestoId"
+        JOIN "CPHorarioMensual" hb ON hb."id" = b."horarioId" AND hb."companyId" = ${companyId}
+        JOIN "CPPuestoServicio" pa ON pa."id" = a."puestoId"
+        JOIN "CPPuestoServicio" pb ON pb."id" = b."puestoId" AND pb."companyId" = ${companyId}
+        JOIN "CPCodigoTurno" ta ON ta."companyId" = ${companyId} AND ta."codigo" = a."codigoTurno" AND ta."esDescanso" = false AND ta."esCustodia" = false
+        JOIN "CPCodigoTurno" tb ON tb."companyId" = ${companyId} AND tb."codigo" = b."codigoTurno" AND tb."esDescanso" = false AND tb."esCustodia" = false
+       WHERE a."puestoId" = ${puestoId} AND a."cedula" = ${cedula} AND a."fecha" >= ${new Date(`${hoyEcuador()}T00:00:00.000Z`)}
+       ORDER BY a."fecha"`;
+    const min = (h: string) => { const [x, y] = h.split(':').map(Number); return x * 60 + y; };
+    const tramo = (i: string, f: string) => { const a = min(i); let b = min(f); if (b <= a) b += 1440; return [a, b] as const; };
+    const cruzan = (f: (typeof filas)[number]) => {
+      const h1 = horasEnPuesto({ horaInicio: f.ini1, horaFin: f.fin1 }, f.turnosA);
+      const h2 = horasEnPuesto({ horaInicio: f.ini2, horaFin: f.fin2 }, f.turnosB);
+      if (!h1.horaInicio || !h1.horaFin || !h2.horaInicio || !h2.horaFin) return true;
+      const [a1, b1] = tramo(h1.horaInicio, h1.horaFin);
+      const [a2, b2] = tramo(h2.horaInicio, h2.horaFin);
+      return a1 < b2 && a2 < b1;
+    };
+    const dias = new Map<string, string>();
+    for (const f of filas.filter(cruzan)) dias.set(`${f.fecha}|${f.puestoB}`, f.fecha);
+    return { coincidencias: [...dias.entries()].slice(0, 10).map(([k, fecha]) => ({ fecha, puesto: k.split('|').slice(1).join('|') })) };
   }
 
   /**

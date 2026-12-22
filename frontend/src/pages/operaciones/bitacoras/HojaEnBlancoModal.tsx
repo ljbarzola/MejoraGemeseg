@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Download, Loader2, Printer, X } from 'lucide-react';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { getDatosHojaEnBlanco, getHojaEnBlanco, getOpcionesBitacora } from '../../../services/bitacoras.service';
 import type { DatosHojaEnBlanco, OpcionPuestoBitacora } from '../../../types/bitacoras';
 
@@ -130,23 +131,21 @@ export default function HojaEnBlancoModal({ onClose }: { onClose: () => void }) 
           <h3>{datos ? 'Revisa la hoja antes de imprimirla' : 'Hoja de bitácora en blanco'}</h3>
           <button className="modal-close" onClick={onClose} disabled={ocupadoAlgo} aria-label="Cerrar"><X size={16} /></button>
         </div>
-        <div className="modal-body">
+        <div className="modal-body" style={!datos ? { minHeight: 400 } : undefined}>
           <div ref={errorRef}>{error && <div className="form-error">{error}</div>}</div>
 
           {!datos && (
             <>
               <div className="form-group">
                 <label>Puesto *</label>
-                <select value={puestoId} onChange={(e) => elegirPuesto(e.target.value)} disabled={ocupadoAlgo || opciones === null}>
-                  <option value="">{opciones === null ? 'Cargando puestos…' : 'Elige el puesto'}</option>
-                  {opciones?.map((o) => (
-                    <optgroup key={o.contratoId} label={`${o.entidadNombre} — contrato ${o.numero}`}>
-                      {o.puestos.map((p) => (
-                        <option key={p.id} value={p.id}>{p.nombre}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
+                <SelectorPropio
+                  value={puestoId}
+                  onChange={elegirPuesto}
+                  disabled={ocupadoAlgo || opciones === null}
+                  vacio="Elige el puesto"
+                  placeholder={opciones === null ? 'Cargando puestos…' : 'Elige el puesto'}
+                  options={(opciones ?? []).flatMap((o) => o.puestos.map((p) => ({ value: String(p.id), label: p.nombre, detalle: `${o.entidadNombre} · contrato ${o.numero}` })))}
+                />
                 <small style={{ color: '#718096' }}>La hoja sale con la entidad, el contrato y el puesto ya escritos. No se imprime nada hasta que la revises.</small>
               </div>
 

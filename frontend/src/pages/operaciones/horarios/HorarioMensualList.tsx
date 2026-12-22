@@ -37,6 +37,9 @@ const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
   RECHAZADO: { bg: '#fed7d7', fg: '#c53030' },
 };
 
+/** Los títulos largos pasan a dos líneas en lugar de cortarse (se pidió en la revisión de 2026-12-22). */
+const TH_ENVUELTO = { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', lineHeight: 1.25, minWidth: 112 } as const;
+
 /**
  * «Horarios» del menú: los horarios de TODOS los contratos en una tabla. Con `?contratoId=` (desde la
  * pestaña Horarios de un contrato) muestra solo los de ese contrato y el nuevo horario ya sabe de cuál es.
@@ -233,10 +236,10 @@ export default function HorarioMensualList() {
             <table className="tasks-table resizable-table" ref={tablaRef}>
               <thead>
                 <tr>
-                  <th>Periodo<ColumnFilter cf={cf} col="periodo" orden={cf.ordenDe('periodo')} /></th>
+                  <th style={TH_ENVUELTO}>Periodo<ColumnFilter cf={cf} col="periodo" orden={cf.ordenDe('periodo')} /></th>
                   {clavesVisibles.map((k) => {
                     const c = columnasElegibles.find((x) => x.key === k)!;
-                    return <th key={k}>{c.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>;
+                    return <th key={k} style={k === 'entidad' ? { ...TH_ENVUELTO, minWidth: 260, width: 260 } : TH_ENVUELTO}>{c.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>;
                   })}
                   <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>

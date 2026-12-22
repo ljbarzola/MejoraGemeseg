@@ -561,17 +561,26 @@ describe('CPHorariosService', () => {
   });
 });
 
-describe('resumenHuecos (una línea por puesto)', () => {
+describe('resumenHuecos (una línea por puesto, todos los días)', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { resumenHuecos } = require('./horarios.service');
-  it('junta los días de un puesto en una sola línea', () => {
+  it('agrupa por cuántos guardias faltan y dice cuántos', () => {
     const t = resumenHuecos('Garita', 2, [{ fecha: '2026-12-05', trabajando: 1 }, { fecha: '2026-12-06', trabajando: 1 }, { fecha: '2026-12-09', trabajando: 0 }]);
-    expect(t).toBe('Garita: faltan guardias 3 días (5, 6 y 9 de diciembre). Se piden 2 por día.');
+    expect(t).toBe('Garita: faltan guardias 3 días: faltan 2 guardias el 9; falta 1 guardia los días 5 y 6 de diciembre. Se piden 2 por día.');
   });
-  it('con un solo día y con muchos días', () => {
-    expect(resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }])).toContain('1 día (22 de diciembre)');
-    expect(resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }])).toContain('no hay nadie');
+  it('un solo día y sin nadie', () => {
+    const t = resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }]);
+    expect(t).toContain('1 día: falta 1 guardia el 22 de diciembre');
+    expect(t).toContain('no hay nadie');
+  });
+  it('muestra todos los días, juntando los seguidos', () => {
     const muchos = Array.from({ length: 10 }, (_, i) => ({ fecha: `2026-12-${String(i + 1).padStart(2, '0')}`, trabajando: 1 }));
-    expect(resumenHuecos('Bodega', 2, muchos)).toContain('y 4 más');
+    const t = resumenHuecos('Bodega', 2, muchos);
+    expect(t).toContain('falta 1 guardia del 1 al 10');
+    expect(t).not.toContain('más');
+  });
+  it('días separados se listan todos', () => {
+    const t = resumenHuecos('Bodega', 2, [1, 3, 5, 7, 9, 11, 13, 15].map((d) => ({ fecha: `2026-12-${String(d).padStart(2, '0')}`, trabajando: 1 })));
+    expect(t).toContain('1, 3, 5, 7, 9, 11, 13 y 15');
   });
 });

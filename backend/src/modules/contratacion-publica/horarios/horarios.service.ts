@@ -42,16 +42,33 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
 
 /** «Garita: faltan guardias 3 días (5, 6 y 9 de diciembre). Se piden 2 por día.» Con muchos días, nombra los primeros. */
 export function resumenHuecos(puesto: string, requerido: number, huecos: { fecha: string; trabajando: number }[]): string {
-  const dias = huecos.map((h) => { const [, m, d] = h.fecha.split('-'); return { d: Number(d), m: Number(m) }; });
-  const meses = [...new Set(dias.map((x) => x.m))];
-  const lista = (xs: typeof dias) => xs.map((x) => (meses.length > 1 ? `${x.d} de ${MESES[x.m - 1]}` : String(x.d)));
-  const visibles = dias.slice(0, 6);
-  const nombres = lista(visibles);
-  const resto = dias.length - visibles.length;
-  const texto = resto > 0 ? `${nombres.join(', ')} y ${resto} más` : nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}` : nombres[0];
+  // Todos los días, sin cortar en «y N más» (ronda 6): agrupados por cuántos guardias faltan y los días seguidos juntos («del 5 al 9»).
+  const info = huecos.map((h) => { const [, m, d] = h.fecha.split('-'); return { d: Number(d), m: Number(m), faltan: Math.max(1, requerido - h.trabajando) }; });
+  const meses = [...new Set(info.map((x) => x.m))];
+  const etiqueta = (x: { d: number; m: number }) => (meses.length > 1 ? `${x.d} de ${MESES[x.m - 1]}` : String(x.d));
+  const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0]);
+  const rango = (xs: typeof info) => {
+    const out: string[] = [];
+    let i = 0;
+    while (i < xs.length) {
+      let j = i;
+      while (j + 1 < xs.length && xs[j + 1].m === xs[j].m && xs[j + 1].d === xs[j].d + 1) j++;
+      if (j - i >= 2) out.push(`del ${etiqueta(xs[i])} al ${etiqueta(xs[j])}`);
+      else xs.slice(i, j + 1).forEach((x) => out.push(etiqueta(x)));
+      i = j + 1;
+    }
+    return out;
+  };
+  const faltas = [...new Set(info.map((x) => x.faltan))].sort((p, q) => q - p);
+  const grupos = faltas.map((n) => {
+    const dias = info.filter((x) => x.faltan === n);
+    const partes = rango(dias);
+    const cuando = dias.length === 1 ? `el ${partes[0]}` : partes.length === 1 && partes[0].startsWith('del ') ? partes[0] : `los días ${juntar(partes)}`;
+    return `${n === 1 ? 'falta 1 guardia' : `faltan ${n} guardias`} ${cuando}`;
+  });
   const mes = meses.length === 1 ? ` de ${MESES[meses[0] - 1]}` : '';
   const nadie = huecos.every((h) => h.trabajando === 0);
-  return `${puesto}: faltan guardias ${dias.length} ${dias.length === 1 ? 'día' : 'días'} (${texto}${mes}). Se piden ${requerido} por día${nadie ? ' y esos días no hay nadie' : ''}.`;
+  return `${puesto}: faltan guardias ${info.length} ${info.length === 1 ? 'día' : 'días'}: ${grupos.join('; ')}${mes}. Se piden ${requerido} por día${nadie ? ' y esos días no hay nadie' : ''}.`;
 }
 
 @Injectable()

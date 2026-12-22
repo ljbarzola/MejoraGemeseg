@@ -135,6 +135,10 @@ export default function ContratoDetail() {
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [puestos, setPuestos] = useState<CPPuestoServicio[]>([]);
   // Filtro y orden en la cabecera de cada columna de la tabla de puestos (como las demás tablas de la app).
+  // Armas y equipo de cada puesto (solo en Operaciones; si no se puede leer, se avisa en su pestaña).
+  const [inventarioPuestos, setInventarioPuestos] = useState<InventarioDePuesto[]>([]);
+  const [cargandoInventario, setCargandoInventario] = useState(false);
+  const [sinInventario, setSinInventario] = useState(false);
   const cfPuestos = useColumnFilters<CPPuestoServicio>(puestos, [
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.nombre },
     { key: 'jornada', etiqueta: 'Jornada', tipo: 'valores', getValues: (p) => (p.tipoTurno ? { valor: p.tipoTurno, etiqueta: p.tipoTurno } : null) },
@@ -143,11 +147,9 @@ export default function ContratoDetail() {
     { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'numero', getValue: (p) => p.cantidadGuardias },
     { key: 'asignados', etiqueta: 'Asignados', tipo: 'numero', getValue: (p) => p.guardias?.length ?? 0 },
     { key: 'ultimaVisita', etiqueta: 'Última visita', tipo: 'fecha', soloDia: true, getValue: (p) => (p.ultimaVisita ? String(p.ultimaVisita).slice(0, 10) : null) },
+    // Cuántas armas tiene el puesto (el texto de la celda también cuenta chalecos y otro equipo).
+    { key: 'armas', etiqueta: 'Armas y equipo', tipo: 'numero', getValue: (p) => inventarioPuestos.find((x) => x.puestoId === p.id)?.totalArmas ?? 0 },
   ]);
-  // Armas y equipo de cada puesto (solo en Operaciones; si no se puede leer, se avisa en su pestaña).
-  const [inventarioPuestos, setInventarioPuestos] = useState<InventarioDePuesto[]>([]);
-  const [cargandoInventario, setCargandoInventario] = useState(false);
-  const [sinInventario, setSinInventario] = useState(false);
   // Meses de cobro de la orden, solo para el número de la pestaña «Cobros» (si no se pueden leer, la pestaña va sin número).
   const [mesesCobro, setMesesCobro] = useState<number | null>(null);
   useEffect(() => {
@@ -541,6 +543,7 @@ export default function ContratoDetail() {
             <button
               key={t}
               onClick={() => setTab(t)}
+              title={t === 'COBROS' ? 'El número es de meses de cobro a seguir en esta orden. No se crean a mano: salen solos de las fechas del contrato (desde el mes anterior).' : undefined}
               style={{
                 padding: '10px 16px',
                 border: 'none',
@@ -601,7 +604,7 @@ export default function ContratoDetail() {
                       {colsPuestosVisibles.map((c) => (
                         <th key={c.key} title={TITULOS_COL_PUESTO[c.key]} style={{ whiteSpace: 'normal', lineHeight: 1.25, width: ANCHO_COL_PUESTO[c.key] }}>
                           {c.label}
-                          {c.key !== 'armas' && <ColumnFilter cf={cfPuestos} col={c.key} orden={cfPuestos.ordenDe(c.key)} />}
+                          <ColumnFilter cf={cfPuestos} col={c.key} orden={cfPuestos.ordenDe(c.key)} />
                           {c.key === 'plantilla' && <AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." />}
                         </th>
                       ))}

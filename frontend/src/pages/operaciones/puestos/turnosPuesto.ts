@@ -18,9 +18,11 @@ export function turnosSugeridos(jornada: string, inicio = '07:00'): TurnoPuesto[
       { nombre: 'Noche', horaInicio: '22:00', horaFin: '06:00', guardias: 1 },
     ];
   }
-  // 12 h y 24 h: dos turnos de 12 h, Día y Noche, desde la hora de entrada que escriba la persona (un puesto de 24 h se cubre con D y N).
+  // 12 h: un solo turno de 12 h (el puesto atiende medio día; si además hace falta la noche, se agrega el turno). 24 h: Día y Noche de 12 h,
+  // desde la hora de entrada que escriba la persona (un puesto de 24 h se cubre con D y N).
   const fin = masDoceHoras(inicio) ?? '19:00';
   const ini = masDoceHoras(inicio) ? inicio : '07:00';
+  if (jornada === '12H') return [{ nombre: 'Día', horaInicio: ini, horaFin: fin, guardias: 1 }];
   return [
     { nombre: 'Día', horaInicio: ini, horaFin: fin, guardias: 1 },
     { nombre: 'Noche', horaInicio: fin, horaFin: ini, guardias: 1 },

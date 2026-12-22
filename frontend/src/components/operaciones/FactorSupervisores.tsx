@@ -31,6 +31,7 @@ const VISTAS: { key: VistaFactor; label: string }[] = [
 
 const num = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const pPorSup = (n: number) => (n === 1 ? 'puesto por supervisor' : 'puestos por supervisor');
 const mensajeError = (err: unknown, porDefecto: string) => {
   const m = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof m === 'string' ? m : Array.isArray(m) && typeof m[0] === 'string' ? m[0] : porDefecto;
@@ -236,21 +237,24 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
     const prom = sup > 0 ? conSup.length / sup : 0;
     const sin = todos.length - conSup.length;
     const s = sup === 0 ? 'ROJO' : semaforoDe(prom, datos.umbral);
-    const c = sin > 0 && s === 'VERDE' ? COLOR.AMARILLO : COLOR[s];
+    // Con puestos sin supervisor la caja nunca es verde: es amarilla si el promedio entra en el máximo y roja si faltan más de la mitad.
+    const falta = Math.max(0, Math.ceil(todos.length / datos.umbral) - sup);
+    const c = sin > 0 && s === 'VERDE' ? (sin / todos.length > 0.5 ? COLOR.ROJO : COLOR.AMARILLO) : COLOR[s];
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 16 }}>
         <strong style={{ fontSize: '1.4rem', color: c.fg }}>{sup > 0 ? num(prom) : '—'}</strong>
         <span style={{ fontSize: '0.85rem', color: '#4a5568', flex: '1 1 260px' }}>
-          Puestos por supervisor: {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).
-          {sin > 0 ? ` ${plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}.` : ''}
+          {pPorSup(prom === 1 ? 1 : 2)} en promedio entre quienes ya tienen puestos. Hoy hay {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).
+          {sin > 0 ? ` ${plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}; con ese máximo harían falta ${plural(Math.ceil(todos.length / datos.umbral), 'supervisor', 'supervisores')} y hay ${sup}${falta > 0 ? ` (faltan ${falta})` : ''}.` : ''}
         </span>
         <Link to="/operaciones?vista=puestos" className="btn-secondary" style={{ textDecoration: 'none' }}>Ver detalle</Link>
       </div>
     );
   }
 
+  // Nunca verde si hay puestos sin supervisor: el promedio solo mide a quienes ya tienen puestos.
   const sCard = filas.length === 0 ? 'ROJO' : semaforoDe(promedio, datos.umbral);
-  const c = COLOR[sCard];
+  const c = sinSupervisor > 0 && sCard === 'VERDE' ? (sinSupervisor / Math.max(1, total) > 0.5 ? COLOR.ROJO : COLOR.AMARILLO) : COLOR[sCard];
   return (
     <Tarjeta
       titulo="Puestos por supervisor"
@@ -287,12 +291,12 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 22, flexWrap: 'wrap' }}>
           <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{total}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{total === 1 ? 'puesto vigente hoy' : 'puestos vigentes hoy'}</span></span>
           <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{filas.length}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{filas.length === 1 ? 'supervisor con puestos asignados' : 'supervisores con puestos asignados'}</span></span>
-          <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{filas.length > 0 ? num(promedio) : '—'}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>puestos por supervisor, en promedio</span></span>
+          <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{filas.length > 0 ? num(promedio) : '—'}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{pPorSup(filas.length > 0 && Math.round(promedio * 10) / 10 === 1 ? 1 : 2)}, en promedio</span></span>
           <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>máximo recomendado <strong>{num(datos.umbral)}</strong></span>
         </div>
         {total > 0 && (
           <div style={{ fontSize: '0.85rem', color: '#4a5568', marginTop: 6 }}>
-            Con un máximo de {num(datos.umbral)} puestos por supervisor, para {plural(total, 'puesto', 'puestos')} se necesitan {plural(necesarios, 'supervisor', 'supervisores')}; hoy hay {filas.length}.
+            Con un máximo de {num(datos.umbral)} puestos por supervisor, para {plural(total, 'puesto', 'puestos')} se necesitan {plural(necesarios, 'supervisor', 'supervisores')} ({total} ÷ {num(datos.umbral)}, redondeado hacia arriba); hoy hay {filas.length}{necesarios > filas.length ? `, faltan ${necesarios - filas.length}` : ''}.
           </div>
         )}
       </div>

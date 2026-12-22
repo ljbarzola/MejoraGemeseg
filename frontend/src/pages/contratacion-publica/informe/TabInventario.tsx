@@ -103,7 +103,7 @@ export function TabInventario({ nav }: { nav: NavCP }) {
     },
     ...fichas.map((x) => numCol(x.k)),
     {
-      key: 'total', etiqueta: 'Total', derecha: true, total: true, ancho: 84,
+      key: 'total', etiqueta: 'Total', derecha: true, total: true, ancho: 100,
       filtro: { tipo: 'numero', getValue: (c) => c.total },
       celda: (c) => c.total,
     },

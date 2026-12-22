@@ -4,6 +4,7 @@ import {
   createPuesto,
   updatePuesto,
   asignarGuardiaPuesto,
+  getCoincidenciasGuardia,
   removeGuardiaPuesto,
   getGuardiasAsignados,
 } from '../../../services/contratacion-publica.service';
@@ -93,6 +94,8 @@ export default function PuestoFormModal({
   const [assigning, setAssigning] = useState(false);
   // Los guardias se asignan y se quitan al momento (no esperan al botón «Guardar»): se avisa con claridad y el botón de abajo pasa a «Cerrar».
   const [avisoGuardia, setAvisoGuardia] = useState('');
+  // true = el guardia también está en otro puesto: el aviso va en ámbar (hay que revisar), no en verde.
+  const [avisoAmbar, setAvisoAmbar] = useState(false);
   const [cambioGuardias, setCambioGuardias] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null);
   // Dónde más está asignado cada guardia: al elegir uno que ya trabaja en otro puesto se avisa.
@@ -180,7 +183,20 @@ export default function PuestoFormModal({
       const nueva = await asignarGuardiaPuesto(current.id, { cedula: nuevoGuardia.cedula, nombreGuardia: nuevoGuardia.nombre });
       setCurrent({ ...current, guardias: [...(current.guardias || []), nueva] });
       const tambien = enOtrosPuestos.filter((x) => x.cedula === nuevoGuardia.cedula);
-      setAvisoGuardia(`Asignado: ${nuevoGuardia.nombre}. Ya quedó guardado; no hace falta pulsar «Guardar cambios» para esto.${tambien.length ? ` Ojo: también está en ${tambien.map((x) => `«${x.puesto}»`).join(' y ')}; en el horario revisa que no coincida el mismo día.` : ''}`);
+      const base = `Asignado: ${nuevoGuardia.nombre}. Ya quedó guardado; no hace falta pulsar «Guardar cambios» para esto.`;
+      setAvisoAmbar(tambien.length > 0);
+      if (tambien.length === 0) setAvisoGuardia(base);
+      else {
+        // ¿Los horarios que ya existen lo cruzan de verdad? Si todavía no hay horario, se dice.
+        let detalle = 'Revísalo al armar el horario: no puede estar en los dos a la misma hora.';
+        try {
+          const r = await getCoincidenciasGuardia(current.id, nuevoGuardia.cedula);
+          detalle = r.coincidencias.length === 0
+            ? 'En los horarios que ya existen no se cruzan (si aún no hay horario de este puesto, revísalo al armarlo).'
+            : `Y sí se cruzan en los horarios ya armados: ${r.coincidencias.slice(0, 4).map((c) => `${c.fecha.slice(8, 10)}/${c.fecha.slice(5, 7)} con «${c.puesto}»`).join(', ')}${r.coincidencias.length > 4 ? ' y más' : ''}.`;
+        } catch (err) { console.error(err); }
+        setAvisoGuardia(`${base} Ojo: también está en ${tambien.map((x) => `«${x.puesto}»`).join(' y ')}. ${detalle}`);
+      }
       setCambioGuardias(true);
       setNuevoGuardia({ nombre: '', cedula: '' });
       onSaved();
@@ -198,7 +214,7 @@ export default function PuestoFormModal({
     try {
       await removeGuardiaPuesto(current.id, guardiaId);
       setCurrent({ ...current, guardias: (current.guardias || []).filter((g) => g.id !== guardiaId) });
-      setAvisoGuardia('Guardia quitado del puesto. Ya quedó guardado.');
+      setAvisoAmbar(false); setAvisoGuardia('Guardia quitado del puesto. Ya quedó guardado.');
       setCambioGuardias(true);
       onSaved();
     } catch (err: any) {
@@ -233,6 +249,9 @@ export default function PuestoFormModal({
                   onChange={(v) => { const j = v as TipoTurnoPuesto; setTipoTurno(j); if (!current) setTurnos(turnosSugeridos(j)); }}
                   options={TIPOS_TURNO_PUESTO.map((t) => ({ value: t, label: TIPO_TURNO_LABEL[t] }))}
                 />
+                <small style={{ color: '#718096', display: 'block', marginTop: 4 }}>
+                  {tipoTurno === '24H' ? '24 horas: se cubre con Día y Noche; piden al menos 2 guardias por día.' : tipoTurno === '12H' ? '12 horas: un solo turno de 12 h al día (si también hace falta la noche, agrega el turno Noche).' : '8 horas: turnos de 8 h (Mañana, Tarde y Noche).'}
+                </small>
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label htmlFor="puesto-plantilla">Plantilla de guardias<AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." /></label>
@@ -310,7 +329,7 @@ export default function PuestoFormModal({
 
               <p style={{ fontSize: '0.8rem', color: '#718096', margin: '0 0 10px' }}>Los guardias se asignan y se quitan al momento; no esperan al botón «Guardar cambios».</p>
               {assignError && <div className="form-error">{assignError}</div>}
-              {avisoGuardia && <div role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#22543d', borderRadius: 8, padding: '8px 12px', fontSize: '0.84rem', marginBottom: 10 }}>{avisoGuardia}</div>}
+              {avisoGuardia && <div role="status" style={{ background: avisoAmbar ? '#fffaf0' : '#f0fff4', border: avisoAmbar ? '1px solid #fbd38d' : '1px solid #9ae6b4', color: avisoAmbar ? '#7b341e' : '#22543d', borderRadius: 8, padding: '8px 12px', fontSize: '0.84rem', marginBottom: 10 }}>{avisoGuardia}</div>}
 
               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', marginBottom: '14px', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 260px' }}>

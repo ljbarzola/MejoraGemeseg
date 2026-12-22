@@ -338,3 +338,8 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 ## Ronda 5 de Operaciones/CP (2026-12-22)
 - Inventario de CP: los títulos de las columnas numéricas se parten en dos líneas (`envolverTitulo` en `TablaFiltrable`, ancho según la palabra más larga); «Contrato u orden» pasó a «Contrato». El informe usa selectores propios en De/a.
 - Tabla de puestos del contrato: columnas por defecto `turnos, guardiasDia, plantilla, asignados, armas` (clave `cp-contrato-puestos-v2`). Un puesto de 24 h cuenta 2 guardias por día (Día y Noche).
+
+## Ronda 6 de Operaciones/CP (2026-12-22)
+- Dashboard → Puestos y provincias: el bloque se llama «Por horas contratadas en la orden» y explica por qué difiere de «Por jornada del puesto» de Operaciones. Entregas: «Visitas de supervisión» es una cifra aparte (antes salía dentro de Faltas). Inventario: «Total» más ancho.
+- Documentos (`/contratacion-publica/documentos`): «Columnas» también en «Para mí» y «Por aprobar» (claves `documentos-por-entregar-v1`, `documentos-pedidos-v1`).
+- Entidades: «¿Archivar o eliminar?» explica las dos salidas; Archivar sigue siendo la recomendada. Campos de entidad (Configuración): Tipo con selector propio y casillas con el estilo de la app.

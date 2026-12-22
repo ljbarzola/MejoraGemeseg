@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { X, Pencil, ChevronUp, ChevronDown, Plus, EyeOff, Eye } from 'lucide-react';
 import {
   createCampoEntidad,
@@ -160,6 +161,7 @@ export default function CamposEntidadModal({
                     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
                       <input
                         type="checkbox"
+                        style={{ width: 18, height: 18, accentColor: 'var(--azul-claro)', cursor: 'pointer' }}
                         checked={c.obligatorio}
                         disabled={ocupado || !c.activo || soloLectura}
                         onChange={(e) =>
@@ -198,11 +200,7 @@ export default function CamposEntidadModal({
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Tipo</label>
-                <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoCampoEntidad)}>
-                  {TIPOS_CAMPO_ENTIDAD.map((t) => (
-                    <option key={t} value={t}>{TIPO_CAMPO_LABEL[t]}</option>
-                  ))}
-                </select>
+                <SelectorPropio value={tipo} onChange={(v) => setTipo(v as TipoCampoEntidad)} options={TIPOS_CAMPO_ENTIDAD.map((t) => ({ value: t, label: TIPO_CAMPO_LABEL[t] }))} />
               </div>
             </div>
             {tipo === 'LISTA' && (
@@ -213,7 +211,7 @@ export default function CamposEntidadModal({
             )}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.85rem' }}>
-                <input type="checkbox" checked={obligatorio} onChange={(e) => setObligatorio(e.target.checked)} />
+                <input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--azul-claro)', cursor: 'pointer' }} checked={obligatorio} onChange={(e) => setObligatorio(e.target.checked)} />
                 Obligatorio
               </label>
               <button type="submit" className="auth-btn" disabled={ocupado}>

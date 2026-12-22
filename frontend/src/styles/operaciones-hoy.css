@@ -130,7 +130,7 @@
 .ph-guardias > .ph-guardia + .ph-guardia { border-top: 1px dotted #C3CBD8; }
 .ph-guardia {
   display: grid;
-  grid-template-columns: minmax(110px, 1fr) 84px 154px;
+  grid-template-columns: minmax(150px, 1fr) 84px 140px;
   column-gap: 8px;
   row-gap: 2px;
   align-items: center;
@@ -208,7 +208,8 @@
 /* ---- Celular: cada fila es una tarjeta, sin scroll horizontal ---- */
 @media (max-width: 768px) {
   .ph-buscar-wrap { margin-left: 0; width: 100%; }
-  .ph-buscar { flex: 1 1 auto; width: auto; }
+  .ph-buscar { flex: 1 1 auto; width: auto; min-width: 0; }
+  .ph-buscar-wrap, .ph-filtros { min-width: 0; max-width: 100%; }
   .ph-chips { flex-wrap: wrap; }
 
   .ph-tabla.resizable-table { table-layout: auto; }
@@ -217,6 +218,8 @@
   .ph-tabla tr,
   .ph-tabla.resizable-table td { display: block; width: auto; }
   .ph-tabla thead { display: none; }
+  /* El ancho que fijan las columnas redimensionables no vale en tarjetas: la tabla se ajusta a la pantalla (ronda 6, 2026-12-22). */
+  .ph-tabla.resizable-table { width: 100% !important; min-width: 0 !important; max-width: 100%; }
 
   .ph-tabla tr.ph-fila {
     border: 1px solid #e2e8f0;
