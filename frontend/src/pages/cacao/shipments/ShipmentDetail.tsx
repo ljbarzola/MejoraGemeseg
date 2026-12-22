@@ -187,7 +187,7 @@ function ShipmentDetailContenido() {
                       {sl.lot?.quality?.name && <span className="cc-sub cc-sub--bloque">{sl.lot.quality.name}</span>}
                     </td>
                     <td className="cc-num">{formatNum(sl.quantity)}</td>
-                    {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg) : '—'}</td>}
+                    {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg, 4) : '—'}</td>}
                     {conDinero && <td className="cc-num">
                       {formatMoney(desdeKg(sl.unitCost, unidadPrecio))}
                       {sl.lot?.averageCost > 0 && <span className="cc-sub cc-sub--bloque">pactado {formatMoney(desdeKg(sl.lot.averageCost, unidadPrecio))}</span>}
@@ -202,7 +202,7 @@ function ShipmentDetailContenido() {
                 <tfoot>
                   <tr>
                     <td colSpan={unitAbbr !== 'kg' ? 2 : 1}>Total</td>
-                    <td className="cc-num">{formatNum(totalKg)}</td>
+                    <td className="cc-num">{formatNum(totalKg, 4)}</td>
                     {conDinero && <td />}
                     {conDinero && <td className="cc-num">{formatMoney(shipment.totalCost)}</td>}
                     {conDinero && <td className="cc-num">{formatMoney(totalVenta)}</td>}

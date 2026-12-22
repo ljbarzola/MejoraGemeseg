@@ -592,7 +592,7 @@ export default function ReceptionsList() {
             onSubmit={pedirMotivo}
             resumen={<><ResumenItem etiqueta="Neto hoy" valor={formatKg(c.rec.netWeight)} />{cambia && neto !== null && <ResumenItem etiqueta="Quedaría en" valor={formatKg(neto)} />}</>}
           >
-            <Seccion titulo="Peso" nota={porTandas ? 'Este ticket se pesó por tandas: su peso no se corrige desde aquí' : c.rec.protegida ? 'El peso bruto de un ticket importado o escaneado está protegido' : 'Si cambias el peso, el lote y el kárdex se ajustan solos'}>
+            <Seccion titulo="Peso" nota={porTandas ? 'Este ticket se pesó por tandas: su peso no se corrige desde aquí' : c.rec.protegida ? 'El peso bruto de un ticket importado o escaneado está protegido' : 'Si cambias el peso, el lote y el inventario se ajustan solos'}>
               <Rejilla>
                 <Campo etiqueta={`Peso bruto (${ab})`} htmlFor="corr-bruto" ancho={4}>
                   <input id="corr-bruto" type="number" inputMode="decimal" step="0.0001" min="0" disabled={brutoBloqueado} value={c.gross} onChange={(e) => setCorrigiendo({ ...c, gross: e.target.value, error: '' })} />

@@ -224,3 +224,22 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Botones flotantes (decisión de Leidy):** no se mueven ni se esconden. Las páginas de Cacao dejan 110 px libres abajo (90 px en el celular).
 - La báscula (sin Pagos) ve el panel en kg y no ve «Proyectos» en el menú (`esBasculaCacao` en Sidebar.tsx). Anticipo descontado: «Descontado en LIQ-…» (`advances.service` list, reparto en orden de antigüedad, solo informativo).
 - **Pendiente:** el 404 de `/companies/domain/<dominio>` en el login cuando la empresa no tiene dominio. Toca el módulo companies, que es compartido.
+
+## Ronda 7 de UX (2026-12-22)
+- **El costo por kg va con 4 decimales en la fuente** (`calcularValorLote`). Toda cifra en dinero es kg × ese costo, al centavo: lote, kárdex, embarque, panel y Reportes. Así cualquier fila cuadra a mano. Contra: un lote liquidado puede diferir de su liquidación en centavos (LOTE-22: 9,030.78 frente a 9,030.84).
+- **Kárdex:** el unitario sale con `formatUnitario` (4 decimales) y los kg con 4 decimales.
+- **Precio pactado frente a costo real:**
+  - Lotes: costo real, con «pactado» debajo.
+  - Recepciones: columna «Precio pactado», con una ayuda.
+  - Selector de lote del embarque: «costo real … (pactado …)».
+  - Detalle del embarque: columnas Costo real, Costo, Venta y Ganancia por lote.
+  - El quintal se muestra siempre como 45.3592 kg.
+- **Embarques:** la lista muestra Venta, Costo y Ganancia en $, con el % debajo; Peso pasó a columna oculta. EMB-0033, que da $2,599.99, es un dato de antes del arreglo de la ronda 6 y se deja tal cual.
+- **Liquidación:** calificación y rebaja van en una sola columna, «Calidad»; las cantidades se rotulan «Peso bruto» y «Peso pagable».
+- **Panel, «Precios por fijar»:** si no hay fijaciones, dice cuántos kg están sin precio y cuántos tienen precio provisional (`inventoryKgSinPrecio` e `inventoryKgProvisional`).
+- **Regla de Leidy para las tablas:** con su encabezado ocupan como máximo el alto de la pantalla (`cc-tabla-caja`, cabecera fija). Si hay más filas, se desliza dentro de la tabla. El margen inferior es solo el que hace falta para los flotantes.
+- **Corregir recepción** (solo admin), desde el menú «⋯» de la fila. Se puede cambiar peso bruto, tara, humedad, impurezas, calidad y proveedor, siempre con motivo.
+  - Queda en el historial; los datos nuevos van en la columna `extra` de CacaoReceptionCorrection, que se crea al arrancar.
+  - Se bloquea si la recepción ya está liquidada (hay que rechazar o anular la liquidación), si el lote ya salió en un embarque o tiene una fijación, o si el ticket se pesó por tandas.
+- La liquidación pagada se rotula «Pago #N · Pagado», y el historial del pago muestra el anticipo descontado. Calidades muestra 0 % como «Sin descuento». «Saldo en bodega» es el peso actual del lote.
+- Los diálogos de motivo muestran «Falta: Motivo» y traen ejemplos. Las gráficas usan `formatoEje` (separador de miles). El formato de números es en-US, igual que en Contabilidad y Ventas.

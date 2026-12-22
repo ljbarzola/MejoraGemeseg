@@ -43,7 +43,7 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, n
         </div>
         <div className="modal-body">
           <ErrorBanner mensaje={error} />
-          {nota && <p className="cc-nota" style={{ margin: 0 }}>{nota}</p>}
+          {nota && <div className="cc-nota"><span>{nota}</span></div>}
           {payments.length === 0 ? (
             <div className="empty-state">No hay movimientos registrados.</div>
           ) : (

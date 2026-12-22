@@ -65,14 +65,14 @@ function ShipmentsListContenido() {
       { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.date }, excel: { tipo: 'fecha' }, ancho: 124, unaLinea: true, label: 'Fecha', orden: (s) => new Date(s.date).getTime(), celda: (s) => formatDateEc(s.date) },
       { key: 'cliente', filtro: { tipo: 'valores', vacio: 'Sin cliente', getValues: (s) => (s.client?.name ? { valor: String(s.client.id ?? s.client.name), etiqueta: s.client.name } : null) }, ancho: 170, label: 'Cliente', orden: (s) => s.client?.name, celda: (s) => s.client?.name || '—' },
       // `totalWeight` está en la unidad del embarque (sacos, quintales…); los kilos van en `totalWeightKg`.
-      { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso total (kg)' }, ancho: 110, derecha: true, label: 'Peso', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${formatNum(s.totalWeightKg ?? s.totalWeight)} kg` },
+      { key: 'peso', filtro: { tipo: 'numero', formato: (n) => `${formatNum(n)} kg`, getValue: (s) => s.totalWeightKg ?? s.totalWeight }, excel: { titulo: 'Peso total (kg)' }, ancho: 110, derecha: true, ocultaPorDefecto: true, label: 'Peso (kg)', orden: (s) => s.totalWeightKg ?? s.totalWeight, celda: (s) => `${formatNum(s.totalWeightKg ?? s.totalWeight)} kg` },
       // Venta, costo y ganancia en dólares (ronda 7): los mismos que calcula el servidor (common/ganancia.util).
       { key: 'venta', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalSale }, excel: { tipo: 'moneda', titulo: 'Venta total ($)' }, ancho: 120, derecha: true, label: 'Venta', orden: (s) => s.totalSale, celda: (s) => formatMoney(s.totalSale ?? 0) },
       { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalCost }, excel: { tipo: 'moneda', titulo: 'Costo total ($)' }, ancho: 120, derecha: true, ayuda: 'Lo que costó el cacao vendido, con el costo real de cada lote.', label: 'Costo', orden: (s) => s.totalCost, celda: (s) => formatMoney(s.totalCost) },
       { key: 'referencia', filtro: { tipo: 'texto', getValue: (s) => s.contractRef }, ancho: 150, ocultaPorDefecto: true, label: 'Referencia', orden: (s) => s.contractRef, celda: (s) => <Codigo>{s.contractRef}</Codigo> },
       { key: 'precio', dinero: true, filtro: { tipo: 'numero', formato: (n) => precioTxt(n), getValue: (s) => s.salePrice }, excel: { tipo: 'moneda', titulo: 'Precio de venta ($/kg)' }, ancho: 130, derecha: true, ocultaPorDefecto: true, label: 'Precio', orden: (s) => s.salePrice, celda: (s) => precioTxt(s.salePrice) },
       {
-        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, ancho: 140, derecha: true,
+        key: 'margen', dinero: true, filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (s) => s.margin }, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, ancho: 160, derecha: true,
         label: 'Ganancia',
         ayuda: 'Venta − costo, en dólares. Debajo, la ganancia sobre el costo: (venta ÷ costo − 1). Ej.: 10% = por cada $100 de costo, se vendió en $110.',
         orden: (s) => s.margin,

@@ -209,7 +209,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                   <th className="cc-num">Descuento por impurezas<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición de impurezas." /></th>
                   {conDinero && <th>Tipo de precio<Ayuda texto="Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación)." /></th>}
                   {conDinero && <th className="cc-num">Precio fijo</th>}
-                  {conDinero && <th className="cc-num">Rango esperado</th>}
+                  {conDinero && <th className="cc-num" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>Rango esperado</th>}
                   {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
+import { ABREVIATURA_UNIDAD as UNIT_ABBR, KG_POR_QUINTAL } from '../useCacaoUnidades';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate } from 'react-router-dom';
@@ -16,7 +16,6 @@ const estadoLote = (status: string): { label: string; tono: Tono } =>
   : { label: 'Cerrado', tono: 'neutro' };
 
 export default function LotsList() {
-  const { factor: factorUnidad } = useCacaoUnidades();
   const { unidad: unidadPrecio } = useUnidadPrecio();
   const sufPrecio = unidadPrecio === 'QQ' ? '/qq' : '/kg';
   const navigate = useNavigate();
@@ -29,14 +28,9 @@ export default function LotsList() {
       .finally(() => setLoading(false));
   }, []);
 
-  function getOrigWeight(kg: number, unit: string | null) {
-    if (!unit || unit === 'KG') return null;
-    // El peso del saco es el de la empresa; si aún no lo configuró no se inventa una conversión.
-    const factor = factorUnidad(unit);
-    if (!factor) return null;
-    return { value: formatNum(kg / factor), abbr: UNIT_ABBR[unit] || unit };
-  }
-
+  // Criterio único: si se ven los precios en quintales, TODO lote muestra su saldo también en quintales (con cualquier unidad en que
+  // se recibió); si se ven en kilos, ninguno repite la cifra. Antes salía solo en los lotes recibidos en una unidad distinta al kilo.
+  const verQuintales = unidadPrecio === 'QQ';
   const unidadDe = (l: any): string | null => l.receptions?.[0]?.unitOfMeasure || null;
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<any>({
@@ -54,11 +48,10 @@ export default function LotsList() {
         label: 'Saldo en bodega', ayuda: 'Lo que queda hoy del lote en la bodega. No es el peso neto del ticket de la recepción: baja cuando se embarca.',
         orden: (l) => l.netWeight,
         celda: (l) => {
-          const orig = getOrigWeight(l.netWeight, unidadDe(l));
           return (
             <span>
               {formatKg(l.netWeight)}
-              {orig && <span className="cc-sub">({orig.value} {orig.abbr})</span>}
+              {verQuintales && <span className="cc-sub">({formatNum(l.netWeight / KG_POR_QUINTAL)} qq)</span>}
             </span>
           );
         },

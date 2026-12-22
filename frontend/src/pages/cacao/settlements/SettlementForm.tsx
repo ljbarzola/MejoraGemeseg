@@ -575,7 +575,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                     <thead>
                       <tr>
                         <th>Lote</th>
-                        <th className="cc-num">Peso</th>
+                        <th className="cc-num">Peso (kg)</th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
                         <th className="cc-num">Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
@@ -593,7 +593,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <Codigo>{b.code}</Codigo>
                             <span className="cp-celda-pie" style={{ textAlign: 'left' }}>{b.qualityName}</span>
                           </td>
-                          <td className="cc-num" data-etq="Peso">
+                          <td className="cc-num" data-etq="Peso (kg)">
                             {formatKg(b.grossWeight)}
                             {b.origQty && <span className="cp-celda-pie">{b.origQty.value} {b.origQty.abbr}</span>}
                           </td>
@@ -652,7 +652,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                       <tfoot>
                         <tr>
                           <td>Total</td>
-                          <td className="cc-num" data-etq="Peso">{formatKg(totalPesoLotes)}</td>
+                          <td className="cc-num" data-etq="Peso (kg)">{formatKg(totalPesoLotes)}</td>
                           <td className="cc-num" data-etq="Humedad %">{kgTxt(totalHumedadKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalHumedadKg))}%</span></td>
                           <td className="cc-num" data-etq="Impurezas %">{kgTxt(totalImpurezasKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalImpurezasKg))}%</span></td>
                           <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>

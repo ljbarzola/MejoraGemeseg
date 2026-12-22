@@ -267,7 +267,7 @@ function AcopioDetalle({ compras, enKg }: { compras: ComprasAcopio; enKg: boolea
           {puntos.length === 0 ? (
             <SinDatos texto="Aún no hay entregas para graficar." />
           ) : (
-            <AreaGrafico puntos={puntos} color="#2b6cb0" aria={`${enKg ? 'Kilos' : 'Quintales'} de cacao recibidos en el tiempo`} etiquetas="clave" formato={(n) => numero(n, 0)} />
+            <AreaGrafico puntos={puntos} color="#2b6cb0" aria={`${enKg ? 'Kilos' : 'Quintales'} de cacao recibidos en el tiempo`} etiquetas="clave" formato={(n) => numero(n, 0)} formatoEje={(n) => numero(n, 0)} />
           )}
         </Tarjeta>
       </div>
@@ -302,8 +302,8 @@ function DetalleAcopio({ filas, enKg }: { filas: ProveedorAcopio[]; enKg: boolea
     principal: { key: 'proveedor', ancho: 220, label: 'Proveedor', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (p) => p.nombre }, orden: (p) => p.nombre, celda: (p) => p.nombre },
     columnas: [
       { key: 'entregas', label: 'Entregas', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.entregas }, orden: (p) => p.entregas, celda: (p) => numero(p.entregas) },
-      { key: 'peso', ancho: 150, label: 'Peso neto', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoKg }, orden: (p) => p.pesoNetoKg, excel: { titulo: 'Peso neto (kg)' }, celda: (p) => fmtKg(p.pesoNetoKg) },
-      ...(enKg ? [] : [{ key: 'quintales', ancho: 130, label: 'Quintales', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoQq }, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p: ProveedorAcopio) => numero(p.pesoNetoQq, 2) }] as ColumnaCacao<ProveedorAcopio>[]),
+      { key: 'peso', ancho: 150, label: 'Peso neto (kg)', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoKg }, orden: (p) => p.pesoNetoKg, excel: { titulo: 'Peso neto (kg)' }, celda: (p) => fmtKg(p.pesoNetoKg) },
+      ...(enKg ? [] : [{ key: 'quintales', ancho: 130, label: 'Quintales (qq)', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoQq }, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p: ProveedorAcopio) => numero(p.pesoNetoQq, 2) }] as ColumnaCacao<ProveedorAcopio>[]),
       { key: 'pct', label: '% del peso', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pctPeso }, orden: (p) => p.pctPeso, excel: { tipo: 'porcentaje', titulo: '% del peso recibido' }, celda: (p) => `${p.pctPeso}%` },
       { key: 'sinliquidar', ancho: 130, label: 'Sin liquidar', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.sinLiquidar }, orden: (p) => p.sinLiquidar, celda: (p) => numero(p.sinLiquidar) },
     ],
@@ -444,7 +444,7 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
           {puntosPrecio.length === 0 ? (
             <SinDatos texto="Aún no hay precios para graficar." />
           ) : (
-            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" etiquetas="clave" formato={(n) => `${numero(n, 0)}`} ejeDesdeMinimo />
+            <AreaGrafico puntos={puntosPrecio} color="#2b6cb0" aria="Precio promedio por quintal en el tiempo" etiquetas="clave" formato={(n) => `${numero(n, 0)}`} formatoEje={(n) => numero(n, 0)} ejeDesdeMinimo />
           )}
         </Tarjeta>
 

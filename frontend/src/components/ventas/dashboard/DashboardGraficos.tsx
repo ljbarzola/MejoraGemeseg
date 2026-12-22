@@ -223,13 +223,13 @@ export function AreaGrafico({ puntos, color = '#2b6cb0', aria, etiquetas = 'toda
     base = Math.max(0, Math.floor(min - margen));
     tope = base + 2 * Math.max(1, Math.ceil((Math.ceil(max + margen / 2) - base) / 2));
   }
+  const guias = [base, (base + tope) / 2, tope];
+  const textoEje = (g: number) => (formatoEje ? formatoEje(g) : Number.isInteger(g) ? String(g) : '');
+  const pl = formatoEje ? Math.max(26, Math.ceil(Math.max(...guias.map((g) => textoEje(g).length)) * 5.8) + 12) : 26;
   const x = (i: number) => (puntos.length <= 1 ? (W + pl - pr) / 2 : pl + (i * (W - pl - pr)) / (puntos.length - 1));
   const y = (v: number) => pt + (1 - (v - base) / (tope - base)) * (H - pt - pb);
   const linea = puntos.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.valor).toFixed(1)}`).join(' ');
   const area = puntos.length > 1 ? `${linea} L ${x(puntos.length - 1).toFixed(1)} ${H - pb} L ${x(0).toFixed(1)} ${H - pb} Z` : '';
-  const guias = [base, (base + tope) / 2, tope];
-  const textoEje = (g: number) => (formatoEje ? formatoEje(g) : Number.isInteger(g) ? String(g) : '');
-  const pl = formatoEje ? Math.max(26, Math.ceil(Math.max(...guias.map((g) => textoEje(g).length)) * 5.8) + 12) : 26;
   const fmt = formato ?? ((n: number) => String(n));
   const iMax = puntos.reduce((m, p, i) => (p.valor > puntos[m].valor ? i : m), 0);
   const conValor = (i: number) => (etiquetas === 'todas' ? true : i === 0 || i === puntos.length - 1 || (i === iMax && iMax > 1 && iMax < puntos.length - 2));

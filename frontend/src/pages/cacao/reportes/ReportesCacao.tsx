@@ -221,7 +221,7 @@ function VentasTab() {
       { key: 'margen', ancho: 130, label: 'Ganancia', ayuda: 'Lo que se vendió menos lo que costó el cacao, en dólares.', derecha: true, orden: (f) => f.margen, excel: { tipo: 'moneda', titulo: 'Ganancia ($)' }, celda: (f) => <span className={f.margen >= 0 ? 'cc-pos' : 'cc-neg'}>{dinero(f.margen)}</span> },
       { key: 'margenpct', ancho: 160, anchoExacto: true, label: 'Ganancia sobre costo', ayuda: 'Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1). Ej.: 10% = por cada $100 de costo, se vendió en $110.', derecha: true, orden: (f) => f.margenPct, excel: { tipo: 'porcentaje', titulo: 'Ganancia sobre costo (%)' }, celda: (f) => (f.margenPct === null ? <span className="cc-vacio">—</span> : `${f.margenPct}%`) },
       { key: 'costo', ancho: 120, label: 'Costo', derecha: true, orden: (f) => f.costo, excel: { tipo: 'moneda', titulo: 'Costo ($)' }, celda: (f) => dinero(f.costo) },
-      { key: 'kg', ancho: 130, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
+      { key: 'kg', ancho: 130, label: 'Peso (kg)', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
       { key: 'embarques', ancho: 130, label: 'Embarques', derecha: true, orden: (f) => f.embarques, celda: (f) => numero(f.embarques) },
     ],
   });
@@ -287,8 +287,8 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
     principal: { key: 'calidad', ancho: 180, label: 'Calidad', clase: 'tasks-table-title', orden: (f) => f.calidad, celda: (f) => f.calidad },
     columnas: [
       { key: 'lotes', ancho: 95, label: 'Lotes', derecha: true, orden: (f) => f.lotes, celda: (f) => numero(f.lotes) },
-      { key: 'kg', ancho: 150, label: 'Peso', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
-      { key: 'qq', ancho: 115, label: 'Quintales', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
+      { key: 'kg', ancho: 150, label: 'Peso (kg)', derecha: true, orden: (f) => f.kg, excel: { titulo: 'Peso (kg)' }, celda: (f) => `${formatKg(f.kg)}` },
+      { key: 'qq', ancho: 135, label: 'Quintales (qq)', derecha: true, orden: (f) => f.kg / KG_POR_QUINTAL, excel: { titulo: 'Quintales (qq)' }, celda: (f) => numero(f.kg / KG_POR_QUINTAL, 2) },
       ...(verDinero
         ? [
             { key: 'sinPrecio', ancho: 135, label: 'Sin precio', derecha: true, ayuda: 'Kilos de lotes que todavía no tienen precio: valen $0 y no entran al costo promedio.', orden: (f: FilaInventarioCalidad) => f.kgSinPrecio, excel: { titulo: 'Kg sin precio' }, celda: (f: FilaInventarioCalidad) => (f.kgSinPrecio > 0 ? `${formatKg(f.kgSinPrecio)}` : <span className="cc-vacio">—</span>) },

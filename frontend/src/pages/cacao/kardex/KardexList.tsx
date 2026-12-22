@@ -78,7 +78,7 @@ export default function KardexList() {
     <tr key={e.id}>
       <td>{formatDateEc(e.date)}</td>
       <td className="cc-texto">{e.reference}</td>
-      <td className="cc-num">{formatNum(e.quantity)}</td>
+      <td className="cc-num">{formatNum(e.quantity, 4)}</td>
       <td className="cc-num">{formatUnitario(e.unitCost)}</td>
       <td className="cc-num">{formatMoney(e.totalCost)}</td>
     </tr>

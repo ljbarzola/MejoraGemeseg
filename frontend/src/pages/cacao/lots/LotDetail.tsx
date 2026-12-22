@@ -271,15 +271,15 @@ export default function LotDetail() {
                       <td>{formatDateEc(k.date)}</td>
                       <td className="cc-texto">{referenceLabel}</td>
                       {/* Entradas */}
-                      <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity) : ''}</td>
+                      <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity, 4) : ''}</td>
                       {conDinero && <td className="cc-num">{isEntry ? formatUnitario(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.totalCost) : ''}</td>}
                       {/* Salidas */}
-                      <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity) : ''}</td>
+                      <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity, 4) : ''}</td>
                       {conDinero && <td className="cc-num">{!isEntry ? formatUnitario(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.totalCost) : ''}</td>}
                       {/* Saldo */}
-                      <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty)}</td>
+                      <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty, 4)}</td>
                       {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
                       {conDinero && <td className="cc-num">{formatUnitario(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0)}</td>}
                       {conDinero && <td className="cc-num cc-saldo">{formatMoney(k.balanceCost)}</td>}

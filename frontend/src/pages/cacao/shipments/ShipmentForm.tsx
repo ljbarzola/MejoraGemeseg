@@ -294,7 +294,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
               </Rejilla>
             </Seccion>
 
-            <Seccion titulo={`Lotes que se embarcan (cantidades en ${(UNIT_FULL[form.unitOfMeasure] || 'kilogramos').toLowerCase()})`} nota={`${selectedLots.length} elegido${selectedLots.length === 1 ? '' : 's'} · ${disponibles} disponible${disponibles === 1 ? '' : 's'}${bloqueados > 0 ? ` · ${bloqueados} sin precio o proveedor` : ''}`}>
+            <Seccion titulo={`Lotes que se embarcan (cantidades en ${(UNIT_FULL[form.unitOfMeasure] || 'kilogramos').toLowerCase()})`} nota={`${selectedLots.filter((sl) => sl.lotId).length} elegido${selectedLots.filter((sl) => sl.lotId).length === 1 ? '' : 's'} · ${disponibles} disponible${disponibles === 1 ? '' : 's'}${bloqueados > 0 ? ` · ${bloqueados} sin precio o proveedor` : ''}`}>
               <div className="cc-lotes">
                 {selectedLots.length === 0 ? (
                   <div className="cc-lotes-vacio">Todavía no elegiste ningún lote. Agrega uno para indicar cuánto cacao sale.</div>
