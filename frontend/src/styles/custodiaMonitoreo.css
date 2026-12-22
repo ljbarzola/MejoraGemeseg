@@ -112,7 +112,9 @@ body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-al
      debajo. Lleva texto («1 alarma sin atender», «Ver», «Monitoreo»); solo el sonido va con ícono. */
   /* Dos renglones: arriba el texto, entre el botón del menú y la campana (que están fijos en la banda de 56 px y NO se
      mueven); abajo los botones, todos con su nombre, que no dejan nada tapado ni cortado. */
-  .monitoreo-franja { left: 0; height: 92px; z-index: 250; padding: 0 12px 10px; gap: 0; flex-wrap: wrap; align-content: flex-start; }
+  /* Nunca más ancha que la pantalla, pase lo que pase con su contenido: no ensancha la página ni se sale por un lado. */
+  .monitoreo-franja { left: 0; right: 0; width: 100%; max-width: 100vw; contain: paint; height: 92px; z-index: 250; padding: 0 12px 10px; gap: 0; flex-wrap: wrap; align-content: flex-start; }
+  .monitoreo-alarma-capa { max-width: 100vw; }
   .monitoreo-franja-guias, .monitoreo-franja .monitoreo-campana { display: none; }
   .monitoreo-franja-texto { flex: 1 1 100%; height: 56px; display: flex; align-items: center; box-sizing: border-box; padding: 0 56px 0 52px; white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
   .monitoreo-franja-texto strong { font-size: 0.86rem; }
