@@ -111,7 +111,9 @@ body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-al
      (derecha). Esos botones NO se mueven: la franja les deja su lugar a los lados, cabe en el ancho y no deja hueco blanco
      debajo. Lleva texto («1 alarma sin atender», «Ver», «Monitoreo»); solo el sonido va con ícono. */
   .monitoreo-franja { left: 0; height: 56px; z-index: 250; padding: 0 66px 0 60px; gap: 6px; }
-  .monitoreo-franja-guias { display: none; }
+  .monitoreo-franja-guias, .monitoreo-franja .monitoreo-campana { display: none; }
+  /* Si el sonido está bloqueado, el botón que importa es «Activar sonido»: «Silenciar» sobra y no cabe. */
+  .monitoreo-franja-botones:has(.monitoreo-franja-btn--aviso) .monitoreo-franja-btn:last-child { display: none; }
   .monitoreo-franja-texto { white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
   .monitoreo-franja-texto strong { font-size: 0.74rem; }
   .monitoreo-franja-etiqueta, .franja-largo { display: none; }

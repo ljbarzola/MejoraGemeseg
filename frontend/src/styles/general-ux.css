@@ -259,3 +259,4 @@ textarea::-webkit-resizer {
   /* Los botones flotantes (llave y chat) no se mueven: el contenido deja libre el final para poder subirlo por encima de ellos. */
   .main-content { padding-bottom: 96px; }
 }
+.form-group > .selector-propio { margin-bottom: 12px; }

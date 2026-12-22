@@ -47,7 +47,7 @@ function Franja({ grupos, sonido, silenciadaHasta, onExpandir, onSilenciar, onRe
     <div className="monitoreo-franja" role="alert" style={{ ['--franja-izq' as string]: `${izquierdaMenu}px` }}>
       <BellRing size={18} aria-hidden="true" className="monitoreo-campana" />
       <span className="monitoreo-franja-texto">
-        <strong>{titulo}</strong>
+        <strong><span className="franja-largo">{titulo}</span><span className="franja-corto">{grupos.length} {grupos.length === 1 ? 'alarma' : 'alarmas'}</span></strong>
         <span className="monitoreo-franja-guias"> · {guias.slice(0, 3).join(', ')}{guias.length > 3 ? ` y ${guias.length - 3} más` : ''}</span>
       </span>
       <div className="monitoreo-franja-botones">

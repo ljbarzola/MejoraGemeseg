@@ -122,7 +122,8 @@ export function installCierreDeModales() {
     (e) => {
       if (omitirFondo) return;
       const t = e.target;
-      if (!(t instanceof HTMLElement)) return;
+      // El clic puede caer en el ícono (un <svg>/<path> dentro del botón), que no es un HTMLElement.
+      if (!(t instanceof Element)) return;
       const btn = t.closest<HTMLElement>('button');
       const fondo = btn?.closest<HTMLElement>(FONDO);
       if (!btn || !fondo || !esBotonDeCierre(btn) || !hayCambios(fondo) || fondo.dataset.sinEsc !== undefined) return;

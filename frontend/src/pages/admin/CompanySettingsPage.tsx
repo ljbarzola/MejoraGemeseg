@@ -358,7 +358,7 @@ export default function CompanySettingsPage() {
         </div>
 
         <div className="admin-section" id="correo-envio" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de envío de la empresa</h3>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de la empresa</h3>
           {/* Se guarda con el mismo «Guardar cambios» de la página; al guardar se comprueba la conexión. */}
           <CorreoEnvioPanel sinMarco controlRef={correoRef} />
         </div>

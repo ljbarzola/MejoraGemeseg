@@ -45,8 +45,8 @@ const COLUMNAS_USUARIO = [
   { key: 'isActive', label: 'Estado' },
   { key: 'proyectos', label: 'Proyectos' },
 ];
-const COLUMNAS_USUARIO_DEFECTO = ['email', 'role', 'position', 'phone', 'isActive'];
-const ANCHO_USUARIO: Record<string, number> = { email: 300, role: 130, position: 170, phone: 140, location: 150, isActive: 110, proyectos: 110 };
+const COLUMNAS_USUARIO_DEFECTO = ['email', 'role', 'position', 'isActive'];
+const ANCHO_USUARIO: Record<string, number> = { email: 300, role: 150, position: 150, phone: 130, location: 140, isActive: 120, proyectos: 100 };
 const MENSAJE_REVISA = 'Revisa los campos marcados en rojo.';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -475,7 +475,7 @@ export default function AdminDashboardPage() {
               <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>
-                    <th {...thProps('fullName')} style={{ width: 240 }}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
+                    <th {...thProps('fullName')} style={{ width: 230 }}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
                     {columnasVisibles.map((k) => (
                       <th key={k} {...thProps(k)} style={{ width: ANCHO_USUARIO[k] }}>
                         {COLUMNAS_USUARIO.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
