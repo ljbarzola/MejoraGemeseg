@@ -179,7 +179,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   if (!form.sinProveedor && !form.supplierId) faltan.push({ id: 'rec-proveedor', etiqueta: 'Proveedor' });
   if (puntos.length > 0 && !form.puntoId) faltan.push({ id: 'rec-punto', etiqueta: 'Punto de acopio' });
   if (!form.guideNumber.trim()) faltan.push({ id: 'rec-guia', etiqueta: 'Guía de remisión' });
-  if (!porTandas && !(grossWeightNum > 0)) faltan.push({ id: 'rec-bruto', etiqueta: 'Peso bruto' });
+  if (!porTandas && !(grossWeightNum > 0) && !errores.bruto) faltan.push({ id: 'rec-bruto', etiqueta: 'Peso bruto' });
   if (!form.qualityId) faltan.push({ id: 'rec-calidad', etiqueta: 'Calidad' });
   if (porTandas && grossWeightNum > 0 && netWeightInUnit <= 0) faltan.push({ id: 'rec-tanda-0-tara', etiqueta: 'Tara mayor que el bruto', tipo: 'revisar' });
   if (errores.fecha) faltan.push({ id: 'rec-fecha', etiqueta: 'Fecha', tipo: 'revisar' });

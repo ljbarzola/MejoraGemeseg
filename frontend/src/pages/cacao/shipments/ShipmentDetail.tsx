@@ -86,7 +86,7 @@ function ShipmentDetailContenido() {
       ...(unidadEmb !== 'kg' ? [{ key: 'cantidadKg', ancho: 130, anchoExacto: true, derecha: true, label: 'Cantidad (kg)', filtro: { tipo: 'numero' as const, getValue: (sl: any) => sl.quantityKg }, orden: (sl: any) => sl.quantityKg, excel: { titulo: 'Cantidad (kg)' }, celda: (sl: any) => (sl.quantityKg != null ? formatNum(sl.quantityKg, 4) : '—') }] : []),
       {
         key: 'costoReal', dinero: true, ancho: 160, anchoExacto: true, derecha: true, label: `Costo real ($/${abrevPrecio})`,
-        ayuda: 'Lo que cuesta el cacao del lote con la humedad, las impurezas y la calidad ya descontadas. Debajo, el precio pactado con el proveedor (sobre el peso bruto).',
+        ayuda: 'Lo que cuesta el cacao del lote con la humedad, las impurezas y la calidad ya descontadas. Debajo, el precio pactado con el proveedor (sobre el peso neto de báscula).',
         orden: (sl) => desdeKg(sl.unitCost, unidadPrecio), excel: { titulo: `Costo real ($/${abrevPrecio})`, valor: (sl) => desdeKg(sl.unitCost, unidadPrecio) },
         celda: (sl) => (<>
           {formatMoney(desdeKg(sl.unitCost, unidadPrecio))}

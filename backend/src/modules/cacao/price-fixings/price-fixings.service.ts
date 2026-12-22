@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { valoresDeLotes } from '../common/valor-lote.util';
+import { valoresDeLotes, valorSaldo } from '../common/valor-lote.util';
 import { ESTADOS_QUE_LIBERAN_LOTE } from '../common/liquidado.util';
 import { CreatePriceFixingDto } from './dto/create-price-fixing.dto';
 import { UpdatePriceFixingDto } from './dto/update-price-fixing.dto';
@@ -190,6 +190,8 @@ export class CacaoPriceFixingsService {
           id: l.id,
           code: l.code,
           netWeight: l.netWeight,
+          // Ronda 10: mismo valor que el panel «Por fijar» (kg en bodega al costo con humedad e impurezas descontadas).
+          valorInventario: valores.get(l.id) ? valorSaldo(valores.get(l.id)!, l.netWeight) : 0,
           receivedKg: recibido,
           averageCost: l.averageCost,
           differential:

@@ -269,7 +269,7 @@ function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any;
         <span>{PAYMENT_METHOD_LABEL[solicitud.method] || solicitud.method}{solicitud.reference ? ` · ${solicitud.reference}` : ''}</span>
       </div>
       <Rejilla>
-        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6} ayuda="El día en que le pagaste. Por defecto, hoy.">
+        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6}>
           <DateInput id="sol-pago-fecha" value={fecha} max={hoyLocal()} onChange={setFecha} onInvalidoChange={setFechaInvalida} />
         </Campo>
       </Rejilla>

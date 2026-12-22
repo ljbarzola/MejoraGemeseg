@@ -207,7 +207,7 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 /* Ronda 7: en escritorio el espacio libre al final ya lo da el relleno de la página (64 px, styles.css) más el marco: 76 px bajo la última
    fila, más que el alto de los botones (64 px). El hueco extra de 110 px se quitó; en el celular se conserva. */
 @media (max-width: 768px) {
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 110px; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 124px; }
 }
 /* La tabla de una lista, con su encabezado fijo, mide como máximo el alto de la pantalla (menos el marco y el espacio de los botones);
    si hay más filas se desplaza por dentro, y la página se desplaza fuera de la tabla. */
@@ -245,9 +245,9 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 
 /* Botones flotantes (chat y reportar problema): regla de Leidy (2026-12-22): NO se mueven ni se esconden, en ninguna pantalla
    ni con una ventana abierta. Las páginas de Cacao terminan más arriba: dejan libre abajo el alto de los dos botones
-   (ver el padding-bottom de .main-content más arriba y el de celular aquí debajo). */
+   (ver el padding-bottom de .main-content más arriba y el de celular aquí debajo). En celular: 52 px del botón de chat + 20 de borde = 72 px, más margen: 124 px. */
 @media (max-width: 640px) {
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 90px; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 124px; }
 
   /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
   .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }

@@ -30,6 +30,9 @@ export function formatNum(n: number | null | undefined, decimales = 2, fijo = fa
  * español y cortos; el validador de Nest devuelve listas y frases técnicas en inglés
  * ("lots.0.quantity must be..."), que no se muestran tal cual.
  */
+/** Mensaje de class-validator por defecto (inglés, nombres internos): no se muestra al usuario. */
+const esMensajeTecnico = (m: string) => /\b(must|should|property|each value|is not|are not|allowed|exist)\b/i.test(m) || /\w+\.\d+\./.test(m);
+
 export function apiErrorMessage(err: any, fallback: string): string {
   // El servidor responde «Forbidden resource» cuando el rol no puede hacer la acción (p. ej. un gerente que paga).
   if (err?.response?.status === 403) {
@@ -41,9 +44,13 @@ export function apiErrorMessage(err: any, fallback: string): string {
     return 'No tienes permiso para hacer esto. Contacta a un administrador de tu empresa.';
   }
   const raw = err?.response?.data?.message;
-  const text = Array.isArray(raw) ? raw.join('. ') : typeof raw === 'string' ? raw : '';
-  if (!text || /\bmust\b|should not exist|should not be empty/i.test(text)) return fallback;
-  return text;
+  // Una lista de mensajes del validador: se muestran los que escribió el DTO en español (dicen qué campo falla y el
+  // límite); los técnicos en inglés se descartan. Si no queda ninguno, el texto de cada pantalla.
+  const lista: unknown[] = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+  const propios = [...new Set(lista.filter((m): m is string => typeof m === 'string' && m.trim() !== '' && !esMensajeTecnico(m)))];
+  // El aviso genérico del servidor («Hay datos no válidos… contacta a Sistemas») no ayuda: vale más el de cada pantalla.
+  if (propios.length === 0 || (propios.length === 1 && /^Hay datos no válidos/i.test(propios[0]))) return fallback;
+  return propios.slice(0, 3).join('. ');
 }
 
 export interface EstadoVisual {

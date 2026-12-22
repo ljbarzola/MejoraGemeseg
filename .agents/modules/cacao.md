@@ -268,3 +268,13 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Tablas:** `cc-tabla` usa `table-layout: auto` (los anchos son preferencia, no tope): ninguna columna queda bajo la de Acciones fija.
 - **RUC:** aviso ámbar no bloqueante de dígito verificador (módulo 11) en sociedades/públicas; el repetido sale bajo el campo al escribir. Solo front.
 - Desplegables nativos → `SelectorCacao` (modo `sinBusqueda`); «Anular recepción» apagado si está liquidada; Proveedores con title/aria-label; kárdex en celular a dos columnas.
+
+### Ronda 10 (2026-12-22)
+- **Guía repetida:** mismo proveedor + misma guía (sin mayúsculas ni espacios, recepción no anulada) → 409 salvo `confirmDuplicateGuide: true`; también al corregir o asignar proveedor. `GET /cacao/receptions/guia-repetida` avisa al escribir. No bloquea (una guía puede venir en dos pesadas).
+- **Validación numérica:** `receptions/validacionRecepcion.ts` valida antes de enviar con el límite en el campo; DTO con mensajes en español. Humedad e impurezas hasta 100 % (antes 30/20 en pantalla); descuentos > 100 % rechazados; precio ≤ $30/kg; diferencial ±100000 $/T. `apiErrorMessage` muestra los mensajes en español del servidor.
+- **Fijación:** `diferencia` = (fijado − liquidado con rebaja) × kg a pagar de sus liquidaciones vigentes; informativa. `/price-fixings/por-fijar/excluidos` da el motivo de los lotes que no se ofrecen (`SelectorCacao` prop `soloAlBuscar`). `por-fijar` trae `valorInventario` (valorSaldo) = misma base que el panel; la lista tiene columna «Valor» con total. Clave de tabla `fijaciones-3`.
+- **Nombres:** «Peso neto» = bruto − tara de báscula; «Peso a pagar» = después de humedad, impurezas y calificación (antes «pagable»/«neto»). El PDF es la impresión del detalle.
+- **Pagar** pide fecha (`DateInput`, hoy por defecto, no futura); se guarda como `createdAt` del pago al mediodía UTC (no hay columna aparte).
+- **Tablas:** si las columnas no caben, la caja se limita al alto visible (84 px libres para los flotantes) para que la barra horizontal se vea, con sombra en Acciones. Páginas de cacao con 124 px abajo en el celular.
+- Kárdex: kg con 2 decimales, unitario con 4; el total sale del costo exacto y la ayuda lo explica (kg × unitario visible puede diferir unos centavos).
+- Pendiente ajeno: ColumnPickerMenu (columna que vuelve se va al final) se corrige en la rama de RRHH; no se tocó aquí.

@@ -252,7 +252,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
               <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
             </Campo>
             {!exigeAutorizacion && (
-              <Campo etiqueta="Fecha de pago" htmlFor="pago-fecha" obligatorio ancho={6} ayuda="El día en que le pagaste. Por defecto, hoy.">
+              <Campo etiqueta="Fecha de pago" htmlFor="pago-fecha" obligatorio ancho={6}>
                 <DateInput id="pago-fecha" value={payForm.date} max={hoyLocal()} onChange={(v) => setPayForm({ ...payForm, date: v })} onInvalidoChange={setFechaInvalida} />
               </Campo>
             )}

@@ -465,13 +465,8 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
               <p className="cc-por-fijar-cifra">{dinero(data.openFixingValue || 0)}</p>
               <p className="cc-por-fijar-sub">
                 {fmtKg(sinFijarKg)} pendientes de fijar, a su precio provisional.
-                <Ayuda texto="Kilos en bodega por su precio provisional, sin contar el peso que se descuenta por humedad e impurezas (eso no se paga). Es el mismo criterio de valor que Lotes e inventario." />
+                <Ayuda texto="Kilos en bodega por su precio provisional, sin contar el peso que se descuenta por humedad e impurezas (eso no se paga). Es la misma cifra que el total de la columna «Valor» en Fijaciones de precio." />
               </p>
-              {(data.openFixingBruto || 0) > (data.openFixingValue || 0) + 0.005 && (
-                <p className="cc-por-fijar-sub cc-por-fijar-bruto">
-                  Sin descontar humedad ni impurezas serían {dinero(data.openFixingBruto)} (kilos × precio provisional, como se ve en la lista de Fijaciones).
-                </p>
-              )}
             </div>
           ) : (data.inventoryKgSinPrecio || 0) > 0 || (data.inventoryKgProvisional || 0) > 0 ? (
             // Sin fijaciones pendientes no quiere decir que todo tenga precio: se dice lo que falta (ronda 7).

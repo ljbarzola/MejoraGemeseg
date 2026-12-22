@@ -66,6 +66,7 @@ interface Fila {
   puedeFijarse: boolean;
   /** Lo que cambia por fijar después de liquidar (null si no aplica: sin fijar, borrada o lote sin liquidar). */
   diferencia: DiferenciaFijacion | null;
+  valor: number | null; // solo lotes por fijar: el mismo valor que el panel
 }
 
 /** Lo que calcula el servidor (ver `calcularDiferenciaFijacion`): (precio fijado − precio liquidado) × kg pagables. */
@@ -208,6 +209,7 @@ export default function PriceFixingsList() {
       fijacion: null,
       puedeFijarse: true,
       diferencia: null,
+      valor: typeof l.valorInventario === 'number' ? l.valorInventario : null,
     }));
     const deFijaciones: Fila[] = fixings.map((f) => {
       const estado: EstadoFila = f.status === 'OPEN' ? 'POR_FIJAR' : f.status === 'VOIDED' ? 'BORRADA' : 'FIJADA';
@@ -231,6 +233,7 @@ export default function PriceFixingsList() {
         fijacion: f,
         puedeFijarse: estado !== 'BORRADA' && f.puedeFijarse !== false,
         diferencia: f.diferencia ?? null,
+        valor: null,
       };
     });
     return [...deLotes, ...deFijaciones];
@@ -287,12 +290,13 @@ export default function PriceFixingsList() {
   const precioLista = (porKg: number | null) => (porKg ? <>{unidadLista === 'QQ' ? formatMoney(desdeKg(porKg, 'QQ')) : formatUnitario(porKg)}<span className="cc-sub"> {sufLista}</span></> : '—');
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<Fila>({
-    clave: 'fijaciones',
+    clave: 'fijaciones-3', // «-3»: las columnas nuevas («Frente a lo liquidado», «Valor») aparecen también a quien ya tenía su disposición guardada
     filas: filasVista,
     idFila: (f) => f.id,
     ordenInicial: 'lote',
     direccionInicial: 'desc',
     estiloFila: (f) => (f.estado === 'BORRADA' ? { opacity: 0.55 } : undefined),
+    pie: { etiqueta: 'Total por fijar', celdas: { valor: (visibles) => formatMoney(Math.round(visibles.reduce((s, f) => s + (f.valor ?? 0), 0) * 100) / 100) } },
     principal: {
       key: 'lote', filtro: { tipo: 'texto', getValue: (f) => f.codigo }, ancho: 140,
       label: 'Lote',
@@ -321,6 +325,13 @@ export default function PriceFixingsList() {
         celda: (f) => (f.peso > 0 ? formatKg(f.peso) : '—'),
       },
       {
+        key: 'valor', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (f) => f.valor ?? 0 }, excel: { tipo: 'moneda', titulo: 'Valor por fijar ($)', valor: (f) => f.valor }, ancho: 130,
+        label: 'Valor', derecha: true,
+        ayuda: 'Lo que vale el cacao por fijar a su precio provisional, sin contar la humedad ni las impurezas (no se pagan). Es la misma cifra que «Por fijar» en el panel.',
+        orden: (f) => f.valor ?? 0,
+        celda: (f) => (f.valor != null ? formatMoney(f.valor) : <span className="cc-vacio">No aplica</span>),
+      },
+      {
         key: 'original', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (f) => f.original }, excel: { titulo: 'Peso original (kg)' }, ancho: 150,
         label: 'Original',
         ocultaPorDefecto: true,
@@ -346,7 +357,7 @@ export default function PriceFixingsList() {
         celda: (f) => precioLista(f.provisional),
       },
       {
-        key: 'diferencial', filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(0)}/T`, getValue: (f) => f.diferencial }, excel: { titulo: 'Diferencial ($/T)' }, ancho: 130,
+        key: 'diferencial', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(0)}/T`, getValue: (f) => f.diferencial }, excel: { titulo: 'Diferencial ($/T)' }, ancho: 130,
         label: 'Diferencial',
         ayuda: AYUDA_DIFERENCIAL,
         derecha: true,
@@ -371,7 +382,7 @@ export default function PriceFixingsList() {
           const t = textoDiferencia(f);
           return (
             <span title={t.detalle}>
-              {t.cifra ? <><strong className={t.tono === 'neg' ? 'cc-neg' : t.tono === 'pos' ? 'cc-pos' : undefined}>Diferencia: {t.cifra}</strong><span className="cc-sub cc-sub--bloque">{t.nota}</span></> : <span className="cc-vacio">{t.nota}</span>}
+              {t.cifra ? <><strong className={t.tono === 'neg' ? 'cc-neg' : t.tono === 'pos' ? 'cc-pos' : undefined}>Diferencia: {t.cifra}</strong><span className="cc-sub cc-sub--bloque">{t.nota}</span></> : <span className="cc-gris">{t.nota}</span>}
             </span>
           );
         },
@@ -386,6 +397,7 @@ export default function PriceFixingsList() {
       {
         key: 'referencia', excel: { tipo: 'moneda', titulo: 'Precio ICE hoy ($/T)', valor: () => (iceConfigurado ? ice : null) }, ancho: 150,
         label: 'ICE hoy',
+        ayuda: 'ICE: precio de referencia del cacao en la bolsa de Nueva York, en dólares por tonelada. Es el que escribiste arriba, el de hoy.',
         derecha: true,
         ocultaPorDefecto: true,
         celda: () => (iceConfigurado ? `$${formatNum(ice)}/T` : '—'),

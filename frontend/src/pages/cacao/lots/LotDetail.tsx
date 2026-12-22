@@ -150,7 +150,7 @@ export default function LotDetail() {
           </Par>
           {/* Costo real = el que usan el Valor y el kárdex. El precio pactado se muestra aparte y rotulado. */}
           {conDinero && <Par etiqueta="Costo real" ayuda="Lo que cuesta cada kg que queda, con la humedad, las impurezas y la calidad ya descontadas. Es el que usan el Valor y el kárdex.">{lot.costoKgReal > 0 ? precioEnAmbas(lot.costoKgReal, unidadPrecio) : 'Sin precio'}</Par>}
-          {conDinero && lot.averageCost > 0 && <Par etiqueta="Precio pactado" ayuda="El precio acordado con el proveedor, sobre el peso bruto (antes de descontar humedad, impurezas y calidad).">{precioEnAmbas(lot.averageCost, unidadPrecio)}</Par>}
+          {conDinero && lot.averageCost > 0 && <Par etiqueta="Precio pactado" ayuda="El precio acordado con el proveedor, sobre el peso neto de báscula (antes de descontar humedad, impurezas y calidad).">{precioEnAmbas(lot.averageCost, unidadPrecio)}</Par>}
           {conDinero && typeof lot.valorActual === 'number' && <Par etiqueta="Valor" ayuda={lot.costoKgReal > 0 ? `${formatKg(lot.netWeight)} × $${Number(lot.costoKgEmbarque ?? lot.costoKgReal).toFixed(6)}/kg (costo real), redondeado al centavo una sola vez. ${rotuloValorLote(lot.valorEstado, lot.valorEnAprobacion)}` : rotuloValorLote(lot.valorEstado, lot.valorEnAprobacion)}>{lot.sinPrecio ? 'Sin precio' : formatMoney(lot.valorActual)}{!lot.sinPrecio && lot.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {lot.valorEstado === 'PARCIAL' ? 'en parte provisional' : 'provisional'}</span>}{!lot.sinPrecio && lot.valorEnAprobacion && <span className="cc-sub"> en aprobación</span>}</Par>}
         </Ficha>
         {/* Unidad de entrada: solo cuando el lote entró en otra unidad que el kilo. */}
