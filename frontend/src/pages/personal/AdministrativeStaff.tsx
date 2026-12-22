@@ -24,6 +24,7 @@ import OpenFolderButton from '../../components/common/OpenFolderButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { diaDe, fechaDia } from '../../components/personal/padron/fechas';
 
 interface StaffRow {
   employeeName: string;
@@ -185,7 +186,7 @@ export default function AdministrativeStaff() {
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (e) => e.employeeName },
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'valores', vacio: 'Sin puesto', getValues: (e) => e.puesto },
     { key: 'departamento', etiqueta: 'Departamento', tipo: 'valores', vacio: 'Sin departamento', getValues: (e) => e.ficha?.departamento },
-    { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', getValue: (e) => e.ficha?.fechaIngreso },
+    { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (e) => diaDe(e.ficha?.fechaIngreso) },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'INACTIVO'],
       getValues: (e) => ((e.ficha?.activo ?? true) ? { valor: 'ACTIVO', etiqueta: 'Activo' } : { valor: 'INACTIVO', etiqueta: 'Inactivo' }),
@@ -313,7 +314,7 @@ export default function AdministrativeStaff() {
                     </td>
                     <td><span className="truncate" title={emp.puesto || undefined}>{emp.puesto || '—'}</span></td>
                     <td><span className="truncate" title={emp.ficha?.departamento || undefined}>{emp.ficha?.departamento || '—'}</span></td>
-                    <td>{emp.ficha?.fechaIngreso ? new Date(emp.ficha.fechaIngreso).toLocaleDateString('es-EC') : '—'}</td>
+                    <td>{fechaDia(emp.ficha?.fechaIngreso)}</td>
                     <td>
                       <span className="status-badge" style={{
                         background: (emp.ficha?.activo ?? true) ? '#c6f6d5' : '#fed7d7',

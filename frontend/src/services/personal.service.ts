@@ -464,6 +464,9 @@ export const getCandidatoPdf = (folderId: string, driveFileId: string): Promise<
 export const getCandidatoArchivo = (folderId: string, driveFileId: string): Promise<ArrayBuffer> =>
   api.get(`/personal/reclutamiento/candidatos/${folderId}/archivo/${driveFileId}`, { responseType: 'arraybuffer' }).then(r => r.data);
 export const syncReclutamientoCandidates = () => api.post('/personal/reclutamiento/sync').then(r => r.data);
+/** Última lista de candidatos sincronizada, guardada en el servidor (null si todavía no se ha sincronizado nunca). */
+export const getCandidatosGuardados = (): Promise<{ candidatos: unknown[]; sincronizadoEn: string } | null> =>
+  api.get('/personal/reclutamiento/candidatos-guardados').then(r => r.data || null);
 export const syncJobPositionsFromDrive = () => api.post('/personal/reclutamiento/sync-puestos').then(r => r.data);
 
 export interface ReviewDocumentPayload {

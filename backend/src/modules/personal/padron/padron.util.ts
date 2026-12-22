@@ -629,3 +629,29 @@ export function analizarLectura(personas: PersonaAnalisis[], carpetas: CarpetaAn
     sinAcceso,
   };
 }
+
+/** Un periodo laboral de una persona (ingreso y, si cerró, salida). Las fechas son «AAAA-MM-DD». */
+export interface PeriodoLaboralFila {
+  personaId: number;
+  fechaIngreso: string | null;
+  fechaSalida: string | null;
+  motivoSalidaId: number | null;
+}
+
+/**
+ * Convierte cada PERIODO laboral en una fila como la de su persona, con las fechas y el motivo de ESE periodo. Así quien salió y
+ * volvió cuenta su salida pasada en el mes en que ocurrió y su reingreso como alta nueva: es la misma regla de «Altas y salidas»
+ * (Perfil del personal), y el Resumen del mes y el Perfil dan la misma rotación. Quien no tiene periodos queda tal cual.
+ * Una persona dada de baja SIN fecha de salida queda sin ubicar en el tiempo (no está en servicio en ningún mes).
+ */
+export function periodosComoPersonas<T extends { id: number; fechaIngreso: string | null; fechaSalida: string | null; motivoSalidaId: number | null; activo: boolean }>(
+  personas: T[], periodos: PeriodoLaboralFila[],
+): T[] {
+  const porPersona = new Map<number, PeriodoLaboralFila[]>();
+  for (const x of periodos) porPersona.set(x.personaId, [...(porPersona.get(x.personaId) ?? []), x]);
+  return personas.flatMap((p) => {
+    const lista = [...(porPersona.get(p.id) ?? [])].sort((a, b) => (a.fechaIngreso ?? '').localeCompare(b.fechaIngreso ?? ''));
+    if (!lista.length) return [p];
+    return lista.map((x) => ({ ...p, fechaIngreso: x.fechaIngreso, fechaSalida: x.fechaSalida, motivoSalidaId: x.motivoSalidaId, activo: p.activo && x.fechaSalida === null }));
+  });
+}

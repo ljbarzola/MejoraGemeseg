@@ -10,6 +10,8 @@ import {
   DocumentoLeido,
   TIPO_DOCUMENTO_ETIQUETA,
   documentosClaveFaltantes,
+  periodosComoPersonas,
+  PeriodoLaboralFila,
   porcentajeRotacion,
   rangoDeMes,
 } from './padron.util';
@@ -104,6 +106,13 @@ export class PadronDashboardService {
       });
       const asigPorClave = new Map(asignaciones.map((a) => [a.cedula, a.entidad]));
 
+      // Movimientos del mes por PERIODO laboral (igual que «Altas y salidas» del Perfil): quien salió y volvió cuenta su salida pasada
+      // y su reingreso. Así el Resumen y el Perfil dan la misma rotación. `personas` (una fila por persona) sigue para lo de «hoy».
+      const periodosBd = await this.prisma.$queryRaw<PeriodoLaboralFila[]>`
+        SELECT "personaId", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char("fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", "motivoSalidaId"
+          FROM "PersonaPeriodoLaboral" WHERE "companyId" = ${companyId}`;
+      const filasPeriodo = periodosComoPersonas(personas, periodosBd);
+
       const cierre = rango.hasta;
       const activoEn = (p: PersonaDash, dia: string) => {
         if (p.fechaIngreso && p.fechaIngreso > dia) return false;
@@ -126,10 +135,10 @@ export class PadronDashboardService {
         return { colocaciones, provincia, tipo };
       };
 
-      const activosInicio = personas.filter((p) => activoEn(p, rango.cierreAnterior));
-      const activosCierre = personas.filter((p) => activoEn(p, cierre));
-      const ingresos = personas.filter((p) => p.fechaIngreso && p.fechaIngreso >= rango.desde && p.fechaIngreso <= cierre);
-      const salidas = personas.filter((p) => p.fechaSalida && p.fechaSalida >= rango.desde && p.fechaSalida <= cierre);
+      const activosInicio = filasPeriodo.filter((p) => activoEn(p, rango.cierreAnterior));
+      const activosCierre = filasPeriodo.filter((p) => activoEn(p, cierre));
+      const ingresos = filasPeriodo.filter((p) => p.fechaIngreso && p.fechaIngreso >= rango.desde && p.fechaIngreso <= cierre);
+      const salidas = filasPeriodo.filter((p) => p.fechaSalida && p.fechaSalida >= rango.desde && p.fechaSalida <= cierre);
       const cuenta = (p: PersonaDash) => (p.motivoSalidaId ? (motivoPorId.get(p.motivoSalidaId)?.cuentaRotacion ?? true) : true);
       const salidasQueCuentan = salidas.filter(cuenta);
       const promedio = (activosInicio.length + activosCierre.length) / 2;

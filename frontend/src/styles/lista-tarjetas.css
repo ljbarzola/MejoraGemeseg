@@ -1,0 +1,27 @@
+/* Listados en el celular: una tarjeta por fila (2026-12-22). Mismo dibujo que las tablas de Cacao (`cc-tarjeta*`), con nombres
+   propios para no depender de ese módulo. Uso: <div className="lista-tarjetas"><article className="lista-tarjeta">…</article></div>
+   con `useEsCelular()` (hooks/useEsCelular.ts) para decidir entre tabla y tarjetas. */
+.lista-tarjetas { display: flex; flex-direction: column; gap: 10px; }
+.lista-tarjeta { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; background: #fff; }
+.lista-tarjeta-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.lista-tarjeta-titulo { min-width: 0; flex: 1 1 auto; }
+.lista-tarjeta-nombre { font-weight: 700; color: var(--azul-oscuro); font-size: 0.98rem; line-height: 1.25; overflow-wrap: anywhere; }
+.lista-tarjeta-sub { margin-top: 2px; font-size: 0.82rem; color: #64748b; overflow-wrap: anywhere; }
+.lista-tarjeta-datos { margin: 8px 0 0; display: grid; grid-template-columns: 1fr; }
+.lista-tarjeta-par { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #f0f2f5; font-size: 0.84rem; }
+.lista-tarjeta-par dt { color: #718096; flex: 0 0 auto; }
+.lista-tarjeta-par dd { margin: 0; text-align: right; color: #1a202c; min-width: 0; overflow-wrap: anywhere; }
+.lista-tarjeta-acciones { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f2f5; }
+
+/* Las tarjetas van sueltas sobre el fondo de la página, no dentro de otra tarjeta blanca. */
+@media (max-width: 640px) {
+  .admin-section:has(.lista-tarjetas) { background: none; border: 0; box-shadow: none; border-radius: 0; padding: 0; margin-bottom: 0; }
+}
+
+/* Barra de búsqueda y botones en pantallas angostas: baja a varias líneas, con el buscador a todo el ancho. */
+@media (max-width: 768px) {
+  .filter-bar.filter-bar--lista { overflow-x: visible; flex-wrap: wrap; padding-bottom: 0; gap: 10px; }
+  .filter-bar.filter-bar--lista .filter-bar-fields { flex: 1 1 100%; }
+  .filter-bar.filter-bar--lista .filter-bar-fields > input { width: 100%; flex: 1 1 100% !important; }
+  .filter-bar.filter-bar--lista .filter-bar-actions { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; align-self: stretch; }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Briefcase, ExternalLink, FileText, FolderOpen, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
+import ConfirmDialog from '../../common/ConfirmDialog';
 import DateInput from '../../common/DateInput';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
@@ -214,9 +215,34 @@ export default function PersonaPadronModal({
 
   // Cédula que se escribe en la edición (solo si aún no tiene): mismas reglas del antiguo «Poner cédula».
   const poneCedula = edicion && !persona!.cedula && !cedulaPuesta;
-  const problemaCedula = !poneCedula || !cedula ? null
+  // Se escribe en el alta (hasta que la persona ya se agregó) y, en la edición, solo si aún no tiene.
+  const escribeCedula = (!edicion && !creada) || poneCedula;
+  // Lo que el servidor rechazaría: se avisa al salir del campo (no solo al guardar) y mientras tanto «Agregar» queda en espera.
+  // Una cédula de 10 números con el último dígito mal es un error; otro largo o un pasaporte son solo un aviso ámbar (avisoCedula).
+  const problemaCedula = !escribeCedula || !cedula ? null
     : /^(ID|TEMP|SC)-/i.test(cedula) ? 'No puede empezar con «ID-», «TEMP-» ni «SC-»: son claves internas, no un documento.'
-    : cedula.length < 5 ? `Faltan ${5 - cedula.length} caracteres: debe tener al menos 5.` : null;
+    : cedula.length < 5 ? `Faltan ${5 - cedula.length} caracteres: debe tener al menos 5.`
+    : /^\d{10}$/.test(cedula) ? avisoCedula(cedula) : null;
+  // El mensaje del campo sale al salir de él (o al pulsar «Revisar: Cédula»); escribir de nuevo lo oculta hasta la próxima salida.
+  const [cedulaRevisada, setCedulaRevisada] = useState(false);
+  const mostrarProblemaCedula = cedulaRevisada && !!problemaCedula;
+
+  // ¿Hay algo escrito que se perdería? Se compara con lo que había al terminar de cargar la ficha.
+  const foto = () => JSON.stringify([esCustodio, apellidos, nombres, cedula, cargo, fechaIngreso, notas, sexo, estadoCivil, lugarResidencia, ultimoEntrenamiento, entrenamientoVence, nivelI, nivelII, bachiller, nivelIFecha, nivelIIFecha, campos]);
+  const fotoInicial = useRef<string | null>(null);
+  useEffect(() => { if (fichaLista) fotoInicial.current = foto(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fichaLista]);
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  const hayCambios = fotoInicial.current !== null && foto() !== fotoInicial.current;
+  // Esc, la X y «Cancelar» pasan por aquí: con datos sin guardar preguntan antes de cerrar (con el diálogo propio de la app).
+  const intentarCerrar = () => { if (hayCambios && !saving) setConfirmandoDescartar(true); else onClose(); };
+  useEffect(() => {
+    if (!confirmandoDescartar) return;
+    // Esc dentro de la pregunta solo la cierra (no debe llegar a la ficha, que volvería a preguntar).
+    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setConfirmandoDescartar(false); } };
+    window.addEventListener('keydown', alTeclear, true);
+    return () => window.removeEventListener('keydown', alTeclear, true);
+  }, [confirmandoDescartar]);
 
   const faltan: FaltaFormulario[] = [];
   if (problemaCedula) faltan.push({ id: 'persona-cedula', etiqueta: 'Cédula o documento', tipo: 'revisar' });
@@ -391,9 +417,11 @@ export default function PersonaPadronModal({
   const carpeta = persona?.carpeta;
 
   return (
+    <>
     <FormModal
       title={edicion ? 'Ficha de la persona' : 'Nueva persona'}
-      onClose={onClose}
+      onClose={intentarCerrar}
+      onIrACampo={(id) => { if (id === 'persona-cedula') setCedulaRevisada(true); }}
       onSubmit={guardar}
       submitLabel={edicion ? 'Guardar cambios' : 'Agregar al listado'}
       saving={saving}
@@ -459,13 +487,15 @@ export default function PersonaPadronModal({
             id="persona-cedula" type="text" maxLength={20} autoComplete="off"
             value={cedulaVista}
             // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
-            onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
+            onChange={(e) => { setCedulaRevisada(false); setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase()); }}
+            onBlur={() => setCedulaRevisada(true)}
             placeholder="Cédula, pasaporte u otro documento"
             disabled={!!creada || (edicion && (!!persona!.cedula || cedulaPuesta))}
-            aria-invalid={!!problemaCedula}
+            aria-invalid={mostrarProblemaCedula}
+            aria-describedby={mostrarProblemaCedula ? 'persona-cedula-error' : undefined}
           />
-          {problemaCedula && <span style={{ fontSize: '0.75rem', color: '#c53030' }}>{problemaCedula}</span>}
-          {poneCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
+          {mostrarProblemaCedula && <span id="persona-cedula-error" role="alert" className="ficha-error-campo">{problemaCedula}</span>}
+          {escribeCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
         </div>
         <div className="form-group">
           <label htmlFor="persona-ficha-email">
@@ -661,5 +691,17 @@ export default function PersonaPadronModal({
       </FichaSeccion>
       </fieldset>
     </FormModal>
+    {confirmandoDescartar && (
+      <ConfirmDialog
+        title={edicion ? '¿Descartar los cambios?' : '¿Descartar lo escrito?'}
+        message={edicion ? 'Cambiaste datos de esta ficha y todavía no los guardaste. Si cierras ahora, se pierden.' : 'Escribiste datos de esta persona y todavía no la agregaste al listado. Si cierras ahora, se pierden.'}
+        confirmLabel="Descartar"
+        cancelLabel="Seguir editando"
+        danger
+        onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
+        onCancel={() => setConfirmandoDescartar(false)}
+      />
+    )}
+    </>
   );
 }

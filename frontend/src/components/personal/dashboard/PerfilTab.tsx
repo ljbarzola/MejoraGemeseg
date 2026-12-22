@@ -8,7 +8,7 @@ import {
   Alternar, HistogramaAntiguedad, PiramideEdad, ProporcionSexo, Ranking, RepartoDos, SeccionRd, SemaforoEntrenamiento, TextoVariacion, textoBonito, variacionRotacion,
 } from './GraficosRrhh';
 import { AMBAR, AZUL, ETIQUETA_ESTADO, MORADO, ROJO, SIN_DATO, VERDE, estadoCoincide, pctDe, personasDe, type ListaAbierta } from './perfil';
-import { botonPeq, mesLegible, num1 } from './util';
+import { botonPeq, mesActual, mesCorto, mesLegible, num1 } from './util';
 import './rrhh-dashboard.css';
 
 // Colores del estado civil: categorías sin orden, cada una con su tono (gris = sin dato).
@@ -55,8 +55,10 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           detalle={sinEdad > 0 ? `${r.conEdad} con dato · ${sinEdad} sin dato` : 'Todas con dato'} onClick={sinEdad > 0 ? () => abrirTarjeta('edad', SIN_DATO) : undefined} />
         <Contador titulo="Antigüedad promedio" valor={r.antiguedadPromedioMeses === null ? '—' : `${num1(r.antiguedadPromedioMeses / 12)} años`} color={AZUL}
           detalle={sinAntig > 0 ? `${sinAntig} sin fecha de ingreso` : 'Desde el ingreso vigente'} onClick={sinAntig > 0 ? () => abrirTarjeta('antiguedad', SIN_DATO) : undefined} />
-        <Contador titulo={mesRot ? `Rotación de ${mesLegible(mesRot.mes).split(' de ')[0]}` : 'Rotación del mes'}
-          valor={<span className="rd-kpi-rot">{mesRot?.rotacionNeta === null || !mesRot ? '—' : `${num1(mesRot.rotacionNeta)}%`}<TextoVariacion delta={delta} previo={previo} corto /></span>}
+        <Contador titulo={mesRot ? `Rotación de ${mesLegible(mesRot.mes).split(' de ')[0]}${mesRot.mes === mesActual() ? ' (en curso)' : ''}` : 'Rotación del mes'}
+          valor={<span className="rd-kpi-rot">{mesRot?.rotacionNeta === null || !mesRot ? '—' : `${num1(mesRot.rotacionNeta)}%`}{mesRot?.mes === mesActual() && previo && previo.rotacionNeta !== null
+            ? <span className="rd-var rd-var--igual">{mesCorto(previo.mes)}. cerró en {num1(previo.rotacionNeta)}%</span>
+            : <TextoVariacion delta={delta} previo={previo} corto />}</span>}
           color={delta !== null && delta > 0 ? ROJO : VERDE} detalle={mesRot ? `${mesRot.salidasQueCuentan} salidas que cuentan · neta` : undefined} />
       </KpiFila>
 
@@ -103,7 +105,7 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           <Tarjeta titulo="Entrenamiento" hint="Solo personal en servicio.">
             <SemaforoEntrenamiento filas={filasDe('entrenamiento')} onAbrir={(e) => abrirTarjeta('entrenamiento', e)} />
           </Tarjeta>
-          <Tarjeta titulo="Niveles de capacitación" hint="Nivel I y Nivel II registrados en la ficha.">
+          <Tarjeta titulo="Niveles de capacitación" hint={`Nivel I y Nivel II registrados en la ficha. Porcentajes sobre las ${tarjeta('niveles')?.total ?? 0} personas del filtro, incluidas las que aún no tienen dato; en «Resumen del mes» la base es solo quien lo tiene registrado.`}>
             <BarraApilada vacio="Sin personas con este filtro."
               partes={filasDe('niveles').map((f) => ({
                 key: f.etiqueta, etiqueta: f.etiqueta, valor: f.cantidad, color: f.etiqueta === SIN_DATO ? '#a0aec0' : COLORES_NIVEL[f.etiqueta] ?? AZUL,

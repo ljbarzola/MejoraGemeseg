@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import PageHeader from '../common/PageHeader';
+import './rrhh-pantallas.css';
 
 /**
  * Encabezado de TODA pantalla de Recursos Humanos (2026-10-30): el <PageHeader> estándar con
@@ -16,5 +17,11 @@ export default function RrhhPageHeader({
   description?: ReactNode;
   actions?: ReactNode;
 }) {
-  return <PageHeader eyebrow="Recursos Humanos" title={title} description={description} actions={actions} />;
+  // `rrhh-marca` (sin tamaño) le dice a rrhh-pantallas.css que esta pantalla es de RRHH y deja espacio libre abajo.
+  return (
+    <>
+      <span className="rrhh-marca" aria-hidden="true" style={{ display: 'none' }} />
+      <PageHeader eyebrow="Recursos Humanos" title={title} description={description} actions={actions} />
+    </>
+  );
 }

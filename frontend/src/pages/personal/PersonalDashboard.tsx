@@ -182,7 +182,7 @@ export default function PersonalDashboard() {
       )}
       {pestana === 'documentos' && (
         <p style={{ margin: '0 0 16px', fontSize: '0.82rem', color: '#718096' }}>
-          La documentación muestra cómo está hoy según la última lectura de Drive y los vencimientos de Cumplimiento; no cambia con el mes.
+          La documentación muestra cómo está hoy según la última lectura de Drive y los vencimientos de Cumplimiento; no cambia con el mes. Aquí se cuenta solo el personal en servicio; el listado de Guardias cuenta también a quienes ya salieron, por eso las cifras de carpetas pueden diferir.
         </p>
       )}
 

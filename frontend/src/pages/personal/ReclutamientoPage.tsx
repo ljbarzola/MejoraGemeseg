@@ -31,6 +31,7 @@ import {
   updateJobPosition,
   duplicateJobPosition,
   syncReclutamientoCandidates,
+  getCandidatosGuardados,
   syncJobPositionsFromDrive,
   getDriveConfig,
   getDocumentReviews,
@@ -42,6 +43,7 @@ import {
   type RevisionArchivos,
 } from '../../services/personal.service';
 import { usePerm } from '../../contexts/PermissionsContext';
+import { plural } from '../../components/personal/dashboard/util';
 import DocumentReviewModal from '../../components/personal/DocumentReviewModal';
 // Lazy a propósito: este modal arrastra pdfjs-dist (~370 kB) y solo se abre
 // para los postulantes que entregaron todo en un archivo. Importado de forma
@@ -503,6 +505,9 @@ export default function ReclutamientoPage() {
   // Asignar) y ya no vuelve a aparecer en esta lista. Ver DriveService.contratarCandidato.
   const [contratando, setContratando] = useState(false);
   const [contratarError, setContratarError] = useState('');
+  // Documentos obligatorios que faltan, en lista corta (en vez de un párrafo rojo que ocupaba toda la pantalla).
+  const [contratarMotivos, setContratarMotivos] = useState<string[]>([]);
+  const [verTodosMotivos, setVerTodosMotivos] = useState(false);
   const [confirmandoContratar, setConfirmandoContratar] = useState(false);
   const contratarErrorRef = useRef<HTMLDivElement>(null);
 
@@ -511,10 +516,10 @@ export default function ReclutamientoPage() {
   // un error que se pinta arriba del todo queda fuera de vista. Se hace
   // scrollIntoView cada vez que aparece un error nuevo.
   useEffect(() => {
-    if (contratarError) {
+    if (contratarError || contratarMotivos.length > 0) {
       contratarErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [contratarError]);
+  }, [contratarError, contratarMotivos]);
 
   // Revisión con IA de un PDF del postulante. No está limitado al caso
   // modoSubida='archivo_unico' (ese es solo el aviso destacado, el caso más
@@ -596,7 +601,7 @@ export default function ReclutamientoPage() {
       // No se borra la lista actual: es la última que sí se sincronizó con
       // éxito (de esta visita o de una anterior, vía caché) — un fallo
       // pasajero de Drive no debería dejar la pantalla vacía de golpe.
-      setSyncError(err.response?.data?.message || 'No se pudo sincronizar con Google Drive.');
+      setSyncError(err.response?.data?.message || 'No se pudo actualizar la lista. Inténtalo de nuevo en unos minutos.');
     } finally {
       setSyncing(false);
       setHasSynced(true);
@@ -608,6 +613,20 @@ export default function ReclutamientoPage() {
   // no gastar cuota de la API de Drive en cada visita a la página.
   useEffect(() => {
     loadPositions();
+    // La última lista sincronizada vive también en el servidor: así no se pierde al recargar, al cambiar de navegador o si la caché
+    // del navegador se llena. Se usa solo si es más reciente que la que ya hay en pantalla (la lista se reemplaza entera: no duplica).
+    getCandidatosGuardados()
+      .then((g) => {
+        if (!g || !Array.isArray(g.candidatos)) return;
+        const local = leerUltimaSincronizacion();
+        if (local && new Date(local).getTime() >= new Date(g.sincronizadoEn).getTime()) return;
+        setCandidatos(g.candidatos as Candidate[]);
+        setUltimaSincronizacion(g.sincronizadoEn);
+        setHasSynced(true);
+        guardarCandidatos(g.candidatos as Candidate[]);
+        try { localStorage.setItem(cacheKey('ultima_sincronizacion'), g.sincronizadoEn); } catch { /* sin caché local: la sesión sigue */ }
+      })
+      .catch(() => {});
     getDriveConfig('RECLUTAMIENTO')
       .then((data) => {
         if (data?.driveFolderId) {
@@ -889,6 +908,8 @@ export default function ReclutamientoPage() {
     setEditingDatos(false);
     setDatosError('');
     setContratarError('');
+    setContratarMotivos([]);
+    setVerTodosMotivos(false);
     setShowAnalisisModal(false);
     setAnalisisDriveFileId(undefined);
     setShowRevisionModal(false);
@@ -943,17 +964,19 @@ export default function ReclutamientoPage() {
   const handleContratar = () => {
     if (!selectedCandidate) return;
     if (loadingReviews) {
+      setContratarMotivos([]);
       setContratarError('Espera a que carguen las revisiones de los documentos.');
       return;
     }
     const motivos = documentosQueImpidenContratar(selectedCandidate, candidateReviews);
     if (motivos.length > 0) {
-      setContratarError(
-        `No se puede contratar mientras haya documentos obligatorios pendientes o rechazados: ${motivos.join('; ')}.`,
-      );
+      setContratarError('');
+      setVerTodosMotivos(false);
+      setContratarMotivos(motivos);
       return;
     }
     setContratarError('');
+    setContratarMotivos([]);
     setConfirmandoContratar(true);
   };
 
@@ -963,6 +986,7 @@ export default function ReclutamientoPage() {
     setConfirmandoContratar(false);
     setContratando(true);
     setContratarError('');
+    setContratarMotivos([]);
     try {
       await contratarCandidato(contratadoId);
       closeCandidateModal();
@@ -1213,32 +1237,51 @@ export default function ReclutamientoPage() {
                       </button>
                     </div>
                   </div>
-                  {p.descripcion && <p style={{ fontSize: '0.82rem', color: '#4a5568', marginBottom: '10px' }}>{p.descripcion}</p>}
+                  {p.descripcion && (
+                    <p
+                      title={p.descripcion}
+                      style={{ fontSize: '0.82rem', color: '#4a5568', margin: '0 0 10px', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
+                    >
+                      {p.descripcion}
+                    </p>
+                  )}
 
-                  <div style={{ fontSize: '0.78rem', color: '#718096', marginBottom: '6px' }}>
-                    <strong>Formulario ({p.camposRequeridos?.length || 0}):</strong>{' '}
-                    {p.camposRequeridos?.length
-                      ? p.camposRequeridos.map((c) => `${c.nombre} (${campoTipoLabel(c.tipo)})${c.obligatorio === false ? ' [opcional]' : ''}`).join(', ')
-                      : 'Ninguno'}
-                  </div>
+                  {/* Resumen en una línea; el detalle (campos y archivos) se abre solo si hace falta. */}
                   <div style={{ fontSize: '0.78rem', color: '#718096' }}>
-                    <strong>Archivos Requeridos ({p.archivosRequeridos?.length || 0}):</strong>{' '}
-                    {p.archivosRequeridos?.length
-                      ? p.archivosRequeridos
-                          .map((a) => {
-                            const base = a.extensiones?.length ? `${a.nombre} (${a.extensiones.map((e) => '.' + e).join(', ')})` : a.nombre;
-                            return a.obligatorio === false ? `${base} [opcional]` : base;
-                          })
-                          .join(', ')
-                      : 'Ninguno'}
+                    {plural(p.camposRequeridos?.length || 0, 'dato del formulario', 'datos del formulario')} · {plural(p.archivosRequeridos?.length || 0, 'documento requerido', 'documentos requeridos')}
+                    {(p.archivosRequeridos?.filter((a) => a.obligatorio !== false).length ?? 0) > 0 && (
+                      <> ({p.archivosRequeridos.filter((a) => a.obligatorio !== false).length} obligatorios)</>
+                    )}
                   </div>
+                  {((p.camposRequeridos?.length || 0) > 0 || (p.archivosRequeridos?.length || 0) > 0) && (
+                    <details style={{ marginTop: '6px', fontSize: '0.78rem', color: '#718096' }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--azul-claro)', fontWeight: 600 }}>Ver detalle</summary>
+                      {p.camposRequeridos?.length > 0 && (
+                        <div style={{ marginTop: '6px', overflowWrap: 'anywhere' }}>
+                          <strong>Formulario:</strong>{' '}
+                          {p.camposRequeridos.map((c) => `${c.nombre} (${campoTipoLabel(c.tipo)})${c.obligatorio === false ? ' [opcional]' : ''}`).join(', ')}
+                        </div>
+                      )}
+                      {p.archivosRequeridos?.length > 0 && (
+                        <div style={{ marginTop: '6px', overflowWrap: 'anywhere' }}>
+                          <strong>Documentos:</strong>{' '}
+                          {p.archivosRequeridos
+                            .map((a) => {
+                              const base = a.extensiones?.length ? `${a.nombre} (${a.extensiones.map((e) => '.' + e).join(', ')})` : a.nombre;
+                              return a.obligatorio === false ? `${base} [opcional]` : base;
+                            })
+                            .join(', ')}
+                        </div>
+                      )}
+                    </details>
+                  )}
                 </div>
 
                 <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', fontSize: '0.7rem', display: 'flex', justifyContent: 'space-between' }}>
                   {p.driveFileId ? (
-                    <span style={{ color: '#a0aec0' }}>Sincronizado con Drive JSON</span>
+                    <span style={{ color: '#a0aec0' }}>Al día</span>
                   ) : (
-                    <span style={{ color: '#c53030', fontWeight: 600 }}>⚠ No sincronizado con Drive</span>
+                    <span style={{ color: '#c53030', fontWeight: 600 }} title="Pulsa «Sincronizar» para dejarla al día">⚠ Pendiente de sincronizar</span>
                   )}
                   <span style={{ color: '#a0aec0' }}>{new Date(p.createdAt).toLocaleDateString('es-EC')}</span>
                 </div>
@@ -1269,17 +1312,17 @@ export default function ReclutamientoPage() {
         <ChipsFiltros cf={cf} />
 
         {syncing ? (
-          <div className="loading-state">Sincronizando carpetas de candidatos desde Google Drive Reclutamiento...</div>
+          <div className="loading-state">Actualizando la lista de candidatos...</div>
         ) : !hasSynced ? (
           <div className="empty-state" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-            <span>Pulsa "Sincronizar" para traer los candidatos postulados desde Google Drive.</span>
+            <span>Todavía no se han cargado los candidatos. Pulsa «Sincronizar» para traerlos.</span>
             <button className="btn-secondary" onClick={handleSyncAll} disabled={syncing}>
               <RefreshCw size={16} /> Sincronizar ahora
             </button>
           </div>
         ) : candidatos.length === 0 ? (
           <div className="empty-state">
-            No hay candidatos postulados en la carpeta Reclutamiento de Google Drive.
+            Todavía no hay candidatos postulados.
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -1385,8 +1428,28 @@ export default function ReclutamientoPage() {
             </div>
 
             <div className="modal-body">
-              {contratarError && (
-                <div className="auth-error-banner" ref={contratarErrorRef}>{contratarError}</div>
+              {(contratarError || contratarMotivos.length > 0) && (
+                <div className="auth-error-banner" ref={contratarErrorRef}>
+                  {contratarMotivos.length > 0 ? (
+                    <>
+                      <strong>Todavía no se puede contratar: {contratarMotivos.length === 1 ? 'falta 1 documento obligatorio' : `faltan ${contratarMotivos.length} documentos obligatorios`}.</strong>
+                      <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '0.82rem', fontWeight: 400 }}>
+                        {(verTodosMotivos ? contratarMotivos : contratarMotivos.slice(0, 4)).map((m) => (
+                          <li key={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</li>
+                        ))}
+                      </ul>
+                      {contratarMotivos.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => setVerTodosMotivos((v) => !v)}
+                          style={{ background: 'none', border: 'none', padding: 0, marginTop: '4px', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                        >
+                          {verTodosMotivos ? 'Ver menos' : `Ver los ${contratarMotivos.length - 4} restantes`}
+                        </button>
+                      )}
+                    </>
+                  ) : contratarError}
+                </div>
               )}
 
               {/* El postulante entregó TODO en un solo archivo (lo eligió él en
@@ -1428,7 +1491,7 @@ export default function ReclutamientoPage() {
 
               <div className="candidate-modal-grid">
                 {/* FICHA DE IDENTIDAD + COMPLETITUD */}
-                <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content' }}>
+                <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content', minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                     <div style={{ fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>Datos del Postulante</div>
                     {canWrite('RRHH') && !editingDatos && selectedCandidate.camposRequeridos?.length > 0 && (
@@ -1486,7 +1549,7 @@ export default function ReclutamientoPage() {
                             {campo.nombre.toUpperCase()}
                             {esObligatorio && <span style={{ color: '#c53030' }}> *</span>}
                           </div>
-                          <div style={{ fontSize: '0.9rem', fontWeight: 700, color: valor ? 'var(--azul-oscuro)' : esObligatorio ? '#e53e3e' : '#a0aec0' }}>
+                          <div style={{ fontSize: '0.9rem', fontWeight: 700, overflowWrap: 'anywhere', color: valor ? 'var(--azul-oscuro)' : esObligatorio ? '#e53e3e' : '#a0aec0' }}>
                             {valor || (esObligatorio ? 'Falta' : 'Sin dato')}
                           </div>
                         </div>
@@ -1612,7 +1675,7 @@ export default function ReclutamientoPage() {
                                   </span>
                                 ) : slot?.nombreEnJson ? (
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreEnJson}>
-                                    En el JSON
+                                    Indicado, sin archivo
                                   </span>
                                 ) : esObligatorio ? (
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#dc2626', fontWeight: 700, fontSize: '0.76rem' }}>

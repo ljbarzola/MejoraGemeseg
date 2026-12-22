@@ -11,6 +11,8 @@ import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { VACIO, filtroDeValores, type FiltrosColumna } from '../../utils/columnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useEsCelular } from '../../hooks/useEsCelular';
+import '../../styles/lista-tarjetas.css';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import { useSortableTable } from '../../hooks/useSortableTable';
@@ -45,7 +47,7 @@ import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPe
 import { useLecturaDrive, progresoLectura } from '../../components/personal/padron/useLecturaDrive';
 import {
   CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, RANGOS_ANTIGUEDAD, RANGOS_EDAD,
-  diaLegible, edadEn, estadoEntrenamiento, hoyEcuador, mesesCompletos, mesesLegibles, rangoAntiguedad, rangoEdad,
+  diaLegible, edadEn, fechaDia, estadoEntrenamiento, hoyEcuador, mesesCompletos, mesesLegibles, rangoAntiguedad, rangoEdad,
 } from '../../components/personal/padron/fechas';
 
 /** Etiquetas del orden de las columnas calculadas: no se leen como A → Z. */
@@ -111,6 +113,18 @@ interface UbicacionFila {
   origen: 'PUESTO' | 'RRHH';
 }
 
+/**
+ * Ancho inicial (px) de cada columna: el justo para que la cabecera (con el botón de ordenar y filtrar) y los valores se lean
+ * completos, sin «N…» ni «EN SERVI». Quien arrastre un borde manda (ese ancho se recuerda).
+ */
+const ANCHO_APELLIDOS = 190;
+const ANCHO_ACCIONES = 104;
+const ANCHO_COLUMNA: Record<string, number> = {
+  nombres: 190, cedula: 125, cargo: 115, entidad: 200, tipo: 110, situacion: 150, ingreso: 125, edad: 100, antiguedad: 140,
+  bachiller: 125, entrenamiento: 200, nivelI: 105, nivelII: 105, salida: 190, carpeta: 190, sexo: 100, estadoCivil: 125, residencia: 170,
+};
+const anchoDeColumna = (k: string): number => (k.startsWith('campo:') ? 170 : ANCHO_COLUMNA[k] ?? 140);
+
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
   PUBLICA: { bg: '#bfdbfe', fg: '#1d4ed8' },
@@ -157,17 +171,20 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       ],
     [modoOperaciones, camposExtra],
   );
-  // Por defecto (RRHH) se ve lo del día a día; «Tipo», «Salida», «Edad», «Antigüedad» y los datos personales (sexo, estado civil, residencia) se activan desde «Columnas».
-  // Los campos que agrega RRHH (`campo:…`) y «Nivel I / II» también se activan desde «Columnas».
-  const OPCIONALES_RRHH = ['tipo', 'salida', 'sexo', 'estadoCivil', 'residencia', 'edad', 'antiguedad', 'nivelI', 'nivelII'];
+  // Por defecto (RRHH, 2026-12-22) se ve solo lo del día a día y todo cabe sin cortarse: Nombres, Cédula, Cargo, Situación y
+  // Reentrenamiento. Lo demás (fecha de ingreso, entidad, tipo, carpeta de Drive, bachiller, niveles, salida, edad, antigüedad, datos
+  // personales y los campos que agrega RRHH) se activa desde «Columnas».
+  const PRINCIPALES_RRHH = ['nombres', 'cedula', 'cargo', 'situacion', 'entrenamiento'];
   const columnasPorDefecto = modoOperaciones
     ? columnasElegibles.map((c) => c.key)
-    : columnasElegibles.map((c) => c.key).filter((k) => !OPCIONALES_RRHH.includes(k) && !k.startsWith('campo:'));
-  // v5: «Bachiller» y «Reentrenamiento» son columnas nuevas; con la preferencia anterior guardada no aparecerían solas.
-  const columnPrefs = useColumnPreferences(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v5', columnasPorDefecto);
+    : columnasElegibles.map((c) => c.key).filter((k) => PRINCIPALES_RRHH.includes(k));
+  // v6: la lista por defecto cambió (menos columnas); con la preferencia anterior guardada seguiría viéndose la tabla apretada.
+  const claveTabla = modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v6';
+  const columnPrefs = useColumnPreferences(claveTabla, columnasPorDefecto);
   const visibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const hayAcciones = modoOperaciones ? puedePonerCedula : (canEdit || puedePonerCedula);
-  const tablaRef = useResizableColumns(modoOperaciones ? 'guardias-operaciones-v2' : 'guardias-v5', ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const tablaRef = useResizableColumns(claveTabla, ['apellidos', ...visibles, ...(hayAcciones ? ['acciones'] : [])]);
+  const esCelular = useEsCelular();
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
@@ -719,7 +736,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           telefono: ficha?.telefono || r.persona?.telefono || '',
           email: ficha?.email || r.persona?.correo || '',
           direccion: ficha?.direccion || '',
-          fechaNacimiento: ficha?.fechaNacimiento ? new Date(ficha.fechaNacimiento).toLocaleDateString('es-EC') : '',
+          fechaNacimiento: ficha?.fechaNacimiento ? fechaDia(ficha.fechaNacimiento) : '',
           contactoEmergenciaNombre: ficha?.contactoEmergenciaNombre || '',
           contactoEmergenciaTelefono: ficha?.contactoEmergenciaTelefono || '',
           salarioAcordado: ficha?.salarioAcordado ?? '',
@@ -774,8 +791,73 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     return acciones;
   };
 
+  // En el celular los botones de la cabecera se pliegan en un menú «Acciones»; solo «Nueva persona» queda a la vista.
+  const accionesCabeceraMovil: RowAction[] = [
+    { label: 'Campos de la ficha personal', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
+    { label: 'Carpeta de Drive', icon: <Settings size={14} />, onClick: openConfigModal },
+    { label: textoBotonSync, icon: <RefreshCw size={14} />, hint: 'Lee Drive (solo lectura) para saber quién tiene carpeta y qué documentos hay', disabled: leyendo || syncing, onClick: () => lectura.iniciar(false) },
+    ...accionesSync,
+    { label: 'Importar desde Excel', icon: <FileSpreadsheet size={14} />, onClick: () => setImportando(true) },
+  ];
+
+  const tarjetaDe = (r: GuardiaRow) => {
+    const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
+    const vence = r.persona?.entrenamientoVence;
+    const abrirFicha = () => (r.persona ? setModalPersona({ persona: r.persona }) : setFichaGuardia({ name: r.name, cedula: r.cedula }));
+    return (
+      <article key={r.cedula || r.name} className="lista-tarjeta" style={{ opacity: r.fuera ? 0.7 : 1 }}>
+        <div className="lista-tarjeta-cab">
+          <div className="lista-tarjeta-titulo">
+            <div className="lista-tarjeta-nombre">
+              <NombreFichaEnlace disabled={!r.persona && !r.cedula} onClick={abrirFicha} title={`Abrir la ficha de ${r.name}`}>{r.name}</NombreFichaEnlace>
+            </div>
+            <div className="lista-tarjeta-sub">
+              {esSinCedula(r) ? 'Sin cédula' : <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{r.cedulaTexto}</span>}
+              {r.cargo && <> · {r.cargo}</>}
+            </div>
+          </div>
+          <span className="status-badge" style={r.fuera ? { background: '#edf2f7', color: '#718096' } : { background: '#c6f6d5', color: '#276749' }}>
+            {r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : (modoOperaciones ? 'Activo' : 'En servicio')}
+          </span>
+        </div>
+        <dl className="lista-tarjeta-datos">
+          {!modoOperaciones && (
+            <div className="lista-tarjeta-par">
+              <dt>Reentrenamiento</dt>
+              <dd>
+                {vence ? (
+                  <>
+                    <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[e].bg, color: ENTRENAMIENTO_COLOR[e].fg, letterSpacing: 0, padding: '3px 8px', marginRight: '8px' }}>{ENTRENAMIENTO_ETIQUETA[e]}</span>
+                    {diaLegible(vence)}
+                  </>
+                ) : <span style={{ color: '#a0aec0' }}>Sin fecha</span>}
+              </dd>
+            </div>
+          )}
+          <div className="lista-tarjeta-par"><dt>Fecha de ingreso</dt><dd>{r.fechaIngreso ? diaLegible(r.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</dd></div>
+          {!modoOperaciones && <div className="lista-tarjeta-par"><dt>Entidad</dt><dd>{r.ubic ? r.ubic.nombre : <span style={{ color: '#a0aec0' }}>Sin asignación</span>}</dd></div>}
+        </dl>
+        {hayAcciones && (
+          <div className="lista-tarjeta-acciones">
+            {modoOperaciones && puedePonerCedula && (
+              <button type="button" onClick={() => setEditandoIngreso(r)} title="Editar la fecha de ingreso" aria-label={`Editar la fecha de ingreso de ${r.name}`} className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <CalendarDays size={15} /> Ingreso
+              </button>
+            )}
+            {canEdit && (
+              <button type="button" onClick={abrirFicha} disabled={!r.persona && !r.cedula} aria-label={`Ficha de ${r.name}`} className="btn-secondary" style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <IdCard size={15} /> Ver ficha
+              </button>
+            )}
+            {canEdit && <RowActionsMenu label={`Más acciones de ${r.name}`} actions={accionesDeFila(r)} />}
+          </div>
+        )}
+      </article>
+    );
+  };
+
   return (
-    <div className="page-container">
+    <div className={`page-container${modoOperaciones ? '' : ' guardias-compacto'}`}>
       {modoOperaciones && (
         <OperacionesPageHeader
           eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
@@ -785,9 +867,16 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       )}
       {!modoOperaciones && <RrhhPageHeader
         title="Guardias"
-        description="Personal de seguridad de la empresa (guardias, supervisores, custodios…); por defecto se ve el que está en servicio. El personal administrativo está en su propio submódulo."
+        description="Personal de seguridad en servicio. El personal administrativo está en su propio submódulo."
         actions={
-          canEdit ? (
+          canEdit ? (esCelular ? (
+            <>
+              <RowActionsMenu label="Acciones del listado" actions={accionesCabeceraMovil} />
+              <button type="button" className="auth-btn" onClick={() => setModalPersona({ persona: null })}>
+                <UserPlus size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Nueva persona
+              </button>
+            </>
+          ) : (
             <>
               <button
                 type="button"
@@ -824,12 +913,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                 <UserPlus size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Nueva persona
               </button>
             </>
-          ) : undefined
+          )) : undefined
         }
       />}
       {!modoOperaciones && (
         <LecturaDriveAviso
           estado={lectura.estado}
+          compacto
           puedeLeer={canEdit}
           leyendo={leyendo}
           onVerDetalle={() => setVerDetalleLectura(true)}
@@ -932,7 +1022,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
             no aparece y desaparece (eso empujaba "Exportar" a la línea de
             abajo al escribir en un filtro): está fijo y solo se deshabilita.
             Ver la sección LAYOUT ESTABLE en styles.css. */}
-        <div className="filter-bar" style={{ marginBottom: '16px', alignItems: 'center' }}>
+        <div className="filter-bar filter-bar--lista" style={{ marginBottom: '16px', alignItems: 'center' }}>
           <div className="filter-bar-fields">
             <input
               type="text"
@@ -965,17 +1055,28 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           <div className="loading-state">Cargando personal...</div>
         ) : rows.length === 0 ? (
           <div className="empty-state">Aún no hay personas en el listado.</div>
+        ) : esCelular ? (
+          // Celular: una tarjeta por persona (nombre, cédula, situación, vencimiento y acciones), sin columnas diminutas.
+          <div className="lista-tarjetas">
+            {filasOrdenadas.length === 0 && (
+              <div className="empty-state">
+                No se encontró personal con estos filtros.{' '}
+                {hayFiltros && <button type="button" className="enlace-tabla" onClick={limpiarTodo}>Limpiar filtros</button>}
+              </div>
+            )}
+            {filasOrdenadas.map(tarjetaDe)}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
             {/* Con muchas columnas activadas la tabla no se aplasta: pasa de un ancho mínimo y scrollea dentro de su caja. */}
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas} style={visibles.length > 10 ? { minWidth: `${190 + visibles.length * 112 + (hayAcciones ? 90 : 0)}px` } : undefined}>
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas} style={{ minWidth: `${ANCHO_APELLIDOS + visibles.reduce((t, k) => t + anchoDeColumna(k), 0) + (hayAcciones ? ANCHO_ACCIONES : 0)}px` }}>
               <thead>
                 <tr>
-                  <th {...thProps('apellidos')} style={{ width: visibles.length > 10 ? '190px' : '16%' }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
+                  <th {...thProps('apellidos')} style={{ width: `${ANCHO_APELLIDOS}px` }}>Apellidos <ColumnFilter cf={cf} col="apellidos" orden={ordenDe('apellidos')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} {...thProps(k)} style={k === 'carpeta' ? { width: visibles.length > 10 ? '150px' : '13%', minWidth: '150px' } : k === 'entrenamiento' ? { minWidth: '112px' } : k === 'bachiller' || k === 'nivelI' || k === 'nivelII' ? { minWidth: '88px' } : undefined}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k, ORDEN_CALCULADAS[k])} /></th>
+                    <th key={k} {...thProps(k)} style={{ width: `${anchoDeColumna(k)}px` }}>{columnasElegibles.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k, ORDEN_CALCULADAS[k])} /></th>
                   ))}
-                  {hayAcciones && <th style={{ textAlign: 'right' }}>Acciones</th>}
+                  {hayAcciones && <th className="col-acc-fija" style={{ textAlign: 'right', width: `${ANCHO_ACCIONES}px` }}>Acciones</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1107,7 +1208,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                         </td>
                       );
                     })}
-                    {hayAcciones && <td style={{ textAlign: 'right' }}>
+                    {hayAcciones && <td className="col-acc-fija" style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         {modoOperaciones && puedePonerCedula && (
                           <button

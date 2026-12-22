@@ -145,16 +145,21 @@ export default function RepartoPuestos({ extraFila1, extraFila2 }: { extraFila1?
   const porCubrir = d.detalle.filter((f) => f.faltan > 0);
   const sectores = porSector(d);
   const negocio = d.porTipoNegocio.filter((t) => t.asignados > 0);
+  const sinGuardiaNegocio = d.porTipoNegocio.filter((t) => t.asignados === 0 && t.puestos > 0);
 
   return (
     <>
       <KpiFila>
-        <Contador titulo="Personal asignado" valor={r.guardiasAsignados} color={AZUL} detalle="Guardias en un puesto" />
+        <Contador titulo="Personal asignado" valor={r.guardiasAsignados} color={AZUL} detalle="En un puesto de contrato activo" />
         <Contador titulo="Puestos" valor={r.puestos} color={AZUL} detalle="De los contratos activos" />
         <Contador titulo="Contratos" valor={r.contratos} color={AZUL} detalle="Activos con puestos" />
         <Contador titulo="Entidades" valor={r.entidades} color={AZUL} detalle="Clientes con puestos" />
         {r.faltan > 0 && <Contador titulo="Por cubrir" valor={r.faltan} color="#c53030" detalle={`En ${plural(porCubrir.length, 'puesto', 'puestos')}`} />}
       </KpiFila>
+      <p style={{ margin: '-6px 4px 0', fontSize: '0.76rem', color: '#718096' }}>
+        «Personal asignado» cuenta a los guardias que tienen un puesto en un contrato activo de Operaciones. En el listado de Guardias, «Con asignación»
+        suma además a quienes RRHH asignó a una entidad sin puesto; por eso esa cifra puede ser mayor.
+      </p>
 
       {r.faltan > 0 && <AlertaPorCubrir filas={porCubrir} faltan={r.faltan} />}
 
@@ -176,13 +181,13 @@ export default function RepartoPuestos({ extraFila1, extraFila2 }: { extraFila1?
             segmentos={d.porTurno.map((t) => ({ key: t.tipoTurno, etiqueta: `${t.etiqueta} · ${plural(t.puestos, 'puesto', 'puestos')}`, valor: t.asignados, color: COLOR_TURNO[t.tipoTurno] ?? '#a0aec0' }))}
           />
         </Tarjeta>
-        <Tarjeta titulo="Público y privado" hint="Guardias asignados en contratos con el sector público y con empresas privadas.">
+        <Tarjeta titulo="Público y privado" hint={`Guardias asignados en contratos con el sector público y con empresas privadas. Los puestos suman ${r.puestos}${sinGuardiaNegocio.length ? `; aún sin guardia: ${sinGuardiaNegocio.map((t) => `${plural(t.puestos, 'puesto', 'puestos')} ${t.etiqueta.toLowerCase() === 'privado' ? 'privados' : t.etiqueta.toLowerCase() === 'público' ? 'públicos' : t.etiqueta.toLowerCase()}`).join(' y ')}` : ''}.`}>
           {negocio.length === 0 ? <SinDatos texto="Sin guardias asignados." /> : (
             <Dona
               aria="Guardias asignados en contratos públicos y privados"
               centroValor={negocio.reduce((s, t) => s + t.asignados, 0)}
               centroTitulo="asignados"
-              segmentos={negocio.map((t) => ({ key: t.clave, etiqueta: `${t.etiqueta} · ${plural(t.puestos, 'puesto', 'puestos')}`, valor: t.asignados, color: t.clave === 'PRIVADA' ? '#d97706' : AZUL }))}
+              segmentos={negocio.map((t) => ({ key: t.clave, etiqueta: `${t.etiqueta} · ${plural(t.asignados, 'guardia', 'guardias')} en ${plural(t.puestos, 'puesto', 'puestos')} (de ${r.puestos})`, valor: t.asignados, color: t.clave === 'PRIVADA' ? '#d97706' : AZUL }))}
             />
           )}
         </Tarjeta>

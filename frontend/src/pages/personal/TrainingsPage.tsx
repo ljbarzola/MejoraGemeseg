@@ -20,6 +20,7 @@ import {
 } from '../../services/personal.service';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { buildDriveFolderLink } from '../../utils/driveLink';
+import { diaDe, fechaDia, hoyEcuador } from '../../components/personal/padron/fechas';
 import FileOrLinkInput from '../../components/common/FileOrLinkInput';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -35,8 +36,11 @@ function typeLabel(type: string) {
 }
 
 function isPending(t: Training) {
-  if (!t.dueDate || t.completed) return false;
-  return new Date(t.dueDate) <= new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const dia = diaDe(t.dueDate);
+  if (!dia || t.completed) return false;
+  // Se compara el día (no el instante): «vence en 30 días o menos», contado desde hoy en Ecuador.
+  const limite = new Date(Date.parse(`${hoyEcuador()}T00:00:00Z`) + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return dia <= limite;
 }
 
 // Handle expuesto por AttachmentSection para que el padre pueda, al
@@ -288,7 +292,7 @@ export default function TrainingsPage() {
       type: knownType ? t.type : 'OTRO',
       customType: knownType ? '' : t.type,
       description: t.description || '',
-      dueDate: t.dueDate ? t.dueDate.split('T')[0] : '',
+      dueDate: diaDe(t.dueDate) ?? '',
       isAnnualPlan: t.isAnnualPlan,
     });
     setStagedDocs([]);
@@ -484,7 +488,7 @@ export default function TrainingsPage() {
       key: 'plan', etiqueta: 'Plan', tipo: 'valores', orden: ['ANUAL', 'PUNTUAL'],
       getValues: (t) => (t.isAnnualPlan ? { valor: 'ANUAL', etiqueta: 'Plan anual' } : { valor: 'PUNTUAL', etiqueta: 'Puntual' }),
     },
-    { key: 'fecha', etiqueta: 'Fecha límite', tipo: 'fecha', getValue: (t) => t.dueDate },
+    { key: 'fecha', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (t) => diaDe(t.dueDate) },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['PENDIENTE', 'COMPLETADA'],
       getValues: (t) => (t.completed ? { valor: 'COMPLETADA', etiqueta: 'Completada' } : { valor: 'PENDIENTE', etiqueta: 'Pendiente' }),
@@ -591,7 +595,7 @@ export default function TrainingsPage() {
                     <td>
                       {t.dueDate ? (
                         <span style={{ color: isPending(t) ? '#c53030' : undefined, fontWeight: isPending(t) ? 700 : undefined }}>
-                          {new Date(t.dueDate).toLocaleDateString('es-EC')}
+                          {fechaDia(t.dueDate)}
                         </span>
                       ) : '—'}
                     </td>

@@ -33,8 +33,10 @@ function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string;
  * «Reintentar»; si nunca se leyó, invita a sincronizar.
  */
 export default function LecturaDriveAviso({
-  estado, puedeLeer, leyendo, onVerDetalle, onReintentar,
+  estado, puedeLeer, leyendo, onVerDetalle, onReintentar, compacto = false,
 }: {
+  /** Todo en una sola franja baja (la fecha, el enlace y las etiquetas en la misma línea); en el celular las etiquetas se ocultan. */
+  compacto?: boolean;
   estado: { actual: EstadoLecturaDrive | null; ultimaLista: EstadoLecturaDrive | null } | null;
   puedeLeer: boolean;
   leyendo: boolean;
@@ -79,7 +81,10 @@ export default function LecturaDriveAviso({
   const sinLeer = ultima.carpetasConError ?? 0;
   const reintentos = ultima.reintentos ?? 0;
   return (
-    <div style={{ ...estiloAviso, background: '#f7fafc', border: '1px solid #e2e8f0', color: '#4a5568', flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
+    <div
+      className={compacto ? 'lectura-compacta' : undefined}
+      style={{ ...estiloAviso, background: '#f7fafc', border: '1px solid #e2e8f0', color: '#4a5568', ...(compacto ? { margin: '0 0 8px', padding: '6px 12px', gap: '4px 12px' } : { flexDirection: 'column', alignItems: 'stretch', gap: '6px' }) }}
+    >
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span>
           Última lectura: {fechaHoraCorta(ultima.terminadaEn ?? ultima.iniciadaEn)} · {ultima.conCarpeta} de {ultima.personasTotal} con carpeta · {ultima.sinCarpeta} sin carpeta
@@ -88,7 +93,7 @@ export default function LecturaDriveAviso({
         <button type="button" onClick={onVerDetalle} style={ESTILO_ENLACE}>Ver detalle</button>
       </div>
       {conDetalle ? (
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="lectura-chips" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           {problemas.length === 0 ? (
             <span style={{ ...ETIQUETA, background: '#c6f6d5', color: '#276749' }}>Todo en orden</span>
           ) : problemas.map((p) => (

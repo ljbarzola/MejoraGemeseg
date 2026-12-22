@@ -102,3 +102,6 @@ Con `modoSubida='archivo_unico'` el candidato entrega un solo PDF; como todo mat
 2. Sin exportación de candidatos a CSV/PDF.
 3. Sin OCR de respaldo: si el modelo no reconoce un documento, RRHH lo ubica a mano.
 4. Sin probar contra Drive real: `aplicar-analisis` end-to-end y contratación de administrativos (mueven y renombran carpetas reales).
+
+## Lista de candidatos guardada (2026-12-22)
+Cada `POST /personal/reclutamiento/sync` exitoso (sin `warning`) deja la lista completa en la tabla `ReclutamientoCandidatosGuardados` (una fila por empresa, JSONB; se reemplaza entera, sin duplicar; `ReclutamientoCandidatosGuardadosService`, creada al usarse con `CREATE TABLE IF NOT EXISTS`). `GET /personal/reclutamiento/candidatos-guardados` la devuelve y la pantalla la pide al abrir (usa la del servidor si es más reciente que la del navegador), así no se pierde al recargar ni al cambiar de navegador. Una sincronización con aviso no sobrescribe la última lista buena. La pantalla lista en corto lo que falta para contratar («Faltan N documentos obligatorios», 4 y «Ver los N restantes») y las tarjetas de vacante muestran un resumen con «Ver detalle».

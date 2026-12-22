@@ -1,0 +1,33 @@
+/* Pantallas de Recursos Humanos (2026-12-22). Los botones flotantes (llave y chat) NO se mueven: la pantalla deja más espacio
+   libre abajo para que las tablas y tarjetas terminen más arriba y no queden tapadas. Solo RRHH (la marca la pone RrhhPageHeader). */
+.page-container:has(.rrhh-marca) { padding-bottom: 104px; }
+/* Tablas con altura propia («tablas vivas»): el script les da casi toda la ventana; aquí terminan 72 px antes. */
+.page-container:has(.rrhh-marca) .tasks-table-wrapper[style*="--tabla-alto"] { max-height: calc(var(--tabla-alto) - 72px); }
+
+/* Listado de Guardias: cabecera compacta para que se vean más filas (avisos y cifras más bajos). */
+.guardias-compacto .page-title-row { margin-bottom: 8px; }
+.guardias-compacto .page-title-help { margin-top: 2px; }
+.guardias-compacto .franja-guardias { margin-bottom: 8px; }
+.guardias-compacto .franja-guardias-item { padding: 6px 16px; }
+.guardias-compacto .dp-aviso { margin: 0 0 8px; }
+.guardias-compacto .dp-aviso-fila { padding: 5px 12px; }
+.guardias-compacto .admin-section { padding-top: 14px; padding-bottom: 14px; }
+.guardias-compacto .filter-bar { margin-bottom: 10px !important; }
+
+/* Las cabeceras de esta tabla bajan a dos líneas en vez de cortarse («FECHA DE IN…»); las filas son más bajas para ver más personas. */
+.guardias-compacto .resizable-table th { white-space: normal; line-height: 1.2; }
+.guardias-compacto .tasks-table td { padding-top: 8px; padding-bottom: 8px; }
+/* «Acciones» siempre a la vista aunque la tabla sea más ancha que la pantalla. */
+.guardias-compacto .tasks-table :is(th, td).col-acc-fija { position: sticky; right: 0; z-index: 2; background: #fff; }
+.guardias-compacto .tasks-table th.col-acc-fija { background: var(--gris-claro, #f7f8fa); z-index: 4; }
+
+@media (max-width: 640px) {
+  .guardias-compacto .lectura-compacta .lectura-chips { display: none !important; }
+  .guardias-compacto .franja-guardias .franja-guardias-item { flex: 1 1 33%; padding: 6px 8px; border-left: 0; border-right: 0; border-top: 1px solid var(--v-linea, #e2e8f0); }
+  .guardias-compacto .franja-guardias .franja-guardias-item:nth-child(-n+3) { border-top: 0; }
+  .guardias-compacto .franja-guardias .franja-guardias-item { flex-direction: column; align-items: flex-start; gap: 0; white-space: normal; }
+  .guardias-compacto .franja-guardias .franja-guardias-item::before { display: none; }
+  .guardias-compacto .franja-guardias-t { font-size: 0.74rem; line-height: 1.15; }
+  .guardias-compacto .dp-aviso-niveles, .guardias-compacto .dp-aviso-acciones .dp-desplegar { display: none; }
+  .guardias-compacto .lista-tarjeta-nombre .nombre-ficha-enlace { white-space: normal; overflow: visible; text-overflow: clip; }
+}

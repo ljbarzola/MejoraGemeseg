@@ -65,8 +65,8 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
         </div>
       )}
 
-      <KpiFila>
-        <Contador titulo="Personal activo" valor={doc.activos} color="#2b6cb0" detalle="Deberían tener carpeta" />
+      <KpiFila className="rd-kpis6">
+        <Contador titulo="Personal activo" valor={doc.activos} color="#2b6cb0" detalle="En servicio hoy; deberían tener carpeta" />
         <Contador
           titulo="Avance documental" valor={pct === null ? '—' : `${num1(pct)}%`}
           color={pct === null ? '#718096' : pct >= 80 ? '#2f855a' : pct >= 50 ? '#b7791f' : '#c53030'}
