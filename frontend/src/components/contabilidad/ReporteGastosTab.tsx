@@ -101,7 +101,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
       )}
 
       <div className="dash-barra" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <FiltroFecha label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
         <button type="button" className="btn-secondary" onClick={excel} disabled={bajando || !valido} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <FileSpreadsheet size={15} /> {bajando ? 'Generando…' : 'Descargar Excel'}
         </button>

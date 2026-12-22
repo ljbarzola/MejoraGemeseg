@@ -137,7 +137,7 @@ function VentasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('ventas', { desde: periodo.desde, hasta: periodo.hasta }, `ventas_${periodo.desde}_${periodo.hasta}`)} />
       </div>
       <ErrorBanner mensaje={error} />
@@ -313,7 +313,7 @@ function NotasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('notas-credito', { desde: periodo.desde, hasta: periodo.hasta }, `notas_credito_${periodo.desde}_${periodo.hasta}`)} />
         <p className="dash-barra-nota" style={{ margin: 0 }}>Se emiten desde el detalle de una factura (botón «Nota de crédito»).</p>
       </div>
@@ -357,7 +357,7 @@ function RetencionesTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('retenciones', { desde: periodo.desde, hasta: periodo.hasta }, `retenciones_${periodo.desde}_${periodo.hasta}`)} />
       </div>
       <ErrorBanner mensaje={error} />

@@ -252,7 +252,7 @@ export default function GastosPage() {
                   Solo {nombreProveedorFiltro ?? 'un proveedor'} (todas las fechas) <X size={14} />
                 </button>
               ) : (
-                <FiltroFecha label="Fecha de emisión" valor={periodo} onChange={setPeriodo} title="Fecha que trae el comprobante" />
+                <FiltroFecha propio label="Fecha de emisión" valor={periodo} onChange={setPeriodo} title="Fecha que trae el comprobante" />
               )}
             </div>
             <div className="filter-bar-actions">

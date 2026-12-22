@@ -209,7 +209,7 @@ export default function CobrosPage() {
             placeholder="Buscar por factura, cliente, banco o referencia..."
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
-          <FiltroFecha label="Fecha del cobro" valor={periodo} onChange={setPeriodo} title="Día en que se recibió el pago" />
+          <FiltroFecha propio label="Fecha del cobro" valor={periodo} onChange={setPeriodo} title="Día en que se recibió el pago" />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

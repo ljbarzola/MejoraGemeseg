@@ -37,3 +37,14 @@ body:has(.contab-pagina) .toast-pila { top: 70px !important; }
 .contab-pagina input[type='radio']:checked::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
 .contab-pagina input[type='checkbox']:focus-visible, .contab-pagina input[type='radio']:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.2); }
 .contab-pagina input[type='checkbox']:disabled, .contab-pagina input[type='radio']:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Celular: la barra de búsqueda ocupa su propia línea y «Columnas / limpiar / exportar» van debajo (antes «Columnas» tapaba el buscador).
+   Con la primera columna fija, la de acciones no se pega a la derecha: dejaría la tabla sin sitio para el resto. */
+@media (max-width: 768px) {
+  .contab-pagina .filter-bar { flex-wrap: wrap; overflow-x: visible; }
+  .contab-pagina .filter-bar-fields { flex: 1 1 100%; }
+  .contab-pagina .filter-bar-fields > input { flex: 1 1 100% !important; min-width: 0 !important; }
+  .contab-pagina .filter-bar-actions { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; align-self: auto; }
+  .contab-pagina .tabla-viva .tasks-table td.col-acciones,
+  .contab-pagina .tabla-viva .tasks-table th.col-acciones { position: static; box-shadow: none !important; }
+}

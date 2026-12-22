@@ -80,7 +80,7 @@ export default function ContabilidadDashboard() {
 
       {pestana !== 'reportes' && (
       <div className="dash-barra">
-        <FiltroFecha
+        <FiltroFecha propio
           label="Periodo" valor={periodo} onChange={cambiar} sinVacio etiquetaPersonalizado="Personalizado"
           atajos={['semana', 'mes', 'mes_pasado', '90', 'anio']}
           title="Un solo periodo para todas las pestañas. Lo que se debe y lo vencido son de hoy y no lo usan"

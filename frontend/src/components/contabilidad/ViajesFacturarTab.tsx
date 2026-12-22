@@ -272,7 +272,7 @@ export default function ViajesFacturarTab({
             placeholder="Ej: GEM-0042, Guangala o lote L-601"
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
-          <FiltroFecha label="Fecha del viaje" valor={periodo} onChange={setPeriodo} title="Día de salida del viaje (hora de Ecuador)" />
+          <FiltroFecha propio label="Fecha del viaje" valor={periodo} onChange={setPeriodo} title="Día de salida del viaje (hora de Ecuador)" />
         </div>
         <div className="filter-bar-actions">
           <ComoFuncionaBoton contenido={AYUDA} descripcion="Cómo se cobra una custodia, paso a paso" />

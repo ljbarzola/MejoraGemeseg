@@ -18,3 +18,8 @@
   .fl-fila1 { grid-template-columns: 1fr; }
   .fl-fila2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Las filas de datos del cliente reparten el ancho por igual; en el celular cada campo ocupa toda la línea (antes quedaban de anchos distintos). */
+.fac-fila > .form-group { flex: 1 1 200px; min-width: 0; }
+.fac-fila > .form-group input, .fac-fila > .form-group .sel-propio { width: 100%; box-sizing: border-box; }
+@media (max-width: 768px) { .fac-fila > .form-group { flex: 0 0 auto; align-self: stretch; width: 100%; } }

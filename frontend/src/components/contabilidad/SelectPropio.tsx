@@ -64,7 +64,7 @@ export default function SelectPropio({
     const debajo = window.innerHeight - r.bottom - 12;
     const encima = r.top - 12;
     const arriba = debajo < 200 && encima > debajo;
-    setCaja({ left: r.left, top: arriba ? r.top - 4 : r.bottom + 4, width: Math.max(r.width, 180), arriba, alto: Math.min(300, Math.max(120, arriba ? encima : debajo)) });
+    setCaja({ left: r.left, top: arriba ? r.top - 4 : r.bottom + 4, width: Math.max(r.width, 180), arriba, alto: Math.min(340, Math.max(120, arriba ? encima : debajo)) });
   }, []);
 
   useLayoutEffect(() => { if (abierta) medir(); }, [abierta, medir]);

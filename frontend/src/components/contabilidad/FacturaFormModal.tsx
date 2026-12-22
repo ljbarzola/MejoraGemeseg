@@ -221,18 +221,18 @@ export default function FacturaFormModal({
         />
       </div>
 
-      <div className="form-group" ref={pickerRef} style={{ position: 'relative' }}>
+      <div className="form-group" ref={pickerRef} style={{ position: 'relative' }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setListaAbierta(false); }}>
         <label htmlFor="fac-buscar">Buscar cliente del Directorio (opcional)</label>
         <input
           id="fac-buscar"
           value={busqueda}
           onChange={(e) => { setBusqueda(e.target.value); setListaAbierta(true); }}
-          onFocus={() => setListaAbierta(true)}
+          onClick={() => setListaAbierta(true)}
           placeholder="Escribe el nombre o el RUC para rellenar los datos del cliente..."
           autoComplete="off"
         />
         {listaAbierta && coincidencias.length > 0 && (
-          <div role="listbox" style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, top: '100%', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.08)', maxHeight: 230, overflowY: 'auto' }}>
+          <div role="listbox" onMouseDown={(e) => e.preventDefault()} style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, top: '100%', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.08)', maxHeight: 230, overflowY: 'auto' }}>
             {coincidencias.map((c) => (
               <button
                 key={c.id} type="button" role="option" aria-selected={c.id === salesClientId}
@@ -249,7 +249,7 @@ export default function FacturaFormModal({
         {salesClientId && <small style={{ color: '#718096' }}>Ligada al cliente del Directorio; los datos de abajo se pueden corregir solo para esta factura.</small>}
       </div>
 
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
           <label htmlFor="fac-tipo">Tipo de identificación *</label>
           <SelectPropio id="fac-tipo" value={tipoId} onChange={(e) => setTipoId(e.target.value as FacturaTipoId)}>
@@ -272,7 +272,7 @@ export default function FacturaFormModal({
           onChange={(e) => setNombre(e.target.value)} onBlur={() => tocar('fac-nombre')} maxLength={200} />
         {ver('fac-nombre') && nombre.trim().length < 2 && <p className="gasto-ayuda gasto-ayuda--error">Escribe el nombre o la razón social del cliente.</p>}
       </div>
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
           <label htmlFor="fac-dir">Dirección</label>
           <input id="fac-dir" value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={250} />
@@ -288,7 +288,7 @@ export default function FacturaFormModal({
           <input id="fac-tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} maxLength={40} />
         </div>
       </div>
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
           <label htmlFor="fac-emision">Fecha de emisión *</label>
           <DateInput id="fac-emision" value={fechaEmision} onChange={setFechaEmision} required />
