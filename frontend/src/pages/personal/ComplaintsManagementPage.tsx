@@ -21,7 +21,7 @@ import ComplaintFieldsConfigModal from '../../components/personal/ComplaintField
 import ComplaintStagesConfigModal from '../../components/personal/ComplaintStagesConfigModal';
 import ComplaintPublicConfigModal from '../../components/personal/ComplaintPublicConfigModal';
 
-// Etiqueta «Interna» / «Externa»: de dónde llegó la queja.
+// Etiqueta «Del personal» / «Formulario público»: de dónde llegó la queja.
 function EtiquetaOrigen({ origen }: { origen: Complaint['origen'] }) {
   const externa = origen === 'EXTERNA';
   return (
@@ -31,7 +31,7 @@ function EtiquetaOrigen({ origen }: { origen: Complaint['origen'] }) {
         background: externa ? '#fefcbf' : '#e2e8f0', color: externa ? '#744210' : '#4a5568',
       }}
     >
-      {externa ? 'Externa' : 'Interna'}
+      {externa ? 'Formulario público' : 'Del personal'}
     </span>
   );
 }
@@ -155,7 +155,7 @@ export default function ComplaintsManagementPage() {
       showToast(
         avisaAlEmpleado(detail)
           ? `Respuesta guardada. Se avisó a ${autorDe(detail)}.`
-          : 'Respuesta guardada en el historial de la queja.',
+          : 'Nota guardada en el historial de la queja.',
         'success',
       );
       load();
@@ -217,7 +217,7 @@ export default function ComplaintsManagementPage() {
   return (
     <div className="page-container">
       <RrhhPageHeader
-        title="Gestión de Quejas y Sugerencias"
+        title="Gestionar quejas y sugerencias"
         description="Da seguimiento a las quejas y sugerencias del personal: arrastra una tarjeta entre columnas para avanzar su etapa, o haz click para ver el detalle y el historial."
         actions={
           <>
@@ -239,7 +239,7 @@ export default function ComplaintsManagementPage() {
       {showPublicConfig && <ComplaintPublicConfigModal onClose={() => setShowPublicConfig(false)} />}
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }} role="group" aria-label="Filtrar por origen">
-        {([['TODAS', 'Todas'], ['INTERNA', 'Internas'], ['EXTERNA', 'Externas']] as const).map(([valor, texto]) => {
+        {([['TODAS', 'Todas'], ['INTERNA', 'Del personal'], ['EXTERNA', 'Formulario público']] as const).map(([valor, texto]) => {
           const n = valor === 'TODAS' ? complaints.length : complaints.filter((c) => c.origen === valor).length;
           return (
             <button
@@ -398,8 +398,8 @@ export default function ComplaintsManagementPage() {
 
               <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
                 <div className="form-group">
-                  <label>{avisaAlEmpleado(detail) ? 'Respuesta para el empleado' : 'Respuesta'}</label>
-                  <textarea value={respuesta} onChange={(e) => setRespuesta(e.target.value)} rows={3} placeholder="Escribe la respuesta de RRHH..." />
+                  <label>{avisaAlEmpleado(detail) ? 'Respuesta para el empleado' : 'Nota interna'}</label>
+                  <textarea value={respuesta} onChange={(e) => setRespuesta(e.target.value)} rows={3} placeholder={avisaAlEmpleado(detail) ? 'Escribe la respuesta de RRHH...' : 'Escribe la nota para el historial...'} />
                   {detail.isAnonymous && (
                     <small className="queja-nota-anonima">Queja anónima: la respuesta no le llegará a nadie.</small>
                   )}
@@ -408,7 +408,7 @@ export default function ComplaintsManagementPage() {
                   )}
                 </div>
                 <button className="btn-secondary" type="button" onClick={handleReply} disabled={guardandoRespuesta || respuesta.trim().length < 2}>
-                  {guardandoRespuesta ? 'Guardando...' : avisaAlEmpleado(detail) ? 'Guardar y avisar al empleado' : 'Guardar respuesta'}
+                  {guardandoRespuesta ? 'Guardando...' : avisaAlEmpleado(detail) ? 'Guardar y avisar al empleado' : 'Guardar nota interna'}
                 </button>
               </div>
 

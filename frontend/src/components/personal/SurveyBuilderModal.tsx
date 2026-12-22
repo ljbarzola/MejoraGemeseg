@@ -15,6 +15,7 @@ import {
 } from '../../services/personal.service';
 import ConfirmDialog from '../common/ConfirmDialog';
 import Selector from '../common/Selector';
+import { useToast } from '../../contexts/ToastContext';
 
 interface Props {
   onClose: () => void;
@@ -46,6 +47,7 @@ const TIPOS_TEXTO: SurveyQuestionType[] = ['SHORT_TEXT', 'LONG_TEXT'];
 // pregunta con respuestas las borra, y se pide confirmación.
 export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Props) {
   const editando = surveyId !== undefined;
+  const { showToast } = useToast();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -191,6 +193,13 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
         if (!publicEnabled && originales.enlace) await setSurveyPublicLink(surveyId, false);
         if (estado === 'DRAFT' && !comoBorrador) await publishSurvey(surveyId);
       }
+      const nombre = title.trim();
+      showToast(
+        !editando
+          ? (comoBorrador ? `Encuesta «${nombre}» guardada como borrador.` : `Encuesta «${nombre}» creada y enviada.`)
+          : (estado === 'DRAFT' && !comoBorrador ? `Encuesta «${nombre}» publicada.` : `Cambios de «${nombre}» guardados.`),
+        'success',
+      );
       onCreated();
       onClose();
     } catch (err: any) {

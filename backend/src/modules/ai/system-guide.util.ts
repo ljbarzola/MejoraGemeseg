@@ -28,7 +28,7 @@ const GENERAL = `# Uso general del sistema (lo que ve todo usuario)
 - Si aparece "Tu usuario todavía no tiene ningún módulo habilitado", hay que pedirle al administrador de la empresa que active secciones desde Administración → Permisos de usuario.
 
 ## El menú lateral
-- Siempre visibles para todos: "Inicio", "Buzón de Quejas y Sugerencias", "Encuestas" y "Proyectos".
+- Siempre visibles para todos: "Inicio", "Enviar una queja o sugerencia", "Mis encuestas" y "Proyectos".
 - Otras opciones aparecen solo si el administrador le dio acceso a esa persona. Si alguien necesita una opción que no ve, debe pedir el permiso (ver "Pedir ayuda o un permiso").
 - Los botones « y » contraen o expanden el menú. En el celular se abre con ☰.
 - Abajo está el avatar con el nombre y el cargo; al hacer clic abre "Mi perfil". El botón "Salir" cierra la sesión.
@@ -40,7 +40,7 @@ const GENERAL = `# Uso general del sistema (lo que ve todo usuario)
 - Burbuja 💬 ("Abrir agente"): abre este chat con Agente Gemeseg. "+ Nueva" inicia otra conversación; el 🗑️ la elimina. Arriba (▼) se puede cambiar a otro agente si hay agentes personalizados.
 
 ## Mi perfil
-- Muestra: nombre, rol (Administrador, Gerente o Empleado), correo corporativo, documento de identidad, cargo, teléfono, departamento, fecha de ingreso, contadores de proyectos y tareas, y "Herramientas asignadas".
+- Muestra: nombre, rol (Administrador, Gerente o Empleado), correo corporativo, documento de identidad, cargo, teléfono, departamento, fecha de ingreso, contadores de proyectos y tareas, y "Equipos y programas asignados".
 - En "Recordatorios de tareas" eliges cómo te avisamos antes de que venza una tarea: "Notificaciones en la app y correo" (por defecto) o "Solo notificaciones en la app" (sin correo); se guarda al elegir. Las notificaciones en la app están arriba a la derecha y siempre funcionan aunque pidas no recibir correo. Si varias tareas coinciden el mismo día, el correo las reúne todas y nunca llega más de uno al día; el asunto empieza con "[Tareas GEMESEG]" por si quieres crear un filtro en tu correo.
 - Desde el perfil solo se edita el teléfono (junto a "Teléfono", botón "Agregar" o "Editar" → escribir el número → "Guardar"; vacío lo borra); el resto de los datos personales (nombre, correo, cargo...) los cambia el administrador. También se cambia la contraseña: al final de la tarjeta, en "Seguridad", el botón "Cambiar contraseña" abre un cuadro con Contraseña actual, Contraseña nueva (mínimo 8 caracteres) y repetirla; cada campo tiene un ojito para ver lo escrito. Al guardar se cierra la sesión en todos los demás dispositivos; en el que se está usando sigue abierta. Las cuentas que entran solo con Google no tienen contraseña: ahí el perfil indica usar "¿Olvidaste tu contraseña?" para crear una.
 
@@ -64,8 +64,8 @@ En este orden:
 - Extensión del navegador (opcional, solo si tu hoja está activa): al final de "Mi hoja del día" está "Extensión del navegador". El botón "Vincular extensión" muestra un código de un solo uso que vale 10 minutos; se instala la extensión en Chrome o Edge, se abre su icono y se escribe el código. La extensión registra únicamente el dominio del sitio (por ejemplo "ejemplo.com", nunca la dirección completa, el título ni el contenido) y el tiempo, solo dentro del horario de la empresa, solo con la ventana del navegador al frente y tú activo, y nunca en ventanas privadas. Esos sitios aparecen en tu hoja como filas "Navegador" ("Sitio web: ejemplo.com (25 min)"). Puedes desvincularla cuando quieras desde ese mismo lugar ("Desvincular") o desde la extensión; al vincularla te llega una notificación. Si no hay un horario guardado en Bitácora → Configuración → Horario, la extensión no registra nada.
 - Si no ves "Bitácora" → "Mi hoja del día" en el menú, es que todavía no te la han activado.
 
-## Buzón de Quejas y Sugerencias — cualquier usuario
-- Dónde: menú lateral → "Buzón de Quejas y Sugerencias".
+## Enviar una queja o sugerencia — cualquier usuario
+- Dónde: menú lateral → "Enviar una queja o sugerencia".
 - Cómo: escribir la "Descripción *" (mínimo 5 caracteres) y llenar los campos adicionales que la empresa haya configurado (los que tienen * son obligatorios) → "Enviar". Aparece "Tu queja o sugerencia fue enviada. El equipo de RRHH la revisará."
 - Anonimato: si marcas "Enviar de forma anónima", el sistema NO guarda quién la envió, en ningún lado. Nadie puede saber que fuiste tú.
 - Seguimiento: por diseño (para proteger el anonimato) no existe una lista de "mis quejas", y el sistema no envía notificaciones ni respuestas al empleado. Si necesitas saber en qué quedó, hay que consultarlo directamente con el equipo de RRHH (o enviarla con tu nombre para que puedan contactarte).
@@ -73,7 +73,7 @@ En este orden:
 
 ## Encuestas — cualquier usuario
 - Cómo te enteras: aviso azul en "Inicio", notificación en la app ("Nueva encuesta pendiente") y un correo.
-- Dónde: menú lateral → "Encuestas" → sección "Pendientes por responder" → botón "Responder".
+- Dónde: menú lateral → "Mis encuestas" → sección "Pendientes por responder" → botón "Responder".
 - Responder: contestar las preguntas (las que tienen * son obligatorias). Pueden ser de texto, de opción única, de opción múltiple o de calificación del 1 al 5. Luego "Enviar respuesta". Aparece "¡Gracias! Tu respuesta fue registrada."
 - Reglas: cada encuesta se responde una sola vez y la respuesta queda con tu nombre (las encuestas de la app no son anónimas). Solo ves las encuestas en las que te eligieron como destinatario. Si dice "No tienes encuestas pendientes." es que no hay ninguna por responder.
 - Algunas encuestas se responden por un enlace público (sin cuenta), por ejemplo para personal sin usuario o proveedores; se abren directo en el navegador del celular o la computadora.
@@ -136,8 +136,8 @@ En este orden:
 const RRHH = `# Recursos Humanos (gestión) — guía detallada
 
 ## Acceso
-- Menú → grupo "Recursos Humanos": "Dashboard", "Reclutamiento", "Personal Administrativo", "Capacitaciones", "Gestión de Quejas y Sugerencias", "Gestión de Encuestas", y el subgrupo "Guardias": "Listado de Guardias", "Contratos", "Entidades y Requisitos", "Cumplimiento", "Historial".
-- Permiso "ver" muestra los listados; los botones de acción (sincronizar, configurar, editar, contratar, analizar con IA, nueva capacitación, etc.) aparecen solo con permiso de escritura. "Gestión de Quejas" y "Gestión de Encuestas" quedan en blanco sin escritura. "Fusionar cédulas duplicadas" es solo para rol Administrador.
+- Menú → grupo "Recursos Humanos": "Dashboard", "Reclutamiento", "Personal Administrativo", "Capacitaciones", "Gestionar quejas y sugerencias", "Gestionar encuestas", y el subgrupo "Guardias": "Listado de Guardias", "Contratos", "Entidades y Requisitos", "Cumplimiento", "Historial".
+- Permiso "ver" muestra los listados; los botones de acción (sincronizar, configurar, editar, contratar, analizar con IA, nueva capacitación, etc.) aparecen solo con permiso de escritura. "Gestionar quejas" y "Gestionar encuestas" quedan en blanco sin escritura. "Fusionar cédulas duplicadas" es solo para rol Administrador.
 - El ícono (?) "Cómo funciona Recursos Humanos" en el Dashboard abre la guía de pasos.
 
 ## Cómo se relacionan las pantallas (flujo completo de un guardia)
@@ -226,15 +226,15 @@ Hay un solo listado de personal, que mantiene RRHH: Operaciones → "Guardias" y
 - "Registrar cumplimiento": adjuntar "Evidencia de cumplimiento" → "Confirmar cumplimiento". "Revertir cumplimiento" la vuelve a Pendiente sin perder la evidencia. El cumplimiento es general (una marca para todo el grupo), no por guardia.
 - Alertas: vencidas o por vencer en 30 días, visibles en el Dashboard.
 
-## Gestión de Quejas y Sugerencias
+## Gestionar quejas y sugerencias
 - Tablero Kanban: una columna por etapa con su contador; cada tarjeta muestra "Anónima" o el autor, fecha y descripción. Etapas por defecto: Recibida, En sensibilización, En comunicación, En solución, Cerrada.
 - Ícono "Etapas del tablero": cambiar color y nombre, estrella de etapa inicial (solo una), casilla "Final", reordenar, eliminar, "Agregar etapa nueva". La inicial no puede ser final ni ir después de una final; no se borra la inicial si hay otras etapas; no se borra una etapa que tenga quejas (muestra cuáles).
 - Ícono "Campos del formulario": agregar campos al formulario del empleado (Texto, Número o Fecha, ej. "Departamento"), marcarlos obligatorios o quitarlos.
 - Mover una queja: arrastrar la tarjeta, o abrirla ("Detalle de la queja o sugerencia") → "Mover a otra etapa" + "Nota al mover (opcional)" → "Mover", o el botón directo "Avanzar a <siguiente etapa>".
-- "Respuesta" + "Guardar respuesta": queda en el historial interno de la queja; NO se envía al empleado (el sistema no notifica al autor). Si hay que responderle, se hace por fuera (y solo si no es anónima).
+- "Respuesta para el empleado" + "Guardar y avisar al empleado": queda en el historial de la queja y el empleado recibe un aviso en la app. En una queja anónima (o externa) el botón dice "Guardar nota interna": la respuesta queda en el historial pero no le llega a nadie.
 - El "Historial" de la queja registra la entrada, cada movimiento con su nota y cada respuesta. "Eliminar" borra la queja y su historial.
 
-## Gestión de Encuestas
+## Gestionar encuestas
 - "+ Nueva encuesta": "Título *", "Descripción", preguntas (Texto corto, Texto largo, Opción única, Opción múltiple, Escala 1-5; casilla "Obligatoria"; en las de opción al menos 2 opciones), "¿Por dónde se responde?": "Generar enlace público" y/o "Destinatarios en la app" (usuarios activos). Botones "Guardar como borrador" (no envía nada) o "Crear y enviar" (publica y manda una notificación en la app y un correo a cada destinatario; exige destinatarios o enlace).
 - Los guardias sin usuario responden por el enlace público. Si se quiere saber quién respondió por enlace, se agrega una pregunta de nombre o cédula.
 - Filtros: búsqueda, estado (Publicadas, Cerradas, Borrador), medio (enlace o app). Columnas: Encuesta, Llega por (App/Enlace), Estado (Borrador/Activa/Cerrada), Respuestas (respondidas/destinatarios).
@@ -250,8 +250,8 @@ Hay un solo listado de personal, que mantiene RRHH: Operaciones → "Guardias" y
 - "¿Cómo agrego a una persona nueva?": Listado de Guardias → "Nueva persona" (apellidos y nombres, cargo, fecha de ingreso; el cargo decide si es personal de seguridad o administrativo; los cargos se editan en Configuración → "Cargos y áreas").
 - "¿Dónde veo la rotación de personal?": Recursos Humanos → Dashboard → pestaña "Resumen del mes": ingresos, salidas, balance, rotación bruta y neta (el fin de proyecto con el cliente no cuenta en la neta), salidas por motivo, reparto por provincia/área/proyecto y avance de la documentación digital; se exporta a Excel.
 - "¿Por qué un documento sale vencido?": su requisito tiene duración y la fecha de vencimiento ya pasó; se actualiza subiendo el nuevo documento y definiendo la nueva fecha.
-- "¿Cómo envío una encuesta a los guardias?": Gestión de Encuestas → "+ Nueva encuesta" → marcar "Generar enlace público" → "Crear y enviar" → "Copiar enlace público" y compartirlo (WhatsApp, correo).
-- "¿Cómo respondo una queja?": abrirla en Gestión de Quejas y moverla de etapa con nota; la "Respuesta" es interna, al empleado no le llega.`;
+- "¿Cómo envío una encuesta a los guardias?": Gestionar encuestas → "+ Nueva encuesta" → marcar "Generar enlace público" → "Crear y enviar" → "Copiar enlace público" y compartirlo (WhatsApp, correo).
+- "¿Cómo respondo una queja?": abrirla en Gestionar quejas, escribir la "Respuesta para el empleado" y pulsar "Guardar y avisar al empleado" (si la queja es anónima no hay a quién avisar), o moverla de etapa con nota.`;
 
 const VENTAS = `# Ventas y CRM — guía detallada
 

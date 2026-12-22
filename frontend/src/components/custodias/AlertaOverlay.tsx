@@ -66,7 +66,7 @@ function Franja({ grupos, sonido, silenciadaHasta, onExpandir, onSilenciar, onRe
           <button type="button" className="monitoreo-franja-btn" onClick={onReactivar}><Volume2 size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Reactivar sonido</span></button>
         ) : (
           <button type="button" className="monitoreo-franja-btn" onClick={onSilenciar} title="La sirena calla 5 minutos; una alarma nueva la vuelve a activar" aria-label="Silenciar 5 minutos">
-            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Silenciar 5 min</span>
+            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta"><span className="franja-largo">Silenciar 5 min</span><span className="franja-corto">Silenciar</span></span>
           </button>
         )}
       </div>

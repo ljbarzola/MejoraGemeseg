@@ -110,16 +110,19 @@ body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-al
   /* En celular la franja ocupa la misma banda de 56 px de arriba donde ya van el botón del menú (izquierda) y la campana
      (derecha). Esos botones NO se mueven: la franja les deja su lugar a los lados, cabe en el ancho y no deja hueco blanco
      debajo. Lleva texto («1 alarma sin atender», «Ver», «Monitoreo»); solo el sonido va con ícono. */
-  .monitoreo-franja { left: 0; height: 56px; z-index: 250; padding: 0 66px 0 60px; gap: 6px; }
+  /* Dos renglones: arriba el texto, entre el botón del menú y la campana (que están fijos en la banda de 56 px y NO se
+     mueven); abajo los botones, todos con su nombre, que no dejan nada tapado ni cortado. */
+  .monitoreo-franja { left: 0; height: 92px; z-index: 250; padding: 0 12px 10px; gap: 0; flex-wrap: wrap; align-content: flex-start; }
   .monitoreo-franja-guias, .monitoreo-franja .monitoreo-campana { display: none; }
-  /* Si el sonido está bloqueado, el botón que importa es «Activar sonido»: «Silenciar» sobra y no cabe. */
+  .monitoreo-franja-texto { flex: 1 1 100%; height: 56px; display: flex; align-items: center; box-sizing: border-box; padding: 0 56px 0 52px; white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
+  .monitoreo-franja-texto strong { font-size: 0.86rem; }
+  .monitoreo-franja-botones { flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
+  /* Si el sonido está bloqueado, el botón que importa es «Activar sonido»: «Silenciar» sobra. */
   .monitoreo-franja-botones:has(.monitoreo-franja-btn--aviso) .monitoreo-franja-btn:last-child { display: none; }
-  .monitoreo-franja-texto { white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
-  .monitoreo-franja-texto strong { font-size: 0.74rem; }
-  .monitoreo-franja-etiqueta, .franja-largo { display: none; }
+  .franja-largo { display: none; }
   .franja-corto { display: inline; }
-  .monitoreo-franja-btn { padding: 0 8px; height: 30px; }
-  body.monitoreo-franja-activa .main-content { padding-top: 56px; }
+  .monitoreo-franja-btn { padding: 0 10px; height: 32px; font-size: 0.8rem; }
+  body.monitoreo-franja-activa .main-content { padding-top: 92px; }
   /* Ventana completa en celular: cabe en la pantalla, con su botón «Minimizar» siempre a la vista. */
   .monitoreo-alarma-capa { padding: 10px; }
   .monitoreo-alarma-tarjeta { max-height: calc(100dvh - 20px); }

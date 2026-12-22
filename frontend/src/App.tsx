@@ -701,7 +701,7 @@ function AppInner() {
             RRHH, en /rrhh/quejas/gestion. */}
         <Route path="/rrhh/quejas" element={<ProtectedLayout><SectionRoute section="QUEJAS"><ComplaintsPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/quejas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><ComplaintsManagementPage /></SectionRoute></ProtectedLayout>} />
-        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Buzón de Quejas:
+        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Enviar una queja:
             cualquier empleado con cuenta puede tener encuestas pendientes. */}
         <Route path="/rrhh/encuestas" element={<ProtectedLayout><SectionRoute section="ENCUESTAS"><SurveysPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/encuestas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><SurveyManagementPage /></SectionRoute></ProtectedLayout>} />

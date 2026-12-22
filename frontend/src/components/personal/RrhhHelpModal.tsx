@@ -50,7 +50,7 @@ const AYUDA: AyudaContenido = {
     },
   ],
   tambien: {
-    texto: 'Personal Administrativo (misma revisión de documentos, para el personal de oficina), Capacitaciones, Buzón de Quejas y Sugerencias y Encuestas funcionan aparte y no dependen de los pasos de arriba.',
+    texto: 'Personal Administrativo (misma revisión de documentos, para el personal de oficina), Capacitaciones, Enviar una queja o sugerencia y Encuestas funcionan aparte y no dependen de los pasos de arriba.',
   },
 };
 

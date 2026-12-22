@@ -13,7 +13,7 @@ const SECTION_META: Record<string, { icon: string; desc: string }> = {
   CACAO: { icon: '🫘', desc: 'Módulo completo de inventario de cacao' },
   COMPANY_SETTINGS: { icon: '🎨', desc: 'Configuración de marca y colores' },
   COMPANIES: { icon: '🏢', desc: 'Gestión de empresas del plataforma' },
-  QUEJAS: { icon: '📮', desc: 'Buzón de Quejas y Sugerencias. Si la empresa lo tiene, lo ve toda su gente' },
+  QUEJAS: { icon: '📮', desc: 'Enviar una queja o sugerencia. Si la empresa lo tiene, lo ve toda su gente' },
   ENCUESTAS: { icon: '📝', desc: 'Encuestas. Si la empresa las tiene, las ve toda su gente' },
   RRHH: { icon: '👤', desc: 'Reclutamiento, contratos, capacitaciones, quejas y encuestas' },
   VENTAS: { icon: '💼', desc: 'Leads, visitas, metas y contratos de venta' },

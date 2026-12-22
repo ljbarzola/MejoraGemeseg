@@ -19,9 +19,16 @@ export default function DescartarCambiosGlobal() {
   useEffect(() => {
     marcarDialogoDescartar(!!pendiente);
     if (!pendiente) return;
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') setPendiente(null); };
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
+    // Esc dentro del aviso equivale a «Seguir editando». Va en la fase de captura y detiene el evento para que la
+    // ventana que está debajo (que también escucha Esc) no se cierre ni se descarte lo escrito.
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      setPendiente(null);
+    };
+    window.addEventListener('keydown', alTeclear, true);
+    return () => window.removeEventListener('keydown', alTeclear, true);
   }, [pendiente]);
 
   if (!pendiente) return null;

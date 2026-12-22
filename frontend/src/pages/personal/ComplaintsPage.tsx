@@ -52,7 +52,7 @@ export default function ComplaintsPage() {
   return (
     <div className="page-container">
       <RrhhPageHeader
-        title="Buzón de Quejas y Sugerencias"
+        title="Enviar una queja o sugerencia"
         description="Cuéntanos lo que no está funcionando o lo que se puede mejorar. Puedes enviarlo identificado o de forma anónima."
       />
 

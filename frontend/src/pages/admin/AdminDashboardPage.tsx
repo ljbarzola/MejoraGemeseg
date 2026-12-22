@@ -114,6 +114,14 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (formError === MENSAJE_REVISA && Object.values(camposError).every((v) => !v)) setFormError('');
   }, [camposError, formError]);
+  // Cualquier cambio en el formulario (también si el aviso vino del servidor, p. ej. «ese correo ya existe») quita el aviso rojo
+  // de arriba: la persona ya está corrigiendo, y un aviso viejo se leería como que sigue mal.
+  const formDataRef = useRef<string | null>(null);
+  useEffect(() => {
+    const firma = JSON.stringify(formData);
+    if (formDataRef.current !== null && formDataRef.current !== firma) setFormError('');
+    formDataRef.current = firma;
+  }, [formData]);
   const [formLoading, setFormLoading] = useState(false);
   const [confirmandoDesactivar, setConfirmandoDesactivar] = useState<{ id: number; name: string } | null>(null);
   const [showAddLocation, setShowAddLocation] = useState(false);

@@ -260,3 +260,54 @@ textarea::-webkit-resizer {
   .main-content { padding-bottom: 96px; }
 }
 .form-group > .selector-propio { margin-bottom: 12px; }
+
+/* ═════════════ Ronda 4 (2026-12-22) ═════════════ */
+
+/* ───────────── Selector de color propio ───────────── */
+.selector-color { width: 44px; height: 34px; padding: 3px; border: 2px solid #e2e8f0; border-radius: 8px; background: #fff; cursor: pointer; flex: none; transition: border-color 0.2s; }
+.selector-color:hover { border-color: #cbd5e0; }
+.selector-color:focus-visible, .selector-color[aria-expanded="true"] { border-color: var(--azul-claro, #3182ce); outline: none; }
+.selector-color-muestra { display: block; width: 100%; height: 100%; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15); }
+.selector-color-panel {
+  position: fixed; z-index: 2600; width: 224px; box-sizing: border-box; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 10px;
+  background: #fff; border: 1px solid #cbd5e0; border-radius: 12px; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18);
+}
+.selector-color-opcion { height: 28px; border-radius: 6px; border: 1px solid rgba(15, 23, 42, 0.18); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.selector-color-opcion:hover { transform: scale(1.08); }
+.selector-color-opcion:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+.selector-color-ayuda { grid-column: 1 / -1; margin: 2px 0 0; font-size: 0.72rem; color: #718096; }
+
+/* ───────────── Menú plegado: submenú flotante de cada módulo ───────────── */
+.sidebar-flyout {
+  position: fixed; left: 64px; z-index: 210; min-width: 230px; max-width: 290px; max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box;
+  background: var(--azul-oscuro); color: #fff; padding: 8px 8px 10px; border-radius: 0 12px 12px 0; box-shadow: 8px 8px 24px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-left: 0; scrollbar-width: thin;
+}
+.sidebar-flyout-titulo { padding: 6px 12px 8px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.6); border-bottom: 1px solid rgba(255, 255, 255, 0.12); margin-bottom: 6px; }
+.sidebar-flyout .sidebar-link { width: 100%; }
+.sidebar-flyout .sidebar-link-sub { padding-left: 12px !important; }
+.sidebar-flyout .sidebar-link-sub.sidebar-link-active { padding-left: 9px !important; }
+@media (max-width: 768px) { .sidebar-flyout { display: none; } }
+
+/* ───────────── Etapas de quejas: cada acción con su nombre ───────────── */
+.etapa-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #4a5568; font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.etapa-btn:hover { background: #f7fafc; border-color: #cbd5e0; }
+.etapa-btn--activo { background: #fffbeb; border-color: #f6e05e; color: #744210; cursor: default; }
+.etapa-btn--quitar { color: #c53030; border-color: #fed7d7; }
+.etapa-btn--quitar:hover { background: #fff5f5; border-color: #feb2b2; }
+.etapa-cierra { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; color: #4a5568; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.etapa-icono { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #4a5568; cursor: pointer; padding: 0; }
+.etapa-icono:hover:not(:disabled) { background: #f7fafc; border-color: #cbd5e0; }
+.etapa-icono:disabled { opacity: 0.35; cursor: default; }
+
+/* ───────────── Celular: pista de que el menú sigue más abajo ───────────── */
+@media (max-width: 768px) {
+  /* Sombra que aparece arriba/abajo del menú mientras haya más entradas fuera de la vista (se quita sola al llegar al borde). */
+  .sidebar-mobile-open .sidebar-nav {
+    background:
+      linear-gradient(var(--azul-oscuro) 30%, rgba(0, 0, 0, 0)) center top / 100% 38px no-repeat local,
+      linear-gradient(rgba(0, 0, 0, 0), var(--azul-oscuro) 70%) center bottom / 100% 38px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0)) center top / 100% 16px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0)) center bottom / 100% 16px no-repeat scroll;
+  }
+}

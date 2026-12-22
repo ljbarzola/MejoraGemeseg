@@ -1,4 +1,4 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getUser, removeToken } from '../../services/auth.service';
 import { useCompany } from '../../contexts/ThemeContext';
@@ -65,13 +65,63 @@ export default function Sidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   // Con el menú plegado (solo íconos), el nombre de cada entrada se ve al pasar el mouse o al enfocarla con el teclado.
   const [pista, setPista] = useState<{ texto: string; top: number } | null>(null);
-  const pistaDe = (texto: string) => (collapsed ? {
-    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }),
-    onMouseLeave: () => setPista(null),
-    onFocus: (e: React.FocusEvent<HTMLElement>) => setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }),
-    onBlur: () => setPista(null),
-  } : {});
-  useEffect(() => { if (!collapsed) setPista(null); }, [collapsed]);
+  // Con el menú plegado, un módulo con submenú abre al pasar el mouse (o al enfocarlo con el teclado) un submenú
+  // flotante con sus pantallas. Se mueve el mouse hacia él sin que se cierre (breve espera antes de cerrar).
+  const [flyout, setFlyout] = useState<{ clave: string; top: number } | null>(null);
+  const [flyoutTop, setFlyoutTop] = useState<number | null>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const disparadorRef = useRef<HTMLElement | null>(null);
+  const cierreRef = useRef<number | undefined>(undefined);
+  const ignorarFocoRef = useRef(false); // al volver el foco al módulo tras Esc, el submenú no debe reabrirse
+  const cancelarCierre = () => { if (cierreRef.current) window.clearTimeout(cierreRef.current); };
+  const cerrarPronto = () => { cancelarCierre(); cierreRef.current = window.setTimeout(() => setFlyout(null), 180); };
+  const abrirFlyout = (clave: string, el: HTMLElement) => {
+    cancelarCierre();
+    disparadorRef.current = el;
+    setPista(null);
+    setFlyoutTop(null);
+    setFlyout({ clave, top: el.getBoundingClientRect().top });
+  };
+  const pistaDe = (texto: string, grupo?: string) => {
+    if (!collapsed) return {};
+    if (grupo) {
+      return {
+        'aria-haspopup': 'true' as const,
+        'aria-expanded': flyout?.clave === grupo,
+        onMouseEnter: (e: React.MouseEvent<HTMLElement>) => abrirFlyout(grupo, e.currentTarget),
+        onMouseLeave: cerrarPronto,
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          if (ignorarFocoRef.current) { ignorarFocoRef.current = false; return; }
+          abrirFlyout(grupo, e.currentTarget);
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (!flyoutRef.current?.contains(e.relatedTarget as Node | null)) cerrarPronto();
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+          if (e.key === 'Escape') { setFlyout(null); return; }
+          const haciaElSubmenu = e.key === 'ArrowRight' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey);
+          if (!haciaElSubmenu || flyout?.clave !== grupo) return;
+          const primero = flyoutRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+          if (primero) { e.preventDefault(); primero.focus(); }
+        },
+      };
+    }
+    return {
+      onMouseEnter: (e: React.MouseEvent<HTMLElement>) => { setFlyout(null); setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); },
+      onMouseLeave: () => setPista(null),
+      onFocus: (e: React.FocusEvent<HTMLElement>) => { setFlyout(null); setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); },
+      onBlur: () => setPista(null),
+    };
+  };
+  useEffect(() => { if (!collapsed) { setPista(null); setFlyout(null); } }, [collapsed]);
+  useEffect(() => { setFlyout(null); }, [location.pathname]);
+  useEffect(() => () => cancelarCierre(), []);
+  // Que el submenú flotante no se salga por abajo de la pantalla.
+  useLayoutEffect(() => {
+    if (!flyout || !flyoutRef.current) return;
+    const alto = flyoutRef.current.offsetHeight;
+    setFlyoutTop(Math.max(8, Math.min(flyout.top, window.innerHeight - alto - 8)));
+  }, [flyout]);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [custodiosOpen, setCustodiosOpen] = useState(false);
   const [ventasOpen, setVentasOpen] = useState(false);
@@ -147,8 +197,8 @@ export default function Sidebar() {
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
     // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente. Son lo que ve
     // quien ENVÍA o RESPONDE; las de Recursos Humanos («Gestión de…») son para quien las atiende.
-    { label: 'Buzón de Quejas', titulo: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS'), exacto: true },
-    { label: 'Mis encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS'), exacto: true },
+    { label: 'Enviar una queja', titulo: 'Enviar una queja o sugerencia', path: '/rrhh/quejas', icon: '📨', show: canView('QUEJAS'), exacto: true },
+    { label: 'Mis encuestas', path: '/rrhh/encuestas', icon: '☑️', show: canView('ENCUESTAS'), exacto: true },
     { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') },
     { label: 'Administración', path: '/admin', icon: '👥', show: canView('ADMIN') },
     { label: 'Empresas', path: '/admin/companies', icon: '🏢', show: isSuperAdmin && canView('COMPANIES') },
@@ -188,8 +238,8 @@ export default function Sidebar() {
     { label: 'Reclutamiento', path: '/rrhh/reclutamiento', icon: '🎯' },
     { label: 'Personal Administrativo', path: '/rrhh/administrativo', icon: '📋' },
     { label: 'Capacitaciones', path: '/rrhh/capacitaciones', icon: '🎓' },
-    { label: 'Gestión de Quejas', titulo: 'Gestión de Quejas y Sugerencias', path: '/rrhh/quejas/gestion', icon: '📮' },
-    { label: 'Gestión de Encuestas', path: '/rrhh/encuestas/gestion', icon: '📝' },
+    { label: 'Gestionar quejas', titulo: 'Gestionar quejas y sugerencias', path: '/rrhh/quejas/gestion', icon: '📥' },
+    { label: 'Gestionar encuestas', path: '/rrhh/encuestas/gestion', icon: '🗳️' },
   ];
 
   const custodiosItems = [
@@ -364,6 +414,28 @@ export default function Sidebar() {
   // Dentro de un submenú se marca UN solo ítem: el de la ruta más específica. Sin esto,
   // «Dashboard» (/ventas) quedaba marcado también en /ventas/leads, porque es prefijo de ella;
   // lo mismo pasaba con «Lista de Operaciones» (/custodias) y sus hermanas.
+  // Lo que muestra el submenú flotante del menú plegado: las mismas pantallas que el menú abierto (RRHH junta «Guardias»).
+  const datosFlyout: Record<string, { titulo: string; items: SubItem[] }> = {
+    gerencia: { titulo: 'Gerencia', items: gerenciaSubItems },
+    rrhh: {
+      titulo: 'Recursos Humanos',
+      items: [
+        ...personalMainItems,
+        ...custodiosItems.map((c, i) => (i === 0 ? { ...c, grupo: 'Guardias' } : c)),
+        { label: 'Configuración', path: '/rrhh/configuracion', icon: '⚙️', separadorAntes: true },
+      ],
+    },
+    contabilidad: { titulo: 'Contabilidad', items: contabilidadSubItems },
+    ventas: { titulo: 'Ventas y CRM', items: ventasItems },
+    cacao: { titulo: 'Cacao', items: cacaoItems },
+    operaciones: { titulo: 'Operaciones', items: operacionesItems },
+    custodias: { titulo: 'Custodias', items: custodiasItems },
+    contratacion: { titulo: 'Contratación Pública', items: contratacionPublicaItems },
+    sistemas: { titulo: 'Sistemas', items: sistemasSubItems },
+    marketing: { titulo: 'Marketing', items: marketingSubItems },
+    bitacora: { titulo: 'Bitácora', items: bitacoraItems },
+  };
+
   const renderSubItems = (items: SubItem[], depth: number = 0) => {
     const activePath = items
       .filter((i) => isActive(i.path))
@@ -465,7 +537,7 @@ export default function Sidebar() {
                   if (!gerenciaOpen) navigate('/gerencia');
                 }
               }}
-              {...pistaDe('Gerencia')}
+              {...pistaDe('Gerencia', 'gerencia')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -496,7 +568,7 @@ export default function Sidebar() {
                   if (!personalOpen) navigate('/rrhh');
                 }
               }}
-              {...pistaDe('Recursos Humanos')}
+              {...pistaDe('Recursos Humanos', 'rrhh')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -547,7 +619,7 @@ export default function Sidebar() {
                   if (!contabilidadOpen) navigate('/contabilidad');
                 }
               }}
-              {...pistaDe('Contabilidad')}
+              {...pistaDe('Contabilidad', 'contabilidad')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -580,7 +652,7 @@ export default function Sidebar() {
                   setVentasOpen(!ventasOpen);
                 }
               }}
-              {...pistaDe('Ventas')}
+              {...pistaDe('Ventas', 'ventas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -614,7 +686,7 @@ export default function Sidebar() {
                   if (!cacaoOpen) navigate('/cacao');
                 }
               }}
-              {...pistaDe('Cacao')}
+              {...pistaDe('Cacao', 'cacao')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -648,7 +720,7 @@ export default function Sidebar() {
                   if (!operacionesOpen) navigate(inicioOperaciones);
                 }
               }}
-              {...pistaDe('Operaciones')}
+              {...pistaDe('Operaciones', 'operaciones')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -682,7 +754,7 @@ export default function Sidebar() {
                   if (!custodiasOpen) navigate(inicioCustodias);
                 }
               }}
-              {...pistaDe('Custodias')}
+              {...pistaDe('Custodias', 'custodias')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -716,7 +788,7 @@ export default function Sidebar() {
                   if (!contratacionPublicaOpen) navigate('/contratacion-publica');
                 }
               }}
-              {...pistaDe('Contratación Pública')}
+              {...pistaDe('Contratación Pública', 'contratacion')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -750,7 +822,7 @@ export default function Sidebar() {
                   if (!sistemasOpen) navigate(sistemasInicio);
                 }
               }}
-              {...pistaDe('Sistemas')}
+              {...pistaDe('Sistemas', 'sistemas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -784,7 +856,7 @@ export default function Sidebar() {
                   if (!marketingOpen) navigate('/marketing');
                 }
               }}
-              {...pistaDe('Marketing')}
+              {...pistaDe('Marketing', 'marketing')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -815,7 +887,7 @@ export default function Sidebar() {
                   if (!bitacoraOpen && !isBitacoraActive) navigate(bitacoraItems[0].path);
                 }
               }}
-              {...pistaDe('Bitácora')}
+              {...pistaDe('Bitácora', 'bitacora')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -861,6 +933,31 @@ export default function Sidebar() {
       </div>
     </aside>
     {collapsed && pista && <div className="sidebar-pista" role="tooltip" style={{ top: pista.top }}>{pista.texto}</div>}
+    {collapsed && flyout && datosFlyout[flyout.clave] && (
+      <div
+        ref={flyoutRef}
+        className="sidebar-flyout"
+        role="navigation"
+        aria-label={datosFlyout[flyout.clave].titulo}
+        style={{ top: flyoutTop ?? flyout.top, visibility: flyoutTop === null ? 'hidden' : 'visible' }}
+        onMouseEnter={cancelarCierre}
+        onMouseLeave={cerrarPronto}
+        onBlur={(e) => {
+          if (!flyoutRef.current?.contains(e.relatedTarget as Node | null) && e.relatedTarget !== disparadorRef.current) cerrarPronto();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            ignorarFocoRef.current = true;
+            setFlyout(null);
+            disparadorRef.current?.focus();
+          }
+        }}
+      >
+        <div className="sidebar-flyout-titulo">{datosFlyout[flyout.clave].titulo}</div>
+        {renderSubItems(datosFlyout[flyout.clave].items)}
+      </div>
+    )}
     </>
   );
 }

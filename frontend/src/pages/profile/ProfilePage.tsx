@@ -4,6 +4,7 @@ import { getMe, getUserPreference, setUserPreference, updateMyPhone } from '../.
 import type { ProfileData } from '../../services/user.service';
 import { useToast } from '../../contexts/ToastContext';
 import ChangePasswordModal from './ChangePasswordModal';
+import Selector from '../../components/common/Selector';
 import { errorTelefono } from '../../utils/telefono';
 import { usePerm } from '../../contexts/PermissionsContext';
 
@@ -249,9 +250,9 @@ export default function ProfilePage() {
         </div>
 
         <div className="profile-tools-section">
-          <h2 className="profile-tools-title">Herramientas asignadas ({profile.toolAssignments.length})</h2>
+          <h2 className="profile-tools-title">Equipos y programas asignados ({profile.toolAssignments.length})</h2>
           {profile.toolAssignments.length === 0 ? (
-            <div className="profile-tools-empty">No tienes herramientas asignadas</div>
+            <div className="profile-tools-empty">No tienes equipos ni programas asignados</div>
           ) : (
             <div className="profile-tools-grid">
               {profile.toolAssignments.map((ta) => (
@@ -293,16 +294,16 @@ export default function ProfilePage() {
                         <div className="profile-option-hint" style={{ margin: 0 }}>{t.detalle}</div>
                       </td>
                       <td>
-                        <select
-                          className="filter-select select-propio"
+                        <Selector
                           aria-label={`Cómo recibir: ${t.titulo}`}
                           value={avisosCorreo[t.clave] ? 'correo' : 'app'}
                           disabled={guardandoAviso !== null}
-                          onChange={(e) => cambiarAviso(t.clave, e.target.value === 'correo')}
-                        >
-                          <option value="app">Solo en la app</option>
-                          <option value="correo">En la app y por correo</option>
-                        </select>
+                          onChange={(v) => cambiarAviso(t.clave, v === 'correo')}
+                          options={[
+                            { value: 'app', label: 'Solo en la app' },
+                            { value: 'correo', label: 'En la app y por correo' },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}

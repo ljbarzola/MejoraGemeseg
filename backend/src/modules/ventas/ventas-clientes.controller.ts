@@ -38,7 +38,7 @@ export class VentasClientesController {
 
   // Sin @Section a propósito: cualquier empleado autenticado debe poder
   // referir un cliente potencial, tenga o no acceso al módulo Ventas (mismo
-  // motivo que Buzón de Quejas / Sistemas-tickets).
+  // motivo que Enviar una queja / Sistemas-tickets).
   @Post('referir')
   referir(@Req() req: any, @Body() dto: CreateReferralDto) {
     return this.clientesService.createReferral(

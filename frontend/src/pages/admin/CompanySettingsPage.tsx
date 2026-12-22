@@ -11,6 +11,8 @@ import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
 import CorreoEnvioPanel, { type ControlCorreoEnvio } from '../../components/personal/CorreoEnvioPanel';
 import { useToast } from '../../contexts/ToastContext';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import SelectorColor from '../../components/common/SelectorColor';
 
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
@@ -20,6 +22,7 @@ export default function CompanySettingsPage() {
   const { canWrite } = usePerm();
   const soloLectura = !canWrite('COMPANY_SETTINGS');
   const [avisoSoloAdmin, setAvisoSoloAdmin] = useState('');
+  const [preguntaDescartar, setPreguntaDescartar] = useState(false);
   const { showToast } = useToast();
   // El correo de envío se guarda con el mismo botón «Guardar cambios» de la página (un solo guardar).
   const correoRef = useRef<ControlCorreoEnvio | null>(null);
@@ -95,6 +98,27 @@ export default function CompanySettingsPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // ¿Hay algo escrito o cambiado sin guardar? (colores, RUC, representante, logo nuevo o el correo de envío)
+  const hayCambios = () => {
+    if (!company) return false;
+    return (
+      logoFile !== null ||
+      form.primaryColor !== company.primaryColor ||
+      form.secondaryColor !== company.secondaryColor ||
+      form.accentColor !== company.accentColor ||
+      form.bgColor !== company.bgColor ||
+      form.textColor !== company.textColor ||
+      ruc !== (company.ruc || '') ||
+      representanteLegal !== (company.representanteLegal || '') ||
+      !!correoRef.current?.sucio
+    );
+  };
+
+  const alCancelar = () => {
+    if (!soloLectura && hayCambios()) setPreguntaDescartar(true);
+    else navigate('/dashboard');
   };
 
   const reintentar = () => {
@@ -256,12 +280,12 @@ export default function CompanySettingsPage() {
               { key: 'textColor', label: 'Color de texto' },
             ].map(({ key, label }) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <input
-                  type="color"
-                  onClick={bloquear('cambie los colores de la empresa')}
+                <SelectorColor
+                  aria-label={label}
                   value={(form as any)[key]}
-                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  style={{ width: 40, height: 32, border: 'none', cursor: 'pointer', borderRadius: 6 }}
+                  bloqueado={soloLectura}
+                  onBloqueado={bloquear('cambie los colores de la empresa')}
+                  onChange={(hex) => setForm({ ...form, [key]: hex })}
                 />
                 <label style={{ fontSize: '0.85rem', color: '#64748b', flex: 1 }}>{label}</label>
                 <input
@@ -317,7 +341,7 @@ export default function CompanySettingsPage() {
         <div className="admin-section" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 4px' }}>Datos legales</h3>
           <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 16px' }}>
-            Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) cuando la plantilla tiene las variables «RUC de la empresa» o «Representante legal».
+            Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) en los espacios de «RUC de la empresa» y «Representante legal».
           </p>
           <div className="mi-empresa-cols mi-empresa-cols--legal" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="form-group">
@@ -364,7 +388,7 @@ export default function CompanySettingsPage() {
         </div>
 
         <div className="mi-empresa-acciones" style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn-secondary" onClick={() => navigate('/dashboard')}>
+          <button className="btn-secondary" onClick={alCancelar}>
             {soloLectura ? 'Volver' : 'Cancelar'}
           </button>
           <button
@@ -376,6 +400,17 @@ export default function CompanySettingsPage() {
           </button>
         </div>
       </div>
+      {preguntaDescartar && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Hay cambios sin guardar en Mi Empresa. Si sales ahora, se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setPreguntaDescartar(false); navigate('/dashboard'); }}
+          onCancel={() => setPreguntaDescartar(false)}
+        />
+      )}
       {avisoSoloAdmin && (
         <SoloAdminDialog accion={avisoSoloAdmin} onClose={() => setAvisoSoloAdmin('')} />
       )}

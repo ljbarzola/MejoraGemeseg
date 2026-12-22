@@ -8,6 +8,7 @@ import {
   type ComplaintStage,
 } from '../../services/personal.service';
 import ConfirmDialog from '../common/ConfirmDialog';
+import SelectorColor from '../common/SelectorColor';
 
 interface Props {
   onClose: () => void;
@@ -164,14 +165,14 @@ export default function ComplaintStagesConfigModal({ onClose, onChanged }: Props
   return (
     <>
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: '560px' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Etapas del proceso de quejas y sugerencias</h3>
-          <button className="modal-close" onClick={onClose}><X size={16} /></button>
+          <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="modal-body">
           <p style={{ fontSize: '0.82rem', color: '#718096', margin: '0 0 14px' }}>
-            Estas son las columnas del tablero de gestión. La etapa marcada con la estrella es la etapa inicial: toda queja nueva se crea ahí.
+            Estas son las columnas del tablero. Toda queja nueva entra en la etapa «Inicial». Marca «Cierra el caso» en la etapa donde la queja ya se considera resuelta.
           </p>
 
           {error && <div className="form-error" ref={errorRef} style={{ marginBottom: '14px' }}>{error}</div>}
@@ -186,37 +187,37 @@ export default function ComplaintStagesConfigModal({ onClose, onChanged }: Props
                 <div style={{ marginBottom: '16px' }}>
                   {sortedStages.map((stage, idx) => (
                     <div key={stage.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
-                      <input
-                        type="color"
+                      <SelectorColor
+                        aria-label={`Color de la columna ${stage.label}`}
                         value={stage.color}
-                        onChange={(e) => handleColorChange(stage, e.target.value)}
-                        style={{ width: '28px', height: '28px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
-                        title="Color de la columna"
+                        onChange={(hex) => handleColorChange(stage, hex)}
                       />
                       <input
                         type="text"
                         defaultValue={stage.label}
                         onBlur={(e) => handleRename(stage, e.target.value)}
-                        style={{ flex: 1, padding: '6px 8px', border: '2px solid #e2e8f0', borderRadius: '6px', fontSize: '0.85rem' }}
+                        style={{ flex: 1, minWidth: 0, padding: '6px 8px', border: '2px solid #e2e8f0', borderRadius: '6px', fontSize: '0.85rem' }}
                       />
                       <button
+                        type="button"
+                        className={`etapa-btn${stage.isInitial ? ' etapa-btn--activo' : ''}`}
                         onClick={() => handleSetInitial(stage)}
-                        title={stage.isInitial ? 'Etapa inicial' : 'Marcar como inicial'}
-                        style={{ background: 'none', border: 'none', cursor: stage.isInitial ? 'default' : 'pointer', color: stage.isInitial ? '#d69e2e' : '#cbd5e0' }}
+                        aria-pressed={stage.isInitial}
+                        title={stage.isInitial ? 'Aquí entran las quejas nuevas' : 'Hacer que las quejas nuevas entren en esta etapa'}
                       >
-                        <Star size={16} fill={stage.isInitial ? '#d69e2e' : 'none'} />
+                        <Star size={13} fill={stage.isInitial ? '#d69e2e' : 'none'} aria-hidden="true" /> {stage.isInitial ? 'Inicial' : 'Hacer inicial'}
                       </button>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.72rem', color: '#718096', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                        <input className="check-propio" type="checkbox" checked={stage.isFinal} onChange={() => handleToggleFinal(stage)} /> Final
+                      <label className="etapa-cierra" title="Las quejas que llegan a esta etapa se consideran resueltas">
+                        <input className="check-propio" type="checkbox" checked={stage.isFinal} onChange={() => handleToggleFinal(stage)} /> Cierra el caso
                       </label>
-                      <button onClick={() => handleMove(stage, -1)} disabled={idx === 0} style={{ background: 'none', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? '#e2e8f0' : '#a0aec0' }}>
-                        <ArrowUp size={14} />
+                      <button type="button" className="etapa-icono" onClick={() => handleMove(stage, -1)} disabled={idx === 0} title="Subir una posición" aria-label={`Subir ${stage.label}`}>
+                        <ArrowUp size={15} />
                       </button>
-                      <button onClick={() => handleMove(stage, 1)} disabled={idx === sortedStages.length - 1} style={{ background: 'none', border: 'none', cursor: idx === sortedStages.length - 1 ? 'default' : 'pointer', color: idx === sortedStages.length - 1 ? '#e2e8f0' : '#a0aec0' }}>
-                        <ArrowDown size={14} />
+                      <button type="button" className="etapa-icono" onClick={() => handleMove(stage, 1)} disabled={idx === sortedStages.length - 1} title="Bajar una posición" aria-label={`Bajar ${stage.label}`}>
+                        <ArrowDown size={15} />
                       </button>
-                      <button onClick={() => handleDelete(stage)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#cbd5e0' }}>
-                        <Trash2 size={15} />
+                      <button type="button" className="etapa-btn etapa-btn--quitar" onClick={() => handleDelete(stage)} title="Quitar esta etapa" aria-label={`Quitar ${stage.label}`}>
+                        <Trash2 size={13} aria-hidden="true" /> Quitar
                       </button>
                     </div>
                   ))}
@@ -226,12 +227,7 @@ export default function ComplaintStagesConfigModal({ onClose, onChanged }: Props
               <div style={{ paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
                 <p style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: '0 0 8px' }}>Agregar etapa nueva</p>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input
-                    type="color"
-                    value={newColor}
-                    onChange={(e) => setNewColor(e.target.value)}
-                    style={{ width: '28px', height: '28px', border: 'none', padding: 0, background: 'none', cursor: 'pointer' }}
-                  />
+                  <SelectorColor aria-label="Color de la etapa nueva" value={newColor} onChange={setNewColor} />
                   <input
                     type="text"
                     value={newLabel}

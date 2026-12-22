@@ -11,6 +11,7 @@ import {
 import { usePerm } from '../../contexts/PermissionsContext';
 import PanelConfig, { SinGuardar } from './PanelConfig';
 import PruebaCorreoModal from './PruebaCorreoModal';
+import Selector from '../common/Selector';
 
 /** `GENERAL` es la casilla de toda la empresa (Mi Empresa); las demás son la de cada módulo. */
 export type ModuloPanelCorreo = ModuloCorreo | 'GENERAL';
@@ -303,11 +304,11 @@ export default function CorreoEnvioPanel({
       </>}
     >
       <h4 style={{ fontSize: '0.88rem', color: 'var(--azul-oscuro)', margin: '0 0 10px' }}>
-        Correo de envío
+        Cuenta desde la que se envía
       </h4>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', marginBottom: 18 }}>
         <div className="form-group" style={{ margin: 0 }}>
-          <label htmlFor={`correo-envio-${modulo}`} style={{ fontSize: '0.8rem' }}>Correo de envío</label>
+          <label htmlFor={`correo-envio-${modulo}`} style={{ fontSize: '0.8rem' }}>Dirección de correo</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <input
               id={`correo-envio-${modulo}`}
@@ -432,7 +433,7 @@ export default function CorreoEnvioPanel({
           <div id={`correo-avanzadas-${modulo}`} style={{ marginTop: 10 }}>
             <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' }}>
               <div className="form-group" style={{ margin: 0 }}>
-                <label htmlFor={`correo-host-${modulo}`} style={{ fontSize: '0.8rem' }}>Servidor</label>
+                <label htmlFor={`correo-host-${modulo}`} style={{ fontSize: '0.8rem' }}>Servidor de correo</label>
                 <input
                   id={`correo-host-${modulo}`}
                   type="text"
@@ -444,21 +445,22 @@ export default function CorreoEnvioPanel({
                 />
               </div>
               <div className="form-group" style={{ margin: 0 }}>
-                <label htmlFor={`correo-puerto-${modulo}`} style={{ fontSize: '0.8rem' }}>Puerto</label>
-                <select
+                <label htmlFor={`correo-puerto-${modulo}`} style={{ fontSize: '0.8rem' }}>Tipo de conexión</label>
+                <Selector
                   id={`correo-puerto-${modulo}`}
+                  aria-label="Tipo de conexión"
                   value={puerto}
                   disabled={!puedeEditar}
-                  onChange={(e) => { setPuerto(e.target.value); cambio(); }}
-                  style={{ fontSize: '0.84rem' }}
-                >
-                  <option value="">Automático (465 y luego 587)</option>
-                  <option value="465">465 (SSL)</option>
-                  <option value="587">587 (STARTTLS)</option>
-                </select>
+                  onChange={(v) => { setPuerto(v); cambio(); }}
+                  options={[
+                    { value: '', label: 'Automática (recomendado)' },
+                    { value: '465', label: 'Segura SSL (puerto 465)' },
+                    { value: '587', label: 'Segura STARTTLS (puerto 587)' },
+                  ]}
+                />
               </div>
               <div className="form-group" style={{ margin: 0 }}>
-                <label htmlFor={`correo-usuario-${modulo}`} style={{ fontSize: '0.8rem' }}>Usuario</label>
+                <label htmlFor={`correo-usuario-${modulo}`} style={{ fontSize: '0.8rem' }}>Usuario de la cuenta</label>
                 <input
                   id={`correo-usuario-${modulo}`}
                   type="text"
@@ -472,8 +474,8 @@ export default function CorreoEnvioPanel({
               </div>
             </div>
             <p style={ayuda}>
-              Solo si la detección falla. Déjalos vacíos para usar el servidor del correo, el puerto que funcione y el mismo correo como usuario.
-              Si escribes un servidor, el correo se envía por servidor de correo y pide contraseña.
+              Solo si el sistema no detecta el correo solo; si no sabes estos datos, pídeselos a quien administra tu correo. Si los dejas vacíos, se usan los del proveedor del correo, la conexión que funcione y el mismo correo como usuario.
+              Si escribes un servidor de correo, se enviará desde ese servidor y pedirá la contraseña de la cuenta.
               {guardado.servidor ? ` Hoy se usa ${guardado.servidor}.` : ''}
             </p>
           </div>
