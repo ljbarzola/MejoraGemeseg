@@ -231,7 +231,7 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
             <Contador titulo="Recibido" valor={enKg ? fmtKg(t.pesoNetoKg) : `${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={enKg ? periodo : `${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'excluida' : 'excluidas'} de la liquidación (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} entregas escritas a mano; el resto llegó importado o escaneado`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`Recepciones con el peso escrito a mano, sin báscula conectada: ${t.manuales} de ${t.entregas}`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
           <p className="cc-dash-nota">Liquidar es calcular lo que se le debe pagar al proveedor por una entrega (el peso recibido menos los descuentos, por su precio) y aprobarlo. «Sin liquidar» son las entregas que todavía no tienen ese cálculo.</p>
 
@@ -463,7 +463,15 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
           {sinFijarKg > 0 ? (
             <div className="cc-por-fijar-cuerpo">
               <p className="cc-por-fijar-cifra">{dinero(data.openFixingValue || 0)}</p>
-              <p className="cc-por-fijar-sub">{fmtKg(sinFijarKg)} pendientes de fijar.</p>
+              <p className="cc-por-fijar-sub">
+                {fmtKg(sinFijarKg)} pendientes de fijar, a su precio provisional.
+                <Ayuda texto="Kilos en bodega por su precio provisional, sin contar el peso que se descuenta por humedad e impurezas (eso no se paga). Es el mismo criterio de valor que Lotes e inventario." />
+              </p>
+              {(data.openFixingBruto || 0) > (data.openFixingValue || 0) + 0.005 && (
+                <p className="cc-por-fijar-sub cc-por-fijar-bruto">
+                  Sin descontar humedad ni impurezas serían {dinero(data.openFixingBruto)} (kilos × precio provisional, como se ve en la lista de Fijaciones).
+                </p>
+              )}
             </div>
           ) : (data.inventoryKgSinPrecio || 0) > 0 || (data.inventoryKgProvisional || 0) > 0 ? (
             // Sin fijaciones pendientes no quiere decir que todo tenga precio: se dice lo que falta (ronda 7).

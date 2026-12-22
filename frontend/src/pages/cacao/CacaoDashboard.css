@@ -19,6 +19,7 @@
 .cc-por-fijar-cuerpo { margin-top: 2px; }
 .cc-por-fijar-cifra { margin: 0; font-size: 1.6rem; font-weight: 700; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; }
 .cc-por-fijar-sub { margin: 2px 0 0; font-size: 0.82rem; color: #718096; }
+.cc-por-fijar-bruto { margin-top: 6px; line-height: 1.4; }
 .cc-por-fijar-cuerpo--vacio { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #f0faf4; color: #276749; font-size: 0.86rem; font-weight: 600; }
 .cc-por-fijar-cuerpo--vacio svg { flex: 0 0 auto; }
 .cc-por-fijar-nota { margin: 12px 0 0; font-size: 0.76rem; line-height: 1.4; color: #718096; }

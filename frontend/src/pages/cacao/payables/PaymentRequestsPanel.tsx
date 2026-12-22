@@ -4,14 +4,16 @@ import {
   getPaymentRequests, authorizePaymentRequest, rejectPaymentRequest, cancelPaymentRequest, payPaymentRequest,
 } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
-import { formatDateEc, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
+import { formatDateEc, apiErrorMessage, PAYMENT_METHOD_LABEL, hoyLocal } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import MotivoDialog from '../MotivoDialog';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import FormModal from '../../../components/common/FormModal';
+import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
-import { Estado, Codigo, type Tono } from '../ui';
+import { Estado, Codigo, Rejilla, Campo, type Tono } from '../ui';
 import '../../../components/common/select-flecha.css';
 
 const ESTADO: Record<string, { label: string; tono: Tono; orden: number }> = {
@@ -198,12 +200,10 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         />
       )}
       {accion?.tipo === 'pagar' && (
-        <ConfirmDialog
-          title="Registrar pago"
-          message={`Se registrará el pago de ${fmt(accion.solicitud.amount)} a ${accion.solicitud.payable?.supplier?.name || 'el proveedor'} (${PAYMENT_METHOD_LABEL[accion.solicitud.method] || accion.solicitud.method}${accion.solicitud.reference ? `, ${accion.solicitud.reference}` : ''}) y se descontará de la cuenta por pagar. ¿Continuar?`}
-          confirmLabel="Sí, registrar pago"
-          onCancel={() => setAccion(null)}
-          onConfirm={() => { const s = accion.solicitud; setAccion(null); ejecutar(() => payPaymentRequest(s.id), 'No se pudo registrar el pago.'); }}
+        <PagarSolicitudModal
+          solicitud={accion.solicitud}
+          onClose={() => setAccion(null)}
+          onPagada={() => { setAccion(null); setError(''); load().then(recargar); }}
         />
       )}
       {accion?.tipo === 'cancelar' && (
@@ -228,5 +228,51 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
+  );
+}
+
+/** «Registrar pago» de una solicitud autorizada: resume lo autorizado y pide la fecha en que se pagó (hoy por defecto). */
+function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any; onClose: () => void; onPagada: () => void }) {
+  const [fecha, setFecha] = useState(hoyLocal());
+  const [fechaInvalida, setFechaInvalida] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function guardar() {
+    if (fechaInvalida || !fecha) { setError('Indica la fecha en que pagaste (día/mes/año).'); return; }
+    if (fecha > hoyLocal()) { setError('La fecha de pago no puede ser futura.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await payPaymentRequest(solicitud.id, fecha);
+      onPagada();
+    } catch (err: any) {
+      setError(apiErrorMessage(err, 'No se pudo registrar el pago. Revisa los datos e inténtalo de nuevo.'));
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <FormModal
+      title="Registrar pago"
+      descripcion="Anota el pago que ya autorizaron; el saldo de la cuenta baja de inmediato."
+      submitLabel="Registrar pago"
+      tamano="sm"
+      className="cc-modal"
+      saving={saving}
+      error={error}
+      onClose={onClose}
+      onSubmit={guardar}
+    >
+      <div className="cp-cuenta-resumen">
+        <strong>{solicitud.payable?.supplier?.name || 'El proveedor'}</strong>
+        <span>Monto autorizado <strong className="cp-cuenta-cifra">{fmt(solicitud.amount)}</strong></span>
+        <span>{PAYMENT_METHOD_LABEL[solicitud.method] || solicitud.method}{solicitud.reference ? ` · ${solicitud.reference}` : ''}</span>
+      </div>
+      <Rejilla>
+        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6} ayuda="El día en que le pagaste. Por defecto, hoy.">
+          <DateInput id="sol-pago-fecha" value={fecha} max={hoyLocal()} onChange={setFecha} onInvalidoChange={setFechaInvalida} />
+        </Campo>
+      </Rejilla>
+    </FormModal>
   );
 }

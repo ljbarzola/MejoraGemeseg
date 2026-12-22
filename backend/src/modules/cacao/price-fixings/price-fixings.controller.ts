@@ -42,6 +42,14 @@ export class CacaoPriceFixingsController {
     return this.service.porFijar(req.user.companyId);
   }
 
+  /** Lotes que no se pueden fijar, con el motivo: la pantalla los explica cuando se busca uno que no está en «por fijar». */
+  @Get('por-fijar/excluidos')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO_PAGOS', 'view')
+  porFijarExcluidos(@Req() req: any) {
+    return this.service.porFijarExcluidos(req.user.companyId);
+  }
+
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)

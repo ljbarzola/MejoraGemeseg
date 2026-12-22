@@ -455,7 +455,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
 
   const resumen = (
     <>
-      <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatKg(totalNetWeight)}` : '—'} />
+      <ResumenItem etiqueta="Peso a pagar" valor={hayCifras ? `${formatKg(totalNetWeight)}` : '—'} />
       <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgTxt(totalDiscountKg) : '—'} />
       <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
     </>
@@ -580,14 +580,14 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                     <thead>
                       <tr>
                         <th>Lote</th>
-                        <th className="cc-num">Peso (kg)</th>
+                        <th className="cc-num">Peso neto (kg)<Ayuda texto="Lo que pesó el lote en la báscula (bruto menos tara), antes de descontar humedad, impurezas y calificación." /></th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
                         <th className="cc-num">Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
                         <th className="cc-num">Rebaja de precio {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja por calidad: se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga el lote.`} /></th>
                         <th className="cc-num" title="Suma de lo que se descuenta del peso por humedad, impurezas y calificación">Descontado</th>
-                        <th className="cc-num" title="Peso que se paga: peso menos los descuentos">Neto</th>
-                        <th className="cc-num" title="Neto × precio del lote">Subtotal</th>
+                        <th className="cc-num">Peso a pagar<Ayuda texto="Peso neto de la báscula menos los descuentos: es el peso por el que se paga." /></th>
+                        <th className="cc-num" title="Peso a pagar × precio del lote">Subtotal</th>
                         <th><span className="visually-hidden">Restablecer</span></th>
                       </tr>
                     </thead>
@@ -598,7 +598,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <Codigo>{b.code}</Codigo>
                             <span className="cp-celda-pie" style={{ textAlign: 'left' }}>{b.qualityName}</span>
                           </td>
-                          <td className="cc-num" data-etq="Peso (kg)">
+                          <td className="cc-num" data-etq="Peso neto (kg)">
                             {formatKg(b.grossWeight)}
                             {b.origQty && <span className="cp-celda-pie">{b.origQty.value} {b.origQty.abbr}</span>}
                           </td>
@@ -641,7 +641,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             {kgTxt(b.totalDiscountKg)}
                             <span className="cp-celda-pie">{formatNum(b.grossWeight > 0 ? (b.totalDiscountKg / b.grossWeight) * 100 : 0)}%</span>
                           </td>
-                          <td className="cc-num" data-etq="Neto">
+                          <td className="cc-num" data-etq="Peso a pagar">
                             <strong>{formatKg(b.netWeightAfterDiscount)}</strong>
                           </td>
                           <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
@@ -657,13 +657,13 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                       <tfoot>
                         <tr>
                           <td>Total</td>
-                          <td className="cc-num" data-etq="Peso (kg)">{formatKg(totalPesoLotes)}</td>
+                          <td className="cc-num" data-etq="Peso neto (kg)">{formatKg(totalPesoLotes)}</td>
                           <td className="cc-num" data-etq="Humedad %">{kgTxt(totalHumedadKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalHumedadKg))}%</span></td>
                           <td className="cc-num" data-etq="Impurezas %">{kgTxt(totalImpurezasKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalImpurezasKg))}%</span></td>
                           <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>
                           <td className="cp-tfoot-vacio" aria-hidden />
                           <td className="cc-num" data-etq="Descontado">{kgTxt(totalDiscountKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalDiscountKg))}%</span></td>
-                          <td className="cc-num" data-etq="Neto">{formatKg(totalNetWeight)}</td>
+                          <td className="cc-num" data-etq="Peso a pagar">{formatKg(totalNetWeight)}</td>
                           <td className="cc-num" data-etq="Subtotal">{formatMoney(totalAmount)}</td>
                           <td aria-hidden />
                         </tr>

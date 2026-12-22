@@ -149,7 +149,7 @@ export default function SettlementsList() {
       },
       { key: 'monto', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => s.totalAmount }, excel: { tipo: 'moneda', titulo: 'Valor del cacao ($)' }, derecha: true, ancho: 130, label: 'Valor del cacao', orden: (s) => s.totalAmount, celda: (s) => <span title="Lo que vale el cacao liquidado, antes de descontar el anticipo">{formatMoney(s.totalAmount)}</span> },
       { key: 'apagar', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (s) => aPagarDe(s) }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)', valor: (s) => aPagarDe(s) }, derecha: true, ancho: 140, label: 'A pagar', orden: (s) => aPagarDe(s), celda: (s) => <strong title={s.advanceApplied > 0 ? `Valor del cacao menos ${formatMoney(s.advanceApplied)} de anticipo` : 'Sin anticipo descontado'}>{formatMoney(aPagarDe(s))}</strong> },
-      { key: 'peso', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalNetWeight }, excel: { titulo: 'Peso Neto Total (kg)' }, derecha: true, ancho: 130, label: 'Peso neto', orden: (s) => s.totalNetWeight, celda: (s) => formatKg(s.totalNetWeight) },
+      { key: 'peso', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalNetWeight }, excel: { titulo: 'Peso a pagar (kg)' }, derecha: true, ancho: 130, label: 'Peso a pagar', ayuda: 'Peso neto de la báscula menos humedad, impurezas y calificación: es el peso por el que se paga.', orden: (s) => s.totalNetWeight, celda: (s) => formatKg(s.totalNetWeight) },
       { key: 'precio', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => `${precioTxt(n)}/${abrev}`, getValue: (s) => s.finalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Final ($/kg)' }, derecha: true, ancho: 130, label: 'Precio final', orden: (s) => s.finalPrice, celda: (s) => <>{precioTxt(s.finalPrice)}<span className="cc-sub">/{abrev}</span></> },
       {
         key: 'periodo', filtro: { tipo: 'fecha', soloDia: true, getValue: (s) => s.periodStart, getFin: (s) => s.periodEnd }, excel: { valor: (s) => `${formatDateEc(s.periodStart)} - ${formatDateEc(s.periodEnd)}` }, ancho: 190, ocultaPorDefecto: true,
@@ -157,7 +157,7 @@ export default function SettlementsList() {
         orden: (s) => new Date(s.periodStart).getTime(),
         celda: (s) => `${formatDateEc(s.periodStart)} – ${formatDateEc(s.periodEnd)}`,
       },
-      { key: 'descuentos', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalDeductions }, excel: { titulo: 'Descuentos (kg)' }, derecha: true, ancho: 130, ocultaPorDefecto: true, label: 'Descuentos', orden: (s) => s.totalDeductions, celda: (s) => formatKg(s.totalDeductions) },
+      { key: 'descuentos', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (s) => s.totalDeductions }, excel: { titulo: 'Descuentos (kg)' }, derecha: true, ancho: 130, ocultaPorDefecto: true, label: 'Descuentos', ayuda: 'Peso neto de la báscula menos el peso a pagar: lo que se quita por humedad, impurezas y calificación.', orden: (s) => s.totalDeductions, celda: (s) => formatKg(s.totalDeductions) },
     ],
     // La casilla de «aprobar» vive junto a «Ver» (no antes del código): así los códigos quedan alineados a la izquierda.
     acciones: (s) => (

@@ -143,3 +143,6 @@ export const alCentavo = (n: number) => Math.round((n + Number.EPSILON) * 100) /
 export function formatUnitario(n: number | null | undefined): string {
   return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }
+
+/** Hoy en Ecuador (UTC−5) como `AAAA-MM-DD`: la fecha que propone el selector al registrar un pago. */
+export const hoyLocal = (): string => new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);

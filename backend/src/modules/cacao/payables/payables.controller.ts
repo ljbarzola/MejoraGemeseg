@@ -17,7 +17,12 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoPayablesService } from './payables.service';
 import { CacaoPaymentRequestsService } from './payment-requests.service';
-import { PaymentDto, VoidPaymentDto } from '../common/payment.dto';
+import {
+  PaymentDto,
+  PagoCuentaDto,
+  PagoSolicitudDto,
+  VoidPaymentDto,
+} from '../common/payment.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
@@ -115,8 +120,14 @@ export class CacaoPayablesController {
   payRequest(
     @Param('requestId', ParseIntPipe) requestId: number,
     @Req() req: any,
+    @Body() dto?: PagoSolicitudDto,
   ) {
-    return this.requests.pay(requestId, req.user.companyId, req.user.userId);
+    return this.requests.pay(
+      requestId,
+      req.user.companyId,
+      req.user.userId,
+      dto?.date,
+    );
   }
 
   @Post(':id/pay')
@@ -125,7 +136,7 @@ export class CacaoPayablesController {
   @Section('CACAO_PAGOS', 'write')
   async pay(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: PaymentDto,
+    @Body() dto: PagoCuentaDto,
     @Req() req: any,
   ) {
     // Si la empresa exige autorización, el pago directo está cerrado.

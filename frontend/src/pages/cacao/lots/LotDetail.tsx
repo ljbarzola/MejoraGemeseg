@@ -234,7 +234,7 @@ export default function LotDetail() {
       </Tarjeta>
 
       <Tarjeta titulo="Kárdex">
-        <p className="cc-ayuda" style={{ marginBottom: 10 }}>El kárdex es la libreta del lote: cada entrada y salida de cacao, con lo que queda después de cada una.</p>
+        <p className="cc-ayuda" style={{ marginBottom: 10 }}>El kárdex es la libreta del lote: cada entrada y salida de cacao, con lo que queda después de cada una. Los kg se muestran con 2 decimales y el unitario con 4; el total y el saldo se calculan con el unitario exacto, por eso kg × unitario puede diferir unos centavos del total.</p>
         {!lot.kardex?.length ? (
           <div className="empty-state">Este lote todavía no tiene movimientos.</div>
         ) : (
@@ -252,7 +252,7 @@ export default function LotDetail() {
                   {[0, 1, 2].map((g) => (
                     <Fragment key={g}>
                       <th className="cc-num cc-grupo-ini">Kg</th>
-                      {conDinero && <th className="cc-num">Unitario</th>}
+                      {conDinero && <th className="cc-num">Unitario<Ayuda texto="Costo por kg con 4 decimales. El total se calcula con el costo exacto: kg × unitario puede diferir unos centavos del total mostrado." /></th>}
                       {conDinero && <th className="cc-num">Total</th>}
                     </Fragment>
                   ))}
@@ -271,15 +271,15 @@ export default function LotDetail() {
                       <td>{formatDateEc(k.date)}</td>
                       <td className="cc-texto">{referenceLabel}</td>
                       {/* Entradas */}
-                      <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity, 4) : ''}</td>
+                      <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity, 2, true) : ''}</td>
                       {conDinero && <td className="cc-num">{isEntry ? unitarioKardex(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{isEntry ? valorKardex(k.totalCost, k.unitCost) : ''}</td>}
                       {/* Salidas */}
-                      <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity, 4) : ''}</td>
+                      <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity, 2, true) : ''}</td>
                       {conDinero && <td className="cc-num">{!isEntry ? unitarioKardex(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{!isEntry ? valorKardex(k.totalCost, k.unitCost) : ''}</td>}
                       {/* Saldo */}
-                      <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty, 4)}</td>
+                      <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty, 2, true)}</td>
                       {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
                       {conDinero && <td className="cc-num">{k.unitCost > 0 ? (k.balanceQty > 0 ? formatUnitario(k.balanceCost / k.balanceQty) : '—') : 'Sin precio'}</td>}
                       {conDinero && <td className="cc-num cc-saldo">{valorKardex(k.balanceCost, k.unitCost)}</td>}

@@ -77,6 +77,45 @@ function useEsCelular() {
   }, []);
   return es;
 }
+/**
+ * Caja de la tabla con muchas columnas (2026-12-22, ronda 10). Si las columnas elegidas no caben a lo ancho, la caja se desplaza de
+ * lado y la columna fija de «Acciones» tapa lo que pasa por debajo. Para que eso no confunda:
+ *  - la barra de desplazamiento horizontal tiene que estar a la vista sin bajar la página: la caja mide como máximo lo que queda de
+ *    pantalla bajo ella (menos un margen para los botones flotantes, que no se mueven);
+ *  - `data-hay-mas` marca que todavía hay columnas a la derecha: el CSS pone una sombra en el borde de «Acciones».
+ */
+const RESERVA_BOTONES_FLOTANTES = 84;
+const ALTO_MINIMO_CAJA = 320;
+function useCajaDesplazable(caja: HTMLElement | null) {
+  useEffect(() => {
+    if (!caja) return;
+    const tabla = caja.querySelector('table');
+    const ajustar = () => {
+      const desborda = caja.scrollWidth > caja.offsetWidth - 1;
+      caja.toggleAttribute('data-hay-mas', desborda && caja.scrollLeft + caja.clientWidth < caja.scrollWidth - 1);
+      if (!desborda) {
+        caja.style.removeProperty('max-height');
+        return;
+      }
+      const arribaEnPagina = caja.getBoundingClientRect().top + window.scrollY;
+      const alto = Math.max(ALTO_MINIMO_CAJA, window.innerHeight - arribaEnPagina - RESERVA_BOTONES_FLOTANTES);
+      caja.style.maxHeight = `${Math.round(Math.min(alto, window.innerHeight - 110))}px`;
+    };
+    ajustar();
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(ajustar) : null;
+    if (obs && tabla) obs.observe(tabla);
+    window.addEventListener('resize', ajustar);
+    caja.addEventListener('scroll', ajustar, { passive: true });
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('resize', ajustar);
+      caja.removeEventListener('scroll', ajustar);
+      caja.removeAttribute('data-hay-mas');
+      caja.style.removeProperty('max-height');
+    };
+  }, [caja]);
+}
+
 /** Cuántos datos (además del principal) muestra cada tarjeta del celular: las primeras columnas visibles. */
 const DATOS_POR_TARJETA = 6;
 
@@ -145,6 +184,8 @@ export function useTablaCacao<T>({
   const hayAcciones = !!accionesEntrada && filas.some((f) => !accionesVacias(accionesEntrada(f)));
   const acciones = hayAcciones ? accionesEntrada : undefined;
   const esCelular = useEsCelular();
+  const [cajaTabla, setCajaTabla] = useState<HTMLDivElement | null>(null);
+  useCajaDesplazable(cajaTabla);
   const columnas = useMemo(
     () => columnasEntrada.filter((c) => verDinero || !c.dinero),
     [columnasEntrada, verDinero],
@@ -339,7 +380,7 @@ export function useTablaCacao<T>({
   ) : (
     <>
     <ChipsFiltros cf={cf} />
-    <div className="tasks-table-wrapper cc-tabla-caja">
+    <div className="tasks-table-wrapper cc-tabla-caja" ref={setCajaTabla}>
       <table className="tasks-table resizable-table cc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
         <thead>
           <tr>

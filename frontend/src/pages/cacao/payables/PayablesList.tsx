@@ -5,8 +5,9 @@ import PageTabs, { type PageTab } from '../../../components/common/PageTabs';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getPayables, payPayable, voidPayment, getCacaoConfig, createPaymentRequest } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
-import { formatDateEc, formatMoney, estadoCuenta, apiErrorMessage } from '../utils';
+import { formatDateEc, formatMoney, estadoCuenta, apiErrorMessage, hoyLocal } from '../utils';
 import FormModal from '../../../components/common/FormModal';
+import DateInput from '../../../components/common/DateInput';
 import PaymentsHistoryModal from '../PaymentsHistoryModal';
 import PaymentRequestsPanel from './PaymentRequestsPanel';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
@@ -42,9 +43,10 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [historyId, setHistoryId] = useState<number | null>(null);
-  const [payForm, setPayForm] = useState({ amount: '', method: 'TRANSFER', reference: '' });
+  const [payForm, setPayForm] = useState({ amount: '', method: 'TRANSFER', reference: '', date: hoyLocal() });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [fechaInvalida, setFechaInvalida] = useState(false);
   const rol = getUser()?.role;
   const canVoid = rol === 'ADMIN';
   // Si la empresa exige autorización, «Pagar» pasa a ser «Solicitar pago» y aparece la pestaña de solicitudes.
@@ -72,13 +74,18 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     if (!exigeAutorizacion && rol !== 'ADMIN') { setSoloAdmin('registre el pago'); return; }
     setError('');
     setEditingId(p.id);
-    setPayForm({ amount: disponibleDe(p).toFixed(2), method: 'TRANSFER', reference: '' });
+    setFechaInvalida(false);
+    setPayForm({ amount: disponibleDe(p).toFixed(2), method: 'TRANSFER', reference: '', date: hoyLocal() });
   }
 
   async function handlePay() {
     if (!editing) return;
     const amount = Number(payForm.amount);
     if (!payForm.amount || !(amount > 0)) { setError('El monto debe ser mayor a cero'); return; }
+    if (!exigeAutorizacion) {
+      if (fechaInvalida || !payForm.date) { setError('Indica la fecha en que pagaste (día/mes/año).'); return; }
+      if (payForm.date > hoyLocal()) { setError('La fecha de pago no puede ser futura.'); return; }
+    }
     if (amount > disponibleDe(editing) + 0.005) {
       setError(exigeAutorizacion
         ? `El monto no puede superar lo que falta por pagar sin solicitud (${fmt(disponibleDe(editing))})`
@@ -95,7 +102,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         setVersionSolicitudes((v) => v + 1);
         setPestana('solicitudes');
       } else {
-        await payPayable(editing.id, datos);
+        await payPayable(editing.id, { ...datos, date: payForm.date });
         exito.mostrar('Pago registrado');
       }
       setEditingId(null);
@@ -244,10 +251,15 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
             <Campo etiqueta="Monto ($)" htmlFor="pago-monto" obligatorio ancho={6}>
               <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
             </Campo>
+            {!exigeAutorizacion && (
+              <Campo etiqueta="Fecha de pago" htmlFor="pago-fecha" obligatorio ancho={6} ayuda="El día en que le pagaste. Por defecto, hoy.">
+                <DateInput id="pago-fecha" value={payForm.date} max={hoyLocal()} onChange={(v) => setPayForm({ ...payForm, date: v })} onInvalidoChange={setFechaInvalida} />
+              </Campo>
+            )}
             <Campo etiqueta="Método de pago" htmlFor="pago-metodo" ancho={6}>
               <SelectorCacao id="pago-metodo" value={payForm.method} options={METODOS_PAGO} onChange={(v) => setPayForm({ ...payForm, method: String(v) || 'TRANSFER' })} />
             </Campo>
-            <Campo etiqueta="Referencia" htmlFor="pago-ref" ancho={12}>
+            <Campo etiqueta="Referencia" htmlFor="pago-ref" ancho={exigeAutorizacion ? 12 : 6}>
               <input id="pago-ref" type="text" maxLength={120} autoComplete="off" value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Nro. de comprobante o de transferencia" />
             </Campo>
           </Rejilla>

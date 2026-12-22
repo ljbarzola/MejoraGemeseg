@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getPriceFixings, createPriceFixing, fixPrice, voidPriceFixing, getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
-import { getLotesPorFijar } from './fijacionesApi';
+import { getLotesPorFijar, getLotesNoFijables } from './fijacionesApi';
 import { getUser } from '../../../services/auth.service';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import FormModal from '../../../components/common/FormModal';
@@ -64,6 +64,19 @@ interface Fila {
   fijacion: any | null;
   /** Se puede poner o cambiar su precio (el lote sigue sin liquidar). */
   puedeFijarse: boolean;
+  /** Lo que cambia por fijar después de liquidar (null si no aplica: sin fijar, borrada o lote sin liquidar). */
+  diferencia: DiferenciaFijacion | null;
+}
+
+/** Lo que calcula el servidor (ver `calcularDiferenciaFijacion`): (precio fijado − precio liquidado) × kg pagables. */
+interface DiferenciaFijacion {
+  kgPagables: number;
+  precioLiquidado: number;
+  monto: number;
+  aFavor: 'PROVEEDOR' | 'EMPRESA' | 'NADIE';
+  liquidaciones: string[];
+  enAprobacion: boolean;
+  parcial: boolean;
 }
 
 const etiquetaEstado = (e: EstadoFila) => (e === 'POR_FIJAR' ? 'Por fijar' : e === 'BORRADA' ? 'Borrada' : 'Fijada');
@@ -75,6 +88,18 @@ const AYUDA_DIFERENCIAL = 'Cuánto se paga por encima (+) o por debajo (−) del
 const AYUDA_PROVISIONAL = 'El precio de referencia con que se registró la compra mientras no se fija el definitivo.';
 const AYUDA_EXPOSICION = 'Cacao comprado que todavía no tiene precio definitivo: su valor puede subir o bajar.';
 const AYUDA_MERMA = 'El peso que pierde el cacao al secarse.';
+const AYUDA_DIFERENCIA = 'Solo cuando el precio se fijó después de liquidar: (precio fijado − precio con que se liquidó) × kg pagables de la liquidación. «A favor del proveedor» si se fijó más alto de lo que se pagó; «a favor de la empresa» si más bajo. Es informativa: no genera ningún pago ni cobro.';
+
+/** Lo que se muestra en «Frente a lo liquidado»: la cifra (si hay) y una línea corta que explica el caso. */
+function textoDiferencia(f: Fila): { cifra: string | null; nota: string; tono?: 'pos' | 'neg'; detalle?: string } {
+  if (f.estado === 'BORRADA') return { cifra: null, nota: 'Fijación borrada: no cuenta' };
+  if (f.estado === 'POR_FIJAR') return { cifra: null, nota: 'Aún sin precio fijado' };
+  const d = f.diferencia;
+  if (!d) return { cifra: null, nota: 'Lote sin liquidar: todavía no hay nada con qué comparar' };
+  const detalle = `Fijado ${formatUnitario(f.fijado ?? 0)}/kg frente a ${formatUnitario(d.precioLiquidado)}/kg liquidado, por ${formatKg(d.kgPagables)} pagables (${d.liquidaciones.join(', ')})${d.enAprobacion ? '. Liquidación por aprobar' : ''}${d.parcial ? '. El lote se liquidó solo en parte' : ''}. Es informativa: no genera pago ni cobro.`;
+  if (d.aFavor === 'NADIE') return { cifra: formatMoney(0), nota: 'Sin diferencia', detalle };
+  return { cifra: formatMoney(Math.abs(d.monto)), nota: d.aFavor === 'PROVEEDOR' ? 'a favor del proveedor' : 'a favor de la empresa', tono: d.aFavor === 'PROVEEDOR' ? 'neg' : 'pos', detalle };
+}
 
 function mermaDe(dryWeight: number | null | undefined, recibido: number): { kg: number; pct: number } | null {
   if (dryWeight === null || dryWeight === undefined || !(recibido > 0)) return null;
@@ -85,6 +110,8 @@ function mermaDe(dryWeight: number | null | undefined, recibido: number): { kg: 
 export default function PriceFixingsList() {
   const [fixings, setFixings] = useState<any[]>([]);
   const [porFijar, setPorFijar] = useState<any[]>([]);
+  // Lotes que no se pueden fijar, con el motivo: se explican al buscarlos en «Nueva fijación».
+  const [noFijables, setNoFijables] = useState<{ id: number; code: string; motivo: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [vista, setVista] = useState<Vista>('POR_FIJAR');
   const { unidad: unidadLista } = useUnidadPrecio();
@@ -120,6 +147,8 @@ export default function PriceFixingsList() {
       .then(([f, l]) => { setFixings(f); setPorFijar(l); setErrorLista(''); })
       .catch((err) => setErrorLista(apiErrorMessage(err, 'No se pudieron cargar las fijaciones. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
+    // Solo sirve para explicar; si falla, el selector sigue funcionando sin el motivo.
+    getLotesNoFijables().then(setNoFijables).catch(() => setNoFijables([]));
   };
 
   useEffect(() => { load(); }, []);
@@ -178,6 +207,7 @@ export default function PriceFixingsList() {
       motivo: null,
       fijacion: null,
       puedeFijarse: true,
+      diferencia: null,
     }));
     const deFijaciones: Fila[] = fixings.map((f) => {
       const estado: EstadoFila = f.status === 'OPEN' ? 'POR_FIJAR' : f.status === 'VOIDED' ? 'BORRADA' : 'FIJADA';
@@ -200,6 +230,7 @@ export default function PriceFixingsList() {
         motivo: f.voidReason ?? null,
         fijacion: f,
         puedeFijarse: estado !== 'BORRADA' && f.puedeFijarse !== false,
+        diferencia: f.diferencia ?? null,
       };
     });
     return [...deLotes, ...deFijaciones];
@@ -331,6 +362,21 @@ export default function PriceFixingsList() {
         celda: (f) => precioLista(f.fijado),
       },
       {
+        key: 'diferenciaLiq', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (f) => f.diferencia?.monto ?? null }, excel: { tipo: 'moneda', titulo: 'Frente a lo liquidado ($; + a favor del proveedor, − a favor de la empresa)', valor: (f) => f.diferencia?.monto ?? null }, ancho: 210,
+        label: 'Frente a lo liquidado',
+        ayuda: AYUDA_DIFERENCIA,
+        derecha: true,
+        orden: (f) => f.diferencia?.monto ?? null,
+        celda: (f) => {
+          const t = textoDiferencia(f);
+          return (
+            <span title={t.detalle}>
+              {t.cifra ? <><strong className={t.tono === 'neg' ? 'cc-neg' : t.tono === 'pos' ? 'cc-pos' : undefined}>Diferencia: {t.cifra}</strong><span className="cc-sub cc-sub--bloque">{t.nota}</span></> : <span className="cc-vacio">{t.nota}</span>}
+            </span>
+          );
+        },
+      },
+      {
         key: 'fijadaEl', filtro: { tipo: 'fecha', soloDia: true, getValue: (f) => f.fijadaEl }, excel: { tipo: 'fecha' }, ancho: 140,
         label: 'Fijada el',
         ocultaPorDefecto: true,
@@ -410,6 +456,8 @@ export default function PriceFixingsList() {
       detalle: `${formatKg(l.netWeight)} · ${l.quality?.name || 'Sin calidad'} · provisional ${textoSugerido(l.averageCost)}${sufEscritura}${dif ? ` · diferencial ${usdConSigno(dif, true)}/T` : ''}`,
     };
   });
+  // Los lotes que no se pueden fijar salen en gris al buscarlos, con el motivo («ya está liquidado: no se puede fijar»).
+  const opcionesNoFijables = noFijables.map((l) => ({ value: `no-${l.id}`, label: l.code, motivo: l.motivo.charAt(0).toUpperCase() + l.motivo.slice(1) }));
   const porKgEscrito = aKgTexto(precio, unidadEscritura);
   const faltanForm: FaltaFormulario[] = [];
   if (formulario && !formulario.fijacion && !formulario.lotId) faltanForm.push({ id: 'fij-lote', etiqueta: 'Lote' });
@@ -510,6 +558,7 @@ export default function PriceFixingsList() {
                     onChange={(v) => setFormulario({ ...formulario, lotId: String(v) })}
                     placeholder="Busca por código de lote"
                     sinOpciones="No hay lotes por fijar"
+                    soloAlBuscar={opcionesNoFijables}
                   />
                 </Campo>
               </Rejilla>

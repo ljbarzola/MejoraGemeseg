@@ -14,6 +14,8 @@ import { ABREVIATURA_UNIDAD as UNIT_ABBR, KG_POR_QUINTAL, KG_POR_LIBRA } from '.
 import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo, Ayuda } from '../ui';
 import '../cacao-pagos.css';
 import { PrecioConUnidad, useUnidadEscritura, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
+import { AvisoGuiaRepetida, avisoDeGuiaRepetida, notaGuiaRepetida, useGuiaRepetida } from './guiaRepetida';
+import { aNumero, avisoHumedad, errorDiferencial, errorFecha, errorPeso, errorPorcentaje, errorPrecioKg, errorSumaDescuentos, errorTaraContraBruto } from './validacionRecepcion';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
 const UNIT_FACTORS: Record<string, number> = { TON: 1000, QQ: KG_POR_QUINTAL, LB: KG_POR_LIBRA, KG: 1 };
@@ -91,6 +93,11 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   const precioKg = () => aKg(Number(form.provisionalPrice) || 0, unidadPrecio);
   // Texto del aviso «precio fuera de rango» mientras se espera la confirmación de la persona.
   const [avisoPrecio, setAvisoPrecio] = useState<string | null>(null);
+  // Aviso de «esta guía ya se registró para este proveedor» (409 del servidor) mientras se espera la confirmación.
+  const [avisoGuia, setAvisoGuia] = useState<string | null>(null);
+  // Lo que la persona ya confirmó, para no volver a preguntarlo si el servidor pide otra confirmación después.
+  const confirmado = useRef({ precio: false, guia: false });
+  const guiaYaRegistrada = useGuiaRepetida(form.sinProveedor ? '' : form.supplierId, form.guideNumber);
 
   useEffect(() => {
     Promise.all([getSuppliers(), getQualities(), getNextLotCode(), getUnitConfig(), getCacaoPuntos()])
@@ -109,6 +116,8 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
 
   function setField(field: string, value: string) {
     isDirty.current = true;
+    // Otro proveedor u otra guía: lo confirmado sobre la guía anterior ya no vale.
+    if (field === 'guideNumber' || field === 'supplierId') { confirmado.current.guia = false; setAvisoGuia(null); }
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
@@ -136,6 +145,35 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
     setTandas((prev) => prev.map((t, j) => (j === i ? { ...t, [campo]: valor } : t)));
   }
 
+  // Cada número se valida antes de enviar y dice bajo su campo qué está mal y cuál es el límite (ronda 10).
+  const precioEscrito = form.provisionalPrice;
+  const precioPorKg = aNumero(precioEscrito) === null ? null : aKg(Number(precioEscrito), unidadPrecio);
+  const errHumedad = errorPorcentaje(form.humidity, 'humedad');
+  const errImpurezas = errorPorcentaje(form.impurities, 'impurezas');
+  const errCalificacion = errorPorcentaje(form.calificacionPct, 'calificación');
+  const errores = {
+    fecha: errorFecha(form.date),
+    bruto: porTandas ? '' : errorPeso(form.grossWeight, 'peso bruto'),
+    tara: porTandas ? '' : errorPeso(form.tare, 'tara') || errorTaraContraBruto(form.grossWeight, form.tare),
+    humedad: errHumedad || (!errImpurezas && !errCalificacion ? errorSumaDescuentos(form.humidity, form.impurities, form.calificacionPct) : ''),
+    impurezas: errImpurezas,
+    calificacion: errCalificacion,
+    precio: conDinero ? errorPrecioKg(precioPorKg, precioEscrito) : '',
+    diferencial: conDinero ? errorDiferencial(form.differential) : '',
+  };
+  // Pesadas por tandas: cada una con su bruto y su tara, y el mensaje dice cuál.
+  const erroresTandas: string[] = [];
+  if (porTandas) {
+    tandas.forEach((t, i) => {
+      const bruto = aNumero(t.gross);
+      const eb = errorPeso(t.gross, 'peso bruto');
+      const et = errorPeso(t.tare, 'tara') || errorTaraContraBruto(t.gross, t.tare);
+      if (eb) erroresTandas.push(`Pesada ${i + 1}: ${eb.charAt(0).toLowerCase()}${eb.slice(1)}`);
+      else if (bruto === null) erroresTandas.push(`Pesada ${i + 1}: escribe el peso bruto (o quítala)`);
+      if (et) erroresTandas.push(`Pesada ${i + 1}: ${et.charAt(0).toLowerCase()}${et.slice(1)}`);
+    });
+  }
+
   // Lo que impide guardar: se lista junto al botón («Falta: Proveedor, Guía») y cada nombre lleva al campo.
   const faltan: FaltaFormulario[] = [];
   if (!form.sinProveedor && !form.supplierId) faltan.push({ id: 'rec-proveedor', etiqueta: 'Proveedor' });
@@ -143,7 +181,16 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   if (!form.guideNumber.trim()) faltan.push({ id: 'rec-guia', etiqueta: 'Guía de remisión' });
   if (!porTandas && !(grossWeightNum > 0)) faltan.push({ id: 'rec-bruto', etiqueta: 'Peso bruto' });
   if (!form.qualityId) faltan.push({ id: 'rec-calidad', etiqueta: 'Calidad' });
-  if (grossWeightNum > 0 && netWeightInUnit <= 0) faltan.push({ id: porTandas ? 'rec-tanda-0-tara' : 'rec-tara', etiqueta: 'Tara mayor que el bruto', tipo: 'revisar' });
+  if (porTandas && grossWeightNum > 0 && netWeightInUnit <= 0) faltan.push({ id: 'rec-tanda-0-tara', etiqueta: 'Tara mayor que el bruto', tipo: 'revisar' });
+  if (errores.fecha) faltan.push({ id: 'rec-fecha', etiqueta: 'Fecha', tipo: 'revisar' });
+  if (errores.bruto) faltan.push({ id: 'rec-bruto', etiqueta: 'Peso bruto', tipo: 'revisar' });
+  if (errores.tara) faltan.push({ id: 'rec-tara', etiqueta: 'Tara', tipo: 'revisar' });
+  if (erroresTandas.length > 0) faltan.push({ id: 'rec-tandas', etiqueta: 'Pesadas', tipo: 'revisar' });
+  if (errores.humedad) faltan.push({ id: 'rec-humedad', etiqueta: 'Humedad', tipo: 'revisar' });
+  if (errores.impurezas) faltan.push({ id: 'rec-impurezas', etiqueta: 'Impurezas', tipo: 'revisar' });
+  if (errores.calificacion) faltan.push({ id: 'rec-calificacion', etiqueta: 'Calificación', tipo: 'revisar' });
+  if (errores.precio) faltan.push({ id: 'rec-precio', etiqueta: 'Precio', tipo: 'revisar' });
+  if (errores.diferencial) faltan.push({ id: 'rec-diferencial', etiqueta: 'Diferencial', tipo: 'revisar' });
 
   async function handleSubmit() {
     if (faltan.length > 0) return;
@@ -175,15 +222,19 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
         return;
       }
     }
-    await registrar(false);
+    await registrar({});
   }
 
-  async function registrar(precioConfirmado: boolean) {
+  /** Guarda la recepción. `confirma` suma lo que la persona acaba de confirmar (precio fuera de rango, guía repetida). */
+  async function registrar(confirma: { precio?: boolean; guia?: boolean }) {
+    confirmado.current = { precio: confirmado.current.precio || !!confirma.precio, guia: confirmado.current.guia || !!confirma.guia };
     setSaving(true);
     setError('');
+    setAvisoGuia(null);
     try {
       const creada = await createReception({
-        confirmPriceOutOfRange: precioConfirmado || undefined,
+        confirmPriceOutOfRange: confirmado.current.precio || undefined,
+        confirmDuplicateGuide: confirmado.current.guia || undefined,
         consigned: form.consigned || undefined,
         date: form.date,
         ...(form.sinProveedor ? { sinProveedor: true } : { supplierId: Number(form.supplierId) }),
@@ -208,6 +259,9 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
       isDirty.current = false;
       onCreated(creada?.lot?.code);
     } catch (err: any) {
+      // Misma guía del mismo proveedor: no se bloquea (puede ser otra pesada); se avisa dentro del formulario.
+      const guia = avisoDeGuiaRepetida(err);
+      if (guia) { setAvisoGuia(guia); return; }
       console.error(err);
       setError(apiErrorMessage(err, 'No se pudo registrar la recepción. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
@@ -236,6 +290,9 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
         faltan={loading ? [] : faltan}
         resumen={resumen}
       >
+        {avisoGuia && (
+          <AvisoGuiaRepetida mensaje={avisoGuia} guardando={saving} onConfirmar={() => void registrar({ guia: true })} onRevisar={() => setAvisoGuia(null)} />
+        )}
         {nextCode && (
           <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
             Al guardar se crea el lote <Codigo>{nextCode}</Codigo> y entra al inventario.
@@ -261,17 +318,17 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     />
                   )}
                 </Campo>
-                <Campo etiqueta="Fecha" obligatorio ancho={4}>
-                  <DateInput value={form.date} onChange={(v) => setField('date', v)} />
+                <Campo etiqueta="Fecha" obligatorio ancho={4} error={errores.fecha}>
+                  <div id="rec-fecha"><DateInput value={form.date} onChange={(v) => setField('date', v)} /></div>
                 </Campo>
                 <Casilla
                   checked={form.sinProveedor}
-                  onChange={(v) => { isDirty.current = true; setForm((prev) => ({ ...prev, sinProveedor: v, supplierId: v ? '' : prev.supplierId })); }}
+                  onChange={(v) => { isDirty.current = true; confirmado.current.guia = false; setAvisoGuia(null); setForm((prev) => ({ ...prev, sinProveedor: v, supplierId: v ? '' : prev.supplierId })); }}
                   ayuda="Se le asigna el proveedor real en Recepciones antes de liquidar."
                 >
                   El ticket llegó sin proveedor identificado
                 </Casilla>
-                <Campo etiqueta="Guía de remisión" htmlFor="rec-guia" obligatorio ancho={puntos.length > 0 ? 4 : 6} ayuda="El documento que trae el transportista o el proveedor.">
+                <Campo etiqueta="Guía de remisión" htmlFor="rec-guia" obligatorio ancho={puntos.length > 0 ? 4 : 6} ayuda="El documento que trae el transportista o el proveedor." aviso={guiaYaRegistrada ? notaGuiaRepetida(guiaYaRegistrada) : false}>
                   <input id="rec-guia" type="text" autoComplete="off" placeholder="TR-2026-0045" value={form.guideNumber} onChange={(e) => setField('guideNumber', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Nro. de ticket" htmlFor="rec-ticket" ancho={puntos.length > 0 ? 4 : 6} ayuda="El papel que imprime la báscula. No se repite.">
@@ -317,11 +374,11 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 </Campo>
                 {!porTandas && (
                   <>
-                    <Campo etiqueta={`Peso bruto (${unitAbbr})`} htmlFor="rec-bruto" obligatorio ancho={3}>
-                      <input id="rec-bruto" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_BRUTO[form.unitOfMeasure]}`} value={form.grossWeight} onChange={(e) => setField('grossWeight', e.target.value)} />
+                    <Campo etiqueta={`Peso bruto (${unitAbbr})`} htmlFor="rec-bruto" obligatorio ancho={3} error={errores.bruto}>
+                      <input id="rec-bruto" className={errores.bruto ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_BRUTO[form.unitOfMeasure]}`} value={form.grossWeight} onChange={(e) => setField('grossWeight', e.target.value)} />
                     </Campo>
-                    <Campo etiqueta={<>{`Tara (${unitAbbr})`}<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></>} htmlFor="rec-tara" ancho={3}>
-                      <input id="rec-tara" type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_TARA[form.unitOfMeasure]}`} value={form.tare} onChange={(e) => setField('tare', e.target.value)} />
+                    <Campo etiqueta={<>{`Tara (${unitAbbr})`}<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></>} htmlFor="rec-tara" ancho={3} error={errores.tara}>
+                      <input id="rec-tara" className={errores.tara ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" placeholder={`Ej.: ${EJEMPLO_TARA[form.unitOfMeasure]}`} value={form.tare} onChange={(e) => setField('tare', e.target.value)} />
                     </Campo>
                   </>
                 )}
@@ -339,7 +396,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   Se pesó por tandas (varias pesadas del mismo ticket)
                 </Casilla>
                 {porTandas && (
-                  <div className="cc-filas cc-c12">
+                  <div className="cc-filas cc-c12" id="rec-tandas">
                     <div className="cc-fila cc-fila--cab" aria-hidden>
                       <span>Pesada</span><span>Bruto ({unitAbbr})</span><span>Tara ({unitAbbr})<Ayuda texto="Peso del envase o del vehículo, que se resta del peso bruto para sacar el neto." /></span><span style={{ textAlign: 'right' }}>Neto</span><span />
                     </div>
@@ -357,6 +414,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                         </div>
                       );
                     })}
+                    {erroresTandas.map((m) => <span key={m} className="field-error">{m}</span>)}
                     <button type="button" className="btn-secondary cc-agregar" onClick={() => { isDirty.current = true; setTandas([...tandas, { gross: '', tare: '' }]); }}>
                       <Plus size={14} aria-hidden /> Agregar pesada
                     </button>
@@ -382,14 +440,14 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     }));
                   }} />
                 </Campo>
-                <Campo etiqueta="Humedad %" htmlFor="rec-humedad" ancho={2}>
-                  <input id="rec-humedad" type="number" inputMode="decimal" step="0.01" min="0" max="30" placeholder="0" value={form.humidity} onChange={(e) => setField('humidity', e.target.value)} />
+                <Campo etiqueta="Humedad %" htmlFor="rec-humedad" ancho={2} error={errores.humedad} aviso={avisoHumedad(form.humidity)}>
+                  <input id="rec-humedad" className={errores.humedad ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.01" min="0" max="100" placeholder="0" value={form.humidity} onChange={(e) => setField('humidity', e.target.value)} />
                 </Campo>
-                <Campo etiqueta={<>Impurezas %<Ayuda texto="Restos que no son cacao (hojas, palos, tierra). Se descuenta del peso el mismo porcentaje que midas." /></>} htmlFor="rec-impurezas" ancho={2}>
-                  <input id="rec-impurezas" type="number" inputMode="decimal" step="0.01" min="0" max="20" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
+                <Campo etiqueta={<>Impurezas %<Ayuda texto="Restos que no son cacao (hojas, palos, tierra). Se descuenta del peso el mismo porcentaje que midas." /></>} htmlFor="rec-impurezas" ancho={2} error={errores.impurezas}>
+                  <input id="rec-impurezas" className={errores.impurezas ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.01" min="0" max="100" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
                 </Campo>
-                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></>} htmlFor="rec-calificacion" ancho={3}>
-                  <input id="rec-calificacion" type="number" inputMode="decimal" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
+                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></>} htmlFor="rec-calificacion" ancho={3} error={errores.calificacion}>
+                  <input id="rec-calificacion" className={errores.calificacion ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.01" min="0" max="99.99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
                 </Campo>
                 <p className="cc-ayuda cc-c12" style={{ margin: 0 }}>
                   La humedad se descuenta del peso al liquidar: con {formatNum(Number(form.humidity) || 8)} % se restan {formatNum(Number(form.humidity) || 8)} kg por cada 100 kg, porque es agua y no se paga como cacao. Si no mediste, déjala en 0.
@@ -408,7 +466,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   </div>
                 )}
                 <Casilla checked={form.consigned} onChange={(v) => { isDirty.current = true; setForm((prev) => ({ ...prev, consigned: v })); }} ayuda="Solo la marca en las listas; no cambia cómo se liquida.">
-                  Entrega en consignación (se le paga al proveedor después de venderla)
+                  Entrega en consignación (se le paga al proveedor después de venderla)<Ayuda texto="Consignación: el proveedor deja el cacao y se le paga cuando tú lo vendas. Aquí solo queda marcada en las listas; no cambia cómo se liquida." />
                 </Casilla>
               </Rejilla>
             </Seccion>
@@ -420,14 +478,14 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                     etiqueta={form.isFixedPrice ? 'Precio fijo (según la calidad)' : <>Precio provisional<Ayuda texto="Precio con el que se compra hoy: el precio definitivo se acuerda después con el proveedor (fijación de precio)." /></>}
                     htmlFor="rec-precio"
                     ancho={7}
-                    error={precioSinConfigurar ? 'Esta calidad no tiene precio configurado: escríbelo aquí' : false}
+                    error={precioSinConfigurar ? 'Esta calidad no tiene precio configurado: escríbelo aquí' : errores.precio || false}
                   >
                     <PrecioConUnidad id="rec-precio" valor={form.provisionalPrice} unidad={unidadPrecio} onUnidad={setUnidadPrecio}
                       onChange={(v) => { setField('provisionalPrice', v); setPrecioSinConfigurar(false); }}
-                      disabled={form.isFixedPrice && !!selectedQuality?.fixedPrice} invalido={precioSinConfigurar} />
+                      disabled={form.isFixedPrice && !!selectedQuality?.fixedPrice} invalido={precioSinConfigurar || !!errores.precio} />
                   </Campo>
-                  <Campo etiqueta="Diferencial pactado ($/T)" htmlFor="rec-diferencial" ancho={5} ayuda="Lo acordado por encima (+) o por debajo (−) del precio de la bolsa de Nueva York (ICE), en $ por tonelada. Solo informativo, para la fijación de precio: no cambia lo que se paga.">
-                    <input id="rec-diferencial" type="number" inputMode="decimal" step="0.01" placeholder="Ej.: -200" value={form.differential} onChange={(e) => setField('differential', e.target.value)} />
+                  <Campo etiqueta={<>Diferencial pactado ($/T)<Ayuda texto="Diferencial: lo que se paga por encima (+) o por debajo (−) del precio de bolsa ICE de Nueva York, en dólares por tonelada. Es un dato informativo para la fijación de precio: no cambia lo que se paga." /></>} htmlFor="rec-diferencial" ancho={5} error={errores.diferencial} ayuda="Opcional. Solo informativo.">
+                    <input id="rec-diferencial" className={errores.diferencial ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.01" placeholder="Ej.: -200" value={form.differential} onChange={(e) => setField('differential', e.target.value)} />
                   </Campo>
                 </Rejilla>
               </Seccion>
@@ -442,7 +500,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
           message={avisoPrecio}
           confirmLabel="Sí, registrar igual"
           cancelLabel="Corregir el precio"
-          onConfirm={() => { setAvisoPrecio(null); void registrar(true); }}
+          onConfirm={() => { setAvisoPrecio(null); void registrar({ precio: true }); }}
           onCancel={() => setAvisoPrecio(null)}
         />
       )}

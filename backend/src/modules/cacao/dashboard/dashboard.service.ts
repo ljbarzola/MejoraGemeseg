@@ -294,6 +294,9 @@ export class CacaoDashboardService {
     });
     const openFixingKg = Math.round(porFijar.reduce((sum, l) => sum + l.netWeight, 0) * 10000) / 10000;
     const openFixingValue = Math.round(porFijar.reduce((sum, l) => { const v = valoresInv.get(l.id); return sum + (v ? valorSaldo(v, l.netWeight) : 0); }, 0) * 100) / 100;
+    // Lo mismo sin descontar humedad ni impurezas (kg × precio provisional): es la cifra que sale de multiplicar a mano lo que muestra la lista de
+    // Fijaciones (peso y precio provisional). El panel dice la diferencia para que las dos cifras cuadren a la vista.
+    const openFixingBruto = Math.round(porFijar.reduce((sum, l) => sum + l.netWeight * l.averageCost, 0) * 100) / 100;
     const totalPayables = payables.reduce(
       (sum, p) => sum + (p.totalAmount - p.paidAmount),
       0,
@@ -309,6 +312,7 @@ export class CacaoDashboardService {
       inventoryKgProvisional: Math.round(inventoryKgProvisional * 10000) / 10000,
       totalInventoryKg,
       openFixingValue,
+      openFixingBruto,
       openFixingKg,
       totalPayables,
       totalReceivables,

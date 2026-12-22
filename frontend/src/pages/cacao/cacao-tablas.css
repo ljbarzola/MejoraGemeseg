@@ -99,3 +99,13 @@
 .cc-tarjeta-acciones .acciones-iconos { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .cc-tarjeta-acciones .acciones-iconos .icon-btn { width: auto; height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
 .cc-tarjeta-acciones .cc-accion-texto { display: inline; font-size: 0.82rem; font-weight: 600; }
+
+/* ── Muchas columnas (2026-12-22, ronda 10) ──
+   Si las columnas elegidas no caben, la caja se desplaza de lado y «Acciones» (fija a la derecha) tapa lo que pasa por debajo.
+   useTablaCacao marca la caja con `data-hay-mas` mientras queden columnas a la derecha y la deja con el alto justo para que su barra
+   de desplazamiento se vea sin bajar la página. La sombra en el borde de «Acciones» avisa de que hay más; al llegar al final desaparece
+   y la última columna queda entera, pegada a «Acciones». */
+.tasks-table-wrapper.cc-tabla-caja[data-hay-mas] .tasks-table.cc-tabla :is(th, td).col-acciones { box-shadow: -8px 0 8px -6px rgba(16, 15, 49, 0.28); }
+.tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar { height: 12px; width: 12px; }
+.tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar-thumb { background: #b6bfcc; border-radius: 8px; border: 2px solid #f1f3f6; }
+.tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar-track { background: #f1f3f6; }

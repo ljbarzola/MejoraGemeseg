@@ -105,6 +105,30 @@ export class CacaoReceptionsController {
     );
   }
 
+  /**
+   * Consulta ligera para avisar al escribir: ¿este proveedor ya tiene una recepción vigente con esa guía?
+   * No bloquea nada; `excludeId` deja fuera la recepción que se está corrigiendo.
+   */
+  @Get('guia-repetida')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO', 'view')
+  guiaRepetida(
+    @Req() req: any,
+    @Query() query: { supplierId?: string; guideNumber?: string; excludeId?: string },
+  ) {
+    const supplierId = Number(query.supplierId);
+    const excluirId = Number(query.excludeId);
+    if (!Number.isInteger(supplierId) || supplierId <= 0 || !query.guideNumber?.trim()) {
+      return { repetida: false, veces: 0, ultimaFecha: null, kg: 0, mensaje: null };
+    }
+    return this.service.consultarGuiaRepetida(
+      req.user.companyId,
+      supplierId,
+      query.guideNumber,
+      Number.isInteger(excluirId) && excluirId > 0 ? excluirId : undefined,
+    );
+  }
+
   @Get('qualities')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
   @Section('CACAO', 'view')
@@ -143,6 +167,7 @@ export class CacaoReceptionsController {
       req.user.companyId,
       req.user.userId,
       dto.supplierId,
+      dto.confirmDuplicateGuide,
     );
   }
 

@@ -46,7 +46,7 @@ export class ReceptionWeighingDto {
 }
 
 export class CreateReceptionDto {
-  @IsDateString()
+  @IsDateString({}, { message: 'La fecha de la recepción no es válida' })
   date: string;
 
   /** Proveedor de la entrega. No se manda cuando `sinProveedor` es verdadero. */
@@ -59,19 +59,19 @@ export class CreateReceptionDto {
    * «Sin proveedor» y se asigna el real antes de liquidar.
    */
   @IsOptional()
-  @IsBoolean()
+  @IsBoolean({ message: 'El dato «Sin proveedor» no es válido' })
   sinProveedor?: boolean;
 
   /** Calificación en %: un solo porcentaje que descuenta peso al liquidar (además de humedad e impurezas). */
   @IsOptional()
-  @IsNumber({}, { message: 'La calificación % debe ser un número' })
-  @Min(0, { message: 'La calificación % no puede ser negativa' })
-  @Max(99.99, { message: 'La calificación debe ser menor a 100%' })
+  @IsNumber({}, { message: 'La calificación debe ser un número' })
+  @Min(0, { message: 'La calificación va de 0 a 99,99 %' })
+  @Max(99.99, { message: 'La calificación va de 0 a 99,99 %' })
   calificacionPct?: number;
 
-  @IsString()
+  @IsString({ message: 'La guía de remisión debe ser un texto' })
   @MinLength(1, { message: 'La guía de remisión es requerida' })
-  @MaxLength(60)
+  @MaxLength(60, { message: 'La guía de remisión admite como máximo 60 caracteres' })
   guideNumber: string;
 
   @IsOptional()
@@ -98,31 +98,34 @@ export class CreateReceptionDto {
    * van en la unidad de la recepción y del mismo producto (una calidad, un lote).
    */
   @IsOptional()
-  @IsArray()
+  @IsArray({ message: 'Las pesadas no son válidas' })
   @ArrayMaxSize(50, { message: 'Un ticket admite como máximo 50 pesadas' })
   @ValidateNested({ each: true })
   @Type(() => ReceptionWeighingDto)
   weighings?: ReceptionWeighingDto[];
 
   /** Humedad medida, en %. */
-  @IsNumber({}, { message: 'La humedad % debe ser un número' })
-  @Min(0, { message: 'La humedad % no puede ser negativa' })
-  @Max(100)
+  @IsNumber({}, { message: 'La humedad debe ser un número' })
+  @Min(0, { message: 'La humedad va de 0 a 100 %' })
+  @Max(100, { message: 'La humedad va de 0 a 100 %' })
   humidity: number;
 
   /** Impurezas medidas, en %. */
-  @IsNumber({}, { message: 'Las impurezas % deben ser un número' })
-  @Min(0, { message: 'Las impurezas % no pueden ser negativas' })
-  @Max(100)
+  @IsNumber({}, { message: 'Las impurezas deben ser un número' })
+  @Min(0, { message: 'Las impurezas van de 0 a 100 %' })
+  @Max(100, { message: 'Las impurezas van de 0 a 100 %' })
   impurities: number;
 
   @IsOptional()
   @IsNumber({}, { message: 'El precio provisional debe ser un número' })
   @Min(0, { message: 'El precio provisional no puede ser negativo' })
+  @Max(30, { message: 'El precio por kilo no puede pasar de $30' })
   provisionalPrice?: number;
 
   @IsOptional()
   @IsNumber({}, { message: 'El diferencial debe ser un número' })
+  @Min(-100000, { message: 'El diferencial ($/T) es demasiado bajo: revisa el valor' })
+  @Max(100000, { message: 'El diferencial ($/T) es demasiado alto: revisa el valor' })
   differential?: number;
 
   /**
@@ -130,15 +133,23 @@ export class CreateReceptionDto {
    * registrarlo igual. Sin esto, un precio fuera de rango se rechaza.
    */
   @IsOptional()
-  @IsBoolean()
+  @IsBoolean({ message: 'La confirmación del precio no es válida' })
   confirmPriceOutOfRange?: boolean;
+
+  /**
+   * La persona ya vio el aviso de que ese proveedor ya tiene una recepción con la misma guía (puede venir
+   * en dos pesadas) y confirmó que es otra pesada. Sin esto, una guía repetida se responde con 409.
+   */
+  @IsOptional()
+  @IsBoolean({ message: 'La confirmación de la guía repetida no es válida' })
+  confirmDuplicateGuide?: boolean;
 
   /**
    * Entrega en consignación (se le paga al proveedor después de venderla). Es una marca para las
    * listas y el informe: no cambia las reglas de liquidar.
    */
   @IsOptional()
-  @IsBoolean()
+  @IsBoolean({ message: 'El dato «consignación» no es válido' })
   consigned?: boolean;
 
   /** Calidad del cacao recibido: es obligatoria y debe ser de la empresa. */
@@ -146,7 +157,7 @@ export class CreateReceptionDto {
   qualityId: number;
 
   @IsOptional()
-  @IsInt()
+  @IsInt({ message: 'El lote no es válido' })
   lotId?: number;
 
   // ─── Datos del ticket de pesaje (todos opcionales) ───
@@ -154,7 +165,7 @@ export class CreateReceptionDto {
   /** Número del ticket que imprimió la báscula o el comprobante de pesaje. Único por empresa. */
   @IsOptional()
   @Transform(textoOpcional)
-  @IsString()
+  @IsString({ message: 'El número de ticket debe ser un texto' })
   @MaxLength(40, {
     message: 'El número de ticket admite como máximo 40 caracteres',
   })
@@ -176,7 +187,7 @@ export class CreateReceptionDto {
   /** Quién transportó la entrega. */
   @IsOptional()
   @Transform(textoOpcional)
-  @IsString()
+  @IsString({ message: 'El nombre del chofer debe ser un texto' })
   @MaxLength(80, {
     message: 'El nombre del chofer admite como máximo 80 caracteres',
   })
@@ -188,7 +199,7 @@ export class CreateReceptionDto {
     const t = textoOpcional({ value });
     return typeof t === 'string' ? t.toUpperCase() : t;
   })
-  @IsString()
+  @IsString({ message: 'La placa debe ser un texto' })
   @MaxLength(15, { message: 'La placa admite como máximo 15 caracteres' })
   vehiclePlate?: string;
 }

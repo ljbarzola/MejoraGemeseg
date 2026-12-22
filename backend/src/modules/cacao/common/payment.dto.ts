@@ -1,9 +1,11 @@
+import { BadRequestException } from '@nestjs/common';
 import {
   IsIn,
   IsNumber,
   IsOptional,
   IsPositive,
   IsString,
+  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
@@ -45,3 +47,44 @@ export const TOLERANCIA_MONTO = 0.005;
 /** Un monto en dólares para los mensajes: «$6,422.34» (con separador de miles y dos decimales). */
 export const usd = (n: number) =>
   `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Pago de una cuenta por pagar: además de lo de siempre, la fecha en que se pagó (opcional, `AAAA-MM-DD`).
+ * Sin fecha se toma el momento del registro. No puede ser futura.
+ */
+export class PagoCuentaDto extends PaymentDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'La fecha de pago no es válida (usa el formato AAAA-MM-DD)',
+  })
+  date?: string;
+}
+
+/** Cuerpo opcional al pagar una solicitud ya autorizada: solo la fecha en que se pagó. */
+export class PagoSolicitudDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'La fecha de pago no es válida (usa el formato AAAA-MM-DD)',
+  })
+  date?: string;
+}
+
+/** Hoy en Ecuador (UTC−5) como `AAAA-MM-DD`. */
+export const hoyEcuadorISO = () =>
+  new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+
+/**
+ * La fecha de pago elegida, lista para guardarse: al mediodía UTC de ese día, así se lee como el mismo día
+ * en Ecuador y en UTC. `undefined` si no se eligió. Una fecha inexistente o futura se rechaza.
+ */
+export function fechaDePago(date?: string): Date | undefined {
+  if (!date) return undefined;
+  const d = new Date(`${date}T12:00:00.000Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== date) {
+    throw new BadRequestException('La fecha de pago no es válida');
+  }
+  if (date > hoyEcuadorISO()) {
+    throw new BadRequestException('La fecha de pago no puede ser futura');
+  }
+  return d;
+}

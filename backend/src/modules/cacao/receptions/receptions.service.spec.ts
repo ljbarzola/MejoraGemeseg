@@ -20,7 +20,11 @@ function armar() {
     ) as jest.Mock,
     cacaoSupplier: { findFirst: jest.fn().mockResolvedValue({ id: 5 }) },
     cacaoQuality: { findFirst: jest.fn().mockResolvedValue({ id: 2 }) },
-    cacaoReception: { findFirst: jest.fn().mockResolvedValue(null) },
+    cacaoReception: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      // Recepciones ya registradas con la misma guía del proveedor (ninguna por defecto).
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     // Cuántas pesadas tiene cada entrega (la lista lo consulta aparte).
     cacaoReceptionWeighing: { groupBy: jest.fn().mockResolvedValue([]) },
     // Cuántas correcciones tiene cada entrega protegida (la lista también lo consulta aparte).
@@ -139,6 +143,47 @@ describe('CacaoReceptionsService.create: rango de precio de la calidad', () => {
     );
     await a.service.create(dto({ provisionalPrice: 99 }), 4, 9);
     expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CacaoReceptionsService.create: guía repetida del mismo proveedor', () => {
+  const previa = { date: new Date('2026-10-18T00:00:00Z'), netWeight: 1480 };
+
+  it('avisa con 409 si el proveedor ya tiene esa guía y no se confirmó', async () => {
+    const a = armar();
+    a.prisma.cacaoReception.findMany.mockResolvedValue([previa]);
+    await expect(a.service.create(dto(), 4, 9)).rejects.toMatchObject({
+      status: 409,
+      response: {
+        message: expect.stringMatching(
+          /La guía EJ-001 de este proveedor ya se registró el 18\/10\/2026 \(1,480\.00 kg\)\. ¿Es otra pesada de la misma guía\?/,
+        ),
+      },
+    });
+    expect(a.tx.cacaoReception.create).not.toHaveBeenCalled();
+  });
+
+  it('la registra si la persona confirma que es otra pesada', async () => {
+    const a = armar();
+    a.prisma.cacaoReception.findMany.mockResolvedValue([previa]);
+    await a.service.create(dto({ confirmDuplicateGuide: true }), 4, 9);
+    expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('busca solo recepciones vigentes del mismo proveedor y de la empresa', async () => {
+    const a = armar();
+    await a.service.create(dto(), 4, 9);
+    const consulta = a.prisma.cacaoReception.findMany.mock.calls[0][0] as {
+      where: { companyId: number; supplierId: number; voidedAt: null };
+    };
+    expect(consulta.where).toMatchObject({ companyId: 4, supplierId: 5, voidedAt: null });
+  });
+
+  it('rechaza descuentos que suman más de 100 %', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(dto({ humidity: 60, impurities: 30, calificacionPct: 20 }), 4, 9),
+    ).rejects.toThrow(/no puede pasar de 100 %/);
   });
 });
 

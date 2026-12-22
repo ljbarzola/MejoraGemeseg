@@ -29,6 +29,11 @@ interface Props {
   invalido?: boolean;
   /** Lista corta de opciones fijas (tipo de cuenta, unidad…): no se escribe para buscar, solo se elige (y no abre el teclado del celular). */
   sinBusqueda?: boolean;
+  /**
+   * Opciones que NO se pueden elegir y solo salen al escribir algo que las coincida, en gris y con su motivo
+   * (ej.: «LOTE-7 · ya está liquidado: no se puede fijar»). Así buscar algo que no está en la lista explica por qué.
+   */
+  soloAlBuscar?: OpcionSelector[];
   'aria-label'?: string;
 }
 
@@ -57,7 +62,7 @@ function posicionLista(r: DOMRect, alto: number) {
  * nunca queda cortada por el borde ni por el scroll de la ventana. Las opciones deshabilitadas se ven en gris
  * con su motivo y no se pueden elegir. Escape cierra solo la lista (no la ventana).
  */
-export default function SelectorCacao({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled, invalido, sinBusqueda, 'aria-label': ariaLabel }: Props) {
+export default function SelectorCacao({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled, invalido, sinBusqueda, soloAlBuscar, 'aria-label': ariaLabel }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState('');
   const [activo, setActivo] = useState(0);
@@ -70,8 +75,14 @@ export default function SelectorCacao({ value, options, onChange, placeholder = 
   const visibles = useMemo(() => {
     const t = q.toLowerCase().trim();
     if (!t) return options;
-    return options.filter((o) => `${o.label} ${o.detalle ?? ''}`.toLowerCase().includes(t));
-  }, [options, q]);
+    const coincide = options.filter((o) => `${o.label} ${o.detalle ?? ''}`.toLowerCase().includes(t));
+    // Las que no se pueden elegir van al final y solo si lo escrito coincide con su nombre.
+    const aparte = (soloAlBuscar ?? [])
+      .filter((o) => o.label.toLowerCase().includes(t))
+      .slice(0, 6)
+      .map((o) => ({ ...o, deshabilitada: true }));
+    return [...coincide, ...aparte];
+  }, [options, q, soloAlBuscar]);
 
   const recolocar = useCallback(() => {
     if (!caja.current) return;
@@ -190,7 +201,7 @@ export default function SelectorCacao({ value, options, onChange, placeholder = 
           {vacio && (
             <button type="button" className="cc-selector-op cc-selector-op--vacio" onClick={() => elegir('')}>{vacio}</button>
           )}
-          {options.length === 0 && <div className="cc-selector-nota">{sinOpciones}</div>}
+          {options.length === 0 && visibles.length === 0 && <div className="cc-selector-nota">{sinOpciones}</div>}
           {options.length > 0 && visibles.length === 0 && <div className="cc-selector-nota">Nada coincide con «{q}».</div>}
           {visibles.map((o, i) => (
             <button

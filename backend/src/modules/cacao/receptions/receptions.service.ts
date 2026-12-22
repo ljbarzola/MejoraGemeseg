@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -69,6 +70,23 @@ function esTicketDuplicado(error: unknown): boolean {
   return JSON.stringify(meta ?? '').includes('ticketNumber');
 }
 
+const fechaCorta = (d: Date) =>
+  `${String(d.getUTCDate()).padStart(2, '0')}/${String(d.getUTCMonth() + 1).padStart(2, '0')}/${d.getUTCFullYear()}`;
+const kgTexto = (n: number) =>
+  `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
+
+/** Lo que se sabe de las recepciones ya registradas con la misma guía del mismo proveedor. */
+export interface GuiaRepetida {
+  repetida: boolean;
+  /** Cuántas recepciones vigentes (no anuladas) ya traen esa guía. */
+  veces: number;
+  /** Fecha (dd/mm/aaaa) de la última, y los kg netos de todas juntas. */
+  ultimaFecha: string | null;
+  kg: number;
+  /** El aviso listo para mostrar. */
+  mensaje: string | null;
+}
+
 @Injectable()
 export class CacaoReceptionsService {
   constructor(
@@ -76,6 +94,89 @@ export class CacaoReceptionsService {
     private readonly unitConfig: CacaoUnitConfigService,
     private readonly cache: CacheService,
   ) {}
+
+  /**
+   * ¿El proveedor ya tiene una recepción vigente (no anulada) con esa guía? Una misma guía puede llegar en dos
+   * pesadas, así que esto NO bloquea: solo permite avisar y pedir confirmación. Ignora mayúsculas y espacios
+   * en los extremos; `excluirId` deja fuera la recepción que se está corrigiendo.
+   */
+  async buscarGuiaRepetida(
+    client: Prisma.TransactionClient | PrismaService,
+    companyId: number,
+    supplierId: number,
+    guideNumber: string,
+    excluirId?: number,
+  ): Promise<GuiaRepetida> {
+    const guia = guideNumber.trim();
+    const ninguna: GuiaRepetida = {
+      repetida: false,
+      veces: 0,
+      ultimaFecha: null,
+      kg: 0,
+      mensaje: null,
+    };
+    if (!guia) return ninguna;
+    const previas = await client.cacaoReception.findMany({
+      where: {
+        companyId,
+        supplierId,
+        voidedAt: null,
+        guideNumber: { equals: guia, mode: 'insensitive' },
+        ...(excluirId !== undefined ? { id: { not: excluirId } } : {}),
+      },
+      orderBy: [{ date: 'desc' }, { id: 'desc' }],
+      select: { date: true, netWeight: true },
+    });
+    if (previas.length === 0) return ninguna;
+    const kg = previas.reduce((t, r) => t + r.netWeight, 0);
+    const ultimaFecha = fechaCorta(previas[0].date);
+    const mensaje =
+      previas.length === 1
+        ? `La guía ${guia} de este proveedor ya se registró el ${ultimaFecha} (${kgTexto(kg)}). ¿Es otra pesada de la misma guía?`
+        : `La guía ${guia} de este proveedor ya se registró ${previas.length} veces; la última el ${ultimaFecha} (${kgTexto(kg)} en total). ¿Es otra pesada de la misma guía?`;
+    return { repetida: true, veces: previas.length, ultimaFecha, kg, mensaje };
+  }
+
+  /** Versión para la consulta ligera de la pantalla (avisar al escribir la guía). */
+  consultarGuiaRepetida(
+    companyId: number,
+    supplierId: number,
+    guideNumber: string,
+    excluirId?: number,
+  ) {
+    return this.buscarGuiaRepetida(
+      this.prisma,
+      companyId,
+      supplierId,
+      guideNumber,
+      excluirId,
+    );
+  }
+
+  /** Aviso 409 de guía repetida: la pantalla lo muestra y, si la persona confirma, reenvía con `confirmDuplicateGuide`. */
+  private async exigirConfirmarGuia(
+    client: Prisma.TransactionClient | PrismaService,
+    companyId: number,
+    supplierId: number,
+    guideNumber: string,
+    excluirId?: number,
+  ) {
+    const g = await this.buscarGuiaRepetida(
+      client,
+      companyId,
+      supplierId,
+      guideNumber,
+      excluirId,
+    );
+    if (g.repetida) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: g.mensaje,
+        error: 'Conflict',
+        code: 'GUIA_REPETIDA',
+      });
+    }
+  }
 
   async findAll(
     companyId: number,
@@ -407,6 +508,13 @@ export class CacaoReceptionsService {
       );
     }
 
+    // Los descuentos de peso (humedad + impurezas + calificación) no pueden pasar del 100 %: el peso pagable quedaría negativo.
+    if (dto.humidity + dto.impurities + (dto.calificacionPct ?? 0) > 100) {
+      throw new BadRequestException(
+        'La suma de humedad, impurezas y calificación no puede pasar de 100 %: revisa los porcentajes',
+      );
+    }
+
     // Sin proveedor identificado: se registra a nombre de «Sin proveedor» y se asigna el real antes de liquidar.
     let supplierId: number;
     if (dto.sinProveedor) {
@@ -521,6 +629,17 @@ export class CacaoReceptionsService {
       }
     }
     const fecha = new Date(dto.date);
+
+    // Misma guía del mismo proveedor ya registrada: se avisa y se pide confirmar (una guía puede venir en dos pesadas).
+    // Un ticket sin proveedor identificado no se compara: no se sabe de quién es.
+    if (!dto.sinProveedor && !dto.confirmDuplicateGuide) {
+      await this.exigirConfirmarGuia(
+        this.prisma,
+        companyId,
+        supplierId,
+        dto.guideNumber,
+      );
+    }
 
     const datos: RecepcionACrear = {
       fecha,
@@ -725,6 +844,11 @@ export class CacaoReceptionsService {
         dto.tare === undefined ? recepcion.tare : round4(dto.tare * factor);
       const humNueva = dto.humidity ?? recepcion.humidity;
       const impNueva = dto.impurities ?? recepcion.impurities;
+      if (humNueva + impNueva + (recepcion.calificacionPct ?? 0) > 100) {
+        throw new BadRequestException(
+          'La suma de humedad, impurezas y calificación no puede pasar de 100 %: revisa los porcentajes',
+        );
+      }
       const cambiaBruto = Math.abs(brutoNuevo - recepcion.grossWeight) > 0.00005;
       const cambiaTara = Math.abs(tareNueva - recepcion.tare) > 0.00005;
       const cambiaHum = Math.abs(humNueva - recepcion.humidity) > 0.00005;
@@ -784,6 +908,16 @@ export class CacaoReceptionsService {
           );
         }
         proveedorNuevo = { id: p.id, name: p.name };
+        // Con el proveedor nuevo la guía puede repetirse: se avisa (409) y se corrige solo si la persona confirma.
+        if (!dto.confirmDuplicateGuide) {
+          await this.exigirConfirmarGuia(
+            tx,
+            companyId,
+            p.id,
+            recepcion.guideNumber,
+            id,
+          );
+        }
       }
 
       // Peso y calidad tocan el lote: solo mientras no se haya usado (embarques, fijaciones, otros movimientos).
@@ -924,6 +1058,7 @@ export class CacaoReceptionsService {
     companyId: number,
     userId: number,
     supplierId: number,
+    confirmDuplicateGuide = false,
   ) {
     const recepcion = await this.prisma.cacaoReception.findFirst({
       where: { id, companyId },
@@ -944,6 +1079,15 @@ export class CacaoReceptionsService {
     if (!proveedor) throw new BadRequestException('Proveedor no encontrado');
     if (proveedor.esGenerico) {
       throw new BadRequestException('Elige un proveedor real, no «Sin proveedor»');
+    }
+    if (!confirmDuplicateGuide) {
+      await this.exigirConfirmarGuia(
+        this.prisma,
+        companyId,
+        proveedor.id,
+        recepcion.guideNumber,
+        id,
+      );
     }
     // Solo cambia si sigue sin proveedor: si otra persona lo asignó a la vez, esta recibe el aviso.
     const cambio = await this.prisma.cacaoReception.updateMany({

@@ -58,7 +58,7 @@ export default function SettlementDetail() {
     idFila: (sl) => sl.id,
     principal: { key: 'lote', ancho: 150, anchoExacto: true, label: 'Lote', filtro: { tipo: 'texto', getValue: (sl) => sl.lot?.code }, orden: (sl) => sl.lot?.code, excel: { titulo: 'Lote', valor: (sl) => `${sl.lot?.code ?? ''} ${sl.lot?.quality?.name ?? ''}`.trim() }, celda: (sl) => <><Codigo>{sl.lot?.code}</Codigo><span className="cp-celda-pie" style={{ textAlign: 'left' }}>{sl.lot?.quality?.name || ''}</span></> },
     columnas: [
-      { key: 'pesoBruto', ancho: 115, anchoExacto: true, derecha: true, label: 'Peso bruto', ayuda: 'Lo que pesó el lote al recibirlo, antes de descontar nada.', filtro: { tipo: 'numero', getValue: (sl) => sl.quantity }, orden: (sl) => sl.quantity, excel: { titulo: 'Peso bruto (kg)' }, celda: (sl) => formatKg(sl.quantity) },
+      { key: 'pesoBruto', ancho: 115, anchoExacto: true, derecha: true, label: 'Peso neto', ayuda: 'Lo que pesó el lote en la báscula (bruto menos tara), antes de descontar humedad, impurezas y calificación.', filtro: { tipo: 'numero', getValue: (sl) => sl.quantity }, orden: (sl) => sl.quantity, excel: { titulo: 'Peso neto (kg)' }, celda: (sl) => formatKg(sl.quantity) },
       {
         key: 'humedad', ancho: 110, anchoExacto: true, derecha: true, label: 'Humedad', ayuda: 'Se descuenta completa del peso: con 8 %, 8 kg por cada 100 kg.',
         filtro: { tipo: 'numero', getValue: (sl) => sl.humidityPct }, orden: (sl) => sl.humidityPct, excel: { titulo: 'Humedad (%)' },
@@ -88,7 +88,7 @@ export default function SettlementDetail() {
           </span>
         ),
       },
-      { key: 'pesoPagable', ancho: 120, anchoExacto: true, derecha: true, label: 'Peso pagable', ayuda: 'Peso bruto menos humedad, impurezas y calificación: es el que se paga.', filtro: { tipo: 'numero', getValue: (sl) => sl.netKg }, orden: (sl) => sl.netKg, excel: { titulo: 'Peso pagable (kg)' }, celda: (sl) => (sl.netKg != null ? formatKg(sl.netKg) : '—') },
+      { key: 'pesoPagable', ancho: 120, anchoExacto: true, derecha: true, label: 'Peso a pagar', ayuda: 'Peso neto menos humedad, impurezas y calificación: es el peso por el que se paga.', filtro: { tipo: 'numero', getValue: (sl) => sl.netKg }, orden: (sl) => sl.netKg, excel: { titulo: 'Peso a pagar (kg)' }, celda: (sl) => (sl.netKg != null ? formatKg(sl.netKg) : '—') },
       {
         key: 'precioFinal', ancho: 130, anchoExacto: true, derecha: true, label: 'Precio final', ayuda: 'Precio pactado menos la rebaja de precio: es con el que se paga el lote.',
         orden: (sl) => precioFinal(sl), excel: { titulo: 'Precio final ($/kg)', valor: (sl) => precioFinal(sl) },
@@ -101,7 +101,7 @@ export default function SettlementDetail() {
           </span>
         ),
       },
-      { key: 'subtotal', ancho: 120, anchoExacto: true, derecha: true, label: 'Subtotal', ayuda: 'Peso pagable por precio final.', filtro: { tipo: 'numero', getValue: (sl) => subtotal(sl), formato: (n: number) => fmt(n) }, orden: (sl) => subtotal(sl), excel: { titulo: 'Subtotal ($)' }, celda: (sl) => <strong>{fmt(subtotal(sl))}</strong> },
+      { key: 'subtotal', ancho: 120, anchoExacto: true, derecha: true, label: 'Subtotal', ayuda: 'Peso a pagar por precio final.', filtro: { tipo: 'numero', getValue: (sl) => subtotal(sl), formato: (n: number) => fmt(n) }, orden: (sl) => subtotal(sl), excel: { titulo: 'Subtotal ($)' }, celda: (sl) => <strong>{fmt(subtotal(sl))}</strong> },
     ],
   });
 
@@ -114,9 +114,14 @@ export default function SettlementDetail() {
   const aPagar = Math.round(((settlement.totalAmount || 0) - (settlement.advanceApplied || 0)) * 100) / 100;
 
   // Lotes con precio fijado distinto del precio con el que se liquidó (solo aviso).
+  // Con la diferencia en dólares: (fijado − liquidado) × peso a pagar, a favor del proveedor si se fijó más alto.
   const avisosFijacion: string[] = (settlement.lots || [])
-    .filter((sl: any) => sl.fixedPrice != null && Math.abs(sl.fixedPrice - sl.unitCost) > 0.00005)
-    .map((sl: any) => `${sl.lot?.code}: precio fijado $${sl.fixedPrice.toFixed(4)}/kg y liquidado a $${sl.unitCost.toFixed(4)}/kg.`);
+    .filter((sl: any) => sl.fixedPrice != null && Math.abs(sl.fixedPrice - precioFinal(sl)) > 0.00005)
+    .map((sl: any) => {
+      const dif = Math.round((sl.fixedPrice - precioFinal(sl)) * (sl.netKg ?? sl.quantity) * 100) / 100;
+      const quien = dif === 0 ? 'sin diferencia' : dif > 0 ? 'a favor del proveedor' : 'a favor de la empresa';
+      return `${sl.lot?.code}: precio fijado $${sl.fixedPrice.toFixed(4)}/kg y liquidado a $${precioFinal(sl).toFixed(4)}/kg. Diferencia: ${dif === 0 ? quien : `${fmt(Math.abs(dif))} ${quien}`}.`;
+    });
   const enCero = aPagar < 0.01;
 
   // Aprueban/rechazan/anulan el gerente o el administrador; quien creó la liquidación no puede aprobarla.
@@ -153,9 +158,9 @@ export default function SettlementDetail() {
     <Par key="estado" etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>,
   ];
   const derecha = [
-    <Par key="peso" etiqueta="Peso neto">{formatKg(settlement.totalNetWeight)}</Par>,
+    <Par key="peso" etiqueta="Peso a pagar" ayuda="Peso neto de la báscula menos humedad, impurezas y calificación: es el peso por el que se paga.">{formatKg(settlement.totalNetWeight)}</Par>,
     // Descuentos = bruto − neto, ya redondeados: neto + descuentos = bruto se ve exacto (ronda 9).
-    <Par key="desc" etiqueta="Descuentos">{formatKg(Math.round(((settlement.lots ?? []).reduce((s: number, sl: any) => s + Math.round((sl.quantity || 0) * 100) / 100, 0) - Math.round((settlement.totalNetWeight || 0) * 100) / 100) * 100) / 100)}</Par>,
+    <Par key="desc" etiqueta="Descuentos" ayuda="Peso neto de la báscula menos el peso a pagar.">{formatKg(Math.round(((settlement.lots ?? []).reduce((s: number, sl: any) => s + Math.round((sl.quantity || 0) * 100) / 100, 0) - Math.round((settlement.totalNetWeight || 0) * 100) / 100) * 100) / 100)}</Par>,
     <Par key="valor" etiqueta="Valor del cacao">{fmt(settlement.totalAmount)}</Par>,
     ...(settlement.advanceApplied > 0 ? [<Par key="ant" etiqueta="Anticipo descontado"><span className="cc-neg">−{fmt(settlement.advanceApplied)}</span></Par>] : []),
     <Par key="apagar" etiqueta="A pagar" total>{fmt(aPagar)}</Par>,
@@ -262,7 +267,7 @@ export default function SettlementDetail() {
             <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
               {avisosFijacion.map((a, k) => <li key={k}>{a}</li>)}
             </ul>
-            <div style={{ marginTop: 4 }}>La fijación de precio es un registro informativo: no cambia el costo del lote ni lo que se paga.</div>
+            <div style={{ marginTop: 4 }}>La diferencia es informativa: la fijación de precio no cambia el costo del lote ni lo que se paga, y no genera ningún pago ni cobro.</div>
           </div>
         )}
       </Tarjeta>

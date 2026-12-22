@@ -228,7 +228,7 @@ export class CacaoPaymentRequestsService {
   }
 
   /** Paga una solicitud autorizada: registra el pago con los datos que se autorizaron. */
-  async pay(id: number, companyId: number, userId: number) {
+  async pay(id: number, companyId: number, userId: number, date?: string) {
     const solicitud = await this.buscar(id, companyId);
     if (solicitud.status !== 'AUTHORIZED') {
       throw new BadRequestException(
@@ -243,6 +243,7 @@ export class CacaoPaymentRequestsService {
         amount: solicitud.amount,
         method: solicitud.method as PaymentDto['method'],
         reference: solicitud.reference ?? undefined,
+        ...(date ? { date } : {}),
       },
       companyId,
       userId,
