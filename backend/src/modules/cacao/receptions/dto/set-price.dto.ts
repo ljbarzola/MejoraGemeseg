@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsNumber, Max, Min } from 'class-validator';
+import { IsBoolean, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 /** Precio ($/kg) que quien lleva los pagos le pone a una entrega que se registró sin precio. */
 export class SetReceptionPriceDto {
@@ -10,4 +10,9 @@ export class SetReceptionPriceDto {
   @Min(0.0000000001, { message: 'El precio debe ser mayor a cero' })
   @Max(30, { message: 'El precio por kilo no puede pasar de $30' })
   price: number;
+
+  /** Ya se avisó que el precio está muy por debajo de lo habitual ($50/qq) y la persona confirmó que está bien. */
+  @IsOptional()
+  @IsBoolean({ message: 'La confirmación del valor inusual no es válida' })
+  confirmUnusual?: boolean;
 }

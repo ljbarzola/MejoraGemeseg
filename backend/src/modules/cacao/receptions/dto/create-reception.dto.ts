@@ -13,10 +13,12 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateBy,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { KG_POR_QUINTAL_LIMITES, MSG_PESO_TOPE, PESO_TOPE_KG, PESO_TOPE_NUMERO_MAX } from '../../common/limites';
 
 /** Unidades de entrada: kilo, tonelada, saco, quintal (100 lb) y libra. Todo se guarda en kg. */
 export const UNIDADES_RECEPCION = ['KG', 'TON', 'SACO', 'QQ', 'LB'] as const;
@@ -26,6 +28,27 @@ export const UNIDADES_RECEPCION = ['KG', 'TON', 'SACO', 'QQ', 'LB'] as const;
  * plataforma). Es un dato del ticket de pesaje, no cambia ningún cálculo.
  */
 export const PERFILES_PESAJE = ['BULTOS', 'BASCULA'] as const;
+
+/**
+ * Kilos que vale una unidad de entrada para el tope duro del DTO. El saco es de cada empresa y el DTO no lo conoce: ahí
+ * solo manda la revisión del servicio (que ya trabaja en kg).
+ */
+const KG_POR_UNIDAD_TOPE: Record<string, number> = { KG: 1, TON: 1000, QQ: KG_POR_QUINTAL_LIMITES, LB: 0.45359237 };
+
+/** Tope duro de peso (1.000.000 kg): el número escrito, pasado a kg según la unidad de la recepción, no puede pasarse. */
+function PesoBajoTope() {
+  return ValidateBy({
+    name: 'pesoBajoTope',
+    validator: {
+      validate: (valor: unknown, args) => {
+        if (typeof valor !== 'number') return true; // otros decoradores validan el tipo
+        const unidad = (args?.object as { unitOfMeasure?: string })?.unitOfMeasure ?? 'KG';
+        return valor * (KG_POR_UNIDAD_TOPE[unidad] ?? 1) <= PESO_TOPE_KG;
+      },
+      defaultMessage: () => MSG_PESO_TOPE,
+    },
+  });
+}
 
 /** Un texto opcional: se recorta y, si queda vacío, se trata como «no se mandó». */
 const textoOpcional = ({ value }: { value: unknown }) => {
@@ -38,6 +61,7 @@ const textoOpcional = ({ value }: { value: unknown }) => {
 export class ReceptionWeighingDto {
   @IsNumber({}, { message: 'El peso bruto debe ser un número' })
   @IsPositive({ message: 'El peso bruto de cada pesada debe ser mayor a cero' })
+  @Max(PESO_TOPE_NUMERO_MAX, { message: MSG_PESO_TOPE }) // tope suelto por pesada; el exacto es la suma en kg (lo revisa el servicio)
   grossWeight: number;
 
   @IsNumber({}, { message: 'La tara debe ser un número' })
@@ -85,6 +109,7 @@ export class CreateReceptionDto {
   @ValidateIf((o: { weighings?: unknown[] }) => !o.weighings?.length)
   @IsNumber({}, { message: 'El peso bruto debe ser un número' })
   @IsPositive({ message: 'El peso bruto debe ser mayor a cero' })
+  @PesoBajoTope()
   grossWeight?: number;
 
   /** Tara en la unidad indicada (con tandas, el servidor suma la de cada pesada). */
@@ -143,6 +168,14 @@ export class CreateReceptionDto {
   @IsOptional()
   @IsBoolean({ message: 'La confirmación de la guía repetida no es válida' })
   confirmDuplicateGuide?: boolean;
+
+  /**
+   * La persona ya vio el aviso de que el peso (más de 50.000 kg) o el precio (menos de $50/qq) están muy fuera de lo
+   * habitual y confirmó que están bien. Sin esto, el servidor responde 409 con el aviso (código VALOR_INUSUAL).
+   */
+  @IsOptional()
+  @IsBoolean({ message: 'La confirmación del valor inusual no es válida' })
+  confirmUnusual?: boolean;
 
   /**
    * Entrega en consignación (se le paga al proveedor después de venderla). Es una marca para las

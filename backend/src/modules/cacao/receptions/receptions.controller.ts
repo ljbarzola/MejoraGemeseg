@@ -181,7 +181,12 @@ export class CacaoReceptionsController {
     @Body() dto: SetReceptionPriceDto,
     @Req() req: any,
   ) {
-    return this.service.ponerPrecio(id, req.user.companyId, dto.price);
+    return this.service.ponerPrecio(
+      id,
+      req.user.companyId,
+      dto.price,
+      dto.confirmUnusual,
+    );
   }
 
   /**

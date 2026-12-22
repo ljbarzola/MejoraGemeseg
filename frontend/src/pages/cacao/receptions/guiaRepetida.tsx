@@ -20,6 +20,9 @@ export const consultarGuiaRepetida = (supplierId: number, guideNumber: string, e
 /** ¿El error es el aviso de «guía repetida» del servidor? Devuelve su texto; si es otro error, null. */
 export function avisoDeGuiaRepetida(err: any): string | null {
   if (err?.response?.status !== 409) return null;
+  // Otros 409 con código propio (p. ej. «valor inusual») no son una guía repetida.
+  const codigo = err?.response?.data?.code;
+  if (codigo && codigo !== 'GUIA_REPETIDA') return null;
   const m = err?.response?.data?.message;
   return typeof m === 'string' && m.trim() ? m : null;
 }

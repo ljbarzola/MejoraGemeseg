@@ -1,4 +1,5 @@
 import { IsBoolean, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { MSG_PESO_TOPE, PESO_TOPE_NUMERO_MAX } from '../../common/limites';
 
 /**
  * Corrección de una recepción que todavía no se liquidó, siempre con motivo: peso, descuentos, calidad
@@ -9,6 +10,8 @@ export class CorrectReceptionDto {
   @IsOptional()
   @IsNumber({}, { message: 'El peso bruto debe ser un número' })
   @Min(0, { message: 'El peso bruto no puede ser negativo' })
+  // Tope suelto sobre el número escrito (la unidad es la de la recepción y el DTO no la conoce); el exacto, en kg, lo revisa el servicio.
+  @Max(PESO_TOPE_NUMERO_MAX, { message: MSG_PESO_TOPE })
   grossWeight?: number;
 
   /** Calidad nueva. */
@@ -51,4 +54,9 @@ export class CorrectReceptionDto {
   @IsOptional()
   @IsBoolean({ message: 'La confirmación de la guía repetida no es válida' })
   confirmDuplicateGuide?: boolean;
+
+  /** Ya se avisó que el peso nuevo (más de 50.000 kg) está muy fuera de lo habitual y la persona confirmó que está bien. */
+  @IsOptional()
+  @IsBoolean({ message: 'La confirmación del valor inusual no es válida' })
+  confirmUnusual?: boolean;
 }

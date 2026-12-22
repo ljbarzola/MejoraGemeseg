@@ -12,6 +12,7 @@ import FormModal from '../../../components/common/FormModal';
 import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
+import { fechaMinimaPago, textoFechaMinima } from './fechaMinimaPago';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import { Estado, Codigo, Rejilla, Campo, type Tono } from '../ui';
 import '../../../components/common/select-flecha.css';
@@ -147,7 +148,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       if (s.status === 'AUTHORIZED') {
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => pagar(s)}>Pagar</button>
+            {esAdmin && <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => pagar(s)}>Pagar</button>}
             <RowActionsMenu actions={[{ label: 'Cancelar solicitud', danger: true, hint: 'Se pierde la autorización', onClick: () => cancelar(s) }]} />
           </div>
         );
@@ -234,6 +235,8 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
 /** «Registrar pago» de una solicitud autorizada: resume lo autorizado y pide la fecha en que se pagó (hoy por defecto). */
 function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any; onClose: () => void; onPagada: () => void }) {
   const [fecha, setFecha] = useState(hoyLocal());
+  const fechaMin = fechaMinimaPago(solicitud.payable);
+  const fechaAntes = !!fechaMin && !!fecha && fecha < fechaMin.iso;
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -241,6 +244,7 @@ function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any;
   async function guardar() {
     if (fechaInvalida || !fecha) { setError('Indica la fecha en que pagaste (día/mes/año).'); return; }
     if (fecha > hoyLocal()) { setError('La fecha de pago no puede ser futura.'); return; }
+    if (fechaMin && fecha < fechaMin.iso) { setError(`La fecha de pago ${textoFechaMinima(fechaMin).replace('No puede', 'no puede')}.`); return; }
     setSaving(true);
     setError('');
     try {
@@ -269,8 +273,8 @@ function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any;
         <span>{PAYMENT_METHOD_LABEL[solicitud.method] || solicitud.method}{solicitud.reference ? ` · ${solicitud.reference}` : ''}</span>
       </div>
       <Rejilla>
-        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6}>
-          <DateInput id="sol-pago-fecha" value={fecha} max={hoyLocal()} onChange={setFecha} onInvalidoChange={setFechaInvalida} />
+        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6} error={fechaAntes && fechaMin ? textoFechaMinima(fechaMin) : undefined} ayuda={fechaMin ? textoFechaMinima(fechaMin) : undefined}>
+          <DateInput id="sol-pago-fecha" value={fecha} min={fechaMin?.iso} max={hoyLocal()} onChange={setFecha} onInvalidoChange={setFechaInvalida} />
         </Campo>
       </Rejilla>
     </FormModal>

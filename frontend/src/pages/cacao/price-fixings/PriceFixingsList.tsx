@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getPriceFixings, createPriceFixing, fixPrice, voidPriceFixing, getCacaoConfig, updateCacaoConfig } from '../../../services/cacao.service';
@@ -109,6 +110,7 @@ function mermaDe(dryWeight: number | null | undefined, recibido: number): { kg: 
 }
 
 export default function PriceFixingsList() {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const [fixings, setFixings] = useState<any[]>([]);
   const [porFijar, setPorFijar] = useState<any[]>([]);
   // Lotes que no se pueden fijar, con el motivo: se explican al buscarlos en «Nueva fijación».
@@ -290,13 +292,16 @@ export default function PriceFixingsList() {
   const precioLista = (porKg: number | null) => (porKg ? <>{unidadLista === 'QQ' ? formatMoney(desdeKg(porKg, 'QQ')) : formatUnitario(porKg)}<span className="cc-sub"> {sufLista}</span></> : '—');
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<Fila>({
-    clave: 'fijaciones-3', // «-3»: las columnas nuevas («Frente a lo liquidado», «Valor») aparecen también a quien ya tenía su disposición guardada
+    clave: 'fijaciones-4', // «-4»: «Frente a lo liquidado» arranca oculta (a 1440 px no cabía junto a Estado y Acciones); quien tenía guardada su disposición vuelve a la nueva
     filas: filasVista,
     idFila: (f) => f.id,
     ordenInicial: 'lote',
     direccionInicial: 'desc',
     estiloFila: (f) => (f.estado === 'BORRADA' ? { opacity: 0.55 } : undefined),
-    pie: { etiqueta: 'Total por fijar', celdas: { valor: (visibles) => formatMoney(Math.round(visibles.reduce((s, f) => s + (f.valor ?? 0), 0) * 100) / 100) } },
+    // El total es solo de lo por fijar: en «Fijadas» y «Borradas» no aplica (saldría $0.00) y se quita; en «Todas» suma solo las filas por fijar.
+    pie: vista === 'FIJADA' || vista === 'BORRADA'
+      ? undefined
+      : { etiqueta: 'Total por fijar', celdas: { valor: (visibles) => formatMoney(Math.round(visibles.reduce((s, f) => s + (f.valor ?? 0), 0) * 100) / 100) } },
     principal: {
       key: 'lote', filtro: { tipo: 'texto', getValue: (f) => f.codigo }, ancho: 140,
       label: 'Lote',
@@ -373,7 +378,7 @@ export default function PriceFixingsList() {
         celda: (f) => precioLista(f.fijado),
       },
       {
-        key: 'diferenciaLiq', filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (f) => f.diferencia?.monto ?? null }, excel: { tipo: 'moneda', titulo: 'Frente a lo liquidado ($; + a favor del proveedor, − a favor de la empresa)', valor: (f) => f.diferencia?.monto ?? null }, ancho: 210,
+        key: 'diferenciaLiq', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (f) => f.diferencia?.monto ?? null }, excel: { tipo: 'moneda', titulo: 'Frente a lo liquidado ($; + a favor del proveedor, − a favor de la empresa)', valor: (f) => f.diferencia?.monto ?? null }, ancho: 210,
         label: 'Frente a lo liquidado',
         ayuda: AYUDA_DIFERENCIA,
         derecha: true,
@@ -488,7 +493,7 @@ export default function PriceFixingsList() {
       <PageHeader
         eyebrow="Cacao"
         title="Fijaciones de precio"
-        description="Aquí fijas el precio definitivo de un cacao que compraste a precio provisional. Es un registro: no cambia lo que se paga."
+        description={<>Aquí fijas el precio definitivo de un cacao que compraste a precio provisional. Es un registro: no cambia lo que se paga. ¿No ves un lote? Los liquidados o pagados no se fijan<Ayuda texto="Solo se fija el precio de un lote que sigue sin liquidar. Si buscas un lote que no sale, abre «Nueva fijación» y escribe su código: te dice por qué no se puede fijar (ya liquidado, pagado, ya fijado…)." />.</>}
         actions={
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
             <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('cree la fijación', () => abrirNueva())} disabled={porFijar.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero escribe el precio ICE de referencia' : porFijar.length === 0 ? 'No hay lotes por fijar' : undefined}>

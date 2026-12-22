@@ -464,7 +464,7 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
             <div className="cc-por-fijar-cuerpo">
               <p className="cc-por-fijar-cifra">{dinero(data.openFixingValue || 0)}</p>
               <p className="cc-por-fijar-sub">
-                {fmtKg(sinFijarKg)} pendientes de fijar, a su precio provisional.
+                {fmtKg(sinFijarKg)} pendientes de fijar, a su precio provisional, después de humedad e impurezas.
                 <Ayuda texto="Kilos en bodega por su precio provisional, sin contar el peso que se descuenta por humedad e impurezas (eso no se paga). Es la misma cifra que el total de la columna «Valor» en Fijaciones de precio." />
               </p>
             </div>

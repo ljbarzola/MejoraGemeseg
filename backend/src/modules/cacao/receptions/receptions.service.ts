@@ -13,6 +13,7 @@ import { CacheService } from '../../cache/cache.service';
 import { liquidadoPorLote, porAprobarPorLote } from '../common/liquidado.util';
 import { fechaDeQuery, idDeQuery } from '../common/query.util';
 import { proveedorSinProveedor } from '../common/proveedor-generico.util';
+import { MSG_PESO_TOPE, PESO_TOPE_KG, avisoValorInusual } from '../common/limites';
 
 const INTENTOS_CODIGO_DE_LOTE = 5;
 
@@ -174,6 +175,34 @@ export class CacaoReceptionsService {
         message: g.mensaje,
         error: 'Conflict',
         code: 'GUIA_REPETIDA',
+      });
+    }
+  }
+
+  /** Tope duro: un peso de más de 1.000.000 kg es un error de digitación y no se registra. */
+  private exigirPesoBajoTope(...pesosKg: number[]) {
+    if (pesosKg.some((kg) => kg > PESO_TOPE_KG)) {
+      throw new BadRequestException(MSG_PESO_TOPE);
+    }
+  }
+
+  /**
+   * Valores fuera de lo habitual (peso de más de 50.000 kg, precio de menos de $50/qq): no se bloquean, se avisa (409) y se
+   * guarda cuando la persona confirma con `confirmUnusual`.
+   */
+  private exigirConfirmarInusual(
+    confirmado: boolean | undefined,
+    pesoKg?: number | null,
+    precioKg?: number | null,
+  ) {
+    if (confirmado) return;
+    const aviso = avisoValorInusual(pesoKg, precioKg);
+    if (aviso) {
+      throw new ConflictException({
+        statusCode: 409,
+        message: aviso,
+        error: 'Conflict',
+        code: 'VALOR_INUSUAL',
       });
     }
   }
@@ -427,7 +456,12 @@ export class CacaoReceptionsService {
    * liquidaciones y sin otros movimientos en el kárdex que la entrada. Actualiza la recepción, el
    * costo del lote y la entrada del kárdex, todo en una transacción.
    */
-  async ponerPrecio(id: number, companyId: number, price: number) {
+  async ponerPrecio(
+    id: number,
+    companyId: number,
+    price: number,
+    confirmUnusual?: boolean,
+  ) {
     const recepcion = await this.prisma.cacaoReception.findFirst({
       where: { id, companyId },
     });
@@ -450,6 +484,7 @@ export class CacaoReceptionsService {
         'Esta entrega ya tiene liquidaciones: no se le puede cambiar el precio',
       );
     }
+    this.exigirConfirmarInusual(confirmUnusual, null, price);
     await this.prisma.$transaction(async (tx) => {
       const movimientos = await tx.cacaoKardex.findMany({
         where: { lotId, companyId },
@@ -616,6 +651,7 @@ export class CacaoReceptionsService {
         'El peso neto debe ser mayor a cero: revisa el peso bruto y la tara',
       );
     }
+    this.exigirPesoBajoTope(grossWeightKg, netWeightKg);
 
     // Calidad de precio fijo sin precio escrito: se usa el de la calidad, como en la importación de
     // tickets. Si la calidad tampoco tiene precio, no se registra (nacería un lote a costo $0).
@@ -640,6 +676,14 @@ export class CacaoReceptionsService {
         dto.guideNumber,
       );
     }
+
+    // Peso o precio muy fuera de lo habitual: se avisa y se pide confirmar. El precio de una calidad de precio fijo
+    // lo puso la empresa en su configuración, no la persona al digitar: no se compara.
+    this.exigirConfirmarInusual(
+      dto.confirmUnusual,
+      netWeightKg,
+      quality.isFixedPrice ? null : dto.provisionalPrice,
+    );
 
     const datos: RecepcionACrear = {
       fecha,
@@ -878,6 +922,9 @@ export class CacaoReceptionsService {
           'Con ese peso el neto queda en cero o negativo: revisa el peso bruto y la tara',
         );
       }
+      this.exigirPesoBajoTope(brutoNuevo, netoNuevo);
+      // Un peso nuevo muy por encima de lo habitual se confirma (si el peso no cambia, no se vuelve a preguntar).
+      if (cambiaPeso) this.exigirConfirmarInusual(dto.confirmUnusual, netoNuevo);
 
       // Calidad y proveedor nuevos: tienen que ser de la empresa (y el proveedor, uno real).
       let calidadNueva: { id: number; name: string } | null = null;

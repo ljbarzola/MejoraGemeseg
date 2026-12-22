@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import { Trash2, Pencil, Plus } from 'lucide-react';
 import { useTablaCacao } from '../useTablaCacao';
 import { getQualities, createQuality, updateQuality, deleteQuality } from '../../../services/cacao.service';
@@ -21,6 +22,7 @@ const numero = (t: string) => (t.trim() === '' ? NaN : Number(t));
  * ninguna y los porcentajes no traen valores de fábrica.
  */
 export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }) {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   // Los precios de una calidad (fijo y precio normal mín.–máx.) son dinero: solo con el permiso «Cacao · Pagos y cobros».
   const conDinero = usePerm().canWrite('CACAO_PAGOS');
   const [qualities, setQualities] = useState<any[]>([]);

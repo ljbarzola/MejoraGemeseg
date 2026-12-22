@@ -1,5 +1,6 @@
 import '../../../components/common/select-flecha.css';
 import { useState, useEffect } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { getClients, createClient, updateClient, deleteClient } from '../../../services/cacao.service';
@@ -18,6 +19,7 @@ import SelectorCacao from '../SelectorCacao';
 const FORM_VACIO = { name: '', country: 'Ecuador', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' };
 
 function ClientsPageContenido() {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const exito = useAvisoExito();
   // El servidor solo deja crear, editar y borrar clientes al administrador: quien no puede, no ve esos botones.
   const puedeEditar = getUser()?.role === 'ADMIN';

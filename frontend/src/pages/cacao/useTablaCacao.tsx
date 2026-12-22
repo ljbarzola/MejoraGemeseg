@@ -276,12 +276,23 @@ export function useTablaCacao<T>({
     const estilo = { width: anchoDe(c) };
     const clase = [c.derecha ? 'cc-num' : '', c.unaLinea ? 'cc-th-una' : c.anchoExacto ? 'cc-th-varias' : ''].filter(Boolean).join(' ') || undefined;
     const ayuda = c.ayuda ? <Ayuda texto={c.ayuda} /> : null;
+    const filtro = c.orden || c.filtro ? <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={c.orden ? ordenDe(c.key) : undefined} /> : null;
+    // El texto se parte en líneas por palabras, pero la última palabra va pegada al icono de ayuda (y, en las columnas de cifras, al del
+    // filtro): así los iconos nunca quedan solos en otra línea ni se montan sobre el texto (2026-12-22, ronda 11).
+    const palabras = c.label.split(' ');
+    const ultima = palabras.pop() ?? '';
+    const texto = (
+      <>
+        {palabras.length > 0 && <>{palabras.join(' ')} </>}
+        <span className="cc-th-fin">{ultima}{ayuda}{c.derecha && filtro ? <> {filtro}</> : null}</span>
+      </>
+    );
     return c.orden ? (
       <th key={c.key} {...thProps(c.key)} className={[thProps(c.key).className, clase].filter(Boolean).join(' ') || undefined} style={estilo}>
-        {c.label}{ayuda} <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={ordenDe(c.key)} />
+        {texto}{!c.derecha && <> {filtro}</>}
       </th>
     ) : (
-      <th key={c.key} className={clase} style={estilo}>{c.label}{ayuda} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
+      <th key={c.key} className={clase} style={estilo}>{texto}{!c.derecha && filtro && <> {filtro}</>}</th>
     );
   };
 

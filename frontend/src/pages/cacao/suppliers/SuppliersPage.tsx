@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import '../../../components/common/select-flecha.css';
 import { useNavigate } from 'react-router-dom';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -30,6 +31,7 @@ const TIPOS_CUENTA: Record<string, string> = { AHORRO: 'Ahorros', CORRIENTE: 'Co
 const estrellas = (n?: number | null) => (n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '—');
 
 export default function SuppliersPage() {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const exito = useAvisoExito();
   const puedeEditar = getUser()?.role === 'ADMIN';
   // Proveedor cuyos documentos se están viendo.

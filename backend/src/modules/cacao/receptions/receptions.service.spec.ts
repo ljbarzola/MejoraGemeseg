@@ -125,12 +125,44 @@ describe('CacaoReceptionsService.create: rango de precio de la calidad', () => {
     expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
   });
 
+  it('un peso de más de 50.000 kg o un precio de menos de $50/qq se avisa (409) y se guarda al confirmar', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(dto({ grossWeight: 60000, tare: 0 }), 4, 9),
+    ).rejects.toMatchObject({ response: { code: 'VALOR_INUSUAL' } });
+    await expect(
+      a.service.create(dto({ provisionalPrice: 0.04 }), 4, 9),
+    ).rejects.toMatchObject({ response: { code: 'VALOR_INUSUAL' } });
+    expect(a.tx.cacaoReception.create).not.toHaveBeenCalled();
+    await a.service.create(
+      dto({ grossWeight: 60000, tare: 0, confirmUnusual: true }),
+      4,
+      9,
+    );
+    expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un peso de más de 1.000.000 kg se rechaza aunque se confirme', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(
+        dto({ grossWeight: 1_000_001, tare: 0, confirmUnusual: true }),
+        4,
+        9,
+      ),
+    ).rejects.toThrow(/no puede pasar de 1,000,000 kg/);
+  });
+
   it('un rango con un solo extremo solo vigila ese extremo', async () => {
     const a = armar();
     a.prisma.cacaoQuality.findFirst.mockResolvedValue(
       calidad({ minPrice: null }),
     );
-    await a.service.create(dto({ provisionalPrice: 0.5 }), 4, 9); // sin mínimo
+    await a.service.create(
+      dto({ provisionalPrice: 0.5, confirmUnusual: true }),
+      4,
+      9,
+    ); // sin mínimo (y confirmado: $0.5/kg es poco habitual)
     await expect(
       a.service.create(dto({ provisionalPrice: 6 }), 4, 9),
     ).rejects.toThrow(/por encima del máximo/);

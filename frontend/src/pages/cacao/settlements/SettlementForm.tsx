@@ -1,5 +1,6 @@
 import '../../../components/common/select-flecha.css';
 import { useState, useEffect, useRef } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import { Navigate, useLocation } from 'react-router-dom';
 import { Plus, Trash2, RotateCcw } from 'lucide-react';
 import { getSuppliers, getAvailableLots, createSettlement, getNextSettlementId, getCacaoConfig, getSupplierAdvances } from '../../../services/cacao.service';
@@ -74,6 +75,7 @@ export default function NuevaLiquidacionRuta() {
 export interface InicialLiquidacion { supplierId: string; lotId: string; desde: string; hasta: string }
 
 export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: () => void; onCreated: (id: number) => void; inicial?: InicialLiquidacion | null }) {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const { factor: factorUnidad } = useCacaoUnidades();
   // Unidad de esta ventana (rebaja y precios del borrador): cambiarla no cambia las listas (ronda 8, T4).
   const { unidad, setUnidad } = useUnidadEscritura();

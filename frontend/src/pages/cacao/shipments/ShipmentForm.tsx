@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import { Navigate } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { getClients, getLots, createShipment, getUnitConfig, getNextShipmentId, getCacaoConfig } from '../../../services/cacao.service';
@@ -35,6 +36,7 @@ export default function NuevoEmbarqueRuta() {
  * cuenta por cobrar. Secciones: Datos del embarque · Lotes que se embarcan. Los totales quedan fijos abajo.
  */
 export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: number) => void }) {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const [clients, setClients] = useState<any[]>([]);
   const [lots, setLots] = useState<any[]>([]);
   const [unitConfigs, setUnitConfigs] = useState<any[]>([]);
@@ -53,6 +55,11 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   });
   // La unidad de venta por defecto es el quintal (la que se usa al comprar y vender) y el precio parte de ella (qq → $/qq, kg → $/kg) y se puede cambiar; no toca la preferencia guardada de las demás pantallas.
   const [unidadPrecio, setUnidadPrecio] = useState<UnidadPrecio>('QQ');
+  // Al cambiar de unidad el precio y las cantidades se convierten para que el valor total no cambie. Se recuerda el $/kg exacto
+  // de lo convertido (el texto se redondea a 2 o 4 decimales) para que el total no se mueva por redondeo.
+  const [precioExacto, setPrecioExacto] = useState<{ texto: string; unidad: UnidadPrecio; porKg: number } | null>(null);
+  const [avisoPrecio, setAvisoPrecio] = useState('');
+  const [avisoCantidades, setAvisoCantidades] = useState('');
   const [selectedLots, setSelectedLots] = useState<{ lotId: number; quantity: string; unitCost: number }[]>([]);
   const isDirty = useRef(false);
   const [confirmarSalir, setConfirmarSalir] = useState(false);
@@ -77,17 +84,49 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  // Al cambiar la unidad de venta el precio sigue la misma unidad (quintales → $/qq, kilos → $/kg) y lo ya escrito se convierte.
-  function cambiarUnidadVenta(unidad: string) {
-    setField('unitOfMeasure', unidad);
-    const nueva: UnidadPrecio | null = unidad === 'QQ' ? 'QQ' : unidad === 'KG' ? 'KG' : null;
-    if (!nueva || nueva === unidadPrecio) return;
+  const precioPorKgDe = (texto: string, unidad: UnidadPrecio) => (
+    precioExacto && precioExacto.texto === texto && precioExacto.unidad === unidad ? precioExacto.porKg : aKg(Number(texto) || 0, unidad)
+  );
+
+  /** Pasa el precio escrito a la otra unidad ($/qq ↔ $/kg) sin cambiar lo que vale: el total de la venta queda igual. */
+  function convertirPrecio(nueva: UnidadPrecio) {
+    if (nueva === unidadPrecio) return;
     const n = Number(form.salePrice);
-    if (form.salePrice.trim() !== '' && Number.isFinite(n)) {
+    if (form.salePrice.trim() !== '' && Number.isFinite(n) && n > 0) {
+      const porKg = precioPorKgDe(form.salePrice, unidadPrecio);
       const dec = nueva === 'QQ' ? 100 : 10000;
-      setField('salePrice', String(Math.round(desdeKg(aKg(n, unidadPrecio), nueva) * dec) / dec));
+      const texto = String(Math.round(desdeKg(porKg, nueva) * dec) / dec);
+      setField('salePrice', texto);
+      setPrecioExacto({ texto, unidad: nueva, porKg });
+      const dosDec = (v: number) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const cuatroDec = (v: number) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      const fmtU = (v: number, u: UnidadPrecio) => (u === 'QQ' ? `${dosDec(v)}/qq` : `${cuatroDec(v)}/kg`);
+      setAvisoPrecio(`Convertimos el precio: ${fmtU(n, unidadPrecio)} = ${fmtU(Number(texto), nueva)}`);
+    } else {
+      setAvisoPrecio('');
     }
     setUnidadPrecio(nueva);
+  }
+
+  // Al cambiar la unidad de venta: el precio sigue la misma unidad (quintales → $/qq, kilos → $/kg) y lo ya escrito se convierte,
+  // igual que las cantidades de cada lote (10 qq pasan a 453.592 kg, no a «10 kg»).
+  function cambiarUnidadVenta(unidad: string) {
+    if (unidad === form.unitOfMeasure) return;
+    const nuevoFactor = unidad === 'SACO' ? (kgPorSaco ?? 1) : (UNIT_FACTORS[unidad] || 1);
+    const conCantidad = selectedLots.some((sl) => sl.quantity.trim() !== '' && Number(sl.quantity) > 0);
+    if (conCantidad) {
+      setSelectedLots((prev) => prev.map((sl) => (
+        sl.quantity.trim() !== '' && Number.isFinite(Number(sl.quantity))
+          ? { ...sl, quantity: String(round4((Number(sl.quantity) * unitFactor) / nuevoFactor)) }
+          : sl
+      )));
+      setAvisoCantidades(`Convertimos las cantidades de los lotes a ${(UNIT_FULL[unidad] || unidad).toLowerCase()}: el peso total no cambia.`);
+    } else {
+      setAvisoCantidades('');
+    }
+    setField('unitOfMeasure', unidad);
+    const nueva: UnidadPrecio | null = unidad === 'QQ' ? 'QQ' : unidad === 'KG' ? 'KG' : null;
+    if (nueva) convertirPrecio(nueva);
   }
 
   const cerrar = () => { if (isDirty.current) setConfirmarSalir(true); else onClose(); };
@@ -105,7 +144,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   // Mismos redondeos que el servidor: cada línea al centavo y luego la suma (common/ganancia.util).
   const totalCost = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(kgLinea(sl) * sl.unitCost), 0));
   // El precio se escribe en $/qq o $/kg (como en las compras); al servidor siempre va en $/kg.
-  const salePrice = aKg(Number(form.salePrice) || 0, unidadPrecio);
+  const salePrice = precioPorKgDe(form.salePrice, unidadPrecio);
   const totalSale = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(kgLinea(sl) * salePrice), 0));
   const margen = gananciaSobreCosto(totalSale, totalCost);
   const margin = formatNum(margen, 1);
@@ -283,7 +322,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                 <Campo etiqueta="Fecha" obligatorio ancho={3}>
                   <DateInput value={form.date} onChange={(v) => setField('date', v)} />
                 </Campo>
-                <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4} ayuda="En esta unidad escribes la cantidad de cada lote.">
+                <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4} ayuda="En esta unidad escribes la cantidad de cada lote." aviso={avisoCantidades}>
                   <SelectorCacao id="emb-unidad" sinBusqueda value={form.unitOfMeasure} aria-label="Unidad de venta"
                     options={[
                       { value: 'KG', label: 'Kilogramos (kg)' },
@@ -295,8 +334,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                     ]}
                     onChange={(v) => cambiarUnidadVenta(String(v))} />
                 </Campo>
-                <Campo etiqueta="Precio de venta" htmlFor="emb-precio" obligatorio ancho={4}>
-                  <PrecioConUnidad id="emb-precio" valor={form.salePrice} onChange={(v) => setField('salePrice', v)} unidad={unidadPrecio} onUnidad={setUnidadPrecio} />
+                <Campo etiqueta="Precio de venta" htmlFor="emb-precio" obligatorio ancho={4} aviso={avisoPrecio}>
+                  <PrecioConUnidad id="emb-precio" valor={form.salePrice} onChange={(v) => { setField('salePrice', v); setAvisoPrecio(''); }} unidad={unidadPrecio} onUnidad={convertirPrecio} />
                 </Campo>
                 <Campo etiqueta="Plazo de cobro (días)" htmlFor="emb-plazo" obligatorio ancho={4} ayuda="Arranca con el plazo de tu empresa (Cacao → Configuración).">
                   <input id="emb-plazo" type="number" inputMode="numeric" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />

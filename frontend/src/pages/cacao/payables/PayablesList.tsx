@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import { ListChecks, Wallet } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../../components/common/PageTabs';
@@ -10,6 +11,7 @@ import FormModal from '../../../components/common/FormModal';
 import DateInput from '../../../components/common/DateInput';
 import PaymentsHistoryModal from '../PaymentsHistoryModal';
 import PaymentRequestsPanel from './PaymentRequestsPanel';
+import { fechaMinimaPago, textoFechaMinima } from './fechaMinimaPago';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { useTablaCacao } from '../useTablaCacao';
 import { Estado, Codigo, Rejilla, Campo, useAvisoExito } from '../ui';
@@ -38,6 +40,7 @@ export default function PayablesList() {
 }
 
 function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const exito = useAvisoExito();
   const [payables, setPayables] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,6 +52,9 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const rol = getUser()?.role;
   const canVoid = rol === 'ADMIN';
+  // Mismas reglas que el servidor: pedir un pago, administrador o gerente; registrarlo directo, solo el administrador.
+  const puedeRegistrar = rol === 'ADMIN';
+  const puedeSolicitar = rol === 'ADMIN' || rol === 'MANAGER';
   // Si la empresa exige autorización, «Pagar» pasa a ser «Solicitar pago» y aparece la pestaña de solicitudes.
   const [pestana, setPestana] = useState<Pestana>('cuentas');
   const [versionSolicitudes, setVersionSolicitudes] = useState(0);
@@ -62,6 +68,9 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   useEffect(() => { load(); }, []);
 
   const editing = payables.find((p) => p.id === editingId);
+  // El pago no puede ser anterior a la liquidación de la cuenta.
+  const fechaMin = editing ? fechaMinimaPago(editing) : null;
+  const fechaAntes = !!fechaMin && !!payForm.date && payForm.date < fechaMin.iso;
   const remainingOf = (p: any) => Math.round((p.totalAmount - p.paidAmount) * 100) / 100;
   // Con autorización, lo ya pedido o autorizado (y aún sin pagar) no se puede volver a pedir.
   const comprometidoDe = (p: any) => Math.round((p.requests || []).reduce((t: number, r: any) => t + r.amount, 0) * 100) / 100;
@@ -70,7 +79,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   function startPay(p: any) {
     // Pedir un pago lo hacen el administrador y el gerente; el resto recibe la explicación.
     if (exigeAutorizacion && rol !== 'ADMIN' && rol !== 'MANAGER') { setSoloAdmin('solicite el pago'); return; }
-    // Sin autorización previa, pagar es solo del administrador: el gerente ve el botón y se le explica.
+    // Sin autorización previa, pagar es solo del administrador (a los demás ni se les muestra el botón).
     if (!exigeAutorizacion && rol !== 'ADMIN') { setSoloAdmin('registre el pago'); return; }
     setError('');
     setEditingId(p.id);
@@ -85,6 +94,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     if (!exigeAutorizacion) {
       if (fechaInvalida || !payForm.date) { setError('Indica la fecha en que pagaste (día/mes/año).'); return; }
       if (payForm.date > hoyLocal()) { setError('La fecha de pago no puede ser futura.'); return; }
+      if (fechaMin && payForm.date < fechaMin.iso) { setError(`La fecha de pago ${textoFechaMinima(fechaMin).replace('No puede', 'no puede')}.`); return; }
     }
     if (amount > disponibleDe(editing) + 0.005) {
       setError(exigeAutorizacion
@@ -162,7 +172,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
     anchoAcciones: 224,
     acciones: (p) => {
       const puedePagar = (p.status === 'PENDING' || p.status === 'PARTIAL') && p.settlement?.status === 'APPROVED'
-        && (!exigeAutorizacion || disponibleDe(p) > 0);
+        && (exigeAutorizacion ? disponibleDe(p) > 0 && puedeSolicitar : puedeRegistrar);
       return (
         <div className="cc-acciones-fijas">
           {p.payments?.length > 0
@@ -183,7 +193,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         title="Cuentas por pagar"
         description={exigeAutorizacion
           ? 'Lo que debes a tus proveedores. Cada cuenta nace al aprobar una liquidación; para pagarla se solicita el pago, otra persona lo autoriza y el administrador lo registra.'
-          : 'Lo que debes a tus proveedores. Cada cuenta nace cuando se aprueba una liquidación; «A pagar» es el valor del cacao menos el anticipo descontado.'}
+          : 'Lo que debes a tus proveedores. Cada cuenta nace cuando se aprueba una liquidación; «A pagar» es el valor del cacao menos el anticipo descontado.' + (puedeRegistrar ? '' : ' Los pagos los registra el administrador.')}
       />
 
       {exigeAutorizacion && (
@@ -252,8 +262,8 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
               <input id="pago-monto" type="number" inputMode="decimal" step="0.01" min="0" value={payForm.amount} onChange={(e) => setPayForm({ ...payForm, amount: e.target.value })} />
             </Campo>
             {!exigeAutorizacion && (
-              <Campo etiqueta="Fecha de pago" htmlFor="pago-fecha" obligatorio ancho={6}>
-                <DateInput id="pago-fecha" value={payForm.date} max={hoyLocal()} onChange={(v) => setPayForm({ ...payForm, date: v })} onInvalidoChange={setFechaInvalida} />
+              <Campo etiqueta="Fecha de pago" htmlFor="pago-fecha" obligatorio ancho={6} error={fechaAntes && fechaMin ? textoFechaMinima(fechaMin) : undefined} ayuda={fechaMin ? textoFechaMinima(fechaMin) : undefined}>
+                <DateInput id="pago-fecha" value={payForm.date} min={fechaMin?.iso} max={hoyLocal()} onChange={(v) => setPayForm({ ...payForm, date: v })} onInvalidoChange={setFechaInvalida} />
               </Campo>
             )}
             <Campo etiqueta="Método de pago" htmlFor="pago-metodo" ancho={6}>

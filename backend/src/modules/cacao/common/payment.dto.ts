@@ -88,3 +88,26 @@ export function fechaDePago(date?: string): Date | undefined {
   }
   return d;
 }
+
+/** El día (`AAAA-MM-DD`) de una fecha guardada de la liquidación o de la cuenta. */
+const diaISO = (d: Date | string) => new Date(d).toISOString().slice(0, 10);
+
+/** «21/01/2027» a partir de un `AAAA-MM-DD`. */
+const diaMes = (iso: string) => iso.split('-').reverse().join('/');
+
+/**
+ * Un pago no puede ser anterior a la liquidación que lo origina (ni, si no hubiera liquidación, a la cuenta por pagar).
+ * `minimo` es esa fecha; si no se eligió fecha de pago no hay nada que comprobar.
+ */
+export function validarPagoNoAnterior(
+  fechaPago: Date | undefined,
+  minimo: { fecha?: Date | string | null; de: 'liquidación' | 'cuenta por pagar' },
+) {
+  if (!fechaPago || !minimo.fecha) return;
+  const dia = diaISO(minimo.fecha);
+  if (diaISO(fechaPago) < dia) {
+    throw new BadRequestException(
+      `La fecha de pago no puede ser anterior al ${diaMes(dia)} (fecha de la ${minimo.de})`,
+    );
+  }
+}

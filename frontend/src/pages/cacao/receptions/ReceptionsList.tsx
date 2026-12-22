@@ -8,6 +8,10 @@ import { etiquetaTipoId } from '../identificacion';
 import { ReceptionFormModal } from './ReceptionForm';
 import { Estado, Codigo, Campo, Rejilla, Seccion, Calculado, ResumenItem, Ayuda, useAvisoExito, type Tono } from '../ui';
 import { AvisoGuiaRepetida, avisoDeGuiaRepetida } from './guiaRepetida';
+import { AvisoValorInusual } from './valorInusual';
+import { MSG_PESO_TOPE, avisoInusualDelServidor, avisoValorInusual, errorPesoTope } from '../limites';
+import { useIrAlPrimerError } from '../irAlPrimerError';
+import { AYUDA_PRECIO_PACTADO } from '../textos';
 import { errorPeso, errorPorcentaje, errorPrecioKg, errorSumaDescuentos, errorTaraContraBruto, aNumero } from './validacionRecepcion';
 import { PrecioConUnidad, SelectorUnidadPrecio, useUnidadPrecio, aKg, desdeKg, type UnidadPrecio } from '../precioUnidad';
 import { useTablaCacao } from '../useTablaCacao';
@@ -49,6 +53,8 @@ interface EstadoCorreccion {
   calidades: any[] | null; proveedores: any[] | null; fase: 'form' | 'motivo'; error: string;
   /** Con el proveedor nuevo la guía se repite (409): aviso dentro del formulario y motivo ya escrito, a la espera de confirmar. */
   avisoGuia?: string; motivo?: string;
+  /** Peso nuevo muy por encima de lo habitual: aviso ámbar dentro del formulario hasta que la persona confirme (`confirmoInusual`). */
+  avisoInusual?: string; confirmoInusual?: boolean;
 }
 
 /** Cuánto de la entrega ya se le liquidó al proveedor: lo liquidado (sin contar rechazos ni anulaciones) frente al peso neto recibido. */
@@ -69,6 +75,8 @@ function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; 
 export default function ReceptionsList() {
   const { factor: factorUnidad } = useCacaoUnidades();
   const exito = useAvisoExito();
+  // Al intentar guardar una ventana con algo por corregir, la vista va al primer campo con error.
+  useIrAlPrimerError();
   const [params, setParams] = useSearchParams();
   // «Nueva recepción» es una ventana encima de la lista; ?nueva=1 la abre (desde el tablero o la ruta vieja /new).
   const [creando, setCreando] = useState(params.get('nueva') === '1');
@@ -81,7 +89,7 @@ export default function ReceptionsList() {
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   // Entrega que se registró sin precio (la calidad es de precio provisional y quien la registró no ve dinero).
-  const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; unidad: UnidadPrecio; error: string; guardando: boolean; calidad?: any | null } | null>(null);
+  const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; unidad: UnidadPrecio; error: string; guardando: boolean; calidad?: any | null; avisoInusual?: string } | null>(null);
   // Ticket que entró «Sin proveedor»: se le asigna el real antes de liquidar.
   const [asignando, setAsignando] = useState<{ rec: any; proveedores: any[] | null; supplierId: string; error: string; guardando: boolean; avisoGuia?: string } | null>(null);
   const [receptions, setReceptions] = useState<any[]>([]);
@@ -187,7 +195,7 @@ export default function ReceptionsList() {
     }
   }
 
-  async function guardarPrecio() {
+  async function guardarPrecio(confirmado = false) {
     if (!poniendoPrecio) return;
     // Se escribe en $/qq o $/kg; se guarda siempre por kilo.
     const precio = aKg(Number(poniendoPrecio.precio), poniendoPrecio.unidad);
@@ -197,13 +205,18 @@ export default function ReceptionsList() {
       setPoniendoPrecio({ ...poniendoPrecio, error: poniendoPrecio.unidad === 'QQ' ? 'Escribe un precio por quintal mayor a cero' : 'Escribe un precio por kilo mayor a cero' });
       return;
     }
-    setPoniendoPrecio({ ...poniendoPrecio, guardando: true, error: '' });
+    // Un precio de menos de $50/qq no se bloquea: se pregunta «¿Seguro?» dentro de la ventana.
+    const aviso = confirmado ? null : avisoValorInusual(null, precio);
+    if (aviso) { setPoniendoPrecio({ ...poniendoPrecio, avisoInusual: aviso, error: '' }); return; }
+    setPoniendoPrecio({ ...poniendoPrecio, guardando: true, error: '', avisoInusual: undefined });
     try {
-      await setReceptionPrice(poniendoPrecio.rec.id, precio);
+      await setReceptionPrice(poniendoPrecio.rec.id, precio, confirmado);
       exito.mostrar('Precio guardado');
       setPoniendoPrecio(null);
       await load();
     } catch (err) {
+      const inusual = avisoInusualDelServidor(err);
+      if (inusual) { setPoniendoPrecio((p) => (p ? { ...p, guardando: false, avisoInusual: inusual, error: '' } : p)); return; }
       console.error(err);
       setPoniendoPrecio((p) => (p ? { ...p, guardando: false, error: apiErrorMessage(err, 'No se pudo guardar el precio. Inténtalo de nuevo.') } : p));
     }
@@ -253,18 +266,24 @@ export default function ReceptionsList() {
     if (num(tare) < 0) return falla('La tara no puede ser negativa');
     if (num(humidity) < 0 || num(humidity) > 100 || num(impurities) < 0 || num(impurities) > 100) return falla('La humedad y las impurezas van de 0 a 100');
     if (redondear4(num(tare) * f) >= redondear4(num(gross) * f)) return falla('Con ese peso el neto queda en cero o negativo: revisa el peso bruto y la tara');
+    if (errorPesoTope(redondear4(num(gross) * f))) return falla(MSG_PESO_TOPE);
     const igual = Math.abs(redondear4(num(gross) * f) - rec.grossWeight) < 0.0001 && Math.abs(redondear4(num(tare) * f) - rec.tare) < 0.0001 && num(humidity) === rec.humidity && num(impurities) === rec.impurities
       && (!qualityId || Number(qualityId) === rec.qualityId) && (!supplierId || Number(supplierId) === (rec.supplier?.id ?? rec.supplierId));
     if (igual) return falla('No cambiaste ningún valor');
-    setCorrigiendo({ ...corrigiendo, error: '', fase: 'motivo' });
+    // Un peso nuevo de más de 50.000 kg no se bloquea: se pregunta «¿Seguro?» dentro del formulario.
+    const netoNuevo = redondear4(redondear4(num(gross) * f) - redondear4(num(tare) * f));
+    const aviso = corrigiendo.confirmoInusual || Math.abs(netoNuevo - rec.netWeight) < 0.0001 ? null : avisoValorInusual(netoNuevo, null);
+    if (aviso) { setCorrigiendo({ ...corrigiendo, error: '', avisoInusual: aviso }); return; }
+    setCorrigiendo({ ...corrigiendo, error: '', avisoInusual: undefined, fase: 'motivo' });
   }
 
-  async function guardarCorreccion(reason: string, confirmarGuia = false) {
+  async function guardarCorreccion(reason: string, confirmarGuia = false, confirmarInusual = false) {
     if (!corrigiendo) return;
     const { rec, gross, tare, humidity, impurities, qualityId, supplierId } = corrigiendo;
     const f = factorUnidad(rec.unitOfMeasure || 'KG') || 1;
-    const datos: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string; confirmDuplicateGuide?: boolean } = { reason };
+    const datos: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string; confirmDuplicateGuide?: boolean; confirmUnusual?: boolean } = { reason };
     if (confirmarGuia) datos.confirmDuplicateGuide = true;
+    if (confirmarInusual || corrigiendo.confirmoInusual) datos.confirmUnusual = true;
     if (!rec.protegida && Math.abs(redondear4(Number(gross) * f) - rec.grossWeight) >= 0.0001) datos.grossWeight = Number(gross);
     if (qualityId && Number(qualityId) !== rec.qualityId) datos.qualityId = Number(qualityId);
     if (supplierId && Number(supplierId) !== (rec.supplier?.id ?? rec.supplierId)) datos.supplierId = Number(supplierId);
@@ -281,6 +300,9 @@ export default function ReceptionsList() {
       // Con el proveedor nuevo la guía se repite: se vuelve al formulario con el aviso y se guarda el motivo ya escrito.
       const guia = avisoDeGuiaRepetida(err);
       if (guia) { setCorrigiendo({ ...corrigiendo, fase: 'form', error: '', avisoGuia: guia, motivo: reason }); return; }
+      // El servidor también vigila el peso fuera de lo habitual (por si la pantalla no lo vio).
+      const inusual = avisoInusualDelServidor(err);
+      if (inusual) { setCorrigiendo({ ...corrigiendo, fase: 'form', error: '', avisoInusual: inusual, motivo: reason }); return; }
       // Se vuelve al formulario con el motivo del servidor (p. ej. «el lote ya se usó»).
       setCorrigiendo({ ...corrigiendo, fase: 'form', avisoGuia: undefined, error: apiErrorMessage(err, 'No se pudo guardar la corrección. Revisa los datos e inténtalo de nuevo.') });
     } finally {
@@ -314,7 +336,7 @@ export default function ReceptionsList() {
       { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 235, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
       { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 175, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
       { key: 'neto', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 120, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
-      { key: 'precio', dinero: true, ancho: 130, anchoExacto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, derecha: true, label: 'Precio pactado', ayuda: 'El precio acordado con el proveedor, sobre el peso bruto. El costo real del cacao (en Lotes) es menor porque descuenta la humedad, las impurezas y la calidad.', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), 2, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
+      { key: 'precio', dinero: true, ancho: 130, anchoExacto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, derecha: true, label: 'Precio pactado', ayuda: AYUDA_PRECIO_PACTADO, orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), 2, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
       {
         key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 200, anchoExacto: true,
         label: 'Liquidación',
@@ -598,13 +620,16 @@ export default function ReceptionsList() {
           saving={poniendoPrecio.guardando}
           error={poniendoPrecio.error}
           onClose={() => setPoniendoPrecio(null)}
-          onSubmit={guardarPrecio}
+          onSubmit={() => { void guardarPrecio(); }}
           faltan={errPrecioModal ? [{ id: 'rec-precio', etiqueta: 'Precio', tipo: 'revisar' }] : []}
         >
+          {poniendoPrecio.avisoInusual && (
+            <AvisoValorInusual mensaje={poniendoPrecio.avisoInusual} guardando={poniendoPrecio.guardando} onConfirmar={() => void guardarPrecio(true)} onRevisar={() => setPoniendoPrecio((p) => (p ? { ...p, avisoInusual: undefined } : p))} />
+          )}
           <Rejilla>
             <Campo etiqueta={<>Precio<Ayuda texto="Precio provisional: el precio con el que se compra hoy. El definitivo se acuerda después con el proveedor, en Fijaciones de precio." /></>} htmlFor="rec-precio" obligatorio ancho={12} error={errPrecioModal || false}>
               <PrecioConUnidad id="rec-precio" valor={poniendoPrecio.precio} unidad={poniendoPrecio.unidad} onUnidad={(u) => setPoniendoPrecio((p) => (p ? { ...p, unidad: u } : p))}
-                onChange={(v) => setPoniendoPrecio((p) => (p ? { ...p, precio: v, error: '' } : p))} invalido={!!errPrecioModal} />
+                onChange={(v) => setPoniendoPrecio((p) => (p ? { ...p, precio: v, error: '', avisoInusual: undefined } : p))} invalido={!!errPrecioModal} />
             </Campo>
             <p className="cc-ayuda cc-c12" style={{ margin: 0 }}>
               {poniendoPrecio.calidad?.isFixedPrice
@@ -629,7 +654,7 @@ export default function ReceptionsList() {
         const cambia = neto !== null && Math.abs(neto - c.rec.netWeight) > 0.00005;
         const cargando = c.calidades === null || c.proveedores === null;
         // Cada número se valida antes de pasar al motivo y dice bajo su campo qué está mal y cuál es el límite.
-        const eBruto = brutoBloqueado ? '' : errorPeso(c.gross, 'peso bruto');
+        const eBruto = brutoBloqueado ? '' : errorPeso(c.gross, 'peso bruto') || errorPesoTope(redondear4(bruto * f));
         const eTara = pesoBloqueado ? '' : errorPeso(c.tare, 'tara') || errorTaraContraBruto(c.gross, c.tare);
         const eHum = errorPorcentaje(c.humidity, 'humedad');
         const eImp = errorPorcentaje(c.impurities, 'impurezas');
@@ -650,16 +675,20 @@ export default function ReceptionsList() {
             onSubmit={pedirMotivo}
             resumen={<><ResumenItem etiqueta="Neto hoy" valor={formatKg(c.rec.netWeight)} />{cambia && neto !== null && <ResumenItem etiqueta="Quedaría en" valor={formatKg(neto)} />}</>}
           >
+            {c.avisoInusual && (
+              <AvisoValorInusual mensaje={c.avisoInusual} guardando={guardandoCorreccion} textoConfirmar={c.motivo ? 'Sí, está bien: guardar' : 'Sí, está bien: continuar'} onRevisar={() => setCorrigiendo({ ...c, avisoInusual: undefined })}
+                onConfirmar={() => { if (c.motivo) void guardarCorreccion(c.motivo, false, true); else setCorrigiendo({ ...c, avisoInusual: undefined, confirmoInusual: true, fase: 'motivo' }); }} />
+            )}
             {c.avisoGuia && (
               <AvisoGuiaRepetida mensaje={c.avisoGuia} guardando={guardandoCorreccion} onConfirmar={() => { if (c.motivo) void guardarCorreccion(c.motivo, true); }} onRevisar={() => setCorrigiendo({ ...c, avisoGuia: undefined })} />
             )}
             <Seccion titulo="Peso" nota={porTandas ? 'Este ticket se pesó por tandas: su peso no se corrige desde aquí' : c.rec.protegida ? 'El peso bruto de un ticket importado o escaneado está protegido' : 'Si cambias el peso, el lote y el inventario se ajustan solos'}>
               <Rejilla>
                 <Campo etiqueta={`Peso bruto (${ab})`} htmlFor="corr-bruto" ancho={4} error={eBruto}>
-                  <input id="corr-bruto" className={eBruto ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" disabled={brutoBloqueado} value={c.gross} onChange={(e) => setCorrigiendo({ ...c, gross: e.target.value, error: '' })} />
+                  <input id="corr-bruto" className={eBruto ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" disabled={brutoBloqueado} value={c.gross} onChange={(e) => setCorrigiendo({ ...c, gross: e.target.value, error: '', avisoInusual: undefined, confirmoInusual: false })} />
                 </Campo>
                 <Campo etiqueta={`Tara (${ab})`} htmlFor="corr-tara" ancho={4} ayuda="Peso del envase o del vehículo." error={eTara}>
-                  <input id="corr-tara" className={eTara ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" disabled={pesoBloqueado} value={c.tare} onChange={(e) => setCorrigiendo({ ...c, tare: e.target.value, error: '' })} />
+                  <input id="corr-tara" className={eTara ? 'input-error' : undefined} type="number" inputMode="decimal" step="0.0001" min="0" disabled={pesoBloqueado} value={c.tare} onChange={(e) => setCorrigiendo({ ...c, tare: e.target.value, error: '', avisoInusual: undefined, confirmoInusual: false })} />
                 </Campo>
                 <Calculado etiqueta="Peso neto" valor={neto !== null ? formatKg(neto) : '—'} sub={cambia ? `antes ${formatKg(c.rec.netWeight)}` : undefined} ancho={4} />
               </Rejilla>

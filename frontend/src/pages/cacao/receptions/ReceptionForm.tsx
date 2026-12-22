@@ -15,6 +15,9 @@ import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo, Ayuda
 import '../cacao-pagos.css';
 import { PrecioConUnidad, useUnidadEscritura, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
 import { AvisoGuiaRepetida, avisoDeGuiaRepetida, notaGuiaRepetida, useGuiaRepetida } from './guiaRepetida';
+import { AvisoValorInusual } from './valorInusual';
+import { avisoInusualDelServidor, avisoValorInusual, errorPesoTope } from '../limites';
+import { useIrAlPrimerError } from '../irAlPrimerError';
 import { aNumero, avisoHumedad, errorDiferencial, errorFecha, errorPeso, errorPorcentaje, errorPrecioKg, errorSumaDescuentos, errorTaraContraBruto } from './validacionRecepcion';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
@@ -97,6 +100,11 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   const [avisoGuia, setAvisoGuia] = useState<string | null>(null);
   // Lo que la persona ya confirmó, para no volver a preguntarlo si el servidor pide otra confirmación después.
   const confirmado = useRef({ precio: false, guia: false });
+  // Aviso «peso o precio fuera de lo habitual» (ámbar, dentro del formulario) y lo que la persona ya confirmó: peso y precio exactos.
+  const [avisoInusual, setAvisoInusual] = useState<string | null>(null);
+  const inusualConfirmado = useRef<string | null>(null);
+  // Al intentar guardar con algo por corregir, la vista va al primer campo con error.
+  useIrAlPrimerError();
   const guiaYaRegistrada = useGuiaRepetida(form.sinProveedor ? '' : form.supplierId, form.guideNumber);
 
   useEffect(() => {
@@ -153,7 +161,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   const errCalificacion = errorPorcentaje(form.calificacionPct, 'calificación');
   const errores = {
     fecha: errorFecha(form.date),
-    bruto: porTandas ? '' : errorPeso(form.grossWeight, 'peso bruto'),
+    bruto: porTandas ? '' : errorPeso(form.grossWeight, 'peso bruto') || errorPesoTope(grossWeightNum * unitFactor),
     tara: porTandas ? '' : errorPeso(form.tare, 'tara') || errorTaraContraBruto(form.grossWeight, form.tare),
     humedad: errHumedad || (!errImpurezas && !errCalificacion ? errorSumaDescuentos(form.humidity, form.impurities, form.calificacionPct) : ''),
     impurezas: errImpurezas,
@@ -164,6 +172,8 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   // Pesadas por tandas: cada una con su bruto y su tara, y el mensaje dice cuál.
   const erroresTandas: string[] = [];
   if (porTandas) {
+    const topeTandas = errorPesoTope(grossWeightNum * unitFactor);
+    if (topeTandas) erroresTandas.push(topeTandas);
     tandas.forEach((t, i) => {
       const bruto = aNumero(t.gross);
       const eb = errorPeso(t.gross, 'peso bruto');
@@ -204,6 +214,13 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
       }
     }
     const precio = precioKg();
+    // Peso de más de 50.000 kg o precio de menos de $50/qq: no se bloquea, se pregunta «¿Seguro?» (una calidad de precio fijo trae el suyo).
+    const precioEscritoKg = conDinero && !selectedQuality?.isFixedPrice ? precio : null;
+    const claveInusual = `${netWeightKg}|${precioEscritoKg ?? ''}`;
+    if (inusualConfirmado.current !== claveInusual) {
+      const aviso = avisoValorInusual(netWeightKg, precioEscritoKg);
+      if (aviso) { setAvisoInusual(aviso); return; }
+    }
     // Calidad de precio fijo: sin precio escrito se usa el de la calidad; si tampoco tiene, no se registra
     // (el lote nacería a costo $0). El servidor valida lo mismo.
     if (conDinero && selectedQuality?.isFixedPrice && !(precio > 0) && !(Number(selectedQuality.fixedPrice) > 0)) {
@@ -231,10 +248,12 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
     setSaving(true);
     setError('');
     setAvisoGuia(null);
+    setAvisoInusual(null);
     try {
       const creada = await createReception({
         confirmPriceOutOfRange: confirmado.current.precio || undefined,
         confirmDuplicateGuide: confirmado.current.guia || undefined,
+        confirmUnusual: inusualConfirmado.current === `${netWeightKg}|${conDinero && !selectedQuality?.isFixedPrice ? precioKg() : ''}` || undefined,
         consigned: form.consigned || undefined,
         date: form.date,
         ...(form.sinProveedor ? { sinProveedor: true } : { supplierId: Number(form.supplierId) }),
@@ -262,6 +281,9 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
       // Misma guía del mismo proveedor: no se bloquea (puede ser otra pesada); se avisa dentro del formulario.
       const guia = avisoDeGuiaRepetida(err);
       if (guia) { setAvisoGuia(guia); return; }
+      // El servidor también vigila los valores fuera de lo habitual (por si la pantalla no los vio).
+      const inusual = avisoInusualDelServidor(err);
+      if (inusual) { setAvisoInusual(inusual); return; }
       console.error(err);
       setError(apiErrorMessage(err, 'No se pudo registrar la recepción. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
@@ -290,6 +312,10 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
         faltan={loading ? [] : faltan}
         resumen={resumen}
       >
+        {avisoInusual && (
+          <AvisoValorInusual mensaje={avisoInusual} guardando={saving} onRevisar={() => setAvisoInusual(null)}
+            onConfirmar={() => { inusualConfirmado.current = `${netWeightKg}|${conDinero && !selectedQuality?.isFixedPrice ? precioKg() : ''}`; setAvisoInusual(null); void handleSubmit(); }} />
+        )}
         {avisoGuia && (
           <AvisoGuiaRepetida mensaje={avisoGuia} guardando={saving} onConfirmar={() => void registrar({ guia: true })} onRevisar={() => setAvisoGuia(null)} />
         )}

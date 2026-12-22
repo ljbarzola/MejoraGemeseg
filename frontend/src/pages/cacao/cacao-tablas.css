@@ -67,9 +67,9 @@
 
 /* Cabecera de una columna de cifras: el texto y el icono de ordenar y filtrar terminan donde terminan las cifras (a la derecha),
    no 40 px antes por el hueco que el icono suele ocupar a la derecha de la cabecera. */
-.tasks-table.cc-tabla th.cc-num:has(> .cf-btn) { padding-right: 16px; }
-.tasks-table.cc-tabla th.cc-num > .cf-btn { position: relative; top: auto; right: auto; transform: none; vertical-align: middle; margin: -4px -5px -4px 2px; }
-.tasks-table.cc-tabla th.cc-num > .cf-btn--segundo { right: auto; }
+.tasks-table.cc-tabla th.cc-num:has(.cf-btn) { padding-right: 16px; }
+.tasks-table.cc-tabla th.cc-num .cf-btn { position: relative; top: auto; right: auto; transform: none; vertical-align: middle; margin: -4px -5px -4px 2px; }
+.tasks-table.cc-tabla th.cc-num .cf-btn--segundo { right: auto; }
 /* Cabecera que no se parte en dos líneas (antigüedad de las cuentas: «31–60 días»). */
 .tasks-table.cc-tabla th.cc-th-una { white-space: nowrap; }
 
@@ -90,9 +90,22 @@
 .tasks-table.cc-tabla.resizable-table th { overflow: hidden; }
 /* En pantallas de ~1440 px las tablas de 8 columnas pasan por unos píxeles: celdas un poco más juntas (el aire entre columnas baja de 32 a 24 px). */
 @media (min-width: 769px) and (max-width: 1600px) {
-  .tasks-table.cc-tabla.resizable-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
-  .tasks-table.cc-tabla.resizable-table th.cc-num:has(> .cf-btn) { padding-right: 12px; }
+  /* Ojo: la cabecera con botón de ordenar y filtrar conserva su relleno a la derecha (40 px, el sitio del botón); si se le quitara,
+     el botón se montaría sobre el texto cuando la columna queda justa. Solo las de cifras (botón en línea) lo estrechan. */
+  .tasks-table.cc-tabla.resizable-table :is(th:not(:has(.cf-btn)), td) { padding-left: 12px; padding-right: 12px; }
+  .tasks-table.cc-tabla.resizable-table th:has(.cf-btn) { padding-left: 12px; }
+  .tasks-table.cc-tabla.resizable-table th.cc-num:has(.cf-btn) { padding-right: 12px; }
 }
+
+/* ── Cabeceras con todos los iconos (2026-12-22, ronda 11) ──
+   El texto baja a otra línea por palabras; la última palabra va pegada al icono de ayuda (ⓘ) y, en las cifras, al de ordenar y filtrar
+   (`.cc-th-fin` no se parte), así los iconos no quedan solos ni se montan sobre el texto. Cada cabecera tiene un ancho mínimo para que
+   quepa al menos su palabra más larga con sus iconos. */
+.tasks-table.cc-tabla th:not(.col-acciones) { min-width: 92px; }
+.tasks-table.cc-tabla th .cc-th-fin { white-space: nowrap; }
+.tasks-table.cc-tabla th .cc-ayuda-icono { margin-left: 2px; }
+.tasks-table.cc-tabla th:has(> .cf-btn:not(.cf-btn--doble, .cf-btn--segundo)) { padding-right: 40px; }
+.tasks-table.cc-tabla th:has(> .cf-btn--doble) { padding-right: 52px; }
 
 /* Botones de icono de una fila (Proveedores…): el texto solo se ve en las tarjetas del celular, donde no hay «tooltip» al pasar el cursor. */
 .cc-accion-texto { display: none; }
@@ -105,7 +118,8 @@
    useTablaCacao marca la caja con `data-hay-mas` mientras queden columnas a la derecha y la deja con el alto justo para que su barra
    de desplazamiento se vea sin bajar la página. La sombra en el borde de «Acciones» avisa de que hay más; al llegar al final desaparece
    y la última columna queda entera, pegada a «Acciones». */
-.tasks-table-wrapper.cc-tabla-caja[data-hay-mas] .tasks-table.cc-tabla :is(th, td).col-acciones { box-shadow: -8px 0 8px -6px rgba(16, 15, 49, 0.28); }
+/* Sombra de «hay más a la derecha» (ronda 11: más ancha y más oscura, con una línea fina; antes casi no se notaba). */
+.tasks-table-wrapper.cc-tabla-caja[data-hay-mas] .tasks-table.cc-tabla :is(th, td).col-acciones { box-shadow: -16px 0 14px -8px rgba(16, 15, 49, 0.34), -1px 0 0 #c5cedb; }
 .tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar { height: 12px; width: 12px; }
 .tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar-thumb { background: #b6bfcc; border-radius: 8px; border: 2px solid #f1f3f6; }
 .tasks-table-wrapper.cc-tabla-caja::-webkit-scrollbar-track { background: #f1f3f6; }

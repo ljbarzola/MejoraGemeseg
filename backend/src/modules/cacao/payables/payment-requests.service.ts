@@ -45,7 +45,7 @@ export class CacaoPaymentRequestsService {
       where,
       include: {
         payable: {
-          include: { supplier: true, settlement: { select: { id: true } } },
+          include: { supplier: true, settlement: { select: { id: true, date: true } } },
         },
       },
       orderBy: { createdAt: 'desc' },

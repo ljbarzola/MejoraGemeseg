@@ -11,6 +11,7 @@ import {
   round2,
   TOLERANCIA_MONTO,
   usd,
+  validarPagoNoAnterior,
 } from '../common/payment.dto';
 
 @Injectable()
@@ -68,6 +69,13 @@ export class CacaoPayablesService {
         throw new BadRequestException(
           'La liquidación aún no está aprobada, no se puede pagar',
         );
+      // El pago no puede ser anterior a la liquidación (vale para el pago directo y para el de una solicitud autorizada).
+      validarPagoNoAnterior(
+        fechaPago,
+        payable.settlement?.date
+          ? { fecha: payable.settlement.date, de: 'liquidación' }
+          : { fecha: payable.createdAt, de: 'cuenta por pagar' },
+      );
 
       const balance = round2(payable.totalAmount - payable.paidAmount);
       if (amount > balance + TOLERANCIA_MONTO)
