@@ -230,7 +230,7 @@ export class CustodiasController {
 
   @Delete(':id')
   @Section('CUSTODIAS', 'write')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.custodiasService.remove(id, req.user.companyId);
+  remove(@Param('id', ParseIntPipe) id: number, @Query('confirmar') confirmar: string | undefined, @Req() req: any) {
+    return this.custodiasService.remove(id, req.user.companyId, confirmar);
   }
 }

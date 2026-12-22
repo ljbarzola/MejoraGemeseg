@@ -9,7 +9,7 @@ export const getCustodias = (params?: any) => api.get('/custodias', { params }).
 export const getCustodia = (id: number) => api.get(`/custodias/${id}`).then(r => r.data);
 export const createCustodia = (data: any) => api.post('/custodias', data).then(r => r.data);
 export const updateCustodia = (id: number, data: any) => api.patch(`/custodias/${id}`, data).then(r => r.data);
-export const deleteCustodia = (id: number) => api.delete(`/custodias/${id}`);
+export const deleteCustodia = (id: number, confirmar?: string) => api.delete(`/custodias/${id}`, confirmar ? { params: { confirmar } } : undefined);
 // `fecha` (ISO) = cuándo salió o llegó de verdad; sin ella el servidor toma el momento de marcar.
 export const updateCustodiaEstado = (id: number, estado: string, fecha?: string) => api.patch(`/custodias/${id}/estado`, { estado, fecha }).then(r => r.data);
 export const getAvailableCustodios = () => api.get('/custodias/available-custodios').then(r => r.data);

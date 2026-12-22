@@ -484,11 +484,20 @@ describe('CustodiasService', () => {
   });
 
   describe('anular y eliminar (2026-12-22)', () => {
-    it('un viaje que ya llegó no se elimina: se anula', async () => {
+    it('un viaje que ya llegó se elimina solo si se escribe su guía', async () => {
       prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
       prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
-      await expect(service.remove(1, 1)).rejects.toThrow(/Anúlalo/);
+      await expect(service.remove(1, 1)).rejects.toThrow(/escribe su guía/);
+      await expect(service.remove(1, 1, 'OTRA')).rejects.toThrow(/escribe su guía/);
       expect(prisma.custodia.delete).not.toHaveBeenCalled();
+    });
+
+    it('con la guía escrita se elimina aunque haya movimiento (y limpia el precio del cobro)', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      prisma.custodia.delete.mockResolvedValue(makeCustodia());
+      await service.remove(1, 1, 'g-001');
+      expect(prisma.custodia.delete).toHaveBeenCalledTimes(1);
     });
 
     it('anular pide un motivo de al menos 3 letras', async () => {

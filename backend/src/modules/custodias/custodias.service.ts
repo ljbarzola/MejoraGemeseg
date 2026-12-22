@@ -640,17 +640,35 @@ export class CustodiasService {
     });
   }
 
-  async remove(id: number, companyId: number) {
-    await this.findOne(id, companyId);
+  /**
+   * Eliminar (2026-12-22): se puede con cualquier viaje, porque a menudo son pruebas. Un viaje CON movimiento (salió, llegó,
+   * fotos, firmas, registros de ruta o cobro) pide además escribir su guía (`confirmarGuia`). Si tiene pagos o factura NO se
+   * borra: hay que deshacerlos primero en Contabilidad (así no quedan pagos ni facturas apuntando a un viaje que ya no existe).
+   * Se borra también el precio anotado para el cobro, que no tiene llave al viaje y quedaría huérfano.
+   */
+  async remove(id: number, companyId: number, confirmarGuia?: string) {
+    const v = await this.findOne(id, companyId);
     const info = await this.infoAnulacion(id, companyId);
-    if (info.conMovimiento || info.anulado) {
+    await this.exigirSinPagos(id, 'eliminar');
+    if (info.facturado) {
       throw new BadRequestException(
-        'Este viaje ya tuvo movimiento (salió, llegó, tiene fotos, firmas o cobro), así que no se elimina. Anúlalo con un motivo y queda en la lista como «Anulado».',
+        'Este viaje ya está en una factura, así que no se puede eliminar. Anula primero esa factura en Contabilidad.',
       );
     }
-    await this.exigirSinPagos(id, 'eliminar');
+    if (info.conMovimiento && (confirmarGuia ?? '').trim().toUpperCase() !== String(v.numeroGuia).trim().toUpperCase()) {
+      throw new BadRequestException(
+        `Este viaje ya tuvo movimiento (salió, llegó, tiene fotos, firmas o cobro). Para eliminarlo escribe su guía (${v.numeroGuia}) para confirmar.`,
+      );
+    }
     // Las filas de fotos y firmas se van con el viaje (ON DELETE CASCADE); sus archivos hay que borrarlos aparte.
     const claves = await this.clavesDeArchivos(id);
+    try {
+      await this.prisma.$executeRaw`DELETE FROM "ContabCobroViajeLog" WHERE "custodiaId" = ${id}`;
+      await this.prisma.$executeRaw`DELETE FROM "ContabCobroViaje" WHERE "custodiaId" = ${id}`;
+    } catch (err) {
+      // Si las tablas del cobro aún no existen en esta base, no hay nada que limpiar.
+      this.logger.warn(`No se pudo limpiar el precio del cobro del viaje ${id}: ${(err as Error).message}`);
+    }
     const borrado = await this.prisma.custodia.delete({ where: { id } });
     await this.borrarArchivos(claves);
     return borrado;

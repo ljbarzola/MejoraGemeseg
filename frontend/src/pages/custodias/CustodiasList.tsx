@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy, Ban, RotateCcw } from 'lucide-react';
-import { getCustodias, deleteCustodia, updateCustodiaEstado, descargarOrdenCustodia, reactivarCustodia } from '../../services/custodia.service';
+import { getCustodias, updateCustodiaEstado, descargarOrdenCustodia, reactivarCustodia } from '../../services/custodia.service';
 import AnularViajeModal from '../../components/custodias/AnularViajeModal';
+import EliminarViajeModal from '../../components/custodias/EliminarViajeModal';
 import MarcasViaje from '../../components/custodias/MarcasViaje';
 import CustodiaDetalleModal from '../../components/custodias/CustodiaDetalleModal';
 import ChipEstadoViaje from '../../components/custodias/ChipEstadoViaje';
@@ -244,19 +245,6 @@ export default function CustodiasList() {
     }
   }
 
-  async function confirmarEliminar() {
-    if (!confirmandoEliminar) return;
-    const c = confirmandoEliminar;
-    setConfirmandoEliminar(null);
-    setError('');
-    try {
-      await deleteCustodia(c.id);
-      load();
-    } catch (err) {
-      setError(avisoDe(err, 'No se pudo eliminar el viaje. Inténtalo de nuevo.'));
-    }
-  }
-
   async function reactivar() {
     if (!confirmandoReactivar) return;
     const c = confirmandoReactivar;
@@ -306,11 +294,12 @@ export default function CustodiasList() {
           onClick: () => (c.estado === 'LLEGO' ? setConfirmandoVolver(c) : cambiarEstado(c, 'LISTO_PARA_CUSTODIAR')),
         });
       }
-      // Con movimiento (salió, llegó, fotos, firmas o cobro) no se elimina: se anula con motivo. Eliminar queda para el que no empezó.
-      if (c.estado === 'LISTO_PARA_CUSTODIAR') {
-        acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Solo si todavía no empezó', onClick: () => setConfirmandoEliminar(c) });
-      }
+      // Eliminar vale para cualquier viaje (si ya tuvo movimiento pide escribir la guía); «Anular» deja constancia con un motivo.
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
       acciones.push({ label: 'Anular', icon: <Ban size={14} />, danger: true, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
+    }
+    if (puedeEscribir && c.estado === 'ANULADO') {
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
     }
     return acciones;
   };
@@ -522,14 +511,7 @@ export default function CustodiasList() {
       )}
 
       {confirmandoEliminar && (
-        <ConfirmDialog
-          title="Eliminar custodia"
-          message={`¿Eliminar el viaje ${confirmandoEliminar.numeroGuia}? Todavía no ha empezado, así que se borra del todo y no se puede deshacer. Si ya hubo movimiento, usa «Anular».`}
-          confirmLabel="Eliminar"
-          danger
-          onConfirm={confirmarEliminar}
-          onCancel={() => setConfirmandoEliminar(null)}
-        />
+        <EliminarViajeModal viaje={confirmandoEliminar} onClose={() => setConfirmandoEliminar(null)} onEliminado={() => { setConfirmandoEliminar(null); load(); }} />
       )}
     </div>
   );
