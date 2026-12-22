@@ -110,7 +110,7 @@ export default function PersonaRapidaModal({
       onSubmit={guardar}
       submitLabel="Crear y elegir"
       saving={saving}
-      error={error}
+      error={existente ? '' : error}
       tamano="sm"
       faltan={faltan}
       onIrACampo={intentar}
@@ -123,7 +123,7 @@ export default function PersonaRapidaModal({
             <AlertTriangle size={14} aria-hidden="true" />
             <span style={{ flex: '1 1 200px', minWidth: 0 }}>Esa cédula ya es de <strong>{existente.nombre}</strong>. ¿Elegirla a ella?</span>
             <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => onGuardado({ nombre: existente.nombre, id: existente.id, cedula: existente.cedula })}>
-              Elegir a {existente.nombre.split(' ')[0]}
+              Elegir a esa persona
             </button>
           </div>
         )}

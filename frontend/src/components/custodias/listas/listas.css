@@ -64,6 +64,10 @@
 /* Monitoreo en el celular (2026-12-22): cada viaje es una tarjeta, no una tabla que corta «Próxima» y «Estado».
    Se busca por la caja de arriba; los filtros por columna siguen en la computadora. */
 @media (max-width: 768px) {
+  .tasks-table-wrapper.tabla-viva:has(.monitoreo-tabla) { max-height: none; overflow: visible; }
+  .monitoreo-tabla tr > td { background: transparent !important; }
+  .monitoreo-tabla tr.monitoreo-fila--atrasado { background: #fff5f5; }
+  .monitoreo-tabla tr.monitoreo-fila--alarma { background: #fed7d7; }
   .monitoreo-tabla { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
   .monitoreo-tabla thead { display: none; }
   .monitoreo-tabla tbody { display: block; }
@@ -82,3 +86,10 @@
   .monitoreo-tabla tr.monitoreo-fila > td[data-col='ubicacion'],
   .monitoreo-tabla tr.monitoreo-fila > td[data-col='llamar'] { grid-column: 1 / -1; }
 }
+
+/* Guardias: el nombre largo usa una segunda línea antes de cortarse (2026-12-22). */
+.guardia-nombre .nombre-ficha-enlace { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; max-width: 100%; }
+
+/* «Atendido» sobre la tarjeta blanca de la alerta: borde para que se vea como botón (2026-12-22). */
+.monitoreo-alerta .btn-secondary { background: #fff; border: 1px solid #b8c2d1; }
+.monitoreo-alerta .btn-secondary:hover { background: #edf2f7; }

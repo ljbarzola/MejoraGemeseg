@@ -111,7 +111,7 @@ export default function CompanySettingsPage() {
     // Validación suave: el RUC ecuatoriano tiene 13 dígitos. Vacío es válido (es opcional).
     const rucLimpio = ruc.trim();
     if (rucLimpio && !/^\d{13}$/.test(rucLimpio)) {
-      setErrorRuc('El RUC debe tener 13 dígitos, solo números (por ejemplo 0912345675001).');
+      setErrorRuc('El RUC debe tener 13 dígitos, solo números (por ejemplo 0991234567001).');
       return;
     }
     setSaving(true);

@@ -10,6 +10,7 @@ import AvisoDatosPendientes from '../../../components/datos-pendientes/AvisoDato
 import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import '../../../components/custodias/listas/listas.css';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
@@ -38,14 +39,14 @@ const diaLegible = (iso?: string | null) => {
 // botón de filtro quepan sin cortarse; «Nombre» no lleva ancho y se queda con lo que sobra.
 // «Ingreso» casi siempre está vacío: empieza oculta (se activa en «Columnas») y así «Nombre» se ve completo.
 const COLUMNAS = [
-  { key: 'cedula', label: 'Cédula', ancho: 112 },
-  { key: 'cargo', label: 'Cargo', ancho: 120 },
-  { key: 'telefono', label: 'Teléfono', ancho: 122 },
-  { key: 'custodio', label: 'Custodio', ancho: 112 },
-  { key: 'puestos', label: 'Puesto actual', ancho: 170 },
-  { key: 'pin', label: 'PIN app', ancho: 100 },
-  { key: 'ingreso', label: 'Ingreso', ancho: 112 },
-  { key: 'estado', label: 'Estado', ancho: 160 },
+  { key: 'cedula', label: 'Cédula', ancho: 118 },
+  { key: 'cargo', label: 'Cargo', ancho: 106 },
+  { key: 'telefono', label: 'Teléfono', ancho: 130 },
+  { key: 'custodio', label: 'Custodio', ancho: 140 },
+  { key: 'puestos', label: 'Puesto actual', ancho: 176 },
+  { key: 'pin', label: 'PIN app', ancho: 112 },
+  { key: 'ingreso', label: 'Ingreso', ancho: 120 },
+  { key: 'estado', label: 'Estado', ancho: 124 },
 ];
 
 /** «PIN app»: vale el de la app del guardia o el de la app de Custodias (el de «Configuración › Custodios con PIN»). */
@@ -252,7 +253,7 @@ export default function ListadoGuardiasOperaciones() {
             <table
               className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas} data-testid="guardias-listado-tabla"
               // «Nombre» se queda con lo que sobra, pero nunca menos de 170px: en pantallas angostas la tabla se desplaza dentro de su marco.
-              style={{ minWidth: 230 + 64 + visibles.reduce((t, k) => t + (COLUMNAS.find((c) => c.key === k)?.ancho ?? 0), 0) }}
+              style={{ minWidth: 190 + 64 + visibles.reduce((t, k) => t + (COLUMNAS.find((c) => c.key === k)?.ancho ?? 0), 0) }}
             >
               <thead>
                 <tr>
@@ -273,7 +274,7 @@ export default function ListadoGuardiasOperaciones() {
                   const acc = accionesFila(g);
                   return (
                     <tr key={g.id} style={{ opacity: g.activo ? 1 : 0.6 }}>
-                      <td><span style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'block', minWidth: 0 }}><NombreFichaEnlace onClick={() => setFormulario({ editando: g })} title={`Abrir la ficha de ${g.nombre}`}>{g.nombre}</NombreFichaEnlace></span></td>
+                      <td><span className="guardia-nombre" style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'block', minWidth: 0 }}><NombreFichaEnlace onClick={() => setFormulario({ editando: g })} title={`Abrir la ficha de ${g.nombre}`}>{g.nombre}</NombreFichaEnlace></span></td>
                       {visibles.map((k) => {
                         if (k === 'cargo') return <td key={k}>{g.cargo ? <span className="truncate" title={g.cargo}>{g.cargo}</span> : <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</td>;
                         if (k === 'cedula') return g.cedula ? <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula}</td> : <td key={k}><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>;

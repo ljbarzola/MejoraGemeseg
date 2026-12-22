@@ -46,7 +46,7 @@ const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'dir
 // Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1190 px: cabe en 1530 px de pantalla sin barra horizontal.
 // «Contacto» lleva el nombre y, debajo, el teléfono (antes eran dos columnas y ambas salían cortadas).
 const ANCHO: Record<string, number> = {
-  ruc: 135, contacto: 195, correo: 200, direccion: 220, origen: 175, viajes: 90, ultimo: 140,
+  ruc: 135, contacto: 170, correo: 178, direccion: 210, origen: 160, viajes: 96, ultimo: 156,
 };
 // Al exportar, el teléfono sí va en su propia columna.
 const COLUMNAS_EXPORTAR = [
@@ -243,7 +243,7 @@ export default function ClientesCustodiasPage() {
       case 'direccion': return c.direccion ? <span className="truncate" title={c.direccion}>{c.direccion}</span> : <span style={{ color: '#a0aec0' }}>—</span>;
       case 'origen': {
         const color = COLOR_ORIGEN[c.origen];
-        return <span className="status-badge" style={{ background: color.bg, color: color.fg, whiteSpace: 'nowrap' }}>{ETIQUETA_ORIGEN[c.origen]}</span>;
+        return <span className="status-badge" style={{ background: color.bg, color: color.fg }}>{ETIQUETA_ORIGEN[c.origen]}</span>;
       }
       case 'viajes': return c.viajes;
       case 'ultimo': return formatoDia(c.ultimoViaje);

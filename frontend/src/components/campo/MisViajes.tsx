@@ -69,7 +69,7 @@ export function HojaMisViajes({ datos, onClose }: { datos: MisViajesDatos; onClo
 
 /** El siguiente viaje del día: el primero que no está terminado y es distinto del actual. */
 export function siguienteViaje(viajes: ViajeDelDia[], actualId: number): ViajeDelDia | null {
-  const otros = viajes.filter((v) => v.id !== actualId && v.estado !== 'LLEGO' && v.estado !== 'ANULADO');
+  const otros = viajes.filter((v) => v.id !== actualId && v.estado !== 'LLEGO');
   return otros.find((v) => v.estado === 'EN_CAMINO') ?? otros[0] ?? null;
 }
 

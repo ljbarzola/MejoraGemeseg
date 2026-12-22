@@ -513,7 +513,7 @@ export default function MonitoreoPage() {
               <li key={f.custodiaId} className="monitoreo-alerta monitoreo-alerta--aviso">
                 <div className="monitoreo-alerta-texto">
                   <div className="monitoreo-alerta-cab">
-                    <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                    <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}
                       onClick={(e) => { e.preventDefault(); void abrirDetalle(f.custodiaId); }}>{f.numeroGuia}</a>
                     <span>{f.cliente || 'Sin cliente'}</span>
                     <span style={{ color: '#718096' }}>llegó {horaEC(f.llegoEn)}</span>

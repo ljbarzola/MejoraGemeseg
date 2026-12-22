@@ -400,7 +400,7 @@ export default function PersonaPadronModal({
     || sexo !== (persona?.sexo ?? inicial?.sexo ?? '')
     || estadoCivil !== (persona?.estadoCivil ?? '')
     || lugarResidencia.trim() !== (persona?.lugarResidencia ?? inicial?.lugarResidencia ?? '').trim()
-    || (!persona && Object.entries(campos).some(([k, v]) => (v ?? '').trim() !== ((k === 'telefono' ? (persona ? persona.telefono : inicial?.telefono) : k === 'email' ? (persona ? persona.correo : inicial?.correo) : '') ?? '').trim()));
+    || (!persona && Object.entries(campos).some(([k, v]) => (v ?? '').trim() !== ((k === 'telefono' ? inicial?.telefono : k === 'email' ? inicial?.correo : '') ?? '').trim()));
 
   return (
     <FormModal
