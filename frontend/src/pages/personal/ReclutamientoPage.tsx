@@ -61,6 +61,9 @@ import { REVIEW_COLORS } from '../../components/personal/reviewStatus';
 import { cedulaVisible, validarDatosPostulacion, valorCampoPostulacion } from '../../utils/postulacionValidacion';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 
 interface CampoRequerido {
@@ -89,6 +92,19 @@ const CAMPO_TIPOS: { value: string; label: string }[] = [
 const campoTipoLabel = (tipo?: string) => CAMPO_TIPOS.find((t) => t.value === tipo)?.label || 'Texto';
 
 const ARCHIVO_EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
+// Tabla de candidatos: el nombre va siempre primero y «Acciones» al final; el resto cada persona lo muestra, oculta, ordena y ensancha desde «Columnas».
+const CLAVE_TABLA_CANDIDATOS = 'reclutamiento-candidatos';
+const COLUMNAS_CANDIDATOS = [
+  { key: 'cedula', label: 'Cédula' },
+  { key: 'puesto', label: 'Puesto aplicado' },
+  { key: 'documentos', label: 'Documentos' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'siguiente', label: 'Qué sigue' },
+];
+// Por defecto se ve lo que decide el siguiente paso; «Documentos» (la barra de avance) se activa desde «Columnas».
+const COLUMNAS_CANDIDATOS_POR_DEFECTO = ['cedula', 'puesto', 'estado', 'siguiente'];
+const ANCHO_COLUMNA_CANDIDATOS: Record<string, number> = { cedula: 120, puesto: 220, documentos: 160, estado: 180, siguiente: 240 };
+
 const FORMATOS_POR_DEFECTO = 'PDF, Word, Excel, JPG y PNG';
 
 // Apellidos va primero porque es el orden en que se arma el nombre de la
@@ -402,7 +418,7 @@ function EstadoCandidato({ c }: { c: Candidate }) {
     return <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>{c.documentosPendientesRevision} por revisar</span>;
   }
   if ((c.archivosRequeridos || []).length === 0) {
-    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Sin documentos pedidos</span>;
+    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Sin documentos</span>;
   }
   if (c.completitudPercent === 100) {
     return <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Completo</span>;
@@ -1151,6 +1167,9 @@ export default function ReclutamientoPage() {
       c.puestoAplicado.toLowerCase().includes(search.toLowerCase())
   );
   const hayFiltrosCandidatos = search.trim() !== '' || cf.hayFiltros;
+  const columnPrefsCand = useColumnPreferences(CLAVE_TABLA_CANDIDATOS, COLUMNAS_CANDIDATOS_POR_DEFECTO);
+  const columnasCand = columnPrefsCand.visible.filter((k) => COLUMNAS_CANDIDATOS.some((c) => c.key === k));
+  const tablaCandRef = useResizableColumns(CLAVE_TABLA_CANDIDATOS, ['candidato', ...columnasCand, 'acciones']);
   const limpiarCandidatos = () => { setSearch(''); cf.limpiar(); };
 
   const vacantesAbiertas = puestos.filter((p) => p.estado !== 'CERRADA');
@@ -1388,6 +1407,16 @@ export default function ReclutamientoPage() {
               onChange={(e) => setSearch(e.target.value)}
               style={{ padding: '8px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.85rem', width: '280px' }}
             />
+            {!esCelular && (
+              <ColumnPickerMenu
+                columns={COLUMNAS_CANDIDATOS}
+                visible={columnPrefsCand.visible}
+                pinned={columnPrefsCand.pinned}
+                maxPinned={columnPrefsCand.maxPinned}
+                fixedLabel="Candidato"
+                onApply={(keys, fijas) => columnPrefsCand.set(keys, fijas)}
+              />
+            )}
             <ClearFiltersButton onClear={limpiarCandidatos} disabled={!hayFiltrosCandidatos} />
           </div>
         </div>
@@ -1442,21 +1471,27 @@ export default function ReclutamientoPage() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table
+              className="tasks-table resizable-table"
+              ref={tablaCandRef}
+              data-fijas={columnPrefsCand.fijas}
+              style={{ minWidth: `${220 + columnasCand.reduce((t, k) => t + (ANCHO_COLUMNA_CANDIDATOS[k] ?? 140), 0) + 110}px` }}
+            >
               <thead>
                 <tr>
-                  <th>Candidato<ColumnFilter cf={cf} col="candidato" orden={cf.ordenDe('candidato')} /></th>
-                  <th>Cédula<ColumnFilter cf={cf} col="cedula" orden={cf.ordenDe('cedula')} /></th>
-                  <th>Puesto Aplicado<ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
-                  <th style={{ minWidth: '150px' }}>Documentos<ColumnFilter cf={cf} col="documentos" orden={cf.ordenDe('documentos')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th>Qué sigue</th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th style={{ width: '220px' }}>Candidato<ColumnFilter cf={cf} col="candidato" orden={cf.ordenDe('candidato')} /></th>
+                  {columnasCand.map((k) => (
+                    <th key={k} style={{ width: `${ANCHO_COLUMNA_CANDIDATOS[k] ?? 140}px` }}>
+                      {COLUMNAS_CANDIDATOS.find((c) => c.key === k)!.label}
+                      {k !== 'siguiente' && <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />}
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '110px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCandidates.length === 0 && (
-                  <FilaSinResultados columnas={7} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
+                  <FilaSinResultados columnas={columnasCand.length + 2} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
                 )}
                 {filteredCandidates.map((c) => (
                   <tr key={c.id || c.cedula}>
@@ -1466,30 +1501,39 @@ export default function ReclutamientoPage() {
                         <div style={{ fontSize: '0.72rem', color: '#c53030', marginTop: '2px' }}>{c.alertaCedula}</div>
                       )}
                     </td>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>
-                    <td>
-                      <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }} title={c.puestoAplicado}>
-                        {c.puestoAplicado}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ flex: 1, background: '#e2e8f0', height: '8px', borderRadius: '4px', overflow: 'hidden', minWidth: '50px' }}>
-                          <div
-                            style={{
-                              width: `${c.completitudPercent}%`,
-                              background: c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
-                              height: '100%',
-                            }}
-                          />
-                        </div>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--azul-oscuro)', whiteSpace: 'nowrap' }}>
-                          {c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td><EstadoCandidato c={c} /></td>
-                    <td style={{ fontSize: '0.8rem', fontWeight: 600, color: siguientePaso(c).color, minWidth: '150px' }}>{siguientePaso(c).texto}</td>
+                    {columnasCand.map((k) => {
+                      switch (k) {
+                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>;
+                        case 'puesto': return (
+                          <td key={k}>
+                            <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }} title={c.puestoAplicado}>
+                              {c.puestoAplicado}
+                            </span>
+                          </td>
+                        );
+                        case 'documentos': return (
+                          <td key={k}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div style={{ flex: 1, background: '#e2e8f0', height: '8px', borderRadius: '4px', overflow: 'hidden', minWidth: '50px' }}>
+                                <div
+                                  style={{
+                                    width: `${c.completitudPercent}%`,
+                                    background: c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
+                                    height: '100%',
+                                  }}
+                                />
+                              </div>
+                              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--azul-oscuro)', whiteSpace: 'nowrap' }}>
+                                {c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}
+                              </span>
+                            </div>
+                          </td>
+                        );
+                        case 'estado': return <td key={k}><EstadoCandidato c={c} /></td>;
+                        case 'siguiente': return <td key={k} style={{ fontSize: '0.8rem', fontWeight: 600, color: siguientePaso(c).color }}>{siguientePaso(c).texto}</td>;
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => openCandidateModal(c)}
