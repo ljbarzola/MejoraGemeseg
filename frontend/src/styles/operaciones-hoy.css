@@ -55,6 +55,8 @@
 .ph-buscar { width: 270px; max-width: 100%; flex: 0 1 270px; padding: 8px 14px; font-size: 0.86rem; }
 
 /* ---- Tabla ---- */
+/* Ocupa todo el ancho de la tarjeta: lo que sobra de las demás columnas se lo queda «Quién está» (antes quedaba en ~190 px y cortaba el turno). */
+.ph-tabla.resizable-table { width: 100%; min-width: 760px; }
 .ph-tabla.resizable-table td { vertical-align: top; padding: 16px 12px 12px; white-space: normal; }
 /* Cada puesto se lee como un bloque: línea sólida clara de ancho completo entre un puesto y el siguiente. */
 .ph-tabla.resizable-table tr.ph-fila > td { border-top: 1px solid #C9D1DE; border-bottom: 0; }

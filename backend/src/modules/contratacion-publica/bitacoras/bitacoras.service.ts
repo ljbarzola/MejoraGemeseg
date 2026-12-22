@@ -1,4 +1,4 @@
-import { conHorasDelPuesto } from '../shared/horas-turno.util';
+import { conHorasDelPuesto, guardiasRequeridosPuesto } from '../shared/horas-turno.util';
 import {
   BadRequestException,
   Injectable,
@@ -1564,7 +1564,7 @@ export class BitacorasService {
         numero: true,
         entidad: { select: { nombre: true, tipo: true } },
         puestos: {
-          select: { id: true, nombre: true, guardiasSimultaneosRequeridos: true, turnos: true },
+          select: { id: true, nombre: true, tipoTurno: true, guardiasSimultaneosRequeridos: true, turnos: true },
         },
       },
     });
@@ -1576,7 +1576,7 @@ export class BitacorasService {
         contratoNumero: c.numero,
         entidadNombre: c.entidad.nombre,
         entidadTipo: c.entidad.tipo,
-        minimo: p.guardiasSimultaneosRequeridos,
+        minimo: guardiasRequeridosPuesto(p),
         turnos: p.turnos,
       })),
     );

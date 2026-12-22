@@ -1,5 +1,5 @@
 /**
- * Puestos por supervisor (M-121, rehecho 2026-12-15). La relación supervisor ↔ puesto ya existe en Operaciones → Supervisión: cada
+ * Puestos por supervisor (M-121, rehecho 2026-12-15). (2026-12-22: ahora sale del supervisor FIJO de cada puesto, el de la pestaña Supervisores, no del cronograma.) La relación supervisor ↔ puesto ya existe en Operaciones → Supervisión: cada
  * cronograma vigente (la fecha de hoy cae entre su inicio y su fin) asigna una persona a cada puesto de un contrato. Aquí solo se lee
  * y se cuenta; no se guarda nada salvo el máximo recomendado (por defecto 2 puestos por supervisor).
  *

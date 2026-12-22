@@ -485,7 +485,7 @@ export const cambiarEstadoHorario = (
 ): Promise<CPHorarioMensual> => api.patch(`${BASE}/horarios/${id}/estado`, data).then((r) => r.data);
 
 /** Guardias que aparecen en dos puestos el mismo día dentro de un horario (solo aviso). */
-export interface ChoqueGuardia { cedula: string; nombre: string; dias: number; fechas: string[]; puestos: string[] }
+export interface ChoqueGuardia { cedula: string; nombre: string; dias: number; fechas: string[]; puestos: string[]; detalle?: { fecha: string; puestos: string[] }[] }
 export const getChoquesHorario = (id: number): Promise<ChoqueGuardia[]> => api.get(`${BASE}/horarios/${id}/choques`).then((r) => r.data);
 
 export const getHorarioPdfBlob = (id: number): Promise<Blob> =>

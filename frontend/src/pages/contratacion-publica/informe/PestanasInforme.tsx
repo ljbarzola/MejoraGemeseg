@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import { KpiFila, SinDatos, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
@@ -74,13 +75,9 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
         accion={
           <div className="cp3-rango">
             <label htmlFor="cp-desde">De</label>
-            <select id="cp-desde" value={desde} onChange={(e) => setDesde(e.target.value)}>
-              {MESES_LINEA.filter((m) => m <= hasta).map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            <div style={{ width: 150 }}><SelectorPropio id="cp-desde" value={desde} onChange={setDesde} options={MESES_LINEA.filter((m) => m <= hasta).map((m) => ({ value: m, label: nombreMes(m) }))} /></div>
             <label htmlFor="cp-hasta">a</label>
-            <select id="cp-hasta" value={hasta} onChange={(e) => setHasta(e.target.value)}>
-              {MESES_LINEA.filter((m) => m >= desde).map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            <div style={{ width: 150 }}><SelectorPropio id="cp-hasta" value={hasta} onChange={setHasta} options={MESES_LINEA.filter((m) => m >= desde).map((m) => ({ value: m, label: nombreMes(m) }))} /></div>
           </div>
         }
       >

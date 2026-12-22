@@ -39,3 +39,6 @@
 .tabla-informe .tasks-table.resizable-table td { overflow-wrap: anywhere; }
 .tabla-informe .tasks-table.resizable-table td.col-nowrap { overflow-wrap: normal; }
 .tabla-informe .tasks-table.resizable-table th .col-resizer { z-index: 3; }
+
+/* Ronda 5 de Operaciones (2026-12-22): los títulos de columnas numéricas con dos palabras se parten en dos líneas en vez de cortarse. */
+.tabla-informe .tasks-table.resizable-table th.th-envolver { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }

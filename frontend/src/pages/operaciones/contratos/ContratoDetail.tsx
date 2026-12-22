@@ -94,7 +94,10 @@ const sePuedeReintentar = (err: any) => {
 };
 
 // Ancho inicial de cada columna de la tabla de puestos (el título completo debe verse; cada persona puede cambiarlo arrastrando el borde).
-const ANCHO_COL_PUESTO: Record<string, number> = { puesto: 170, jornada: 92, turnos: 170, guardiasDia: 104, plantilla: 112, asignados: 112, ultimaVisita: 112, armas: 150 };
+// Un puesto de 24 h se cubre con Día y Noche: pide al menos 2 guardias a la vez (igual que el horario y «Hoy»).
+const guardiasPorDia = (p: { tipoTurno?: string; guardiasSimultaneosRequeridos: number }) => (p.tipoTurno === '24H' ? Math.max(p.guardiasSimultaneosRequeridos, 2) : p.guardiasSimultaneosRequeridos);
+
+const ANCHO_COL_PUESTO: Record<string, number> = { puesto: 170, jornada: 130, turnos: 185, guardiasDia: 136, plantilla: 140, asignados: 146, ultimaVisita: 130, armas: 150 };
 
 const TITULOS_COL_PUESTO: Record<string, string> = {
   guardiasDia: 'Guardias que deben estar trabajando cada día (la suma de los guardias de cada turno)',
@@ -117,11 +120,11 @@ export default function ContratoDetail() {
     { key: 'asignados', label: 'Asignados' },
     ...(!enCP ? [{ key: 'ultimaVisita', label: 'Última visita' }, { key: 'armas', label: 'Armas y equipo' }] : []),
   ];
-  const prefsPuestos = useColumnPreferences(enCP ? 'cp-contrato-puestos-v1' : 'op-contrato-puestos-v1', ['jornada', 'turnos', 'guardiasDia', 'plantilla', 'asignados', 'ultimaVisita', 'armas']);
+  const prefsPuestos = useColumnPreferences(enCP ? 'cp-contrato-puestos-v2' : 'op-contrato-puestos-v2', ['turnos', 'guardiasDia', 'plantilla', 'asignados', 'armas']);
   const colsPuestosVisibles = prefsPuestos.visible
     .map((k) => columnasPuestos.find((c) => c.key === k))
     .filter((c): c is { key: string; label: string } => !!c);
-  const tablaPuestosRef = useResizableColumns(enCP ? 'cp-contrato-puestos-v1' : 'op-contrato-puestos-v1', ['puesto', ...colsPuestosVisibles.map((c) => c.key), 'acciones']);
+  const tablaPuestosRef = useResizableColumns(enCP ? 'cp-contrato-puestos-v2' : 'op-contrato-puestos-v2', ['puesto', ...colsPuestosVisibles.map((c) => c.key), 'acciones']);
   // Informes: son de Contratación Pública aunque se abran desde el contrato en Operaciones.
   const { canView, canWrite } = usePerm();
   const puedeCrearInforme = canWrite('CONTRATACION_PUBLICA');
@@ -136,7 +139,7 @@ export default function ContratoDetail() {
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.nombre },
     { key: 'jornada', etiqueta: 'Jornada', tipo: 'valores', getValues: (p) => (p.tipoTurno ? { valor: p.tipoTurno, etiqueta: p.tipoTurno } : null) },
     { key: 'turnos', etiqueta: 'Turnos', tipo: 'texto', getValue: (p) => textoTurnos(p.turnos) },
-    { key: 'guardiasDia', etiqueta: 'Guardias por día', tipo: 'numero', getValue: (p) => p.guardiasSimultaneosRequeridos },
+    { key: 'guardiasDia', etiqueta: 'Guardias por día', tipo: 'numero', getValue: (p) => guardiasPorDia(p) },
     { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'numero', getValue: (p) => p.cantidadGuardias },
     { key: 'asignados', etiqueta: 'Asignados', tipo: 'numero', getValue: (p) => p.guardias?.length ?? 0 },
     { key: 'ultimaVisita', etiqueta: 'Última visita', tipo: 'fecha', soloDia: true, getValue: (p) => (p.ultimaVisita ? String(p.ultimaVisita).slice(0, 10) : null) },
@@ -410,7 +413,7 @@ export default function ContratoDetail() {
                   ? <button type="button" className="enlace-tabla" title="Este puesto no tiene turnos: sin ellos no se calcula la cobertura. Pulsa para definirlos." style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: '#c05621' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); }}>Sin turnos: definir</button>
                   : <span style={{ color: '#c05621' }}>Sin turnos definidos</span>
               )}</span>;
-                            case 'guardiasDia': return p.guardiasSimultaneosRequeridos;
+                            case 'guardiasDia': return guardiasPorDia(p);
                             case 'plantilla': return p.cantidadGuardias;
                             case 'asignados': return (
                               <>
@@ -602,7 +605,7 @@ export default function ContratoDetail() {
                           {c.key === 'plantilla' && <AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." />}
                         </th>
                       ))}
-                      {puedeEditar && <th className="col-acciones" style={{ width: 220 }}><span className="visually-hidden">Acciones</span></th>}
+                      {puedeEditar && <th className="col-acciones" style={{ width: 150 }}><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -613,8 +616,8 @@ export default function ContratoDetail() {
                         {colsPuestosVisibles.map((c) => <td key={c.key}>{valorPuesto(p, c.key)}</td>)}
                         {puedeEditar && <td className="col-acciones">
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-                          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
-                            <UserPlus size={14} /> Asignar guardias
+                          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} title="Asignar guardias a este puesto" aria-label={`Asignar guardias a ${p.nombre}`} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                            <UserPlus size={14} /> Asignar
                           </button>
                           <RowActionsMenu
                             label={`Acciones de ${p.nombre}`}

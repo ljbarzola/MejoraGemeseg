@@ -24,6 +24,8 @@ export interface ColumnaTabla<T> {
   total?: boolean;
   /** El texto de la columna no se parte en dos líneas. */
   nowrap?: boolean;
+  /** El título puede partirse en dos líneas (por sus espacios) en vez de cortarse con «…»: para títulos largos de columnas angostas. */
+  envolverTitulo?: boolean;
 }
 
 /** Fila que cuelga de otra (p. ej. una ciudad bajo su provincia): una celda por columna, con la misma alineación que la tabla. */
@@ -120,7 +122,7 @@ export default function TablaFiltrable<T>({
             <tr>
               {detalle && <th className="col-flecha" style={{ width: 48 }} aria-label="Abrir o cerrar" />}
               {cols.map((c) => (
-                <th key={c.key} className={c.total ? 'col-total' : undefined} title={c.etiqueta} style={{ textAlign: c.derecha ? 'right' : undefined, width: anchoInicial(c) + (margenFlotante && c === cols[cols.length - 1] ? 80 : 0) }}>
+                <th key={c.key} className={`${c.total ? 'col-total' : ''}${c.envolverTitulo ? ' th-envolver' : ''}`.trim() || undefined} title={c.etiqueta} style={{ textAlign: c.derecha ? 'right' : undefined, width: anchoInicial(c) + (margenFlotante && c === cols[cols.length - 1] ? 80 : 0) }}>
                   {c.etiqueta} <ColumnFilter cf={cf} col={c.key} orden={cf.ordenDe(c.key)} />
                 </th>
               ))}

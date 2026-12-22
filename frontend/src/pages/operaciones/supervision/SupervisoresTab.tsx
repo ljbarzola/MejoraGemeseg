@@ -118,7 +118,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
             <span className='dash-kpi-v'>{enlazados}</span>
             <span className='dash-kpi-d'>
               {puedeEditar && enlazados < supervisores.length
-                ? `${supervisores.length - enlazados} sin usuario: abre su ficha y elige su usuario`
+                ? `${supervisores.length - enlazados} sin usuario (abre su ficha)`
                 : 'Pueden registrar visitas'}
             </span>
           </div>
@@ -298,8 +298,8 @@ function SinSupervisorPanel({
                                 onChange={(v) => setElegidos((x) => ({ ...x, [p.puestoId]: v }))}
                                 placeholder="Elegir supervisor…"
                                 options={[
-                                  ...misma.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `De ${p.provincia} · ${s.puestos} puestos` })),
-                                  ...otras.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.provincia ? `${s.provincia} · ` : ''}${s.puestos} puestos` })),
+                                  ...misma.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}De ${p.provincia} · ${s.puestos} puestos` })),
+                                  ...otras.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}${s.provincia ? `${s.provincia} · ` : ''}${s.puestos} puestos` })),
                                 ]}
                               />
                             </div>

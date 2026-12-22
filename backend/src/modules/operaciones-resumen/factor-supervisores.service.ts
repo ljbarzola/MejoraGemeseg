@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { SupervisoresService } from '../contratacion-publica/supervision/supervisores.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { provinciaDeNombreEntidad } from '../personal/utils/entidad-folder-format.util';
 import {
-  claveSupervisor,
   SIN_PROVINCIA,
   UMBRAL_FACTOR_DEFECTO,
   UMBRAL_FACTOR_MAX,
@@ -27,15 +27,18 @@ const esTipo = (t: string | null | undefined): TipoNegocio => (t === 'PRIVADA' ?
  * Indicador «Puestos por supervisor» del Resumen de Operaciones. Criterio:
  *  - Puestos: los de contratos ACTIVOS de entidades no archivadas; provincia de la entidad (o la que encabeza su nombre); público/privado
  *    según el tipo de la entidad.
- *  - Supervisor de un puesto: la persona que le asignó Operaciones → Supervisión en el cronograma VIGENTE (hoy, hora de Ecuador, entre su
- *    inicio y su fin) de ese contrato. Un puesto sin cronograma vigente o sin persona asignada queda «sin supervisor».
+ *  - Supervisor de un puesto: quien lo tiene fijo en Supervisión → Supervisores (titular; el suplente solo si no hay titular). Un puesto sin
+ *    supervisor fijo queda «sin supervisor». Es la misma cuenta que muestra la pestaña Supervisores.
  *  - Cada supervisor cuenta una sola vez, aunque tenga puestos de los dos tipos y de varias provincias.
  */
 @Injectable()
 export class FactorSupervisoresService implements OnModuleInit {
   private readonly logger = new Logger(FactorSupervisoresService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly supervisores: SupervisoresService,
+  ) {}
 
   async onModuleInit() {
     try {
@@ -73,23 +76,15 @@ export class FactorSupervisoresService implements OnModuleInit {
          WHERE ps."companyId" = ${companyId} AND ct."estado" = 'ACTIVO' AND e."archivada" = false
            AND (NOW() AT TIME ZONE 'America/Guayaquil')::date BETWEEN ct."fechaInicio" AND ct."fechaFin"
          ORDER BY e."nombre", ct."numero", ps."nombre"`,
-      this.prisma.$queryRaw<{ puestoId: number; userId: number | null; nombre: string | null; usuario: string | null }[]>`
-        SELECT p."puestoId", p."supervisorUserId" AS "userId", p."supervisorNombre" AS nombre, u."fullName" AS usuario
-          FROM "CPSupervisionPunto" p
-          JOIN "CPSupervisionCronograma" c ON c."id" = p."cronogramaId"
-          LEFT JOIN "User" u ON u."id" = p."supervisorUserId"
-         WHERE c."companyId" = ${companyId}
-           AND (NOW() AT TIME ZONE 'America/Guayaquil')::date BETWEEN c."fechaInicio" AND c."fechaFin"
-         ORDER BY c."fechaInicio" DESC, p."id"`,
+      this.supervisores.puestos(companyId),
     ]);
 
-    // Un puesto tiene un solo supervisor vigente; si por error hubiera dos cronogramas, vale el más reciente (el primero de la lista).
+    // Una sola cuenta con la pestaña Supervisión → Supervisores (2026-12-22): el supervisor de un puesto es quien tiene ese puesto fijo
+    // (titular primero; el suplente solo cuenta si no hay titular). Así Resumen y Supervisión dan las mismas cifras.
     const supervisorDe = new Map<number, { clave: string; nombre: string }>();
-    for (const a of asignados) {
-      if (supervisorDe.has(a.puestoId)) continue;
-      const clave = claveSupervisor(a.userId, a.nombre);
-      if (!clave) continue;
-      supervisorDe.set(a.puestoId, { clave, nombre: (a.usuario || a.nombre || '').trim() });
+    for (const f of asignados) {
+      const a = [...f.asignados].sort((x, y) => (x.rol === y.rol ? 0 : x.rol === 'TITULAR' ? -1 : 1))[0];
+      if (a) supervisorDe.set(f.puestoId, { clave: `g${a.guardiaId}`, nombre: a.nombre });
     }
 
     const puestos = puestosBd.map((p) => {

@@ -9,6 +9,7 @@ import {
 } from '../../../services/contratacion-publica.service';
 import type { CPPuestoServicio, TipoTurnoPuesto, TurnoPuesto } from '../../../types/contratacion-publica';
 import { turnosSugeridos, revisarCoherenciaPuesto } from './turnosPuesto';
+import { masDoceHoras } from '../../../utils/horasTurno';
 import AyudaTermino from '../../../components/common/AyudaTermino';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
@@ -64,7 +65,16 @@ export default function PuestoFormModal({
   // Turnos del puesto (2026-11-16): cuáles hay y cuántos guardias en cada uno. El mínimo por día sale de la suma.
   const [turnos, setTurnos] = useState<TurnoPuesto[]>(() => puesto?.turnos?.length ? puesto.turnos : puesto ? [] : turnosSugeridos('8H'));
   const minimoPorTurnos = turnos.reduce((n, t) => n + (t.guardias || 0), 0);
-  const cambiarTurno = (i: number, cambio: Partial<TurnoPuesto>) => setTurnos((ts) => ts.map((t, j) => (j === i ? { ...t, ...cambio } : t)));
+  const cambiarTurno = (i: number, cambio: Partial<TurnoPuesto>) => setTurnos((ts) => {
+    const nuevos = ts.map((t, j) => (j === i ? { ...t, ...cambio } : t));
+    // 12 h y 24 h son Día y Noche de 12 h: al escribir la hora de entrada del Día, el resto se acomoda solo (08:00 → Día 08–20, Noche 20–08).
+    const medio = i === 0 && cambio.horaInicio ? masDoceHoras(cambio.horaInicio) : null;
+    if (medio && nuevos.length === 2 && (tipoTurno === '12H' || tipoTurno === '24H')) {
+      nuevos[0] = { ...nuevos[0], horaFin: medio };
+      nuevos[1] = { ...nuevos[1], horaInicio: medio, horaFin: nuevos[0].horaInicio ?? null };
+    }
+    return nuevos;
+  });
   const [canton, setCanton] = useState(puesto?.canton || '');
   const [edificio, setEdificio] = useState(puesto?.edificio || '');
   const [ubicacion, setUbicacion] = useState(puesto?.ubicacion || '');
@@ -169,7 +179,8 @@ export default function PuestoFormModal({
     try {
       const nueva = await asignarGuardiaPuesto(current.id, { cedula: nuevoGuardia.cedula, nombreGuardia: nuevoGuardia.nombre });
       setCurrent({ ...current, guardias: [...(current.guardias || []), nueva] });
-      setAvisoGuardia(`Asignado: ${nuevoGuardia.nombre}. Ya quedó guardado; no hace falta pulsar «Guardar cambios» para esto.`);
+      const tambien = enOtrosPuestos.filter((x) => x.cedula === nuevoGuardia.cedula);
+      setAvisoGuardia(`Asignado: ${nuevoGuardia.nombre}. Ya quedó guardado; no hace falta pulsar «Guardar cambios» para esto.${tambien.length ? ` Ojo: también está en ${tambien.map((x) => `«${x.puesto}»`).join(' y ')}; en el horario revisa que no coincida el mismo día.` : ''}`);
       setCambioGuardias(true);
       setNuevoGuardia({ nombre: '', cedula: '' });
       onSaved();
@@ -317,7 +328,7 @@ export default function PuestoFormModal({
               </div>
               {yaEn.length > 0 && (
                 <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', margin: '-4px 0 12px' }}>
-                  {nuevoGuardia.nombre} ya está asignado en {yaEn.map((x) => `«${x.puesto}» (contrato ${x.contrato})`).join(' y ')}. Puedes asignarlo aquí también, pero revisa que no se cruce con ese horario.
+                  {nuevoGuardia.nombre} ya está asignado en {yaEn.map((x) => `«${x.puesto}» (contrato ${x.contrato})`).join(' y ')}. Puedes asignarlo aquí también (puede ser un doble turno real), pero en el horario revisa que no esté en los dos puestos el mismo día y a la misma hora.
                 </div>
               )}
 
@@ -335,6 +346,9 @@ export default function PuestoFormModal({
                     <div>
                       <div style={{ fontWeight: 600, fontSize: '0.85rem' }}><NombreFichaEnlace onClick={() => setFichaClave(g.cedula)}>{g.nombreGuardia}</NombreFichaEnlace></div>
                       <div style={{ fontSize: '0.72rem', color: '#718096' }}>{cedulaMostrable(g.cedula) ? `Cédula: ${cedulaMostrable(g.cedula)}` : 'Sin cédula'}</div>
+                      {enOtrosPuestos.some((x) => x.cedula === g.cedula) && (
+                        <div style={{ fontSize: '0.72rem', color: '#975a16', fontWeight: 600 }}>También está en {enOtrosPuestos.filter((x) => x.cedula === g.cedula).map((x) => `«${x.puesto}»`).join(' y ')}</div>
+                      )}
                     </div>
                     <div className="acciones-iconos">
                       <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar guardia" aria-label="Quitar guardia" onClick={() => setConfirmandoQuitar(g.id)}>

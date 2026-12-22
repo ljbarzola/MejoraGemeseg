@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { CPCodigoTurno } from '../../types/contratacion-publica';
+import type { CPCodigoTurno, TurnoPuesto } from '../../types/contratacion-publica';
+import { horasEnPuesto } from '../../utils/horasTurno';
 
 const ANCHO = 280;
 const ALTO_MAX = 320;
@@ -20,7 +21,10 @@ function posicion(r: DOMRect, alto: number) {
   return { top, left };
 }
 
-const horas = (c: CPCodigoTurno) => (c.horaInicio && c.horaFin ? `${c.horaInicio}–${c.horaFin}` : c.esDescanso ? 'Descanso' : '');
+const horas = (c: CPCodigoTurno, turnosPuesto?: TurnoPuesto[] | null) => {
+  const h = horasEnPuesto(c, turnosPuesto);
+  return h.horaInicio && h.horaFin ? `${h.horaInicio}–${h.horaFin}` : c.esDescanso ? 'Descanso' : '';
+};
 
 /**
  * Celda del horario: un botón con el código y una lista PROPIA (no el desplegable del navegador) donde cada turno se ve con su
@@ -33,6 +37,7 @@ export default function CeldaTurnoSelect({
   etiqueta,
   fondo,
   color,
+  turnosPuesto,
 }: {
   valor: string;
   codigos: CPCodigoTurno[];
@@ -41,6 +46,8 @@ export default function CeldaTurnoSelect({
   etiqueta: string;
   fondo?: string;
   color?: string;
+  /** Turnos del puesto: la lista muestra las horas de este puesto (un puesto de 8 a 8 da D 08–20), no las del código. */
+  turnosPuesto?: TurnoPuesto[] | null;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -127,7 +134,7 @@ export default function CeldaTurnoSelect({
               <span style={chipStyle(c.color)}>{c.codigo}</span>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: 'block', fontSize: 13 }}>{c.nombre}</span>
-                {horas(c) && <span style={{ display: 'block', fontSize: 11, color: '#718096' }}>{horas(c)}</span>}
+                {horas(c, turnosPuesto) && <span style={{ display: 'block', fontSize: 11, color: '#718096' }}>{horas(c, turnosPuesto)}</span>}
               </span>
             </button>
           ))}

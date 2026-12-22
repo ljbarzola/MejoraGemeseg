@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { Plus, Pencil, Trash2, X } from 'lucide-react';
 import {
   getCodigosTurno,
@@ -13,8 +13,28 @@ import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratac
 import AvisoExito from '../inventario/AvisoExito';
 import EliminarCodigoModal from './EliminarCodigoModal';
 import { duracionDeCodigo } from '../../../utils/codigosTurno';
+import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 
 const COLOR_DEFAULT = '#3b82f6';
+// Colores para elegir con un clic (sin el selector de colores del navegador). Si el código ya tenía otro, se muestra también.
+const PALETA = ['#3b82f6', '#0ea5e9', '#14b8a6', '#22c55e', '#84cc16', '#eab308', '#f97316', '#ef4444', '#ec4899', '#a855f7', '#6366f1', '#64748b'];
+
+/** Ventana del formulario: Esc, la X, Cancelar y el clic fuera preguntan antes de descartar si ya escribiste algo. */
+function VentanaCodigo({ titulo, contenido, onClose, children }: { titulo: string; contenido: unknown; onClose: () => void; children: (cerrar: () => void) => ReactNode }) {
+  const { cerrar, dialogo } = useDescartarCambios(contenido, onClose);
+  return (
+    <div className="modal-overlay" onClick={cerrar}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3>{titulo}</h3>
+          <button type="button" className="modal-close" aria-label="Cerrar" onClick={cerrar}><X size={16} /></button>
+        </div>
+        {children(cerrar)}
+        {dialogo}
+      </div>
+    </div>
+  );
+}
 
 type TipoCodigo = 'TURNO' | 'DESCANSO' | 'CUSTODIA';
 
@@ -190,12 +210,8 @@ export default function CodigosTurnoConfig() {
       </div>
 
       {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{editing ? 'Editar Código de Turno' : 'Nuevo Código de Turno'}</h3>
-              <button className="modal-close" onClick={() => setShowModal(false)}><X size={16} /></button>
-            </div>
+        <VentanaCodigo titulo={editing ? 'Editar Código de Turno' : 'Nuevo Código de Turno'} contenido={{ formCodigo, formNombre, formColor, formActivo, formTipo }} onClose={() => setShowModal(false)}>
+          {(cerrar) => (
             <form onSubmit={handleSubmit}>
               <div className="modal-body">
                 {formError && <div className="form-error">{formError}</div>}
@@ -210,7 +226,19 @@ export default function CodigosTurnoConfig() {
                 </div>
                 <div className="form-group">
                   <label>Color</label>
-                  <input type="color" value={formColor} onChange={(e) => setFormColor(e.target.value)} style={{ width: '60px', height: '38px', padding: '2px' }} />
+                  <div role="radiogroup" aria-label="Color del código" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {(PALETA.includes(formColor) ? PALETA : [formColor, ...PALETA]).map((col) => (
+                      <button
+                        key={col}
+                        type="button"
+                        role="radio"
+                        aria-checked={formColor === col}
+                        aria-label={`Color ${col}`}
+                        onClick={() => setFormColor(col)}
+                        style={{ width: 28, height: 28, borderRadius: 8, background: col, cursor: 'pointer', padding: 0, border: formColor === col ? '3px solid #1a365d' : '2px solid #fff', boxShadow: '0 0 0 1px #cbd5e0' }}
+                      />
+                    ))}
+                  </div>
                 </div>
                 <div className="form-group">
                   <label>Tipo de código</label>
@@ -232,12 +260,12 @@ export default function CodigosTurnoConfig() {
                 </label>
               </div>
               <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancelar</button>
+                <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
                 <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando...' : editing ? 'Guardar Cambios' : 'Crear Código'}</button>
               </div>
             </form>
-          </div>
-        </div>
+          )}
+        </VentanaCodigo>
       )}
 
       {confirmandoEliminar && (

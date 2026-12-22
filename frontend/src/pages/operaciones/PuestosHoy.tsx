@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen, Camera, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Clock, Hourglass, MapPin, RefreshCw,
@@ -493,18 +494,16 @@ export default function PuestosHoy() {
         </h3>
         <div className="ph-controles">
           <FilterField label="Tipo">
-            <select className="filter-select" value={tipo} onChange={(e) => setTipo(e.target.value as '' | 'PUBLICA' | 'PRIVADA')} aria-label="Tipo de cliente">
-              <option value="">Públicos y privados</option>
-              <option value="PUBLICA">Solo públicos</option>
-              <option value="PRIVADA">Solo privados</option>
-            </select>
+            <div style={{ minWidth: 190 }}>
+              <SelectorPropio value={tipo} onChange={(v) => setTipo(v as '' | 'PUBLICA' | 'PRIVADA')} vacio="Públicos y privados" placeholder="Públicos y privados" options={[{ value: 'PUBLICA', label: 'Solo públicos' }, { value: 'PRIVADA', label: 'Solo privados' }]} />
+            </div>
           </FilterField>
           {nLibres !== null && (
             <button
               type="button"
               className="btn-secondary ph-btn-libres"
               onClick={() => setPanelLibres({})}
-              title={`Guardias del listado de Operaciones sin turno ${esHoy ? 'hoy' : 'ese día'}, con las horas de su semana`}
+              title={`Guardias activos del listado de Operaciones que ${esHoy ? 'hoy' : 'ese día'} no tienen turno de trabajo en ningún horario: descansan o todavía no están en un horario. Incluye a todo el personal, no solo a quien está en un puesto.`}
               data-testid="libres-hoy-btn"
             >
               <UserCheck size={14} aria-hidden />{esHoy ? 'Libres hoy' : 'Libres ese día'} ({nLibres})
@@ -580,14 +579,14 @@ export default function PuestosHoy() {
             </thead>
             <tbody>
               {grupos.length === 0 && (
-                <FilaSinResultados columnas={nColsHoy + 1} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
+                <FilaSinResultados columnas={nColsHoy} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
               )}
               {grupos.map((g) => {
                 // Un puesto «con reemplazo» también está atendido: cuenta como en orden (el color sigue siendo ámbar para que se vea que hubo una falta).
                 const enOrden = g.filas.filter((f) => f.estado.tono === 'verde' || f.estado.clave === 'cubierta').length;
                 return [
                   <tr className="ph-grupo" key={`g${g.contratoId}`}>
-                    <td colSpan={nColsHoy + 1}>
+                    <td colSpan={nColsHoy}>
                       <div className="ph-grupo-linea">
                         <span className="ph-grupo-nombre">
                           <Link to={`/operaciones/contratos/${g.contratoId}`} className="enlace-tabla">{g.entidadNombre} · Contrato n.º {g.contratoNumero}</Link>

@@ -334,3 +334,7 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 - Una sola variación para el «$ del mes» en «Órdenes y entidades» (sin región elegida usa la misma cuenta que Resumen y la tabla por región, contra lo facturado el mes anterior); con región, la de las órdenes de esa región.
 - `components/contratacion-publica/TablaFiltrableColumnas.tsx`: `TablaFiltrable` con «Columnas» (preferencias por cuenta, primera columna fija). Se usa en Facturación por entidad y mes, Órdenes del mes, Meses detenidos, Inventario por contrato y Órdenes por provincia.
 - «Cobros detenidos» explica en su `title` qué es el CUR. Fechas Emisión / Aceptación / Suscripción del contrato llevan ayuda `AyudaTermino`.
+
+## Ronda 5 de Operaciones/CP (2026-12-22)
+- Inventario de CP: los títulos de las columnas numéricas se parten en dos líneas (`envolverTitulo` en `TablaFiltrable`, ancho según la palabra más larga); «Contrato u orden» pasó a «Contrato». El informe usa selectores propios en De/a.
+- Tabla de puestos del contrato: columnas por defecto `turnos, guardiasDia, plantilla, asignados, armas` (clave `cp-contrato-puestos-v2`). Un puesto de 24 h cuenta 2 guardias por día (Día y Noche).

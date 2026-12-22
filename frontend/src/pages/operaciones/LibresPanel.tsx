@@ -132,6 +132,7 @@ export default function LibresPanel({
           <div className="ph-drawer-cab-texto">
             <h3 id="ph-drawer-titulo">{titulo}</h3>
             <div className="ph-drawer-dia">{fechaConDia(fecha)}</div>
+            {!falta && datos && <div className="ph-drawer-dia">{datos.guardias.filter((g) => g.tipo === 'LIBRE').length} guardias activos sin turno de trabajo {esHoy ? 'hoy' : 'ese día'}: descansan o aún no están en ningún horario.</div>}
           </div>
           <button ref={cerrarRef} type="button" className="modal-close" onClick={onClose} aria-label="Cerrar el panel"><X size={16} /></button>
         </header>

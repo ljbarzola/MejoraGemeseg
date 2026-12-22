@@ -240,3 +240,6 @@
 .sup-asignar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .sup-asignar-lista { flex: 1 1 200px; min-width: 0; }
 .sup-asignar .auth-btn { flex: 0 0 auto; }
+
+/* El texto de apoyo de cada cifra se parte en dos líneas en vez de cortarse con «…». */
+.sv-kpis .dash-kpi-d { white-space: normal; overflow: visible; text-overflow: clip; }

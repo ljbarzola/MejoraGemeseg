@@ -560,3 +560,18 @@ describe('CPHorariosService', () => {
     });
   });
 });
+
+describe('resumenHuecos (una línea por puesto)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { resumenHuecos } = require('./horarios.service');
+  it('junta los días de un puesto en una sola línea', () => {
+    const t = resumenHuecos('Garita', 2, [{ fecha: '2026-12-05', trabajando: 1 }, { fecha: '2026-12-06', trabajando: 1 }, { fecha: '2026-12-09', trabajando: 0 }]);
+    expect(t).toBe('Garita: faltan guardias 3 días (5, 6 y 9 de diciembre). Se piden 2 por día.');
+  });
+  it('con un solo día y con muchos días', () => {
+    expect(resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }])).toContain('1 día (22 de diciembre)');
+    expect(resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }])).toContain('no hay nadie');
+    const muchos = Array.from({ length: 10 }, (_, i) => ({ fecha: `2026-12-${String(i + 1).padStart(2, '0')}`, trabajando: 1 }));
+    expect(resumenHuecos('Bodega', 2, muchos)).toContain('y 4 más');
+  });
+});

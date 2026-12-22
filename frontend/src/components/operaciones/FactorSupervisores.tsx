@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectorPropio from '../common/SelectorPropio';
 import { Link } from 'react-router-dom';
 import { Settings2 } from 'lucide-react';
 import { Cargando, Tarjeta } from '../ventas/dashboard/DashboardBits';
@@ -265,8 +266,8 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
       }
     >
       <div data-testid="factor-explicacion" style={{ padding: '10px 14px', borderRadius: 10, background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
-        Los supervisores salen de <Link to="/operaciones/supervision">Operaciones → Supervisión</Link>: cada cronograma vigente asigna una persona a cada puesto del contrato.
-        Para asignar o cambiar supervisor, abre el cronograma del contrato y elige la persona en cada puesto; un puesto sin cronograma vigente queda «sin supervisor».
+        Los supervisores salen de <Link to="/operaciones/supervision">Operaciones → Supervisión → Supervisores</Link>: cada puesto tiene su supervisor fijo (titular o suplente). Son las mismas cifras de esa pestaña.
+        Para asignar o cambiar supervisor, hazlo allí; un puesto sin supervisor fijo cuenta como «sin supervisor».
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
@@ -277,10 +278,9 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
             </button>
           ))}
         </div>
-        <select aria-label="Provincia" value={provincia} onChange={(e) => setProvincia(e.target.value)} style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #cbd5e0', fontSize: '0.85rem' }}>
-          <option value="">Todas las provincias</option>
-          {provincias.map((p) => <option key={p} value={p}>{p}</option>)}
-        </select>
+        <div style={{ minWidth: 220 }}>
+          <SelectorPropio value={provincia} onChange={setProvincia} vacio="Todas las provincias" placeholder="Todas las provincias" options={provincias.map((p) => ({ value: p, label: p }))} />
+        </div>
       </div>
 
       <div data-testid="factor-resumen" style={{ padding: '12px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 14 }}>

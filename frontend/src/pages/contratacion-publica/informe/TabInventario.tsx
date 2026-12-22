@@ -73,19 +73,22 @@ export function TabInventario({ nav }: { nav: NavCP }) {
   const numCol = (k: string): ColumnaTabla<InventarioCPContrato> => {
     const g = (c: InventarioCPContrato) => (vista === 'tipo' ? c.porClase[k] : c.porCategoria?.[k]) ?? 0;
     return {
-      key: `${vista}-${k.toLowerCase()}`, etiqueta: tonoDe(vista, k).plural, derecha: true, ancho: 110,
+      key: `${vista}-${k.toLowerCase()}`, etiqueta: tonoDe(vista, k).plural, derecha: true,
+      // El ancho sigue al título (en mayúsculas más el ícono del filtro) para que no se corte: «Letales móviles» pide más que «De fogueo».
+      envolverTitulo: true,
+      ancho: Math.max(100, Math.ceil(Math.max(...tonoDe(vista, k).plural.split(' ').map((w) => w.length)) * 8 + 50)),
       filtro: { tipo: 'numero', getValue: g },
       celda: (c) => (g(c) > 0 ? g(c) : <span style={{ color: '#a0aec0' }}>—</span>),
     };
   };
   const columnas: ColumnaTabla<InventarioCPContrato>[] = [
     {
-      key: 'entidad', etiqueta: 'Entidad', ancho: 150,
+      key: 'entidad', etiqueta: 'Entidad', ancho: 130,
       filtro: { tipo: 'valores', getValues: (c) => ({ valor: c.entidad, etiqueta: c.entidad }) },
       celda: (c) => c.entidad,
     },
     {
-      key: 'orden', etiqueta: 'Contrato u orden', ancho: 168,
+      key: 'orden', etiqueta: 'Contrato', ancho: 135,
       filtro: { tipo: 'texto', getValue: (c) => c.numero ?? '' },
       celda: (c) => (
         <>

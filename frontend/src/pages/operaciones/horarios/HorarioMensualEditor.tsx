@@ -20,7 +20,10 @@ import type {
   CPPuestoServicio,
   CPCodigoTurno,
 } from '../../../types/contratacion-publica';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { ESTADO_HORARIO_LABEL } from '../../../types/contratacion-publica';
+import type { TurnoPuesto } from '../../../types/contratacion-publica';
+import { turnosConDiaYNoche } from '../../../utils/horasTurno';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import { horasDeTurno } from '../puestos/turnosPuesto';
@@ -90,6 +93,26 @@ const FONDO_POR_REASIGNAR = '#fde68a';
 
 /** Ancho de cada columna de día en la grilla: cabe un código corto (D, N, L, D/8); el nombre completo sale al pasar el mouse. */
 const ANCHO_DIA = 44;
+
+/** «ACEVEDO está el 22/12 en Puesto 12h y en Puesto 24h»: por cada pareja de puestos, los días en que coinciden. */
+function textoChoque(c: ChoqueGuardia): string {
+  const fecha = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
+  const parejas = new Map<string, string[]>();
+  for (const d of c.detalle ?? []) {
+    const clave = d.puestos.join('\u0000');
+    parejas.set(clave, [...(parejas.get(clave) ?? []), fecha(d.fecha)]);
+  }
+  if (parejas.size === 0) return `${c.nombre} está ${c.dias === 1 ? 'un día' : `${c.dias} días`} en ${c.puestos.join(' y en ')}${c.fechas.length ? ` (por ejemplo, el ${c.fechas.slice(0, 3).map(fecha).join(', ')})` : ''}`;
+  const lista = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0]);
+  const partes = [...parejas.entries()].map(([k, dias]) => `${dias.length > 1 ? 'los' : 'el'} ${lista(dias)} en ${k.split('\u0000').join(' y en ')}`);
+  return `${c.nombre} está ${partes.join('; ')}${c.dias > (c.detalle?.length ?? 0) ? ` (y otros ${c.dias - (c.detalle?.length ?? 0)} días)` : ''}`;
+}
+
+/** «Día 08:00–20:00 · Noche 20:00–08:00»: las horas de este puesto (un turno «24 horas» se lee como Día y Noche). Vacío si no tiene turnos con hora. */
+function textoDiaNoche(turnos: TurnoPuesto[] | null | undefined): string {
+  const lista = turnosConDiaYNoche(turnos ?? []).filter((t) => t.horaInicio && t.horaFin);
+  return lista.map((t) => `${t.nombre} ${t.horaInicio}–${t.horaFin}`).join(' · ');
+}
 
 export default function HorarioMensualEditor() {
   const navigate = useNavigate();
@@ -183,6 +206,8 @@ export default function HorarioMensualEditor() {
     [horario],
   );
   const codigosActivos = codigos.filter((c) => c.activo);
+  // La leyenda dice «según el puesto» cuando algún puesto tiene su propia hora de entrada.
+  const hayPuestosConOtraHora = puestos.some((p) => turnosConDiaYNoche(p.turnos ?? []).some((t) => t.horaInicio && t.horaInicio !== '07:00' && t.horaInicio !== '19:00'));
   const codigoPorCodigo = useMemo(() => {
     const map = new Map<string, CPCodigoTurno>();
     codigos.forEach((c) => map.set(c.codigo, c));
@@ -217,7 +242,8 @@ export default function HorarioMensualEditor() {
   const cobertura = useMemo(() => {
     const out = new Map<number, { requerido: number; dias: Map<string, { cubiertos: number; falta: number }>; diasConFalta: number }>();
     puestos.forEach((p) => {
-      const requerido = Math.max(0, p.guardiasSimultaneosRequeridos ?? 1);
+      // Un puesto de 24 h se cubre con Día y Noche: pide al menos 2 a la vez (mismo cálculo que el servidor).
+      const requerido = Math.max(0, p.guardiasSimultaneosRequeridos ?? 1, p.tipoTurno === '24H' ? 2 : 0);
       const propias = (filasPorPuesto.get(p.id) || []).filter((f) => !f.yaNoEstaEnElPuesto);
       const dias = new Map<string, { cubiertos: number; falta: number }>();
       let diasConFalta = 0;
@@ -312,8 +338,8 @@ export default function HorarioMensualEditor() {
     }
   };
 
-  const handleCambiarEstado = async () => {
-    const nuevoEstado = confirmandoEstado;
+  const handleCambiarEstado = async (forzado?: string) => {
+    const nuevoEstado = forzado ?? confirmandoEstado;
     setConfirmandoEstado(null);
     if (!horario || !nuevoEstado) return;
     setCambiandoEstado(true);
@@ -459,7 +485,7 @@ export default function HorarioMensualEditor() {
           <strong>{choques.length === 1 ? 'Un guardia aparece' : `${choques.length} guardias aparecen`} en dos puestos el mismo día:</strong>
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {choques.slice(0, 6).map((c) => (
-              <li key={c.cedula}>{c.nombre}: {c.dias} {c.dias === 1 ? 'día' : 'días'} entre {c.puestos.map((p) => `«${p}»`).join(' y ')} (por ejemplo, {c.fechas.slice(0, 3).map((f) => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', ')})</li>
+              <li key={c.cedula}>{textoChoque(c)}</li>
             ))}
           </ul>
           <div style={{ marginTop: 4, color: '#9c4221' }}>Puedes guardar igual: puede ser un doble turno real. Es solo para que lo revises.</div>
@@ -475,7 +501,7 @@ export default function HorarioMensualEditor() {
           {errorReabrir && <div className="form-error">{errorReabrir}</div>}
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
             <button className="btn-secondary" onClick={() => setShowReabrirForm(false)}>Cancelar</button>
-            <button className="auth-btn" disabled={cambiandoEstado} onClick={() => { if (motivoReabrir.trim().length < 3) { setErrorReabrir('Escribe el motivo para poder reabrirlo.'); return; } setConfirmandoEstado('BORRADOR'); }}>Reabrir horario</button>
+            <button className="auth-btn" disabled={cambiandoEstado} onClick={() => { if (motivoReabrir.trim().length < 3) { setErrorReabrir('Escribe el motivo para poder reabrirlo.'); return; } void handleCambiarEstado('BORRADOR'); }}>Reabrir horario</button>
           </div>
         </div>
       )}
@@ -495,33 +521,21 @@ export default function HorarioMensualEditor() {
 
       {showIntercambio && (
         <form onSubmit={handleIntercambiar} className="admin-section" style={{ display: 'flex', gap: '14px', alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: '16px' }}>
-          <div className="form-group" style={{ margin: 0 }}>
+          <div className="form-group" style={{ margin: 0, minWidth: 220 }}>
             <label>Puesto</label>
-            <select value={intercambioPuestoId} onChange={(e) => { setIntercambioPuestoId(e.target.value); setIntercambioA(''); setIntercambioB(''); }}>
-              <option value="">-- Puesto --</option>
-              {puestos.map((p) => (<option key={p.id} value={p.id}>{p.nombre}</option>))}
-            </select>
+            <SelectorPropio value={intercambioPuestoId} onChange={(v) => { setIntercambioPuestoId(v); setIntercambioA(''); setIntercambioB(''); }} placeholder="Elige el puesto" options={puestos.map((p) => ({ value: String(p.id), label: p.nombre }))} />
           </div>
-          <div className="form-group" style={{ margin: 0 }}>
+          <div className="form-group" style={{ margin: 0, minWidth: 150 }}>
             <label>Día</label>
-            <select value={intercambioFecha} onChange={(e) => setIntercambioFecha(e.target.value)}>
-              <option value="">-- Día --</option>
-              {fechas.map((f) => (<option key={f} value={f}>{formatFechaCorta(f)}</option>))}
-            </select>
+            <SelectorPropio value={intercambioFecha} onChange={setIntercambioFecha} placeholder="Elige el día" options={fechas.map((f) => ({ value: f, label: formatFechaCorta(f) }))} />
           </div>
-          <div className="form-group" style={{ margin: 0 }}>
+          <div className="form-group" style={{ margin: 0, minWidth: 240 }}>
             <label>Guardia A</label>
-            <select value={intercambioA} onChange={(e) => setIntercambioA(e.target.value)} disabled={!intercambioPuestoId}>
-              <option value="">-- Seleccionar --</option>
-              {filasIntercambio.map((f) => (<option key={f.cedula} value={f.cedula}>{f.nombreGuardia}</option>))}
-            </select>
+            <SelectorPropio value={intercambioA} onChange={setIntercambioA} disabled={!intercambioPuestoId} placeholder="Elige al guardia" options={filasIntercambio.map((f) => ({ value: f.cedula, label: f.nombreGuardia, detalle: cedulaMostrable(f.cedula) || undefined }))} />
           </div>
-          <div className="form-group" style={{ margin: 0 }}>
+          <div className="form-group" style={{ margin: 0, minWidth: 240 }}>
             <label>Guardia B</label>
-            <select value={intercambioB} onChange={(e) => setIntercambioB(e.target.value)} disabled={!intercambioPuestoId}>
-              <option value="">-- Seleccionar --</option>
-              {filasIntercambio.map((f) => (<option key={f.cedula} value={f.cedula}>{f.nombreGuardia}</option>))}
-            </select>
+            <SelectorPropio value={intercambioB} onChange={setIntercambioB} disabled={!intercambioPuestoId} placeholder="Elige al guardia" options={filasIntercambio.map((f) => ({ value: f.cedula, label: f.nombreGuardia, detalle: cedulaMostrable(f.cedula) || undefined }))} />
           </div>
           <button type="submit" className="auth-btn" disabled={intercambiando}>{intercambiando ? 'Intercambiando...' : 'Intercambiar'}</button>
           <button type="button" className="btn-secondary" onClick={() => setShowIntercambio(false)}>Cancelar</button>
@@ -545,7 +559,7 @@ export default function HorarioMensualEditor() {
             {codigosActivos.map((c) => (
               <span key={c.codigo} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <span style={chipStyle(c.color)}>{c.codigo}</span>
-                <span>{c.nombre}{c.horaInicio && c.horaFin ? ` (${c.horaInicio}–${c.horaFin})` : ''}</span>
+                <span>{c.nombre}{c.horaInicio && c.horaFin ? ` (${c.horaInicio}–${c.horaFin}${hayPuestosConOtraHora ? ', según el puesto' : ''})` : ''}</span>
               </span>
             ))}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -596,11 +610,14 @@ export default function HorarioMensualEditor() {
                   const horasJornada = ({ '8H': 8, '12H': 12, '24H': 24 } as Record<string, number>)[p.tipoTurno];
                   const codigosUsados = new Set<string>();
                   for (const fila of filasPuesto) for (const f of fechas) { const v = matriz[`${fila.puestoId}|${fila.cedula}|${f}`]; if (v) codigosUsados.add(v); }
-                  const codigosRaros = horasJornada ? [...codigosUsados].filter((cod) => {
+                  // Un puesto de 24 h se cubre con Día y Noche (12 h cada uno): lo esperable allí es de 12 h; en los demás, la duración de su jornada.
+                  const horasEsperadas = p.tipoTurno === '24H' ? 12 : horasJornada;
+                  const codigosRaros = horasEsperadas ? [...codigosUsados].filter((cod) => {
                     const c = codigoPorCodigo.get(cod);
                     const h = horasDeTurno(c?.horaInicio, c?.horaFin);
-                    return h != null && h !== horasJornada;
+                    return h != null && h !== horasEsperadas;
                   }) : [];
+                  const horasPuesto = textoDiaNoche(p.turnos);
                   return (
                     <Fragment key={p.id}>
                       <tr>
@@ -609,10 +626,10 @@ export default function HorarioMensualEditor() {
                           style={{ position: 'sticky', left: 0, background: '#edf2f7', border: '1px solid #e2e8f0', padding: '6px 10px' }}
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{p.nombre} · {p.tipoTurno}</span>
+                            <span style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{p.nombre} · {p.tipoTurno}{horasPuesto && <span style={{ fontWeight: 500, color: '#4a5568', fontSize: '0.74rem', marginLeft: 8 }}>{horasPuesto}</span>}</span>
                             {codigosRaros.length > 0 && (
-                              <span role="note" title={`Este puesto es de ${horasJornada} horas, pero el horario usa ${codigosRaros.join(', ')} (otra duración). Cambia esos turnos o la jornada del puesto.`} style={{ fontSize: '0.72rem', color: '#7b341e', background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 8, padding: '2px 8px', marginRight: 'auto' }}>
-                                Usa {codigosRaros.join(', ')}: no son turnos de {horasJornada} h
+                              <span role="note" title={p.tipoTurno === '24H' ? `Un puesto de 24 horas se cubre con dos turnos de 12 horas: D (día) y N (noche), cada uno con sus horas. El horario usa ${codigosRaros.join(', ')}, que tiene otra duración.` : `Este puesto es de ${horasJornada} horas, pero el horario usa ${codigosRaros.join(', ')} (otra duración). Cambia esos turnos o la jornada del puesto.`} style={{ fontSize: '0.72rem', color: '#7b341e', background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 8, padding: '2px 8px', marginRight: 'auto' }}>
+                                {p.tipoTurno === '24H' ? `24 h se cubre con D (día) y N (noche). Aquí usa ${codigosRaros.join(', ')}` : `Usa ${codigosRaros.join(', ')}: no son turnos de ${horasJornada} h`}
                               </span>
                             )}
                             {editable && (
@@ -647,6 +664,7 @@ export default function HorarioMensualEditor() {
                                   <CeldaTurnoSelect
                                     valor={valor}
                                     codigos={codigosActivos}
+                                    turnosPuesto={p.turnos}
                                     onChange={(nuevo) => handleCambiarCelda(fila, f, nuevo)}
                                     etiqueta={`${fila.nombreGuardia}, día ${formatFechaCorta(f)}`}
                                     fondo={porReasignar ? FONDO_POR_REASIGNAR : codigoInfo?.color ? `${codigoInfo.color}33` : 'transparent'}
@@ -705,7 +723,7 @@ export default function HorarioMensualEditor() {
             ? 'El horario quedará «Por aprobar» y no se podrá editar. Les llegará una notificación en la app a quienes trabajan en Operaciones para que lo revisen.'
             : `¿Pasar este horario a «${ESTADO_HORARIO_LABEL[confirmandoEstado] ?? confirmandoEstado}»?`}
           confirmLabel="Confirmar"
-          onConfirm={handleCambiarEstado}
+          onConfirm={() => handleCambiarEstado()}
           onCancel={() => setConfirmandoEstado(null)}
         />
       )}

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search, UserX, Users } from 'lucide-react';
 import type { GuardiaDelDia, PuestoDelDia } from '../../types/bitacoras';
 import { normalizar } from '../../utils/columnFilters';
+import { useDescartarCambios } from '../../hooks/useDescartarCambios';
 
 export interface FilaFalta {
   puesto: PuestoDelDia;
@@ -32,6 +33,8 @@ export default function CubrirFaltaModal({
   onClose: () => void;
 }) {
   const [q, setQ] = useState('');
+  // Esc, la X y el clic fuera cierran igual que «Cerrar»; si ya escribiste una búsqueda, antes pregunta.
+  const { cerrar, dialogo } = useDescartarCambios({ q }, onClose);
 
   const todas = useMemo(() => {
     const lista: FilaFalta[] = [];
@@ -65,7 +68,7 @@ export default function CubrirFaltaModal({
   );
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
+    <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={cerrar}>
       <div className="modal" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()} data-testid="cubrir-falta-modal">
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} aria-hidden /> Cubrir una falta</h3>
@@ -124,8 +127,9 @@ export default function CubrirFaltaModal({
           )}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={cerrar}>Cerrar</button>
         </div>
+        {dialogo}
       </div>
     </div>
   );
