@@ -5,6 +5,7 @@ import type { CPContrato, CPEntidadPublica } from '../../../types/contratacion-p
 import DateInput from '../../../components/common/DateInput';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
+import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 
 /**
  * Crear o editar un contrato de seguridad, en ventana. Antes era una página aparte
@@ -112,12 +113,19 @@ export default function ContratoFormModal({
     }
   };
 
+  // Cancelar, la X y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
+  const { cerrar, dialogo } = useDescartarCambios(
+    { entidadId, numero, objeto, referenciaProceso, fechaInicio, fechaFin, valorTotal, tipoCompra, diaCorte, fechaEmision, fechaAceptacion, fechaSuscripcion, plazoDias, administradorNombre, administradorCargo },
+    onClose,
+  );
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <>
+    <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{contrato ? 'Editar contrato' : 'Nuevo contrato'}</h3>
-          <button className="modal-close" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar">
             <X size={16} />
           </button>
         </div>
@@ -228,7 +236,7 @@ export default function ContratoFormModal({
           </div>
 
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={saving}>
               {saving ? 'Guardando...' : contrato ? 'Guardar cambios' : 'Crear contrato'}
             </button>
@@ -249,5 +257,7 @@ export default function ContratoFormModal({
         />
       )}
     </div>
+    {dialogo}
+    </>
   );
 }

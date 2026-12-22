@@ -38,6 +38,11 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
   }, [nav.tipo, nav.region]);
   const detenidos = cobros ? cobros.items.filter((i) => i.detenido) : null;
   const valorDetenido = detenidos ? detenidos.reduce((s, i) => s + i.valor, 0) : 0;
+  // El monto solo existe para los meses «sin factura, sin CUR o sin pago»; los de «CUR por confirmar» no tienen valor calculado (salen en $0).
+  // Se cuentan aparte para que «$88.118 · 20 meses» no parezca que los 20 suman ese dinero (2026-12-22).
+  const mesesDistintos = (filas: { contratoId: number; mes: string }[]) => new Set(filas.map((i) => `${i.contratoId}|${i.mes}`)).size;
+  const conMonto = detenidos ? mesesDistintos(detenidos.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR')) : 0;
+  const porConfirmar = detenidos ? mesesDistintos(detenidos.filter((i) => i.paso === 'CUR_POR_CONFIRMAR')) : 0;
   const previo = mesAbrev(sumarMes(inf.mes, -1));
   const top = inf.entidadesMes.slice(0, 5);
   const otros = inf.entidadesMes.slice(5);
@@ -75,7 +80,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })}>
           <span className="dash-kpi-t">Cobros detenidos</span>
           <span className="dash-kpi-v">{detenidos ? dinero(valorDetenido) : '—'}</span>
-          <span className="dash-kpi-d">{!detenidos ? 'Cargando…' : detenidos.length === 0 ? 'Todo al día' : `${plural(detenidos.length, 'mes', 'meses')} sin factura, CUR o pago`}</span>
+          <span className="dash-kpi-d">{!detenidos ? 'Cargando…' : detenidos.length === 0 ? 'Todo al día' : `${plural(conMonto, 'mes', 'meses')} con monto${porConfirmar ? ` · ${porConfirmar} por confirmar monto (CUR pendiente)` : ''}`}</span>
           <span className="cp3-ir">Ver CUR y cobros</span>
         </button>
       </KpiFila>

@@ -1627,7 +1627,7 @@ export class InventarioService {
     const [contratos, puestos, armasTodas, tenencias] = await Promise.all([
       this.prisma.cPContrato.findMany({
         where: { companyId },
-        select: { id: true, numero: true, objeto: true, estado: true, fechaFin: true, entidad: { select: { id: true, nombre: true, tipo: true } } },
+        select: { id: true, numero: true, objeto: true, estado: true, fechaInicio: true, fechaFin: true, entidad: { select: { id: true, nombre: true, tipo: true } } },
       }),
       this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true, contratoId: true }, orderBy: { nombre: 'asc' } }),
       this.listarArmas(companyId),

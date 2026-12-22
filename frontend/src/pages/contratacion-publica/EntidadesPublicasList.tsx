@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import EnlaceEntidad from '../../components/contratacion-publica/EnlaceEntidad';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
-  ArchiveRestore, Trash2, ChevronRight, ChevronDown,
+  ArchiveRestore, Trash2, ChevronRight, ChevronDown, AlertTriangle,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
@@ -237,6 +237,15 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     .map((key) => columnasElegibles.find((c) => c.key === key))
     .filter((c): c is { key: string; label: string } => !!c);
 
+  // RUC mal cargado: solo se marca con un aviso (nada se corrige solo). Largo distinto de 13 números o repetido en otra entidad.
+  const problemaRuc = (e: CPEntidadPublica): string | null => {
+    const r = (e.ruc ?? '').trim().replace(/[\s\-.]/g, '');
+    if (!r) return null;
+    if (!/^\d{13}$/.test(r)) return `El RUC tiene ${r.length} caracteres y debe tener 13 números. Corrígelo en «Editar».`;
+    const otras = entidades.filter((x) => x.id !== e.id && (x.ruc ?? '').trim().replace(/[\s\-.]/g, '') === r);
+    return otras.length ? `Este RUC también lo tiene ${otras.map((x) => `«${x.nombre}»`).join(', ')}. Revisa cuál es la correcta.` : null;
+  };
+
   const valorDeColumna = (e: CPEntidadPublica, key: string): string => {
     if (key === COL_SECTOR) return e.sector || '';
     if (key === COL_PROVINCIA) return e.provincia || '';
@@ -329,8 +338,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     setModal(null);
     if (eraNueva) {
       if (g.estadoCalculado !== 'ACTIVA') {
-        setAvisoNueva(`«${g.nombre}» se creó y queda Inactiva: hoy no tiene ninguna orden ni contrato vigente. Pasa a Activa sola cuando tenga uno. Mientras, la ves en la lista porque quité el filtro «Activa».`);
+        setAvisoNueva(`«${g.nombre}» se creó y queda Inactiva: hoy no tiene ninguna orden ni contrato vigente. Pasa a Activa sola cuando tenga uno. Mientras, la ves en la lista: quité el filtro «Activa» y la busqué por ti.`);
         cf.limpiar();
+        setSearch(g.nombre);
       } else setAvisoNueva('');
     }
     load();
@@ -621,7 +631,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                             </span>
                           </td>
                       ) : (
-                        <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>
+                        <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{problemaRuc(e) && <span title={problemaRuc(e)!} aria-label={problemaRuc(e)!} data-testid="ruc-con-problema" style={{ color: '#b7791f', marginRight: 5, verticalAlign: 'middle', display: 'inline-flex' }}><AlertTriangle size={14} /></span>}{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>
                       )
                     ))}
                     {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--iconos" onClick={(ev) => ev.stopPropagation()}>

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { PROVINCIAS, sectoresDe } from '../../utils/entidadClasificacion';
-import { createEntidadPublica, getCamposEntidad, updateEntidadPublica } from '../../services/contratacion-publica.service';
+import { createEntidadPublica, getCamposEntidad, getEntidadesPublicas, updateEntidadPublica } from '../../services/contratacion-publica.service';
 import type { CPEntidadCampo, CPEntidadGuardada, CPEntidadPublica } from '../../types/contratacion-publica';
 import { mensajeError } from '../../utils/entregasCp';
 import { avisoRuc } from '../../utils/validacionDatos';
+import { useDescartarCambios } from '../../hooks/useDescartarCambios';
 
 const claveCampo = (id: number) => `campo:${id}`;
 
@@ -51,13 +52,23 @@ export default function EntidadFormModal({
       .finally(() => setCargandoCampos(false));
   }, []);
 
+  // Las entidades que ya existen (con archivadas), para avisar «ya existe» mientras se escribe el RUC.
+  const [existentes, setExistentes] = useState<CPEntidadPublica[]>([]);
+  useEffect(() => {
+    getEntidadesPublicas(true).then(setExistentes).catch((err) => { console.error(err); setExistentes([]); });
+  }, []);
+
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [error]);
 
   const activos = campos.filter((c) => c.activo);
   // Mientras escribe: aviso suave si el RUC tiene 13 números pero no cuadra (no bloquea; hay RUC nuevos que no cumplen la regla).
+  const rucLimpio = ruc.trim().replace(/[\s\-.]/g, '');
+  const rucRepetido = /^\d{13}$/.test(rucLimpio) ? existentes.find((e) => e.id !== entidad?.id && (e.ruc ?? '').replace(/[\s\-.]/g, '') === rucLimpio) : undefined;
   const avisoRucEscrito = /^\d{13}$/.test(ruc.trim().replace(/[\s\-.]/g, '')) ? avisoRuc(ruc) : null;
+  // Un RUC ya guardado mal no bloquea el resto de la edición: solo se marca (nada se corrige solo).
+  const rucGuardadoMal = !!entidad && !!ruc.trim() && ruc.trim() === (entidad.ruc ?? '').trim() && !/^\d{13}$/.test(rucLimpio);
   const limpiar = (clave: string) =>
     setErrores((prev) => {
       if (!prev[clave]) return prev;
@@ -72,7 +83,8 @@ export default function EntidadFormModal({
     const faltantes: Record<string, string> = {};
     if (!nombre.trim()) faltantes.nombre = 'El nombre es obligatorio.';
     // El RUC es opcional, pero si se escribe tiene que ser de 13 números («123» ya no pasa).
-    if (ruc.trim() && !/^\d{13}$/.test(ruc.trim().replace(/[\s\-.]/g, ''))) faltantes.ruc = 'Un RUC tiene 13 números, sin letras. Revísalo o déjalo en blanco.';
+    if (ruc.trim() && !rucGuardadoMal && !/^\d{13}$/.test(ruc.trim().replace(/[\s\-.]/g, ''))) faltantes.ruc = 'Un RUC tiene 13 números, sin letras. Revísalo o déjalo en blanco.';
+    else if (rucRepetido && rucLimpio !== (entidad?.ruc ?? '').replace(/[\s\-.]/g, '')) faltantes.ruc = `Ya existe la entidad «${rucRepetido.nombre}»${rucRepetido.archivada ? ' (archivada)' : ''} con ese RUC. Búscala en la lista en lugar de crearla otra vez.`;
     for (const c of activos) {
       if (c.obligatorio && !(extra[String(c.id)] ?? '').trim()) faltantes[claveCampo(c.id)] = `«${c.nombre}» es obligatorio.`;
     }
@@ -109,18 +121,27 @@ export default function EntidadFormModal({
     }
   };
 
+  // Cancelar, la X y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
+  const { cerrar, dialogo } = useDescartarCambios({ nombre, ruc, tipo, direccion, sector, provincia, canton, extra }, onClose);
+
   return (
-    <div className="modal-overlay" style={encima ? { zIndex: 1100 } : undefined} onClick={(e) => { e.stopPropagation(); onClose(); }}>
+    <>
+    <div className="modal-overlay" style={encima ? { zIndex: 1100 } : undefined} onClick={(e) => { e.stopPropagation(); cerrar(); }}>
       <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={entidad ? 'Editar entidad' : 'Nueva entidad'}>
         <div className="modal-header">
           <h3>{entidad ? 'Editar entidad' : 'Nueva entidad'}</h3>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar">
             <X size={16} />
           </button>
         </div>
         <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
+            {!entidad && (
+              <p data-testid="entidad-nace-inactiva" style={{ margin: '0 0 12px', fontSize: '0.82rem', color: '#4a5568', background: '#f7fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px' }}>
+                La entidad nueva queda <strong>Inactiva</strong> hasta que tenga un contrato u orden vigente; ahí pasa a <strong>Activa</strong> sola. Al guardarla te decimos dónde quedó.
+              </p>
+            )}
             <div className="form-group">
               <label>Nombre *</label>
               <input
@@ -181,7 +202,9 @@ export default function EntidadFormModal({
                 placeholder="Ej: 0960000000001"
               />
               {errores.ruc && <span className="field-error">{errores.ruc}</span>}
-              {!errores.ruc && avisoRucEscrito && <span className="field-aviso" style={{ color: '#975a16', fontSize: '0.8rem' }}>{avisoRucEscrito}</span>}
+              {!errores.ruc && rucGuardadoMal && <span className="field-aviso" style={{ color: '#975a16', fontSize: '0.8rem' }}>Este RUC está guardado con un largo incorrecto ({rucLimpio.length} números en vez de 13). Corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.</span>}
+              {!errores.ruc && rucRepetido && <span className="field-error" data-testid="ruc-repetido">Ya existe la entidad «{rucRepetido.nombre}»{rucRepetido.archivada ? ' (archivada)' : ''} con ese RUC.</span>}
+              {!errores.ruc && !rucRepetido && avisoRucEscrito && <span className="field-aviso" style={{ color: '#975a16', fontSize: '0.8rem' }}>{avisoRucEscrito}</span>}
             </div>
             <div className="form-group">
               <label>Dirección</label>
@@ -227,7 +250,7 @@ export default function EntidadFormModal({
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={saving || cargandoCampos}>
               {saving ? 'Guardando...' : entidad ? 'Guardar Cambios' : 'Crear Entidad'}
             </button>
@@ -235,5 +258,7 @@ export default function EntidadFormModal({
         </form>
       </div>
     </div>
+    {dialogo}
+    </>
   );
 }

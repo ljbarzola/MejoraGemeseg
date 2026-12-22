@@ -19,17 +19,11 @@ import { filtrosDeEnlace, idsDeEnlace } from '../../../utils/enlacesDashboardCP'
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useSortableTable } from '../../../hooks/useSortableTable';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
+import { estadoDeContrato, ETIQUETA_ESTADO_CONTRATO, ORDEN_ESTADO_CONTRATO } from '../../../utils/estadoContrato';
 
-const ESTADO_LABEL: Record<string, string> = { ACTIVO: 'Activo', FINALIZADO: 'Finalizado', FINALIZADO_SIN_FECHAS: 'Finalizado · faltan fechas', BAJA: 'Baja por mutuo acuerdo' };
-/** Cerrado pero sin fechas reales: no se muestra solo «Finalizado» junto a «Sin fechas» (Leidy, 2026-12-21). */
-// Una sola fuente (2026-12-21): dada de baja en «Datos de la orden» dice «Baja por mutuo acuerdo», igual que el Dashboard.
-const estadoDe = (c: { estado: string; sinFechas?: boolean; baja?: boolean }) => (c.baja ? 'BAJA' : c.estado === 'FINALIZADO' && c.sinFechas ? 'FINALIZADO_SIN_FECHAS' : c.estado);
-const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
-  ACTIVO: { bg: '#c6f6d5', fg: '#276749' },
-  FINALIZADO: { bg: '#e2e8f0', fg: '#4a5568' },
-  FINALIZADO_SIN_FECHAS: { bg: '#fffbeb', fg: '#92400e' },
-  BAJA: { bg: '#fff5f5', fg: '#c53030' },
-};
+// Estado en palabras de pantalla: la misma regla del Dashboard (Vigente, Por iniciar, Terminado, Sin fechas); ver utils/estadoContrato.ts.
+// «Activo / Finalizado» sigue siendo el dato de gestión: decide si se puede finalizar o reactivar.
+const estadoDe = (c: { estado: string; sinFechas?: boolean; baja?: boolean; fechaInicio?: string | null; fechaFin?: string | null; numero?: string | null; objeto?: string | null }) => estadoDeContrato(c);
 
 const formatFecha = (date: string) => fechaCorta(date);
 const REGION_LABEL: Record<string, string> = { COSTA: 'Costa', SIERRA: 'Sierra', AMAZONIA: 'Amazonía', INSULAR: 'Insular' };
@@ -93,7 +87,7 @@ export default function ContratosList() {
     { key: 'fechaFin', etiqueta: 'Fecha de fin', tipo: 'fecha', sinFecha: 'Sin fechas', getValue: (c) => (c.sinFechas ? null : c.fechaFin) },
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
     { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio), getFin: (c) => c.fechaFin },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (c) => { const e = estadoDe(c); return { valor: e, etiqueta: ESTADO_LABEL[e] || e }; } },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO_CONTRATO, getValues: (c) => { const e = estadoDe(c); return { valor: e.clave, etiqueta: ETIQUETA_ESTADO_CONTRATO[e.clave] }; } },
   ], { inicial: filtrosDeEnlace(searchParams) });
 
   const quitarDelDashboard = () => {
@@ -125,7 +119,7 @@ export default function ContratosList() {
       puestos: (c) => c._count?.puestos ?? 0,
       fechaInicio: (c) => c.fechaInicio,
       fechaFin: (c) => c.fechaFin,
-      estado: (c) => ESTADO_LABEL[c.estado] || c.estado,
+      estado: (c) => ORDEN_ESTADO_CONTRATO.indexOf(estadoDe(c).clave),
     },
     'fechaFin',
     'desc',
@@ -214,23 +208,23 @@ export default function ContratosList() {
                 )}
                 {filas.map((c) => (
                   <tr key={c.id} onClick={() => navigate(`${base}/${c.id}`)} style={{ cursor: 'pointer' }}>
-                    <td title={c.numero} style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2b6cb0' }}>{c.numero}</td>
-                    <td title={c.entidad?.nombre}><EnlaceEntidad entidadId={c.entidadId} nombre={c.entidad?.nombre} /></td>
-                    <td>{TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA']}</td>
-                    <td title={c.objeto}><span className="truncate">{c.objeto}</span></td>
-                    <td>{c.provinciaServicio ?? <span style={{ color: '#a0aec0' }}>—</span>}</td>
-                    <td>{c._count?.puestos ?? 0}</td>
+                    <td data-label="Número" title={c.numero} style={{ fontFamily: 'monospace', fontWeight: 700, color: '#2b6cb0' }}>{c.numero}</td>
+                    <td data-label="Entidad" title={c.entidad?.nombre}><EnlaceEntidad entidadId={c.entidadId} nombre={c.entidad?.nombre} /></td>
+                    <td data-label="Tipo">{TIPO_ENTIDAD_LABEL[c.entidad?.tipo ?? 'PUBLICA']}</td>
+                    <td data-label="Objeto" title={c.objeto}><span className="truncate">{c.objeto}</span></td>
+                    <td data-label="Provincia">{c.provinciaServicio ?? <span style={{ color: '#a0aec0' }}>—</span>}</td>
+                    <td data-label="Puestos">{c._count?.puestos ?? 0}</td>
                     {c.sinFechas ? (
                       <td colSpan={2} style={{ fontSize: '0.82rem' }}><span className="status-badge" style={{ background: '#fffbeb', color: '#92400e', whiteSpace: 'normal' }}>Sin fechas, por completar</span></td>
                     ) : (
                       <>
-                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaInicio)}</td>
-                        <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaFin)}</td>
+                        <td data-label="Fecha de inicio" style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaInicio)}</td>
+                        <td data-label="Fecha de fin" style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{formatFecha(c.fechaFin)}</td>
                       </>
                     )}
-                    <td>
-                      <span className="status-badge" style={{ background: ESTADO_COLOR[estadoDe(c)]?.bg, color: ESTADO_COLOR[estadoDe(c)]?.fg }}>
-                        {ESTADO_LABEL[estadoDe(c)] || c.estado}
+                    <td data-label="Estado">
+                      <span className="status-badge" style={{ background: estadoDe(c).bg, color: estadoDe(c).fg }} title={estadoDe(c).ayuda}>
+                        {estadoDe(c).texto}
                       </span>
                     </td>
                     <td className="col-acciones col-acciones--ancha" onClick={(e) => e.stopPropagation()}>

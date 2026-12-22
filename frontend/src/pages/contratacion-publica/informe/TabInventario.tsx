@@ -56,7 +56,8 @@ export function TabInventario({ nav }: { nav: NavCP }) {
   const enTerminados = armasDe((c) => c.terminado);
   const enPorIniciar = armasDe((c) => !c.terminado && !!c.porIniciar);
   const enSinFechas = armasDe((c) => !c.terminado && !c.porIniciar && c.sinFechas);
-  const reglaCifras = `«Entregadas» (${t.entregadas}) son todas las armas que están en puestos de contratos: ${enVigentes} en contratos vigentes hoy`
+  const sinClaseVigentes = datos.contratos.filter((c) => !c.terminado && !c.porIniciar && !c.sinFechas).reduce((n, c) => n + (c.porCategoria?.SIN_CLASE ?? 0), 0);
+  const reglaCifras = `«Entregadas» (${t.entregadas}) son todas las armas que están en puestos de contratos: ${enVigentes} en contratos vigentes hoy${sinClaseVigentes ? ` (el Dashboard cuenta ${enVigentes - sinClaseVigentes}: no incluye ${sinClaseVigentes} sin clasificar)` : ""}`
     + `${enPorIniciar ? `, ${enPorIniciar} en contratos por iniciar` : ''}${enSinFechas ? `, ${enSinFechas} en órdenes sin fechas` : ''}${enTerminados ? ` y ${enTerminados} en contratos ya terminados (por retirar)` : ''}. `
     + 'El Dashboard solo cuenta las armas de los contratos vigentes hoy.';
   const claves = vista === 'tipo' ? ORDEN_TIPOS : ORDEN_CLASES;

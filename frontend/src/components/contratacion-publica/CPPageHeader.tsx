@@ -22,6 +22,8 @@ export default function CPPageHeader({
   pantalla?: PantallaCP;
 }) {
   return (
+    // `display: contents`: solo marca la página para la regla de los botones flotantes (components/operaciones/operaciones-flotantes.css).
+    <div data-op-pagina="" style={{ display: 'contents' }}>
     <PageHeader
       eyebrow="Contratación Pública"
       title={title}
@@ -35,5 +37,6 @@ export default function CPPageHeader({
         ) : undefined
       }
     />
+    </div>
   );
 }

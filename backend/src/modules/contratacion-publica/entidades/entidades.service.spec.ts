@@ -105,6 +105,38 @@ describe('CPEntidadesService', () => {
     });
   });
 
+  describe('RUC (2026-12-22)', () => {
+    beforeEach(() => {
+      prisma.cPEntidadPublica.create.mockResolvedValue(entidad(5, 'Nueva'));
+      prisma.cPEntidadPublica.findFirst.mockResolvedValue(entidad(5, 'Nueva'));
+    });
+
+    it.each(['123', '11760000660001', 'abc1234567890', '09912345670011'])('rechaza el RUC %s (debe tener 13 números)', async (ruc) => {
+      prisma.cPEntidadPublica.findMany.mockResolvedValue([]);
+      await expect(service.create({ nombre: 'Nueva', ruc }, 1)).rejects.toThrow('13 números');
+      expect(prisma.cPEntidadPublica.create).not.toHaveBeenCalled();
+    });
+
+    it('rechaza un RUC que ya tiene otra entidad de la empresa y dice cuál', async () => {
+      prisma.cPEntidadPublica.findMany.mockResolvedValue([]);
+      prisma.cPEntidadPublica.findFirst.mockResolvedValueOnce({ id: 9, nombre: 'Municipio X', archivada: true });
+      await expect(service.create({ nombre: 'Nueva', ruc: '0991234567001' }, 1)).rejects.toThrow(/Municipio X.*archivada/);
+    });
+
+    it('acepta un RUC válido con guiones o espacios y lo guarda limpio', async () => {
+      prisma.cPEntidadPublica.findMany.mockResolvedValue([]);
+      prisma.cPEntidadPublica.findFirst.mockResolvedValueOnce(null);
+      await service.create({ nombre: 'Nueva', ruc: '0991-234 567001' }, 1);
+      expect(prisma.cPEntidadPublica.create.mock.calls[0][0].data.ruc).toBe('0991234567001');
+    });
+
+    it('el RUC es opcional: vacío se guarda sin validar', async () => {
+      prisma.cPEntidadPublica.findMany.mockResolvedValue([]);
+      await service.create({ nombre: 'Nueva', ruc: '  ' }, 1);
+      expect(prisma.cPEntidadPublica.create).toHaveBeenCalled();
+    });
+  });
+
   describe('update', () => {
     it('renombra la carpeta enlazada cuando cambia el nombre', async () => {
       prisma.cPEntidadPublica.findFirst
@@ -327,11 +359,11 @@ describe('CPEntidadesService', () => {
     });
 
     it('al editar sin camposExtra no se tocan los valores guardados', async () => {
-      prisma.cPEntidadPublica.findFirst.mockResolvedValue(entidad(5, 'Nueva'));
-      await service.update(5, { ruc: '123' }, 1);
+      prisma.cPEntidadPublica.findFirst.mockResolvedValueOnce(entidad(5, 'Nueva')).mockResolvedValueOnce(null).mockResolvedValue(entidad(5, 'Nueva'));
+      await service.update(5, { ruc: '0991234567001' }, 1);
       expect(prisma.cPEntidadPublica.update).toHaveBeenCalledWith({
         where: { id: 5 },
-        data: { ruc: '123' },
+        data: { ruc: '0991234567001' },
       });
     });
   });

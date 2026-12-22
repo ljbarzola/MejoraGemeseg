@@ -5,6 +5,7 @@ import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import PuestosTab from '../operaciones/inventario/PuestosTab';
 import RastrilloTab from '../operaciones/inventario/RastrilloTab';
 import { TabInventario } from './informe/TabInventario';
+import './informe/informePortada.css';
 import type { NavCP } from './informe/informeComun';
 
 // Inventario de Operaciones visto desde Contratación Pública (2026-12-17): «Por contrato» (lo entregado en cada puesto) y «Rastrillo»
@@ -30,7 +31,7 @@ export default function InventarioCPPage() {
   const [pestana, setPestana] = useState<Pestana>('resumen');
 
   return (
-    <div className="page-container">
+    <div className="page-container" data-op-pagina="">
       <PageHeader eyebrow="Contratación Pública" title="Inventario" description="Armas y dotación entregadas en cada puesto y armas libres en el rastrillo. Solo para ver: Operaciones lo actualiza." />
       <PageTabs tabs={PESTANAS} value={pestana} onChange={setPestana} label="Secciones del inventario" />
       {pestana === 'resumen' ? (

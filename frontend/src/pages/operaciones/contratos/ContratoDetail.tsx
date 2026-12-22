@@ -7,6 +7,7 @@ import EliminarPuestoModal from './EliminarPuestoModal';
 import AvisoExito from '../inventario/AvisoExito';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
+import { estadoDeContrato } from '../../../utils/estadoContrato';
 import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   getContrato,
@@ -355,6 +356,8 @@ export default function ContratoDetail() {
       </div>
     );
   }
+  // Mismo estado que en la lista y en el Dashboard (vigente, por iniciar, terminado, sin fechas).
+  const estadoVisible = estadoDeContrato(contrato);
 
   return (
     <div className="page-container">
@@ -440,7 +443,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ESTADO</div>
-            <div><span className="status-badge">{contrato.baja ? 'Baja por mutuo acuerdo' : contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
+            <div><span className="status-badge" style={{ background: estadoVisible.bg, color: estadoVisible.fg }} title={estadoVisible.ayuda}>{estadoVisible.texto}</span></div>
           </div>
         </div>
       </div>

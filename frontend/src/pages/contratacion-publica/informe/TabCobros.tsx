@@ -68,6 +68,8 @@ export function TabCur({ nav }: { nav: NavCP }) {
 
   const detenidos = filas.filter((i) => i.detenido);
   const totalDetenido = detenidos.reduce((s, i) => s + i.valor, 0);
+  const detConMonto = new Set(detenidos.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR').map((i) => `${i.contratoId}|${i.mes}`)).size;
+  const detPorConfirmar = new Set(detenidos.filter((i) => i.paso === 'CUR_POR_CONFIRMAR').map((i) => `${i.contratoId}|${i.mes}`)).size;
   return (
     <div className="dash-pila">
       <p className="cp3-pie" style={{ margin: 0 }}>Pulsa una cifra para ver en la tabla solo esos meses. Pulsa la misma otra vez para ver todos.</p>
@@ -87,7 +89,7 @@ export function TabCur({ nav }: { nav: NavCP }) {
         })}
       </KpiFila>
       <Tarjeta titulo="Meses detenidos"
-        hint={`${paso ? `${ETIQUETA_ESTADO[paso]}: ` : ''}${plural(filas.length, 'mes', 'meses')}${detenidos.length ? ` · ${detenidos.length} pasaron el plazo (${dinero(totalDetenido)})` : ''}`}
+        hint={`${paso ? `${ETIQUETA_ESTADO[paso]}: ` : ''}${plural(filas.length, 'mes', 'meses')}${detenidos.length ? ` · ${detConMonto} con monto pasaron el plazo (${dinero(totalDetenido)})${detPorConfirmar ? ` + ${detPorConfirmar} por confirmar monto (CUR pendiente)` : ''}` : ''}`}
         accion={<div style={{ display: 'flex', gap: 8 }}>
           {paso && <button type="button" className="btn-secondary cp3-boton-ir" onClick={() => setPaso(null)}>Ver todos</button>}
           <BotonIr onClick={() => nav.ruta('/contratacion-publica/configuracion')}>Cambiar plazos</BotonIr>
