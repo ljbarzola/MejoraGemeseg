@@ -18,13 +18,14 @@ interface Props {
   /** Mensaje cuando no hay opciones. */
   sinOpciones?: string;
   id?: string;
+  disabled?: boolean;
 }
 
 /**
  * Lista desplegable con buscador: reemplaza al <select> nativo cuando hay muchas opciones y se necesita
  * encontrar una escribiendo. Las opciones llegan ya ordenadas por quien la usa.
  */
-export default function BuscadorSelect({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id }: Props) {
+export default function BuscadorSelect({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState('');
   const [activo, setActivo] = useState(0);
@@ -76,6 +77,7 @@ export default function BuscadorSelect({ value, options, onChange, placeholder =
       <input
         id={id}
         type="text"
+        disabled={disabled}
         role="combobox"
         aria-expanded={abierto}
         autoComplete="off"

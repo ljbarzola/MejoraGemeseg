@@ -19,6 +19,7 @@ export default function SelectorPropio({
   placeholder = 'Elige una opción…',
   vacio,
   sinOpciones,
+  disabled,
 }: {
   value: string;
   onChange: (valor: string) => void;
@@ -28,6 +29,7 @@ export default function SelectorPropio({
   /** Texto de la opción «ninguna»: permite dejar el campo sin elegir. */
   vacio?: string;
   sinOpciones?: string;
+  disabled?: boolean;
 }) {
   return (
     <BuscadorSelect
@@ -38,6 +40,7 @@ export default function SelectorPropio({
       placeholder={placeholder}
       vacio={vacio}
       sinOpciones={sinOpciones}
+      disabled={disabled}
     />
   );
 }

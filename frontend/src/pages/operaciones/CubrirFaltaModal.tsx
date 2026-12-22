@@ -43,6 +43,8 @@ export default function CubrirFaltaModal({
   }, [puestos]);
 
   const sinReemplazo = todas.filter((f) => f.guardia.ausencia && f.guardia.ausencia.estado !== 'CUBIERTA');
+  // Puestos «Falta cobertura» donde nadie faltó: el horario programó menos guardias de los que pide el contrato (no hay a quién cubrir).
+  const pocosGuardias = puestos.filter((p) => p.cobertura === 'SIN_CUBRIR' && p.ausentesSinCubrir === 0);
   const conReemplazo = todas.filter((f) => f.guardia.ausencia?.estado === 'CUBIERTA');
   const t = normalizar(q.trim());
   const candidatas = t.length < 2
@@ -80,6 +82,16 @@ export default function CubrirFaltaModal({
             <ul style={{ listStyle: 'none', margin: '0 0 12px', padding: 0 }}>
               {sinReemplazo.map((f) => fila(f, <button type="button" className="auth-btn" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={() => onBuscarReemplazo(f)}>Buscar reemplazo</button>, f.guardia.ausencia ? 'No llegó' : undefined))}
             </ul>
+          )}
+
+          {pocosGuardias.length > 0 && (
+            <>
+              <h4 style={{ margin: '0 0 4px', fontSize: '0.86rem' }}>Puestos con menos guardias de los que pide el contrato ({pocosGuardias.length})</h4>
+              <p style={{ margin: '0 0 12px', fontSize: '0.8rem', color: '#718096' }}>
+                Aquí nadie faltó, así que no hay a quién cubrir: el horario programó menos guardias de los necesarios. Se arregla en el Horario del contrato.
+                {' '}{pocosGuardias.slice(0, 5).map((p) => `${p.puestoNombre} (${p.entidadNombre})`).join(' · ')}{pocosGuardias.length > 5 ? ` y ${pocosGuardias.length - 5} más` : ''}.
+              </p>
+            </>
           )}
 
           {conReemplazo.length > 0 && (

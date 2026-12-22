@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { createContrato, updateContrato, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPContrato, CPEntidadPublica } from '../../../types/contratacion-publica';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
 import DateInput from '../../../components/common/DateInput';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
@@ -137,12 +138,16 @@ export default function ContratoFormModal({
             <div className="form-group">
               <label>Entidad *</label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', flexWrap: 'wrap' }}>
-                <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required style={{ flex: '1 1 220px', minWidth: 0 }}>
-                  <option value="">-- Seleccionar entidad --</option>
-                  {entidades.map((e) => (
-                    <option key={e.id} value={e.id}>{e.nombre}</option>
-                  ))}
-                </select>
+                <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                  <BuscadorSelect
+                    id="contrato-entidad"
+                    value={entidadId ? Number(entidadId) : ''}
+                    options={entidades.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' }))}
+                    onChange={(v) => setEntidadId(v === '' ? '' : String(v))}
+                    placeholder="Busca por nombre o RUC…"
+                    sinOpciones="Todavía no hay entidades: crea una con «+ Nueva entidad»"
+                  />
+                </div>
                 {puedeCrearEntidad && (
                   <button type="button" className="btn-secondary" onClick={() => setCreandoEntidad(true)} style={{ whiteSpace: 'nowrap' }} data-testid="nueva-entidad-btn">
                     + Nueva entidad

@@ -1,3 +1,4 @@
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2, Wand2, X } from 'lucide-react';
 import {
@@ -254,12 +255,9 @@ export default function GeneradorPatronModal({
                 </div>
                 {tramos.map((t, i) => (
                   <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
-                    <select value={t.codigoTurno} onChange={(e) => updateTramo(i, { codigoTurno: e.target.value })} style={{ flex: 1 }}>
-                      <option value="">-- Código --</option>
-                      {codigosActivos.map((c) => (
-                        <option key={c.codigo} value={c.codigo}>{c.codigo} — {c.nombre}</option>
-                      ))}
-                    </select>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <SelectorPropio value={t.codigoTurno} onChange={(v) => updateTramo(i, { codigoTurno: v })} placeholder="Elige el turno…" options={codigosActivos.map((c) => ({ value: c.codigo, label: `${c.codigo} — ${c.nombre}` }))} />
+                    </div>
                     <input
                       type="number"
                       min={1}
@@ -301,12 +299,7 @@ export default function GeneradorPatronModal({
                   </label>
                   <label>
                     <span>El último día termina con</span>
-                    <select value={turnoFinal} onChange={(e) => setUltimoTurno(e.target.value)} disabled={turnosDeTrabajo.length < 2}>
-                      <option value="">Todos los turnos del día</option>
-                      {turnosDeTrabajo.map((cod) => (
-                        <option key={cod} value={cod}>{textoTurno(cod)}</option>
-                      ))}
-                    </select>
+                    <SelectorPropio value={turnoFinal} onChange={setUltimoTurno} disabled={turnosDeTrabajo.length < 2} vacio="Todos los turnos del día" placeholder="Todos los turnos del día" options={turnosDeTrabajo.map((cod) => ({ value: cod, label: textoTurno(cod) }))} />
                   </label>
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#718096', marginTop: 6, lineHeight: 1.45 }}>

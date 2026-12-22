@@ -526,7 +526,7 @@ export default function PuestosHoy() {
                     className={`ph-chip ph-chip--${tono}`}
                     aria-pressed={chip === c.clave}
                     onClick={() => setChip(chip === c.clave ? 'todos' : c.clave)}
-                    title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : `Mostrar solo: ${c.texto.toLowerCase()}`}
+                    title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : c.clave === 'cobertura' ? 'Puestos con menos guardias de los pedidos: por una falta sin reemplazo o porque el horario programó menos gente. Pulsa para verlos.' : `Mostrar solo: ${c.texto.toLowerCase()}`}
                   >
                     {c.texto} <strong>{n}</strong>
                   </button>

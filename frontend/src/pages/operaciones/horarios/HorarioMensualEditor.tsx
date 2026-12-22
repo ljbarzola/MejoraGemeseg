@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, Send, CheckCircle2, XCircle, RotateCcw, Repeat, Wand2, Upload, ClipboardCheck, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, Send, CheckCircle2, XCircle, RotateCcw, Repeat, Wand2, Upload, ClipboardCheck, Trash2, UserPlus } from 'lucide-react';
 import {
   getHorario,
   getPuestosByContrato,
@@ -21,6 +21,7 @@ import type {
 import { ESTADO_HORARIO_LABEL } from '../../../types/contratacion-publica';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
+import { horasDeTurno } from '../puestos/turnosPuesto';
 import CeldaTurnoSelect, { chipStyle } from '../../../components/operaciones/CeldaTurnoSelect';
 import GeneradorPatronModal from './GeneradorPatronModal';
 import ImportarExcelModal from './ImportarExcelModal';
@@ -510,7 +511,16 @@ export default function HorarioMensualEditor() {
 
       <div className="admin-section" style={{ padding: 0, overflow: 'hidden' }}>
         {filas.length === 0 ? (
-          <div className="empty-state">Este contrato no tiene guardias asignados a sus puestos todavía.</div>
+          <div className="empty-state">
+            Este contrato no tiene guardias asignados a sus puestos todavía.
+            {puedeEscribir && (
+              <div style={{ marginTop: 12 }}>
+                <button type="button" className="auth-btn" onClick={() => navigate(`/operaciones/contratos/${horario.contratoId}?tab=PUESTOS`)}>
+                  <UserPlus size={16} /> Asignar guardias
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <div style={{ overflow: 'auto', maxHeight: '62vh' }}>
             <table style={{ borderCollapse: 'collapse', width: 'max-content', minWidth: '100%', fontSize: '0.78rem' }}>
@@ -531,6 +541,15 @@ export default function HorarioMensualEditor() {
                 {puestos.map((p) => {
                   const filasPuesto = filasPorPuesto.get(p.id) || [];
                   if (filasPuesto.length === 0) return null;
+                  // Códigos usados en este puesto cuyas horas no son las de su jornada (ej. D de 12 h en un puesto de 8 h).
+                  const horasJornada = ({ '8H': 8, '12H': 12, '24H': 24 } as Record<string, number>)[p.tipoTurno];
+                  const codigosUsados = new Set<string>();
+                  for (const fila of filasPuesto) for (const f of fechas) { const v = matriz[`${fila.puestoId}|${fila.cedula}|${f}`]; if (v) codigosUsados.add(v); }
+                  const codigosRaros = horasJornada ? [...codigosUsados].filter((cod) => {
+                    const c = codigoPorCodigo.get(cod);
+                    const h = horasDeTurno(c?.horaInicio, c?.horaFin);
+                    return h != null && h !== horasJornada;
+                  }) : [];
                   return (
                     <Fragment key={p.id}>
                       <tr>
@@ -540,6 +559,11 @@ export default function HorarioMensualEditor() {
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                             <span style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{p.nombre} · {p.tipoTurno}</span>
+                            {codigosRaros.length > 0 && (
+                              <span role="note" title={`Este puesto es de ${horasJornada} horas, pero el horario usa ${codigosRaros.join(', ')} (otra duración). Cambia esos turnos o la jornada del puesto.`} style={{ fontSize: '0.72rem', color: '#7b341e', background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 8, padding: '2px 8px', marginRight: 'auto' }}>
+                                Usa {codigosRaros.join(', ')}: no son turnos de {horasJornada} h
+                              </span>
+                            )}
                             {editable && (
                               <button
                                 className="btn-secondary"

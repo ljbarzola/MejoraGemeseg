@@ -6552,6 +6552,12 @@ textarea.chat-input {
 .resizable-table.contratos-tabla th:nth-child(7) { width: 96px; }
 .resizable-table.contratos-tabla th:nth-child(8) { width: 96px; }
 .resizable-table.contratos-tabla th:nth-child(9) { width: 108px; }
+/* Acciones siempre a la vista (ronda 3, 2026-12-22): a 1440 px la tabla es más ancha que la pantalla y los botones quedaban fuera de vista.
+   La columna de acciones se queda pegada al borde derecho mientras el resto se desliza por debajo. */
+.contratos-tabla th.col-acciones, .contratos-tabla td.col-acciones { position: sticky; right: 0; z-index: 2; background: #fff; box-shadow: -6px 0 6px -6px rgba(0, 0, 0, .18); }
+.contratos-tabla th.col-acciones { background: #f7fafc; }
+.resizable-table.contratos-tabla th.col-acciones--ancha { width: 150px; }
+.contratos-tabla tbody tr:hover td.col-acciones { background: #f7fafc; }
 .contratos-tabla td:nth-child(1) { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contratos-tabla td:nth-child(2) { white-space: normal; }
 .contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
@@ -6567,7 +6573,7 @@ textarea.chat-input {
   .contratos-tabla td:nth-child(1) { font-size: 0.9rem; }
   .contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { -webkit-line-clamp: unset; display: inline; }
   .contratos-tabla td:nth-child(4) .truncate { -webkit-line-clamp: 4; }
-  .contratos-tabla.resizable-table td.col-acciones, .contratos-tabla.resizable-table td.col-acciones--ancha { text-align: left; padding-bottom: 10px; }
+  .contratos-tabla.resizable-table td.col-acciones, .contratos-tabla.resizable-table td.col-acciones--ancha { text-align: left; padding-bottom: 10px; position: static; box-shadow: none; }
   .contratos-tabla tr.cf-sin-filas { border: 0; }
 }
 .contratos-tabla td:nth-child(4) .truncate { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

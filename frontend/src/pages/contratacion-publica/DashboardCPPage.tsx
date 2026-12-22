@@ -1,3 +1,4 @@
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownToLine } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -222,45 +223,29 @@ export default function DashboardCPPage() {
           <div className="dash-barra cp3-barra">
             {pestana !== 'inventario' && (
             <FilterField label="Mes">
-              <select className="filter-select" value={mes} onChange={(e) => fijar({ mes: e.target.value })} aria-label="Mes">
-                {OPCIONES_MES.map((m) => <option key={m} value={m}>{nombreMes(m)}{m === mesActual() ? ' (en curso)' : ''}</option>)}
-              </select>
+              <div className="cp3-selector"><SelectorPropio id="cp3-mes" value={mes} onChange={(v) => fijar({ mes: v })} options={OPCIONES_MES.map((m) => ({ value: m, label: `${nombreMes(m)}${m === mesActual() ? ' (en curso)' : ''}` }))} /></div>
             </FilterField>
             )}
             <FilterField label="Tipo de entidad">
-              <select className="filter-select" value={tipo} onChange={(e) => fijar({ tipo: e.target.value })} aria-label="Tipo de entidad">
-                <option value="">Públicas y privadas</option>
-                <option value="PUBLICA">Solo públicas</option>
-                <option value="PRIVADA">Solo privadas</option>
-              </select>
+              <div className="cp3-selector"><SelectorPropio id="cp3-tipo" value={tipo} onChange={(v) => fijar({ tipo: v })} options={[{ value: '', label: 'Públicas y privadas' }, { value: 'PUBLICA', label: 'Solo públicas' }, { value: 'PRIVADA', label: 'Solo privadas' }]} /></div>
             </FilterField>
             {CON_REGION.includes(pestana) && (
               <FilterField label="Región">
-                <select className="filter-select" value={region} onChange={(e) => fijar({ region: e.target.value })} aria-label="Región">
-                  <option value="">Todas</option>
-                  {REGIONES.filter(([k]) => k !== 'SIN_REGION').map(([k, et]) => <option key={k} value={k}>{et}</option>)}
-                </select>
+                <div className="cp3-selector"><SelectorPropio id="cp3-region" value={region} onChange={(v) => fijar({ region: v })} options={[{ value: '', label: 'Todas' }, ...REGIONES.filter(([k]) => k !== 'SIN_REGION').map(([k, et]) => ({ value: k, label: et }))]} /></div>
               </FilterField>
             )}
             {CON_HORAS_ARMA.includes(pestana) && (
               <>
                 <FilterField label="Horas del servicio contratado">
-                  <select className="filter-select" value={horas} onChange={(e) => fijar({ horas: e.target.value })} aria-label="Horas del servicio contratado">
-                    <option value="">Todas</option>
-                    {HORAS_SERVICIO.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
-                  </select>
+                  <div className="cp3-selector"><SelectorPropio id="cp3-horas" value={horas} onChange={(v) => fijar({ horas: v })} options={[{ value: '', label: 'Todas' }, ...HORAS_SERVICIO.map(([k, et]) => ({ value: k, label: et }))]} /></div>
                 </FilterField>
                 <FilterField label="Tipo de arma">
-                  <select className="filter-select" value={arma} onChange={(e) => fijar({ arma: e.target.value })} aria-label="Tipo de arma">
-                    <option value="">Todos</option>
-                    <optgroup label="Por categoría">
-                      {TIPOS_ARMA_CATEGORIA.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
-                    </optgroup>
-                    <optgroup label="Por clase de arma">
-                      {TIPOS_ARMA_CLASE.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
-                    </optgroup>
-                    <option value="SIN_DATO">Sin dato</option>
-                  </select>
+                  <div className="cp3-selector"><SelectorPropio id="cp3-arma" value={arma} onChange={(v) => fijar({ arma: v })} options={[
+                    { value: '', label: 'Todos' },
+                    ...TIPOS_ARMA_CATEGORIA.map(([k, et]) => ({ value: k, label: et, detalle: 'Por categoría' })),
+                    ...TIPOS_ARMA_CLASE.map(([k, et]) => ({ value: k, label: et, detalle: 'Por clase de arma' })),
+                    { value: 'SIN_DATO', label: 'Sin dato' },
+                  ]} /></div>
                 </FilterField>
               </>
             )}

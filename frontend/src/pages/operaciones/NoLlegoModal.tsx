@@ -1,3 +1,4 @@
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cubrirAusencia, getSugerenciasAusencia, registrarAusencia } from '../../services/ausencias.service';
@@ -112,11 +113,7 @@ export default function NoLlegoModal({
               <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
                 <div className="form-group" style={{ flex: '2 1 220px' }}>
                   <label>Motivo *</label>
-                  <select value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoAusencia)}>
-                    {(Object.keys(MOTIVO_AUSENCIA_LABEL) as MotivoAusencia[]).map((m) => (
-                      <option key={m} value={m}>{MOTIVO_AUSENCIA_LABEL[m]}</option>
-                    ))}
-                  </select>
+                  <SelectorPropio value={motivo} onChange={(v) => setMotivo(v as MotivoAusencia)} options={(Object.keys(MOTIVO_AUSENCIA_LABEL) as MotivoAusencia[]).map((m) => ({ value: m, label: MOTIVO_AUSENCIA_LABEL[m] }))} />
                 </div>
                 <div className="form-group" style={{ flex: '1 1 120px' }}>
                   <label>Hora en que se notó</label>

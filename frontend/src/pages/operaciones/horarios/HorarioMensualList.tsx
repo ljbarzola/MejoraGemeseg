@@ -1,3 +1,4 @@
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -170,12 +171,12 @@ export default function HorarioMensualList() {
           {!contratoId && (
             <div className="form-group" style={{ margin: 0, minWidth: 260 }}>
               <label>Contrato</label>
-              <select required value={contratoElegido} onChange={(e) => setContratoElegido(e.target.value)}>
-                <option value="">Elige un contrato…</option>
-                {contratos.map((c) => (
-                  <option key={c.id} value={c.id}>{c.numero}{c.entidad ? ` · ${c.entidad.nombre}` : ''}</option>
-                ))}
-              </select>
+              <SelectorPropio
+                value={contratoElegido}
+                onChange={setContratoElegido}
+                placeholder="Elige un contrato…"
+                options={contratos.map((c) => ({ value: String(c.id), label: c.numero, detalle: c.entidad?.nombre }))}
+              />
             </div>
           )}
           <div className="form-group" style={{ margin: 0 }}>

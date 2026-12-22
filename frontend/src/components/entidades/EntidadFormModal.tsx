@@ -5,6 +5,7 @@ import { createEntidadPublica, getCamposEntidad, getEntidadesPublicas, updateEnt
 import type { CPEntidadCampo, CPEntidadGuardada, CPEntidadPublica } from '../../types/contratacion-publica';
 import { mensajeError } from '../../utils/entregasCp';
 import { avisoRuc } from '../../utils/validacionDatos';
+import SelectorPropio from '../common/SelectorPropio';
 import { useDescartarCambios } from '../../hooks/useDescartarCambios';
 
 const claveCampo = (id: number) => `campo:${id}`;
@@ -157,33 +158,25 @@ export default function EntidadFormModal({
             </div>
             <div className="form-group">
               <label>Tipo</label>
-              <select
+              <SelectorPropio
                 value={tipo}
-                onChange={(e) => {
-                  const t = e.target.value as 'PUBLICA' | 'PRIVADA';
+                onChange={(v) => {
+                  const t = v as 'PUBLICA' | 'PRIVADA';
                   setTipo(t);
                   // Un sector de pública no vale para una privada (y al revés): se deja sin sector.
                   if (sector && !sectoresDe(t).includes(sector)) setSector('');
                 }}
-              >
-                <option value="PUBLICA">Pública (entidad del Estado)</option>
-                <option value="PRIVADA">Privada (cliente privado)</option>
-              </select>
+                options={[{ value: 'PUBLICA', label: 'Pública (entidad del Estado)' }, { value: 'PRIVADA', label: 'Privada (cliente privado)' }]}
+              />
             </div>
             <div className="form-group">
               <label>Sector</label>
-              <select value={sector} onChange={(e) => setSector(e.target.value)}>
-                <option value="">Sin sector</option>
-                {sectoresDe(tipo).map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
+              <SelectorPropio value={sector} onChange={setSector} vacio="Sin sector" placeholder="Sin sector" options={sectoresDe(tipo).map((s) => ({ value: s, label: s }))} />
             </div>
             <div className="form-row">
               <div className="form-group">
                 <label>Provincia</label>
-                <select value={provincia} onChange={(e) => setProvincia(e.target.value)}>
-                  <option value="">Sin provincia</option>
-                  {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
+                <SelectorPropio value={provincia} onChange={setProvincia} vacio="Sin provincia" placeholder="Sin provincia" options={PROVINCIAS.map((p) => ({ value: p, label: p }))} />
               </div>
               <div className="form-group">
                 <label>Cantón</label>
@@ -227,11 +220,7 @@ export default function EntidadFormModal({
                     <div className="form-group" key={c.id}>
                       <label>{c.nombre}{c.obligatorio ? ' *' : ''}</label>
                       {c.tipo === 'LISTA' ? (
-                        <select id={`ent-campo-${clave}`} className={errores[clave] ? 'input-error' : undefined} value={valor} onChange={(e) => cambiar(e.target.value)}>
-                          <option value="">— Sin definir —</option>
-                          {valor && !opciones.includes(valor) && <option value={valor}>{valor}</option>}
-                          {opciones.map((o) => <option key={o} value={o}>{o}</option>)}
-                        </select>
+                        <SelectorPropio id={`ent-campo-${clave}`} value={valor} onChange={cambiar} vacio="— Sin definir —" placeholder="— Sin definir —" options={[...(valor && !opciones.includes(valor) ? [valor] : []), ...opciones].map((o) => ({ value: o, label: o }))} />
                       ) : (
                         <input
                           id={`ent-campo-${clave}`}
