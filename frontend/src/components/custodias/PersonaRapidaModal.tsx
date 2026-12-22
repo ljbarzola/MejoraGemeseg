@@ -45,16 +45,6 @@ export default function PersonaRapidaModal({
   const [existente, setExistente] = useState<{ id: number; nombre: string; cedula: string | null } | null>(null);
   const { tocar, visto, intentar } = useTocados();
 
-  // Esta ventana se abre sobre el formulario del viaje: Escape cierra solo ésta.
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-    };
-    window.addEventListener('keydown', alTeclear, true);
-    return () => window.removeEventListener('keydown', alTeclear, true);
-  }, []);
-
   // El cargo (Custodio o Chofer) del catálogo de RRHH, si existe y es de seguridad. «Chofer» se crea si falta; si no se puede, la persona nace sin cargo.
   useEffect(() => {
     const igual = (x: { nombre: string }) => x.nombre.trim().toLowerCase() === cargoNombre.toLowerCase();
@@ -115,7 +105,7 @@ export default function PersonaRapidaModal({
   return (
     <FormModal
       title="Nueva persona"
-      descripcion="Solo lo necesario para armar el viaje. Queda en RRHH como custodio y allí se completa el resto de su ficha."
+      descripcion={`Solo lo necesario para armar el viaje. Queda en RRHH ${cargo ? `con el cargo «${cargo}»` : `sin cargo (el cargo de ${cargoNombre.toLowerCase()} se pone allí)`} y allí se completa el resto de su ficha.`}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Crear y elegir"

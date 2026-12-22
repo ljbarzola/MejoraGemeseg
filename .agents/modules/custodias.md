@@ -320,6 +320,16 @@ Revisor nuevo usuario → 5 puntos aprobados por Leidy + menores. El punto 6 (mo
 - Duplicar avisa que los sellos no se copian. Etiquetas de origen del cliente: «Agregado a mano», «Viene de Ventas», «Por un viaje».
 - Jerga de operación (cabina interna, cabezal, lote) NO se toca por decisión de Leidy; solo se explicó mejor el aviso del dígito de control del contenedor.
 
+## Ronda 6 de revisión (2026-12-22)
+- En el celular las barras de buscar + «Columnas» de Configuración (Firmas, Campos, Rutas, PIN) y Procedimientos usan la clase `cus-barra` (buscador en su línea, botones debajo). El buscador de Clientes mide 40 px con esquinas de 10 px.
+- Pestañas de Configuración: `TabsDeslizables` pone un degradado con flecha en el borde cuando hay más pestañas (z-index necesario).
+- «Nueva persona» dice el cargo real (Custodio/Chofer). PIN débil: el motivo sale bajo el campo apenas hay 4 números.
+- Esc con ventanas encimadas: `FormModal` solo reacciona si su ventana es la de arriba (se quitaron los manejadores de Esc en captura de ClienteSelect, PersonaRapidaModal y PonerCedulaModal); así «Crear cliente» con texto pregunta «¿Descartar lo escrito?».
+- Correo mal escrito se avisa mientras se escribe (apenas tiene @).
+- /custodias/resumen redirige a /custodias (App.tsx, archivo compartido, autorizado por el líder).
+- Clientes: un cliente creado desde un viaje que luego se anuló queda en la lista con 0 viajes.
+- Campo: la cinta «Marcación enviada» no se muestra con una hoja abierta y dura 3,5 s.
+
 ## Acceso para guardias y clientes (investigación 2026-12-02)
 
 **Estado (2026-12-07):** la puerta de los clientes (portal), la consola de monitoreo y la envoltura de Android ya están construidas (Fases C y E); lo que sigue sin construirse es la puerta de los guardias de puesto, la mini aplicación de escritorio para alertas y lo de la «Hoja de ruta». El texto de abajo es la investigación original.

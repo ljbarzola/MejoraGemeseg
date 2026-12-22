@@ -161,8 +161,8 @@ export default function AgregarClienteModal({
           </div>
           <div className="form-group">
             <label htmlFor="agregar-cliente-correo">Correo</label>
-            <input id="agregar-cliente-correo" name="correo" value={form.correo} onChange={cambiar} onBlur={() => tocar('correo')} maxLength={254} inputMode="email" placeholder="Ej: contacto@empresa.com" className={errCorreo && visto('correo') ? 'input-error' : undefined} />
-            {errCorreo && visto('correo') && <span className="field-error" role="alert">{errCorreo}</span>}
+            <input id="agregar-cliente-correo" name="correo" value={form.correo} onChange={cambiar} onBlur={() => tocar('correo')} maxLength={254} inputMode="email" placeholder="Ej: contacto@empresa.com" className={errCorreo && (visto('correo') || form.correo.includes('@')) ? 'input-error' : undefined} />
+            {errCorreo && (visto('correo') || form.correo.includes('@')) && <span className="field-error" role="alert">{errCorreo}</span>}
           </div>
           <div className="form-group">
             <label htmlFor="agregar-cliente-direccion">Dirección o ciudad</label>

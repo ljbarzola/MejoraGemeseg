@@ -458,7 +458,7 @@ function PantallaViajeInterna({
   useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
   useEffect(() => {
     if (!confirmacion) return;
-    const t = window.setTimeout(() => setConfirmacion(''), 5000);
+    const t = window.setTimeout(() => setConfirmacion(''), 3500);
     return () => window.clearTimeout(t);
   }, [confirmacion]);
 
@@ -586,7 +586,7 @@ function PantallaViajeInterna({
         {alertas}
         {mensaje && <div className="cp-msg cp-msg--error" role="alert" ref={mensajeRef}>{mensaje}</div>}
         {/* Cinta fija bajo la cabecera, sin captura de toques (no bloquea ningún botón y no tapa los de abajo): se ve aunque la persona haya bajado la pantalla. */}
-        {confirmacion && <div className="cp-confirmacion" role="status" aria-live="polite">✓ {confirmacion}</div>}
+        {confirmacion && !hoja && <div className="cp-confirmacion" role="status" aria-live="polite">✓ {confirmacion}</div>}
         {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
 
         {misViajes && misViajes.viajes.length > 1 && (

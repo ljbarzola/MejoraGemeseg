@@ -29,6 +29,7 @@ import {
   type OrigenClienteCustodias,
 } from '../../services/custodiasClientes.service';
 import '../../components/common/controlesPropios.css';
+import '../../components/common/controlesPropios.css';
 
 // Columnas que se pueden mostrar u ocultar; el cliente va siempre primero y fijo.
 const COLUMNAS: { key: string; label: string }[] = [
@@ -275,7 +276,7 @@ export default function ClientesCustodiasPage() {
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por cliente, RUC, contacto, teléfono o correo..."
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4a5568', whiteSpace: 'nowrap', cursor: 'pointer' }}>
             <input type="checkbox" className="chk-propio" checked={mostrarQuitados} onChange={(e) => setMostrarQuitados(e.target.checked)} />

@@ -34,16 +34,6 @@ function NuevoClienteModal({
   const [saving, setSaving] = useState(false);
   const { tocar, visto, intentar } = useTocados();
 
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      if (!saving) onClose();
-    };
-    window.addEventListener('keydown', alTeclear, true);
-    return () => window.removeEventListener('keydown', alTeclear, true);
-  }, [onClose, saving]);
-
   const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   // Lo que impide guardar (el botón queda desactivado y se lista al lado, «Falta: …»).
@@ -112,8 +102,8 @@ function NuevoClienteModal({
       </div>
       <div className="form-group">
         <label htmlFor="nuevo-cliente-correo">Correo</label>
-        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} inputMode="email" placeholder="Ej: compras@empresa.com" onBlur={() => tocar('email')} className={errCorreo && visto('email') ? 'input-error' : undefined} />
-        {errCorreo && visto('email') && <span className="field-error" role="alert">{errCorreo}</span>}
+        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} inputMode="email" placeholder="Ej: compras@empresa.com" onBlur={() => tocar('email')} className={errCorreo && (visto('email') || form.email.includes('@')) ? 'input-error' : undefined} />
+        {errCorreo && (visto('email') || form.email.includes('@')) && <span className="field-error" role="alert">{errCorreo}</span>}
       </div>
     </FormModal>
   );

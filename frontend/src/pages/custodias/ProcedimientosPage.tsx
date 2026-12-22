@@ -22,6 +22,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { COLOR_VENCIMIENTO, estadoVencimiento } from '../../utils/procedimientos';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 import '../../components/common/controlesPropios.css';
+import '../../components/custodias/listas/listas.css';
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'categoria', label: 'Categoría' },
@@ -199,7 +200,7 @@ export default function ProcedimientosPage() {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar por título, categoría o archivo…" />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>

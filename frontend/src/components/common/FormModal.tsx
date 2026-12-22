@@ -54,6 +54,7 @@ export default function FormModal({
   cerrarRef.current = cerrar;
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
+  const superficieRef = useRef<HTMLDivElement>(null);
 
   // El primer campo editable recibe el foco para poder escribir de inmediato.
   useEffect(() => {
@@ -61,7 +62,14 @@ export default function FormModal({
   }, []);
 
   useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) cerrarRef.current(); };
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || saving) return;
+      // Con otra ventana abierta encima (p. ej. «Crear cliente» sobre el viaje) Escape solo actúa en la de arriba.
+      const ventanas = document.querySelectorAll('.modal-overlay');
+      const ultima = ventanas[ventanas.length - 1];
+      if (ultima && !(superficieRef.current?.contains(ultima))) return;
+      cerrarRef.current();
+    };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
   }, [saving]);
@@ -72,7 +80,7 @@ export default function FormModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={() => { if (!saving) cerrar(); }}>
+    <div className="modal-overlay" ref={superficieRef} onClick={() => { if (!saving) cerrar(); }}>
       <div className={tamano ? `modal modal-ventas-${tamano}` : 'modal'} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <form onSubmit={alEnviar} noValidate>
           <div className="modal-header">

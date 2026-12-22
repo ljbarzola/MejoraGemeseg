@@ -18,6 +18,7 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import Selector from '../../common/Selector';
 import '../../common/controlesPropios.css';
+import '../listas/listas.css';
 
 /** Ventana para dar de alta o cambiar el momento de firma de UN cliente. */
 function FirmaClienteModal({
@@ -210,7 +211,7 @@ export default function FirmasConfig({
       <p>
         Clientes que firman en un momento distinto al general. Los demás usan el acuerdo de arriba.
       </p>
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar cliente…" />
         </div>

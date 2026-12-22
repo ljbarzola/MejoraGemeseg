@@ -20,6 +20,7 @@ import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import Selector from '../../common/Selector';
 import '../../common/controlesPropios.css';
+import '../listas/listas.css';
 
 const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Contenedores', HACIENDA: 'Hacienda', VIP: 'VIP' };
 const BLOQUES: Record<BloqueCampo, string> = { GENERAL: 'General', CONTENEDOR: 'Contenedor', HACIENDA: 'Hacienda' };
@@ -288,7 +289,7 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
     >
       <NumeracionGuiasCard soloLectura={soloLectura} />
       <ErrorBanner mensaje={error} />
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar campo…" />
         </div>

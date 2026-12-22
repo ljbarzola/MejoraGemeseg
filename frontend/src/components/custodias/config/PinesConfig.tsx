@@ -19,6 +19,7 @@ import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { cedulaMostrable } from '../../../utils/postulacionValidacion';
 import { fechaHoraEC } from '../../../utils/formatoCampo';
+import '../listas/listas.css';
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cedula', label: 'Cédula' },
@@ -128,7 +129,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
   const faltan: FaltaFormulario[] = [
     ...(sinPersona ? [{ id: 'pin-persona', etiqueta: 'Persona' }] : []),
     ...(sinCedula ? [{ id: 'pin-persona', etiqueta: 'Cédula de la persona', tipo: 'revisar' as const }] : []),
-    ...(motivoPin ? [{ id: 'pin-nuevo', etiqueta: 'PIN', tipo: 'revisar' as const }] : []),
+    ...(motivoPin ? [{ id: 'pin-nuevo', etiqueta: pin.length === 4 ? 'PIN (muy fácil de adivinar)' : 'PIN (4 números)', tipo: 'revisar' as const }] : []),
   ];
 
   async function guardar() {
@@ -183,16 +184,16 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
               id="pin-nuevo" nombreDato="PIN" visible={ver} onVisibleChange={setVer} inputMode="numeric" maxLength={4}
               autoComplete="off" placeholder="Ej: 4819" value={pin}
               onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); setErrorPin(''); }}
-              style={errorPin ? { borderColor: '#c53030' } : undefined}
-              aria-invalid={!!errorPin}
+              style={(errorPin || (pin.length === 4 && motivoPin)) ? { borderColor: '#c53030' } : undefined}
+              aria-invalid={!!(errorPin || (pin.length === 4 && motivoPin))}
             />
           </div>
           <button type="button" className="btn-secondary" onClick={() => { setPin(pinAlAzar()); setVer(true); setErrorPin(''); }} title="Escribe un PIN al azar">
             <Shuffle size={16} /> Generar
           </button>
         </div>
-        {errorPin
-          ? <span style={{ fontSize: '0.78rem', color: '#c53030' }}>{errorPin}</span>
+        {(errorPin || (pin.length === 4 && motivoPin))
+          ? <span style={{ fontSize: '0.78rem', color: '#c53030' }} role="alert">{errorPin || motivoPin}</span>
           : <span style={{ fontSize: '0.78rem', color: '#718096' }}>Escríbelo tú o toca «Generar». Si lo dejas vacío, se crea uno al azar. Evita números seguidos o repetidos (1234, 0000).</span>}
       </div>
     </FormModal>
@@ -262,7 +263,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
     <BloqueConfig id="pines" titulo="Custodios con PIN" icono={KeyRound} descripcion="Quién puede entrar a su viaje desde cualquier celular: cada persona usa su cédula y un PIN de 4 dígitos, que se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.">
       <ErrorBanner mensaje={error} />
       <EnlaceCelular />
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar custodio…" />
         </div>

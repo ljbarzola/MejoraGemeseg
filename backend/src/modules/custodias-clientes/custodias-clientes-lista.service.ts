@@ -124,7 +124,15 @@ export class CustodiasClientesListaService {
       _count: { _all: true },
       _max: { fechaHoraSalida: true, createdAt: true },
     });
+    // Un cliente creado desde un viaje que luego se anuló sigue siendo cliente: queda en la lista con 0 viajes (2026-12-22).
+    const soloAnulados = await this.prisma.custodia.groupBy({
+      by: ['clienteId'],
+      where: { companyId, clienteId: { not: null } },
+    });
     const mapa = new Map<number, { viajes: number; ultimo: Date | null }>();
+    for (const g of soloAnulados) {
+      if (g.clienteId !== null) mapa.set(g.clienteId, { viajes: 0, ultimo: null });
+    }
     for (const g of grupos) {
       if (g.clienteId === null) continue;
       mapa.set(g.clienteId, {
