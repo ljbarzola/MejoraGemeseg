@@ -45,6 +45,15 @@ function useVencimientos(): { v: Vencimientos | null; error: boolean } {
   return { v, error };
 }
 
+/** Una sola línea que dice sobre cuántas personas se calculó (ámbar si son pocas). */
+function Cobertura({ revisadas, activos, ambar }: { revisadas: number; activos: number; ambar?: boolean }) {
+  return (
+    <p style={{ margin: '6px 0 0', fontSize: 12.5, color: ambar ? '#975a16' : '#718096' }}>
+      Calculado sobre {revisadas} de {activos} guardias revisados.
+    </p>
+  );
+}
+
 export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
   const navigate = useNavigate();
   const { v: venc, error: errorVenc } = useVencimientos();
@@ -60,7 +69,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
     <div className="dash-pila">
       {!doc.leida && (
         <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#975a16', borderRadius: 10, padding: '12px 16px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ flex: '1 1 260px' }}>Aún no se ha leído Drive: ve a Guardias y pulsa Sincronizar. Mientras tanto, las cifras de carpetas no son reales.</span>
+          <span style={{ flex: '1 1 260px' }}>Aún no se ha leído Drive. Sincroniza en Guardias para ver las cifras de carpetas.</span>
           <button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/guardias')}>Ir a Guardias</button>
         </div>
       )}
@@ -84,7 +93,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
       </KpiFila>
 
       <div className="dash-grid dash-grid--3">
-        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Todo el personal de seguridad en servicio, según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Todo el personal de seguridad en servicio, según su carpeta en Drive.'}>
+        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Según su carpeta en Drive.'}>
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : (
@@ -99,11 +108,11 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Documentos clave que faltan" hint="De las personas que tienen carpeta, cuántas no tienen cada documento.">
+        <Tarjeta titulo="Documentos clave que faltan" hint="Entre quienes tienen carpeta, cuántos no tienen cada documento.">
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : doc.conCarpeta === 0 ? (
-            <SinDatos texto="Ninguna persona tiene carpeta todavía, por eso no hay documentos que revisar." />
+            <SinDatos texto="Ninguna persona tiene carpeta todavía." />
           ) : (
             <>
               {[...doc.faltantesPorTipo].sort((a, b) => b.faltan - a.faltan).map((f) => (
@@ -116,28 +125,31 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
                   detalle={f.faltan === 0 ? 'Nadie lo debe' : `Lo debe${f.faltan === 1 ? '' : 'n'} ${plural(f.faltan, 'persona', 'personas')} de ${doc.conCarpeta}`}
                 />
               ))}
-              <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#718096' }}>Se mira que el documento esté dentro de su carpeta de Drive.</p>
             </>
           )}
         </Tarjeta>
 
         <Tarjeta
           titulo="Documentos vencidos o por vencer"
-          hint="Requisitos de las entidades con fecha de vencimiento (Cumplimiento por entidad)."
+          hint="Requisitos con fecha de vencimiento de cada entidad."
           accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/cumplimiento')}>Cumplimiento →</button>}
         >
           {!venc ? (
-            <SinDatos texto={errorVenc ? 'No se pudo leer Cumplimiento. Recarga la página para intentarlo de nuevo.' : 'Cargando…'} />
+            <SinDatos texto={errorVenc ? 'No se pudo leer Cumplimiento. Recarga la página.' : 'Cargando…'} />
           ) : venc.revisadas === 0 ? (
-            <SinDatos texto="Ningún guardia tiene asignación a una entidad con requisitos, por eso no hay vencimientos que revisar." />
+            <SinDatos texto="Ningún guardia está asignado a una entidad con requisitos." />
           ) : totalVenc === 0 ? (
-            // Solo se dice «todo bien» en verde si se revisó a casi todos; si no, es una advertencia de cobertura, no un visto bueno.
+            // Solo se dice «todo bien» en verde si se revisó a casi todos; si no, queda en ámbar con la cobertura.
             venc.revisadas >= doc.activos * 0.8 ? (
-              <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer ({venc.revisadas} de {doc.activos} en servicio revisados).</p>
+              <>
+                <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer.</p>
+                <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
+              </>
             ) : (
-              <p style={{ margin: 0, fontSize: 13, color: '#975a16', lineHeight: 1.5 }}>
-                <strong>Todavía no se puede dar por bien.</strong> Solo se revisaron {venc.revisadas} de {doc.activos} en servicio (los demás no tienen asignación a una entidad con requisitos o no tienen carpeta). Entre esos {venc.revisadas} no hay documentos vencidos ni por vencer.
-              </p>
+              <>
+                <p style={{ margin: 0, fontSize: 13, color: '#975a16', fontWeight: 600 }}>Sin vencidos entre los revisados.</p>
+                <Cobertura revisadas={venc.revisadas} activos={doc.activos} ambar />
+              </>
             )
           ) : (
             <>
@@ -147,6 +159,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
               {venc.porRequisito.slice(0, 6).map((x) => (
                 <BarraH key={x.nombre} etiqueta={x.nombre} valor={x.vencidos + x.porVencer} max={maxVenc} color={x.vencidos > 0 ? '#c53030' : '#d97706'} detalle={`${x.vencidos} vencidos · ${x.porVencer} por vencer`} />
               ))}
+              <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
             </>
           )}
         </Tarjeta>

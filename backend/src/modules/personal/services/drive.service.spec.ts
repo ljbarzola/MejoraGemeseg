@@ -1812,12 +1812,13 @@ describe('DriveService.syncPersonalAdminFolder', () => {
     expect(prisma.employeeDriveFolder.upsert).not.toHaveBeenCalled();
   });
 
-  // Carpeta nueva con el nombre bien puesto, todavía sin datos.json ni
-  // cédula: entra a la lista y se crea el JSON solo con el nombre.
-  it('crea datos.json con el nombre cuando la carpeta nueva ya es Apellidos Nombres', async () => {
+  // Carpeta nueva con el nombre bien puesto, todavía sin cédula: entra a la
+  // lista solo con el nombre y NO se escribe nada en la carpeta de Drive.
+  it('no escribe nada en Drive cuando la carpeta nueva ya es Apellidos Nombres', async () => {
     const create = jest.fn().mockResolvedValue({ data: { id: 'ficha-nueva' } });
+    const update = jest.fn().mockResolvedValue({});
     (service as any).getDriveClient = jest.fn().mockReturnValue({
-      files: { create, update: jest.fn().mockResolvedValue({}) },
+      files: { create, update },
     });
     (service as any).listSubFolders = jest
       .fn()
@@ -1832,24 +1833,22 @@ describe('DriveService.syncPersonalAdminFolder', () => {
         create: expect.objectContaining({ employeeName: 'PEREZ GOMEZ JUAN' }),
       }),
     );
-    const body = String(create.mock.calls[0][0].media.body);
-    expect(body).toContain('"nombreCompleto": "PEREZ GOMEZ JUAN"');
-    expect(body).toContain('"cedula": ""');
-    expect(body).not.toContain('ID-emp-nueva');
+    expect(create).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
     expect(result.errors).toEqual([]);
     expect(result.foldersCount).toBe(1);
   });
 
-  // El formato nuevo no lleva cedula en el nombre: se lee de datos.json y la
-  // carpeta sincroniza normalmente, sin advertencia.
-  it('acepta "Apellidos Nombres" leyendo la cedula de datos.json', async () => {
+  // El formato nuevo no lleva cedula en el nombre: se lee de la postulación del
+  // contratado y la carpeta sincroniza normalmente, sin advertencia.
+  it('acepta "Apellidos Nombres" leyendo la cedula de la postulación', async () => {
     (service as any).listSubFolders = jest
       .fn()
       .mockResolvedValue([{ id: 'emp-1', name: 'Perez Gomez Juan' }]);
     (service as any).listFilesInFolder = jest
       .fn()
-      .mockResolvedValue([{ id: 'ficha-1', name: 'datos.json' }]);
-    (service as any).leerCedulaDeJsonEnCarpeta = jest
+      .mockResolvedValue([{ id: 'post-1', name: 'candidato.json' }]);
+    (service as any).leerCedulaDePostulacionEnCarpeta = jest
       .fn()
       .mockResolvedValue('0912345678');
 

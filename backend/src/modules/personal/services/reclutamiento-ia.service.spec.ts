@@ -3,6 +3,7 @@ import { ReclutamientoIaService } from './reclutamiento-ia.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import { GoogleAuthService } from '../../../common/services/google-auth.service';
+import { ReclutamientoIaGuardadoService } from './reclutamiento-ia-guardado.service';
 
 // PDF real de N páginas — pdf-lib se usa de verdad (no se mockea) para que las
 // pruebas de `aplicar` verifiquen el recorte de páginas y no solo las llamadas.
@@ -29,10 +30,8 @@ describe('ReclutamientoIaService', () => {
     getFolderMetadata: jest.Mock;
     downloadFileBuffer: jest.Mock;
     uploadFileBuffer: jest.Mock;
-    upsertJsonFile: jest.Mock;
-    readJsonFile: jest.Mock;
-    deleteFileByName: jest.Mock;
   };
+  let guardado: { guardar: jest.Mock; obtener: jest.Mock; borrar: jest.Mock };
   const projectOriginal = process.env.GOOGLE_VERTEX_PROJECT;
 
   beforeEach(async () => {
@@ -68,15 +67,18 @@ describe('ReclutamientoIaService', () => {
         .mockResolvedValue({ id: 'cand-1', parents: ['puesto-1'] }),
       downloadFileBuffer: jest.fn().mockResolvedValue(await pdfDe(6)),
       uploadFileBuffer: jest.fn().mockResolvedValue('nuevo-id'),
-      upsertJsonFile: jest.fn().mockResolvedValue('traza-id'),
-      readJsonFile: jest.fn().mockResolvedValue(null),
-      deleteFileByName: jest.fn().mockResolvedValue(undefined),
+    };
+    guardado = {
+      guardar: jest.fn().mockResolvedValue(undefined),
+      obtener: jest.fn().mockResolvedValue(null),
+      borrar: jest.fn().mockResolvedValue(undefined),
     };
 
     service = new ReclutamientoIaService(
       prisma as unknown as PrismaService,
       drive as unknown as DriveService,
       {} as unknown as GoogleAuthService,
+      guardado as unknown as ReclutamientoIaGuardadoService,
     );
     (service as any).getAccessToken = jest.fn().mockResolvedValue('token-falso');
   });
@@ -433,17 +435,19 @@ describe('ReclutamientoIaService', () => {
 
       await service.analizar('cand-1', 1);
 
-      expect(drive.upsertJsonFile).toHaveBeenCalledWith(
+      expect(guardado.guardar).toHaveBeenCalledWith(
+        1,
         'cand-1',
-        'analisis-ia-pendiente.json',
+        'propuesta',
         expect.objectContaining({ success: true, guardadoEn: expect.any(String) }),
       );
+      expect(drive.uploadFileBuffer).not.toHaveBeenCalled();
     });
   });
 
   describe('obtenerPropuestaPendiente', () => {
     it('devuelve la propuesta guardada, marcada como desdeCache', async () => {
-      drive.readJsonFile.mockResolvedValue({
+      guardado.obtener.mockResolvedValue({
         success: true,
         archivo: { id: 'pdf-1', name: 'expediente.pdf' },
         totalPaginas: 6,
@@ -458,7 +462,7 @@ describe('ReclutamientoIaService', () => {
     });
 
     it('avisa sin error visible si no hay ninguna propuesta guardada', async () => {
-      drive.readJsonFile.mockResolvedValue(null);
+      guardado.obtener.mockResolvedValue(null);
 
       const res = await service.obtenerPropuestaPendiente('cand-1', 1);
 
@@ -467,7 +471,7 @@ describe('ReclutamientoIaService', () => {
     });
 
     it('ignora una propuesta guardada de OTRO archivo cuando se pide uno puntual', async () => {
-      drive.readJsonFile.mockResolvedValue({
+      guardado.obtener.mockResolvedValue({
         success: true,
         archivo: { id: 'pdf-viejo', name: 'otro.pdf' },
       });
@@ -537,14 +541,15 @@ describe('ReclutamientoIaService', () => {
       expect(res.archivoOriginalConservado).toBe('expediente.pdf');
     });
 
-    it('guarda la traza en analisis-ia.json, nunca en candidato.json', async () => {
+    it('deja la huella de lo aplicado en la base de datos, no en la carpeta de Drive', async () => {
       await service.aplicar('cand-1', 1, [
         { requisito: 'Cédula', paginas: [1] },
       ]);
 
-      expect(drive.upsertJsonFile).toHaveBeenCalledWith(
+      expect(guardado.guardar).toHaveBeenCalledWith(
+        1,
         'cand-1',
-        'analisis-ia.json',
+        'huella',
         expect.objectContaining({ totalPaginas: 6 }),
       );
     });
@@ -554,10 +559,7 @@ describe('ReclutamientoIaService', () => {
         { requisito: 'Cédula', paginas: [1] },
       ]);
 
-      expect(drive.deleteFileByName).toHaveBeenCalledWith(
-        'cand-1',
-        'analisis-ia-pendiente.json',
-      );
+      expect(guardado.borrar).toHaveBeenCalledWith(1, 'cand-1', 'propuesta');
     });
 
     it('rechaza una página fuera del PDF sin subir ningún archivo', async () => {
@@ -628,7 +630,12 @@ describe('ReclutamientoIaService', () => {
         }),
       );
       expect(res.adicionales?.[0]?.descripcion).toBe('Papeleta de votación');
-      expect(drive.upsertJsonFile).toHaveBeenCalled();
+      expect(guardado.guardar).toHaveBeenCalledWith(
+        1,
+        'cand-1',
+        'revision',
+        expect.objectContaining({ success: true }),
+      );
     });
 
     it('no llama a la IA si el archivo no está en la carpeta del postulante', async () => {

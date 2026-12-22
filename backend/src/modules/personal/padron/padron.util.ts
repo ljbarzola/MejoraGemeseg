@@ -2,6 +2,7 @@
  * Funciones puras del padrón único de personal: sin base de datos ni Drive, para poder probarlas solas.
  */
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
+import { esArchivoNoDocumento } from '../constants/employee-document-exclusions';
 
 export type AreaOrg = 'SEGURIDAD' | 'ADMINISTRATIVO';
 export const AREAS_ORG: readonly AreaOrg[] = ['SEGURIDAD', 'ADMINISTRATIVO'];
@@ -188,11 +189,8 @@ export const TIPO_DOCUMENTO_ETIQUETA: Record<TipoDocumento, string> = {
 /** Documentos que el Dashboard cuenta como «clave» al decir cuáles faltan. */
 export const DOCUMENTOS_CLAVE: TipoDocumento[] = ['CEDULA', 'CONTRATO', 'CERTIFICADO'];
 
-/** Archivos internos del sistema que nunca son un documento de la persona (misma lista que la sincronización de RRHH). */
-const ARCHIVOS_INTERNOS = new Set(
-  ['datos.json', 'datos_personales.json', 'candidato.json', 'analisis-ia.json', 'analisis-ia-pendiente.json', 'revision-archivos-ia.json', 'no-mostrar-en-lista.txt'],
-);
-export const esArchivoInterno = (nombre: string): boolean => ARCHIVOS_INTERNOS.has((nombre ?? '').trim().toLowerCase());
+/** Archivos internos del sistema que nunca son un documento de la persona (misma regla que la sincronización de RRHH). */
+export const esArchivoInterno = (nombre: string): boolean => esArchivoNoDocumento(nombre);
 
 /** Clasifica un archivo SOLO por su nombre. Lo que no se reconoce queda como «Otros». */
 export function clasificarDocumento(nombreArchivo: string, mimeType?: string | null): TipoDocumento {

@@ -167,7 +167,7 @@ Hay un solo listado de personal, que mantiene RRHH: Operaciones → "Guardias" y
 - Crear/editar vacante: "Nombre del puesto *", "Descripción"; "Al contratar, esta persona entra como *": Guardia o Personal administrativo (define a qué carpeta irá). "Datos que debe llenar": Apellidos y Nombres fijos (con ellos se nombra la carpeta), más campos con "Tipo de dato" y Obligatorio/Opcional (por defecto Cédula, Celular, Correo electrónico). "Documentos que debe subir": nombre, "Formatos que acepta" (vacío = cualquiera), Obligatorio/Opcional (ej. Hoja de Vida, Antecedentes Penales, Título de Bachiller).
 - Candidatos ("Candidatos Postulados"): buscador por nombre, cédula o puesto; columnas Candidato, Cédula, Puesto Aplicado, Documentos, Estado ("n rechazados", "n por revisar" o "Completo") y "Ver".
 - "Expediente del Candidato":
-  - "Datos del Postulante" con % de completitud; "Editar" corrige datos (se guardan en el candidato.json de Drive).
+  - "Datos del Postulante" con % de completitud; "Editar" corrige datos (se guardan en la carpeta del candidato en Drive).
   - Checklist de documentos: "✔ Aprobar" / "✖ Rechazar" (pide motivo; hay motivos rápidos como "Documento ilegible", "Documento caducado", "Falta firma o sello", "No corresponde al tipo solicitado").
   - "Revisar con IA": indica si cada archivo es realmente el documento pedido (confianza alta, media o baja) y qué parece ser cada archivo adicional. Es una ayuda: la decisión final es de RRHH.
   - "Archivos Adicionales": se puede asignar un archivo a un documento requerido ("Es el documento…" → "Asignar"); en PDFs aparece "Analizar con IA".

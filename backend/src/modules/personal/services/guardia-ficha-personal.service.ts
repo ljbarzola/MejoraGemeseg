@@ -72,8 +72,7 @@ function backfillLegacyColumns(
 }
 
 // Ficha personal editable desde la app (nunca desde Drive). Es la fuente de
-// la verdad para el .json "Datos_Personales" que drive.service.ts crea o
-// sobrescribe en la carpeta del guardia en cada sincronización. Los 9 campos
+// la verdad de la ficha; no se escribe nada en Drive. Los 9 campos
 // "fijos" originales viven ahora como PersonalFieldDefinition normales; las
 // columnas DB se conservan solo para rescatar (backfillLegacyColumns) el
 // valor de una ficha creada antes de este cambio.

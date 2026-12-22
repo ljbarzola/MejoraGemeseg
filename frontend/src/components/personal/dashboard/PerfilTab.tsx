@@ -105,7 +105,7 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           <Tarjeta titulo="Entrenamiento" hint="Solo personal en servicio.">
             <SemaforoEntrenamiento filas={filasDe('entrenamiento')} onAbrir={(e) => abrirTarjeta('entrenamiento', e)} />
           </Tarjeta>
-          <Tarjeta titulo="Niveles de capacitación" hint={`Nivel I y Nivel II registrados en la ficha. Porcentajes sobre las ${tarjeta('niveles')?.total ?? 0} personas del filtro, incluidas las que aún no tienen dato; en «Resumen del mes» la base es solo quien lo tiene registrado.`}>
+          <Tarjeta titulo="Niveles de capacitación" hint={`Registrados en la ficha. Porcentajes sobre las ${tarjeta('niveles')?.total ?? 0} personas del filtro, con y sin dato.`}>
             <BarraApilada vacio="Sin personas con este filtro."
               partes={filasDe('niveles').map((f) => ({
                 key: f.etiqueta, etiqueta: f.etiqueta, valor: f.cantidad, color: f.etiqueta === SIN_DATO ? '#a0aec0' : COLORES_NIVEL[f.etiqueta] ?? AZUL,

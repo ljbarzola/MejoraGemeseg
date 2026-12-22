@@ -299,8 +299,7 @@ export const setGuardiaContacto = (cedula: string, email: string): Promise<Guard
   api.patch(`/personal/guardia-contacto/${cedula}`, { email }).then((r) => r.data);
 
 // FICHA PERSONAL (datos editables desde la app — nunca desde Drive. Es la
-// fuente de la verdad del .json "Datos_Personales" que se crea/actualiza en
-// la carpeta del guardia al sincronizar Drive.)
+// fuente de la verdad de la ficha.)
 
 export interface GuardiaFichaPersonal {
   cedula: string;

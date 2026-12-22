@@ -106,7 +106,7 @@ const DEFAULT_CAMPOS: CampoRequerido[] = [
 //
 // La Cédula ya NO está bloqueada: es un campo normal como Celular o Email.
 // Sigue siendo la llave que une postulación ↔ ficha ↔ cumplimiento, pero
-// viaja dentro de candidato.json, no en el nombre de la carpeta.
+// viaja en la postulación, no en el nombre de la carpeta.
 const NOMBRES_KEY = 'nombres';
 const APELLIDOS_KEY = 'apellidos';
 
@@ -229,7 +229,7 @@ interface Candidate {
   email?: string;
   documentosRechazados: number;
   documentosPendientesRevision: number;
-  slots?: { nombre: string; obligatorio: boolean; driveFileId: string | null; nombreEnJson?: string | null }[];
+  slots?: { nombre: string; obligatorio: boolean; driveFileId: string | null; nombreDeclarado?: string | null }[];
   alertaCedula?: string | null;
 }
 
@@ -393,7 +393,6 @@ function aplicarRevisiones(
     : reqs.map((req) => {
         const file = candidato.archivosSubidosList.find(
           (f) =>
-            !f.name.toLowerCase().endsWith('.json') &&
             f.name.toLowerCase().includes(req.nombre.toLowerCase()),
         );
         return {
@@ -442,7 +441,6 @@ function documentosQueImpidenContratar(
       ? candidato.archivosSubidosList.find((f) => f.id === slot.driveFileId)
       : candidato.archivosSubidosList.find(
           (f) =>
-            !f.name.toLowerCase().endsWith('.json') &&
             f.name.toLowerCase().includes(req.nombre.toLowerCase()),
         );
     if (!file) {
@@ -494,7 +492,7 @@ export default function ReclutamientoPage() {
   const [rejectTarget, setRejectTarget] = useState<{ driveFileId: string; label: string; fileName?: string } | null>(null);
   const [reviewError, setReviewError] = useState('');
 
-  // Formulario de datos del postulante (candidato.json), editado desde el
+  // Formulario de datos del postulante, editado desde el
   // "Expediente del Candidato".
   const [editingDatos, setEditingDatos] = useState(false);
   const [datosForm, setDatosForm] = useState<Record<string, string>>({});
@@ -1013,7 +1011,7 @@ export default function ReclutamientoPage() {
   };
 
   // Valor a mostrar/precargar para un campoRequerido: primero lo ya guardado
-  // en datosFormulario (candidato.json); si aún no existe, se apoya en los
+  // en datosFormulario; si aún no existe, se apoya en los
   // datos ya inferidos del candidato (nombre/cédula/teléfono/email) para no
   // hacer retipear a RRHH lo que ya se conoce.
   const getCampoValor = (candidate: Candidate, campo: CampoRequerido): string => {
@@ -1633,7 +1631,7 @@ export default function ReclutamientoPage() {
                         const file = slot
                           ? selectedCandidate.archivosSubidosList.find((f) => f.id === slot.driveFileId)
                           : selectedCandidate.archivosSubidosList.find(
-                              (f) => !f.name.toLowerCase().endsWith('.json') && f.name.toLowerCase().includes(req.nombre.toLowerCase()),
+                              (f) => f.name.toLowerCase().includes(req.nombre.toLowerCase()),
                             );
                         const review = file ? candidateReviews.find((r) => r.driveFileId === file.id) : null;
                         const revisionReq = file
@@ -1658,9 +1656,9 @@ export default function ReclutamientoPage() {
                                     <FileText size={11} style={{ flexShrink: 0 }} />
                                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
                                   </div>
-                                ) : slot?.nombreEnJson ? (
-                                  <div style={{ fontSize: '0.72rem', color: '#975a16', marginTop: '2px' }} title={slot.nombreEnJson}>
-                                    {slot.nombreEnJson}
+                                ) : slot?.nombreDeclarado ? (
+                                  <div style={{ fontSize: '0.72rem', color: '#975a16', marginTop: '2px' }} title={slot.nombreDeclarado}>
+                                    {slot.nombreDeclarado}
                                   </div>
                                 ) : req.extensiones?.length ? (
                                   <div style={{ fontSize: '0.72rem', color: '#a0aec0', marginTop: '2px' }}>
@@ -1673,8 +1671,8 @@ export default function ReclutamientoPage() {
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#16a34a', fontWeight: 700, fontSize: '0.76rem' }}>
                                     <Check size={13} /> Subido
                                   </span>
-                                ) : slot?.nombreEnJson ? (
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreEnJson}>
+                                ) : slot?.nombreDeclarado ? (
+                                  <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreDeclarado}>
                                     No subió el archivo
                                   </span>
                                 ) : esObligatorio ? (

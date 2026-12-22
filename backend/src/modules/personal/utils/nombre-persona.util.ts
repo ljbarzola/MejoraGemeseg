@@ -8,9 +8,8 @@
 //     APELLIDOS NOMBRES
 //
 // sin guion, sin cédula y sin puesto. La cédula y el puesto NO se pierden:
-// viajan dentro de datos.json / candidato.json, que vive en la misma carpeta
-// (ver DriveService.syncFichaPersonal / syncFichaAdministrativo), y ese JSON
-// es lo que el sync lee para resolver la identidad de la carpeta.
+// viajan en la ficha de la base de datos y, para quien fue contratado, en lo
+// que llenó al postular; con eso el sync resuelve la identidad de la carpeta.
 //
 // Las carpetas viejas NO se renombran: los parsers siguen leyendo los tres
 // formatos antiguos y el sync solo REPORTA las que no cumplen el estándar,

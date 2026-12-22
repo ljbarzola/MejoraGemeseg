@@ -100,7 +100,7 @@ export default function MovimientosTab({ perfil, onAbrir }: { perfil: PerfilRrhh
           )}
         </Tarjeta>
         <div className="dash-grid dash-grid--3">
-          <Tarjeta className="dash-span2" titulo={`Por qué se fueron en ${m.anio}`} hint="Motivos de salida de más a menos. Cuenta salidas, no personas: quien salió y volvió a salir aparece dos veces, por eso puede ser más que «Personas que salieron» del Perfil."
+          <Tarjeta className="dash-span2" titulo={`Por qué se fueron en ${m.anio}`} hint="De más a menos. Cuenta salidas, no personas: quien salió dos veces suma dos."
             accion={<ul className="rd-leyenda"><li><i style={{ background: ROJO }} />Cuenta para la rotación</li><li><i style={{ background: GRIS }} />No cuenta</li></ul>}>
             <Ranking filas={m.motivos.map((x) => ({ etiqueta: x.nombre, cantidad: x.total, color: x.cuentaRotacion ? ROJO : GRIS }))} total={a.salidas} limite={8}
               unidad={['salida', 'salidas']} vacio="Sin salidas este año."
@@ -122,7 +122,7 @@ export default function MovimientosTab({ perfil, onAbrir }: { perfil: PerfilRrhh
         <button type="button" className="rd-plegable-cab" aria-expanded={tabla} onClick={() => setTabla((v) => !v)}>
           <div style={{ flex: 1 }}>
             <h3>Tabla mes a mes</h3>
-            <p className="dash-card-hint">Personal al cierre, altas, reingresos, salidas, rotación y los motivos principales de cada mes. Pulsa un número para ver las personas.</p>
+            <p className="dash-card-hint">Pulsa un número para ver las personas.</p>
           </div>
           <ChevronDown size={18} />
         </button>

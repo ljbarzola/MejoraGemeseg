@@ -1823,9 +1823,7 @@ model Notification {
 }
 
 // Ficha personal editable desde la app (no desde Drive). Es la fuente de la
-// verdad para el .json de "Datos_Personales" que syncEntidadesFolder crea o
-// sobrescribe en la carpeta del guardia en cada sincronización — el archivo
-// en Drive es un espejo de solo lectura, nunca se lee de vuelta.
+// verdad de la ficha; la sincronización de Drive no escribe nada en la carpeta.
 model GuardiaFichaPersonal {
   id                         Int       @id @default(autoincrement())
   cedula                     String
