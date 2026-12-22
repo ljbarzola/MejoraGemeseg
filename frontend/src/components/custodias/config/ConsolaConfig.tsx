@@ -4,6 +4,7 @@ import { getConsolaCustodias, guardarConsolaCustodias, type PersonaConsola } fro
 import ErrorBanner from '../../common/ErrorBanner';
 import BloqueConfig from './BloqueConfig';
 import { mensajeDeError } from '../ClienteSelect';
+import '../../common/controlesPropios.css';
 
 /**
  * Bloque «Personal de consola» de la pestaña Seguimiento (M-086). La consola es quien vigila Monitoreo: da seguimiento,

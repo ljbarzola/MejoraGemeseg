@@ -1,6 +1,7 @@
 import { Children, Fragment, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
+import './controlesPropios.css';
 
 /**
  * Lista desplegable PROPIA (2026-12-22): reemplaza al `<select>` del navegador, que se ve distinto en cada equipo, no

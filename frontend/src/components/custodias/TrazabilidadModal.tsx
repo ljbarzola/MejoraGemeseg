@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import { descargarTrazabilidadCustodia, verTrazabilidadCustodia } from '../../services/custodia.service';
 import ErrorBanner from '../common/ErrorBanner';
+import '../common/controlesPropios.css';
 
 /**
  * «Reporte de trazabilidad» de un viaje: se abre en otra pestaña o se descarga en PDF, con la opción de listar también

@@ -17,6 +17,7 @@ import BloqueConfig from './BloqueConfig';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import Selector from '../../common/Selector';
+import '../../common/controlesPropios.css';
 
 /** Ventana para dar de alta o cambiar el momento de firma de UN cliente. */
 function FirmaClienteModal({

@@ -218,6 +218,8 @@ export interface ViajeCampo {
   fotos: { clientUuid: string; momento: MomentoFoto; puntoId?: number | null; etiqueta?: string | null; tomadaEn: string }[];
   firmas: { momento: string; nombre: string; cargo?: string; firmadaEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string }[];
+  /** Puntos no previstos que el custodio ya anotó y subieron (los de la cola local aún no vienen aquí). */
+  puntosLibres?: { clientUuid: string; texto?: string | null; ocurridoEn: string }[];
   soloLectura: boolean;
   /** M-087: muy antes de la salida el servidor no manda la ruta, el contenedor ni la hora; esta pantalla lo explica. */
   detalleOculto?: boolean;

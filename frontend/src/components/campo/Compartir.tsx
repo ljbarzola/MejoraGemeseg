@@ -4,6 +4,7 @@ import { tomarUbicacion } from '../../services/custodiaCampo.service';
 import {
   compartirPorWhatsApp, componerMensaje, guardarPreferenciaCompartir, hayHojaCompartir, leerPreferenciaCompartir, type DatosMensaje,
 } from '../../utils/compartirCampo';
+import '../common/controlesPropios.css';
 
 /**
  * «Compartir al guardar» (como en Trace). La pantalla del viaje da el encabezado («GEM-0009 · Cliente») y dónde

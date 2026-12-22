@@ -147,16 +147,16 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
             <p style={{ margin: '4px 0 0', color: '#718096', fontSize: '0.85rem' }}>{custodia.numeroGuia}</p>
           </div>
           <div className="cdm-cab-acc">
-            {puedeEnviar && (
+            {puedeEnviar && custodia.estado !== 'ANULADO' && (
               <button type="button" className="btn-secondary" onClick={() => setEnviando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <Mail size={15} /> Enviar al cliente
               </button>
             )}
             {/* Fase 2: siempre a la vista (también con el viaje ya llegado), lleva a «Novedades para cobrar». */}
-            <button type="button" className="btn-secondary" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            {custodia.estado !== 'ANULADO' && <button type="button" className="btn-secondary" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               title="Registrar algo que Contabilidad debe cobrar: espera extra, km adicionales, gasto adicional…">
               <Receipt size={15} /> Novedad para cobrar
-            </button>
+            </button>}
             <button type="button" className="btn-secondary" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileText size={15} /> Reporte de trazabilidad
             </button>
@@ -376,7 +376,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
           )}
 
           {/* Fase 2: novedades para cobrar (sin montos), en cualquier estado del viaje. */}
-          <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar} abrirNueva={nuevaNovedad} />
+          <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar && custodia.estado !== 'ANULADO'} abrirNueva={nuevaNovedad} />
 
           <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} conSellos={custodia.tipoCustodia === 'PUERTO'} contenedores={contenedores} onObservaciones={setObservaciones} />
 

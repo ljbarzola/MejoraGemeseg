@@ -28,6 +28,7 @@ import {
   type ClienteCustodias,
   type OrigenClienteCustodias,
 } from '../../services/custodiasClientes.service';
+import '../../components/common/controlesPropios.css';
 
 // Columnas que se pueden mostrar u ocultar; el cliente va siempre primero y fijo.
 const COLUMNAS: { key: string; label: string }[] = [

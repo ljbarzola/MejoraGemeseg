@@ -72,7 +72,7 @@ export default function AnularViajeModal({
         <div className="cus-nota cus-nota--error" role="alert">Ya está en una factura. Anula primero esa factura en Contabilidad.</div>
       )}
       {info && !info.cobroPendiente && !bloqueado && info.conMovimiento && (
-        <div className="cus-nota" role="status">Tiene movimiento ({info.fotos} fotos, {info.firmas} firmas): por eso se anula y no se elimina. Sus fotos y firmas se conservan.</div>
+        <div className="cus-nota" role="status">Este viaje ya empezó (salió, llegó o tiene fotos, firmas o registros de ruta: {info.fotos} fotos y {info.firmas} firmas), por eso se anula y no se elimina. Lo registrado se conserva.</div>
       )}
       <div className="form-group">
         <label htmlFor="anular-motivo">Motivo de la anulación *</label>

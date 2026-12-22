@@ -483,6 +483,29 @@ describe('CustodiasService', () => {
     });
   });
 
+  describe('anular y eliminar (2026-12-22)', () => {
+    it('un viaje que ya llegó no se elimina: se anula', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      await expect(service.remove(1, 1)).rejects.toThrow(/Anúlalo/);
+      expect(prisma.custodia.delete).not.toHaveBeenCalled();
+    });
+
+    it('anular pide un motivo de al menos 3 letras', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'EN_CAMINO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      await expect(service.anular(1, 1, 7, '  ')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.anular(1, 1, 7, 'ab')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.custodia.update).not.toHaveBeenCalled();
+    });
+
+    it('un viaje anulado no cambia de estado ni se edita', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'ANULADO' }));
+      await expect(service.updateEstado(1, 'LLEGO', 1)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.update(1, { placa: 'ZZZ-9' }, 1)).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+
   describe('remove', () => {
     it('throws NotFoundException instead of deleting when the custodia is not found', async () => {
       prisma.custodia.findFirst.mockResolvedValue(null);

@@ -52,7 +52,7 @@ export interface VistaViaje {
   horaSalida: string | null;
   horaLlegada: string | null;
   puntos: (PuntoCampo & { marcado: string | null; pendiente: boolean })[];
-  puntosLibres: { texto: string; ocurridoEn: string }[];
+  puntosLibres: { clientUuid?: string; texto: string; ocurridoEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string; pendiente: boolean }[];
   /** Lo que el custodio ya avisó sobre los datos del viaje (las que aún no subieron llevan `pendiente`). */
   observaciones: { clientUuid: string; texto: string; ocurridoEn: string; autorNombre?: string | null; pendiente: boolean }[];
@@ -373,7 +373,6 @@ function PantallaViajeInterna({
   const [mensaje, setMensaje] = useState('');
   // Confirmación de lo último que se guardó (2026-12-22): el custodio ve «✓ Foto de salida guardada» y no duda si se envió.
   const [confirmacion, setConfirmacion] = useState('');
-  const confirmacionRef = useRef<HTMLDivElement>(null);
   const [ocupado, setOcupado] = useState(false);
   const [errorFirmaSalida, setErrorFirmaSalida] = useState('');
   const [verDatos, setVerDatos] = useState(false);
@@ -450,8 +449,7 @@ function PantallaViajeInterna({
   useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
   useEffect(() => {
     if (!confirmacion) return;
-    confirmacionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    const t = window.setTimeout(() => setConfirmacion(''), 7000);
+    const t = window.setTimeout(() => setConfirmacion(''), 5000);
     return () => window.clearTimeout(t);
   }, [confirmacion]);
 
@@ -575,7 +573,8 @@ function PantallaViajeInterna({
       <main className="cp-cuerpo">
         {alertas}
         {mensaje && <div className="cp-msg cp-msg--error" role="alert" ref={mensajeRef}>{mensaje}</div>}
-        {confirmacion && !mensaje && <div className="cp-msg cp-msg--ok" role="status" ref={confirmacionRef}>✓ {confirmacion}</div>}
+        {/* Cinta fija bajo la cabecera, sin captura de toques (no bloquea ningún botón y no tapa los de abajo): se ve aunque la persona haya bajado la pantalla. */}
+        {confirmacion && <div className="cp-confirmacion" role="status" aria-live="polite">✓ {confirmacion}</div>}
         {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
 
         {/* Datos del viaje (solo lectura, plegable) */}

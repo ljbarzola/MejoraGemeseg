@@ -3,6 +3,7 @@ import { BellRing, CheckCircle2, MapPin, MapPinOff, Mic, MonitorSmartphone, Paus
 import { ahoraServidorMs, formatoCuenta, segundosHasta } from '../../utils/seguimientoCampo';
 import { horaEC } from '../../utils/formatoCampo';
 import type { SeguimientoVista } from './useSeguimientoCampo';
+import '../common/controlesPropios.css';
 
 /** «Ahora» en milisegundos, que se actualiza cada segundo solo mientras la pantalla se ve. */
 function useAhora(activo: boolean): number {

@@ -21,6 +21,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
 import { COLOR_VENCIMIENTO, estadoVencimiento } from '../../utils/procedimientos';
 import { fechaHoraEC } from '../../utils/formatoCampo';
+import '../../components/common/controlesPropios.css';
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'categoria', label: 'Categoría' },

@@ -1,0 +1,31 @@
+/* ---------- Controles propios (2026-12-22): lista desplegable y casilla, en vez de los del navegador ---------- */
+.selector-propio {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; text-align: left;
+  padding: 10px 16px; line-height: 1.35; border: 2px solid var(--borde-input); border-radius: 12px; background: #fff; color: inherit;
+  font: inherit; font-size: 0.95rem; cursor: pointer; transition: border-color 0.2s; outline: none;
+}
+.selector-propio:focus-visible, .selector-propio--abierto { border-color: var(--azul-claro); }
+.selector-propio:disabled { background: #f7fafc; color: #a0aec0; cursor: not-allowed; }
+.selector-propio.input-error { border-color: #e53e3e !important; box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.15); }
+.selector-propio-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.selector-propio-texto--vacio { color: #718096; }
+.selector-propio-flecha { flex: 0 0 auto; color: #718096; transition: transform 0.15s; }
+.selector-propio--abierto .selector-propio-flecha { transform: rotate(180deg); }
+.selector-propio-lista {
+  position: fixed; z-index: 100000; margin: 0; padding: 4px; list-style: none; overflow-y: auto; background: #fff;
+  border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 15, 49, 0.18);
+}
+.selector-propio-grupo { padding: 8px 10px 2px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #718096; }
+.selector-propio-opcion { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 10px; border-radius: 8px; font-size: 0.92rem; cursor: pointer; color: #2d3748; }
+.selector-propio-opcion--activa { background: #edf2f7; }
+.selector-propio-opcion--elegida { font-weight: 600; color: var(--azul-oscuro, #1e3a5f); }
+.selector-propio-opcion--inactiva { color: #a0aec0; cursor: not-allowed; }
+
+.chk-propio { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 20px !important; height: 20px; margin: 0; border: 2px solid #a0aec0; border-radius: 6px; background: #fff; cursor: pointer; display: inline-grid; place-content: center; vertical-align: middle; transition: background 0.12s, border-color 0.12s; }
+.chk-propio::after { content: ''; width: 10px; height: 6px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: rotate(-45deg) translate(1px, -1px); opacity: 0; }
+.chk-propio:checked { background: var(--azul-claro, #3182ce); border-color: var(--azul-claro, #3182ce); }
+.chk-propio:checked::after { opacity: 1; }
+.chk-propio:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+.chk-propio:disabled { background: #edf2f7; border-color: #cbd5e0; cursor: not-allowed; }
+.chk-propio:disabled:checked { background: #a0aec0; border-color: #a0aec0; }
+

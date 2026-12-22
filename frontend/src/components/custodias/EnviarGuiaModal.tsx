@@ -8,6 +8,7 @@ import AvisoCampo from './AvisoCampo';
 import EnviosHistorial from './EnviosHistorial';
 import { avisoCorreo } from '../../utils/validacionDatos';
 import { mensajeDeError } from './ClienteSelect';
+import '../common/controlesPropios.css';
 
 const seccion: React.CSSProperties = {
   fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', textTransform: 'uppercase', margin: '14px 0 8px',

@@ -9,6 +9,7 @@ import ErrorBanner from '../../common/ErrorBanner';
 import BloqueConfig from './BloqueConfig';
 import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
+import '../../common/controlesPropios.css';
 
 const TIPOS: { key: TipoServicioFotos; label: string }[] = [
   { key: 'PUERTO', label: 'Contenedores' },

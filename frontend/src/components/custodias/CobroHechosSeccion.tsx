@@ -13,6 +13,7 @@ import Selector from '../common/Selector';
 import HoraInput from '../common/HoraInput';
 import DateInput from '../common/DateInput';
 import '../../styles/custodiaMonitoreo.css';
+import '../common/controlesPropios.css';
 
 const TIPOS = Object.keys(ETIQUETA_NOVEDAD_COBRO) as TipoNovedadCobro[];
 const rotulo: React.CSSProperties = { fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' };

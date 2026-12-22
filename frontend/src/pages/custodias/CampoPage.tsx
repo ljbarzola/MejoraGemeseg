@@ -487,9 +487,14 @@ export default function CampoPage() {
       const cola = eventos.find((e) => e.tipo === 'PUNTO' && e.puntoId === p.id);
       return { ...p, marcado: p.marcadoEn ?? cola?.ocurridoEn ?? null, pendiente: !p.marcadoEn && !!cola };
     });
-    const puntosLibres = eventos
-      .filter((e) => e.tipo === 'PUNTO' && e.puntoId === undefined && e.texto)
-      .map((e) => ({ texto: e.texto as string, ocurridoEn: e.ocurridoEn }));
+    // Los que ya subieron (del servidor) más los de la cola local aún sin subir: antes solo se veían estos últimos y el punto
+    // «desaparecía» de la pantalla del custodio apenas se enviaba (2026-12-22).
+    const puntosLibres = [
+      ...(viaje.puntosLibres ?? []).filter((p) => p.texto).map((p) => ({ clientUuid: p.clientUuid, texto: p.texto as string, ocurridoEn: p.ocurridoEn })),
+      ...eventos
+        .filter((e) => e.tipo === 'PUNTO' && e.puntoId === undefined && e.texto && !(viaje.puntosLibres ?? []).some((p) => p.clientUuid === e.clientUuid))
+        .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto as string, ocurridoEn: e.ocurridoEn })),
+    ];
 
     const novedades = [
       ...viaje.novedades.map((n) => ({ ...n, pendiente: false })),

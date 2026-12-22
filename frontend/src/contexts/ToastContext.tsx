@@ -36,7 +36,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div style={{ position: 'fixed', top: 20, right: 20, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380, pointerEvents: 'none' }}>
+      {/* Abajo a la derecha, POR ENCIMA de los botones flotantes (llave y chat): arriba tapaban «Agregar…», «Nueva custodia» y las acciones de la cabecera (2026-12-22). */}
+      <div style={{ position: 'fixed', bottom: 96, right: 20, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380, pointerEvents: 'none' }}>
         {toasts.map((t) => (
           <div
             key={t.id}

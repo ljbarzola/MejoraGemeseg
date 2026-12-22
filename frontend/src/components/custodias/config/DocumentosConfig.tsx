@@ -8,6 +8,7 @@ import BloqueConfig from './BloqueConfig';
 import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
 import DateInput from '../../common/DateInput';
+import '../../common/controlesPropios.css';
 
 const MAX_CODIGO = 40;
 const MAX_VERSION = 20;

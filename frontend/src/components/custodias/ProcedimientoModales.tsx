@@ -14,6 +14,7 @@ import { CATEGORIAS_BASE, MAX_ARCHIVO_BYTES, TIPOS_ACEPTADOS, fechaDdMmAaaa } fr
 import { fechaHoraEC, formatBytes } from '../../utils/formatoCampo';
 import { irAlCampo } from '../../utils/irAlCampo';
 import Selector from '../common/Selector';
+import '../common/controlesPropios.css';
 
 const OTRA = '__otra__';
 const ID = (n: string) => `proc-${n}`;
