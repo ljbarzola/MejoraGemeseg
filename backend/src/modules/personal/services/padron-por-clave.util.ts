@@ -22,7 +22,7 @@ export async function datosPadronPorClave(
     const filas = await prisma.$queryRaw<{ clave: string | null; cedula: string | null; activo: boolean }[]>`
       SELECT "claveRrhh" AS clave, "cedula", "activo"
       FROM "OpGuardia"
-      WHERE "companyId" = ${companyId} AND "claveRrhh" = ANY(${unicas})`;
+      WHERE "companyId" = ${companyId} AND "claveRrhh" = ANY(${unicas}::text[])`;
     for (const f of filas) {
       if (!f.clave) continue;
       const cedula = (f.cedula ?? '').trim();

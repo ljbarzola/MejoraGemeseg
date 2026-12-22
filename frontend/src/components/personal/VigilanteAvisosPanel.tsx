@@ -20,7 +20,7 @@ const etiquetaPlazo = (n: number) => (n === 0 ? 'El día que vence' : n === 1 ? 
 /** Una fila de la configuración: la etiqueta a la izquierda y el control a la derecha (en celular, una debajo de otra). */
 function Fila({ etiqueta, ayuda, children }: { etiqueta: string; ayuda?: string; children: React.ReactNode }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 230px) 1fr', gap: '6px 18px', alignItems: 'start', padding: '12px 0', borderTop: '1px solid #edf2f7' }}>
+    <div className="vig-fila">
       <div>
         <div style={{ fontWeight: 600, fontSize: '0.88rem', color: 'var(--azul-oscuro)' }}>{etiqueta}</div>
         {ayuda && <div style={{ fontSize: '0.76rem', color: '#718096', marginTop: 2 }}>{ayuda}</div>}
@@ -205,8 +205,8 @@ export default function VigilanteAvisosPanel({ onSucio }: { onSucio?: (sucio: bo
             ))}
             {puedeEditar && (
               <span className="form-group" style={{ display: 'inline-flex', flexDirection: 'row', flex: 'none', gap: 6, alignItems: 'center' }}>
-                <input type="number" min={0} max={MAX_DIAS} value={nuevoPlazo} placeholder="Días" aria-label="Días antes de vencer"
-                  onChange={(e) => setNuevoPlazo(e.target.value)}
+                <input type="text" inputMode="numeric" maxLength={3} value={nuevoPlazo} placeholder="Días" aria-label="Días antes de vencer"
+                  onChange={(e) => setNuevoPlazo(e.target.value.replace(/\D/g, ''))}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); agregarPlazo(); } }}
                   style={{ width: 96, padding: '8px 12px' }} />
                 <button type="button" className="btn-secondary" onClick={agregarPlazo}>Agregar</button>
@@ -221,9 +221,9 @@ export default function VigilanteAvisosPanel({ onSucio }: { onSucio?: (sucio: bo
 
         <Fila etiqueta="Si ya venció, repetir cada" ayuda="Avisa el primer día vencido y luego cada ese número de días. 0 = no repetir.">
           <span className="form-group" style={{ display: 'inline-flex', flexDirection: 'row', flex: 'none', alignItems: 'center', gap: 8 }}>
-            <input type="number" min={0} max={MAX_REPETIR} value={repetir} disabled={!puedeEditar} aria-label="Repetir cada (días)"
+            <input type="text" inputMode="numeric" maxLength={3} value={repetir} disabled={!puedeEditar} aria-label="Repetir cada (días)"
               style={{ width: 96, padding: '8px 12px' }}
-              onChange={(e) => { setRepetir(e.target.value); cambio(); }} />
+              onChange={(e) => { setRepetir(e.target.value.replace(/\D/g, '')); cambio(); }} />
             días
           </span>
         </Fila>

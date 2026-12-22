@@ -2594,7 +2594,7 @@ export class DriveService {
       this.logger.warn(
         `No se pudo sincronizar puesto con Drive: ${err.message}`,
       );
-      driveWarning = `El puesto quedó guardado, pero no se pudo crear su carpeta en Drive. ${motivoDriveAmable(err)}`;
+      driveWarning = `La vacante quedó guardada, pero no se pudo crear su carpeta en Drive. ${motivoDriveAmable(err)}`;
     }
 
     return {
@@ -2732,7 +2732,7 @@ export class DriveService {
         this.logger.warn(
           `No se pudo renombrar la carpeta de Drive: ${err.message}`,
         );
-        driveWarning = `El puesto quedó actualizado, pero no se pudo renombrar su carpeta en Drive. ${motivoDriveAmable(err)}`;
+        driveWarning = `La vacante quedó actualizada, pero no se pudo renombrar su carpeta en Drive. ${motivoDriveAmable(err)}`;
       }
     }
 
@@ -2830,7 +2830,7 @@ export class DriveService {
       this.logger.warn(
         `No se pudo actualizar el puesto en Drive: ${err.message}`,
       );
-      driveWarning = `El puesto quedó actualizado, pero no se pudo sincronizar con Drive. ${motivoDriveAmable(err)}`;
+      driveWarning = `La vacante quedó actualizada, pero no se pudo sincronizar con Drive. ${motivoDriveAmable(err)}`;
     }
 
     return { ...updated, driveWarning };

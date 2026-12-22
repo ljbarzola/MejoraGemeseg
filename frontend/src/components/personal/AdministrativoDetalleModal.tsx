@@ -240,7 +240,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
                 ) : compliance ? (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '14px 0 10px' }}>
-                      <span style={{ fontSize: '0.8rem', color: '#718096' }}>Carpeta: {compliance.folder}</span>
+                      <span style={{ fontSize: '0.8rem', color: '#718096' }}>Carpeta: {compliance.folder === 'PERSONAL_ADMIN' ? 'Personal administrativo' : compliance.folder}</span>
                       <div style={{
                         fontSize: '1.4rem', fontWeight: 800,
                         color: compliance.compliancePercent >= 80 ? '#276749' : compliance.compliancePercent >= 50 ? '#d69e2e' : '#c53030',

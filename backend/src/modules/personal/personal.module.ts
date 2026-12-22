@@ -14,6 +14,7 @@ import { DriveService } from './services/drive.service';
 import { DocumentExtractionService } from './services/document-extraction.service';
 import { ReclutamientoIaService } from './services/reclutamiento-ia.service';
 import { ReclutamientoCandidatosGuardadosService } from './services/reclutamiento-candidatos-guardados.service';
+import { ReclutamientoDescartadosService } from './services/reclutamiento-descartados.service';
 import { ReclutamientoIaGuardadoService } from './services/reclutamiento-ia-guardado.service';
 import { SistemaVerificacionService } from './services/sistema-verificacion.service';
 import { MovimientoPersonalService } from './services/movimiento-personal.service';
@@ -99,6 +100,7 @@ import { CPPuestosService } from '../contratacion-publica/puestos/puestos.servic
     DocumentExtractionService,
     ReclutamientoIaService,
     ReclutamientoCandidatosGuardadosService,
+    ReclutamientoDescartadosService,
     ReclutamientoIaGuardadoService,
     SistemaVerificacionService,
     MovimientoPersonalService,

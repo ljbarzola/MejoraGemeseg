@@ -38,6 +38,21 @@ const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', '
  * vista desde la persona. Al quitar, los turnos de hoy en adelante quedan «por reasignar» (no se borran) y se avisa por la campana
  * a quienes escriben en Operaciones de la empresa.
  */
+/**
+ * La misma persona puede tener su fila de historial abierta con dos claves (la interna «ID-…» y su cédula): se vería el mismo puesto
+ * dos veces con las mismas fechas. Aquí se muestra una sola.
+ */
+async function listarSinRepetidos(...args: Parameters<typeof listarHistorialPuestos>): Promise<FilaHistorialPuesto[]> {
+  const filas = await listarHistorialPuestos(...args);
+  const vistas = new Set<string>();
+  return filas.filter((f) => {
+    const k = [f.puestoId ?? `${f.entidad}|${f.contrato}|${f.puesto}`, f.desde, f.hasta ?? ''].join('#');
+    if (vistas.has(k)) return false;
+    vistas.add(k);
+    return true;
+  });
+}
+
 @Injectable()
 export class PadronPuestosFichaService {
   private readonly logger = new Logger(PadronPuestosFichaService.name);
@@ -98,7 +113,7 @@ export class PadronPuestosFichaService {
   async historial(companyId: number, personaId: number): Promise<FilaHistorialPuesto[]> {
     try {
       const p = await this.persona(companyId, personaId);
-      return await listarHistorialPuestos(this.prisma, { companyId, personaId: p.id, claves: this.clavesDe(p) });
+      return await listarSinRepetidos(this.prisma, { companyId, personaId: p.id, claves: this.clavesDe(p) });
     } catch (err) {
       return this.falla(err, 'cargar el historial de puestos');
     }
@@ -126,7 +141,7 @@ export class PadronPuestosFichaService {
         puesto: { puestoId: fila.puestoId, entidad: fila.entidad, contrato: fila.contrato, puesto: fila.puesto },
       });
       await actualizarFechasHistorial(this.prisma, { companyId: actor.companyId, filaId: fila.id, desde, hasta });
-      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+      return await listarSinRepetidos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
     } catch (err) {
       return this.falla(err, 'guardar las fechas del historial');
     }
@@ -166,7 +181,7 @@ export class PadronPuestosFichaService {
       await crearFilaManual(this.prisma, {
         companyId: actor.companyId, personaId: p.id, clave: p.claveRrhh ?? p.cedula ?? `ID-P${p.id}`, puesto, desde, hasta, userId: actor.userId,
       });
-      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+      return await listarSinRepetidos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
     } catch (err) {
       return this.falla(err, 'agregar el puesto al historial');
     }
@@ -180,7 +195,7 @@ export class PadronPuestosFichaService {
       const fila = await obtenerFilaHistorial(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, filaId });
       if (fila.origen !== 'MANUAL') throw new BadRequestException('Solo se pueden borrar los puestos anotados a mano. Los que registró el sistema se corrigen con sus fechas.');
       await borrarFilaManual(this.prisma, { companyId: actor.companyId, filaId: fila.id });
-      return await listarHistorialPuestos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
+      return await listarSinRepetidos(this.prisma, { companyId: actor.companyId, personaId: p.id, claves });
     } catch (err) {
       return this.falla(err, 'borrar el puesto del historial');
     }

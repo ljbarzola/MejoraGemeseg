@@ -472,6 +472,14 @@ export const syncReclutamientoCandidates = () => api.post('/personal/reclutamien
 /** Última lista de candidatos sincronizada, guardada en el servidor (null si todavía no se ha sincronizado nunca). */
 export const getCandidatosGuardados = (): Promise<{ candidatos: unknown[]; sincronizadoEn: string } | null> =>
   api.get('/personal/reclutamiento/candidatos-guardados').then(r => r.data || null);
+/** Candidatos descartados por RRHH (solo una marca con su motivo: no toca Drive ni envía correos). */
+export interface CandidatoDescartadoInfo { candidatoId: string; motivo: string; descartadoEn: string; descartadoPorNombre: string | null }
+export const getCandidatosDescartados = (): Promise<CandidatoDescartadoInfo[]> =>
+  api.get('/personal/reclutamiento/descartados').then(r => (Array.isArray(r.data) ? r.data : []));
+export const descartarCandidato = (folderId: string, motivo: string): Promise<CandidatoDescartadoInfo[]> =>
+  api.post(`/personal/reclutamiento/candidatos/${folderId}/descartar`, { motivo }).then(r => r.data);
+export const reactivarCandidato = (folderId: string): Promise<CandidatoDescartadoInfo[]> =>
+  api.post(`/personal/reclutamiento/candidatos/${folderId}/reactivar`).then(r => r.data);
 export const syncJobPositionsFromDrive = () => api.post('/personal/reclutamiento/sync-puestos').then(r => r.data);
 
 export interface ReviewDocumentPayload {

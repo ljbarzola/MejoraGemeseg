@@ -48,13 +48,15 @@ export function DuracionRequisitoField({
     <div className="form-group" style={{ margin: 0, maxWidth: '460px' }}>
       <label>¿Cada cuánto vence?</label>
       <div style={{ display: 'flex', gap: '8px' }}>
+        {/* Campo propio (solo dígitos): el de número del navegador deja escribir negativos y muestra sus avisos en inglés. */}
         <input
-          type="number"
-          min={0}
+          type="text"
+          inputMode="numeric"
+          maxLength={3}
           placeholder="Sin vencimiento"
           aria-label="Cada cuánto vence"
           value={duracionValor}
-          onChange={(e) => onDuracionValorChange(e.target.value)}
+          onChange={(e) => onDuracionValorChange(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, ''))}
           style={{ width: '170px', flex: 'none' }}
         />
         <select value={duracionUnidad} onChange={(e) => onDuracionUnidadChange(e.target.value as DuracionUnidad)} style={{ flex: 1, minWidth: 0 }}>
@@ -104,10 +106,10 @@ export function RequisitoRow({
       </div>
       {canEdit && (
         <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
-          <button type="button" onClick={onEdit} style={{ border: 'none', background: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Editar">
+          <button type="button" onClick={onEdit} style={{ border: 'none', background: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Editar" aria-label={`Editar ${requisito.nombre}`}>
             <Pencil size={14} />
           </button>
-          <button type="button" onClick={onRemove} style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Quitar">
+          <button type="button" onClick={onRemove} style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Quitar" aria-label={`Quitar ${requisito.nombre}`}>
             <Trash2 size={14} />
           </button>
         </div>

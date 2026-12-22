@@ -83,7 +83,9 @@ export class MovimientoPersonalService implements OnModuleInit {
       },
     });
     if (!movimiento) throw new NotFoundException('Movimiento no encontrado');
-    return (await this.conNoAplica([movimiento]))[0];
+    const [conItems] = await this.conNoAplica([movimiento]);
+    const padron = await datosPadronPorClave(this.prisma, companyId, [movimiento.cedula]);
+    return { ...conItems, cedulaReal: padron.get(movimiento.cedula)?.cedulaReal ?? null };
   }
 
   // Solo se puede cancelar/eliminar un caso mientras sigue EN_PROCESO — un

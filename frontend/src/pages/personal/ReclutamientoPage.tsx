@@ -1,10 +1,12 @@
-import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
 import { buildDriveFolderLink } from '../../utils/driveLink';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { getUser } from '../../services/auth.service';
 import CopyLinkButton from '../../components/common/CopyLinkButton';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PromptDialog from '../../components/common/PromptDialog';
+import DateInput from '../../components/common/DateInput';
 import PageTabs from '../../components/common/PageTabs';
 import { fechaDia } from '../../components/personal/padron/fechas';
 import { useEsCelular } from '../../hooks/useEsCelular';
@@ -22,6 +24,8 @@ import {
   FileText,
   AlertTriangle,
   UserCheck,
+  UserX,
+  RotateCcw,
   Sparkles,
   Lock,
   Trash2,
@@ -36,6 +40,10 @@ import {
   duplicateJobPosition,
   syncReclutamientoCandidates,
   getCandidatosGuardados,
+  getCandidatosDescartados,
+  descartarCandidato,
+  reactivarCandidato,
+  type CandidatoDescartadoInfo,
   syncJobPositionsFromDrive,
   getDriveConfig,
   getDocumentReviews,
@@ -407,7 +415,8 @@ function siguientePaso(c: Candidate): { texto: string; color: string } {
   return { texto: 'Revisar el expediente', color: '#4a5568' };
 }
 
-function EstadoCandidato({ c }: { c: Candidate }) {
+function EstadoCandidato({ c, descartado }: { c: Candidate; descartado?: boolean }) {
+  if (descartado) return <span className="status-badge" style={{ background: '#e2e8f0', color: '#4a5568' }}>Descartado</span>;
   // Documentos obligatorios que todavía no ha subido.
   const faltan = (c.slots || []).filter((s) => s.obligatorio && !s.driveFileId).length;
   if (c.documentosRechazados > 0) {
@@ -538,6 +547,13 @@ export default function ReclutamientoPage() {
   const [hasSynced, setHasSynced] = useState(() => leerUltimaSincronizacion() !== null);
   const [search, setSearch] = useState('');
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
+  // Candidatos descartados por RRHH (por id de carpeta): solo una marca con su motivo; no toca Drive ni envía correos.
+  const [descartados, setDescartados] = useState<Record<string, CandidatoDescartadoInfo>>({});
+  const [verDescartados, setVerDescartados] = useState(false);
+  const [pidiendoMotivoDescarte, setPidiendoMotivoDescarte] = useState(false);
+  const [guardandoDescarte, setGuardandoDescarte] = useState(false);
+  const [errorDescarte, setErrorDescarte] = useState('');
+  const [confirmandoEstadoVacante, setConfirmandoEstadoVacante] = useState<JobPosition | null>(null);
   // Pestaña activa: los candidatos son el trabajo diario, así que van primero.
   const [vista, setVista] = useState<'candidatos' | 'vacantes'>('candidatos');
   const esCelular = useEsCelular();
@@ -687,6 +703,9 @@ export default function ReclutamientoPage() {
         guardarCandidatos(g.candidatos as Candidate[]);
         try { localStorage.setItem(cacheKey('ultima_sincronizacion'), g.sincronizadoEn); } catch { /* sin caché local: la sesión sigue */ }
       })
+      .catch(() => {});
+    getCandidatosDescartados()
+      .then((lista) => setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d]))))
       .catch(() => {});
     getDriveConfig('RECLUTAMIENTO')
       .then((data) => {
@@ -898,6 +917,8 @@ export default function ReclutamientoPage() {
     setNuevoArchivoExts((prev) => (prev.includes(ext) ? prev.filter((e) => e !== ext) : [...prev, ext]));
   };
 
+  const pedirCambioEstadoVacante = (p: JobPosition) => setConfirmandoEstadoVacante(p);
+
   const handleToggleEstado = async (p: JobPosition) => {
     const nuevo = p.estado === 'CERRADA' ? 'ABIERTA' : 'CERRADA';
     setEstadoVacanteError('');
@@ -1034,6 +1055,42 @@ export default function ReclutamientoPage() {
     }
   };
 
+  const pasoDe = (c: Candidate) => {
+    const d = descartados[c.id];
+    return d ? { texto: `Descartado: ${d.motivo}`, color: '#718096' } : siguientePaso(c);
+  };
+
+  // «Descartar» solo anota el motivo: no toca la carpeta de Drive ni envía correos.
+  const descartar = async (c: Candidate, motivo: string) => {
+    setGuardandoDescarte(true);
+    setErrorDescarte('');
+    try {
+      const lista = await descartarCandidato(c.id, motivo);
+      setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d])));
+      setPidiendoMotivoDescarte(false);
+      setContratarError('');
+      setContratarMotivos([]);
+    } catch (err: any) {
+      setPidiendoMotivoDescarte(false);
+      setErrorDescarte(err.response?.data?.message || 'No se pudo descartar al candidato. Inténtalo de nuevo.');
+    } finally {
+      setGuardandoDescarte(false);
+    }
+  };
+
+  const reactivar = async (c: Candidate) => {
+    setGuardandoDescarte(true);
+    setErrorDescarte('');
+    try {
+      const lista = await reactivarCandidato(c.id);
+      setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d])));
+    } catch (err: any) {
+      setErrorDescarte(err.response?.data?.message || 'No se pudo reactivar al candidato. Inténtalo de nuevo.');
+    } finally {
+      setGuardandoDescarte(false);
+    }
+  };
+
   // Mueve la carpeta del postulante a Guardias (Sin Asignar) y sincroniza de
   // inmediato — al terminar, ya no aparece en esta lista.
   const handleContratar = () => {
@@ -1148,7 +1205,10 @@ export default function ReclutamientoPage() {
 
   // Los filtros viven en la cabecera de cada columna de «Candidatos postulados» (useColumnFilters);
   // el buscador general se suma después.
-  const cf = useColumnFilters<Candidate>(candidatos, [
+  const candidatosActivos = useMemo(() => candidatos.filter((c) => !descartados[c.id]), [candidatos, descartados]);
+  const candidatosDescartados = useMemo(() => candidatos.filter((c) => !!descartados[c.id]), [candidatos, descartados]);
+  const candidatosVista = verDescartados ? candidatosDescartados : candidatosActivos;
+  const cf = useColumnFilters<Candidate>(candidatosVista, [
     { key: 'candidato', etiqueta: 'Candidato', tipo: 'texto', getValue: (c) => c.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
     { key: 'puesto', etiqueta: 'Vacante', tipo: 'valores', vacio: 'Sin vacante', getValues: (c) => c.puestoAplicado },
@@ -1227,7 +1287,7 @@ export default function ReclutamientoPage() {
         value={vista}
         onChange={setVista}
         tabs={[
-          { key: 'candidatos', label: `Candidatos (${candidatos.length})`, icon: Users },
+          { key: 'candidatos', label: `Candidatos (${candidatosActivos.length})`, icon: Users },
           { key: 'vacantes', label: `Vacantes (${vacantesAbiertas.length})`, icon: Pin, title: 'Vacantes abiertas' },
         ]}
       />
@@ -1237,7 +1297,7 @@ export default function ReclutamientoPage() {
       <div className="admin-section" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
-            <Pin size={16} /> Vacantes Creadas ({visiblePuestos.length})
+            <Pin size={16} /> {mostrarCerradas ? 'Todas las vacantes' : 'Vacantes abiertas'} ({visiblePuestos.length})
           </h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             {vacantesCerradas.length > 0 && (
@@ -1294,8 +1354,8 @@ export default function ReclutamientoPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--azul-oscuro)' }}>{p.puesto}</div>
                       <button
-                        onClick={() => handleToggleEstado(p)}
-                        title="Clic para cambiar el estado"
+                        onClick={() => pedirCambioEstadoVacante(p)}
+                        title={p.estado === 'CERRADA' ? 'Reabrir la vacante' : 'Cerrar la vacante'}
                         className="status-badge"
                         style={{
                           border: 'none', cursor: 'pointer', fontFamily: 'inherit',
@@ -1400,7 +1460,7 @@ export default function ReclutamientoPage() {
       <div className="admin-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
-            <Users size={16} /> Candidatos Postulados ({hayFiltrosCandidatos ? `${filteredCandidates.length} de ${candidatos.length}` : candidatos.length})
+            <Users size={16} /> {verDescartados ? 'Candidatos descartados' : 'Candidatos postulados'} ({hayFiltrosCandidatos ? `${filteredCandidates.length} de ${candidatosVista.length}` : candidatosVista.length})
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
@@ -1424,6 +1484,17 @@ export default function ReclutamientoPage() {
           </div>
         </div>
 
+        {(candidatosDescartados.length > 0 || verDescartados) && (
+          <div role="group" aria-label="Ver candidatos" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <button type="button" className={verDescartados ? 'btn-secondary cand-btn-chico' : 'auth-btn cand-btn-chico'} aria-pressed={!verDescartados} onClick={() => setVerDescartados(false)}>
+              Activos ({candidatosActivos.length})
+            </button>
+            <button type="button" className={verDescartados ? 'auth-btn cand-btn-chico' : 'btn-secondary cand-btn-chico'} aria-pressed={verDescartados} onClick={() => setVerDescartados(true)}>
+              Descartados ({candidatosDescartados.length})
+            </button>
+          </div>
+        )}
+
         <ChipsFiltros cf={cf} />
 
         {syncing ? (
@@ -1435,9 +1506,9 @@ export default function ReclutamientoPage() {
               <RefreshCw size={16} /> Sincronizar ahora
             </button>
           </div>
-        ) : candidatos.length === 0 ? (
+        ) : candidatosVista.length === 0 ? (
           <div className="empty-state">
-            Todavía no hay candidatos postulados.
+            {verDescartados ? 'No hay candidatos descartados.' : 'Todavía no hay candidatos postulados.'}
           </div>
         ) : esCelular ? (
           <div className="lista-tarjetas">
@@ -1448,7 +1519,7 @@ export default function ReclutamientoPage() {
               </div>
             )}
             {filteredCandidates.map((c) => {
-              const paso = siguientePaso(c);
+              const paso = pasoDe(c);
               return (
                 <article key={c.id || c.cedula} className="lista-tarjeta">
                   <div className="lista-tarjeta-cab">
@@ -1459,7 +1530,7 @@ export default function ReclutamientoPage() {
                       </div>
                       {c.alertaCedula && <div style={{ fontSize: '0.75rem', color: '#c53030', marginTop: '2px' }}>{c.alertaCedula}</div>}
                     </div>
-                    <EstadoCandidato c={c} />
+                    <EstadoCandidato c={c} descartado={!!descartados[c.id]} />
                   </div>
                   <dl className="lista-tarjeta-datos">
                     <div className="lista-tarjeta-par"><dt>Documentos</dt><dd>{c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}</dd></div>
@@ -1532,8 +1603,8 @@ export default function ReclutamientoPage() {
                             </div>
                           </td>
                         );
-                        case 'estado': return <td key={k}><EstadoCandidato c={c} /></td>;
-                        case 'siguiente': return <td key={k} style={{ fontSize: '0.8rem', fontWeight: 600, color: siguientePaso(c).color }}>{siguientePaso(c).texto}</td>;
+                        case 'estado': return <td key={k}><EstadoCandidato c={c} descartado={!!descartados[c.id]} /></td>;
+                        case 'siguiente': return <td key={k} style={{ fontSize: '0.8rem', fontWeight: 600, color: pasoDe(c).color }}>{pasoDe(c).texto}</td>;
                         default: return <td key={k} />;
                       }
                     })}
@@ -1579,6 +1650,15 @@ export default function ReclutamientoPage() {
             </div>
 
             <div className="modal-body">
+              {descartados[selectedCandidate.id] && (
+                <div role="status" style={{ padding: '10px 14px', marginBottom: '12px', borderRadius: '8px', background: '#edf2f7', border: '1px solid #cbd5e0', color: '#2d3748', fontSize: '0.85rem' }}>
+                  <strong>Candidato descartado</strong> el {fechaDia(descartados[selectedCandidate.id].descartadoEn)}
+                  {descartados[selectedCandidate.id].descartadoPorNombre ? ` por ${descartados[selectedCandidate.id].descartadoPorNombre}` : ''}.
+                  <div style={{ marginTop: '2px' }}>Motivo: {descartados[selectedCandidate.id].motivo}</div>
+                  <div style={{ marginTop: '2px', color: '#718096', fontSize: '0.78rem' }}>No se movió su carpeta de Drive ni se le envió ningún aviso. Puedes reactivarlo cuando quieras.</div>
+                </div>
+              )}
+              {errorDescarte && !pidiendoMotivoDescarte && <div className="auth-error-banner">{errorDescarte}</div>}
               {(contratarError || contratarMotivos.length > 0) && (
                 <div className="auth-error-banner" ref={contratarErrorRef}>
                   {contratarMotivos.length > 0 ? (
@@ -1659,13 +1739,20 @@ export default function ReclutamientoPage() {
                       {selectedCandidate.camposRequeridos.map((campo) => (
                         <label key={campo.nombre} style={{ fontSize: '0.72rem', color: '#718096', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span>{campo.nombre}{campo.obligatorio !== false && <span style={{ color: '#c53030' }}> *</span>}</span>
-                          <input
-                            type={campo.tipo === 'TELEFONO' ? 'tel' : campo.tipo === 'FECHA' ? 'date' : 'text'}
-                            inputMode={campo.tipo === 'CORREO' ? 'email' : undefined}
-                            value={datosForm[campo.nombre] || ''}
-                            onChange={(e) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: e.target.value }))}
-                            style={{ fontSize: '0.85rem', padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: '8px', minWidth: 0 }}
-                          />
+                          {campo.tipo === 'FECHA' ? (
+                            <DateInput
+                              value={datosForm[campo.nombre] || ''}
+                              onChange={(v) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: v }))}
+                            />
+                          ) : (
+                            <input
+                              type={campo.tipo === 'TELEFONO' ? 'tel' : 'text'}
+                              inputMode={campo.tipo === 'CORREO' ? 'email' : undefined}
+                              value={datosForm[campo.nombre] || ''}
+                              onChange={(e) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: e.target.value }))}
+                              style={{ fontSize: '0.85rem', padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: '8px', minWidth: 0 }}
+                            />
+                          )}
                         </label>
                       ))}
                       <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
@@ -1935,7 +2022,7 @@ export default function ReclutamientoPage() {
             </div>
 
             <div className="modal-actions cand-acciones">
-              {canWrite('RRHH') && (
+              {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
                 <button
                   onClick={handleContratar}
                   disabled={contratando}
@@ -1943,6 +2030,16 @@ export default function ReclutamientoPage() {
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}
                 >
                   <UserCheck size={16} /> {contratando ? 'Contratando...' : 'Marcar como Contratado'}
+                </button>
+              )}
+              {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
+                <button type="button" className="btn-secondary cand-descartar" onClick={() => { setErrorDescarte(''); setPidiendoMotivoDescarte(true); }} style={{ color: '#c53030' }}>
+                  <UserX size={16} /> Descartar candidato
+                </button>
+              )}
+              {canWrite('RRHH') && descartados[selectedCandidate.id] && (
+                <button type="button" className="btn-secondary cand-contratar" onClick={() => void reactivar(selectedCandidate)} disabled={guardandoDescarte} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}>
+                  <RotateCcw size={16} /> {guardandoDescarte ? 'Reactivando...' : 'Reactivar candidato'}
                 </button>
               )}
               <button onClick={intentarCerrarCandidato} className="btn-secondary">
@@ -1961,6 +2058,30 @@ export default function ReclutamientoPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {pidiendoMotivoDescarte && selectedCandidate && (
+        <PromptDialog
+          title="Descartar candidato"
+          message={`¿Por qué se descarta a ${selectedCandidate.nombre}? Queda anotado en su expediente. No se mueve su carpeta de Drive ni se le envía ningún aviso; puedes reactivarlo después.`}
+          placeholder="Ej: No cumple la experiencia pedida"
+          confirmLabel={guardandoDescarte ? 'Descartando…' : 'Descartar'}
+          required
+          onConfirm={(motivo) => { if (!guardandoDescarte) void descartar(selectedCandidate, motivo); }}
+          onCancel={() => { if (!guardandoDescarte) setPidiendoMotivoDescarte(false); }}
+        />
+      )}
+
+      {confirmandoEstadoVacante && (
+        <ConfirmDialog
+          title={confirmandoEstadoVacante.estado === 'CERRADA' ? '¿Reabrir la vacante?' : '¿Cerrar la vacante?'}
+          message={confirmandoEstadoVacante.estado === 'CERRADA'
+            ? `«${confirmandoEstadoVacante.puesto}» volverá a estar abierta para recibir postulaciones.`
+            : `«${confirmandoEstadoVacante.puesto}» dejará de estar abierta. Sus candidatos no se pierden; puedes reabrirla cuando quieras.`}
+          confirmLabel={confirmandoEstadoVacante.estado === 'CERRADA' ? 'Sí, reabrir' : 'Sí, cerrar'}
+          onConfirm={() => { const p = confirmandoEstadoVacante; setConfirmandoEstadoVacante(null); void handleToggleEstado(p); }}
+          onCancel={() => setConfirmandoEstadoVacante(null)}
+        />
       )}
 
       {confirmandoContratar && selectedCandidate && (

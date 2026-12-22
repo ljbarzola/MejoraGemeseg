@@ -6,7 +6,6 @@ import CedulaMergeModal from './CedulaMergeModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
-import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import { DuracionRequisitoField, RequisitoRow } from '../../../components/personal/RequisitosGenerales';
 import {
   getEntidades,
@@ -32,6 +31,8 @@ import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
 import { filtroDeValores } from '../../../utils/columnFilters';
 
 const CLAVE_TABLA = 'rrhh-entidades';
@@ -42,7 +43,7 @@ const COLUMNAS = [
   { key: 'requisitos', label: 'Requisitos específicos' },
 ];
 const COLUMNAS_POR_DEFECTO = ['catalogo', 'tipo', 'estado', 'requisitos'];
-const ANCHO_COLUMNA: Record<string, number> = { catalogo: 215, tipo: 120, estado: 125, requisitos: 170 };
+const ANCHO_COLUMNA: Record<string, number> = { catalogo: 215, tipo: 120, estado: 125, requisitos: 250 };
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
@@ -54,6 +55,7 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
 export default function EntidadesList() {
   const navigate = useNavigate();
   const location = useLocation();
+  const esCelular = useEsCelular();
   const { canWrite, canView } = usePerm();
   const canEdit = canWrite('RRHH');
   // El botón lleva a Contratación Pública: sin acceso ahí la ruta lo rechaza.
@@ -338,9 +340,6 @@ export default function EntidadesList() {
           )
         }
       />
-      <MovidoAConfiguracion to="/rrhh/configuracion?pestana=requisitos" enlace="Ir a Requisitos generales">
-        «Requisitos Generales» (Globales, Públicas y Privadas) se movió a Configuración. Aquí quedan los de cada entidad.
-      </MovidoAConfiguracion>
 
       {error && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
@@ -380,14 +379,14 @@ export default function EntidadesList() {
               onChange={(e) => setBusqueda(e.target.value)}
               style={{ minWidth: '200px', padding: '8px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.85rem' }}
             />
-            <ColumnPickerMenu
+            {!esCelular && <ColumnPickerMenu
               columns={COLUMNAS}
               visible={columnPrefs.visible}
               pinned={columnPrefs.pinned}
               maxPinned={columnPrefs.maxPinned}
               fixedLabel="Entidad"
               onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
-            />
+            />}
             <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
             {puedeIrACP && (
               <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={() => navigate('/contratacion-publica/entidades', { state: { from: location.pathname } })} title="Las entidades nuevas se crean en Contratación Pública">
@@ -404,6 +403,43 @@ export default function EntidadesList() {
         ) : entidades.length === 0 ? (
           <div className="empty-state">
             No hay entidades. Se crean en <strong>Contratación Pública &gt; Entidades</strong> y aquí aparecen solas.
+          </div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {visibleEntidades.length === 0 && (
+              <div className="empty-state">
+                No hay entidades que coincidan con la búsqueda o los filtros.
+                <button type="button" className="btn-secondary" onClick={limpiarTodo} style={{ marginTop: 8 }}>Limpiar</button>
+              </div>
+            )}
+            {visibleEntidades.map((e) => {
+              const reqCount = requisitosPorEntidad.get(e.id)?.length || 0;
+              return (
+                <article key={e.id} className="lista-tarjeta" style={{ opacity: e.activo ? 1 : 0.7 }}>
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{e.nombre}</div>
+                      <div className="lista-tarjeta-sub">{e.enlazada === false ? 'Sin enlazar con Contratación Pública' : 'Contratación Pública'}</div>
+                    </div>
+                    <span className="status-badge" style={{ background: e.activo ? '#c6f6d5' : '#fed7d7', color: e.activo ? '#276749' : '#c53030' }}>{e.activo ? 'Activa' : 'Inactiva'}</span>
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Tipo</dt><dd>{TIPO_LABEL[e.tipo]}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Requisitos</dt><dd>{reqCount} requisito{reqCount === 1 ? '' : 's'}</dd></div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                    {canEdit && e.enlazada === false && (
+                      <>
+                        <button type="button" className="btn-secondary" onClick={() => abrirEnlazar(e)}><Link2 size={14} /> Enlazar</button>
+                        <button type="button" className="btn-secondary" onClick={() => openEditEntidad(e)} aria-label={`Editar ${e.nombre}`}><Pencil size={14} /> Editar</button>
+                        <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => handleDeleteEntidad(e)} aria-label={`Eliminar ${e.nombre}`}><Trash2 size={14} /></button>
+                      </>
+                    )}
+                    <button type="button" className="auth-btn" onClick={() => setDetailEntidad(e)} style={{ padding: '8px 14px' }}>Requisitos</button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -499,10 +535,10 @@ export default function EntidadesList() {
                             <button onClick={() => abrirEnlazar(e)} style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '8px', color: 'var(--azul-oscuro)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '3px 8px', fontSize: '0.78rem', fontWeight: 600 }} title="Enlazar con una entidad de Contratación Pública">
                               <Link2 size={14} /> Enlazar
                             </button>
-                            <button onClick={() => openEditEntidad(e)} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Editar entidad">
+                            <button onClick={() => openEditEntidad(e)} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Editar entidad" aria-label={`Editar ${e.nombre}`}>
                               <Pencil size={15} />
                             </button>
-                            <button onClick={() => handleDeleteEntidad(e)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Eliminar entidad">
+                            <button onClick={() => handleDeleteEntidad(e)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Eliminar entidad" aria-label={`Eliminar ${e.nombre}`}>
                               <Trash2 size={15} />
                             </button>
                           </div>
@@ -578,7 +614,7 @@ export default function EntidadesList() {
 
               {quitarRequisitoError && <div ref={quitarRequisitoErrorRef} className="form-error">{quitarRequisitoError}</div>}
 
-              {reqError && <div className="form-error">{reqError}</div>}
+              {reqError && <div className="form-error" role="alert">{reqError}</div>}
 
               {canEdit && (
                 <form onSubmit={handleAddRequisitoEntidad} style={{ display: 'flex', flexDirection: 'column', gap: '14px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '14px', padding: '16px 18px', marginBottom: '18px', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
@@ -587,7 +623,7 @@ export default function EntidadesList() {
                     <input
                       type="text"
                       value={nuevoReqNombre}
-                      onChange={(e) => setNuevoReqNombre(e.target.value)}
+                      onChange={(e) => { setNuevoReqNombre(e.target.value); if (reqError) setReqError(''); }}
                       placeholder="Ej: Carnet de acceso a bóveda"
                     />
                   </div>

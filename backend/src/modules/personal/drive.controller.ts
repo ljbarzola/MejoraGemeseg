@@ -22,6 +22,7 @@ import { DocumentReviewService } from './services/document-review.service';
 import { DocumentExtractionService } from './services/document-extraction.service';
 import { ReclutamientoIaService } from './services/reclutamiento-ia.service';
 import { ReclutamientoCandidatosGuardadosService } from './services/reclutamiento-candidatos-guardados.service';
+import { ReclutamientoDescartadosService } from './services/reclutamiento-descartados.service';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section, NoSectionCheck } from '../../common/decorators/section.decorator';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -61,6 +62,7 @@ export class DriveController {
     private readonly documentExtractionService: DocumentExtractionService,
     private readonly reclutamientoIaService: ReclutamientoIaService,
     private readonly candidatosGuardados: ReclutamientoCandidatosGuardadosService,
+    private readonly candidatosDescartados: ReclutamientoDescartadosService,
     private readonly permissionsService: PermissionsService,
     private readonly padron: PadronService,
   ) {}
@@ -326,6 +328,24 @@ export class DriveController {
     return this.candidatosGuardados.obtener(req.user.companyId);
   }
 
+  /** Candidatos descartados por RRHH (solo una marca con su motivo: no toca Drive ni envía correos). */
+  @Get('reclutamiento/descartados')
+  listarDescartados(@Req() req: any) {
+    return this.candidatosDescartados.listar(req.user.companyId);
+  }
+
+  @Post('reclutamiento/candidatos/:folderId/descartar')
+  @Section('RRHH', 'write')
+  descartarCandidato(@Param('folderId') folderId: string, @Body() body: { motivo?: string }, @Req() req: any) {
+    return this.candidatosDescartados.descartar(req.user.companyId, req.user.userId, folderId, body?.motivo);
+  }
+
+  @Post('reclutamiento/candidatos/:folderId/reactivar')
+  @Section('RRHH', 'write')
+  reactivarCandidato(@Param('folderId') folderId: string, @Req() req: any) {
+    return this.candidatosDescartados.reactivar(req.user.companyId, folderId);
+  }
+
   @Post('reclutamiento/sync-puestos')
   @Section('RRHH', 'write')
   syncJobPositionsFromDrive(@Req() req: any) {
@@ -544,6 +564,9 @@ export class DriveController {
     @Param('folderId') folderId: string,
     @Req() req: any,
   ) {
+    if (await this.candidatosDescartados.estaDescartado(req.user.companyId, folderId)) {
+      throw new BadRequestException('Este candidato está descartado. Reactívalo para poder contratarlo.');
+    }
     const contratacion = await this.driveService.contratarCandidato(
       req.user.companyId,
       folderId,

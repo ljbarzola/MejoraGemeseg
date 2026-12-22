@@ -864,7 +864,7 @@ export default function TrainingsPage() {
                 {editingTraining ? (
                   <AttachmentSection
                     ref={docsAttachmentRef}
-                    title="Documentos del plan"
+                    title="Documentos de la capacitación"
                     items={editDocs.map((a) => ({ key: a.id, url: a.url, name: a.name }))}
                     onAdd={(url) => handleAddLiveAttachment(editingTraining.id, 'DOCUMENTO', url)}
                     onRemove={(key) => handleRemoveLiveAttachment(editingTraining.id, Number(key))}
@@ -874,7 +874,7 @@ export default function TrainingsPage() {
                 ) : (
                   <AttachmentSection
                     ref={docsAttachmentRef}
-                    title="Documentos del plan"
+                    title="Documentos de la capacitación"
                     items={stagedDocs.map((d, i) => ({
                       key: i,
                       url: d.url,

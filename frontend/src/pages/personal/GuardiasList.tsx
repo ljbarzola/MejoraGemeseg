@@ -154,7 +154,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const [fichas, setFichas] = useState<GuardiaFichaPersonal[]>([]);
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
   const [importando, setImportando] = useState(false);
-  const camposExtra = useMemo(() => fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key)), [fieldDefs]);
+  const camposExtra = useMemo(() => fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && d.key !== 'fecha_ingreso'), [fieldDefs]);
   const fichaPorCedula = useMemo(() => new Map(fichas.map((f) => [f.cedula, f])), [fichas]);
   const valorCampoExtra = (cedula: string, key: string): string => fichaPorCedula.get(cedula)?.camposPersonalizados?.[key] ?? '';
   const columnasElegibles = useMemo(
@@ -700,7 +700,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'salarioAcordado', label: 'Salario acordado' },
     ];
     // «Horario» y «Puesto formal» ya no son datos de la ficha (el contrato los saca del turno y del cargo): tampoco salen en el Excel.
-    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key)).map((d) => ({ key: `custom_${d.key}`, label: d.label }));
+    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && d.key !== 'fecha_ingreso').map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
   }, [fieldDefs, modoOperaciones]);
 

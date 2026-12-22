@@ -7,7 +7,6 @@ import {
 } from '../../../services/entidades.service';
 import GuardiaComplianceModal from '../../../components/personal/GuardiaComplianceModal';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
-import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import { cedulaVisible } from '../../../utils/postulacionValidacion';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
@@ -16,6 +15,8 @@ import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
 
 const TIPO_COLOR: Record<string, { bg: string; fg: string }> = {
   PUBLICA: { bg: '#bfdbfe', fg: '#1d4ed8' },
@@ -53,6 +54,7 @@ const ANCHO_COLUMNA: Record<string, number> = { entidad: 280, cumplimiento: 190,
 export default function CumplimientoEntidades() {
   const navigate = useNavigate();
   const location = useLocation();
+  const esCelular = useEsCelular();
 
   const [overview, setOverview] = useState<ComplianceOverviewItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,9 +120,6 @@ export default function CumplimientoEntidades() {
           </button>
         }
       />
-      <MovidoAConfiguracion to="/rrhh/configuracion?pestana=correo" enlace="Ir a Configuración">
-        El engranaje «Notificaciones» se movió: el correo de envío y los avisos de vencimientos ahora se ajustan en Configuración.
-      </MovidoAConfiguracion>
 
       {error && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
@@ -145,6 +144,10 @@ export default function CumplimientoEntidades() {
           </h2>
         </div>
 
+        <p style={{ margin: '-6px 0 12px', fontSize: '0.8rem', color: '#718096' }}>
+          Solo cuenta a quienes siguen en servicio con una entidad de RRHH; en Guardias, «Con asignación» suma también los puestos de Operaciones.
+        </p>
+
         <div className="filter-bar" style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
           <input
             type="text"
@@ -153,14 +156,14 @@ export default function CumplimientoEntidades() {
             onChange={(e) => setSearch(e.target.value)}
             style={{ flex: '1 1 240px', minWidth: '200px', padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }}
           />
-          <ColumnPickerMenu
+          {!esCelular && <ColumnPickerMenu
             columns={COLUMNAS}
             visible={columnPrefs.visible}
             pinned={columnPrefs.pinned}
             maxPinned={columnPrefs.maxPinned}
             fixedLabel="Guardia"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
-          />
+          />}
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltrosActivos} />
         </div>
 
@@ -170,6 +173,45 @@ export default function CumplimientoEntidades() {
           <div className="loading-state">Cargando cumplimiento...</div>
         ) : overview.length === 0 ? (
           <div className="empty-state">No hay guardias con una asignación activa a una entidad todavía.</div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filtered.length === 0 && (
+              <div className="empty-state">
+                Ningún guardia coincide con estos filtros.
+                <button type="button" className="btn-secondary" onClick={limpiarTodo} style={{ marginTop: 8 }}>Limpiar</button>
+              </div>
+            )}
+            {filtered.map((item) => {
+              const faltantes = item.requisitosFaltantes.length;
+              const vencidos = item.requisitosVencidos.length;
+              const porVencer = item.requisitosPorVencer.length;
+              return (
+                <article key={item.asignacion.id} className="lista-tarjeta">
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{item.asignacion.nombreGuardia}</div>
+                      <div className="lista-tarjeta-sub"><span style={{ fontFamily: 'monospace' }}>{cedulaVisible(item.asignacion.cedulaReal ?? item.asignacion.cedula)}</span> · {item.entidad.nombre}</div>
+                    </div>
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Cumplimiento</dt><dd>{item.cumplidos} de {item.totalRequisitos} ({porcentajeCumplido(item)}%)</dd></div>
+                    <div className="lista-tarjeta-par">
+                      <dt>Alertas</dt>
+                      <dd style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {faltantes > 0 && <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>{faltantes} faltante{faltantes > 1 ? 's' : ''}</span>}
+                        {vencidos > 0 && <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>{vencidos} vencido{vencidos > 1 ? 's' : ''}</span>}
+                        {porVencer > 0 && <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>{porVencer} por vencer</span>}
+                        {faltantes === 0 && vencidos === 0 && porVencer === 0 && <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Al día</span>}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                    <button type="button" className="auth-btn" onClick={() => openDetail(item.asignacion.cedula)} style={{ padding: '8px 16px' }}>Ver detalle</button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
             <table

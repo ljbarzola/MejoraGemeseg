@@ -59,18 +59,23 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
 /* Reclutamiento (2026-12-22): ventana de la vacante y expediente del candidato, también en el celular. */
 .page-container .candidate-modal-grid { grid-template-columns: minmax(230px, 270px) 1fr; }
 @media (max-width: 640px) { .page-container .candidate-modal-grid { grid-template-columns: 1fr; } }
+.vig-fila { display: grid; grid-template-columns: minmax(170px, 230px) minmax(0, 1fr); gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid #edf2f7; }
+@media (max-width: 640px) { .vig-fila { grid-template-columns: minmax(0, 1fr); } }
 .cand-btn-chico { padding: 7px 14px; font-size: 0.82rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .cand-carpeta { display: contents; }
 .vac-dos { display: flex; gap: 12px; flex-wrap: wrap; }
 .vac-estado { width: 160px; }
 .vac-fila { display: grid; grid-template-columns: 18px 1fr 165px 96px 28px; align-items: center; gap: 10px; padding: 9px 12px; font-size: 0.85rem; }
 @media (max-width: 640px) {
-  .modal-actions.cand-acciones { flex-direction: column; align-items: stretch; gap: 8px; }
-  .modal-actions.cand-acciones > * { width: 100%; margin: 0 !important; justify-content: center; }
+  /* Acciones del expediente en el celular: botones compactos de dos en dos, para que no ocupen media pantalla. */
+  .modal-actions.cand-acciones { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+  .modal-actions.cand-acciones > * { margin: 0 !important; justify-content: center; flex: 1 1 calc(50% - 6px); min-width: 0; }
+  .modal-actions.cand-acciones button { padding: 7px 8px; font-size: 0.8rem; gap: 4px; }
   .modal-actions.cand-acciones .cand-contratar { order: 1; }
-  .modal-actions.cand-acciones .cand-carpeta { order: 2; display: flex; gap: 8px; align-items: stretch; }
+  .modal-actions.cand-acciones .cand-descartar { order: 2; }
+  .modal-actions.cand-acciones .cand-carpeta { order: 3; display: flex; gap: 6px; align-items: stretch; }
   .modal-actions.cand-acciones .cand-carpeta > .auth-btn { flex: 1 1 auto; }
-  .modal-actions.cand-acciones > button.btn-secondary:not(.cand-contratar) { order: 3; }
+  .modal-actions.cand-acciones > button.btn-secondary:not(.cand-contratar):not(.cand-descartar) { order: 4; }
   .vac-estado { width: 100%; flex: 1 1 100%; }
   .vac-dos > .form-group { flex: 1 1 100% !important; }
   .vac-fila { grid-template-columns: 18px 1fr 28px; grid-template-areas: "asa nom quitar" ". tipo tipo" ". obl obl"; row-gap: 8px; }

@@ -9,6 +9,8 @@ import {
   type FilaHistorialPuesto, type PuestoAsignable,
 } from '../../../services/padron.service';
 import { diaLegible, duracionLegible } from './fechas';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
 
 /**
  * «Historial de puestos» de la ficha (2026-12-14): todos los puestos en que estuvo la persona, con entidad, contrato, puesto, desde,
@@ -31,6 +33,7 @@ export default function HistorialPuestosBloque({
   /** Ingreso a la empresa: «Desde» no puede ser anterior. */
   fechaIngreso?: string | null;
 }) {
+  const esCelular = useEsCelular();
   const [filas, setFilas] = useState<FilaHistorialPuesto[] | null>(null);
   const [error, setError] = useState('');
   const [editando, setEditando] = useState<FilaHistorialPuesto | null>(null);
@@ -79,6 +82,36 @@ export default function HistorialPuestosBloque({
         <div className="loading-state">Cargando historial...</div>
       ) : filas.length === 0 ? (
         !error && <p className="ficha-asignacion-vacia" style={{ margin: 0 }}>Todavía no estuvo en ningún puesto. Cada puesto que se le asigne o quite quedará aquí{puedeEditar ? '; también puedes anotar los que tuvo antes.' : '.'}</p>
+      ) : esCelular ? (
+        <div className="lista-tarjetas">
+          {filas.map((f) => (
+            <article key={f.id} className="lista-tarjeta">
+              <div className="lista-tarjeta-cab">
+                <div className="lista-tarjeta-titulo">
+                  <div className="lista-tarjeta-nombre">{f.puesto}</div>
+                  <div className="lista-tarjeta-sub">{f.entidad}{f.contrato ? ` · ${f.contrato}` : ''}</div>
+                </div>
+              </div>
+              <dl className="lista-tarjeta-datos">
+                <div className="lista-tarjeta-par"><dt>Desde</dt><dd>{diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> (fecha aproximada)</span>}</dd></div>
+                <div className="lista-tarjeta-par"><dt>Hasta</dt><dd>{f.hasta ? diaLegible(f.hasta) : <span style={{ color: '#2f855a', fontWeight: 600 }}>Sigue en el puesto</span>}</dd></div>
+                <div className="lista-tarjeta-par"><dt>Tiempo</dt><dd>{duracionLegible(f.desde, f.hasta)}</dd></div>
+              </dl>
+              {puedeEditar && (
+                <div className="lista-tarjeta-acciones">
+                  <button type="button" className="btn-secondary" onClick={() => setEditando(f)} aria-label={`Corregir las fechas de ${f.puesto}`}>
+                    <Pencil size={14} /> Corregir fechas
+                  </button>
+                  {f.origen === 'MANUAL' && (
+                    <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => { setErrorBorrar(''); setBorrando(f); }} aria-label={`Borrar ${f.puesto} del historial`}>
+                      <Trash2 size={14} /> Borrar
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
       ) : (
         <div className="tasks-table-wrapper">
           {/* Columnas fijas y celdas compactas: dentro de la ficha (≈880 px) deben caber las 7 sin barra horizontal. */}
@@ -101,10 +134,10 @@ export default function HistorialPuestosBloque({
                   <td style={celda}><span className="truncate" title={f.contrato}>{f.contrato || '—'}</span></td>
                   <td style={celda}><span className="truncate" title={f.puesto}>{f.puesto}</span></td>
                   <td style={celda} title={f.desdeAproximado ? 'Fecha aproximada: se dedujo de sus horarios' : undefined}>
-                    {diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> aprox.</span>}
+                    {diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> estimada</span>}
                   </td>
                   <td style={celda}>{f.hasta ? diaLegible(f.hasta) : <span style={{ color: '#2f855a', fontWeight: 600 }}>Sigue</span>}</td>
-                  <td style={celda}>{duracionLegible(f.desde, f.hasta)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> aprox.</span>}</td>
+                  <td style={celda}>{duracionLegible(f.desde, f.hasta)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> estimada</span>}</td>
                   {puedeEditar && (
                     <td className="col-acciones" style={{ ...celda, whiteSpace: 'nowrap' }}>
                       <button type="button" className="btn-secondary" style={botonIcono} onClick={() => setEditando(f)} aria-label={`Corregir las fechas de ${f.puesto}`} title="Corregir las fechas">
