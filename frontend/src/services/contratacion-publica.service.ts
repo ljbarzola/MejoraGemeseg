@@ -410,7 +410,11 @@ export const updateCodigoTurno = (
   }>,
 ): Promise<CPCodigoTurno> => api.patch(`${BASE}/codigos-turno/${id}`, data).then((r) => r.data);
 
-export const deleteCodigoTurno = (id: number) => api.delete(`${BASE}/codigos-turno/${id}`);
+export interface UsoCodigoTurno { id: number; codigo: string; nombre: string; celdas: number; horarios: number; puestos: number; patrones: number }
+export const getUsoCodigoTurno = (id: number): Promise<UsoCodigoTurno> => api.get(`${BASE}/codigos-turno/${id}/uso`).then((r) => r.data);
+/** `reemplazarPor`: id del código al que pasan los horarios que usan el que se borra. */
+export const deleteCodigoTurno = (id: number, reemplazarPor?: number | null) =>
+  api.delete(`${BASE}/codigos-turno/${id}`, { params: reemplazarPor ? { reemplazarPor } : undefined });
 
 // ==================== HORARIOS MENSUALES ====================
 
@@ -477,8 +481,12 @@ export const generarPatronHorario = (
 
 export const cambiarEstadoHorario = (
   id: number,
-  data: { estado: string; motivoRechazo?: string },
+  data: { estado: string; motivoRechazo?: string; motivo?: string },
 ): Promise<CPHorarioMensual> => api.patch(`${BASE}/horarios/${id}/estado`, data).then((r) => r.data);
+
+/** Guardias que aparecen en dos puestos el mismo día dentro de un horario (solo aviso). */
+export interface ChoqueGuardia { cedula: string; nombre: string; dias: number; fechas: string[]; puestos: string[] }
+export const getChoquesHorario = (id: number): Promise<ChoqueGuardia[]> => api.get(`${BASE}/horarios/${id}/choques`).then((r) => r.data);
 
 export const getHorarioPdfBlob = (id: number): Promise<Blob> =>
   api.get(`${BASE}/horarios/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data);

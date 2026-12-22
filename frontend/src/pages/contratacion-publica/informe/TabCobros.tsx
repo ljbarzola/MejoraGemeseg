@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
-import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import { AREA_DEL_PASO, COLOR_ESTADO, ETIQUETA_ESTADO, diasTxt } from '../../../components/contratacion-publica/cobros/cobrosComun';
 import { getCobrosDetenidos, type CobrosPendientes, type ItemCobro, type PasoCobro } from '../../../services/contratacion-publica.service';
 import { BotonIr, plural, type NavCP } from './informeComun';
@@ -102,7 +103,7 @@ export function TabCur({ nav }: { nav: NavCP }) {
             </span>
           </div>
         )}
-        <TablaFiltrable filas={filas} columnas={columnas} clave={(f) => `${f.contratoId}|${f.mes}|${f.paso}`} vacio="Todo al día: ningún mes espera su siguiente paso." titulo="Meses detenidos" altoMax="min(440px, 58vh)" />
+        <TablaFiltrableColumnas claveColumnas="cp-informe-meses-detenidos" filas={filas} columnas={columnas} clave={(f) => `${f.contratoId}|${f.mes}|${f.paso}`} vacio="Todo al día: ningún mes espera su siguiente paso." titulo="Meses detenidos" altoMax="min(440px, 58vh)" />
         <details className="cp3-plegable" style={{ marginTop: 12 }}>
           <summary>Cómo se calcula</summary>
           <div className="cp3-plegable-cuerpo">

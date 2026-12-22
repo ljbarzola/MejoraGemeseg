@@ -24,6 +24,8 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { normalizar } from '../../utils/columnFilters';
 import { mensajeError } from '../../utils/entregasCp';
 import SubirBitacoraModal from './bitacoras/SubirBitacoraModal';
@@ -346,7 +348,12 @@ export default function PuestosHoy() {
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('OPERACIONES');
-  const tablaRef = useResizableColumns('operaciones-hoy');
+  // «Columnas»: el puesto va siempre; el resto lo elige cada persona.
+  const columnasHoy = [{ key: 'estado', label: 'Estado' }, { key: 'quien', label: 'Quién está' }, { key: 'novedad', label: 'Novedad' }];
+  const prefsHoy = useColumnPreferences('op-hoy-v1', ['estado', 'quien', 'novedad']);
+  const ver = (k: string) => prefsHoy.visible.includes(k);
+  const nColsHoy = 2 + prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k)).length;
+  const tablaRef = useResizableColumns('op-hoy-v1');
   const [datos, setDatos] = useState<PuestosDelDia | null>(null);
   const [fecha, setFecha] = useState(() => hoyEcuador());
   // Públicos, privados o todos. Se filtra aquí con lo que ya llegó: las cifras de arriba se recalculan con lo que se ve.
@@ -542,6 +549,14 @@ export default function PuestosHoy() {
                 value={buscar}
                 onChange={(e) => setBuscar(e.target.value)}
               />
+              <ColumnPickerMenu
+                columns={columnasHoy}
+                visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
+                pinned={prefsHoy.pinned}
+                maxPinned={prefsHoy.maxPinned}
+                fixedLabel="Puesto"
+                onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+              />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             </div>
           </div>
@@ -556,22 +571,23 @@ export default function PuestosHoy() {
           <table className="tasks-table resizable-table ph-tabla" ref={tablaRef} data-fijas="0">
             <thead>
               <tr>
-                <th style={{ width: '15%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>
+                {ver('estado') && <th style={{ width: '15%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>}
                 <th style={{ width: '24%' }}>Puesto <ColumnFilter cf={cf} col="contrato" /></th>
-                <th>Quién está <ColumnFilter cf={cf} col="quien" /></th>
-                <th className="ph-th-novedad" style={{ width: 96 }}>Novedad</th>
+                {ver('quien') && <th>Quién está <ColumnFilter cf={cf} col="quien" /></th>}
+                {ver('novedad') && <th className="ph-th-novedad" style={{ width: 96 }}>Novedad</th>}
                 <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
               {grupos.length === 0 && (
-                <FilaSinResultados columnas={5} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
+                <FilaSinResultados columnas={nColsHoy + 1} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
               )}
               {grupos.map((g) => {
-                const enOrden = g.filas.filter((f) => f.estado.tono === 'verde').length;
+                // Un puesto «con reemplazo» también está atendido: cuenta como en orden (el color sigue siendo ámbar para que se vea que hubo una falta).
+                const enOrden = g.filas.filter((f) => f.estado.tono === 'verde' || f.estado.clave === 'cubierta').length;
                 return [
                   <tr className="ph-grupo" key={`g${g.contratoId}`}>
-                    <td colSpan={5}>
+                    <td colSpan={nColsHoy + 1}>
                       <div className="ph-grupo-linea">
                         <span className="ph-grupo-nombre">
                           <Link to={`/operaciones/contratos/${g.contratoId}`} className="enlace-tabla">{g.entidadNombre} · Contrato n.º {g.contratoNumero}</Link>
@@ -588,10 +604,12 @@ export default function PuestosHoy() {
                     const horarioTexto = horario.join(' · ');
                     return (
                       <tr key={p.puestoId} className="ph-fila">
-                        <td className={`ph-estado-td ph-fila--${estado.tono}`}>
-                          <Insignia tono={estado.tono} Icon={estado.Icon} texto={estado.texto} grande />
-                        </td>
-                        <td>
+                        {ver('estado') && (
+                          <td className={`ph-estado-td ph-fila--${estado.tono}`}>
+                            <Insignia tono={estado.tono} Icon={estado.Icon} texto={estado.texto} grande />
+                          </td>
+                        )}
+                        <td className={ver('estado') ? undefined : `ph-estado-td ph-fila--${estado.tono}`}>
                           <div className="ph-clamp2 ph-puesto-nombre" title={p.puestoNombre}>{p.puestoNombre}</div>
                           {horario.length > 0 && (
                             <div className="ph-puesto-sub ph-horario" title={horarioTexto}>
@@ -601,8 +619,8 @@ export default function PuestosHoy() {
                             </div>
                           )}
                         </td>
-                        <td data-label="Quién está"><QuienEsta f={f} esHoy={esHoy} onRegistrar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setFalta({ puesto: p, guardia: g }) : undefined} onBuscar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } }) : undefined} /></td>
-                        <td className="ph-novedad-td" data-label="Novedad"><Novedad f={f} /></td>
+                        {ver('quien') && <td data-label="Quién está"><QuienEsta f={f} esHoy={esHoy} onRegistrar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setFalta({ puesto: p, guardia: g }) : undefined} onBuscar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } }) : undefined} /></td>}
+                        {ver('novedad') && <td className="ph-novedad-td" data-label="Novedad"><Novedad f={f} /></td>}
                         <td className="col-acciones col-acciones--ancha">
                           <div className="ph-acciones">
                             {principal === 'bitacora' && (

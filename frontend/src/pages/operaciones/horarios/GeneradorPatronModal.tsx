@@ -382,12 +382,17 @@ export default function GeneradorPatronModal({
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', marginTop: '10px' }}>
+                {!previewResult && !loadingPreview && !generando && (
+                  <span role="note" style={{ fontSize: '0.8rem', color: '#975a16', marginRight: 'auto' }}>Para poder generar, completa la secuencia y el primer día: se arma la vista previa y se habilita el botón.</span>
+                )}
+                {loadingPreview && <span style={{ fontSize: '0.8rem', color: '#718096', marginRight: 'auto' }}>Armando la vista previa…</span>}
                 <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
                 <button
                   type="button"
                   className="auth-btn"
                   disabled={!previewResult || loadingPreview || generando}
+                  title={!previewResult ? 'Se habilita cuando la vista previa está lista' : undefined}
                   onClick={handleGenerarClick}
                 >
                   {generando ? 'Generando...' : 'Generar y aplicar'}

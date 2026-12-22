@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { createContrato, updateContrato, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPContrato, CPEntidadPublica } from '../../../types/contratacion-publica';
 import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import DateInput from '../../../components/common/DateInput';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
@@ -212,15 +213,15 @@ export default function ContratoFormModal({
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Emisión de la orden</label>
+                <label>Emisión de la orden<AyudaTermino termino="Emisión" texto="El día en que la entidad emitió la orden de compra o el contrato." /></label>
                 <DateInput value={fechaEmision} onChange={setFechaEmision} />
               </div>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Aceptación</label>
+                <label>Aceptación<AyudaTermino termino="Aceptación" texto="El día en que Gemeseg aceptó la orden (por ejemplo, en el portal de compras públicas)." /></label>
                 <DateInput value={fechaAceptacion} onChange={setFechaAceptacion} />
               </div>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Suscripción</label>
+                <label>Suscripción<AyudaTermino termino="Suscripción" texto="El día en que se firmó el contrato." /></label>
                 <DateInput value={fechaSuscripcion} onChange={setFechaSuscripcion} />
               </div>
               <div className="form-group" style={{ flex: '1 1 120px' }}>

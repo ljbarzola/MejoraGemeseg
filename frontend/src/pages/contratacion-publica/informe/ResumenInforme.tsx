@@ -77,7 +77,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
           <span className="dash-kpi-d" title={`«Con servicio en ${mesTxt}»: tuvieron al menos un día de servicio este mes. «Vigentes al ${diaMes(k.vigencia.corte)}»: siguen en pie ese día; las demás terminaron antes o empiezan después.`}>{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {inf.servicio.ordenes} vigentes al {diaMes(k.vigencia.corte)}{inf.servicio.fueraDelCorte > 0 ? `, ${inf.servicio.fueraDelCorte} solo parte del mes` : ''}</span>
           <span className="cp3-ir">Ver en Contratos</span>
         </button>
-        <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })}>
+        <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })} title="Meses de órdenes que ya pasaron el plazo sin el siguiente paso del cobro: factura, CUR (el comprobante de la entidad que permite cobrar) o el pago.">
           <span className="dash-kpi-t">Cobros detenidos</span>
           <span className="dash-kpi-v">{detenidos ? dinero(valorDetenido) : '—'}</span>
           <span className="dash-kpi-d">{!detenidos ? 'Cargando…' : detenidos.length === 0 ? 'Todo al día' : `${plural(conMonto, 'mes', 'meses')} con monto${porConfirmar ? ` · ${porConfirmar} por confirmar monto (CUR pendiente)` : ''}`}</span>

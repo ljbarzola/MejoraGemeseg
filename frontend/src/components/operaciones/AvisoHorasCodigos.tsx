@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock } from 'lucide-react';
 import { getCodigosTurno } from '../../services/contratacion-publica.service';
+import { faltaHoraDeCodigo } from '../../utils/codigosTurno';
 
 /**
  * Aviso para el equipo de Operaciones (2026-11-16): los códigos de turno que trabajan en el puesto (D, N, D/8…)
@@ -15,7 +16,7 @@ export default function AvisoHorasCodigos({ enConfiguracion = false }: { enConfi
 
   useEffect(() => {
     getCodigosTurno()
-      .then((cs) => setFaltan(cs.filter((c) => c.activo !== false && !c.esDescanso && !c.esCustodia && (!c.horaInicio || !c.horaFin)).map((c) => c.codigo)))
+      .then((cs) => setFaltan(cs.filter((c) => c.activo !== false && faltaHoraDeCodigo(c)).map((c) => c.codigo)))
       .catch(() => setFaltan([]));
   }, []);
 

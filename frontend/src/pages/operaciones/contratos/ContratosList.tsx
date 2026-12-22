@@ -200,6 +200,7 @@ export default function ContratosList() {
             visible={columnPrefs.visible}
             pinned={columnPrefs.pinned}
             maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Número"
             onApply={async (keys, fijas) => {
               const guardado = await columnPrefs.set(keys, fijas);
               if (!guardado) setError('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');

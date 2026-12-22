@@ -244,15 +244,24 @@ describe('CPHorariosService', () => {
       );
     });
 
-    it('rejects any transition out of APROBADO (terminal)', async () => {
+    it('un horario aprobado solo se puede reabrir (a Borrador) y pidiendo el motivo', async () => {
       prisma.cPHorarioMensual.findFirst.mockResolvedValue(
         makeHorario({ estado: 'APROBADO' }),
       );
 
       await expect(
-        service.cambiarEstado(1, { estado: 'BORRADOR' }, 1),
+        service.cambiarEstado(1, { estado: 'ENVIADO' }, 1),
       ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.cambiarEstado(1, { estado: 'BORRADOR' }, 1),
+      ).rejects.toThrow(/motivo/);
       expect(prisma.cPHorarioMensual.update).not.toHaveBeenCalled();
+
+      prisma.cPHorarioMensual.update.mockResolvedValue({});
+      await service.cambiarEstado(1, { estado: 'BORRADOR', motivo: 'Cambió el guardia del 15' }, 1);
+      expect(prisma.cPHorarioMensual.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ estado: 'BORRADOR', aprobadoAt: null }) }),
+      );
     });
 
     it('throws NotFoundException when the horario does not belong to the company', async () => {

@@ -313,6 +313,8 @@ export interface CPHorarioMensual {
   /** Quién envió / aprobó (2026-12-14). null en horarios anteriores a ese cambio. */
   enviadoPor?: { id: number; nombre: string } | null;
   aprobadoPor?: { id: number; nombre: string } | null;
+  /** Por qué se reabrió un horario que ya estaba aprobado (se borra al volver a enviarlo). */
+  motivoReapertura?: string | null;
   createdBy: number;
   createdAt: string;
   updatedAt: string;

@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { SinDatos, Tarjeta } from '../../../components/ventas/dashboard/DashboardBits';
-import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import { SeccionCP } from '../../../components/contratacion-publica/GraficosCP';
 import { getInventarioCP } from '../../../services/inventario.service';
 import type { InventarioCP, InventarioCPContrato } from '../../../types/inventario';
@@ -132,7 +133,8 @@ export function TabInventario({ nav }: { nav: NavCP }) {
           {datos.contratos.length === 0 ? (
             <SinDatos texto={hayFiltros ? 'No hay armas entregadas en contratos con estos filtros.' : 'Todavía no hay armas entregadas en contratos.'} />
           ) : (
-            <TablaFiltrable
+            <TablaFiltrableColumnas
+              claveColumnas="cp-informe-inventario"
               filas={datos.contratos}
               columnas={columnas}
               clave={(c) => c.contratoId}

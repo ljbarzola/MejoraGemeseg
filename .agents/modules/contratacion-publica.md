@@ -329,3 +329,8 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
   - Nombre de contrato en Inventario: siempre la entidad (una sola fuente).
 - Dashboard de CP: solo se corrigieron esas cifras y los selectores nativos (por `SelectorPropio`). Propuestas (NO hechas, a revisar con calma por Leidy): 3 cifras clave arriba de cada pestaña; menos bloques por pestaña.
 - `CPPageHeader` ahora carga `operaciones-flotantes.css` (las pantallas de CP tenían la marca pero no la regla); los avisos `.cp3-avisos` dejan libre el borde derecho (84 px) para que «Completar» no quede bajo los botones flotantes.
+
+## Ronda 4 (2026-12-22)
+- Una sola variación para el «$ del mes» en «Órdenes y entidades» (sin región elegida usa la misma cuenta que Resumen y la tabla por región, contra lo facturado el mes anterior); con región, la de las órdenes de esa región.
+- `components/contratacion-publica/TablaFiltrableColumnas.tsx`: `TablaFiltrable` con «Columnas» (preferencias por cuenta, primera columna fija). Se usa en Facturación por entidad y mes, Órdenes del mes, Meses detenidos, Inventario por contrato y Órdenes por provincia.
+- «Cobros detenidos» explica en su `title` qué es el CUR. Fechas Emisión / Aceptación / Suscripción del contrato llevan ayuda `AyudaTermino`.

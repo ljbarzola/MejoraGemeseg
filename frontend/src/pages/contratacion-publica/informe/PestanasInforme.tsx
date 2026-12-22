@@ -3,6 +3,7 @@ import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import { KpiFila, SinDatos, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import { ColumnasApiladas, ColumnasMes, EvolucionCartera, LineaValor, RankingCP, Reparto, SeccionCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
 import MapaProvinciasCP, { type ProvinciaMapa } from '../../../components/contratacion-publica/MapaProvinciasCP';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -103,7 +104,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
         hint={`Reparto calculado con las órdenes por días de servicio. Con asterisco: la orden empezó o terminó a mitad de mes.${inf.enCurso ? ` ${soloMes(inf.mes)} es una proyección.` : ''}`}
         accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
       >
-        <TablaFiltrable filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
+        <TablaFiltrableColumnas claveColumnas="cp-informe-matriz" filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
       </Tarjeta>
 
       <div id="entidades-activas">
@@ -112,7 +113,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
           hint={`${plural(inf.resumenMes.contratos, 'orden', 'órdenes')} · ${dinero(inf.kpis.mes.prorrateado)} calculado con las órdenes por días de servicio.`}
           accion={<BotonIr onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>Ver en Contratos</BotonIr>}
         >
-          <TablaFiltrable filas={inf.resumenMes.activos} columnas={COLS_ACTIVAS} clave={(x) => x.id} vacio="Sin órdenes con servicio en este mes." titulo="Órdenes del mes" />
+          <TablaFiltrableColumnas claveColumnas="cp-informe-ordenes-mes" filas={inf.resumenMes.activos} columnas={COLS_ACTIVAS} clave={(x) => x.id} vacio="Sin órdenes con servicio en este mes." titulo="Órdenes del mes" />
         </Tarjeta>
       </div>
     </div>
@@ -375,7 +376,11 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
   const verEntidades = (ids: number[], que: string) => nav.entidades(ids, queFiltros(nav, que));
   const verOrdenes = (ids: number[], que: string) => nav.contratos(ids, queFiltros(nav, que));
   const varEnt = ant.entidades ? ((r.entidades - ant.entidades) / ant.entidades) * 100 : null;
-  const varVal = ant.prorrateado ? ((r.prorrateado - ant.prorrateado) / ant.prorrateado) * 100 : null;
+  // Una sola cuenta para el $ del mes (2026-12-22): sin región elegida es la misma de «Facturación de …» del Resumen y del total de la tabla por región
+  // (contra lo facturado el mes anterior), para que el mismo monto no muestre dos variaciones distintas en el mismo Dashboard.
+  const varVal = !nav.region && inf.kpis.mes.facturado != null
+    ? inf.kpis.mes.variacionPct
+    : ant.prorrateado ? ((r.prorrateado - ant.prorrateado) / ant.prorrateado) * 100 : null;
   const previo = mesAbrev(ant.mes);
 
   return (

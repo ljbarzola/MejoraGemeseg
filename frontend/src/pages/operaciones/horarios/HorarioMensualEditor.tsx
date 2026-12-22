@@ -9,6 +9,8 @@ import {
   reemplazarCeldasPuestoHorario,
   intercambiarTurnoHorario,
   cambiarEstadoHorario,
+  getChoquesHorario,
+  type ChoqueGuardia,
   getHorarioPdfBlob,
   getHorarioExcelBlob,
   deleteHorario,
@@ -46,7 +48,7 @@ const TRANSICIONES: Record<string, string[]> = {
   BORRADOR: ['ENVIADO'],
   ENVIADO: ['APROBADO', 'RECHAZADO'],
   RECHAZADO: ['BORRADOR'],
-  APROBADO: [],
+  APROBADO: ['BORRADOR'], // se reabre con un motivo (botón «Reabrir»)
 };
 
 function formatFechaCorta(fecha: string): string {
@@ -117,6 +119,11 @@ export default function HorarioMensualEditor() {
   const [cambiandoEstado, setCambiandoEstado] = useState(false);
   const [motivoRechazo, setMotivoRechazo] = useState('');
   const [showRechazarForm, setShowRechazarForm] = useState(false);
+  const [motivoReabrir, setMotivoReabrir] = useState('');
+  const [showReabrirForm, setShowReabrirForm] = useState(false);
+  const [errorReabrir, setErrorReabrir] = useState('');
+  // Guardias que aparecen en dos puestos el mismo día (solo aviso: puede ser un doble turno real).
+  const [choques, setChoques] = useState<ChoqueGuardia[]>([]);
   const [confirmandoEstado, setConfirmandoEstado] = useState<string | null>(null);
 
   const [showIntercambio, setShowIntercambio] = useState(false);
@@ -142,6 +149,7 @@ export default function HorarioMensualEditor() {
     getHorario(horarioId)
       .then(async (h) => {
         setHorario(h);
+        getChoquesHorario(h.id).then(setChoques).catch((err) => { console.error(err); setChoques([]); });
         const [p, c] = await Promise.all([getPuestosByContrato(h.contratoId), getCodigosTurno()]);
         setPuestos(p);
         setCodigos(c);
@@ -311,9 +319,15 @@ export default function HorarioMensualEditor() {
     setCambiandoEstado(true);
     setError('');
     try {
-      await cambiarEstadoHorario(horario.id, { estado: nuevoEstado, motivoRechazo: nuevoEstado === 'RECHAZADO' ? motivoRechazo : undefined });
+      await cambiarEstadoHorario(horario.id, {
+        estado: nuevoEstado,
+        motivoRechazo: nuevoEstado === 'RECHAZADO' ? motivoRechazo : undefined,
+        motivo: horario.estado === 'APROBADO' && nuevoEstado === 'BORRADOR' ? motivoReabrir.trim() : undefined,
+      });
       setShowRechazarForm(false);
+      setShowReabrirForm(false);
       setMotivoRechazo('');
+      setMotivoReabrir('');
       load();
     } catch (err: any) {
       setError(err.response?.data?.message || 'No se pudo cambiar el estado del horario.');
@@ -399,9 +413,14 @@ export default function HorarioMensualEditor() {
                 <XCircle size={16} /> Rechazar
               </button>
             )}
-            {permitidas.includes('BORRADOR') && (
+            {permitidas.includes('BORRADOR') && horario.estado !== 'APROBADO' && (
               <button className="btn-secondary" disabled={cambiandoEstado} onClick={() => setConfirmandoEstado('BORRADOR')}>
                 <RotateCcw size={16} /> Volver a Borrador
+              </button>
+            )}
+            {permitidas.includes('BORRADOR') && horario.estado === 'APROBADO' && puedeEscribir && (
+              <button className="btn-secondary" disabled={cambiandoEstado} onClick={() => { setErrorReabrir(''); setShowReabrirForm((v) => !v); }} title="Volver a editar un horario ya aprobado; después hay que pedir la aprobación otra vez">
+                <RotateCcw size={16} /> Reabrir
               </button>
             )}
           </>
@@ -426,6 +445,38 @@ export default function HorarioMensualEditor() {
         <div data-testid="horario-quien-aprobo" style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginBottom: '16px', fontSize: '0.82rem', color: '#276749' }}>
           {textoEnviadoPor(horario) && <span style={{ color: '#2b6cb0' }}>{textoEnviadoPor(horario)}</span>}
           {textoAprobadoPor(horario) && <strong>{textoAprobadoPor(horario)}</strong>}
+        </div>
+      )}
+
+      {horario.estado === 'BORRADOR' && horario.motivoReapertura && (
+        <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: '0.84rem' }}>
+          Este horario estaba aprobado y se reabrió: «{horario.motivoReapertura}». Cuando termines los cambios, pide la aprobación otra vez.
+        </div>
+      )}
+
+      {choques.length > 0 && (
+        <div role="note" data-testid="horario-choques" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '10px 14px', marginBottom: 16, fontSize: '0.84rem', lineHeight: 1.5 }}>
+          <strong>{choques.length === 1 ? 'Un guardia aparece' : `${choques.length} guardias aparecen`} en dos puestos el mismo día:</strong>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {choques.slice(0, 6).map((c) => (
+              <li key={c.cedula}>{c.nombre}: {c.dias} {c.dias === 1 ? 'día' : 'días'} entre {c.puestos.map((p) => `«${p}»`).join(' y ')} (por ejemplo, {c.fechas.slice(0, 3).map((f) => f.slice(8, 10) + '/' + f.slice(5, 7)).join(', ')})</li>
+            ))}
+          </ul>
+          <div style={{ marginTop: 4, color: '#9c4221' }}>Puedes guardar igual: puede ser un doble turno real. Es solo para que lo revises.</div>
+        </div>
+      )}
+
+      {showReabrirForm && (
+        <div className="admin-section" style={{ marginBottom: '16px' }}>
+          <div className="form-group">
+            <label htmlFor="motivo-reabrir">¿Por qué se reabre este horario aprobado? *</label>
+            <textarea id="motivo-reabrir" value={motivoReabrir} onChange={(e) => { setMotivoReabrir(e.target.value); setErrorReabrir(''); }} rows={2} placeholder="Ej: cambió el guardia del 15 al 20" />
+          </div>
+          {errorReabrir && <div className="form-error">{errorReabrir}</div>}
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <button className="btn-secondary" onClick={() => setShowReabrirForm(false)}>Cancelar</button>
+            <button className="auth-btn" disabled={cambiandoEstado} onClick={() => { if (motivoReabrir.trim().length < 3) { setErrorReabrir('Escribe el motivo para poder reabrirlo.'); return; } setConfirmandoEstado('BORRADOR'); }}>Reabrir horario</button>
+          </div>
         </div>
       )}
 

@@ -235,3 +235,8 @@
   .sv-sup-cifra:nth-of-type(2) { justify-self: start; }
 }
 .sv-evo-b > em { z-index: 2; background: #fff; padding: 0 3px; border-radius: 4px; }
+
+/* Puestos sin supervisor (2026-12-22): lista propia + botón; en pantallas angostas el botón baja a su propia línea en vez de salirse. */
+.sup-asignar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sup-asignar-lista { flex: 1 1 200px; min-width: 0; }
+.sup-asignar .auth-btn { flex: 0 0 auto; }

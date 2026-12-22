@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
 import ContratoEconomiaModal from './ContratoEconomiaModal';
 import EliminarContratoModal from './EliminarContratoModal';
 import EliminarPuestoModal from './EliminarPuestoModal';
+import '../../../components/operaciones/puestos-tarjetas.css';
 import AyudaTermino from '../../../components/common/AyudaTermino';
 import AvisoExito from '../inventario/AvisoExito';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
@@ -33,6 +34,8 @@ import { ESTADO_HORARIO_LABEL } from '../../../types/contratacion-publica';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
+import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
+import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
@@ -90,6 +93,9 @@ const sePuedeReintentar = (err: any) => {
   return !estado || estado >= 500;
 };
 
+// Ancho inicial de cada columna de la tabla de puestos (el título completo debe verse; cada persona puede cambiarlo arrastrando el borde).
+const ANCHO_COL_PUESTO: Record<string, number> = { puesto: 170, jornada: 92, turnos: 170, guardiasDia: 104, plantilla: 112, asignados: 112, ultimaVisita: 112, armas: 150 };
+
 const TITULOS_COL_PUESTO: Record<string, string> = {
   guardiasDia: 'Guardias que deben estar trabajando cada día (la suma de los guardias de cada turno)',
   asignados: 'Guardias que hoy están asignados a este puesto',
@@ -125,6 +131,16 @@ export default function ContratoDetail() {
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [puestos, setPuestos] = useState<CPPuestoServicio[]>([]);
+  // Filtro y orden en la cabecera de cada columna de la tabla de puestos (como las demás tablas de la app).
+  const cfPuestos = useColumnFilters<CPPuestoServicio>(puestos, [
+    { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.nombre },
+    { key: 'jornada', etiqueta: 'Jornada', tipo: 'valores', getValues: (p) => (p.tipoTurno ? { valor: p.tipoTurno, etiqueta: p.tipoTurno } : null) },
+    { key: 'turnos', etiqueta: 'Turnos', tipo: 'texto', getValue: (p) => textoTurnos(p.turnos) },
+    { key: 'guardiasDia', etiqueta: 'Guardias por día', tipo: 'numero', getValue: (p) => p.guardiasSimultaneosRequeridos },
+    { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'numero', getValue: (p) => p.cantidadGuardias },
+    { key: 'asignados', etiqueta: 'Asignados', tipo: 'numero', getValue: (p) => p.guardias?.length ?? 0 },
+    { key: 'ultimaVisita', etiqueta: 'Última visita', tipo: 'fecha', soloDia: true, getValue: (p) => (p.ultimaVisita ? String(p.ultimaVisita).slice(0, 10) : null) },
+  ]);
   // Armas y equipo de cada puesto (solo en Operaciones; si no se puede leer, se avisa en su pestaña).
   const [inventarioPuestos, setInventarioPuestos] = useState<InventarioDePuesto[]>([]);
   const [cargandoInventario, setCargandoInventario] = useState(false);
@@ -385,6 +401,48 @@ export default function ContratoDetail() {
   // Mismo estado que en la lista y en el Dashboard (vigente, por iniciar, terminado, sin fechas).
   const estadoVisible = estadoDeContrato(contrato);
 
+  // Contenido de cada celda de la tabla de puestos; las tarjetas del celular usan el mismo, así no se desfasan.
+  const valorPuesto = (p: CPPuestoServicio, key: string): ReactNode => {
+    switch (key) {
+                            case 'jornada': return p.tipoTurno;
+                            case 'turnos': return <span style={{ fontSize: '0.82rem' }}>{textoTurnos(p.turnos) || (
+                puedeEditar
+                  ? <button type="button" className="enlace-tabla" title="Este puesto no tiene turnos: sin ellos no se calcula la cobertura. Pulsa para definirlos." style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: '#c05621' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); }}>Sin turnos: definir</button>
+                  : <span style={{ color: '#c05621' }}>Sin turnos definidos</span>
+              )}</span>;
+                            case 'guardiasDia': return p.guardiasSimultaneosRequeridos;
+                            case 'plantilla': return p.cantidadGuardias;
+                            case 'asignados': return (
+                              <>
+                                {puedeEditar ? (
+                                  <button type="button" className="enlace-tabla" title="Ver y asignar los guardias de este puesto" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                                    {p.guardias?.length || 0}
+                                  </button>
+                                ) : (p.guardias?.length || 0)}
+                              </>
+                            );
+                            case 'ultimaVisita': return <span style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{p.ultimaVisita ? formatFecha(p.ultimaVisita) : <span style={{ color: '#a0aec0' }}>Sin visitas</span>}</span>;
+                            case 'armas': return (
+                              <>
+                                {(() => {
+                                  const inv = inventarioPuestos.find((x) => x.puestoId === p.id);
+                                  if (!inv || (inv.totalArmas === 0 && inv.totalEquipo === 0)) return <span style={{ color: '#a0aec0' }}>—</span>;
+                                  return (
+                                    <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }} onClick={() => { setEnfocarPuesto(p.id); setTab('INVENTARIO'); }}>
+                                      {[
+                                        inv.totalArmas > 0 ? `${inv.totalArmas} ${inv.totalArmas === 1 ? 'arma' : 'armas'}` : null,
+                                        inv.chalecos > 0 ? `${inv.chalecos} ${inv.chalecos === 1 ? 'chaleco' : 'chalecos'}` : null,
+                                        inv.municion + inv.otroEquipo > 0 ? `${inv.municion + inv.otroEquipo} de otro equipo y munición` : null,
+                                      ].filter(Boolean).join(' · ')}
+                                    </button>
+                                  );
+                                })()}
+                              </>
+                            );
+      default: return null;
+    }
+  };
+
   return (
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
@@ -512,6 +570,7 @@ export default function ContratoDetail() {
                   visible={prefsPuestos.visible}
                   pinned={prefsPuestos.pinned}
                   maxPinned={prefsPuestos.maxPinned}
+                  fixedLabel="Puesto"
                   onApply={async (keys, fijas) => { await prefsPuestos.set(keys, fijas); }}
                 />
               )}
@@ -529,14 +588,17 @@ export default function ContratoDetail() {
             {puestos.length === 0 ? (
               <div className="empty-state">No hay puestos de servicio creados para este contrato.</div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <>
+              <ChipsFiltros cf={cfPuestos} />
+              <div className="tasks-table-wrapper tabla-puestos-escritorio">
                 <table className="tasks-table resizable-table" ref={tablaPuestosRef} data-fijas={prefsPuestos.fijas}>
                   <thead>
                     <tr>
-                      <th>Puesto</th>
+                      <th style={{ width: ANCHO_COL_PUESTO.puesto }}>Puesto <ColumnFilter cf={cfPuestos} col="puesto" orden={cfPuestos.ordenDe('puesto')} /></th>
                       {colsPuestosVisibles.map((c) => (
-                        <th key={c.key} title={TITULOS_COL_PUESTO[c.key]} style={{ whiteSpace: 'normal', lineHeight: 1.25 }}>
+                        <th key={c.key} title={TITULOS_COL_PUESTO[c.key]} style={{ whiteSpace: 'normal', lineHeight: 1.25, width: ANCHO_COL_PUESTO[c.key] }}>
                           {c.label}
+                          {c.key !== 'armas' && <ColumnFilter cf={cfPuestos} col={c.key} orden={cfPuestos.ordenDe(c.key)} />}
                           {c.key === 'plantilla' && <AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." />}
                         </th>
                       ))}
@@ -544,45 +606,11 @@ export default function ContratoDetail() {
                     </tr>
                   </thead>
                   <tbody>
-                    {puestos.map((p) => (
+                    {cfPuestos.filas.length === 0 && <FilaSinResultados columnas={colsPuestosVisibles.length + 1 + (puedeEditar ? 1 : 0)} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={cfPuestos.limpiar} />}
+                    {cfPuestos.filas.map((p) => (
                       <tr key={p.id}>
                         <td style={{ fontWeight: 600 }}>{p.nombre}</td>
-                        {colsPuestosVisibles.map((c) => {
-                          switch (c.key) {
-                            case 'jornada': return <td key={c.key}>{p.tipoTurno}</td>;
-                            case 'turnos': return <td key={c.key} style={{ fontSize: '0.82rem' }}>{textoTurnos(p.turnos) || <span style={{ color: '#a0aec0' }}>Sin definir</span>}</td>;
-                            case 'guardiasDia': return <td key={c.key}>{p.guardiasSimultaneosRequeridos}</td>;
-                            case 'plantilla': return <td key={c.key}>{p.cantidadGuardias}</td>;
-                            case 'asignados': return (
-                              <td key={c.key}>
-                                {puedeEditar ? (
-                                  <button type="button" className="enlace-tabla" title="Ver y asignar los guardias de este puesto" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
-                                    {p.guardias?.length || 0}
-                                  </button>
-                                ) : (p.guardias?.length || 0)}
-                              </td>
-                            );
-                            case 'ultimaVisita': return <td key={c.key} style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{p.ultimaVisita ? formatFecha(p.ultimaVisita) : <span style={{ color: '#a0aec0' }}>Sin visitas</span>}</td>;
-                            case 'armas': return (
-                              <td key={c.key}>
-                                {(() => {
-                                  const inv = inventarioPuestos.find((x) => x.puestoId === p.id);
-                                  if (!inv || (inv.totalArmas === 0 && inv.totalEquipo === 0)) return <span style={{ color: '#a0aec0' }}>—</span>;
-                                  return (
-                                    <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }} onClick={() => { setEnfocarPuesto(p.id); setTab('INVENTARIO'); }}>
-                                      {[
-                                        inv.totalArmas > 0 ? `${inv.totalArmas} ${inv.totalArmas === 1 ? 'arma' : 'armas'}` : null,
-                                        inv.chalecos > 0 ? `${inv.chalecos} ${inv.chalecos === 1 ? 'chaleco' : 'chalecos'}` : null,
-                                        inv.municion + inv.otroEquipo > 0 ? `${inv.municion + inv.otroEquipo} de otro equipo y munición` : null,
-                                      ].filter(Boolean).join(' · ')}
-                                    </button>
-                                  );
-                                })()}
-                              </td>
-                            );
-                            default: return null;
-                          }
-                        })}
+                        {colsPuestosVisibles.map((c) => <td key={c.key}>{valorPuesto(p, c.key)}</td>)}
                         {puedeEditar && <td className="col-acciones">
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
                           <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
@@ -603,6 +631,39 @@ export default function ContratoDetail() {
                   </tbody>
                 </table>
               </div>
+              {/* Celular: una tarjeta por puesto (la tabla de 8 columnas no cabe). */}
+              <div className="puestos-tarjetas">
+                {cfPuestos.filas.length === 0 && <div className="empty-state">No hay puestos que coincidan con los filtros.</div>}
+                {cfPuestos.filas.map((p) => (
+                  <div className="puesto-tarjeta" key={p.id}>
+                    <div className="puesto-tarjeta-titulo">{p.nombre}</div>
+                    <dl>
+                      {colsPuestosVisibles.map((c) => (
+                        <div className="puesto-tarjeta-fila" key={c.key}>
+                          <dt>{c.label}</dt>
+                          <dd>{valorPuesto(p, c.key)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {puedeEditar && (
+                      <div className="puesto-tarjeta-acciones">
+                        <button type="button" className="btn-secondary" onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                          <UserPlus size={14} /> Asignar guardias
+                        </button>
+                        <RowActionsMenu
+                          label={`Acciones de ${p.nombre}`}
+                          actions={[
+                            ...(!enCP ? [{ label: 'Dotación del puesto', icon: <ClipboardList size={15} />, hint: 'Lo que entrega Gemeseg y lo del cliente', onClick: () => setDotacionDe(p) }] : []),
+                            { label: 'Editar puesto', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); } },
+                            { label: 'Eliminar puesto', icon: <Trash2 size={15} />, danger: true, onClick: () => setConfirmandoEliminarPuesto(p) },
+                          ]}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              </>
             )}
           </div>
         )}

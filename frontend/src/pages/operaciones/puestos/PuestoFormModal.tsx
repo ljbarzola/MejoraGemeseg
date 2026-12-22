@@ -81,6 +81,9 @@ export default function PuestoFormModal({
   const [fichaClave, setFichaClave] = useState<string | null>(null);
   const [assignError, setAssignError] = useState('');
   const [assigning, setAssigning] = useState(false);
+  // Los guardias se asignan y se quitan al momento (no esperan al botón «Guardar»): se avisa con claridad y el botón de abajo pasa a «Cerrar».
+  const [avisoGuardia, setAvisoGuardia] = useState('');
+  const [cambioGuardias, setCambioGuardias] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null);
   // Dónde más está asignado cada guardia: al elegir uno que ya trabaja en otro puesto se avisa.
   const [enOtrosPuestos, setEnOtrosPuestos] = useState<{ cedula: string; puestoId: number; puesto: string; contrato: string }[]>([]);
@@ -162,9 +165,12 @@ export default function PuestoFormModal({
     }
     setAssigning(true);
     setAssignError('');
+    setAvisoGuardia('');
     try {
       const nueva = await asignarGuardiaPuesto(current.id, { cedula: nuevoGuardia.cedula, nombreGuardia: nuevoGuardia.nombre });
       setCurrent({ ...current, guardias: [...(current.guardias || []), nueva] });
+      setAvisoGuardia(`Asignado: ${nuevoGuardia.nombre}. Ya quedó guardado; no hace falta pulsar «Guardar cambios» para esto.`);
+      setCambioGuardias(true);
       setNuevoGuardia({ nombre: '', cedula: '' });
       onSaved();
     } catch (err: any) {
@@ -181,6 +187,8 @@ export default function PuestoFormModal({
     try {
       await removeGuardiaPuesto(current.id, guardiaId);
       setCurrent({ ...current, guardias: (current.guardias || []).filter((g) => g.id !== guardiaId) });
+      setAvisoGuardia('Guardia quitado del puesto. Ya quedó guardado.');
+      setCambioGuardias(true);
       onSaved();
     } catch (err: any) {
       setAssignError(err.response?.data?.message || 'No se pudo quitar el guardia.');
@@ -240,12 +248,12 @@ export default function PuestoFormModal({
                 Qué turnos tiene el puesto y cuántos guardias van en cada uno. {turnos.length > 0 && <>Mínimo por día: <strong>{minimoPorTurnos}</strong> guardia{minimoPorTurnos === 1 ? '' : 's'}.</>}
               </p>
               {turnos.map((t, i) => (
-                <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }}>
+                <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
                   <input type="text" value={t.nombre} onChange={(e) => cambiarTurno(i, { nombre: e.target.value })} placeholder="Nombre (Día, Noche…)" aria-label="Nombre del turno" style={{ flex: '1 1 auto', minWidth: 0 }} />
-                  <input type="text" inputMode="numeric" maxLength={5} placeholder="07:00" value={t.horaInicio ?? ''} onChange={(e) => cambiarTurno(i, { horaInicio: horaEscrita(e.target.value) })} aria-label="Desde (HH:MM)" title="Desde, en formato de 24 horas (HH:MM)" style={{ width: 78, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
+                  <input type="text" inputMode="numeric" maxLength={5} placeholder="07:00" value={t.horaInicio ?? ''} onChange={(e) => cambiarTurno(i, { horaInicio: horaEscrita(e.target.value) })} aria-label="Desde (HH:MM)" title="Desde, en formato de 24 horas (HH:MM)" style={{ width: 96, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
                   <span style={{ color: '#a0aec0' }}>a</span>
-                  <input type="text" inputMode="numeric" maxLength={5} placeholder="19:00" value={t.horaFin ?? ''} onChange={(e) => cambiarTurno(i, { horaFin: horaEscrita(e.target.value) })} aria-label="Hasta (HH:MM)" title="Hasta, en formato de 24 horas (HH:MM)" style={{ width: 78, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
-                  <input type="number" min={1} max={50} value={t.guardias} onChange={(e) => cambiarTurno(i, { guardias: Math.max(1, Number(e.target.value)) })} aria-label="Guardias en este turno" title="Guardias en este turno" style={{ width: 64, flex: 'none' }} />
+                  <input type="text" inputMode="numeric" maxLength={5} placeholder="19:00" value={t.horaFin ?? ''} onChange={(e) => cambiarTurno(i, { horaFin: horaEscrita(e.target.value) })} aria-label="Hasta (HH:MM)" title="Hasta, en formato de 24 horas (HH:MM)" style={{ width: 96, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
+                  <input type="number" min={1} max={50} value={t.guardias} onChange={(e) => cambiarTurno(i, { guardias: Math.max(1, Number(e.target.value)) })} aria-label="Guardias en este turno" title="Guardias en este turno" style={{ width: 84, flex: 'none' }} />
                   <span style={{ fontSize: '0.78rem', color: '#718096', flex: 'none' }}>guardia{t.guardias === 1 ? '' : 's'}</span>
                   <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar turno" aria-label="Quitar turno" onClick={() => setTurnos((ts) => ts.filter((_, j) => j !== i))}>
                     <Trash2 size={15} />
@@ -289,7 +297,9 @@ export default function PuestoFormModal({
                 Guardias asignados ({asignados.length})
               </h4>
 
+              <p style={{ fontSize: '0.8rem', color: '#718096', margin: '0 0 10px' }}>Los guardias se asignan y se quitan al momento; no esperan al botón «Guardar cambios».</p>
               {assignError && <div className="form-error">{assignError}</div>}
+              {avisoGuardia && <div role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#22543d', borderRadius: 8, padding: '8px 12px', fontSize: '0.84rem', marginBottom: 10 }}>{avisoGuardia}</div>}
 
               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', marginBottom: '14px', flexWrap: 'wrap' }}>
                 <div style={{ flex: '1 1 260px' }}>
@@ -308,6 +318,12 @@ export default function PuestoFormModal({
               {yaEn.length > 0 && (
                 <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', margin: '-4px 0 12px' }}>
                   {nuevoGuardia.nombre} ya está asignado en {yaEn.map((x) => `«${x.puesto}» (contrato ${x.contrato})`).join(' y ')}. Puedes asignarlo aquí también, pero revisa que no se cruce con ese horario.
+                </div>
+              )}
+
+              {asignados.length > 0 && asignados.length !== cantidadGuardias && (
+                <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', margin: '0 0 10px' }}>
+                  La plantilla del puesto es de {cantidadGuardias} {cantidadGuardias === 1 ? 'guardia' : 'guardias'} y hay {asignados.length} {asignados.length === 1 ? 'asignado' : 'asignados'}. {asignados.length < cantidadGuardias ? 'Faltan por asignar o baja la plantilla.' : 'Sube la plantilla o quita a alguien si no es lo que quieres.'}
                 </div>
               )}
 
@@ -332,7 +348,7 @@ export default function PuestoFormModal({
           )}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
+          <button type="button" className="btn-secondary" onClick={cerrar}>{cambioGuardias ? 'Cerrar' : 'Cancelar'}</button>
           <button type="submit" form="puesto-form" className="auth-btn" disabled={saving}>
             {saving ? 'Guardando...' : current ? 'Guardar Cambios' : 'Crear Puesto'}
           </button>
