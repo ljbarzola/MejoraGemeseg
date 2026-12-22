@@ -29,7 +29,7 @@ export default function OperacionesPageHeader({
   useValidacionPropia();
   return (
     // `display: contents`: el envoltorio solo marca la página (ver operaciones-flotantes.css), no cambia el diseño.
-    <div data-op-pagina={eyebrow === 'Operaciones' ? '' : undefined} style={{ display: 'contents' }}>
+    <div data-op-pagina="" style={{ display: 'contents' }}>
       <PageHeader
         eyebrow={eyebrow}
         title={title}

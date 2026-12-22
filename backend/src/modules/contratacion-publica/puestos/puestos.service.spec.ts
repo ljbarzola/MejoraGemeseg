@@ -104,3 +104,64 @@ describe('CPPuestosService: quitar guardia y turnos por reasignar', () => {
     expect(prisma.$queryRaw).not.toHaveBeenCalled();
   });
 });
+
+// Eliminar un puesto (revisión 2026-12-22): hay que escribir su nombre y lo entregado vuelve al rastrillo antes de borrar.
+describe('CPPuestosService: eliminar un puesto con lo que tiene dentro', () => {
+  const puesto = { id: 5, nombre: 'Garita norte', contrato: { numero: 'CE-1', entidad: { nombre: 'Entidad X' } } };
+  let prisma: any;
+  let inventario: { entregadoEnPuestos: jest.Mock; devolverTodoDePuesto: jest.Mock };
+  let service: CPPuestosService;
+
+  beforeEach(() => {
+    prisma = {
+      cPPuestoServicio: { findFirst: jest.fn().mockResolvedValue(puesto), delete: jest.fn().mockResolvedValue({ id: 5 }) },
+      cPPuestoGuardia: { count: jest.fn().mockResolvedValue(3) },
+      user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Admin' }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ dias: 4, horarios: 1 }]),
+      $executeRaw: jest.fn().mockResolvedValue(0),
+    };
+    inventario = {
+      entregadoEnPuestos: jest.fn().mockResolvedValue({ armas: [{ serie: 'A1', clase: 'PISTOLA' }], equipo: [{ articulo: 'Chaleco', variante: null, cantidad: 2 }] }),
+      devolverTodoDePuesto: jest.fn().mockResolvedValue({ armas: 1, equipo: 1 }),
+    };
+    service = new CPPuestosService(prisma as unknown as PrismaService, inventario as any);
+  });
+
+  it('dice qué se pierde: guardias, días de horario, armas y equipo', async () => {
+    const r = await service.impactoEliminacion(5, 1);
+    expect(r).toMatchObject({ guardias: 3, diasHorario: 4, horarios: 1 });
+    expect(r.armas).toEqual([{ serie: 'A1', clase: 'PISTOLA' }]);
+    expect(r.equipo[0]).toMatchObject({ articulo: 'Chaleco', cantidad: 2 });
+  });
+
+  it('no borra nada si no se escribe el nombre (o es otro)', async () => {
+    await expect(service.remove(5, 1, 9)).rejects.toThrow('Escribe el nombre del puesto');
+    await expect(service.remove(5, 1, 9, 'otro')).rejects.toThrow('Escribe el nombre del puesto');
+    expect(prisma.cPPuestoServicio.delete).not.toHaveBeenCalled();
+    expect(inventario.devolverTodoDePuesto).not.toHaveBeenCalled();
+  });
+
+  it('con el nombre correcto (sin importar mayúsculas) devuelve armas y equipo al rastrillo y luego borra', async () => {
+    const r = await service.remove(5, 1, 9, ' garita NORTE ');
+    expect(inventario.devolverTodoDePuesto).toHaveBeenCalledTimes(1);
+    expect(prisma.cPPuestoServicio.delete).toHaveBeenCalledWith({ where: { id: 5 } });
+    expect(r.devuelto).toEqual({ armas: 1, equipo: 1 });
+  });
+
+  it('si hay armas pero no se puede devolverlas, no borra el puesto', async () => {
+    await expect(service.remove(5, 1, null, 'Garita norte')).rejects.toThrow('No se pudo devolver');
+    expect(prisma.cPPuestoServicio.delete).not.toHaveBeenCalled();
+  });
+
+  it('un puesto vacío se borra sin tocar el inventario', async () => {
+    inventario.entregadoEnPuestos.mockResolvedValue({ armas: [], equipo: [] });
+    await service.remove(5, 1, 9, 'Garita norte');
+    expect(inventario.devolverTodoDePuesto).not.toHaveBeenCalled();
+    expect(prisma.cPPuestoServicio.delete).toHaveBeenCalled();
+  });
+
+  it('un puesto de otra empresa no existe para quien pregunta', async () => {
+    prisma.cPPuestoServicio.findFirst.mockResolvedValue(null);
+    await expect(service.impactoEliminacion(5, 2)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

@@ -4,13 +4,25 @@
  * fila. Lo marca OperacionesPageHeader con `data-op-pagina` (solo páginas de Operaciones).
  */
 .page-container:has([data-op-pagina]) {
-  padding-bottom: 104px;
+  padding-bottom: 76px; /* lo justo para que la llave y el chat no tapen la última fila ni sus acciones */
+}
+/* La propia página marcada (Inventario de CP) */
+.page-container[data-op-pagina] { padding-bottom: 76px; }
+
+/*
+ * Afinado por Leidy (2026-12-22): sin hueco grande entre la tabla y los botones de abajo. La tabla, con su encabezado, mide
+ * como MÁXIMO el alto de la pantalla; si tiene más filas, se desliza por dentro con el encabezado fijo, y fuera de la tabla
+ * se desliza la página. (La regla general de las tablas deja 220 px menos; aquí se sube hasta el alto de la ventana.)
+ */
+.page-container:has([data-op-pagina]) .tasks-table-wrapper.tabla-viva:not([data-viva-en-modal]),
+.page-container[data-op-pagina] .tasks-table-wrapper.tabla-viva:not([data-viva-en-modal]) {
+  max-height: calc(100vh - 24px);
 }
 
 /* Lo mismo para las ventanas: terminan más arriba (el pie con «Guardar» queda libre de la llave y del chat). */
 .page-container:has([data-op-pagina]) .modal-overlay {
-  padding-bottom: 96px;
+  padding-bottom: 80px;
 }
 .page-container:has([data-op-pagina]) .modal-overlay .modal {
-  max-height: calc(100vh - 132px);
+  max-height: calc(100vh - 116px);
 }
