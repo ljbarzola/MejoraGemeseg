@@ -1,7 +1,7 @@
 // Depura el catálogo de códigos de turno (decisión de Leidy, 2026-12-22): los códigos se piensan por DURACIÓN, no por cliente ni por hora exacta.
 //   1) Borra los códigos con nombre de cliente (Kia Galpón, Top Motor, Ceibos Center), pasando antes lo que los usa al código genérico.
 //   2) Con --duplicados: une D/8 con D8 y renombra D/10 como D10 (son el mismo código escrito con barra).
-//   3) Quita el «(por confirmar)» de los códigos cuya duración ya dice el nombre (D4, D6, D7, D8, D10): la hora de entrada la pone el puesto.
+//   3) Con --quitar-por-confirmar: quita el «(por confirmar)» de los códigos cuya duración ya dice el nombre (D4, D6, D7, D8, D10): la hora de entrada la pone el puesto.
 //
 //   node scripts/depurar-codigos-turno.mjs            -> SIMULA: lista qué borraría, cuántos horarios y patrones cambiaría (no escribe nada)
 //   node scripts/depurar-codigos-turno.mjs --aplicar  (más --duplicados si Leidy lo confirma) -> aplica todo en UNA transacción (o todo o nada)
@@ -24,7 +24,8 @@ const url = (process.env.DATABASE_URL ?? readFileSync(join(raiz, '.env'), 'utf8'
 const duplicados = process.argv.includes('--duplicados');
 const BORRAR = { NKG: 'N', DTM: 'D', DCC: 'D', ...(duplicados ? { 'D/8': 'D8' } : {}) };
 // Códigos cuyo nombre dice «(por confirmar)» pero ya tienen duración en el nombre: se les quita ese texto.
-const SIN_POR_CONFIRMAR = ['D4', 'D6', 'D7', 'D8'];
+// Solo con --quitar-por-confirmar (Leidy aún no lo decidió).
+const SIN_POR_CONFIRMAR = process.argv.includes('--quitar-por-confirmar') ? ['D4', 'D6', 'D7', 'D8'] : [];
 
 const c = new Client({ connectionString: url });
 await c.connect();

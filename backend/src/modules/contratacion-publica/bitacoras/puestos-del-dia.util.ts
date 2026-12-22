@@ -6,6 +6,7 @@
 // guardia y descuentan de la cobertura mientras nadie lo cubra.
 
 import type { CodigoTurnoInfo } from './bitacora-revisor.util';
+import { conHorasDelPuesto } from '../shared/horas-turno.util';
 
 export const DIAS_VENTANA_BITACORAS = 7;
 
@@ -21,6 +22,8 @@ export interface PuestoBase {
   entidadTipo?: string;
   /** Cuántos guardias deben estar trabajando a la vez cada día. */
   minimo: number;
+  /** Turnos del puesto (Json): con sus horas, mandan sobre las del código. */
+  turnos?: unknown;
 }
 
 export interface HorarioQueCubre {
@@ -154,7 +157,8 @@ export function armarPuestosDelDia(entrada: EntradaPuestosDelDia): {
     const trabajando: GuardiaDelDia[] = [];
     const libres: PuestoDelDia['libres'] = [];
     for (const c of entrada.celdasHoy.filter((x) => x.puestoId === p.id)) {
-      const info = entrada.codigos[c.codigo];
+      const infoCodigo = entrada.codigos[c.codigo];
+      const info = infoCodigo ? conHorasDelPuesto(infoCodigo, p.turnos) : infoCodigo;
       if (info?.esDescanso) {
         libres.push({ cedula: c.cedula, nombre: c.nombre, codigo: c.codigo });
       } else {

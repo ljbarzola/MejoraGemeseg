@@ -1,3 +1,4 @@
+import { conHorasDelPuesto } from '../shared/horas-turno.util';
 import {
   BadRequestException,
   Injectable,
@@ -615,14 +616,15 @@ export class BitacorasService {
       );
       if (h) horarioPorFecha[f] = h.estado;
     }
+    // Horas de cada turno según el puesto (un puesto de 8 a 8 da día 08–20); sin horas en el puesto, las del código.
     const codigosPorCodigo: Record<string, CodigoTurnoInfo> = {};
     for (const c of codigos) {
-      codigosPorCodigo[c.codigo] = {
+      codigosPorCodigo[c.codigo] = conHorasDelPuesto({
         nombre: c.nombre,
         esDescanso: c.esDescanso || c.esCustodia,
         horaInicio: c.horaInicio,
         horaFin: c.horaFin,
-      };
+      }, puesto.turnos);
     }
     const fechasYaCargadas: Record<string, number> = {};
     for (const o of otras) {
@@ -1505,12 +1507,12 @@ export class BitacorasService {
       );
       const codigosPorCodigo: Record<string, CodigoTurnoInfo> = {};
       for (const c of codigos) {
-        codigosPorCodigo[c.codigo] = {
+        codigosPorCodigo[c.codigo] = conHorasDelPuesto({
           nombre: c.nombre,
           esDescanso: c.esDescanso || c.esCustodia,
           horaInicio: c.horaInicio,
           horaFin: c.horaFin,
-        };
+        }, puesto.turnos);
       }
 
       const salida: Record<number, SugerenciaReemplazo[]> = {};
@@ -1562,7 +1564,7 @@ export class BitacorasService {
         numero: true,
         entidad: { select: { nombre: true, tipo: true } },
         puestos: {
-          select: { id: true, nombre: true, guardiasSimultaneosRequeridos: true },
+          select: { id: true, nombre: true, guardiasSimultaneosRequeridos: true, turnos: true },
         },
       },
     });
@@ -1575,6 +1577,7 @@ export class BitacorasService {
         entidadNombre: c.entidad.nombre,
         entidadTipo: c.entidad.tipo,
         minimo: p.guardiasSimultaneosRequeridos,
+        turnos: p.turnos,
       })),
     );
     const vacio = armarPuestosDelDia({
