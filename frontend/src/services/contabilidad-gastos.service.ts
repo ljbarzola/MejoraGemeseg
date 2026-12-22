@@ -175,6 +175,8 @@ export interface ReporteGastos {
     sinViaje: number;
   };
   empresas?: string[];
+  /** Cada gasto del periodo (sin anulados): lo usa el Dashboard para sumar el periodo exacto. */
+  detalle?: { fechaEmision: string; total: number }[];
 }
 export interface ResultadoGestion {
   mes: string;

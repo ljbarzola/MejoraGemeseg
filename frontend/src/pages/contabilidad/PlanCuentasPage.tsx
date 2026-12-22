@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, Download, FolderPlus, ListTree, Pencil, Plus, Power, Tags, Undo2, Upload } from 'lucide-react';
@@ -189,7 +191,7 @@ export default function PlanCuentasPage() {
   const columnas = 6;
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Plan de cuentas"
@@ -199,9 +201,9 @@ export default function PlanCuentasPage() {
             <ContabilidadComoFunciona pantalla="plan-cuentas" />
             <label className="plan-empresa">
               Empresa
-              <select value={empresaId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del plan de cuentas">
+              <SelectPropio value={empresaId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del plan de cuentas">
                 {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.activo ? '' : ' (desactivada)'}</option>)}
-              </select>
+              </SelectPropio>
             </label>
             <button className="btn-secondary" onClick={descargar} disabled={empresaId === null} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Download size={15} /> Descargar plan

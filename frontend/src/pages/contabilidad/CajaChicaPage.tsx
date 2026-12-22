@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { HandCoins, Plus } from 'lucide-react';
@@ -44,7 +45,7 @@ export default function CajaChicaPage() {
   }
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Caja chica"

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
@@ -55,7 +56,7 @@ export default function CajaChicaReponerModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Reponer fondo"
       descripcion={`«${caja.nombre}» vuelve a tener su fondo completo de ${dinero(caja.montoFondo)}. Los gastos con comprobante se registran en Contabilidad → Gastos.`}
       onClose={onClose} onSubmit={guardar} submitLabel={`Reponer ${dinero(total)}`} saving={guardando} error={error}
@@ -81,9 +82,9 @@ export default function CajaChicaReponerModal({
         </div>
         <div className="form-group">
           <label htmlFor="cc-repmedio">Cómo se repone *</label>
-          <select id="cc-repmedio" value={medio} onChange={(e) => setMedio(e.target.value)}>
+          <SelectPropio id="cc-repmedio" value={medio} onChange={(e) => setMedio(e.target.value)}>
             {Object.keys(MEDIOS).map((k) => <option key={k} value={k}>{cat?.mediosPago?.[k] ?? MEDIOS[k]}</option>)}
-          </select>
+          </SelectPropio>
         </div>
       </div>
       <div className="form-group">

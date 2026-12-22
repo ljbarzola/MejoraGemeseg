@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, Landmark, Receipt, Truck } from 'lucide-react';
@@ -67,7 +68,7 @@ export default function ContabilidadDashboard() {
   const porFacturar = () => navigate('/contabilidad/facturas?pestana=por-facturar');
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Dashboard"
@@ -103,7 +104,7 @@ export default function ContabilidadDashboard() {
         </div>
       )}
       {pestana === 'resumen' && (
-        <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} onDetalle={irA} />
+        <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} onDetalle={irA} onGastos={() => navigate('/contabilidad/gastos')} />
       )}
       {pestana === 'facturacion' && <ResumenFacturacion {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} />}
       {pestana === 'custodias' && <ResumenCustodias {...valido} segmento={segmento} />}

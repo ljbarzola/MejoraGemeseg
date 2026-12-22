@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Truck, Send, Trash2, Wallet } from 'lucide-react';
@@ -73,7 +74,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'origen', label: 'Origen' },
   { key: 'correo', label: 'Correo' },
 ];
-const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'vence', 'total', 'saldo', 'estado', 'cobro'];
+const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'total', 'saldo', 'estado', 'cobro'];
 const ANCHO: Record<string, number> = { empresa: 120, cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
 // Con la columna «Empresa» (varias empresas marcadas) las demás se estrechan para que la tabla siga cabiendo a 1530 px sin scroll.
 const ANCHO_CON_EMPRESA: Record<string, number> = { ...ANCHO, empresa: 105, cliente: 140, identificacion: 115, emision: 105, vence: 105, subtotal: 95, iva: 80, total: 95, cobrado: 95, saldo: 95, estado: 95, cobro: 100, origen: 95, correo: 90 };
@@ -250,7 +251,7 @@ export default function FacturasPage() {
   };
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Facturas"
@@ -319,7 +320,7 @@ export default function FacturasPage() {
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
-                      <th style={{ width: variasMarcadas ? 160 : 175 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
+                      <th style={{ width: variasMarcadas ? 150 : 155 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
                       {visibles.map((k) => (
                         <th key={k} style={{ width: (variasMarcadas ? ANCHO_CON_EMPRESA : ANCHO)[k], textAlign: NUMERICAS.includes(k) ? 'right' : undefined }}>
                           {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

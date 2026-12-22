@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
@@ -47,7 +48,7 @@ export default function RegistrarCobroModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Registrar cobro"
       descripcion={`Factura ${factura.numero ?? 'sin número'} de ${factura.clienteNombre.replace(/\.+$/, '')}. Saldo pendiente: ${dinero(factura.saldo)}.`}
       onClose={onClose}
@@ -70,9 +71,9 @@ export default function RegistrarCobroModal({
       <div className="form-row">
         <div className="form-group">
           <label>Forma de pago *</label>
-          <select value={forma} onChange={(e) => setForma(e.target.value as CobroForma)}>
+          <SelectPropio value={forma} onChange={(e) => setForma(e.target.value as CobroForma)}>
             {(Object.keys(FORMA_LABEL) as CobroForma[]).map((f) => <option key={f} value={f}>{FORMA_LABEL[f]}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>Banco (opcional)</label>

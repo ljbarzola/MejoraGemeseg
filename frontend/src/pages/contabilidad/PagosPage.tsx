@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, FileText, Scale, Pencil, Tag, Undo2, Wallet } from 'lucide-react';
@@ -218,7 +219,7 @@ export default function PagosPage() {
   };
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Pagos"

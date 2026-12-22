@@ -933,10 +933,13 @@ export class ContabilidadService implements OnModuleInit {
     let total_viajes_usd = 0;
     let pagado_usd = 0;
     let viajes_sin_tarifa = 0;
+    // Misma unidad que la pantalla Pagos (una fila por persona y viaje): cuántos pagos pendientes no tienen tarifa.
+    let pagos_sin_tarifa = 0;
     for (const c of delMes) {
       const pagos = this.pagosDeViaje(c, tarifas, pagados, ids, !separar);
       const costo = pagos.reduce((s, p) => s + (p.tarifa ?? 0), 0);
       if (pagos[0].tarifa === null) viajes_sin_tarifa++;
+      pagos_sin_tarifa += pagos.filter((p) => p.tarifa === null).length;
       total_viajes_usd += costo;
       pagado_usd = redondear(pagado_usd + pagadoDeViaje(c));
       const t = porTipoMap.get(c.tipoCustodia);
@@ -1007,6 +1010,7 @@ export class ContabilidadService implements OnModuleInit {
         personas_pagadas: personas.size,
         promedio_por_viaje: delMes.length > 0 ? total_viajes_usd / delMes.length : null,
         viajes_sin_tarifa,
+        pagos_sin_tarifa,
       },
       por_tipo: porTipo,
       por_mes: [...porMesMap.values()],

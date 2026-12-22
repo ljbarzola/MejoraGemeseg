@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { Pencil, Plus, Power } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
@@ -204,7 +205,7 @@ function CodigoModal({ codigo, onClose, onGuardado }: { codigo: CodigoRetencion 
     }
   }
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={codigo ? `Editar código ${codigo.codigo}` : 'Nuevo código de retención'}
       descripcion={codigo ? 'El código y el impuesto no se cambian. Un cambio de porcentaje solo afecta a las retenciones nuevas.' : 'Tal como figura en la tabla de retenciones del SRI.'}
       onClose={onClose} onSubmit={guardar} submitLabel={codigo ? 'Guardar' : 'Crear código'} saving={guardando} error={error} tamano="sm" alineado faltan={faltan}
@@ -212,10 +213,10 @@ function CodigoModal({ codigo, onClose, onGuardado }: { codigo: CodigoRetencion 
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="cod-impuesto">Impuesto *</label>
-          <select id="cod-impuesto" value={impuesto} onChange={(e) => setImpuesto(e.target.value as ImpuestoRetencion)} disabled={!!codigo}>
+          <SelectPropio id="cod-impuesto" value={impuesto} onChange={(e) => setImpuesto(e.target.value as ImpuestoRetencion)} disabled={!!codigo}>
             <option value="RENTA">Impuesto a la renta</option>
             <option value="IVA">IVA</option>
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label htmlFor="cod-codigo">Código *</label>

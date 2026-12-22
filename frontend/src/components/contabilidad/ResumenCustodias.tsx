@@ -65,7 +65,7 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
       {k.viajes_sin_tarifa > 0 && (
         <div className="dash-aviso" role="status">
           <span>
-            <strong>{k.viajes_sin_tarifa} viaje(s) de este periodo no tienen tarifa definida</strong> y se cuentan como $0.
+            <strong>{k.viajes_sin_tarifa} {k.viajes_sin_tarifa === 1 ? 'viaje' : 'viajes'} de este periodo ({k.pagos_sin_tarifa ?? k.viajes_sin_tarifa} {(k.pagos_sin_tarifa ?? k.viajes_sin_tarifa) === 1 ? 'pago' : 'pagos'}) no tienen tarifa definida</strong> y se cuentan como $0.
           </span>
           <button type="button" className="btn-secondary" onClick={() => navigate('/contabilidad/configuracion?pestana=tarifas')}>Definir tarifas</button>
         </div>

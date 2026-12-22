@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import ProveedorFormModal from './ProveedorFormModal';
@@ -112,7 +114,7 @@ export default function CajaChicaMovimientoModal({
 
   return (
     <>
-      <FormModal
+      <FormModal avisarAlDescartar
         title="Registrar gasto menor"
         descripcion={`Sale de «${caja.nombre}». En caja quedan ${dinero(caja.saldo)}.`}
         onClose={onClose} onSubmit={guardar} submitLabel="Guardar gasto menor" saving={guardando} error={error}
@@ -136,10 +138,10 @@ export default function CajaChicaMovimientoModal({
           </div>
           <div className="form-group">
             <label htmlFor="cc-categoria">Categoría *</label>
-            <select id="cc-categoria" className={marca('cc-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            <SelectPropio id="cc-categoria" className={marca('cc-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </SelectPropio>
           </div>
         </div>
 
@@ -148,17 +150,17 @@ export default function CajaChicaMovimientoModal({
             <div className="form-row">
               <div className="form-group" style={{ flex: 2 }}>
                 <label htmlFor="cc-proveedor">Proveedor *</label>
-                <select id="cc-proveedor" className={marca('cc-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
+                <SelectPropio id="cc-proveedor" className={marca('cc-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
                   <option value="">{proveedores === null ? 'Cargando...' : 'Elegir proveedor...'}</option>
                   {(proveedores ?? []).filter((p) => p.activo || String(p.id) === proveedorId).map((p) => <option key={p.id} value={p.id}>{`${p.razonSocial} · ${p.identificacion}`}</option>)}
-                </select>
+                </SelectPropio>
                 <p className="gasto-ayuda">¿No está en la lista? <button type="button" className="gasto-inline-btn" onClick={() => setNuevoProveedor(true)}>Crear proveedor</button></p>
               </div>
               <div className="form-group">
                 <label htmlFor="cc-tipo">Tipo de comprobante *</label>
-                <select id="cc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                <SelectPropio id="cc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
                   {cat ? Object.entries(cat.tiposComprobante).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
-                </select>
+                </SelectPropio>
               </div>
             </div>
             <div className="form-row">
@@ -175,10 +177,10 @@ export default function CajaChicaMovimientoModal({
                 <p className={autMala ? 'gasto-ayuda gasto-ayuda--error' : 'gasto-ayuda'}>{autMala ? 'Son 10 dígitos (impreso) o 49 (electrónico), solo números.' : 'En la electrónica es la clave de acceso.'}</p>
               </div>
               <div className="form-group">
-                <label htmlFor="cc-sustento">Sustento tributario *</label>
-                <select id="cc-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
+                <label htmlFor="cc-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
+                <SelectPropio id="cc-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
                   {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
-                </select>
+                </SelectPropio>
               </div>
             </div>
             <div className="form-group">

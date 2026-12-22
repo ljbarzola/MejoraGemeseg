@@ -1,0 +1,29 @@
+/* Lista desplegable propia (SelectPropio): reemplaza al <select> del navegador en Contabilidad. */
+.sel-propio {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; box-sizing: border-box;
+  padding: 8px 12px; border: 2px solid var(--borde-input, #a0aec0); border-radius: 10px; background: #fff; color: inherit;
+  font-family: inherit; font-size: 0.92rem; line-height: 1.35; text-align: left; cursor: pointer; outline: none;
+  transition: border-color 0.2s;
+}
+.form-group .sel-propio, .modal-body .sel-propio { width: 100%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; }
+.sel-propio:hover:not(:disabled) { border-color: #718096; }
+.sel-propio:focus-visible, .sel-propio[aria-expanded='true'] { border-color: var(--azul-claro, #12375f); box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.12); }
+.sel-propio:disabled { opacity: 0.6; cursor: not-allowed; background: #f7fafc; }
+.sel-propio-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-propio--vacio .sel-propio-t { color: #718096; }
+.sel-propio-flecha { flex: none; color: #4a5568; }
+.sel-propio[aria-expanded='true'] .sel-propio-flecha { transform: rotate(180deg); }
+
+.sel-propio-lista {
+  position: fixed; z-index: 1150; margin: 0; padding: 6px; list-style: none; overflow-y: auto; box-sizing: border-box;
+  background: #fff; border: 1px solid #cbd5e0; border-radius: 12px; box-shadow: 0 12px 32px rgba(16, 15, 49, 0.22);
+}
+.sel-propio-opc {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 8px;
+  font-size: 0.92rem; line-height: 1.35; cursor: pointer; color: #1a202c;
+}
+.sel-propio-opc span { min-width: 0; overflow-wrap: anywhere; }
+.sel-propio-opc--activa { background: #edf2f7; }
+.sel-propio-opc--elegida { font-weight: 700; color: var(--azul-claro, #12375f); }
+.sel-propio-opc--off { opacity: 0.45; cursor: not-allowed; }
+.sel-propio-grupo { padding: 8px 12px 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #718096; }

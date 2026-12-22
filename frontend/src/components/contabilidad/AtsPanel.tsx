@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import SelectPropio from './SelectPropio';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Download, ShieldCheck } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -96,17 +98,21 @@ export default function AtsPanel() {
 
   return (
     <div className="dash-pila">
+      <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
+        ATS: el anexo mensual de compras y ventas que se presenta al SRI.
+        <AyudaTermino titulo="ATS (Anexo Transaccional Simplificado)">Es el reporte del mes con todas tus compras, ventas y retenciones que el SRI pide a quien lleva contabilidad. Aquí se revisa que no falte ni sobre nada antes de descargar el archivo XML y subirlo al portal del SRI.</AyudaTermino>
+      </p>
       <div className="dash-barra">
         <FilterField label="Empresa (RUC)">
-          <select className="filter-select" value={emisorId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del ATS"
+          <SelectPropio className="filter-select" value={emisorId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del ATS"
             title="El ATS se presenta por RUC: se arma solo con lo de esta empresa">
             {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.ruc ? ` · ${e.ruc}` : ''}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => cambiarMes(e.target.value)} aria-label="Mes del ATS">
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => cambiarMes(e.target.value)} aria-label="Mes del ATS">
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <button type="button" className="btn-secondary" onClick={validar} disabled={validando || !emisorId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <ShieldCheck size={15} /> {validando ? 'Validando…' : 'Validar'}

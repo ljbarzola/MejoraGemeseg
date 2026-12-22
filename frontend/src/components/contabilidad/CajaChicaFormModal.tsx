@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import CampoEmpresa from './CampoEmpresa';
@@ -59,7 +60,7 @@ export default function CajaChicaFormModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={caja ? `Editar ${caja.nombre}` : 'Nueva caja chica'}
       descripcion="Un fondo fijo de efectivo para gastos menores. Cada gasto se descuenta del saldo; al reponerlo, los gastos pasan a Gastos."
       onClose={onClose} onSubmit={guardar} submitLabel={caja ? 'Guardar cambios' : 'Crear caja'} saving={guardando} error={error}
@@ -75,10 +76,10 @@ export default function CajaChicaFormModal({
       </div>
       <div className="form-group">
         <label htmlFor="caja-responsable">Responsable *</label>
-        <select id="caja-responsable" className={marca('caja-responsable')} value={responsable} onChange={(e) => setResponsable(e.target.value)} disabled={responsables === null}>
+        <SelectPropio id="caja-responsable" className={marca('caja-responsable')} value={responsable} onChange={(e) => setResponsable(e.target.value)} disabled={responsables === null}>
           <option value="">{responsables === null ? 'Cargando...' : 'Elegir persona...'}</option>
           {(responsables ?? []).map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
-        </select>
+        </SelectPropio>
         <p className="gasto-ayuda">Quien guarda el efectivo y paga los gastos menores.</p>
       </div>
       <div className="form-row">

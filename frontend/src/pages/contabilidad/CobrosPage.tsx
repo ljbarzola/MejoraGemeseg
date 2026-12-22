@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, History, Undo2, Wallet } from 'lucide-react';
@@ -163,7 +165,7 @@ export default function CobrosPage() {
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Cobros"
@@ -316,7 +318,7 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Registrar cobro"
       descripcion="Elige la factura que se está cobrando. Solo aparecen las emitidas con saldo pendiente."
       onClose={onClose}
@@ -332,12 +334,12 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
       ) : (
         <div className="form-group">
           <label>Factura *</label>
-          <select value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
+          <SelectPropio value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
             <option value="">Elegir...</option>
             {lista.map((f) => (
               <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre} · saldo ${dinero(f.saldo)}`}</option>
             ))}
-          </select>
+          </SelectPropio>
         </div>
       )}
     </FormModal>

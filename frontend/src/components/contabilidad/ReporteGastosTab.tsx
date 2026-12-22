@@ -1,4 +1,5 @@
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import SelectPropio from './SelectPropio';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -32,7 +33,7 @@ function Tabla({ cabeza, children, vacio }: { cabeza: ReactNode; children: React
     </div>
   );
 }
-const CABEZA = <><th style={num}>Gastos</th><th style={num}>Sin IVA</th><th style={num}>IVA</th><th style={num}>Total</th><th style={num}>Por pagar</th></>;
+const CABEZA = <><th style={num}>Gastos</th><th style={num}>Subtotal (sin IVA)</th><th style={num}>IVA</th><th style={num}>Total</th><th style={num}>Por pagar</th></>;
 const celdas = (a: { gastos: number; subtotal: number; iva: number; total: number; saldo: number }) => (
   <><td style={num}>{a.gastos}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(a.subtotal)}</td><td style={num}>{dinero(a.iva)}</td><td style={num}>{dinero(a.total)}</td><td style={num}>{a.saldo ? dinero(a.saldo) : '—'}</td></>
 );
@@ -76,9 +77,9 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
       <div className="dash-barra" style={{ justifyContent: 'space-between' }}>
         <h4 style={{ margin: 0 }}>Resultado de gestión del mes</h4>
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
       </div>
       {r && (

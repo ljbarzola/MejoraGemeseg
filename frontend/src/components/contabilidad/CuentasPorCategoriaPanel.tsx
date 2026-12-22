@@ -195,7 +195,7 @@ function ElegirCuentaModal({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Cuenta para «${categoria.etiqueta}»`}
       descripcion={`Los gastos de ${empresa} con esta categoría mostrarán la cuenta que elijas.`}
       onClose={onClose}

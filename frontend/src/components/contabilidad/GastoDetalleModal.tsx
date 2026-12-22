@@ -20,10 +20,12 @@ import '../../pages/contabilidad/gastos.css';
 
 /** Detalle de un gasto: datos del comprobante, valores, pagos y archivo. Desde aquí se paga, edita, anula o adjunta. */
 export default function GastoDetalleModal({
-  gastoId, puedeEscribir, onClose, onCambio,
+  gastoId, puedeEscribir, abrir, onClose, onCambio,
 }: {
   gastoId: number;
   puedeEscribir: boolean;
+  /** «anular»: abre directo el diálogo de anulación (desde «Anular» en el menú de la fila). */
+  abrir?: 'anular';
   onClose: () => void;
   onCambio: (mensaje: string) => void;
 }) {
@@ -71,6 +73,15 @@ export default function GastoDetalleModal({
 
   const vigente = g?.estado === 'REGISTRADO';
   const editable = vigente && (g?.pagosManuales ?? 0) === 0;
+  // «Anular» desde la fila: cuando el gasto ya cargó, abre el motivo o explica por qué todavía no se puede.
+  const abrirHecho = useRef(false);
+  useEffect(() => {
+    if (!g || abrir !== 'anular' || abrirHecho.current || !puedeEscribir) return;
+    abrirHecho.current = true;
+    if (!vigente) setError('Este gasto ya está anulado.');
+    else if (!editable) setError(g.retencion ? `Para anularlo, primero anula la retención ${g.retencion.numero}.` : 'Para anularlo, primero deshaz los pagos registrados.');
+    else { setMotivo(''); setErrorAnular(''); setAnulando(true); }
+  }, [g, abrir, puedeEscribir, vigente, editable]);
   const mas = g && puedeEscribir ? [
     ...(editable ? [{ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(true) }] : []),
     ...(vigente ? [{ label: g.adjuntoNombre ? 'Reemplazar archivo' : 'Adjuntar archivo', icon: <Paperclip size={14} />, onClick: () => archivoRef.current?.click() }] : []),
@@ -217,7 +228,7 @@ export default function GastoDetalleModal({
         <GastoFormModal gasto={g} onClose={() => setEditando(false)} onGuardado={(d, _n, aviso) => { setEditando(false); actualizado(d, aviso ?? 'Gasto actualizado'); }} />
       )}
       {anulando && g && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular gasto"
           descripcion={`El gasto ${g.numero} de ${g.proveedorNombre} dejará de contar en los reportes y en lo que se debe. El registro se conserva.`}
           onClose={() => setAnulando(false)}

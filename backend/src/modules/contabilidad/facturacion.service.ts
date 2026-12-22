@@ -359,7 +359,10 @@ export class FacturacionService implements OnModuleInit {
       if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad > 1e6) {
         throw new BadRequestException(`La cantidad de la línea ${i + 1} no es válida.`);
       }
-      if (!Number.isFinite(precio) || precio < 0 || precio > 1e8) {
+      if (Number.isFinite(precio) && precio < 0) {
+        throw new BadRequestException(`El precio de la línea ${i + 1} no puede ser negativo: escribe 0 o más.`);
+      }
+      if (!Number.isFinite(precio) || precio > 1e8) {
         throw new BadRequestException(`El precio de la línea ${i + 1} no es válido.`);
       }
       if (ivaPct !== 0 && ivaPct !== IVA_PCT_DEFECTO) {
@@ -388,6 +391,25 @@ export class FacturacionService implements OnModuleInit {
       descuentoValor: descuentoTipo === 'none' ? 0 : descuentoValor,
       lineas,
     };
+  }
+
+  /**
+   * Lo que se exige a un borrador que escribe una persona (nuevo o editado a mano; los que nacen de un contrato, de viajes o
+   * de una oportunidad parten de datos del cliente y se corrigen al editarlos). Revisión 2026-12-22: antes se guardaba con un
+   * RUC corto, un correo sin forma y total $0.
+   */
+  exigirBorradorValido(n: ReturnType<FacturacionService['normalizar']>, total: number) {
+    if (!n.clienteNombre) throw new BadRequestException('Escribe el nombre o la razón social del cliente.');
+    if (n.clienteTipoId !== 'CONSUMIDOR_FINAL') {
+      if (!n.clienteIdentificacion) throw new BadRequestException('Escribe la identificación del cliente.');
+      const problema = problemaIdentificacionFiscal(n.clienteTipoId, n.clienteIdentificacion);
+      if (problema) throw new BadRequestException(problema);
+    }
+    if (n.clienteEmail && !/^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/.test(n.clienteEmail)) {
+      throw new BadRequestException('El correo del cliente no tiene forma de correo: debe llevar @ y un dominio, por ejemplo nombre@empresa.com.');
+    }
+    if (n.lineas.length === 0) throw new BadRequestException('Agrega al menos una línea con su descripción y precio.');
+    if (!(total > 0.004)) throw new BadRequestException('El total de la factura debe ser mayor a $0: revisa los precios y el descuento.');
   }
 
   private async escribirLineas(db: Db, facturaId: number, lineas: ReturnType<FacturacionService['normalizar']>['lineas']) {
@@ -550,6 +572,7 @@ export class FacturacionService implements OnModuleInit {
     const n = this.normalizar(dto);
     const salesClientId = await this.clienteDeEmpresa(companyId, n.salesClientId);
     const totales = calcularTotalesFactura(n.lineas, n.descuentoTipo, n.descuentoValor);
+    if (!vinculo) this.exigirBorradorValido(n, totales.total);
     let opportunityId: number | null = null;
     if (Number.isInteger(dto.opportunityId)) {
       const [opp] = await this.prisma.$queryRaw<{ id: number }[]>`
@@ -584,6 +607,7 @@ export class FacturacionService implements OnModuleInit {
     const n = this.normalizar(dto);
     const salesClientId = await this.clienteDeEmpresa(companyId, n.salesClientId);
     const totales = calcularTotalesFactura(n.lineas, n.descuentoTipo, n.descuentoValor);
+    this.exigirBorradorValido(n, totales.total);
     await this.prisma.$transaction(async (tx) => {
       const [f] = await tx.$queryRaw<{ estado: string; emisorId: number | null }[]>`
         SELECT "estado", "emisorId" FROM "ContabFactura" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;

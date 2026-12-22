@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import './gastos.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -402,9 +404,9 @@ function AnexoTab() {
     <div className="dash-pila">
       <div className="dash-barra">
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('anexo', { mes }, `anexo_ventas_${mes}`)} />
       </div>

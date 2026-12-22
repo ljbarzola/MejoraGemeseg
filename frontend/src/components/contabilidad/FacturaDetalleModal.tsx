@@ -481,7 +481,7 @@ function AnularModal({ facturaId, numero, onClose, onAnulada }: { facturaId: num
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Anular factura${numero ? ` ${numero}` : ''}`}
       descripcion="La factura queda anulada y deja de contar en las cifras. El número no se reutiliza."
       onClose={onClose}

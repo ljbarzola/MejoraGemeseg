@@ -758,11 +758,13 @@ export interface MovimientoExtracto {
   propuesta: PropuestaPareja | null;
   otras: (PropuestaPareja | null)[];
 }
+/** Entradas y salidas por separado y su neto: el «monto» (suma sin signo) ya no se muestra, mezclaba lo que entró con lo que salió. */
+export interface FlujoConciliacion { cantidad: number; monto: number; entro: number; salio: number; neto: number }
 export interface ExtractoDetalle {
   extracto: { id: number; emisorId?: number | null; emisorNombre?: string; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string };
   resumen: {
     movimientos: number; creditos: number; debitos: number; conciliadoMov?: number;
-    conciliado: { cantidad: number; monto: number }; pendiente: { cantidad: number; monto: number }; sinPareja: { cantidad: number; monto: number };
+    conciliado: FlujoConciliacion; pendiente: FlujoConciliacion; sinPareja: FlujoConciliacion;
     conPropuesta: number;
   };
   movimientos: MovimientoExtracto[];

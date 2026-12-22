@@ -49,7 +49,7 @@ export function AnularRetencionModal({
     try { onHecho(await anularRetencionEmitida(retencion.id, motivo.trim())); } catch (e) { setError(mensajeDe(e, 'No se pudo anular la retención. Inténtalo de nuevo.')); } finally { setGuardando(false); }
   }
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Anular retención"
       descripcion={`La retención ${retencion.numero} de ${retencion.proveedorNombre} (${dinero(retencion.total)}) dejará de descontarse: lo que se le debe al proveedor vuelve a subir. El registro se conserva y el número no se vuelve a usar.`}
       onClose={onClose}
@@ -79,7 +79,7 @@ function AutorizacionModal({ retencion, onClose, onHecho }: { retencion: Retenci
     try { onHecho(await actualizarAutorizacionRetencion(retencion.id, aut)); } catch (e) { setError(mensajeDe(e, 'No se pudo guardar la autorización. Inténtalo de nuevo.')); } finally { setGuardando(false); }
   }
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Autorización de la retención"
       descripcion={`Número de autorización del SRI de la retención ${retencion.numero}. Si la emitiste en el portal del SRI o en otro sistema, cópialo aquí.`}
       onClose={onClose}

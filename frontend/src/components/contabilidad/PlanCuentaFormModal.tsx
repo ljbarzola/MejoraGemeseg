@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import BuscadorSelect from '../common/BuscadorSelect';
 import { crearCuenta, editarCuenta, type Cuenta, type PlanCuentas, type TipoCuenta } from '../../services/contabilidad-plan.service';
@@ -82,7 +83,7 @@ export default function PlanCuentaFormModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={cuenta ? 'Editar cuenta' : padreInicial ? `Nueva cuenta dentro de ${padreInicial.codigo}` : 'Nueva cuenta'}
       descripcion={`Plan de cuentas de ${plan.empresa.nombre}.`}
       onClose={onClose}
@@ -114,11 +115,11 @@ export default function PlanCuentaFormModal({
         </div>
         <div className="form-group">
           <label htmlFor="plan-tipo">Tipo *</label>
-          <select id="plan-tipo" value={tipo} disabled={!!padre || conHijas} onChange={(e) => setTipoPropio(e.target.value as TipoCuenta)}
+          <SelectPropio id="plan-tipo" value={tipo} disabled={!!padre || conHijas} onChange={(e) => setTipoPropio(e.target.value as TipoCuenta)}
             className={intentado && !tipo ? 'gasto-campo-error' : undefined}>
             <option value="">Elige el tipo…</option>
             {plan.tipos.map((t) => <option key={t.clave} value={t.clave}>{t.etiqueta}</option>)}
-          </select>
+          </SelectPropio>
           {padre && <p className="gasto-ayuda">Es el de su cuenta padre.</p>}
           {!padre && conHijas && <p className="gasto-ayuda">Tiene cuentas dentro: no se le puede cambiar el tipo.</p>}
         </div>

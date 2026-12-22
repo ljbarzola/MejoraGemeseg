@@ -1,0 +1,20 @@
+/* Formulario de factura: la línea de detalle ahora es una tarjeta con etiquetas (antes una tabla de campos de 45 px donde no se leía nada). */
+.fl-lista { display: grid; gap: 12px; }
+.fl-linea { display: grid; gap: 10px; padding: 12px 14px 14px; border: 1px solid #cbd5e0; border-radius: 12px; background: #fafbfc; min-width: 0; }
+.fl-linea-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fl-linea-n { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #4a5568; }
+.fl-fila1 { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; align-items: start; }
+.fl-fila2 { display: grid; grid-template-columns: minmax(100px, 0.8fr) minmax(130px, 1fr) minmax(120px, 0.9fr) minmax(120px, 1fr); gap: 12px; align-items: start; }
+.fl-linea .form-group { min-width: 0; margin: 0; }
+.fl-linea .form-group input { width: 100%; min-width: 0; box-sizing: border-box; }
+.fl-num { text-align: right; font-variant-numeric: tabular-nums; }
+.fl-total-linea { display: flex; flex-direction: column; gap: 6px; }
+.fl-total-linea > span:first-child { font-size: 0.85rem; font-weight: 600; color: var(--azul-oscuro); }
+.fl-total-v { display: flex; align-items: center; justify-content: flex-end; min-height: 48px; padding: 0 4px; font-family: monospace; font-size: 1.05rem; font-weight: 700; }
+.fl-total-v--neg { color: #c53030; }
+.fl-resumen { flex: 1.4; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: grid; gap: 6px; min-width: 0; }
+.fl-resumen-fila { display: flex; justify-content: space-between; gap: 8px; }
+@media (max-width: 640px) {
+  .fl-fila1 { grid-template-columns: 1fr; }
+  .fl-fila2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

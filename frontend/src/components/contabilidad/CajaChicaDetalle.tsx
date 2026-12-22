@@ -1,3 +1,4 @@
+import '../../pages/contabilidad/contabilidad-ux.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDownToLine, Ban, Download, HandCoins, Paperclip, Pencil, Receipt, Trash2, Wallet, XCircle } from 'lucide-react';
@@ -53,9 +54,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'sustento', label: 'Sustento' },
   { key: 'autorizacion', label: 'Autorización' },
 ];
-const POR_DEFECTO = ['descripcion', 'proveedor', 'comprobante', 'categoria', 'total', 'estado', 'adjunto'];
+const POR_DEFECTO = ['descripcion', 'comprobante', 'categoria', 'total', 'estado', 'adjunto'];
 const ANCHO: Record<string, number> = {
-  descripcion: 210, proveedor: 180, comprobante: 250, categoria: 140, subtotal: 100, iva: 90, total: 100, estado: 100, reposicion: 100, adjunto: 110, sustento: 90, autorizacion: 170,
+  descripcion: 210, proveedor: 180, comprobante: 175, categoria: 140, subtotal: 100, iva: 90, total: 100, estado: 100, reposicion: 100, adjunto: 110, sustento: 90, autorizacion: 170,
 };
 const NUM = new Set(['subtotal', 'iva', 'total']);
 
@@ -181,7 +182,7 @@ export default function CajaChicaDetalle({
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad · Caja chica"
         onVolver={onVolver}
@@ -394,7 +395,7 @@ export default function CajaChicaDetalle({
         <CajaChicaIngresoModal caja={caja} onClose={() => setIngresando(false)} onHecho={() => { setIngresando(false); setVista('ingresos'); refrescar('Ingreso registrado'); }} />
       )}
       {anulandoIng && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular ingreso"
           descripcion={`«${anulandoIng.concepto}» (${dinero(anulandoIng.monto)}) dejará de sumar al saldo de la caja. El registro se conserva.`}
           onClose={() => setAnulandoIng(null)}
@@ -413,7 +414,7 @@ export default function CajaChicaDetalle({
         </FormModal>
       )}
       {anulando && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular gasto menor"
           descripcion={`«${anulando.descripcion || anulando.proveedorNombre}» (${dinero(anulando.total)}) dejará de descontar de la caja. El registro se conserva.`}
           onClose={() => setAnulando(null)}

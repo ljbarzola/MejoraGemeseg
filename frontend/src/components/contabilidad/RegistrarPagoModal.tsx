@@ -71,7 +71,7 @@ export default function RegistrarPagoModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={editar ? 'Corregir pago registrado' : 'Registrar pago'}
       descripcion={editar
         ? `Cambia el día o la referencia del pago de ${editar.persona} (${editar.numeroGuia}). El monto no cambia: para eso, deshaz el pago.`

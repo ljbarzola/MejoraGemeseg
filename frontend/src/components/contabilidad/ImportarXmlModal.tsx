@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ArchivoInput from './ArchivoInput';
 import FormModal from '../common/FormModal';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { vistaPreviaXml, type VistaPreviaXml } from '../../services/contabilidad-gastos.service';
@@ -30,7 +31,7 @@ export default function ImportarXmlModal({ onClose, onListo }: { onClose: () => 
       : !vista ? [{ id: 'xml-archivo', etiqueta: 'Archivo XML', tipo: 'revisar' as const }] : [];
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Importar factura (XML)"
       descripcion="Sube el XML de una factura que te emitió un proveedor. Se leen sus datos y los revisas antes de guardar."
       onClose={onClose}
@@ -43,7 +44,7 @@ export default function ImportarXmlModal({ onClose, onListo }: { onClose: () => 
     >
       <div className="form-group">
         <label htmlFor="xml-archivo">Archivo XML *</label>
-        <input id="xml-archivo" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => void leer(e.target.files?.[0] ?? null)} />
+        <ArchivoInput id="xml-archivo" accept=".xml,text/xml,application/xml" onChange={(f) => void leer(f)} />
         <p className="gasto-ayuda">En el portal del SRI: «Comprobantes electrónicos recibidos» → descarga el XML. También sirve el que llega adjunto por correo.</p>
       </div>
       {leyendo && <div className="loading-state">Leyendo la factura...</div>}

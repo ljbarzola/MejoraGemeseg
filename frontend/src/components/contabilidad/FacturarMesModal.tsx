@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import FormModal from '../common/FormModal';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -154,7 +155,7 @@ export default function FacturarMesModal({
 
   const total = r2(subtotal + iva);
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Facturar el mes"
       descripcion="Propone una factura por cliente con sus contratos de servicio vigentes. Revisa, quita o ajusta los valores y confirma: se crean como borrador."
       onClose={onClose}
@@ -168,9 +169,9 @@ export default function FacturarMesModal({
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div className="form-group" style={{ margin: 0, minWidth: 200 }}>
           <label htmlFor="fm-mes">Mes a facturar</label>
-          <select id="fm-mes" value={mes} onChange={(e) => setMes(e.target.value)} disabled={creando}>
+          <SelectPropio id="fm-mes" value={mes} onChange={(e) => setMes(e.target.value)} disabled={creando}>
             {meses.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <p style={{ margin: 0, flex: 1, minWidth: 220, fontSize: 12.5, color: '#718096' }}>
           El valor mensual se toma de cada contrato (Ventas → Contratos) <strong>antes de IVA</strong> y se suma el 15 %.
@@ -219,7 +220,7 @@ export default function FacturarMesModal({
                             <div key={a} style={{ fontSize: 11.5, color: '#b7791f' }}><AlertTriangle size={11} style={{ verticalAlign: -1 }} /> {a}</div>
                           ))}
                           {c.contratos.length > 0 && (
-                            <select
+                            <SelectPropio
                               value={empresas[c.salesClientId] ?? ''} disabled={apagado || creando} aria-label={`Empresa que factura a ${c.clienteNombre}`}
                               title="Empresa que factura a este cliente"
                               onChange={(e) => setEmpresas((m) => ({ ...m, [c.salesClientId]: e.target.value ? Number(e.target.value) : null }))}
@@ -227,7 +228,7 @@ export default function FacturarMesModal({
                             >
                               <option value="">Empresa…</option>
                               {activos.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-                            </select>
+                            </SelectPropio>
                           )}
                         </td>
                         <td style={{ minWidth: 250 }}>

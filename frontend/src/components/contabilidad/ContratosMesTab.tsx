@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { FilePlus2 } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -70,9 +71,9 @@ export default function ContratosMesTab({
       <div className="filter-bar" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <FilterField label="Mes a facturar">
-            <select className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
+            <SelectPropio className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
               {meses.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            </SelectPropio>
           </FilterField>
           <p style={{ margin: '0 0 6px', fontSize: 13, color: '#718096', flex: 1, minWidth: 220 }}>
             Contratos de servicio vigentes en el mes. El valor mensual se toma de cada contrato (Ventas → Contratos) antes de IVA y se suma el 15 %. «Facturar el mes» te deja revisarlo y ajustarlo antes de crear los borradores.

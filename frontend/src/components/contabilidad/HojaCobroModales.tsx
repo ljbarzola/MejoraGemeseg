@@ -82,7 +82,7 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={uno ? `Precio del viaje ${uno.numeroGuia}` : `Precio de ${viajes.length} viajes`}
       descripcion={uno
         ? 'Lo que se cobra por este viaje, antes de IVA. Suma aquí lo que corresponda por sus novedades. Cada cambio queda en la bitácora con su motivo.'
@@ -221,7 +221,7 @@ export function FacturarViajesModal({ viajes, onClose, onCreada, onVinculado }: 
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Facturar ${viajes.length} viaje${viajes.length === 1 ? '' : 's'}`}
       descripcion="Se crea la factura en borrador con el precio de cada viaje; luego la revisas y la emites."
       onClose={onClose} onSubmit={crear} submitLabel="Crear factura" saving={guardando} error={error} tamano="md"

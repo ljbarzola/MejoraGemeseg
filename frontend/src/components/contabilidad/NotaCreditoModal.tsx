@@ -64,7 +64,7 @@ export default function NotaCreditoModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Nota de crédito sobre la factura ${factura.numero ?? ''}`}
       descripcion={`Corrige la factura sin borrarla y baja lo que ${factura.clienteNombre} debe. Arranca con todas las líneas (anula todo lo pendiente): quita líneas o baja cantidades para devolver solo una parte. Saldo actual: ${dinero(factura.saldo)}.`}
       onClose={onClose}

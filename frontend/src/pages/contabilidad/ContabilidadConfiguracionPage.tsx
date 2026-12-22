@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, Building2, Mail, Percent, Tag } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -31,7 +32,7 @@ export default function ContabilidadConfiguracionPage() {
   const irA = (k: Pestana) => setParams({ pestana: k }, { replace: true });
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Configuración"

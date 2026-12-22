@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ArchivoInput from './ArchivoInput';
+import SelectPropio from './SelectPropio';
 import { Building2, Image as ImageIcon, KeyRound, Pencil, Plus, Power, PowerOff, ShieldCheck, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
@@ -274,7 +276,7 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={e ? `Editar ${e.nombre}` : 'Nueva empresa'}
       descripcion="Escribe los datos tal como constan en el RUC: el SRI rechaza el comprobante si no coinciden."
       onClose={onClose}
@@ -290,9 +292,9 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
         </div>
         <div className="form-group">
           <label>Línea de servicio</label>
-          <select value={v.pilar} onChange={campo('pilar')}>
+          <SelectPropio value={v.pilar} onChange={campo('pilar')}>
             {PILARES.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </select>
+          </SelectPropio>
           <small style={{ color: '#718096' }}>Con esto se propone la empresa al facturar contratos y cotizaciones de esa línea.</small>
         </div>
       </div>
@@ -331,10 +333,10 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
       <div className="form-row">
         <div className="form-group">
           <label>Obligado a llevar contabilidad</label>
-          <select value={v.obligadoContabilidad ? 'si' : 'no'} onChange={(ev) => setV((x) => ({ ...x, obligadoContabilidad: ev.target.value === 'si' }))}>
+          <SelectPropio value={v.obligadoContabilidad ? 'si' : 'no'} onChange={(ev) => setV((x) => ({ ...x, obligadoContabilidad: ev.target.value === 'si' }))}>
             <option value="no">No</option>
             <option value="si">Sí</option>
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>Contribuyente especial (resolución)</label>
@@ -344,11 +346,11 @@ function EmisorFormModal({ emisor, onClose, onGuardado }: { emisor: Emisor | nul
       <div className="form-row">
         <div className="form-group">
           <label>Régimen</label>
-          <select value={v.contribuyenteRimpe} onChange={campo('contribuyenteRimpe')}>
+          <SelectPropio value={v.contribuyenteRimpe} onChange={campo('contribuyenteRimpe')}>
             <option value="">General</option>
             <option value="CONTRIBUYENTE RÉGIMEN RIMPE">Contribuyente régimen RIMPE</option>
             <option value="CONTRIBUYENTE NEGOCIO POPULAR - RÉGIMEN RIMPE">Negocio popular - régimen RIMPE</option>
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>Agente de retención (resolución)</label>
@@ -425,7 +427,7 @@ function CertificadoModal({ emisor, onClose, onCambio }: { emisor: Emisor; onClo
 
   return (
     <>
-      <FormModal
+      <FormModal avisarAlDescartar
         title={`Certificado de firma de ${actual.nombre}`}
         descripcion="Cada empresa firma con su propio certificado. Se guarda cifrado en el servidor; al terminar verás hasta cuándo es válido."
         submitLabel="Guardar certificado"
@@ -446,7 +448,7 @@ function CertificadoModal({ emisor, onClose, onCambio }: { emisor: Emisor; onClo
         </div>
         <div className="form-group">
           <label>Archivo del certificado (.p12 o .pfx) *</label>
-          <input type="file" accept=".p12,.pfx,application/x-pkcs12" onChange={(ev) => setArchivo(ev.target.files?.[0] ?? null)} />
+          <ArchivoInput accept=".p12,.pfx,application/x-pkcs12" onChange={(f) => setArchivo(f)} />
         </div>
         <div className="form-group">
           <label>Contraseña del certificado *</label>
@@ -511,11 +513,11 @@ function LogoModal({ emisor, onClose, onCambio }: { emisor: Emisor; onClose: () 
   }
 
   return (
-    <FormModal title={`Logo de ${emisor.nombre}`} descripcion="Sale en el PDF de las facturas, notas de crédito y retenciones de esta empresa." submitLabel="Guardar logo" onClose={onClose} onSubmit={guardar} saving={guardando} error={error} tamano="sm">
+    <FormModal avisarAlDescartar title={`Logo de ${emisor.nombre}`} descripcion="Sale en el PDF de las facturas, notas de crédito y retenciones de esta empresa." submitLabel="Guardar logo" onClose={onClose} onSubmit={guardar} saving={guardando} error={error} tamano="sm">
       <div className="form-group">
         <label>Imagen (PNG o JPG, hasta 400 KB)</label>
         {previa && <img src={previa} alt="Vista previa del logo" style={{ maxWidth: 200, maxHeight: 80, display: 'block', marginBottom: 8 }} />}
-        <input type="file" accept="image/png,image/jpeg" onChange={(ev) => setArchivo(ev.target.files?.[0] ?? null)} />
+        <ArchivoInput accept="image/png,image/jpeg" onChange={(f) => setArchivo(f)} />
         {tieneLogo && !archivo && (
           <p style={{ margin: '8px 0 0', fontSize: 12.5, color: '#2f855a' }}>
             Ya tiene un logo.{' '}

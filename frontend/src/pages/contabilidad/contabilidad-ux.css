@@ -1,0 +1,39 @@
+/* ══════════════════════════════════════════════════════════════════
+   Contabilidad · revisión de usuario nuevo (2026-12-22)
+   Todo va dentro de `.contab-pagina` (la clase de cada pantalla del módulo): nada de esto toca otros módulos.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* Los botones flotantes (llave y chat) se quedan en su esquina: lo que cambia es que el contenido deja un
+   espacio libre abajo para que nunca tapen un «⋯» ni un botón, y las tablas terminan un poco más arriba. */
+.contab-pagina.page-container { padding-bottom: 116px; }
+.contab-pagina .tasks-table-wrapper.tabla-viva { max-height: calc(var(--tabla-alto, 100vh) - 72px); }
+
+/* El aviso de «guardado» (toast) no debe tapar la campana de notificaciones. */
+body:has(.contab-pagina) .toast-pila { top: 70px !important; }
+
+/* La columna de acciones queda pegada al borde derecho de la tabla: aunque haya más columnas de las que caben,
+   «Cobrar», «Confirmar», «Deshacer» o el «⋯» siempre se ven. */
+.contab-pagina .tabla-viva .tasks-table td.col-acciones { position: sticky; right: 0; z-index: 2; background: #fff; }
+.contab-pagina .tabla-viva .tasks-table th.col-acciones { position: sticky; right: 0; z-index: 4; }
+.contab-pagina .tabla-viva .tasks-table tbody tr:hover > td.col-acciones { background: #f6f7f9; }
+.contab-pagina .tabla-viva[data-desborda] .tasks-table :is(th, td).col-acciones { box-shadow: -6px 0 8px -6px rgba(16, 15, 49, 0.28); }
+.contab-pagina .tasks-table td.col-acciones > div { justify-content: flex-end; }
+
+/* Dashboard: cada tarjeta mide lo que mide su contenido (antes se estiraban a la más alta de la fila y dejaban 150-300 px en blanco). */
+.contab-pagina .dash-grid { align-items: start; }
+
+/* Casillas y botones de opción con el estilo de la app (antes salían los azules del navegador). */
+.contab-pagina input[type='checkbox'], .contab-pagina input[type='radio'] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; margin: 0; padding: 0; vertical-align: middle;
+  border: 2px solid var(--borde-input, #a0aec0); background: #fff; cursor: pointer; position: relative; transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+.contab-pagina input[type='checkbox'] { border-radius: 5px; }
+.contab-pagina input[type='radio'] { border-radius: 50%; }
+.contab-pagina input[type='checkbox']:hover:not(:disabled), .contab-pagina input[type='radio']:hover:not(:disabled) { border-color: var(--azul-claro, #12375f); }
+.contab-pagina input[type='checkbox']:checked, .contab-pagina input[type='radio']:checked { background: var(--azul-claro, #12375f); border-color: var(--azul-claro, #12375f); }
+.contab-pagina input[type='checkbox']:checked::after {
+  content: ''; position: absolute; left: 4.5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.contab-pagina input[type='radio']:checked::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
+.contab-pagina input[type='checkbox']:focus-visible, .contab-pagina input[type='radio']:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.2); }
+.contab-pagina input[type='checkbox']:disabled, .contab-pagina input[type='radio']:disabled { opacity: 0.45; cursor: not-allowed; }

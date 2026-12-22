@@ -261,16 +261,22 @@ export class ConciliacionService implements OnModuleInit {
     }
     const parejas = await this.parejasDe(companyId, movs.filter((m) => m.estado === 'CONCILIADO').map((m) => m.id));
     const abs = (m: MovFila) => Math.abs(m.monto);
-    const suma = (f: (m: MovFila) => boolean) => r2(movs.filter(f).reduce((s, m) => s + abs(m), 0));
+    // Entró y salió por separado y el neto: sumar +1.000 y −115 como «$1.115» parecía dinero que entró (revisión 2026-12-22).
+    const flujo = (f: (m: MovFila) => boolean) => {
+      const lista = movs.filter(f);
+      const entro = r2(lista.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0));
+      const salio = r2(lista.filter((m) => m.monto < 0).reduce((s, m) => s + abs(m), 0));
+      return { cantidad: lista.length, monto: r2(entro + salio), entro, salio, neto: r2(entro - salio) };
+    };
     return {
       extracto: e,
       resumen: {
         movimientos: movs.length,
         creditos: r2(movs.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0)),
         debitos: r2(movs.filter((m) => m.monto < 0).reduce((s, m) => s + abs(m), 0)),
-        conciliado: { cantidad: movs.filter((m) => m.estado === 'CONCILIADO').length, monto: suma((m) => m.estado === 'CONCILIADO') },
-        pendiente: { cantidad: pendientes.length, monto: suma((m) => m.estado === 'PENDIENTE') },
-        sinPareja: { cantidad: movs.filter((m) => m.estado === 'SIN_PAREJA').length, monto: suma((m) => m.estado === 'SIN_PAREJA') },
+        conciliado: flujo((m) => m.estado === 'CONCILIADO'),
+        pendiente: flujo((m) => m.estado === 'PENDIENTE'),
+        sinPareja: flujo((m) => m.estado === 'SIN_PAREJA'),
         conPropuesta: pendientes.filter((m) => propuestas.get(m.id)?.mejor).length,
       },
       movimientos: movs.map((m) => {

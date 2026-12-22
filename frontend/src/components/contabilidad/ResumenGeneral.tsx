@@ -7,7 +7,8 @@ import { useEmpresasContab } from '../../services/contabilidad-empresas.service'
 import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
-import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
+import { KPIS_SIETE, dineroCorto, dolaresLeyenda } from './graficos';
+import { getReporteGastos } from '../../services/contabilidad-gastos.service';
 import PanelPendientes from '../common/PanelPendientes';
 import ExportTableButton from '../common/ExportTableButton';
 import DiasCobro from './DiasCobro';
@@ -19,13 +20,23 @@ import { getPendientesContabilidad } from '../../services/contabilidad.service';
  * a chofer y custodios (personal). Cada pestaña del Dashboard tiene el detalle.
  */
 /** «Falta pagar $X · + $Y por asignar»: lo por asignar (viajes sin empresa deducible) va aparte, sin mezclarse con la cifra de la empresa. */
-function textoFaltaPagar(porPagar: number, porAsignar: number): string | null {
-  const partes = [porPagar > 0 ? `Falta pagar ${dinero(porPagar)}` : '', porAsignar > 0 ? `+ ${dinero(porAsignar)} por asignar` : ''].filter(Boolean);
+function textoFaltaPagar(porPagar: number, porAsignar: number, sinTarifa = 0): string | null {
+  const partes = [
+    porPagar > 0 ? `Falta pagar ${dinero(porPagar)}` : '',
+    sinTarifa > 0 ? `${sinTarifa} pendiente${sinTarifa === 1 ? '' : 's'} sin tarifa` : '',
+    porAsignar > 0 ? `+ ${dinero(porAsignar)} por asignar` : '',
+  ].filter(Boolean);
   return partes.length ? partes.join(' · ') : null;
 }
 
+/** Los 6 meses que termina el periodo (los mismos de la gráfica): «2026-07» … «2026-12». */
+function seisMeses(hasta: string): string[] {
+  const [y, m] = hasta.split('-').map(Number);
+  return Array.from({ length: 6 }, (_, i) => new Date(Date.UTC(y, m - 1 - (5 - i), 1)).toISOString().slice(0, 7));
+}
+
 export default function ResumenGeneral({
-  desde, hasta, segmento, opciones, onVerLista, onPorFacturar, onDetalle,
+  desde, hasta, segmento, opciones, onVerLista, onPorFacturar, onDetalle, onGastos,
 }: {
   desde: string;
   hasta: string;
@@ -34,9 +45,12 @@ export default function ResumenGeneral({
   onVerLista: (filtros: FiltrosLista) => void;
   onPorFacturar: () => void;
   onDetalle: (pestana: 'facturacion' | 'custodias') => void;
+  onGastos?: () => void;
 }) {
   const [fact, setFact] = useState<FacturacionDashboard | null>(null);
   const [cust, setCust] = useState<any>(null);
+  // Gastos registrados (sin anular, con IVA como lo facturado): del periodo y mes a mes. Si no cargan, el resto del dashboard sigue.
+  const [gastos, setGastos] = useState<{ periodo: number; cantidad: number; porMes: Record<string, number> } | null>(null);
   const [error, setError] = useState(false);
   const { clave: claveEmpresas } = useEmpresasContab();
 
@@ -44,9 +58,21 @@ export default function ResumenGeneral({
     setError(false);
     const f = { desde, hasta, sector: segmento.sector || undefined, tipoNegocio: segmento.tipoNegocio || undefined };
     try {
-      const [a, b] = await Promise.all([getFacturacionDashboard(f), getContabilidadDashboard(f)]);
+      const meses = seisMeses(hasta);
+      const [a, b, g] = await Promise.all([
+        getFacturacionDashboard(f), getContabilidadDashboard(f),
+        getReporteGastos({ desde: `${meses[0]}-01` < desde ? `${meses[0]}-01` : desde, hasta }).catch((err) => { console.error(err); return null; }),
+      ]);
       setFact(a);
       setCust(b);
+      if (g) {
+        const delPeriodo = (g.detalle ?? []).filter((x) => x.fechaEmision.slice(0, 10) >= desde && x.fechaEmision.slice(0, 10) <= hasta);
+        setGastos({
+          periodo: Math.round(delPeriodo.reduce((s, x) => s + x.total, 0) * 100) / 100,
+          cantidad: delPeriodo.length,
+          porMes: Object.fromEntries(g.meses.map((x) => [x.mes, x.total])),
+        });
+      } else setGastos(null);
     } catch {
       setError(true);
     }
@@ -70,9 +96,10 @@ export default function ResumenGeneral({
     { grupo: 'Periodo', concepto: 'Cobrado', valor: f2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
     { grupo: 'Hoy', concepto: 'Por cobrar', valor: f2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
     { grupo: 'Hoy', concepto: 'Vencido', valor: f2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
-    { grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}` },
+    { grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` },
     { grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' },
     { grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' },
+    ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: f2(gastos.periodo), detalle: `${gastos.cantidad} gasto(s) registrados, con IVA, sin anulados` }] : []),
     ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} factura(s)` })),
     ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} factura(s)` })),
     ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} factura(s)` })),
@@ -81,42 +108,29 @@ export default function ResumenGeneral({
 
   return (
     <div className="dash-pila">
-      <PanelPendientes cargar={getPendientesContabilidad} recarga={claveEmpresas} />
-      <div className="filter-bar" style={{ marginTop: 0 }}>
-        <div className="filter-bar-fields"><span style={{ fontSize: 13, color: '#718096' }}>Baja las cifras de este resumen a Excel o PDF.</span></div>
-        <div className="filter-bar-actions">
-          <ExportTableButton
-            titulo="Dashboard de Contabilidad"
-            columns={[{ key: 'grupo', label: 'Grupo' }, { key: 'concepto', label: 'Concepto' }, { key: 'valor', label: 'Valor (USD o cantidad)' }, { key: 'detalle', label: 'Detalle' }]}
-            defaultKeys={['grupo', 'concepto', 'valor', 'detalle']} rows={filasExport} getValue={(r, k) => r[k as 'grupo']}
-          />
-        </div>
-      </div>
-      {k.viajes_sin_tarifa > 0 && (
-        <div className="dash-aviso" role="status">
-          <span><strong>{k.viajes_sin_tarifa} viaje(s) de este periodo no tienen tarifa definida</strong> y se cuentan como $0 en lo que se paga al personal.</span>
-        </div>
-      )}
-
-      <KpiFila className={KPIS_SEIS}>
+      <KpiFila className={KPIS_SIETE}>
         <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} factura(s) en el periodo`} onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
-        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={textoFaltaPagar(porPagar, k.por_asignar_usd ?? 0) ?? `${k.viajes_finalizados} viaje(s), todo pagado`} onClick={() => onDetalle('custodias')} />
+        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={textoFaltaPagar(porPagar, k.por_asignar_usd ?? 0, k.pagos_sin_tarifa ?? 0) ?? (k.viajes_finalizados === 0 ? 'Sin viajes en el periodo' : `${k.viajes_finalizados} viaje${k.viajes_finalizados === 1 ? '' : 's'}, todo pagado`)} onClick={() => onDetalle('custodias')} />
         <Contador titulo="Por facturar" valor={fact.nPorFacturar} color="#718096" detalle="Ventas ganadas sin factura" onClick={onPorFacturar} />
+        {gastos && <Contador titulo="Gastos" valor={dinero(gastos.periodo)} color="#b7791f" detalle={`${gastos.cantidad} registrado${gastos.cantidad === 1 ? '' : 's'} en el periodo`} onClick={onGastos} />}
       </KpiFila>
+
+      <PanelPendientes cargar={getPendientesContabilidad} recarga={claveEmpresas} maxVisibles={2} />
 
       <div className="dash-grid">
         <Tarjeta titulo="Lo que entra y lo que sale por mes" hint="Los 6 meses hasta el final del periodo" className="dash-span2">
           <LineasGrafico
-            aria="Facturado, cobrado, costo del personal y pagado al personal por mes en dólares"
+            aria="Facturado, cobrado, costo del personal, pagado al personal y gastos por mes en dólares"
             etiquetas={fact.serie.map((s) => mesCorto(s.mes))}
             series={[
               { nombre: 'Facturado', color: '#2b6cb0', valores: fact.serie.map((s) => Math.round(s.facturado)) },
               { nombre: 'Cobrado', color: '#2f855a', valores: fact.serie.map((s) => Math.round(s.cobrado)) },
               { nombre: 'Costo del personal', color: '#a0aec0', valores: cust.por_mes.map((m: any) => Math.round(m.total_usd)) },
               { nombre: 'Pagado al personal', color: '#6b46c1', valores: cust.por_mes.map((m: any) => Math.round(m.pagado_usd ?? 0)) },
+              ...(gastos ? [{ nombre: 'Gastos', color: '#b7791f', valores: fact.serie.map((s) => Math.round(gastos.porMes[s.mes] ?? 0)) }] : []),
             ]}
           />
         </Tarjeta>
@@ -186,7 +200,23 @@ export default function ResumenGeneral({
               Todavía falta pagar {dinero(porPagar)} al personal por los viajes de este periodo.
             </p>
           )}
+          {gastos && gastos.periodo > 0 && (
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#718096' }}>
+              Aparte, en el periodo se registraron gastos por {dinero(gastos.periodo)} (tarjeta «Gastos»): no se restan en esta cifra.
+            </p>
+          )}
         </Tarjeta>
+      </div>
+
+      <div className="filter-bar" style={{ marginTop: 0 }}>
+        <div className="filter-bar-fields"><span style={{ fontSize: 13, color: '#718096' }}>Baja las cifras de este resumen a Excel o PDF.</span></div>
+        <div className="filter-bar-actions">
+          <ExportTableButton
+            titulo="Dashboard de Contabilidad"
+            columns={[{ key: 'grupo', label: 'Grupo' }, { key: 'concepto', label: 'Concepto' }, { key: 'valor', label: 'Valor (USD o cantidad)' }, { key: 'detalle', label: 'Detalle' }]}
+            defaultKeys={['grupo', 'concepto', 'valor', 'detalle']} rows={filasExport} getValue={(r, k) => r[k as 'grupo']}
+          />
+        </div>
       </div>
     </div>
   );

@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Pencil, Trash2 } from 'lucide-react';
@@ -210,7 +212,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
   const descripcion = 'Lo que se paga a cada persona del viaje (chofer y custodios) según el tipo de custodia.';
 
   return (
-    <div className={embebida ? undefined : 'page-container'}>
+    <div className={embebida ? undefined : 'page-container contab-pagina'}>
       {embebida ? (
         <div className="tarifas-intro">
           <p>{descripcion}</p>
@@ -367,7 +369,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
       )}
 
       {abierto && data && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title={editando ? `Editar tarifa de ${TIPO_LABEL[editando.tipo] ?? editando.tipo}` : 'Nueva tarifa'}
           descripcion={editando
             ? 'Corrige el valor o el día desde el que rige esta tarifa.'
@@ -384,9 +386,9 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
         >
           <div className="form-group">
             <label htmlFor="tarifa-tipo">Tipo de custodia *</label>
-            <select id="tarifa-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={!!editando}>
+            <SelectPropio id="tarifa-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} disabled={!!editando}>
               {TIPOS.map((t) => <option key={t} value={t}>{TIPO_LABEL[t]}</option>)}
-            </select>
+            </SelectPropio>
             {!editando && (
               <p className="tarifa-ayuda">
                 {vigenteTipo

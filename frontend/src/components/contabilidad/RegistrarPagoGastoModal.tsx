@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
@@ -58,7 +59,7 @@ export default function RegistrarPagoGastoModal({
 
   const parcial = valor !== null && valor > 0 && valor < gasto.saldo - 0.005;
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Registrar pago"
       descripcion={`${gasto.numero} de ${gasto.proveedorNombre}. Saldo pendiente: ${dinero(gasto.saldo)}.`}
       onClose={onClose}
@@ -90,9 +91,9 @@ export default function RegistrarPagoGastoModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="pago-medio">Medio de pago *</label>
-          <select id="pago-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
+          <SelectPropio id="pago-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
             {cat && Object.entries(cat.mediosPago).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label htmlFor="pago-banco">Banco</label>

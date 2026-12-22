@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import ProveedorFormModal from './ProveedorFormModal';
@@ -176,7 +178,7 @@ export default function GastoFormModal({
 
   return (
     <>
-      <FormModal
+      <FormModal avisarAlDescartar
         title={gasto ? `Editar gasto ${gasto.numero}` : xml ? 'Revisar factura importada' : 'Registrar gasto'}
         descripcion={xml
           ? 'Estos datos salieron del XML. Revísalos, completa la categoría y guarda: nada se registra hasta que pulses «Guardar gasto».'
@@ -211,19 +213,19 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label htmlFor="gasto-proveedor">Proveedor *</label>
-            <select id="gasto-proveedor" className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
+            <SelectPropio id="gasto-proveedor" className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
               <option value="">{proveedores === null ? 'Cargando...' : 'Elegir proveedor...'}</option>
               {opciones.map((p) => <option key={p.id} value={p.id}>{`${p.razonSocial} · ${p.identificacion}`}</option>)}
-            </select>
+            </SelectPropio>
             <p className="gasto-ayuda">
               ¿No está en la lista? <button type="button" className="gasto-inline-btn" onClick={() => setNuevoProveedor(true)}>Crear proveedor</button>
             </p>
           </div>
           <div className="form-group">
             <label htmlFor="gasto-tipo">Tipo de comprobante *</label>
-            <select id="gasto-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+            <SelectPropio id="gasto-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
               {cat ? Object.entries(cat.tiposComprobante).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
-            </select>
+            </SelectPropio>
           </div>
         </div>
 
@@ -238,7 +240,7 @@ export default function GastoFormModal({
             </p>
           </div>
           <div className="form-group">
-            <label htmlFor="gasto-aut">{pideAutorizacion ? 'Autorización del SRI *' : 'Autorización del SRI'}</label>
+            <label htmlFor="gasto-aut">{pideAutorizacion ? 'Autorización del SRI *' : 'Autorización del SRI'} <AyudaTermino titulo="Autorización del SRI">Es el número largo (de 10 a 49 dígitos) que el SRI le da a cada factura electrónica; sale en el XML o en el PDF del proveedor.</AyudaTermino></label>
             <input id="gasto-aut" className={clase('gasto-aut', autMala)} value={autorizacion} onChange={(e) => setAutorizacion(e.target.value)}
               placeholder="Ej: 1123456789 o los 49 dígitos" inputMode="numeric" maxLength={60} autoComplete="off" />
             <p className={autMala ? 'gasto-ayuda gasto-ayuda--error' : 'gasto-ayuda'}>{autMala ? 'Son 10 dígitos (impreso) o 49 (electrónico), solo números.' : 'En la electrónica es la clave de acceso.'}</p>
@@ -254,21 +256,21 @@ export default function GastoFormModal({
 
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
-            <label htmlFor="gasto-sustento">Sustento tributario *</label>
-            <select id="gasto-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
+            <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
+            <SelectPropio id="gasto-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
               {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
-            </select>
+            </SelectPropio>
             <p className="gasto-ayuda">Código del SRI. Lo usual en un gasto de la empresa: 01 si da crédito tributario de IVA, 02 si no.</p>
           </div>
           <div className="form-group">
             <label htmlFor="gasto-categoria">Categoría *</label>
-            <select id="gasto-categoria" className={clase('gasto-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            <SelectPropio id="gasto-categoria" className={clase('gasto-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </SelectPropio>
           </div>
           <div className="form-group">
-            <label htmlFor="gasto-centro">Centro de costo</label>
+            <label htmlFor="gasto-centro">Centro de costo <AyudaTermino titulo="Centro de costo">Una etiqueta propia para saber a qué área o proyecto se le carga este gasto (por ejemplo «Custodias» u «Oficina»). Es opcional.</AyudaTermino></label>
             <input id="gasto-centro" list="gasto-centros" value={centro} onChange={(e) => setCentro(e.target.value)} maxLength={80} placeholder="Ej: Guayaquil" />
             <datalist id="gasto-centros">{CENTROS_SUGERIDOS.map((c) => <option key={c} value={c} />)}</datalist>
           </div>
@@ -284,10 +286,10 @@ export default function GastoFormModal({
             {categoria === 'PASAJES' && (
               <div className="form-group">
                 <label htmlFor="gasto-medio-transp">Medio de transporte</label>
-                <select id="gasto-medio-transp" value={medioTransp} onChange={(e) => setMedioTransp(e.target.value)}>
+                <SelectPropio id="gasto-medio-transp" value={medioTransp} onChange={(e) => setMedioTransp(e.target.value)}>
                   <option value="">Sin indicar</option>
                   {Object.entries(cat?.mediosTransporte ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </SelectPropio>
               </div>
             )}
           </div>
@@ -333,14 +335,14 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group">
             <label htmlFor="gasto-forma">Forma de pago *</label>
-            <select id="gasto-forma" value={formaPago} onChange={(e) => {
+            <SelectPropio id="gasto-forma" value={formaPago} onChange={(e) => {
               const f = e.target.value as FormaPagoGasto;
               setFormaPago(f);
               if (f === 'CREDITO' && !vence && fecha && plazo) setVence(sumarDias(fecha, plazo));
             }}>
               <option value="CONTADO">Contado (ya se pagó)</option>
               <option value="CREDITO">Crédito (se paga después)</option>
-            </select>
+            </SelectPropio>
           </div>
           {formaPago === 'CREDITO' ? (
             <div className="form-group">
@@ -360,9 +362,9 @@ export default function GastoFormModal({
             <>
               <div className="form-group">
                 <label htmlFor="gasto-medio">Medio de pago *</label>
-                <select id="gasto-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
+                <SelectPropio id="gasto-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
                   {cat && Object.entries(cat.mediosPago).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </SelectPropio>
               </div>
               <div className="form-group">
                 <label htmlFor="gasto-fechapago">Fecha del pago</label>

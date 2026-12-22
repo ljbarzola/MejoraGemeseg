@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban } from 'lucide-react';
@@ -36,6 +38,9 @@ const COLUMNAS_EXPORTAR = [
   { key: 'fecha', label: 'Fecha' }, { key: 'descripcion', label: 'Descripción' }, { key: 'referencia', label: 'Referencia' },
   { key: 'monto', label: 'Monto' }, { key: 'estado', label: 'Estado' }, { key: 'pareja', label: 'Coincidencia' },
 ];
+/** Neto con su signo: «−$2.50» si salió más de lo que entró. */
+const netoTxt = (n: number) => `${n < 0 ? '−' : ''}${dinero(Math.abs(n))}`;
+const flujoTxt = (f: { entro: number; salio: number }) => `Entró ${dinero(f.entro)} · Salió ${dinero(f.salio)}`;
 const textoPareja = (m: MovimientoExtracto) =>
   m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
 
@@ -197,7 +202,7 @@ export default function ConciliacionPage() {
   const tituloExtracto = (e: ExtractoResumen) => `${variasMarcadas && e.emisorNombre ? `${e.emisorNombre} · ` : ''}${e.nombre || 'Estado de cuenta'} · ${e.banco ? `${e.banco} · ` : ''}${e.desde ? `${textoDia(e.desde)} al ${textoDia(e.hasta)}` : ''}`;
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Conciliación bancaria"
@@ -232,13 +237,13 @@ export default function ConciliacionPage() {
         <>
           <div style={{ marginTop: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
             <div style={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>
-              <select
+              <SelectPropio
                 className="filter-select" style={{ width: '100%', minWidth: 'min(560px, 100%)' }}
                 value={extractoUrl ?? ''} onChange={(e) => { setBusqueda(''); setParams({ extracto: e.target.value }, { replace: true }); }}
                 aria-label="Estado de cuenta"
               >
                 {extractos.map((e) => <option key={e.id} value={e.id}>{tituloExtracto(e)} ({e.pendientes} pendientes)</option>)}
-              </select>
+              </SelectPropio>
             </div>
             {ext?.emisorNombre && <span className="status-badge" style={{ background: '#2b6cb01f', color: '#2b6cb0', flex: 'none' }} title="Solo se concilia con cobros y pagos de esta empresa">{ext.emisorNombre}</span>}
             {puedeEscribir && ext && (
@@ -252,9 +257,9 @@ export default function ConciliacionPage() {
           {r && (
             <div style={{ marginTop: 16 }}>
               <KpiFila>
-                <Contador titulo="Conciliado" valor={dinero(r.conciliado.monto)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos (${pct}% resuelto)`} />
-                <Contador titulo="Pendiente" valor={dinero(r.pendiente.monto)} color="#b7791f" detalle={`${r.pendiente.cantidad} movimientos${r.conPropuesta ? ` · ${r.conPropuesta} con propuesta` : ''}`} />
-                <Contador titulo="Sin pareja" valor={dinero(r.sinPareja.monto)} color="#718096" detalle={`${r.sinPareja.cantidad} movimientos marcados`} />
+                <Contador titulo={`Conciliado, neto · ${r.conciliado.cantidad} de ${r.movimientos} (${pct}%)`} valor={netoTxt(r.conciliado.neto)} color="#2f855a" detalle={flujoTxt(r.conciliado)} />
+                <Contador titulo={`Pendiente, neto · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
+                <Contador titulo={`Sin pareja, neto · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
                 <Contador titulo="Entró al banco" valor={dinero(r.creditos)} color="#2b6cb0" detalle="Créditos del estado de cuenta" />
                 <Contador titulo="Salió del banco" valor={dinero(r.debitos)} color="#c53030" detalle="Débitos del estado de cuenta" />
               </KpiFila>
@@ -307,11 +312,11 @@ export default function ConciliacionPage() {
                         </th>
                       )}
                       <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                      <th style={{ width: 200 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
-                      <th style={{ width: 130 }}>Referencia <ColumnFilter cf={cf} col="referencia" orden={cf.ordenDe('referencia')} /></th>
+                      <th style={{ width: 170 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
+                      <th style={{ width: 110 }}>Referencia <ColumnFilter cf={cf} col="referencia" orden={cf.ordenDe('referencia')} /></th>
                       <th style={{ width: 115, textAlign: 'right' }}>Monto <ColumnFilter cf={cf} col="monto" orden={cf.ordenDe('monto')} /></th>
                       <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                      <th style={{ width: 320 }}>Coincidencia <ColumnFilter cf={cf} col="pareja" orden={cf.ordenDe('pareja')} /></th>
+                      <th style={{ width: 260 }}>Coincidencia <ColumnFilter cf={cf} col="pareja" orden={cf.ordenDe('pareja')} /></th>
                       {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
@@ -400,7 +405,7 @@ export default function ConciliacionPage() {
           message={
             <div>
               <p style={{ margin: '0 0 8px' }}>
-                Se concilian <strong>{porConfirmar.length} movimiento(s)</strong> por <strong>{dinero(porConfirmar.reduce((t, m) => t + Math.abs(m.monto), 0))}</strong> con el cobro o pago que se propone para cada uno. No cambia ningún cobro ni pago; puedes deshacer cada conciliación después.
+                Se concilian <strong>{porConfirmar.length} {porConfirmar.length === 1 ? 'movimiento' : 'movimientos'}</strong>: entran <strong>{dinero(porConfirmar.filter((m) => m.monto > 0).reduce((t, m) => t + m.monto, 0))}</strong> y salen <strong>{dinero(porConfirmar.filter((m) => m.monto < 0).reduce((t, m) => t + Math.abs(m.monto), 0))}</strong> (neto <strong>{netoTxt(porConfirmar.reduce((t, m) => t + m.monto, 0))}</strong>), cada uno con el cobro o pago que se propone. No cambia ningún cobro ni pago; puedes deshacer cada conciliación después.
               </p>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, maxHeight: 150, overflow: 'auto' }}>
                 {porConfirmar.slice(0, 8).map((m) => <li key={m.id}>{textoDia(m.fecha)} · {m.monto > 0 ? '+' : '−'}{dinero(Math.abs(m.monto))} → {m.propuesta?.etiqueta}</li>)}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { Link } from 'react-router-dom';
 import { BellRing } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -9,11 +10,12 @@ import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import {
-  enviarRecordatorios, getConfigRecordatorios, getFacturasPorCobrar, getHistorialRecordatorios,
+  enviarRecordatorios, getConfigRecordatorios, getFacturacionDashboard, getFacturasPorCobrar, getHistorialRecordatorios,
   type ConfigRecordatorios, type EnvioRecordatoriosRespuesta, type FacturaPorCobrar, type RecordatorioHistorial,
 } from '../../services/contabilidad.service';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { diaEcuador } from '../../utils/rangoFechas';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const fechaHora = (iso: string) => {
@@ -42,6 +44,8 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
   const [busqueda, setBusqueda] = useState('');
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
   const [enviando, setEnviando] = useState<FacturaPorCobrar[] | null>(null);
+  // Todo lo que se debe hoy, venza cuando venza: es la MISMA cifra «Por cobrar» del Dashboard (esta lista solo trae lo vencido o próximo a vencer).
+  const [totalDebido, setTotalDebido] = useState<{ monto: number; vencido: number } | null>(null);
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
@@ -50,6 +54,9 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
       .then((d) => { setFilas(d); setError(''); setElegidas(new Set()); })
       .catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las facturas por cobrar. Inténtalo de nuevo.')))
       .finally(() => setLoading(false));
+    getFacturacionDashboard({ mes: diaEcuador().slice(0, 7) })
+      .then((d) => setTotalDebido({ monto: d.porCobrar, vencido: d.vencido }))
+      .catch((err) => { console.error(err); setTotalDebido(null); });
   }, [ventana, claveEmpresas]);
   useEffect(cargar, [cargar, version]);
 
@@ -96,6 +103,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
       <ErrorBanner mensaje={error} />
       <div style={{ marginTop: 16 }}>
         <KpiFila>
+          {totalDebido && <Contador titulo="Total por cobrar" valor={dinero(totalDebido.monto)} color="#2b6cb0" detalle={totalDebido.monto > resumen.montoVencido + resumen.montoPorVencer + 0.004 ? 'Incluye lo que vence más adelante' : 'Todo lo que se debe hoy'} />}
           <Contador titulo="Vencidas" valor={dinero(resumen.montoVencido)} color="#c53030" detalle={`${resumen.vencidas} factura(s) con atraso`} />
           <Contador titulo={`Por vencer (${ventana} días)`} valor={dinero(resumen.montoPorVencer)} color="#b7791f" detalle={`${resumen.porVencer} factura(s)`} />
           <Contador titulo="Sin correo del cliente" valor={resumen.sinCorreo} color={resumen.sinCorreo ? '#c05621' : '#718096'} detalle="No se les puede enviar recordatorio" />
@@ -108,12 +116,13 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
             value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por factura, cliente o correo..."
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
-          <select className="filter-select" value={ventana} onChange={(e) => setVentana(Number(e.target.value))} aria-label="Incluir facturas que vencen en los próximos días" title="Además de las vencidas, incluye las que vencen dentro de este plazo">
+          <SelectPropio className="filter-select" value={ventana} onChange={(e) => setVentana(Number(e.target.value))} aria-label="Incluir facturas que vencen en los próximos días" title="Además de las vencidas, incluye las que vencen dentro de este plazo">
             <option value={7}>Vencidas y por vencer en 7 días</option>
             <option value={15}>Vencidas y por vencer en 15 días</option>
             <option value={30}>Vencidas y por vencer en 30 días</option>
+            <option value={90}>Vencidas y por vencer en 90 días</option>
             <option value={0}>Solo vencidas</option>
-          </select>
+          </SelectPropio>
         </div>
         <div className="filter-bar-actions">
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
@@ -130,7 +139,9 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
         {loading && filas.length === 0 ? (
           <div className="loading-state">Cargando facturas por cobrar...</div>
         ) : filas.length === 0 ? (
-          <div className="empty-state"><div>No hay facturas vencidas ni por vencer. Todo está al día.</div></div>
+          <div className="empty-state"><div>{totalDebido && totalDebido.monto > 0.004
+            ? `${ventana === 0 ? 'Ninguna factura está vencida.' : `Ninguna factura está vencida ni vence en los próximos ${ventana} días.`} Hay ${dinero(totalDebido.monto)} por cobrar que vence más adelante: amplía el plazo de arriba para verlas.`
+            : 'No hay facturas por cobrar. Todo está al día.'}</div></div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
@@ -264,7 +275,7 @@ function EnviarRecordatorioModal({ facturas, onClose, onHecho }: { facturas: Fac
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Enviar recordatorio de cobro"
       descripcion={facturas.length === 1 ? `Factura ${primera.numero ?? ''} de ${primera.clienteNombre}.` : `${facturas.length} facturas seleccionadas. Cada cliente recibe su propio correo con la factura adjunta.`}
       onClose={onClose}
