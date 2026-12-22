@@ -5,6 +5,9 @@ import { getUser } from '../../services/auth.service';
 import CopyLinkButton from '../../components/common/CopyLinkButton';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PageTabs from '../../components/common/PageTabs';
+import { useEsCelular } from '../../hooks/useEsCelular';
+import '../../styles/lista-tarjetas.css';
 import {
   
   RefreshCw,
@@ -86,7 +89,7 @@ const CAMPO_TIPOS: { value: string; label: string }[] = [
 const campoTipoLabel = (tipo?: string) => CAMPO_TIPOS.find((t) => t.value === tipo)?.label || 'Texto';
 
 const ARCHIVO_EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
-const FORMATOS_POR_DEFECTO_PORTAL = '.pdf, .doc, .docx, .xls, .xlsx, .jpg, .jpeg, .png';
+const FORMATOS_POR_DEFECTO = 'PDF, Word, Excel, JPG y PNG';
 
 // Apellidos va primero porque es el orden en que se arma el nombre de la
 // carpeta ("Apellidos Nombres", ver nombre-persona.util en el backend).
@@ -372,6 +375,41 @@ function leerUltimaSincronizacion(): string | null {
   }
 }
 
+/** Siguiente paso de un candidato, en una frase corta. */
+function siguientePaso(c: Candidate): { texto: string; color: string } {
+  const pedidos = c.archivosRequeridos || [];
+  if (pedidos.length === 0) return { texto: 'No se piden documentos: ya se puede contratar', color: '#276749' };
+  if (c.documentosRechazados > 0) return { texto: `Pedirle de nuevo ${plural(c.documentosRechazados, 'documento', 'documentos')}`, color: '#c53030' };
+  const slots = c.slots || [];
+  const faltan = slots.length
+    ? slots.filter((s) => s.obligatorio && !s.driveFileId).length
+    : Math.max(0, pedidos.filter((r) => r.obligatorio !== false).length - c.archivosSubidosCount);
+  if (faltan > 0) return { texto: `Esperar sus documentos (faltan ${faltan})`, color: '#975a16' };
+  if (c.documentosPendientesRevision > 0) return { texto: `Revisar ${plural(c.documentosPendientesRevision, 'documento subido', 'documentos subidos')}`, color: '#2b6cb0' };
+  if (c.completitudPercent === 100) return { texto: 'Listo para contratar', color: '#276749' };
+  return { texto: 'Revisar el expediente', color: '#4a5568' };
+}
+
+function EstadoCandidato({ c }: { c: Candidate }) {
+  if (c.documentosRechazados > 0) {
+    return (
+      <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <AlertTriangle size={12} /> {c.documentosRechazados} rechazado{c.documentosRechazados > 1 ? 's' : ''}
+      </span>
+    );
+  }
+  if (c.documentosPendientesRevision > 0) {
+    return <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>{c.documentosPendientesRevision} por revisar</span>;
+  }
+  if ((c.archivosRequeridos || []).length === 0) {
+    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Sin documentos pedidos</span>;
+  }
+  if (c.completitudPercent === 100) {
+    return <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Completo</span>;
+  }
+  return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Faltan documentos</span>;
+}
+
 function guardarCandidatos(lista: Candidate[]) {
   try {
     localStorage.setItem(cacheKey('candidatos'), JSON.stringify(lista));
@@ -401,7 +439,8 @@ function aplicarRevisiones(
           driveFileId: file?.id ?? null,
         };
       });
-  if (slots.length === 0) return candidato;
+  // Sin documentos pedidos no hay nada que contar: el número siempre sale de la lista real, no de un total guardado.
+  if (slots.length === 0) return { ...candidato, archivosRequeridosCount: 0 };
   let rechazados = 0;
   let pendientes = 0;
   let aprobadosObligatorios = 0;
@@ -480,6 +519,11 @@ export default function ReclutamientoPage() {
   const [hasSynced, setHasSynced] = useState(() => leerUltimaSincronizacion() !== null);
   const [search, setSearch] = useState('');
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
+  // Pestaña activa: los candidatos son el trabajo diario, así que van primero.
+  const [vista, setVista] = useState<'candidatos' | 'vacantes'>('candidatos');
+  const esCelular = useEsCelular();
+  const [confirmandoDescartarPuesto, setConfirmandoDescartarPuesto] = useState(false);
+  const [confirmandoDescartarDatos, setConfirmandoDescartarDatos] = useState<'cerrar' | 'cancelar' | null>(null);
 
   const [showPuestoModal, setShowPuestoModal] = useState(false);
   const [editingPosition, setEditingPosition] = useState<JobPosition | null>(null);
@@ -691,6 +735,20 @@ export default function ReclutamientoPage() {
     } finally {
       setSavingPuesto(false);
     }
+  };
+
+  // ¿Hay algo escrito en la ventana de la vacante que todavía no se guardó? Se compara con cómo estaba al abrirla.
+  const fotoFormulario = (v: { puesto: string; descripcion: string; campos: CampoRequerido[]; archivos: ArchivoRequerido[]; estado: string; tipo: string }) => JSON.stringify(v);
+  const puestoSucio = showPuestoModal && fotoFormulario({
+    puesto: nuevoPuesto.trim(), descripcion: nuevaDescripcion.trim(), campos: camposList, archivos: archivosList, estado: nuevoEstado, tipo: nuevoTipoContratacion,
+  }) + nuevoCampoNombre.trim() + nuevoArchivoNombre.trim() !== fotoFormulario(editingPosition
+    ? { puesto: editingPosition.puesto.trim(), descripcion: (editingPosition.descripcion || '').trim(), campos: editingPosition.camposRequeridos || [], archivos: editingPosition.archivosRequeridos || [], estado: editingPosition.estado || 'ABIERTA', tipo: editingPosition.tipoContratacion || 'GUARDIA' }
+    : { puesto: '', descripcion: '', campos: DEFAULT_CAMPOS, archivos: DEFAULT_ARCHIVOS, estado: 'ABIERTA', tipo: 'GUARDIA' });
+  const cerrarPuesto = () => { setConfirmandoDescartarPuesto(false); setShowPuestoModal(false); setEditingPosition(null); resetForm(); };
+  const intentarCerrarPuesto = () => {
+    if (savingPuesto) return;
+    if (puestoSucio) setConfirmandoDescartarPuesto(true);
+    else cerrarPuesto();
   };
 
   const openEditModal = (p: JobPosition) => {
@@ -1025,6 +1083,19 @@ export default function ReclutamientoPage() {
     return '';
   };
 
+  // ¿Se cambió algo en «Editar» datos del postulante sin guardar?
+  const datosSucios = editingDatos && !!selectedCandidate
+    && (selectedCandidate.camposRequeridos || []).some((campo) => (datosForm[campo.nombre] || '') !== getCampoValor(selectedCandidate, campo));
+  const intentarCerrarCandidato = () => {
+    if (savingDatos || contratando) return;
+    if (datosSucios) setConfirmandoDescartarDatos('cerrar');
+    else closeCandidateModal();
+  };
+  const intentarCancelarEdicion = () => {
+    if (datosSucios) setConfirmandoDescartarDatos('cancelar');
+    else setEditingDatos(false);
+  };
+
   const openDatosEditor = () => {
     if (!selectedCandidate) return;
     const initial: Record<string, string> = {};
@@ -1129,7 +1200,18 @@ export default function ReclutamientoPage() {
         <div ref={estadoVacanteErrorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{estadoVacanteError}</div>
       )}
 
+      <PageTabs
+        label="Candidatos y vacantes"
+        value={vista}
+        onChange={setVista}
+        tabs={[
+          { key: 'candidatos', label: `Candidatos (${candidatos.length})`, icon: Users },
+          { key: 'vacantes', label: `Vacantes (${vacantesAbiertas.length})`, icon: Pin, title: 'Vacantes abiertas' },
+        ]}
+      />
+
       {/* SECTION 1: VACANTES / PUESTOS DE TRABAJO */}
+      {vista === 'vacantes' && (
       <div className="admin-section" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
@@ -1246,7 +1328,7 @@ export default function ReclutamientoPage() {
 
                   {/* Resumen en una línea; el detalle (campos y archivos) se abre solo si hace falta. */}
                   <div style={{ fontSize: '0.78rem', color: '#718096' }}>
-                    {plural(p.camposRequeridos?.length || 0, 'dato del formulario', 'datos del formulario')} · {plural(p.archivosRequeridos?.length || 0, 'documento requerido', 'documentos requeridos')}
+                    {plural(contarCandidatosDe(p), 'candidato', 'candidatos')} · {plural(p.camposRequeridos?.length || 0, 'dato del formulario', 'datos del formulario')} · {plural(p.archivosRequeridos?.length || 0, 'documento requerido', 'documentos requeridos')}
                     {(p.archivosRequeridos?.filter((a) => a.obligatorio !== false).length ?? 0) > 0 && (
                       <> ({p.archivosRequeridos.filter((a) => a.obligatorio !== false).length} obligatorios)</>
                     )}
@@ -1277,9 +1359,9 @@ export default function ReclutamientoPage() {
 
                 <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', fontSize: '0.7rem', display: 'flex', justifyContent: 'space-between' }}>
                   {p.driveFileId ? (
-                    <span style={{ color: '#a0aec0' }}>Al día</span>
+                    <span style={{ color: '#718096' }}>Ya está en Drive</span>
                   ) : (
-                    <span style={{ color: '#c53030', fontWeight: 600 }} title="Esta vacante todavía no se ha actualizado con Drive. Pulsa «Sincronizar».">⚠ Falta actualizar</span>
+                    <span style={{ color: '#c53030', fontWeight: 600 }}>⚠ Aún no está en Drive: pulsa Sincronizar</span>
                   )}
                   <span style={{ color: '#a0aec0' }}>{new Date(p.createdAt).toLocaleDateString('es-EC')}</span>
                 </div>
@@ -1289,7 +1371,10 @@ export default function ReclutamientoPage() {
         )}
       </div>
 
+      )}
+
       {/* SECTION 2: CANDIDATOS POSTULADOS */}
+      {vista === 'candidatos' && (
       <div className="admin-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
@@ -1322,6 +1407,39 @@ export default function ReclutamientoPage() {
           <div className="empty-state">
             Todavía no hay candidatos postulados.
           </div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filteredCandidates.length === 0 && (
+              <div className="empty-state">
+                Ningún candidato coincide con la búsqueda.
+                {hayFiltrosCandidatos && <> <button type="button" className="btn-secondary" onClick={limpiarCandidatos} style={{ marginTop: 8 }}>Limpiar</button></>}
+              </div>
+            )}
+            {filteredCandidates.map((c) => {
+              const paso = siguientePaso(c);
+              return (
+                <article key={c.id || c.cedula} className="lista-tarjeta">
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{c.nombre}</div>
+                      <div className="lista-tarjeta-sub">
+                        <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</span> · {c.puestoAplicado}
+                      </div>
+                      {c.alertaCedula && <div style={{ fontSize: '0.75rem', color: '#c53030', marginTop: '2px' }}>{c.alertaCedula}</div>}
+                    </div>
+                    <EstadoCandidato c={c} />
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Documentos</dt><dd>{c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Qué sigue</dt><dd style={{ color: paso.color, fontWeight: 600 }}>{paso.texto}</dd></div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                    <button type="button" className="auth-btn" onClick={() => openCandidateModal(c)} style={{ padding: '8px 16px' }}>Ver expediente</button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table">
@@ -1332,12 +1450,13 @@ export default function ReclutamientoPage() {
                   <th>Puesto Aplicado<ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
                   <th style={{ minWidth: '150px' }}>Documentos<ColumnFilter cf={cf} col="documentos" orden={cf.ordenDe('documentos')} /></th>
                   <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                  <th>Qué sigue</th>
                   <th style={{ textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCandidates.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
+                  <FilaSinResultados columnas={7} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
                 )}
                 {filteredCandidates.map((c) => (
                   <tr key={c.id || c.cedula}>
@@ -1349,7 +1468,7 @@ export default function ReclutamientoPage() {
                     </td>
                     <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>
                     <td>
-                      <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700 }}>
+                      <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '220px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }} title={c.puestoAplicado}>
                         {c.puestoAplicado}
                       </span>
                     </td>
@@ -1369,23 +1488,8 @@ export default function ReclutamientoPage() {
                         </span>
                       </div>
                     </td>
-                    <td>
-                      {c.documentosRechazados > 0 ? (
-                        <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <AlertTriangle size={12} /> {c.documentosRechazados} rechazado{c.documentosRechazados > 1 ? 's' : ''}
-                        </span>
-                      ) : c.documentosPendientesRevision > 0 ? (
-                        <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>
-                          {c.documentosPendientesRevision} por revisar
-                        </span>
-                      ) : c.completitudPercent === 100 ? (
-                        <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>
-                          Completo
-                        </span>
-                      ) : (
-                        <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Faltan documentos</span>
-                      )}
-                    </td>
+                    <td><EstadoCandidato c={c} /></td>
+                    <td style={{ fontSize: '0.8rem', fontWeight: 600, color: siguientePaso(c).color, minWidth: '150px' }}>{siguientePaso(c).texto}</td>
                     <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => openCandidateModal(c)}
@@ -1411,16 +1515,18 @@ export default function ReclutamientoPage() {
         )}
       </div>
 
+      )}
+
       {/* MODAL DETALLE CANDIDATO */}
       {selectedCandidate && (
-        <div className="modal-overlay" onClick={closeCandidateModal}>
+        <div className="modal-overlay" onClick={intentarCerrarCandidato}>
           <div className="modal" style={{ maxWidth: '720px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h3>Expediente del Candidato</h3>
                 <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>Puesto: <strong>{selectedCandidate.puestoAplicado}</strong></p>
               </div>
-              <button className="modal-close" onClick={closeCandidateModal}>
+              <button type="button" className="modal-close" onClick={intentarCerrarCandidato}>
                 <X size={16} />
               </button>
             </div>
@@ -1493,12 +1599,8 @@ export default function ReclutamientoPage() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                     <div style={{ fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>Datos del Postulante</div>
                     {canWrite('RRHH') && !editingDatos && selectedCandidate.camposRequeridos?.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={openDatosEditor}
-                        style={{ display: 'flex', alignItems: 'center', gap: '3px', border: 'none', background: 'none', color: 'var(--azul-claro)', cursor: 'pointer', fontSize: '0.72rem', textDecoration: 'underline', padding: 0 }}
-                      >
-                        <Pencil size={11} /> Editar
+                      <button type="button" onClick={openDatosEditor} className="btn-secondary cand-btn-chico">
+                        <Pencil size={12} /> Editar
                       </button>
                     )}
                   </div>
@@ -1509,30 +1611,21 @@ export default function ReclutamientoPage() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {selectedCandidate.camposRequeridos.map((campo) => (
                         <label key={campo.nombre} style={{ fontSize: '0.72rem', color: '#718096', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          {campo.nombre}{campo.obligatorio !== false && <span style={{ color: '#c53030' }}> *</span>}
+                          <span>{campo.nombre}{campo.obligatorio !== false && <span style={{ color: '#c53030' }}> *</span>}</span>
                           <input
                             type={campo.tipo === 'TELEFONO' ? 'tel' : campo.tipo === 'FECHA' ? 'date' : 'text'}
                             inputMode={campo.tipo === 'CORREO' ? 'email' : undefined}
                             value={datosForm[campo.nombre] || ''}
                             onChange={(e) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: e.target.value }))}
-                            style={{ fontSize: '0.82rem', padding: '5px 7px', border: '1px solid #e2e8f0', borderRadius: '6px' }}
+                            style={{ fontSize: '0.85rem', padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: '8px', minWidth: 0 }}
                           />
                         </label>
                       ))}
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-                        <button
-                          type="button"
-                          disabled={savingDatos}
-                          onClick={handleSaveDatos}
-                          style={{ flex: 1, padding: '6px 10px', fontSize: '0.78rem', border: 'none', borderRadius: '6px', background: '#276749', color: 'white', cursor: savingDatos ? 'default' : 'pointer', opacity: savingDatos ? 0.6 : 1 }}
-                        >
-                          {savingDatos ? 'Guardando...' : 'Guardar'}
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
+                        <button type="button" className="auth-btn cand-btn-chico" disabled={savingDatos} onClick={handleSaveDatos} style={{ flex: 1 }}>
+                          {savingDatos ? 'Guardando...' : 'Guardar cambios'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingDatos(false)}
-                          style={{ padding: '6px 10px', fontSize: '0.78rem', border: '1px solid #e2e8f0', borderRadius: '6px', background: '#fff', color: '#4a5568', cursor: 'pointer' }}
-                        >
+                        <button type="button" className="btn-secondary cand-btn-chico" disabled={savingDatos} onClick={intentarCancelarEdicion}>
                           Cancelar
                         </button>
                       </div>
@@ -1571,7 +1664,7 @@ export default function ReclutamientoPage() {
 
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700 }}>COMPLETITUD</div>
+                      <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700 }}>AVANCE</div>
                       <span style={{ fontSize: '0.85rem', fontWeight: 800, color: selectedCandidate.completitudPercent === 100 ? '#22c55e' : '#3b82f6' }}>
                         {selectedCandidate.completitudPercent}%
                       </span>
@@ -1591,7 +1684,7 @@ export default function ReclutamientoPage() {
                 {/* LISTA DE ARCHIVOS SOLICITADOS: SUBIDO + VALIDADO POR RRHH */}
                 <div>
                   <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--azul-oscuro)', flexWrap: 'wrap' }}>
-                    <FolderOpen size={15} /> Archivos Requeridos para el Puesto ({selectedCandidate.archivosRequeridosCount})
+                    <FolderOpen size={15} /> {(selectedCandidate.archivosRequeridos?.length ?? 0) > 0 ? `Documentos que pide el puesto (${selectedCandidate.archivosRequeridos.length})` : 'Documentos que pide el puesto'}
                     {loadingReviews && <span style={{ fontWeight: 400, fontSize: '0.75rem', color: '#a0aec0' }}>cargando validaciones...</span>}
                     {canWrite('RRHH') && (
                       ((selectedCandidate.slots || []).some((s) => s.driveFileId) ||
@@ -1617,8 +1710,8 @@ export default function ReclutamientoPage() {
                     <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', fontSize: '0.8rem' }}>{reviewError}</div>
                   )}
 
-                  {selectedCandidate.archivosRequeridos?.length === 0 ? (
-                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>No hay requerimientos específicos creados para este puesto.</p>
+                  {!selectedCandidate.archivosRequeridos?.length ? (
+                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Este puesto no pide documentos.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
@@ -1794,28 +1887,30 @@ export default function ReclutamientoPage() {
               </div>
             </div>
 
-            <div className="modal-actions">
+            <div className="modal-actions cand-acciones">
               {canWrite('RRHH') && (
                 <button
                   onClick={handleContratar}
                   disabled={contratando}
-                  className="btn-secondary"
+                  className="btn-secondary cand-contratar"
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}
                 >
                   <UserCheck size={16} /> {contratando ? 'Contratando...' : 'Marcar como Contratado'}
                 </button>
               )}
-              <button onClick={closeCandidateModal} className="btn-secondary">
+              <button onClick={intentarCerrarCandidato} className="btn-secondary">
                 Cerrar
               </button>
-              <button
-                onClick={() => window.open(selectedCandidate.folderUrl, '_blank')}
-                className="auth-btn"
-                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-              >
-                <FolderOpen size={16} /> Ver Carpeta en Drive
-              </button>
-              <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" />
+              <div className="cand-carpeta">
+                <button
+                  onClick={() => window.open(selectedCandidate.folderUrl, '_blank')}
+                  className="auth-btn"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                >
+                  <FolderOpen size={16} /> Ver carpeta en Drive
+                </button>
+                <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" />
+              </div>
             </div>
           </div>
         </div>
@@ -1827,11 +1922,40 @@ export default function ReclutamientoPage() {
           message={
             selectedCandidate.tipoContratacion === 'ADMINISTRATIVO'
               ? `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Personal Administrativo, renombrándola a "${selectedCandidate.nombre}" (solo apellidos y nombres; el puesto queda guardado en su ficha), y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
-              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (carpeta "Sin Asignar", todavía sin entidad) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
+              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (carpeta "Sin Asignar", hasta que le asignes su lugar de trabajo) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
           }
           confirmLabel="Sí, marcar como contratado"
           onConfirm={confirmarContratar}
           onCancel={() => setConfirmandoContratar(false)}
+        />
+      )}
+
+      {confirmandoDescartarPuesto && (
+        <ConfirmDialog
+          title={editingPosition ? '¿Descartar los cambios?' : '¿Descartar lo escrito?'}
+          message={editingPosition ? 'Hiciste cambios en esta vacante y todavía no los guardaste. Si cierras ahora, se pierden.' : 'Escribiste datos de esta vacante y todavía no la creaste. Si cierras ahora, se pierden.'}
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={cerrarPuesto}
+          onCancel={() => setConfirmandoDescartarPuesto(false)}
+        />
+      )}
+
+      {confirmandoDescartarDatos && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Cambiaste los datos del postulante y todavía no los guardaste. Si sales ahora, se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => {
+            const accion = confirmandoDescartarDatos;
+            setConfirmandoDescartarDatos(null);
+            if (accion === 'cerrar') closeCandidateModal();
+            else setEditingDatos(false);
+          }}
+          onCancel={() => setConfirmandoDescartarDatos(null)}
         />
       )}
 
@@ -1901,11 +2025,11 @@ export default function ReclutamientoPage() {
 
       {/* MODAL CREAR / EDITAR PUESTO / VACANTE */}
       {showPuestoModal && (
-        <div className="modal-overlay" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+        <div className="modal-overlay" onClick={intentarCerrarPuesto}>
           <div className="modal modal-lg" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editingPosition ? 'Editar Puesto / Vacante' : 'Crear Puesto / Vacante'}</h3>
-              <button className="modal-close" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+              <button type="button" className="modal-close" onClick={intentarCerrarPuesto}>
                 <X size={16} />
               </button>
             </div>
@@ -1916,12 +2040,12 @@ export default function ReclutamientoPage() {
 
                 <SectionLabel>Datos de la vacante</SectionLabel>
 
-                <div style={{ display: 'flex', gap: '12px' }}>
+                <div className="vac-dos">
                   <div className="form-group" style={{ flex: 1 }}>
                     <label>Nombre del puesto *</label>
                     <input type="text" value={nuevoPuesto} onChange={(e) => setNuevoPuesto(e.target.value)} placeholder="Ej: Guardia de Seguridad" aria-label="Nombre del puesto" />
                   </div>
-                  <div className="form-group" style={{ width: '160px' }}>
+                  <div className="form-group vac-estado">
                     <label>Estado</label>
                     <select value={nuevoEstado} onChange={(e) => setNuevoEstado(e.target.value)}>
                       <option value="ABIERTA">Abierta</option>
@@ -1938,8 +2062,8 @@ export default function ReclutamientoPage() {
                   </select>
                   <small style={{ color: '#718096', fontSize: '0.78rem', lineHeight: 1.5, display: 'block', marginTop: '4px' }}>
                     {nuevoTipoContratacion === 'ADMINISTRATIVO'
-                      ? 'Su carpeta irá a Personal Administrativo, renombrada a "Apellidos Nombres". El puesto queda guardado en su ficha, no en el nombre de la carpeta.'
-                      : 'Su carpeta irá a Guardias, en "Sin Asignar", hasta que le asignes una entidad.'}
+                      ? 'Pasa a Personal Administrativo.'
+                      : 'Pasa al listado de Guardias.'}
                   </small>
                 </div>
 
@@ -1954,7 +2078,7 @@ export default function ReclutamientoPage() {
                 <div className="form-group">
                   <label>Datos que debe llenar</label>
                   <small style={{ display: 'block', color: 'var(--azul-claro)', opacity: 0.75, margin: '-2px 0 8px' }}>
-Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación en Drive, que siempre queda como "Apellidos Nombres" —sin guion, sin cédula y sin puesto—. Por eso esos dos campos no se pueden quitar ni volver opcionales. Todos los demás, incluida la Cédula, son campos normales que puedes agregar, quitar, dejar opcionales o editar en la misma fila (nombre y tipo). Arrastra el asa ⋮⋮ de la izquierda para cambiar el orden en que el postulante los ve. Si cambias el nombre de un dato, las respuestas que ya enviaron los postulantes con el nombre anterior no se pasan solas al nuevo.
+Apellidos y Nombres siempre se piden. Los demás puedes agregarlos, quitarlos o dejarlos opcionales, y arrastrar ⠿ para cambiar el orden.
                   </small>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input
@@ -1992,23 +2116,24 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                           <div
                             key={i}
                             {...arrastreCampos.filaProps(i)}
+                            className="vac-fila"
                             style={{
-                              display: 'grid', gridTemplateColumns: '18px 1fr 165px 96px 28px', alignItems: 'center', gap: '10px',
-                              padding: '9px 12px', borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none', fontSize: '0.85rem',
+                              borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none',
                               ...arrastreCampos.filaEstilo(i),
                             }}
                           >
-                            <span {...arrastreCampos.asaProps(c.nombre)}>
+                            <span className="vf-asa" {...arrastreCampos.asaProps(c.nombre)}>
                               <GripVertical size={14} />
                             </span>
                             {locked ? (
-                              <span style={{ fontWeight: 600, color: 'var(--azul-oscuro)' }} title={lockedCampoReason()}>{c.nombre}</span>
+                              <span className="vf-nom" style={{ fontWeight: 600, color: 'var(--azul-oscuro)' }} title={lockedCampoReason()}>{c.nombre}</span>
                             ) : (
                               <input
+                                className="vf-nom"
                                 type="text"
                                 value={c.nombre}
                                 aria-label={`Nombre del dato ${c.nombre}`}
-                                title="Haz clic para cambiar el nombre"
+                                title="Haz clic para cambiar el nombre. Las respuestas ya enviadas con el nombre anterior no se pasan solas."
                                 onFocus={(e) => { e.currentTarget.dataset.anterior = c.nombre; }}
                                 onChange={(e) => updateCampo(i, { nombre: e.target.value })}
                                 onBlur={(e) => confirmarNombreCampo(i, e.currentTarget.dataset.anterior ?? c.nombre)}
@@ -2017,9 +2142,10 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                               />
                             )}
                             {locked ? (
-                              <span style={{ color: 'var(--azul-claro)', fontSize: '0.78rem' }}>{campoTipoLabel(c.tipo)}</span>
+                              <span className="vf-tipo" style={{ color: 'var(--azul-claro)', fontSize: '0.78rem' }}>{campoTipoLabel(c.tipo)}</span>
                             ) : (
                               <select
+                                className="vf-tipo"
                                 value={c.tipo}
                                 aria-label={`Tipo del dato ${c.nombre}`}
                                 onChange={(e) => updateCampo(i, { tipo: e.target.value })}
@@ -2030,15 +2156,16 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                                 ))}
                               </select>
                             )}
-                            <Switch
+                            <span className="vf-obl"><Switch
                               checked={obligatorio}
                               onChange={() => toggleCampoObligatorio(i)}
                               label={obligatorio ? 'Obligatorio' : 'Opcional'}
                               disabled={locked}
                               title={locked ? lockedCampoReason() : undefined}
-                            />
+                            /></span>
                             {locked ? (
                               <span
+                                className="vf-quitar"
                                 title={lockedCampoReason()}
                                 style={{ color: 'var(--azul-claro)', opacity: 0.55, display: 'flex', justifySelf: 'end' }}
                               >
@@ -2047,6 +2174,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             ) : (
                               <button
                                 type="button"
+                                className="vf-quitar"
                                 onClick={() => setCamposList((prev) => prev.filter((_, idx) => idx !== i))}
                                 title="Quitar"
                                 style={{ border: 'none', background: 'none', color: 'var(--azul-claro)', opacity: 0.55, cursor: 'pointer', display: 'flex', justifySelf: 'end' }}
@@ -2067,7 +2195,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                 <div className="form-group">
                   <label>Documentos que debe subir</label>
                   <small style={{ display: 'block', color: 'var(--azul-claro)', opacity: 0.75, margin: '-2px 0 8px' }}>
-                    Si no marcas ninguno, el portal no acepta cualquier archivo: usa pdf, doc, docx, xls, xlsx, jpg, jpeg y png. Marca formatos solo cuando quieras una lista más corta. En cada documento ya agregado puedes cambiar el nombre, pulsar sus formatos para cambiarlos y arrastrar el asa ⋮⋮ para ordenarlos.
+                    Si no marcas ningún formato, se aceptan PDF, Word, Excel, JPG y PNG. Toca los formatos de un documento para limitarlos.
                   </small>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input
@@ -2100,16 +2228,17 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                           <div
                             key={i}
                             {...arrastreArchivos.filaProps(i)}
+                            className="vac-fila"
                             style={{
-                              display: 'grid', gridTemplateColumns: '18px 1fr 165px 96px 28px', alignItems: 'center', gap: '10px',
-                              padding: '9px 12px', borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none', fontSize: '0.85rem',
+                              borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none',
                               ...arrastreArchivos.filaEstilo(i),
                             }}
                           >
-                            <span {...arrastreArchivos.asaProps(a.nombre)}>
+                            <span className="vf-asa" {...arrastreArchivos.asaProps(a.nombre)}>
                               <GripVertical size={14} />
                             </span>
                             <input
+                              className="vf-nom"
                               type="text"
                               value={a.nombre}
                               aria-label={`Nombre del documento ${a.nombre}`}
@@ -2122,6 +2251,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             />
                             <button
                               type="button"
+                              className="vf-tipo"
                               onClick={() => setArchivoFormatosAbierto((abierto) => (abierto === i ? null : i))}
                               aria-expanded={archivoFormatosAbierto === i}
                               aria-label={`Formatos de ${a.nombre}`}
@@ -2133,13 +2263,14 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                               }}
                             >
                               <span className="truncate" style={{ flex: 1 }}>
-                                {a.extensiones?.length ? a.extensiones.map((e) => '.' + e).join(', ') : 'Por defecto'}
+                                {a.extensiones?.length ? a.extensiones.map((e) => '.' + e).join(', ') : 'Todos los comunes'}
                               </span>
                               <Pencil size={12} style={{ flexShrink: 0, opacity: 0.6 }} />
                             </button>
-                            <Switch checked={obligatorio} onChange={() => toggleArchivoObligatorio(i)} label={obligatorio ? 'Obligatorio' : 'Opcional'} />
+                            <span className="vf-obl"><Switch checked={obligatorio} onChange={() => toggleArchivoObligatorio(i)} label={obligatorio ? 'Obligatorio' : 'Opcional'} /></span>
                             <button
                               type="button"
+                              className="vf-quitar"
                               onClick={() => { setArchivoFormatosAbierto(null); setArchivosList((prev) => prev.filter((_, idx) => idx !== i)); }}
                               title="Quitar"
                               style={{ border: 'none', background: 'none', color: 'var(--azul-claro)', opacity: 0.55, cursor: 'pointer', display: 'flex', justifySelf: 'end' }}
@@ -2149,7 +2280,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             {archivoFormatosAbierto === i && (
                               <div style={{ gridColumn: '2 / -1', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: '0.75rem', color: 'var(--azul-claro)', opacity: 0.7 }}>
-                                  {a.extensiones?.length ? 'Formatos que acepta:' : `Por defecto acepta ${FORMATOS_POR_DEFECTO_PORTAL}. Marca para acotar:`}
+                                  {a.extensiones?.length ? 'Formatos que acepta:' : `Acepta ${FORMATOS_POR_DEFECTO}. Marca para limitarlos:`}
                                 </span>
                                 {ARCHIVO_EXTENSIONES.map((ext) => (
                                   <FormatoChip key={ext} ext={ext} activo={!!a.extensiones?.includes(ext)} onToggle={() => toggleArchivoExt(i, ext)} />
@@ -2167,7 +2298,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
               </div>
 
               <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+                <button type="button" className="btn-secondary" onClick={intentarCerrarPuesto}>
                   Cancelar
                 </button>
                 <button type="submit" className="auth-btn" disabled={savingPuesto}>
