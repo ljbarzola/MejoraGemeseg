@@ -364,7 +364,7 @@ export default function FacturaFormModal({
       <div className="form-row" style={{ alignItems: 'flex-start' }}>
         <div className="form-group" style={{ flex: 2 }}>
           <label>Observaciones</label>
-          <textarea className="form-textarea" rows={4} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={600} />
+          <textarea className="form-textarea" style={{ width: "100%", boxSizing: "border-box" }} rows={4} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={600} />
         </div>
         <div className="fl-resumen">
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal</span><strong style={{ fontFamily: 'monospace' }}>{dinero(calc.bruto)}</strong></div>

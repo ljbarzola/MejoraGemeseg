@@ -135,3 +135,7 @@ Resumen y reglas en `contabilidad.md` («Contabilidad por empresa»). Lo propio 
 - Cobros aceptan forma `DEBITO` («Débito»). `facturacion.service.ts` → `FORMAS_COBRO`; etiqueta en `utils/facturacion.ts`.
 - `reporteCartera` (`facturacion-fase3.service.ts`) añade por cliente `semaforo` (`AL_DIA` | `POR_VENCER` | `VENCIDO`) y `proximoVencimiento`. Regla: vencido si tiene alguna factura con saldo vencida; por vencer si ninguna vencida pero una vence en ≤7 días.
 - Días promedio de cobro, balance aproximado y pendientes: ver `contabilidad.md` (sección Fase 1).
+
+## Revisión de uso (2026-12-22; rama `claude/contabilidad-revision-ux`)
+- Un borrador **manual** (y cualquier edición de borrador) ya no se guarda con RUC/cédula mal formados, correo sin forma, sin nombre, sin líneas o con total $0: `FacturacionService.exigirBorradorValido`, con spec (`facturacion-borrador.spec.ts`). Los borradores creados desde contrato, oportunidad o viajes (`vinculo`) conservan la regla de antes. Mensaje de precio negativo: «El precio de la línea N no puede ser negativo: escribe 0 o más.»
+- Formulario (`FacturaFormModal.tsx` + `factura-form.css`): línea en tarjeta, avisos al salir de cada campo, chips «Falta/Revisar». Detalle en `contabilidad.md`.
