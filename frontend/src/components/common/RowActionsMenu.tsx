@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 
@@ -11,6 +11,8 @@ export interface RowAction {
   /** Texto de ayuda bajo la etiqueta, para acciones cuyo efecto no es obvio. */
   hint?: string;
   disabled?: boolean;
+  /** Título pequeño que abre un bloque del menú (ej. «Configuración»). Se pone en la primera acción de cada bloque. */
+  grupo?: string;
 }
 
 /**
@@ -140,9 +142,20 @@ export default function RowActionsMenu({
             visibility: coords ? 'visible' : 'hidden',
           }}
         >
-          {actions.map((a) => (
+          {actions.map((a, i) => (
+            <Fragment key={a.label}>
+            {a.grupo && (
+              <div
+                role="presentation"
+                style={{
+                  padding: '8px 10px 4px', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#8a96a8',
+                  ...(i > 0 ? { marginTop: 4, borderTop: '1px solid #edf2f7' } : {}),
+                }}
+              >
+                {a.grupo}
+              </div>
+            )}
             <button
-              key={a.label}
               type="button"
               role="menuitem"
               disabled={a.disabled}
@@ -182,6 +195,7 @@ export default function RowActionsMenu({
                 )}
               </span>
             </button>
+            </Fragment>
           ))}
         </div>,
         document.body,

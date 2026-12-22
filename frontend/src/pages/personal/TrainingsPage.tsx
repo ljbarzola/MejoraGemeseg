@@ -3,6 +3,7 @@ import { Plus, X, CheckCircle2, RotateCcw, Paperclip, Trash2, FolderOpen, Folder
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import DateInput from '../../components/common/DateInput';
+import RowActionsMenu from '../../components/common/RowActionsMenu';
 import BuscadorSelect from '../../components/common/BuscadorSelect';
 import {
   getTrainings,
@@ -259,19 +260,6 @@ export default function TrainingsPage() {
     else cerrarModal();
   };
 
-  // Esc cierra la ventana de arriba: primero la pregunta «¿Descartar?», luego el formulario o el registro de cumplimiento.
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (conflictoCarpeta || confirmandoEliminar || confirmandoRevertir) return; // sus propios diálogos se cierran aparte
-      if (confirmandoDescartar) { setConfirmandoDescartar(false); return; }
-      if (showModal) intentarCerrarModal();
-      else if (completingTraining) setCompletingTraining(null);
-    };
-    window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
-  });
-
   const subirArchivoCapacitacion = async (file: File) => {
     if (!driveConfig) {
       throw {
@@ -415,7 +403,7 @@ export default function TrainingsPage() {
       creadaRef.current = null;
       setShowModal(false);
       setAviso(guardada!.carpetaPendiente
-        ? { tipo: 'carpeta', texto: `La capacitación «${guardada!.name}» quedó guardada, pero no se pudo crear su carpeta en Drive. Pulsa «Crear carpeta» en su fila para reintentarlo.` }
+        ? { tipo: 'carpeta', texto: `La capacitación «${guardada!.name}» quedó guardada, pero no se pudo crear su carpeta en Drive. Puedes reintentarlo desde «⋯ → Crear carpeta en Drive» en su fila.` }
         : null);
       load();
     } catch (err: any) {
@@ -648,6 +636,9 @@ export default function TrainingsPage() {
                         )}
                       </div>
                       {t.description && <div style={{ fontSize: '0.78rem', color: '#718096' }}>{t.description}</div>}
+                      {driveConfig && !t.driveFolderId && (
+                        <div style={{ fontSize: '0.74rem', color: '#975a16', marginTop: 2 }}>Sin carpeta en Drive todavía</div>
+                      )}
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
@@ -671,17 +662,6 @@ export default function TrainingsPage() {
                     </td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                        {canEdit && driveConfig && !t.driveFolderId && (
-                          <button
-                            className="btn-secondary"
-                            style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
-                            onClick={() => handleCrearCarpeta(t)}
-                            disabled={creandoCarpetaId === t.id}
-                            title="Esta capacitación todavía no tiene su carpeta en Drive"
-                          >
-                            <FolderPlus size={14} /> {creandoCarpetaId === t.id ? 'Creando…' : 'Crear carpeta'}
-                          </button>
-                        )}
                         {t.completed ? (
                           <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => handleRevertCompleted(t)}>
                             <RotateCcw size={14} /> Volver a pendiente
@@ -694,7 +674,15 @@ export default function TrainingsPage() {
                         {canEdit && (
                           <>
                             <button className="btn-secondary" style={{ padding: '6px 10px' }} onClick={() => openEdit(t)}>Editar</button>
-                            <button className="btn-secondary" style={{ padding: '6px 10px', color: '#c53030' }} onClick={() => handleDelete(t)}>Eliminar</button>
+                            <RowActionsMenu
+                              label={`Más acciones de ${t.name}`}
+                              actions={[
+                                ...(driveConfig && !t.driveFolderId
+                                  ? [{ label: creandoCarpetaId === t.id ? 'Creando carpeta…' : 'Crear carpeta en Drive', icon: <FolderPlus size={14} />, hint: 'Esta capacitación todavía no tiene su carpeta', disabled: creandoCarpetaId === t.id, onClick: () => handleCrearCarpeta(t) }]
+                                  : []),
+                                { label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: () => handleDelete(t) },
+                              ]}
+                            />
                           </>
                         )}
                       </div>

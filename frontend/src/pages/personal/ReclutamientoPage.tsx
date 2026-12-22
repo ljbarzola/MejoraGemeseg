@@ -1071,7 +1071,7 @@ export default function ReclutamientoPage() {
         c.documentosRechazados > 0 ? { valor: 'RECHAZADOS', etiqueta: 'Con rechazados' }
           : c.documentosPendientesRevision > 0 ? { valor: 'POR_REVISAR', etiqueta: 'Por revisar' }
             : c.completitudPercent === 100 ? { valor: 'COMPLETO', etiqueta: 'Completo' }
-              : { valor: 'SIN_ESTADO', etiqueta: 'Sin novedad (—)' }
+              : { valor: 'SIN_ESTADO', etiqueta: 'Faltan documentos' }
       ),
     },
   ]);
@@ -1385,7 +1385,7 @@ export default function ReclutamientoPage() {
                           Completo
                         </span>
                       ) : (
-                        <span style={{ color: '#a0aec0', fontSize: '0.78rem' }}>—</span>
+                        <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Faltan documentos</span>
                       )}
                     </td>
                     <td style={{ textAlign: 'right' }}>

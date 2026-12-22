@@ -386,7 +386,9 @@ describe('DriveService.updateJobPosition', () => {
       1,
     );
 
-    expect(result.driveWarning).toContain('rate limit');
+    // Avisa con un texto entendible; el detalle técnico de Google (aquí «rate limit») queda solo en el log del servidor.
+    expect(result.driveWarning).toContain('no se pudo sincronizar con Drive');
+    expect(result.driveWarning).not.toContain('rate limit');
     expect(driveFilesCreate).not.toHaveBeenCalled();
     // Sin segunda llamada a update: el enlace driveFolderId/driveFileId no cambió.
     expect(prisma.jobPosition.update).toHaveBeenCalledTimes(1);

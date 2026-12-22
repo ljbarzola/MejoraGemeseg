@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilePlus, FileText, FolderOpen, Settings2, Trash2 } from 'lucide-react';
 import { getContracts, getContractTemplates, deleteContractTemplate, deleteContract, resolveContractFileUrl, getDriveConfig, type ContractTemplate } from '../../../services/personal.service';
+import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import DatosContratoConfigModal from '../../../components/personal/DatosContratoConfigModal';
@@ -114,23 +115,17 @@ export default function ContractsList() {
         description="Administra las plantillas de contratos y actas, y consulta los documentos que ya se generaron para cada guardia."
         actions={
           <>
-            {carpetaDriveUrl && (
-              <a
-                className="btn-secondary"
-                href={carpetaDriveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Abrir en Google Drive la carpeta donde se guardan los documentos generados"
-              >
-                <FolderOpen size={16} /> Ver carpeta
-              </a>
-            )}
-            <button className="btn-secondary" onClick={() => setConfigurandoDatos(true)}>
-              <Settings2 size={16} /> Configurar datos del contrato
-            </button>
             <button className="btn-secondary" onClick={() => navigate('/rrhh/contracts/generar')}>
               <FileText size={16} /> Generar documento
             </button>
+            <RowActionsMenu
+              label="Más acciones"
+              boton={{ texto: 'Más acciones', title: 'Carpeta de documentos generados y datos del contrato' }}
+              actions={[
+                ...(carpetaDriveUrl ? [{ grupo: 'Drive', label: 'Ver carpeta de documentos', icon: <FolderOpen size={14} />, hint: 'Abre en Google Drive la carpeta donde se guardan los documentos generados', onClick: () => { window.open(carpetaDriveUrl, '_blank', 'noopener,noreferrer'); } }] : []),
+                { grupo: 'Configuración', label: 'Configurar datos del contrato', icon: <Settings2 size={14} />, onClick: () => setConfigurandoDatos(true) },
+              ]}
+            />
             <button className="auth-btn" onClick={() => navigate('/rrhh/contracts/plantillas/nueva')}>
               <FilePlus size={16} /> Nueva plantilla
             </button>

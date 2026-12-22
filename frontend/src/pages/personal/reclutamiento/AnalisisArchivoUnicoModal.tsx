@@ -256,7 +256,7 @@ function formatFechaHora(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short' });
+  return d.toLocaleString('es-EC', { dateStyle: 'medium', timeStyle: 'short', hour12: false, timeZone: 'America/Guayaquil' });
 }
 
 export default function AnalisisArchivoUnicoModal({

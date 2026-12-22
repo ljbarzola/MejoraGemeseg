@@ -11,6 +11,12 @@
 .lista-tarjeta-par { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #f0f2f5; font-size: 0.84rem; }
 .lista-tarjeta-par dt { color: #718096; flex: 0 0 auto; }
 .lista-tarjeta-par dd { margin: 0; text-align: right; color: #1a202c; min-width: 0; overflow-wrap: anywhere; }
+/* En el celular los valores van a la izquierda, junto a su etiqueta: a la derecha los tapaban los botones flotantes (llave y chat), que no se mueven. */
+@media (max-width: 640px) {
+  .lista-tarjeta-par { justify-content: flex-start; align-items: baseline; }
+  .lista-tarjeta-par dt { flex: 0 0 7.2rem; }
+  .lista-tarjeta-par dd { flex: 1 1 auto; text-align: left; }
+}
 .lista-tarjeta-acciones { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f0f2f5; }
 
 /* Las tarjetas van sueltas sobre el fondo de la página, no dentro de otra tarjeta blanca. */

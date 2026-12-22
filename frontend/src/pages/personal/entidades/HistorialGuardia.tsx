@@ -243,14 +243,8 @@ export default function HistorialGuardia() {
         description="Cumplimiento: consulta las asignaciones de puesto y las entradas o salidas de cada guardia."
         actions={
           <>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowConfigSistemas(true)}
-              title="Sistemas de ingreso y salida"
-              aria-label="Sistemas de ingreso y salida"
-            >
-              <Settings size={18} />
+            <button type="button" className="btn-secondary" onClick={() => setShowConfigSistemas(true)} title="Los sistemas por donde se registran las entradas y salidas">
+              <Settings size={16} /> Sistemas de ingreso y salida
             </button>
             <button className="btn-secondary" onClick={load} disabled={loading}>
               <RefreshCw size={16} className={loading ? 'spin' : undefined} /> {loading ? 'Cargando...' : 'Actualizar'}

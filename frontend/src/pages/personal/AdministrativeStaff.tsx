@@ -21,6 +21,7 @@ import AdministrativoDetalleModal from '../../components/personal/Administrativo
 import AdministrativeStaffConfigModal from '../../components/personal/AdministrativeStaffConfigModal';
 import NuevoPersonalAdministrativoModal from '../../components/personal/NuevoPersonalAdministrativoModal';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
+import RowActionsMenu from '../../components/common/RowActionsMenu';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import OpenFolderButton from '../../components/common/OpenFolderButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -50,7 +51,7 @@ const COLUMNAS_POR_DEFECTO = ['puesto', 'ingreso', 'estado', 'cumplimiento'];
 // Ancho inicial (px) de cada columna: el justo para leer el nombre y la cabecera con su botón de filtro sin cortes.
 const ANCHO_NOMBRE = 300;
 const ANCHO_ACCIONES = 104;
-const ANCHO_COLUMNA: Record<string, number> = { puesto: 210, departamento: 170, ingreso: 150, estado: 120, cumplimiento: 140 };
+const ANCHO_COLUMNA: Record<string, number> = { puesto: 210, departamento: 170, ingreso: 180, estado: 120, cumplimiento: 140 };
 
 export default function AdministrativeStaff() {
   const { canWrite } = usePerm();
@@ -236,31 +237,21 @@ export default function AdministrativeStaff() {
         description="Personal de oficina y administrativo, con sus datos y los documentos de su carpeta en Google Drive."
         actions={
           <>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowDocTypesModal(true)}
-              title="Datos, campos y documentos requeridos"
-              aria-label="Datos, campos y documentos requeridos"
-            >
-              <FileCog size={18} />
-            </button>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={openConfigModal}
-              title="Carpeta de Drive"
-              aria-label="Carpeta de Drive"
-            >
-              <Settings size={18} />
-            </button>
             <button className="btn-secondary" onClick={handleSync} disabled={syncing}>
               <RefreshCw size={16} className={syncing ? 'spin' : undefined} />
               {syncing ? 'Sincronizando...' : 'Sincronizar'}
             </button>
+            <RowActionsMenu
+              label="Más acciones"
+              boton={{ texto: 'Más acciones', title: 'Datos y documentos requeridos, y carpeta de Drive' }}
+              actions={[
+                { grupo: 'Configuración', label: 'Datos y documentos requeridos', icon: <FileCog size={14} />, onClick: () => setShowDocTypesModal(true) },
+                { label: 'Carpeta de Drive', icon: <Settings size={14} />, onClick: openConfigModal },
+              ]}
+            />
             {canEdit && (
               <button className="auth-btn" onClick={() => { setNuevoOk(''); setShowNuevo(true); }}>
-                <UserPlus size={16} /> Nuevo
+                <UserPlus size={16} /> Nueva persona
               </button>
             )}
           </>

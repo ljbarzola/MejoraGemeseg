@@ -302,7 +302,7 @@ export class PadronDashboardService {
         porCompletar: {
           sinFechaIngreso: personas.filter((p) => p.activo && !p.fechaIngreso).length,
           bajasSinFechaSalida: personas.filter((p) => !p.activo && !p.fechaSalida).length,
-          salidasSinMotivo: personas.filter((p) => p.fechaSalida && !p.motivoSalidaId).length,
+          salidasSinMotivo: filasPeriodo.filter((p) => p.fechaSalida && !p.motivoSalidaId).length, // por salida (periodo), igual que «Sin motivo registrado» de Altas y salidas
           sinCargo: personas.filter((p) => p.activo && !p.cargo).length,
         },
       };

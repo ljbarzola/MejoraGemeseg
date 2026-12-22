@@ -11,6 +11,7 @@ import {
   type ComplaintFieldDefinition,
   type ComplaintStage,
 } from '../../services/personal.service';
+import RowActionsMenu from '../../components/common/RowActionsMenu';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -198,35 +199,15 @@ export default function ComplaintsManagementPage() {
         title="Gestión de Quejas y Sugerencias"
         description="Da seguimiento a las quejas y sugerencias del personal: arrastra una tarjeta entre columnas para avanzar su etapa, o haz click para ver el detalle y el historial."
         actions={
-          <>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowPublicConfig(true)}
-              title="Formulario público de la inducción (QR)"
-              aria-label="Formulario público de la inducción (QR)"
-            >
-              <QrCode size={18} />
-            </button>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowStagesConfig(true)}
-              title="Etapas del tablero"
-              aria-label="Etapas del tablero"
-            >
-              <ListOrdered size={18} />
-            </button>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowFieldsConfig(true)}
-              title="Campos del formulario"
-              aria-label="Campos del formulario"
-            >
-              <Settings2 size={18} />
-            </button>
-          </>
+          <RowActionsMenu
+            label="Configurar"
+            boton={{ texto: 'Configurar', title: 'Formulario público, etapas del tablero y campos del formulario' }}
+            actions={[
+              { label: 'Formulario público (QR)', icon: <QrCode size={14} />, hint: 'El enlace y el código QR para que el personal envíe su queja', onClick: () => setShowPublicConfig(true) },
+              { label: 'Etapas del tablero', icon: <ListOrdered size={14} />, onClick: () => setShowStagesConfig(true) },
+              { label: 'Campos del formulario', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
+            ]}
+          />
         }
       />
 

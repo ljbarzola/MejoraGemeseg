@@ -792,12 +792,18 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   };
 
   // En el celular los botones de la cabecera se pliegan en un menú «Acciones»; solo «Nueva persona» queda a la vista.
-  const accionesCabeceraMovil: RowAction[] = [
-    { label: 'Campos de la ficha personal', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
+  // Criterio de los encabezados de RRHH: una sola acción principal («Nueva persona»), lo de uso diario con texto (Sincronizar) y todo
+  // lo demás en un solo menú «Más acciones», en bloques. Ningún botón suelto solo con icono.
+  const accionesMas: RowAction[] = [
+    { grupo: 'Personas', label: 'Importar desde Excel', icon: <FileSpreadsheet size={14} />, hint: 'Sube un Excel con guardias; se revisa antes de crear nada', onClick: () => setImportando(true) },
+    { grupo: 'Drive', label: 'Volver a leer todas las carpetas', icon: <RefreshCw size={14} />, hint: accionesSync[0].hint, disabled: leyendo || syncing, onClick: () => lectura.iniciar(true) },
+    { label: accionesSync[1].label, icon: <FolderSync size={14} />, hint: accionesSync[1].hint, disabled: leyendo || syncing, onClick: handleSync },
+    { grupo: 'Configuración', label: 'Campos de la ficha personal', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
     { label: 'Carpeta de Drive', icon: <Settings size={14} />, onClick: openConfigModal },
-    { label: textoBotonSync, icon: <RefreshCw size={14} />, hint: 'Lee Drive (solo lectura) para saber quién tiene carpeta y qué documentos hay', disabled: leyendo || syncing, onClick: () => lectura.iniciar(false) },
-    ...accionesSync,
-    { label: 'Importar desde Excel', icon: <FileSpreadsheet size={14} />, onClick: () => setImportando(true) },
+  ];
+  const accionesCabeceraMovil: RowAction[] = [
+    { grupo: 'Drive', label: textoBotonSync, icon: <RefreshCw size={14} />, hint: 'Lee Drive (solo lectura) para saber quién tiene carpeta y qué documentos hay', disabled: leyendo || syncing, onClick: () => lectura.iniciar(false) },
+    ...accionesMas,
   ];
 
   const tarjetaDe = (r: GuardiaRow) => {
@@ -871,31 +877,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         actions={
           canEdit ? (esCelular ? (
             <>
-              <RowActionsMenu label="Acciones del listado" actions={accionesCabeceraMovil} />
+              <RowActionsMenu label="Acciones del listado" boton={{ texto: 'Acciones' }} actions={accionesCabeceraMovil} />
               <button type="button" className="auth-btn" onClick={() => setModalPersona({ persona: null })}>
                 <UserPlus size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Nueva persona
               </button>
             </>
           ) : (
             <>
-              <button
-                type="button"
-                className="btn-icon-toolbar"
-                onClick={() => setShowFieldsConfig(true)}
-                title="Campos de la ficha personal"
-                aria-label="Campos de la ficha personal"
-              >
-                <Settings2 size={18} />
-              </button>
-              <button
-                type="button"
-                className="btn-icon-toolbar"
-                onClick={openConfigModal}
-                title="Carpeta de Drive"
-                aria-label="Carpeta de Drive"
-              >
-                <Settings size={18} />
-              </button>
               <button
                 type="button"
                 className="btn-secondary"
@@ -905,10 +893,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
               >
                 <RefreshCw size={16} className={leyendo || syncing ? 'spin' : undefined} /> {textoBotonSync}
               </button>
-              <RowActionsMenu label="Más opciones de sincronización" actions={accionesSync} />
-              <button type="button" className="btn-secondary" onClick={() => setImportando(true)} title="Sube un Excel con guardias: se revisa antes de crear nada">
-                <FileSpreadsheet size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Importar desde Excel
-              </button>
+              <RowActionsMenu label="Más acciones" boton={{ texto: 'Más acciones', title: 'Importar desde Excel, lectura completa de Drive y configuración' }} actions={accionesMas} />
               <button type="button" className="auth-btn" onClick={() => setModalPersona({ persona: null })}>
                 <UserPlus size={16} style={{ marginRight: 6, verticalAlign: 'text-bottom' }} /> Nueva persona
               </button>
