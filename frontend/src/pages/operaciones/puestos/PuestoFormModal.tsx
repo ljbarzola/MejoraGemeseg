@@ -5,9 +5,12 @@ import {
   updatePuesto,
   asignarGuardiaPuesto,
   removeGuardiaPuesto,
+  getGuardiasAsignados,
 } from '../../../services/contratacion-publica.service';
 import type { CPPuestoServicio, TipoTurnoPuesto, TurnoPuesto } from '../../../types/contratacion-publica';
-import { turnosSugeridos } from './turnosPuesto';
+import { turnosSugeridos, revisarCoherenciaPuesto } from './turnosPuesto';
+import SelectorPropio from '../../../components/common/SelectorPropio';
+import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 import { TIPOS_TURNO_PUESTO } from '../../../types/contratacion-publica';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
@@ -37,11 +40,18 @@ export default function PuestoFormModal({
   puesto,
   onClose,
   onSaved,
+  onGuardado,
+  enfocarGuardias = false,
 }: {
   contratoId: number;
   puesto: CPPuestoServicio | null;
   onClose: () => void;
+  /** Cambió algo en segundo plano (se asignó o quitó un guardia): quien llama recarga su lista. */
   onSaved: () => void;
+  /** Se guardó el puesto (nuevo o editado): quien llama cierra la ventana, avisa y decide qué sigue. */
+  onGuardado: (puesto: CPPuestoServicio, nuevo: boolean) => void;
+  /** Abre ya bajado hasta «Guardias asignados» (botón «Asignar guardias» de la fila). */
+  enfocarGuardias?: boolean;
 }) {
   const [current, setCurrent] = useState<CPPuestoServicio | null>(puesto);
   const [nombre, setNombre] = useState(puesto?.nombre || '');
@@ -71,6 +81,20 @@ export default function PuestoFormModal({
   const [assignError, setAssignError] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [confirmandoQuitar, setConfirmandoQuitar] = useState<number | null>(null);
+  // Dónde más está asignado cada guardia: al elegir uno que ya trabaja en otro puesto se avisa.
+  const [enOtrosPuestos, setEnOtrosPuestos] = useState<{ cedula: string; puestoId: number; puesto: string; contrato: string }[]>([]);
+  useEffect(() => {
+    if (!puesto) return;
+    getGuardiasAsignados(puesto.id).then(setEnOtrosPuestos).catch((err) => { console.error(err); setEnOtrosPuestos([]); });
+  }, [puesto]);
+  const yaEn = nuevoGuardia.cedula ? enOtrosPuestos.filter((x) => x.cedula === nuevoGuardia.cedula) : [];
+  const seccionGuardias = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (enfocarGuardias) setTimeout(() => seccionGuardias.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  }, [enfocarGuardias]);
+  const avisosCoherencia = revisarCoherenciaPuesto({ tipoTurno, plantilla: cantidadGuardias, turnos });
+  // Cancelar, la X, Esc y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
+  const { cerrar, dialogo: dialogoDescartar } = useDescartarCambios({ nombre, tipoTurno, cantidadGuardias, guardiasSimultaneosRequeridos, turnos, canton, edificio, ubicacion }, onClose);
 
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -101,7 +125,7 @@ export default function PuestoFormModal({
           edificio: edificio.trim(),
           ubicacion: ubicacion.trim(),
         });
-        setCurrent({ ...current, ...updated });
+        onGuardado({ ...current, ...updated }, false);
       } else {
         const created = await createPuesto({
           contratoId,
@@ -114,10 +138,10 @@ export default function PuestoFormModal({
           edificio: edificio.trim() || undefined,
           ubicacion: ubicacion.trim() || undefined,
         });
-        setCurrent(created);
+        onGuardado(created, true);
       }
-      onSaved();
     } catch (err: any) {
+      console.error(err);
       setError(err.response?.data?.message || 'No se pudo guardar el puesto.');
     } finally {
       setSaving(false);
@@ -163,11 +187,11 @@ export default function PuestoFormModal({
   // su fondo oscuro burbujearía hasta el `onClick={onClose}` de abajo y cerraría también esta ventana.
   return (
     <>
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{current ? 'Editar Puesto de Servicio' : 'Nuevo Puesto de Servicio'}</h3>
-          <button className="modal-close" onClick={onClose}><X size={16} /></button>
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="modal-body">
           <form id="puesto-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -179,11 +203,11 @@ export default function PuestoFormModal({
             <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Jornada *</label>
-                <select value={tipoTurno} onChange={(e) => { const j = e.target.value as TipoTurnoPuesto; setTipoTurno(j); if (!current) setTurnos(turnosSugeridos(j)); }}>
-                  {TIPOS_TURNO_PUESTO.map((t) => (
-                    <option key={t} value={t}>{TIPO_TURNO_LABEL[t]}</option>
-                  ))}
-                </select>
+                <SelectorPropio
+                  value={tipoTurno}
+                  onChange={(v) => { const j = v as TipoTurnoPuesto; setTipoTurno(j); if (!current) setTurnos(turnosSugeridos(j)); }}
+                  options={TIPOS_TURNO_PUESTO.map((t) => ({ value: t, label: TIPO_TURNO_LABEL[t] }))}
+                />
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label htmlFor="puesto-plantilla">Plantilla de guardias</label>
@@ -228,6 +252,12 @@ export default function PuestoFormModal({
                 </button>
               )}
             </div>
+            {avisosCoherencia.length > 0 && (
+              <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', margin: '4px 0 8px' }}>
+                {avisosCoherencia.map((a) => <div key={a}>{a}</div>)}
+                <div style={{ marginTop: 4, color: '#9c4221' }}>Puedes guardar igual; es solo un aviso.</div>
+              </div>
+            )}
             <p style={{ fontSize: '0.8rem', color: '#718096', margin: '4px 0 8px' }}>
               Dónde queda el puesto (opcional): aparece en la tabla «Lugar del servicio» del informe mensual.
             </p>
@@ -248,7 +278,7 @@ export default function PuestoFormModal({
           </form>
 
           {current && (
-            <div style={{ marginTop: '22px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+            <div ref={seccionGuardias} style={{ marginTop: '22px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
               <h4 style={{ margin: '0 0 10px', fontSize: '0.9rem', color: 'var(--azul-oscuro)' }}>
                 Guardias asignados ({asignados.length})
               </h4>
@@ -269,6 +299,11 @@ export default function PuestoFormModal({
                   <UserPlus size={16} /> Asignar
                 </button>
               </div>
+              {yaEn.length > 0 && (
+                <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 8, padding: '8px 12px', fontSize: '0.82rem', margin: '-4px 0 12px' }}>
+                  {nuevoGuardia.nombre} ya está asignado en {yaEn.map((x) => `«${x.puesto}» (contrato ${x.contrato})`).join(' y ')}. Puedes asignarlo aquí también, pero revisa que no se cruce con ese horario.
+                </div>
+              )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {asignados.length === 0 ? (
@@ -291,13 +326,14 @@ export default function PuestoFormModal({
           )}
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
           <button type="submit" form="puesto-form" className="auth-btn" disabled={saving}>
             {saving ? 'Guardando...' : current ? 'Guardar Cambios' : 'Crear Puesto'}
           </button>
         </div>
       </div>
     </div>
+      {dialogoDescartar}
 
       {fichaClave && <PersonaFichaModal clave={fichaClave} onClose={() => setFichaClave(null)} />}
 

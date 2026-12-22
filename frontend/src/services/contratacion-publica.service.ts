@@ -351,6 +351,10 @@ export const asignarGuardiaPuesto = (
   data: { cedula: string; nombreGuardia: string },
 ): Promise<CPPuestoGuardia> => api.post(`${BASE}/puestos/${id}/guardias`, data).then((r) => r.data);
 
+/** En qué puestos está asignado cada guardia hoy (sin contar el puesto que se edita): para avisar «ya está en otro puesto». */
+export const getGuardiasAsignados = (excluirPuestoId?: number): Promise<{ cedula: string; puestoId: number; puesto: string; contrato: string }[]> =>
+  api.get(`${BASE}/puestos/guardias-asignados`, { params: excluirPuestoId ? { excluirPuestoId } : undefined }).then((r) => r.data);
+
 export const removeGuardiaPuesto = (id: number, guardiaId: number) =>
   api.delete(`${BASE}/puestos/${id}/guardias/${guardiaId}`);
 

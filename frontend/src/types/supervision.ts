@@ -227,6 +227,8 @@ export interface DiaSinVisita {
 export interface CumplimientoSupervision {
   desde: string;
   hasta: string;
+  /** Visitas planeadas para hoy que todavía no se hacen: no cuentan como falta hasta que termine el día. */
+  pendientesHoy?: number;
   dias: number;
   total: { planificadas: number; cumplidas: number; sinVisita: number; cumplimiento: number | null };
   /** El periodo anterior del mismo largo (para «▲ x pts»). */

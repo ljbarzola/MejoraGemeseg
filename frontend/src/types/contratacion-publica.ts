@@ -127,6 +127,8 @@ export interface CPPuestoServicio {
   createdAt: string;
   updatedAt: string;
   guardias?: CPPuestoGuardia[];
+  /** Día (AAAA-MM-DD) de la última visita de supervisión, o null si nunca la tuvo. */
+  ultimaVisita?: string | null;
 }
 
 /** Un turno del puesto: «Día 07:00–19:00, 2 guardias». */

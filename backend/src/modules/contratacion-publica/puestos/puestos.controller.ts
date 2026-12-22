@@ -49,6 +49,14 @@ export class CPPuestosController {
     return this.service.resumenPorTurno(req.user.companyId);
   }
 
+  /** Dónde está asignado cada guardia hoy (para avisar «ya está en otro puesto» al elegirlo). Va antes de «:id». */
+  @Get('guardias-asignados')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'view')
+  guardiasAsignados(@Query('excluirPuestoId') excluir: string | undefined, @Req() req: any) {
+    const id = Number(excluir);
+    return this.service.guardiasAsignados(req.user.companyId, Number.isInteger(id) && id > 0 ? id : undefined);
+  }
+
   @Get(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {

@@ -63,11 +63,37 @@ export class CPPuestosService {
 
   async findAllByContrato(contratoId: number, companyId: number) {
     await this.assertContrato(contratoId, companyId);
-    return this.prisma.cPPuestoServicio.findMany({
+    const puestos = await this.prisma.cPPuestoServicio.findMany({
       where: { contratoId, companyId },
       include: { guardias: true },
       orderBy: { nombre: 'asc' },
     });
+    // Última visita de supervisión de cada puesto (la fila del puesto la muestra). Si Supervisión aún no tiene su tabla, no estorba.
+    let ultimas = new Map<number, string>();
+    if (puestos.length) {
+      try {
+        const filas = await this.prisma.$queryRaw<{ puestoId: number; ultima: Date }[]>(
+          Prisma.sql`SELECT "puestoId", MAX("fecha") AS "ultima" FROM "CPSupervisionVisita"
+             WHERE "companyId" = ${companyId} AND "puestoId" IN (${Prisma.join(puestos.map((p) => p.id))}) GROUP BY "puestoId"`,
+        );
+        ultimas = new Map(filas.map((f) => [f.puestoId, f.ultima.toISOString().slice(0, 10)]));
+      } catch {
+        ultimas = new Map();
+      }
+    }
+    return puestos.map((p) => ({ ...p, ultimaVisita: ultimas.get(p.id) ?? null }));
+  }
+
+  /**
+   * En qué puestos está asignado cada guardia (de todos los contratos de la empresa), para avisar al elegirlo: «ya está en el puesto X
+   * del contrato Y». Solo contratos activos. `excluirPuestoId`: el puesto que se está editando no cuenta como «otro».
+   */
+  async guardiasAsignados(companyId: number, excluirPuestoId?: number) {
+    const filas = await this.prisma.cPPuestoGuardia.findMany({
+      where: { puesto: { companyId, contrato: { estado: 'ACTIVO' } }, ...(excluirPuestoId ? { puestoId: { not: excluirPuestoId } } : {}) },
+      select: { cedula: true, puestoId: true, puesto: { select: { nombre: true, contrato: { select: { numero: true } } } } },
+    });
+    return filas.map((f) => ({ cedula: f.cedula, puestoId: f.puestoId, puesto: f.puesto.nombre, contrato: f.puesto.contrato.numero }));
   }
 
   /**

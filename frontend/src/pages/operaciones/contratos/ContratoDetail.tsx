@@ -8,7 +8,7 @@ import AvisoExito from '../inventario/AvisoExito';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
 import { estadoDeContrato } from '../../../utils/estadoContrato';
-import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw, UserPlus } from 'lucide-react';
 import {
   getContrato,
   getPuestosByContrato,
@@ -152,9 +152,8 @@ export default function ContratoDetail() {
   const [confirmandoEliminarPuesto, setConfirmandoEliminarPuesto] = useState<CPPuestoServicio | null>(null);
   const [avisoPuesto, setAvisoPuesto] = useState('');
   const [dotacionDe, setDotacionDe] = useState<CPPuestoServicio | null>(null);
-  // Puesto recién creado: al cerrar el formulario se ofrece cargar su Dotación (la lista del relevo del guardia).
-  const idsAntesDeCrear = useRef<Set<number> | null>(null);
-  const [puestoNuevo, setPuestoNuevo] = useState<CPPuestoServicio | null>(null);
+  // Puesto recién creado: al guardarlo se cierra la ventana, sale el aviso verde y se ofrece cargar su Dotación (la lista del relevo del guardia).
+  const [enfocarGuardias, setEnfocarGuardias] = useState(false);
   const [ofrecerDotacion, setOfrecerDotacion] = useState<CPPuestoServicio | null>(null);
 
   const [showAdendaForm, setShowAdendaForm] = useState(false);
@@ -179,14 +178,6 @@ export default function ContratoDetail() {
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [error]);
-
-  // Detecta el puesto que se acaba de crear desde el formulario (aparece en la lista al recargar).
-  useEffect(() => {
-    const antes = idsAntesDeCrear.current;
-    if (!antes || !showPuestoModal || editingPuesto) return;
-    const nuevo = puestos.find((x) => !antes.has(x.id));
-    if (nuevo) setPuestoNuevo(nuevo);
-  }, [puestos, showPuestoModal, editingPuesto]);
 
   const yaCargado = useRef(false);
   const load = () => {
@@ -485,7 +476,7 @@ export default function ContratoDetail() {
                 </button>
               )}
               {puedeEditar && (
-                <button className="auth-btn" onClick={() => { setEditingPuesto(null); idsAntesDeCrear.current = new Set(puestos.map((x) => x.id)); setPuestoNuevo(null); setShowPuestoModal(true); }}>
+                <button className="auth-btn" onClick={() => { setEditingPuesto(null); setEnfocarGuardias(false); setShowPuestoModal(true); }}>
                   <Plus size={16} /> Nuevo Puesto
                 </button>
               )}
@@ -503,6 +494,7 @@ export default function ContratoDetail() {
                       <th title="Guardias que deben estar trabajando cada día (la suma de los guardias de cada turno)">Guardias por día</th>
                       <th title="Personas que forman el equipo del puesto y rotan entre sus turnos y descansos">Plantilla</th>
                       <th title="Guardias que hoy están asignados a este puesto">Asignados</th>
+                      {!enCP && <th title="Día de la última visita de supervisión a este puesto">Última visita</th>}
                       {!enCP && <th>Armas y equipo</th>}
                       {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
@@ -515,7 +507,14 @@ export default function ContratoDetail() {
                         <td style={{ fontSize: '0.82rem' }}>{textoTurnos(p.turnos) || <span style={{ color: '#a0aec0' }}>Sin definir</span>}</td>
                         <td>{p.guardiasSimultaneosRequeridos}</td>
                         <td>{p.cantidadGuardias}</td>
-                        <td>{p.guardias?.length || 0}</td>
+                        <td>
+                          {puedeEditar ? (
+                            <button type="button" className="enlace-tabla" title="Ver y asignar los guardias de este puesto" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                              {p.guardias?.length || 0}
+                            </button>
+                          ) : (p.guardias?.length || 0)}
+                        </td>
+                        {!enCP && <td style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{p.ultimaVisita ? formatFecha(p.ultimaVisita) : <span style={{ color: '#a0aec0' }}>Sin visitas</span>}</td>}
                         {!enCP && (
                           <td>
                             {(() => {
@@ -534,14 +533,19 @@ export default function ContratoDetail() {
                           </td>
                         )}
                         {puedeEditar && <td className="col-acciones">
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                            <UserPlus size={14} /> Asignar guardias
+                          </button>
                           <RowActionsMenu
                             label={`Acciones de ${p.nombre}`}
                             actions={[
                               ...(!enCP ? [{ label: 'Dotación del puesto', icon: <ClipboardList size={15} />, hint: 'Lo que entrega Gemeseg y lo del cliente', onClick: () => setDotacionDe(p) }] : []),
-                              { label: 'Editar / asignar guardias', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setShowPuestoModal(true); } },
+                              { label: 'Editar puesto', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); } },
                               { label: 'Eliminar puesto', icon: <Trash2 size={15} />, danger: true, onClick: () => setConfirmandoEliminarPuesto(p) },
                             ]}
                           />
+                          </div>
                         </td>}
                       </tr>
                     ))}
@@ -780,13 +784,15 @@ export default function ContratoDetail() {
         <PuestoFormModal
           contratoId={contratoId}
           puesto={editingPuesto}
-          onClose={() => {
-            setShowPuestoModal(false);
-            if (puestoNuevo && !enCP) setOfrecerDotacion(puestoNuevo);
-            setPuestoNuevo(null);
-            idsAntesDeCrear.current = null;
-          }}
+          enfocarGuardias={enfocarGuardias}
+          onClose={() => setShowPuestoModal(false)}
           onSaved={load}
+          onGuardado={(p, nuevo) => {
+            setShowPuestoModal(false);
+            load();
+            setAvisoPuesto(nuevo ? `Puesto «${p.nombre}» creado.` : `Cambios del puesto «${p.nombre}» guardados.`);
+            if (nuevo && !enCP) setOfrecerDotacion(p);
+          }}
         />
       )}
 

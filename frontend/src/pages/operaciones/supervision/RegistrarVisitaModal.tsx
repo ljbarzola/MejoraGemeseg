@@ -134,8 +134,8 @@ export default function RegistrarVisitaModal({
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 120px' }}>
                 <label>Hora</label>
-                <HoraInput value={hora} onChange={setHora} ariaLabel="Hora de la visita" />
-                <small style={{ color: '#718096' }}>Vacía = la hora actual</small>
+                <HoraInput value={hora} onChange={setHora} ariaLabel="Hora de la visita" placeholder="Ahora" />
+                <small style={{ color: '#718096' }}>Si no escribes nada, se anota la hora de ahora. Escríbela solo si la visita fue a otra hora (ej. 14:30).</small>
               </div>
               <div className="form-group" style={{ flex: '2 1 180px' }}>
                 <label>Foto (opcional)</label>
