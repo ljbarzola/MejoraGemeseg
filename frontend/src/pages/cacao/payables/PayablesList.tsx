@@ -226,7 +226,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         >
           <div className="cp-cuenta-resumen">
             <strong>{editing.supplier?.name}</strong>
-            <span>Pago pendiente <strong className="cp-cuenta-cifra">#{editing.id}</strong></span>
+            <span>Pago pendiente{editing.dueDate ? <> · vence el <strong className="cp-cuenta-cifra">{formatDateEc(editing.dueDate)}</strong></> : null}</span>
             <span>Saldo pendiente <strong className="cp-cuenta-cifra">{fmt(remainingOf(editing))}</strong></span>
             {(editing.settlement?.advanceApplied ?? 0) > 0 && (
               <span title="El anticipo se descontó al aprobar la liquidación: el saldo pendiente ya es lo que queda por pagar">

@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { esCedulaORucValido, MENSAJE_IDENTIFICACION } from '../common/identificacion.util';
+import { esCedulaORucValido, MENSAJE_IDENTIFICACION, problemaIdentificacion } from '../common/identificacion.util';
 import {
   aNumero,
   aTexto,
@@ -152,6 +152,8 @@ export function validarProveedor(f: FilaLeida): { datos?: Proveedor; error?: str
     if (!/^[A-Za-z0-9-]+$/.test(num)) return { error: 'La identificación solo admite letras, números y guion, sin espacios' };
     // Cédula y RUC llevan 10 o 13 dígitos (si Excel le quitó el cero de la izquierda, aquí se avisa).
     if ((p.idType === 'CEDULA' || p.idType === 'RUC') && !esCedulaORucValido(num)) return { error: MENSAJE_IDENTIFICACION };
+    const problemaId = problemaIdentificacion(p.idType, num);
+    if (problemaId) return { error: problemaId };
     p.idNumber = num.toUpperCase();
   }
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getKardex, getLots } from '../../../services/cacao.service';
-import { formatDateEc, formatMoney, formatUnitario, formatKg, formatNum } from '../utils';
+import { formatDateEc, formatMoney, unitarioKardex, valorKardex, formatKg, formatNum } from '../utils';
 import PageHeader from '../../../components/common/PageHeader';
 import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
 import '../cacao-ux-flujos.css';
@@ -79,8 +79,8 @@ export default function KardexList() {
       <td>{formatDateEc(e.date)}</td>
       <td className="cc-texto">{e.reference}</td>
       <td className="cc-num">{formatNum(e.quantity, 4)}</td>
-      <td className="cc-num">{formatUnitario(e.unitCost)}</td>
-      <td className="cc-num">{formatMoney(e.totalCost)}</td>
+      <td className="cc-num">{unitarioKardex(e.unitCost)}</td>
+      <td className="cc-num">{valorKardex(e.totalCost, e.unitCost)}</td>
     </tr>
   ));
   const tabla = (titulo: string, rows: KardexEntry[], total: number, vacio: string) => (
@@ -103,9 +103,9 @@ export default function KardexList() {
             <tfoot>
               <tr>
                 <td colSpan={2}>Total</td>
-                <td className="cc-num">{formatNum(total)}</td>
+                <td className="cc-num">{formatNum(total, 4)}</td>
                 <td />
-                <td className="cc-num">{formatMoney(rows.reduce((s, e) => s + e.totalCost, 0))}</td>
+                <td className="cc-num">{rows.some((e) => e.unitCost > 0) ? formatMoney(rows.reduce((s, e) => s + e.totalCost, 0)) : '—'}</td>
               </tr>
             </tfoot>
           </table>
@@ -159,7 +159,7 @@ export default function KardexList() {
                   <Par etiqueta="Calidad">{selectedLot.quality?.name}</Par>
                   <Par etiqueta="Proveedor">{entriesSorted.length > 0 ? (selectedLot as any).reception?.supplier?.name : null}</Par>
                   <Par etiqueta="Saldo actual" total>{lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(selectedLot.netWeight)}</Par>
-                  <Par etiqueta="Valor del saldo">{lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(selectedLot.netWeight * selectedLot.averageCost)}</Par>
+                  <Par etiqueta="Valor del saldo">{lastEntry ? valorKardex(lastEntry.balanceCost, lastEntry.unitCost) : selectedLot.averageCost > 0 ? formatMoney(selectedLot.netWeight * selectedLot.averageCost) : 'Sin precio'}</Par>
                 </Ficha>
               </Tarjeta>
               {entriesSorted.length === 0 ? (
@@ -174,8 +174,8 @@ export default function KardexList() {
                 <Tarjeta titulo="Saldo">
                   <Ficha columnas={3}>
                     <Par etiqueta="Cantidad">{lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(0)}</Par>
-                    <Par etiqueta="Vr. unitario">{formatUnitario(lastEntry ? lastEntry.unitCost : 0)}</Par>
-                    <Par etiqueta="Vr. total">{lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(0)}</Par>
+                    <Par etiqueta="Vr. unitario">{unitarioKardex(lastEntry ? lastEntry.unitCost : 0)}</Par>
+                    <Par etiqueta="Vr. total">{lastEntry ? valorKardex(lastEntry.balanceCost, lastEntry.unitCost) : '—'}</Par>
                   </Ficha>
                 </Tarjeta>
               )}

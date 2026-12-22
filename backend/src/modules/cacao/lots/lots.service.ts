@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { idDeQuery } from '../common/query.util';
-import { valoresDeLotes, valorarKardex, valorSaldo, type ValorLote } from '../common/valor-lote.util';
+import { valoresDeLotes, valorarKardex, valorSaldo, costoKgValorar, type ValorLote } from '../common/valor-lote.util';
 
 /** Valor del lote con la fuente única (liquidación si existe; si no, provisional) y su estado para rotularlo. */
 function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorLote | undefined) {
@@ -16,7 +16,11 @@ function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorL
     valorRecibido: round2(v.valorRecibido),
     valorLiquidado: round2(v.liquidado),
     costoKgReal: v.costoKg, // 4 decimales, para mostrar
+    // El costo con el que se valora un embarque (6 decimales, igual que shipments.service): el borrador y lo guardado coinciden.
+    costoKgEmbarque: Math.round(costoKgValorar(v) * 1e6) / 1e6,
     valorEstado: v.estado,
+    // Una liquidación del lote sigue «Por aprobar»: la pantalla dice «En aprobación», no «Liquidada».
+    valorEnAprobacion: v.enAprobacion,
     sinPrecio: !(v.costoKg > 0),
   };
 }

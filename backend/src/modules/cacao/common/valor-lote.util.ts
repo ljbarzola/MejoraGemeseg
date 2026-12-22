@@ -23,6 +23,8 @@ export interface ValorLote {
   /** Cuánto de ese valor viene de liquidaciones. */
   liquidado: number;
   estado: EstadoValor;
+  /** Alguna de esas liquidaciones sigue «Por aprobar» (PENDING): el lote aún no está liquidado de verdad. */
+  enAprobacion: boolean;
 }
 
 interface RecepcionValor {
@@ -42,7 +44,7 @@ export function descuentoMedidoPct(receptions: RecepcionValor[]): number {
 export function calcularValorLote(
   averageCost: number,
   recepciones: RecepcionValor[],
-  liquidaciones: { quantity: number; amount: number | null }[],
+  liquidaciones: { quantity: number; amount: number | null; status?: string }[],
 ): ValorLote {
   const kgRecibidos = recepciones.reduce((s, r) => s + r.netWeight, 0);
   const provisionalTotal = kgRecibidos * (1 - descuentoMedidoPct(recepciones) / 100) * (averageCost || 0);
@@ -61,6 +63,7 @@ export function calcularValorLote(
     costoKgExacto: kgRecibidos > 0 ? valorRecibido / kgRecibidos : 0,
     liquidado,
     estado,
+    enAprobacion: liquidaciones.some((l) => l.status === 'PENDING'),
   };
 }
 
@@ -89,13 +92,13 @@ export async function valoresDeLotes(
         lotId: { in: ids },
         settlement: { companyId, status: { notIn: ESTADOS_QUE_LIBERAN_LOTE } },
       },
-      select: { lotId: true, quantity: true, amount: true },
+      select: { lotId: true, quantity: true, amount: true, settlement: { select: { status: true } } },
     }),
   ]);
-  const porLote = new Map<number, { quantity: number; amount: number | null }[]>();
+  const porLote = new Map<number, { quantity: number; amount: number | null; status?: string }[]>();
   for (const l of liqs) {
     const lista = porLote.get(l.lotId) ?? [];
-    lista.push(l);
+    lista.push({ quantity: l.quantity, amount: l.amount, status: l.settlement.status });
     porLote.set(l.lotId, lista);
   }
   return new Map(
@@ -107,11 +110,12 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 
 /**
- * Costo por kg con el que se valora (2026-12-22): un lote liquidado, con el exacto (vale lo pagado al centavo);
- * los demás, con el de 4 decimales que se muestra (como en la ronda 7).
+ * Costo por kg con el que se valora: el exacto, y se redondea al centavo una sola vez al final (ronda 8, 2026-12-22).
+ * Así un lote liquidado vale lo pagado y uno provisional vale kg pagables ÷ 45.359237 × $/qq. El de 4 decimales
+ * (costoKg) es solo para mostrar; la diferencia de centavos la absorbe la línea de saldo del kárdex.
  */
 export function costoKgValorar(v: ValorLote): number {
-  return v.estado === 'LIQUIDADO' ? v.costoKgExacto : v.costoKg;
+  return v.costoKgExacto;
 }
 
 /** Valor de unos kg del lote, al centavo, con la regla de arriba. */
@@ -127,7 +131,7 @@ export function valorSaldo(v: ValorLote, kg: number): number {
 export function valorarKardex<
   T extends { lotId: number; quantity: number; balanceQty: number; unitCost: number; totalCost: number; balanceCost: number },
 >(filas: T[], valores: Map<number, ValorLote>): T[] {
-  // Última línea (la de saldo) de cada lote liquidado: absorbe los centavos de redondeo, como se cuadra un asiento.
+  // Última línea (la de saldo) de cada lote con precio: absorbe los centavos de redondeo, como se cuadra un asiento.
   // Su saldo es el valor exacto del lote y su movimiento es la diferencia con el saldo de la línea anterior, así
   // saldo anterior ± movimiento = saldo en todas las filas y el saldo final es lo pagado menos lo que salió.
   const tiempo = (f: T) => new Date((f as any).date ?? 0).getTime();
@@ -148,7 +152,7 @@ export function valorarKardex<
       totalCost: r2(f.quantity * v.costoKg),
       balanceCost: r2(f.balanceQty * v.costoKg),
     };
-    if (v.estado === 'LIQUIDADO' && ultima.has(f)) {
+    if (v.costoKgExacto > 0 && ultima.has(f)) {
       const anterior = ultima.get(f);
       const saldoAnterior = anterior ? r2(anterior.balanceQty * v.costoKg) : 0;
       fila.balanceCost = valorSaldo(v, f.balanceQty);

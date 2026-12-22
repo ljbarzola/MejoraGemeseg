@@ -4,9 +4,10 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { getReceptions, getSuppliers, getQualities, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage, formatNum, formatKg } from '../utils';
+import { etiquetaTipoId } from '../identificacion';
 import { ReceptionFormModal } from './ReceptionForm';
 import { Estado, Codigo, Campo, Rejilla, Seccion, Calculado, ResumenItem, useAvisoExito, type Tono } from '../ui';
-import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
+import { PrecioConUnidad, SelectorUnidadPrecio, useUnidadPrecio, aKg, desdeKg, type UnidadPrecio } from '../precioUnidad';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { getUser } from '../../../services/auth.service';
@@ -47,15 +48,17 @@ interface EstadoCorreccion {
 }
 
 /** Cuánto de la entrega ya se le liquidó al proveedor: lo liquidado (sin contar rechazos ni anulaciones) frente al peso neto recibido. */
-function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; closedAt?: string | null; voidedAt?: string | null }): { orden: number; label: string; tono: Tono } {
+function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; porAprobarKg?: number; closedAt?: string | null; voidedAt?: string | null }): { orden: number; label: string; tono: Tono } {
   // Una recepción anulada (registrada por error) se muestra aparte de todo lo demás.
   if (r.voidedAt) return { orden: 4, label: 'Anulada', tono: 'alerta' };
-  // Una entrega marcada «No liquidar» se muestra aparte, sin importar cuánto se liquidó.
-  if (r.closedAt) return { orden: 3, label: 'No liquidar', tono: 'neutro' };
+  // Una entrega que se decidió no pagar («No liquidar» en el menú) se muestra aparte, sin importar cuánto se liquidó.
+  if (r.closedAt) return { orden: 3, label: 'Excluida de liquidación', tono: 'neutro' };
   const liquidado = r.liquidadoKg || 0;
   // Misma tolerancia de redondeo que usa el servidor al topar la liquidación.
   if (liquidado <= 0.001) return { orden: 0, label: 'Sin liquidar', tono: 'espera' };
   if (liquidado < r.netWeight - 0.001) return { orden: 1, label: 'Parcial', tono: 'info' };
+  // Toda la entrega está en liquidaciones, pero si alguna sigue «Por aprobar» todavía no está liquidada de verdad.
+  if ((r.porAprobarKg || 0) > 0.001) return { orden: 2, label: 'En aprobación', tono: 'naranja' };
   return { orden: 2, label: 'Liquidada', tono: 'ok' };
 }
 
@@ -68,11 +71,13 @@ export default function ReceptionsList() {
   useEffect(() => {
     if (params.get('nueva') === '1') { setCreando(true); params.delete('nueva'); setParams(params, { replace: true }); }
   }, [params, setParams]);
-  const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadPrecio();
+  // Unidad con que se VE la columna «Precio pactado» (selector de la barra). La unidad en que se escribe un precio en la ventana
+  // «Poner precio» es otra cosa y no la cambia.
+  const { unidad: unidadPrecio } = useUnidadPrecio();
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   // Entrega que se registró sin precio (la calidad es de precio provisional y quien la registró no ve dinero).
-  const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; error: string; guardando: boolean } | null>(null);
+  const [poniendoPrecio, setPoniendoPrecio] = useState<{ rec: any; precio: string; unidad: UnidadPrecio; error: string; guardando: boolean } | null>(null);
   // Ticket que entró «Sin proveedor»: se le asigna el real antes de liquidar.
   const [asignando, setAsignando] = useState<{ rec: any; proveedores: any[] | null; supplierId: string; error: string; guardando: boolean } | null>(null);
   const [receptions, setReceptions] = useState<any[]>([]);
@@ -170,9 +175,9 @@ export default function ReceptionsList() {
   async function guardarPrecio() {
     if (!poniendoPrecio) return;
     // Se escribe en $/qq o $/kg; se guarda siempre por kilo.
-    const precio = aKg(Number(poniendoPrecio.precio), unidadPrecio);
+    const precio = aKg(Number(poniendoPrecio.precio), poniendoPrecio.unidad);
     if (!Number.isFinite(precio) || precio <= 0) {
-      setPoniendoPrecio({ ...poniendoPrecio, error: unidadPrecio === 'QQ' ? 'Escribe un precio por quintal mayor a cero' : 'Escribe un precio por kilo mayor a cero' });
+      setPoniendoPrecio({ ...poniendoPrecio, error: poniendoPrecio.unidad === 'QQ' ? 'Escribe un precio por quintal mayor a cero' : 'Escribe un precio por kilo mayor a cero' });
       return;
     }
     setPoniendoPrecio({ ...poniendoPrecio, guardando: true, error: '' });
@@ -277,12 +282,12 @@ export default function ReceptionsList() {
     estiloFila: (r) => (r.voidedAt ? { opacity: 0.55 } : undefined),
     ordenInicial: 'fecha',
     direccionInicial: 'desc',
-    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 110, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
+    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 128, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
     columnas: [
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 235, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
-      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 150, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
-      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
-      { key: 'precio', dinero: true, ancho: 140, anchoExacto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, derecha: true, label: 'Precio pactado', ayuda: 'El precio acordado con el proveedor, sobre el peso bruto. El costo real del cacao (en Lotes) es menor porque descuenta la humedad, las impurezas y la calidad.', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 225, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
+      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 190, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
+      { key: 'neto', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 128, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
+      { key: 'precio', dinero: true, ancho: 140, anchoExacto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, derecha: true, label: 'Precio pactado', ayuda: 'El precio acordado con el proveedor, sobre el peso bruto. El costo real del cacao (en Lotes) es menor porque descuenta la humedad, las impurezas y la calidad.', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), 2, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
       {
         key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 160, anchoExacto: true,
         label: 'Liquidación',
@@ -292,8 +297,8 @@ export default function ReceptionsList() {
           const detalle = r.voidedAt
             ? `Anulada el ${formatDateEc(r.voidedAt)}: ${r.voidReason || 'sin motivo'}`
             : r.closedAt
-            ? `Marcada «No liquidar» el ${formatDateEc(r.closedAt)}: ${r.closeReason || 'sin motivo'}`
-            : `Liquidado ${formatNum(r.liquidadoKg || 0)} de ${formatKg(r.netWeight)}`;
+            ? `Excluida de liquidación el ${formatDateEc(r.closedAt)}: ${r.closeReason || 'sin motivo'}`
+            : `Liquidado ${formatNum(r.liquidadoKg || 0)} de ${formatKg(r.netWeight)}${(r.porAprobarKg || 0) > 0.001 ? ` (${formatNum(r.porAprobarKg)} en una liquidación por aprobar)` : ''}`;
           return (
             <Estado tono={e.tono} title={detalle}>{e.label}</Estado>
           );
@@ -365,7 +370,7 @@ export default function ReceptionsList() {
       } else if (sinProveedorReal) {
         if (puedeDecidir) principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Este ticket no tiene proveedor y no se puede liquidar sin uno" aria-label="Asignar proveedor" onClick={() => abrirAsignar(r)}>Asignar</button>;
       } else if (sinPrecio) {
-        if (conDinero) principal = <button className="btn-sm-edit btn-sm-edit--texto" title="La entrega se registró sin precio: con él se liquida" onClick={() => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false })}>Poner precio</button>;
+        if (conDinero) principal = <button className="btn-sm-edit btn-sm-edit--texto" title="La entrega se registró sin precio: con él se liquida" onClick={() => setPoniendoPrecio({ rec: r, precio: '', unidad: unidadPrecio, error: '', guardando: false })}>Poner precio</button>;
       } else if (porLiquidar && conDinero) {
         principal = <button className="btn-sm-edit btn-sm-edit--texto" title="Abre la liquidación de esta entrega con el proveedor y el lote ya elegidos" onClick={() => liquidar(r)}>Liquidar</button>;
       }
@@ -375,7 +380,7 @@ export default function ReceptionsList() {
         extras.push({
           label: 'Poner precio',
           hint: 'La entrega se registró sin precio: con este precio se liquida y se valora el lote',
-          onClick: () => setPoniendoPrecio({ rec: r, precio: '', error: '', guardando: false }),
+          onClick: () => setPoniendoPrecio({ rec: r, precio: '', unidad: unidadPrecio, error: '', guardando: false }),
         });
       }
       if (puedeDecidir && !r.closedAt && orden !== 2) {
@@ -439,7 +444,7 @@ export default function ReceptionsList() {
       />
 
       <div className="filter-bar filter-bar--cacao">
-        <div className="filter-bar-fields">{buscador}</div>
+        <div className="filter-bar-fields">{buscador}<SelectorUnidadPrecio id="rec-ver-precios" /></div>
         <div className="filter-bar-actions">
           {selectorColumnas}
           {botonExportar}
@@ -484,7 +489,7 @@ export default function ReceptionsList() {
           onConfirm={(reason) => {
             const r = cerrando;
             setCerrando(null);
-            ejecutar(() => closeReception(r.id, reason), 'No se pudo marcar la entrega como «No liquidar».', 'Entrega marcada como «No liquidar»');
+            ejecutar(() => closeReception(r.id, reason), 'No se pudo excluir la entrega de la liquidación.', 'Entrega excluida de liquidación');
           }}
         />
       )}
@@ -544,7 +549,7 @@ export default function ReceptionsList() {
           <div className="form-group">
             <label htmlFor="rec-asignar">Proveedor *</label>
             <SelectorCacao id="rec-asignar" value={asignando.supplierId} disabled={asignando.proveedores === null}
-              options={(asignando.proveedores ?? []).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${p.idType || 'Identificación'} ${p.idNumber}` : 'Sin identificación' }))}
+              options={(asignando.proveedores ?? []).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${etiquetaTipoId(p.idType)} ${p.idNumber}` : 'Sin identificación' }))}
               onChange={(v) => setAsignando({ ...asignando, supplierId: String(v), error: '' })}
               placeholder={asignando.proveedores === null ? 'Cargando proveedores…' : 'Busca por nombre o RUC / cédula'}
               sinOpciones="No hay proveedores: créalos en Proveedores" />
@@ -563,7 +568,7 @@ export default function ReceptionsList() {
         >
           <Rejilla>
             <Campo etiqueta="Precio" htmlFor="rec-precio" obligatorio ancho={12}>
-              <PrecioConUnidad id="rec-precio" valor={poniendoPrecio.precio} unidad={unidadPrecio} onUnidad={setUnidadPrecio}
+              <PrecioConUnidad id="rec-precio" valor={poniendoPrecio.precio} unidad={poniendoPrecio.unidad} onUnidad={(u) => setPoniendoPrecio((p) => (p ? { ...p, unidad: u } : p))}
                 onChange={(v) => setPoniendoPrecio((p) => (p ? { ...p, precio: v, error: '' } : p))} />
             </Campo>
           </Rejilla>
@@ -623,7 +628,7 @@ export default function ReceptionsList() {
                 </Campo>
                 <Campo etiqueta="Proveedor" htmlFor="corr-proveedor" ancho={6} ayuda={c.rec.supplier?.esGenerico ? 'Hoy está «Sin proveedor»: aquí puedes asignarle el real.' : undefined}>
                   <SelectorCacao id="corr-proveedor" value={c.supplierId} disabled={cargando}
-                    options={(c.proveedores ?? []).filter((p) => !p.esGenerico).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${p.idType || 'Identificación'} ${p.idNumber}` : 'Sin identificación' }))}
+                    options={(c.proveedores ?? []).filter((p) => !p.esGenerico).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${etiquetaTipoId(p.idType)} ${p.idNumber}` : 'Sin identificación' }))}
                     onChange={(v) => setCorrigiendo({ ...c, supplierId: String(v), error: '' })}
                     placeholder={cargando ? 'Cargando…' : 'Busca por nombre o RUC / cédula'} sinOpciones="No hay proveedores: créalos en Proveedores" />
                 </Campo>

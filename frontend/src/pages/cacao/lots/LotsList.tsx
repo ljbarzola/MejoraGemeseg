@@ -5,7 +5,7 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useNavigate } from 'react-router-dom';
 import { getLots } from '../../../services/cacao.service';
 import { useTablaCacao } from '../useTablaCacao';
-import { useUnidadPrecio, desdeKg } from '../precioUnidad';
+import { SelectorUnidadPrecio, useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { Codigo, Estado, type Tono } from '../ui';
 import { formatNum, formatKg, formatMoney, valorPagableLote, rotuloValorLote } from '../utils';
 
@@ -72,10 +72,11 @@ export default function LotsList() {
         label: 'Valor',
         orden: (l) => valorPagableLote(l),
         celda: (l) => (
-          <span title={rotuloValorLote(l.valorEstado)}>
+          <span title={rotuloValorLote(l.valorEstado, l.valorEnAprobacion)}>
             {l.sinPrecio ? <span className="cc-vacio">Sin precio</span> : <>
               {formatMoney(valorPagableLote(l))}
               {l.valorEstado !== 'LIQUIDADO' && <span className="cc-sub cc-sub--bloque">{l.valorEstado === 'PARCIAL' ? 'en parte provisional' : 'provisional'}</span>}
+              {l.valorEnAprobacion && <span className="cc-sub cc-sub--bloque">en aprobación</span>}
             </>}
           </span>
         ),
@@ -99,6 +100,7 @@ export default function LotsList() {
       <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
+          <SelectorUnidadPrecio id="lot-ver-precios" />
         </div>
         <div className="filter-bar-actions">
           {selectorColumnas}

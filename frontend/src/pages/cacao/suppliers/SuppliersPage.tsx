@@ -9,7 +9,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatMoney, formatDateEc } from '../utils';
-import { errorIdentificacion, registroConIdentificacion } from '../identificacion';
+import { errorIdentificacion, mensajeIdentificacionRepetida, registroConIdentificacion, repetidaDelServidor } from '../identificacion';
 import { Trash2, Pencil, Paperclip, Wallet, Upload, Plus } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
@@ -46,6 +46,8 @@ export default function SuppliersPage() {
   const [formInicial, setFormInicial] = useState(JSON.stringify(FORM_VACIO));
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   const [idTocado, setIdTocado] = useState(false);
+  // «Este RUC ya es de …» que responde el servidor: se muestra junto al campo, no en un banner.
+  const [errorIdServidor, setErrorIdServidor] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
@@ -71,6 +73,7 @@ export default function SuppliersPage() {
     setFormInicial(JSON.stringify(FORM_VACIO));
     setConfirmandoDescartar(false);
     setIdTocado(false);
+    setErrorIdServidor('');
     setEditingId(null);
     setShowForm(false);
     setError('');
@@ -79,10 +82,15 @@ export default function SuppliersPage() {
   // Cerrar la ventana con datos escritos pide confirmar antes de perderlos.
   const cerrarForm = () => { if (JSON.stringify(form) !== formInicial) setConfirmandoDescartar(true); else resetForm(); };
 
-  const errorId = errorIdentificacion(form.idType, form.idNumber);
+  const errorIdBruto = errorIdentificacion(form.idType, form.idNumber);
+  // Un número que ya estaba guardado mal solo avisa: no impide corregir otros datos del proveedor.
+  const inicial = JSON.parse(formInicial) as typeof FORM_VACIO;
+  const idSinCambio = editingId !== null && form.idNumber === inicial.idNumber && form.idType === inicial.idType;
+  const errorId = idSinCambio ? '' : errorIdBruto;
+  const avisoGuardadoMal = idSinCambio ? errorIdBruto : '';
   // El servidor no deja repetir el número: se avisa al salir del campo, con la lista que ya está cargada.
   const repetido = registroConIdentificacion(suppliers, form.idNumber, editingId);
-  const avisoRepetido = repetido ? `Ya existe un proveedor con este número: «${repetido.name}».` : '';
+  const avisoRepetido = repetido ? `${mensajeIdentificacionRepetida(form.idType, repetido.name)}.` : '';
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
@@ -93,6 +101,7 @@ export default function SuppliersPage() {
     if (verAnticipos && form.bankAccountNumber.trim() && !/^[A-Za-z0-9-]+$/.test(form.bankAccountNumber.trim())) { setError('El número de cuenta solo admite letras, números y guion, sin espacios'); return; }
     setSaving(true);
     setError('');
+    setErrorIdServidor('');
     try {
       // Lo que se deja vacío se manda como «sin dato» para que también borre lo que había.
       // Sin el permiso de dinero no se mandan los datos bancarios: el proveedor conserva los que ya tenía.
@@ -114,7 +123,14 @@ export default function SuppliersPage() {
       load();
     } catch (err: any) {
       console.error(err);
-      setError(apiErrorMessage(err, 'No se pudo guardar el proveedor. Revisa los datos e inténtalo de nuevo.'));
+      const repetidaServidor = repetidaDelServidor(err);
+      if (repetidaServidor) {
+        setErrorIdServidor(repetidaServidor);
+        setIdTocado(true);
+        setTimeout(() => document.getElementById('prov-idnum')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      } else {
+        setError(apiErrorMessage(err, 'No se pudo guardar el proveedor. Revisa los datos e inténtalo de nuevo.'));
+      }
     } finally { setSaving(false); }
   }
 
@@ -129,6 +145,7 @@ export default function SuppliersPage() {
     setForm(datos);
     setFormInicial(JSON.stringify(datos));
     setIdTocado(false);
+    setErrorIdServidor('');
     setEditingId(s.id);
     setError('');
     setShowForm(true);
@@ -234,7 +251,8 @@ export default function SuppliersPage() {
           className="cc-modal"
           faltan={[
             ...(form.name.trim() ? [] : [{ id: 'prov-nombre', etiqueta: 'Nombre' }]),
-            ...(errorId ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC con 10 o 13 dígitos' }] : []),
+            ...(errorId ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC válido' }] : []),
+            ...(errorIdServidor ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC repetido', tipo: 'revisar' as const }] : []),
             ...(!errorId && repetido ? [{ id: 'prov-idnum', etiqueta: 'Cédula o RUC repetido', tipo: 'revisar' as const }] : []),
           ]}
         >
@@ -244,13 +262,13 @@ export default function SuppliersPage() {
                 <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="prov-idtipo" ancho={4}>
-                <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => setForm({ ...form, idType: e.target.value })}>
+                <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idType: e.target.value }); }}>
                   <option value="">Sin especificar</option>
                   {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
               </Campo>
-              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda="No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13." error={idTocado && (errorId || avisoRepetido)}>
-                <input id="prov-idnum" type="text" maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
+              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda={avisoGuardadoMal ? `${avisoGuardadoMal} Así estaba guardado: corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.` : 'No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13.'} error={errorIdServidor || (idTocado && (errorId || avisoRepetido))}>
+                <input id="prov-idnum" type="text" className={errorIdServidor || (idTocado && (errorId || avisoRepetido)) ? 'input-error' : undefined} maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') }); }} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>

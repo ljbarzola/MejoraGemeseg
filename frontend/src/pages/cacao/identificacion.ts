@@ -10,12 +10,71 @@ export function esPaisExterior(pais: string): boolean {
   return p !== '' && p !== 'ecuador';
 }
 
+const provinciaValida = (n: string) => {
+  const p = Number(n.slice(0, 2));
+  return (p >= 1 && p <= 24) || p === 30;
+};
+
+/** Cédula: provincia 01-24 o 30, tercer dígito menor que 6 y dígito verificador (módulo 10). */
+export function cedulaValida(c: string): boolean {
+  if (!/^\d{10}$/.test(c) || !provinciaValida(c) || Number(c[2]) >= 6) return false;
+  let suma = 0;
+  for (let i = 0; i < 9; i++) {
+    let v = Number(c[i]) * (i % 2 === 0 ? 2 : 1);
+    if (v > 9) v -= 9;
+    suma += v;
+  }
+  return (10 - (suma % 10)) % 10 === Number(c[9]);
+}
+
+function modulo11(digitos: string, coeficientes: number[], posicionVerificador: number): boolean {
+  const suma = coeficientes.reduce((s, c, i) => s + c * Number(digitos[i]), 0);
+  const resto = suma % 11;
+  return (resto === 0 ? 0 : 11 - resto) === Number(digitos[posicionVerificador]);
+}
+
+/** RUC de 13 dígitos: persona natural, sociedad privada (tercer dígito 9) o entidad pública (6). Igual que el servidor. */
+export function rucValido(r: string): boolean {
+  if (!/^\d{13}$/.test(r) || !provinciaValida(r)) return false;
+  const tercero = Number(r[2]);
+  if (tercero < 6) return cedulaValida(r.slice(0, 10)) && r.slice(10) !== '000';
+  if (tercero === 9) return r.slice(10) !== '000' && modulo11(r, [4, 3, 2, 7, 6, 5, 4, 3, 2], 9);
+  if (tercero === 6) return r.slice(9) !== '0000' && modulo11(r, [3, 2, 7, 6, 5, 4, 3, 2], 8);
+  return false;
+}
+
 /** Texto del error de un número de identificación, o '' si está bien (o vacío: es opcional). */
 export function errorIdentificacion(tipo: string, numero: string, exterior = false): string {
   const n = numero.trim();
   if (!n || exterior) return '';
-  if (tipo !== 'CEDULA' && tipo !== 'RUC') return '';
-  return /^(\d{10}|\d{13})$/.test(n) ? '' : MENSAJE_IDENTIFICACION;
+  if (tipo === 'CEDULA') {
+    if (!/^\d{10}$/.test(n)) return 'La cédula debe tener 10 dígitos, solo números. Si es un RUC, elige el tipo «RUC».';
+    return cedulaValida(n) ? '' : 'La cédula no es válida: revisa los dígitos.';
+  }
+  if (tipo === 'RUC') {
+    if (!/^\d{13}$/.test(n)) return 'El RUC debe tener 13 dígitos, solo números. Si es una cédula, elige el tipo «Cédula».';
+    return rucValido(n) ? '' : 'El RUC no es válido: revisa los dígitos.';
+  }
+  return '';
+}
+
+/** Nombre visible del tipo de identificación (la clave interna es «CEDULA», sin tilde). */
+export function etiquetaTipoId(tipo?: string | null): string {
+  const t: Record<string, string> = { CEDULA: 'Cédula', RUC: 'RUC', PASAPORTE: 'Pasaporte', OTRO: 'Otro' };
+  return (tipo && t[tipo]) || 'Identificación';
+}
+
+/** «Este RUC ya es de …» según el tipo, para el número que ya usa otro registro. */
+export function mensajeIdentificacionRepetida(tipo: string, nombre: string): string {
+  if (tipo === 'RUC') return `Este RUC ya es de ${nombre}`;
+  if (tipo === 'CEDULA') return `Esta cédula ya es de ${nombre}`;
+  return `Esta identificación ya es de ${nombre}`;
+}
+
+/** Si el servidor rechazó el guardado por una identificación repetida, el texto para ponerlo junto al campo; si no, ''. */
+export function repetidaDelServidor(err: any): string {
+  const d = err?.response?.data;
+  return err?.response?.status === 409 && d?.campo === 'idNumber' && typeof d?.message === 'string' ? d.message : '';
 }
 
 /**

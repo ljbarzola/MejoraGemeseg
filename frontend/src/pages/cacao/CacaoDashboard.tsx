@@ -17,17 +17,18 @@ import { useTablaCacao, type ColumnaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { Ayuda, Codigo } from './ui';
-import { apiErrorMessage, formatDateEc, formatKg } from './utils';
+import { apiErrorMessage, formatDateEc, formatKg, textoSinPrecio } from './utils';
 import { useUnidadPrecio, desdeKg } from './precioUnidad';
+import './cacao-ux.css';
 import './CacaoDashboard.css';
 
 // El dashboard de Ventas pasó a un periodo único con calendario; el de Cacao conserva su selector de
 // «últimos N días» (se movió aquí desde DashboardBits, donde ya no lo usa nadie más).
 const PERIODOS = [
-  { dias: 30, label: 'Últimos 30 días' },
-  { dias: 90, label: 'Últimos 90 días' },
-  { dias: 180, label: 'Últimos 6 meses' },
-  { dias: 365, label: 'Último año' },
+  { dias: 30, label: '30 días', completo: 'Últimos 30 días' },
+  { dias: 90, label: '90 días', completo: 'Últimos 90 días' },
+  { dias: 180, label: '6 meses', completo: 'Últimos 6 meses' },
+  { dias: 365, label: '1 año', completo: 'Último año' },
 ];
 
 /** Últimos N días contando hoy, en hora local de quien mira. */
@@ -38,11 +39,14 @@ function periodoDesdeDias(dias: number): { desde: string; hasta: string } {
   return { desde: iso(ini), hasta: iso(hoy) };
 }
 
+// Segmentado propio de la app (el mismo de «Ver precios en $/qq | $/kg»), no el desplegable del navegador.
 function SelectorPeriodo({ dias, onChange }: { dias: number; onChange: (d: number) => void }) {
   return (
-    <select id="cacao-periodo" className="filter-select select-flecha" value={dias} onChange={(e) => onChange(Number(e.target.value))} aria-label="Periodo">
-      {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.label}</option>)}
-    </select>
+    <div className="cc-precio-unidad cc-periodo" role="radiogroup" aria-labelledby="cacao-periodo">
+      {PERIODOS.map((p) => (
+        <button key={p.dias} type="button" role="radio" aria-checked={dias === p.dias} title={p.completo} onClick={() => onChange(p.dias)}>{p.label}</button>
+      ))}
+    </div>
   );
 }
 
@@ -132,7 +136,7 @@ function CacaoGuiaBoton() {
 function BarraPeriodo({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
   return (
     <div className="dash-barra">
-      <label className="dash-barra-etiqueta" htmlFor="cacao-periodo" style={{ fontSize: 13, color: '#4a5568', fontWeight: 600 }}>Periodo</label>
+      <span id="cacao-periodo" className="dash-barra-etiqueta" style={{ fontSize: 13, color: '#4a5568', fontWeight: 600 }}>Periodo</span>
       <SelectorPeriodo dias={dias} onChange={setDias} />
       <ClearFiltersButton onClear={() => setDias(30)} disabled={dias === 30} />
       <p className="dash-barra-nota">Las cifras marcadas «hoy» no dependen del periodo.</p>
@@ -224,7 +228,7 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
             <Contador titulo="En bodega · hoy" valor={enKg ? fmtKg(kgBodega) : `${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${enKg ? '' : `${fmtKg(kgBodega)} `}en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
             <Contador titulo="Recibido" valor={enKg ? fmtKg(t.pesoNetoKg) : `${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={enKg ? periodo : `${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'marcada' : 'marcadas'} «No liquidar» (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'excluida' : 'excluidas'} de la liquidación (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} entregas escritas a mano; el resto llegó importado o escaneado`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
           <p className="cc-dash-nota">Liquidar es calcular lo que se le debe pagar al proveedor por una entrega (el peso recibido menos los descuentos, por su precio) y aprobarlo. «Sin liquidar» son las entregas que todavía no tienen ese cálculo.</p>
@@ -356,7 +360,7 @@ function DineroTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
         <Contador titulo="Por cobrar · hoy" valor={dinero(data.totalReceivables || 0)} color={NEUTRO} detalle={data.receivableCount ? `${data.receivableCount} ${data.receivableCount === 1 ? 'cuenta' : 'cuentas'} de clientes` : 'Nada pendiente'} onClick={() => navigate('/cacao/receivables')} />
         <Contador titulo="Por aprobar · hoy" valor={dinero(data.pendingApprovalAmount || 0)} color={NEUTRO} detalle={porAprobar ? `${porAprobar} ${porAprobar === 1 ? 'liquidación' : 'liquidaciones'}` : 'Ninguna pendiente'} onClick={() => navigate('/cacao/settlements')} />
         <Contador titulo="Compra del periodo" valor={compras ? dinero(compras.totales.compra) : '…'} color={NEUTRO} detalle={`Liquidado + provisional · ${periodo}`} />
-        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={(data.inventoryKgSinPrecio || 0) > 0 ? `Valorado: ${fmtKg((data.totalInventoryKg || 0) - data.inventoryKgSinPrecio)} de ${fmtKg(data.totalInventoryKg || 0)} · ${fmtKg(data.inventoryKgSinPrecio)} sin precio todavía` : `${fmtKg(data.totalInventoryKg || 0)} · liquidado + provisional`} onClick={() => navigate('/cacao/lots')} />
+        <Contador titulo="Inventario valorado · hoy" valor={dinero(data.inventoryValue || 0)} color={NEUTRO} detalle={(data.inventoryKgSinPrecio || 0) > 0 ? textoSinPrecio(data.inventoryKgSinPrecio) : `${fmtKg(data.totalInventoryKg || 0)} · liquidado + provisional`} onClick={() => navigate('/cacao/lots')} />
       </KpiFila>
 
       {errorCompras ? (

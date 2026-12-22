@@ -28,6 +28,24 @@ export async function liquidadoPorLote(
 }
 
 /**
+ * Kilos de cada lote cuya liquidación sigue «Por aprobar» (PENDING). Cuentan como liquidados para no liquidarlos dos veces,
+ * pero la pantalla los rotula «En aprobación» hasta que alguien apruebe la liquidación.
+ */
+export async function porAprobarPorLote(
+  prisma: Pick<PrismaService, 'cacaoSettlementLot'>,
+  companyId: number,
+  lotIds: number[],
+): Promise<Map<number, number>> {
+  if (lotIds.length === 0) return new Map<number, number>();
+  const pendientes = await prisma.cacaoSettlementLot.groupBy({
+    by: ['lotId'],
+    where: { lotId: { in: lotIds }, settlement: { companyId, status: 'PENDING' } },
+    _sum: { quantity: true },
+  });
+  return new Map(pendientes.map((g) => [g.lotId, g._sum.quantity ?? 0]));
+}
+
+/**
  * Castigo de calidad ($/kg) que las liquidaciones vigentes aplicaron a cada lote, promediado por los kg netos
  * liquidados (2026-12-21). Lo usa el tablero para que «Compra del periodo» y el precio promedio descuenten el
  * castigo igual que la liquidación. Lote sin liquidar o sin castigo → no aparece (castigo 0).

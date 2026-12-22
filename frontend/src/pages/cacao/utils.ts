@@ -107,10 +107,23 @@ export function valorPagableLote(l: { netWeight: number; averageCost: number; re
   return l.netWeight * (1 - descuentoMedidoPct(l.receptions) / 100) * l.averageCost;
 }
 
+/**
+ * Rótulo del valor del inventario cuando hay kilos sin precio (ronda 8): el valor NO los cuenta y debe decirlo igual
+ * en el panel, en Lotes y en Reportes. Ej.: «sin contar 40,490 kg sin precio».
+ */
+/** Kárdex de un lote sin precio (ronda 8): «Sin precio» en vez de «$0.0000», y «—» en los valores. */
+export const unitarioKardex = (unitario: number): string => (unitario > 0 ? formatUnitario(unitario) : 'Sin precio');
+export const valorKardex = (valor: number, unitario: number): string => (unitario > 0 ? formatMoney(valor) : '—');
+
+export function textoSinPrecio(kgSinPrecio: number): string {
+  return `sin contar ${formatKg(kgSinPrecio)} sin precio`;
+}
+
 /** Cómo se rotula el valor del lote: pagado según liquidación, en parte, o provisional. */
-export function rotuloValorLote(estado?: string | null): string {
-  if (estado === 'LIQUIDADO') return 'Según la liquidación';
-  if (estado === 'PARCIAL') return 'En parte según la liquidación; el resto provisional';
+export function rotuloValorLote(estado?: string | null, enAprobacion?: boolean): string {
+  // Una liquidación «Por aprobar» todavía no es definitiva: el valor puede cambiar si se rechaza.
+  if (estado === 'LIQUIDADO') return enAprobacion ? 'En aprobación: según la liquidación, que todavía no está aprobada' : 'Según la liquidación';
+  if (estado === 'PARCIAL') return enAprobacion ? 'En parte según una liquidación por aprobar; el resto provisional' : 'En parte según la liquidación; el resto provisional';
   return 'Provisional: aún sin liquidar (peso menos descuentos medidos, por el precio)';
 }
 

@@ -9,7 +9,6 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { IdentificacionEcuatoriana } from '../../common/identificacion.util';
 
 export class UpdateClientDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -50,6 +49,6 @@ export class UpdateClientDto {
   @Matches(/^[A-Za-z0-9-]*$/, {
     message: 'La identificación solo admite letras, números y guion',
   })
-  @IdentificacionEcuatoriana({ conPais: true })
+  // La cédula o el RUC se revisan en el servicio y solo si cambiaron (un dato guardado mal no bloquea editar lo demás).
   idNumber?: string | null;
 }

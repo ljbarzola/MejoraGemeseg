@@ -8,7 +8,7 @@ import { formatDateEc, formatNum, formatMoney } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { Codigo, Estado, useAvisoExito, type Tono } from '../ui';
-import { useUnidadPrecio, desdeKg } from '../precioUnidad';
+import { SelectorUnidadPrecio, useUnidadPrecio, desdeKg } from '../precioUnidad';
 import { ShipmentFormModal } from './ShipmentForm';
 import '../cacao-ux-flujos.css';
 import SoloConPagos from '../SoloConPagos';
@@ -108,7 +108,7 @@ function ShipmentsListContenido() {
       />
 
       <div className="filter-bar filter-bar--cacao">
-        <div className="filter-bar-fields">{buscador}</div>
+        <div className="filter-bar-fields">{buscador}<SelectorUnidadPrecio id="emb-ver-precios" /></div>
         <div className="filter-bar-actions">
           {selectorColumnas}
           {botonExportar}

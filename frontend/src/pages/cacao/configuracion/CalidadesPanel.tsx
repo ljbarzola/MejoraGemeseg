@@ -20,7 +20,7 @@ const numero = (t: string) => (t.trim() === '' ? NaN : Number(t));
  * ninguna y los porcentajes no traen valores de fábrica.
  */
 export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }) {
-  // Los precios de una calidad (fijo y rango esperado) son dinero: solo con el permiso «Cacao · Pagos y cobros».
+  // Los precios de una calidad (fijo y precio normal mín.–máx.) son dinero: solo con el permiso «Cacao · Pagos y cobros».
   const conDinero = usePerm().canWrite('CACAO_PAGOS');
   const [qualities, setQualities] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -184,7 +184,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                       <input id="cal-max" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Sin máximo" value={form.maxPrice} onChange={(e) => setForm({ ...form, maxPrice: e.target.value })} />
                     </Campo>
                     <p className="cc-ayuda cc-c12" style={{ margin: 0 }}>
-                      Rango opcional. Si una recepción trae un precio fuera de este rango, el sistema avisa y pide confirmar antes de registrarla.
+                      Precio normal (mín.–máx.), opcional: si una recepción trae un precio fuera de este rango, el sistema pide confirmar antes de registrarla, por si fue un error al escribir. Vacío = sin límite.
                     </p>
                   </>
                 )}
@@ -209,7 +209,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                   <th className="cc-num">Descuento por impurezas<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición de impurezas." /></th>
                   {conDinero && <th>Tipo de precio<Ayuda texto="Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación)." /></th>}
                   {conDinero && <th className="cc-num">Precio fijo</th>}
-                  {conDinero && <th className="cc-num" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>Rango esperado</th>}
+                  {conDinero && <th className="cc-num" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>Precio normal (mín.–máx.)<Ayuda texto="Solo para calidades con precio provisional. Si una recepción trae un precio fuera de este rango, el sistema pide confirmar antes de registrarla (puede ser un error al escribir)." /></th>}
                   {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>

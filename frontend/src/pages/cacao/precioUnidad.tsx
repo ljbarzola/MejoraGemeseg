@@ -1,25 +1,79 @@
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { KG_POR_QUINTAL } from './useCacaoUnidades';
+import { usePerm } from '../../contexts/PermissionsContext';
+import { getUserPreference, setUserPreference } from '../../services/user.service';
 
 /**
  * Precio por quintal o por kilo (2026-12-21). El acopio piensa en $/quintal; el sistema guarda SIEMPRE $/kg.
- * Quien escribe un precio elige la unidad una vez (se recuerda en este navegador, por defecto $/qq) y ve la
- * conversión. Al guardar se manda el $/kg de siempre: no cambia cómo se guarda ni cómo se liquida.
+ *
+ * Hay dos cosas distintas (2026-12-22):
+ *  - La unidad con que se VEN los precios en las listas y pantallas: `useUnidadPrecio`. Se cambia solo con el selector
+ *    «Ver precios en» ($/qq | $/kg) y se recuerda por persona en su cuenta (preferencia `columnas:cacao-unidad-precio`, que
+ *    el servidor ya acepta: no hizo falta tocar el backend). Todas las pantallas comparten la misma elección.
+ *  - La unidad en que se ESCRIBE un precio en un formulario: `useUnidadEscritura`. Arranca en la unidad de las listas, pero
+ *    elegir otra al escribir no cambia las listas.
+ * Al guardar se manda el $/kg de siempre: no cambia cómo se guarda ni cómo se liquida.
  */
 export type UnidadPrecio = 'QQ' | 'KG';
 
-const CLAVE = 'cacao:unidadPrecio';
-const leer = (): UnidadPrecio => {
-  try { return localStorage.getItem(CLAVE) === 'KG' ? 'KG' : 'QQ'; } catch { return 'QQ'; }
+const CLAVE_LOCAL = 'cacao:unidadPrecio';
+const CLAVE_CUENTA = 'columnas:cacao-unidad-precio';
+
+const leerLocal = (): UnidadPrecio => {
+  try { return localStorage.getItem(CLAVE_LOCAL) === 'KG' ? 'KG' : 'QQ'; } catch { return 'QQ'; }
 };
 
+// Almacén común: todas las pantallas abiertas ven la misma unidad y se actualizan juntas.
+let unidadActual: UnidadPrecio = leerLocal();
+let cambiosLocales = 0;
+const oyentes = new Set<() => void>();
+const suscribir = (fn: () => void) => { oyentes.add(fn); return () => { oyentes.delete(fn); }; };
+const fijar = (u: UnidadPrecio) => {
+  if (u === unidadActual) return;
+  unidadActual = u;
+  try { localStorage.setItem(CLAVE_LOCAL, u); } catch { /* sin almacenamiento: solo dura la sesión */ }
+  oyentes.forEach((fn) => fn());
+};
+
+/** Unidad de las listas (la preferencia de la cuenta manda sobre lo guardado en este navegador). */
 export function useUnidadPrecio() {
-  const [unidad, setUnidadEstado] = useState<UnidadPrecio>(leer);
+  const unidad = useSyncExternalStore(suscribir, () => unidadActual, () => unidadActual);
+  useEffect(() => {
+    // Cada pantalla que se abre repasa la preferencia de la cuenta; si la persona ya eligió mientras tanto, no se pisa.
+    const version = cambiosLocales;
+    getUserPreference(CLAVE_CUENTA)
+      .then((v) => { if (version === cambiosLocales && Array.isArray(v) && (v[0] === 'KG' || v[0] === 'QQ')) fijar(v[0]); })
+      .catch(() => { /* sin respuesta: se queda con lo de este navegador */ });
+  }, []);
   const setUnidad = (u: UnidadPrecio) => {
-    setUnidadEstado(u);
-    try { localStorage.setItem(CLAVE, u); } catch { /* sin almacenamiento: solo dura la sesión */ }
+    cambiosLocales += 1;
+    fijar(u);
+    setUserPreference(CLAVE_CUENTA, [u]).catch(() => { /* no se pudo guardar en la cuenta: queda en este navegador */ });
   };
   return { unidad, setUnidad };
+}
+
+/** Unidad en que se escribe un precio en un formulario: parte de la de las listas pero NO la cambia. */
+export function useUnidadEscritura() {
+  const { unidad: deListas } = useUnidadPrecio();
+  const [elegida, setElegida] = useState<UnidadPrecio | null>(null);
+  return { unidad: elegida ?? deListas, setUnidad: (u: UnidadPrecio) => setElegida(u) };
+}
+
+/** Selector «Ver precios en $/qq | $/kg» para la barra de una lista: cambia la unidad de toda la columna de precios. */
+export function SelectorUnidadPrecio({ id = 'ver-precios' }: { id?: string }) {
+  const { unidad, setUnidad } = useUnidadPrecio();
+  // Los precios son dinero: quien no tiene «Pagos y cobros» no ve esas columnas ni, por tanto, el selector.
+  if (!usePerm().canView('CACAO_PAGOS')) return null;
+  return (
+    <span className="cc-unidad-barra">
+      <span id={id}>Ver precios en</span>
+      <span className="cc-precio-unidad cp-unidad-barra" role="group" aria-labelledby={id} title="Unidad en que se muestran los precios de esta lista">
+        <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
+        <button type="button" aria-pressed={unidad === 'KG'} onClick={() => setUnidad('KG')}>$/kg</button>
+      </span>
+    </span>
+  );
 }
 
 /** $/kg → precio en la unidad elegida. */

@@ -12,6 +12,10 @@ import {
   saveStoredFile,
 } from '../../../common/utils/stored-file.util';
 import { saldosAnticipos } from '../common/anticipos.util';
+import {
+  frasePertenece,
+  problemaIdentificacion,
+} from '../common/identificacion.util';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 
@@ -72,7 +76,8 @@ export class CacaoSuppliersService {
 
   async create(dto: CreateSupplierDto, companyId: number) {
     const data = this.normalizar(dto);
-    await this.assertIdentificacionLibre(data.idNumber, companyId);
+    this.assertIdentificacionValida(data.idType, data.idNumber);
+    await this.assertIdentificacionLibre(data.idNumber, data.idType, companyId);
     return this.prisma.cacaoSupplier.create({
       data: { ...data, name: dto.name, companyId },
     });
@@ -87,7 +92,17 @@ export class CacaoSuppliersService {
       throw new BadRequestException('«Sin proveedor» es de uso interno: no se edita');
     }
     const data = this.normalizar(dto);
-    await this.assertIdentificacionLibre(data.idNumber, companyId, id);
+    // Un número guardado mal antes no impide editar el resto: solo se revisa si se cambió el número o el tipo.
+    const cambioId =
+      (data.idNumber !== undefined && data.idNumber !== supplier.idNumber) ||
+      (data.idType !== undefined && data.idType !== supplier.idType);
+    if (cambioId) {
+      this.assertIdentificacionValida(
+        data.idType !== undefined ? data.idType : supplier.idType,
+        data.idNumber !== undefined ? data.idNumber : supplier.idNumber,
+      );
+    }
+    await this.assertIdentificacionLibre(data.idNumber, data.idType, companyId, id);
     return this.prisma.cacaoSupplier.update({ where: { id }, data });
   }
 
@@ -275,9 +290,19 @@ export class CacaoSuppliersService {
     return data as Omit<T, 'idNumber'> & { idNumber?: string | null };
   }
 
+  /** Cédula o RUC con dígitos que no cuadran: se rechaza. Pasaporte, «Otro» o sin tipo no se revisan. */
+  private assertIdentificacionValida(
+    idType: string | null | undefined,
+    idNumber: string | null | undefined,
+  ) {
+    const problema = problemaIdentificacion(idType, idNumber);
+    if (problema) throw new BadRequestException(problema);
+  }
+
   /** Dos proveedores de la misma empresa no comparten identificación (evita duplicados). */
   private async assertIdentificacionLibre(
     idNumber: string | null | undefined,
+    idType: string | null | undefined,
     companyId: number,
     exceptId?: number,
   ) {
@@ -288,12 +313,13 @@ export class CacaoSuppliersService {
         idNumber: { equals: idNumber, mode: 'insensitive' },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
-      select: { name: true },
+      select: { name: true, idType: true },
     });
     if (existente) {
-      throw new ConflictException(
-        `Ya hay un proveedor con esa identificación: ${existente.name}`,
-      );
+      throw new ConflictException({
+        message: frasePertenece(idType ?? existente.idType, existente.name),
+        campo: 'idNumber',
+      });
     }
   }
 

@@ -328,7 +328,12 @@ export default function PriceFixingsList() {
               </button>
               {(!iceConfigurado || provisionalLots.length === 0) && !loading && (
                 <span className="cc-ayuda cc-ayuda--aviso" role="status">
-                  {!iceConfigurado ? 'Primero escribe el precio ICE de referencia (más abajo).' : 'No hay lotes comprados a precio provisional por fijar.'}
+                  {!iceConfigurado ? (
+                    <>
+                      Primero escribe el precio ICE de referencia.{' '}
+                      <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: '0.78rem' }} onClick={empezarEdicionIce}>Escribir precio ICE</button>
+                    </>
+                  ) : 'No hay lotes comprados a precio provisional por fijar.'}
                 </span>
               )}
             </div>
@@ -337,7 +342,7 @@ export default function PriceFixingsList() {
       />
 
       <div role="note" className="auth-info-banner" style={{ marginBottom: 16 }}>
-        <strong>Fijar el precio es acordar con el proveedor cuánto se paga al final por un cacao comprado a precio provisional.</strong> Aquí se guarda ese precio como registro informativo, y sirve para
+        <strong>Fijar el precio<Ayuda texto="Fijar: dejar el precio definitivo con la bolsa del día." /> es acordar con el proveedor cuánto se paga al final por un cacao comprado a precio provisional<Ayuda texto="Provisional: precio de referencia mientras no se fija." />.</strong> Aquí se guarda ese precio como registro informativo, y sirve para
         controlar cuánto cacao te queda por fijar, pero <strong>no cambia el costo del lote, ni lo que se paga, ni el kárdex (el registro de entradas y salidas del lote), ni la ganancia de los embarques</strong>.
         Las liquidaciones se pagan al precio del lote; si el precio fijado es distinto, la liquidación te lo avisa.
       </div>
@@ -345,7 +350,7 @@ export default function PriceFixingsList() {
       {/* Precio ICE de referencia: lo escribe cada empresa; es la base del diferencial. */}
       <div style={{ marginBottom: 16 }}>
         <Tarjeta
-          titulo="Precio ICE de referencia"
+          titulo={<>Precio ICE de referencia<Ayuda texto="ICE: el precio del cacao en la bolsa de Nueva York (ICE), en dólares por tonelada. Es la base para calcular el diferencial." /></>}
           acciones={
             <button type="button" className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={empezarEdicionIce} aria-label={iceConfigurado ? 'Editar el precio ICE de referencia' : 'Configurar el precio ICE de referencia'}>
               <Pencil size={14} aria-hidden /> {iceConfigurado ? 'Editar' : 'Configurar precio'}
@@ -358,8 +363,8 @@ export default function PriceFixingsList() {
           </div>
           <p className="cc-ayuda" style={{ marginTop: 6 }}>
             {iceConfigurado
-              ? 'ICE es la bolsa de Nueva York donde se negocia el cacao: su precio sirve de referencia mundial. Va en dólares por tonelada y es la base del diferencial (lo que se pacta por encima o por debajo de ese precio). Se guarda para tu empresa.'
-              : 'ICE es la bolsa de Nueva York donde se negocia el cacao: su precio sirve de referencia mundial. Tu empresa aún no lo tiene: escríbelo, en dólares por tonelada, para poder crear y fijar precios.'}
+              ? 'Es la base del diferencial: lo que se pacta por encima o por debajo de este precio. Se guarda para tu empresa.'
+              : 'Tu empresa aún no lo tiene: escríbelo, en dólares por tonelada, para poder crear y fijar precios.'}
           </p>
         </Tarjeta>
         {!editingIce && iceError && <div className="auth-error-banner" style={{ marginTop: 8 }}>{iceError}</div>}
@@ -438,7 +443,7 @@ export default function PriceFixingsList() {
       {/* Exposición abierta: lo que todavía no tiene precio definitivo */}
       <div className="admin-section">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
-          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta<Ayuda texto="Cacao comprado a precio provisional que todavía no tiene precio definitivo: mientras no se fije, su valor puede variar." /></h2>
+          <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta<Ayuda texto="Exposición abierta: cacao comprado o vendido que todavía no tiene precio definitivo." /></h2>
           <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao comprado a precio provisional que todavía no tiene precio definitivo: su valor puede subir o bajar hasta que lo fijes</span>
         </div>
         {loading ? (

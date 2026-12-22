@@ -3,10 +3,11 @@ import { IsNumber, Max, Min } from 'class-validator';
 
 /** Precio ($/kg) que quien lleva los pagos le pone a una entrega que se registró sin precio. */
 export class SetReceptionPriceDto {
-  // Un precio escrito por quintal y pasado a kilo trae muchos decimales: se redondea a 4 en vez de rechazarlo.
-  @Transform(({ value }) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 10000) / 10000 : value))
-  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'El precio debe ser un número' })
-  @Min(0.0001, { message: 'El precio debe ser mayor a cero' })
+  // Un precio escrito por quintal y pasado a kilo trae muchos decimales: se guarda con 10 (2026-12-22, ronda 8).
+  // Con 4, $205/qq quedaba en $4.5195/kg y 817 kg salían $3,692.43 en vez de $3,692.41 (kg ÷ 45.359237 × $/qq).
+  @Transform(({ value }) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value * 1e10) / 1e10 : value))
+  @IsNumber({ maxDecimalPlaces: 10 }, { message: 'El precio debe ser un número' })
+  @Min(0.0000000001, { message: 'El precio debe ser mayor a cero' })
   @Max(30, { message: 'El precio por kilo no puede pasar de $30' })
   price: number;
 }

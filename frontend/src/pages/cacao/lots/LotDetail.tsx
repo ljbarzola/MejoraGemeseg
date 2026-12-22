@@ -8,7 +8,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, formatMoney, formatNum, formatKg, formatUnitario, apiErrorMessage, rotuloValorLote } from '../utils';
+import { formatDateEc, formatMoney, formatNum, formatKg, formatUnitario, unitarioKardex, valorKardex, apiErrorMessage, rotuloValorLote } from '../utils';
 import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -151,7 +151,7 @@ export default function LotDetail() {
           {/* Costo real = el que usan el Valor y el kárdex. El precio pactado se muestra aparte y rotulado. */}
           {conDinero && <Par etiqueta="Costo real" ayuda="Lo que cuesta cada kg que queda, con la humedad, las impurezas y la calidad ya descontadas. Es el que usan el Valor y el kárdex.">{lot.costoKgReal > 0 ? precioEnAmbas(lot.costoKgReal, unidadPrecio) : 'Sin precio'}</Par>}
           {conDinero && lot.averageCost > 0 && <Par etiqueta="Precio pactado" ayuda="El precio acordado con el proveedor, sobre el peso bruto (antes de descontar humedad, impurezas y calidad).">{precioEnAmbas(lot.averageCost, unidadPrecio)}</Par>}
-          {conDinero && typeof lot.valorActual === 'number' && <Par etiqueta="Valor" ayuda={lot.costoKgReal > 0 ? `${formatKg(lot.netWeight)} × $${Number(lot.costoKgReal).toFixed(6)}/kg (costo real). ${rotuloValorLote(lot.valorEstado)}` : rotuloValorLote(lot.valorEstado)}>{lot.sinPrecio ? 'Sin precio' : formatMoney(lot.valorActual)}{!lot.sinPrecio && lot.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {lot.valorEstado === 'PARCIAL' ? 'en parte provisional' : 'provisional'}</span>}</Par>}
+          {conDinero && typeof lot.valorActual === 'number' && <Par etiqueta="Valor" ayuda={lot.costoKgReal > 0 ? `${formatKg(lot.netWeight)} × $${Number(lot.costoKgEmbarque ?? lot.costoKgReal).toFixed(6)}/kg (costo real), redondeado al centavo una sola vez. ${rotuloValorLote(lot.valorEstado, lot.valorEnAprobacion)}` : rotuloValorLote(lot.valorEstado, lot.valorEnAprobacion)}>{lot.sinPrecio ? 'Sin precio' : formatMoney(lot.valorActual)}{!lot.sinPrecio && lot.valorEstado !== 'LIQUIDADO' && <span className="cc-sub"> {lot.valorEstado === 'PARCIAL' ? 'en parte provisional' : 'provisional'}</span>}{!lot.sinPrecio && lot.valorEnAprobacion && <span className="cc-sub"> en aprobación</span>}</Par>}
         </Ficha>
         {/* Unidad de entrada: solo cuando el lote entró en otra unidad que el kilo. */}
         {receptionUnit && receptionUnit !== 'KG' && (
@@ -272,17 +272,17 @@ export default function LotDetail() {
                       <td className="cc-texto">{referenceLabel}</td>
                       {/* Entradas */}
                       <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity, 4) : ''}</td>
-                      {conDinero && <td className="cc-num">{isEntry ? formatUnitario(k.unitCost) : ''}</td>}
-                      {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.totalCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{isEntry ? unitarioKardex(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{isEntry ? valorKardex(k.totalCost, k.unitCost) : ''}</td>}
                       {/* Salidas */}
                       <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity, 4) : ''}</td>
-                      {conDinero && <td className="cc-num">{!isEntry ? formatUnitario(k.unitCost) : ''}</td>}
-                      {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.totalCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{!isEntry ? unitarioKardex(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{!isEntry ? valorKardex(k.totalCost, k.unitCost) : ''}</td>}
                       {/* Saldo */}
                       <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty, 4)}</td>
                       {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
-                      {conDinero && <td className="cc-num">{formatUnitario(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0)}</td>}
-                      {conDinero && <td className="cc-num cc-saldo">{formatMoney(k.balanceCost)}</td>}
+                      {conDinero && <td className="cc-num">{k.unitCost > 0 ? formatUnitario(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0) : 'Sin precio'}</td>}
+                      {conDinero && <td className="cc-num cc-saldo">{valorKardex(k.balanceCost, k.unitCost)}</td>}
                     </tr>
                   );
                 })}

@@ -9,7 +9,7 @@ import { CreateReceptionDto } from './dto/create-reception.dto';
 import { CorrectReceptionDto } from './dto/correct-reception.dto';
 import { CacaoUnitConfigService } from '../unit-config/unit-config.service';
 import { CacheService } from '../../cache/cache.service';
-import { liquidadoPorLote } from '../common/liquidado.util';
+import { liquidadoPorLote, porAprobarPorLote } from '../common/liquidado.util';
 import { fechaDeQuery, idDeQuery } from '../common/query.util';
 import { proveedorSinProveedor } from '../common/proveedor-generico.util';
 
@@ -113,6 +113,11 @@ export class CacaoReceptionsService {
       companyId,
       recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
     );
+    const porAprobar = await porAprobarPorLote(
+      this.prisma,
+      companyId,
+      recepciones.map((r) => r.lotId).filter((id): id is number => id !== null),
+    );
     // Cuántas pesadas tiene cada entrega (0 = una sola pesada, como siempre).
     const pesadas =
       recepciones.length === 0
@@ -149,6 +154,8 @@ export class CacaoReceptionsService {
       origin: (r.origin ?? 'MANUAL') as OrigenTicket,
       protegida: esProtegida(r.origin),
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
+      // De esos kg, los que están en una liquidación «Por aprobar»: la lista los rotula «En aprobación».
+      porAprobarKg: r.lotId === null ? 0 : (porAprobar.get(r.lotId) ?? 0),
       weighingCount: pesadasPorEntrega.get(r.id) ?? 0,
       correctionCount: correccionesPorEntrega.get(r.id) ?? 0,
     }));

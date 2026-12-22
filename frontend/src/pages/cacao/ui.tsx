@@ -103,7 +103,7 @@ export function Par({ etiqueta, children, total, ayuda }: { etiqueta: string; ch
 }
 
 /** Tarjeta blanca de una pantalla de detalle, con su título. */
-export function Tarjeta({ titulo, acciones, children }: { titulo?: string; acciones?: ReactNode; children: ReactNode }) {
+export function Tarjeta({ titulo, acciones, children }: { titulo?: ReactNode; acciones?: ReactNode; children: ReactNode }) {
   return (
     <section className="cc-ficha-tarjeta">
       {titulo && (acciones ? (

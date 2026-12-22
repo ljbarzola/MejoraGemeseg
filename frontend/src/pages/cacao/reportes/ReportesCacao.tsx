@@ -10,7 +10,7 @@ import { KpiFila, Contador, SinDatos, dinero } from '../../../components/ventas/
 import { getPayables, getReceivables, getShipments, getLots } from '../../../services/cacao.service';
 import { KG_POR_QUINTAL } from '../useCacaoUnidades';
 import { useTablaCacao } from '../useTablaCacao';
-import { valorPagableLote, formatKg, gananciaSobreCosto } from '../utils';
+import { valorPagableLote, formatKg, gananciaSobreCosto, textoSinPrecio } from '../utils';
 import '../CacaoDashboard.css';
 import {
   antiguedad, totalesAntiguedad, ventasPorCliente, inventarioPorCalidad, hoyComoDia,
@@ -259,7 +259,7 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   const { datos, error, recargar } = useDatos(async () => {
     const lista: any[] = await getLots({ status: 'OPEN' });
     // Fuente única (valorActual del servidor): lo liquidado según la liquidación, lo demás provisional; igual que el tablero.
-    return lista.map((l) => ({ calidad: l.quality?.name || 'Sin calidad', kg: l.netWeight as number, costoPorKg: l.netWeight > 0 ? valorPagableLote(l) / l.netWeight : 0 }));
+    return lista.map((l) => ({ calidad: l.quality?.name || 'Sin calidad', kg: l.netWeight as number, valorLote: Math.round(valorPagableLote(l) * 100) / 100, costoPorKg: l.netWeight > 0 ? valorPagableLote(l) / l.netWeight : 0 }));
   });
 
   const filas = useMemo(() => (datos ? inventarioPorCalidad(datos) : []), [datos]);
@@ -267,7 +267,8 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   // del tablero, y el costo promedio solo cuenta los kilos de lotes CON precio (un lote sin precio lo hundía).
   const total = useMemo(() => {
     const conKg = (datos ?? []).filter((l) => l.kg > 0);
-    const valor = conKg.reduce((s, l) => s + l.kg * l.costoPorKg, 0);
+    // Cada lote al centavo y luego la suma: igual que Lotes y el tablero.
+    const valor = conKg.reduce((s, l) => s + l.valorLote, 0);
     const kgConPrecio = conKg.filter((l) => l.costoPorKg > 0).reduce((s, l) => s + l.kg, 0);
     return {
       kg: conKg.reduce((s, l) => s + l.kg, 0),
@@ -304,7 +305,7 @@ function InventarioTab({ verDinero }: { verDinero: boolean }) {
   return (
     <div className="dash-pila">
       <KpiFila className="dash-kpis--cuatro cc-kpis">
-        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle={total.kg - total.kgConPrecio > 0.0001 ? `Valorado: ${formatKg(total.kgConPrecio)} de ${formatKg(total.kg)} · ${formatKg(total.kg - total.kgConPrecio)} sin precio todavía` : 'Liquidado según la liquidación; el resto provisional'} />}
+        {verDinero && <Contador titulo="Valor del inventario" valor={dinero(total.valor)} color={NEUTRO} detalle={total.kg - total.kgConPrecio > 0.0001 ? textoSinPrecio(total.kg - total.kgConPrecio) : 'Liquidado según la liquidación; el resto provisional'} />}
         <Contador titulo="Peso" valor={`${numero(total.kg / KG_POR_QUINTAL, 2)} qq`} color={NEUTRO} detalle={`${formatKg(total.kg)}`} />
         <Contador titulo="Lotes con existencia" valor={numero(total.lotes)} color={NEUTRO} detalle={`${filas.length} ${filas.length === 1 ? 'calidad' : 'calidades'}`} />
         {verDinero && <Contador titulo="Costo promedio" valor={total.costoKg !== null ? `${dinero(total.costoKg * KG_POR_QUINTAL)}/qq` : '—'} color={NEUTRO} detalle={total.costoKg !== null ? `${dinero(total.costoKg)} por kg · solo lotes con precio` : 'Ningún lote tiene precio todavía'} />}

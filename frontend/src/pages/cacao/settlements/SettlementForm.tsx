@@ -9,6 +9,7 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import SelectorCacao from '../SelectorCacao';
 import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
+import { etiquetaTipoId } from '../identificacion';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
 import { useUnidadPrecio, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
@@ -80,7 +81,8 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   // Precio por kilo → texto en la unidad elegida (la otra va en el title).
   const precioTxt = (porKg: number) => `$${desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: decPrecio, maximumFractionDigits: decPrecio })}/${abrevPrecio}`;
   // El castigo se escribe en la unidad elegida y siempre se calcula y se envía en $/kg.
-  const castigoKg = (sl: LotSelection) => round4(aKg(Number(sl.punishmentText) || 0, unidad));
+  // Sin redondear a 4 decimales (ronda 8): $5/qq son $0.110231…/kg y el monto se redondea al centavo una sola vez.
+  const castigoKg = (sl: LotSelection) => aKg(Number(sl.punishmentText) || 0, unidad);
   function cambiarUnidad(u: UnidadPrecio) {
     if (u === unidad) return;
     const dec = u === 'QQ' ? 100 : 10000;
@@ -436,7 +438,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
     } finally { setSaving(false); }
   }
 
-  const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${s.idType || 'Identificación'} ${s.idNumber}` : 'Sin identificación' }));
+  const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${etiquetaTipoId(s.idType)} ${s.idNumber}` : 'Sin identificación' }));
   const hayCifras = selectedLotBreakdowns.length > 0;
   const nombreProveedor = suppliers.find((s) => String(s.id) === form.supplierId)?.name ?? '';
   // Descuentos de peso por motivo, para mostrarlos claros por lote y en el total (M8).

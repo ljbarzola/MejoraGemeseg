@@ -7,12 +7,13 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import SelectorCacao from '../SelectorCacao';
 import { apiErrorMessage, formatNum, formatKg } from '../utils';
+import { etiquetaTipoId } from '../identificacion';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import '../../../components/common/select-flecha.css';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR, KG_POR_QUINTAL, KG_POR_LIBRA } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, Casilla, ResumenItem, Codigo, Ayuda } from '../ui';
 import '../cacao-pagos.css';
-import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
+import { PrecioConUnidad, useUnidadEscritura, aKg, desdeKg, precioEnAmbas } from '../precioUnidad';
 
 // Toneladas, quintales y kilos son universales; el peso del saco es de cada empresa (Cacao → Configuración).
 const UNIT_FACTORS: Record<string, number> = { TON: 1000, QQ: KG_POR_QUINTAL, LB: KG_POR_LIBRA, KG: 1 };
@@ -86,7 +87,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
   const [confirmarSalir, setConfirmarSalir] = useState(false);
   const [precioSinConfigurar, setPrecioSinConfigurar] = useState(false);
   // El precio se escribe en $/qq o $/kg (form.provisionalPrice es lo escrito en esa unidad); se guarda en $/kg.
-  const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadPrecio();
+  const { unidad: unidadPrecio, setUnidad: setUnidadPrecio } = useUnidadEscritura();
   const precioKg = () => aKg(Number(form.provisionalPrice) || 0, unidadPrecio);
   // Texto del aviso «precio fuera de rango» mientras se espera la confirmación de la persona.
   const [avisoPrecio, setAvisoPrecio] = useState<string | null>(null);
@@ -163,7 +164,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
       setError(`Falta el precio: la calidad ${selectedQuality.name} es de precio fijo pero no tiene precio configurado. Escríbelo o configúralo en Cacao → Configuración → Calidades.`);
       return;
     }
-    // Precio provisional fuera del rango esperado de la calidad: se avisa y se pide confirmar.
+    // Precio provisional fuera del precio normal (mín.–máx.) de la calidad: se avisa y se pide confirmar.
     if (conDinero && precio > 0 && selectedQuality && !selectedQuality.isFixedPrice) {
       const bajo = selectedQuality.minPrice != null && precio < selectedQuality.minPrice;
       const alto = selectedQuality.maxPrice != null && precio > selectedQuality.maxPrice;
@@ -212,7 +213,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
     } finally { setSaving(false); }
   }
 
-  const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${s.idType || 'Identificación'} ${s.idNumber}` : 'Sin identificación' }));
+  const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${etiquetaTipoId(s.idType)} ${s.idNumber}` : 'Sin identificación' }));
 
   // El peso neto ya se ve en su campo «Peso neto» (no se repite aquí). Junto a los botones queda fijo lo que NO está en
   // un campo: con otra unidad de entrada, los kg con los que entra el lote al inventario.

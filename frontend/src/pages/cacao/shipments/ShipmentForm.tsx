@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { getClients, getLots, createShipment, getUnitConfig, getNextShipmentId, getCacaoConfig } from '../../../services/cacao.service';
 import { apiErrorMessage, formatNum, formatKg, formatMoney, gananciaSobreCosto, alCentavo } from '../utils';
+import { etiquetaTipoId } from '../identificacion';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
@@ -95,11 +96,17 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   const unitFactor = form.unitOfMeasure === 'SACO' ? (kgPorSaco ?? 1) : (UNIT_FACTORS[form.unitOfMeasure] || 1);
   const totalWeightInUnit = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0), 0);
   const totalWeightKg = totalWeightInUnit * unitFactor;
+  // Kg de una línea como los calcula el servidor: si es casi todo el lote, se toma el lote completo (shipments.service).
+  const kgLinea = (sl: { lotId: number; quantity: string | number }) => {
+    const kg = round4((Number(sl.quantity) || 0) * unitFactor);
+    const lote = lots.find((l) => l.id === sl.lotId);
+    return lote && Math.abs(kg - lote.netWeight) <= 0.005 * unitFactor + 0.001 ? lote.netWeight : kg;
+  };
   // Mismos redondeos que el servidor: cada línea al centavo y luego la suma (common/ganancia.util).
-  const totalCost = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(round4((Number(sl.quantity) || 0) * unitFactor) * sl.unitCost), 0));
+  const totalCost = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(kgLinea(sl) * sl.unitCost), 0));
   // El precio se escribe en $/qq o $/kg (como en las compras); al servidor siempre va en $/kg.
   const salePrice = aKg(Number(form.salePrice) || 0, unidadPrecio);
-  const totalSale = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(round4((Number(sl.quantity) || 0) * unitFactor) * salePrice), 0));
+  const totalSale = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(kgLinea(sl) * salePrice), 0));
   const margen = gananciaSobreCosto(totalSale, totalCost);
   const margin = formatNum(margen, 1);
   const unitAbbr = UNIT_ABBR[form.unitOfMeasure] || 'kg';
@@ -117,7 +124,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
       updated[index].lotId = Number(value);
       const lot = lots.find((l) => l.id === Number(value));
       // Costo real por kg pagable (el mismo con el que se valora el lote y que usa el servidor), no el precio pactado.
-      if (lot) updated[index].unitCost = typeof lot.costoKgReal === 'number' ? lot.costoKgReal : lot.averageCost;
+      // costoKgEmbarque: el mismo costo (6 decimales) que guarda el servidor, así el borrador y el embarque coinciden.
+      if (lot) updated[index].unitCost = typeof lot.costoKgEmbarque === 'number' ? lot.costoKgEmbarque : typeof lot.costoKgReal === 'number' ? lot.costoKgReal : lot.averageCost;
     } else {
       (updated[index] as any)[field] = value;
     }
@@ -200,7 +208,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     } finally { setSaving(false); }
   }
 
-  const opcionesCliente = clients.map((c) => ({ value: String(c.id), label: c.name, detalle: c.idNumber ? `${c.idType || 'Identificación'} ${c.idNumber}` : 'Sin identificación' }));
+  const opcionesCliente = clients.map((c) => ({ value: String(c.id), label: c.name, detalle: c.idNumber ? `${etiquetaTipoId(c.idType)} ${c.idNumber}` : 'Sin identificación' }));
   const precioLote = (porKg: number) => unidadPrecio === 'QQ' ? `${formatMoney(desdeKg(porKg, 'QQ'))}/qq` : `${formatMoney(porKg)}/kg`;
   const opcionesLote = lots.map((l) => {
     const recvUnit = l.receptions?.[0]?.unitOfMeasure;

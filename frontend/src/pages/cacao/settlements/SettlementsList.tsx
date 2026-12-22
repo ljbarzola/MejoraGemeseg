@@ -25,7 +25,7 @@ export default function SettlementsList() {
   const exito = useAvisoExito();
   const { unidad, setUnidad } = useUnidadPrecio();
   const abrev = unidad === 'QQ' ? 'qq' : 'kg';
-  const dec = unidad === 'QQ' ? 2 : 4;
+  const dec = 2; // en las listas, 2 decimales en las dos unidades; los 4 del $/kg se ven en el detalle
   const precioTxt = (porKg: number) => `$${desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
   const [params, setParams] = useSearchParams();
   // «Nueva liquidación» es una ventana encima de la lista; ?nueva=1 la abre (la ruta vieja /new redirige aquí).
@@ -83,9 +83,7 @@ export default function SettlementsList() {
   // Si no hay nada que aprobar, se dice por qué: no hay pendientes, o las pendientes las creó la misma persona (quien crea no aprueba).
   const pendientes = filtradas.filter((s) => s.status === 'PENDING');
   const pendientesMias = pendientes.filter((s) => s.createdBy === me?.id);
-  const motivoSinSeleccion = aprobables.length > 0
-    ? 'Elige al menos una liquidación por aprobar'
-    : pendientes.length === 0
+  const motivoSinSeleccion = pendientes.length === 0
       ? 'No hay liquidaciones pendientes por aprobar'
       : pendientesMias.length === pendientes.length
         ? (pendientes.length === 1
@@ -220,7 +218,8 @@ export default function SettlementsList() {
         </div>
       </div>
 
-      {puedeDecidir && elegidas.length === 0 && !aprobando && settlements.some((s) => s.status === 'PENDING') && (
+      {/* Solo explica por qué NO hay nada que aprobar. Con pendientes aprobables no se pide «elegir»: «Seleccionar por aprobar» las marca. */}
+      {puedeDecidir && aprobables.length === 0 && elegidas.length === 0 && !aprobando && settlements.some((s) => s.status === 'PENDING') && (
         <p className="cc-nota" style={{ margin: '-4px 0 12px' }}>{motivoSinSeleccion}.</p>
       )}
 
