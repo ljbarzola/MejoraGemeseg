@@ -1060,7 +1060,7 @@ describe('DriveService.syncEntidadesFolder', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('acepta "Apellidos - Nombres" leyendo la cédula de candidato.json, sin exigirla en el nombre', async () => {
+  it('Guardias no abre ningún archivo: sin cédula en el nombre entra con clave interna, sin leer nada de la carpeta', async () => {
     (service as any).listSubFolders = jest
       .fn()
       .mockImplementation((parentId: string) => {
@@ -1070,36 +1070,25 @@ describe('DriveService.syncEntidadesFolder', () => {
           return Promise.resolve([{ id: 'ent-1', name: 'GUAYAS- ZUMOCACAO' }]);
         if (parentId === 'ent-1')
           return Promise.resolve([
-            { id: 'g-1', name: 'PEREZ GARCIA - JUAN CARLOS' },
+            { id: 'g-1', name: 'PEREZ GARCIA JUAN CARLOS' },
           ]);
         return Promise.resolve([]);
       });
     (service as any).listFilesInFolder = jest.fn().mockResolvedValue([
       { id: 'json-1', name: 'candidato.json', mimeType: 'application/json' },
     ]);
+    const driveGet = jest.fn();
     (service as any).getDriveClient = jest.fn().mockReturnValue({
-      files: {
-        create: driveFilesCreate,
-        update: driveFilesUpdate,
-        get: jest.fn().mockResolvedValue({
-          data: JSON.stringify({
-            datosFormulario: { Cédula: '0912345678' },
-          }),
-        }),
-      },
+      files: { create: driveFilesCreate, update: driveFilesUpdate, get: driveGet },
     });
 
     const result = await service.syncEntidadesFolder(1, 1);
 
+    expect(driveGet).not.toHaveBeenCalled();
     expect(result.guardiasNoReconocidos).toEqual([]);
-    expect(result.entidadesFormatoInvalido).toEqual([]);
     expect(prisma.employeeDriveFolder.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { companyId_cedula: { companyId: 1, cedula: '0912345678' } },
-        create: expect.objectContaining({
-          employeeName: 'PEREZ GARCIA - JUAN CARLOS',
-          cedula: '0912345678',
-        }),
+        where: { companyId_cedula: { companyId: 1, cedula: 'ID-g-1' } },
       }),
     );
   });
@@ -1214,7 +1203,7 @@ describe('DriveService.syncEntidadesFolder', () => {
 describe('DriveService.contratarCandidato', () => {
   let service: DriveService;
   let prisma: {
-    employeeDriveFolder: { findFirst: jest.Mock; findMany: jest.Mock };
+    employeeDriveFolder: { findFirst: jest.Mock; findMany: jest.Mock; upsert: jest.Mock };
     folderConfig: { findFirst: jest.Mock };
     jobPosition: { findFirst: jest.Mock };
   };
@@ -1232,6 +1221,7 @@ describe('DriveService.contratarCandidato', () => {
       employeeDriveFolder: {
         findFirst: jest.fn().mockResolvedValue(null),
         findMany: jest.fn().mockResolvedValue([]),
+        upsert: jest.fn().mockResolvedValue({}),
       },
       folderConfig: {
         findFirst: jest.fn().mockResolvedValue({ driveFolderId: 'root-1' }),
@@ -1319,6 +1309,18 @@ describe('DriveService.contratarCandidato', () => {
     // vieja no se arrastra al nombre que queda registrado.
     expect(result.nombre).toBe('LOPEZ MARIA');
     expect(driveFilesUpdate).toHaveBeenCalled();
+    // El guardia contratado queda vinculado a su carpeta con la cédula real,
+    // para que Guardias lo reconozca sin abrir archivos.
+    expect(prisma.employeeDriveFolder.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId_cedula: { companyId: 1, cedula: '0923456789' } },
+        create: expect.objectContaining({
+          employeeName: 'LOPEZ MARIA',
+          folderId: 'cand-1',
+          folderType: 'CUSTODIAS',
+        }),
+      }),
+    );
   });
 
   it('rechaza si ya existe un guardia con esa cédula, sin mover ni escribir nada', async () => {
@@ -1571,7 +1573,7 @@ describe('DriveService.contratarCandidato', () => {
 describe('DriveService.contratarCandidato — traspaso de campos personalizados', () => {
   let service: DriveService;
   let prisma: {
-    employeeDriveFolder: { findFirst: jest.Mock; findMany: jest.Mock };
+    employeeDriveFolder: { findFirst: jest.Mock; findMany: jest.Mock; upsert: jest.Mock };
     folderConfig: { findFirst: jest.Mock };
     jobPosition: { findFirst: jest.Mock };
     guardiaFichaPersonal: { findUnique: jest.Mock; upsert: jest.Mock };
@@ -1596,6 +1598,7 @@ describe('DriveService.contratarCandidato — traspaso de campos personalizados'
       employeeDriveFolder: {
         findFirst: jest.fn().mockResolvedValue(null),
         findMany: jest.fn().mockResolvedValue([]),
+        upsert: jest.fn().mockResolvedValue({}),
       },
       folderConfig: {
         findFirst: jest.fn().mockResolvedValue({ driveFolderId: 'root-1' }),

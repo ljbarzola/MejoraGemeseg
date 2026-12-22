@@ -783,10 +783,9 @@ export class DriveService {
         guardiaFolder.name,
         guardiaFolder.id,
       );
-      const cedulaDeJson = parsed.cedulaConfiable
-        ? ''
-        : await this.leerCedulaDePostulacionEnCarpeta(files);
-      const cedulaLeida = parsed.cedulaConfiable ? parsed.cedula : cedulaDeJson;
+      // Guardias se identifica solo por el nombre de la carpeta y por la carpeta
+      // ya vinculada (folderId): no se abre ningún archivo de la carpeta.
+      const cedulaLeida = parsed.cedulaConfiable ? parsed.cedula : '';
       const cedulaConfiable = /^\d{10}$/.test(cedulaLeida);
 
       // Ancla de identidad: la MISMA carpeta de Drive (folderId, estable)
@@ -847,13 +846,10 @@ export class DriveService {
         // cosméticamente) — actualización normal.
         cedula = cedulaLeida;
         nombreGuardia = parsed.name;
-      } else if (
-        !cedulaConfiable &&
-        existente.cedula.startsWith('ID-') &&
-        nombreValido
-      ) {
-        // Sigue sin cédula, pero el nombre (en cualquier combinación de
-        // mayúsculas) ya es válido: se actualiza el nombre y no se avisa.
+      } else if (!cedulaConfiable && nombreValido) {
+        // El nombre no trae cédula (formato "Apellidos Nombres") pero la
+        // carpeta ya está vinculada a una persona: se conserva su cédula, se
+        // actualiza el nombre y no se avisa.
         cedula = existente.cedula;
         nombreGuardia = parsed.name;
       } else {
@@ -3957,6 +3953,37 @@ export class DriveService {
       nuevoNombreCarpeta,
       carpetaDestino,
     );
+
+    // Un guardia contratado queda vinculado de una vez a su carpeta (cédula real
+    // + carpeta). Así Guardias lo reconoce solo por la carpeta, sin tener que
+    // abrir ningún archivo para averiguar su cédula.
+    if (tipoContratacion === 'GUARDIA') {
+      try {
+        await this.prisma.employeeDriveFolder.upsert({
+          where: { companyId_cedula: { companyId, cedula } },
+          create: {
+            employeeName: nombre,
+            cedula,
+            folderId: folderEnDestino,
+            folderUrl: `https://drive.google.com/drive/folders/${folderEnDestino}`,
+            folderType: 'CUSTODIAS',
+            lastSyncAt: new Date(),
+            companyId,
+          },
+          update: {
+            employeeName: nombre,
+            folderId: folderEnDestino,
+            folderUrl: `https://drive.google.com/drive/folders/${folderEnDestino}`,
+            folderType: 'CUSTODIAS',
+            lastSyncAt: new Date(),
+          },
+        });
+      } catch (err: any) {
+        this.logger.warn(
+          `No se pudo vincular la carpeta del guardia contratado ${cedula}: ${err.message}`,
+        );
+      }
+    }
 
     try {
       await this.marcarContratadoEnCarpeta(
