@@ -11,6 +11,8 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import {
@@ -33,6 +35,13 @@ const COLUMNAS_EXPORTAR = [
   { key: 'empresa', label: 'Empresa' }, { key: 'razon', label: 'Razón social' }, { key: 'pilar', label: 'Línea de servicio' }, { key: 'ruc', label: 'RUC' },
   { key: 'proxima', label: 'Próxima factura' }, { key: 'certificado', label: 'Certificado' }, { key: 'docs', label: 'Documentos' }, { key: 'estado', label: 'Estado' },
 ];
+
+const COLUMNAS_TABLA = [
+  { key: 'pilar', label: 'Línea de servicio' }, { key: 'ruc', label: 'RUC' }, { key: 'proxima', label: 'Próxima factura' },
+  { key: 'certificado', label: 'Certificado' }, { key: 'docs', label: 'Documentos' }, { key: 'estado', label: 'Estado' },
+];
+const COLUMNAS_POR_DEFECTO = ['pilar', 'ruc', 'proxima', 'certificado', 'estado'];
+const ANCHO_COL: Record<string, number> = { pilar: 125, ruc: 140, proxima: 175, certificado: 185, docs: 120, estado: 130 };
 
 const badge = (texto: string, color: string) => (
   <span className="status-badge" style={{ background: `${color}1f`, color }}>{texto}</span>
@@ -82,7 +91,9 @@ export default function EmpresasEmisorasPanel() {
     { key: 'docs', etiqueta: 'Documentos', tipo: 'numero', getValue: (e) => e.nDocumentos },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', getValues: (e) => ({ valor: e.activo ? 'ACTIVA' : 'INACTIVA', etiqueta: e.activo ? 'Activa' : 'Desactivada' }) },
   ]);
-  const tablaRef = useResizableColumns('contabilidad-empresas', ['empresa', 'pilar', 'ruc', 'proxima', 'certificado', 'docs', 'estado', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-empresas', COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-empresas', ['empresa', ...visibles, 'acciones']);
 
   async function alternar(e: Emisor, activo: boolean) {
     try {
@@ -119,6 +130,8 @@ export default function EmpresasEmisorasPanel() {
       <div className="filter-bar">
         <div className="filter-bar-fields" />
         <div className="filter-bar-actions">
+          <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Empresa" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
           <ExportTableButton
             titulo="Empresas emisoras"
@@ -151,22 +164,21 @@ export default function EmpresasEmisorasPanel() {
           <div className="loading-state">Cargando empresas...</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 235 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>
-                  <th style={{ width: 125 }}>Línea de servicio <ColumnFilter cf={cf} col="pilar" orden={cf.ordenDe('pilar')} /></th>
-                  <th style={{ width: 140 }}>RUC <ColumnFilter cf={cf} col="ruc" orden={cf.ordenDe('ruc')} /></th>
-                  <th style={{ width: 165 }}>Próxima factura <ColumnFilter cf={cf} col="proxima" orden={cf.ordenDe('proxima')} /></th>
-                  <th style={{ width: 185 }}>Certificado <ColumnFilter cf={cf} col="certificado" orden={cf.ordenDe('certificado')} /></th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Documentos <ColumnFilter cf={cf} col="docs" orden={cf.ordenDe('docs')} /></th>
-                  <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: ANCHO_COL[k], textAlign: k === 'docs' ? 'right' : undefined }}>
+                      {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
                   {puedeEscribir && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={puedeEscribir ? 8 : 7} mensaje="No hay empresas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                  <FilaSinResultados columnas={visibles.length + 1 + (puedeEscribir ? 1 : 0)} mensaje="No hay empresas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
                 )}
                 {cf.filas.map((e) => {
                   const c = estadoCert(e);
@@ -179,12 +191,17 @@ export default function EmpresasEmisorasPanel() {
                         {e.esPrincipal && <span style={{ marginLeft: 6 }}>{badge('Principal', '#2b6cb0')}</span>}
                         {!e.completa && e.activo && <div style={{ fontSize: 11.5, color: '#b7791f' }} title={`Falta: ${e.faltan.join(', ')}`}>Faltan datos para el SRI: {e.faltan.join(', ')}</div>}
                       </td>
-                      <td>{e.pilar ? PILAR_CORTO[e.pilar] ?? e.pilar : '—'}</td>
-                      <td style={{ fontFamily: 'monospace' }}>{e.ruc || '—'}</td>
-                      <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{proxima(e)}</td>
-                      <td title={e.certificado?.titular ?? undefined}>{badge(c.texto, c.color)}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{e.nDocumentos}</td>
-                      <td>{badge(e.activo ? 'Activa' : 'Desactivada', e.activo ? '#2f855a' : '#718096')}</td>
+                      {visibles.map((k) => {
+                        switch (k) {
+                          case 'pilar': return <td key={k}>{e.pilar ? PILAR_CORTO[e.pilar] ?? e.pilar : '—'}</td>;
+                          case 'ruc': return <td key={k} style={{ fontFamily: 'monospace' }}>{e.ruc || '—'}</td>;
+                          case 'proxima': return <td key={k} style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{proxima(e)}</td>;
+                          case 'certificado': return <td key={k} title={e.certificado?.titular ?? undefined}>{badge(c.texto, c.color)}</td>;
+                          case 'docs': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace' }}>{e.nDocumentos}</td>;
+                          case 'estado': return <td key={k}>{badge(e.activo ? 'Activa' : 'Desactivada', e.activo ? '#2f855a' : '#718096')}</td>;
+                          default: return null;
+                        }
+                      })}
                       {puedeEscribir && <td className="col-acciones"><RowActionsMenu actions={accionesDe(e)} /></td>}
                     </tr>
                   );

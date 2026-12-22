@@ -19,7 +19,11 @@ export const TIPOS_COMPROBANTE: Record<string, string> = {
   '12': 'Documento de institución financiera',
   '20': 'Documento de institución del Estado',
   '41': 'Comprobante por reembolso',
+  // Cargo del banco (comisión, mantenimiento de cuenta) que no trae comprobante: no va al ATS. Solo lo crea Conciliación.
+  '99': 'Sin comprobante (cargo del banco)',
 };
+/** Tipo de comprobante de un cargo del banco sin comprobante. */
+export const TIPO_CARGO_BANCO = '99';
 /** Comprobantes con número establecimiento-punto-secuencial (EEE-PPP-SSSSSSSSS). */
 export const TIPOS_CON_SERIE = ['01', '02', '03', '05', '41'];
 /** Comprobantes que siempre traen número de autorización del SRI. */

@@ -9,6 +9,8 @@ import {
 } from './conciliacion.util';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
+import { GastosService } from './gastos.service';
+import { TIPO_CARGO_BANCO } from './gastos.util';
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const MARGEN_DIAS = 45;
@@ -36,7 +38,7 @@ export const ETIQUETA_TIPO: Record<TipoPareja, string> = {
 export class ConciliacionService implements OnModuleInit {
   private readonly logger = new Logger(ConciliacionService.name);
 
-  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService, private readonly gastos: GastosService) {}
 
   async onModuleInit() {
     try {
@@ -321,6 +323,44 @@ export class ConciliacionService implements OnModuleInit {
   }
 
   /** Empareja un movimiento con uno o varios cobros/pagos. La suma debe ser exactamente el monto del movimiento. */
+  /**
+   * Cargo del banco sin comprobante (comisión, mantenimiento de cuenta): crea el gasto de contado «sin comprobante» a nombre del
+   * banco (el proveedor interno se crea solo) y lo concilia con este movimiento. No va al ATS (no tiene comprobante).
+   */
+  async registrarCargoBanco(companyId: number, userId: number, movId: number, descripcion?: string) {
+    const [m] = await this.prisma.$queryRaw<{ id: number; monto: number; estado: string; fecha: string; referencia: string; descripcion: string; banco: string; emisorId: number | null }[]>`
+      SELECT m."id", m."monto"::float8 AS "monto", m."estado", m."fecha"::text AS "fecha", m."referencia", m."descripcion", x."banco",
+        COALESCE(m."emisorId", x."emisorId") AS "emisorId"
+      FROM "ContabExtractoMov" m JOIN "ContabExtracto" x ON x."id" = m."extractoId"
+      WHERE m."id" = ${movId} AND m."companyId" = ${companyId}`;
+    if (!m) throw new NotFoundException('Movimiento no encontrado.');
+    if (m.estado !== 'PENDIENTE') throw new BadRequestException('Este movimiento ya está conciliado o marcado. Deshazlo primero.');
+    if (m.monto >= 0) throw new BadRequestException('Solo un débito (lo que salió del banco) se registra como gasto.');
+    if (!m.emisorId) throw new BadRequestException('El estado de cuenta no tiene empresa: elige la empresa al importarlo.');
+    const nombreBanco = (m.banco || '').trim().slice(0, 80) || 'Banco';
+    const clave = `BANCO-${nombreBanco.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'GENERAL'}`;
+    const [existente] = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ${clave}`;
+    let proveedorId = existente?.id;
+    if (!proveedorId) {
+      const [nuevo] = await this.prisma.$queryRaw<{ id: number }[]>`
+        INSERT INTO "ContabProveedor" ("companyId", "tipoIdentificacion", "identificacion", "razonSocial", "categoriaDefecto", "createdBy")
+        VALUES (${companyId}, 'EXTERIOR', ${clave}, ${nombreBanco}, 'COMISIONES_BANCARIAS', ${userId}) RETURNING "id"`;
+      proveedorId = nuevo.id;
+    }
+    const monto = Math.abs(m.monto);
+    const texto = (descripcion ?? '').trim().slice(0, 200) || m.descripcion.trim().slice(0, 200) || 'Comisión bancaria';
+    const gasto = await this.gastos.crearGasto(companyId, userId, {
+      emisorId: m.emisorId, proveedorId, tipoComprobante: TIPO_CARGO_BANCO, numero: `CARGO-${m.fecha.slice(0, 10)}-${m.id}`,
+      fechaEmision: m.fecha.slice(0, 10), categoria: 'COMISIONES_BANCARIAS', sustento: '02', descripcion: texto,
+      subtotalExento: monto, formaPago: 'CONTADO', medioPago: 'TRANSFERENCIA', fechaPago: m.fecha.slice(0, 10), referenciaPago: (m.referencia || '').slice(0, 200),
+    });
+    const pago = gasto.pagos.find((p: { automatico: boolean }) => p.automatico) as { id: number } | undefined;
+    if (!pago) throw new BadRequestException('No se pudo registrar el gasto. Inténtalo de nuevo.');
+    await this.conciliar(companyId, userId, movId, [{ tipo: 'PAGO_GASTO', ids: [pago.id] }]);
+    return { ok: true, gastoId: gasto.id };
+  }
+
   async conciliar(companyId: number, userId: number, movId: number, parejasIn: { tipo?: string; ids?: number[] }[]) {
     if (!Array.isArray(parejasIn) || !parejasIn.length) throw new BadRequestException('Elige al menos un cobro o pago.');
     const parejas = parejasIn.map((p) => {

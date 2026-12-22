@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import AyudaTermino from './AyudaTermino';
+import { opcionesSustento, tiposElegibles } from './opcionesCatalogo';
 import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
@@ -227,7 +228,7 @@ export default function GastoFormModal({
           <div className="form-group">
             <label htmlFor="gasto-tipo">Tipo de comprobante *</label>
             <SelectPropio id="gasto-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              {cat ? Object.entries(cat.tiposComprobante).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
+              {cat ? tiposElegibles(cat.tiposComprobante, tipo).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
             </SelectPropio>
           </div>
         </div>
@@ -260,9 +261,9 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
-            <SelectPropio id="gasto-sustento" className={clase('gasto-sustento')} value={sustento} onChange={(e) => setSustento(e.target.value)}>
+            <SelectPropio id="gasto-sustento" className={`${clase('gasto-sustento') ?? ''} sel-propio--largo`.trim()} value={sustento} onChange={(e) => setSustento(e.target.value)}>
               <option value="">Elegir...</option>
-              {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
+              {cat ? opcionesSustento(cat.sustentos) : <option value={sustento}>{sustento}</option>}
             </SelectPropio>
             <p className="gasto-ayuda">Código del SRI. Lo usual en un gasto de la empresa: 01 si da crédito tributario de IVA, 02 si no.</p>
           </div>

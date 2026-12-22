@@ -6,7 +6,9 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { dinero } from '../ventas/dashboard/DashboardBits';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import FacturarMesModal from './FacturarMesModal';
 import { getContratosDelMes, type ContratoDelMes } from '../../services/contabilidad.service';
@@ -32,6 +34,10 @@ const estadoDe = (c: ContratoDelMes): EstadoContrato => (c.factura ? (c.factura.
  * previa por cliente donde se revisan, quitan o ajustan los valores y se crean los borradores (uno por cliente y mes).
  * Nada se emite solo: cada borrador se revisa y se emite aparte.
  */
+const COLUMNAS_TABLA = [
+  { key: 'empresa', label: 'Empresa' }, { key: 'contrato', label: 'Contrato' }, { key: 'valor', label: 'Valor mensual' }, { key: 'estado', label: 'Factura' },
+];
+
 export default function ContratosMesTab({
   puedeEscribir, version, onAbrir, onCambio,
 }: {
@@ -57,6 +63,9 @@ export default function ContratosMesTab({
   }, [mes, claveEmpresas]);
   useEffect(() => { cargar(); }, [cargar, version]);
 
+  const columnPrefs = useColumnPreferences('contabilidad-contratos-mes', ['empresa', 'contrato', 'valor', 'estado']);
+  const columnasDisp = variasMarcadas ? COLUMNAS_TABLA : COLUMNAS_TABLA.filter((c) => c.key !== 'empresa');
+  const visibles = columnPrefs.visible.filter((k) => columnasDisp.some((c) => c.key === k));
   const cf = useColumnFilters<ContratoDelMes>(filas, [
     { key: 'cliente', etiqueta: 'Cliente', tipo: 'valores', getValues: (c) => c.clienteNombre },
     { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', getValues: (c) => c.emisorNombre ?? 'Por asignar' },
@@ -80,6 +89,8 @@ export default function ContratosMesTab({
           </p>
         </div>
         <div className="filter-bar-actions">
+          <ColumnPickerMenu columns={columnasDisp} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Cliente" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
           {puedeEscribir && (
             <button className="auth-btn" onClick={() => setFacturando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -98,36 +109,44 @@ export default function ContratosMesTab({
           <div className="empty-state"><div>No hay contratos de servicio vigentes en {nombreMes(mes)}.</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table className="tasks-table" data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
-                  {variasMarcadas && <th style={{ width: 150 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
-                  <th>Contrato <ColumnFilter cf={cf} col="contrato" orden={cf.ordenDe('contrato')} /></th>
-                  <th style={{ textAlign: 'right' }}>Valor mensual <ColumnFilter cf={cf} col="valor" orden={cf.ordenDe('valor')} /></th>
-                  <th>Factura <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: k === 'empresa' ? 150 : undefined, textAlign: k === 'valor' ? 'right' : undefined }}>
+                      {columnasDisp.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
                   <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={variasMarcadas ? 6 : 5} mensaje="No hay contratos que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay contratos que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
                 )}
                 {cf.filas.map((c) => {
                   const est = estadoDe(c);
                   return (
                     <tr key={c.agreementId}>
                       <td><span className="truncate" style={{ fontWeight: 600 }} title={c.clienteNombre}>{c.clienteNombre}</span></td>
-                      {variasMarcadas && (
-                        <td>
-                          {c.emisorNombre
+                      {visibles.map((k) => {
+                        switch (k) {
+                          case 'empresa': return (
+                            <td key={k}>
+                              {c.emisorNombre
                             ? <span className="truncate" title={c.empresaSugerida ? `Sugerida por la línea de servicio: ${c.emisorNombre}` : c.emisorNombre} style={c.empresaSugerida ? { fontStyle: 'italic' } : undefined}>{empresaCorta(c.emisorNombre)}</span>
                             : <span style={{ color: '#a0aec0' }}>Por asignar</span>}
-                        </td>
-                      )}
-                      <td><span className="truncate" title={c.servicios.join(', ')}>{c.titulo || c.servicios.join(', ') || `Contrato #${c.agreementId}`}</span></td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.valorMensual ? dinero(c.valorMensual) : '—'}</td>
-                      <td>
+                            </td>
+                          );
+                          case 'contrato': return (
+                            <td key={k}><span className="truncate" title={c.servicios.join(', ')}>{c.titulo || c.servicios.join(', ') || `Contrato #${c.agreementId}`}</span></td>
+                          );
+                          case 'valor': return (
+                            <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.valorMensual ? dinero(c.valorMensual) : '—'}</td>
+                          );
+                          case 'estado': return (
+                            <td key={k}>
                         {c.factura ? (
                           <span className="status-badge" style={{ background: `${ESTADO_FACTURA_COLOR[c.factura.estado]}1f`, color: ESTADO_FACTURA_COLOR[c.factura.estado] }}>
                             {c.factura.numero ?? ESTADO_FACTURA_LABEL[c.factura.estado]}
@@ -136,6 +155,10 @@ export default function ContratosMesTab({
                           <span className="status-badge" style={{ background: est === 'SIN_VALOR' ? '#b7791f1f' : '#71809622', color: est === 'SIN_VALOR' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
                         )}
                       </td>
+                          );
+                          default: return null;
+                        }
+                      })}
                       <td className="col-acciones">
                         {c.factura && <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => onAbrir(c.factura!.id)}>Ver</button>}
                       </td>

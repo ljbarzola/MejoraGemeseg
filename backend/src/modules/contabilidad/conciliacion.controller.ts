@@ -107,6 +107,13 @@ export class ConciliacionController {
     return this.service.deshacer(this.empresa(req), id);
   }
 
+  /** Un cargo del banco sin comprobante (comisión, mantenimiento): crea el gasto y lo concilia, sin pedir datos de factura. */
+  @Post('movimientos/:id/registrar-gasto')
+  @Section('CONTABILIDAD', 'write')
+  registrarGasto(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() body: { descripcion?: string }) {
+    return this.service.registrarCargoBanco(this.empresa(req), req.user.userId, id, body?.descripcion);
+  }
+
   @Post('movimientos/:id/sin-pareja')
   @Section('CONTABILIDAD', 'write')
   sinPareja(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() body: { nota?: string }) {

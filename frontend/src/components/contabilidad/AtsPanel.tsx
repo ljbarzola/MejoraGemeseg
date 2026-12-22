@@ -9,7 +9,9 @@ import ExportTableButton from '../common/ExportTableButton';
 import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getXmlAts, validarAts, type ProblemaAts, type SeccionAts, type ValidacionAts } from '../../services/contabilidad-ats.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
@@ -29,6 +31,8 @@ const ultimosMeses = () => {
   });
 };
 const SECCION_LABEL: Record<SeccionAts, string> = { INFORMANTE: 'Informante', COMPRAS: 'Compras', VENTAS: 'Ventas', ANULADOS: 'Anulados' };
+const COLUMNAS_PROBLEMAS = [{ key: 'seccion', label: 'Sección' }, { key: 'documento', label: 'Documento' }, { key: 'detalle', label: 'Qué hacer' }];
+const ANCHO_COL: Record<string, number> = { seccion: 110, documento: 280, detalle: 460 };
 const NIVEL_LABEL = { ERROR: 'Error', AVISO: 'Aviso' } as const;
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
 
@@ -70,7 +74,9 @@ export default function AtsPanel() {
     { key: 'documento', etiqueta: 'Documento', tipo: 'texto', getValue: (p) => p.documento },
     { key: 'detalle', etiqueta: 'Qué hacer', tipo: 'texto', getValue: (p) => p.detalle },
   ]);
-  const tablaRef = useResizableColumns('contabilidad-ats-problemas', ['nivel', 'seccion', 'documento', 'detalle', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-ats-problemas', ['seccion', 'documento', 'detalle']);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_PROBLEMAS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-ats-problemas', ['nivel', ...visibles, 'acciones']);
 
   const errores = datos?.problemas.filter((p) => p.nivel === 'ERROR').length ?? 0;
   const avisos = datos ? datos.problemas.length - errores : 0;
@@ -179,6 +185,8 @@ export default function AtsPanel() {
               <div className="filter-bar" style={{ marginTop: 0 }}>
                 <div className="filter-bar-fields" />
                 <div className="filter-bar-actions">
+                  <ColumnPickerMenu columns={COLUMNAS_PROBLEMAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+                    fixedLabel="Nivel" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
                   <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
                   <ExportTableButton
                     titulo={`ATS ${mes} detalle de revisión`}
@@ -190,24 +198,31 @@ export default function AtsPanel() {
               </div>
               <ChipsFiltros cf={cf} />
               <div className="tasks-table-wrapper" data-tablas-vivas="off">
-                <table className="tasks-table resizable-table tabla-compacta ats-tabla" ref={tablaRef}>
+                <table className="tasks-table resizable-table tabla-compacta ats-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
                       <th style={{ width: 90 }}>Nivel <ColumnFilter cf={cf} col="nivel" orden={cf.ordenDe('nivel')} /></th>
-                      <th style={{ width: 110 }}>Sección <ColumnFilter cf={cf} col="seccion" orden={cf.ordenDe('seccion')} /></th>
-                      <th style={{ width: 280 }}>Documento <ColumnFilter cf={cf} col="documento" orden={cf.ordenDe('documento')} /></th>
-                      <th style={{ width: 460 }}>Qué hacer <ColumnFilter cf={cf} col="detalle" orden={cf.ordenDe('detalle')} /></th>
+                      {visibles.map((k) => (
+                        <th key={k} style={{ width: ANCHO_COL[k] }}>
+                          {COLUMNAS_PROBLEMAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                        </th>
+                      ))}
                       <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cf.filas.length === 0 && <FilaSinResultados columnas={5} mensaje="No hay problemas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
+                    {cf.filas.length === 0 && <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay problemas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
                     {cf.filas.map((p, i) => (
                       <tr key={i}>
                         <td><span className={`ats-niv ats-niv--${p.nivel}`}>{NIVEL_LABEL[p.nivel]}</span></td>
-                        <td>{SECCION_LABEL[p.seccion] ?? p.seccion}</td>
-                        <td style={{ whiteSpace: 'normal' }}>{p.documento}</td>
-                        <td style={{ whiteSpace: 'normal' }}>{p.detalle}</td>
+                        {visibles.map((k) => {
+                          switch (k) {
+                            case 'seccion': return <td key={k}>{SECCION_LABEL[p.seccion] ?? p.seccion}</td>;
+                            case 'documento': return <td key={k} style={{ whiteSpace: 'normal' }}>{p.documento}</td>;
+                            case 'detalle': return <td key={k} style={{ whiteSpace: 'normal' }}>{p.detalle}</td>;
+                            default: return null;
+                          }
+                        })}
                         <td className="col-acciones col-acciones--ancha">
                           {p.enlace ? <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate(p.enlace!)}>{p.nivel === 'ERROR' ? 'Corregir' : 'Ver documento'}</button> : null}
                         </td>

@@ -27,3 +27,8 @@
 .sel-propio-opc--elegida { font-weight: 700; color: var(--azul-claro, #12375f); }
 .sel-propio-opc--off { opacity: 0.45; cursor: not-allowed; }
 .sel-propio-grupo { padding: 8px 12px 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #718096; }
+
+/* Opciones largas (sustento tributario): el texto elegido baja de línea en el campo en vez de cortarse con «…». */
+.sel-propio--largo { height: auto; align-items: flex-start; }
+.sel-propio--largo .sel-propio-t { white-space: normal; overflow: visible; text-overflow: clip; }
+.sel-propio--largo .sel-propio-flecha { margin-top: 3px; }

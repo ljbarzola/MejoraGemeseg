@@ -230,7 +230,7 @@ export default function GastoDetalleModal({
       {anulando && g && (
         <FormModal avisarAlDescartar
           title="Anular gasto"
-          descripcion={`El gasto ${g.numero} de ${g.proveedorNombre} dejará de contar en los reportes y en lo que se debe. El registro se conserva.`}
+          descripcion={`El gasto ${g.numero} de ${g.proveedorNombre} dejará de contar en los reportes y en lo que se debe. El registro se conserva.${g.pagos.some((p) => p.conciliado) ? AVISO_CONCILIADO : ""}`}
           onClose={() => setAnulando(false)}
           onSubmit={() => {
             setErrorAnular('');

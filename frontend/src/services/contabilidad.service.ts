@@ -804,3 +804,6 @@ export const conciliarMovimiento = (movId: number, parejas: { tipo: TipoPareja; 
   api.post(`/contabilidad/conciliacion/movimientos/${movId}/conciliar`, { parejas }).then((r) => r.data);
 export const deshacerConciliacion = (movId: number) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/deshacer`).then((r) => r.data);
 export const marcarSinPareja = (movId: number, nota?: string) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/sin-pareja`, { nota }).then((r) => r.data);
+/** Un cargo del banco sin comprobante (comisión, mantenimiento): crea el gasto y lo concilia con el movimiento. */
+export const registrarCargoBanco = (movId: number, descripcion?: string) =>
+  api.post(`/contabilidad/conciliacion/movimientos/${movId}/registrar-gasto`, { descripcion }).then((r) => r.data as { ok: boolean; gastoId: number });

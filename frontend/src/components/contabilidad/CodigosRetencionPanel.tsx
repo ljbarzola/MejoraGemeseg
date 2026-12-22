@@ -8,7 +8,9 @@ import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { useToast } from '../../contexts/ToastContext';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import {
   actualizarCodigoRetencion, crearCodigoRetencion, getConfigRetenciones,
@@ -19,6 +21,10 @@ import '../../pages/contabilidad/gastos.css';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const IMPUESTO_LABEL: Record<ImpuestoRetencion, string> = { RENTA: 'Renta', IVA: 'IVA' };
+const COLUMNAS_TABLA = [
+  { key: 'codigo', label: 'Código' }, { key: 'descripcion', label: 'Descripción' }, { key: 'porcentaje', label: 'Porcentaje' }, { key: 'estado', label: 'Estado' },
+];
+const ANCHO_COL: Record<string, number> = { codigo: 105, descripcion: 560, porcentaje: 130, estado: 115 };
 const COLUMNAS_EXPORT = [
   { key: 'impuesto', label: 'Impuesto' }, { key: 'codigo', label: 'Código' }, { key: 'descripcion', label: 'Descripción' },
   { key: 'porcentaje', label: '%' }, { key: 'estado', label: 'Estado' },
@@ -44,7 +50,9 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
   useEffect(cargar, [cargar]);
 
   const codigos = config?.codigos ?? [];
-  const tablaRef = useResizableColumns('contabilidad-codigos-retencion', ['impuesto', 'codigo', 'descripcion', 'porcentaje', 'estado', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-codigos-retencion', ['codigo', 'descripcion', 'porcentaje', 'estado']);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-codigos-retencion', ['impuesto', ...visibles, 'acciones']);
   const cf = useColumnFilters<CodigoRetencion>(codigos, [
     { key: 'impuesto', etiqueta: 'Impuesto', tipo: 'valores', getValues: (c) => ({ valor: c.impuesto, etiqueta: IMPUESTO_LABEL[c.impuesto] }) },
     { key: 'codigo', etiqueta: 'Código', tipo: 'texto', getValue: (c) => c.codigo },
@@ -116,6 +124,8 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
               style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }} />
           </div>
           <div className="filter-bar-actions">
+            <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+              fixedLabel="Impuesto" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             <ExportTableButton titulo="Códigos de retención" columns={COLUMNAS_EXPORT} defaultKeys={COLUMNAS_EXPORT.map((c) => c.key)} rows={filas}
               getValue={(c, k) => (k === 'impuesto' ? IMPUESTO_LABEL[c.impuesto] : k === 'codigo' ? c.codigo : k === 'descripcion' ? c.descripcion : k === 'porcentaje' ? c.porcentaje : k === 'estado' ? (c.activo ? 'Activo' : 'Inactivo') : '')} />
@@ -129,26 +139,32 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
             <div className="empty-state"><div>Todavía no hay códigos. Créalos con «Nuevo código».</div></div>
           ) : (
             <div className="tasks-table-wrapper">
-              <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+              <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>
                     <th style={{ width: 125 }}>Impuesto <ColumnFilter cf={cf} col="impuesto" orden={cf.ordenDe('impuesto')} /></th>
-                    <th style={{ width: 105 }}>Código <ColumnFilter cf={cf} col="codigo" orden={cf.ordenDe('codigo')} /></th>
-                    <th style={{ width: 560 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
-                    <th style={{ width: 130, textAlign: 'right' }}>Porcentaje <ColumnFilter cf={cf} col="porcentaje" orden={cf.ordenDe('porcentaje')} /></th>
-                    <th style={{ width: 115 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                    {visibles.map((k) => (
+                      <th key={k} style={{ width: ANCHO_COL[k], textAlign: k === 'porcentaje' ? 'right' : undefined }}>
+                        {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                      </th>
+                    ))}
                     <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filas.length === 0 && <FilaSinResultados columnas={6} mensaje="No hay códigos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />}
+                  {filas.length === 0 && <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay códigos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />}
                   {filas.map((c) => (
                     <tr key={c.id} style={c.activo ? undefined : { opacity: 0.6 }}>
                       <td>{IMPUESTO_LABEL[c.impuesto]}</td>
-                      <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{c.codigo}</td>
-                      <td style={{ whiteSpace: "normal", lineHeight: 1.3 }}>{c.descripcion}</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{Number(c.porcentaje)} %</td>
-                      <td><span className="gasto-pastilla" style={{ background: c.activo ? '#2f855a' : '#718096' }}>{c.activo ? 'Activo' : 'Inactivo'}</span></td>
+                      {visibles.map((k) => {
+                        switch (k) {
+                          case 'codigo': return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{c.codigo}</td>;
+                          case 'descripcion': return <td key={k} style={{ whiteSpace: 'normal', lineHeight: 1.3 }}>{c.descripcion}</td>;
+                          case 'porcentaje': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace' }}>{Number(c.porcentaje)} %</td>;
+                          case 'estado': return <td key={k}><span className="gasto-pastilla" style={{ background: c.activo ? '#2f855a' : '#718096' }}>{c.activo ? 'Activo' : 'Inactivo'}</span></td>;
+                          default: return null;
+                        }
+                      })}
                       <td className="col-acciones">{acciones(c).length > 0 && <RowActionsMenu actions={acciones(c)} />}</td>
                     </tr>
                   ))}

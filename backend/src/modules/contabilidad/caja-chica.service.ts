@@ -57,7 +57,7 @@ interface CajaBase { id: number; emisorId: number | null; estado: string; montoF
 
 const UPLOADS = path.resolve(process.cwd(), 'uploads');
 
-const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", c."montoFondo"::float8 AS "montoFondo",
+const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", COALESCE((SELECT u."documentNumber" FROM "User" u WHERE u."id" = c."responsableUserId"), '') AS "responsableCedula", c."montoFondo"::float8 AS "montoFondo",
   c."estado", c."fechaApertura"::text AS "fechaApertura",
   COALESCE((SELECT SUM(m."total") FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE'), 0)::float8 AS "gastado",
   COALESCE((SELECT SUM(i."monto") FROM "ContabCajaChicaIngreso" i WHERE i."cajaId" = c."id" AND i."estado" = 'ACTIVO'), 0)::float8 AS "ingresos",
@@ -129,9 +129,9 @@ export class CajaChicaService implements OnModuleInit {
 
   async responsables(companyId: number) {
     const us = await this.prisma.user.findMany({
-      where: { companyId, isActive: true }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' },
+      where: { companyId, isActive: true }, select: { id: true, fullName: true, documentNumber: true }, orderBy: { fullName: 'asc' },
     });
-    return us.map((u) => ({ id: u.id, nombre: u.fullName }));
+    return us.map((u) => ({ id: u.id, nombre: u.fullName, cedula: u.documentNumber ?? '' }));
   }
 
   private conSaldo<T extends { montoFondo: number; gastado: number; ingresos: number }>(c: T) {

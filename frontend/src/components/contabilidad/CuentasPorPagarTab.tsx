@@ -5,7 +5,9 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { getCuentasPorPagar, getCuentasPorPagarExcel, type CuentasPorPagar, type Gasto } from '../../services/contabilidad-gastos.service';
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, situacionVencimiento } from '../../utils/gastos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
@@ -13,6 +15,11 @@ import { descargarBlob } from '../../utils/archivos';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
+const COLUMNAS_TABLA = [
+  { key: 'empresa', label: 'Empresa' }, { key: 'numero', label: 'Número' }, { key: 'emision', label: 'Emisión' }, { key: 'vence', label: 'Vence' },
+  { key: 'total', label: 'Total' }, { key: 'saldo', label: 'Saldo' }, { key: 'estado', label: 'Situación' },
+];
+const ANCHO_COL: Record<string, number> = { empresa: 130, numero: 160, emision: 105, vence: 105, total: 105, saldo: 105, estado: 230 };
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /**
@@ -33,6 +40,10 @@ export default function CuentasPorPagarTab({
     getCuentasPorPagar().then((d) => { setDatos(d); setError(''); }).catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cuentas por pagar. Inténtalo de nuevo.')));
   }, [recarga, claveEmpresas]);
 
+  const columnPrefs = useColumnPreferences('contabilidad-cuentas-por-pagar', ['empresa', 'numero', 'emision', 'vence', 'total', 'saldo', 'estado']);
+  // «Empresa» solo se ofrece cuando hay varias empresas marcadas en el filtro.
+  const columnasDisp = variasMarcadas ? COLUMNAS_TABLA : COLUMNAS_TABLA.filter((c) => c.key !== 'empresa');
+  const visibles = columnPrefs.visible.filter((k) => columnasDisp.some((c) => c.key === k));
   const cf = useColumnFilters<Gasto>(datos?.documentos ?? [], [
     { key: 'empresa', etiqueta: 'Empresa', tipo: 'valores', vacio: 'Sin empresa', getValues: (g) => g.emisorNombre || null },
     { key: 'proveedor', etiqueta: 'Proveedor', tipo: 'valores', getValues: (g) => g.proveedorNombre },
@@ -56,7 +67,7 @@ export default function CuentasPorPagarTab({
 
   if (!datos) return <div style={{ marginTop: 16 }}><ErrorBanner mensaje={error} />{!error && <div className="loading-state">Cargando...</div>}</div>;
   const t = datos.totales;
-  const cols = variasMarcadas ? 9 : 8;
+  const cols = visibles.length + 2;
   const acciones = (g: Gasto): RowAction[] => [
     { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => onVer(g.id) },
     ...(puedeEscribir ? [{ label: 'Registrar pago', icon: <Wallet size={14} />, onClick: () => onPagar(g) }] : []),
@@ -109,22 +120,22 @@ export default function CuentasPorPagarTab({
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }} />
         </div>
         <div className="filter-bar-actions">
+          <ColumnPickerMenu columns={columnasDisp} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Proveedor" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={() => { setBusqueda(''); cf.limpiar(); }} disabled={!hayFiltros} />
         </div>
       </div>
       <ChipsFiltros cf={cf} />
       <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
-        <table className="tasks-table tabla-compacta">
+        <table className="tasks-table tabla-compacta" data-fijas={columnPrefs.fijas}>
           <thead>
             <tr>
-              {variasMarcadas && <th style={{ width: 130 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
               <th style={{ width: 220 }}>Proveedor <ColumnFilter cf={cf} col="proveedor" orden={cf.ordenDe('proveedor')} /></th>
-              <th style={{ width: 160 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
-              <th style={{ width: 105 }}>Emisión <ColumnFilter cf={cf} col="emision" orden={cf.ordenDe('emision')} /></th>
-              <th style={{ width: 105 }}>Vence <ColumnFilter cf={cf} col="vence" orden={cf.ordenDe('vence')} /></th>
-              <th style={{ width: 105, textAlign: 'right' }}>Total <ColumnFilter cf={cf} col="total" orden={cf.ordenDe('total')} /></th>
-              <th style={{ width: 105, textAlign: 'right' }}>Saldo <ColumnFilter cf={cf} col="saldo" orden={cf.ordenDe('saldo')} /></th>
-              <th style={{ width: 230 }}>Situación <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+              {visibles.map((k) => (
+                <th key={k} style={{ width: ANCHO_COL[k], textAlign: k === 'total' || k === 'saldo' ? 'right' : undefined }}>
+                  {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                </th>
+              ))}
               <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
             </tr>
           </thead>
@@ -133,17 +144,24 @@ export default function CuentasPorPagarTab({
             {datos.documentos.length > 0 && filas.length === 0 && <FilaSinResultados columnas={cols} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={() => { setBusqueda(''); cf.limpiar(); }} />}
             {filas.map((g) => (
               <tr key={g.id}>
-                {variasMarcadas && <td><span className="truncate" title={g.emisorNombre}>{empresaCorta(g.emisorNombre) || '—'}</span></td>}
                 <td><button type="button" className="gasto-inline-btn" style={{ fontSize: 13, textDecoration: 'none', color: '#2b6cb0', fontWeight: 600, textAlign: 'left', display: 'block', maxWidth: '100%' }} onClick={() => onVer(g.id)}><span className="truncate">{g.proveedorNombre}</span></button></td>
-                <td style={{ fontFamily: 'monospace' }}>{g.numero}</td>
-                <td>{textoDia(g.fechaEmision)}</td>
-                <td>{g.fechaVencimiento ? textoDia(g.fechaVencimiento) : '—'}</td>
-                <td style={num}>{dinero(g.total)}</td>
-                <td style={{ ...num, fontWeight: 700 }}>{dinero(g.saldo)}</td>
-                <td>
-                  <span className="gasto-pastilla" style={{ background: ESTADO_PAGO_COLOR[g.estadoPago] }}>{ESTADO_PAGO_LABEL[g.estadoPago]}</span>{' '}
-                  <span style={{ fontSize: 12, color: g.estadoPago === 'VENCIDO' ? '#c53030' : '#718096' }}>{situacionVencimiento(g.diasParaVencer)}</span>
-                </td>
+                {visibles.map((k) => {
+                  switch (k) {
+                    case 'empresa': return <td key={k}><span className="truncate" title={g.emisorNombre}>{empresaCorta(g.emisorNombre) || '—'}</span></td>;
+                    case 'numero': return <td key={k} style={{ fontFamily: 'monospace' }}>{g.numero}</td>;
+                    case 'emision': return <td key={k}>{textoDia(g.fechaEmision)}</td>;
+                    case 'vence': return <td key={k}>{g.fechaVencimiento ? textoDia(g.fechaVencimiento) : '—'}</td>;
+                    case 'total': return <td key={k} style={num}>{dinero(g.total)}</td>;
+                    case 'saldo': return <td key={k} style={{ ...num, fontWeight: 700 }}>{dinero(g.saldo)}</td>;
+                    case 'estado': return (
+                      <td key={k}>
+                        <span className="gasto-pastilla" style={{ background: ESTADO_PAGO_COLOR[g.estadoPago] }}>{ESTADO_PAGO_LABEL[g.estadoPago]}</span>{' '}
+                        <span style={{ fontSize: 12, color: g.estadoPago === 'VENCIDO' ? '#c53030' : '#718096' }}>{situacionVencimiento(g.diasParaVencer)}</span>
+                      </td>
+                    );
+                    default: return null;
+                  }
+                })}
                 <td className="col-acciones"><RowActionsMenu actions={acciones(g)} /></td>
               </tr>
             ))}

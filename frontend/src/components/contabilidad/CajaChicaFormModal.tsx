@@ -78,7 +78,7 @@ export default function CajaChicaFormModal({
         <label htmlFor="caja-responsable">Responsable *</label>
         <SelectPropio id="caja-responsable" className={marca('caja-responsable')} value={responsable} onChange={(e) => setResponsable(e.target.value)} disabled={responsables === null}>
           <option value="">{responsables === null ? 'Cargando...' : 'Elegir persona...'}</option>
-          {(responsables ?? []).map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}
+          {(responsables ?? []).map((r) => <option key={r.id} value={r.id}>{r.cedula ? `${r.nombre} · C.I. ${r.cedula}` : r.nombre}</option>)}
         </SelectPropio>
         <p className="gasto-ayuda">Quien guarda el efectivo y paga los gastos menores.</p>
       </div>
