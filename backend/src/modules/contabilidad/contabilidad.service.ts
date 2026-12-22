@@ -5,6 +5,8 @@ import {
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { liberarConciliacion, conciliadaSql } from './conciliacion-liberar.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import { asegurarContabilidad } from './contabilidad.schema';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
@@ -72,6 +74,7 @@ export interface RegistrarPagosDto {
 }
 
 interface PagoRegistrado {
+  conciliado?: boolean;
   id: number;
   custodiaId: number;
   rol: string;
@@ -441,7 +444,8 @@ export class ContabilidadService implements OnModuleInit {
   private async cargarPagados(companyId: number): Promise<Map<string, PagoRegistrado>> {
     const filas = await this.prisma.$queryRaw<PagoRegistrado[]>`
       SELECT p."id", p."custodiaId", p."rol", p."monto"::float8 AS "monto", p."ajuste"::float8 AS "ajuste",
-             p."total"::float8 AS "total", p."pagadoEn"::text AS "pagadoEn", p."referencia", p."emisorId", e."nombre" AS "emisorNombre"
+             p."total"::float8 AS "total", p."pagadoEn"::text AS "pagadoEn", p."referencia", p."emisorId", e."nombre" AS "emisorNombre",
+             ${conciliadaSql('PAGO_CUSTODIA', Prisma.sql`p."id"`)} AS "conciliado"
       FROM "ContabPagoCustodia" p
       LEFT JOIN "ContabEmisor" e ON e."id" = p."emisorId"
       WHERE p."companyId" = ${companyId}`;
@@ -531,6 +535,7 @@ export class ContabilidadService implements OnModuleInit {
             tarifaDesde: p.tarifa === null ? (primeraTarifa.get(c.tipoCustodia) ?? null) : null,
             pagado: !!congelado,
             pagoId: congelado?.id ?? null,
+            conciliado: congelado?.conciliado ?? false,
             pagadoEn: congelado?.pagadoEn ?? null,
             referencia: congelado?.referencia ?? null,
             /** Empresa a la que se pagó; si aún no se paga, la sugerida por la línea de servicio del cliente; null = «Por asignar». */
@@ -647,8 +652,10 @@ export class ContabilidadService implements OnModuleInit {
   async deshacerPagos(companyId: number, ids: number[]) {
     const lista = (Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (lista.length === 0) throw new BadRequestException('Elige al menos un pago para deshacer.');
-    const n = await this.prisma.$executeRaw`
-      DELETE FROM "ContabPagoCustodia" WHERE "companyId" = ${companyId} AND "id" = ANY(${lista}::int[])`;
+    const n = await this.prisma.$transaction(async (tx) => {
+      await liberarConciliacion(tx, companyId, 'PAGO_CUSTODIA', Prisma.sql`SELECT unnest(${lista}::int[])`);
+      return tx.$executeRaw`DELETE FROM "ContabPagoCustodia" WHERE "companyId" = ${companyId} AND "id" = ANY(${lista}::int[])`;
+    });
     if (!n) throw new NotFoundException('Pago no encontrado.');
     return { deshechos: n };
   }

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { diaDDMMAAAA, diaEcuador } from '../../common/utils/viaje-fechas.util';
+import { liberarConciliacion } from './conciliacion-liberar.util';
 import { fechaValida, texto, TOLERANCIA } from './facturacion.service';
 import { TIPOS_COMPROBANTE } from './gastos.util';
 import { RETENCIONES_EMITIDAS_DDL } from './retenciones-emitidas.schema';
@@ -429,6 +430,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
       if (!r) throw new NotFoundException('No se encontró la retención.');
       if (r.estado === 'ANULADA') throw new BadRequestException('Esta retención ya está anulada.');
       const g = await this.cargarGasto(tx, companyId, r.gastoId, true);
+      await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT "id" FROM "ContabPagoGasto" WHERE "retencionId" = ${id} AND "companyId" = ${companyId}`);
       await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "retencionId" = ${id} AND "companyId" = ${companyId}`;
       if (g.formaPago === 'CONTADO') {
         // Vuelve el pago automático por el total (menos otras retenciones, que no debería haber).

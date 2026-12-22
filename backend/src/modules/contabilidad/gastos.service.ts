@@ -6,6 +6,7 @@ import { deleteStoredFile, readStoredFile, saveStoredFile } from '../../common/u
 import { diaDDMMAAAA, diaEcuador, diasDelMes, mesActualEcuador, resolverPeriodo } from '../../common/utils/viaje-fechas.util';
 import { r2 } from '../ventas/cotizador-precios.util';
 import { fechaValida, texto, TOLERANCIA } from './facturacion.service';
+import { liberarConciliacion, conciliadaSql } from './conciliacion-liberar.util';
 import { GASTOS_DDL } from './gastos.schema';
 import {
   CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, MEDIOS_TRANSPORTE, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, TIPOS_ID_PROVEEDOR,
@@ -344,7 +345,7 @@ export class GastosService implements OnModuleInit {
     const g: GastoFila = { ...gBd, retencion: ret };
     const pagos = await db.$queryRaw<unknown[]>`
       SELECT "id", "fecha"::text AS "fecha", "monto"::float8 AS "monto", "medio", "referencia", "banco", "observaciones", "automatico",
-        "retencionId", "createdAt"::text AS "createdAt"
+        "retencionId", "createdAt"::text AS "createdAt", ${conciliadaSql('PAGO_GASTO', Prisma.sql`"ContabPagoGasto"."id"`)} AS "conciliado"
       FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} ORDER BY "fecha", "id"`;
     return { ...g, ...derivarGasto(g, diaEcuador(new Date())), pagos };
   }
@@ -518,6 +519,7 @@ export class GastosService implements OnModuleInit {
             "subtotal" = ${d.subtotal}, "iva" = ${d.iva}, "total" = ${d.total}, "formaPago" = ${d.formaPago},
             "fechaVencimiento" = ${d.fechaVencimiento}::date, "updatedAt" = NOW()
           WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+        await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT "id" FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`);
         await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`;
         if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, id, d, actual.emisorId);
       });
@@ -536,6 +538,7 @@ export class GastosService implements OnModuleInit {
       if (g.estado === 'ANULADO') throw new BadRequestException('Este gasto ya está anulado.');
       if (g.retencion) throw new BadRequestException(`Este gasto tiene la retención ${g.retencion.numero}: anúlala antes de anular el gasto.`);
       if (g.pagosManuales > 0) throw new BadRequestException('Este gasto tiene pagos registrados: deshazlos antes de anularlo.');
+      await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT "id" FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`);
       await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`;
       await tx.$executeRaw`
         UPDATE "ContabGasto" SET "estado" = 'ANULADO', "anuladoMotivo" = ${m}, "anuladoAt" = NOW(), "updatedAt" = NOW()
@@ -683,7 +686,10 @@ export class GastosService implements OnModuleInit {
       throw new BadRequestException(`Este valor viene de la retención ${p.retencionNumero ?? ''}: anula la retención para quitarlo.`.replace('  ', ' '));
     }
     if (p.automatico) throw new BadRequestException('El pago de un gasto de contado se cambia editando el gasto.');
-    await this.prisma.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "id" = ${pagoId} AND "companyId" = ${companyId}`;
+    await this.prisma.$transaction(async (tx) => {
+      await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT ${pagoId}::int`);
+      await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "id" = ${pagoId} AND "companyId" = ${companyId}`;
+    });
     return this.detalleGasto(companyId, p.gastoId);
   }
 

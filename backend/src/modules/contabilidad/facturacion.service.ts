@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { liberarConciliacion, conciliadaSql } from './conciliacion-liberar.util';
 import { diaDDMMAAAA, diaEcuador, resolverPeriodo, ultimosMeses } from '../../common/utils/viaje-fechas.util';
 import { IVA_RATE, calcularCotizacionVenta, r2 } from '../ventas/cotizador-precios.util';
 import { sanitizeLines, toNum } from '../ventas/cotizador.util';
@@ -55,6 +56,9 @@ export interface CobroDto {
   observaciones?: string;
 }
 
+/** Redondeo a centavos (mitad hacia arriba) sin el ruido de los decimales binarios: 37.575 da 37.58, no 37.57. */
+export const r2s = (n: number): number => Math.round(Number(n.toPrecision(12)) * 100) / 100;
+
 export interface TotalesFactura {
   subtotalBruto: number;
   descuento: number;
@@ -73,24 +77,26 @@ export function calcularTotalesFactura(
   descuentoTipo: string,
   descuentoValor: number,
 ): TotalesFactura {
-  const brutos = lineas.map((l) => (Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0));
-  const bruto = brutos.reduce((s, b) => s + b, 0);
-  const subtotalBruto = r2(bruto);
+  // Misma regla que el XML del SRI (ficha técnica): cada línea se redondea a centavos, el descuento se reparte por línea
+  // (la última se lleva el resto), la base de cada tarifa es la suma de sus líneas y el IVA sale de esa base redondeada.
+  const brutos = lineas.map((l) => r2s((Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0)));
+  const bruto = r2s(brutos.reduce((s, b) => s + b, 0));
   let descuento = 0;
   const valor = Number(descuentoValor) || 0;
-  if (descuentoTipo === 'percent' && valor > 0) descuento = r2(bruto * (Math.min(100, valor) / 100));
-  else if (descuentoTipo === 'fixed' && valor > 0) descuento = r2(Math.min(valor, bruto));
-  const basePorPct = new Map<number, number>();
-  lineas.forEach((l, i) => {
-    const parte = bruto > 0 ? (descuento * brutos[i]) / bruto : 0;
-    const pct = Number(l.ivaPct) || 0;
-    basePorPct.set(pct, (basePorPct.get(pct) ?? 0) + (brutos[i] - parte));
+  if (descuentoTipo === 'percent' && valor > 0) descuento = r2s(bruto * (Math.min(100, valor) / 100));
+  else if (descuentoTipo === 'fixed' && valor > 0) descuento = r2s(Math.min(valor, bruto));
+  let asignado = 0;
+  const netos = brutos.map((b, i) => {
+    const d = i === brutos.length - 1 ? r2s(descuento - asignado) : bruto > 0 ? r2s((descuento * b) / bruto) : 0;
+    asignado = r2s(asignado + d);
+    return r2s(b - d);
   });
+  const basePorPct = new Map<number, number>();
+  lineas.forEach((l, i) => basePorPct.set(Number(l.ivaPct) || 0, r2s((basePorPct.get(Number(l.ivaPct) || 0) ?? 0) + netos[i])));
   let iva = 0;
-  for (const [pct, base] of basePorPct) iva += r2(base * (pct / 100));
-  const baseImponible = r2(bruto - descuento);
-  iva = r2(iva);
-  return { subtotalBruto, descuento, baseImponible, iva, total: r2(baseImponible + iva) };
+  for (const [pct, base] of basePorPct) iva = r2s(iva + r2s(base * (pct / 100)));
+  const baseImponible = r2s(bruto - descuento);
+  return { subtotalBruto: bruto, descuento, baseImponible, iva, total: r2s(baseImponible + iva) };
 }
 
 /** Número de factura con el formato del SRI: EEE-PPP-SSSSSSSSS. */
@@ -302,9 +308,9 @@ export class FacturacionService implements OnModuleInit {
         "precioUnitario"::float8 AS "precioUnitario", "ivaPct"::float8 AS "ivaPct", "total"::float8 AS "total"
       FROM "ContabFacturaLinea" WHERE "facturaId" = ${id} ORDER BY "orden", "id"`;
     const cobros = await db.$queryRaw<
-      { id: number; fecha: string; monto: number; forma: string; referencia: string; banco: string; observaciones: string; createdAt: string }[]
+      { id: number; fecha: string; monto: number; forma: string; referencia: string; banco: string; observaciones: string; createdAt: string; conciliado: boolean }[]
     >`SELECT "id", "fecha"::text AS "fecha", "monto"::float8 AS "monto", "forma", "referencia", "banco",
-        "observaciones", "createdAt"::text AS "createdAt"
+        "observaciones", "createdAt"::text AS "createdAt", ${conciliadaSql('COBRO', Prisma.sql`"ContabCobro"."id"`)} AS "conciliado"
       FROM "ContabCobro" WHERE "facturaId" = ${id} ORDER BY "fecha", "id"`;
     const notasCredito = await db.$queryRaw<
       { id: number; numero: string; fecha: string; motivo: string; baseImponible: number; iva: number; total: number }[]
@@ -416,7 +422,7 @@ export class FacturacionService implements OnModuleInit {
     await db.$executeRaw`DELETE FROM "ContabFacturaLinea" WHERE "facturaId" = ${facturaId}`;
     let orden = 0;
     for (const l of lineas) {
-      const total = r2(l.cantidad * l.precioUnitario);
+      const total = r2s(l.cantidad * l.precioUnitario);
       if (total >= 1e11) throw new BadRequestException('El total de una línea es demasiado grande.');
       await db.$executeRaw`
         INSERT INTO "ContabFacturaLinea" ("facturaId", "orden", "codigo", "descripcion", "cantidad", "precioUnitario", "ivaPct", "total")
@@ -778,8 +784,11 @@ export class FacturacionService implements OnModuleInit {
   }
 
   async eliminarCobro(companyId: number, cobroId: number) {
-    const [c] = await this.prisma.$queryRaw<{ facturaId: number }[]>`
-      DELETE FROM "ContabCobro" WHERE "id" = ${cobroId} AND "companyId" = ${companyId} RETURNING "facturaId"`;
+    const [c] = await this.prisma.$transaction(async (tx) => {
+      await liberarConciliacion(tx, companyId, 'COBRO', Prisma.sql`SELECT ${cobroId}::int`);
+      return tx.$queryRaw<{ facturaId: number }[]>`
+        DELETE FROM "ContabCobro" WHERE "id" = ${cobroId} AND "companyId" = ${companyId} RETURNING "facturaId"`;
+    });
     if (!c) throw new NotFoundException('Cobro no encontrado.');
     return this.detalle(companyId, c.facturaId);
   }
@@ -790,7 +799,8 @@ export class FacturacionService implements OnModuleInit {
     return this.prisma.$queryRaw<unknown[]>`
       SELECT c."id", c."facturaId", f."numero" AS "facturaNumero", f."clienteNombre",
         c."fecha"::text AS "fecha", c."monto"::float8 AS "monto", c."forma", c."referencia", c."banco",
-        c."observaciones", c."createdAt"::text AS "createdAt", c."emisorId", e."nombre" AS "emisorNombre"
+        c."observaciones", c."createdAt"::text AS "createdAt", c."emisorId", e."nombre" AS "emisorNombre",
+        ${conciliadaSql('COBRO', Prisma.sql`c."id"`)} AS "conciliado"
       FROM "ContabCobro" c JOIN "ContabFactura" f ON f."id" = c."facturaId" LEFT JOIN "ContabEmisor" e ON e."id" = c."emisorId"
       WHERE c."companyId" = ${companyId}
         AND (${emisorIds ?? null}::int[] IS NULL OR c."emisorId" = ANY(${emisorIds ?? null}::int[]))

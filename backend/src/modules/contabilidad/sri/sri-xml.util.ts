@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { r2 } from '../../ventas/cotizador-precios.util';
-import { calcularTotalesFactura } from '../facturacion.service';
+import { calcularTotalesFactura, r2s as r2 } from '../facturacion.service';
 
 /** Datos del emisor (la empresa), tal como constan en el RUC. */
 export interface EmisorSri {
