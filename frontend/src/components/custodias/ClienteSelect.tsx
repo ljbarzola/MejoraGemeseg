@@ -8,6 +8,7 @@ import AvisoCampo from './AvisoCampo';
 import { avisoRuc } from '../../utils/validacionDatos';
 import { problemaCorreo, problemaRuc, problemaTelefono } from '../../utils/validacionCliente';
 import { useTocados } from './useTocados';
+import { AvisoRucRepetido, useClienteConRuc } from './RucRepetido';
 
 /** Mensaje corto para la persona: el servidor manda uno en español; si no, uno general. */
 export function mensajeDeError(err: any, general: string): string {
@@ -49,9 +50,12 @@ function NuevoClienteModal({
   const errRuc = problemaRuc(form.ruc);
   const errTel = problemaTelefono(form.phone);
   const errCorreo = problemaCorreo(form.email);
+  // Si ese RUC ya es de otro cliente se avisa antes de guardar y se ofrece usar el que ya existe.
+  const repetido = useClienteConRuc(form.ruc, !errRuc);
   const faltan: FaltaFormulario[] = [
     ...(form.name.trim().length < 2 ? [{ id: 'nuevo-cliente-nombre', etiqueta: 'Nombre o razón social' }] : []),
     ...(errRuc ? [{ id: 'nuevo-cliente-ruc', etiqueta: 'RUC o cédula', tipo: 'revisar' as const }] : []),
+    ...(!errRuc && repetido ? [{ id: 'nuevo-cliente-ruc', etiqueta: 'RUC (ya existe)', tipo: 'revisar' as const }] : []),
     ...(errTel ? [{ id: 'nuevo-cliente-telefono', etiqueta: 'Teléfono', tipo: 'revisar' as const }] : []),
     ...(errCorreo ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
   ];
@@ -77,7 +81,7 @@ function NuevoClienteModal({
   return (
     <FormModal
       title="Crear cliente"
-      descripcion="Se agrega al Directorio de Ventas como un cliente con solo sus datos, y queda elegido en el viaje."
+      descripcion="Se agrega a la lista de clientes de Ventas como un cliente con solo sus datos, y queda elegido en el viaje."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Crear y elegir"
@@ -96,8 +100,9 @@ function NuevoClienteModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="nuevo-cliente-ruc">RUC</label>
-          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} onBlur={() => tocar('ruc')} maxLength={20} inputMode="numeric" autoComplete="off" placeholder="Ej: 0991234567001" className={errRuc && visto('ruc') ? 'input-error' : undefined} />
-          {errRuc && visto('ruc') ? <span className="field-error" role="alert">{errRuc}</span> : <AvisoCampo aviso={!errRuc ? avisoRuc(form.ruc) : null} />}
+          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} onBlur={() => tocar('ruc')} maxLength={20} inputMode="numeric" autoComplete="off" placeholder="Ej: 0912345675001" className={errRuc && visto('ruc') ? 'input-error' : undefined} />
+          {errRuc && visto('ruc') ? <span className="field-error" role="alert">{errRuc}</span> : <AvisoCampo aviso={!errRuc && !repetido ? avisoRuc(form.ruc) : null} />}
+          {!errRuc && repetido && <AvisoRucRepetido cliente={repetido} onUsar={() => onCreado({ ...repetido, contactos: repetido.contactos ?? [] })} />}
         </div>
         <div className="form-group">
           <label htmlFor="nuevo-cliente-telefono">Teléfono</label>

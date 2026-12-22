@@ -43,10 +43,10 @@ const COLUMNAS: { key: string; label: string }[] = [
 // La dirección existe pero no se muestra de entrada: con todas las columnas la tabla no cabe en una pantalla de 1530 px
 // sin barra lateral. Cada persona la activa con «Columnas».
 const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'direccion');
-// Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1145 px: cabe en 1530 px de pantalla sin barra horizontal.
+// Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1190 px: cabe en 1530 px de pantalla sin barra horizontal.
 // «Contacto» lleva el nombre y, debajo, el teléfono (antes eran dos columnas y ambas salían cortadas).
 const ANCHO: Record<string, number> = {
-  ruc: 135, contacto: 210, correo: 215, direccion: 220, origen: 110, viajes: 90, ultimo: 110,
+  ruc: 135, contacto: 195, correo: 200, direccion: 220, origen: 175, viajes: 90, ultimo: 140,
 };
 // Al exportar, el teléfono sí va en su propia columna.
 const COLUMNAS_EXPORTAR = [
@@ -172,7 +172,7 @@ export default function ClientesCustodiasPage() {
     setError('');
     try {
       await quitarClienteCustodias(c.id);
-      showToast(`${c.nombre} salió de la lista de Custodias. Sigue en el Directorio de Ventas.`, 'success');
+      showToast(`${c.nombre} salió de la lista de Custodias. Sigue en la lista de clientes de Ventas.`, 'success');
       load();
     } catch (err) {
       setError(avisoDe(err, 'No se pudo quitar al cliente de la lista. Inténtalo de nuevo.'));
@@ -243,7 +243,7 @@ export default function ClientesCustodiasPage() {
       case 'direccion': return c.direccion ? <span className="truncate" title={c.direccion}>{c.direccion}</span> : <span style={{ color: '#a0aec0' }}>—</span>;
       case 'origen': {
         const color = COLOR_ORIGEN[c.origen];
-        return <span className="status-badge" style={{ background: color.bg, color: color.fg }}>{ETIQUETA_ORIGEN[c.origen]}</span>;
+        return <span className="status-badge" style={{ background: color.bg, color: color.fg, whiteSpace: 'nowrap' }}>{ETIQUETA_ORIGEN[c.origen]}</span>;
       }
       case 'viajes': return c.viajes;
       case 'ultimo': return formatoDia(c.ultimoViaje);
@@ -322,7 +322,7 @@ export default function ClientesCustodiasPage() {
                 <tr>
                   <th style={{ width: 215 }}>Cliente <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} style={{ width: ANCHO[k], ...(k === 'ruc' || k === 'ultimo' ? { whiteSpace: 'normal', lineHeight: 1.2 } : null) }}>
+                    <th key={k} style={{ width: ANCHO[k], ...(k === 'ruc' ? { whiteSpace: 'normal', lineHeight: 1.2 } : null) }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
@@ -367,7 +367,7 @@ export default function ClientesCustodiasPage() {
             setAgregando(false);
             showToast(
               yaExistia
-                ? `${c.nombre} ya existía en el Directorio: se agregó a la lista con sus datos.`
+                ? `${c.nombre} ya estaba en la lista de clientes de Ventas: se agregó a la lista con sus datos.`
                 : `${c.nombre} se agregó a la lista de clientes.`,
               'success',
             );
@@ -391,7 +391,7 @@ export default function ClientesCustodiasPage() {
           onClose={() => setEditando(null)}
           onGuardado={() => {
             setEditando(null);
-            showToast('Contacto guardado. También se ve en el Directorio de Ventas.', 'success');
+            showToast('Contacto guardado. También se ve en la lista de clientes de Ventas.', 'success');
             load();
           }}
         />
@@ -404,7 +404,7 @@ export default function ClientesCustodiasPage() {
       {confirmandoQuitar && (
         <ConfirmDialog
           title="Quitar de la lista"
-          message={`¿Quitar a ${confirmandoQuitar.nombre} de la lista de clientes de Custodias? Solo se oculta aquí: el cliente sigue en el Directorio de Ventas y no se borra ninguno de sus viajes ni contratos. Puedes verlo de nuevo con «Mostrar quitados».`}
+          message={`¿Quitar a ${confirmandoQuitar.nombre} de la lista de clientes de Custodias? Solo se oculta aquí: el cliente sigue en la lista de clientes de Ventas y no se borra ninguno de sus viajes ni contratos. Puedes verlo de nuevo con «Mostrar quitados».`}
           confirmLabel="Sí, quitar de la lista"
           danger
           onConfirm={confirmarQuitar}

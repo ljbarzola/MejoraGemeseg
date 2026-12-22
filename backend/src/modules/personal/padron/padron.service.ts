@@ -536,9 +536,10 @@ export class PadronService implements OnModuleInit {
 
   private async exigirLibre(companyId: number, cedula: string | null, nombre: string, excepto: number | null) {
     if (cedula) {
-      const otro = await this.prisma.$queryRaw<{ id: number }[]>`
-        SELECT "id" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND ("cedula" = ${cedula} OR "claveRrhh" = ${cedula}) AND "id" <> ${excepto ?? 0} LIMIT 1`;
-      if (otro.length) throw new ConflictException('Ya existe una persona con esa cédula.');
+      const otro = await this.prisma.$queryRaw<{ id: number; nombre: string }[]>`
+        SELECT "id", "nombre" FROM "OpGuardia" WHERE "companyId" = ${companyId} AND ("cedula" = ${cedula} OR "claveRrhh" = ${cedula}) AND "id" <> ${excepto ?? 0} LIMIT 1`;
+      // Se dice de quién es (2026-12-22) para que la oficina pueda elegirla en vez de crearla otra vez.
+      if (otro.length) throw new ConflictException(`Ya existe una persona con esa cédula: ${otro[0].nombre}.`);
       return;
     }
     // Sin cédula se compara por nombre contra TODO el listado (con o sin cédula) y aunque falten palabras o vengan en otro

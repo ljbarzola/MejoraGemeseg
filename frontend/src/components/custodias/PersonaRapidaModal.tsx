@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
-import { crearPersonaPadron, getCargos } from '../../services/padron.service';
+import { AlertTriangle } from 'lucide-react';
+import { crearPersonaPadron, getCargos, getPersonaPadron } from '../../services/padron.service';
 import { avisoCedula } from '../../utils/validacionDatos';
 import { problemaTelefono } from '../../utils/validacionCliente';
 import { mensajeDeError } from './ClienteSelect';
@@ -38,6 +39,8 @@ export default function PersonaRapidaModal({
   const [cargo, setCargo] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // La persona que ya tiene esa cédula (si el servidor la rechazó por repetida): se ofrece elegirla.
+  const [existente, setExistente] = useState<{ id: number; nombre: string; cedula: string | null } | null>(null);
   const { tocar, visto, intentar } = useTocados();
 
   // Esta ventana se abre sobre el formulario del viaje: Escape cierra solo ésta.
@@ -70,6 +73,7 @@ export default function PersonaRapidaModal({
 
   async function guardar() {
     setError('');
+    setExistente(null);
     if (faltan.length) return;
     setSaving(true);
     try {
@@ -84,7 +88,15 @@ export default function PersonaRapidaModal({
       onGuardado({ nombre: nombre.trim(), id: r.id, cedula: cedula.trim() ? cedula.trim().replace(/\s+/g, '').toUpperCase() : null });
     } catch (err) {
       console.error(err);
-      setError(mensajeDeError(err, 'No se pudo crear a la persona. Inténtalo de nuevo.'));
+      const mensaje = mensajeDeError(err, 'No se pudo crear a la persona. Inténtalo de nuevo.');
+      setError(mensaje);
+      // Cédula repetida: se busca de quién es para ofrecer elegirla en vez de crearla otra vez.
+      if (cedula.trim() && /ya existe una persona con esa c[eé]dula/i.test(mensaje)) {
+        try {
+          const p = await getPersonaPadron({ clave: cedula.trim().replace(/\s+/g, '').toUpperCase() });
+          setExistente({ id: p.id, nombre: p.nombre, cedula: p.cedula ?? null });
+        } catch (e2) { console.error(e2); setExistente(null); }
+      }
     } finally {
       setSaving(false);
     }
@@ -106,6 +118,15 @@ export default function PersonaRapidaModal({
       alineado
     >
       <div className="form-group">
+        {existente && (
+          <div className="campo-aviso" role="status" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span style={{ flex: '1 1 200px', minWidth: 0 }}>Esa cédula ya es de <strong>{existente.nombre}</strong>. ¿Elegirla a ella?</span>
+            <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => onGuardado({ nombre: existente.nombre, id: existente.id, cedula: existente.cedula })}>
+              Elegir a {existente.nombre.split(' ')[0]}
+            </button>
+          </div>
+        )}
         <label htmlFor="persona-rapida-nombre">Apellidos y nombres *</label>
         <input id="persona-rapida-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={120} placeholder="Ej: Pérez Mora Juan Carlos" autoComplete="off" />
       </div>
@@ -113,7 +134,7 @@ export default function PersonaRapidaModal({
         <label htmlFor="persona-rapida-cedula">Cédula</label>
         <input
           id="persona-rapida-cedula" value={cedula} onChange={(e) => setCedula(e.target.value)} onBlur={() => tocar('cedula')} maxLength={20}
-          autoComplete="off" placeholder="Ej: 0912345678" className={errDoc && visto('cedula') ? 'input-error' : undefined}
+          autoComplete="off" placeholder="Ej: 0912345675" className={errDoc && visto('cedula') ? 'input-error' : undefined}
         />
         {errDoc && visto('cedula')
           ? <span className="field-error" role="alert">{errDoc}</span>

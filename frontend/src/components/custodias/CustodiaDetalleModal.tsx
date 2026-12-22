@@ -378,7 +378,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
           {/* Fase 2: novedades para cobrar (sin montos), en cualquier estado del viaje. */}
           <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar && custodia.estado !== 'ANULADO'} abrirNueva={nuevaNovedad} />
 
-          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} conSellos={custodia.tipoCustodia === 'PUERTO'} contenedores={contenedores} onObservaciones={setObservaciones} />
+          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} conSellos={custodia.tipoCustodia === 'PUERTO'} contenedores={contenedores} onObservaciones={setObservaciones} sinFirmaMotivo={custodia.estado !== 'ANULADO' ? custodia.cierreSinFirmaMotivo : null} />
 
           <div style={{ fontSize: '0.72rem', color: '#718096', textAlign: 'right' }}>
             Registrado: {formatFecha(custodia.createdAt)}

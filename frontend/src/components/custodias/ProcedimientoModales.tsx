@@ -123,6 +123,16 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
     else falta('archivo', 'Archivo o texto', 'Sube un archivo o escribe el texto del documento.');
   }
 
+  // ¿Hay algo escrito o elegido que se perdería al cerrar? Se compara con lo que traía el documento (o con la ventana vacía).
+  const conCambios = !!archivo
+    || titulo.trim() !== (procedimiento?.titulo ?? '').trim()
+    || descripcion.trim() !== (procedimiento?.descripcion ?? '').trim()
+    || texto.trim() !== (procedimiento?.texto ?? '').trim()
+    || venceEl !== (procedimiento?.venceEl ?? '')
+    || visibleCustodios !== (procedimiento?.visibleCustodios ?? true)
+    || visibleClientes !== (procedimiento?.visibleClientes ?? false)
+    || (editando ? categoria !== (procedimiento?.categoria ?? '') : catSel !== 'Procedimiento' || !!catOtra.trim());
+
   async function guardar() {
     setError('');
     setErrorCampo(null);
@@ -156,6 +166,7 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
       faltan={faltan}
       onIrACampo={(id) => setErrorCampo({ id, mensaje: mensajesFalta[id] ?? '' })}
       alineado
+      conCambios={conCambios}
     >
       <div className="form-row">
         <div className="form-group">
@@ -271,6 +282,7 @@ export function ReemplazarArchivoModal({ procedimiento, onClose, onHecho }: {
       tamano="sm"
       faltan={archivo ? [] : [{ id: ID('archivo-nuevo'), etiqueta: 'Archivo nuevo' }]}
       onIrACampo={() => setErrorArchivo('Elige el archivo nuevo.')}
+      conCambios={!!archivo}
       alineado
     >
       <div className="form-group">

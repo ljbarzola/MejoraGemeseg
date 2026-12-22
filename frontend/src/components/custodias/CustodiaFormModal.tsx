@@ -1226,7 +1226,7 @@ export default function CustodiaFormModal({
                 </div>
                 <div className="form-group" style={grupo}>
                   <label htmlFor={ID(`contenedor-${i}-cedula`)}>Cédula del chofer</label>
-                  <input id={ID(`contenedor-${i}-cedula`)} value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} placeholder="Ej: 0912345678" />
+                  <input id={ID(`contenedor-${i}-cedula`)} value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} placeholder="Ej: 0912345675" />
                   <AvisoCampo aviso={avisoCedula(c.choferCedula)} />
                 </div>
                 <div className="form-group" style={grupo}>
@@ -1291,7 +1291,7 @@ export default function CustodiaFormModal({
             </div>
             <div className="form-group" style={grupo}>
               <label htmlFor={ID('furgonChoferCedula')}>Cédula del chofer</label>
-              <input id={ID('furgonChoferCedula')} name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} placeholder="Ej: 0912345678" />
+              <input id={ID('furgonChoferCedula')} name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} placeholder="Ej: 0912345675" />
               <AvisoCampo aviso={avisoCedula(form.furgonChoferCedula)} />
             </div>
           </div>

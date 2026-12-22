@@ -1129,7 +1129,7 @@ export default function CotizadorPage() {
                       patch({ client: { ...draft.client, ruc: e.target.value } });
                       setClientErrors((er) => ({ ...er, ruc: false }));
                     }}
-                    placeholder="0991234567001"
+                    placeholder="0912345675001"
                   />
                   {clientErrors.ruc && <span className="field-error">Escribe el RUC o la cédula</span>}
                 </div>

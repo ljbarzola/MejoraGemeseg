@@ -271,6 +271,14 @@ export default function CustodiasList() {
     }
   }
 
+  /** A qué estado vuelve un viaje anulado: el que tenía antes de anularlo (así lo dice el aviso antes de reactivar). */
+  const destinoReactivar = (c: any): string => {
+    if (c.anuladoEstadoPrevio === 'LLEGO') return '«Terminado», con su hora de llegada';
+    if (c.anuladoEstadoPrevio === 'EN_CAMINO') return '«En camino» (el seguimiento se abre de nuevo desde ahora)';
+    if (c.anuladoEstadoPrevio === 'LISTO_PARA_CUSTODIAR') return `«${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', c.fechaHoraSalida, ahora).corto}»`;
+    return 'el estado en que estaba antes de anularse (si no hay registro, el que muestren sus salidas y llegadas)';
+  };
+
   const accionesDe = (c: any): RowAction[] => {
     const acciones: RowAction[] = [
       { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => setDetalle(c) },
@@ -281,7 +289,7 @@ export default function CustodiasList() {
     ];
     if (puedeEscribir && c.estado === 'ANULADO') {
       // Un viaje anulado solo se consulta o se reactiva (vuelve al inicio).
-      acciones.push({ label: 'Reactivar', icon: <RotateCcw size={14} />, hint: 'Vuelve al inicio, como «Programado»', onClick: () => setConfirmandoReactivar(c) });
+      acciones.push({ label: 'Reactivar', icon: <RotateCcw size={14} />, hint: 'Vuelve al estado que tenía antes de anularse', onClick: () => setConfirmandoReactivar(c) });
     } else if (puedeEscribir) {
       acciones.push({ label: 'Enviar al cliente', icon: <Mail size={14} />, hint: 'La guía en PDF por correo', onClick: () => setEnviando(c) });
       acciones.push({ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(c) });
@@ -289,14 +297,15 @@ export default function CustodiasList() {
       // Un viaje solo avanza al paso siguiente (botón de la fila) o vuelve al inicio.
       if (c.estado !== 'LISTO_PARA_CUSTODIAR') {
         acciones.push({
-          label: 'Volver al inicio', icon: <Undo2 size={14} />,
+          label: `Volver a «${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', c.fechaHoraSalida, ahora).corto}»`, icon: <Undo2 size={14} />,
+          hint: 'Se borra lo que se registró de la salida y la llegada',
           // Un viaje que llegó ya cuenta como pago en Contabilidad: se pide confirmar antes de sacarlo de ahí.
           onClick: () => (c.estado === 'LLEGO' ? setConfirmandoVolver(c) : cambiarEstado(c, 'LISTO_PARA_CUSTODIAR')),
         });
       }
       // Eliminar vale para cualquier viaje (si ya tuvo movimiento pide escribir la guía); «Anular» deja constancia con un motivo.
       acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
-      acciones.push({ label: 'Anular', icon: <Ban size={14} />, danger: true, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
+      acciones.push({ label: 'Anular', icon: <Ban size={14} />, separadorAntes: true, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
     }
     if (puedeEscribir && c.estado === 'ANULADO') {
       acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
@@ -484,9 +493,9 @@ export default function CustodiasList() {
 
       {confirmandoVolver && (
         <ConfirmDialog
-          title="Volver al inicio"
-          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve al inicio (programado o listo para salir, según su hora de salida) dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
-          confirmLabel="Volver al inicio"
+          title="Volver al estado de salida"
+          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve a «${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', confirmandoVolver.fechaHoraSalida, ahora).corto}» dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
+          confirmLabel="Sí, volver"
           onConfirm={() => { const c = confirmandoVolver; setConfirmandoVolver(null); cambiarEstado(c, 'LISTO_PARA_CUSTODIAR'); }}
           onCancel={() => setConfirmandoVolver(null)}
         />
@@ -503,7 +512,7 @@ export default function CustodiasList() {
       {confirmandoReactivar && (
         <ConfirmDialog
           title="Reactivar viaje"
-          message={`El viaje ${confirmandoReactivar.numeroGuia} volverá al inicio (programado o listo para salir, según su hora de salida) y se borrarán su motivo de anulación y su hora de llegada, si la tenía. ¿Continuar?`}
+          message={`El viaje ${confirmandoReactivar.numeroGuia} volverá a ${destinoReactivar(confirmandoReactivar)}. Conserva sus horas de salida y de llegada; solo se borra el motivo de la anulación. ¿Continuar?`}
           confirmLabel="Reactivar"
           onConfirm={() => { void reactivar(); }}
           onCancel={() => setConfirmandoReactivar(null)}

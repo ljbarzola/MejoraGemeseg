@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
@@ -106,6 +106,10 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   const [poniendoCedula, setPoniendoCedula] = useState<Empleado | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const listaRef = useRef<HTMLDivElement>(null);
+  // La lista se pinta en <body> con posición fija (2026-12-22): dentro de una ventana con scroll se cortaba y tapaba «Cancelar».
+  const cajaRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; alto: number } | null>(null);
   const [activo, setActivo] = useState(0);
   const [navegado, setNavegado] = useState(false);
   const [tecleado, setTecleado] = useState(false);
@@ -155,7 +159,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (ref.current && !ref.current.contains(e.target as Node) && !panelRef.current?.contains(e.target as Node)) {
         setOpen(false);
         // Escribir solo filtra: si no se eligió a nadie, el cuadro vuelve a mostrar a quien estaba elegido.
         if (soloLista) setSearch(value.nombre || '');
@@ -189,6 +193,28 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
   // Solo el selector de viajes (CUSTODIAS) informa «Es custodio»; si nadie está marcado no hay grupos que separar.
   const nCustodios = filtered.filter((e) => e.esCustodio).length;
   const agrupar = source === 'CUSTODIAS' && nCustodios > 0;
+
+  // Dónde va la lista: debajo del cuadro si cabe y, si no, arriba; nunca más alta que el espacio libre.
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return undefined; }
+    const colocar = () => {
+      const r = cajaRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const libreAbajo = window.innerHeight - r.bottom - 12;
+      const libreArriba = r.top - 12;
+      const arriba = libreAbajo < 220 && libreArriba > libreAbajo;
+      const libre = arriba ? libreArriba : libreAbajo;
+      // Cabecera y pie de la lista suman unos 80 px; el resto es la lista que se desplaza.
+      const alto = Math.max(110, Math.min(248, libre - 80));
+      setPos(arriba
+        ? { bottom: window.innerHeight - r.top + 6, left: r.left, width: r.width, alto }
+        : { top: r.bottom + 6, left: r.left, width: r.width, alto });
+    };
+    colocar();
+    window.addEventListener('resize', colocar);
+    window.addEventListener('scroll', colocar, true);
+    return () => { window.removeEventListener('resize', colocar); window.removeEventListener('scroll', colocar, true); };
+  }, [open, filtered.length]);
 
   // La fila resaltada vuelve a la primera cuando cambia lo escrito, y se mantiene a la vista al moverse con el teclado.
   useEffect(() => { setActivo(0); setNavegado(false); }, [search, open]);
@@ -269,7 +295,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         {label} {required && '*'}
       </label>
 
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+      <div ref={cajaRef} style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
         <input
           id={inputId}
           type="text"
@@ -328,19 +354,21 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         )}
       </div>
 
-      {open && (
+      {open && createPortal(
         <div
+          ref={panelRef}
           style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
+            position: 'fixed',
+            top: pos?.top,
+            bottom: pos?.bottom,
+            left: pos?.left ?? -9999,
+            width: pos?.width,
+            visibility: pos ? 'visible' : 'hidden',
             background: '#fff',
             border: '1px solid #cbd5e1',
             borderRadius: '12px',
             boxShadow: '0 12px 28px rgba(15,23,42,0.16)',
-            zIndex: 100,
-            marginTop: '6px',
+            zIndex: 100000,
             overflow: 'hidden',
           }}
         >
@@ -349,7 +377,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               {filtered.length} {filtered.length === 1 ? 'persona' : 'personas'}
             </div>
           )}
-          <div ref={listaRef} role="listbox" style={{ maxHeight: '248px', overflowY: 'auto' }}>
+          <div ref={listaRef} role="listbox" style={{ maxHeight: `${pos?.alto ?? 248}px`, overflowY: 'auto' }}>
             {filtered.length === 0 ? (
               <div style={{ padding: '16px 12px', fontSize: '0.82rem', color: '#718096', textAlign: 'center' }}>
                 {loading
@@ -438,7 +466,8 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               <Plus size={14} /> ¿No existe? Créalo aquí
             </button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
       {poniendoCedula && createPortal(
@@ -456,7 +485,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         // Los eventos de React suben por el árbol aunque la ventana se pinte en <body>: sin esto, Enter dentro de «Crear
         // persona» también enviaba el formulario del viaje que está debajo.
         <div onSubmit={(e) => e.stopPropagation()}>
-          // Alta rápida (nombre, cédula y teléfono): lo escrito en el buscador llega ya puesto; la ficha completa se llena después en RRHH.
+          {/* Alta rápida (nombre, cédula y teléfono): lo escrito en el buscador llega ya puesto; la ficha completa se llena después en RRHH. */}
           <PersonaRapidaModal
             nombreInicial={search.trim()}
             esCustodio={source === 'CUSTODIAS'}

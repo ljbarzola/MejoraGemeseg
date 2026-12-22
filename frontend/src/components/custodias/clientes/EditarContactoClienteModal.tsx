@@ -177,7 +177,7 @@ export default function EditarContactoClienteModal({
   return (
     <FormModal
       title={`Editar contacto de ${cliente.nombre}`}
-      descripcion="Los datos para comunicarse con el cliente y su RUC o cédula, por si hay que corregirlo. El nombre lo mantiene Ventas. Lo que cambies aquí también se ve en el Directorio de Ventas."
+      descripcion="Los datos para comunicarse con el cliente y su RUC o cédula, por si hay que corregirlo. El nombre lo mantiene Ventas. Lo que cambies aquí también se ve en la lista de clientes de Ventas."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Guardar contacto"
@@ -193,7 +193,7 @@ export default function EditarContactoClienteModal({
         <label htmlFor="cliente-ruc">RUC o cédula</label>
         <input
           id="cliente-ruc" value={ruc} onChange={(e) => setRuc(e.target.value)} onBlur={() => tocar('ruc')} maxLength={20}
-          inputMode="numeric" autoComplete="off" placeholder="Ej: 0991234567001" className={errRuc && visto('ruc') ? 'input-error' : undefined}
+          inputMode="numeric" autoComplete="off" placeholder="Ej: 0912345675001" className={errRuc && visto('ruc') ? 'input-error' : undefined}
         />
         {errRuc && visto('ruc')
           ? <span className="field-error" role="alert">{errRuc}</span>

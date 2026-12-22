@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react';
+import { Fragment, useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 
@@ -11,6 +11,8 @@ export interface RowAction {
   /** Texto de ayuda bajo la etiqueta, para acciones cuyo efecto no es obvio. */
   hint?: string;
   disabled?: boolean;
+  /** Línea fina antes de esta acción: separa las acciones que se deshacen de las que no (Eliminar / Anular). */
+  separadorAntes?: boolean;
 }
 
 /**
@@ -141,8 +143,9 @@ export default function RowActionsMenu({
           }}
         >
           {actions.map((a) => (
+            <Fragment key={a.label}>
+            {a.separadorAntes && <div role="separator" style={{ height: 1, background: '#e2e8f0', margin: '4px 6px' }} />}
             <button
-              key={a.label}
               type="button"
               role="menuitem"
               disabled={a.disabled}
@@ -182,6 +185,7 @@ export default function RowActionsMenu({
                 )}
               </span>
             </button>
+            </Fragment>
           ))}
         </div>,
         document.body,

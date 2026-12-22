@@ -38,15 +38,22 @@ const diaLegible = (iso?: string | null) => {
 // botón de filtro quepan sin cortarse; «Nombre» no lleva ancho y se queda con lo que sobra.
 // «Ingreso» casi siempre está vacío: empieza oculta (se activa en «Columnas») y así «Nombre» se ve completo.
 const COLUMNAS = [
-  { key: 'cedula', label: 'Cédula', ancho: 118 },
-  { key: 'cargo', label: 'Cargo', ancho: 140 },
-  { key: 'telefono', label: 'Teléfono', ancho: 134 },
-  { key: 'custodio', label: 'Custodio', ancho: 140 },
-  { key: 'puestos', label: 'Puesto actual', ancho: 200 },
-  { key: 'pin', label: 'PIN app', ancho: 112 },
-  { key: 'ingreso', label: 'Ingreso', ancho: 122 },
-  { key: 'estado', label: 'Estado', ancho: 215 },
+  { key: 'cedula', label: 'Cédula', ancho: 112 },
+  { key: 'cargo', label: 'Cargo', ancho: 120 },
+  { key: 'telefono', label: 'Teléfono', ancho: 122 },
+  { key: 'custodio', label: 'Custodio', ancho: 112 },
+  { key: 'puestos', label: 'Puesto actual', ancho: 170 },
+  { key: 'pin', label: 'PIN app', ancho: 100 },
+  { key: 'ingreso', label: 'Ingreso', ancho: 112 },
+  { key: 'estado', label: 'Estado', ancho: 160 },
 ];
+
+/** «PIN app»: vale el de la app del guardia o el de la app de Custodias (el de «Configuración › Custodios con PIN»). */
+const tienePinAlguno = (g: GuardiaListado) => !!(g.tienePin || g.tienePinCustodia);
+const textoPin = (g: GuardiaListado) => {
+  const apps = [g.tienePin ? 'app del guardia' : '', g.tienePinCustodia ? 'app de Custodias' : ''].filter(Boolean);
+  return apps.length ? `Tiene PIN para la ${apps.join(' y la ')}` : 'Todavía no tiene PIN';
+};
 
 /** «Salió el 08/12/2026 · Renuncia» (si falta el motivo o la fecha real, usa lo que haya). */
 const textoSalida = (g: GuardiaListado) => {
@@ -94,7 +101,7 @@ export default function ListadoGuardiasOperaciones() {
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
     { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.esCustodio ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }) },
     { key: 'puestos', etiqueta: 'Puesto actual', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
-    { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.tienePin ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
+    { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (tienePinAlguno(g) ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaIngreso },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'BAJA'],
@@ -116,7 +123,7 @@ export default function ListadoGuardiasOperaciones() {
       telefono: (g) => g.telefono ?? '',
       custodio: (g) => (g.esCustodio ? 1 : 0),
       puestos: (g) => g.puestos.join(', '),
-      pin: (g) => (g.tienePin ? 1 : 0),
+      pin: (g) => (tienePinAlguno(g) ? 1 : 0),
       ingreso: (g) => g.fechaIngreso ?? '',
       estado: (g) => (g.activo ? 0 : 1),
     },
@@ -177,13 +184,13 @@ export default function ListadoGuardiasOperaciones() {
   };
 
   const accionesSecundarias: RowAction[] = [
-    { label: 'Traer de puestos y viajes', icon: <Workflow size={16} />, onClick: () => setConfirmandoSembrar(true), hint: 'Agrega a quienes ya figuran en puestos, horarios y viajes' },
+    { label: 'Agregar personal de puestos y viajes', icon: <Workflow size={16} />, onClick: () => setConfirmandoSembrar(true), hint: 'Suma a quienes ya aparecen en puestos, horarios y viajes y todavía no están en la lista' },
   ];
 
   const total = guardias?.length ?? 0;
   const acciones: ReactNode = puedeEscribir ? (
     <>
-      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Traer de puestos y viajes', className: 'btn-secondary' }} />
+      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Agregar personal de puestos y viajes', className: 'btn-secondary' }} />
       <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nueva persona</button>
     </>
   ) : undefined;
@@ -235,7 +242,7 @@ export default function ListadoGuardiasOperaciones() {
             <p style={{ margin: '0 0 12px' }}>Todavía no hay guardias en la lista.</p>
             {puedeEscribir && (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Traer de puestos y viajes</button>
+                <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Agregar personal de puestos y viajes</button>
                 <button type="button" className="btn-secondary" onClick={() => setFormulario({ editando: null })}>Nueva persona</button>
               </div>
             )}
@@ -279,7 +286,7 @@ export default function ListadoGuardiasOperaciones() {
                         if (k === 'puestos') return <td key={k}><span className="truncate" title={g.puestos.join(', ')}>{g.puestos.length === 0 ? <span style={{ color: '#a0aec0' }}>—</span> : g.puestos.length === 1 ? g.puestos[0] : `${g.puestos[0]} +${g.puestos.length - 1}`}</span></td>;
                         if (k === 'pin') return (
                           <td key={k}>
-                            <span className="status-badge" style={g.tienePin ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{g.tienePin ? 'Sí' : 'No'}</span>
+                            <span className="status-badge" title={textoPin(g)} style={tienePinAlguno(g) ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{tienePinAlguno(g) ? 'Sí' : 'No'}</span>
                           </td>
                         );
                         if (k === 'ingreso') return <td key={k}>{g.fechaIngreso ? diaLegible(g.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
@@ -325,9 +332,9 @@ export default function ListadoGuardiasOperaciones() {
 
       {confirmandoSembrar && (
         <ConfirmDialog
-          title="Traer de puestos y viajes"
+          title="Agregar personal de puestos y viajes"
           message="Se agregará a la lista quien ya figura como guardia en los puestos, los horarios y los viajes de custodia y todavía no está. Nadie se repite (se compara por cédula o, sin cédula, por nombre) y lo que ya está en la lista no cambia."
-          confirmLabel="Traer guardias"
+          confirmLabel="Agregar personal"
           onConfirm={() => void sembrar()}
           onCancel={() => setConfirmandoSembrar(false)}
         />

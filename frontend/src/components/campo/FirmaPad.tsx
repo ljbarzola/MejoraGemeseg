@@ -51,7 +51,9 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
   onEstado?: (e: EstadoFirma) => void;
   /** Firma de alguien que ya se sabe quién es (chofer o custodio del viaje): no se pide nombre, cédula ni cargo. */
   nombreFijo?: string;
-}>(function FirmaCampos({ formulario, quien = 'recibe', onEstado, nombreFijo }, ref) {
+  /** La firma es opcional (no hay asteriscos); si la persona empieza a firmar, igual hacen falta el nombre y el trazo. */
+  opcional?: boolean;
+}>(function FirmaCampos({ formulario, quien = 'recibe', onEstado, nombreFijo, opcional = false }, ref) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const dibujando = useRef(false);
   const [conTrazo, setConTrazo] = useState(false);
@@ -135,11 +137,12 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
       ) : (
         <>
           <AvisoBorrador control={borrador} />
-          <Campo id={idNombre} etiqueta={`Nombre de quien ${verbo}`} obligatorio error={errores[idNombre]}>
+          {opcional && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Si el cliente firma, anota su nombre y pídele que firme con el dedo. Si no firma, deja todo en blanco.</p>}
+          <Campo id={idNombre} etiqueta={`Nombre de quien ${verbo}`} obligatorio={!opcional} error={errores[idNombre]}>
             <input id={idNombre} value={nombre} onChange={(e) => { borrador.poner({ nombre: e.target.value }); limpiar(idNombre); }} maxLength={120} placeholder="Ej: María Pérez" autoComplete="off" aria-invalid={!!errores[idNombre]} />
           </Campo>
           <Campo id={`${formulario}-cedula`} etiqueta="Cédula (opcional)" aviso={avisoDoc}>
-            <input id={`${formulario}-cedula`} value={cedula} onChange={(e) => borrador.poner({ cedula: e.target.value })} inputMode="numeric" maxLength={20} placeholder="Ej: 0912345678" autoComplete="off" />
+            <input id={`${formulario}-cedula`} value={cedula} onChange={(e) => borrador.poner({ cedula: e.target.value })} inputMode="numeric" maxLength={20} placeholder="Ej: 0912345675" autoComplete="off" />
           </Campo>
           <Campo id={`${formulario}-cargo`} etiqueta="Cargo (opcional)">
             <input id={`${formulario}-cargo`} value={cargo} onChange={(e) => borrador.poner({ cargo: e.target.value })} maxLength={80} placeholder="Ej: Jefe de bodega" autoComplete="off" />
@@ -147,7 +150,7 @@ export const FirmaCampos = forwardRef<FirmaCamposHandle, {
         </>
       )}
       <div className={`cp-campo${errores[idLienzo] ? ' cp-campo--error' : ''}`}>
-        <label htmlFor={idLienzo}>Firma<Req /></label>
+        <label htmlFor={idLienzo}>Firma{!opcional && <Req />}</label>
         <canvas
           id={idLienzo} tabIndex={-1}
           ref={lienzo} width={ANCHO} height={ALTO} className="cp-firma-lienzo"

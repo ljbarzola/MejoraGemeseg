@@ -41,16 +41,22 @@ export function minutosSegundos(totalSegundos: number): string {
   return h > 0 ? `${h}:${dos(m)}:${dos(r)}` : `${dos(m)}:${dos(r)}`;
 }
 
-/** «hace 3 min», «hace 1 h 05 min». */
+/** Minutos en palabras de oficina: «45 min», «1 h 05 min», «11 h», «2 d». Nunca «667 min». */
+export function duracionCorta(minutos: number): string {
+  const min = Math.max(0, Math.round(minutos));
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (h < 3) return m ? `${h} h ${String(m).padStart(2, '0')} min` : `${h} h`;
+  if (h < 24) return `${h} h`;
+  return `${Math.floor(h / 24)} d`;
+}
+
+/** «hace 3 min», «hace 1 h 05 min», «hace 11 h». */
 export function haceTexto(desdeMs: number, ahoraMs: number): string {
   const seg = Math.max(0, Math.round((ahoraMs - desdeMs) / 1000));
   if (seg < 45) return 'hace unos segundos';
-  const min = Math.round(seg / 60);
-  if (min < 60) return `hace ${min} min`;
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  if (h < 24) return `hace ${h} h ${String(m).padStart(2, '0')} min`;
-  return `hace ${Math.floor(h / 24)} d`;
+  return `hace ${duracionCorta(Math.round(seg / 60))}`;
 }
 
 export function haceDeIso(iso: string | null | undefined, ahoraMs: number): string {

@@ -622,21 +622,41 @@ export class CustodiasService {
     });
   }
 
-  /** Deshace una anulación: el viaje vuelve al inicio (programado o listo para salir), como «Volver al inicio». */
+  /**
+   * A qué estado vuelve un viaje anulado: EXACTAMENTE al que tenía antes de anularlo (`anuladoEstadoPrevio`). Un viaje
+   * anulado antes de que se guardara ese dato se deduce de lo que se registró en el celular (llegada, salida o nada).
+   */
+  private async estadoAlReactivar(v: { id: number; anuladoEstadoPrevio?: string | null }): Promise<'LISTO_PARA_CUSTODIAR' | 'EN_CAMINO' | 'LLEGO'> {
+    const previo = String(v.anuladoEstadoPrevio ?? '');
+    if (previo === 'LISTO_PARA_CUSTODIAR' || previo === 'EN_CAMINO' || previo === 'LLEGO') return previo;
+    if ((await this.contarFilas('CustodiaEvento', v.id, "AND \"tipo\" = 'LLEGADA'")) > 0) return 'LLEGO';
+    if ((await this.contarFilas('CustodiaEvento', v.id, "AND \"tipo\" = 'SALIDA'")) > 0) return 'EN_CAMINO';
+    return 'LISTO_PARA_CUSTODIAR';
+  }
+
+  /**
+   * Deshace una anulación (2026-12-22): el viaje vuelve al estado que tenía antes de anularlo, con su hora de salida y su
+   * hora de llegada intactas. Si iba en camino, el seguimiento se abre de nuevo desde ahora (la próxima marcación toca
+   * dentro de un intervalo completo: no suena una alarma de golpe). Si estaba listo para salir queda como estaba.
+   */
   async reactivar(id: number, companyId: number) {
     const v = await this.findOne(id, companyId);
     if (v.estado !== 'ANULADO') throw new BadRequestException('Este viaje no está anulado.');
-    return this.prisma.custodia.update({
-      where: { id },
-      data: {
-        estado: 'LISTO_PARA_CUSTODIAR',
-        fechaHoraLlegada: null,
-        anuladoMotivo: null,
-        anuladoEn: null,
-        anuladoPor: null,
-        anuladoEstadoPrevio: null,
-        cierreSinFirmaMotivo: null,
-      },
+    const destino = await this.estadoAlReactivar(v as { id: number; anuladoEstadoPrevio?: string | null });
+    const seguimiento = this.seguimiento;
+    return this.prisma.$transaction(async (tx) => {
+      const actualizada = await tx.custodia.update({
+        where: { id },
+        data: {
+          estado: destino,
+          anuladoMotivo: null,
+          anuladoEn: null,
+          anuladoPor: null,
+          anuladoEstadoPrevio: null,
+        },
+      });
+      if (destino === 'EN_CAMINO' && seguimiento) await seguimiento.iniciar(tx, actualizada, new Date());
+      return actualizada;
     });
   }
 

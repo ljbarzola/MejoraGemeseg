@@ -118,7 +118,7 @@ export default function ProveedorFormModal({
           <label htmlFor="prov-id">{tipo === 'RUC' ? 'RUC *' : tipo === 'CEDULA' ? 'Cédula *' : 'Identificación *'}</label>
           <input id="prov-id" className={marcar('prov-id') || (errorId && identificacion) ? 'gasto-campo-error' : undefined} value={identificacion}
             onChange={(e) => setIdentificacion(e.target.value)} maxLength={20} inputMode={tipo === 'RUC' || tipo === 'CEDULA' ? 'numeric' : undefined}
-            placeholder={tipo === 'RUC' ? 'Ej: 0992345678001' : tipo === 'CEDULA' ? 'Ej: 0912345678' : 'Ej: AB123456'} autoComplete="off" />
+            placeholder={tipo === 'RUC' ? 'Ej: 0992345678001' : tipo === 'CEDULA' ? 'Ej: 0912345675' : 'Ej: AB123456'} autoComplete="off" />
           {errorId ? <p className="gasto-ayuda gasto-ayuda--error">{errorId}</p> : <AvisoCampo aviso={avisoId} />}
         </div>
       </div>

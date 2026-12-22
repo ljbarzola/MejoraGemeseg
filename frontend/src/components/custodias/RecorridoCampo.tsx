@@ -203,6 +203,7 @@ function Fotos({ fotos, eventos }: { fotos: FotoRecorrido[]; eventos: EventoReco
                 <div style={{ padding: '4px 6px', fontSize: '0.7rem', color: '#4a5568', lineHeight: 1.3 }}>
                   <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{foto.etiqueta || foto.puntoNombre || ETIQUETA_MOMENTO_FOTO[foto.momento]}</div>
                   <div style={{ color: '#718096' }}>{horaEC(foto.tomadaEn)}</div>
+                  {foto.comentario && <div style={{ color: '#4a5568', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }} title={foto.comentario}>{foto.comentario}</div>}
                   {foto.origen === 'GALERIA' && <EtiquetaGaleria />}
                 </div>
               </button>
@@ -269,10 +270,17 @@ function CambiosGuia({ cambios }: { cambios: NonNullable<CampoDeViaje['cambiosGu
 /** Quién firma por el equipo: el chofer o el custodio que va a cargo (el cargo lo pone el servidor). */
 const quien = (cargo?: string | null) => (cargo?.startsWith('Chofer') ? 'Chofer a cargo' : 'Custodio a cargo');
 
-function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
-  if (!firmas.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay firmas.</div>;
+function Firmas({ firmas, sinFirmaMotivo }: { firmas: CampoDeViaje['firmas']; sinFirmaMotivo?: string | null }) {
+  if (!firmas.length && !sinFirmaMotivo) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay firmas.</div>;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+      {sinFirmaMotivo && !firmas.some((f) => f.momento === 'LLEGADA') && (
+        <div style={{ padding: 10, background: '#fffaf0', borderRadius: 8, border: '1px solid #fbd38d' }} role="status">
+          <div style={{ fontSize: '0.7rem', color: '#975a16', fontWeight: 700, textTransform: 'uppercase' }}>Recepción en destino</div>
+          <div style={{ fontSize: '0.84rem', fontWeight: 600 }}>El cliente no firmó</div>
+          <div style={{ fontSize: '0.78rem', color: '#4a5568', overflowWrap: 'anywhere' }}>Motivo: {sinFirmaMotivo}</div>
+        </div>
+      )}
       {firmas.map((f) => (
         <div key={f.id} style={{ padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>
@@ -293,7 +301,9 @@ function Firmas({ firmas }: { firmas: CampoDeViaje['firmas'] }) {
  * Lo que el celular del viaje fue registrando (Fase 2): «Recorrido», «Fotos» y «Firmas». Mientras el viaje está
  * EN CAMINO se actualiza solo cada 30 s si la pestaña está a la vista.
  */
-export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSellos, contenedores = [], onObservaciones }: {
+export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSellos, contenedores = [], onObservaciones, sinFirmaMotivo }: {
+  /** Si el viaje se cerró sin la firma del cliente: su motivo (la sección «Firmas» lo dice en vez de quedar vacía). */
+  sinFirmaMotivo?: string | null;
   custodiaId: number;
   estado: string;
   /** El viaje todavía no llegó: se muestra aunque el custodio no haya registrado nada. */
@@ -353,7 +363,7 @@ export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSel
       )}
       <div style={caja}>
         <div style={titulo}>Firmas</div>
-        <Firmas firmas={datos.firmas} />
+        <Firmas firmas={datos.firmas} sinFirmaMotivo={sinFirmaMotivo} />
       </div>
       {(datos.cambiosGuia ?? []).length > 0 && (
         <div style={caja}>

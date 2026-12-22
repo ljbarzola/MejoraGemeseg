@@ -60,3 +60,25 @@
 /* El borde inferior de estas tablas queda un poco más arriba (2026-12-22, pedido de Leidy): así debajo siempre hay un
    espacio libre y los botones flotantes (llave y chat) no tapan «Salió» ni el «⋯» de la última fila. Los botones no se mueven. */
 .tasks-table-wrapper.tabla-viva:has(.cus-lista) { max-height: calc(var(--tabla-alto, 100vh) - 90px); }
+
+/* Monitoreo en el celular (2026-12-22): cada viaje es una tarjeta, no una tabla que corta «Próxima» y «Estado».
+   Se busca por la caja de arriba; los filtros por columna siguen en la computadora. */
+@media (max-width: 768px) {
+  .monitoreo-tabla { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .monitoreo-tabla thead { display: none; }
+  .monitoreo-tabla tbody { display: block; }
+  .monitoreo-tabla tr.monitoreo-grupo, .monitoreo-tabla tr.monitoreo-grupo > td { display: block; width: 100% !important; }
+  .monitoreo-tabla tr.monitoreo-fila {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px;
+    margin: 0 0 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+  }
+  .monitoreo-tabla tr.monitoreo-fila > td { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .monitoreo-tabla tr.monitoreo-fila > td[data-etiqueta]::before {
+    content: attr(data-etiqueta); display: block; margin-bottom: 2px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #718096;
+  }
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='guia'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='proxima'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='estado'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='ubicacion'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='llamar'] { grid-column: 1 / -1; }
+}

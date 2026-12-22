@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Clock, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
+  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Clock, Cloud, CloudOff, Flag, ListChecks, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
 } from 'lucide-react';
 import type {
   EstadoViaje, FotoPedida, MomentoFoto, OperacionCarga, PuntoCampo, TipoNovedad, ViajeCampo, CambioGuia,
@@ -28,6 +28,7 @@ import AvisoMarcacion, { AlarmaMarcacion, PreparacionSalida } from './AvisoMarca
 import HojaMarcacion from './HojaMarcacion';
 import HojaParada from './HojaParada';
 import type { SeguimientoVista } from './useSeguimientoCampo';
+import { HojaMisViajes, TarjetaSiguienteViaje, siguienteViaje, type MisViajesDatos } from './MisViajes';
 
 /** Una foto lista para guardar: comprimida, con su hora y de dónde salió (cámara o galería). */
 export type FotoTomada = FotoElegida;
@@ -331,6 +332,9 @@ function HojaFaltanFotos({ faltan, boton, onClose, onConfirmar }: {
   );
 }
 
+/** «Salimos» pide confirmación si falta más que esto para la hora programada. */
+const MINUTOS_SALIDA_TEMPRANA = 30;
+
 type HojaAbierta =
   | { tipo: 'punto'; punto: PuntoCampo }
   | { tipo: 'libre' }
@@ -357,7 +361,7 @@ export default function PantallaViaje(props: Parameters<typeof PantallaViajeInte
 }
 
 function PantallaViajeInterna({
-  vista, acciones, senal, seguimiento, nombreUsuario, onSalir, onError, alertas,
+  vista, acciones, senal, seguimiento, nombreUsuario, onSalir, onError, alertas, misViajes,
 }: {
   vista: VistaViaje;
   acciones: AccionesViaje;
@@ -368,6 +372,8 @@ function PantallaViajeInterna({
   onSalir: () => void;
   onError: (m: string) => void;
   alertas: ReactNode;
+  /** «Mis viajes de hoy»: la lista de viajes de la persona y cómo pasar a otro (null si no se conoce). */
+  misViajes?: MisViajesDatos | null;
 }) {
   const { viaje } = vista;
   const [mensaje, setMensaje] = useState('');
@@ -377,6 +383,9 @@ function PantallaViajeInterna({
   const [errorFirmaSalida, setErrorFirmaSalida] = useState('');
   const [verDatos, setVerDatos] = useState(false);
   const [verProcedimientos, setVerProcedimientos] = useState(false);
+  const [verMisViajes, setVerMisViajes] = useState(false);
+  // «Salimos» mucho antes de la hora programada: se pide confirmar (puede ser un toque por error o el viaje equivocado).
+  const [confirmaTemprano, setConfirmaTemprano] = useState(false);
   const mensajeRef = useRef<HTMLDivElement>(null);
   // Aviso corto que no es un error (por ejemplo: «adjunta la foto a mano» después de compartir por WhatsApp).
   const [aviso, setAviso] = useState('');
@@ -474,7 +483,13 @@ function PantallaViajeInterna({
     try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
   };
 
-  const salimos = () => {
+  const salimos = (yaConfirmado = false) => {
+    // Más de 30 min antes de la hora programada: primero se confirma.
+    const salidaProgramada = viaje.fechaHoraSalida ? new Date(viaje.fechaHoraSalida).getTime() : NaN;
+    if (!yaConfirmado && Number.isFinite(salidaProgramada) && salidaProgramada - Date.now() > MINUTOS_SALIDA_TEMPRANA * 60_000) {
+      setConfirmaTemprano(true);
+      return;
+    }
     // El toque de «Salimos» es el permiso que el navegador exige para poder sonar la alarma después.
     void seguimiento.activarAlarma();
     setMensaje('');
@@ -577,6 +592,12 @@ function PantallaViajeInterna({
         {confirmacion && <div className="cp-confirmacion" role="status" aria-live="polite">✓ {confirmacion}</div>}
         {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
 
+        {misViajes && misViajes.viajes.length > 1 && (
+          <button type="button" className="cp-btn cp-btn--suave" onClick={() => setVerMisViajes(true)}>
+            <ListChecks size={22} /> Mis viajes de hoy ({misViajes.viajes.length})
+          </button>
+        )}
+
         {/* Datos del viaje (solo lectura, plegable) */}
         <section className="cp-card">
           <button type="button" className="cp-btn cp-btn--suave" onClick={() => setVerDatos((v) => !v)} aria-expanded={verDatos}>
@@ -634,6 +655,22 @@ function PantallaViajeInterna({
               ))}
               <div className="cp-resumen-fila"><b>{horaEC(vista.horaLlegada)}</b><span>Llegada</span></div>
             </div>
+            {viaje.cerradoSinFirmaMotivo && (
+              <div className="cp-msg cp-msg--aviso" role="status">
+                <strong>Se cerró sin la firma del cliente.</strong>
+                <div>Motivo: {viaje.cerradoSinFirmaMotivo}</div>
+              </div>
+            )}
+            {(viaje.seguimiento?.marcaciones ?? []).length > 0 && (
+              <div>
+                <h3 style={{ marginBottom: 4 }}>Marcaciones enviadas ({viaje.seguimiento?.marcaciones.length})</h3>
+                <div className="cp-resumen">
+                  {(viaje.seguimiento?.marcaciones ?? []).map((m) => (
+                    <div key={m.clientUuid} className="cp-resumen-fila"><b>{horaEC(m.ocurridoEn)}</b><span>{m.intacta ? 'Carga y sellos intactos' : 'Se encontró algo en la carga'}</span></div>
+                  ))}
+                </div>
+              </div>
+            )}
             <Dato etiqueta="Fotos" valor={String(vista.fotos.length)} />
             {(vista.guia.sellos ?? []).map((s) => (
               <Dato key={s.id} etiqueta={`Sello ${s.tipo}`} valor={[s.numero, dondeVaElSello(s, vista.guia.contenedores ?? [])].filter(Boolean).join(' · ')} />
@@ -643,6 +680,12 @@ function PantallaViajeInterna({
             ))}
           </section>
         )}
+
+        {/* El que sigue: el custodio con dos viajes en el día pasa de uno al otro desde aquí. */}
+        {terminado && misViajes && (() => {
+          const sig = siguienteViaje(misViajes.viajes, viaje.id);
+          return sig ? <TarjetaSiguienteViaje datos={misViajes} siguiente={sig} /> : null;
+        })()}
 
         {/* 1. Salida */}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && (
@@ -678,7 +721,7 @@ function PantallaViajeInterna({
             )}
             {botonDatos}
             <PreparacionSalida s={seguimiento} />
-            <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={salimos}><Flag size={26} /> Salimos</button>
+            <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={() => salimos()}><Flag size={26} /> Salimos</button>
           </section>
         )}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && tarjetaCarga}
@@ -836,6 +879,19 @@ function PantallaViajeInterna({
         />
       )}
       {verProcedimientos && <Procedimientos onClose={() => setVerProcedimientos(false)} />}
+      {verMisViajes && misViajes && (
+        <HojaMisViajes datos={{ ...misViajes, onCambiar: (id) => { misViajes.onCambiar(id); } }} onClose={() => setVerMisViajes(false)} />
+      )}
+      {confirmaTemprano && (
+        <Hoja titulo="¿Ya salieron?" onClose={() => setConfirmaTemprano(false)}>
+          <div className="cp-msg cp-msg--aviso" role="status">
+            Este viaje está programado para el {fechaHoraEC(viaje.fechaHoraSalida)}. Faltan más de {MINUTOS_SALIDA_TEMPRANA} minutos.
+          </div>
+          <p className="cp-texto">Si tocas «Sí, salimos ahora», la oficina verá que el viaje ya está en camino y empezarán las marcaciones.</p>
+          <button type="button" className="cp-btn cp-btn--ok" onClick={() => { setConfirmaTemprano(false); salimos(true); }}><Flag size={24} /> Sí, salimos ahora</button>
+          <button type="button" className="cp-btn cp-btn--suave" onClick={() => setConfirmaTemprano(false)}>Todavía no</button>
+        </Hoja>
+      )}
       {hoja?.tipo === 'menu' && (
         <Hoja titulo="Menú" onClose={cerrar}>
           <p className="cp-texto">Sesión de <strong>{nombreUsuario}</strong></p>

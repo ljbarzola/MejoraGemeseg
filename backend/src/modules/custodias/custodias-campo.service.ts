@@ -212,8 +212,18 @@ export class CustodiasCampoService {
     const token = tokenSesionDeCabecera(cabeceraSesion);
     const sesion = token ? await this.auth.autenticarSesion(token) : null;
     if (!sesion) return { telefonoOperaciones: null, viaje: null, sesion: null };
-    const viaje = await this.auth.viajeDePersona(sesion.companyId, sesion.cedula);
+    // 2026-12-22: el viaje que se ve es el de la sesión (no siempre el «elegido»): así el custodio con dos viajes en el día
+    // puede pasar del que terminó al siguiente. `viajes` es «Mis viajes de hoy».
+    const { lista } = await this.auth.viajesDePersona(sesion.companyId, sesion.cedula);
+    const viaje = lista.find((v) => v.id === sesion.custodiaId) ?? null;
     const cfg = await this.config.leerConfig(sesion.companyId);
+    const ids = lista.map((v) => v.id);
+    const sinFirma = ids.length
+      ? await this.prisma.$queryRaw<{ id: number }[]>`
+          SELECT "id" FROM "Custodia" WHERE "id" = ANY(${ids}::int[]) AND "companyId" = ${sesion.companyId}
+            AND "cierreSinFirmaMotivo" IS NOT NULL`
+      : [];
+    const sinFirmaIds = new Set(sinFirma.map((f) => f.id));
     return {
       telefonoOperaciones: cfg.telefonoOperaciones ?? null,
       viaje: viaje
@@ -225,8 +235,30 @@ export class CustodiasCampoService {
             cliente: (viaje.cliente ?? '').trim(),
           }
         : null,
+      viajes: lista.map((v) => {
+        const segundosParaVer = segundosParaVerDetalle(v.estado, v.fechaHoraSalida, cfg.horasDetalleCampo);
+        const oculto = segundosParaVer > 0;
+        return {
+          id: v.id,
+          numeroGuia: v.numeroGuia,
+          tipo: v.tipoCustodia,
+          estado: v.estado,
+          cliente: (v.cliente ?? '').trim(),
+          // Muy antes de la salida no se dice la hora (misma regla que el detalle del viaje).
+          fechaHoraSalida: oculto ? null : (v.fechaHoraSalida?.toISOString() ?? null),
+          fechaHoraLlegada: v.fechaHoraLlegada?.toISOString() ?? null,
+          cerradoSinFirma: sinFirmaIds.has(v.id),
+          verDesdeEnSegundos: segundosParaVer,
+        };
+      }),
       sesion: { nombre: sesion.nombre, rol: sesion.rol },
     };
+  }
+
+  /** «Pasar a mi siguiente viaje»: la sesión sigue igual y apunta al viaje elegido (que debe ser uno de los suyos). */
+  cambiarViaje(sesion: SesionAutenticada, cuerpo: unknown) {
+    const id = esObjeto(cuerpo) ? cuerpo.custodiaId : undefined;
+    return this.auth.cambiarViaje(sesion, id);
   }
 
   private async cargarViaje(sesion: SesionAutenticada) {
@@ -242,7 +274,7 @@ export class CustodiasCampoService {
     // Un viaje de antes de la guía digital muestra su carga desde las columnas de siempre.
     const guia = guiaConCargaDeColumnas((esObjeto(v.guia) ? v.guia : {}) as GuiaCustodia, tipo, v);
 
-    const [ruta, cfg, firmaMomento, campos, eventos, fotos, firmas] = await Promise.all([
+    const [ruta, cfg, firmaMomento, campos, eventos, fotos, firmas, sinFirmaFilas] = await Promise.all([
       this.guias.rutaDeViaje(sesion.companyId, v.rutaId),
       this.config.leerConfig(sesion.companyId),
       this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId, String(v.tipoCustodia)),
@@ -275,7 +307,11 @@ export class CustodiasCampoService {
       this.prisma.$queryRaw<{ momento: string; nombre: string; cargo: string | null; firmadaEn: Date }[]>`
         SELECT "momento", "nombre", "cargo", "firmadaEn" FROM "CustodiaFirma"
         WHERE "custodiaId" = ${v.id} ORDER BY "firmadaEn" ASC`,
+      this.prisma.$queryRaw<{ motivo: string | null }[]>`
+        SELECT "cierreSinFirmaMotivo" AS "motivo" FROM "Custodia" WHERE "id" = ${v.id} AND "companyId" = ${sesion.companyId}`,
     ]);
+    // Si la llegada se cerró sin la firma del cliente, el celular lo dice en el resumen del viaje terminado.
+    const cerradoSinFirmaMotivo = String(v.estado) === 'LLEGO' ? (sinFirmaFilas[0]?.motivo ?? null) : null;
 
     // M-087: muy antes de la salida el celular no recibe la ruta, el contenedor ni la hora (solo guía, cliente y personal).
     const segundosParaVer = segundosParaVerDetalle(String(v.estado), v.fechaHoraSalida, cfg.horasDetalleCampo);
@@ -426,6 +462,7 @@ export class CustodiasCampoService {
         .filter((e) => e.tipo === 'PUNTO' && !e.puntoId)
         .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto, ocurridoEn: e.ocurridoEn })),
       soloLectura: v.estado === 'LLEGO' || v.estado === 'ANULADO',
+      cerradoSinFirmaMotivo,
       seguimiento,
     };
   }

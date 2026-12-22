@@ -52,8 +52,8 @@ const ETIQUETA: Record<ClaveNum, string> = {
   intervalo: 'Marcar cada',
   auto: 'Ubicación automática cada',
   tolerancia: 'Tolerancia',
-  paradaMin: 'Minutos quieto',
-  paradaRadio: 'Radio de «quieto»',
+  paradaMin: 'Minutos sin moverse',
+  paradaRadio: 'Distancia para contar como «sin moverse»',
   puntoRadio: 'Radio de un punto de la ruta',
   horasDetalle: 'Mostrar el viaje desde',
 };
@@ -221,15 +221,15 @@ export default function SeguimientoConfig({
           <div className="seguimiento-fila">
             <CampoNumero
               id="seg-auto" clave="auto" valor={form.auto} onChange={(v) => poner({ auto: v })}
-              soloLectura={soloLectura} unidad="minutos" ejemplo="5" ayuda="Punto automático del mapa. En producción mínimo 2."
+              soloLectura={soloLectura} unidad="minutos" ejemplo="5" ayuda="Cada cuántos minutos el celular manda su ubicación al mapa. Lo menos que se puede poner es 2."
             />
             <CampoNumero
               id="seg-paradaMin" clave="paradaMin" valor={form.paradaMin} onChange={(v) => poner({ paradaMin: v })}
-              soloLectura={soloLectura} unidad="minutos" ejemplo="10" ayuda="Quieto más de esto: se pregunta «¿Estás detenido?»."
+              soloLectura={soloLectura} unidad="minutos" ejemplo="10" ayuda="Si el vehículo no se mueve durante este tiempo, el celular pregunta «¿Estás detenido?»."
             />
             <CampoNumero
               id="seg-paradaRadio" clave="paradaRadio" valor={form.paradaRadio} onChange={(v) => poner({ paradaRadio: v })}
-              soloLectura={soloLectura} unidad="metros" ejemplo="150" ayuda="Dentro de este radio cuenta como quieto."
+              soloLectura={soloLectura} unidad="metros" ejemplo="150" ayuda="Si el celular se mueve menos que esta distancia, se considera que el vehículo sigue en el mismo lugar."
             />
             <CampoNumero
               id="seg-puntoRadio" clave="puntoRadio" valor={form.puntoRadio} onChange={(v) => poner({ puntoRadio: v })}

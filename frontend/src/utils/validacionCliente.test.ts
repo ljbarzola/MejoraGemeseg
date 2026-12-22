@@ -10,10 +10,10 @@ describe('validación de clientes de Custodias', () => {
   it('rechaza el RUC «abc123» y los de largo equivocado', () => {
     expect(problemaRuc('abc123')).toMatch(/solo números/);
     expect(problemaRuc('099999999')).toMatch(/Faltan o sobran/);
-    expect(problemaRuc('17900123450010')).toMatch(/Faltan o sobran/);
+    expect(problemaRuc('09123456750010')).toMatch(/Faltan o sobran/);
   });
   it('acepta un RUC de 13 números con establecimiento 001', () => {
-    expect(problemaRuc('1790012345001')).toBeNull();
+    expect(problemaRuc('0912345675001')).toBeNull();
     expect(problemaRuc('1790012345 001')).toBeNull();
   });
   it('rechaza provincia fuera de rango y terminación 000', () => {

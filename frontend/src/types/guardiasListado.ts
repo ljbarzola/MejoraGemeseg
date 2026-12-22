@@ -25,6 +25,8 @@ export interface GuardiaListado {
   puestos: string[];
   /** Ya tiene PIN para la app del guardia. */
   tienePin: boolean;
+  /** Ya tiene PIN para la app de Custodias (el de «Configuración › Custodios con PIN»). */
+  tienePinCustodia?: boolean;
 }
 
 export interface ResultadoSembrado {

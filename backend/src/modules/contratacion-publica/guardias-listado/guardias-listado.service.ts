@@ -38,6 +38,8 @@ export interface OpGuardiaFila {
   creadoEn: Date;
   puestos: string[];
   tienePin: boolean;
+  /** Tiene PIN para la app de Custodias (el mismo dato de «Configuración › Custodios con PIN»). */
+  tienePinCustodia: boolean;
 }
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -134,7 +136,8 @@ export class GuardiasListadoService implements OnModuleInit {
                WHERE ps."companyId" = g."companyId"
                  AND ((g."cedula" IS NOT NULL AND pg."cedula" = g."cedula")
                       OR (g."cedula" IS NULL AND lower(btrim(pg."nombreGuardia")) = lower(btrim(g."nombre"))))) AS "puestos",
-             (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "GuardiaPin" p WHERE p."companyId" = g."companyId" AND p."cedula" = g."cedula")) AS "tienePin"
+             (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "GuardiaPin" p WHERE p."companyId" = g."companyId" AND p."cedula" = g."cedula")) AS "tienePin",
+             (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "CustodiaPin" cp WHERE cp."companyId" = g."companyId" AND cp."cedula" = upper(regexp_replace(g."cedula", '\\s+', '', 'g')))) AS "tienePinCustodia"
         FROM "OpGuardia" g
         LEFT JOIN "RrhhMotivoSalida" mo ON mo."id" = g."motivoSalidaId" AND mo."companyId" = g."companyId"
        WHERE g."companyId" = ${companyId} AND (g."areaOrg" = 'SEGURIDAD' OR g."esCustodio" = true)

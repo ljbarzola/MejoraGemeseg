@@ -242,7 +242,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
             ) : (
               <>
                 <p className="cp-texto">Quien recibe la carga puede ser cualquier persona: anota su nombre (y su cargo si lo dice) y pídele que firme con el dedo.</p>
-                <FirmaCampos ref={firma} formulario="llegada-firma" quien="recibe" onEstado={setEstadoFirma} />
+                <FirmaCampos ref={firma} formulario="llegada-firma" quien="recibe" onEstado={setEstadoFirma} opcional={!viaje.firmaObligatoria} />
               </>
             )}
           </section>

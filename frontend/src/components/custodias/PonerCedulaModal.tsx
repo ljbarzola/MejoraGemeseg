@@ -91,7 +91,7 @@ export default function PonerCedulaModal({
           value={cedula}
           // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
           onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
-          placeholder="Ej: 0912345678"
+          placeholder="Ej: 0912345675"
           maxLength={20}
           autoComplete="off"
           aria-invalid={!!problema}

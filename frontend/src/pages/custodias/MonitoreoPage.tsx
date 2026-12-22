@@ -23,7 +23,7 @@ import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
 import { desbloquearSonido, probarSonido, useEstadoSonido } from '../../utils/alertaSonora';
 import { fechaHoraEC, horaEC, telefonoLlamable } from '../../utils/formatoCampo';
 import {
-  COLOR_ESTADO_MARCACION, ETIQUETA_ESTADO_MARCACION, avisoPermiso, estadoDeMarcacion, haceDeIso, minutosSegundos,
+  COLOR_ESTADO_MARCACION, ETIQUETA_ESTADO_MARCACION, avisoPermiso, duracionCorta, estadoDeMarcacion, haceDeIso, minutosSegundos,
   type EstadoMarcacion,
 } from '../../utils/monitoreoCustodias';
 import { ETIQUETA_ALERTA, type ViajeMonitoreo } from '../../types/custodiaSeguimiento';
@@ -72,7 +72,7 @@ function estadoSalida(v: ViajePorSalir & { minutosParaSalir: number }): EstadoSa
   if (v.alertaAbierta) return 'SIN_INICIAR';
   return v.minutosParaSalir > 0 ? 'POR_SALIR' : 'HORA_PASADA';
 }
-const textoTiempo = (m: number) => (m > 0 ? `en ${m} min` : m === 0 ? 'es ahora' : `hace ${-m} min`);
+const textoTiempo = (m: number) => (m > 0 ? `en ${duracionCorta(m)}` : m === 0 ? 'es ahora' : `hace ${duracionCorta(-m)}`);
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cliente', label: 'Cliente' },
@@ -487,13 +487,13 @@ export default function MonitoreoPage() {
                         className={`monitoreo-fila monitoreo-fila--${v.estado.toLowerCase().replace('_', '-')}${seleccionado === v.custodiaId ? ' monitoreo-fila--elegida' : ''}`}
                         onClick={() => setSeleccionado(v.custodiaId)}
                       >
-                        <td>
+                        <td data-col="guia">
                           <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSeleccionado(v.custodiaId); void abrirDetalle(v.custodiaId); }}>
                             {v.numeroGuia}
                           </a>
                         </td>
-                        {visibles.map((k) => <td key={k}>{celda(k, v)}</td>)}
+                        {visibles.map((k) => <td key={k} data-col={k} data-etiqueta={COLUMNAS.find((c) => c.key === k)?.label}>{celda(k, v)}</td>)}
                       </tr>
                     )),
                   ];
@@ -505,7 +505,7 @@ export default function MonitoreoPage() {
       </div>
 
       {(datos?.sinFirma ?? []).length > 0 && (
-        <section className="admin-section monitoreo-bloque" aria-label="Llegaron sin firma del cliente" style={{ marginBottom: 16 }}>
+        <section className="admin-section monitoreo-bloque" aria-label="Llegaron sin firma del cliente" style={{ marginTop: 28, marginBottom: 16 }}>
           <h3 className="monitoreo-bloque-titulo">Llegaron sin firma del cliente ({datos!.sinFirma!.length})</h3>
           <p style={{ margin: '0 0 8px', fontSize: 13, color: '#718096' }}>El custodio cerró la llegada con un motivo porque el cliente no firmó (últimas 48 h). Revísalo con el cliente si hace falta.</p>
           <ul className="monitoreo-alertas">
