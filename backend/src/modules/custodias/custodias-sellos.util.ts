@@ -62,23 +62,12 @@ export function normalizarTiposSello(valor: unknown): string[] {
 
 // ───────────────────────────── Sellos efectivos ─────────────────────────────
 
-export type EstadoSello =
-  /** Lo escribió la oficina y el custodio todavía no lo vio. */
-  | 'POR_CONFIRMAR'
-  /** Lo escribió la oficina y el custodio lo confirmó tal cual. */
-  | 'CONFIRMADO'
-  /** Lo escribió la oficina y el custodio lo cambió. */
-  | 'CORREGIDO'
-  /** Lo registró el custodio. */
-  | 'CUSTODIO';
-
 export interface SelloEfectivo {
   id: string;
   tipo: string;
   numero: string;
   contenedor: number | null;
   fotoUuid: string | null;
-  estado: EstadoSello;
   registradoPor: string | null;
 }
 
@@ -144,18 +133,16 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
     const propio = porId.get(d.id);
     usados.add(d.id);
     if (!propio) {
-      salida.push({ id: d.id, tipo: d.tipo, numero: d.numero, contenedor: d.contenedor, fotoUuid: null, estado: 'POR_CONFIRMAR', registradoPor: null });
+      salida.push({ id: d.id, tipo: d.tipo, numero: d.numero, contenedor: d.contenedor, fotoUuid: null, registradoPor: null });
       continue;
     }
     if (propio.eliminado) continue;
-    const igual = propio.tipo === d.tipo && propio.numero === d.numero && propio.contenedor === d.contenedor;
     salida.push({
       id: propio.id,
       tipo: propio.tipo,
       numero: propio.numero,
       contenedor: contenedorValido(propio.contenedor),
       fotoUuid: propio.fotoUuid ?? null,
-      estado: igual ? 'CONFIRMADO' : 'CORREGIDO',
       registradoPor: propio.registradoPor ?? null,
     });
   }
@@ -167,9 +154,6 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
       numero: s.numero,
       contenedor: contenedorValido(s.contenedor),
       fotoUuid: s.fotoUuid ?? null,
-      // Con `campoId` nació de uno de la oficina que ya no está en el viaje: se conserva como confirmado.
-      // Con `origen` lo escribió la oficina en el formulario: por confirmar hasta que el custodio lo revise.
-      estado: s.origen === 'OFICINA' ? (s.revision ?? 'POR_CONFIRMAR') : s.campoId ? 'CONFIRMADO' : 'CUSTODIO',
       registradoPor: s.registradoPor ?? null,
     });
   }
@@ -210,7 +194,7 @@ export function conservarSellos(previa: GuiaCustodia | null | undefined, nConten
 /**
  * Los sellos que manda el formulario de la oficina (2026-12-09): la lista COMPLETA de sellos del viaje, cada uno con su
  * tipo, su número (opcional) y el contenedor donde va. Lo que ya tenían los sellos guardados (foto, quién lo registró,
- * si el custodio lo confirmó) se conserva por `id`; un sello nuevo queda «de la oficina, por confirmar».
+ * si el custodio lo corrigió) se conserva por `id`. Un sello de la oficina es un sello normal: nadie espera confirmación.
  */
 export function normalizarSellosOficina(
   entrada: unknown,

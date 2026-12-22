@@ -517,9 +517,6 @@ function PantallaViajeInterna({
     <TarjetaCarga
       vista={vista} ocupado={ocupado}
       onAbrir={(carga) => { setMensaje(''); setHoja({ tipo: 'carga', carga }); }}
-      onConfirmarOficina={(sellos) => {
-        void hacer(() => acciones.onCarga(sellos.map((s) => ({ op: 'SELLO' as const, id: s.id, tipo: s.tipo, numero: s.numero, contenedor: s.contenedor })), null));
-      }}
     />
   );
 

@@ -3,7 +3,7 @@ import { Camera, ChevronRight, Package, Plus, Tag } from 'lucide-react';
 import type { CambioGuia, OperacionCarga } from '../../types/custodiaCampo';
 import {
   MAX_CONTENEDORES, MAX_HACIENDAS, MAX_NUMERO_SELLO, MAX_SELLOS, MAX_TIPO_SELLO, TIPOS_SELLO_DEFECTO,
-  type CampoGuia, type EstadoSello, type SelloGuia, type ValorCampo,
+  type CampoGuia, type SelloGuia, type ValorCampo,
 } from '../../types/custodiaGuia';
 import { nuevoUuid } from '../../utils/colaCampo';
 import { camposDeContenedor, camposDeHacienda, vacio } from '../../utils/guiaCampo';
@@ -38,12 +38,6 @@ export type GuardarCarga = (
 
 const MARCA_OTRO = '__otro__';
 
-const CHIP_ESTADO: Partial<Record<EstadoSello, { texto: string; clase: string }>> = {
-  POR_CONFIRMAR: { texto: 'De la oficina · por confirmar', clase: 'cp-chip cp-chip--aviso' },
-  CONFIRMADO: { texto: 'Confirmado', clase: 'cp-chip cp-chip--ok' },
-  CORREGIDO: { texto: 'Corregido', clase: 'cp-chip cp-chip--ok' },
-};
-
 /** La hacienda (o el contenedor) `i` tiene campos obligatorios sin llenar. */
 function faltaCampos(vista: VistaViaje, i: number, bloque: 'HACIENDA' | 'CONTENEDOR' = 'HACIENDA'): boolean {
   const { campos, valores } = (bloque === 'HACIENDA' ? camposDeHacienda : camposDeContenedor)(vista.viaje.tipo, vista.viaje.campos ?? [], vista.guia, i);
@@ -59,29 +53,25 @@ export function dondeVaElSello(s: Pick<SelloGuia, 'contenedor'>, contenedores: {
 
 // ───────────────────────────── La tarjeta de la pantalla ─────────────────────────────
 
-export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
+export function TarjetaCarga({ vista, ocupado, onAbrir }: {
   vista: VistaViaje;
   ocupado: boolean;
   onAbrir: (h: HojaCarga) => void;
-  onConfirmarOficina: (sellos: SelloGuia[]) => void;
 }) {
   const tipo = vista.viaje.tipo;
   const contenedores = vista.guia.contenedores ?? [];
   const haciendas = vista.guia.haciendas ?? [];
   const sellos = vista.guia.sellos ?? [];
-  const porConfirmar = sellos.filter((s) => s.estado === 'POR_CONFIRMAR');
   const conFoto = (s: SelloGuia) => !!s.fotoUuid;
   // Cada sello va dentro de su contenedor. Los viejos que no se pueden ubicar (varios contenedores) salen aparte, sin perderse.
   const sellosDe = (i: number) => sellos.filter((s) => s.contenedor === i);
   const sinAsignar = sellos.filter((s) => s.contenedor === null || s.contenedor === undefined || s.contenedor >= contenedores.length);
   const filaSello = (s: SelloGuia) => {
-    const chip = CHIP_ESTADO[s.estado];
     return (
       <button key={s.id} type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'sello', id: s.id })}>
         <Tag size={22} aria-hidden="true" />
         <span className="cp-fila-info">
           <strong>{s.numero ? `${s.tipo} · ${s.numero}` : `${s.tipo} · sin número`}</strong>
-          {chip && <span className={chip.clase}>{chip.texto}</span>}
         </span>
         {conFoto(s) && <Camera size={20} color="#15803d" aria-label="Tiene foto" />}
         <ChevronRight size={20} aria-hidden="true" />
@@ -93,17 +83,11 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
   return (
     <section className="cp-card" id="carga-sellos">
       <h2>{titulo}</h2>
-      <p className="cp-texto">Anota lo que ves en la carga. Lo que la oficina ya escribió aparece lleno: corrígelo si no coincide.</p>
+      <p className="cp-texto">Anota lo que ves en la carga. Si un dato ya aparece lleno y está mal, tócalo y corrígelo; si falta algo, agrégalo.</p>
 
       {tipo === 'PUERTO' && (
         <div className="cp-lista">
           <h3>Contenedores ({contenedores.length} de {MAX_CONTENEDORES})</h3>
-          {porConfirmar.length > 0 && (
-            <div className="cp-msg cp-msg--aviso" role="status">
-              La oficina ya anotó {porConfirmar.length === 1 ? '1 sello' : `${porConfirmar.length} sellos`}. Revisa que coincidan con lo que ves en cada contenedor.
-              <div><button type="button" disabled={ocupado} onClick={() => onConfirmarOficina(porConfirmar)}>Coinciden, confirmar</button></div>
-            </div>
-          )}
           {contenedores.map((c, i) => {
             const delContenedor = sellosDe(i);
             return (
@@ -203,7 +187,6 @@ export function HojaSello({ vista, id, contenedorInicial, onClose, onGuardar, on
     // Cada sello va dentro de un contenedor.
     ...(contenedores.length > 0 && contenedor === '' ? ['el contenedor'] : []),
   ];
-  const sinCambios = !!sello && !foto && tipoFinal === sello.tipo && numero.trim() === sello.numero && (contenedor === '' ? null : Number(contenedor)) === sello.contenedor;
   const urlFotoActual = sello?.fotoUuid ? vista.fotos.find((f) => f.uuid === sello.fotoUuid)?.url ?? null : null;
 
   async function guardar() {
@@ -237,14 +220,11 @@ export function HojaSello({ vista, id, contenedorInicial, onClose, onGuardar, on
     }
   }
 
-  const titulo = !sello ? 'Agregar sello' : sello.estado === 'POR_CONFIRMAR' ? 'Sello de la oficina' : 'Sello';
-  const boton = !sello ? 'Guardar sello' : sello.estado === 'POR_CONFIRMAR' && sinCambios ? 'Confirmar sello' : 'Guardar cambios';
+  const titulo = !sello ? 'Agregar sello' : 'Sello';
+  const boton = !sello ? 'Guardar sello' : 'Guardar cambios';
 
   return (
     <Hoja titulo={titulo} onClose={onClose} bloqueada={guardando}>
-      {sello?.estado === 'POR_CONFIRMAR' && (
-        <div className="cp-msg cp-msg--aviso">La oficina anotó este sello. Compáralo con el que ves: si coincide, confírmalo; si no, corrígelo.</div>
-      )}
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <AvisoBorrador control={control} />
 

@@ -216,22 +216,15 @@ function Fotos({ fotos, eventos }: { fotos: FotoRecorrido[]; eventos: EventoReco
   );
 }
 
-const ESTADO_SELLO: Record<string, { texto: string; color: string; fondo: string }> = {
-  POR_CONFIRMAR: { texto: 'Por confirmar', color: '#78350f', fondo: '#fef3c7' },
-  CONFIRMADO: { texto: 'Confirmado en campo', color: '#14532d', fondo: '#dcfce7' },
-  CORREGIDO: { texto: 'Corregido en campo', color: '#14532d', fondo: '#dcfce7' },
-  CUSTODIO: { texto: 'Anotado en campo', color: '#1e3a5f', fondo: '#e0e7ff' },
-};
 
 /**
- * Tarjetas de sellos (los de la oficina y los que anotó el custodio, con su estado y la foto si la hay). Se usan DENTRO de
+ * Tarjetas de sellos (con su foto si la hay). Se usan DENTRO de
  * cada contenedor del detalle del viaje (2026-12-22); ya no hay una sección «Sellos» aparte.
  */
 export function SellosCards({ sellos }: { sellos: SelloRecorrido[] }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
       {sellos.map((s) => {
-        const e = ESTADO_SELLO[s.estado] ?? ESTADO_SELLO.CUSTODIO;
         return (
           <div key={s.id} style={{ display: 'flex', gap: 10, padding: 8, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
             {s.fotoId !== null && (
@@ -240,7 +233,6 @@ export function SellosCards({ sellos }: { sellos: SelloRecorrido[] }) {
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>{s.tipo}</div>
               <div style={{ fontSize: '0.9rem', fontWeight: 700, overflowWrap: 'anywhere', ...(s.numero ? {} : { color: '#a0aec0', fontWeight: 500 }) }}>{s.numero || 'Sin número'}</div>
-              <span style={{ display: 'inline-block', marginTop: 3, padding: '0 7px', borderRadius: 999, background: e.fondo, color: e.color, fontSize: '0.68rem', fontWeight: 700 }}>{e.texto}</span>
             </div>
           </div>
         );
