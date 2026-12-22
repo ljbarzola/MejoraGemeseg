@@ -259,3 +259,12 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Unidad de precio:** `useUnidadPrecio` = cómo se VEN los precios (preferencia por usuario `columnas:cacao-unidad-precio`), `useUnidadEscritura` = unidad de un formulario. `SelectorUnidadPrecio` en Recepciones, Lotes y Embarques; la liquidación usa la de escritura.
 - Estados: «En aprobación» (liquidación PENDING, `porAprobarKg`/`valorEnAprobacion`), «Excluida» (antes «No liquidar» como estado).
 - Gerente: sigue viendo Administración y Permisos (decisión de Leidy de la ronda 5); no se cambió.
+
+### Ronda 9 (2026-12-22)
+- **Liquidación al centésimo:** `calcularLoteLiquidacion` guarda el peso pagable redondeado a 2 decimales y los descuentos = bruto − pagable (antes 4 decimales y descuentos sumados). Mismo cálculo en `SettlementForm.getLotBreakdown`. Liquidaciones viejas no se reescribieron; el detalle muestra descuentos = bruto − neto ya redondeados.
+- `formatKg` muestra siempre 2 decimales fijos («884.50 kg»); pesadas del lote y neto de la recepción también.
+- **Precio en la unidad pactada:** `unidadPactada`/`precioPactadoPartes` en `precioUnidad.tsx`: si el $/kg es redondo al centavo se pactó por kilo y se muestra «$4.40/kg ≈ $199.58/qq»; si lo redondo es el $/qq, al revés. Detalle y formulario de liquidación.
+- **Fijaciones:** la fijación nace FIJADA en un paso; `GET /cacao/price-fixings/por-fijar` = lotes abiertos con precio provisional, sin liquidar, sin fijación vigente y de calidad sin precio fijo. El servidor rechaza fijar lotes liquidados/pagados/por aprobar. Vistas Por fijar / Fijadas / Borradas / Todas, selector $/qq–$/kg, un solo botón de ICE. El panel («por fijar») se calcula con la misma regla desde los lotes (ya no hay fijaciones OPEN nuevas). La fijación del LOTE-48 (pagado) quedó borrada con motivo.
+- **Tablas:** `cc-tabla` usa `table-layout: auto` (los anchos son preferencia, no tope): ninguna columna queda bajo la de Acciones fija.
+- **RUC:** aviso ámbar no bloqueante de dígito verificador (módulo 11) en sociedades/públicas; el repetido sale bajo el campo al escribir. Solo front.
+- Desplegables nativos → `SelectorCacao` (modo `sinBusqueda`); «Anular recepción» apagado si está liquidada; Proveedores con title/aria-label; kárdex en celular a dos columnas.

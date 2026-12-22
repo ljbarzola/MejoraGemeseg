@@ -65,13 +65,13 @@ const STEPS = [
     title: 'Fijación de precio',
     description: 'Registro del precio que acordaste con el proveedor para un lote comprado a precio provisional. Es informativo: sirve para controlar cuánto cacao tienes sin fijar, pero no cambia el costo del lote ni lo que se paga.',
     details: [
-      { label: 'Tabla de exposición', desc: 'Muestra las fijaciones registradas por lote, junto con el precio de referencia del día y la fecha límite. Una fijación abierta cuenta como cacao pendiente de fijar.' },
-      { label: 'Cómo registrar', desc: 'Elige el lote y escribe el precio fijado por kilo (mayor a cero y de hasta $30/kg). El precio ICE y el diferencial se guardan como referencia. Un lote ya fijado no se ofrece otra vez: edita su fijación. Se rechaza repetir la misma fijación (mismo lote y mismo precio).' },
+      { label: 'Exposición abierta', desc: 'Los lotes comprados a precio provisional que todavía no tienen precio definitivo: su valor puede subir o bajar. Arriba eliges ver «Por fijar», «Fijadas», «Borradas» o «Todas».' },
+      { label: 'Cómo fijar', desc: 'Pulsa «Nueva fijación», elige el lote y escribe el precio definitivo en $/qq o $/kg: queda fijado en ese mismo paso. Solo se ofrecen lotes con precio provisional que todavía no se liquidan; un lote liquidado o pagado ya no se puede fijar. El precio ICE y el diferencial se guardan como referencia.' },
       { label: 'Qué NO hace', desc: 'La fijación no cambia el costo del lote, ni lo que se paga en la liquidación, ni el kárdex, ni la ganancia de los embarques. La liquidación se paga al precio que tiene el lote desde la recepción; si el precio fijado es distinto, la pantalla de liquidación te lo avisa para que lo revises antes de aprobar.' },
       { label: 'Corregir', desc: 'Si te equivocaste, edita la fijación o bórrala desde el menú «⋯» de su fila (solo administradores): pide un motivo y queda registrada como «Borrada». Borrar una fijación no mueve dinero.' },
     ],
     path: '/cacao/price-fixings',
-    tip: 'Monitorea la tabla de exposición regularmente. Los lotes con fecha límite cercana son prioridad.',
+    tip: 'Fija el precio antes de liquidar el lote: después de liquidarlo ya no se puede.',
   },
   {
     num: 5,

@@ -333,8 +333,9 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
     .map(({ sl, index }) => ({ breakdown: getLotBreakdown(sl), index }))
     .filter((x) => x.breakdown);
 
-  const totalDiscountKg = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.totalDiscountKg || 0), 0);
-  const totalNetWeight = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.netWeightAfterDiscount || 0), 0);
+  // Descuentos = bruto − neto ya redondeados (ronda 9): neto + descuentos = bruto se ve exacto.
+  const totalNetWeight = round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.netWeightAfterDiscount || 0), 0));
+  const totalDiscountKg = round2(round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.grossWeight || 0), 0)) - totalNetWeight);
   const totalAmount = round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.lotAmount || 0), 0));
 
   // Avisos por lote (no bloquean): descuento menor al medido y precio fijado distinto del liquidado.
@@ -450,11 +451,11 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
   const totalCalificacionKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.ratingDiscountKg || 0), 0));
   const pctDe = (kg: number) => (totalPesoLotes > 0 ? (kg / totalPesoLotes) * 100 : 0);
   /** «12.5 kg» (sin signo, igual que en el detalle de la liquidación), o «0 kg» cuando no hay descuento. */
-  const kgTxt = (kg: number, dec = 1) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatKg(kg, dec)}` : '0 kg');
+  const kgTxt = (kg: number, dec = 2) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatKg(kg, dec)}` : '0 kg');
 
   const resumen = (
     <>
-      <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatKg(totalNetWeight, 1)}` : '—'} />
+      <ResumenItem etiqueta="Peso neto" valor={hayCifras ? `${formatKg(totalNetWeight)}` : '—'} />
       <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgTxt(totalDiscountKg) : '—'} />
       <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
     </>
@@ -641,7 +642,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <span className="cp-celda-pie">{formatNum(b.grossWeight > 0 ? (b.totalDiscountKg / b.grossWeight) * 100 : 0)}%</span>
                           </td>
                           <td className="cc-num" data-etq="Neto">
-                            <strong>{formatKg(b.netWeightAfterDiscount, 1)}</strong>
+                            <strong>{formatKg(b.netWeightAfterDiscount)}</strong>
                           </td>
                           <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
                           <td className="cp-celda-accion">
@@ -662,7 +663,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                           <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>
                           <td className="cp-tfoot-vacio" aria-hidden />
                           <td className="cc-num" data-etq="Descontado">{kgTxt(totalDiscountKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalDiscountKg))}%</span></td>
-                          <td className="cc-num" data-etq="Neto">{formatKg(totalNetWeight, 1)}</td>
+                          <td className="cc-num" data-etq="Neto">{formatKg(totalNetWeight)}</td>
                           <td className="cc-num" data-etq="Subtotal">{formatMoney(totalAmount)}</td>
                           <td aria-hidden />
                         </tr>

@@ -34,6 +34,14 @@ export class CacaoPriceFixingsController {
     return this.service.findAll(req.user.companyId);
   }
 
+  /** Lotes con precio provisional y sin liquidar: la «Exposición abierta» y la lista de «Nueva fijación». */
+  @Get('por-fijar')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO_PAGOS', 'view')
+  porFijar(@Req() req: any) {
+    return this.service.porFijar(req.user.companyId);
+  }
+
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)

@@ -7,12 +7,13 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatDateEc } from '../utils';
-import { errorIdentificacion, esPaisExterior, mensajeIdentificacionRepetida, registroConIdentificacion, repetidaDelServidor } from '../identificacion';
+import { avisoDigitoVerificador, errorIdentificacion, esPaisExterior, mensajeIdentificacionRepetida, registroConIdentificacion, repetidaDelServidor } from '../identificacion';
 import { getUser } from '../../../services/auth.service';
 import { Trash2, Pencil, Plus } from 'lucide-react';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 import { useTablaCacao } from '../useTablaCacao';
 import SoloConPagos from '../SoloConPagos';
+import SelectorCacao from '../SelectorCacao';
 
 const FORM_VACIO = { name: '', country: 'Ecuador', contact: '', email: '', phone: '', idType: 'RUC', idNumber: '' };
 
@@ -73,7 +74,11 @@ function ClientsPageContenido() {
   const repetido = registroConIdentificacion(clients, form.idNumber, editingId);
   // El correo se revisa al salir del campo (y al guardar): se marca en el propio campo, sin cambiar el alto del formulario.
   const errorCorreo = form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim()) ? 'Escribe un correo válido, por ejemplo nombre@empresa.com.' : '';
-  const avisoRepetido = repetido ? `${mensajeIdentificacionRepetida(form.idType, repetido.name)}.` : '';
+  const avisoRepetido = repetido ? mensajeIdentificacionRepetida(form.idType, repetido.name).replace(/\.?$/, '.') : '';
+  // Lo repetido se avisa apenas se escribe el número completo (con la lista ya cargada), sin esperar a salir del campo; el formato, al salir.
+  const errorCampoId = errorIdServidor || avisoRepetido || (idTocado && errorId) || '';
+  // RUC de sociedad con dígito verificador que no coincide: solo aviso ámbar, no impide guardar.
+  const avisoDigito = errorId || errorCampoId ? '' : avisoDigitoVerificador(form.idType, form.idNumber, exterior);
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
@@ -216,15 +221,12 @@ function ClientsPageContenido() {
                 <input id="cli-pais" type="text" maxLength={80} autoComplete="off" placeholder="Ej.: Ecuador" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="cli-idtipo" ancho={4}>
-                <select id="cli-idtipo" className="select-flecha" value={form.idType} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idType: e.target.value }); }}>
-                  <option value="RUC">RUC</option>
-                  <option value="CEDULA">Cédula</option>
-                  <option value="PASAPORTE">Pasaporte</option>
-                  <option value="OTRO">Otro</option>
-                </select>
+                <SelectorCacao id="cli-idtipo" sinBusqueda value={form.idType} aria-label="Tipo de identificación"
+                  options={[{ value: 'RUC', label: 'RUC' }, { value: 'CEDULA', label: 'Cédula' }, { value: 'PASAPORTE', label: 'Pasaporte' }, { value: 'OTRO', label: 'Otro' }]}
+                  onChange={(v) => { setErrorIdServidor(''); setForm({ ...form, idType: String(v) || 'RUC' }); }} />
               </Campo>
-              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={avisoGuardadoMal ? `${avisoGuardadoMal} Así estaba guardado: corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.` : exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={errorIdServidor || (idTocado && (errorId || avisoRepetido))}>
-                <input id="cli-idnumero" type="text" className={errorIdServidor || (idTocado && (errorId || avisoRepetido)) ? 'input-error' : undefined} aria-invalid={!!(errorIdServidor || (idTocado && (errorId || avisoRepetido)))} maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 1790016919001" value={form.idNumber} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') }); }} onBlur={() => setIdTocado(true)} />
+              <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={avisoGuardadoMal ? `${avisoGuardadoMal} Así estaba guardado: corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.` : exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={errorCampoId} aviso={avisoDigito}>
+                <input id="cli-idnumero" type="text" className={errorCampoId ? 'input-error' : undefined} aria-invalid={!!errorCampoId} maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 1790016919001" value={form.idNumber} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') }); }} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>

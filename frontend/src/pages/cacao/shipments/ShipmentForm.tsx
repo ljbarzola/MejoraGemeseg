@@ -284,14 +284,16 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                   <DateInput value={form.date} onChange={(v) => setField('date', v)} />
                 </Campo>
                 <Campo etiqueta="Unidad de venta" htmlFor="emb-unidad" obligatorio ancho={4} ayuda="En esta unidad escribes la cantidad de cada lote.">
-                  <select id="emb-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => cambiarUnidadVenta(e.target.value)}>
-                    <option value="KG">Kilogramos (kg)</option>
-                    <option value="TON">Toneladas (T)</option>
-                    <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(4)} kg)</option>
-                    {kgPorSaco
-                      ? <option value="SACO">Sacos ({kgPorSaco} kg)</option>
-                      : <option value="SACO" disabled>Sacos (configura el peso del saco)</option>}
-                  </select>
+                  <SelectorCacao id="emb-unidad" sinBusqueda value={form.unitOfMeasure} aria-label="Unidad de venta"
+                    options={[
+                      { value: 'KG', label: 'Kilogramos (kg)' },
+                      { value: 'TON', label: 'Toneladas (T)' },
+                      { value: 'QQ', label: 'Quintales (qq)', detalle: `100 lb = ${KG_POR_QUINTAL.toFixed(4)} kg` },
+                      kgPorSaco
+                        ? { value: 'SACO', label: 'Sacos', detalle: `${kgPorSaco} kg cada uno` }
+                        : { value: 'SACO', label: 'Sacos', deshabilitada: true, motivo: 'Configura el peso del saco' },
+                    ]}
+                    onChange={(v) => cambiarUnidadVenta(String(v))} />
                 </Campo>
                 <Campo etiqueta="Precio de venta" htmlFor="emb-precio" obligatorio ancho={4}>
                   <PrecioConUnidad id="emb-precio" valor={form.salePrice} onChange={(v) => setField('salePrice', v)} unidad={unidadPrecio} onUnidad={setUnidadPrecio} />

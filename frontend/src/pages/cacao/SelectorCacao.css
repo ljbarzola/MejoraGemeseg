@@ -16,6 +16,8 @@
 }
 .cc-selector .cc-selector-campo:focus { border-color: var(--azul-claro, #3182ce); outline: none; box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.12); }
 .cc-selector .cc-selector-campo:disabled { background: #f7fafc; color: #718096; cursor: not-allowed; }
+.cc-selector .cc-selector-campo[readonly] { cursor: pointer; }
+.cc-selector .cc-selector-campo[readonly]:disabled { cursor: not-allowed; }
 .cc-selector .cc-selector-campo.input-error { border-color: #e53e3e; }
 .cc-selector-flecha { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: #718096; pointer-events: none; }
 

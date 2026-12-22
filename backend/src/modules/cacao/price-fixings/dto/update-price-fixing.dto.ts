@@ -21,7 +21,7 @@ export class UpdatePriceFixingDto {
   @Max(100000)
   differential?: number;
 
-  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'El precio fijado admite máximo 4 decimales' })
+  @IsNumber({ maxDecimalPlaces: 10 }, { message: 'El precio fijado debe ser un número' })
   @IsPositive({ message: 'El precio fijado debe ser mayor a cero' })
   @Max(PRECIO_MAXIMO_KG, {
     message: `El precio fijado no puede superar $${PRECIO_MAXIMO_KG}/kg: revisa que no sobre un cero`,

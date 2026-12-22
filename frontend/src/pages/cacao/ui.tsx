@@ -44,14 +44,16 @@ export function Rejilla({ children }: { children: ReactNode }) {
 export type Ancho = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12;
 
 /** Un campo con su etiqueta, ayuda corta y error, dentro de la cuadrícula. */
-export function Campo({ etiqueta, htmlFor, ancho = 6, obligatorio, ayuda, error, children }: {
-  etiqueta: ReactNode; htmlFor?: string; ancho?: Ancho; obligatorio?: boolean; ayuda?: ReactNode; error?: string | false; children: ReactNode;
+export function Campo({ etiqueta, htmlFor, ancho = 6, obligatorio, ayuda, error, aviso, children }: {
+  etiqueta: ReactNode; htmlFor?: string; ancho?: Ancho; obligatorio?: boolean; ayuda?: ReactNode; error?: string | false;
+  /** Aviso que no impide guardar (ámbar, bajo el campo). Sale en lugar de la ayuda; un error lo tapa. */
+  aviso?: string | false; children: ReactNode;
 }) {
   return (
     <div className={`form-group cc-c${ancho}`}>
       <label htmlFor={htmlFor}>{etiqueta}{obligatorio && ' *'}</label>
       {children}
-      {error ? <span className="field-error">{error}</span> : ayuda ? <p className="cc-ayuda">{ayuda}</p> : null}
+      {error ? <span className="field-error">{error}</span> : aviso ? <p className="cc-ayuda cc-ayuda--aviso" role="status">{aviso}</p> : ayuda ? <p className="cc-ayuda">{ayuda}</p> : null}
     </div>
   );
 }

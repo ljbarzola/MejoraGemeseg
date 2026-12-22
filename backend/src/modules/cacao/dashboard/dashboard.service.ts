@@ -231,15 +231,17 @@ export class CacaoDashboardService {
           id: true,
           netWeight: true,
           averageCost: true,
+          quality: { select: { isFixedPrice: true } },
           receptions: {
             where: { voidedAt: null },
             select: { netWeight: true, humidity: true, impurities: true, calificacionPct: true },
           },
         },
       }),
+      // Lotes que ya tienen una fijación vigente (ronda 9: la fijación nace fijada, ya no hay fijaciones «abiertas»).
       this.prisma.cacaoPriceFixing.findMany({
-        where: { companyId, status: 'OPEN' },
-        select: { pendingWeight: true, fixedPrice: true },
+        where: { companyId, status: { not: 'VOIDED' } },
+        select: { lotId: true },
       }),
       this.prisma.cacaoPayable.findMany({
         where: { companyId, status: { notIn: ['PAID', 'CANCELLED'] } },
@@ -283,14 +285,15 @@ export class CacaoDashboardService {
       const v = valoresInv.get(l.id);
       return sum + (v && v.costoKg > 0 && v.estado !== 'LIQUIDADO' ? l.netWeight : 0);
     }, 0);
-    const openFixingKg = fixings.reduce(
-      (sum, f) => sum + (f.pendingWeight || 0),
-      0,
-    );
-    const openFixingValue = fixings.reduce(
-      (sum, f) => sum + (f.pendingWeight || 0) * (f.fixedPrice || 0),
-      0,
-    );
+    // Por fijar = lo mismo que la pantalla de Fijaciones (price-fixings.service porFijar): lotes abiertos con precio
+    // provisional, sin liquidar, sin fijación vigente y de calidad sin precio fijo. Valor a su precio provisional.
+    const conFijacion = new Set(fixings.map((f) => f.lotId));
+    const porFijar = lots.filter((l) => {
+      const v = valoresInv.get(l.id);
+      return l.netWeight > 0 && l.averageCost > 0 && !l.quality?.isFixedPrice && !conFijacion.has(l.id) && v?.estado === 'PROVISIONAL';
+    });
+    const openFixingKg = Math.round(porFijar.reduce((sum, l) => sum + l.netWeight, 0) * 10000) / 10000;
+    const openFixingValue = Math.round(porFijar.reduce((sum, l) => { const v = valoresInv.get(l.id); return sum + (v ? valorSaldo(v, l.netWeight) : 0); }, 0) * 100) / 100;
     const totalPayables = payables.reduce(
       (sum, p) => sum + (p.totalAmount - p.paidAmount),
       0,

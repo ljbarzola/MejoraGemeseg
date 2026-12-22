@@ -324,3 +324,6 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
   .modal.cc-modal > form > .modal-actions > .form-falta { max-height: 6.6em; }
 }
 .cc-inventario-linea { margin: 0 0 8px; }
+
+/* Ronda 9 (2026-12-22): un ejemplo (placeholder) más largo que el campo en el celular termina en «…» en vez de cortarse a media letra. */
+.cc-modal input:not([type='checkbox']):not([type='radio']) { text-overflow: ellipsis; }

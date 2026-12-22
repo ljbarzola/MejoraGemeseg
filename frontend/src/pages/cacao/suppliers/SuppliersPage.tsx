@@ -9,12 +9,13 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import FormModal from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import { apiErrorMessage, formatMoney, formatDateEc } from '../utils';
-import { errorIdentificacion, mensajeIdentificacionRepetida, registroConIdentificacion, repetidaDelServidor } from '../identificacion';
+import { avisoDigitoVerificador, errorIdentificacion, mensajeIdentificacionRepetida, registroConIdentificacion, repetidaDelServidor } from '../identificacion';
 import { Trash2, Pencil, Paperclip, Wallet, Upload, Plus } from 'lucide-react';
 import { getUser } from '../../../services/auth.service';
 import SupplierDocumentsModal from './SupplierDocumentsModal';
 import { useTablaCacao } from '../useTablaCacao';
 import ImportarCacaoModal from '../ImportarCacaoModal';
+import SelectorCacao from '../SelectorCacao';
 import { Seccion, Rejilla, Campo, useAvisoExito } from '../ui';
 
 const FORM_VACIO = {
@@ -90,7 +91,11 @@ export default function SuppliersPage() {
   const avisoGuardadoMal = idSinCambio ? errorIdBruto : '';
   // El servidor no deja repetir el número: se avisa al salir del campo, con la lista que ya está cargada.
   const repetido = registroConIdentificacion(suppliers, form.idNumber, editingId);
-  const avisoRepetido = repetido ? `${mensajeIdentificacionRepetida(form.idType, repetido.name)}.` : '';
+  const avisoRepetido = repetido ? mensajeIdentificacionRepetida(form.idType, repetido.name).replace(/\.?$/, '.') : '';
+  // Lo repetido se avisa apenas se escribe el número completo (con la lista ya cargada), sin esperar a salir del campo; el formato, al salir.
+  const errorCampoId = errorIdServidor || avisoRepetido || (idTocado && errorId) || '';
+  // RUC de sociedad con dígito verificador que no coincide: solo aviso ámbar, no impide guardar.
+  const avisoDigito = errorId || errorCampoId ? '' : avisoDigitoVerificador(form.idType, form.idNumber);
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
@@ -194,13 +199,13 @@ export default function SuppliersPage() {
     acciones: (s) => (
       <div className="acciones-iconos">
         {verAnticipos && (
-          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Ver anticipos (saldo ${formatMoney(s.advanceBalance)})` : 'Ver anticipos'} aria-label={`Anticipos de ${s.name}`}><Wallet size={14} /></button>
+          <button className="btn-secondary icon-btn" onClick={() => navigate(`/cacao/anticipos?proveedor=${s.id}`)} title={s.advanceBalance > 0 ? `Ver los anticipos de ${s.name} (saldo ${formatMoney(s.advanceBalance)})` : `Ver los anticipos de ${s.name}`} aria-label={`Ver los anticipos de ${s.name}`}><Wallet size={14} aria-hidden /><span className="cc-accion-texto">Anticipos</span></button>
         )}
-        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Documentos adjuntos (${s.documentCount})` : 'Documentos adjuntos'} aria-label={`Documentos de ${s.name}`}><Paperclip size={14} /></button>
+        <button className="btn-secondary icon-btn" onClick={() => setConDocumentos(s)} title={s.documentCount ? `Ver y adjuntar documentos de ${s.name} (${s.documentCount})` : `Adjuntar documentos de ${s.name}`} aria-label={`Documentos adjuntos de ${s.name}`}><Paperclip size={14} aria-hidden /><span className="cc-accion-texto">Documentos</span></button>
         {puedeEditar && (
           <>
-            <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title="Editar proveedor" aria-label={`Editar a ${s.name}`}><Pencil size={14} /></button>
-            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title="Eliminar proveedor" aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} /></button>
+            <button className="btn-secondary icon-btn" onClick={() => startEdit(s)} title={`Editar los datos de ${s.name}`} aria-label={`Editar a ${s.name}`}><Pencil size={14} aria-hidden /><span className="cc-accion-texto">Editar</span></button>
+            <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => handleDelete(s.id)} title={`Eliminar a ${s.name} (solo si no tiene movimientos)`} aria-label={`Eliminar a ${s.name}`}><Trash2 size={14} aria-hidden /><span className="cc-accion-texto">Eliminar</span></button>
           </>
         )}
       </div>
@@ -262,13 +267,12 @@ export default function SuppliersPage() {
                 <input id="prov-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Hacienda La Esperanza" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </Campo>
               <Campo etiqueta="Tipo de identificación" htmlFor="prov-idtipo" ancho={4}>
-                <select className="select-flecha" id="prov-idtipo" value={form.idType} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idType: e.target.value }); }}>
-                  <option value="">Sin especificar</option>
-                  {Object.entries(TIPOS_ID).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                <SelectorCacao id="prov-idtipo" sinBusqueda value={form.idType} placeholder="Sin especificar" vacio="Sin especificar" aria-label="Tipo de identificación"
+                  options={Object.entries(TIPOS_ID).map(([k, v]) => ({ value: k, label: v }))}
+                  onChange={(v) => { setErrorIdServidor(''); setForm({ ...form, idType: String(v) }); }} />
               </Campo>
-              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda={avisoGuardadoMal ? `${avisoGuardadoMal} Así estaba guardado: corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.` : 'No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13.'} error={errorIdServidor || (idTocado && (errorId || avisoRepetido))}>
-                <input id="prov-idnum" type="text" className={errorIdServidor || (idTocado && (errorId || avisoRepetido)) ? 'input-error' : undefined} maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') }); }} onBlur={() => setIdTocado(true)} />
+              <Campo etiqueta="Número de identificación" htmlFor="prov-idnum" ancho={8} ayuda={avisoGuardadoMal ? `${avisoGuardadoMal} Así estaba guardado: corrígelo cuando tengas el dato; mientras tanto puedes guardar lo demás.` : 'No se puede repetir entre proveedores. Cédula: 10 dígitos; RUC: 13.'} error={errorCampoId} aviso={avisoDigito}>
+                <input id="prov-idnum" type="text" className={errorCampoId ? 'input-error' : undefined} aria-invalid={!!errorCampoId} maxLength={20} autoComplete="off" placeholder="Cédula, RUC o pasaporte" value={form.idNumber} onChange={(e) => { setErrorIdServidor(''); setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') }); }} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>
@@ -302,10 +306,9 @@ export default function SuppliersPage() {
                   <input id="prov-banco" type="text" maxLength={120} autoComplete="off" placeholder="Ej.: Banco del Austro" value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} />
                 </Campo>
                 <Campo etiqueta="Tipo de cuenta" htmlFor="prov-ctatipo" ancho={4}>
-                  <select className="select-flecha" id="prov-ctatipo" value={form.bankAccountType} onChange={(e) => setForm({ ...form, bankAccountType: e.target.value })}>
-                    <option value="">Sin especificar</option>
-                    {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                  </select>
+                  <SelectorCacao id="prov-ctatipo" sinBusqueda value={form.bankAccountType} placeholder="Sin especificar" vacio="Sin especificar" aria-label="Tipo de cuenta"
+                    options={Object.entries(TIPOS_CUENTA).map(([k, v]) => ({ value: k, label: v }))}
+                    onChange={(v) => setForm({ ...form, bankAccountType: String(v) })} />
                 </Campo>
                 <Campo etiqueta="Número de cuenta" htmlFor="prov-ctanum" ancho={5}>
                   <input id="prov-ctanum" type="text" inputMode="numeric" maxLength={30} autoComplete="off" value={form.bankAccountNumber} onChange={(e) => setForm({ ...form, bankAccountNumber: e.target.value })} />
@@ -321,10 +324,9 @@ export default function SuppliersPage() {
           <Seccion titulo="Calificación">
             <Rejilla>
               <Campo etiqueta="Qué tan bueno es como proveedor" htmlFor="prov-calif" ancho={6}>
-                <select className="select-flecha" id="prov-calif" value={form.rating} onChange={(e) => setForm({ ...form, rating: e.target.value })}>
-                  <option value="">Sin calificar</option>
-                  {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{estrellas(n)} ({n} de 5)</option>)}
-                </select>
+                <SelectorCacao id="prov-calif" sinBusqueda value={form.rating} placeholder="Sin calificar" vacio="Sin calificar" aria-label="Calificación del proveedor"
+                  options={[5, 4, 3, 2, 1].map((n) => ({ value: String(n), label: `${estrellas(n)} (${n} de 5)` }))}
+                  onChange={(v) => setForm({ ...form, rating: String(v) })} />
               </Campo>
             </Rejilla>
             {editingId && (

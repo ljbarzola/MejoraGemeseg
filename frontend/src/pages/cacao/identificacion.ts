@@ -60,6 +60,21 @@ export function errorIdentificacion(tipo: string, numero: string, exterior = fal
   return '';
 }
 
+/**
+ * Aviso (no error) para un RUC de sociedad (tercer dígito 9) o de entidad pública (6) cuyo dígito verificador no coincide
+ * con el módulo 11. El SRI emite RUC nuevos que no lo cumplen, así que no se bloquea el guardado: solo se pide revisar.
+ * Devuelve '' si no aplica o si coincide. El servidor no cambia: es solo de pantalla.
+ */
+export const AVISO_DIGITO_VERIFICADOR = 'El dígito verificador no coincide; revisa el RUC';
+export function avisoDigitoVerificador(tipo: string, numero: string, exterior = false): string {
+  const n = numero.trim();
+  if (exterior || tipo !== 'RUC' || !rucValido(n)) return '';
+  const tercero = Number(n[2]);
+  if (tercero === 9) return modulo11(n, [4, 3, 2, 7, 6, 5, 4, 3, 2], 9) ? '' : AVISO_DIGITO_VERIFICADOR;
+  if (tercero === 6) return modulo11(n, [3, 2, 7, 6, 5, 4, 3, 2], 8) ? '' : AVISO_DIGITO_VERIFICADOR;
+  return '';
+}
+
 /** Nombre visible del tipo de identificación (la clave interna es «CEDULA», sin tilde). */
 export function etiquetaTipoId(tipo?: string | null): string {
   const t: Record<string, string> = { CEDULA: 'Cédula', RUC: 'RUC', PASAPORTE: 'Pasaporte', OTRO: 'Otro' };

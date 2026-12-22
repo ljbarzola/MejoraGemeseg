@@ -272,7 +272,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   El ticket llegó sin proveedor identificado
                 </Casilla>
                 <Campo etiqueta="Guía de remisión" htmlFor="rec-guia" obligatorio ancho={puntos.length > 0 ? 4 : 6} ayuda="El documento que trae el transportista o el proveedor.">
-                  <input id="rec-guia" type="text" autoComplete="off" placeholder="Ej.: TR-2026-0045" value={form.guideNumber} onChange={(e) => setField('guideNumber', e.target.value)} />
+                  <input id="rec-guia" type="text" autoComplete="off" placeholder="TR-2026-0045" value={form.guideNumber} onChange={(e) => setField('guideNumber', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Nro. de ticket" htmlFor="rec-ticket" ancho={puntos.length > 0 ? 4 : 6} ayuda="El papel que imprime la báscula. No se repite.">
                   <input id="rec-ticket" type="text" autoComplete="off" maxLength={40} placeholder="Opcional" value={form.ticketNumber} onChange={(e) => setField('ticketNumber', e.target.value)} />
@@ -328,7 +328,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Calculado
                   etiqueta={`Peso neto (${unitAbbr})`}
                   ancho={porTandas ? 4 : 3}
-                  valor={netWeightInUnit > 0 ? formatNum(netWeightInUnit) : '—'}
+                  valor={netWeightInUnit > 0 ? formatNum(netWeightInUnit, 2, true) : '—'}
                 />
                 {isNotKg && (
                   <div className="cc-nota cc-c12">
@@ -350,7 +350,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                           <span className="cc-fila-n">{i + 1}</span>
                           <input type="number" inputMode="decimal" step="0.0001" min="0" aria-label={`Peso bruto de la pesada ${i + 1}`} value={t.gross} onChange={(e) => cambiarTanda(i, 'gross', e.target.value)} />
                           <input id={`rec-tanda-${i}-tara`} type="number" inputMode="decimal" step="0.0001" min="0" aria-label={`Tara de la pesada ${i + 1}`} value={t.tare} onChange={(e) => cambiarTanda(i, 'tare', e.target.value)} />
-                          <span className="cc-fila-neto">{neto > 0 ? `${formatNum(neto)} ${unitAbbr}` : '—'}</span>
+                          <span className="cc-fila-neto">{neto > 0 ? `${formatNum(neto, 2, true)} ${unitAbbr}` : '—'}</span>
                           <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} disabled={tandas.length === 1} onClick={() => { isDirty.current = true; setTandas(tandas.filter((_, j) => j !== i)); }} title="Quitar pesada" aria-label={`Quitar la pesada ${i + 1}`}>
                             <Trash2 size={15} aria-hidden />
                           </button>

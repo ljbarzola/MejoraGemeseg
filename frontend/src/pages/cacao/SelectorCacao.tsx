@@ -27,6 +27,8 @@ interface Props {
   id?: string;
   disabled?: boolean;
   invalido?: boolean;
+  /** Lista corta de opciones fijas (tipo de cuenta, unidad…): no se escribe para buscar, solo se elige (y no abre el teclado del celular). */
+  sinBusqueda?: boolean;
   'aria-label'?: string;
 }
 
@@ -55,7 +57,7 @@ function posicionLista(r: DOMRect, alto: number) {
  * nunca queda cortada por el borde ni por el scroll de la ventana. Las opciones deshabilitadas se ven en gris
  * con su motivo y no se pueden elegir. Escape cierra solo la lista (no la ventana).
  */
-export default function SelectorCacao({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled, invalido, 'aria-label': ariaLabel }: Props) {
+export default function SelectorCacao({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled, invalido, sinBusqueda, 'aria-label': ariaLabel }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState('');
   const [activo, setActivo] = useState(0);
@@ -169,7 +171,8 @@ export default function SelectorCacao({ value, options, onChange, placeholder = 
         autoComplete="off"
         disabled={disabled}
         className={`cc-selector-campo${invalido ? ' input-error' : ''}`}
-        value={abierto ? q : elegida?.label ?? ''}
+        readOnly={sinBusqueda}
+        value={abierto && !sinBusqueda ? q : elegida?.label ?? ''}
         placeholder={elegida ? (abierto ? elegida.label : undefined) : placeholder}
         onClick={() => { if (!abierto) abrir(); }}
         onChange={(e) => { setQ(e.target.value); setAbierto(true); setActivo(0); }}

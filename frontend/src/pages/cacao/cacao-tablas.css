@@ -88,3 +88,14 @@
 .tasks-table.cc-tabla.resizable-table { table-layout: auto; }
 .tasks-table.cc-tabla.resizable-table :is(th, td) { overflow: visible; text-overflow: clip; }
 .tasks-table.cc-tabla.resizable-table th { overflow: hidden; }
+/* En pantallas de ~1440 px las tablas de 8 columnas pasan por unos píxeles: celdas un poco más juntas (el aire entre columnas baja de 32 a 24 px). */
+@media (min-width: 769px) and (max-width: 1600px) {
+  .tasks-table.cc-tabla.resizable-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+  .tasks-table.cc-tabla.resizable-table th.cc-num:has(> .cf-btn) { padding-right: 12px; }
+}
+
+/* Botones de icono de una fila (Proveedores…): el texto solo se ve en las tarjetas del celular, donde no hay «tooltip» al pasar el cursor. */
+.cc-accion-texto { display: none; }
+.cc-tarjeta-acciones .acciones-iconos { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.cc-tarjeta-acciones .acciones-iconos .icon-btn { width: auto; height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; }
+.cc-tarjeta-acciones .cc-accion-texto { display: inline; font-size: 0.82rem; font-weight: 600; }

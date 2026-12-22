@@ -191,18 +191,18 @@ export default function LotDetail() {
                 {pesadas.map((w: any) => (
                   <tr key={w.id}>
                     <td>{w.lineNo}</td>
-                    <td className="cc-num">{formatNum(w.grossWeight)}</td>
-                    <td className="cc-num">{formatNum(w.tare)}</td>
-                    <td className="cc-num">{formatNum(w.netWeight)}</td>
+                    <td className="cc-num">{formatNum(w.grossWeight, 2, true)}</td>
+                    <td className="cc-num">{formatNum(w.tare, 2, true)}</td>
+                    <td className="cc-num">{formatNum(w.netWeight, 2, true)}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
                 <tr>
                   <td>Total</td>
-                  <td className="cc-num">{formatNum(sumaPesadas('grossWeight'))}</td>
-                  <td className="cc-num">{formatNum(sumaPesadas('tare'))}</td>
-                  <td className="cc-num">{formatNum(sumaPesadas('netWeight'))}</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('grossWeight'), 2, true)}</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('tare'), 2, true)}</td>
+                  <td className="cc-num">{formatNum(sumaPesadas('netWeight'), 2, true)}</td>
                 </tr>
               </tfoot>
             </table>
