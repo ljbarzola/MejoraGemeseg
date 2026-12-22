@@ -133,13 +133,6 @@ export default function AlertaOverlay({
 
   if (expandido) {
     return (
-      <>
-      {/* La franja sigue a la vista y el detalle se abre como un panel debajo (sin teñir ni tapar el Inicio). */}
-      <Franja
-        grupos={grupos} expandido={expandido} onExpandir={onExpandir} onMinimizar={onMinimizar} sonido={sonido}
-        silenciadaHasta={silenciadaHasta} onSilenciar={onSilenciar} onReactivar={onReactivar} onDesbloquear={onDesbloquear}
-        onAtender={onAtender} izquierdaMenu={izquierdaMenu} onIrAMonitoreo={onIrAMonitoreo}
-      />
       <div className="monitoreo-alarma-capa" role="alertdialog" aria-modal="false" aria-label={titulo}>
         <div className="monitoreo-alarma-tarjeta" ref={tarjetaRef} tabIndex={-1}>
           <div className="monitoreo-alarma-cabecera">
@@ -165,7 +158,6 @@ export default function AlertaOverlay({
           </div>
         </div>
       </div>
-      </>
     );
   }
 

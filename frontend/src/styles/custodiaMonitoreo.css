@@ -53,13 +53,11 @@
 /* Las ventanas que se abren desde la alarma (Atendido, aviso de permiso) quedan por encima de ella. */
 .monitoreo-capa-modal .modal-overlay { z-index: 2100 !important; }
 
-/* El detalle de la alarma es un panel bajo la franja (2026-12-22): ya no tiñe la pantalla ni bloquea el Inicio. */
 .monitoreo-alarma-capa {
-  position: fixed; inset: 0; z-index: 2000; padding: calc(var(--franja-alarma-alto) + 8px) 16px 16px;
-  display: flex; align-items: flex-start; justify-content: flex-end;
-  background: transparent; pointer-events: none;
+  position: fixed; inset: 0; z-index: 2000; padding: 24px;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(127, 29, 29, 0.55);
 }
-.monitoreo-alarma-capa .monitoreo-alarma-tarjeta { pointer-events: auto; max-height: calc(100vh - var(--franja-alarma-alto) - 32px); }
 .monitoreo-alarma-tarjeta {
   width: min(560px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
   background: #fff; border-radius: 16px; overflow: hidden; outline: none;
@@ -118,7 +116,9 @@ body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-al
   body.monitoreo-franja-activa .main-content { padding-top: calc(56px + var(--franja-alarma-alto)); }
   body.monitoreo-franja-activa .sidebar-fab { top: calc(var(--franja-alarma-alto) + 8px); }
   body.monitoreo-franja-activa .campana-contenedor { top: calc(var(--franja-alarma-alto) + 8px) !important; }
-  .monitoreo-alarma-capa { padding-left: 8px; padding-right: 8px; justify-content: center; }
+  /* Ventana completa en celular: cabe en la pantalla, con su botón «Minimizar» siempre a la vista. */
+  .monitoreo-alarma-capa { padding: 10px; }
+  .monitoreo-alarma-tarjeta { max-height: calc(100dvh - 20px); }
 }
 @media print { .monitoreo-franja { display: none; } body.monitoreo-franja-activa .main-content { padding-top: 0; } }
 
