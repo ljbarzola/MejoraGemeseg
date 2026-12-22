@@ -68,7 +68,7 @@ export default function ConsolaConfig({ soloLectura }: { soloLectura: boolean })
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 8, marginBottom: 14 }}>
           {personas.map((p) => (
             <label key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', border: '1px solid var(--borde-input, #cbd5e0)', borderRadius: 10, background: marcadas.has(p.id) ? '#ebf4ff' : '#fff', cursor: soloLectura ? 'default' : 'pointer' }}>
-              <input type="checkbox" checked={marcadas.has(p.id)} disabled={soloLectura} onChange={() => alternar(p.id)} aria-label={`${p.nombre} es consola`} />
+              <input type="checkbox" className="chk-propio" checked={marcadas.has(p.id)} disabled={soloLectura} onChange={() => alternar(p.id)} aria-label={`${p.nombre} es consola`} />
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', fontSize: '0.86rem', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
                 <span style={{ display: 'block', fontSize: '0.74rem', color: '#718096', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.correo}</span>

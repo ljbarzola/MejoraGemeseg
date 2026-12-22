@@ -5,6 +5,7 @@ import { vacio, type GrupoCampos } from '../../utils/guiaCampo';
 import Hoja from './Hoja';
 import { Req } from './Campo';
 import { AvisoBorrador, useBorrador } from './borrador';
+import Selector from '../common/Selector';
 
 /** Un campo de la guía con la entrada que le toca por su tipo, en tamaño de celular. */
 export function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: ValorCampo | undefined; onChange: (v: ValorCampo) => void }) {
@@ -20,11 +21,11 @@ export function Entrada({ campo, valor, onChange }: { campo: CampoGuia; valor: V
       break;
     case 'LISTA':
       control = (
-        <select id={id} value={texto} onChange={(e) => onChange(e.target.value || null)}>
+        <Selector id={id} value={texto} onChange={(e) => onChange(e.target.value || null)}>
           <option value="">Elegir...</option>
           {campo.opciones.map((o) => <option key={o} value={o}>{o}</option>)}
           {texto && !campo.opciones.includes(texto) && <option value={texto}>{texto}</option>}
-        </select>
+        </Selector>
       );
       break;
     case 'SI_NO':

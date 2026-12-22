@@ -56,16 +56,21 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [verDatos, setVerDatos] = useState(false);
+  // Pregunta final antes de cerrar el viaje: con firma, una confirmación simple; sin firma, el motivo (2026-12-22).
+  const [cierre, setCierre] = useState<null | { sinFirma: boolean; datosFirma: DatosFirmaPad | null }>(null);
+  const [motivoSinFirma, setMotivoSinFirma] = useState('');
+  const [errorMotivo, setErrorMotivo] = useState('');
   const [firmarDeNuevo, setFirmarDeNuevo] = useState(false);
   const firma = useRef<FirmaCamposHandle>(null);
   const [estadoFirma, setEstadoFirma] = useState<EstadoFirma>({ completo: false, algo: false, falta: [] });
 
   const mostrarPad = pideFirma && (!firmaHecha || firmarDeNuevo);
-  // «Confirmar llegada» espera a que la firma tenga lo obligatorio (nombre de quien recibe y el trazo): si es
-  // obligatoria, siempre; si es opcional, solo cuando ya empezaron a llenarla.
-  const firmaIncompleta = mostrarPad && (viaje.firmaObligatoria || estadoFirma.algo) && !estadoFirma.completo;
+  // «Confirmar llegada» espera a que la firma tenga lo obligatorio solo cuando la empresa la exige. Si es opcional y falta,
+  // al confirmar se pide el motivo de cerrar sin la firma del cliente.
+  const firmaIncompleta = mostrarPad && viaje.firmaObligatoria && !estadoFirma.completo;
 
-  async function confirmar() {
+  /** Revisa lo obligatorio y, si todo está, abre la pregunta final (nunca cierra el viaje de un solo toque). */
+  function revisar() {
     setError('');
     const fallos: Fallo[] = [];
     if (faltanFotos.length && !motivo.trim()) fallos.push({ id: 'llegada-motivo', mensaje: 'Escribe por qué no tomaste las fotos para poder llegar.' });
@@ -75,7 +80,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
     // fallos arriba, la firma deja sus mensajes bajo sus campos pero la vista va al primero de la lista.
     let datosFirma: DatosFirmaPad | null = null;
     let firmaInvalida = false;
-    if (mostrarPad && (viaje.firmaObligatoria || firma.current?.tieneAlgo())) {
+    if (mostrarPad && (viaje.firmaObligatoria || estadoFirma.completo)) {
       datosFirma = firma.current?.validar(fallos.length === 0) ?? null;
       firmaInvalida = !datosFirma;
     }
@@ -83,6 +88,15 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
       if (fallos.length) fallar(fallos);
       return;
     }
+    // Sin la firma del cliente (el viaje la pide al llegar y no hay nombre o trazo): se pide el motivo.
+    const sinFirma = pideFirma && !datosFirma && !(firmaHecha && !firmarDeNuevo);
+    setMotivoSinFirma('');
+    setErrorMotivo('');
+    setCierre({ sinFirma, datosFirma });
+  }
+
+  async function confirmar(sinFirmaMotivo?: string) {
+    const datosFirma = cierre?.datosFirma ?? null;
     setGuardando(true);
     try {
       await acciones.onLlegada({
@@ -90,11 +104,14 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
         direccion: dirConocida ? undefined : direccion.trim() || undefined,
         ciudad: ciudadConocida ? undefined : ciudad.trim() || undefined,
         firma: datosFirma ?? undefined,
+        ...(sinFirmaMotivo ? { sinFirmaMotivo } : {}),
       });
       control.terminar();
       firma.current?.terminar();
       onClose();
-    } catch {
+    } catch (err) {
+      console.error(err);
+      setCierre(null);
       setError('No se pudo guardar en el celular. Inténtalo de nuevo.');
       setGuardando(false);
     }
@@ -119,7 +136,7 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
 
   return (
     <>
-      <Hoja titulo="Llegamos" onClose={onClose} bloqueada={guardando}>
+      <Hoja titulo="Llegamos" onClose={onClose} bloqueada={guardando || !!cierre}>
         <p className="cp-leyenda">Los campos con <Req /> son obligatorios. Lo que escribas se guarda aunque salgas de la pantalla.</p>
         <AvisoBorrador control={control} />
         {error && <div className="cp-msg cp-msg--error" role="alert">{error}</div>}
@@ -231,13 +248,53 @@ export default function HojaLlegada({ vista, acciones, onClose, onError, alertas
           </section>
         )}
 
-        <button type="button" className="cp-btn cp-btn--ok" disabled={guardando || firmaIncompleta || faltaCarga.length > 0} onClick={() => { void confirmar(); }}>
+        <button type="button" className="cp-btn cp-btn--ok" disabled={guardando || firmaIncompleta || faltaCarga.length > 0} onClick={revisar}>
           <Flag size={26} /> {guardando ? 'Guardando...' : 'Confirmar llegada'}
         </button>
         {faltaCarga.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Para confirmar falta: {faltaCarga.join(' y ')}.</p>}
         {firmaIncompleta && estadoFirma.falta.length > 0 && <p className="cp-campo-ayuda" style={{ margin: 0 }}>Para confirmar falta, en la firma: {estadoFirma.falta.join(' y ')}.</p>}
         <button type="button" className="cp-btn cp-btn--suave" onClick={onClose} disabled={guardando}>Todavía no llegamos</button>
       </Hoja>
+
+      {cierre && (
+        <Hoja titulo={cierre.sinFirma ? 'Cerrar sin firma del cliente' : 'Confirmar llegada'} onClose={() => setCierre(null)} bloqueada={guardando}>
+          {cierre.sinFirma ? (
+            <>
+              <div className="cp-msg cp-msg--aviso" role="alert">
+                Vas a cerrar el viaje <strong>sin la firma del cliente</strong>
+                {estadoFirma.falta.length > 0 ? ` (falta ${estadoFirma.falta.join(' y ')})` : ''}. La oficina verá el viaje marcado «Sin firma del cliente» con tu motivo.
+              </div>
+              <Campo id="llegada-sin-firma" etiqueta="¿Por qué no hay firma?" obligatorio error={errorMotivo}>
+                <CampoTextoDictado
+                  id="llegada-sin-firma" multiline value={motivoSinFirma} maxLength={300} invalido={!!errorMotivo}
+                  onChange={(t) => { setMotivoSinFirma(t); setErrorMotivo(''); }} placeholder="Ej: El cliente no estaba en la bodega"
+                />
+              </Campo>
+              <button
+                type="button" className="cp-btn cp-btn--ok" disabled={guardando}
+                onClick={() => {
+                  if (motivoSinFirma.trim().length < 3) { setErrorMotivo('Escribe el motivo (mínimo 3 letras) para cerrar sin la firma.'); return; }
+                  void confirmar(motivoSinFirma.trim());
+                }}
+              >
+                <Flag size={26} /> {guardando ? 'Guardando...' : 'Cerrar sin firma'}
+              </button>
+              <button type="button" className="cp-btn cp-btn--suave" onClick={() => setCierre(null)} disabled={guardando}>Volver a pedir la firma</button>
+            </>
+          ) : (
+            <>
+              <p className="cp-texto">
+                {cierre.datosFirma ? `Recibió ${cierre.datosFirma.nombre}. ` : firmaHecha ? `Firmó ${firmaHecha.nombre}. ` : ''}
+                Al confirmar, el viaje queda como terminado y ya no se puede cambiar desde el celular.
+              </p>
+              <button type="button" className="cp-btn cp-btn--ok" disabled={guardando} onClick={() => { void confirmar(); }}>
+                <Flag size={26} /> {guardando ? 'Guardando...' : 'Sí, llegamos'}
+              </button>
+              <button type="button" className="cp-btn cp-btn--suave" onClick={() => setCierre(null)} disabled={guardando}>Todavía no</button>
+            </>
+          )}
+        </Hoja>
+      )}
 
       {firmante && (
         <FirmaPad

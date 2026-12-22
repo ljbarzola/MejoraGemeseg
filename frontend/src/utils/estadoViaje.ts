@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 
 const ZONA = 'America/Guayaquil';
 
-export type ClaveEstadoViaje = 'PROGRAMADO' | 'LISTO' | 'EN_CAMINO' | 'LLEGO';
+export type ClaveEstadoViaje = 'PROGRAMADO' | 'LISTO' | 'EN_CAMINO' | 'LLEGO' | 'ANULADO';
 
 export interface EtiquetaEstadoViaje {
   clave: ClaveEstadoViaje;
@@ -25,13 +25,14 @@ export interface EtiquetaEstadoViaje {
 }
 
 /** Orden en que se ofrecen las opciones del filtro de la columna Estado. */
-export const ORDEN_ESTADO_VIAJE: ClaveEstadoViaje[] = ['PROGRAMADO', 'LISTO', 'EN_CAMINO', 'LLEGO'];
+export const ORDEN_ESTADO_VIAJE: ClaveEstadoViaje[] = ['PROGRAMADO', 'LISTO', 'EN_CAMINO', 'LLEGO', 'ANULADO'];
 
 export const ETIQUETA_CLAVE_ESTADO_VIAJE: Record<ClaveEstadoViaje, string> = {
   PROGRAMADO: 'Programado',
   LISTO: 'Listo para salir',
   EN_CAMINO: 'En camino',
   LLEGO: 'Llegó',
+  ANULADO: 'Anulado',
 };
 
 const COLORES: Record<ClaveEstadoViaje, { color: string; fondo: string }> = {
@@ -39,6 +40,7 @@ const COLORES: Record<ClaveEstadoViaje, { color: string; fondo: string }> = {
   LISTO: { color: '#b45309', fondo: '#fef3c7' },
   EN_CAMINO: { color: '#2b6cb0', fondo: '#2b6cb01f' },
   LLEGO: { color: '#2f855a', fondo: '#2f855a1f' },
+  ANULADO: { color: '#9b2c2c', fondo: '#fed7d7' },
 };
 
 const diaEC = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: ZONA }).format(d); // aaaa-mm-dd
@@ -59,6 +61,7 @@ function cuandoSale(salida: Date, ahora: Date): string {
 export function claveEstadoViaje(estado: string, fechaHoraSalida?: string | Date | null, ahora: number | Date = Date.now()): ClaveEstadoViaje {
   if (estado === 'EN_CAMINO') return 'EN_CAMINO';
   if (estado === 'LLEGO') return 'LLEGO';
+  if (estado === 'ANULADO') return 'ANULADO';
   const salida = fechaHoraSalida ? new Date(fechaHoraSalida).getTime() : NaN;
   return Number.isFinite(salida) && salida > new Date(ahora).getTime() ? 'PROGRAMADO' : 'LISTO';
 }

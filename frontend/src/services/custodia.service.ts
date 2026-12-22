@@ -133,3 +133,20 @@ export const getMonitoreo = () => api.get('/custodias/monitoreo').then(r => r.da
 export const atenderAlertaCustodia = (id: number, nota?: string) =>
   api.post(`/custodias/monitoreo/alertas/${id}/atender`, nota ? { nota } : {}).then(r => r.data as AtenderAlertaRespuesta);
 export const getMapaViaje = (id: number) => api.get(`/custodias/${id}/mapa`).then(r => r.data as MapaRecorrido);
+
+// Anular un viaje con movimiento (2026-12-22): queda visible como «Anulado», con su motivo, y no cuenta para el cobro.
+export interface InfoAnulacionViaje {
+  estado: string;
+  anulado: boolean;
+  /** Salió, llegó, tiene fotos, firmas, registros de ruta o cobro: ya no se elimina, solo se anula. */
+  conMovimiento: boolean;
+  /** Llegó y aún no está facturado ni pagado: aparece en «Viajes por cobrar». */
+  cobroPendiente: boolean;
+  pagos: number;
+  facturado: boolean;
+  fotos: number;
+  firmas: number;
+}
+export const getInfoAnulacion = (id: number) => api.get(`/custodias/${id}/anulacion`).then((r) => r.data as InfoAnulacionViaje);
+export const anularCustodia = (id: number, motivo: string) => api.post(`/custodias/${id}/anular`, { motivo }).then((r) => r.data);
+export const reactivarCustodia = (id: number) => api.post(`/custodias/${id}/reactivar`).then((r) => r.data);

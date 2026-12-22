@@ -74,7 +74,7 @@ export function CompartirAlGuardar({ control }: { control: Pick<ReturnType<typeo
   return (
     <div className="cp-compartir">
       <label className="cp-interruptor">
-        <input type="checkbox" checked={control.quiere} onChange={(e) => control.cambiar(e.target.checked)} />
+        <input type="checkbox" className="chk-propio" checked={control.quiere} onChange={(e) => control.cambiar(e.target.checked)} />
         <span><Share2 size={18} aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 6 }} />Compartir al guardar</span>
       </label>
       {control.quiere && (

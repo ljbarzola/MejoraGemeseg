@@ -170,6 +170,20 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
         <div className="modal-body">
           <ErrorBanner mensaje={errorPdf} />
 
+          {custodia.estado === 'ANULADO' && (
+            <div style={{ padding: 12, background: '#fff5f5', borderRadius: 10, border: '1px solid #feb2b2' }} role="status">
+              <div style={{ ...titulo, color: '#9b2c2c' }}>Viaje anulado{custodia.anuladoEn ? ` el ${formatFechaHora(custodia.anuladoEn)}` : ''}</div>
+              <div style={{ fontSize: '0.88rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>Motivo: {custodia.anuladoMotivo || 'sin motivo registrado'}</div>
+              <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: 4 }}>No cuenta para el cobro ni para las cifras. Sus fotos y firmas se conservan.</div>
+            </div>
+          )}
+          {custodia.estado !== 'ANULADO' && custodia.cierreSinFirmaMotivo && (
+            <div style={{ padding: 12, background: '#fffaf0', borderRadius: 10, border: '1px solid #fbd38d' }} role="status">
+              <div style={{ ...titulo, color: '#975a16' }}>Sin firma del cliente</div>
+              <div style={{ fontSize: '0.88rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>El custodio cerró la llegada sin la firma del cliente. Motivo: {custodia.cierreSinFirmaMotivo}</div>
+            </div>
+          )}
+
           {/* Lo que el custodio dice que está mal o distinto en los datos del viaje: interno, no sale en el PDF ni en el enlace de fotos. */}
           {observaciones.length > 0 && (
             <div style={{ padding: 12, background: '#fffbeb', borderRadius: 10, border: '1px solid #f6ad55' }} role="status">

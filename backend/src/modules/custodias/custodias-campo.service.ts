@@ -124,6 +124,8 @@ interface EntradaEvento {
   /** Solo en la LLEGADA: dónde llegaron, si el custodio lo escribió (Operaciones a veces no conoce el destino). */
   direccionLlegada: string | null;
   ciudadLlegada: string | null;
+  /** Solo en la LLEGADA: por qué se cerró sin la firma del cliente (2026-12-22). */
+  sinFirmaMotivo: string | null;
   /** {intacta} en MARCACION; {motivo, autorizada} en NOVEDAD con novedadTipo PARADA; null en los demás. */
   datos: Record<string, unknown> | null;
 }
@@ -423,7 +425,7 @@ export class CustodiasCampoService {
       puntosLibres: eventos
         .filter((e) => e.tipo === 'PUNTO' && !e.puntoId)
         .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto, ocurridoEn: e.ocurridoEn })),
-      soloLectura: v.estado === 'LLEGO',
+      soloLectura: v.estado === 'LLEGO' || v.estado === 'ANULADO',
       seguimiento,
     };
   }
@@ -483,6 +485,7 @@ export class CustodiasCampoService {
       novedadTipo,
       direccionLlegada: esLlegada ? textoOpcional(crudo.direccionLlegada, 200) : null,
       ciudadLlegada: esLlegada ? textoOpcional(crudo.ciudadLlegada, 100) : null,
+      sinFirmaMotivo: esLlegada ? textoOpcional(crudo.sinFirmaMotivo, 300) : null,
       datos,
     };
   }
@@ -583,6 +586,7 @@ export class CustodiasCampoService {
 
       const errHora = errorDeHora(e.ocurridoEn, v.createdAt);
       if (errHora) throw new BadRequestException(errHora);
+      if (v.estado === 'ANULADO') throw new BadRequestException('La oficina anuló este viaje.');
       // Con el viaje terminado solo se acepta una observación sobre sus datos, hasta un día después de la llegada.
       if (v.estado === 'LLEGO' && (e.tipo !== 'OBSERVACION' || !aceptaTrasLlegada(v, e.ocurridoEn, MARGEN_OBSERVACION_MS))) {
         throw new BadRequestException('El viaje ya terminó.');
@@ -633,6 +637,9 @@ export class CustodiasCampoService {
         // El lugar de llegada que escribió el custodio solo se guarda si la oficina no lo tenía: lo de la oficina manda.
         if (e.direccionLlegada && !(v.direccionLlegada ?? '').trim()) cambio.direccionLlegada = e.direccionLlegada;
         if (e.ciudadLlegada && !(v.ciudadLlegada ?? '').trim()) cambio.ciudadLlegada = e.ciudadLlegada;
+        // Cerrado sin la firma del cliente (no estaba, no quiso): queda el motivo y la oficina lo ve marcado. Si la firma sí
+        // está guardada, el motivo no aplica.
+        if (e.sinFirmaMotivo && !(await this.hayFirma(tx, v.id, 'LLEGADA'))) cambio.cierreSinFirmaMotivo = e.sinFirmaMotivo;
       } else if (e.tipo === 'MARCACION') {
         if (v.estado !== 'EN_CAMINO') throw new BadRequestException('Primero marca la salida del viaje.');
       } else if (e.tipo === 'NOVEDAD') {

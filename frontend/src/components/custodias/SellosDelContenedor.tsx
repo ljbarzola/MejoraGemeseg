@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { MAX_NUMERO_SELLO, MAX_SELLOS, MAX_TIPO_SELLO } from '../../types/custodiaGuia';
+import Selector from '../common/Selector';
 
 /** Un sello en el formulario de la custodia: su tipo y su número (opcional). El `id` lo conserva el servidor. */
 export interface SelloFila {
@@ -42,14 +43,14 @@ export default function SellosDelContenedor({ sellos, tipos, onChange, idBase, n
           <div key={s.id} className="form-row" style={{ alignItems: 'flex-end', marginBottom: 6 }}>
             <div className="form-group" style={{ minWidth: 170 }}>
               <label htmlFor={`${idBase}-${i}-tipo`}>Tipo de sello</label>
-              <select
+              <Selector
                 id={`${idBase}-${i}-tipo`} value={valorTipo}
                 onChange={(e) => (e.target.value === MARCA_OTRO ? cambiar(i, { otro: true, tipo: '' }) : cambiar(i, { otro: false, tipo: e.target.value }))}
               >
                 <option value="">Elegir tipo…</option>
                 {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
                 <option value={MARCA_OTRO}>Otro…</option>
-              </select>
+              </Selector>
             </div>
             {esOtro && (
               <div className="form-group" style={{ minWidth: 150 }}>

@@ -28,6 +28,7 @@ import {
 } from '../../utils/monitoreoCustodias';
 import { ETIQUETA_ALERTA, type ViajeMonitoreo } from '../../types/custodiaSeguimiento';
 import '../../styles/custodiaMonitoreo.css';
+import '../../components/custodias/listas/listas.css';
 import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 
 interface FilaMonitoreo extends ViajeMonitoreo {
@@ -84,8 +85,9 @@ const COLUMNAS: { key: string; label: string }[] = [
 ];
 /** Títulos cortos de la cabecera (el nombre completo va en el selector «Columnas» y en los filtros). */
 const TITULO_CORTO: Record<string, string> = { ultima: 'Última', proxima: 'Próxima' };
-const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
-const ANCHO: Record<string, number> = { cliente: 160, custodio: 170, ultima: 160, proxima: 175, estado: 135, ubicacion: 140, llamar: 120 };
+// «Ubicación» va oculta de entrada (se activa en «Columnas»): con todas la tabla medía ~1170 px y a 1440 px se cortaba «Llamar» (2026-12-22).
+const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'ubicacion');
+const ANCHO: Record<string, number> = { cliente: 150, custodio: 160, ultima: 150, proxima: 165, estado: 135, ubicacion: 140, llamar: 120 };
 const ORDEN_ESTADO: Record<EstadoVista, number> = { SIN_INICIAR: 0, ALARMA: 0, HORA_PASADA: 1, ATRASADO: 1, POR_SALIR: 2, AL_DIA: 2 };
 
 /** Teléfono del custodio: «Llamar» abre la llamada (`tel:`) y el número se puede copiar. */
@@ -412,7 +414,7 @@ export default function MonitoreoPage() {
         <p className="monitoreo-nota-sonido" role="status">No se pudo leer qué viajes están por salir. Se reintenta solo.</p>
       )}
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input
             value={busqueda}
@@ -449,7 +451,7 @@ export default function MonitoreoPage() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table monitoreo-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table monitoreo-tabla cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 105 }}>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
@@ -501,6 +503,28 @@ export default function MonitoreoPage() {
           </div>
         )}
       </div>
+
+      {(datos?.sinFirma ?? []).length > 0 && (
+        <section className="admin-section monitoreo-bloque" aria-label="Llegaron sin firma del cliente" style={{ marginBottom: 16 }}>
+          <h3 className="monitoreo-bloque-titulo">Llegaron sin firma del cliente ({datos!.sinFirma!.length})</h3>
+          <p style={{ margin: '0 0 8px', fontSize: 13, color: '#718096' }}>El custodio cerró la llegada con un motivo porque el cliente no firmó (últimas 48 h). Revísalo con el cliente si hace falta.</p>
+          <ul className="monitoreo-alertas">
+            {datos!.sinFirma!.map((f) => (
+              <li key={f.custodiaId} className="monitoreo-alerta monitoreo-alerta--aviso">
+                <div className="monitoreo-alerta-texto">
+                  <div className="monitoreo-alerta-cab">
+                    <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
+                      onClick={(e) => { e.preventDefault(); void abrirDetalle(f.custodiaId); }}>{f.numeroGuia}</a>
+                    <span>{f.cliente || 'Sin cliente'}</span>
+                    <span style={{ color: '#718096' }}>llegó {horaEC(f.llegoEn)}</span>
+                  </div>
+                  <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>Motivo: {f.motivo}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="monitoreo-inferior">
         <section className="admin-section monitoreo-bloque" aria-label="Mapa de ubicaciones">

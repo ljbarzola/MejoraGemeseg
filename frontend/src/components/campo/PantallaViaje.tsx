@@ -66,7 +66,7 @@ export interface AccionesViaje {
   onFotoSlot: (momento: MomentoFoto, etiqueta: string, fotos: FotoTomada[]) => Promise<void>;
   onSalida: (texto?: string) => Promise<void>;
   /** «Llegamos»: la firma (si se firmó en la hoja), la llegada con el lugar que escribió el custodio y, si faltaron fotos, el motivo. */
-  onLlegada: (datos: { texto?: string; direccion?: string; ciudad?: string; firma?: { png: string; nombre: string; cedula: string; cargo: string } }) => Promise<void>;
+  onLlegada: (datos: { texto?: string; direccion?: string; ciudad?: string; firma?: { png: string; nombre: string; cedula: string; cargo: string }; sinFirmaMotivo?: string }) => Promise<void>;
   onPunto: (dato: { puntoId?: number; texto?: string }, foto: FotoTomada | null) => Promise<void>;
   onNovedad: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<void>;
   onFotoLibre: (foto: FotoTomada, comentario: string) => Promise<void>;
@@ -172,11 +172,11 @@ function HojaNovedad({ onClose, onGuardar, onError }: {
   const { foto, poner } = useFotoLocal();
   const comp = useCompartir();
   return (
-    <Hoja titulo="Novedad" onClose={onClose} bloqueada={guardando}>
+    <Hoja titulo="Incidente en ruta" onClose={onClose} bloqueada={guardando}>
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <AvisoBorrador control={control} />
-      <Campo id="novedad-tipo" etiqueta="Tipo de novedad" obligatorio error={errores['novedad-tipo']}>
-        <div className="cp-opciones" role="group" aria-label="Tipo de novedad" id="novedad-tipo" tabIndex={-1}>
+      <Campo id="novedad-tipo" etiqueta="Tipo de incidente" obligatorio error={errores['novedad-tipo']}>
+        <div className="cp-opciones" role="group" aria-label="Tipo de incidente" id="novedad-tipo" tabIndex={-1}>
           {NOVEDADES.map((n) => (
             <button key={n.valor} type="button" className="cp-opcion" aria-pressed={tipo === n.valor} onClick={() => { control.poner({ tipo: n.valor }); limpiar('novedad-tipo'); }}>{n.etiqueta}</button>
           ))}
@@ -189,14 +189,14 @@ function HojaNovedad({ onClose, onGuardar, onError }: {
       <CompartirAlGuardar control={comp} />
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
         const fallos = [];
-        if (!tipo) fallos.push({ id: 'novedad-tipo', mensaje: 'Elige qué tipo de novedad es.' });
+        if (!tipo) fallos.push({ id: 'novedad-tipo', mensaje: 'Elige qué tipo de incidente es.' });
         if (tipo === 'OTRO' && !texto.trim()) fallos.push({ id: 'novedad-texto', mensaje: 'Describe qué pasó.' });
         if (fallos.length || !tipo) { fallar(fallos); return; }
         // Se comparte en este mismo toque (el navegador no deja después de un «await»); el guardado sigue su camino.
-        comp.compartir({ titulo: 'Novedad', hora: new Date().toISOString(), resumen: etiquetaNovedad(tipo), detalles: [{ etiqueta: 'Detalle', valor: texto }], foto: foto?.foto });
+        comp.compartir({ titulo: 'Incidente', hora: new Date().toISOString(), resumen: etiquetaNovedad(tipo), detalles: [{ etiqueta: 'Detalle', valor: texto }], foto: foto?.foto });
         setGuardando(true);
         try { if (await onGuardar({ tipo, texto: texto.trim() }, foto)) control.terminar(); } finally { setGuardando(false); }
-      }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar novedad'}</button>
+      }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar incidente'}</button>
     </Hoja>
   );
 }
@@ -371,6 +371,9 @@ function PantallaViajeInterna({
 }) {
   const { viaje } = vista;
   const [mensaje, setMensaje] = useState('');
+  // Confirmación de lo último que se guardó (2026-12-22): el custodio ve «✓ Foto de salida guardada» y no duda si se envió.
+  const [confirmacion, setConfirmacion] = useState('');
+  const confirmacionRef = useRef<HTMLDivElement>(null);
   const [ocupado, setOcupado] = useState(false);
   const [errorFirmaSalida, setErrorFirmaSalida] = useState('');
   const [verDatos, setVerDatos] = useState(false);
@@ -445,6 +448,12 @@ function PantallaViajeInterna({
   }, [hoja, viaje.id]);
 
   useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
+  useEffect(() => {
+    if (!confirmacion) return;
+    confirmacionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const t = window.setTimeout(() => setConfirmacion(''), 7000);
+    return () => window.clearTimeout(t);
+  }, [confirmacion]);
 
   // Mientras se llena la marcación la alarma no suena (si se cierra sin enviar, vuelve a sonar a los 30 s).
   const { pausarAlarma } = seguimiento;
@@ -455,16 +464,16 @@ function PantallaViajeInterna({
   const avisar = (m: string) => { setMensaje(m); onError(m); };
   const cerrar = () => setHoja(null);
   // Guardar desde una hoja: la hoja se cierra siempre; devuelve si salió bien (si no, el borrador queda y el aviso se ve en el cuerpo).
-  const seguro = async (f: () => Promise<void>): Promise<boolean> => {
+  const seguro = async (f: () => Promise<void>, hecho?: string): Promise<boolean> => {
     let ok = true;
-    try { await f(); } catch { ok = false; setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
+    try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); ok = false; setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
     cerrar();
     return ok;
   };
-  const hacer = async (f: () => Promise<void>) => {
+  const hacer = async (f: () => Promise<void>, hecho?: string) => {
     setMensaje('');
     setOcupado(true);
-    try { await f(); } catch { setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
+    try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
   };
 
   const salimos = () => {
@@ -480,7 +489,7 @@ function PantallaViajeInterna({
     }
     const faltan = faltanDe('SALIDA', pedidasSalida);
     if (faltan.length) { setHoja({ tipo: 'faltan', momento: 'SALIDA', faltan }); return; }
-    void hacer(() => acciones.onSalida());
+    void hacer(() => acciones.onSalida(), 'Salida registrada. La oficina ya sabe que salieron.');
   };
 
   /** Guarda contenedores, haciendas o sellos (con la foto del sello, si la hay): la hoja se cierra y avisa si salió bien. */
@@ -518,7 +527,7 @@ function PantallaViajeInterna({
       <FotosSlot
         key={pedido.nombre} pedido={pedido} fotos={fotosDe(momento, pedido.nombre)}
         deshabilitada={ocupado} viajeCreadoEn={viaje.creadoEn} onError={avisar}
-        onFotos={(fs) => { void hacer(() => acciones.onFotoSlot(momento, pedido.nombre, fs)); }}
+        onFotos={(fs) => { void hacer(() => acciones.onFotoSlot(momento, pedido.nombre, fs), `${fs.length > 1 ? 'Fotos guardadas' : 'Foto guardada'}: ${pedido.nombre}.`); }}
       />
     ));
 
@@ -566,6 +575,7 @@ function PantallaViajeInterna({
       <main className="cp-cuerpo">
         {alertas}
         {mensaje && <div className="cp-msg cp-msg--error" role="alert" ref={mensajeRef}>{mensaje}</div>}
+        {confirmacion && !mensaje && <div className="cp-msg cp-msg--ok" role="status" ref={confirmacionRef}>✓ {confirmacion}</div>}
         {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
 
         {/* Datos del viaje (solo lectura, plegable) */}
@@ -621,7 +631,7 @@ function PantallaViajeInterna({
               ))}
               {vista.puntosLibres.map((p, i) => <div key={i} className="cp-resumen-fila"><b>{horaEC(p.ocurridoEn)}</b><span>{p.texto}</span></div>)}
               {vista.novedades.map((n) => (
-                <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>Novedad: {etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}</span></div>
+                <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>Incidente: {etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}</span></div>
               ))}
               <div className="cp-resumen-fila"><b>{horaEC(vista.horaLlegada)}</b><span>Llegada</span></div>
             </div>
@@ -716,14 +726,14 @@ function PantallaViajeInterna({
 
               <button type="button" className="cp-btn" disabled={ocupado} onClick={() => setHoja({ tipo: 'libre' })}><Plus size={22} /> Punto no previsto</button>
               <div className="cp-fila-botones">
-                <button type="button" className="cp-btn cp-btn--peligro" disabled={ocupado} onClick={() => setHoja({ tipo: 'novedad' })}><AlertTriangle size={22} /> Novedad</button>
+                <button type="button" className="cp-btn cp-btn--peligro" disabled={ocupado} onClick={() => setHoja({ tipo: 'novedad' })}><AlertTriangle size={22} /> Incidente</button>
                 <button type="button" className="cp-btn" disabled={ocupado} onClick={() => setHoja({ tipo: 'foto' })}><Camera size={22} /> Foto</button>
               </div>
               {botonDatos}
 
               {vista.novedades.length > 0 && (
                 <div>
-                  <h3 style={{ marginBottom: 4 }}>Novedades enviadas</h3>
+                  <h3 style={{ marginBottom: 4 }}>Incidentes enviados</h3>
                   {vista.novedades.map((n) => (
                     <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>{etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}{n.pendiente ? ' · por subir' : ''}</span></div>
                   ))}
@@ -761,28 +771,28 @@ function PantallaViajeInterna({
       {hoja?.tipo === 'punto' && (
         <HojaPunto
           punto={hoja.punto} onClose={cerrar} onError={avisar}
-          onGuardar={(foto) => seguro(() => acciones.onPunto({ puntoId: hoja.punto.id }, foto))}
+          onGuardar={(foto) => seguro(() => acciones.onPunto({ puntoId: hoja.punto.id }, foto), `Punto «${hoja.punto.nombre}» marcado${foto ? ' con foto' : ''}.`)}
         />
       )}
-      {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null))} />}
+      {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null), 'Punto no previsto guardado.')} />}
       {hoja?.tipo === 'llegada' && <HojaLlegada vista={vista} acciones={acciones} onClose={cerrar} onError={avisar} alertas={alertas} />}
       {hoja?.tipo === 'novedad' && (
-        <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto))} />
+        <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto), `Incidente enviado${foto ? ' con foto' : ''}.`)} />
       )}
       {hoja?.tipo === 'foto' && (
-        <HojaFotoLibre onClose={cerrar} onError={avisar} onGuardar={(foto, c) => seguro(() => acciones.onFotoLibre(foto, c))} />
+        <HojaFotoLibre onClose={cerrar} onError={avisar} onGuardar={(foto, c) => seguro(() => acciones.onFotoLibre(foto, c), 'Foto del recorrido guardada.')} />
       )}
       {hoja?.tipo === 'marcacion' && (
-        <HojaMarcacion onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onMarcacion(dato, foto))} />
+        <HojaMarcacion onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onMarcacion(dato, foto), `Marcación enviada${foto ? ' con foto' : ''}. La oficina ya la ve.`)} />
       )}
       {hoja?.tipo === 'parada' && (
-        <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto))} />
+        <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto), 'Parada avisada a la oficina.')} />
       )}
       {hoja?.tipo === 'destino' && (
         <HojaDestino llegada={viaje.llegada} onClose={cerrar} onGuardar={(d) => seguro(() => acciones.onCarga([{ op: 'DESTINO', ciudad: d.ciudad, direccion: d.direccion }], null))} />
       )}
       {hoja?.tipo === 'observacion' && (
-        <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto))} />
+        <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto), 'Observación enviada a la oficina.')} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'sello' && (
         <HojaSello vista={vista} id={hoja.carga.id} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
@@ -794,14 +804,14 @@ function PantallaViajeInterna({
         <HojaHacienda vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />
       )}
       {hoja?.tipo === 'datos' && (
-        <DatosGuia grupos={gruposDeDatos(vista.grupos)} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios)); }} />
+        <DatosGuia grupos={gruposDeDatos(vista.grupos)} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios), 'Datos del viaje guardados.'); }} />
       )}
       {hoja?.tipo === 'firma' && (
         <FirmaPad
           titulo={hoja.momento === 'SALIDA' ? 'Firma de entrega en origen' : 'Firma de recepción en destino'}
           formulario="firma-salida"
           onClose={cerrar}
-          onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f)); }}
+          onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f), 'Firma guardada.'); }}
         />
       )}
       {hoja?.tipo === 'firma-acargo' && personaACargo && (
@@ -810,7 +820,7 @@ function PantallaViajeInterna({
           formulario="firma-acargo-salida"
           nombreFijo={personaACargo.nombre}
           onClose={cerrar}
-          onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png)); }}
+          onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png), 'Firma del custodio guardada.'); }}
         />
       )}
       {hoja?.tipo === 'faltan' && (

@@ -263,6 +263,9 @@ export class CustodiasService {
   // deja de ser de hacienda pierde la hacienda y los sacos, y uno que deja de ser de puerto, sus contenedores.
   async update(id: number, dto: UpdateCustodiaDto, companyId: number, userId?: number) {
     const actual = await this.findOne(id, companyId);
+    if (actual.estado === 'ANULADO') {
+      throw new BadRequestException('Este viaje está anulado y no se edita. Reactívalo primero si hace falta.');
+    }
     const data: Record<string, any> = {};
 
     const cambiaPagable =
@@ -451,6 +454,9 @@ export class CustodiasService {
       );
     }
     const actual = await this.findOne(id, companyId);
+    if (actual.estado === 'ANULADO') {
+      throw new BadRequestException('Este viaje está anulado. Reactívalo primero para cambiar su estado.');
+    }
     if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirSinPagos(id, 'devolver al inicio');
     const data = this.datosCambioEstado(actual, estado, fecha);
     // Antes de que «Salió» sobrescriba la hora, se asegura la programada (viajes anteriores a la columna que no la tengan).
@@ -543,8 +549,105 @@ export class CustodiasService {
     }
   }
 
+  /** Cuántas filas hay en una tabla de campo/cobro para este viaje (0 si la tabla aún no existe). */
+  private async contarFilas(tabla: string, id: number, extra = ''): Promise<number> {
+    try {
+      const filas = await this.prisma.$queryRawUnsafe<{ n: number }[]>(
+        `SELECT COUNT(*)::int AS "n" FROM "${tabla}" WHERE "custodiaId" = $1 ${extra}`,
+        id,
+      );
+      return filas?.[0]?.n ?? 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Qué pasa si se quita este viaje (2026-12-22): con movimiento (salió, llegó, tiene fotos, firmas, registros de ruta o
+   * un cobro) no se elimina, se ANULA con motivo. Eliminar queda para el que todavía no empezó.
+   */
+  async infoAnulacion(id: number, companyId: number) {
+    const v = await this.findOne(id, companyId);
+    const [pagos, facturado, cobro, eventos, fotos, firmas] = await Promise.all([
+      this.contarFilas('ContabPagoCustodia', id),
+      this.contarFilas('ContabFacturaViaje', id),
+      this.contarFilas('ContabCobroViaje', id),
+      this.contarFilas('CustodiaEvento', id),
+      this.contarFilas('CustodiaFoto', id, 'AND "borradaEn" IS NULL'),
+      this.contarFilas('CustodiaFirma', id),
+    ]);
+    const llego = v.estado === 'LLEGO';
+    const conMovimiento =
+      v.estado !== 'LISTO_PARA_CUSTODIAR' || eventos + fotos + firmas + cobro + pagos + facturado > 0;
+    return {
+      estado: v.estado,
+      anulado: v.estado === 'ANULADO',
+      conMovimiento,
+      /** Llegó y todavía no está facturado ni pagado: aparece en «Viajes por cobrar». */
+      cobroPendiente: llego && facturado === 0 && pagos === 0,
+      pagos,
+      facturado: facturado > 0,
+      fotos,
+      firmas,
+    };
+  }
+
+  /** Anula el viaje con un motivo: queda visible como «Anulado», sin cobro y fuera de las cifras. */
+  async anular(id: number, companyId: number, userId: number | undefined, motivoCrudo: unknown) {
+    const v = await this.findOne(id, companyId);
+    if (v.estado === 'ANULADO') throw new BadRequestException('Este viaje ya está anulado.');
+    const motivo = typeof motivoCrudo === 'string' ? motivoCrudo.trim().slice(0, 300) : '';
+    if (motivo.length < 3) throw new BadRequestException('Escribe el motivo de la anulación (mínimo 3 letras).');
+    await this.exigirSinPagos(id, 'anular');
+    if ((await this.contarFilas('ContabFacturaViaje', id)) > 0) {
+      throw new BadRequestException(
+        'Este viaje ya está en una factura, así que no se puede anular. Anula primero esa factura en Contabilidad.',
+      );
+    }
+    const antes = v.estado;
+    const seguimiento = this.seguimiento;
+    return this.prisma.$transaction(async (tx) => {
+      const actualizada = await tx.custodia.update({
+        where: { id },
+        data: {
+          estado: 'ANULADO',
+          anuladoMotivo: motivo,
+          anuladoEn: new Date(),
+          anuladoPor: userId ?? null,
+          anuladoEstadoPrevio: antes,
+        },
+      });
+      if (seguimiento) await seguimiento.cerrar(tx, id);
+      return actualizada;
+    });
+  }
+
+  /** Deshace una anulación: el viaje vuelve al inicio (programado o listo para salir), como «Volver al inicio». */
+  async reactivar(id: number, companyId: number) {
+    const v = await this.findOne(id, companyId);
+    if (v.estado !== 'ANULADO') throw new BadRequestException('Este viaje no está anulado.');
+    return this.prisma.custodia.update({
+      where: { id },
+      data: {
+        estado: 'LISTO_PARA_CUSTODIAR',
+        fechaHoraLlegada: null,
+        anuladoMotivo: null,
+        anuladoEn: null,
+        anuladoPor: null,
+        anuladoEstadoPrevio: null,
+        cierreSinFirmaMotivo: null,
+      },
+    });
+  }
+
   async remove(id: number, companyId: number) {
     await this.findOne(id, companyId);
+    const info = await this.infoAnulacion(id, companyId);
+    if (info.conMovimiento || info.anulado) {
+      throw new BadRequestException(
+        'Este viaje ya tuvo movimiento (salió, llegó, tiene fotos, firmas o cobro), así que no se elimina. Anúlalo con un motivo y queda en la lista como «Anulado».',
+      );
+    }
     await this.exigirSinPagos(id, 'eliminar');
     // Las filas de fotos y firmas se van con el viaje (ON DELETE CASCADE); sus archivos hay que borrarlos aparte.
     const claves = await this.clavesDeArchivos(id);
@@ -586,6 +689,8 @@ export class CustodiasService {
     const viajes = await this.prisma.custodia.findMany({
       where: {
         companyId,
+        // Los viajes anulados no cuentan en ninguna cifra.
+        estado: { not: 'ANULADO' },
         ...dondeFechaViaje(
           rangoDiasEcuador(diasDelMes(meses[0]).desde, diasDelMes(mesObjetivo).hasta),
         ),

@@ -1010,6 +1010,8 @@ enum CustodiaEstado {
   LISTO_PARA_CUSTODIAR
   EN_CAMINO
   LLEGO
+  // Viaje anulado con motivo (2026-12-22): sigue visible, no cuenta para el cobro ni para las cifras.
+  ANULADO
 }
 
 model Custodia {
@@ -1051,6 +1053,12 @@ model Custodia {
   custodioACargo   String?
   // Fase C (2026-12-03): cada cuántos minutos marca el custodio en este viaje (null = el de la empresa).
   intervaloMarcacionMin Int?
+  // Anulación con motivo y cierre sin firma del cliente (2026-12-22). Columnas nulas, creadas al arrancar.
+  anuladoMotivo         String?
+  anuladoEn             DateTime?
+  anuladoPor            Int?
+  anuladoEstadoPrevio   String?
+  cierreSinFirmaMotivo  String?
   companyId        Int
   company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy        Int

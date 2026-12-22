@@ -5,7 +5,9 @@ import { buscarClientesCustodia, crearClienteCustodia } from '../../services/cus
 import type { ClienteDirectorio } from '../../types/custodiaGuia';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import AvisoCampo from './AvisoCampo';
-import { avisoCorreo, avisoTelefono } from '../../utils/validacionDatos';
+import { avisoRuc } from '../../utils/validacionDatos';
+import { problemaCorreo, problemaRuc, problemaTelefono } from '../../utils/validacionCliente';
+import { useTocados } from './useTocados';
 
 /** Mensaje corto para la persona: el servidor manda uno en español; si no, uno general. */
 export function mensajeDeError(err: any, general: string): string {
@@ -29,6 +31,7 @@ function NuevoClienteModal({
   const [form, setForm] = useState({ name: nombreInicial, ruc: '', email: '', phone: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const { tocar, visto, intentar } = useTocados();
 
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
@@ -43,10 +46,14 @@ function NuevoClienteModal({
   const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   // Lo que impide guardar (el botón queda desactivado y se lista al lado, «Falta: …»).
-  const correoInvalido = !!form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim());
+  const errRuc = problemaRuc(form.ruc);
+  const errTel = problemaTelefono(form.phone);
+  const errCorreo = problemaCorreo(form.email);
   const faltan: FaltaFormulario[] = [
     ...(form.name.trim().length < 2 ? [{ id: 'nuevo-cliente-nombre', etiqueta: 'Nombre o razón social' }] : []),
-    ...(correoInvalido ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
+    ...(errRuc ? [{ id: 'nuevo-cliente-ruc', etiqueta: 'RUC o cédula', tipo: 'revisar' as const }] : []),
+    ...(errTel ? [{ id: 'nuevo-cliente-telefono', etiqueta: 'Teléfono', tipo: 'revisar' as const }] : []),
+    ...(errCorreo ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
   ];
 
   async function guardar() {
@@ -55,7 +62,7 @@ function NuevoClienteModal({
     setSaving(true);
     try {
       const datos: { name: string; ruc?: string; email?: string; phone?: string } = { name: form.name.trim() };
-      if (form.ruc.trim()) datos.ruc = form.ruc.trim();
+      if (form.ruc.trim()) datos.ruc = form.ruc.replace(/[\s.-]/g, '');
       if (form.email.trim()) datos.email = form.email.trim();
       if (form.phone.trim()) datos.phone = form.phone.trim();
       const c = await crearClienteCustodia(datos);
@@ -78,6 +85,8 @@ function NuevoClienteModal({
       error={error}
       ancho={520}
       faltan={faltan}
+      onIrACampo={intentar}
+      conCambios={!!(form.ruc.trim() || form.email.trim() || form.phone.trim() || form.name.trim() !== nombreInicial.trim())}
       alineado
     >
       <div className="form-group">
@@ -87,18 +96,19 @@ function NuevoClienteModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="nuevo-cliente-ruc">RUC</label>
-          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} maxLength={20} placeholder="Ej: 0991234567001" />
+          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} onBlur={() => tocar('ruc')} maxLength={20} inputMode="numeric" autoComplete="off" placeholder="Ej: 0991234567001" className={errRuc && visto('ruc') ? 'input-error' : undefined} />
+          {errRuc && visto('ruc') ? <span className="field-error" role="alert">{errRuc}</span> : <AvisoCampo aviso={!errRuc ? avisoRuc(form.ruc) : null} />}
         </div>
         <div className="form-group">
           <label htmlFor="nuevo-cliente-telefono">Teléfono</label>
-          <input id="nuevo-cliente-telefono" name="phone" value={form.phone} onChange={cambiar} maxLength={30} placeholder="Ej: 0991234567" />
-          <AvisoCampo aviso={avisoTelefono(form.phone)} />
+          <input id="nuevo-cliente-telefono" name="phone" value={form.phone} onChange={cambiar} onBlur={() => tocar('phone')} maxLength={30} inputMode="tel" placeholder="Ej: 0991234567" className={errTel && visto('phone') ? 'input-error' : undefined} />
+          {errTel && visto('phone') && <span className="field-error" role="alert">{errTel}</span>}
         </div>
       </div>
       <div className="form-group">
         <label htmlFor="nuevo-cliente-correo">Correo</label>
-        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} placeholder="Ej: compras@empresa.com" className={correoInvalido ? 'input-error' : undefined} />
-        {correoInvalido ? <span className="field-error" role="alert">El correo no parece válido.</span> : <AvisoCampo aviso={avisoCorreo(form.email)} />}
+        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} inputMode="email" placeholder="Ej: compras@empresa.com" onBlur={() => tocar('email')} className={errCorreo && visto('email') ? 'input-error' : undefined} />
+        {errCorreo && visto('email') && <span className="field-error" role="alert">{errCorreo}</span>}
       </div>
     </FormModal>
   );

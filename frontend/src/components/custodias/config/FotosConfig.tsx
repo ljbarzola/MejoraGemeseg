@@ -144,14 +144,14 @@ export default function FotosConfig({
                       />
                       <label className="fotos-opcion">
                         <span className="cfg-switch">
-                          <input type="checkbox" role="switch" checked={f.obligatoria} disabled={soloLectura} onChange={(e) => cambiarFila(t.key, m.key, f.k, { obligatoria: e.target.checked })} />
+                          <input type="checkbox" className="chk-propio" role="switch" checked={f.obligatoria} disabled={soloLectura} onChange={(e) => cambiarFila(t.key, m.key, f.k, { obligatoria: e.target.checked })} />
                           <span aria-hidden />
                         </span>
                         Obligatoria
                       </label>
                       <label className="fotos-opcion">
                         <span className="cfg-switch">
-                          <input type="checkbox" role="switch" checked={f.varias} disabled={soloLectura} onChange={(e) => cambiarFila(t.key, m.key, f.k, { varias: e.target.checked })} />
+                          <input type="checkbox" className="chk-propio" role="switch" checked={f.varias} disabled={soloLectura} onChange={(e) => cambiarFila(t.key, m.key, f.k, { varias: e.target.checked })} />
                           <span aria-hidden />
                         </span>
                         Varias fotos

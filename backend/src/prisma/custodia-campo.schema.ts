@@ -22,6 +22,18 @@ export const CUSTODIA_CAMPO_DDL = [
       ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "custodioACargo" TEXT;
       -- Fase C (2026-12-03): cada cuántos minutos marca el custodio en este viaje (nulo = el de la empresa).
       ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "intervaloMarcacionMin" INTEGER;
+      -- Anulación con motivo y cierre sin firma del cliente (2026-12-22): todo nulo, aditivo.
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "anuladoMotivo" TEXT;
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "anuladoEn" TIMESTAMP(3);
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "anuladoPor" INTEGER;
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "anuladoEstadoPrevio" TEXT;
+      ALTER TABLE "Custodia" ADD COLUMN IF NOT EXISTS "cierreSinFirmaMotivo" TEXT;
+    END IF;
+  END $$`,
+  // Estado «Anulado» (2026-12-22). Va en una sentencia aparte: un valor nuevo de enum no se puede usar en la misma transacción.
+  `DO $$ BEGIN
+    IF to_regtype('"CustodiaEstado"') IS NOT NULL THEN
+      ALTER TYPE "CustodiaEstado" ADD VALUE IF NOT EXISTS 'ANULADO';
     END IF;
   END $$`,
 ];

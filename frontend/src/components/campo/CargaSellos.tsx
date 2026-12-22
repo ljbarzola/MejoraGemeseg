@@ -15,6 +15,7 @@ import Hoja from './Hoja';
 import { AvisoBorrador, useBorrador } from './borrador';
 import CampoTextoDictado from './Dictado';
 import { Entrada } from './DatosGuia';
+import Selector from '../common/Selector';
 
 /**
  * La carga que llena el custodio desde el celular (2026-12-03): los contenedores y sus sellos (viajes de Puerto) y las
@@ -243,10 +244,10 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
       </Campo>
       {contenedores.length > 0 && (
         <Campo id="sello-contenedor" etiqueta="Contenedor (opcional)">
-          <select id="sello-contenedor" value={contenedor} onChange={(e) => control.poner({ contenedor: e.target.value })}>
+          <Selector id="sello-contenedor" value={contenedor} onChange={(e) => control.poner({ contenedor: e.target.value })}>
             <option value="">Todo el viaje</option>
             {contenedores.map((c, i) => <option key={i} value={String(i)}>{i + 1} · {c.numero || 'sin número'}</option>)}
-          </select>
+          </Selector>
         </Campo>
       )}
       <FotoEnHoja etiqueta="Foto del sello (opcional)" foto={foto} urlActual={urlFotoActual} onFoto={poner} onError={onError} texto="Tomar foto del sello" />

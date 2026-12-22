@@ -20,7 +20,7 @@ const ESTILO: Record<ClasePuntoMapa, Estilo> = {
   PARADA: { color: '#94a3b8', radio: 7, leyenda: 'Parada autorizada', peso: 4 },
   PARADA_NO_AUTORIZADA: { color: '#ff6f61', radio: 9, leyenda: 'Parada no autorizada', peso: 7 },
   PUNTO: { color: '#718096', radio: 6, leyenda: 'Punto de control marcado', peso: 3 },
-  NOVEDAD: { color: '#dd6b20', radio: 7, leyenda: 'Novedad', peso: 4 },
+  NOVEDAD: { color: '#dd6b20', radio: 7, leyenda: 'Incidente', peso: 4 },
   FIN: { color: '#8b5cf6', radio: 10, leyenda: 'Fin', peso: 8 },
 };
 const ORDEN_LEYENDA: ClasePuntoMapa[] = ['INICIO', 'AUTO', 'MARCACION', 'MARCACION_TARDIA', 'PARADA', 'PARADA_NO_AUTORIZADA', 'NOVEDAD', 'PUNTO', 'FIN'];

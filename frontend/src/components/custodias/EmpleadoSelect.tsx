@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
 import { getGuardias } from '../../services/entidades.service';
 import { getOpcionesGuardias } from '../../services/guardiasListado.service';
-import PersonaFichaModal from '../personal/padron/PersonaFichaModal';
+import PersonaRapidaModal from './PersonaRapidaModal';
 import { getPersonaPadron } from '../../services/padron.service';
 import PonerCedulaModal from './PonerCedulaModal';
 import { cedulaMostrable } from '../../utils/postulacionValidacion';
@@ -456,9 +456,10 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         // Los eventos de React suben por el árbol aunque la ventana se pinte en <body>: sin esto, Enter dentro de «Crear
         // persona» también enviaba el formulario del viaje que está debajo.
         <div onSubmit={(e) => e.stopPropagation()}>
-          <PersonaFichaModal
-            // Desde viajes de Custodias la casilla «Es custodio» nace marcada (se puede desmarcar); desde Operaciones, desmarcada.
-            esCustodioInicial={source === 'CUSTODIAS'}
+          // Alta rápida (nombre, cédula y teléfono): lo escrito en el buscador llega ya puesto; la ficha completa se llena después en RRHH.
+          <PersonaRapidaModal
+            nombreInicial={search.trim()}
+            esCustodio={source === 'CUSTODIAS'}
             onClose={() => setCreando(false)}
             onGuardado={(r) => void alCrearConFicha(r)}
           />

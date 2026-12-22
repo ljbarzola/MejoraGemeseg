@@ -9,7 +9,10 @@ import {
   type ValorContactoCliente,
 } from '../../../services/custodiasClientes.service';
 import { irAlCampo } from '../../../utils/irAlCampo';
-import { avisoCorreo, avisoTelefono } from '../../../utils/validacionDatos';
+import { avisoCorreo, avisoRuc, avisoTelefono } from '../../../utils/validacionDatos';
+import { problemaCorreo, problemaRuc, problemaTelefono } from '../../../utils/validacionCliente';
+import { useTocados } from '../useTocados';
+import Selector from '../../common/Selector';
 
 const ETIQUETAS: { valor: string; texto: string }[] = [
   { valor: 'WHATSAPP', texto: 'WhatsApp' },
@@ -46,7 +49,7 @@ function ListaValores({
       {valores.map((v, i) => (
         <div key={i}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <select
+            <Selector
               value={v.label}
               onChange={(e) => cambiar(i, 'label', e.target.value)}
               style={{ width: 120, flex: '0 0 auto' }}
@@ -54,7 +57,7 @@ function ListaValores({
             >
               {ETIQUETAS.map((et) => <option key={et.valor} value={et.valor}>{et.texto}</option>)}
               {!ETIQUETAS.some((et) => et.valor === v.label) && <option value={v.label}>{v.label}</option>}
-            </select>
+            </Selector>
             <input
               value={v.value}
               onChange={(e) => cambiar(i, 'value', e.target.value)}
@@ -97,6 +100,8 @@ export default function EditarContactoClienteModal({
   onClose: () => void;
   onGuardado: (cliente: ClienteCustodias) => void;
 }) {
+  const [ruc, setRuc] = useState(cliente.ruc ?? '');
+  const { tocar, visto, intentar } = useTocados();
   const [telefono, setTelefono] = useState(cliente.telefono ?? '');
   const [correo, setCorreo] = useState(cliente.correo ?? '');
   const [direccion, setDireccion] = useState(cliente.direccion ?? '');
@@ -114,14 +119,28 @@ export default function EditarContactoClienteModal({
     setSiguienteClave((n) => n + 1);
   };
 
+  // Solo se revisa lo que CAMBIÓ: un dato viejo mal escrito no impide guardar los demás campos (el servidor hace lo mismo).
+  const cambioRuc = ruc.trim() !== (cliente.ruc ?? '').trim();
+  const errRuc = cambioRuc ? (ruc.trim() ? problemaRuc(ruc) : 'Escribe el RUC o la cédula del cliente.') : null;
+  const errTel = telefono.trim() !== (cliente.telefono ?? '').trim() ? problemaTelefono(telefono) : null;
+  const errCorreo = correo.trim() !== (cliente.correo ?? '').trim() ? problemaCorreo(correo) : null;
+  const rucViejoMalo = !cambioRuc ? problemaRuc(cliente.ruc ?? '') : null;
+  const conCambios = cambioRuc || telefono !== (cliente.telefono ?? '') || correo !== (cliente.correo ?? '') || direccion !== (cliente.direccion ?? '')
+    || contactos.length !== cliente.contactos.length || JSON.stringify(contactos.map((c) => [c.name, c.role, c.phones, c.emails]))
+      !== JSON.stringify(cliente.contactos.map((c) => [c.name, c.role ?? '', c.phones, c.emails]));
+
   // Cada persona de contacto necesita un nombre: mientras falte alguno el botón queda desactivado.
-  const faltan = contactos
+  const faltan = [
+    ...(errRuc ? [{ id: 'cliente-ruc', etiqueta: 'RUC o cédula', tipo: 'revisar' as const }] : []),
+    ...(errTel ? [{ id: 'cliente-telefono', etiqueta: 'Teléfono', tipo: 'revisar' as const }] : []),
+    ...(errCorreo ? [{ id: 'cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
+  ].concat(contactos
     .map((c, i) => ({ c, i }))
     .filter(({ c }) => !c.name.trim())
     .map(({ c, i }) => ({
       id: `contacto-cliente-nombre-${c.clave}`,
       etiqueta: contactos.length > 1 ? `Nombre de la persona ${i + 1}` : 'Nombre de la persona',
-    }));
+    })) as any[]);
 
   async function guardar() {
     setError('');
@@ -135,6 +154,7 @@ export default function EditarContactoClienteModal({
     setSaving(true);
     try {
       const actualizado = await editarContactoClienteCustodias(cliente.id, {
+        ...(cambioRuc ? { ruc: ruc.replace(/[\s.-]/g, '') } : {}),
         telefono: telefono.trim(),
         correo: correo.trim(),
         direccion: direccion.trim(),
@@ -157,7 +177,7 @@ export default function EditarContactoClienteModal({
   return (
     <FormModal
       title={`Editar contacto de ${cliente.nombre}`}
-      descripcion="Solo los datos para comunicarse con el cliente. El nombre y el RUC los mantiene Ventas. Lo que cambies aquí también se ve en el Directorio de Ventas."
+      descripcion="Los datos para comunicarse con el cliente y su RUC o cédula, por si hay que corregirlo. El nombre lo mantiene Ventas. Lo que cambies aquí también se ve en el Directorio de Ventas."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Guardar contacto"
@@ -165,18 +185,30 @@ export default function EditarContactoClienteModal({
       error={error}
       tamano="md"
       faltan={faltan}
+      onIrACampo={intentar}
+      conCambios={conCambios}
       alineado
     >
+      <div className="form-group">
+        <label htmlFor="cliente-ruc">RUC o cédula</label>
+        <input
+          id="cliente-ruc" value={ruc} onChange={(e) => setRuc(e.target.value)} onBlur={() => tocar('ruc')} maxLength={20}
+          inputMode="numeric" autoComplete="off" placeholder="Ej: 0991234567001" className={errRuc && visto('ruc') ? 'input-error' : undefined}
+        />
+        {errRuc && visto('ruc')
+          ? <span className="field-error" role="alert">{errRuc}</span>
+          : <AvisoCampo aviso={rucViejoMalo ? `El RUC guardado no es válido (${rucViejoMalo}) Corrígelo aquí.` : (!errRuc && cambioRuc ? avisoRuc(ruc) : null)} />}
+      </div>
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="cliente-telefono">Teléfono de la empresa</label>
-          <input id="cliente-telefono" value={telefono} onChange={(e) => setTelefono(e.target.value)} maxLength={40} placeholder="Ej: 042345678" />
-          <AvisoCampo aviso={avisoTelefono(telefono)} />
+          <input id="cliente-telefono" value={telefono} onChange={(e) => setTelefono(e.target.value)} onBlur={() => tocar('telefono')} maxLength={40} inputMode="tel" placeholder="Ej: 042345678" className={errTel && visto('telefono') ? 'input-error' : undefined} />
+          {errTel && visto('telefono') ? <span className="field-error" role="alert">{errTel}</span> : <AvisoCampo aviso={!errTel ? avisoTelefono(telefono) : null} />}
         </div>
         <div className="form-group">
           <label htmlFor="cliente-correo">Correo de la empresa</label>
-          <input id="cliente-correo" value={correo} onChange={(e) => setCorreo(e.target.value)} maxLength={254} placeholder="Ej: contacto@empresa.com" />
-          <AvisoCampo aviso={avisoCorreo(correo)} />
+          <input id="cliente-correo" value={correo} onChange={(e) => setCorreo(e.target.value)} onBlur={() => tocar('correo')} maxLength={254} inputMode="email" placeholder="Ej: contacto@empresa.com" className={errCorreo && visto('correo') ? 'input-error' : undefined} />
+          {errCorreo && visto('correo') ? <span className="field-error" role="alert">{errCorreo}</span> : <AvisoCampo aviso={!errCorreo ? avisoCorreo(correo) : null} />}
         </div>
       </div>
       <div className="form-group">

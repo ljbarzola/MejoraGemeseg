@@ -154,6 +154,7 @@ describe('alcanceDelCliente', () => {
     expect(alcanceDelCliente({ companyId: 3, salesClientId: 41 })).toEqual({
       companyId: 3,
       clienteId: 41,
+      estado: { not: 'ANULADO' },
     });
   });
 

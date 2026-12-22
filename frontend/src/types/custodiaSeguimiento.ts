@@ -193,6 +193,8 @@ export interface MonitoreoRespuesta {
   /** Hora del servidor (la cuenta regresiva se calcula contra ella, no contra el reloj de la oficina). */
   ahora: string;
   viajes: ViajeMonitoreo[];
+  /** Viajes que llegaron en las últimas 48 h y se cerraron sin la firma del cliente, con el motivo del custodio. */
+  sinFirma?: { custodiaId: number; numeroGuia: string; cliente: string; motivo: string; llegoEn: string }[];
   /**
    * Todas las alertas abiertas de la empresa, las más nuevas primero. Incluye las de incidentes (carga alterada,
    * parada no autorizada) de viajes que ya terminaron: esas siguen abiertas hasta que alguien las atienda.

@@ -174,7 +174,7 @@ export default function AvisoMarcacion({ s, ocupado, onMarcar, onParada }: {
         </div>
         {s.pantalla.soportada && (
           <label className="cp-interruptor">
-            <input type="checkbox" checked={s.pantalla.quiere} onChange={s.pantalla.alternar} />
+            <input type="checkbox" className="chk-propio" checked={s.pantalla.quiere} onChange={s.pantalla.alternar} />
             <span>Mantener pantalla encendida</span>
           </label>
         )}

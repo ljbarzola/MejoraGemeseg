@@ -71,6 +71,8 @@ export interface ContactoAEditar {
 }
 
 export interface EditarContactoDatos {
+  /** Corregir el RUC o la cédula (solo se revisa si cambia). */
+  ruc?: string;
   telefono?: string;
   correo?: string;
   direccion?: string;

@@ -55,7 +55,7 @@ export default function TrazabilidadModal({ custodiaId, numeroGuia, onClose }: {
           </p>
           <ErrorBanner mensaje={error} />
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem', cursor: 'pointer' }}>
-            <input type="checkbox" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
             Incluir las marcaciones que no se hicieron
           </label>
         </div>

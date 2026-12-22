@@ -277,7 +277,7 @@ export default function ClientesCustodiasPage() {
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4a5568', whiteSpace: 'nowrap', cursor: 'pointer' }}>
-            <input type="checkbox" checked={mostrarQuitados} onChange={(e) => setMostrarQuitados(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={mostrarQuitados} onChange={(e) => setMostrarQuitados(e.target.checked)} />
             Mostrar quitados{quitados > 0 ? ` (${quitados})` : ''}
           </label>
         </div>

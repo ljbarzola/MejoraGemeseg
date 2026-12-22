@@ -26,6 +26,8 @@ import { firmaConfigurada, fraseFirma, textoFirmaConfigurada } from '../../utils
 import { avisoCedula, avisoContenedor, avisoPlaca, avisoTelefono } from '../../utils/validacionDatos';
 import { borrarBorradorLocal, claveBorrador, guardarBorradorLocal, leerBorradorLocal } from '../../utils/borradorFormulario';
 import { usadosDeTipo } from '../../utils/listasDelViaje';
+import Selector from '../common/Selector';
+import HoraInput from '../common/HoraInput';
 import '../../styles/custodiaForm.css';
 
 interface Persona { nombre: string; cedula: string }
@@ -550,7 +552,7 @@ export default function CustodiaFormModal({
   const llegadaAntes = llegadaAntesDeSalida(form);
 
   const cambiar = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
-  const onInput = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const onInput = (e: { target: { name: string; value: string } }) =>
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   // Autoguardado del borrador (con una pausa corta mientras se teclea); si el formulario vuelve a lo de partida, se borra.
@@ -934,11 +936,11 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={grupo}>
             <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
-            <select id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
+            <Selector id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
               <option value="PUERTO">Contenedores</option>
               <option value="VIP">VIP</option>
-            </select>
+            </Selector>
           </div>
           <div className="form-group" style={grupo}>
             <label>Número de guía</label>
@@ -987,20 +989,20 @@ export default function CustodiaFormModal({
           </div>
           <div className="form-group" style={grupo}>
             <label htmlFor={ID('ruta')}>Ruta (opcional)</label>
-            <select id={ID('ruta')} value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
+            <Selector id={ID('ruta')} value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
               <option value="">Sin ruta</option>
               {rutas.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.activo ? '' : ' (desactivada)'}</option>)}
-            </select>
+            </Selector>
           </div>
         </div>
         <div className="form-row">
           {contactos.length > 0 && (
             <div className="form-group" style={grupo}>
               <label>Contacto del cliente</label>
-              <select value="" onChange={(e) => elegirContacto(e.target.value)}>
+              <Selector value="" onChange={(e) => elegirContacto(e.target.value)}>
                 <option value="">Elegir un contacto...</option>
                 {contactos.map((c) => <option key={c.id} value={c.id}>{c.name}{c.role ? ` (${c.role})` : ''}</option>)}
-              </select>
+              </Selector>
             </div>
           )}
           <div className="form-group" style={grupo}>
@@ -1027,7 +1029,7 @@ export default function CustodiaFormModal({
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('horaSalida')}>Hora de salida</label>
-                <input id={ID('horaSalida')} type="time" name="horaSalida" value={form.horaSalida} onChange={onInput} className={marca('horaSalida')} />
+                <HoraInput id={ID('horaSalida')} name="horaSalida" value={form.horaSalida} onChange={(v) => cambiar({ horaSalida: v })} className={marca('horaSalida')} />
               </div>
             </div>
             {(mensajeDe('fechaSalida') || mensajeDe('horaSalida')) && <MensajeError mensaje={mensajeDe('fechaSalida') ?? mensajeDe('horaSalida')} />}
@@ -1056,7 +1058,7 @@ export default function CustodiaFormModal({
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('horaLlegada')}>Hora de llegada</label>
-                <input id={ID('horaLlegada')} type="time" name="horaLlegada" value={form.horaLlegada} onChange={onInput} className={llegadaAntes || mensajeDe('horaLlegada') ? 'input-error' : undefined} />
+                <HoraInput id={ID('horaLlegada')} name="horaLlegada" value={form.horaLlegada} onChange={(v) => cambiar({ horaLlegada: v })} className={llegadaAntes || mensajeDe('horaLlegada') ? 'input-error' : undefined} />
               </div>
             </div>
             {llegadaAntes
@@ -1135,7 +1137,7 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
             <label htmlFor={ID('custodioACargo')}>Custodio a cargo <span style={{ color: '#c53030' }}>*</span></label>
-            <select
+            <Selector
               id={ID('custodioACargo')}
               className={marca('custodioACargo')}
               value={form.custodioACargo}
@@ -1143,14 +1145,14 @@ export default function CustodiaFormModal({
             >
               <option value="">Elegir...</option>
               {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta} · {p.nombre}{cedulaMostrable(p.cedula) ? ` (${p.cedula})` : ''}</option>)}
-            </select>
+            </Selector>
             <MensajeError mensaje={mensajeDe('custodioACargo')} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
             <label htmlFor={ID('intervaloSel')}>Marcar cada</label>
-            <select
+            <Selector
               id={ID('intervaloSel')}
               value={form.intervaloSel}
               onChange={(e) => cambiar({ intervaloSel: e.target.value, ...(e.target.value === 'otro' ? {} : { intervaloOtro: '' }) })}
@@ -1158,7 +1160,7 @@ export default function CustodiaFormModal({
               <option value="">Lo configurado{configFirmas ? ` (${configFirmas.intervaloMarcacionMin} min)` : ''}</option>
               {INTERVALOS_MARCACION_SUGERIDOS.map((n) => <option key={n} value={String(n)}>{n} min</option>)}
               <option value="otro">Otro…</option>
-            </select>
+            </Selector>
             <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>Cada cuántos minutos el custodio marca «todo en orden» mientras va en camino.</span>
           </div>
           {form.intervaloSel === 'otro' && (
@@ -1242,13 +1244,13 @@ export default function CustodiaFormModal({
               <div className="form-row" style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
                 <div className="form-group" style={{ minWidth: 200 }}>
                   <label htmlFor={ID(`contenedor-${i}-cabina`)}>Custodio de cabina interna</label>
-                  <select
+                  <Selector
                     id={ID(`contenedor-${i}-cabina`)} className={marca(`contenedor-${i}-cabina`)}
                     value={c.cabinaCustodio} onChange={(e) => setContenedor(i, { cabinaCustodio: e.target.value as RefCustodio | '' })}
                   >
                     <option value="">Sin elegir</option>
                     {custodiosConNombre.map((x) => <option key={x.ref} value={x.ref}>{x.etiqueta}: {x.nombre}</option>)}
-                  </select>
+                  </Selector>
                   <MensajeError mensaje={mensajeDe(`contenedor-${i}-cabina`)} />
                 </div>
                 <div className="form-group" style={grupo}>
@@ -1358,12 +1360,12 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 260, maxWidth: 360 }}>
             <label htmlFor={ID('firmaMomento')}>Momento de la firma</label>
-            <select id={ID('firmaMomento')} name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
+            <Selector id={ID('firmaMomento')} name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
               <option value="">{firmaDeConfig ? `${etiquetaMomento(firmaDeConfig.momento)} (lo configurado)` : 'Lo configurado'}</option>
               <option value="SALIDA">Al salir</option>
               <option value="LLEGADA">Al llegar</option>
               <option value="AMBOS">En los dos momentos</option>
-            </select>
+            </Selector>
             {form.firmaMomento ? (
               <span style={ayudaChica}>
                 Solo para este viaje.{firmaDeConfig && ` Lo configurado sería: ${fraseFirma(firmaDeConfig.momento)}.`}

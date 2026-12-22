@@ -893,9 +893,28 @@ export class CustodiasSeguimientoService {
     for (const a of alertasFilas)
       abiertasPor.set(a.custodiaId, (abiertasPor.get(a.custodiaId) ?? 0) + 1);
     const telefonos = await this.telefonosDe(companyId, viajes);
+    // Viajes que llegaron en las últimas 48 h y se cerraron SIN la firma del cliente (con el motivo del custodio): la oficina
+    // los ve en Monitoreo aunque ya no vayan en camino (2026-12-22).
+    const sinFirma = await this.prisma.$queryRaw<
+      { custodiaId: number; numeroGuia: string; cliente: string; motivo: string; llegoEn: Date }[]
+    >`
+      SELECT "id" AS "custodiaId", "numeroGuia", "cliente", "cierreSinFirmaMotivo" AS "motivo",
+             COALESCE("fechaHoraLlegada", "updatedAt") AS "llegoEn"
+        FROM "Custodia"
+       WHERE "companyId" = ${companyId} AND "estado"::text = 'LLEGO' AND "cierreSinFirmaMotivo" IS NOT NULL
+         AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - interval '48 hours'
+       ORDER BY COALESCE("fechaHoraLlegada", "updatedAt") DESC
+       LIMIT 20`.catch(() => []);
 
     return {
       ahora: ahora.toISOString(),
+      sinFirma: sinFirma.map((f) => ({
+        custodiaId: f.custodiaId,
+        numeroGuia: f.numeroGuia,
+        cliente: (f.cliente ?? '').trim(),
+        motivo: f.motivo,
+        llegoEn: new Date(f.llegoEn).toISOString(),
+      })),
       viajes: seguimientos
         .filter((s) => viajePorId.has(s.custodiaId))
         .map((s) => {

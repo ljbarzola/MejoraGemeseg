@@ -122,6 +122,8 @@ export interface EventoEnvio {
   /** Solo en la LLEGADA: dónde llegaron, escrito por el custodio (el servidor lo guarda solo si la oficina no lo tenía). */
   direccionLlegada?: string;
   ciudadLlegada?: string;
+  /** Solo en la LLEGADA: por qué se cerró sin la firma del cliente. */
+  sinFirmaMotivo?: string;
   /** Solo en la MARCACION (`{ intacta }`) y en la NOVEDAD de tipo PARADA (`{ motivo, autorizada }`). */
   datos?: DatosMarcacion | DatosParada;
   lat?: number;

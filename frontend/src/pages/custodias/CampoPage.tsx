@@ -139,7 +139,7 @@ function PantallaEntrar({ aviso, porSubir, onEntrar }: {
  */
 export default function CampoPage() {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
-  const [estado, setEstado] = useState<EstadoCampo | null>(null);
+  const [, setEstado] = useState<EstadoCampo | null>(null);
   const [viaje, setViaje] = useState<ViajeCampo | null>(null);
   const [sesion, setSesion] = useState<SesionGuardada | null>(() => sesionGuardada());
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
@@ -370,7 +370,7 @@ export default function CampoPage() {
       await encolarEvento('SALIDA', texto ? { texto: texto.slice(0, 500) } : {}, 'Salimos', ocurridoEn, u);
       await despues();
     },
-    onLlegada: async ({ texto, direccion, ciudad, firma }) => {
+    onLlegada: async ({ texto, direccion, ciudad, firma, sinFirmaMotivo }) => {
       const u = await tomarUbicacion();
       // La firma va primero en la cola: el servidor la exige antes de aceptar la llegada. Las dos se guardan con la hora de ahora.
       if (firma) {
@@ -380,7 +380,7 @@ export default function CampoPage() {
         }, idViaje(), 'Firma de recepción');
       }
       const lugar = { ...(direccion ? { direccionLlegada: direccion.slice(0, 200) } : {}), ...(ciudad ? { ciudadLlegada: ciudad.slice(0, 100) } : {}) };
-      await encolarEvento('LLEGADA', { ...(texto ? { texto: texto.slice(0, 500) } : {}), ...lugar }, 'Llegamos', new Date().toISOString(), u);
+      await encolarEvento('LLEGADA', { ...(texto ? { texto: texto.slice(0, 500) } : {}), ...lugar, ...(sinFirmaMotivo && !firma ? { sinFirmaMotivo: sinFirmaMotivo.slice(0, 300) } : {}) }, 'Llegamos', new Date().toISOString(), u);
       await despues();
     },
     onPunto: async ({ puntoId, texto }, foto) => {
@@ -393,7 +393,7 @@ export default function CampoPage() {
     onNovedad: async ({ tipo, texto }, foto) => {
       const ocurridoEn = new Date().toISOString();
       const u = await tomarUbicacion();
-      const eventoUuid = await encolarEvento('NOVEDAD', { novedadTipo: tipo, ...(texto ? { texto } : {}) }, 'Novedad', ocurridoEn, u);
+      const eventoUuid = await encolarEvento('NOVEDAD', { novedadTipo: tipo, ...(texto ? { texto } : {}) }, 'Incidente', ocurridoEn, u);
       if (foto) await encolarFoto(foto, { momento: 'NOVEDAD', eventoUuid, comentario: texto }, u);
       await despues();
     },

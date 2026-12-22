@@ -202,7 +202,7 @@ export default function ProcedimientosPage() {
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar por título, categoría o archivo…" />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input type="checkbox" checked={archivados} onChange={(e) => setArchivados(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={archivados} onChange={(e) => setArchivados(e.target.checked)} />
             Mostrar archivados
           </label>
         </div>

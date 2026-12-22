@@ -22,7 +22,7 @@ export const NOVEDADES: { valor: TipoNovedad; etiqueta: string }[] = [
   { valor: 'OTRO', etiqueta: 'Otro' },
 ];
 
-export const etiquetaNovedad = (t?: string | null): string => (t === 'PARADA' ? 'Parada' : NOVEDADES.find((n) => n.valor === t)?.etiqueta ?? 'Novedad');
+export const etiquetaNovedad = (t?: string | null): string => (t === 'PARADA' ? 'Parada' : NOVEDADES.find((n) => n.valor === t)?.etiqueta ?? 'Incidente');
 
 export const ETIQUETA_ESTADO: Record<string, string> = {
   LISTO_PARA_CUSTODIAR: 'Listo para salir',
@@ -34,7 +34,7 @@ export const ETIQUETA_MOMENTO_FOTO: Record<string, string> = {
   SALIDA: 'Salida',
   PUNTO: 'Punto de control',
   LLEGADA: 'Llegada',
-  NOVEDAD: 'Novedad',
+  NOVEDAD: 'Incidente',
   LIBRE: 'Otras fotos',
   SELLO: 'Sellos',
   MARCACION: 'Marcación',

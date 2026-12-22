@@ -15,6 +15,9 @@ import type {
 } from './dto/custodias-clientes-lista.dto';
 import {
   NOMBRES_SERVICIOS_A_CUSTODIAS,
+  problemaCorreoCliente,
+  problemaRucCliente,
+  problemaTelefonoCliente,
   type OrigenClienteCustodias,
 } from './custodias-clientes.util';
 
@@ -117,7 +120,7 @@ export class CustodiasClientesListaService {
   private async viajesPorCliente(companyId: number) {
     const grupos = await this.prisma.custodia.groupBy({
       by: ['clienteId'],
-      where: { companyId, clienteId: { not: null } },
+      where: { companyId, clienteId: { not: null }, estado: { not: 'ANULADO' } },
       _count: { _all: true },
       _max: { fechaHoraSalida: true, createdAt: true },
     });
@@ -342,6 +345,12 @@ export class CustodiasClientesListaService {
       if (!nombre)
         throw new BadRequestException('El nombre del cliente es requerido.');
       const ruc = texto(dto.ruc, 20);
+      // Los datos mal escritos no se guardan (antes aceptaba «abc123» como RUC y no se podía corregir).
+      const problema =
+        problemaRucCliente(ruc) ??
+        problemaTelefonoCliente(dto.telefono) ??
+        problemaCorreoCliente(dto.correo);
+      if (problema) throw new BadRequestException(problema);
       const existentes = await this.prisma.salesClient.findMany({
         where: { companyId: empresa },
         select: { id: true, name: true, ruc: true },
@@ -410,9 +419,9 @@ export class CustodiasClientesListaService {
   }
 
   /**
-   * Edita SOLO el contacto del cliente: su teléfono, correo y dirección, y sus personas de contacto (agregar o
-   * editar; nunca borrar). No toca el nombre, el RUC, la etapa ni nada comercial. Es el mismo registro del Directorio,
-   * así que Ventas ve el cambio.
+   * Edita el contacto del cliente: su teléfono, correo y dirección, y sus personas de contacto (agregar o editar; nunca
+   * borrar), y permite CORREGIR su RUC o cédula (2026-12-22; se valida solo si cambia). No toca el nombre, la etapa ni
+   * nada comercial. Es el mismo registro del Directorio, así que Ventas ve el cambio.
    */
   async editarContacto(
     companyId: number | null,
@@ -421,7 +430,7 @@ export class CustodiasClientesListaService {
     dto: EditarContactoClienteDto,
   ) {
     const empresa = this.empresa(companyId);
-    await this.clienteDeLaEmpresa(empresa, salesClientId);
+    const actual = await this.clienteDeLaEmpresa(empresa, salesClientId);
     // Solo se edita a quien Custodias ve en su lista (incluidos los quitados que se muestran con el interruptor).
     await this.fichaDe(empresa, salesClientId);
 
@@ -446,9 +455,44 @@ export class CustodiasClientesListaService {
     }
 
     const dato: Prisma.SalesClientUpdateInput = {};
-    if (dto.telefono !== undefined)
-      dato.phone = texto(dto.telefono, 40) || null;
-    if (dto.correo !== undefined) dato.email = texto(dto.correo, 254) || null;
+    // Solo se revisa lo que CAMBIA: un dato viejo mal escrito no impide guardar los demás campos (2026-12-22).
+    const actualCompleto = await this.prisma.salesClient.findFirst({
+      where: { id: salesClientId, companyId: empresa },
+      select: { phone: true, email: true },
+    });
+    if (dto.ruc !== undefined) {
+      const nuevo = texto(dto.ruc, 20);
+      const viejo = (actual.ruc ?? '').trim();
+      if (nuevo !== viejo) {
+        if (!nuevo) throw new BadRequestException('Escribe el RUC o la cédula del cliente.');
+        const problema = problemaRucCliente(nuevo);
+        if (problema) throw new BadRequestException(problema);
+        const repetido = await this.prisma.salesClient.findFirst({
+          where: { companyId: empresa, ruc: { equals: nuevo, mode: 'insensitive' }, id: { not: salesClientId } },
+          select: { name: true },
+        });
+        if (repetido) {
+          throw new BadRequestException(`Ya existe otro cliente con ese RUC en el Directorio: ${repetido.name}.`);
+        }
+        dato.ruc = nuevo;
+      }
+    }
+    if (dto.telefono !== undefined) {
+      const nuevo = texto(dto.telefono, 40);
+      if (nuevo !== (actualCompleto?.phone ?? '').trim()) {
+        const problema = problemaTelefonoCliente(nuevo);
+        if (problema) throw new BadRequestException(problema);
+      }
+      dato.phone = nuevo || null;
+    }
+    if (dto.correo !== undefined) {
+      const nuevo = texto(dto.correo, 254);
+      if (nuevo !== (actualCompleto?.email ?? '').trim()) {
+        const problema = problemaCorreoCliente(nuevo);
+        if (problema) throw new BadRequestException(problema);
+      }
+      dato.email = nuevo || null;
+    }
     if (dto.direccion !== undefined)
       dato.address = texto(dto.direccion, 300) || null;
 
