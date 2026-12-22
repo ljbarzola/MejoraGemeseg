@@ -26,6 +26,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getGastos, getProveedores, type EstadoPagoGasto, type Gasto, type Proveedor, type VistaPreviaXml } from '../../services/contabilidad-gastos.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
@@ -129,6 +130,7 @@ export default function GastosPage() {
   // La columna «Empresa» solo aparece cuando hay más de una empresa marcada en el filtro.
   const columnasDisponibles = useMemo(() => COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas), [variasMarcadas]);
   const visibles = columnPrefs.visible.filter((k) => columnasDisponibles.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-gastos', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Gasto>(gastos, [
@@ -271,7 +273,7 @@ export default function GastosPage() {
             ) : gastos.length === 0 ? (
               <div className="empty-state"><div>No hay gastos en estas fechas. Regístralos con «Registrar gasto» o «Importar XML».</div></div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>

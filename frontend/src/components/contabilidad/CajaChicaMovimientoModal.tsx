@@ -133,7 +133,7 @@ export default function CajaChicaMovimientoModal({
           </button>
         </div>
         <p className="gasto-ayuda">
-          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS (el reporte de compras para el SRI).' : 'Solo se anota qué fue y cuánto. Queda en la reposición de la caja, pero no va al ATS.'}
+          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS (el reporte de compras para el SRI).' : 'Solo se anota qué fue y cuánto. Queda en la reposición de la caja, pero no va al reporte de compras del SRI (ATS).'}
         </p>
 
         <div className="form-row">

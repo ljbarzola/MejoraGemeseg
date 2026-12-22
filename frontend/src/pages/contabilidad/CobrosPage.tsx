@@ -23,6 +23,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerCobro, getCobros, getFacturas, type Cobro, type CobroForma, type Factura } from '../../services/contabilidad.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
@@ -110,6 +111,7 @@ export default function CobrosPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('factura') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-cobros', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Cobro>(cobros, [
@@ -233,7 +235,7 @@ export default function CobrosPage() {
         ) : cobros.length === 0 ? (
           <div className="empty-state"><div>No hay cobros registrados en estas fechas.</div></div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>

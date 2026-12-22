@@ -17,6 +17,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getProveedores, type Proveedor } from '../../services/contabilidad-gastos.service';
 import { TIPO_ID_PROVEEDOR_LABEL, useCatalogosGastos } from '../../utils/gastos';
@@ -85,6 +86,7 @@ export default function ProveedoresPage() {
   const etiquetaCat = (k: string) => (k ? cat?.categorias[k] ?? k : '');
   const columnPrefs = useColumnPreferences('contabilidad-proveedores', POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-proveedores', ['nombre', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Proveedor>(lista, [
@@ -187,7 +189,7 @@ export default function ProveedoresPage() {
         ) : lista.length === 0 ? (
           <div className="empty-state"><div>Todavía no hay proveedores. Créalos con «Nuevo proveedor» o al importar el XML de una factura.</div></div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>

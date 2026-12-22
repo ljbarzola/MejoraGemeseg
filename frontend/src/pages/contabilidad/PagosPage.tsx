@@ -20,6 +20,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { AVISO_CONCILIADO, plural } from '../../utils/facturacion';
 import { deshacerPagos, getPagos, type Pago } from '../../services/contabilidad.service';
@@ -44,8 +45,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'pagadoEn', label: 'Pagado el' },
   { key: 'referencia', label: 'Referencia' },
 ];
-const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'tipo', 'cliente', 'monto', 'ajuste', 'total'];
-const ANCHO: Record<string, number> = { estado: 118, empresa: 112, cedula: 115, fecha: 100, guia: 95, rol: 90, tipo: 90, cliente: 130, placa: 100, monto: 95, ajuste: 100, total: 95, pagadoEn: 110, referencia: 150 };
+// «Tipo» no entra por defecto (cada usuario la agrega en «Columnas»): así el nombre de la persona se lee completo.
+const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'cliente', 'monto', 'ajuste', 'total'];
+const ANCHO: Record<string, number> = { estado: 108, empresa: 112, cedula: 115, fecha: 102, guia: 88, rol: 92, tipo: 84, cliente: 105, placa: 100, monto: 85, ajuste: 90, total: 88, pagadoEn: 110, referencia: 150 };
 const COLUMNAS_EXPORTAR = [{ key: 'persona', label: 'Persona' }, ...COLUMNAS];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -126,6 +128,7 @@ export default function PagosPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('estado') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-pagos', ['persona', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Pago>(pagos, [
@@ -329,11 +332,11 @@ export default function PagosPage() {
             <div>Todavía no hay pagos: aparecen cuando un viaje de Custodias llega a su destino («Llegó»).</div>
           </div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 235 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
+                  <th style={{ width: 240 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: ['monto', 'ajuste', 'total'].includes(k) ? 'right' : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
