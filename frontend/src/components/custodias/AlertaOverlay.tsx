@@ -57,7 +57,7 @@ function Franja({ grupos, sonido, silenciadaHasta, onExpandir, onSilenciar, onRe
           </button>
         )}
         <button type="button" className="monitoreo-franja-btn" onClick={onExpandir} title="Ver las alarmas en grande, con su botón «Atendido»">
-          <ChevronUp size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Ver detalle</span>
+          <ChevronUp size={14} aria-hidden="true" /> <span className="franja-largo">Ver detalle</span><span className="franja-corto">Ver</span>
         </button>
         <button type="button" className="monitoreo-franja-btn monitoreo-franja-btn--fuerte" onClick={onIrAMonitoreo}>
           <MapPinned size={14} aria-hidden="true" /> Monitoreo

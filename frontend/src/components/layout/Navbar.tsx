@@ -51,7 +51,7 @@ export default function Navbar() {
           <button className="navbar-link navbar-link-admin" onClick={() => navigate('/admin/permissions')}>Permisos</button>
         )}
         {!isSuperAdmin && canView('ADMIN') && (
-          <button className="navbar-link navbar-link-admin" onClick={() => navigate('/admin/user-permissions')}>Permisos Usuarios</button>
+          <button className="navbar-link navbar-link-admin" onClick={() => navigate('/admin/user-permissions')}>Permisos de Usuarios</button>
         )}
       </div>
       <div className="navbar-user">

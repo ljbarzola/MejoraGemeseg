@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Wrench, X, Plus, Trash2, Upload, Link as LinkIcon, ClipboardPaste } from 'lucide-react';
 import { createTicketSoporte, uploadTicketFile, type TicketSoporteTipo } from '../../services/sistemas.service';
+import Selector from './Selector';
+import { limpiarCambiosEn } from '../../utils/cierreDeModales';
 
 const TIPOS: { key: TicketSoporteTipo; label: string }[] = [
   { key: 'ERROR', label: 'Reportar un error' },
@@ -30,6 +32,7 @@ export default function ReportarProblemaButton() {
   // enviar, si no el reporte saldría sin la captura.
   const [subiendo, setSubiendo] = useState(0);
   const errorRef = useRef<HTMLDivElement>(null);
+  const fondoRef = useRef<HTMLDivElement>(null);
 
   // El modal puede tener scroll: el aviso de error se pinta arriba, así que
   // se trae a la vista para que no pase desapercibido.
@@ -152,6 +155,8 @@ export default function ReportarProblemaButton() {
         attachments: validAdjuntos.map((a) => ({ url: a.url.trim(), nombre: a.nombre || undefined })),
       });
       setEnviado(true);
+      // Ya se envió: cerrar la ventana no debe preguntar «¿Descartar lo que escribiste?».
+      limpiarCambiosEn(fondoRef.current);
     } catch (err: any) {
       setError(err.response?.data?.message || 'No se pudo enviar el reporte. Intenta de nuevo.');
     } finally {
@@ -170,32 +175,38 @@ export default function ReportarProblemaButton() {
       </button>
 
       {open && (
-        <div className="modal-overlay" onClick={handleClose}>
+        <div className="modal-overlay" ref={fondoRef} onClick={handleClose}>
           <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
             <div className="modal-header">
               <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Wrench size={17} /> Reportar a Sistemas
               </h3>
-              <button className="modal-close" onClick={handleClose}>
+              <button className="modal-close" onClick={handleClose} aria-label="Cerrar">
                 <X size={16} />
               </button>
             </div>
             <div className="modal-body">
               {enviado ? (
-                <p style={{ fontSize: '0.88rem', color: '#276749' }}>
-                  Reporte enviado. Sistemas lo revisará pronto. Te avisaremos con una notificación en la app cuando esté en revisión y cuando quede resuelto.
-                </p>
+                <>
+                  <p style={{ fontSize: '0.88rem', color: '#276749', margin: 0 }}>
+                    Reporte enviado. Sistemas lo revisará pronto. Te avisaremos con una notificación en la app cuando esté en revisión y cuando quede resuelto.
+                  </p>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn-secondary" onClick={handleClose}>Cerrar</button>
+                  </div>
+                </>
               ) : (
-                <form onSubmit={handleSubmit} onPaste={handlePaste}>
+                <form onSubmit={handleSubmit} onPaste={handlePaste} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                   {error && <div className="form-error" ref={errorRef} style={{ marginBottom: '14px' }}>{error}</div>}
 
                   <div className="form-group">
                     <label>Tipo</label>
-                    <select value={tipo} onChange={(e) => setTipo(e.target.value as TicketSoporteTipo)}>
-                      {TIPOS.map((t) => (
-                        <option key={t.key} value={t.key}>{t.label}</option>
-                      ))}
-                    </select>
+                    <Selector
+                      aria-label="Tipo de reporte"
+                      value={tipo}
+                      onChange={(v) => setTipo(v as TicketSoporteTipo)}
+                      options={TIPOS.map((t) => ({ value: t.key, label: t.label }))}
+                    />
                   </div>
                   <div className="form-group">
                     <label>Título</label>

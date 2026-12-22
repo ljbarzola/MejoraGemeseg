@@ -20,6 +20,8 @@ interface SubItem {
   separadorAntes?: boolean;
   /** Número rojo a la derecha del ítem (p. ej. las alarmas sin atender de Monitoreo); 0 o ausente = nada. */
   insignia?: number;
+  /** Nombre completo, cuando la etiqueta del menú va abreviada para caber (se ve al pasar el mouse). */
+  titulo?: string;
 }
 
 // «Planificación y Campo» (visitas de campo): ENCENDIDA el 2026-10-23 por decisión de la usuaria. Hasta entonces
@@ -61,6 +63,15 @@ export default function Sidebar() {
   // En movil el sidebar es un cajon deslizante: arranca cerrado para no
   // tapar el contenido, y se cierra solo al navegar.
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Con el menú plegado (solo íconos), el nombre de cada entrada se ve al pasar el mouse o al enfocarla con el teclado.
+  const [pista, setPista] = useState<{ texto: string; top: number } | null>(null);
+  const pistaDe = (texto: string) => (collapsed ? {
+    onMouseEnter: (e: React.MouseEvent<HTMLElement>) => setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }),
+    onMouseLeave: () => setPista(null),
+    onFocus: (e: React.FocusEvent<HTMLElement>) => setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }),
+    onBlur: () => setPista(null),
+  } : {});
+  useEffect(() => { if (!collapsed) setPista(null); }, [collapsed]);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [custodiosOpen, setCustodiosOpen] = useState(false);
   const [ventasOpen, setVentasOpen] = useState(false);
@@ -118,7 +129,9 @@ export default function Sidebar() {
   };
 
   const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/');
-  const isPersonalActive = location.pathname.startsWith('/rrhh');
+  // El buzón y las encuestas del personal también cuelgan de /rrhh, pero no son del módulo Recursos Humanos.
+  const isPersonalActive = location.pathname.startsWith('/rrhh')
+    && location.pathname !== '/rrhh/quejas' && location.pathname !== '/rrhh/encuestas';
   const isVentasActive = location.pathname.startsWith('/ventas');
   const isCacaoActive = location.pathname.startsWith('/cacao');
   const isContabilidadActive = location.pathname.startsWith('/contabilidad');
@@ -128,17 +141,20 @@ export default function Sidebar() {
   const isCustodiasActive = enCustodias(location.pathname);
   const isBitacoraActive = location.pathname.startsWith('/bitacora');
 
-  const navItems = [
+  // «exacto»: se marca solo en esa dirección, no en las que cuelgan de ella (la gestión de quejas vive en /rrhh/quejas/gestion
+  // y es del submenú de Recursos Humanos: no debe marcar también al buzón de quien envía).
+  const navItems: { label: string; path: string; icon: string; show: boolean; exacto?: boolean; titulo?: string }[] = [
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
-    // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente.
-    { label: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS') },
-    { label: 'Encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS') },
+    // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente. Son lo que ve
+    // quien ENVÍA o RESPONDE; las de Recursos Humanos («Gestión de…») son para quien las atiende.
+    { label: 'Buzón de Quejas', titulo: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS'), exacto: true },
+    { label: 'Mis encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS'), exacto: true },
     { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') },
     { label: 'Administración', path: '/admin', icon: '👥', show: canView('ADMIN') },
     { label: 'Empresas', path: '/admin/companies', icon: '🏢', show: isSuperAdmin && canView('COMPANIES') },
     { label: 'Mi Empresa', path: '/admin/company-settings', icon: '🎨', show: !isSuperAdmin && canView('COMPANY_SETTINGS') },
     { label: 'Permisos', path: '/admin/permissions', icon: '🔐', show: isSuperAdmin },
-    { label: 'Permisos Usuarios', path: '/admin/user-permissions', icon: '🔑', show: !isSuperAdmin && canView('ADMIN') },
+    { label: 'Permisos de Usuarios', path: '/admin/user-permissions', icon: '🔑', show: !isSuperAdmin && canView('ADMIN') },
   ];
 
   // Se marca UN solo ítem: el de la ruta más específica. «Administración» (/admin) es prefijo de
@@ -146,7 +162,7 @@ export default function Sidebar() {
   // (mismo problema que ya estaba resuelto en los submenús, ver renderSubItems).
   const itemsVisibles = navItems.filter((item) => item.show);
   const rutaPrincipalActiva = itemsVisibles
-    .filter((i) => isActive(i.path))
+    .filter((i) => (i.exacto ? location.pathname === i.path : isActive(i.path)))
     .reduce<string | null>((best, i) => (best === null || i.path.length > best.length ? i.path : best), null);
 
   // Bitácora (2026-10-27): módulo propio con submenú. Por defecto NADIE tiene hoja, y cada persona ve solo lo
@@ -172,7 +188,7 @@ export default function Sidebar() {
     { label: 'Reclutamiento', path: '/rrhh/reclutamiento', icon: '🎯' },
     { label: 'Personal Administrativo', path: '/rrhh/administrativo', icon: '📋' },
     { label: 'Capacitaciones', path: '/rrhh/capacitaciones', icon: '🎓' },
-    { label: 'Gestión de Quejas y Sugerencias', path: '/rrhh/quejas/gestion', icon: '📮' },
+    { label: 'Gestión de Quejas', titulo: 'Gestión de Quejas y Sugerencias', path: '/rrhh/quejas/gestion', icon: '📮' },
     { label: 'Gestión de Encuestas', path: '/rrhh/encuestas/gestion', icon: '📝' },
   ];
 
@@ -361,7 +377,7 @@ export default function Sidebar() {
         onClick={child.disabled ? undefined : () => navigate(child.path)}
         disabled={child.disabled}
         aria-disabled={child.disabled}
-        title={child.disabled ? 'Próximamente' : undefined}
+        title={child.disabled ? 'Próximamente' : child.titulo ?? child.label}
         style={{
           fontSize: '0.82rem',
           padding: `7px 6px 7px ${16 + depth * 16}px`,
@@ -429,7 +445,8 @@ export default function Sidebar() {
             key={item.path}
             className={`sidebar-link ${item.path === rutaPrincipalActiva ? 'sidebar-link-active' : ''}`}
             onClick={() => navigate(item.path)}
-            title={collapsed ? item.label : undefined}
+            title={!collapsed ? item.titulo : undefined}
+            {...pistaDe(item.label)}
           >
             <span className="sidebar-icon">{item.icon}</span>
             {!collapsed && <span className="sidebar-label">{item.label}</span>}
@@ -448,7 +465,7 @@ export default function Sidebar() {
                   if (!gerenciaOpen) navigate('/gerencia');
                 }
               }}
-              title={collapsed ? 'Gerencia' : undefined}
+              {...pistaDe('Gerencia')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -479,7 +496,7 @@ export default function Sidebar() {
                   if (!personalOpen) navigate('/rrhh');
                 }
               }}
-              title={collapsed ? 'Recursos Humanos' : undefined}
+              {...pistaDe('Recursos Humanos')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -530,7 +547,7 @@ export default function Sidebar() {
                   if (!contabilidadOpen) navigate('/contabilidad');
                 }
               }}
-              title={collapsed ? 'Contabilidad' : undefined}
+              {...pistaDe('Contabilidad')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -563,7 +580,7 @@ export default function Sidebar() {
                   setVentasOpen(!ventasOpen);
                 }
               }}
-              title={collapsed ? 'Ventas' : undefined}
+              {...pistaDe('Ventas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -597,7 +614,7 @@ export default function Sidebar() {
                   if (!cacaoOpen) navigate('/cacao');
                 }
               }}
-              title={collapsed ? 'Cacao' : undefined}
+              {...pistaDe('Cacao')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -631,7 +648,7 @@ export default function Sidebar() {
                   if (!operacionesOpen) navigate(inicioOperaciones);
                 }
               }}
-              title={collapsed ? 'Operaciones' : undefined}
+              {...pistaDe('Operaciones')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -665,7 +682,7 @@ export default function Sidebar() {
                   if (!custodiasOpen) navigate(inicioCustodias);
                 }
               }}
-              title={collapsed ? 'Custodias' : undefined}
+              {...pistaDe('Custodias')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -699,7 +716,7 @@ export default function Sidebar() {
                   if (!contratacionPublicaOpen) navigate('/contratacion-publica');
                 }
               }}
-              title={collapsed ? 'Contratación Pública' : undefined}
+              {...pistaDe('Contratación Pública')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -733,7 +750,7 @@ export default function Sidebar() {
                   if (!sistemasOpen) navigate(sistemasInicio);
                 }
               }}
-              title={collapsed ? 'Sistemas' : undefined}
+              {...pistaDe('Sistemas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -767,7 +784,7 @@ export default function Sidebar() {
                   if (!marketingOpen) navigate('/marketing');
                 }
               }}
-              title={collapsed ? 'Marketing' : undefined}
+              {...pistaDe('Marketing')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -798,7 +815,7 @@ export default function Sidebar() {
                   if (!bitacoraOpen && !isBitacoraActive) navigate(bitacoraItems[0].path);
                 }
               }}
-              title={collapsed ? 'Bitácora' : undefined}
+              {...pistaDe('Bitácora')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -831,16 +848,19 @@ export default function Sidebar() {
                    debajo del nombre no le decía nada a nadie. Si todavía no
                    tiene cargo cargado se muestra el correo, que al menos
                    sirve para saber con qué cuenta se entró. */}
-              <div className="sidebar-user-role">{user.position || user.email}</div>
+              {user.position
+                ? <div className="sidebar-user-role">{user.position}</div>
+                : <div className="sidebar-user-correo" title={user.email}>{user.email}</div>}
             </div>
           </div>
         )}
-        <button className="sidebar-logout" onClick={handleLogout} title="Cerrar sesión">
+        <button className="sidebar-logout" onClick={handleLogout} title={collapsed ? undefined : 'Cerrar sesión'} {...pistaDe('Cerrar sesión')}>
           <span className="sidebar-icon">⏻</span>
           {!collapsed && <span className="sidebar-label">Salir</span>}
         </button>
       </div>
     </aside>
+    {collapsed && pista && <div className="sidebar-pista" role="tooltip" style={{ top: pista.top }}>{pista.texto}</div>}
     </>
   );
 }

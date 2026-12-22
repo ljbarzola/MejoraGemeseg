@@ -1,5 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Settings2, ListOrdered, Trash2, QrCode } from 'lucide-react';
+import Selector from '../../components/common/Selector';
+import { limpiarCambiosEn } from '../../utils/cierreDeModales';
+import { useToast } from '../../contexts/ToastContext';
 import {
   getAllComplaints,
   changeComplaintStage,
@@ -34,6 +37,12 @@ function EtiquetaOrigen({ origen }: { origen: Complaint['origen'] }) {
 }
 
 // «Anónima» o el nombre que dejó (las externas no tienen usuario).
+// ¿Al guardar una respuesta le llega un aviso a alguien? Solo si la queja es de una persona con cuenta que NO la envió
+// anónima: de una anónima no se guarda quién fue, y las del formulario público no tienen cuenta a quien avisar.
+function avisaAlEmpleado(c: Complaint) {
+  return c.origen !== 'EXTERNA' && !c.isAnonymous && !!c.submitter;
+}
+
 function autorDe(c: Complaint) {
   if (c.isAnonymous) return 'Anónima';
   if (c.origen === 'EXTERNA') return c.contactoNombre || c.contactoEmail || c.contactoTelefono || 'Sin nombre';
@@ -47,6 +56,8 @@ function autorDe(c: Complaint) {
 export default function ComplaintsManagementPage() {
   const { canWrite } = usePerm();
   const canManage = canWrite('RRHH');
+  const { showToast } = useToast();
+  const fondoDetalleRef = useRef<HTMLDivElement>(null);
 
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [fields, setFields] = useState<ComplaintFieldDefinition[]>([]);
@@ -81,8 +92,9 @@ export default function ComplaintsManagementPage() {
     }
   }, [avanzarEtapaError]);
 
+  // La primera vez se muestra «Cargando…»; al guardar algo, la lista se refresca por detrás sin vaciar la pantalla (antes
+  // parpadeaba y la ventana abierta se cerraba y volvía a abrir).
   const load = () => {
-    setLoading(true);
     Promise.all([getAllComplaints(), getComplaintFields(), getComplaintStages()])
       .then(([c, f, s]) => { setComplaints(c); setFields(f); setStages(s); })
       .finally(() => setLoading(false));
@@ -138,6 +150,14 @@ export default function ComplaintsManagementPage() {
       const updated = await replyComplaint(detail.id, respuesta);
       setRespuesta('');
       setDetail(updated);
+      // Lo escrito ya quedó guardado: si no queda nada más sin guardar, cerrar la ventana no debe preguntar «¿Descartar?».
+      if (!etapaDestino && !notes.trim()) limpiarCambiosEn(fondoDetalleRef.current);
+      showToast(
+        avisaAlEmpleado(detail)
+          ? `Respuesta guardada. Se avisó a ${autorDe(detail)}.`
+          : 'Respuesta guardada en el historial de la queja.',
+        'success',
+      );
       load();
     } catch (err: any) {
       setAvanzarEtapaError(err.response?.data?.message || 'No se pudo guardar la respuesta.');
@@ -165,6 +185,7 @@ export default function ComplaintsManagementPage() {
     setAvanzarEtapaError('');
     try {
       await changeComplaintStage(detail.id, { toStatus: etapaDestino, notes: notes.trim() || undefined });
+      showToast(avisaAlEmpleado(detail) ? 'Etapa actualizada. Se avisó al empleado.' : 'Etapa actualizada.', 'success');
       setDetail(null);
       load();
     } catch (err: any) {
@@ -180,6 +201,7 @@ export default function ComplaintsManagementPage() {
     setAvanzarEtapaError('');
     try {
       await changeComplaintStage(detail.id, { toStatus: nextStage.key, notes: notes.trim() || undefined });
+      showToast(avisaAlEmpleado(detail) ? 'Etapa actualizada. Se avisó al empleado.' : 'Etapa actualizada.', 'success');
       setDetail(null);
       load();
     } catch (err: any) {
@@ -199,32 +221,15 @@ export default function ComplaintsManagementPage() {
         description="Da seguimiento a las quejas y sugerencias del personal: arrastra una tarjeta entre columnas para avanzar su etapa, o haz click para ver el detalle y el historial."
         actions={
           <>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowPublicConfig(true)}
-              title="Formulario público de la inducción (QR)"
-              aria-label="Formulario público de la inducción (QR)"
-            >
-              <QrCode size={18} />
+            {/* Tres ajustes de la pantalla, cada uno con su nombre a la vista (antes eran tres íconos sin texto). */}
+            <button type="button" className="btn-secondary" onClick={() => setShowPublicConfig(true)} title="Enlace y código QR del formulario que llena el personal externo">
+              <QrCode size={16} /> Formulario público (QR)
             </button>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowStagesConfig(true)}
-              title="Etapas del tablero"
-              aria-label="Etapas del tablero"
-            >
-              <ListOrdered size={18} />
+            <button type="button" className="btn-secondary" onClick={() => setShowStagesConfig(true)} title="Las columnas del tablero">
+              <ListOrdered size={16} /> Etapas
             </button>
-            <button
-              type="button"
-              className="btn-icon-toolbar"
-              onClick={() => setShowFieldsConfig(true)}
-              title="Campos del formulario"
-              aria-label="Campos del formulario"
-            >
-              <Settings2 size={18} />
+            <button type="button" className="btn-secondary" onClick={() => setShowFieldsConfig(true)} title="Los datos extra que se piden al enviar una queja">
+              <Settings2 size={16} /> Campos del formulario
             </button>
           </>
         }
@@ -262,7 +267,7 @@ export default function ComplaintsManagementPage() {
 
       {stages.length === 0 ? (
         <p style={{ fontSize: '0.85rem', color: '#a0aec0' }}>
-          Esta empresa aún no tiene etapas configuradas. Usa el botón de etapas (arriba a la derecha) para crear la primera.
+          Esta empresa aún no tiene etapas configuradas. Usa el botón «Etapas» (arriba a la derecha) para crear la primera.
         </p>
       ) : (
         <div style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '16px', alignItems: 'flex-start' }}>
@@ -328,11 +333,11 @@ export default function ComplaintsManagementPage() {
       )}
 
       {detail && (
-        <div className="modal-overlay" onClick={() => setDetail(null)}>
+        <div className="modal-overlay" ref={fondoDetalleRef} onClick={() => setDetail(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Detalle de la queja o sugerencia</h3>
-              <button className="modal-close" onClick={() => setDetail(null)}><X size={16} /></button>
+              <button className="modal-close" onClick={() => setDetail(null)} aria-label="Cerrar"><X size={16} /></button>
             </div>
             <div className="modal-body">
               <div style={{ fontSize: '0.78rem', color: '#a0aec0', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -393,11 +398,17 @@ export default function ComplaintsManagementPage() {
 
               <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
                 <div className="form-group">
-                  <label>Respuesta</label>
-                  <textarea value={respuesta} onChange={(e) => setRespuesta(e.target.value)} rows={2} placeholder="Escribe la respuesta de RRHH..." />
+                  <label>{avisaAlEmpleado(detail) ? 'Respuesta para el empleado' : 'Respuesta'}</label>
+                  <textarea value={respuesta} onChange={(e) => setRespuesta(e.target.value)} rows={3} placeholder="Escribe la respuesta de RRHH..." />
+                  {detail.isAnonymous && (
+                    <small className="queja-nota-anonima">Queja anónima: la respuesta no le llegará a nadie.</small>
+                  )}
+                  {!detail.isAnonymous && detail.origen === 'EXTERNA' && (
+                    <small className="queja-nota-anonima">Viene del formulario público: la respuesta queda en el historial y no se avisa a quien la envió.</small>
+                  )}
                 </div>
                 <button className="btn-secondary" type="button" onClick={handleReply} disabled={guardandoRespuesta || respuesta.trim().length < 2}>
-                  {guardandoRespuesta ? 'Guardando...' : 'Guardar respuesta'}
+                  {guardandoRespuesta ? 'Guardando...' : avisaAlEmpleado(detail) ? 'Guardar y avisar al empleado' : 'Guardar respuesta'}
                 </button>
               </div>
 
@@ -405,12 +416,13 @@ export default function ComplaintsManagementPage() {
                 <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
                   <div className="form-group">
                     <label>Mover a otra etapa</label>
-                    <select className="select-propio" value={etapaDestino} onChange={(e) => setEtapaDestino(e.target.value)}>
-                      <option value="">Elige una etapa</option>
-                      {stages.filter((s) => s.key !== detail.status).map((s) => (
-                        <option key={s.key} value={s.key}>{s.label}</option>
-                      ))}
-                    </select>
+                    <Selector
+                      aria-label="Mover a otra etapa"
+                      value={etapaDestino}
+                      onChange={setEtapaDestino}
+                      placeholder="Elige una etapa"
+                      options={stages.filter((s) => s.key !== detail.status).map((s) => ({ value: s.key, label: s.label }))}
+                    />
                   </div>
                   <div className="form-group">
                     <label>Nota al mover (opcional)</label>
@@ -418,11 +430,15 @@ export default function ComplaintsManagementPage() {
                   </div>
                 </div>
               )}
+
+              {/* Eliminar va aparte, al final del contenido y no junto a «Cerrar», para no pulsarlo por error. */}
+              <div className="queja-zona-eliminar">
+                <button className="queja-eliminar" type="button" onClick={() => setConfirmandoEliminar(true)}>
+                  <Trash2 size={14} /> Eliminar esta queja
+                </button>
+              </div>
             </div>
             <div className="modal-actions">
-              <button className="btn-secondary" type="button" onClick={() => setConfirmandoEliminar(true)} style={{ marginRight: 'auto', color: '#c53030' }}>
-                Eliminar
-              </button>
               <button className="btn-secondary" onClick={() => setDetail(null)}>Cerrar</button>
               {etapaDestino && (
                 <button className="auth-btn" onClick={handleMoveToStage} disabled={savingStage}>

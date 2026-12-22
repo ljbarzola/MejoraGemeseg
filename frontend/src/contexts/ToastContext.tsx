@@ -36,7 +36,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div style={{ position: 'fixed', top: 20, right: 20, zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380, pointerEvents: 'none' }}>
+      {/* Debajo de la campana de notificaciones (fija arriba a la derecha): el aviso nunca la tapa. Ver .toast-contenedor. */}
+      <div className="toast-contenedor" style={{ position: 'fixed', zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380, pointerEvents: 'none' }}>
         {toasts.map((t) => (
           <div
             key={t.id}

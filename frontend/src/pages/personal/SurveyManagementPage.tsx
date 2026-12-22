@@ -310,10 +310,10 @@ export default function SurveyManagementPage() {
             <table className="tasks-table resizable-table" ref={tablaRef}>
               <thead>
                 <tr>
-                  <th {...thProps('titulo')}>Encuesta <ColumnFilter cf={cf} col="titulo" orden={ordenDe('titulo')} /></th>
-                  <th {...thProps('canal')}>Llega por <ColumnFilter cf={cf} col="canal" orden={ordenDe('canal')} /></th>
-                  <th {...thProps('estado')}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
-                  <th {...thProps('respuestas')}>Respuestas <ColumnFilter cf={cf} col="respuestas" orden={ordenDe('respuestas')} /></th>
+                  <th {...thProps('titulo')} style={{ width: '44%' }}>Encuesta <ColumnFilter cf={cf} col="titulo" orden={ordenDe('titulo')} /></th>
+                  <th {...thProps('canal')} style={{ width: 130 }}>Llega por <ColumnFilter cf={cf} col="canal" orden={ordenDe('canal')} /></th>
+                  <th {...thProps('estado')} style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
+                  <th {...thProps('respuestas')} style={{ width: 130 }}>Respuestas <ColumnFilter cf={cf} col="respuestas" orden={ordenDe('respuestas')} /></th>
                   <th style={{ textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>

@@ -166,6 +166,8 @@ export default function LoginPage() {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-header">
+          {/* El espacio de la marca es fijo: al escribir el correo y aparecer el logo de la empresa, la tarjeta no salta. */}
+          <div className="auth-marca">
           {detectedCompany && theme.logoUrl ? (
             <img src={theme.logoUrl} alt={theme.name} className="auth-logo" />
           ) : (
@@ -177,7 +179,6 @@ export default function LoginPage() {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              margin: '0 auto 16px',
             }}>
               <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
@@ -185,6 +186,7 @@ export default function LoginPage() {
               </svg>
             </div>
           )}
+          </div>
           <h1>{showForgot ? 'Recuperar contraseña' : 'Iniciar sesión'}</h1>
           <p className="auth-subtitle">
             {!showForgot

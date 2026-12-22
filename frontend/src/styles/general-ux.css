@@ -137,3 +137,125 @@ input.check-propio:disabled, .radio-propio:disabled { opacity: 0.5; cursor: not-
   .filter-bar--apilable .filter-bar-actions { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .filter-bar--apilable .filter-bar-actions .auth-btn { flex: 1; }
 }
+
+/* ═════════════ Ronda 3 (2026-12-22) ═════════════ */
+
+/* ───────────── Selector propio (components/common/Selector.tsx) ───────────── */
+.selector-propio {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; text-align: left;
+  padding: 11px 14px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 12px; background: #fff;
+  font: inherit; font-size: 0.92rem; color: #1a202c; cursor: pointer; outline: none; transition: border-color 0.2s; min-width: 0;
+}
+.selector-propio:hover { border-color: #cbd5e0; }
+.selector-propio:focus-visible, .selector-propio.abierto { border-color: var(--azul-claro, #3182ce); }
+.selector-propio:disabled { opacity: 0.6; cursor: not-allowed; }
+.selector-propio.vacio .selector-propio-texto { color: #718096; }
+.selector-propio-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selector-propio-flecha { flex: none; color: #4a5568; transition: transform 0.15s; }
+.selector-propio.abierto .selector-propio-flecha { transform: rotate(180deg); }
+.selector-propio-lista {
+  position: fixed; z-index: 2600; box-sizing: border-box; overflow-y: auto; background: #fff; border: 1px solid #cbd5e0;
+  border-radius: 12px; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18); padding: 4px; scrollbar-width: thin;
+}
+.selector-propio-opcion { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; color: #1a202c; }
+.selector-propio-opcion.activa { background: #edf2f7; }
+.selector-propio-opcion.elegida { font-weight: 700; color: var(--azul-oscuro); }
+.selector-propio-opcion-texto { display: flex; flex-direction: column; min-width: 0; }
+.selector-propio-opcion-texto small { color: #718096; font-size: 0.76rem; font-weight: 400; }
+.selector-propio-vacio { padding: 10px 12px; color: #718096; font-size: 0.85rem; }
+
+/* Cuadro de texto largo: el control de redimensionar del navegador se cambia por uno propio, discreto. */
+textarea { resize: vertical; }
+textarea::-webkit-resizer {
+  background: linear-gradient(135deg, transparent 0 52%, #a0aec0 52% 60%, transparent 60% 74%, #a0aec0 74% 82%, transparent 82%);
+  border-radius: 0 0 10px 0;
+}
+
+/* ───────────── Botón con contorno (acción secundaria que no debe verse apagada) ───────────── */
+.btn-contorno {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; background: #fff; color: var(--azul-oscuro);
+  border: 2px solid var(--azul-oscuro); border-radius: 12px; font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s;
+}
+.btn-contorno:hover { background: var(--azul-oscuro); color: #fff; }
+.btn-contorno:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+
+/* ───────────── Avisos (toast): debajo de la campana, nunca encima ───────────── */
+.toast-contenedor { top: 68px; right: 14px; }
+@media (max-width: 768px) {
+  .toast-contenedor { left: 12px; right: 12px; max-width: none !important; }
+  body.monitoreo-franja-activa .toast-contenedor { top: 68px; }
+}
+
+/* ───────────── Menú lateral ───────────── */
+/* Con y sin flecha las entradas empiezan en el mismo punto: el grupo ícono+texto de las que llevan flecha usaba 10 px de
+   separación y las demás 12 px. */
+.sidebar-link > span[style*="gap"] { gap: 12px !important; min-width: 0; }
+.sidebar-link-sub > span[style*="gap"] { gap: 8px !important; }
+/* Correo cuando la persona aún no tiene cargo: tal cual está escrito (sin mayúsculas) y completo, en varias líneas si hace falta. */
+.sidebar-user-correo { font-size: 0.72rem; color: rgba(255, 255, 255, 0.6); overflow-wrap: anywhere; line-height: 1.25; }
+.sidebar-user-info { min-width: 0; }
+/* Nombre de cada entrada al pasar el mouse con el menú plegado (solo íconos). */
+.sidebar-pista {
+  position: fixed; left: 70px; transform: translateY(-50%); z-index: 210; pointer-events: none; white-space: nowrap;
+  background: #1a202c; color: #fff; font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+.sidebar-pista::before { content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-left: 0; border-right-color: #1a202c; }
+
+/* ───────────── Campana ───────────── */
+.campana-panel { max-height: min(560px, calc(100dvh - 76px)); overscroll-behavior: contain; padding-bottom: 2px; }
+.campana-marcar {
+  background: #fff; border: 1px solid #cbd5e0; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 0.74rem; font-weight: 600;
+  color: var(--azul-oscuro); text-decoration: none; white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+}
+.campana-marcar:hover { background: #edf2f7; border-color: #a0aec0; }
+.campana-marcar:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+
+/* ───────────── Login: espacio fijo para la marca ───────────── */
+.auth-marca { height: 84px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+.auth-marca .auth-logo { max-height: 72px; width: auto; margin: 0; }
+
+/* ───────────── Quejas ───────────── */
+.queja-nota-anonima { display: block; margin-top: 6px; color: #975a16; background: #fffaf0; border: 1px solid #fbd38d; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; line-height: 1.35; }
+.queja-zona-eliminar { margin-top: 18px; padding-top: 14px; border-top: 1px dashed #e2e8f0; display: flex; }
+.queja-eliminar { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 0.82rem; font-weight: 600; color: #c53030; cursor: pointer; }
+.queja-eliminar:hover { text-decoration: underline; }
+.buzon-pasos li > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.buzon-pasos li small { color: #718096; font-size: 0.78rem; line-height: 1.3; }
+
+/* ───────────── Encuestas: constructor ───────────── */
+.enc-pregunta { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; }
+.enc-pregunta-cab { display: flex; align-items: center; gap: 10px; }
+.enc-pregunta-num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--azul-oscuro); color: #fff; font-size: 0.78rem; font-weight: 700; display: grid; place-items: center; }
+.enc-pregunta-texto { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
+.enc-pregunta-fila { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; padding-left: 36px; }
+.enc-pregunta-tipo { flex: 0 1 240px; min-width: 180px; }
+.enc-pregunta-obl { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; color: #2d3748; white-space: nowrap; }
+.enc-quitar, .enc-icono-borrar {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: #fff5f5; color: #c53030; border: 1px solid #feb2b2;
+  border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600; padding: 6px 10px; margin-left: auto; transition: background 0.15s;
+}
+.enc-quitar:hover, .enc-icono-borrar:hover { background: #fed7d7; }
+.enc-icono-borrar { margin-left: 0; padding: 0; width: 36px; height: 36px; flex: none; }
+.enc-opciones { margin: 10px 0 0 36px; display: flex; flex-direction: column; gap: 6px; }
+.enc-opcion { display: flex; align-items: center; gap: 8px; }
+.enc-opcion input { flex: 1; min-width: 0; padding: 8px 12px !important; font-size: 0.88rem !important; }
+.enc-agregar-opcion { align-self: flex-start; background: none; border: 0; color: #2b6cb0; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.enc-agregar-opcion:hover { text-decoration: underline; }
+.enc-escala { margin: 10px 0 0 36px; }
+.enc-escala-ayuda { margin: 0 0 8px; font-size: 0.78rem; color: #718096; }
+.enc-escala-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.enc-escala-campos label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #4a5568; font-weight: 600; }
+.enc-escala-campos input { padding: 8px 12px !important; font-size: 0.88rem !important; font-weight: 400; }
+.escala-etiquetas { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 0.78rem; color: #718096; max-width: 260px; }
+@media (max-width: 640px) {
+  .enc-pregunta-fila, .enc-opciones, .enc-escala { padding-left: 0; margin-left: 0; }
+  .enc-escala-campos { grid-template-columns: 1fr; }
+  .enc-quitar { margin-left: 0; }
+}
+
+/* ───────────── Celular: la banda de arriba y el final de la página ───────────── */
+@media (max-width: 768px) {
+  /* Los botones flotantes (llave y chat) no se mueven: el contenido deja libre el final para poder subirlo por encima de ellos. */
+  .main-content { padding-bottom: 96px; }
+}

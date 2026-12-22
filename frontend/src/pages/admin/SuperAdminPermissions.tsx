@@ -92,13 +92,12 @@ export default function SuperAdminPermissions() {
         <div className="header-actions">
           <button
             type="button"
-            className="btn-icon-toolbar"
+            className="btn-secondary"
             onClick={() => setShowModulosFijos(true)}
             disabled={!selectedCompanyId}
-            title="Módulos visibles para todos"
-            aria-label="Módulos visibles para todos"
+            title="Los módulos que ve todo el personal de la empresa, sin importar su rol"
           >
-            <Settings2 size={18} />
+            <Settings2 size={16} /> Módulos visibles para todos
           </button>
         </div>
       </div>

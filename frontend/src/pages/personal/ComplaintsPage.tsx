@@ -71,10 +71,13 @@ export default function ComplaintsPage() {
             <div className="form-group">
               <label>Descripción *</label>
               <textarea value={description} onChange={(e) => { setDescription(e.target.value); if (error) setError(''); }} rows={6} placeholder="Describe la situación..." />
-              <small style={{ color: description.trim().length >= 5 ? '#718096' : '#c53030' }}>
-                {description.trim().length < 5
-                  ? 'Describe la situación con al menos 5 caracteres.'
-                  : 'Listo para enviar.'}
+              {/* Gris mientras no ha escrito nada (y tras enviar); rojo solo si empezó a escribir y aún es muy corto. */}
+              <small style={{ color: description.trim().length > 0 && description.trim().length < 5 ? '#c53030' : '#718096' }}>
+                {description.trim().length === 0
+                  ? 'Mínimo 5 caracteres.'
+                  : description.trim().length < 5
+                    ? 'Describe la situación con al menos 5 caracteres.'
+                    : 'Listo para enviar.'}
               </small>
             </div>
 
@@ -98,7 +101,7 @@ export default function ComplaintsPage() {
               {isAnonymous ? <EyeOff size={18} /> : <Eye size={18} />}
               <span>
                 <strong>Enviar de forma anónima</strong>
-                <small>{isAnonymous ? 'RRHH recibirá tu mensaje sin tu nombre.' : 'Se enviará con tu nombre.'}</small>
+                <small>{isAnonymous ? 'RRHH recibirá tu mensaje sin tu nombre. Al ser anónima, no podrás recibir respuesta.' : 'Se enviará con tu nombre y te avisaremos cuando RRHH responda.'}</small>
               </span>
             </label>
 
@@ -122,15 +125,15 @@ export default function ComplaintsPage() {
           <ol className="buzon-pasos">
             <li>
               <span className="buzon-paso-icono"><MessageSquareText size={16} /></span>
-              <span><strong>Sensibilización</strong></span>
+              <span><strong>Sensibilización</strong><small>RRHH recibe y revisa tu mensaje.</small></span>
             </li>
             <li>
               <span className="buzon-paso-icono"><Handshake size={16} /></span>
-              <span><strong>Comunicación</strong></span>
+              <span><strong>Comunicación</strong><small>Se conversa con las personas que corresponda.</small></span>
             </li>
             <li>
               <span className="buzon-paso-icono"><CircleCheckBig size={16} /></span>
-              <span><strong>Solución</strong></span>
+              <span><strong>Solución</strong><small>Se aplica la respuesta y se cierra el caso.</small></span>
             </li>
           </ol>
         </aside>

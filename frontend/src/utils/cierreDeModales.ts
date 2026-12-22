@@ -27,6 +27,26 @@ export function marcarDialogoDescartar(abierto: boolean) {
   dialogoAbierto = abierto;
 }
 
+/** Marca como «con cambios» la ventana que contiene a este elemento (para controles propios que no son un <input>). */
+export function marcarCambiosEn(el: Element | null) {
+  const fondo = el?.closest<HTMLElement>(FONDO);
+  if (fondo) fondo.dataset.sucio = '1';
+}
+
+/** La ventana ya guardó lo escrito y sigue abierta: cerrarla no debe preguntar «¿Descartar?». */
+export function limpiarCambiosEn(el: Element | null) {
+  const fondo = el?.closest<HTMLElement>(FONDO);
+  if (fondo) fondo.dataset.sucio = '';
+}
+
+/** Botones que cierran la ventana sin guardar: la «✕», «Cancelar» y «Cerrar» de su cabecera o de su pie. */
+function esBotonDeCierre(btn: HTMLElement): boolean {
+  if (btn.matches('.modal-close, [aria-label="Cerrar"]')) return true;
+  if (!btn.closest('.modal-header, .modal-actions, .modal-footer')) return false;
+  const texto = (btn.textContent ?? '').replace(/\s+/g, ' ').trim();
+  return texto === 'Cancelar' || texto === 'Cerrar';
+}
+
 function ventanaDeArriba(): HTMLElement | null {
   const todas = Array.from(document.querySelectorAll<HTMLElement>(FONDO)).filter((e) => e.getClientRects().length > 0);
   return todas.length ? todas[todas.length - 1] : null;
@@ -91,6 +111,50 @@ export function installCierreDeModales() {
       e.stopPropagation();
       e.preventDefault();
       pedirCierre(t);
+    },
+    true,
+  );
+
+  // «✕», «Cancelar» y «Cerrar» con datos escritos: la misma pregunta que con el clic afuera. Si la persona elige
+  // «Descartar», se repite el clic de ese mismo botón (así un «Cancelar» de un paso interno sigue haciendo lo suyo).
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (omitirFondo) return;
+      const t = e.target;
+      if (!(t instanceof HTMLElement)) return;
+      const btn = t.closest<HTMLElement>('button');
+      const fondo = btn?.closest<HTMLElement>(FONDO);
+      if (!btn || !fondo || !esBotonDeCierre(btn) || !hayCambios(fondo) || fondo.dataset.sinEsc !== undefined) return;
+      if (btn.hasAttribute('disabled')) return;
+      e.stopPropagation();
+      e.preventDefault();
+      window.dispatchEvent(new CustomEvent<DetalleDescartar>(EVENTO_DESCARTAR, {
+        detail: {
+          continuar: () => {
+            fondo.dataset.sucio = '';
+            if (!btn.isConnected) return;
+            omitirFondo = true;
+            try { btn.click(); } finally { omitirFondo = false; }
+          },
+        },
+      }));
+    },
+    true,
+  );
+
+  // Esc con cambios escritos: pregunta antes de que la ventana se cierre por su cuenta.
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || dialogoAbierto) return;
+      // Esc dentro de una lista desplegada (selector, buscador) solo la cierra.
+      if (e.target instanceof Element && e.target.closest('[aria-expanded="true"]')) return;
+      const fondo = ventanaDeArriba();
+      if (!fondo || fondo.dataset.sinEsc !== undefined || !hayCambios(fondo)) return;
+      e.stopPropagation();
+      e.preventDefault();
+      pedirCierre(fondo);
     },
     true,
   );

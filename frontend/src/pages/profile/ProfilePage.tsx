@@ -126,7 +126,7 @@ export default function ProfilePage() {
       <div className="page-container">
         <div className="empty-state">
           <p>No se pudo cargar el perfil</p>
-          <button className="auth-btn" onClick={() => navigate('/dashboard')}>Volver al dashboard</button>
+          <button className="auth-btn" onClick={() => navigate('/dashboard')}>Volver al inicio</button>
         </div>
       </div>
     );
@@ -135,7 +135,7 @@ export default function ProfilePage() {
   return (
     <div className="page-container">
       <button className="btn-back" onClick={() => navigate('/dashboard')}>
-        &larr; Volver al dashboard
+        &larr; Volver al inicio
       </button>
 
       <div className="page-card" style={{ maxWidth: '640px' }}>
@@ -316,7 +316,8 @@ export default function ProfilePage() {
           <h2 className="profile-tools-title">Seguridad</h2>
           {profile.hasPassword ? (
             <div>
-              <button className="btn-secondary" onClick={() => setShowPasswordModal(true)}>
+              {/* Con borde y color de acción: el gris liso se leía como un botón apagado. */}
+              <button className="btn-contorno" onClick={() => setShowPasswordModal(true)}>
                 Cambiar contraseña
               </button>
             </div>

@@ -46,6 +46,7 @@ export default function NotificationsBell() {
   const [loading, setLoading] = useState(false);
   const [visibles, setVisibles] = useState(POR_PAGINA);
   const containerRef = useRef<HTMLDivElement>(null);
+  const botonRef = useRef<HTMLButtonElement>(null);
 
   const refreshUnread = useCallback(() => {
     getUnreadNotificationsCount().then((r) => setUnread(r.count)).catch(() => {});
@@ -66,6 +67,18 @@ export default function NotificationsBell() {
     document.addEventListener('mousedown', onClickOutside);
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, []);
+
+  // Esc cierra el panel y devuelve el foco a la campana.
+  useEffect(() => {
+    if (!open) return;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      botonRef.current?.focus();
+    };
+    document.addEventListener('keydown', alTeclear);
+    return () => document.removeEventListener('keydown', alTeclear);
+  }, [open]);
 
   const handleToggle = () => {
     const next = !open;
@@ -102,8 +115,10 @@ export default function NotificationsBell() {
   return (
     <div ref={containerRef} className="campana-contenedor" style={{ position: 'fixed', top: '10px', right: '14px', zIndex: 'var(--z-notif-btn)' }}>
       <button
+        ref={botonRef}
         onClick={handleToggle}
         title="Notificaciones"
+        aria-expanded={open}
         style={{
           position: 'relative', width: '44px', height: '44px', borderRadius: '50%', border: 'none',
           background: 'var(--azul-oscuro)', color: 'white', cursor: 'pointer',

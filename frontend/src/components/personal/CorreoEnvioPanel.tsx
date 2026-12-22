@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
 import {
   detectarCorreoEnvio,
   getCorreoEnvioModulo,
@@ -64,15 +64,26 @@ const TEXTOS: Record<ModuloPanelCorreo, { descripcion: ReactNode; placeholder: s
 const tipoDeDeteccion = (d: DeteccionCorreoEnvio | null): TipoCorreo | null =>
   d?.tipo === 'GOOGLE' ? 'GOOGLE' : d?.tipo === 'SMTP' || d?.tipo === 'GMAIL_PERSONAL' ? 'SMTP' : null;
 
+/** Lo que la pantalla que aloja el panel necesita para guardarlo junto con lo suyo (un solo «Guardar»). */
+export interface ControlCorreoEnvio {
+  /** Hay cambios sin guardar en el correo. */
+  sucio: boolean;
+  /** Guarda el correo. Devuelve true si quedó guardado (o no había nada que guardar); si falla, el aviso sale en el panel. */
+  guardar: () => Promise<boolean>;
+}
+
 export default function CorreoEnvioPanel({
   onSucio,
   modulo = 'GENERAL',
   sinMarco,
+  controlRef,
 }: {
   onSucio?: (sucio: boolean) => void;
   modulo?: ModuloPanelCorreo;
   /** Dentro de otra tarjeta (Mi Empresa, un bloque de Custodias, el panel de Ventas): sin el marco propio. */
   sinMarco?: boolean;
+  /** Si se pasa, el panel NO pinta su botón «Guardar»: la pantalla guarda con el suyo llamando a `controlRef.current.guardar()`. */
+  controlRef?: MutableRefObject<ControlCorreoEnvio | null>;
 }) {
   const { canWrite } = usePerm();
   const esGeneral = modulo === 'GENERAL';
@@ -194,7 +205,7 @@ export default function CorreoEnvioPanel({
     void comprobar(email);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     setError('');
     setSuccess('');
     let d = detec;
@@ -206,11 +217,11 @@ export default function CorreoEnvioPanel({
     const tipoFinal: TipoCorreo | null = !email ? 'GOOGLE' : host.trim() ? 'SMTP' : tipoDeDeteccion(d);
     if (!tipoFinal) {
       setError(d?.mensaje || 'No encontramos el servidor de correo de ese dominio; revisa el correo o abre Opciones avanzadas.');
-      return;
+      return false;
     }
     if (tipoFinal === 'SMTP' && !passGuardada && !password) {
       setError('Escribe la contraseña del correo.');
-      return;
+      return false;
     }
     setSaving(true);
     try {
@@ -223,12 +234,17 @@ export default function CorreoEnvioPanel({
           : undefined,
       }));
       setSuccess(tipoFinal === 'SMTP' && email ? 'Conexión comprobada y configuración guardada correctamente.' : 'Configuración guardada correctamente.');
+      return true;
     } catch (err: any) {
       setError(mensajeDe(err, 'No se pudo guardar la configuración.'));
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  // La pantalla que aloja el panel (Mi Empresa) guarda el correo junto con lo suyo.
+  if (controlRef) controlRef.current = { sucio, guardar: () => (sucio ? handleSave() : Promise.resolve(true)) };
 
   const handleProbar = () => {
     setError('');
@@ -255,13 +271,15 @@ export default function CorreoEnvioPanel({
             className="btn-secondary"
             onClick={handleProbar}
             disabled={probando || saving || !guardadoCompleto}
-            title={guardadoCompleto ? 'Envía un correo de prueba con la casilla guardada' : 'Guarda primero el correo de envío para probarlo'}
+            title={guardadoCompleto ? 'Envía un correo de prueba con la casilla guardada' : controlRef ? 'Guarda primero los cambios para probar el correo' : 'Guarda primero el correo de envío para probarlo'}
           >
             Enviar correo de prueba
           </button>
-          <button type="button" className="auth-btn" onClick={handleSave} disabled={saving || probando || !sucio || sinLlave}>
-            {saving ? (esSmtp ? 'Comprobando y guardando...' : 'Guardando...') : 'Guardar'}
-          </button>
+          {!controlRef && (
+            <button type="button" className="auth-btn" onClick={() => void handleSave()} disabled={saving || probando || !sucio || sinLlave}>
+              {saving ? (esSmtp ? 'Comprobando y guardando...' : 'Guardando...') : 'Guardar'}
+            </button>
+          )}
         </>
       ) : undefined}
       estado={<>
@@ -287,7 +305,7 @@ export default function CorreoEnvioPanel({
       <h4 style={{ fontSize: '0.88rem', color: 'var(--azul-oscuro)', margin: '0 0 10px' }}>
         Correo de envío
       </h4>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', marginBottom: 18 }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', marginBottom: 18 }}>
         <div className="form-group" style={{ margin: 0 }}>
           <label htmlFor={`correo-envio-${modulo}`} style={{ fontSize: '0.8rem' }}>Correo de envío</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -308,13 +326,14 @@ export default function CorreoEnvioPanel({
                 className="btn-secondary"
                 style={{ fontSize: '0.75rem', padding: '7px 12px', whiteSpace: 'nowrap' }}
                 onClick={() => void comprobar(email)}
+                title="Averigua cómo se envía este correo: con Google o con un servidor de correo"
                 disabled={!email || buscando || saving}
               >
-                {buscando ? 'Comprobando...' : 'Comprobar'}
+                {buscando ? 'Revisando...' : 'Revisar correo'}
               </button>
             )}
           </div>
-          {buscando && <p style={ayuda}>Comprobando el servidor de correo...</p>}
+          {buscando && <p style={ayuda}>Revisando cómo se envía este correo...</p>}
           {!buscando && email && !host.trim() && detec?.tipo === 'GOOGLE' && (
             <p style={{ ...ayuda, color: '#276749', fontWeight: 600 }}>Google Workspace. Se envía con Google, no necesitas contraseña.</p>
           )}
@@ -411,7 +430,7 @@ export default function CorreoEnvioPanel({
         </button>
         {avanzadas && (
           <div id={`correo-avanzadas-${modulo}`} style={{ marginTop: 10 }}>
-            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' }}>
               <div className="form-group" style={{ margin: 0 }}>
                 <label htmlFor={`correo-host-${modulo}`} style={{ fontSize: '0.8rem' }}>Servidor</label>
                 <input

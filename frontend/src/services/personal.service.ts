@@ -545,6 +545,8 @@ export interface SurveyResultQuestion {
   counts?: Record<string, number>;
   average?: number | null;
   distribution?: Record<number, number>;
+  /** Escala 1–5: qué significan el 1 y el 5, si quien armó la encuesta lo escribió. */
+  etiquetas?: string[] | null;
   textAnswers?: string[];
 }
 

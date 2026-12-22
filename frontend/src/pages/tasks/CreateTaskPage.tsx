@@ -112,7 +112,7 @@ export default function CreateTaskPage() {
         className="btn-back"
         onClick={() => effectiveProjectId ? navigate(`/projects/${effectiveProjectId}`) : navigate('/dashboard')}
       >
-        &larr; {effectiveProjectId ? 'Volver al proyecto' : 'Volver al dashboard'}
+        &larr; {effectiveProjectId ? 'Volver al proyecto' : 'Volver al inicio'}
       </button>
 
       <div className="page-card">

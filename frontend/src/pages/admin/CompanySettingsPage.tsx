@@ -9,7 +9,8 @@ import {
 import { useCompany, resolveLogoUrl } from '../../contexts/ThemeContext';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
-import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
+import CorreoEnvioPanel, { type ControlCorreoEnvio } from '../../components/personal/CorreoEnvioPanel';
+import { useToast } from '../../contexts/ToastContext';
 
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
@@ -19,6 +20,11 @@ export default function CompanySettingsPage() {
   const { canWrite } = usePerm();
   const soloLectura = !canWrite('COMPANY_SETTINGS');
   const [avisoSoloAdmin, setAvisoSoloAdmin] = useState('');
+  const { showToast } = useToast();
+  // El correo de envío se guarda con el mismo botón «Guardar cambios» de la página (un solo guardar).
+  const correoRef = useRef<ControlCorreoEnvio | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
+  // Si el aviso queda arriba y la persona ya bajó hasta el botón, que lo vea.
   // Si el Gerente intenta tocar algo, se le explica por qué no puede.
   const bloquear = (accion: string) => (e: React.SyntheticEvent) => {
     if (!soloLectura) return;
@@ -57,6 +63,10 @@ export default function CompanySettingsPage() {
   useEffect(() => {
     if (errorRuc) errorRucRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [errorRuc]);
+
+  useEffect(() => {
+    if (error) errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   const loadCompany = async () => {
     try {
@@ -116,6 +126,14 @@ export default function CompanySettingsPage() {
     }
     setSaving(true);
     try {
+      // Primero el correo de envío (es lo único que puede fallar al comprobar la conexión): si falla, no se guarda nada a medias.
+      if (correoRef.current?.sucio) {
+        const correoOk = await correoRef.current.guardar();
+        if (!correoOk) {
+          setError('No se guardó nada. Revisa el correo de envío de abajo.');
+          return;
+        }
+      }
       await updateCompany(company.id, {
         ...form,
         ruc: rucLimpio,
@@ -134,6 +152,7 @@ export default function CompanySettingsPage() {
         logoUrl: resolveLogoUrl(updatedLogoUrl, company.slug),
       });
       setSuccess('Configuración guardada correctamente');
+      showToast('Cambios guardados.', 'success');
       await loadCompany();
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Error al guardar';
@@ -189,7 +208,7 @@ export default function CompanySettingsPage() {
           </div>
         </div>
 
-        {error && <div className="auth-error-banner">{error}</div>}
+        {error && <div className="auth-error-banner" ref={errorBannerRef}>{error}</div>}
         {success && <div style={{ padding: '12px 16px', background: '#dcfce7', color: '#166534', borderRadius: 8, marginBottom: 16 }}>{success}</div>}
 
         <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
@@ -339,9 +358,9 @@ export default function CompanySettingsPage() {
         </div>
 
         <div className="admin-section" id="correo-envio" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo general (respaldo)</h3>
-          {/* Se guarda aparte de «Guardar cambios»: tiene su propio botón y se comprueba contra Google al guardar. */}
-          <CorreoEnvioPanel sinMarco />
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de envío de la empresa</h3>
+          {/* Se guarda con el mismo «Guardar cambios» de la página; al guardar se comprueba la conexión. */}
+          <CorreoEnvioPanel sinMarco controlRef={correoRef} />
         </div>
 
         <div className="mi-empresa-acciones" style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
