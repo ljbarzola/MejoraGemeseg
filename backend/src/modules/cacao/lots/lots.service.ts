@@ -15,7 +15,7 @@ function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorL
     valorActual: round2(lot.netWeight * v.costoKg),
     valorRecibido: round2(v.valorRecibido),
     valorLiquidado: round2(v.liquidado),
-    costoKgReal: round4(v.costoKg),
+    costoKgReal: Math.round(v.costoKg * 1e6) / 1e6, // 6 decimales: kg × costo real da el Valor al centavo
     valorEstado: v.estado,
     sinPrecio: !(v.costoKg > 0),
   };

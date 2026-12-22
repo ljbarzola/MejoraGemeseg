@@ -76,6 +76,8 @@ export default function SettlementDetail() {
     }
   }
 
+  // Precio con el que se paga el lote: el pactado menos la rebaja por calidad (nunca bajo cero), igual que en el servidor.
+  const precioFinal = (sl: any) => Math.max(0, (sl.unitCost || 0) - (sl.qualityPunishment || 0));
   const unidadAbrev = unidad === 'QQ' ? 'qq' : 'kg';
   const dec = unidad === 'QQ' ? 2 : 4;
   const precioNum = (porKg: number) => '$' + desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -199,11 +201,11 @@ export default function SettlementDetail() {
                   <th className="cc-num">Cantidad</th>
                   <th className="cc-num">Humedad</th>
                   <th className="cc-num">Impurezas</th>
-                  <th className="cc-num">Calificación<Ayuda texto="Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga." /></th>
-                  <th className="cc-num">Castigo<Ayuda texto="Rebaja al precio (no al peso): se resta del precio con el que se paga este lote." /></th>
+                  <th className="cc-num">Calificación<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
+                  <th className="cc-num">Rebaja de precio<Ayuda texto="Rebaja por calidad: se resta del precio pactado de cada quintal." /></th>
                   <th className="cc-num">Peso neto</th>
-                  <th className="cc-num">Precio</th>
-                  <th className="cc-num">Subtotal</th>
+                  <th className="cc-num">Precio final<Ayuda texto="Precio pactado menos la rebaja de precio: es con el que se paga el lote." /></th>
+                  <th className="cc-num">Subtotal<Ayuda texto="Peso neto por precio final." /></th>
                 </tr>
               </thead>
               <tbody>
@@ -222,7 +224,10 @@ export default function SettlementDetail() {
                     <td className="cc-num">{sl.ratingPct ? `${sl.ratingPct}%` : <span className="cc-vacio">—</span>}</td>
                     <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>{sl.qualityPunishment ? `${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : <span className="cc-vacio">—</span>}</td>
                     <td className="cc-num">{sl.netKg != null ? `${formatKg(sl.netKg)}` : '—'}</td>
-                    <td className="cc-num" title={precioEnAmbas(sl.unitCost, unidad)}>{precioNum(sl.unitCost)}<span className="cc-sub">/{unidadAbrev}</span></td>
+                    <td className="cc-num" title={precioEnAmbas(precioFinal(sl), unidad)}>
+                      <strong>{precioNum(precioFinal(sl))}</strong><span className="cc-sub">/{unidadAbrev}</span>
+                      {sl.qualityPunishment > 0 && <span className="cp-celda-pie" title={precioEnAmbas(sl.unitCost, unidad)}>Pactado {precioNum(sl.unitCost)}</span>}
+                    </td>
                     <td className="cc-num"><strong>{fmt(sl.amount ?? sl.quantity * sl.unitCost)}</strong></td>
                   </tr>
                 ))}
@@ -244,7 +249,7 @@ export default function SettlementDetail() {
       {settlement.payable && (() => {
         const cuenta = estadoCuenta(settlement.payable.status);
         return (
-          <Tarjeta titulo={`Cuenta por pagar #${settlement.payable.id}`}>
+          <Tarjeta titulo={`Pago pendiente #${settlement.payable.id}`}>
             <Ficha>
               <Par etiqueta="Vence">{formatDateEc(settlement.payable.dueDate)}</Par>
               <Par etiqueta={settlement.advanceApplied > 0 ? 'A pagar (descontado el anticipo)' : 'A pagar'}>{fmt(settlement.payable.totalAmount)}</Par>

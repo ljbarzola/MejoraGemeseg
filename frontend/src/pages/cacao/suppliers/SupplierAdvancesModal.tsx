@@ -16,6 +16,26 @@ const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'C
 import '../../../components/common/select-flecha.css';
 import '../cacao-pagos.css';
 
+const codigoLiq = (id: number) => `LIQ-${String(id).padStart(4, '0')}`;
+
+/** Estado de un anticipo vigente: «Descontado en LIQ-…» si ya se descontó entero; «Vigente» con lo descontado debajo si solo en parte. */
+function estadoAnticipo(a: SupplierAdvance) {
+  const en = a.descontadoEn ?? [];
+  const codigos = en.map((x) => codigoLiq(x.id)).join(', ');
+  if (en.length > 0 && (a.descontado ?? 0) >= a.amount - 0.004) {
+    return <Estado tono="info">Descontado en {codigos}</Estado>;
+  }
+  if (en.length > 0) {
+    return (
+      <>
+        <Estado tono="ok">Vigente</Estado>
+        <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{formatMoney(a.descontado ?? 0)} descontados en {codigos}</span>
+      </>
+    );
+  }
+  return <Estado tono="ok">Vigente</Estado>;
+}
+
 function hoy() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -118,7 +138,7 @@ export default function SupplierAdvancesModal({
                 <DateInput value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
               </Campo>
               <Campo etiqueta="Monto ($)" htmlFor="ant-monto" obligatorio ancho={4}>
-                <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+                <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej.: 500.00" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
               </Campo>
               <Campo etiqueta="Cómo se entregó" htmlFor="ant-metodo" ancho={4}>
                 <SelectorCacao id="ant-metodo" value={form.method} options={METODOS_PAGO} onChange={(v) => setForm({ ...form, method: String(v) || 'TRANSFER' })} />
@@ -159,10 +179,10 @@ export default function SupplierAdvancesModal({
                             <Estado tono="neutro">Anulado</Estado>
                             <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{a.voidReason ? `Motivo: ${a.voidReason}` : 'Sin motivo registrado'}</span>
                           </>
-                        ) : <Estado tono="ok">Vigente</Estado>}
+                        ) : estadoAnticipo(a)}
                       </td>
                       <td className="col-acciones">
-                        {!a.voidedAt ? (
+                        {!a.voidedAt && !((a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0) ? (
                           <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"
                             onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular este anticipo (solo si todavía no se descontó en una liquidación)">Anular</button>
                         ) : null}

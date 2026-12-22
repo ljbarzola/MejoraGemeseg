@@ -140,12 +140,21 @@ export default function Sidebar() {
   const isCustodiasActive = enCustodias(location.pathname);
   const isBitacoraActive = location.pathname.startsWith('/bitacora');
 
+  // Báscula de Cacao (2026-12-22): empleado de una empresa con Cacao que ve Cacao pero no maneja dinero
+  // (sin CACAO_PAGOS) y no tiene ningún otro módulo de trabajo. Para esa persona «Proyectos» solo sumaba ruido al
+  // menú (su día es Recepciones); se oculta la ENTRADA del menú, la pantalla y la ruta /projects siguen igual y
+  // sus tareas se siguen viendo en Inicio. Quien tenga otro módulo (Ventas, Contabilidad…) o sea admin/gerente
+  // sigue viendo «Proyectos».
+  const OTROS_MODULOS_DE_TRABAJO = ['RRHH', 'CONTABILIDAD', 'VENTAS', 'OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA', 'SISTEMAS', 'MARKETING', 'GERENCIA'];
+  const esBasculaCacao = !isSuperAdmin && user?.role === 'EMPLOYEE' && tieneModulo('CACAO') && canView('CACAO')
+    && !canView('CACAO_PAGOS') && !OTROS_MODULOS_DE_TRABAJO.some((s) => canView(s));
+
   const navItems = [
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
     // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente.
     { label: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS') },
     { label: 'Encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS') },
-    { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') },
+    { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') && !esBasculaCacao },
     { label: 'Administración', path: '/admin', icon: '👥', show: canView('ADMIN') },
     { label: 'Empresas', path: '/admin/companies', icon: '🏢', show: isSuperAdmin && canView('COMPANIES') },
     { label: 'Mi Empresa', path: '/admin/company-settings', icon: '🎨', show: !isSuperAdmin && canView('COMPANY_SETTINGS') },

@@ -18,6 +18,7 @@ import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg, precioEnAmbas } from '.
 const UNIT_FACTORS: Record<string, number> = { TON: 1000, QQ: KG_POR_QUINTAL, LB: KG_POR_LIBRA, KG: 1 };
 const EJEMPLO_BRUTO: Record<string, string> = { TON: '1.5', QQ: '30', LB: '3000', SACO: '20', KG: '1500' };
 const EJEMPLO_TARA: Record<string, string> = { TON: '0.05', QQ: '0.5', LB: '50', SACO: '1', KG: '50' };
+const PERFILES_PESAJE = [{ value: 'BULTOS', label: 'Por bultos (por sacos)' }, { value: 'BASCULA', label: 'En báscula (carga entera)' }];
 function round4(n: number) { return Math.round(n * 10000) / 10000; }
 function getTodayLocal() {
   const d = new Date();
@@ -277,10 +278,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 </Campo>
                 {puntos.length > 0 && (
                   <Campo etiqueta="Punto de acopio" htmlFor="rec-punto" obligatorio ancho={4}>
-                    <select id="rec-punto" className="select-flecha" value={form.puntoId} onChange={(e) => setField('puntoId', e.target.value)}>
-                      <option value="">Elegir…</option>
-                      {puntos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                    </select>
+                    <SelectorCacao id="rec-punto" value={form.puntoId} options={puntos.map((p) => ({ value: String(p.id), label: p.nombre }))} onChange={(v) => setField('puntoId', String(v))} placeholder="Elegir…" sinOpciones="No hay puntos de acopio" />
                   </Campo>
                 )}
               </Rejilla>
@@ -295,11 +293,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                   <input id="rec-placa" type="text" autoComplete="off" maxLength={15} placeholder="Ej.: ABC-1234" value={form.vehiclePlate} onChange={(e) => setField('vehiclePlate', e.target.value.toUpperCase())} />
                 </Campo>
                 <Campo etiqueta={<>Perfil de pesaje<Ayuda texto="Cómo se pesó la entrega. Por bultos: la entrega se contó por sacos. En báscula: la carga se pesó entera en la báscula. Es un dato de referencia: no cambia los cálculos." /></>} htmlFor="rec-perfil" ancho={4}>
-                  <select id="rec-perfil" className="select-flecha" value={form.weighingProfile} onChange={(e) => setField('weighingProfile', e.target.value)}>
-                    <option value="">Sin especificar</option>
-                    <option value="BULTOS">Por bultos (por sacos)</option>
-                    <option value="BASCULA">En báscula (carga entera)</option>
-                  </select>
+                  <SelectorCacao id="rec-perfil" value={form.weighingProfile} options={PERFILES_PESAJE} onChange={(v) => setField('weighingProfile', String(v))} placeholder="Sin especificar" vacio="Sin especificar" />
                 </Campo>
               </Rejilla>
             </Seccion>
@@ -307,13 +301,18 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
             <Seccion titulo="Peso">
               <Rejilla>
                 <Campo etiqueta="Unidad de entrada" htmlFor="rec-unidad" obligatorio ancho={3}>
-                  <select id="rec-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => setField('unitOfMeasure', e.target.value)}>
-                    <option value="KG">Kilogramos</option>
-                    <option value="QQ">Quintales</option>
-                    <option value="LB">Libras</option>
-                    <option value="TON">Toneladas</option>
-                    {kgPorSaco ? <option value="SACO">Sacos</option> : <option value="SACO" disabled>Sacos (sin peso configurado)</option>}
-                  </select>
+                  <SelectorCacao
+                    id="rec-unidad"
+                    value={form.unitOfMeasure}
+                    options={[
+                      { value: 'KG', label: 'Kilogramos' },
+                      { value: 'QQ', label: 'Quintales' },
+                      { value: 'LB', label: 'Libras' },
+                      { value: 'TON', label: 'Toneladas' },
+                      kgPorSaco ? { value: 'SACO', label: 'Sacos' } : { value: 'SACO', label: 'Sacos', deshabilitada: true, motivo: 'Sin peso del saco configurado' },
+                    ]}
+                    onChange={(v) => { if (v) setField('unitOfMeasure', String(v)); }}
+                  />
                 </Campo>
                 {!porTandas && (
                   <>
@@ -369,8 +368,8 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
               <Rejilla>
                 <Campo etiqueta="Calidad del cacao" htmlFor="rec-calidad" obligatorio ancho={5}
                   ayuda={qualities.length === 0 ? <>Tu empresa aún no tiene calidades. <button type="button" className="enlace-tabla" onClick={() => navigate('/cacao/configuracion?tab=calidades')}>Crear calidades</button></> : undefined}>
-                  <select id="rec-calidad" className="select-flecha" value={form.qualityId} onChange={(e) => {
-                    const qId = e.target.value;
+                  <SelectorCacao id="rec-calidad" value={form.qualityId} placeholder="Elegir calidad…" sinOpciones="No hay calidades" options={qualities.map((q) => ({ value: String(q.id), label: q.name, detalle: conDinero ? (q.isFixedPrice ? 'Precio fijo' : 'Precio provisional') : undefined }))} onChange={(v) => {
+                    const qId = String(v);
                     const q = qualities.find((x) => x.id === Number(qId));
                     isDirty.current = true;
                     setPrecioSinConfigurar(false);
@@ -380,10 +379,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                       isFixedPrice: !!q?.isFixedPrice,
                       provisionalPrice: q?.isFixedPrice && q.fixedPrice ? String(Math.round(desdeKg(Number(q.fixedPrice), unidadPrecio) * 10000) / 10000) : '',
                     }));
-                  }}>
-                    <option value="">Elegir calidad…</option>
-                    {qualities.map((q) => <option key={q.id} value={q.id}>{q.name}{conDinero ? (q.isFixedPrice ? ' · fijo' : ' · provisional') : ''}</option>)}
-                  </select>
+                  }} />
                 </Campo>
                 <Campo etiqueta="Humedad %" htmlFor="rec-humedad" ancho={2}>
                   <input id="rec-humedad" type="number" inputMode="decimal" step="0.01" min="0" max="30" placeholder="0" value={form.humidity} onChange={(e) => setField('humidity', e.target.value)} />
@@ -391,7 +387,7 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Campo etiqueta="Impurezas %" htmlFor="rec-impurezas" ancho={2}>
                   <input id="rec-impurezas" type="number" inputMode="decimal" step="0.01" min="0" max="20" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
                 </Campo>
-                <Campo etiqueta={<>Calificación %<Ayuda texto="Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga." /></>} htmlFor="rec-calificacion" ancho={3}>
+                <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></>} htmlFor="rec-calificacion" ancho={3}>
                   <input id="rec-calificacion" type="number" inputMode="decimal" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
                 </Campo>
                 {selectedQuality && (

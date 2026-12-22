@@ -1,4 +1,5 @@
 import { valoresDeLotes } from '../common/valor-lote.util';
+import { gananciaSobreCosto, valorarEmbarques } from '../common/ganancia.util';
 import {
   Injectable,
   BadRequestException,
@@ -14,7 +15,6 @@ import { ESTADOS_QUE_LIBERAN_LOTE } from '../common/liquidado.util';
 
 const TOLERANCIA_KG = 0.001;
 
-const round1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const round4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 
@@ -59,23 +59,9 @@ export class CacaoShipmentsService {
       },
       orderBy: { date: 'desc' },
     });
-    // Costo de lo vendido con la MISMA regla que el lote y el kárdex (valor-lote.util): kg × costo por kg del lote.
-    // Así el costo y la ganancia cuadran con el valor del lote aunque la liquidación haya cambiado el castigo.
-    const valores = await valoresDeLotes(
-      this.prisma,
-      companyId,
-      embarques.flatMap((e) => e.lots.map((l) => l.lotId)),
-    );
-    return embarques.map((e) => {
-      const lots = e.lots.map((l) => {
-        const v = valores.get(l.lotId);
-        return v ? { ...l, unitCost: round4(v.costoKg) } : l;
-      });
-      const totalCost = round2(lots.reduce((s, l) => s + l.quantityKg * l.unitCost, 0));
-      const totalSale = round2(lots.reduce((s, l) => s + (l.saleAmount ?? 0), 0));
-      const margin = totalCost > 0 ? round1((totalSale / totalCost - 1) * 100) : 0;
-      return { ...e, lots, totalCost, margin };
-    });
+    // Costo de lo vendido y ganancia con la regla y la fórmula únicas (common/ganancia.util): igual en la lista,
+    // el detalle, el panel y Reportes.
+    return valorarEmbarques(this.prisma, companyId, embarques);
   }
 
   /**
@@ -125,7 +111,12 @@ export class CacaoShipmentsService {
         if (!lot) {
           throw new BadRequestException(`Lote ${input.lotId} no encontrado`);
         }
-        const quantityKg = round4(input.quantity * factor);
+        let quantityKg = round4(input.quantity * factor);
+        // «Usar todo» redondea la cantidad a 2 decimales en la unidad de venta (230 qq, no 229.9999): si lo pedido
+        // queda a menos de medio centésimo de unidad del saldo del lote, se embarca el lote entero (sin restos de gramos).
+        if (Math.abs(quantityKg - lot.netWeight) <= 0.005 * factor + TOLERANCIA_KG) {
+          quantityKg = lot.netWeight;
+        }
         if (lot.netWeight + TOLERANCIA_KG < quantityKg) {
           throw new BadRequestException(
             `Lote ${lot.code} no tiene suficiente peso`,
@@ -135,8 +126,8 @@ export class CacaoShipmentsService {
           lot,
           quantity: input.quantity,
           quantityKg,
-          unitCost: round4(valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost),
-          cost: round2(quantityKg * (valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost)),
+          unitCost: Math.round((valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost) * 1e6) / 1e6,
+          cost: round2(quantityKg * (Math.round((valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost) * 1e6) / 1e6)),
           sale: round2(quantityKg * dto.salePrice),
         };
       });
@@ -146,7 +137,7 @@ export class CacaoShipmentsService {
       const totalCost = round2(lines.reduce((s, l) => s + l.cost, 0));
       const totalSale = round2(lines.reduce((s, l) => s + l.sale, 0));
       const margin =
-        totalCost > 0 ? round1((totalSale / totalCost - 1) * 100) : 0;
+        gananciaSobreCosto(totalSale, totalCost);
 
       const created = await tx.cacaoShipment.create({
         data: {

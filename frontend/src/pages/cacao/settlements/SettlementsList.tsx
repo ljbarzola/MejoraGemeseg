@@ -190,9 +190,12 @@ export default function SettlementsList() {
       <div className="filter-bar filter-bar--cacao filter-bar--liq">
         <div className="filter-bar-fields">
           {buscador}
-          <span className="cc-precio-unidad cp-unidad-barra" role="group" aria-label="Unidad del precio" title="Unidad en que se muestra el precio final">
-            <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
-            <button type="button" aria-pressed={unidad === 'KG'} onClick={() => setUnidad('KG')}>$/kg</button>
+          <span className="cc-unidad-barra">
+            <span id="liq-ver-precios">Ver precios en</span>
+            <span className="cc-precio-unidad cp-unidad-barra" role="group" aria-labelledby="liq-ver-precios" title="Unidad en que se muestra el precio final">
+              <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => setUnidad('QQ')}>$/qq</button>
+              <button type="button" aria-pressed={unidad === 'KG'} onClick={() => setUnidad('KG')}>$/kg</button>
+            </span>
           </span>
         </div>
         <div className="filter-bar-actions">
@@ -203,11 +206,13 @@ export default function SettlementsList() {
             onClick={() => (puedeDecidir ? alternarTodas() : setSoloAdmin('apruebe liquidaciones'))}>
             Seleccionar por aprobar
           </button>
-          <button className="auth-btn cp-btn-barra cp-btn-barra--aprobar" disabled={aprobando || (puedeDecidir && elegidas.length === 0)}
-            title={puedeDecidir && elegidas.length === 0 ? motivoSinSeleccion : undefined}
-            onClick={() => (puedeDecidir ? setConfirmando(true) : setSoloAdmin('apruebe liquidaciones'))}>
-            {aprobando ? 'Aprobando…' : `Aprobar seleccionadas (${elegidas.length})`}
-          </button>
+          {/* Solo aparece cuando hay algo marcado: con «(0)» no había nada que aprobar. */}
+          {(aprobando || elegidas.length > 0) && (
+            <button className="auth-btn cp-btn-barra cp-btn-barra--aprobar" disabled={aprobando}
+              onClick={() => (puedeDecidir ? setConfirmando(true) : setSoloAdmin('apruebe liquidaciones'))}>
+              {aprobando ? 'Aprobando…' : `Aprobar seleccionadas (${elegidas.length})`}
+            </button>
+          )}
           </div>
           {selectorColumnas}
           {botonExportar}

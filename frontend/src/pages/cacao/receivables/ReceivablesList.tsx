@@ -97,11 +97,11 @@ export default function ReceivablesList() {
     anchoAcciones: 224,
     acciones: (r) => (
       <div className="cc-acciones-fijas">
-        {r.status !== 'RECEIVED' && r.status !== 'CANCELLED'
-          ? <button className="btn-sm-edit btn-sm-edit--texto" title="Registrar un cobro de esta cuenta" onClick={() => startReceive(r)}>Cobrar</button>
-          : <span aria-hidden />}
         {r.payments?.length > 0
           ? <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(r.id); }} title="Historial de cobros de esta cuenta" aria-label="Historial de cobros">Historial</button>
+          : <span aria-hidden />}
+        {r.status !== 'RECEIVED' && r.status !== 'CANCELLED'
+          ? <button className="btn-sm-edit btn-sm-edit--texto" title="Registrar un cobro de esta cuenta" onClick={() => startReceive(r)}>Cobrar</button>
           : <span aria-hidden />}
       </div>
     ),

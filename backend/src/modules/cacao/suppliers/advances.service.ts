@@ -4,9 +4,60 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { saldoAnticipos, saldosAnticipos } from '../common/anticipos.util';
+import {
+  ESTADOS_QUE_CONSUMEN_ANTICIPO,
+  saldoAnticipos,
+  saldosAnticipos,
+} from '../common/anticipos.util';
 import { round2, TOLERANCIA_MONTO, usd } from '../common/payment.dto';
 import { CreateAdvanceDto } from './dto/advance.dto';
+
+/**
+ * Dice, para mostrar, en qué liquidaciones se descontó cada anticipo. El descuento no se guarda por
+ * anticipo (el saldo del proveedor es una sola bolsa), así que se reparte en orden: el anticipo más
+ * antiguo se descuenta primero, en la liquidación más antigua. Es solo información: no cambia ningún saldo.
+ * Añade `descontado` (monto cubierto) y `descontadoEn` (liquidaciones y monto) a cada anticipo vigente.
+ */
+export function asignarDescuentos<
+  A extends { id: number; amount: number; date: Date; voidedAt: Date | null },
+>(
+  anticipos: A[],
+  liquidaciones: { id: number; advanceApplied: number | null }[],
+): (A & { descontado: number; descontadoEn: { id: number; monto: number }[] })[] {
+  const restante = liquidaciones.map((l) => ({
+    id: l.id,
+    resta: round2(l.advanceApplied ?? 0),
+  }));
+  const reparto = new Map<
+    number,
+    { descontado: number; descontadoEn: { id: number; monto: number }[] }
+  >();
+  const vigentes = anticipos
+    .filter((a) => !a.voidedAt)
+    .sort(
+      (a, b) => a.date.getTime() - b.date.getTime() || a.id - b.id,
+    );
+  for (const a of vigentes) {
+    let falta = round2(a.amount);
+    const en: { id: number; monto: number }[] = [];
+    for (const l of restante) {
+      if (falta <= 0.004) break;
+      if (l.resta <= 0.004) continue;
+      const monto = round2(Math.min(falta, l.resta));
+      l.resta = round2(l.resta - monto);
+      falta = round2(falta - monto);
+      en.push({ id: l.id, monto });
+    }
+    reparto.set(a.id, {
+      descontado: round2(en.reduce((t, x) => t + x.monto, 0)),
+      descontadoEn: en,
+    });
+  }
+  return anticipos.map((a) => ({
+    ...a,
+    ...(reparto.get(a.id) ?? { descontado: 0, descontadoEn: [] }),
+  }));
+}
 
 /**
  * Anticipos a proveedores: dinero que se le adelanta a un proveedor y se descuenta cuando se le
@@ -20,14 +71,24 @@ export class CacaoSupplierAdvancesService {
   /** Movimientos de un proveedor y su saldo disponible. */
   async list(supplierId: number, companyId: number) {
     await this.findProveedor(supplierId, companyId);
-    const [anticipos, saldo] = await Promise.all([
+    const [anticipos, saldo, liquidaciones] = await Promise.all([
       this.prisma.cacaoSupplierAdvance.findMany({
         where: { supplierId, companyId },
         orderBy: [{ date: 'desc' }, { id: 'desc' }],
       }),
       saldoAnticipos(this.prisma, companyId, supplierId),
+      this.prisma.cacaoSettlement.findMany({
+        where: {
+          supplierId,
+          companyId,
+          status: { in: ESTADOS_QUE_CONSUMEN_ANTICIPO },
+          advanceApplied: { gt: 0 },
+        },
+        orderBy: [{ date: 'asc' }, { id: 'asc' }],
+        select: { id: true, advanceApplied: true },
+      }),
     ]);
-    return { saldo, anticipos };
+    return { saldo, anticipos: asignarDescuentos(anticipos, liquidaciones) };
   }
 
   /**

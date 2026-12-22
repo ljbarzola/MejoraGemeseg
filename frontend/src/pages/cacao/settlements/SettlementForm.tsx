@@ -36,7 +36,7 @@ interface LotSelection {
   impurityPct: number | null;
   // Calificación %: un solo porcentaje por ticket que descuenta peso (null = la del ticket).
   ratingPct: number | null;
-  // Castigo escrito en la unidad de precio elegida ($/qq o $/kg); se convierte a $/kg antes de calcular y enviar.
+  // Rebaja de precio (antes «castigo») escrita en la unidad de precio elegida ($/qq o $/kg); se convierte a $/kg antes de calcular y enviar.
   punishmentText: string;
 }
 
@@ -511,7 +511,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
               nota={form.supplierId ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
                   {`${availableLots.length} ${availableLots.length === 1 ? 'lote disponible' : 'lotes disponibles'}`}
-                  <span className="cc-precio-unidad" role="group" aria-label="Unidad de los precios" title="Unidad en que se muestran los precios y se escribe el castigo">
+                  <span className="cc-precio-unidad" role="group" aria-label="Unidad de los precios" title="Unidad en que se muestran los precios y se escribe la rebaja de precio">
                     <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => cambiarUnidad('QQ')}>$/qq</button>
                     <button type="button" aria-pressed={unidad === 'KG'} onClick={() => cambiarUnidad('KG')}>$/kg</button>
                   </span>
@@ -568,7 +568,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
             {hayCifras && (
               <Seccion titulo="Descuentos por lote" nota="Editables; el borde ámbar marca lo que cambiaste">
                 <p className="cc-nota" style={{ marginBottom: 10 }}>
-                  Del peso recibido se descuenta el agua (humedad), la basura (impurezas) y la calificación del ticket, porque solo se paga el cacao seco y limpio. Peso neto = peso × (1 − humedad − impurezas − calificación).
+                  Solo se paga el cacao seco y limpio: del peso recibido se descuentan la humedad, las impurezas y la calificación.
                 </p>
                 <div className="cp-lotes-tabla-caja">
                   <table className="cp-lotes-tabla">
@@ -578,8 +578,8 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                         <th className="cc-num">Peso</th>
                         <th className="cc-num">Humedad %</th>
                         <th className="cc-num">Impurezas %</th>
-                        <th className="cc-num">Calificación %<Ayuda texto="Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga." /></th>
-                        <th className="cc-num">Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja al precio (no al peso): se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga este lote.`} /></th>
+                        <th className="cc-num">Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
+                        <th className="cc-num">Rebaja de precio {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja por calidad: se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga el lote.`} /></th>
                         <th className="cc-num" title="Suma de lo que se descuenta del peso por humedad, impurezas y calificación">Descontado</th>
                         <th className="cc-num" title="Peso que se paga: peso menos los descuentos">Neto</th>
                         <th className="cc-num" title="Neto × precio del lote">Subtotal</th>
@@ -624,9 +624,9 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                             <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.ratingDiscountKg)}</span>
                             <span className="cp-celda-pie" title="Lo que trae el ticket de la recepción">Ticket {b.defaultRatingPct}%</span>
                           </td>
-                          <td className="cc-num" data-etq={`Castigo ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
+                          <td className="cc-num" data-etq={`Rebaja de precio ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
                             <div className="cp-celda-input">
-                              <input type="number" inputMode="decimal" step={unidad === 'QQ' ? '0.01' : '0.0001'} min="0" aria-label={`Castigo en dólares por ${unidad === 'QQ' ? 'quintal' : 'kilo'} del lote ${b.code}`} value={selectedLots[i]?.punishmentText ?? ''}
+                              <input type="number" inputMode="decimal" step={unidad === 'QQ' ? '0.01' : '0.0001'} min="0" aria-label={`Rebaja de precio en dólares por ${unidad === 'QQ' ? 'quintal' : 'kilo'} del lote ${b.code}`} value={selectedLots[i]?.punishmentText ?? ''}
                                 className={b.qualityPunishment > 0 ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'punishmentText', e.target.value)} />
                             </div>
@@ -667,9 +667,9 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                   </table>
                 </div>
                 <dl className="cp-leyenda">
-                  <div><dt>Medido · Calidad · Ticket</dt><dd>debajo de cada porcentaje se ve de dónde sale. «Medido»: lo que se midió en la recepción (el ticket de la báscula). «Calidad»: el porcentaje de la calidad, solo si la recepción no trae medición. «Ticket»: la calificación que trae el ticket.</dd></div>
-                  <div><dt>Calificación %</dt><dd>porcentaje del peso que se descuenta según la calificación del ticket de recepción; si el ticket no trae, queda en 0%.</dd></div>
-                  <div><dt>Castigo {unidad === 'QQ' ? '$/qq' : '$/kg'}</dt><dd>rebaja al precio, no al peso: se resta del precio por {unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga ese lote.</dd></div>
+                  <div><dt>Medido · Calidad · Ticket</dt><dd>bajo cada porcentaje se ve su origen: lo medido en la báscula, el valor de la calidad (si no hubo medición) o la calificación del ticket.</dd></div>
+                  <div><dt>Calificación %</dt><dd>porcentaje del peso que se descuenta según el ticket; sin ticket, 0%.</dd></div>
+                  <div><dt>Rebaja de precio {unidad === 'QQ' ? '$/qq' : '$/kg'}</dt><dd>baja el precio de cada {unidad === 'QQ' ? 'quintal' : 'kilo'}, no el peso.</dd></div>
                 </dl>
                 {avisosLotes.length > 0 && (
                   <div role="note" className="cc-aviso" style={{ marginTop: 12, marginBottom: 0, display: 'block' }}>

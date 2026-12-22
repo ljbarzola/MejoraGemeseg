@@ -10,7 +10,7 @@ import { KpiFila, Contador, SinDatos, dinero } from '../../../components/ventas/
 import { getPayables, getReceivables, getShipments, getLots } from '../../../services/cacao.service';
 import { KG_POR_QUINTAL } from '../useCacaoUnidades';
 import { useTablaCacao } from '../useTablaCacao';
-import { valorPagableLote, formatKg } from '../utils';
+import { valorPagableLote, formatKg, gananciaSobreCosto } from '../utils';
 import '../CacaoDashboard.css';
 import {
   antiguedad, totalesAntiguedad, ventasPorCliente, inventarioPorCalidad, hoyComoDia,
@@ -188,6 +188,7 @@ function VentasTab() {
       kg: (s.totalWeightKg ?? s.totalWeight) as number,
       precioKg: s.salePrice as number,
       costo: s.totalCost as number,
+      venta: typeof s.totalSale === 'number' ? s.totalSale : undefined,
     }));
   });
 
@@ -204,7 +205,7 @@ function VentasTab() {
       embarques: filas.reduce((s, f) => s + f.embarques, 0),
       kg: filas.reduce((s, f) => s + f.kg, 0),
       venta, costo, margen: venta - costo,
-      margenPct: costo > 0 ? Math.round((venta / costo - 1) * 1000) / 10 : null,
+      margenPct: costo > 0 ? gananciaSobreCosto(venta, costo) : null,
     };
   }, [filas]);
 

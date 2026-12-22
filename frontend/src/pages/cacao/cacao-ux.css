@@ -204,7 +204,7 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 
 /* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
    página deja un espacio libre al final del alto de esos botones (2026-12-21). */
-.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 96px; }
+.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 110px; }
 
 /* ══════════ Ronda 3 (2026-12-21) ══════════ */
 
@@ -236,25 +236,11 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 .cc-no-encontrado p { margin: 0 0 10px; color: #718096; font-size: 0.9rem; line-height: 1.45; }
 .cc-no-encontrado .auth-btn { text-decoration: none; display: inline-flex; align-items: center; }
 
-/* Botones flotantes (chat y reportar problema) en las páginas de Cacao: no tapan datos.
-   Celular: suben a la franja de arriba, entre el menú y la campana (ahí no hay nada y las tarjetas quedan libres).
-   Escritorio: se apilan en la columna del marco (a la derecha del contenido), no sobre la última columna de las tablas.
-   Si hay una ventana abierta se esconden (asomaban por debajo del borde de la ventana). */
-@media (max-width: 768px) {
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .report-problem-fab { top: 12px; bottom: auto; right: 66px; width: 38px; height: 38px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab { top: 12px; bottom: auto; right: 112px; width: 38px; height: 38px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab-icon { font-size: 1.1rem; }
-  body:has(.modal-overlay) :is(.chat-fab, .report-problem-fab) { display: none; }
-}
-@media (min-width: 769px) {
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab { bottom: 12px; right: 12px; width: 46px; height: 46px; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .chat-fab-icon { font-size: 1.3rem; }
-  body:has(.main-content :is(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina)) .report-problem-fab { bottom: 66px; right: 14px; width: 42px; height: 42px; }
-  /* La tabla (y la ficha) dejan un poco más de margen a la derecha: el borde queda pasado la columna de botones. */
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) .admin-section { padding-right: 34px; }
-}
+/* Botones flotantes (chat y reportar problema): regla de Leidy (2026-12-22): NO se mueven ni se esconden, en ninguna pantalla
+   ni con una ventana abierta. Las páginas de Cacao terminan más arriba: dejan libre abajo el alto de los dos botones
+   (ver el padding-bottom de .main-content más arriba y el de celular aquí debajo). */
 @media (max-width: 640px) {
-  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 24px; }
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 90px; }
 
   /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
   .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
@@ -272,9 +258,13 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 
 /* D. Botones flotantes: en las pantallas de detalle y en la Guía las tarjetas dejan libre la columna de los botones
    (chat y reportar problema), así que ya no tapan «Pagado» ni el final de la página, ni al cargar ni al bajar. */
-@media (min-width: 769px) {
-  .main-content:has(.cc-ficha, .cc-guia) .page-container:has(.cc-ficha-tarjeta) { padding-right: 52px; }
-}
+
+/* Texto de los diálogos de confirmación (Aprobar, Reabrir…): el mismo tamaño que los de motivo, ni grande ni pequeño. */
+.main-content .modal .dialogo-texto { font-size: 0.88rem; line-height: 1.5; }
+
+/* Conmutador $/qq – $/kg con su rótulo visible. */
+.cc-unidad-barra { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.cc-unidad-barra > span:first-child { font-size: 0.8rem; font-weight: 600; color: #4a5568; white-space: nowrap; }
 
 /* E. La etiqueta («prov.», «parcial») va debajo de la cifra, en su propia línea, y no la corta la columna. */
 .cc-sub.cc-sub--bloque { display: block; margin-left: 0; line-height: 1.15; }
@@ -282,10 +272,25 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 /* G. Botones de acción de la fila: un solo estilo y el mismo ancho en todas las tablas (también donde no hay menú «⋯»).
    (La sombra vertical de la columna fija de acciones se quitó en cacao-tablas.css.) */
 .tasks-table.cc-tabla td.col-acciones .btn-sm-edit--texto { min-width: 100px; justify-content: center; text-align: center; }
-/* Dos botones con sitio propio («Pagar» + «Historial»): si falta el primero, el segundo no se mueve. */
-.cc-acciones-fijas { display: grid; grid-template-columns: 100px 100px; gap: 6px; justify-content: end; align-items: center; }
-.cc-acciones-fijas > .btn-sm-edit--texto { width: 100%; min-width: 0; }
+/* Dos botones de fila («Historial» + «Pagar»/«Cobrar»): siempre pegados al borde derecho; el último (el siguiente paso) queda en el mismo sitio en todas las filas. */
+.cc-acciones-fijas { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.cc-acciones-fijas > span:empty { display: none; }
+.cc-acciones-fijas > .btn-sm-edit--texto { width: 100px; min-width: 0; flex: 0 0 100px; }
 /* D. Con la columna libre a la derecha, las tablas de las fichas (liquidación: 9 columnas) pierden unos píxeles: celdas un poco más juntas para que no haga falta desplazarlas. */
 @media (min-width: 769px) {
   .cc-ficha-tarjeta .tasks-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+}
+
+/* ---------- Ronda 6: el aviso de éxito FLOTA (abajo a la izquierda del contenido) y ya no empuja la tabla hacia abajo.
+   Mismo componente y mismo texto; solo cambia dónde se pinta. Los botones flotantes de la derecha quedan libres. ---------- */
+.cc-exito {
+  position: fixed; z-index: 400; bottom: 20px; left: 268px;
+  width: max-content; max-width: min(520px, calc(100vw - 268px - 96px));
+  margin: 0; background: #f0faf4; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18);
+  animation: cc-exito-entra 0.22s ease-out;
+}
+@keyframes cc-exito-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cc-exito { animation: none; } }
+@media (max-width: 768px) {
+  .cc-exito { left: 12px; right: 76px; bottom: 12px; max-width: none; width: auto; }
 }

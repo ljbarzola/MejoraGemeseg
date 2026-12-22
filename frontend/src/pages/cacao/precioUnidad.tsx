@@ -28,7 +28,8 @@ export const desdeKg = (porKg: number, unidad: UnidadPrecio) => (unidad === 'QQ'
  * Precio en la unidad elegida → $/kg (lo que se guarda), redondeado a 4 decimales: el servidor no acepta más
  * (230 $/qq daba 5.07063… $/kg y la solicitud se rechazaba como «datos no válidos», 2026-12-21).
  */
-export const aKg = (valor: number, unidad: UnidadPrecio) => Math.round((unidad === 'QQ' ? valor / KG_POR_QUINTAL : valor) * 10000) / 10000;
+// 10 decimales (antes 4): con 4, $260/qq pasaba a $5.7320/kg y 10 qq salían $2,599.99 en vez de $2,600.00.
+export const aKg = (valor: number, unidad: UnidadPrecio) => Math.round((unidad === 'QQ' ? valor / KG_POR_QUINTAL : valor) * 1e10) / 1e10;
 
 const dinero = (n: number, dec = 2) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
@@ -67,8 +68,8 @@ export function PrecioConUnidad({ id, valor, onChange, unidad, onUnidad, placeho
       </div>
       <p className="cc-ayuda">
         {porKg !== null && porKg > 0
-          ? <>Equivale a <strong>{unidad === 'QQ' ? `${dinero(porKg, 4)}/kg` : `${dinero(porKg * KG_POR_QUINTAL)}/qq`}</strong> · 1 qq = 45.359 kg</>
-          : '1 qq = 45.359 kg. Se guarda por kilo.'}
+          ? <>Equivale a <strong>{unidad === 'QQ' ? `${dinero(porKg, 4)}/kg` : `${dinero(porKg * KG_POR_QUINTAL)}/qq`}</strong> · 1 qq = 45.36 kg</>
+          : '1 qq = 45.36 kg. Se guarda por kilo.'}
       </p>
     </>
   );

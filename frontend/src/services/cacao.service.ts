@@ -14,6 +14,8 @@ export interface SupplierAdvance {
   id: number; supplierId: number; date: string; amount: number; method: string;
   reference: string | null; note: string | null; createdAt: string;
   voidedAt: string | null; voidReason: string | null;
+  /** Cuánto de este anticipo ya se descontó y en qué liquidaciones (reparto en orden de antigüedad; solo informativo). */
+  descontado?: number; descontadoEn?: { id: number; monto: number }[];
 }
 export interface SupplierAdvances { saldo: number; anticipos: SupplierAdvance[] }
 // Resumen de anticipos de todos los proveedores que tienen (pantalla de Anticipos)

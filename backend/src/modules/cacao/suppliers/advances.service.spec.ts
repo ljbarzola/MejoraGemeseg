@@ -29,7 +29,10 @@ function armar(opciones: { dado?: number; descontado?: number } = {}) {
       create: jest.fn(),
       groupBy: jest.fn().mockResolvedValue(dados),
     },
-    cacaoSettlement: { groupBy: jest.fn().mockResolvedValue(descontados) },
+    cacaoSettlement: {
+      groupBy: jest.fn().mockResolvedValue(descontados),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
   const service = new CacaoSupplierAdvancesService(
     prisma as unknown as PrismaService,
@@ -50,10 +53,17 @@ function dto(over: Partial<CreateAdvanceDto> = {}): CreateAdvanceDto {
 describe('CacaoSupplierAdvancesService.list', () => {
   it('devuelve los movimientos y el saldo del proveedor', async () => {
     const a = armar({ dado: 300, descontado: 100 });
-    a.prisma.cacaoSupplierAdvance.findMany.mockResolvedValue([{ id: 1 }]);
+    a.prisma.cacaoSupplierAdvance.findMany.mockResolvedValue([
+      { id: 1, amount: 300, date: new Date('2026-11-10'), voidedAt: null },
+    ]);
+    a.prisma.cacaoSettlement.findMany.mockResolvedValue([
+      { id: 7, advanceApplied: 100 },
+    ]);
     const r = await a.service.list(5, 4);
     expect(r.saldo).toBe(200);
-    expect(r.anticipos).toEqual([{ id: 1 }]);
+    expect(r.anticipos).toHaveLength(1);
+    expect(r.anticipos[0].descontado).toBe(100);
+    expect(r.anticipos[0].descontadoEn).toEqual([{ id: 7, monto: 100 }]);
   });
 
   it('no muestra los anticipos de un proveedor de otra empresa', async () => {

@@ -29,7 +29,7 @@ export default function MotivosPanel({ puedeEditar }: { puedeEditar: boolean }) 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 460px), 1fr))', gap: 16, alignItems: 'start' }}>
       <ListaMotivos tipo="LIQUIDACION" titulo="Liquidaciones" ayuda="Al rechazar o anular una liquidación" puedeEditar={puedeEditar} />
       <ListaMotivos tipo="PAGO" titulo="Pagos y cobros" ayuda="Al anular un pago o un cobro, o rechazar una solicitud de pago" puedeEditar={puedeEditar} />
-      <ListaMotivos tipo="RECEPCION" titulo="Entregas" ayuda="Al cerrar una entrega sin liquidarla" puedeEditar={puedeEditar} />
+      <ListaMotivos tipo="RECEPCION" titulo="Entregas" ayuda="Al marcar una entrega como «No liquidar»" puedeEditar={puedeEditar} />
       <ListaMotivos tipo="ANULACION" titulo="Recepciones y embarques" ayuda="Al anular una recepción o un embarque registrados por error" puedeEditar={puedeEditar} />
       <ListaMotivos tipo="CORRECCION" titulo="Correcciones de tickets" ayuda="Al corregir la tara (peso del envase o del vehículo) o los descuentos de un ticket importado o escaneado" puedeEditar={puedeEditar} />
       </div>

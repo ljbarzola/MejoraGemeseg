@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { KG_POR_QUINTAL } from './useCacaoUnidades';
 import '../../components/common/select-flecha.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Boxes, CheckCircle2, Wallet } from 'lucide-react';
@@ -12,7 +13,7 @@ import {
   Tarjeta, KpiFila, Contador, BarraH, SinDatos, dinero, iso,
 } from '../../components/ventas/dashboard/DashboardBits';
 import { AreaGrafico } from '../../components/ventas/dashboard/DashboardGraficos';
-import { useTablaCacao } from './useTablaCacao';
+import { useTablaCacao, type ColumnaCacao } from './useTablaCacao';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { Ayuda, Codigo } from './ui';
@@ -83,7 +84,8 @@ interface ComprasDinero {
 const numero = (n: number, decimales = 0) => n.toLocaleString('en-US', { minimumFractionDigits: decimales, maximumFractionDigits: decimales });
 const fmtKg = (n: number) => formatKg(n, 0);
 const etiquetaDia = (clave: string) => clave.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
-const KG_POR_QQ = 45.359237;
+// Un solo factor de quintal en todo Cacao (useCacaoUnidades), el mismo del servidor.
+const KG_POR_QQ = KG_POR_QUINTAL;
 // Las cifras van en azul oscuro; el naranja se reserva para lo que hay que atender.
 const NEUTRO = '#1a365d';
 const ALERTA = '#c05621';
@@ -142,6 +144,8 @@ function BarraPeriodo({ dias, setDias }: { dias: number; setDias: (d: number) =>
 
 function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => void }) {
   const navigate = useNavigate();
+  // Quien no ve el dinero (la báscula) trabaja en kg: el panel no le mezcla quintales y kilos.
+  const enKg = !usePerm().canView('CACAO_PAGOS');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   // Un 403 trae el motivo del servidor (p. ej. el super administrador, que no tiene empresa): se muestra
@@ -217,8 +221,8 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
       ) : (
         <>
           <KpiFila className="dash-kpis--cuatro cc-kpis">
-            <Contador titulo="En bodega · hoy" valor={`${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(kgBodega)} en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
-            <Contador titulo="Recibido" valor={`${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={`${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="En bodega · hoy" valor={enKg ? fmtKg(kgBodega) : `${numero(kgBodega / KG_POR_QQ, 2)} qq`} color={NEUTRO} detalle={`${enKg ? '' : `${fmtKg(kgBodega)} `}en ${lotes} ${lotes === 1 ? 'lote abierto' : 'lotes abiertos'}`} onClick={() => navigate('/cacao/lots')} />
+            <Contador titulo="Recibido" valor={enKg ? fmtKg(t.pesoNetoKg) : `${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={enKg ? periodo : `${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'marcada' : 'marcadas'} «No liquidar» (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
@@ -230,7 +234,7 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
               <SinDatos texto="Cuando registres recepciones, aquí verás cuánto cacao entró, de quién y de qué calidad." />
             </Tarjeta>
           ) : (
-            <AcopioDetalle compras={compras} />
+            <AcopioDetalle compras={compras} enKg={enKg} />
           )}
         </>
       )}
@@ -238,38 +242,38 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
   );
 }
 
-function AcopioDetalle({ compras }: { compras: ComprasAcopio }) {
+function AcopioDetalle({ compras, enKg }: { compras: ComprasAcopio; enKg: boolean }) {
   const top5 = compras.porProveedor.slice(0, 5);
   const maxProveedor = Math.max(0, ...top5.map((p) => p.pesoNetoKg));
   const maxCalidad = Math.max(0, ...compras.porCalidad.map((c) => c.pesoNetoKg));
-  const puntos = compras.pesoPorPeriodo.map((p) => ({ etiqueta: etiquetaDia(p.clave), valor: Math.round((p.pesoNetoKg / KG_POR_QQ) * 100) / 100 }));
+  const puntos = compras.pesoPorPeriodo.map((p) => ({ etiqueta: etiquetaDia(p.clave), valor: Math.round((enKg ? p.pesoNetoKg : p.pesoNetoKg / KG_POR_QQ) * 100) / 100 }));
 
   return (
     <>
       <div className="dash-grid">
         <Tarjeta titulo="Top 5 proveedores" hint="Por cacao entregado en el periodo.">
           {top5.map((p) => (
-            <BarraH key={p.supplierId} etiqueta={p.nombre} valor={p.pesoNetoKg} max={maxProveedor} color="#2b6cb0" detalle={`${numero(p.pesoNetoQq, 2)} qq · ${p.pctPeso}%`} />
+            <BarraH key={p.supplierId} etiqueta={p.nombre} valor={p.pesoNetoKg} max={maxProveedor} color="#2b6cb0" detalle={`${enKg ? fmtKg(p.pesoNetoKg) : `${numero(p.pesoNetoQq, 2)} qq`} · ${p.pctPeso}%`} />
           ))}
         </Tarjeta>
 
         <Tarjeta titulo="Cacao por calidad" hint="Cuánto entró de cada calidad.">
           {compras.porCalidad.map((c) => (
-            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2b6cb0" detalle={`${numero(c.pesoNetoQq, 2)} qq · ${c.pctPeso}%`} />
+            <BarraH key={c.nombre} etiqueta={c.nombre} valor={c.pesoNetoKg} max={maxCalidad} color="#2b6cb0" detalle={`${enKg ? fmtKg(c.pesoNetoKg) : `${numero(c.pesoNetoQq, 2)} qq`} · ${c.pctPeso}%`} />
           ))}
         </Tarjeta>
 
-        <Tarjeta titulo="Cacao recibido" hint={compras.agrupadoPor === 'semana' ? 'Quintales por semana.' : 'Quintales por día.'}>
+        <Tarjeta titulo="Cacao recibido" hint={`${enKg ? 'Kilos' : 'Quintales'} por ${compras.agrupadoPor === 'semana' ? 'semana' : 'día'}.`}>
           {puntos.length === 0 ? (
             <SinDatos texto="Aún no hay entregas para graficar." />
           ) : (
-            <AreaGrafico puntos={puntos} color="#2b6cb0" aria="Quintales de cacao recibidos en el tiempo" etiquetas="clave" formato={(n) => numero(n, 0)} />
+            <AreaGrafico puntos={puntos} color="#2b6cb0" aria={`${enKg ? 'Kilos' : 'Quintales'} de cacao recibidos en el tiempo`} etiquetas="clave" formato={(n) => numero(n, 0)} />
           )}
         </Tarjeta>
       </div>
 
       <Tarjeta titulo="Detalle por proveedor" hint="Lo que entregó cada proveedor. Puedes buscar, ordenar y descargarlo con «Exportar».">
-        <DetalleAcopio filas={compras.porProveedor} />
+        <DetalleAcopio filas={compras.porProveedor} enKg={enKg} />
       </Tarjeta>
     </>
   );
@@ -288,7 +292,7 @@ function BarraTabla({ t }: { t: Pick<ReturnType<typeof useTablaCacao>, 'buscador
   );
 }
 
-function DetalleAcopio({ filas }: { filas: ProveedorAcopio[] }) {
+function DetalleAcopio({ filas, enKg }: { filas: ProveedorAcopio[]; enKg: boolean }) {
   const t = useTablaCacao<ProveedorAcopio>({
     clave: 'dashboard-acopio-proveedores',
     filas,
@@ -299,7 +303,7 @@ function DetalleAcopio({ filas }: { filas: ProveedorAcopio[] }) {
     columnas: [
       { key: 'entregas', label: 'Entregas', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.entregas }, orden: (p) => p.entregas, celda: (p) => numero(p.entregas) },
       { key: 'peso', ancho: 150, label: 'Peso neto', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoKg }, orden: (p) => p.pesoNetoKg, excel: { titulo: 'Peso neto (kg)' }, celda: (p) => fmtKg(p.pesoNetoKg) },
-      { key: 'quintales', ancho: 130, label: 'Quintales', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoQq }, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p) => numero(p.pesoNetoQq, 2) },
+      ...(enKg ? [] : [{ key: 'quintales', ancho: 130, label: 'Quintales', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pesoNetoQq }, orden: (p) => p.pesoNetoQq, excel: { titulo: 'Quintales (qq)' }, celda: (p: ProveedorAcopio) => numero(p.pesoNetoQq, 2) }] as ColumnaCacao<ProveedorAcopio>[]),
       { key: 'pct', label: '% del peso', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.pctPeso }, orden: (p) => p.pctPeso, excel: { tipo: 'porcentaje', titulo: '% del peso recibido' }, celda: (p) => `${p.pctPeso}%` },
       { key: 'sinliquidar', ancho: 130, label: 'Sin liquidar', derecha: true, filtro: { tipo: 'numero', getValue: (p) => p.sinLiquidar }, orden: (p) => p.sinLiquidar, celda: (p) => numero(p.sinLiquidar) },
     ],

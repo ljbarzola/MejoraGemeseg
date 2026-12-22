@@ -215,3 +215,12 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - Liquidar: desde/hasta se proponen con las fechas de los lotes elegidos (solo filtran si la persona los escribe).
 - RUC repetido se avisa al salir del campo (lista cargada). Anticipo anulado muestra su motivo.
 - UI: `Ayuda` se pega al icono y no tapa el pie del modal; botones de fila mín. 100 px; Pagar/Historial en casillas fijas; sin sombra en la columna fija; Guía y detalles dejan 52 px para los botones flotantes; pesos con `formatKg`; gráfica de precio con eje desde el mínimo (`ejeDesdeMinimo`).
+
+## Ronda 6 de UX (2026-12-22)
+- **Costo real del lote** = `costoKgReal` (6 decimales, de valor-lote.util): es el que se muestra en Lotes y en el detalle del lote, y Valor = kg × costo real. El precio acordado se muestra aparte como «Precio pactado» (columna oculta en Lotes). Un lote sin precio dice «Sin precio», no «$0.00».
+- **Ganancia sobre costo:** una sola fórmula, `common/ganancia.util.ts` (servidor) y `gananciaSobreCosto` en `utils.ts` (navegador), con montos al centavo por línea. `valorarEmbarques` se usa en la lista de embarques y en «Últimos embarques» del panel; Reportes toma `totalSale`/`totalCost` de la lista. El formulario calcula igual que el servidor.
+- **Quintal:** un solo factor (`KG_POR_QUINTAL` = 45.359237, igual en el frontend y en el backend), que en pantalla siempre se muestra como «45.36 kg». `aKg` redondea a 10 decimales (con 4, $260/qq daba $2,599.99). «Usar todo» redondea a 2 decimales; si lo pedido cae a menos de media centésima de unidad del saldo, el servidor embarca el lote entero.
+- El inventario del panel suma cada lote ya redondeado al centavo, igual que Reportes (antes había 1 centavo de diferencia).
+- **Botones flotantes (decisión de Leidy):** no se mueven ni se esconden. Las páginas de Cacao dejan 110 px libres abajo (90 px en el celular).
+- La báscula (sin Pagos) ve el panel en kg y no ve «Proyectos» en el menú (`esBasculaCacao` en Sidebar.tsx). Anticipo descontado: «Descontado en LIQ-…» (`advances.service` list, reparto en orden de antigüedad, solo informativo).
+- **Pendiente:** el 404 de `/companies/domain/<dominio>` en el login cuando la empresa no tiene dominio. Toca el módulo companies, que es compartido.

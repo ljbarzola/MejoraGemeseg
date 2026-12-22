@@ -47,8 +47,8 @@ interface EstadoCorreccion { rec: any; tare: string; humidity: string; impuritie
 function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; closedAt?: string | null; voidedAt?: string | null }): { orden: number; label: string; tono: Tono } {
   // Una recepción anulada (registrada por error) se muestra aparte de todo lo demás.
   if (r.voidedAt) return { orden: 4, label: 'Anulada', tono: 'alerta' };
-  // Una entrega cerrada sin liquidar se muestra aparte, sin importar cuánto se liquidó.
-  if (r.closedAt) return { orden: 3, label: 'No se liquida', tono: 'neutro' };
+  // Una entrega marcada «No liquidar» se muestra aparte, sin importar cuánto se liquidó.
+  if (r.closedAt) return { orden: 3, label: 'No liquidar', tono: 'neutro' };
   const liquidado = r.liquidadoKg || 0;
   // Misma tolerancia de redondeo que usa el servidor al topar la liquidación.
   if (liquidado <= 0.001) return { orden: 0, label: 'Sin liquidar', tono: 'espera' };
@@ -127,12 +127,13 @@ export default function ReceptionsList() {
     return { value: (kg / factor).toFixed(2), abbr: UNIT_ABBR[unit] || unit };
   }
 
+  // Los pesos de la lista van SIEMPRE en kg (2026-12-22: no se mezclan kg y qq en la misma columna). La unidad en que se
+  // digitó el ticket sigue visible al pasar el mouse sobre el peso y en la columna «Entrada» (oculta por defecto, se activa en «Columnas»).
   const pesoConUnidad = (kg: number, unit: string | null, negrita?: boolean) => {
     const orig = getOrigWeight(kg, unit);
     return (
       <span style={negrita ? { fontWeight: 700 } : undefined} title={orig ? `${orig.value} ${orig.abbr}` : undefined}>
         {formatKg(kg)}
-        {orig && <span className="cc-sub">{formatNum(Number(orig.value))} {orig.abbr}</span>}
       </span>
     );
   };
@@ -328,7 +329,7 @@ export default function ReceptionsList() {
       { key: 'chofer', filtro: { tipo: 'texto', getValue: (r) => r.driverName }, ancho: 170, label: 'Chofer', ocultaPorDefecto: true, orden: (r) => r.driverName, celda: (r) => r.driverName || '—' },
       { key: 'placa', filtro: { tipo: 'texto', getValue: (r) => r.vehiclePlate }, ancho: 110, label: 'Placa', ocultaPorDefecto: true, orden: (r) => r.vehiclePlate, celda: (r) => r.vehiclePlate || '—' },
       { key: 'pesadas', filtro: { tipo: 'numero', formato: (n) => `${n} pesadas`, getValue: (r) => r.weighingCount || 1 }, excel: { valor: (r) => r.weighingCount || 1, titulo: 'Pesadas' }, ancho: 100, derecha: true, label: 'Pesadas', orden: (r) => r.weighingCount || 1, celda: (r) => (r.weighingCount > 1 ? <span title="El ticket se pesó por tandas: el detalle está en el lote">{r.weighingCount} pesadas</span> : '—'), ocultaPorDefecto: true },
-      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ayuda: 'Castigo por la calidad del grano, en % del peso: ese porcentaje del peso no se paga.', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
+      { key: 'calificacion', filtro: { tipo: 'numero', formato: (n) => `${n}%`, getValue: (r) => r.calificacionPct ?? 0 }, excel: { tipo: 'porcentaje', titulo: 'Calificación (%)', valor: (r) => r.calificacionPct ?? 0 }, ancho: 120, derecha: true, label: 'Calificación %', ayuda: 'Porcentaje del peso que no se paga por la calidad del grano.', ocultaPorDefecto: true, orden: (r) => r.calificacionPct ?? 0, celda: (r) => (r.calificacionPct ? `${r.calificacionPct}%` : '—') },
     ],
     // Una sola acción principal por fila, la que sigue en el camino de la entrega: Asignar (falta el proveedor) →
     // Poner precio (falta el precio) → Liquidar. Lo demás («No liquidar», corregir, anular) va detrás de «⋯».

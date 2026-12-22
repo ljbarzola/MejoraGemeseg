@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../cache/cache.service';
 import { castigoPorLote, liquidadoPorLote } from '../common/liquidado.util';
 import { valoresDeLotes } from '../common/valor-lote.util';
+import { valorarEmbarques } from '../common/ganancia.util';
 import { calcularCompras, type RecepcionCompra } from './compras.util';
 import { medidoDeRecepciones } from '../settlements/settlements.service';
 
@@ -250,7 +251,7 @@ export class CacaoDashboardService {
       }),
       this.prisma.cacaoShipment.findMany({
         where: { companyId, status: { not: 'CANCELLED' } },
-        include: { client: true },
+        include: { client: true, lots: true },
         orderBy: { date: 'desc' },
         take: 5,
       }),
@@ -267,7 +268,8 @@ export class CacaoDashboardService {
     // Lo que queda en bodega al costo real por kg del lote (liquidado según la liquidación; lo demás provisional).
     const valoresInv = await valoresDeLotes(this.prisma, companyId, lots.map((l) => l.id));
     const inventoryValue = lots.reduce(
-      (sum, l) => sum + l.netWeight * (valoresInv.get(l.id)?.costoKg ?? 0),
+      // Cada lote redondeado al centavo y luego sumado: así da lo mismo que Lotes y Reportes (que suman valorActual).
+      (sum, l) => sum + Math.round(l.netWeight * (valoresInv.get(l.id)?.costoKg ?? 0) * 100) / 100,
       0,
     );
     // Kilos que sí tienen valor y kilos que aún no tienen precio (valen $0): el tablero los dice aparte.
@@ -293,7 +295,7 @@ export class CacaoDashboardService {
     );
 
     return {
-      inventoryValue,
+      inventoryValue: Math.round(inventoryValue * 100) / 100,
       inventoryKgSinPrecio: Math.round(inventoryKgSinPrecio * 10000) / 10000,
       totalInventoryKg,
       openFixingValue,
@@ -302,7 +304,9 @@ export class CacaoDashboardService {
       totalReceivables,
       payableCount: payables.length,
       receivableCount: receivables.length,
-      recentShipments,
+      // Costo y ganancia recalculados con la misma regla que la lista de embarques y Reportes (antes salía lo guardado
+      // al crear, con el precio pactado: EMB-0032 decía 47.4% aquí y 61.9% en la lista).
+      recentShipments: await valorarEmbarques(this.prisma, companyId, recentShipments),
       pendingApprovalCount: porAprobar._count,
       pendingApprovalAmount: porAprobar._sum.totalAmount ?? 0,
     };

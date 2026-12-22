@@ -113,3 +113,14 @@ export function rotuloValorLote(estado?: string | null): string {
   if (estado === 'PARCIAL') return 'En parte según la liquidación; el resto provisional';
   return 'Provisional: aún sin liquidar (peso menos descuentos medidos, por el precio)';
 }
+
+/**
+ * Ganancia sobre costo en %: (venta ÷ costo − 1) × 100, con un decimal. ÚNICA fórmula (2026-12-22), la misma que
+ * `common/ganancia.util.ts` del servidor: formulario y detalle de embarque, lista, panel y Reportes dan la misma cifra.
+ */
+export function gananciaSobreCosto(venta: number, costo: number): number {
+  return costo > 0 ? Math.round(((venta / costo - 1) * 100 + Number.EPSILON) * 10) / 10 : 0;
+}
+
+/** Redondeo al centavo, el único que usan los montos de Cacao. */
+export const alCentavo = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;

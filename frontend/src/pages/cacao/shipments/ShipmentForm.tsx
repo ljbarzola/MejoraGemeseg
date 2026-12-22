@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Plus, Trash2 } from 'lucide-react';
 import { getClients, getLots, createShipment, getUnitConfig, getNextShipmentId, getCacaoConfig } from '../../../services/cacao.service';
-import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
+import { apiErrorMessage, formatNum, formatKg, formatMoney, gananciaSobreCosto, alCentavo } from '../utils';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import DateInput from '../../../components/common/DateInput';
 import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
@@ -95,11 +95,13 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   const unitFactor = form.unitOfMeasure === 'SACO' ? (kgPorSaco ?? 1) : (UNIT_FACTORS[form.unitOfMeasure] || 1);
   const totalWeightInUnit = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0), 0);
   const totalWeightKg = totalWeightInUnit * unitFactor;
-  const totalCost = selectedLots.reduce((sum, sl) => sum + (Number(sl.quantity) || 0) * sl.unitCost * unitFactor, 0);
+  // Mismos redondeos que el servidor: cada línea al centavo y luego la suma (common/ganancia.util).
+  const totalCost = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(round4((Number(sl.quantity) || 0) * unitFactor) * sl.unitCost), 0));
   // El precio se escribe en $/qq o $/kg (como en las compras); al servidor siempre va en $/kg.
   const salePrice = aKg(Number(form.salePrice) || 0, unidadPrecio);
-  const salePricePerKg = totalWeightKg > 0 ? (totalWeightInUnit * salePrice * unitFactor) / totalWeightKg : salePrice;
-  const margin = totalWeightKg > 0 && salePrice > 0 ? ((salePricePerKg - (totalCost / totalWeightKg)) / (totalCost / totalWeightKg) * 100).toFixed(1) : '0';
+  const totalSale = alCentavo(selectedLots.reduce((sum, sl) => sum + alCentavo(round4((Number(sl.quantity) || 0) * unitFactor) * salePrice), 0));
+  const margen = gananciaSobreCosto(totalSale, totalCost);
+  const margin = formatNum(margen, 1);
   const unitAbbr = UNIT_ABBR[form.unitOfMeasure] || 'kg';
   const isNotKg = form.unitOfMeasure !== 'KG';
 
@@ -114,7 +116,8 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
     if (field === 'lotId') {
       updated[index].lotId = Number(value);
       const lot = lots.find((l) => l.id === Number(value));
-      if (lot) updated[index].unitCost = lot.averageCost;
+      // Costo real por kg pagable (el mismo con el que se valora el lote y que usa el servidor), no el precio pactado.
+      if (lot) updated[index].unitCost = typeof lot.costoKgReal === 'number' ? lot.costoKgReal : lot.averageCost;
     } else {
       (updated[index] as any)[field] = value;
     }
@@ -163,7 +166,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
       }
     }
 
-    if (Number(margin) < 0) {
+    if (margen < 0) {
       setConfirmandoMargenNegativo(true);
       return;
     }
@@ -226,7 +229,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
   const resumen = (
     <>
       <ResumenItem etiqueta="Peso total" valor={totalWeightKg > 0 ? `${formatKg(totalWeightKg)}` : '—'} fuerte={totalWeightKg > 0} />
-      <ResumenItem etiqueta="Monto de la venta" valor={totalWeightKg > 0 && salePrice > 0 ? formatMoney(totalWeightKg * salePrice) : '—'} />
+      <ResumenItem etiqueta="Monto de la venta" valor={totalWeightKg > 0 && salePrice > 0 ? formatMoney(totalSale) : '—'} />
     </>
   );
 
@@ -321,7 +324,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                           <input id={`emb-cant-${i}`} type="number" inputMode="decimal" step="0.0001" min="0" aria-label={`Cantidad de la fila ${i + 1} en ${unitAbbr}`} placeholder={unitAbbr} className={exceeds ? 'input-error' : undefined} value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} />
                         </div>
                         {lot ? (
-                          <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight / unitFactor)))}>Usar todo</button>
+                          <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(Math.round((lot.netWeight / unitFactor) * 100) / 100))}>Usar todo</button>
                         ) : <span />}
                         <span className="cc-lote-kg">{quantityKg > 0 ? `${formatKg(quantityKg)}` : '—'}</span>
                         <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label={`Quitar la fila ${i + 1}`}><Trash2 size={15} aria-hidden /></button>
@@ -329,7 +332,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                       {exceeds && <p className="cc-lote-aviso cc-lote-aviso--error">Excede lo disponible del lote: {formatKg(lot.netWeight)}.</p>}
                       {!exceeds && isNotKg && Number(sl.quantity) > 0 && lot && (
                         <p className="cc-lote-aviso">
-                          {formatNum(Number(sl.quantity), 4)} {unitAbbr} × {formatKg(unitFactor, 4)}/{unitAbbr} = {formatKg(quantityKg)}
+                          {formatNum(Number(sl.quantity), 2)} {unitAbbr} × {formatKg(unitFactor)}/{unitAbbr} = {formatKg(quantityKg)}
                           {receptionUnit && receptionUnit !== form.unitOfMeasure && ` (lote recibido en ${UNIT_ABBR[receptionUnit] || receptionUnit})`}
                         </p>
                       )}
@@ -343,10 +346,10 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
 
               {totalWeightInUnit > 0 && (
                 <div className="cc-nota" style={{ marginTop: 12 }}>
-                  <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 4)} {unitAbbr}</strong></span>
-                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatKg(unitFactor, 4)}</strong></span>}
+                  <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 2)} {unitAbbr}</strong></span>
+                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatKg(unitFactor)}</strong></span>}
                   {totalCost > 0 && <span>Costo total <strong>{formatMoney(totalCost)}</strong></span>}
-                  {salePrice > 0 && totalCost > 0 && <span>Ganancia sobre costo <strong className={Number(margin) < 0 ? 'cc-neg' : undefined}>{margin}%</strong></span>}
+                  {salePrice > 0 && totalCost > 0 && <span>Ganancia sobre costo <strong className={margen < 0 ? 'cc-neg' : undefined}>{margin}%</strong></span>}
                   <span>El kárdex registrará una salida de <strong>{formatKg(totalWeightKg)}</strong> de los lotes elegidos.</span>
                 </div>
               )}

@@ -123,7 +123,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         orden: (p) => p.settlement?.id,
         celda: (p) => (p.settlement?.id ? <Codigo>{`LIQ-${String(p.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'cuenta', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (p) => `#${p.id}` }, excel: { valor: (p) => `#${p.id}` }, ancho: 130, label: 'Cuenta por pagar', orden: (p) => p.id, celda: (p) => <Codigo>{`#${p.id}`}</Codigo> },
+      { key: 'cuenta', ocultaPorDefecto: true, filtro: { tipo: 'texto', getValue: (p) => `#${p.id}` }, excel: { valor: (p) => `#${p.id}` }, ancho: 130, label: 'Pago pendiente', orden: (p) => p.id, celda: (p) => <Codigo>{`#${p.id}`}</Codigo> },
       { key: 'total', filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.totalAmount }, excel: { tipo: 'moneda', titulo: 'A pagar, descontado el anticipo ($)' }, derecha: true, ancho: 120, label: 'A pagar', orden: (p) => p.totalAmount, celda: (p) => <span title="Valor de la liquidación menos el anticipo descontado">{fmt(p.totalAmount)}</span> },
       { key: 'pagado', ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => fmt(n), getValue: (p) => p.paidAmount }, excel: { tipo: 'moneda', titulo: 'Pagado ($)' }, derecha: true, ancho: 130, label: 'Pagado', orden: (p) => p.paidAmount, celda: (p) => fmt(p.paidAmount) },
       {
@@ -134,7 +134,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
       },
       { key: 'vence', filtro: { tipo: 'fecha', soloDia: true, getValue: (p) => p.dueDate }, excel: { tipo: 'fecha', titulo: 'Fecha de vencimiento' }, ancho: 120, label: 'Vence', orden: (p) => new Date(p.dueDate).getTime(), celda: (p) => formatDateEc(p.dueDate) },
       {
-        key: 'estado', filtro: { tipo: 'valores', getValues: (p) => ({ valor: p.status, etiqueta: estadoCuenta(p.status).label }) }, ancho: 120,
+        key: 'estado', filtro: { tipo: 'valores', getValues: (p) => ({ valor: p.status, etiqueta: estadoCuenta(p.status).label }) }, ancho: 140,
         label: 'Estado',
         orden: (p) => estadoCuenta(p.status).label,
         celda: (p) => {
@@ -151,18 +151,18 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
           : <span className="cc-vacio">—</span>),
       },
     ],
-    // «Pagar» e «Historial» tienen cada uno su sitio fijo: si la fila no tiene «Pagar», el hueco queda y «Historial» no se mueve.
+    // «Historial» y «Pagar» tienen cada uno su sitio fijo; «Pagar» (el siguiente paso) siempre queda pegado al borde derecho.
     anchoAcciones: 224,
     acciones: (p) => {
       const puedePagar = (p.status === 'PENDING' || p.status === 'PARTIAL') && p.settlement?.status === 'APPROVED'
         && (!exigeAutorizacion || disponibleDe(p) > 0);
       return (
         <div className="cc-acciones-fijas">
-          {puedePagar
-            ? <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : 'Registrar un pago de esta cuenta'} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>
-            : <span aria-hidden />}
           {p.payments?.length > 0
             ? <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => { setError(''); setHistoryId(p.id); }} title="Historial de pagos de esta cuenta" aria-label="Historial de pagos">Historial</button>
+            : <span aria-hidden />}
+          {puedePagar
+            ? <button className="btn-sm-edit btn-sm-edit--texto" title={exigeAutorizacion ? 'Solicitar el pago' : 'Registrar un pago de esta cuenta'} onClick={() => startPay(p)}>{exigeAutorizacion ? 'Solicitar' : 'Pagar'}</button>
             : <span aria-hidden />}
         </div>
       );
@@ -226,7 +226,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
         >
           <div className="cp-cuenta-resumen">
             <strong>{editing.supplier?.name}</strong>
-            <span>Cuenta por pagar <strong className="cp-cuenta-cifra">#{editing.id}</strong></span>
+            <span>Pago pendiente <strong className="cp-cuenta-cifra">#{editing.id}</strong></span>
             <span>Saldo pendiente <strong className="cp-cuenta-cifra">{fmt(remainingOf(editing))}</strong></span>
             {(editing.settlement?.advanceApplied ?? 0) > 0 && (
               <span title="El anticipo se descontó al aprobar la liquidación: el saldo pendiente ya es lo que queda por pagar">

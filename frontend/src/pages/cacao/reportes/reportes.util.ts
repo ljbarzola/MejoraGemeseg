@@ -1,3 +1,5 @@
+import { gananciaSobreCosto } from '../utils';
+
 /**
  * Cálculos de los reportes de Cacao (antigüedad de cuentas, ventas por cliente, inventario por
  * calidad). Son funciones puras: reciben lo que ya devuelve el servidor y no tocan la red.
@@ -99,6 +101,8 @@ export interface EmbarqueVenta {
   precioKg: number;
   /** Costo total del embarque en $. */
   costo: number;
+  /** Monto de la venta ya redondeado por el servidor (si viene, manda sobre kg × precio). */
+  venta?: number;
 }
 
 export interface FilaVentaCliente {
@@ -119,7 +123,7 @@ export function ventasPorCliente(embarques: EmbarqueVenta[], desde: number | nul
     const f = porCliente.get(e.cliente) ?? { embarques: 0, kg: 0, venta: 0, costo: 0 };
     f.embarques++;
     f.kg += e.kg;
-    f.venta += e.kg * e.precioKg;
+    f.venta += e.venta ?? e.kg * e.precioKg;
     f.costo += e.costo;
     porCliente.set(e.cliente, f);
   }
@@ -131,7 +135,7 @@ export function ventasPorCliente(embarques: EmbarqueVenta[], desde: number | nul
       venta: round2(f.venta),
       costo: round2(f.costo),
       margen: round2(f.venta - f.costo),
-      margenPct: f.costo > 0 ? Math.round(((f.venta / f.costo - 1) * 100) * 10) / 10 : null,
+      margenPct: f.costo > 0 ? gananciaSobreCosto(f.venta, f.costo) : null,
     }))
     .sort((a, b) => b.venta - a.venta);
 }
