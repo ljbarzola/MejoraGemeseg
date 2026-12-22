@@ -13,6 +13,7 @@ import { MOTIVO_AUSENCIA_LABEL, type GuardiaDelDia, type PuestoDelDia, type Pues
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import NoLlegoModal from './NoLlegoModal';
 import LibresPanel, { type FaltaParaReemplazo } from './LibresPanel';
+import CubrirFaltaModal from './CubrirFaltaModal';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { diaMes, fechaConDia } from '../../utils/bitacoras';
 import { hoyEcuador, sumarDias } from '../../utils/bitacoraFechas';
@@ -208,7 +209,7 @@ function QuienEsta({ f, esHoy, onRegistrar, onBuscar }: { f: FilaPuesto; esHoy: 
                       <>
                         <span className="ph-g-detalle--rojo"><strong>Sin reemplazo</strong></span>
                         {onBuscar && (
-                          <> · <button type="button" className="enlace-tabla ph-g-link" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
+                          <> <button type="button" className="btn-secondary ph-g-btn" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
                         )}
                       </>
                     )}
@@ -217,7 +218,7 @@ function QuienEsta({ f, esHoy, onRegistrar, onBuscar }: { f: FilaPuesto; esHoy: 
                 {sinFalta && (
                   <span className="ph-g-detalle">
                     Falta sin registrar ·{' '}
-                    <button type="button" className="enlace-tabla ph-g-link" onClick={() => onRegistrar?.(g)} title="Registrar que este guardia no llegó">Registrar falta</button>
+                    <button type="button" className="btn-secondary ph-g-btn" onClick={() => onRegistrar?.(g)} title="Registrar que este guardia no llegó">Registrar falta</button>
                     {onBuscar && (
                       <> · <button type="button" className="enlace-tabla ph-g-link" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
                     )}
@@ -364,6 +365,8 @@ export default function PuestosHoy() {
   // Panel lateral de libres: sin `falta` solo consulta («Libres hoy»); con `falta` busca reemplazo y deja asignar la cobertura.
   const [panelLibres, setPanelLibres] = useState<{ falta?: FaltaParaReemplazo } | null>(null);
   const [nLibres, setNLibres] = useState<number | null>(null);
+  // «Cubrir una falta»: lista de faltas para elegir (el camino visible; las mismas acciones están en cada fila).
+  const [cubriendo, setCubriendo] = useState(false);
 
   // Si se cambia de día mientras llega la respuesta anterior, esa respuesta se descarta.
   const pedido = useRef(0);
@@ -500,6 +503,11 @@ export default function PuestosHoy() {
               <UserCheck size={14} aria-hidden />{esHoy ? 'Libres hoy' : 'Libres ese día'} ({nLibres})
             </button>
           )}
+          {puedeFaltas && (
+            <button type="button" className="auth-btn ph-btn-libres" onClick={() => setCubriendo(true)} title="Elige a quién hay que cubrir y mira quién está libre" data-testid="cubrir-falta-btn">
+              <Users size={14} aria-hidden />Cubrir una falta
+            </button>
+          )}
           <SelectorDia fecha={fecha} onChange={setFecha} permitirFuturos />
         </div>
       </div>
@@ -634,6 +642,17 @@ export default function PuestosHoy() {
           cubrirId={falta.cubrirId}
           onClose={() => setFalta(null)}
           onSaved={() => { setFalta(null); cargar(); }}
+        />
+      )}
+      {cubriendo && (
+        <CubrirFaltaModal
+          fecha={datos.resumen.fecha}
+          puestos={datos.puestos}
+          yaLlego={(g) => [...app.values()].some((a) => a.guardias.some((x) => x.cedula === g.cedula && !!x.llegadaHora))}
+          onBuscarReemplazo={(x) => { setCubriendo(false); setPanelLibres({ falta: { puestoId: x.puesto.puestoId, puestoNombre: x.puesto.puestoNombre, guardia: { cedula: x.guardia.cedula, nombre: x.guardia.nombre }, ausenciaId: x.guardia.ausencia?.id } }); }}
+          onCambiarReemplazo={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia, cubrirId: x.guardia.ausencia?.id }); }}
+          onRegistrar={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia }); }}
+          onClose={() => setCubriendo(false)}
         />
       )}
       {panelLibres && (

@@ -326,7 +326,25 @@ export const updatePuesto = (
   }>,
 ): Promise<CPPuestoServicio> => api.patch(`${BASE}/puestos/${id}`, data).then((r) => r.data);
 
-export const deletePuesto = (id: number) => api.delete(`${BASE}/puestos/${id}`);
+/** Eliminar un puesto: hay que escribir su nombre (`confirmar`); sus armas y equipo vuelven al rastrillo. */
+export const deletePuesto = (id: number, confirmar: string) =>
+  api.delete(`${BASE}/puestos/${id}`, { params: { confirmar } }).then((r) => r.data);
+
+/** Qué se pierde al eliminar un puesto: guardias, días de horario, armas y equipo. */
+export interface ImpactoEliminacionPuesto {
+  id: number;
+  nombre: string;
+  contratoNumero: string;
+  entidad: string;
+  guardias: number;
+  diasHorario: number;
+  horarios: number;
+  armas: { serie: string; clase: string }[];
+  equipo: { articulo: string; variante: string; cantidad: number }[];
+}
+
+export const getImpactoEliminacionPuesto = (id: number): Promise<ImpactoEliminacionPuesto> =>
+  api.get(`${BASE}/puestos/${id}/impacto-eliminacion`).then((r) => r.data);
 
 export const asignarGuardiaPuesto = (
   id: number,
@@ -784,7 +802,7 @@ export interface DashboardCP {
 }
 
 /** Puestos y guardias requeridos de contratos activos por tipo de turno (8, 12 y 24 h): Resumen de Operaciones. */
-export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number }> =>
+export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number; puestosPorIniciar?: number }> =>
   api.get(`${BASE}/puestos/por-turno`).then((r) => r.data);
 
 /** Tabla dinámica de contratos (solo ADMIN y MANAGER). Misma forma que la de Ventas. */

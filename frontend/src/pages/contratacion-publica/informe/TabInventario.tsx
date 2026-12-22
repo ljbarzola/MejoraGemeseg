@@ -14,7 +14,10 @@ import { BotonIr, ETQ_REGION, plural, type NavCP } from './informeComun';
 
 type Vista = 'tipo' | 'clase';
 const tonoDe = (vista: Vista, k: string): TonoArma => (vista === 'tipo' ? TONO_TIPO : TONO_CLASE)[k] ?? TONO_TIPO.OTRA;
-const sufijo = (c: InventarioCPContrato) => (c.terminado ? <span className="status-badge cp3-etiqueta-gris" title="El contrato ya terminó y aún tiene armas por retirar">Terminado</span> : null);
+const sufijo = (c: InventarioCPContrato) => (c.terminado
+  ? <span className="status-badge cp3-etiqueta-gris" title="El contrato ya terminó y aún tiene armas por retirar">Terminado</span>
+  : c.porIniciar ? <span className="status-badge" style={{ background: '#ebf8ff', color: '#2c5282' }} title="Su fecha de inicio todavía no llega">Por iniciar</span>
+  : c.sinFechas ? <span className="status-badge" style={{ background: '#fffbeb', color: '#92400e' }} title="Orden sin fechas reales, por completar">Sin fechas</span> : null);
 
 export function TabInventario({ nav }: { nav: NavCP }) {
   const [datos, setDatos] = useState<InventarioCP | null>(null);
@@ -46,6 +49,16 @@ export function TabInventario({ nav }: { nav: NavCP }) {
 
   const hayFiltros = !!(nav.tipo || nav.region);
   const t = datos.totales;
+  // Una sola regla explicada: «Entregadas» son TODAS las armas que hay en puestos de cualquier contrato; el Dashboard solo cuenta las de
+  // órdenes vigentes hoy. La diferencia son las de contratos terminados, por iniciar o sin fechas (2026-12-22).
+  const armasDe = (f: (c: InventarioCPContrato) => boolean) => datos.contratos.filter(f).reduce((n, c) => n + c.total, 0);
+  const enVigentes = armasDe((c) => !c.terminado && !c.porIniciar && !c.sinFechas);
+  const enTerminados = armasDe((c) => c.terminado);
+  const enPorIniciar = armasDe((c) => !c.terminado && !!c.porIniciar);
+  const enSinFechas = armasDe((c) => !c.terminado && !c.porIniciar && c.sinFechas);
+  const reglaCifras = `«Entregadas» (${t.entregadas}) son todas las armas que están en puestos de contratos: ${enVigentes} en contratos vigentes hoy`
+    + `${enPorIniciar ? `, ${enPorIniciar} en contratos por iniciar` : ''}${enSinFechas ? `, ${enSinFechas} en órdenes sin fechas` : ''}${enTerminados ? ` y ${enTerminados} en contratos ya terminados (por retirar)` : ''}. `
+    + 'El Dashboard solo cuenta las armas de los contratos vigentes hoy.';
   const claves = vista === 'tipo' ? ORDEN_TIPOS : ORDEN_CLASES;
   const fichas = claves
     .map((k) => {
@@ -104,6 +117,7 @@ export function TabInventario({ nav }: { nav: NavCP }) {
           <Ficha titulo="Todas" total entregadas={t.entregadas} libres={t.libres} fuera={t.fuera ?? 0} sinPuesto={t.sinPuesto} />
           {fichas.map((x) => <Ficha key={x.k} titulo={tonoDe(vista, x.k).plural} tono={tonoDe(vista, x.k)} entregadas={x.entregadas} libres={x.libres} fuera={x.fuera} sinPuesto={x.sinPuesto} />)}
         </div>
+        <p className="cp3-pie" data-testid="inventario-regla-cifras">{reglaCifras}</p>
         {hayFiltros && <p className="cp3-pie">Con los filtros de arriba, «Entregadas» cuenta solo lo de esos contratos; las libres no cambian.</p>}
       </SeccionCP>
 

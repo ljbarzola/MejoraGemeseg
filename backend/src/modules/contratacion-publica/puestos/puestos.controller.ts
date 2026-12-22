@@ -71,10 +71,17 @@ export class CPPuestosController {
     return this.service.update(id, dto, req.user.companyId);
   }
 
+  /** Qué se pierde al eliminar el puesto (guardias, horario, armas y equipo): lo muestra el diálogo antes de pedir el nombre. */
+  @Get(':id/impacto-eliminacion')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  impactoEliminacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.impactoEliminacion(id, req.user.companyId);
+  }
+
   @Delete(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.remove(id, req.user.companyId, req.user.userId);
+  remove(@Param('id', ParseIntPipe) id: number, @Query('confirmar') confirmar: string | undefined, @Req() req: any) {
+    return this.service.remove(id, req.user.companyId, req.user.userId, confirmar);
   }
 
   // RRHH también puede asignar y quitar guardias (2026-12-14), solo estas dos rutas: NO crear ni editar puestos.

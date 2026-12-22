@@ -1,0 +1,16 @@
+/*
+ * Regla de Leidy (2026-12-22): los botones flotantes (la llave y el chat) NO se mueven ni se esconden. En Operaciones, las
+ * pantallas terminan un poco más arriba y dejan espacio libre abajo para que esos botones no tapen las acciones de la última
+ * fila. Lo marca OperacionesPageHeader con `data-op-pagina` (solo páginas de Operaciones).
+ */
+.page-container:has([data-op-pagina]) {
+  padding-bottom: 104px;
+}
+
+/* Lo mismo para las ventanas: terminan más arriba (el pie con «Guardar» queda libre de la llave y del chat). */
+.page-container:has([data-op-pagina]) .modal-overlay {
+  padding-bottom: 96px;
+}
+.page-container:has([data-op-pagina]) .modal-overlay .modal {
+  max-height: calc(100vh - 132px);
+}

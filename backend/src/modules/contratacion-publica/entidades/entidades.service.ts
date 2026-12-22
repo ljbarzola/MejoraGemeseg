@@ -88,7 +88,17 @@ export class CPEntidadesService {
     return { ...entidad, estadoCalculado: vigentes.has(id) ? 'ACTIVA' : 'INACTIVA' };
   }
 
+  /** Un RUC escrito tiene que ser de 13 números (se aceptan espacios y guiones). Vacío = sin RUC. Revisión 2026-12-22: «123» se aceptaba. */
+  private assertRuc(ruc: string | null | undefined) {
+    const limpio = (ruc ?? '').trim();
+    if (!limpio) return;
+    if (!/^\d{13}$/.test(limpio.replace(/[\s\-.]/g, ''))) {
+      throw new BadRequestException('El RUC debe tener 13 números, sin letras. Revísalo o déjalo en blanco.');
+    }
+  }
+
   async create(dto: CreateEntidadDto, companyId: number) {
+    this.assertRuc(dto.ruc);
     await this.assertNombreLibre(dto.nombre, companyId);
     const { camposExtra, sector, provincia, canton, ...resto } = dto;
     const clasificacion = this.clasificacion({ sector, provincia, canton }, dto.tipo ?? 'PUBLICA');
@@ -103,6 +113,8 @@ export class CPEntidadesService {
 
   async update(id: number, dto: UpdateEntidadDto, companyId: number) {
     const antes = await this.findOne(id, companyId);
+    // Solo se revisa si el RUC cambió: una entidad antigua con un RUC raro se puede seguir editando sin tocarlo.
+    if (dto.ruc !== undefined && (dto.ruc ?? '').trim() !== (antes.ruc ?? '').trim()) this.assertRuc(dto.ruc);
     if (dto.nombre !== undefined) {
       await this.assertNombreLibre(dto.nombre, companyId, id);
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import HoraInput, { HORA_VALIDA } from '../../../components/operaciones/HoraInput';
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { getCodigosTurnoBitacoras, guardarHorasTurno } from '../../../services/bitacoras.service';
@@ -56,6 +57,11 @@ export default function HorasTurnoModal({
 
   const guardar = async () => {
     if (!filas) return;
+    const mala = filas.find((f) => (f.inicio && !HORA_VALIDA.test(f.inicio)) || (f.fin && !HORA_VALIDA.test(f.fin)));
+    if (mala) {
+      setError(`El turno ${mala.codigo.codigo} (${mala.codigo.nombre}) tiene una hora incompleta. Escríbela en formato de 24 horas, por ejemplo 07:00 o 19:30.`);
+      return;
+    }
     const mal = filas.find(incompleta);
     if (mal) {
       setError(`El turno ${mal.codigo.codigo} (${mal.codigo.nombre}) tiene solo una hora: completa la de inicio y la de fin, o deja las dos vacías.`);
@@ -113,8 +119,8 @@ export default function HorasTurnoModal({
                         <span className="status-badge" style={{ background: f.codigo.color || '#e2e8f0', color: '#1a202c' }}>{f.codigo.codigo}</span>{' '}
                         <span style={{ marginLeft: 6 }}>{f.codigo.nombre}</span>
                       </td>
-                      <td><input type="time" value={f.inicio} disabled={!puedeEditar || guardando} onChange={(e) => cambiar(f.codigo.id, 'inicio', e.target.value)} style={{ padding: '6px 8px', border: '2px solid var(--borde-input)', borderRadius: 8, width: '100%' }} /></td>
-                      <td><input type="time" value={f.fin} disabled={!puedeEditar || guardando} onChange={(e) => cambiar(f.codigo.id, 'fin', e.target.value)} style={{ padding: '6px 8px', border: '2px solid var(--borde-input)', borderRadius: 8, width: '100%' }} /></td>
+                      <td><HoraInput value={f.inicio} disabled={!puedeEditar || guardando} onChange={(v) => cambiar(f.codigo.id, 'inicio', v)} ariaLabel={`Inicio del turno ${f.codigo.codigo}`} style={{ width: '100%' }} /></td>
+                      <td><HoraInput value={f.fin} disabled={!puedeEditar || guardando} onChange={(v) => cambiar(f.codigo.id, 'fin', v)} ariaLabel={`Fin del turno ${f.codigo.codigo}`} placeholder="19:00" style={{ width: '100%' }} /></td>
                     </tr>
                   ))}
                 </tbody>

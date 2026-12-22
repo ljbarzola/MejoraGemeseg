@@ -3,13 +3,14 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
 import ContratoEconomiaModal from './ContratoEconomiaModal';
 import EliminarContratoModal from './EliminarContratoModal';
+import EliminarPuestoModal from './EliminarPuestoModal';
+import AvisoExito from '../inventario/AvisoExito';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
 import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw } from 'lucide-react';
 import {
   getContrato,
   getPuestosByContrato,
-  deletePuesto,
   addAdendaContrato,
   removeAdendaContrato,
   addAdjuntoContrato,
@@ -148,6 +149,7 @@ export default function ContratoDetail() {
   const [showPuestoModal, setShowPuestoModal] = useState(false);
   const [editingPuesto, setEditingPuesto] = useState<CPPuestoServicio | null>(null);
   const [confirmandoEliminarPuesto, setConfirmandoEliminarPuesto] = useState<CPPuestoServicio | null>(null);
+  const [avisoPuesto, setAvisoPuesto] = useState('');
   const [dotacionDe, setDotacionDe] = useState<CPPuestoServicio | null>(null);
   // Puesto recién creado: al cerrar el formulario se ofrece cargar su Dotación (la lista del relevo del guardia).
   const idsAntesDeCrear = useRef<Set<number> | null>(null);
@@ -316,18 +318,6 @@ export default function ContratoDetail() {
     }
   };
 
-  const confirmarEliminarPuesto = async () => {
-    const p = confirmandoEliminarPuesto;
-    setConfirmandoEliminarPuesto(null);
-    if (!p) return;
-    try {
-      await deletePuesto(p.id);
-      load();
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'No se pudo eliminar el puesto.');
-    }
-  };
-
   const handleSubmitRenovar = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!renovarNumero.trim() || !renovarFechaInicio || !renovarFechaFin) {
@@ -420,6 +410,8 @@ export default function ContratoDetail() {
         />
       </div>
 
+      {avisoPuesto && <AvisoExito texto={avisoPuesto} onCerrar={() => setAvisoPuesto('')} />}
+
       {error && (
         <div ref={errorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
       )}
@@ -505,9 +497,9 @@ export default function ContratoDetail() {
                       <th>Puesto</th>
                       <th>Jornada</th>
                       <th>Turnos</th>
-                      <th>Mínimo por día</th>
-                      <th>Cant. guardias</th>
-                      <th>Guardias asignados</th>
+                      <th title="Guardias que deben estar trabajando cada día (la suma de los guardias de cada turno)">Guardias por día</th>
+                      <th title="Personas que forman el equipo del puesto y rotan entre sus turnos y descansos">Plantilla</th>
+                      <th title="Guardias que hoy están asignados a este puesto">Asignados</th>
                       {!enCP && <th>Armas y equipo</th>}
                       {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
@@ -842,13 +834,10 @@ export default function ContratoDetail() {
       {dotacionDe && <DotacionPuestoModal puestoId={dotacionDe.id} puestoNombre={dotacionDe.nombre} onClose={() => setDotacionDe(null)} />}
 
       {confirmandoEliminarPuesto && (
-        <ConfirmDialog
-          title="Eliminar puesto"
-          message={`¿Eliminar el puesto "${confirmandoEliminarPuesto.nombre}"?`}
-          confirmLabel="Eliminar"
-          danger
-          onConfirm={confirmarEliminarPuesto}
-          onCancel={() => setConfirmandoEliminarPuesto(null)}
+        <EliminarPuestoModal
+          puestoId={confirmandoEliminarPuesto.id}
+          onClose={() => setConfirmandoEliminarPuesto(null)}
+          onDone={(resumen) => { setConfirmandoEliminarPuesto(null); setAvisoPuesto(resumen); load(); }}
         />
       )}
 

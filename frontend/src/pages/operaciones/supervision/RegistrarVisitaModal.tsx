@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import HoraInput, { HORA_VALIDA } from '../../../components/operaciones/HoraInput';
 import { Camera, MapPin, X } from 'lucide-react';
 import { registrarVisita } from '../../../services/supervision.service';
 import { tomarUbicacionActual } from '../../../utils/ubicacionActual';
@@ -72,6 +73,10 @@ export default function RegistrarVisitaModal({
       setError('Indica si el guardia estaba en el puesto.');
       return;
     }
+    if (hora && !HORA_VALIDA.test(hora)) {
+      setError('La hora está incompleta. Escríbela en formato de 24 horas, por ejemplo 07:00 o 19:30, o déjala vacía para usar la actual.');
+      return;
+    }
     setGuardando(true);
     setError('');
     try {
@@ -129,7 +134,7 @@ export default function RegistrarVisitaModal({
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 120px' }}>
                 <label>Hora</label>
-                <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+                <HoraInput value={hora} onChange={setHora} ariaLabel="Hora de la visita" />
                 <small style={{ color: '#718096' }}>Vacía = la hora actual</small>
               </div>
               <div className="form-group" style={{ flex: '2 1 180px' }}>

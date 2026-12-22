@@ -186,8 +186,9 @@ export default function PuestoFormModal({
                 </select>
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
-                <label>Cantidad de guardias</label>
-                <input type="number" min={1} value={cantidadGuardias} onChange={(e) => setCantidadGuardias(Math.max(1, Number(e.target.value)))} />
+                <label htmlFor="puesto-plantilla">Plantilla de guardias</label>
+                <input id="puesto-plantilla" type="number" min={1} value={cantidadGuardias} onChange={(e) => setCantidadGuardias(Math.max(1, Number(e.target.value)))} title="Cuántas personas forman el equipo del puesto (las que rotan entre sus turnos y descansos). No es lo mismo que los guardias por día." style={{ minWidth: 80 }} />
+                <small style={{ color: '#718096' }}>Personas que rotan en el puesto.</small>
               </div>
               {turnos.length === 0 && (
                 <div className="form-group" style={{ flex: '1 1 220px' }}>

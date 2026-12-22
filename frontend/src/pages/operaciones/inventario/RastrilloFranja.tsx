@@ -43,7 +43,7 @@ export default function RastrilloFranja({
         <span className="inv-franja-cargando">Cargando…</span>
       ) : (
         <>
-          {item(r.armasOperativas, plural(r.armasOperativas, 'arma operativa', 'armas operativas'), onVerArmas, 'Ver las armas operativas que están en el rastrillo')}
+          {item(r.armasOperativas, plural(r.armasOperativas, 'arma disponible', 'armas disponibles'), onVerArmas, 'Armas que están en el rastrillo y se pueden entregar (operativas). Las entregadas a puestos no se cuentan aquí')}
           {item(r.chalecos, plural(r.chalecos, 'chaleco', 'chalecos'), onVerMaterial, 'Ver la dotación')}
           {item(r.uniformes, plural(r.uniformes, 'uniforme', 'uniformes'), onVerMaterial, 'Ver la dotación')}
           {item(r.otroEquipo, plural(r.otroEquipo, 'radio u otro equipo', 'radios u otro equipo'), onVerMaterial, 'Ver la dotación')}

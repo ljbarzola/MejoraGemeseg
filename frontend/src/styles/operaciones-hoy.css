@@ -376,4 +376,6 @@
 
 /* «Buscar reemplazo» junto a «Registrar falta» y el botón «Libres hoy» de la barra. */
 .ph-g-link--aparte { margin-left: 2px; }
+/* «Buscar reemplazo» / «Registrar falta»: botón de verdad (antes era un enlace de texto que nadie encontraba, revisión 2026-12-22) */
+.ph-g-btn { padding: 3px 10px; font-size: 0.76rem; font-weight: 600; border-radius: 6px; white-space: nowrap; }
 .ph-btn-libres { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 0.84rem; white-space: nowrap; }

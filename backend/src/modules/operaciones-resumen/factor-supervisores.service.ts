@@ -71,6 +71,7 @@ export class FactorSupervisoresService implements OnModuleInit {
           JOIN "CPContrato" ct ON ct."id" = ps."contratoId"
           JOIN "CPEntidadPublica" e ON e."id" = ct."entidadId"
          WHERE ps."companyId" = ${companyId} AND ct."estado" = 'ACTIVO' AND e."archivada" = false
+           AND (NOW() AT TIME ZONE 'America/Guayaquil')::date BETWEEN ct."fechaInicio" AND ct."fechaFin"
          ORDER BY e."nombre", ct."numero", ps."nombre"`,
       this.prisma.$queryRaw<{ puestoId: number; userId: number | null; nombre: string | null; usuario: string | null }[]>`
         SELECT p."puestoId", p."supervisorUserId" AS "userId", p."supervisorNombre" AS nombre, u."fullName" AS usuario
@@ -111,7 +112,7 @@ export class FactorSupervisoresService implements OnModuleInit {
       umbralPorDefecto: UMBRAL_FACTOR_DEFECTO,
       umbralMin: UMBRAL_FACTOR_MIN,
       umbralMax: UMBRAL_FACTOR_MAX,
-      /** Todos los puestos activos con su supervisor vigente (o null). El front filtra por tipo y provincia y agrupa por supervisor. */
+      /** Todos los puestos de contratos vigentes hoy (misma regla que «Hoy en los puestos») con su supervisor vigente (o null). El front filtra por tipo y provincia y agrupa por supervisor. */
       puestos,
     };
   }

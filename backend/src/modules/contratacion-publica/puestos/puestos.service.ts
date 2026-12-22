@@ -2,9 +2,11 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { InventarioService } from '../../operaciones-inventario/inventario.service';
 import { CreatePuestoDto } from './dto/create-puesto.dto';
 import { UpdatePuestoDto } from './dto/update-puesto.dto';
 import { AsignarGuardiaDto } from './dto/asignar-guardia.dto';
@@ -53,7 +55,11 @@ function normalizarTurnos(turnos: TurnoPuestoDto[] | undefined) {
 
 @Injectable()
 export class CPPuestosService {
-  constructor(private readonly prisma: PrismaService) {}
+  // `inventario` es opcional: RRHH instancia este servicio solo para asignar guardias; eliminar puestos corre desde Operaciones.
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly inventario?: InventarioService,
+  ) {}
 
   async findAllByContrato(contratoId: number, companyId: number) {
     await this.assertContrato(contratoId, companyId);
@@ -64,16 +70,25 @@ export class CPPuestosService {
     });
   }
 
-  /** Contratos ACTIVOS de entidades no archivadas: cuántos puestos hay de 8, 12 y 24 h y cuántos guardias requieren. */
+  /**
+   * Contratos VIGENTES HOY (activos, de entidades no archivadas, con la fecha de hoy entre su inicio y su fin): cuántos puestos hay de
+   * 8, 12 y 24 h y cuántos guardias requieren. Misma regla que «Hoy en los puestos»; los que empiezan más adelante no cuentan y se
+   * avisan aparte en `puestosPorIniciar` (revisión 2026-12-22: 107 puestos «activos» frente a 62 hoy).
+   */
   async resumenPorTurno(companyId: number) {
-    const contratos = await this.prisma.cPContrato.findMany({
-      where: { companyId, estado: 'ACTIVO', entidad: { archivada: false } },
-      select: { id: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } } },
-    });
+    const hoy = new Date(`${hoyEcuador()}T00:00:00.000Z`);
+    const base = { companyId, estado: 'ACTIVO', entidad: { archivada: false } } as const;
+    const [contratos, porIniciar] = await Promise.all([
+      this.prisma.cPContrato.findMany({
+        where: { ...base, fechaInicio: { lte: hoy }, fechaFin: { gte: hoy } },
+        select: { id: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } } },
+      }),
+      this.prisma.cPPuestoServicio.count({ where: { contrato: { ...base, fechaInicio: { gt: hoy } } } }),
+    ]);
     const r = armarPuestosPorTurno(
       contratos.map((c) => ({ id: c.id, puestosDetalle: c.puestos.map((p) => ({ tipoTurno: p.tipoTurno, guardias: p.cantidadGuardias })) })),
     );
-    return { ...r, contratos: contratos.length, contratosConPuestos: contratos.filter((c) => c.puestos.length > 0).length };
+    return { ...r, contratos: contratos.length, contratosConPuestos: contratos.filter((c) => c.puestos.length > 0).length, puestosPorIniciar: porIniciar };
   }
 
   async findOne(id: number, companyId: number) {
@@ -117,11 +132,63 @@ export class CPPuestosService {
     return this.prisma.cPPuestoServicio.update({ where: { id }, data });
   }
 
-  async remove(id: number, companyId: number, userId?: number | null) {
-    await this.findOne(id, companyId);
+  /**
+   * Qué se pierde al eliminar el puesto (2026-12-22): guardias, días de horario con turnos y lo que tiene entregado (armas y equipo,
+   * que vuelven al rastrillo). La pantalla lo muestra y pide escribir el nombre. Solo lee.
+   */
+  async impactoEliminacion(id: number, companyId: number) {
+    const puesto = await this.prisma.cPPuestoServicio.findFirst({
+      where: { id, companyId },
+      select: { id: true, nombre: true, contrato: { select: { numero: true, entidad: { select: { nombre: true } } } } },
+    });
+    if (!puesto) throw new NotFoundException('Puesto de servicio no encontrado');
+    const guardias = await this.prisma.cPPuestoGuardia.count({ where: { puestoId: id } });
+    const horario = (
+      await this.prisma.$queryRaw<{ dias: number; horarios: number }[]>`
+        SELECT count(DISTINCT c."fecha")::int AS "dias", count(DISTINCT c."horarioId")::int AS "horarios"
+          FROM "CPHorarioCelda" c
+          JOIN "CPPuestoServicio" ps ON ps."id" = c."puestoId"
+         WHERE c."puestoId" = ${id} AND ps."companyId" = ${companyId}`
+    )[0];
+    const entregado = this.inventario
+      ? await this.inventario.entregadoEnPuestos(companyId, [{ id: puesto.id, nombre: puesto.nombre }])
+      : { armas: [], equipo: [] };
+    return {
+      id: puesto.id,
+      nombre: puesto.nombre,
+      contratoNumero: puesto.contrato.numero,
+      entidad: puesto.contrato.entidad.nombre,
+      guardias,
+      diasHorario: horario?.dias ?? 0,
+      horarios: horario?.horarios ?? 0,
+      armas: entregado.armas.map((a) => ({ serie: a.serie, clase: a.clase })),
+      equipo: entregado.equipo.map((e) => ({ articulo: e.articulo, variante: e.variante, cantidad: e.cantidad })),
+    };
+  }
+
+  /**
+   * Elimina el puesto. `confirmar` es su nombre escrito por la persona (igual que al eliminar un contrato): sin él, o distinto,
+   * no se borra. Antes de borrar, sus armas y su equipo vuelven al rastrillo con su movimiento en el historial; lo que no tiene
+   * historia (guardias, celdas del horario) se borra en cascada. Si algo no puede volver, no se borra nada.
+   */
+  async remove(id: number, companyId: number, userId?: number | null, confirmar?: string) {
+    const impacto = await this.impactoEliminacion(id, companyId);
+    if ((confirmar ?? '').trim().toLowerCase() !== impacto.nombre.trim().toLowerCase()) {
+      throw new BadRequestException('Escribe el nombre del puesto para confirmar que quieres eliminarlo.');
+    }
+    let devuelto = { armas: 0, equipo: 0 };
+    if (impacto.armas.length + impacto.equipo.length > 0) {
+      if (!this.inventario || !userId) throw new BadRequestException('No se pudo devolver el equipo del puesto al rastrillo. Inténtalo desde Operaciones.');
+      const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { fullName: true } });
+      devuelto = await this.inventario.devolverTodoDePuesto(
+        { userId, companyId, nombre: u?.fullName || 'Operaciones' },
+        { id, nombre: impacto.nombre },
+      );
+    }
     // Sus asignaciones se borran en cascada: el historial de quienes estaban ahí se cierra hoy.
     await cerrarHistorialDePuestos(this.prisma, { companyId, puestoId: id, userId });
-    return this.prisma.cPPuestoServicio.delete({ where: { id } });
+    const borrado = await this.prisma.cPPuestoServicio.delete({ where: { id } });
+    return { ...borrado, devuelto, guardias: impacto.guardias, diasHorario: impacto.diasHorario };
   }
 
   async asignarGuardia(

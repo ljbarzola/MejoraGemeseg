@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import HoraInput, { HORA_VALIDA } from '../../../components/operaciones/HoraInput';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Bot, CheckCircle2, ChevronDown, ChevronUp, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
   RESULTADO_AYUDA,
   RESULTADO_COLOR,
   RESULTADO_LABEL,
+  resultadoVisible,
   SEVERIDAD_COLOR,
   SEVERIDAD_LABEL,
   TIPO_HALLAZGO_LABEL,
@@ -201,6 +203,11 @@ export default function BitacoraDetallePage() {
       setError('Hay una línea sin fecha. Elige el día de cada línea antes de guardar.');
       return;
     }
+    const horaMala = registros.some((r) => (r.horaEntrada && !HORA_VALIDA.test(r.horaEntrada)) || (r.horaSalida && !HORA_VALIDA.test(r.horaSalida))) || novedades.some((n) => n.hora && !HORA_VALIDA.test(n.hora));
+    if (horaMala) {
+      setError('Hay una hora incompleta. Escríbela en formato de 24 horas, por ejemplo 07:00 o 19:30, o déjala vacía.');
+      return;
+    }
     setOcupado('guardar');
     setError('');
     try {
@@ -335,8 +342,10 @@ export default function BitacoraDetallePage() {
     );
   }
 
-  const color = RESULTADO_COLOR[det.resultado];
   const abiertos = det.hallazgos.filter((h) => h.estado === 'ABIERTO');
+  // El estado sigue la gravedad de lo que queda abierto: un solo hallazgo leve ya no deja la hoja en rojo.
+  const resultadoMostrado = resultadoVisible(det.resultado, abiertos.length, abiertos.filter((h) => h.severidad === 'ALTA').length);
+  const color = RESULTADO_COLOR[resultadoMostrado];
   // La armó sola la app del guardia: sin foto ni lectura del agente.
   const deApp = det.origenLectura === 'APP';
   const tieneArchivo = !!det.archivoKey && !deApp;
@@ -620,8 +629,8 @@ export default function BitacoraDetallePage() {
                 <div className="bitacora-fila bitacora-fila--guardia">
                   <DateInput value={r.fecha} onChange={(v) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, fecha: v } : x))); marcar(); }} placeholder="Día" />
                   <input style={inputCelda} aria-label="Guardia" value={r.guardia} disabled={bloquear} onChange={(e) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, guardia: e.target.value, legible: true } : x))); marcar(); }} />
-                  <input type="time" style={inputCelda} aria-label="Entrada" value={r.horaEntrada} disabled={bloquear} onChange={(e) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, horaEntrada: e.target.value } : x))); marcar(); }} />
-                  <input type="time" style={inputCelda} aria-label="Salida" value={r.horaSalida} disabled={bloquear} onChange={(e) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, horaSalida: e.target.value } : x))); marcar(); }} />
+                  <HoraInput style={inputCelda} ariaLabel="Entrada" value={r.horaEntrada} disabled={bloquear} onChange={(v) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, horaEntrada: v } : x))); marcar(); }} />
+                  <HoraInput style={inputCelda} ariaLabel="Salida" value={r.horaSalida} disabled={bloquear} onChange={(v) => { setRegistros((rs) => rs.map((x, j) => (j === i ? { ...x, horaSalida: v } : x))); marcar(); }} />
                   {puedeEscribir ? (
                     <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} aria-label="Quitar la línea" title="Quitar la línea" disabled={bloquear} onClick={() => { setRegistros((rs) => rs.filter((_, j) => j !== i)); marcar(); }}><Trash2 size={15} /></button>
                   ) : <span />}
@@ -648,7 +657,7 @@ export default function BitacoraDetallePage() {
               <div key={i} className="bitacora-fila-caja">
                 <div className="bitacora-fila bitacora-fila--novedad">
                   <DateInput value={n.fecha} onChange={(v) => { setNovedades((ns) => ns.map((x, j) => (j === i ? { ...x, fecha: v } : x))); marcar(); }} placeholder="Día" />
-                  <input type="time" style={inputCelda} aria-label="Hora" value={n.hora} disabled={bloquear} onChange={(e) => { setNovedades((ns) => ns.map((x, j) => (j === i ? { ...x, hora: e.target.value } : x))); marcar(); }} />
+                  <HoraInput style={inputCelda} ariaLabel="Hora" value={n.hora} disabled={bloquear} onChange={(v) => { setNovedades((ns) => ns.map((x, j) => (j === i ? { ...x, hora: v } : x))); marcar(); }} />
                   <select style={inputCelda} aria-label="Tipo de novedad" value={n.categoria} disabled={bloquear} onChange={(e) => { setNovedades((ns) => ns.map((x, j) => (j === i ? { ...x, categoria: e.target.value as CategoriaNovedad } : x))); marcar(); }}>
                     {det.categorias.map((c) => <option key={c.codigo} value={c.codigo}>{c.etiqueta}</option>)}
                   </select>
@@ -724,8 +733,8 @@ export default function BitacoraDetallePage() {
 
       {/* Un solo banner de estado: resultado, de dónde viene la hoja y cuántos hallazgos siguen abiertos. */}
       <div className="bt-estado" style={{ background: color.bg, color: color.fg }}>
-        <strong>{RESULTADO_LABEL[det.resultado]}</strong>
-        <span>{RESULTADO_AYUDA[det.resultado]}</span>
+        <strong>{RESULTADO_LABEL[resultadoMostrado]}</strong>
+        <span>{resultadoMostrado !== det.resultado ? (resultadoMostrado === 'CONFORME' ? 'Los errores de esta hoja ya se resolvieron.' : 'Los errores graves ya se resolvieron; queda algo leve por confirmar.') : RESULTADO_AYUDA[det.resultado]}</span>
         {deApp && <><span className="bt-estado-sep" aria-hidden>·</span><span>Armada por la app del guardia</span></>}
         {abiertos.length > 0 && <span className="bt-estado-abiertos">{abiertos.length} {abiertos.length === 1 ? 'hallazgo abierto' : 'hallazgos abiertos'}</span>}
       </div>

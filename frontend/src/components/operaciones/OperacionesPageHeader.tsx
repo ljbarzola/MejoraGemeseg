@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import PageHeader from '../common/PageHeader';
 import OperacionesComoFunciona, { type PantallaOperaciones } from './OperacionesComoFunciona';
+import { useValidacionPropia } from '../../hooks/useValidacionPropia';
+import './operaciones-flotantes.css';
 
 /**
  * Encabezado de TODA pantalla de Operaciones: el <PageHeader> estándar con «Operaciones» como módulo
@@ -23,19 +25,24 @@ export default function OperacionesPageHeader({
   /** Pantalla principal desde la que se abre la ayuda. Sin ella no hay botón «Cómo funciona». */
   pantalla?: PantallaOperaciones;
 }) {
+  // Los campos obligatorios de las ventanas de esta pantalla avisan con los mensajes de la app, no con la burbuja del navegador.
+  useValidacionPropia();
   return (
-    <PageHeader
-      eyebrow={eyebrow}
-      title={title}
-      description={description}
-      actions={
-        pantalla || actions ? (
-          <>
-            {pantalla && <OperacionesComoFunciona pantalla={pantalla} />}
-            {actions}
-          </>
-        ) : undefined
-      }
-    />
+    // `display: contents`: el envoltorio solo marca la página (ver operaciones-flotantes.css), no cambia el diseño.
+    <div data-op-pagina={eyebrow === 'Operaciones' ? '' : undefined} style={{ display: 'contents' }}>
+      <PageHeader
+        eyebrow={eyebrow}
+        title={title}
+        description={description}
+        actions={
+          pantalla || actions ? (
+            <>
+              {pantalla && <OperacionesComoFunciona pantalla={pantalla} />}
+              {actions}
+            </>
+          ) : undefined
+        }
+      />
+    </div>
   );
 }

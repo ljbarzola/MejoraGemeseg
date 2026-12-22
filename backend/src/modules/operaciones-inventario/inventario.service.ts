@@ -956,22 +956,51 @@ export class InventarioService {
         estado: 'ASIGNADA',
         OR: [{ puestoId: { in: [...ids] } }, { puestoId: null, puestoNombre: { not: null } }],
       },
-      select: { serie: true, clase: true, puestoId: true, puestoNombre: true },
+      select: { id: true, serie: true, clase: true, puestoId: true, puestoNombre: true },
       orderBy: { serie: 'asc' },
     });
     const armas = armasAsignadas
-      .map((a) => ({ serie: a.serie, clase: a.clase, puestoId: puestoDeRegistro(indice, a.puestoId, a.puestoNombre) }))
-      .filter((a): a is { serie: string; clase: string; puestoId: number } => a.puestoId != null && ids.has(a.puestoId));
+      .map((a) => ({ id: a.id, serie: a.serie, clase: a.clase, puestoId: puestoDeRegistro(indice, a.puestoId, a.puestoNombre) }))
+      .filter((a): a is { id: number; serie: string; clase: string; puestoId: number } => a.puestoId != null && ids.has(a.puestoId));
     const equipo = (await this.tenencias(companyId))
       .filter((t) => t.tenedorTipo === 'PUESTO')
       .map((t) => ({
+        articuloId: t.articuloId,
         articulo: t.articulo,
         variante: t.variante,
         cantidad: t.cantidad,
         puestoId: puestoDeTenedor(indice, t.tenedor, t.puestoNombre),
       }))
-      .filter((t): t is { articulo: string; variante: string; cantidad: number; puestoId: number } => t.puestoId != null && ids.has(t.puestoId));
+      .filter((t): t is { articuloId: number; articulo: string; variante: string; cantidad: number; puestoId: number } => t.puestoId != null && ids.has(t.puestoId));
     return { armas, equipo };
+  }
+
+  /**
+   * Al ELIMINAR un puesto (2026-12-22): todo lo que tenía vuelve al rastrillo y cada cosa deja su movimiento en el historial
+   * (devolución del arma con motivo y puesto de origen; devolución del equipo al almacén). Sin revisión del arma: nadie la tuvo
+   * en la mano, así que no se inventa una inspección. Devuelve cuántas armas y cuántas unidades de equipo volvieron.
+   */
+  async devolverTodoDePuesto(actor: ActorInventario, puesto: { id: number; nombre: string }) {
+    const { armas, equipo } = await this.entregadoEnPuestos(actor.companyId, [puesto]);
+    const motivo = `Se eliminó el puesto «${puesto.nombre}»: vuelve al rastrillo.`;
+    let armasDevueltas = 0;
+    let equipoDevuelto = 0;
+    for (const a of armas) {
+      await this.devolverArma(actor, a.id, motivo);
+      armasDevueltas++;
+    }
+    for (const e of equipo) {
+      await this.registrarMovimiento(actor, {
+        articuloId: e.articuloId,
+        tipo: 'DEVOLUCION',
+        cantidad: e.cantidad,
+        estadoDevuelto: 'USADO',
+        puestoId: puesto.id,
+        motivo,
+      } as CrearMovimientoDto);
+      equipoDevuelto += e.cantidad;
+    }
+    return { armas: armasDevueltas, equipo: equipoDevuelto };
   }
 
   /**
@@ -1619,6 +1648,8 @@ export class InventarioService {
       contratoEstado: string | null;
       contratoFechaFin: string | null;
       contratoTerminado: boolean;
+      /** Contrato activo cuya fecha de inicio aún no llega: todavía no está en servicio (2026-12-22). */
+      contratoPorIniciar: boolean;
       /** Orden cargada sin fechas reales («POR COMPLETAR…»): sus fechas son de relleno, no está terminada. */
       contratoSinFechas: boolean;
       entidad: string;
@@ -1640,6 +1671,7 @@ export class InventarioService {
         contratoFechaFin: fin,
         contratoSinFechas: !!c && esSinFechas(c),
         contratoTerminado: !!c && (c.estado === 'FINALIZADO' || (!esSinFechas(c) && !!fin && fin < hoy)),
+        contratoPorIniciar: !!c && c.estado === 'ACTIVO' && !esSinFechas(c) && !!aISO(c.fechaInicio) && aISO(c.fechaInicio)! > hoy,
         entidad: c?.entidad?.nombre ?? 'Sin entidad',
         tipoEntidad: c?.entidad?.tipo ?? null,
         armas: [],
@@ -1654,7 +1686,7 @@ export class InventarioService {
           k,
           (f = {
             key: k, puestoId: null, nombre, contratoId: null, contratoNumero: null, contratoEstado: null, contratoFechaFin: null,
-            contratoTerminado: false, contratoSinFechas: false, entidad: 'Puestos sin registrar en la aplicación', tipoEntidad: null, armas: [], equipo: [],
+            contratoTerminado: false, contratoPorIniciar: false, contratoSinFechas: false, entidad: 'Puestos sin registrar en la aplicación', tipoEntidad: null, armas: [], equipo: [],
           }),
         );
       return f;
@@ -1789,7 +1821,7 @@ export class InventarioService {
     const vacioCategorias = () => Object.fromEntries(CATEGORIAS.map((c) => [c, 0])) as Record<string, number>;
 
     type Contrato = {
-      contratoId: number; numero: string | null; entidad: string; tipoEntidad: string | null; region: string; terminado: boolean; sinFechas: boolean;
+      contratoId: number; numero: string | null; entidad: string; tipoEntidad: string | null; region: string; terminado: boolean; porIniciar: boolean; sinFechas: boolean;
       total: number; porClase: Record<string, number>; porCategoria: Record<string, number>;
       armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string }[];
     };
@@ -1801,7 +1833,7 @@ export class InventarioService {
       if (filtros.region && region !== filtros.region) continue;
       let c = contratos.get(p.contratoId);
       if (!c) {
-        c = { contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, tipoEntidad: p.tipoEntidad, region, terminado: p.contratoTerminado, sinFechas: !!p.contratoSinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [] };
+        c = { contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, tipoEntidad: p.tipoEntidad, region, terminado: p.contratoTerminado, porIniciar: p.contratoPorIniciar, sinFechas: !!p.contratoSinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [] };
         contratos.set(p.contratoId, c);
       }
       for (const a of p.armas) {

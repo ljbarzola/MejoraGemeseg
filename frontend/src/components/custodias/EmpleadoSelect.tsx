@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react';
 import { Check, Plus } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { getAvailableCustodios } from '../../services/custodia.service';
@@ -153,8 +153,37 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     return () => window.removeEventListener(EVENTO_PERSONA_ACTUALIZADA, alActualizar);
   }, [value.nombre, value.cedula, onChange]);
 
+  // La lista flota (portal + posición fija): dentro de una ventana con scroll la cortaba contra el pie y solo se veía una fila
+  // (revisión de Operaciones 2026-12-22). Se abre hacia abajo si cabe y, si no, hacia arriba; sigue al campo si se hace scroll.
+  const popRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; alto: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) { setPos(null); return; }
+    const calcular = () => {
+      const campo = ref.current?.querySelector('input');
+      if (!campo) return;
+      const r = campo.getBoundingClientRect();
+      const abajo = window.innerHeight - r.bottom - 12;
+      const arriba = r.top - 12;
+      const ocupa = 360; // la lista (hasta 248 px) más su cabecera y el pie «¿No existe?»
+      const haciaArriba = abajo < ocupa && arriba > abajo;
+      const espacio = Math.max(160, haciaArriba ? arriba : abajo);
+      setPos({
+        left: Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8)),
+        width: r.width,
+        alto: Math.min(248, espacio - 90),
+        ...(haciaArriba ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+      });
+    };
+    calcular();
+    window.addEventListener('scroll', calcular, true);
+    window.addEventListener('resize', calcular);
+    return () => { window.removeEventListener('scroll', calcular, true); window.removeEventListener('resize', calcular); };
+  }, [open]);
+
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
+      if (popRef.current?.contains(e.target as Node)) return;
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false);
         // Escribir solo filtra: si no se eligió a nadie, el cuadro vuelve a mostrar a quien estaba elegido.
@@ -328,19 +357,20 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
         )}
       </div>
 
-      {open && (
+      {open && pos && createPortal(
         <div
+          ref={popRef}
           style={{
-            position: 'absolute',
-            top: '100%',
-            left: 0,
-            right: 0,
+            position: 'fixed',
+            top: pos.top,
+            bottom: pos.bottom,
+            left: pos.left,
+            width: pos.width,
             background: '#fff',
             border: '1px solid #cbd5e1',
             borderRadius: '12px',
             boxShadow: '0 12px 28px rgba(15,23,42,0.16)',
-            zIndex: 100,
-            marginTop: '6px',
+            zIndex: 1300,
             overflow: 'hidden',
           }}
         >
@@ -349,7 +379,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               {filtered.length} {filtered.length === 1 ? 'persona' : 'personas'}
             </div>
           )}
-          <div ref={listaRef} role="listbox" style={{ maxHeight: '248px', overflowY: 'auto' }}>
+          <div ref={listaRef} role="listbox" style={{ maxHeight: `${pos.alto}px`, overflowY: 'auto' }}>
             {filtered.length === 0 ? (
               <div style={{ padding: '16px 12px', fontSize: '0.82rem', color: '#718096', textAlign: 'center' }}>
                 {loading
@@ -438,7 +468,8 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
               <Plus size={14} /> ¿No existe? Créalo aquí
             </button>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
 
       {poniendoCedula && createPortal(

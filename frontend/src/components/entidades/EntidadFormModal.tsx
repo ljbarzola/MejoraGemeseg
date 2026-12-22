@@ -4,6 +4,7 @@ import { PROVINCIAS, sectoresDe } from '../../utils/entidadClasificacion';
 import { createEntidadPublica, getCamposEntidad, updateEntidadPublica } from '../../services/contratacion-publica.service';
 import type { CPEntidadCampo, CPEntidadGuardada, CPEntidadPublica } from '../../types/contratacion-publica';
 import { mensajeError } from '../../utils/entregasCp';
+import { avisoRuc } from '../../utils/validacionDatos';
 
 const claveCampo = (id: number) => `campo:${id}`;
 
@@ -55,6 +56,8 @@ export default function EntidadFormModal({
   }, [error]);
 
   const activos = campos.filter((c) => c.activo);
+  // Mientras escribe: aviso suave si el RUC tiene 13 números pero no cuadra (no bloquea; hay RUC nuevos que no cumplen la regla).
+  const avisoRucEscrito = /^\d{13}$/.test(ruc.trim().replace(/[\s\-.]/g, '')) ? avisoRuc(ruc) : null;
   const limpiar = (clave: string) =>
     setErrores((prev) => {
       if (!prev[clave]) return prev;
@@ -68,6 +71,8 @@ export default function EntidadFormModal({
     // Se marca exactamente qué falta, se desplaza hasta el primero y se le da el foco.
     const faltantes: Record<string, string> = {};
     if (!nombre.trim()) faltantes.nombre = 'El nombre es obligatorio.';
+    // El RUC es opcional, pero si se escribe tiene que ser de 13 números («123» ya no pasa).
+    if (ruc.trim() && !/^\d{13}$/.test(ruc.trim().replace(/[\s\-.]/g, ''))) faltantes.ruc = 'Un RUC tiene 13 números, sin letras. Revísalo o déjalo en blanco.';
     for (const c of activos) {
       if (c.obligatorio && !(extra[String(c.id)] ?? '').trim()) faltantes[claveCampo(c.id)] = `«${c.nombre}» es obligatorio.`;
     }
@@ -166,7 +171,17 @@ export default function EntidadFormModal({
             </div>
             <div className="form-group">
               <label>RUC</label>
-              <input type="text" value={ruc} onChange={(e) => setRuc(e.target.value)} placeholder="Ej: 0960000000001" />
+              <input
+                id="ent-campo-ruc"
+                type="text"
+                inputMode="numeric"
+                className={errores.ruc ? 'input-error' : undefined}
+                value={ruc}
+                onChange={(e) => { setRuc(e.target.value); limpiar('ruc'); }}
+                placeholder="Ej: 0960000000001"
+              />
+              {errores.ruc && <span className="field-error">{errores.ruc}</span>}
+              {!errores.ruc && avisoRucEscrito && <span className="field-aviso" style={{ color: '#975a16', fontSize: '0.8rem' }}>{avisoRucEscrito}</span>}
             </div>
             <div className="form-group">
               <label>Dirección</label>

@@ -6538,18 +6538,21 @@ textarea.chat-input {
 /* Lista de Contratos (2026-12-16): 10 columnas con Provincia, Fecha de inicio y Fecha de fin. `.resizable-table` es
    `table-layout: fixed`: sin anchos cada columna recibe una parte igual y se cortan los encabezados. «Entidad» no lleva ancho:
    se queda con lo que sobra y su nombre puede ocupar dos líneas. */
-.contratos-tabla { min-width: 1170px; }
-@media (max-width: 1400px) { .contratos-tabla { min-width: 1210px; } } /* «Entidad» no baja de ~140 px; la tabla se desplaza */
-.contratos-tabla th, .contratos-tabla td { padding-left: 10px; padding-right: 10px; }
-.contratos-tabla th { white-space: normal; line-height: 1.25; }
-.resizable-table.contratos-tabla th:nth-child(1) { width: 170px; }
-.resizable-table.contratos-tabla th:nth-child(3) { width: 88px; }
-.resizable-table.contratos-tabla th:nth-child(4) { width: 104px; }
-.resizable-table.contratos-tabla th:nth-child(5) { width: 134px; }
-.resizable-table.contratos-tabla th:nth-child(6) { width: 120px; }
-.resizable-table.contratos-tabla th:nth-child(7) { width: 104px; }
-.resizable-table.contratos-tabla th:nth-child(8) { width: 102px; }
-.resizable-table.contratos-tabla th:nth-child(9) { width: 106px; }
-.contratos-tabla td:nth-child(1) { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contratos-tabla { min-width: 1180px; }
+/* Anchos (revisión de Operaciones 2026-12-22): «Entidad» y «Objeto» salían aplastadas (una palabra por línea). Ahora las dos
+   tienen su ancho propio y lo demás se estrecha; el nombre largo ocupa hasta 3 líneas y completo en el globito. */
+.contratos-tabla th, .contratos-tabla td { padding-left: 8px; padding-right: 8px; }
+.contratos-tabla th { white-space: normal; line-height: 1.25; padding-right: 4px; }
+.resizable-table.contratos-tabla th:nth-child(1) { width: 150px; }
+.resizable-table.contratos-tabla th:nth-child(2) { width: 190px; }
+.resizable-table.contratos-tabla th:nth-child(3) { width: 84px; }
+.resizable-table.contratos-tabla th:nth-child(4) { width: 120px; }
+.resizable-table.contratos-tabla th:nth-child(5) { width: 124px; }
+.resizable-table.contratos-tabla th:nth-child(6) { width: 104px; }
+.resizable-table.contratos-tabla th:nth-child(7) { width: 96px; }
+.resizable-table.contratos-tabla th:nth-child(8) { width: 96px; }
+.resizable-table.contratos-tabla th:nth-child(9) { width: 108px; }
+.contratos-tabla td:nth-child(1) { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contratos-tabla td:nth-child(2) { white-space: normal; }
-.contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; }
+.contratos-tabla td:nth-child(2) a, .contratos-tabla td:nth-child(2) span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+.contratos-tabla td:nth-child(4) .truncate { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

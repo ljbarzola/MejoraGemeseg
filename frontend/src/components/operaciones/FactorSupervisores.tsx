@@ -131,7 +131,7 @@ function ListaModal({ lista, puestos, filas, onClose }: { lista: Lista; puestos:
     <FormModal
       title={titulo}
       descripcion={esSin
-        ? 'Puestos de contratos activos que no tienen supervisor en ningún cronograma vigente. Se asignan en Operaciones → Supervisión.'
+        ? 'Puestos de contratos vigentes hoy que no tienen supervisor en ningún cronograma vigente. Se asignan en Operaciones → Supervisión.'
         : 'Puestos que tiene asignados en los cronogramas de supervisión vigentes (los que se ven con el filtro actual).'}
       onClose={onClose}
       onSubmit={onClose}
@@ -240,7 +240,7 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 16 }}>
         <strong style={{ fontSize: '1.4rem', color: c.fg }}>{sup > 0 ? num(prom) : '—'}</strong>
         <span style={{ fontSize: '0.85rem', color: '#4a5568', flex: '1 1 260px' }}>
-          Puestos por supervisor: {plural(todos.length, 'puesto activo', 'puestos activos')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).
+          Puestos por supervisor: {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).
           {sin > 0 ? ` ${plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}.` : ''}
         </span>
         <Link to="/operaciones?vista=puestos" className="btn-secondary" style={{ textDecoration: 'none' }}>Ver detalle</Link>
@@ -285,7 +285,7 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
 
       <div data-testid="factor-resumen" style={{ padding: '12px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 14 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 22, flexWrap: 'wrap' }}>
-          <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{total}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{total === 1 ? 'puesto activo' : 'puestos activos'}</span></span>
+          <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{total}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{total === 1 ? 'puesto vigente hoy' : 'puestos vigentes hoy'}</span></span>
           <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{filas.length}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>{filas.length === 1 ? 'supervisor con puestos asignados' : 'supervisores con puestos asignados'}</span></span>
           <span><strong style={{ fontSize: '1.6rem', color: c.fg }}>{filas.length > 0 ? num(promedio) : '—'}</strong> <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>puestos por supervisor, en promedio</span></span>
           <span style={{ fontSize: '0.85rem', color: '#4a5568' }}>máximo recomendado <strong>{num(datos.umbral)}</strong></span>
@@ -298,7 +298,7 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
       </div>
 
       {total === 0 ? (
-        <p style={{ margin: 0, color: '#a0aec0', fontSize: 13 }}>No hay puestos activos con este filtro. Los puestos se crean dentro de cada contrato (pestaña Puestos).</p>
+        <p style={{ margin: 0, color: '#a0aec0', fontSize: 13 }}>No hay puestos vigentes hoy con este filtro. Los puestos se crean dentro de cada contrato (pestaña Puestos).</p>
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '10px 14px', borderRadius: 10, marginBottom: 14, background: sinSupervisor > 0 ? '#fffaf0' : '#f0fff4', border: `1px solid ${sinSupervisor > 0 ? '#fbd38d' : '#9ae6b4'}` }}>

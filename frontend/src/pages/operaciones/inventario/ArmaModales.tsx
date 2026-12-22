@@ -39,6 +39,7 @@ import { getOpcionesBitacora } from '../../../services/bitacoras.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import DateInput from '../../../components/common/DateInput';
+import BuscadorSelect, { type OpcionBuscador } from '../../../components/common/BuscadorSelect';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import { COLOR_MANTENIMIENTO, COLOR_RESULTADO, formatoFecha, hoyEcuador, mensajeError } from './inventarioUi';
 import Rastrillo from './Rastrillo';
@@ -273,6 +274,10 @@ export function useGruposPuestos(plano: { id: number; texto: string }[]): GrupoP
   return plano.length > 0 ? [{ etiqueta: 'Puestos', puestos: plano }] : [];
 }
 
+/** Los puestos agrupados, como opciones del buscador: debajo de cada uno va su entidad y contrato. */
+export const opcionesDePuestos = (grupos: GrupoPuestos[]): OpcionBuscador[] =>
+  grupos.flatMap((g) => g.puestos.map((p) => ({ value: p.id, label: p.texto, detalle: g.etiqueta })));
+
 /** Asignar un arma disponible a un guardia, a un puesto o a ambos (un guardia en un puesto). */
 export function AsignarArmaModal({
   arma,
@@ -294,6 +299,8 @@ export function AsignarArmaModal({
   const [error, setError] = useState('');
   const errorRef = useScrollAlError(error);
   const grupos = useGruposPuestos(puestos);
+  // Cada opción lleva debajo su entidad y contrato; se busca por cualquiera de los tres.
+  const opcionesPuesto = useMemo(() => opcionesDePuestos(grupos), [grupos]);
   const noOperativa = arma.operativa === false;
   const eligio = !!guardia.cedula || !!puestoId;
 
@@ -353,14 +360,15 @@ export function AsignarArmaModal({
                 </div>
                 <div className="form-group" style={{ margin: 0 }}>
                   <label>Puesto</label>
-                  <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
-                    <option value="">-- Sin puesto --</option>
-                    {grupos.map((g) => (
-                      <optgroup key={g.etiqueta} label={g.etiqueta}>
-                        {g.puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <BuscadorSelect
+                    id="arma-puesto"
+                    value={puestoId ? Number(puestoId) : ''}
+                    options={opcionesPuesto}
+                    onChange={(v) => setPuestoId(v === '' ? '' : String(v))}
+                    placeholder="Busca por puesto, entidad o contrato…"
+                    vacio="Sin puesto"
+                    sinOpciones="No hay puestos"
+                  />
                 </div>
                 {!eligio && <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#c05621' }}>Elige un guardia, un puesto o ambos.</div>}
                 <h4 style={{ margin: '6px 0 0', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Inspección antes de entregarla</h4>

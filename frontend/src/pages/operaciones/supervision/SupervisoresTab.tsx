@@ -105,7 +105,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
           <div className='dash-kpi' style={{ ['--kpi' as string]: '#2f855a' }}>
             <span className='dash-kpi-t'>Puestos con supervisor</span>
             <span className='dash-kpi-v'>{cubiertos}</span>
-            <span className='dash-kpi-d'>de {puestos.length} puestos activos</span>
+            <span className='dash-kpi-d'>de {puestos.length} puestos vigentes hoy</span>
           </div>
           <button type='button' className='dash-kpi' style={{ ['--kpi' as string]: '#c53030' }} onClick={() => sinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             <span className='dash-kpi-t'>Puestos sin supervisor</span>
@@ -115,7 +115,11 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
           <div className='dash-kpi' style={{ ['--kpi' as string]: '#b7791f' }}>
             <span className='dash-kpi-t'>Con usuario de la app</span>
             <span className='dash-kpi-v'>{enlazados}</span>
-            <span className='dash-kpi-d'>Pueden registrar visitas</span>
+            <span className='dash-kpi-d'>
+              {puedeEditar && enlazados < supervisores.length
+                ? `${supervisores.length - enlazados} sin usuario: abre su ficha y elige su usuario`
+                : 'Pueden registrar visitas'}
+            </span>
           </div>
         </div>
       )}

@@ -50,6 +50,7 @@ interface Grupo {
   numero: string | null;
   entidad: string;
   terminado: boolean;
+  porIniciar: boolean;
   /** Orden «POR COMPLETAR…»: sus fechas son de relleno, no está terminada. */
   sinFechas: boolean;
   fechaFin: string | null;
@@ -114,8 +115,8 @@ export default function PuestosTab({
   const cf = useColumnFilters<PuestoInventario>(puestos, [
     { key: 'puesto', etiqueta: 'Contrato y puesto', tipo: 'texto', getValue: (p) => `${p.nombre} ${p.contratoNumero ?? ''} ${p.entidad}` },
     {
-      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'SINFECHAS', 'SIN'],
-      getValues: (p) => (p.contratoId == null ? { valor: 'SIN', etiqueta: 'Sin contrato en la aplicación' } : p.contratoSinFechas ? { valor: 'SINFECHAS', etiqueta: 'Sin fechas, por completar' } : p.contratoTerminado ? { valor: 'TERMINADO', etiqueta: 'Terminado' } : { valor: 'ACTIVO', etiqueta: 'Vigente' }),
+      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'POR_INICIAR', 'SINFECHAS', 'SIN'],
+      getValues: (p) => (p.contratoId == null ? { valor: 'SIN', etiqueta: 'Sin contrato en la aplicación' } : p.contratoSinFechas ? { valor: 'SINFECHAS', etiqueta: 'Sin fechas, por completar' } : p.contratoTerminado ? { valor: 'TERMINADO', etiqueta: 'Terminado' } : p.contratoPorIniciar ? { valor: 'POR_INICIAR', etiqueta: 'Por iniciar' } : { valor: 'ACTIVO', etiqueta: 'Vigente' }),
     },
     { key: 'armas', etiqueta: 'Armas', tipo: 'numero', getValue: (p) => p.totalArmas },
     {
@@ -148,7 +149,7 @@ export default function PuestosTab({
     for (const p of filas) {
       const clave = p.contratoId == null ? 'sin' : String(p.contratoId);
       if (!mapa.has(clave)) {
-        mapa.set(clave, { clave, contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, terminado: p.contratoTerminado, sinFechas: !!p.contratoSinFechas, fechaFin: p.contratoFechaFin, puestos: [] });
+        mapa.set(clave, { clave, contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, terminado: p.contratoTerminado, porIniciar: !!p.contratoPorIniciar, sinFechas: !!p.contratoSinFechas, fechaFin: p.contratoFechaFin, puestos: [] });
       }
       mapa.get(clave)!.puestos.push(p);
     }
@@ -225,7 +226,7 @@ export default function PuestosTab({
             <span className="status-badge inv-vigencia inv-vigencia--terminado">Terminado</span>
             {g.fechaFin && g.fechaFin.slice(0, 10) <= hoyEcuador() && <div className="inv-vigencia-fecha">Terminó el {formatoFecha(g.fechaFin)}</div>}
           </>
-        ) : <span className="status-badge inv-vigencia inv-vigencia--vigente">Vigente</span>;
+        ) : g.porIniciar ? <span className="status-badge inv-vigencia inv-vigencia--pendiente" title="Su fecha de inicio todavía no llega">Por iniciar</span> : <span className="status-badge inv-vigencia inv-vigencia--vigente">Vigente</span>;
       case 'armas':
         return armas === 0 ? cero : <strong>{plural(armas, 'arma', 'armas')}</strong>;
       case 'material': {

@@ -5,6 +5,7 @@ import type { MotivoAusencia, SugerenciaReemplazo } from '../../types/bitacoras'
 import { MOTIVO_AUSENCIA_LABEL } from '../../types/bitacoras';
 import EmpleadoSelect from '../../components/custodias/EmpleadoSelect';
 import { mensajeError } from '../../utils/entregasCp';
+import HoraInput, { HORA_VALIDA } from '../../components/operaciones/HoraInput';
 
 const NINGUNO = '__ninguno__';
 const OTRO = '__otro__';
@@ -71,6 +72,7 @@ export default function NoLlegoModal({
     const r = reemplazo();
     if (cubrirId && !r) return setError('Elige quién cubre.');
     if (eleccion === OTRO && !r) return setError('Elige al guardia que cubre.');
+    if (hora && !HORA_VALIDA.test(hora)) return setError('La hora está incompleta. Escríbela en formato de 24 horas, por ejemplo 07:00 o 19:30, o déjala vacía.');
     setSaving(true);
     setError('');
     try {
@@ -118,7 +120,7 @@ export default function NoLlegoModal({
                 </div>
                 <div className="form-group" style={{ flex: '1 1 120px' }}>
                   <label>Hora en que se notó</label>
-                  <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+                  <HoraInput value={hora} onChange={setHora} ariaLabel="Hora" />
                 </div>
               </div>
             )}

@@ -136,6 +136,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [sincronizando, setSincronizando] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [avisoDrive, setAvisoDrive] = useState('');
+  // Entidad recién creada que nace «Inactiva» (aún sin contrato vigente): se dice por qué y se deja a la vista (2026-12-22).
+  const [avisoNueva, setAvisoNueva] = useState('');
   // Los avisos de carpetas de Drive ocupan mucho: van plegados en una sola línea hasta que se abren.
   const [avisosSyncAbiertos, setAvisosSyncAbiertos] = useState(false);
 
@@ -323,7 +325,14 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   // Tras guardar: aviso de Drive si la carpeta no se pudo crear o renombrar, y se recarga la lista.
   const guardada = (g: CPEntidadGuardada) => {
     setAvisoDrive(g.advertenciaDrive || '');
+    const eraNueva = modal?.entidad == null;
     setModal(null);
+    if (eraNueva) {
+      if (g.estadoCalculado !== 'ACTIVA') {
+        setAvisoNueva(`«${g.nombre}» se creó y queda Inactiva: hoy no tiene ninguna orden ni contrato vigente. Pasa a Activa sola cuando tenga uno. Mientras, la ves en la lista porque quité el filtro «Activa».`);
+        cf.limpiar();
+      } else setAvisoNueva('');
+    }
     load();
     if (canEdit) sincronizar(false);
   };
@@ -401,6 +410,13 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
 
       {syncError && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{syncError}</div>
+      )}
+
+      {avisoNueva && (
+        <div role="status" data-testid="aviso-entidad-nueva" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#22543d', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: '0.88rem' }}>
+          {avisoNueva}{' '}
+          <button className="btn-secondary" style={{ padding: '2px 10px', fontSize: '0.78rem' }} onClick={() => setAvisoNueva('')}>Entendido</button>
+        </div>
       )}
 
       {avisoDrive && (
