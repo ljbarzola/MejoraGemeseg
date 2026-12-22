@@ -34,7 +34,7 @@ export class GastosLoteController {
   @Post('gastos-lote/analizar-claves')
   @Section('CONTABILIDAD', 'write')
   analizarClaves(@Req() req: any, @Body() body: { claves?: string[]; emisorId?: number }) {
-    return this.service.analizarClaves(this.empresa(req), body?.claves ?? [], Number(body?.emisorId) || undefined);
+    return this.service.analizarClaves(this.empresa(req), body?.claves ?? [], Number(body?.emisorId) || undefined, req.user.userId);
   }
 
   @Post('gastos-lote/analizar-xml')
@@ -42,7 +42,7 @@ export class GastosLoteController {
   @UseInterceptors(FilesInterceptor('archivos', 50, { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }))
   analizarXml(@Req() req: any, @UploadedFiles() archivos?: Archivo[], @Body('emisorId') emisorId?: string) {
     return this.service.analizarArchivos(
-      this.empresa(req), (archivos ?? []).map((a) => ({ nombre: a.originalname, buffer: a.buffer })), Number(emisorId) || undefined,
+      this.empresa(req), (archivos ?? []).map((a) => ({ nombre: a.originalname, buffer: a.buffer })), Number(emisorId) || undefined, req.user.userId,
     );
   }
 
@@ -62,6 +62,12 @@ export class GastosLoteController {
   @Section('CONTABILIDAD', 'write')
   reintentar(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.service.reintentar(this.empresa(req), req.user.userId, id);
+  }
+
+  @Post('comprobantes-recibidos/:id/reabrir')
+  @Section('CONTABILIDAD', 'write')
+  reabrir(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.service.reabrir(this.empresa(req), id);
   }
 
   @Post('comprobantes-recibidos/:id/revisada')

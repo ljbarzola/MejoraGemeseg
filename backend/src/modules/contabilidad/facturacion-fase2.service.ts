@@ -20,6 +20,15 @@ const esCorreo = (s: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s)
  * Fase 2 de la facturación: facturas de contratos (un borrador por contrato y mes), facturas desde los viajes de
  * custodia de un cliente y envío de la factura por correo con registro de cada intento (para ver cuáles fallaron).
  */
+/** Fallo al mandar un correo: `causa` dice si el servidor rechazó la dirección o si falló el envío (credenciales, servidor caído…). */
+export class EnvioCorreoError extends BadRequestException {
+  constructor(readonly causa: 'RECHAZO' | 'FALLA', mensaje: string) { super(mensaje); }
+}
+
+/** El texto de error del servidor de correo, ¿habla de la dirección del destinatario? */
+export const esRechazoDeDestinatario = (mensaje: string) =>
+  /(recipient|destinatario|mailbox|no such user|user unknown|unknown user|invalid (to|address|email)|address rejected|rechaz|\b55[0-4]\b|5\.1\.[1-3])/i.test(mensaje);
+
 @Injectable()
 export class FacturacionFase2Service {
   private readonly logger = new Logger(FacturacionFase2Service.name);
@@ -311,7 +320,7 @@ export class FacturacionFase2Service {
    */
   async enviarLote(companyId: number, userId: number, idsIn: unknown, reenviar = false) {
     const ids = this.idsDeLote(idsIn);
-    const resultados: { facturaId: number; estado: 'ENVIADA' | 'YA_ENVIADA' | 'SIN_CORREO' | 'OMITIDA' | 'ERROR'; numero: string | null; cliente: string; destinatario: string; mensaje: string }[] = [];
+    const resultados: { facturaId: number; estado: 'ENVIADA' | 'YA_ENVIADA' | 'SIN_CORREO' | 'OMITIDA' | 'RECHAZADA' | 'FALLA' | 'ERROR'; numero: string | null; cliente: string; destinatario: string; mensaje: string }[] = [];
     for (const id of ids) {
       let f;
       try { f = await this.facturas.detalle(companyId, id); } catch {
@@ -334,13 +343,17 @@ export class FacturacionFase2Service {
         await this.enviar(companyId, userId, id);
         resultados.push({ ...base, estado: 'ENVIADA', mensaje: 'Enviada.' });
       } catch (err) {
+        if (err instanceof EnvioCorreoError) {
+          resultados.push({ ...base, estado: err.causa === 'RECHAZO' ? 'RECHAZADA' : 'FALLA', mensaje: err.message });
+          continue;
+        }
         const conocido = err instanceof BadRequestException;
         if (!conocido) this.logger.error(`No se pudo enviar la factura ${id} en lote: ${(err as Error).message}`);
-        resultados.push({ ...base, estado: 'ERROR', mensaje: conocido ? (err as Error).message : 'No se pudo enviar el correo.' });
+        resultados.push({ ...base, estado: 'FALLA', mensaje: conocido ? (err as Error).message : 'No se pudo enviar ahora; inténtalo más tarde o avisa a Sistemas.' });
       }
     }
     const cuenta = (e: string) => resultados.filter((r) => r.estado === e).length;
-    return { resultados, enviadas: cuenta('ENVIADA'), yaEnviadas: cuenta('YA_ENVIADA'), sinCorreo: cuenta('SIN_CORREO'), omitidas: cuenta('OMITIDA'), conError: cuenta('ERROR') };
+    return { resultados, enviadas: cuenta('ENVIADA'), yaEnviadas: cuenta('YA_ENVIADA'), sinCorreo: cuenta('SIN_CORREO'), omitidas: cuenta('OMITIDA'), rechazadas: cuenta('RECHAZADA'), fallas: cuenta('FALLA'), conError: cuenta('ERROR') };
   }
 
   /** Envía el PDF de una factura emitida. Cada intento queda registrado; si falla, se guarda un motivo corto y se avisa. */
@@ -374,7 +387,9 @@ export class FacturacionFase2Service {
     } catch (e) {
       this.logger.warn(`No se pudo enviar la factura ${factura.numero} a ${para}: ${(e as Error).message}`);
       await registrar('ERROR', (e as Error).message ?? 'Error desconocido');
-      throw new BadRequestException('No se pudo enviar el correo. Queda registrado el intento; revisa el correo del cliente e inténtalo de nuevo.');
+      const msg = (e as Error).message ?? '';
+      if (esRechazoDeDestinatario(msg)) throw new EnvioCorreoError('RECHAZO', 'El servidor de correo no aceptó esa dirección. Revisa que el correo del cliente esté bien escrito. El intento quedó registrado.');
+      throw new EnvioCorreoError('FALLA', 'No se pudo enviar ahora; inténtalo más tarde o avisa a Sistemas. El intento quedó registrado.');
     }
   }
 }

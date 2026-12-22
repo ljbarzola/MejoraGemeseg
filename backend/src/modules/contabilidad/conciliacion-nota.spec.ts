@@ -29,11 +29,11 @@ describe('ConciliacionService.guardarNota', () => {
     await expect(s.guardarNota(1, 7, 99, 'hola')).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('no toca el estado ni la nota del «sin pareja»', async () => {
+  it('no toca el estado y limpia la nota antigua del «sin pareja» (ya es una sola nota)', async () => {
     const { s, prisma } = servicio();
     await s.guardarNota(1, 7, 10, 'x');
     const plantilla = (prisma.$executeRaw.mock.calls[0][0] as string[]).join('?');
     expect(plantilla).not.toContain('"estado"');
-    expect(plantilla).not.toMatch(/"nota" =/);
+    expect(plantilla).toContain("\"nota\" = ''");
   });
 });

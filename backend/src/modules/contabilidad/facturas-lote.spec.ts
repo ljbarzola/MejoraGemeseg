@@ -35,3 +35,14 @@ describe('FacturacionFase2Service.emitirLote', () => {
     await expect(s.emitirLote(1, 7, [])).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+import { esRechazoDeDestinatario } from './facturacion-fase2.service';
+
+describe('clasificación de fallas de correo', () => {
+  it('distingue una dirección rechazada de una falla del servicio', () => {
+    expect(esRechazoDeDestinatario('550 5.1.1 The email account that you tried to reach does not exist (recipient)')).toBe(true);
+    expect(esRechazoDeDestinatario('Invalid to header')).toBe(true);
+    expect(esRechazoDeDestinatario('No hay credenciales de correo configuradas')).toBe(false);
+    expect(esRechazoDeDestinatario('connect ECONNREFUSED 127.0.0.1:587')).toBe(false);
+  });
+});

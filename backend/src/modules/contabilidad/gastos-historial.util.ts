@@ -16,7 +16,7 @@ export interface SugerenciaGasto {
   motivo: string;
   /** Cuántos gastos se miraron. */
   n: number;
-  origen: 'HISTORIAL' | 'HABITUAL' | 'NINGUNA';
+  origen: 'HISTORIAL' | 'HABITUAL' | 'NOMBRE' | 'NINGUNA';
 }
 
 /** Cuántos gastos recientes se miran. */
@@ -31,8 +31,31 @@ const moda = (valores: string[]) => {
   return { valor: mejor, veces };
 };
 
-/** `recientes`: del más nuevo al más viejo, ya sin anulados. */
-export function sugerirDesdeHistorial(recientes: GastoHistorial[], categoriaHabitual: string): SugerenciaGasto {
+/**
+ * Proveedores cuyo nombre dice claramente a qué categoría pertenecen (gasolineras, empresas de luz, agua, telefonía, aseguradoras).
+ * Lista corta a propósito: si el nombre no es inequívoco, no se sugiere nada.
+ */
+const POR_NOMBRE: { categoria: string; palabras: RegExp }[] = [
+  { categoria: 'COMBUSTIBLE', palabras: /\b(gasolinera|primax|petroecuador|petrocomercial|terpel|combustible|estacion de servicio)\b/ },
+  { categoria: 'SERVICIOS_BASICOS', palabras: /\b(cnel|empresa electrica|emaap|interagua|agua potable)\b/ },
+  { categoria: 'COMUNICACIONES', palabras: /\b(conecel|claro|otecel|movistar|cnt|netlife|puntonet|telefonica|andinatel|etapa telecom)\b/ },
+  { categoria: 'SEGUROS', palabras: /\b(aseguradora|seguros)\b/ },
+];
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Categoría por el nombre del proveedor, solo cuando el nombre es inequívoco. */
+export function sugerirPorNombre(nombre: string, categorias: Record<string, string>): SugerenciaGasto | null {
+  const t = sinTildes(nombre ?? '');
+  const hallada = POR_NOMBRE.find((r) => r.palabras.test(t) && categorias[r.categoria]);
+  if (!hallada) return null;
+  return {
+    categoria: hallada.categoria, centroCosto: '', sustento: '', n: 0, origen: 'NOMBRE',
+    motivo: `Se sugiere por el nombre del proveedor («${nombre.trim()}»). Como es su primer gasto, confirma que sea la categoría correcta; el sustento lo eliges tú.`,
+  };
+}
+
+/** `recientes`: del más nuevo al más viejo, ya sin anulados. `nombre` y `categorias` solo se usan si no hay historial (proveedor nuevo). */
+export function sugerirDesdeHistorial(recientes: GastoHistorial[], categoriaHabitual: string, nombre?: string, categorias?: Record<string, string>): SugerenciaGasto {
   const lista = recientes.slice(0, GASTOS_A_MIRAR);
   const n = lista.length;
   const vacia: SugerenciaGasto = { categoria: '', centroCosto: '', sustento: '', motivo: '', n, origen: 'NINGUNA' };
@@ -51,11 +74,14 @@ export function sugerirDesdeHistorial(recientes: GastoHistorial[], categoriaHabi
     const cuantos = n === 1 ? 'su único gasto anterior' : todos ? `sus últimos ${n} gastos` : `${cat.veces} de sus últimos ${n} gastos`;
     const cosas = ['categoría', centroCosto && 'centro de costo', sustento && 'sustento'].filter(Boolean);
     const detalle = cosas.length > 1 ? ` (${cosas.slice(0, -1).join(', ')} y ${cosas[cosas.length - 1]})` : '';
+    // Si falta el sustento (o el centro de costo), se dice por qué: con un solo gasto no hay patrón, y con varios no fue siempre el mismo.
+    const porQue = !sustento ? (mismos.length < 2 ? ' Con un solo gasto previo no se sugiere el sustento: elígelo tú.' : ' El sustento no se sugiere porque no fue siempre el mismo: elígelo tú.') : '';
     return {
       categoria: cat.valor, centroCosto, sustento, n, origen: 'HISTORIAL',
-      motivo: (n === 1 ? 'Así se registró el gasto anterior de este proveedor' : `Así se registraron ${cuantos} de este proveedor`) + detalle + '.',
+      motivo: (n === 1 ? 'Así se registró el gasto anterior de este proveedor' : `Así se registraron ${cuantos} de este proveedor`) + detalle + '.' + porQue,
     };
   }
   if (categoriaHabitual) return { ...vacia, categoria: categoriaHabitual, origen: 'HABITUAL', motivo: 'Es la categoría habitual de este proveedor.' };
+  if (!n && nombre && categorias) return sugerirPorNombre(nombre, categorias) ?? vacia;
   return vacia;
 }

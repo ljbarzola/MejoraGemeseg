@@ -24,8 +24,8 @@ export default function GastoDetalleModal({
 }: {
   gastoId: number;
   puedeEscribir: boolean;
-  /** «anular»: abre directo el diálogo de anulación (desde «Anular» en el menú de la fila). */
-  abrir?: 'anular';
+  /** «anular» / «editar»: abre directo ese diálogo (desde el menú de la fila). */
+  abrir?: 'anular' | 'editar';
   onClose: () => void;
   onCambio: (mensaje: string) => void;
 }) {
@@ -76,8 +76,14 @@ export default function GastoDetalleModal({
   // «Anular» desde la fila: cuando el gasto ya cargó, abre el motivo o explica por qué todavía no se puede.
   const abrirHecho = useRef(false);
   useEffect(() => {
-    if (!g || abrir !== 'anular' || abrirHecho.current || !puedeEscribir) return;
+    if (!g || !abrir || abrirHecho.current || !puedeEscribir) return;
     abrirHecho.current = true;
+    if (abrir === 'editar') {
+      if (!vigente) setError('Este gasto está anulado y no se puede editar.');
+      else if (!editable) setError('Este gasto ya tiene pagos registrados: para editarlo, primero deshaz los pagos.');
+      else setEditando(true);
+      return;
+    }
     if (!vigente) setError('Este gasto ya está anulado.');
     else if (!editable) setError(g.retencion ? `Para anularlo, primero anula la retención ${g.retencion.numero}.` : 'Para anularlo, primero deshaz los pagos registrados.');
     else { setMotivo(''); setErrorAnular(''); setAnulando(true); }
@@ -121,7 +127,7 @@ export default function GastoDetalleModal({
                   {g.tipoComprobante !== '99' && fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
                   {fila('Sustento tributario', g.sustento ? `${g.sustento} · ${cat?.sustentos[g.sustento] ?? ''}` : '')}
                   {fila('Categoría', cat?.categorias[g.categoria] ?? g.categoria)}
-                  {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada (se elige en Plan de cuentas)</span>)}
+                  {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada: la categoría de este gasto aún no está enlazada a una cuenta del plan (se enlaza en Contabilidad → Plan de cuentas)</span>)}
                   {fila('Centro de costo', g.centroCosto)}
                   {fila('Forma de pago', g.formaPago === 'CREDITO' ? `Crédito, vence el ${textoDia(g.fechaVencimiento)}` : FORMA_PAGO_LABEL.CONTADO)}
                   {fila('Registrado', g.origen === 'XML' ? 'Importado del XML' : 'A mano')}

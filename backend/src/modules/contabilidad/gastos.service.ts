@@ -638,7 +638,7 @@ export class GastosService implements OnModuleInit {
     }
     if (datos.fechaEmision > diaEcuador(new Date())) avisos.push('La fecha de emisión del XML es futura: revísala.');
     const dias = datos.plazoDias ?? prov?.diasCredito ?? null;
-    const sugerencia = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '');
+    const sugerencia = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '', datos.proveedor.razonSocial, CATEGORIAS_GASTO);
     const posiblesDuplicados = prov && !duplicado
       ? await this.posiblesDuplicados(companyId, { proveedorId: prov.id, total: datos.importeTotal, fecha: datos.fechaEmision, numero: datos.numero })
       : [];
@@ -661,14 +661,14 @@ export class GastosService implements OnModuleInit {
 
   /** Categoría (y centro de costo y sustento, si coinciden) según los últimos gastos del proveedor, con el motivo. */
   async sugerenciaProveedor(companyId: number, proveedorId: number) {
-    const [prov] = await this.prisma.$queryRaw<{ categoriaDefecto: string }[]>`
-      SELECT "categoriaDefecto" FROM "ContabProveedor" WHERE "id" = ${proveedorId} AND "companyId" = ${companyId}`;
+    const [prov] = await this.prisma.$queryRaw<{ categoriaDefecto: string; razonSocial: string }[]>`
+      SELECT "categoriaDefecto", "razonSocial" FROM "ContabProveedor" WHERE "id" = ${proveedorId} AND "companyId" = ${companyId}`;
     if (!prov) throw new NotFoundException('No se encontró el proveedor.');
     const recientes = await this.prisma.$queryRaw<GastoHistorial[]>`
       SELECT "categoria", "centroCosto", "sustento" FROM "ContabGasto"
       WHERE "companyId" = ${companyId} AND "proveedorId" = ${proveedorId} AND "estado" <> 'ANULADO'
       ORDER BY "fechaEmision" DESC, "id" DESC LIMIT ${GASTOS_A_MIRAR}`;
-    return sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '');
+    return sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '', prov.razonSocial, CATEGORIAS_GASTO);
   }
 
   /**

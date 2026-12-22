@@ -187,7 +187,7 @@ export default function FacturarMesModal({
       ) : (
         <>
           {propuesta.clientes.length > 0 && (
-            <div className="tasks-table-wrapper" style={{ maxHeight: 'max(190px, calc(100vh - 500px))', overflow: 'auto' }}>
+            <div className="tasks-table-wrapper" style={{ maxHeight: 'max(260px, calc(100vh - 360px))', overflow: 'auto' }}>
               <table className="tasks-table tabla-compacta">
                 <thead>
                   <tr>
@@ -196,7 +196,7 @@ export default function FacturarMesModal({
                     <th>Contratos y valor antes de IVA <ColumnFilter cf={cf} col="contratos" orden={cf.ordenDe('contratos')} /></th>
                     <th style={{ textAlign: 'right' }}>Subtotal <ColumnFilter cf={cf} col="subtotal" orden={cf.ordenDe('subtotal')} /></th>
                     <th style={{ textAlign: 'right' }}>Con IVA</th>
-                    <th>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                    <th style={{ minWidth: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -214,9 +214,9 @@ export default function FacturarMesModal({
                             onChange={() => alternar(c.salesClientId)} aria-label={`Facturar a ${c.clienteNombre}`}
                           />
                         </td>
-                        <td style={{ minWidth: 170 }}>
+                        <td style={{ minWidth: 150 }}>
                           <span style={{ fontWeight: 600 }}>{c.clienteNombre}</span>
-                          {[...new Set([...(est === 'SIN_IDENTIFICACION' ? [AVISO_SIN_IDENTIFICACION] : []), ...c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a))])].map((a) => (
+                          {[...new Set(c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a)))].map((a) => (
                             <div key={a} style={{ fontSize: 11.5, color: '#b7791f' }}><AlertTriangle size={11} style={{ verticalAlign: -1 }} /> {a}</div>
                           ))}
                           {c.contratos.length > 0 && (
@@ -231,7 +231,7 @@ export default function FacturarMesModal({
                             </SelectPropio>
                           )}
                         </td>
-                        <td style={{ minWidth: 250 }}>
+                        <td style={{ minWidth: 210 }}>
                           {c.contratos.map((k) => {
                             const malo = !(valorDe(k.agreementId) > 0);
                             return (
@@ -241,7 +241,7 @@ export default function FacturarMesModal({
                                   type="number" min={0} step="0.01" value={valores[k.agreementId] ?? ''} disabled={apagado || creando}
                                   onChange={(e) => setValores((v) => ({ ...v, [k.agreementId]: e.target.value }))}
                                   aria-label={`Valor de ${k.titulo || `contrato ${k.agreementId}`} antes de IVA`}
-                                  style={{ width: 104, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
+                                  style={{ width: 92, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
                                 />
                               </div>
                             );
@@ -255,8 +255,11 @@ export default function FacturarMesModal({
                         </td>
                         <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{c.contratos.length ? dinero(sub) : '—'}</td>
                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.contratos.length ? dinero(r2(sub * (1 + IVA))) : '—'}</td>
-                        <td>
-                          <span className="status-badge" style={{ background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
+                        <td style={{ minWidth: 110, maxWidth: 140 }}>
+                          <span className="status-badge" style={{ whiteSpace: 'normal', display: 'inline-block', lineHeight: 1.25, background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
+                        
+                          {est === 'SIN_IDENTIFICACION' && <div style={{ fontSize: 11.5, marginTop: 4 }}><a href="/ventas/clientes" target="_blank" rel="noreferrer">Completar RUC o cédula</a></div>}
+                          {!apagado && c.contratos.length > 0 && hayValorMalo(c) && <div style={{ fontSize: 11.5, marginTop: 4, color: '#c53030' }}>Falta un valor · <a href="/ventas/contratos" target="_blank" rel="noreferrer">Completar en Contratos</a></div>}
                         </td>
                       </tr>
                     );

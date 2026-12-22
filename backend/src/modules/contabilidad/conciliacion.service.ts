@@ -446,8 +446,12 @@ export class ConciliacionService implements OnModuleInit {
 
   async marcarSinPareja(companyId: number, userId: number, movId: number, nota?: string) {
     const texto = (nota ?? '').trim().slice(0, 300);
+    // Una sola nota por movimiento (2026-12-22): lo que se escribe al marcar «sin pareja» queda como la nota libre, que no se borra al deshacer.
     const r = await this.prisma.$executeRaw`
-      UPDATE "ContabExtractoMov" SET "estado" = 'SIN_PAREJA', "nota" = ${texto}, "conciliadoPor" = ${userId}, "conciliadoAt" = CURRENT_TIMESTAMP
+      UPDATE "ContabExtractoMov" SET "estado" = 'SIN_PAREJA', "nota" = '', "conciliadoPor" = ${userId}, "conciliadoAt" = CURRENT_TIMESTAMP,
+        "notaLibre" = CASE WHEN ${texto} <> '' THEN ${texto} ELSE "notaLibre" END,
+        "notaPor" = CASE WHEN ${texto} <> '' THEN ${userId}::int ELSE "notaPor" END,
+        "notaAt" = CASE WHEN ${texto} <> '' THEN CURRENT_TIMESTAMP ELSE "notaAt" END
       WHERE "id" = ${movId} AND "companyId" = ${companyId} AND "estado" = 'PENDIENTE'`;
     if (!r) throw new BadRequestException('Solo se marcan los movimientos pendientes.');
     return { ok: true };
@@ -460,8 +464,8 @@ export class ConciliacionService implements OnModuleInit {
   async guardarNota(companyId: number, userId: number, movId: number, texto?: string) {
     const t = (texto ?? '').trim().slice(0, 500);
     const r = t
-      ? await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "notaLibre" = ${t}, "notaPor" = ${userId}, "notaAt" = CURRENT_TIMESTAMP WHERE "id" = ${movId} AND "companyId" = ${companyId}`
-      : await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "notaLibre" = NULL, "notaPor" = NULL, "notaAt" = NULL WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
+      ? await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "nota" = '', "notaLibre" = ${t}, "notaPor" = ${userId}, "notaAt" = CURRENT_TIMESTAMP WHERE "id" = ${movId} AND "companyId" = ${companyId}`
+      : await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "nota" = '', "notaLibre" = NULL, "notaPor" = NULL, "notaAt" = NULL WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
     if (!r) throw new NotFoundException('No se encontró el movimiento.');
     return { ok: true };
   }

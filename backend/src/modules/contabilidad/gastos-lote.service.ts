@@ -12,7 +12,7 @@ import {
 } from './comprobantes-recibidos.util';
 import { ConsultaSriError, consultarComprobanteRecibido, type ComprobanteAutorizado } from './sri/sri-consulta.util';
 
-export type EstadoFila = 'NUEVO' | 'DUPLICADO' | 'ERROR' | 'RETENCION' | 'NOTA_CREDITO' | 'IGNORADO';
+export type EstadoFila = 'NUEVO' | 'DUPLICADO' | 'ERROR' | 'RETENCION' | 'NOTA_CREDITO' | 'IGNORADO' | 'OTRO_RUC';
 
 export interface FilaLote {
   clave: string;
@@ -43,7 +43,7 @@ export interface FilaLote {
     posiblesDuplicados: { id: number; numero: string; fechaEmision: string; total: number }[];
     emisorId: number | null;
     emisorNombre: string;
-    /** La factura no está a nombre de ninguna de tus empresas: llega sin marcar. */
+    /** Sin uso desde 2026-12-22: una factura a otro RUC ya no llega como NUEVO (estado OTRO_RUC). */
     ajena: boolean;
   };
   retencion?: {
@@ -79,6 +79,10 @@ type Contexto = { empresas: { id: number; nombre: string; ruc: string }[]; elegi
 const VIDA_CACHE_MS = 60 * 60 * 1000;
 const MAX_CACHE = 600;
 const CONCURRENCIA = 4;
+/** Un solo texto para «el SRI no respondió» y «el SRI no devolvió el comprobante»: en los dos casos se reintenta más tarde. */
+/** Texto con el que se anota en «Por revisar» una factura emitida a otro RUC (también sirve para reconocerla al volver a cargarla). */
+const PREFIJO_OTRO_RUC = 'Emitida a otro RUC';
+const MSG_SRI = 'El SRI no respondió o todavía no autoriza este comprobante. Usa «Reintentar» en unos minutos.';
 
 async function conLimite<T, R>(items: T[], limite: number, fn: (x: T, i: number) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -168,47 +172,66 @@ export class GastosLoteService {
   }
 
   /** Claves que ya están guardadas: como gasto (la autorización de un comprobante electrónico es su clave) o como retención/nota recibida. */
-  private async clavesConocidas(companyId: number, claves: string[]): Promise<Set<string>> {
-    if (!claves.length) return new Set();
-    const a = await this.prisma.$queryRaw<{ c: string }[]>`
-      SELECT DISTINCT "autorizacion" AS "c" FROM "ContabGasto" WHERE "companyId" = ${companyId} AND "estado" <> 'ANULADO' AND "autorizacion" = ANY(${claves}::text[])`;
-    const b = await this.prisma.$queryRaw<{ c: string }[]>`
-      SELECT "claveAcceso" AS "c" FROM "ContabComprobanteRecibido" WHERE "companyId" = ${companyId} AND "claveAcceso" = ANY(${claves}::text[])`;
-    return new Set([...a, ...b].map((x) => x.c));
+  /** Claves que ya están en el sistema (como gasto o en «Por revisar»), con lo que se sabe de cada una para mostrarlas en la lista. */
+  private async clavesConocidas(companyId: number, claves: string[]): Promise<Map<string, Partial<FilaLote>>> {
+    const mapa = new Map<string, Partial<FilaLote>>();
+    if (!claves.length) return mapa;
+    const a = await this.prisma.$queryRaw<{ c: string; id: number; numero: string; fecha: string; total: number; ident: string; nombre: string }[]>`
+      SELECT g."autorizacion" AS "c", g."id", g."numero", g."fechaEmision"::text AS "fecha", g."total"::float8 AS "total", COALESCE(p."identificacion", '') AS "ident", COALESCE(p."razonSocial", '') AS "nombre"
+      FROM "ContabGasto" g LEFT JOIN "ContabProveedor" p ON p."id" = g."proveedorId"
+      WHERE g."companyId" = ${companyId} AND g."estado" <> 'ANULADO' AND g."autorizacion" = ANY(${claves}::text[])`;
+    for (const x of a) mapa.set(x.c, { gastoId: x.id, numero: x.numero, fechaEmision: x.fecha, total: x.total, contraparteIdentificacion: x.ident, contraparteNombre: x.nombre });
+    const b = await this.prisma.$queryRaw<{ c: string; numero: string; fecha: string | null; total: number; ident: string; nombre: string; motivo: string | null }[]>`
+      SELECT "claveAcceso" AS "c", "numero", "fechaEmision"::text AS "fecha", "total"::float8 AS "total", "contraparteIdentificacion" AS "ident", "contraparteNombre" AS "nombre", "motivo"
+      FROM "ContabComprobanteRecibido" WHERE "companyId" = ${companyId} AND "claveAcceso" = ANY(${claves}::text[])`;
+    for (const x of b) if (!mapa.has(x.c)) mapa.set(x.c, { numero: x.numero, fechaEmision: x.fecha ?? '', total: x.total, contraparteIdentificacion: x.ident, contraparteNombre: x.nombre, mensaje: x.motivo && x.motivo.startsWith(PREFIJO_OTRO_RUC) ? `${x.motivo}. Queda en «Por revisar».` : 'Ya se cargó antes: búscala en «Por revisar».' });
+    return mapa;
+  }
+
+  /** Nombre del proveedor (si ya existe) para las filas que solo traen el RUC de la clave. */
+  private async completarNombres(companyId: number, filas: FilaLote[]): Promise<FilaLote[]> {
+    const rucs = [...new Set(filas.filter((f) => !f.contraparteNombre && f.contraparteIdentificacion).map((f) => f.contraparteIdentificacion))];
+    if (!rucs.length) return filas;
+    const provs = await this.prisma.$queryRaw<{ identificacion: string; razonSocial: string }[]>`
+      SELECT "identificacion", "razonSocial" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ANY(${rucs}::text[])`;
+    const nombre = new Map(provs.map((p) => [p.identificacion, p.razonSocial]));
+    return filas.map((f) => (!f.contraparteNombre && nombre.has(f.contraparteIdentificacion) ? { ...f, contraparteNombre: nombre.get(f.contraparteIdentificacion) ?? '' } : f));
   }
 
   // ───────────── Paso 1: analizar ─────────────
 
-  async analizarClaves(companyId: number, claves: string[], emisorId?: number): Promise<FilaLote[]> {
+  async analizarClaves(companyId: number, claves: string[], emisorId?: number, userId?: number): Promise<FilaLote[]> {
     const lista = [...new Set((claves ?? []).map((c) => String(c ?? '').trim()))].filter(Boolean);
     if (!lista.length) throw new BadRequestException('No hay comprobantes para analizar.');
     if (lista.length > MAX_POR_LOTE) throw new BadRequestException(`Se analizan hasta ${MAX_POR_LOTE} comprobantes por vez.`);
     const ctx = await this.contexto(companyId, emisorId);
     const conocidas = await this.clavesConocidas(companyId, lista.filter((c) => /^\d{49}$/.test(c)));
-    return conLimite(lista, CONCURRENCIA, async (clave): Promise<FilaLote> => {
+    const filas = await conLimite(lista, CONCURRENCIA, async (clave): Promise<FilaLote> => {
       const base = this.filaBase(clave);
       try {
         if (!/^\d{49}$/.test(clave)) return { ...base, estado: 'ERROR', mensaje: 'La clave de acceso debe tener 49 dígitos.' };
-        if (conocidas.has(clave)) return { ...base, estado: 'DUPLICADO', mensaje: 'Ya está registrada en el sistema.' };
+        const sabida = conocidas.get(clave);
+        if (sabida) return { ...base, ...sabida, estado: sabida.mensaje?.startsWith(PREFIJO_OTRO_RUC) ? 'OTRO_RUC' : 'DUPLICADO', mensaje: sabida.mensaje ?? 'Ya está registrada en el sistema.' };
         let r: ComprobanteAutorizado | null;
         try {
           r = await this.consultar(clave);
         } catch (err) {
           if (err instanceof ConsultaSriError) this.logger.warn(`Consulta al SRI fallida (${clave.slice(0, 10)}…): ${err.detalle}`);
           else this.logger.warn(`Consulta al SRI fallida: ${(err as Error).message}`);
-          return { ...base, estado: 'ERROR', mensaje: 'No se pudo consultar al SRI ahora. Inténtalo de nuevo en unos minutos.' };
+          return { ...base, estado: 'ERROR', mensaje: MSG_SRI };
         }
-        if (!r || !r.xml) return { ...base, estado: 'ERROR', mensaje: 'El SRI no devolvió este comprobante. Puede que aún no esté autorizado.' };
+        if (!r || !r.xml) return { ...base, estado: 'ERROR', mensaje: MSG_SRI };
         if (r.estado && r.estado !== 'AUTORIZADO') return { ...base, estado: 'ERROR', mensaje: `El SRI lo tiene como «${r.estado.toLowerCase().replace(/_/g, ' ')}»: no se carga.` };
-        return await this.analizarXml(companyId, { xml: r.xml, claveEsperada: clave, autorizacion: r.numeroAutorizacion || clave }, ctx);
+        return await this.analizarXml(companyId, { xml: r.xml, claveEsperada: clave, autorizacion: r.numeroAutorizacion || clave }, ctx, userId);
       } catch (err) {
         this.logger.error(`No se pudo analizar el comprobante ${clave.slice(0, 10)}…: ${(err as Error).message}`);
         return { ...base, estado: 'ERROR', mensaje: 'No se pudo leer este comprobante.' };
       }
     });
+    return this.completarNombres(companyId, filas);
   }
 
-  async analizarArchivos(companyId: number, archivos: { nombre: string; buffer: Buffer }[], emisorId?: number): Promise<FilaLote[]> {
+  async analizarArchivos(companyId: number, archivos: { nombre: string; buffer: Buffer }[], emisorId?: number, userId?: number): Promise<FilaLote[]> {
     if (!archivos?.length) throw new BadRequestException('Elige al menos un archivo XML.');
     if (archivos.length > MAX_POR_LOTE) throw new BadRequestException(`Se cargan hasta ${MAX_POR_LOTE} archivos por vez.`);
     const ctx = await this.contexto(companyId, emisorId);
@@ -218,7 +241,7 @@ export class GastosLoteService {
         if (!/\.xml$/i.test(a.nombre)) return { ...base, estado: 'ERROR', mensaje: 'No es un archivo .xml.' };
         if (!a.buffer?.length) return { ...base, estado: 'ERROR', mensaje: 'El archivo está vacío.' };
         if (a.buffer.length > 2 * 1024 * 1024) return { ...base, estado: 'ERROR', mensaje: 'Pesa más de 2 MB: no parece un comprobante.' };
-        const f = await this.analizarXml(companyId, { xml: a.buffer.toString('utf8') }, ctx);
+        const f = await this.analizarXml(companyId, { xml: a.buffer.toString('utf8') }, ctx, userId);
         return { ...f, archivo: a.nombre };
       } catch (err) {
         this.logger.error(`No se pudo analizar el archivo ${a.nombre}: ${(err as Error).message}`);
@@ -252,16 +275,16 @@ export class GastosLoteService {
     return { empresas, elegida };
   }
 
-  private async analizarXml(companyId: number, entrada: { xml: string; claveEsperada?: string; autorizacion?: string }, ctx: Contexto): Promise<FilaLote> {
+  private async analizarXml(companyId: number, entrada: { xml: string; claveEsperada?: string; autorizacion?: string }, ctx: Contexto, userId?: number): Promise<FilaLote> {
     const tipo = tipoDeXml(entrada.xml);
     const { xml: interno, autorizacion: autWrapper } = desenvolverComprobante(entrada.xml);
     const sinTipo: FilaLote = { ...this.filaBase(entrada.claveEsperada ?? ''), tipo, tipoNombre: TIPOS_RECIBIDOS[tipo] ?? '' };
     if (!tipo) return { ...sinTipo, estado: 'ERROR', mensaje: 'No parece un comprobante electrónico del SRI.' };
     if (!['01', '04', '07'].includes(tipo)) {
-      return { ...sinTipo, estado: 'IGNORADO', mensaje: `${TIPOS_RECIBIDOS[tipo] ?? 'Este comprobante'}: por ahora no se carga.` };
+      return { ...sinTipo, estado: 'IGNORADO', mensaje: `${TIPOS_RECIBIDOS[tipo] ?? 'Este comprobante'}: se omite, no es un gasto.` };
     }
     const aut = entrada.autorizacion || autWrapper;
-    if (tipo === '01') return this.analizarFactura(companyId, entrada, interno, aut, sinTipo, ctx);
+    if (tipo === '01') return this.analizarFactura(companyId, entrada, interno, aut, sinTipo, ctx, userId);
     if (tipo === '07') return this.analizarRetencion(companyId, entrada, interno, aut, sinTipo, ctx);
     return this.analizarNota(companyId, entrada, interno, aut, sinTipo);
   }
@@ -273,7 +296,7 @@ export class GastosLoteService {
   }
 
   private async analizarFactura(
-    companyId: number, entrada: { xml: string; claveEsperada?: string }, interno: string, aut: string, base: FilaLote, ctx: Contexto,
+    companyId: number, entrada: { xml: string; claveEsperada?: string }, interno: string, aut: string, base: FilaLote, ctx: Contexto, userId?: number,
   ): Promise<FilaLote> {
     let datos: FacturaXml;
     try { datos = leerFacturaXml(interno); } catch (err) { return { ...base, estado: 'ERROR', mensaje: (err as Error).message }; }
@@ -293,13 +316,27 @@ export class GastosLoteService {
     const delComprador = vista.emisorSugeridoId ? ctx.empresas.find((e) => e.id === vista.emisorSugeridoId) ?? null : null;
     const empresa = delComprador ?? ctx.elegida;
     const ajena = !!datos.compradorIdentificacion && ctx.empresas.some((e) => e.ruc) && !delComprador;
+    if (ajena) {
+      // Emitida a otro RUC: no se crea el gasto; queda anotada en «Por revisar» con el motivo.
+      const motivo = `${PREFIJO_OTRO_RUC} (${datos.compradorIdentificacion}), no a esta empresa`;
+      try {
+        await this.anotar(companyId, userId ?? null, {
+          clave, tipo: '01', numero: datos.numero, fecha: datos.fechaEmision, contraparte: { identificacion: datos.proveedor.identificacion, razonSocial: datos.proveedor.razonSocial },
+          relacionado: '', subtotal: datos.subtotales.subtotal15 + datos.subtotales.subtotal5 + datos.subtotales.subtotal0 + datos.subtotales.subtotalNoObjeto + datos.subtotales.subtotalExento,
+          iva: datos.iva, total: datos.importeTotal, estado: 'PENDIENTE', motivo, xml: interno,
+        });
+      } catch (err) {
+        this.logger.warn(`No se pudo anotar en «Por revisar» la factura ${clave.slice(0, 10)}…: ${(err as Error).message}`);
+      }
+      return { ...fila, estado: 'OTRO_RUC', mensaje: `${motivo}. Queda en «Por revisar».` };
+    }
     return {
       ...fila, estado: 'NUEVO', mensaje: '', avisos: [...vista.avisos],
       factura: {
         subtotales: datos.subtotales, iva: datos.iva, descripcion: datos.descripcion, proveedorExistente: vista.proveedorExistente, proveedor: datos.proveedor,
         formaPago: vista.formaPagoSugerida as 'CONTADO' | 'CREDITO', fechaVencimiento: vista.fechaVencimientoSugerida,
         sugerencia: vista.sugerencia, posiblesDuplicados: vista.posiblesDuplicados,
-        emisorId: empresa?.id ?? null, emisorNombre: empresa?.nombre ?? '', ajena,
+        emisorId: empresa?.id ?? null, emisorNombre: empresa?.nombre ?? '', ajena: false,
       },
     };
   }
@@ -419,6 +456,10 @@ export class GastosLoteService {
     if (!d.categoria) return res('ERROR', 'Falta elegir la categoría.');
     if (!d.sustento) return res('ERROR', 'Falta elegir el sustento tributario.');
     const emisor = await this.emisores.exigir(companyId, d.emisorId);
+    const rucs = (await this.prisma.$queryRaw<{ ruc: string }[]>`SELECT "ruc" FROM "ContabEmisor" WHERE "companyId" = ${companyId} AND "activo" = TRUE AND COALESCE("ruc", '') <> ''`).map((r) => r.ruc);
+    if (datos.compradorIdentificacion && rucs.length && !rucs.includes(datos.compradorIdentificacion)) {
+      return res('ERROR', `Emitida a otro RUC (${datos.compradorIdentificacion}), no a esta empresa: no se registra como gasto.`);
+    }
     // Proveedor: el que ya existe por su RUC; si no existe, se crea con los datos del XML.
     const [existente] = await this.prisma.$queryRaw<{ id: number; diasCredito: number | null }[]>`
       SELECT "id", "diasCredito" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ${datos.proveedor.identificacion}`;
@@ -477,7 +518,7 @@ export class GastosLoteService {
   }
 
   private async anotar(
-    companyId: number, userId: number, p: {
+    companyId: number, userId: number | null, p: {
       clave: string; tipo: string; numero: string; fecha: string; contraparte: { identificacion: string; razonSocial: string }; relacionado: string;
       subtotal: number; iva: number; total: number; estado: string; motivo: string; facturaId?: number | null; gastoId?: number | null; xml: string; emisorId?: number | null;
     },
@@ -587,6 +628,15 @@ export class GastosLoteService {
     }
     await this.prisma.$executeRaw`UPDATE "ContabComprobanteRecibido" SET "motivo" = ${intento.motivo.slice(0, 400)}, "updatedAt" = NOW() WHERE "id" = ${id}`;
     return { ok: false, mensaje: intento.motivo };
+  }
+
+  /** Deshace «Marcar como revisada». */
+  async reabrir(companyId: number, id: number) {
+    const n = await this.prisma.$executeRaw`
+      UPDATE "ContabComprobanteRecibido" SET "estado" = 'PENDIENTE', "updatedAt" = NOW()
+      WHERE "id" = ${id} AND "companyId" = ${companyId} AND "estado" = 'REVISADA'`;
+    if (!n) throw new BadRequestException('Ese comprobante no estaba marcado como revisado.');
+    return { ok: true };
   }
 
   async marcarRevisada(companyId: number, id: number) {

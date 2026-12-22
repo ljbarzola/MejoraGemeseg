@@ -62,7 +62,7 @@ const autoriaNota = (m: MovimientoExtracto) => {
   return [m.notaAutor ? `Nota de ${m.notaAutor}` : 'Nota', cuando].filter(Boolean).join(' · ');
 };
 const textoPareja = (m: MovimientoExtracto) =>
-  m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
+  m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? 'Marcado sin pareja' : '';
 
 /**
  * Conciliación bancaria: se sube el estado de cuenta, el sistema propone con qué cobro (créditos) o pago (débitos) se
@@ -315,7 +315,7 @@ export default function ConciliacionPage() {
           {r && (
             <div style={{ marginTop: 16 }}>
               <KpiFila>
-                <Contador titulo="Entradas conciliadas" valor={dinero(r.conciliado.entro)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos conciliados (${pct}%)`} />
+                <Contador titulo="Entradas conciliadas" valor={dinero(r.conciliado.entro)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos conciliados${r.sinPareja.cantidad > 0 ? ` · ${r.sinPareja.cantidad} sin pareja` : ''} · ${pct}% resuelto`} />
                 <Contador titulo="Salidas conciliadas" valor={dinero(r.conciliado.salio)} color="#6b46c1" detalle="Lo que salió del banco y ya tiene su pago o gasto" />
                 <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
                 <Contador titulo={`Sin pareja · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
@@ -433,7 +433,7 @@ export default function ConciliacionPage() {
                                 </div>
                               )}
                               {m.estado === 'PENDIENTE' && !m.propuesta && <span style={{ color: '#a0aec0', fontSize: 12.5 }}>Sin coincidencia automática</span>}
-                              {m.estado === 'SIN_PAREJA' && <span style={{ color: '#718096', fontSize: 12.5 }}>{m.nota || 'Marcado sin pareja'}</span>}
+                              {m.estado === 'SIN_PAREJA' && <span style={{ color: '#718096', fontSize: 12.5 }}>{m.notaLibre ? 'Marcado sin pareja' : m.nota || 'Marcado sin pareja'}</span>}
                             </td>
                             );
                             default: return null;
@@ -513,7 +513,7 @@ export default function ConciliacionPage() {
           message={
             <div>
               <p style={{ margin: '0 0 10px' }}>El movimiento del {textoDia(sinParejaDe.fecha)} por {dinero(Math.abs(sinParejaDe.monto))} quedará como «sin pareja»: no corresponde a ningún cobro ni pago registrado. Puedes deshacerlo después.</p>
-              <label htmlFor="sp-nota" style={{ fontSize: 13 }}>Nota (opcional)</label>
+              <label htmlFor="sp-nota" style={{ fontSize: 13 }}>Nota (opcional): queda como la nota del movimiento</label>
               <input id="sp-nota" value={notaSinPareja} onChange={(e) => setNotaSinPareja(e.target.value)} maxLength={300} placeholder="Ej: comisión bancaria" style={{ width: '100%', boxSizing: 'border-box' }} />
             </div>
           }

@@ -261,7 +261,7 @@ export const getPosiblesDuplicados = (p: { proveedorId: number; total: number; f
 
 // ───────────── Carga en lote de comprobantes recibidos (2026-12-22) ─────────────
 
-export type EstadoFilaLote = 'NUEVO' | 'DUPLICADO' | 'ERROR' | 'RETENCION' | 'NOTA_CREDITO' | 'IGNORADO';
+export type EstadoFilaLote = 'NUEVO' | 'DUPLICADO' | 'ERROR' | 'RETENCION' | 'NOTA_CREDITO' | 'IGNORADO' | 'OTRO_RUC';
 export interface FilaLote {
   clave: string;
   archivo?: string;
@@ -354,5 +354,6 @@ export const getComprobantesRecibidos = (estado?: string): Promise<ComprobanteRe
   api.get('/contabilidad/comprobantes-recibidos', { params: estado ? { estado } : {} }).then((r) => r.data);
 export const reintentarComprobanteRecibido = (id: number): Promise<{ ok: boolean; mensaje: string }> =>
   api.post(`/contabilidad/comprobantes-recibidos/${id}/reintentar`).then((r) => r.data);
+export const reabrirComprobanteRecibido = (id: number) => api.post(`/contabilidad/comprobantes-recibidos/${id}/reabrir`).then((r) => r.data as { ok: boolean });
 export const marcarComprobanteRevisado = (id: number): Promise<{ ok: boolean }> =>
   api.post(`/contabilidad/comprobantes-recibidos/${id}/revisada`).then((r) => r.data);

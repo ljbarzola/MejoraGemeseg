@@ -31,6 +31,8 @@ interface FormModalProps {
   alineado?: boolean;
   /** Solo consulta (p. ej. la ficha abierta desde Contratación Pública): sin botón de guardar y «Cancelar» pasa a «Cerrar». */
   soloLectura?: boolean;
+  /** Oculta «Cancelar» (p. ej. en el resultado de algo que ya se guardó: queda solo el botón principal). */
+  sinCancelar?: boolean;
   /**
    * Si la persona ya escribió o eligió algo, cerrar (Esc, ✕, Cancelar o clic fuera) pregunta «¿Descartar lo que escribiste?»
    * con el diálogo de la app. Es opt-in: las demás pantallas se comportan como siempre (Contabilidad lo activa en todas sus ventanas).
@@ -46,7 +48,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, avisarAlDescartar = false, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -97,7 +99,7 @@ export default function FormModal({
           </div>
           <div className="modal-actions">
             <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
-            <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>
+            {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>}
             {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}
           </div>
         </form>

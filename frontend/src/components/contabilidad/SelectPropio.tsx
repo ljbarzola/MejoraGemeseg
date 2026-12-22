@@ -34,7 +34,7 @@ function leerOpciones(hijos: ReactNode, grupo?: string, salida: Opcion[] = []): 
  * Teclado: flechas, Inicio/Fin, Enter o espacio para elegir, Esc para cerrar (sin cerrar la ventana que la contiene).
  */
 export default function SelectPropio({
-  value, onChange, children, id, className, style, disabled, title, name, 'aria-label': ariaLabel,
+  value, onChange, children, id, className, style, disabled, title, name, 'aria-label': ariaLabel, buscable = false, placeholderBusqueda = 'Buscar...',
 }: {
   value?: string | number | null;
   onChange?: (e: CambioSelect) => void;
@@ -47,12 +47,17 @@ export default function SelectPropio({
   title?: string;
   name?: string;
   'aria-label'?: string;
+  /** Pone un buscador arriba de la lista (para listas largas: proveedores, clientes). Busca sin tildes ni mayúsculas. */
+  buscable?: boolean;
+  placeholderBusqueda?: string;
 }) {
   const opciones = useMemo(() => leerOpciones(children), [children]);
   const actual = String(value ?? '');
   const elegida = opciones.find((o) => o.valor === actual);
   const [abierta, setAbierta] = useState(false);
   const [foco, setFoco] = useState(0);
+  const [filtro, setFiltro] = useState('');
+  const buscador = useRef<HTMLInputElement>(null);
   const [caja, setCaja] = useState<{ left: number; top: number; width: number; arriba: boolean; alto: number } | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const lista = useRef<HTMLUListElement>(null);
@@ -90,8 +95,17 @@ export default function SelectPropio({
     if (abierta) lista.current?.querySelector<HTMLElement>('[data-activa="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [abierta, foco, caja]);
 
+  const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const visibles = useMemo(() => {
+    const t = sinTildes(filtro.trim());
+    return buscable && t ? opciones.filter((o) => o.valor !== '' && sinTildes(o.texto).includes(t)) : opciones;
+  }, [opciones, buscable, filtro]);
+  // Al abrir una lista con buscador, el cursor queda en el buscador.
+  useEffect(() => { if (abierta && buscable) setTimeout(() => buscador.current?.focus(), 0); }, [abierta, buscable]);
+
   const abrir = () => {
     if (disabled) return;
+    setFiltro('');
     setFoco(Math.max(0, opciones.findIndex((o) => o.valor === actual)));
     setAbierta(true);
   };
@@ -106,11 +120,11 @@ export default function SelectPropio({
     }
   };
   const mover = (paso: number) => {
-    if (opciones.length === 0) return;
+    if (visibles.length === 0) return;
     let i = foco;
-    for (let n = 0; n < opciones.length; n++) {
-      i = (i + paso + opciones.length) % opciones.length;
-      if (!opciones[i].deshabilitada) break;
+    for (let n = 0; n < visibles.length; n++) {
+      i = (i + paso + visibles.length) % visibles.length;
+      if (!visibles[i].deshabilitada) break;
     }
     setFoco(i);
   };
@@ -125,18 +139,18 @@ export default function SelectPropio({
       e.preventDefault();
       if (!abierta) abrir(); else mover(e.key === 'ArrowDown' ? 1 : -1);
     } else if (e.key === 'Home' && abierta) { e.preventDefault(); setFoco(0); }
-    else if (e.key === 'End' && abierta) { e.preventDefault(); setFoco(opciones.length - 1); }
+    else if (e.key === 'End' && abierta) { e.preventDefault(); setFoco(visibles.length - 1); }
     else if (e.key === 'Enter' || e.key === ' ') {
-      if (abierta) { e.preventDefault(); if (opciones[foco]) elegir(opciones[foco]); }
+      if (abierta) { e.preventDefault(); if (visibles[foco]) elegir(visibles[foco]); }
       else if (e.key === ' ') { e.preventDefault(); abrir(); }
       // Enter con la lista cerrada deja que el formulario se envíe como siempre.
     } else if (e.key.length === 1 && /\S/.test(e.key)) {
       // Escribir una letra salta a la primera opción que empieza con ella.
       const letra = e.key.toLowerCase();
-      const desde = abierta ? foco + 1 : Math.max(0, opciones.findIndex((o) => o.valor === actual)) + 1;
-      const idx = [...opciones.keys()].map((k) => (k + desde) % opciones.length).find((k) => !opciones[k].deshabilitada && opciones[k].texto.toLowerCase().startsWith(letra));
+      const desde = abierta ? foco + 1 : Math.max(0, visibles.findIndex((o) => o.valor === actual)) + 1;
+      const idx = [...visibles.keys()].map((k) => (k + desde) % visibles.length).find((k) => !visibles[k].deshabilitada && visibles[k].texto.toLowerCase().startsWith(letra));
       if (idx !== undefined) {
-        if (abierta) setFoco(idx); else onChange?.({ target: { value: opciones[idx].valor } });
+        if (abierta) setFoco(idx); else onChange?.({ target: { value: visibles[idx].valor } });
       }
     }
   };
@@ -160,8 +174,20 @@ export default function SelectPropio({
           ref={lista} id={listaId} role="listbox" className="sel-propio-lista" aria-label={ariaLabel}
           style={{ left: caja.left, width: caja.width, maxHeight: caja.alto, ...(caja.arriba ? { bottom: window.innerHeight - caja.top } : { top: caja.top }) }}
         >
-          {opciones.map((o, i) => {
-            const primeraDelGrupo = o.grupo && opciones[i - 1]?.grupo !== o.grupo;
+          {buscable && (
+            <li role="presentation" className="sel-propio-buscar">
+              <input ref={buscador} type="text" value={filtro} placeholder={placeholderBusqueda} aria-label="Buscar en la lista" autoComplete="off"
+                onChange={(e) => { setFiltro(e.target.value); setFoco(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setAbierta(false); boton.current?.focus(); }
+                  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); mover(e.key === 'ArrowDown' ? 1 : -1); }
+                  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (visibles[foco]) elegir(visibles[foco]); }
+                }} />
+            </li>
+          )}
+          {buscable && visibles.length === 0 && <li role="presentation" className="sel-propio-vacia">No hay resultados</li>}
+          {visibles.map((o, i) => {
+            const primeraDelGrupo = o.grupo && visibles[i - 1]?.grupo !== o.grupo;
             return (
               <Fragment key={`${o.valor}-${i}`}>
                 {primeraDelGrupo && <li role="presentation" className="sel-propio-grupo">{o.grupo}</li>}

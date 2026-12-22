@@ -74,3 +74,14 @@
   .lote-tabla.tabla-tarjetas .tasks-table td .gasto-pastilla { display: inline-block; }
   .lote-tabla.tabla-tarjetas .tasks-table td:first-child { padding-bottom: 0 !important; }
 }
+
+/* Celular: tarjetas de resumen compactas (tres por fila) y espacio al final para que los botones flotantes no tapen el último botón. */
+.lote-espacio-flotantes { height: 0; }
+@media (max-width: 768px) {
+  .lote-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lote-resumen > div { padding: 5px 8px; min-width: 0; }
+  .lote-resumen span { font-size: 11px; line-height: 1.2; }
+  .lote-resumen strong { font-size: 15px; }
+  .lote-resumen .lote-resumen-guardar { grid-column: 1 / -1; }
+  .lote-espacio-flotantes { height: 76px; }
+}

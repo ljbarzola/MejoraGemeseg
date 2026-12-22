@@ -12,7 +12,7 @@ import './acciones-lote.css';
 type Accion = 'emitir' | 'enviar';
 type Resultado =
   | { accion: 'emitir'; filas: ResultadoEmisionLote[]; emitidas: number; conError: number; totalEmitido: number }
-  | { accion: 'enviar'; filas: ResultadoEnvioLote[]; enviadas: number; yaEnviadas: number; sinCorreo: number; omitidas: number; conError: number };
+  | { accion: 'enviar'; filas: ResultadoEnvioLote[]; enviadas: number; yaEnviadas: number; sinCorreo: number; omitidas: number; rechazadas: number; fallas: number; conError: number };
 
 const cant = (n: number, s: string) => `${n} ${plural(n, s)}`;
 
@@ -38,7 +38,10 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
   const borradoresVisibles = visibles.filter((f) => f.estado === 'BORRADOR');
   const emitidasVisibles = visibles.filter((f) => f.estado === 'EMITIDA' && f.ultimoEnvio !== 'ENVIADO');
   const total = (l: Factura[]) => l.reduce((s, f) => s + f.total, 0);
+  // Solo salen las que tienen correo y a las que no se les envió ya: ese es el número real de correos.
   const sinCorreo = emitidas.filter((f) => !(f.clienteEmail ?? '').trim()).length;
+  const yaEnviadas = emitidas.filter((f) => (f.clienteEmail ?? '').trim() && f.ultimoEnvio === 'ENVIADO').length;
+  const porEnviar = emitidas.filter((f) => (f.clienteEmail ?? '').trim() && f.ultimoEnvio !== 'ENVIADO');
 
   async function ejecutar() {
     if (!pidiendo) return;
@@ -49,8 +52,8 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
         const r = await emitirFacturasLote(borradores.map((f) => f.id));
         setResultado({ accion: 'emitir', filas: r.resultados, emitidas: r.emitidas, conError: r.conError, totalEmitido: r.totalEmitido });
       } else {
-        const r = await enviarFacturasLote(emitidas.map((f) => f.id));
-        setResultado({ accion: 'enviar', filas: r.resultados, enviadas: r.enviadas, yaEnviadas: r.yaEnviadas, sinCorreo: r.sinCorreo, omitidas: r.omitidas, conError: r.conError });
+        const r = await enviarFacturasLote(porEnviar.map((f) => f.id));
+        setResultado({ accion: 'enviar', filas: r.resultados, enviadas: r.enviadas, yaEnviadas: r.yaEnviadas, sinCorreo: r.sinCorreo, omitidas: r.omitidas, rechazadas: r.rechazadas, fallas: r.fallas, conError: r.conError });
       }
       setPidiendo(null);
     } catch (e) {
@@ -99,9 +102,9 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
               title={borradores.length ? 'Emite los borradores marcados, en orden de fecha' : 'Marca al menos un borrador'}>
               <Send size={15} /> Emitir seleccionadas
             </button>
-            <button type="button" className="btn-secondary" disabled={!emitidas.length} onClick={() => setPidiendo('enviar')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              title={emitidas.length ? 'Envía por correo las facturas emitidas que marcaste' : 'Marca al menos una factura emitida'}>
-              <Mail size={15} /> Enviar por correo
+            <button type="button" className="btn-secondary" disabled={!porEnviar.length} onClick={() => setPidiendo('enviar')} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title={porEnviar.length ? 'Envía por correo las facturas emitidas que marcaste y que tienen correo' : emitidas.length ? 'Las marcadas no tienen correo del cliente o ya se enviaron' : 'Marca al menos una factura emitida'}>
+              <Mail size={15} /> Enviar por correo{emitidas.length > 0 && porEnviar.length !== emitidas.length ? ` (${porEnviar.length})` : ''}
             </button>
             <button type="button" className="btn-secondary" onClick={() => onSeleccion(new Set())} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><X size={14} /> Quitar marcas</button>
           </>
@@ -129,12 +132,15 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
           title="Enviar las facturas por correo"
           message={(
             <div>
-              <p style={{ margin: '0 0 8px' }}>Se enviará la factura en PDF a <strong>{cant(emitidas.length, 'cliente')}</strong> ({dinero(total(emitidas))} en total) por la casilla de Contabilidad.</p>
-              <p style={{ margin: 0 }}>A quienes ya se les envió esa factura no se les repite el correo, y los clientes sin correo se te listan al final.</p>
-              {sinCorreo > 0 && <p style={{ margin: '8px 0 0', color: '#975a16' }}>{cant(sinCorreo, 'factura')} no tiene un correo del cliente y no saldrá.</p>}
+              <p style={{ margin: '0 0 8px' }}>Se enviará la factura en PDF a <strong>{cant(porEnviar.length, 'cliente')}</strong> ({dinero(total(porEnviar))} en total), desde el correo de envío de Contabilidad (se configura en Contabilidad → Configuración → Correo de envío).</p>
+              {(sinCorreo > 0 || yaEnviadas > 0) && (
+                <p style={{ margin: 0, color: '#975a16' }}>
+                  No saldrán {[sinCorreo > 0 && `${cant(sinCorreo, 'factura')} (el cliente no tiene correo)`, yaEnviadas > 0 && `${cant(yaEnviadas, 'factura')} (ya se envió${yaEnviadas === 1 ? '' : 'ron'})`].filter(Boolean).join(' ni ')}.
+                </p>
+              )}
             </div>
           )}
-          confirmLabel={trabajando ? 'Enviando...' : `Enviar ${cant(emitidas.length, 'correo')}`}
+          confirmLabel={trabajando ? 'Enviando...' : `Enviar ${cant(porEnviar.length, 'correo')}`}
           onConfirm={() => { if (!trabajando) void ejecutar(); }}
           onCancel={() => { if (!trabajando) setPidiendo(null); }}
         />
@@ -145,12 +151,14 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
           descripcion={resultado.accion === 'emitir'
             ? `${cant(resultado.emitidas, 'factura')} ${resultado.emitidas === 1 ? 'emitida' : 'emitidas'} por ${dinero(resultado.totalEmitido)}${resultado.conError ? ` · ${resultado.conError} con problema` : ''}.`
             : `${cant(resultado.enviadas, 'correo')} ${resultado.enviadas === 1 ? 'enviado' : 'enviados'}.`}>
-          {resultado.accion === 'enviar' && (resultado.yaEnviadas + resultado.sinCorreo + resultado.omitidas + resultado.conError) > 0 && (
+          {resultado.accion === 'enviar' && (resultado.yaEnviadas + resultado.sinCorreo + resultado.omitidas + resultado.rechazadas + resultado.fallas + resultado.conError) > 0 && (
             <p className="gasto-ayuda" style={{ margin: 0 }}>
               {resultado.yaEnviadas > 0 && <>{resultado.yaEnviadas} ya se habían enviado. </>}
               {resultado.sinCorreo > 0 && <>{resultado.sinCorreo} sin correo del cliente. </>}
               {resultado.omitidas > 0 && <>{resultado.omitidas} omitidas porque este es un entorno de pruebas. </>}
-              {resultado.conError > 0 && <>{resultado.conError} con problema.</>}
+              {resultado.rechazadas > 0 && <>{resultado.rechazadas} con una dirección que el servidor de correo no aceptó: revisa el correo del cliente. </>}
+              {resultado.fallas > 0 && <>{resultado.fallas} no se pudieron enviar ahora (problema del envío, no del cliente): inténtalo más tarde o avisa a Sistemas. </>}
+              {resultado.conError > 0 && <>{resultado.conError} con otro problema.</>}
             </p>
           )}
           <div className="tasks-table-wrapper" style={{ maxHeight: '50vh', overflow: 'auto' }}>
@@ -172,8 +180,8 @@ export default function AccionesLoteFacturas({ visibles, seleccion, onSeleccion,
                     <tr key={r.facturaId}>
                       <td style={{ fontFamily: 'monospace' }}>{r.numero ?? '—'}</td>
                       <td><span className="truncate" title={r.cliente}>{r.cliente || '—'}</span></td>
-                      <td><span className="gasto-pastilla" style={{ background: r.estado === 'ENVIADA' ? '#2f855a' : r.estado === 'ERROR' ? '#c53030' : '#b7791f' }}>
-                        {{ ENVIADA: 'Enviada', YA_ENVIADA: 'Ya enviada', SIN_CORREO: 'Sin correo', OMITIDA: 'Omitida', ERROR: 'Con problema' }[r.estado]}</span></td>
+                      <td><span className="gasto-pastilla" style={{ background: r.estado === 'ENVIADA' ? '#2f855a' : ['ERROR', 'FALLA', 'RECHAZADA'].includes(r.estado) ? '#c53030' : '#b7791f' }}>
+                        {{ ENVIADA: 'Enviada', YA_ENVIADA: 'Ya enviada', SIN_CORREO: 'Sin correo', OMITIDA: 'Omitida', RECHAZADA: 'Dirección rechazada', FALLA: 'No se pudo enviar', ERROR: 'Con problema' }[r.estado]}</span></td>
                       <td>{r.estado === 'ENVIADA' ? r.destinatario : r.mensaje}</td>
                     </tr>
                   ))}

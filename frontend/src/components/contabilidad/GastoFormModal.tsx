@@ -231,7 +231,7 @@ export default function GastoFormModal({
 
         {parecidos.length > 0 && (
           <div className="gasto-nota gasto-nota--aviso" role="status">
-            <strong>Se parece a un gasto ya registrado.</strong> Mismo proveedor y mismo total, con fecha cercana, pero otro número:
+            <strong>Se parece a un gasto ya registrado.</strong> Mismo proveedor y mismo total, con fecha dentro de 3 días antes o después, pero otro número:
             <ul>{parecidos.map((p) => <li key={p.id}>{p.numero} del {textoDia(p.fechaEmision)} por {dinero(p.total)}</li>)}</ul>
             Si es el mismo comprobante, no lo guardes dos veces; si es otro, puedes continuar.
           </div>
@@ -250,7 +250,7 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label htmlFor="gasto-proveedor">Proveedor *</label>
-            <SelectPropio id="gasto-proveedor" className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
+            <SelectPropio id="gasto-proveedor" buscable placeholderBusqueda="Buscar por nombre o RUC..." className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
               <option value="">{proveedores === null ? 'Cargando...' : 'Elegir proveedor...'}</option>
               {opciones.map((p) => <option key={p.id} value={p.id}>{`${p.razonSocial} · ${p.identificacion}`}</option>)}
             </SelectPropio>

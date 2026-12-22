@@ -32,3 +32,9 @@
 .sel-propio--largo { height: auto; align-items: flex-start; }
 .sel-propio--largo .sel-propio-t { white-space: normal; overflow: visible; text-overflow: clip; }
 .sel-propio--largo .sel-propio-flecha { margin-top: 3px; }
+
+/* Lista con buscador (proveedores, clientes): el cuadro de búsqueda queda fijo arriba mientras se desplaza la lista. */
+.sel-propio-buscar { position: sticky; top: -6px; z-index: 1; margin: -6px -6px 4px; padding: 8px 8px 6px; background: #fff; border-bottom: 1px solid #edf2f7; border-radius: 12px 12px 0 0; }
+.sel-propio-buscar input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--borde-input, #a0aec0); border-radius: 8px; font-family: inherit; font-size: 0.9rem; outline: none; background: #fff; }
+.sel-propio-buscar input:focus { border-color: var(--azul-claro, #12375f); box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.12); }
+.sel-propio-vacia { padding: 10px 12px; font-size: 0.88rem; color: #718096; }

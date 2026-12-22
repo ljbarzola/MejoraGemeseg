@@ -1,7 +1,7 @@
 import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Ban, DownloadCloud, Eye, FileCheck2, FileCode2, Hourglass, Inbox, ReceiptText, Wallet, X } from 'lucide-react';
+import { BarChart3, Ban, Pencil, DownloadCloud, Eye, FileCheck2, FileCode2, Hourglass, Inbox, ReceiptText, Wallet, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -106,7 +106,7 @@ export default function GastosPage() {
   const [xml, setXml] = useState<{ vista: VistaPreviaXml; archivo: File; proveedorId?: number } | null>(null);
   const [creandoProvXml, setCreandoProvXml] = useState<{ vista: VistaPreviaXml; archivo: File } | null>(null);
   const [viendo, setViendo] = useState<number | null>(null);
-  const [abrirAnular, setAbrirAnular] = useState(false);
+  const [abrirAnular, setAbrirAnular] = useState<'anular' | 'editar' | false>(false);
   const [pagando, setPagando] = useState<Gasto | null>(null);
   const [recarga, setRecarga] = useState(0);
 
@@ -208,8 +208,9 @@ export default function GastosPage() {
 
   const acciones = (g: Gasto): RowAction[] => [
     { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => { setAbrirAnular(false); setViendo(g.id); } },
+    ...(puedeEscribir && g.estado === 'REGISTRADO' ? [{ label: 'Editar', icon: <Pencil size={14} />, onClick: () => { setAbrirAnular('editar'); setViendo(g.id); } }] : []),
     ...(puedeEscribir && g.estado !== 'ANULADO' && g.saldo > 0 ? [{ label: 'Registrar pago', icon: <Wallet size={14} />, onClick: () => setPagando(g) }] : []),
-    ...(puedeEscribir && g.estado === 'REGISTRADO' ? [{ label: 'Anular', icon: <Ban size={14} />, danger: true, onClick: () => { setAbrirAnular(true); setViendo(g.id); } }] : []),
+    ...(puedeEscribir && g.estado === 'REGISTRADO' ? [{ label: 'Anular', icon: <Ban size={14} />, danger: true, onClick: () => { setAbrirAnular('anular'); setViendo(g.id); } }] : []),
   ];
 
   const nombreProveedorFiltro = proveedores.find((x) => x.id === proveedorFiltro)?.razonSocial;
@@ -246,7 +247,7 @@ export default function GastosPage() {
         <>
           <div style={{ marginTop: 16 }}>
             <KpiFila>
-              <Contador titulo="Gastado" valor={dinero(resumen.total)} color="#6b46c1" detalle={`${resumen.n} comprobantes, con IVA`} />
+              <Contador titulo="Gastado" valor={dinero(resumen.total)} color="#6b46c1" detalle={`${resumen.n} comprobantes, con IVA · sin descontar notas de crédito de proveedores`} />
               <Contador titulo="Subtotal (sin IVA)" valor={dinero(resumen.subtotal)} color="#2b6cb0" detalle={`IVA pagado ${dinero(resumen.iva)}`} />
               <Contador titulo="Por pagar" valor={dinero(resumen.saldo)} color="#b7791f" detalle="Saldo de lo que se ve" />
               <Contador titulo="Vencido" valor={dinero(resumen.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
@@ -378,7 +379,7 @@ export default function GastosPage() {
           onGuardado={(_g, _n, aviso) => { setXml(null); refrescar(aviso ?? 'Gasto importado del XML'); }} />
       )}
       {viendo !== null && (
-        <GastoDetalleModal gastoId={viendo} puedeEscribir={puedeEscribir} abrir={abrirAnular ? 'anular' : undefined} onClose={() => { setViendo(null); setAbrirAnular(false); }} onCambio={(msg) => refrescar(msg)} />
+        <GastoDetalleModal gastoId={viendo} puedeEscribir={puedeEscribir} abrir={abrirAnular || undefined} onClose={() => { setViendo(null); setAbrirAnular(false); }} onCambio={(msg) => refrescar(msg)} />
       )}
       {pagando && (
         <RegistrarPagoGastoModal gasto={pagando} onClose={() => setPagando(null)} onHecho={() => { setPagando(null); refrescar('Pago registrado'); }} />

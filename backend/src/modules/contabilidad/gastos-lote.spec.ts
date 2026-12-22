@@ -135,7 +135,8 @@ describe('Sugerencia de categoría por historial', () => {
     const s = sugerirDesdeHistorial([g('A', '', '01'), g('A', '', '02'), g('A', '', '01'), g('B', '', '01'), g('A', '', '01')], '');
     expect(s.categoria).toBe('A');
     expect(s.sustento).toBe('');
-    expect(s.motivo).toBe('Así se registraron 4 de sus últimos 5 gastos de este proveedor.');
+    expect(s.motivo).toContain('Así se registraron 4 de sus últimos 5 gastos de este proveedor.');
+    expect(s.motivo).toContain('El sustento no se sugiere porque no fue siempre el mismo');
   });
 
   it('con un solo gasto previo sugiere la categoría pero no el sustento', () => {
@@ -194,22 +195,44 @@ describe('GastosLoteService (con la base simulada)', () => {
     expect(filas.map((f) => f.estado)).toEqual(['NUEVO', 'ERROR', 'ERROR', 'ERROR']);
     expect(filas[0]).toMatchObject({ numero: buena.numero, total: buena.total, contraparteIdentificacion: '0990000000001', clave: buena.clave });
     expect(filas[0]!.factura).toMatchObject({ emisorId: 1, ajena: false, formaPago: 'CONTADO' });
-    expect(filas[1]!.mensaje).toContain('SRI no devolvió');
-    expect(filas[2]!.mensaje).toContain('No se pudo consultar al SRI');
+    expect(filas[1]!.mensaje).toContain('Reintentar');
+    expect(filas[1]!.mensaje).toBe(filas[2]!.mensaje); // un solo texto para «el SRI no respondió» y «no lo devolvió»
+    expect(filas[2]!.mensaje).toContain('El SRI no respondió');
     expect(filas[2]!.mensaje).not.toContain('500');
     expect(filas[3]!.mensaje).toContain('49 dígitos');
   });
 
-  it('marca como ajena la factura que no es de ninguna de tus empresas', async () => {
-    const { servicio, gastos } = armar();
+  it('una factura emitida a otro RUC no se crea como gasto: queda OTRO_RUC y anotada en «Por revisar»', async () => {
+    const { servicio, gastos, prisma } = armar();
     const f = facturaEjemplo({ fecha: '2026-12-02', secuencial: 31, comprador: '0999999999001' });
     gastos.vistaPreviaDatos.mockResolvedValueOnce({
-      avisos: ['Esta factura no está a nombre de ninguna de tus empresas.'], duplicado: null, proveedorExistente: null, emisorSugeridoId: null as never,
+      avisos: [], duplicado: null, proveedorExistente: null, emisorSugeridoId: null as never,
       formaPagoSugerida: 'CONTADO', fechaVencimientoSugerida: null, sugerencia: { categoria: '', centroCosto: '', sustento: '', motivo: '', n: 0 }, posiblesDuplicados: [], numero: f.numero,
     });
     servicio.consultar = async () => ({ estado: 'AUTORIZADO', numeroAutorizacion: f.clave, fechaAutorizacion: '', xml: f.xml });
-    const [fila] = await servicio.analizarClaves(1, [f.clave], 1);
-    expect(fila!.factura!.ajena).toBe(true);
+    const [fila] = await servicio.analizarClaves(1, [f.clave], 1, 9);
+    expect(fila!.estado).toBe('OTRO_RUC');
+    expect(fila!.mensaje).toContain('Emitida a otro RUC (0999999999001), no a esta empresa');
+    expect(fila!.factura).toBeUndefined();
+    const insertado = (prisma.$queryRaw.mock.calls as unknown[][]).some((c) => (c[0] as string[]).join('?').includes('INSERT INTO "ContabComprobanteRecibido"'));
+    expect(insertado).toBe(true);
+  });
+
+  it('una clave ya registrada muestra proveedor, número, fecha y total; las que fallan muestran el nombre del proveedor si ya existe', async () => {
+    const { servicio, prisma } = armar();
+    const conocida = claveEjemplo({ fecha: '2026-12-05', tipo: '01', ruc: '0990000000001', secuencial: 51 });
+    const rota = claveEjemplo({ fecha: '2026-12-06', tipo: '01', ruc: '0990000000001', secuencial: 52 });
+    const base = prisma.$queryRaw.getMockImplementation()!;
+    prisma.$queryRaw.mockImplementation(async (strings: TemplateStringsArray, ...v: unknown[]) => {
+      const sql = strings.join('?');
+      if (/FROM "ContabGasto" g LEFT JOIN "ContabProveedor"/.test(sql)) return [{ c: conocida, id: 7, numero: '001-001-000000051', fecha: '2026-12-05', total: 115, ident: '0990000000001', nombre: 'EJEMPLO PROVEEDOR S.A.' }];
+      if (/FROM "ContabProveedor" WHERE "companyId"/.test(sql)) return [{ identificacion: '0990000000001', razonSocial: 'EJEMPLO PROVEEDOR S.A.' }];
+      return base(strings, ...v);
+    });
+    servicio.consultar = async () => { throw new ConsultaSriError('x', 'HTTP 500'); };
+    const filas = await servicio.analizarClaves(1, [conocida, rota], 1);
+    expect(filas[0]).toMatchObject({ estado: 'DUPLICADO', numero: '001-001-000000051', total: 115, contraparteNombre: 'EJEMPLO PROVEEDOR S.A.', gastoId: 7 });
+    expect(filas[1]).toMatchObject({ estado: 'ERROR', contraparteNombre: 'EJEMPLO PROVEEDOR S.A.', numero: '001-001-000000052' });
   });
 
   it('rechaza más de 50 claves por vez', async () => {
@@ -252,5 +275,21 @@ describe('GastosLoteService (con la base simulada)', () => {
     const r = await servicio.confirmar(1, 9, [{ clave: f.clave }, { clave: rotas }, { clave: 'mala' }]);
     expect(r).toHaveLength(3);
     expect(r.every((x) => x.estado === 'ERROR')).toBe(true);
+  });
+});
+
+describe('sugerencia por el nombre del proveedor nuevo', () => {
+  const cats = { COMBUSTIBLE: 'Combustible y peajes', COMUNICACIONES: 'Telefonía e internet', OTROS: 'Otros' };
+  it('solo sugiere cuando el nombre es inequívoco y lo explica', () => {
+    const s = sugerirDesdeHistorial([], '', 'PRIMAX COMERCIAL DEL ECUADOR S.A.', cats);
+    expect(s).toMatchObject({ categoria: 'COMBUSTIBLE', origen: 'NOMBRE', sustento: '' });
+    expect(s.motivo).toContain('nombre del proveedor');
+    expect(sugerirDesdeHistorial([], '', 'COMERCIAL JUAN PEREZ', cats).categoria).toBe('');
+  });
+  it('con un solo gasto previo dice por qué no sugiere el sustento', () => {
+    const s = sugerirDesdeHistorial([{ categoria: 'COMBUSTIBLE', centroCosto: '', sustento: '01' }], '');
+    expect(s.categoria).toBe('COMBUSTIBLE');
+    expect(s.sustento).toBe('');
+    expect(s.motivo).toContain('Con un solo gasto previo no se sugiere el sustento');
   });
 });

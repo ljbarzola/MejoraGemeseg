@@ -340,7 +340,7 @@ function EnviarRecordatorioModal({ facturas, onClose, onHecho }: { facturas: Fac
             </div>
           )}
           <p style={{ margin: 0, fontSize: 12.5, color: '#718096' }}>
-            Sale desde la casilla de Contabilidad. La plantilla se cambia en <Link to="/contabilidad/configuracion?pestana=recordatorios">Configuración → Recordatorios de cobro</Link>.
+            Sale desde el correo de envío de Contabilidad (Configuración → Correo de envío). La plantilla se cambia en <Link to="/contabilidad/configuracion?pestana=recordatorios">Configuración → Recordatorios de cobro</Link>.
           </p>
         </>
       )}
