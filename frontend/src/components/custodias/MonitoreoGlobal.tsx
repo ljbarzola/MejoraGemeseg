@@ -31,9 +31,6 @@ function leerVistas(): Set<string> {
 function guardarVistas(v: Set<string>) {
   try { sessionStorage.setItem(CLAVE_VISTAS, JSON.stringify([...v])); } catch { /* sin almacenamiento: queda en memoria */ }
 }
-function leerMinimizada(): boolean {
-  try { return sessionStorage.getItem(CLAVE_MINIMIZADA) === '1'; } catch { return false; }
-}
 function guardarMinimizada(v: boolean) {
   try {
     if (v) sessionStorage.setItem(CLAVE_MINIMIZADA, '1');
@@ -55,7 +52,7 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
   const grupos = useMemo(() => agruparAlertas(alarmas), [alarmas]);
   const sonido = useEstadoSonido();
   const [, repintar] = useState(0);
-  const [minimizada, setMinimizadaEstado] = useState(leerMinimizada);
+  const [minimizada, setMinimizadaEstado] = useState(true); // 2026-12-22: la alarma entra como franja compacta; el detalle se abre con «Ver detalle»
   const vistas = useRef<Set<string>>(leerVistas());
   const [atendiendo, setAtendiendo] = useState<GrupoAlerta | null>(null);
   const [sinPermiso, setSinPermiso] = useState(false);
@@ -90,9 +87,8 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
       vistas.current = new Set([...siguen, ...ids]);
       guardarVistas(vistas.current);
     }
-    if (ids.size === 0) { if (minimizada) setMinimizada(false); return; }
-    // Estar en Monitoreo ya es haberlas visto: al salir quedan en la franja, no en el aviso grande.
-    if (enMonitoreo) { if (!minimizada) setMinimizada(true); } else if (hayNueva) setMinimizada(false);
+    // Ya no se abre sola en grande: antes cubría el Inicio entero. Siempre queda la franja y la sirena sigue sonando.
+    if (ids.size === 0 || enMonitoreo) { if (!minimizada) setMinimizada(true); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datos, grupos, enMonitoreo]);
 

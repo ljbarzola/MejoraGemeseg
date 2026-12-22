@@ -160,7 +160,7 @@ export default function ComplaintPublicConfigModal({ onClose }: Props) {
           ) : (
             <>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.9rem', fontWeight: 600, marginBottom: 6, cursor: 'pointer' }}>
-                <input type="checkbox" checked={config.enabled} onChange={toggle} disabled={busy || (config.otraEmpresaActiva && !config.enabled)} />
+                <input className="check-propio" type="checkbox" checked={config.enabled} onChange={toggle} disabled={busy || (config.otraEmpresaActiva && !config.enabled)} />
                 Recibir quejas por el formulario público
               </label>
               {config.otraEmpresaActiva && !config.enabled && (

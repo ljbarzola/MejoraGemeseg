@@ -267,7 +267,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                           placeholder={`Pregunta ${i + 1}`}
                           style={{ flex: 1, padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: '8px', fontSize: '0.85rem' }}
                         />
-                        <select
+                        <select className="select-propio"
                           value={q.type}
                           onChange={(e) => updateQuestion(i, { type: e.target.value as SurveyQuestionType })}
                           disabled={respuestas > 0 && tiposPermitidos.length === 1}
@@ -279,7 +279,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                           ))}
                         </select>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-                          <input type="checkbox" checked={q.required ?? true} onChange={(e) => updateQuestion(i, { required: e.target.checked })} /> Obligatoria
+                          <input className="check-propio" type="checkbox" checked={q.required ?? true} onChange={(e) => updateQuestion(i, { required: e.target.checked })} /> Obligatoria
                         </label>
                         {questions.length > 1 && (
                           <button
@@ -348,6 +348,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                   }}
                 >
                   <input
+                    className="check-propio"
                     type="checkbox"
                     checked={publicEnabled}
                     onChange={(e) => setPublicEnabled(e.target.checked)}
@@ -374,7 +375,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                       const respondio = yaRespondieron.has(u.id);
                       return (
                         <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', fontSize: '0.82rem', cursor: respondio ? 'default' : 'pointer' }}>
-                          <input type="checkbox" checked={selectedUserIds.has(u.id)} disabled={respondio} onChange={() => toggleUser(u.id)} />
+                          <input className="check-propio" type="checkbox" checked={selectedUserIds.has(u.id)} disabled={respondio} onChange={() => toggleUser(u.id)} />
                           {u.fullName} <span style={{ color: '#a0aec0' }}>({u.email})</span>
                           {respondio && <span style={{ color: '#718096', fontStyle: 'italic' }}>ya respondió</span>}
                         </label>

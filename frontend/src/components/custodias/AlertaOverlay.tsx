@@ -53,20 +53,20 @@ function Franja({ grupos, sonido, silenciadaHasta, onExpandir, onSilenciar, onRe
       <div className="monitoreo-franja-botones">
         {bloqueado && (
           <button type="button" className="monitoreo-franja-btn monitoreo-franja-btn--aviso" onClick={onDesbloquear}>
-            <VolumeX size={14} aria-hidden="true" /> Activar sonido
+            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Activar sonido</span>
           </button>
         )}
         <button type="button" className="monitoreo-franja-btn" onClick={onExpandir} title="Ver las alarmas en grande, con su botón «Atendido»">
-          <ChevronUp size={14} aria-hidden="true" /> Ver detalle
+          <ChevronUp size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Ver detalle</span>
         </button>
         <button type="button" className="monitoreo-franja-btn monitoreo-franja-btn--fuerte" onClick={onIrAMonitoreo}>
-          <MapPinned size={14} aria-hidden="true" /> Ir a Monitoreo
+          <MapPinned size={14} aria-hidden="true" /> Monitoreo
         </button>
         {silenciada ? (
-          <button type="button" className="monitoreo-franja-btn" onClick={onReactivar}><Volume2 size={14} aria-hidden="true" /> Reactivar sonido</button>
+          <button type="button" className="monitoreo-franja-btn" onClick={onReactivar}><Volume2 size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Reactivar sonido</span></button>
         ) : (
-          <button type="button" className="monitoreo-franja-btn" onClick={onSilenciar} title="La sirena calla 5 minutos; una alarma nueva la vuelve a activar">
-            <VolumeX size={14} aria-hidden="true" /> Silenciar 5 min
+          <button type="button" className="monitoreo-franja-btn" onClick={onSilenciar} title="La sirena calla 5 minutos; una alarma nueva la vuelve a activar" aria-label="Silenciar 5 minutos">
+            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta">Silenciar 5 min</span>
           </button>
         )}
       </div>
@@ -133,6 +133,13 @@ export default function AlertaOverlay({
 
   if (expandido) {
     return (
+      <>
+      {/* La franja sigue a la vista y el detalle se abre como un panel debajo (sin teñir ni tapar el Inicio). */}
+      <Franja
+        grupos={grupos} expandido={expandido} onExpandir={onExpandir} onMinimizar={onMinimizar} sonido={sonido}
+        silenciadaHasta={silenciadaHasta} onSilenciar={onSilenciar} onReactivar={onReactivar} onDesbloquear={onDesbloquear}
+        onAtender={onAtender} izquierdaMenu={izquierdaMenu} onIrAMonitoreo={onIrAMonitoreo}
+      />
       <div className="monitoreo-alarma-capa" role="alertdialog" aria-modal="false" aria-label={titulo}>
         <div className="monitoreo-alarma-tarjeta" ref={tarjetaRef} tabIndex={-1}>
           <div className="monitoreo-alarma-cabecera">
@@ -158,6 +165,7 @@ export default function AlertaOverlay({
           </div>
         </div>
       </div>
+      </>
     );
   }
 

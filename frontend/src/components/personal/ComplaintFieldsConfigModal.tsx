@@ -117,7 +117,7 @@ export default function ComplaintFieldsConfigModal({ onClose }: Props) {
                         <span style={{ marginLeft: '8px', fontSize: '0.72rem', color: '#a0aec0' }}>({TYPE_LABELS[f.type]})</span>
                       </div>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={f.required} onChange={() => handleToggleRequired(f)} /> Obligatorio
+                        <input className="check-propio" type="checkbox" checked={f.required} onChange={() => handleToggleRequired(f)} /> Obligatorio
                       </label>
                       <button onClick={() => handleDelete(f)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#cbd5e0' }}>
                         <Trash2 size={15} />
@@ -137,7 +137,7 @@ export default function ComplaintFieldsConfigModal({ onClose }: Props) {
                     placeholder="Nombre del campo (ej. Departamento)"
                     style={{ flex: '1 1 200px', padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: '8px', fontSize: '0.85rem' }}
                   />
-                  <select
+                  <select className="select-propio"
                     value={newType}
                     onChange={(e) => setNewType(e.target.value as 'TEXT' | 'NUMBER' | 'DATE')}
                     style={{ padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: '8px', fontSize: '0.85rem' }}
@@ -147,7 +147,7 @@ export default function ComplaintFieldsConfigModal({ onClose }: Props) {
                     <option value="DATE">Fecha</option>
                   </select>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', cursor: 'pointer' }}>
-                    <input type="checkbox" checked={newRequired} onChange={(e) => setNewRequired(e.target.checked)} /> Obligatorio
+                    <input className="check-propio" type="checkbox" checked={newRequired} onChange={(e) => setNewRequired(e.target.checked)} /> Obligatorio
                   </label>
                   <button className="btn-secondary" onClick={handleAdd} disabled={saving || !newLabel.trim()} style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                     <Plus size={14} /> Agregar

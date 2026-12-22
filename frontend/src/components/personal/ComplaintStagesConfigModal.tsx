@@ -207,7 +207,7 @@ export default function ComplaintStagesConfigModal({ onClose, onChanged }: Props
                         <Star size={16} fill={stage.isInitial ? '#d69e2e' : 'none'} />
                       </button>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '3px', fontSize: '0.72rem', color: '#718096', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                        <input type="checkbox" checked={stage.isFinal} onChange={() => handleToggleFinal(stage)} /> Final
+                        <input className="check-propio" type="checkbox" checked={stage.isFinal} onChange={() => handleToggleFinal(stage)} /> Final
                       </label>
                       <button onClick={() => handleMove(stage, -1)} disabled={idx === 0} style={{ background: 'none', border: 'none', cursor: idx === 0 ? 'default' : 'pointer', color: idx === 0 ? '#e2e8f0' : '#a0aec0' }}>
                         <ArrowUp size={14} />

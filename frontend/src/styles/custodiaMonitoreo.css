@@ -53,11 +53,13 @@
 /* Las ventanas que se abren desde la alarma (Atendido, aviso de permiso) quedan por encima de ella. */
 .monitoreo-capa-modal .modal-overlay { z-index: 2100 !important; }
 
+/* El detalle de la alarma es un panel bajo la franja (2026-12-22): ya no tiñe la pantalla ni bloquea el Inicio. */
 .monitoreo-alarma-capa {
-  position: fixed; inset: 0; z-index: 2000; padding: 24px;
-  display: flex; align-items: center; justify-content: center;
-  background: rgba(127, 29, 29, 0.55);
+  position: fixed; inset: 0; z-index: 2000; padding: calc(var(--franja-alarma-alto) + 8px) 16px 16px;
+  display: flex; align-items: flex-start; justify-content: flex-end;
+  background: transparent; pointer-events: none;
 }
+.monitoreo-alarma-capa .monitoreo-alarma-tarjeta { pointer-events: auto; max-height: calc(100vh - var(--franja-alarma-alto) - 32px); }
 .monitoreo-alarma-tarjeta {
   width: min(560px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column;
   background: #fff; border-radius: 16px; overflow: hidden; outline: none;
@@ -106,9 +108,17 @@
 .monitoreo-franja-btn--aviso:hover { background: #fefcbf; }
 body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-alto); }
 @media (max-width: 768px) {
-  .monitoreo-franja { left: 0; padding-left: 60px; }
+  /* En celular la franja es su propia fila arriba de todo; el botón del menú y la campana bajan debajo de ella. */
+  .monitoreo-franja { left: 0; padding: 0 10px; gap: 6px; }
   .monitoreo-franja-guias, .monitoreo-franja-btn--detalle { display: none; }
+  .monitoreo-franja-etiqueta { display: none; }
+  .monitoreo-franja-btn--fuerte .monitoreo-franja-etiqueta { display: inline; }
+  .monitoreo-franja-btn { padding: 0 8px; }
+  .monitoreo-franja-texto strong { font-size: 0.78rem; }
   body.monitoreo-franja-activa .main-content { padding-top: calc(56px + var(--franja-alarma-alto)); }
+  body.monitoreo-franja-activa .sidebar-fab { top: calc(var(--franja-alarma-alto) + 8px); }
+  body.monitoreo-franja-activa .campana-contenedor { top: calc(var(--franja-alarma-alto) + 8px) !important; }
+  .monitoreo-alarma-capa { padding-left: 8px; padding-right: 8px; justify-content: center; }
 }
 @media print { .monitoreo-franja { display: none; } body.monitoreo-franja-activa .main-content { padding-top: 0; } }
 

@@ -9,6 +9,10 @@ export interface AppNotification {
   link: string | null;
   leida: boolean;
   createdAt: string;
+  /** Filas que el servidor juntó en este aviso (avisos idénticos repetidos); marcarlas leídas juntas. */
+  ids?: number[];
+  /** Cuántas veces se avisó lo mismo. */
+  cantidad?: number;
 }
 
 export const getNotifications = (): Promise<AppNotification[]> =>
@@ -19,6 +23,9 @@ export const getUnreadNotificationsCount = (): Promise<{ count: number }> =>
 
 export const markNotificationRead = (id: number): Promise<AppNotification> =>
   api.patch(`/notifications/${id}/read`).then((r) => r.data);
+
+export const markNotificationsRead = (ids: number[]): Promise<{ ok: true }> =>
+  api.patch('/notifications/read-many', { ids }).then((r) => r.data);
 
 export const markAllNotificationsRead = (): Promise<{ ok: true }> =>
   api.patch('/notifications/read-all').then((r) => r.data);

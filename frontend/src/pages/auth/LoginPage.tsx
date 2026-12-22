@@ -1,19 +1,22 @@
 import { useState, useEffect } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate } from 'react-router-dom';
 import { login as loginService, saveAuth, requestPasswordReset, confirmPasswordReset, SESSION_EXPIRED_FLAG } from '../../services/auth.service';
 import { cachedThemeForDomain, useCompany } from '../../contexts/ThemeContext';
+import PasswordInput from '../../components/common/PasswordInput';
 
 const loginSchema = z.object({
   email: z
     .string()
     .min(1, 'El correo es requerido')
     .email('Formato de correo inválido'),
+  // Solo se pide que no esté vacía: el largo mínimo (8) rige al crear o cambiar una clave, no al entrar (hay claves
+  // antiguas más cortas que deben seguir entrando).
   password: z
     .string()
-    .min(6, 'La contraseña debe tener al menos 6 caracteres'),
+    .min(1, 'Escribe tu contraseña'),
 });
 
 type LoginForm = z.infer<typeof loginSchema>;
@@ -64,6 +67,7 @@ export default function LoginPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     formState: { errors },
@@ -120,6 +124,14 @@ export default function LoginPage() {
     e.preventDefault();
     setForgotError('');
     setForgotMsg('');
+    if (!/^\S+@\S+\.\S+$/.test(forgotEmail.trim())) {
+      setForgotError('Escribe un correo válido, por ejemplo nombre@empresa.com');
+      return;
+    }
+    if (forgotPaso === 'CONFIRMAR' && forgotCode.length !== 6) {
+      setForgotError('Escribe el código de 6 dígitos que te enviamos');
+      return;
+    }
     setForgotLoading(true);
     try {
       if (forgotPaso === 'PEDIR_CODIGO') {
@@ -185,7 +197,7 @@ export default function LoginPage() {
 
         {!showForgot ? (
           <>
-            <form onSubmit={handleSubmit(onSubmit)} className="auth-form">
+            <form onSubmit={handleSubmit(onSubmit)} className="auth-form" noValidate>
               {sessionExpired && !serverError && (
                 <div className="auth-info-banner">Tu sesión expiró. Vuelve a iniciar sesión para continuar.</div>
               )}
@@ -209,12 +221,21 @@ export default function LoginPage() {
 
               <div className="form-group">
                 <label htmlFor="password">Contraseña</label>
-                <input
-                  id="password"
-                  type="password"
-                  placeholder="Mínimo 6 caracteres"
-                  {...register('password')}
-                  className={errors.password ? 'input-error' : ''}
+                <Controller
+                  name="password"
+                  control={control}
+                  defaultValue=""
+                  render={({ field }) => (
+                    <PasswordInput
+                      id="password"
+                      autoComplete="current-password"
+                      placeholder="Tu contraseña"
+                      value={field.value}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      className={errors.password ? 'input-error' : ''}
+                    />
+                  )}
                 />
                 {errors.password && (
                   <span className="field-error">{errors.password.message}</span>
@@ -249,7 +270,7 @@ export default function LoginPage() {
               </div>
             )}
 
-            <form onSubmit={handleForgotSubmit} className="auth-form">
+            <form onSubmit={handleForgotSubmit} className="auth-form" noValidate>
               <div className="form-group">
                 <label htmlFor="forgot-email">Correo electrónico</label>
                 <input
@@ -259,7 +280,6 @@ export default function LoginPage() {
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
                   disabled={forgotPaso === 'CONFIRMAR'}
-                  required
                 />
               </div>
 
@@ -277,7 +297,6 @@ export default function LoginPage() {
                       value={forgotCode}
                       onChange={(e) => setForgotCode(e.target.value.replace(/\D/g, ''))}
                       style={{ letterSpacing: '0.35em', fontSize: '1.15rem', textAlign: 'center', fontFamily: 'monospace' }}
-                      required
                       autoFocus
                     />
                     <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>
@@ -287,14 +306,12 @@ export default function LoginPage() {
 
                   <div className="form-group">
                     <label htmlFor="forgot-password">Nueva contraseña</label>
-                    <input
+                    <PasswordInput
                       id="forgot-password"
-                      type="password"
+                      autoComplete="new-password"
                       placeholder="Mínimo 8 caracteres"
                       value={forgotPassword2}
                       onChange={(e) => setForgotPassword2(e.target.value)}
-                      minLength={8}
-                      required
                     />
                   </div>
                 </>

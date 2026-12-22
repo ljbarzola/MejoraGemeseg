@@ -189,6 +189,68 @@ export default function SurveyManagementPage() {
   );
 
   if (!canManage) return null;
+  // Las acciones de una encuesta: las usan la tabla (escritorio) y las tarjetas (celular).
+  const accionesDe = (s: Survey) => [
+                  {
+                    label: 'Editar encuesta',
+                    icon: <Pencil size={14} />,
+                    hint: s.status === 'DRAFT'
+                      ? 'Cambia preguntas, destinatarios o enlace'
+                      : 'Los cambios aplican a quien responda desde ahora',
+                    onClick: () => setEditId(s.id),
+                  },
+                  ...(s.status === 'DRAFT'
+                    ? [{
+                        label: 'Publicar encuesta',
+                        icon: <Send size={14} />,
+                        hint: 'Recién ahí empieza a recibir respuestas',
+                        onClick: () => publicar(s),
+                      }]
+                    : []),
+                  ...(s.publicEnabled && s.publicToken
+                    ? [{
+                        label: 'Copiar enlace público',
+                        icon: <Copy size={14} />,
+                        hint: 'Para compartirlo con quien no tiene cuenta',
+                        onClick: () => copiarEnlace(s),
+                      }]
+                    : []),
+                  ...(s.status === 'PUBLISHED'
+                    ? [{
+                        label: s.publicEnabled ? 'Desactivar enlace público' : 'Activar enlace público',
+                        icon: <LinkIcon size={14} />,
+                        hint: s.publicEnabled
+                          ? 'Quien ya lo tenga dejará de poder responder'
+                          : 'Permite responder sin cuenta ni contraseña',
+                        onClick: () => cambiarEnlace(s, !s.publicEnabled),
+                      }]
+                    : []),
+                  ...(s.status === 'PUBLISHED'
+                    ? [{
+                        label: 'Cerrar encuesta',
+                        icon: <Lock size={14} />,
+                        hint: 'Deja de aceptar respuestas, conserva las recibidas',
+                        onClick: () => handleClose(s),
+                      }]
+                    : []),
+                  ...(s.status === 'CLOSED'
+                    ? [{
+                        label: 'Volver a abrir',
+                        icon: <Unlock size={14} />,
+                        hint: 'Vuelve a aceptar respuestas. Las ya recibidas se quedan',
+                        onClick: () => { setCerrarError(''); setConfirmandoReabrir(s); },
+                      }]
+                    : []),
+                  ...((s._count?.responses ?? 0) === 0
+                    ? [{
+                        label: 'Eliminar encuesta',
+                        icon: <Trash2 size={14} />,
+                        danger: true,
+                        onClick: () => handleDelete(s),
+                      }]
+                    : []),
+  ];
+
   if (loading) return <div className="loading-state">Cargando encuestas...</div>;
 
   return (
@@ -243,7 +305,8 @@ export default function SurveyManagementPage() {
         {surveys.length === 0 ? (
           <div className="empty-state">No hay encuestas creadas todavía.</div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <>
+          <div className="tasks-table-wrapper solo-escritorio">
             <table className="tasks-table resizable-table" ref={tablaRef}>
               <thead>
                 <tr>
@@ -313,66 +376,7 @@ export default function SurveyManagementPage() {
                         </button>
                         <RowActionsMenu
                           label={`Más acciones de "${s.title}"`}
-                          actions={[
-                            {
-                              label: 'Editar encuesta',
-                              icon: <Pencil size={14} />,
-                              hint: s.status === 'DRAFT'
-                                ? 'Cambia preguntas, destinatarios o enlace'
-                                : 'Los cambios aplican a quien responda desde ahora',
-                              onClick: () => setEditId(s.id),
-                            },
-                            ...(s.status === 'DRAFT'
-                              ? [{
-                                  label: 'Publicar encuesta',
-                                  icon: <Send size={14} />,
-                                  hint: 'Recién ahí empieza a recibir respuestas',
-                                  onClick: () => publicar(s),
-                                }]
-                              : []),
-                            ...(s.publicEnabled && s.publicToken
-                              ? [{
-                                  label: 'Copiar enlace público',
-                                  icon: <Copy size={14} />,
-                                  hint: 'Para compartirlo con quien no tiene cuenta',
-                                  onClick: () => copiarEnlace(s),
-                                }]
-                              : []),
-                            ...(s.status === 'PUBLISHED'
-                              ? [{
-                                  label: s.publicEnabled ? 'Desactivar enlace público' : 'Activar enlace público',
-                                  icon: <LinkIcon size={14} />,
-                                  hint: s.publicEnabled
-                                    ? 'Quien ya lo tenga dejará de poder responder'
-                                    : 'Permite responder sin cuenta ni contraseña',
-                                  onClick: () => cambiarEnlace(s, !s.publicEnabled),
-                                }]
-                              : []),
-                            ...(s.status === 'PUBLISHED'
-                              ? [{
-                                  label: 'Cerrar encuesta',
-                                  icon: <Lock size={14} />,
-                                  hint: 'Deja de aceptar respuestas, conserva las recibidas',
-                                  onClick: () => handleClose(s),
-                                }]
-                              : []),
-                            ...(s.status === 'CLOSED'
-                              ? [{
-                                  label: 'Volver a abrir',
-                                  icon: <Unlock size={14} />,
-                                  hint: 'Vuelve a aceptar respuestas. Las ya recibidas se quedan',
-                                  onClick: () => { setCerrarError(''); setConfirmandoReabrir(s); },
-                                }]
-                              : []),
-                            ...((s._count?.responses ?? 0) === 0
-                              ? [{
-                                  label: 'Eliminar encuesta',
-                                  icon: <Trash2 size={14} />,
-                                  danger: true,
-                                  onClick: () => handleDelete(s),
-                                }]
-                              : []),
-                          ]}
+                          actions={accionesDe(s)}
                         />
                       </div>
                     </td>
@@ -381,6 +385,34 @@ export default function SurveyManagementPage() {
               </tbody>
             </table>
           </div>
+          {/* Celular: cada encuesta es una tarjeta con su estado, sus respuestas y «Resultados». */}
+          <div className="tarjetas-movil solo-movil">
+            {filasOrdenadas.length === 0 && <div className="tarjeta-movil-vacia">Ninguna encuesta coincide con estos filtros.</div>}
+            {filasOrdenadas.map((s) => (
+              <div key={s.id} className="tarjeta-movil">
+                <div className="tarjeta-movil-cab">
+                  <div className="tarjeta-movil-titulo">{s.title}</div>
+                  <RowActionsMenu label={`Más acciones de "${s.title}"`} actions={accionesDe(s)} />
+                </div>
+                {s.description && <div className="tarjeta-movil-sub">{s.description}</div>}
+                <div className="tarjeta-movil-fichas">
+                  <span className="status-badge" style={{ background: STATUS_COLOR[s.status].bg, color: STATUS_COLOR[s.status].fg }}>{STATUS_LABEL[s.status]}</span>
+                  {(s._count?.recipients ?? 0) > 0 && <span className="status-badge" style={{ background: '#e2e8f0', color: '#475569', fontSize: '0.7rem' }}>App</span>}
+                  {s.publicEnabled && <span className="status-badge" style={{ background: '#bee3f8', color: '#2b6cb0', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Link2 size={11} /> Enlace</span>}
+                </div>
+                <dl className="tarjeta-movil-datos">
+                  {(s._count?.recipients ?? 0) > 0 && <><dt>Por la app</dt><dd>{s.recipientsResponded ?? 0} de {s._count?.recipients}</dd></>}
+                  {s.publicEnabled && <><dt>Por enlace</dt><dd>{s.publicResponses ?? 0}</dd></>}
+                </dl>
+                <div className="tarjeta-movil-acciones">
+                  <button className="btn-secondary" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => setResultsId(s.id)}>
+                    <BarChart3 size={14} /> Resultados
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </div>
 

@@ -294,7 +294,7 @@ export default function ProfilePage() {
                       </td>
                       <td>
                         <select
-                          className="filter-select"
+                          className="filter-select select-propio"
                           aria-label={`Cómo recibir: ${t.titulo}`}
                           value={avisosCorreo[t.clave] ? 'correo' : 'app'}
                           disabled={guardandoAviso !== null}

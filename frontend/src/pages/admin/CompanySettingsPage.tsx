@@ -192,7 +192,7 @@ export default function CompanySettingsPage() {
         {error && <div className="auth-error-banner">{error}</div>}
         {success && <div style={{ padding: '12px 16px', background: '#dcfce7', color: '#166534', borderRadius: 8, marginBottom: 16 }}>{success}</div>}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
+        <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Logo</h3>
             <input
@@ -300,7 +300,7 @@ export default function CompanySettingsPage() {
           <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 16px' }}>
             Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) cuando la plantilla tiene las variables «RUC de la empresa» o «Representante legal».
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+          <div className="mi-empresa-cols mi-empresa-cols--legal" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             <div className="form-group">
               <label>RUC</label>
               <input
@@ -344,7 +344,7 @@ export default function CompanySettingsPage() {
           <CorreoEnvioPanel sinMarco />
         </div>
 
-        <div style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <div className="mi-empresa-acciones" style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button className="btn-secondary" onClick={() => navigate('/dashboard')}>
             {soloLectura ? 'Volver' : 'Cancelar'}
           </button>

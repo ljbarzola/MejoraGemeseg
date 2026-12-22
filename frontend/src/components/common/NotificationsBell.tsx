@@ -5,6 +5,7 @@ import {
   getNotifications,
   getUnreadNotificationsCount,
   markNotificationRead,
+  markNotificationsRead,
   markAllNotificationsRead,
   type AppNotification,
 } from '../../services/notifications.service';
@@ -21,6 +22,19 @@ function tiempoRelativo(iso: string): string {
   return `hace ${Math.floor(horas / 24)} d`;
 }
 
+/** Hoy / Ayer / Antes, por día calendario del navegador (Ecuador para quien lo usa). */
+function grupoDeDia(iso: string): 'Hoy' | 'Ayer' | 'Antes' {
+  const d = new Date(iso);
+  const hoy = new Date();
+  const inicio = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const dif = Math.round((inicio(hoy) - inicio(d)) / 86_400_000);
+  if (dif <= 0) return 'Hoy';
+  if (dif === 1) return 'Ayer';
+  return 'Antes';
+}
+
+const POR_PAGINA = 12;
+
 // No hay WebSockets en el repo: el conteo de no leídas se refresca con un
 // poll simple cada minuto, y la lista completa se pide solo al abrir el
 // desplegable (evita pedirla de más).
@@ -30,6 +44,7 @@ export default function NotificationsBell() {
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(false);
+  const [visibles, setVisibles] = useState(POR_PAGINA);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const refreshUnread = useCallback(() => {
@@ -56,6 +71,7 @@ export default function NotificationsBell() {
     const next = !open;
     setOpen(next);
     if (next) {
+      setVisibles(POR_PAGINA);
       setLoading(true);
       getNotifications().then(setItems).finally(() => setLoading(false));
     }
@@ -64,7 +80,9 @@ export default function NotificationsBell() {
   const handleItemClick = async (n: AppNotification) => {
     if (!n.leida) {
       try {
-        await markNotificationRead(n.id);
+        // Un aviso repetido junta varias filas: se marcan todas juntas.
+        if (n.ids && n.ids.length > 1) await markNotificationsRead(n.ids);
+        else await markNotificationRead(n.id);
         setItems((prev) => prev.map((i) => (i.id === n.id ? { ...i, leida: true } : i)));
         setUnread((c) => Math.max(0, c - 1));
       } catch { /* no bloquea la navegación si falla */ }
@@ -82,7 +100,7 @@ export default function NotificationsBell() {
   };
 
   return (
-    <div ref={containerRef} style={{ position: 'fixed', top: '10px', right: '14px', zIndex: 'var(--z-notif-btn)' }}>
+    <div ref={containerRef} className="campana-contenedor" style={{ position: 'fixed', top: '10px', right: '14px', zIndex: 'var(--z-notif-btn)' }}>
       <button
         onClick={handleToggle}
         title="Notificaciones"
@@ -106,43 +124,57 @@ export default function NotificationsBell() {
       </button>
 
       {open && (
-        <div style={{
-          position: 'absolute', top: '52px', right: 0, width: '340px', maxHeight: '420px', overflowY: 'auto',
-          background: 'white', borderRadius: '10px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', border: '1px solid #e2e8f0',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', borderBottom: '1px solid #f1f5f9' }}>
-            <strong style={{ fontSize: '0.85rem', color: 'var(--azul-oscuro)' }}>Notificaciones</strong>
+        <div className="campana-panel" role="dialog" aria-label="Notificaciones">
+          <div className="campana-cabecera">
+            <strong>Notificaciones</strong>
             {unread > 0 && (
-              <button onClick={handleMarkAll} style={{ background: 'none', border: 'none', color: 'var(--azul-oscuro)', fontSize: '0.72rem', cursor: 'pointer', padding: 0 }}>
+              <button type="button" onClick={handleMarkAll} className="campana-marcar">
                 Marcar todas como leídas
               </button>
             )}
           </div>
 
           {loading ? (
-            <div style={{ padding: '18px', textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem' }}>Cargando...</div>
+            <div className="campana-vacio">Cargando...</div>
           ) : items.length === 0 ? (
-            <div style={{ padding: '18px', textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem' }}>Sin notificaciones.</div>
+            <div className="campana-vacio">Sin notificaciones.</div>
           ) : (
-            items.map((n) => (
-              <div
-                key={n.id}
-                onClick={() => handleItemClick(n)}
-                style={{
-                  padding: '10px 14px', borderBottom: '1px solid #f1f5f9', cursor: 'pointer',
-                  background: n.leida ? 'white' : '#eff6ff',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
-                  {!n.leida && <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#2563eb', marginTop: '5px', flexShrink: 0 }} />}
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#1e293b' }}>{n.title}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#4a5568', marginTop: '2px' }}>{n.message}</div>
-                    <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '4px' }}>{tiempoRelativo(n.createdAt)}</div>
+            <>
+              {(['Hoy', 'Ayer', 'Antes'] as const).map((grupo) => {
+                const delGrupo = items.slice(0, visibles).filter((n) => grupoDeDia(n.createdAt) === grupo);
+                if (delGrupo.length === 0) return null;
+                return (
+                  <div key={grupo}>
+                    <div className="campana-grupo">{grupo}</div>
+                    {delGrupo.map((n) => (
+                      <div
+                        key={n.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => handleItemClick(n)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleItemClick(n); } }}
+                        className={`campana-item${n.leida ? '' : ' sin-leer'}`}
+                      >
+                        {!n.leida && <span className="campana-punto" />}
+                        <div className="campana-item-texto">
+                          <div className="campana-item-titulo">
+                            {n.title}
+                            {(n.cantidad ?? 1) > 1 && <span className="campana-contador" title="Veces que se avisó lo mismo">×{n.cantidad}</span>}
+                          </div>
+                          <div className="campana-item-mensaje">{n.message}</div>
+                          <div className="campana-item-hora">{tiempoRelativo(n.createdAt)}</div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              </div>
-            ))
+                );
+              })}
+              {items.length > visibles && (
+                <button type="button" className="campana-ver-mas" onClick={() => setVisibles((v) => v + POR_PAGINA)}>
+                  Ver más ({items.length - visibles})
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

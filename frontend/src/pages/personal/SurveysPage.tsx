@@ -165,7 +165,7 @@ export default function SurveysPage() {
                     <div>
                       {(q.options || []).map((opt) => (
                         <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', padding: '4px 0', cursor: 'pointer' }}>
-                          <input type="radio" name={`q-${q.id}`} checked={answers[q.id] === opt} onChange={() => setAnswer(q.id, opt)} />
+                          <input className="radio-propio" type="radio" name={`q-${q.id}`} checked={answers[q.id] === opt} onChange={() => setAnswer(q.id, opt)} />
                           {opt}
                         </label>
                       ))}
@@ -176,6 +176,7 @@ export default function SurveysPage() {
                       {(q.options || []).map((opt) => (
                         <label key={opt} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem', padding: '4px 0', cursor: 'pointer' }}>
                           <input
+                            className="check-propio"
                             type="checkbox"
                             checked={Array.isArray(answers[q.id]) && (answers[q.id] as string[]).includes(opt)}
                             onChange={() => toggleMultiOption(q.id, opt)}

@@ -405,7 +405,7 @@ export default function ComplaintsManagementPage() {
                 <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #f1f5f9' }}>
                   <div className="form-group">
                     <label>Mover a otra etapa</label>
-                    <select value={etapaDestino} onChange={(e) => setEtapaDestino(e.target.value)}>
+                    <select className="select-propio" value={etapaDestino} onChange={(e) => setEtapaDestino(e.target.value)}>
                       <option value="">Elige una etapa</option>
                       {stages.filter((s) => s.key !== detail.status).map((s) => (
                         <option key={s.key} value={s.key}>{s.label}</option>

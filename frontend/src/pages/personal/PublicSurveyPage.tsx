@@ -218,6 +218,7 @@ export default function PublicSurveyPage() {
                 q.options.map((opt) => (
                   <label key={opt} style={optionStyle}>
                     <input
+                      className="radio-propio"
                       type="radio"
                       name={`q-${q.id}`}
                       checked={answers[q.id] === opt}
@@ -230,6 +231,7 @@ export default function PublicSurveyPage() {
                 q.options.map((opt) => (
                   <label key={opt} style={optionStyle}>
                     <input
+                      className="check-propio"
                       type="checkbox"
                       checked={Array.isArray(answers[q.id]) && (answers[q.id] as string[]).includes(opt)}
                       onChange={() => toggleMultiOption(q.id, opt)}

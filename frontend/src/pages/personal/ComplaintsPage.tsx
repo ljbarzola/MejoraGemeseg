@@ -94,7 +94,7 @@ export default function ComplaintsPage() {
             )}
 
             <label className={`buzon-anonimo ${isAnonymous ? 'buzon-anonimo--on' : ''}`}>
-              <input type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} />
+              <input className="check-propio" type="checkbox" checked={isAnonymous} onChange={(e) => setIsAnonymous(e.target.checked)} />
               {isAnonymous ? <EyeOff size={18} /> : <Eye size={18} />}
               <span>
                 <strong>Enviar de forma anónima</strong>
