@@ -96,7 +96,7 @@ const ARCHIVO_EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg',
 const CLAVE_TABLA_CANDIDATOS = 'reclutamiento-candidatos';
 const COLUMNAS_CANDIDATOS = [
   { key: 'cedula', label: 'Cédula' },
-  { key: 'puesto', label: 'Puesto aplicado' },
+  { key: 'puesto', label: 'Vacante' },
   { key: 'documentos', label: 'Documentos' },
   { key: 'estado', label: 'Estado' },
   { key: 'siguiente', label: 'Qué sigue' },
@@ -407,6 +407,8 @@ function siguientePaso(c: Candidate): { texto: string; color: string } {
 }
 
 function EstadoCandidato({ c }: { c: Candidate }) {
+  // Documentos obligatorios que todavía no ha subido.
+  const faltan = (c.slots || []).filter((s) => s.obligatorio && !s.driveFileId).length;
   if (c.documentosRechazados > 0) {
     return (
       <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -415,10 +417,10 @@ function EstadoCandidato({ c }: { c: Candidate }) {
     );
   }
   if (c.documentosPendientesRevision > 0) {
-    return <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>{c.documentosPendientesRevision} por revisar</span>;
+    return <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>Revisar {c.documentosPendientesRevision}{faltan > 0 ? ` · faltan ${faltan}` : ''}</span>;
   }
   if ((c.archivosRequeridos || []).length === 0) {
-    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Sin documentos</span>;
+    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>No requiere documentos</span>;
   }
   if (c.completitudPercent === 100) {
     return <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Completo</span>;
@@ -698,7 +700,7 @@ export default function ReclutamientoPage() {
     e.preventDefault();
     setPuestoError('');
     if (!nuevoPuesto.trim()) {
-      setPuestoError('El nombre del puesto es obligatorio.');
+      setPuestoError('El nombre de la vacante es obligatorio.');
       return;
     }
 
@@ -716,7 +718,7 @@ export default function ReclutamientoPage() {
       resetForm();
       loadPositions();
     } catch (err: any) {
-      setPuestoError(err.response?.data?.message || 'Error al guardar el puesto.');
+      setPuestoError(err.response?.data?.message || 'No se pudo guardar la vacante. Inténtalo de nuevo.');
     } finally {
       setSavingPuesto(false);
     }
@@ -727,7 +729,7 @@ export default function ReclutamientoPage() {
     setPuestoError('');
     if (!editingPosition) return;
     if (!nuevoPuesto.trim()) {
-      setPuestoError('El nombre del puesto es obligatorio.');
+      setPuestoError('El nombre de la vacante es obligatorio.');
       return;
     }
 
@@ -747,7 +749,7 @@ export default function ReclutamientoPage() {
       loadPositions();
       if (result?.driveWarning) setSyncError(result.driveWarning);
     } catch (err: any) {
-      setPuestoError(err.response?.data?.message || 'Error al actualizar el puesto.');
+      setPuestoError(err.response?.data?.message || 'No se pudo actualizar la vacante. Inténtalo de nuevo.');
     } finally {
       setSavingPuesto(false);
     }
@@ -1148,7 +1150,7 @@ export default function ReclutamientoPage() {
   const cf = useColumnFilters<Candidate>(candidatos, [
     { key: 'candidato', etiqueta: 'Candidato', tipo: 'texto', getValue: (c) => c.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
-    { key: 'puesto', etiqueta: 'Puesto aplicado', tipo: 'valores', vacio: 'Sin puesto', getValues: (c) => c.puestoAplicado },
+    { key: 'puesto', etiqueta: 'Vacante', tipo: 'valores', vacio: 'Sin vacante', getValues: (c) => c.puestoAplicado },
     { key: 'documentos', etiqueta: 'Documentos (% completo)', tipo: 'numero', getValue: (c) => c.completitudPercent, formato: (n) => `${n}%` },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['RECHAZADOS', 'POR_REVISAR', 'COMPLETO', 'SIN_ESTADO'],
@@ -1251,7 +1253,7 @@ export default function ReclutamientoPage() {
               style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }}
               onClick={() => { resetForm(); setEditingPosition(null); setShowPuestoModal(true); }}
             >
-              <Plus size={15} /> Nueva Vacante
+              <Plus size={15} /> Nueva vacante
             </button>
           </div>
         </div>
@@ -1265,7 +1267,7 @@ export default function ReclutamientoPage() {
         ) : visiblePuestos.length === 0 ? (
           <div className="empty-state">
             {puestos.length === 0 ? (
-              <>No hay puestos creados. Haz clic en <strong>"+ Nueva Vacante"</strong> para publicar uno.</>
+              <>Todavía no hay vacantes. Haz clic en <strong>«Nueva vacante»</strong> para crear la primera.</>
             ) : (
               'No hay vacantes abiertas. Activa "Mostrar cerradas" para ver las anteriores.'
             )}
@@ -1402,7 +1404,7 @@ export default function ReclutamientoPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
               type="text"
-              placeholder="Buscar por nombre, cédula o puesto..."
+              placeholder="Buscar por nombre, cédula o vacante..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{ padding: '8px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.85rem', width: '280px' }}
@@ -1506,7 +1508,7 @@ export default function ReclutamientoPage() {
                         case 'cedula': return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>;
                         case 'puesto': return (
                           <td key={k}>
-                            <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle' }} title={c.puestoAplicado}>
+                            <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere', lineHeight: 1.3, verticalAlign: 'middle' }} title={c.puestoAplicado}>
                               {c.puestoAplicado}
                             </span>
                           </td>
@@ -1567,8 +1569,8 @@ export default function ReclutamientoPage() {
           <div className="modal" style={{ maxWidth: '720px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3>Expediente del Candidato</h3>
-                <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>Puesto: <strong>{selectedCandidate.puestoAplicado}</strong></p>
+                <h3>Expediente de {selectedCandidate.nombre}</h3>
+                <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>Vacante: <strong>{selectedCandidate.puestoAplicado}</strong></p>
               </div>
               <button type="button" className="modal-close" onClick={intentarCerrarCandidato}>
                 <X size={16} />
@@ -1728,7 +1730,7 @@ export default function ReclutamientoPage() {
                 {/* LISTA DE ARCHIVOS SOLICITADOS: SUBIDO + VALIDADO POR RRHH */}
                 <div>
                   <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--azul-oscuro)', flexWrap: 'wrap' }}>
-                    <FolderOpen size={15} /> {(selectedCandidate.archivosRequeridos?.length ?? 0) > 0 ? `Documentos que pide el puesto (${selectedCandidate.archivosRequeridos.length})` : 'Documentos que pide el puesto'}
+                    <FolderOpen size={15} /> {(selectedCandidate.archivosRequeridos?.length ?? 0) > 0 ? `Documentos que pide la vacante (${selectedCandidate.archivosRequeridos.length})` : 'Documentos que pide la vacante'}
                     {loadingReviews && <span style={{ fontWeight: 400, fontSize: '0.75rem', color: '#a0aec0' }}>cargando validaciones...</span>}
                     {canWrite('RRHH') && (
                       ((selectedCandidate.slots || []).some((s) => s.driveFileId) ||
@@ -1755,7 +1757,7 @@ export default function ReclutamientoPage() {
                   )}
 
                   {!selectedCandidate.archivosRequeridos?.length ? (
-                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Este puesto no pide documentos.</p>
+                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Esta vacante no pide documentos.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
@@ -1966,7 +1968,7 @@ export default function ReclutamientoPage() {
           message={
             selectedCandidate.tipoContratacion === 'ADMINISTRATIVO'
               ? `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Personal Administrativo, renombrándola a "${selectedCandidate.nombre}" (solo apellidos y nombres; el puesto queda guardado en su ficha), y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
-              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (carpeta "Sin Asignar", hasta que le asignes su lugar de trabajo) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
+              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (todavía sin lugar de trabajo asignado) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
           }
           confirmLabel="Sí, marcar como contratado"
           onConfirm={confirmarContratar}
@@ -2072,7 +2074,7 @@ export default function ReclutamientoPage() {
         <div className="modal-overlay" onClick={intentarCerrarPuesto}>
           <div className="modal modal-lg" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editingPosition ? 'Editar Puesto / Vacante' : 'Crear Puesto / Vacante'}</h3>
+              <h3>{editingPosition ? 'Editar vacante' : 'Nueva vacante'}</h3>
               <button type="button" className="modal-close" onClick={intentarCerrarPuesto}>
                 <X size={16} />
               </button>
@@ -2086,8 +2088,8 @@ export default function ReclutamientoPage() {
 
                 <div className="vac-dos">
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label>Nombre del puesto *</label>
-                    <input type="text" value={nuevoPuesto} onChange={(e) => setNuevoPuesto(e.target.value)} placeholder="Ej: Guardia de Seguridad" aria-label="Nombre del puesto" />
+                    <label>Nombre de la vacante *</label>
+                    <input type="text" value={nuevoPuesto} onChange={(e) => setNuevoPuesto(e.target.value)} placeholder="Ej: Guardia de Seguridad" aria-label="Nombre de la vacante" />
                   </div>
                   <div className="form-group vac-estado">
                     <label>Estado</label>
@@ -2113,7 +2115,7 @@ export default function ReclutamientoPage() {
 
                 <div className="form-group">
                   <label>Descripción</label>
-                  <textarea value={nuevaDescripcion} onChange={(e) => setNuevaDescripcion(e.target.value)} rows={2} placeholder="Ej: Puesto para custodia en rutas de transporte..." />
+                  <textarea value={nuevaDescripcion} onChange={(e) => setNuevaDescripcion(e.target.value)} rows={2} placeholder="Ej: Custodia en rutas de transporte..." />
                 </div>
 
                 <SectionLabel>Lo que debe entregar el candidato</SectionLabel>
@@ -2346,7 +2348,7 @@ Apellidos y Nombres siempre se piden. Los demás puedes agregarlos, quitarlos o 
                   Cancelar
                 </button>
                 <button type="submit" className="auth-btn" disabled={savingPuesto}>
-                  {savingPuesto ? 'Guardando...' : editingPosition ? 'Guardar cambios' : 'Crear puesto'}
+                  {savingPuesto ? 'Guardando...' : editingPosition ? 'Guardar cambios' : 'Crear vacante'}
                 </button>
               </div>
             </form>

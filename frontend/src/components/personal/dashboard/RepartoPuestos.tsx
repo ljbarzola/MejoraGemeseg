@@ -116,7 +116,7 @@ function AlertaPorCubrir({ filas, faltan }: { filas: FilaDetalle[]; faltan: numb
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <AlertTriangle size={16} aria-hidden style={{ flex: 'none' }} />
         <span style={{ flex: '1 1 320px' }}>
-          <strong>Puestos por cubrir: {faltan}</strong> ({plural(filas.length, 'puesto', 'puestos')}). RRHH: contratar {plural(faltan, 'guardia', 'guardias')} / Operaciones: asignar.
+          <strong>Por cubrir: {plural(faltan, 'guardia', 'guardias')}</strong>{faltan === filas.length ? '' : ` en ${plural(filas.length, 'puesto', 'puestos')}`}. RRHH contrata; Operaciones asigna.
         </span>
         <button type="button" className="btn-secondary" style={{ ...botonPeq, display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => setAbierta((v) => !v)} aria-expanded={abierta}>
           {abierta ? 'Ocultar lista' : 'Ver lista'} {abierta ? <ChevronUp size={14} /> : <ChevronDown size={14} />}

@@ -10,7 +10,7 @@ const ETIQUETA = { padding: '2px 9px', borderRadius: '999px', fontSize: '0.72rem
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Lo que está mal en la última lectura, solo lo que sea mayor que 0 (rojo = lo más urgente de corregir). */
-function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string; rojo?: boolean }[] {
+function chipsProblemas(r: ResumenLecturaDrive, conCarpeta: number): { clave: string; texto: string; rojo?: boolean }[] {
   const lista: { clave: string; n: number | undefined; texto: (n: number) => string; rojo?: boolean }[] = [
     { clave: 'entidadDistinta', n: r.entidadDistinta, texto: (n) => plural(n, 'en otra entidad', 'en otra entidad'), rojo: true },
     { clave: 'sinAsignacion', n: r.sinAsignacion, texto: (n) => plural(n, 'sin entidad en el listado', 'sin entidad en el listado') },
@@ -18,7 +18,8 @@ function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string;
     { clave: 'cedulaDistinta', n: r.cedulaDistinta, texto: (n) => plural(n, 'cédula distinta', 'cédulas distintas'), rojo: true },
     { clave: 'cedulaMalEscrita', n: r.cedulaMalEscrita, texto: (n) => plural(n, 'cédula mal escrita', 'cédulas mal escritas') },
     { clave: 'vacias', n: r.vacias, texto: (n) => plural(n, 'vacía', 'vacías') },
-    { clave: 'faltanDocumentos', n: r.faltanDocumentos, texto: (n) => plural(n, 'con documentos faltantes', 'con documentos faltantes') },
+    // Sin ninguna carpeta leída no puede haber «documentos faltantes»: no se muestra una cifra que contradiga el «0 con carpeta».
+    { clave: 'faltanDocumentos', n: conCarpeta > 0 ? Math.min(r.faltanDocumentos ?? 0, conCarpeta) : 0, texto: (n) => plural(n, 'con documentos faltantes', 'con documentos faltantes') },
     { clave: 'sinAcceso', n: r.sinAcceso, texto: (n) => plural(n, 'sin acceso', 'sin acceso'), rojo: true },
     { clave: 'duplicadas', n: r.duplicadas, texto: (n) => plural(n, 'duplicada', 'duplicadas'), rojo: true },
     { clave: 'huerfanas', n: r.huerfanas, texto: (n) => plural(n, 'sin persona', 'sin persona') },
@@ -76,7 +77,7 @@ export default function LecturaDriveAviso({
   }
 
   const r = ultima.resumen;
-  const problemas = r ? chipsProblemas(r) : [];
+  const problemas = r ? chipsProblemas(r, ultima.conCarpeta) : [];
   const conDetalle = r?.todoBien !== undefined;
   const sinLeer = ultima.carpetasConError ?? 0;
   const reintentos = ultima.reintentos ?? 0;

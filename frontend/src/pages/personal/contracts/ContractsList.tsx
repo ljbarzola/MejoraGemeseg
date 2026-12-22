@@ -10,6 +10,9 @@ import { cedulaVisible } from '../../../utils/postulacionValidacion';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 
 // Cómo se llama cada estado de un documento generado (lo que se ve en la tabla y en el filtro).
@@ -21,6 +24,16 @@ const ESTADO_DOCUMENTO: Record<string, string> = {
   SIGNED: 'Firmado',
   CANCELLED: 'Cancelado',
 };
+
+const CLAVE_TABLA = 'rrhh-documentos-generados';
+const COLUMNAS = [
+  { key: 'cedula', label: 'Cédula' },
+  { key: 'plantilla', label: 'Plantilla' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'fecha', label: 'Fecha' },
+];
+const COLUMNAS_POR_DEFECTO = ['cedula', 'plantilla', 'estado', 'fecha'];
+const ANCHO_COLUMNA: Record<string, number> = { cedula: 140, plantilla: 240, estado: 130, fecha: 130 };
 
 export default function ContractsList() {
   const navigate = useNavigate();
@@ -74,6 +87,17 @@ export default function ContractsList() {
     },
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', getValue: (c) => c.createdAt },
   ]);
+
+  // Columnas a gusto de cada persona: «Guardia» va primero y las acciones al final.
+  const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns(CLAVE_TABLA, ['guardia', ...visibles, 'acciones']);
+  const [busqueda, setBusqueda] = useState('');
+  const textoBusqueda = busqueda.trim().toLowerCase();
+  const filas = textoBusqueda
+    ? cf.filas.filter((c) => `${c.nombreGuardia || ''} ${cedulaVisible(c.cedula)} ${c.template?.name || ''}`.toLowerCase().includes(textoBusqueda))
+    : cf.filas;
+  const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
 
   const handleDeleteTemplate = (id: number) => {
     setDeleteTemplateError('');
@@ -170,9 +194,26 @@ export default function ContractsList() {
         {!loading && contracts.length > 0 && (
           <>
             <div className="filter-bar">
-              <div className="filter-bar-fields" />
+              <div className="filter-bar-fields">
+                <input
+                  type="text"
+                  aria-label="Buscar documento generado"
+                  placeholder="Buscar por guardia, cédula o plantilla..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  style={{ flex: '1 1 260px', minWidth: '200px', maxWidth: '380px', padding: '9px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.88rem' }}
+                />
+              </div>
               <div className="filter-bar-actions">
-                <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+                <ColumnPickerMenu
+                  columns={COLUMNAS}
+                  visible={columnPrefs.visible}
+                  pinned={columnPrefs.pinned}
+                  maxPinned={columnPrefs.maxPinned}
+                  fixedLabel="Guardia"
+                  onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+                />
+                <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
               </div>
             </div>
             <ChipsFiltros cf={cf} />
@@ -184,35 +225,48 @@ export default function ContractsList() {
           <div className="empty-state">No hay documentos generados todavía.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table
+              className="tasks-table resizable-table"
+              ref={tablaRef}
+              data-fijas={columnPrefs.fijas}
+              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 130}px` }}
+            >
               <thead>
                 <tr>
-                  <th>Guardia<ColumnFilter cf={cf} col="guardia" orden={cf.ordenDe('guardia')} /></th>
-                  <th>Cédula<ColumnFilter cf={cf} col="cedula" orden={cf.ordenDe('cedula')} /></th>
-                  <th>Plantilla<ColumnFilter cf={cf} col="plantilla" orden={cf.ordenDe('plantilla')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th>Fecha<ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                  <th></th>
+                  <th style={{ width: '240px' }}>Guardia<ColumnFilter cf={cf} col="guardia" orden={cf.ordenDe('guardia')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
+                      {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ width: '130px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={cf.limpiar} />
+                {filas.length === 0 && (
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay documentos que coincidan con la búsqueda o los filtros." onLimpiar={limpiarTodo} />
                 )}
-                {cf.filas.map((c) => (
+                {filas.map((c) => (
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600 }}>{c.nombreGuardia}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{cedulaVisible(c.cedula)}</td>
-                    <td>{c.template?.name}</td>
-                    <td>
-                      <span className="status-badge" style={{
-                        backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5',
-                        color: c.status === 'DRAFT' ? '#975a16' : '#276749',
-                      }}>
-                        {ESTADO_DOCUMENTO[c.status as string] || c.status}
-                      </span>
-                    </td>
-                    <td>{new Date(c.createdAt).toLocaleDateString('es-EC')}</td>
+                    {visibles.map((k) => {
+                      switch (k) {
+                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace' }}>{cedulaVisible(c.cedula)}</td>;
+                        case 'plantilla': return <td key={k}>{c.template?.name}</td>;
+                        case 'estado': return (
+                          <td key={k}>
+                            <span className="status-badge" style={{
+                              backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5',
+                              color: c.status === 'DRAFT' ? '#975a16' : '#276749',
+                            }}>
+                              {ESTADO_DOCUMENTO[c.status as string] || c.status}
+                            </span>
+                          </td>
+                        );
+                        case 'fecha': return <td key={k}>{new Date(c.createdAt).toLocaleDateString('es-EC')}</td>;
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {c.generatedUrl && (

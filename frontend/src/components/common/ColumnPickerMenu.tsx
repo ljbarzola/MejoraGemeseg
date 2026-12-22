@@ -131,7 +131,14 @@ export default function ColumnPickerMenu({
   }, [open]);
 
   const toggle = (key: string) => {
-    setDraft((d) => (d.includes(key) ? d.filter((k) => k !== key) : [...d, key]));
+    setDraft((d) => {
+      if (d.includes(key)) return d.filter((k) => k !== key);
+      // Una columna que se vuelve a mostrar regresa a su lugar de siempre (el orden de `columns`), no al final:
+      // va antes de la primera visible que en el orden original le sigue.
+      const lugar = (k: string) => columns.findIndex((c) => c.key === k);
+      const siguiente = d.findIndex((k) => lugar(k) > lugar(key));
+      return siguiente === -1 ? [...d, key] : [...d.slice(0, siguiente), key, ...d.slice(siguiente)];
+    });
     // Ocultar una columna la suelta.
     setDraftPinned((p) => p.filter((k) => k !== key));
   };

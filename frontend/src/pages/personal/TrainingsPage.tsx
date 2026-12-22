@@ -27,6 +27,11 @@ import { diaDe, fechaDia, hoyEcuador } from '../../components/personal/padron/fe
 import FileOrLinkInput from '../../components/common/FileOrLinkInput';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useEsCelular } from '../../hooks/useEsCelular';
+import '../../styles/lista-tarjetas.css';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 
 const DRIVE_FOLDER_TYPE = 'CAPACITACIONES';
@@ -108,6 +113,15 @@ const AttachmentSection = forwardRef<AttachmentSectionHandle, {
     </div>
   );
 });
+
+const CLAVE_TABLA = 'rrhh-capacitaciones';
+const COLUMNAS = [
+  { key: 'tipo', label: 'Tipo' },
+  { key: 'fecha', label: 'Fecha límite' },
+  { key: 'estado', label: 'Estado' },
+];
+const COLUMNAS_POR_DEFECTO = ['tipo', 'fecha', 'estado'];
+const ANCHO_COLUMNA: Record<string, number> = { tipo: 190, fecha: 140, estado: 130 };
 
 export default function TrainingsPage() {
   const { canWrite } = usePerm();
@@ -536,6 +550,18 @@ export default function TrainingsPage() {
     },
   ]);
 
+  // Columnas a gusto de cada persona (se guardan en su cuenta): «Capacitación» va primero y «Acciones» al final.
+  const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
+  const esCelular = useEsCelular();
+  const [busqueda, setBusqueda] = useState('');
+  const textoBusqueda = busqueda.trim().toLowerCase();
+  const filas = textoBusqueda
+    ? cf.filas.filter((t) => `${t.name} ${t.description || ''} ${typeLabel(t.type)}`.toLowerCase().includes(textoBusqueda))
+    : cf.filas;
+  const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
+
   if (loading || loadingConfig) return <div className="loading-state">Cargando capacitaciones...</div>;
 
   const editDocs = (editingTraining?.attachments || []).filter((a) => a.kind === 'DOCUMENTO');
@@ -575,7 +601,7 @@ export default function TrainingsPage() {
       )}
 
       <p style={{ fontSize: '0.85rem', color: '#718096', marginBottom: '20px' }}>
-        El cumplimiento es general (una vez registrado, ya está listo). Cada capacitación crea su propia carpeta en Drive: las del plan anual, dentro de la carpeta Anual; las puntuales, directo en Capacitaciones.
+        Una vez registrado el cumplimiento, la capacitación queda lista para todos. Cada una tiene su carpeta en Drive. Las fechas en rojo vencen en 30 días o menos.
       </p>
 
       {aviso && (
@@ -598,9 +624,28 @@ export default function TrainingsPage() {
         {trainings.length > 0 && (
           <>
             <div className="filter-bar" style={{ marginBottom: '8px' }}>
-              <div className="filter-bar-fields" />
+              <div className="filter-bar-fields">
+                <input
+                  type="text"
+                  aria-label="Buscar capacitación"
+                  placeholder="Buscar capacitación..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  style={{ flex: '1 1 240px', minWidth: '180px', maxWidth: '360px', padding: '9px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.88rem' }}
+                />
+              </div>
               <div className="filter-bar-actions">
-                <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+                {!esCelular && (
+                  <ColumnPickerMenu
+                    columns={COLUMNAS}
+                    visible={columnPrefs.visible}
+                    pinned={columnPrefs.pinned}
+                    maxPinned={columnPrefs.maxPinned}
+                    fixedLabel="Capacitación"
+                    onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+                  />
+                )}
+                <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
               </div>
             </div>
             <ChipsFiltros cf={cf} />
@@ -609,82 +654,150 @@ export default function TrainingsPage() {
         {trainings.length === 0 ? (
           <div className="empty-state">No hay capacitaciones registradas todavía.</div>
         ) : (
+          esCelular ? (
+            <div className="lista-tarjetas">
+              {filas.length === 0 && <div className="empty-state">No hay capacitaciones que coincidan.</div>}
+              {filas.map((t) => (
+                <article key={t.id} className="lista-tarjeta">
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{t.name}{t.attachments.length > 0 && <span style={{ marginLeft: 6, fontSize: '0.72rem', color: '#718096', fontWeight: 500 }}><Paperclip size={12} /> {t.attachments.length}</span>}</div>
+                      {t.description && <div className="lista-tarjeta-sub">{t.description}</div>}
+                      {driveConfig && !t.driveFolderId && <div style={{ fontSize: '0.74rem', color: '#975a16', marginTop: 2 }}>Sin carpeta en Drive todavía</div>}
+                    </div>
+                    <span className="status-badge" style={{ background: t.completed ? '#c6f6d5' : '#fff5f5', color: t.completed ? '#276749' : '#c53030' }}>{t.completed ? 'Completada' : 'Pendiente'}</span>
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Tipo</dt><dd>{typeLabel(t.type)} · {t.isAnnualPlan ? 'Plan anual' : 'Puntual'}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Fecha límite</dt><dd style={{ color: isPending(t) && t.dueDate ? '#c53030' : undefined, fontWeight: isPending(t) && t.dueDate ? 700 : undefined }}>{t.dueDate ? fechaDia(t.dueDate) : '—'}</dd></div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                {t.completed ? (
+                  <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => handleRevertCompleted(t)}>
+                    <RotateCcw size={14} /> Volver a pendiente
+                  </button>
+                ) : (
+                  <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => openCompleteFlow(t)}>
+                    <CheckCircle2 size={14} /> Marcar como realizada
+                  </button>
+                )}
+                {canEdit && (
+                  <>
+                    <button className="btn-secondary" style={{ padding: '6px 10px' }} onClick={() => openEdit(t)}>Editar</button>
+                    <RowActionsMenu
+                      label={`Más acciones de ${t.name}`}
+                      actions={[
+                        ...(driveConfig && !t.driveFolderId
+                          ? [{ label: creandoCarpetaId === t.id ? 'Creando carpeta…' : 'Crear carpeta en Drive', icon: <FolderPlus size={14} />, hint: 'Esta capacitación todavía no tiene su carpeta', disabled: creandoCarpetaId === t.id, onClick: () => handleCrearCarpeta(t) }]
+                          : []),
+                        { label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: () => handleDelete(t) },
+                      ]}
+                    />
+                  </>
+                )}
+                          </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table
+              className="tasks-table resizable-table"
+              ref={tablaRef}
+              data-fijas={columnPrefs.fijas}
+              style={{ minWidth: `${300 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 330}px` }}
+            >
               <thead>
                 <tr>
-                  <th>Capacitación<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
-                  <th>Tipo<ColumnFilter cf={cf} col="plan" segundo /><ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
-                  <th>Fecha límite<ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Acciones</th>
+                  <th style={{ width: '300px' }}>Capacitación<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
+                      {k === 'tipo' && <>Tipo<ColumnFilter cf={cf} col="plan" segundo /><ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></>}
+                      {k === 'fecha' && <>Fecha límite<ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></>}
+                      {k === 'estado' && <>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></>}
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ textAlign: 'right', whiteSpace: 'nowrap', width: '330px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={5} mensaje="No hay capacitaciones que coincidan con los filtros." onLimpiar={cf.limpiar} />
+                {filas.length === 0 && (
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay capacitaciones que coincidan con la búsqueda o los filtros." onLimpiar={limpiarTodo} />
                 )}
-                {cf.filas.map((t) => (
+                {filas.map((t) => (
                   <tr key={t.id}>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{t.name}</span>
-                        {t.attachments.length > 0 && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '0.72rem', color: '#718096' }}>
-                            <Paperclip size={12} /> {t.attachments.length}
-                          </span>
-                        )}
+          <span style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{t.name}</span>
+          {t.attachments.length > 0 && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: '2px', fontSize: '0.72rem', color: '#718096' }}>
+              <Paperclip size={12} /> {t.attachments.length}
+            </span>
+          )}
                       </div>
                       {t.description && <div style={{ fontSize: '0.78rem', color: '#718096' }}>{t.description}</div>}
                       {driveConfig && !t.driveFolderId && (
-                        <div style={{ fontSize: '0.74rem', color: '#975a16', marginTop: 2 }}>Sin carpeta en Drive todavía</div>
+          <div style={{ fontSize: '0.74rem', color: '#975a16', marginTop: 2 }}>Sin carpeta en Drive todavía</div>
                       )}
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                        <span className="status-badge" style={{ background: '#ebf8ff', color: '#2b6cb0' }}>{typeLabel(t.type)}</span>
-                        <span className="status-badge" style={{ background: t.isAnnualPlan ? '#e9d8fd' : '#edf2f7', color: t.isAnnualPlan ? '#6b46c1' : '#718096' }}>
-                          {t.isAnnualPlan ? 'Plan anual' : 'Puntual'}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      {t.dueDate ? (
-                        <span style={{ color: isPending(t) ? '#c53030' : undefined, fontWeight: isPending(t) ? 700 : undefined }}>
-                          {fechaDia(t.dueDate)}
-                        </span>
-                      ) : '—'}
-                    </td>
-                    <td>
-                      <span className="status-badge" style={{ background: t.completed ? '#c6f6d5' : '#fff5f5', color: t.completed ? '#276749' : '#c53030' }}>
-                        {t.completed ? 'Completada' : 'Pendiente'}
-                      </span>
-                    </td>
+                    {visibles.map((k) => {
+                      switch (k) {
+                        case 'tipo': return (
+                          <td key={k}>
+                            <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                              <span className="status-badge" style={{ background: '#ebf8ff', color: '#2b6cb0' }}>{typeLabel(t.type)}</span>
+                              <span className="status-badge" style={{ background: t.isAnnualPlan ? '#e9d8fd' : '#edf2f7', color: t.isAnnualPlan ? '#6b46c1' : '#718096' }}>
+                                {t.isAnnualPlan ? 'Plan anual' : 'Puntual'}
+                              </span>
+                            </div>
+                          </td>
+                        );
+                        case 'fecha': return (
+                          <td key={k}>
+                            {t.dueDate ? (
+                              <span style={{ color: isPending(t) ? '#c53030' : undefined, fontWeight: isPending(t) ? 700 : undefined }} title={isPending(t) ? 'En rojo: vence en 30 días o menos (o ya venció) y sigue pendiente.' : undefined}>
+                                {fechaDia(t.dueDate)}
+                              </span>
+                            ) : '—'}
+                          </td>
+                        );
+                        case 'estado': return (
+                          <td key={k}>
+                            <span className="status-badge" style={{ background: t.completed ? '#c6f6d5' : '#fff5f5', color: t.completed ? '#276749' : '#c53030' }}>
+                              {t.completed ? 'Completada' : 'Pendiente'}
+                            </span>
+                          </td>
+                        );
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
-                        {t.completed ? (
-                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => handleRevertCompleted(t)}>
-                            <RotateCcw size={14} /> Volver a pendiente
-                          </button>
-                        ) : (
-                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => openCompleteFlow(t)}>
-                            <CheckCircle2 size={14} /> Registrar cumplimiento
-                          </button>
-                        )}
-                        {canEdit && (
-                          <>
-                            <button className="btn-secondary" style={{ padding: '6px 10px' }} onClick={() => openEdit(t)}>Editar</button>
-                            <RowActionsMenu
-                              label={`Más acciones de ${t.name}`}
-                              actions={[
-                                ...(driveConfig && !t.driveFolderId
-                                  ? [{ label: creandoCarpetaId === t.id ? 'Creando carpeta…' : 'Crear carpeta en Drive', icon: <FolderPlus size={14} />, hint: 'Esta capacitación todavía no tiene su carpeta', disabled: creandoCarpetaId === t.id, onClick: () => handleCrearCarpeta(t) }]
-                                  : []),
-                                { label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: () => handleDelete(t) },
-                              ]}
-                            />
-                          </>
-                        )}
+            {t.completed ? (
+              <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => handleRevertCompleted(t)}>
+                <RotateCcw size={14} /> Volver a pendiente
+              </button>
+            ) : (
+              <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => openCompleteFlow(t)}>
+                <CheckCircle2 size={14} /> Marcar como realizada
+              </button>
+            )}
+            {canEdit && (
+              <>
+                <button className="btn-secondary" style={{ padding: '6px 10px' }} onClick={() => openEdit(t)}>Editar</button>
+                <RowActionsMenu
+                  label={`Más acciones de ${t.name}`}
+                  actions={[
+                    ...(driveConfig && !t.driveFolderId
+                      ? [{ label: creandoCarpetaId === t.id ? 'Creando carpeta…' : 'Crear carpeta en Drive', icon: <FolderPlus size={14} />, hint: 'Esta capacitación todavía no tiene su carpeta', disabled: creandoCarpetaId === t.id, onClick: () => handleCrearCarpeta(t) }]
+                      : []),
+                    { label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: () => handleDelete(t) },
+                  ]}
+                />
+              </>
+            )}
                       </div>
                     </td>
                   </tr>
@@ -692,6 +805,7 @@ export default function TrainingsPage() {
               </tbody>
             </table>
           </div>
+          )
         )}
       </div>
 
@@ -801,7 +915,7 @@ export default function TrainingsPage() {
         <div className="modal-overlay" onClick={() => setCompletingTraining(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Registrar cumplimiento: {completingTraining.name}</h3>
+              <h3>Marcar como realizada: {completingTraining.name}</h3>
               <button className="modal-close" onClick={() => setCompletingTraining(null)}><X size={16} /></button>
             </div>
             <div className="modal-body">

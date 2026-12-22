@@ -8,6 +8,7 @@ import {
 } from '../../services/personal.service';
 import { getPersonalFieldDefinitions, type PersonalFieldDefinition } from '../../services/entidades.service';
 import ComplianceChecklist from './ComplianceChecklist';
+import DateInput from '../common/DateInput';
 import DocumentReviewHistory from './DocumentReviewHistory';
 import AdministrativeStaffConfigModal from './AdministrativeStaffConfigModal';
 import CamposIdentidad from './CamposIdentidad';
@@ -124,7 +125,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
   };
 
   const renderCampo = (f: PersonalFieldDefinition) => (
-    <div className="form-group" key={f.id}>
+    <div className="form-group" key={f.id} style={f.type === 'BOOLEAN' ? { gridColumn: '1 / -1' } : undefined}>
       {f.type === 'BOOLEAN' ? (
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
           <input
@@ -138,11 +139,15 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
       ) : (
         <>
           <label>{f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</label>
-          <input
-            type={f.type === 'NUMBER' ? 'number' : f.type === 'DATE' ? 'date' : 'text'}
-            value={campos[f.key] || ''}
-            onChange={(e) => setCampos({ ...campos, [f.key]: e.target.value })}
-          />
+          {f.type === 'DATE' ? (
+            <DateInput value={campos[f.key] || ''} onChange={(v) => setCampos({ ...campos, [f.key]: v })} />
+          ) : (
+            <input
+              type={f.type === 'NUMBER' ? 'number' : 'text'}
+              value={campos[f.key] || ''}
+              onChange={(e) => setCampos({ ...campos, [f.key]: e.target.value })}
+            />
+          )}
         </>
       )}
     </div>

@@ -5,7 +5,6 @@ import {
   RefreshCw,
   Settings,
   Trash2,
-  Info,
   Building2,
   ArrowRightLeft,
   ChevronDown,
@@ -22,6 +21,7 @@ import { cedulaVisible } from '../../../utils/postulacionValidacion';
 import ConfiguracionSistemasModal from '../../../components/personal/ConfiguracionSistemasModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
+import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { usePerm } from '../../../contexts/PermissionsContext';
 
 const TIPO_COLOR: Record<string, { bg: string; fg: string }> = {
@@ -261,19 +261,23 @@ export default function HistorialGuardia() {
         <div ref={eliminarAsignacionErrorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{eliminarAsignacionError}</div>
       )}
 
-      <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.82rem', color: '#2b6cb0', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-        <Info size={15} style={{ flexShrink: 0 }} />
-        <span>
-          Combina, por guardia, a qué entidades estuvo asignado (se genera solo al sincronizar Drive desde{' '}
-          <button
-            onClick={() => navigate('/rrhh/guardias', { state: { from: location.pathname } })}
-            style={{ background: 'none', border: 'none', padding: 0, color: '#1d4ed8', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', fontSize: 'inherit' }}
-          >
-            Listado de Guardias
-          </button>
-          ) y sus entradas/salidas de personal.
-        </span>
-      </div>
+      <AvisoCorto
+        detalle={
+          <>
+            Se arma solo cuando se sincroniza Drive desde{' '}
+            <button
+              type="button"
+              onClick={() => navigate('/rrhh/guardias', { state: { from: location.pathname } })}
+              style={{ background: 'none', border: 'none', padding: 0, color: '#1d4ed8', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', fontSize: 'inherit' }}
+            >
+              Listado de Guardias
+            </button>
+            .
+          </>
+        }
+      >
+        Por cada guardia: las entidades donde trabajó y sus entradas y salidas de personal.
+      </AvisoCorto>
 
       <div className="admin-section">
         <div className="filter-bar" style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>

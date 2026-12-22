@@ -76,7 +76,7 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
   return (
     <div className="dash-pila rd">
       <KpiFila className="rd-kpis6">
-        <Contador titulo={enCurso ? 'Activos hoy' : 'Activos al cierre'} valor={r.activosCierre} color={AZUL} detalle={`Al inicio del mes eran ${r.activosInicio}`} />
+        <Contador titulo={enCurso ? 'Activos hoy' : 'Activos al cierre'} valor={r.activosCierre} color={AZUL} detalle={unir(`Al inicio del mes eran ${r.activosInicio}`, enCurso && doc.activos > 0 && doc.activos < r.activosCierre ? `${doc.activos} guardias y ${r.activosCierre - doc.activos} administrativos` : '')} />
         <Contador titulo="Ingresos" valor={r.ingresos} color={r.ingresos > 0 ? VERDE : GRIS} detalle={unir(enCurso ? 'Hasta hoy' : '', contraAnterior(r.ingresos, ant?.ingresos)) || 'Personas que entraron'} />
         <Contador titulo="Salidas" valor={r.salidas} color={r.salidas > 0 ? ROJO : GRIS} detalle={unir(`${r.salidasQueCuentan} cuentan`, contraAnterior(r.salidas, ant?.salidas))} />
         <Contador titulo="Balance" valor={conSigno(r.balance)} color={r.balance > 0 ? VERDE : r.balance < 0 ? ROJO : GRIS} detalle="Ingresos menos salidas" />

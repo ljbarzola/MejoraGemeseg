@@ -80,3 +80,7 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
   .vac-fila .vf-obl { grid-area: obl; }
   .vac-fila .vf-quitar { grid-area: quitar; }
 }
+
+/* Ronda 5 (2026-12-22): el botón flotante (llave y chat) no tapa lo último de la pantalla. */
+.page-container:has(.rrhh-marca) { padding-bottom: 96px; }
+.page-container:has(.rrhh-marca) .tasks-table td button { white-space: nowrap; }

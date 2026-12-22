@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useEsCelular } from '../../hooks/useEsCelular';
+import '../../styles/lista-tarjetas.css';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { RefreshCw, Settings, FileCog, X, IdCard, UserPlus } from 'lucide-react';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -64,6 +66,8 @@ export default function AdministrativeStaff() {
   const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS_ELEGIBLES.some((c) => c.key === k));
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
+  const esCelular = useEsCelular();
+  const [busqueda, setBusqueda] = useState('');
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -230,6 +234,12 @@ export default function AdministrativeStaff() {
     'nombre',
   );
 
+  const textoBusqueda = busqueda.trim().toLowerCase();
+  const filasVisibles = textoBusqueda
+    ? filasOrdenadas.filter((e) => `${e.employeeName} ${e.cedula} ${e.puesto || ''}`.toLowerCase().includes(textoBusqueda))
+    : filasOrdenadas;
+  const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
+
   return (
     <div className="page-container">
       <RrhhPageHeader
@@ -263,7 +273,7 @@ export default function AdministrativeStaff() {
         </p>
       )}
       <p style={{ color: '#a0aec0', fontSize: '0.78rem', margin: '4px 0 0' }}>
-        La carpeta se nombra igual que en Guardias: "Apellidos Nombres". El puesto y la cédula se guardan en la ficha de la persona, no en el nombre de la carpeta.
+        Cada persona tiene una carpeta en Drive con su nombre («Apellidos Nombres»). El puesto y la cédula se guardan en su ficha.
       </p>
 
       {deleteError && (
@@ -281,17 +291,28 @@ export default function AdministrativeStaff() {
       {!loading && staff.length > 0 && (
         <>
           <div className="filter-bar" style={{ marginTop: '20px' }}>
-            <div className="filter-bar-fields" />
-            <div className="filter-bar-actions">
-              <ColumnPickerMenu
-                columns={COLUMNAS_ELEGIBLES}
-                visible={columnPrefs.visible}
-                pinned={columnPrefs.pinned}
-                maxPinned={columnPrefs.maxPinned}
-                fixedLabel="Nombre"
-                onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+            <div className="filter-bar-fields">
+              <input
+                type="text"
+                aria-label="Buscar persona"
+                placeholder="Buscar por nombre, cédula o puesto..."
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                style={{ flex: '1 1 260px', minWidth: '180px', maxWidth: '380px', padding: '9px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.88rem' }}
               />
-              <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+            </div>
+            <div className="filter-bar-actions">
+              {!esCelular && (
+                <ColumnPickerMenu
+                  columns={COLUMNAS_ELEGIBLES}
+                  visible={columnPrefs.visible}
+                  pinned={columnPrefs.pinned}
+                  maxPinned={columnPrefs.maxPinned}
+                  fixedLabel="Nombre"
+                  onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+                />
+              )}
+              <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
             </div>
           </div>
           <ChipsFiltros cf={cf} />
@@ -308,6 +329,32 @@ export default function AdministrativeStaff() {
             <p style={{ fontSize: '0.8rem', marginTop: '8px' }}>
               {canEdit ? 'Crea a la primera persona con "Nuevo", o configura la carpeta (tuerca) y sincroniza para importar' : 'Configura la carpeta (tuerca) y sincroniza para importar'}
             </p>
+          </div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filasVisibles.length === 0 && <div className="empty-state">No hay personal que coincida con la búsqueda o los filtros.</div>}
+            {filasVisibles.map((emp) => {
+              const activo = emp.ficha?.activo ?? true;
+              return (
+                <article key={emp.cedula} className="lista-tarjeta">
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{emp.employeeName}</div>
+                      <div className="lista-tarjeta-sub">{emp.puesto || 'Sin puesto'}</div>
+                    </div>
+                    <span className="status-badge" style={{ background: activo ? '#c6f6d5' : '#fed7d7', color: activo ? '#276749' : '#c53030' }}>{activo ? 'Activo' : 'Inactivo'}</span>
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Fecha de ingreso</dt><dd>{fechaDia(emp.ficha?.fechaIngreso) || '—'}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Archivos</dt><dd>{emp.documentCount === 1 ? '1 archivo' : `${emp.documentCount} archivos`}</dd></div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                    <button type="button" className="auth-btn" onClick={() => setSelectedEmployee(emp)} style={{ padding: '8px 16px' }}>Ver ficha</button>
+                    <button type="button" className="btn-secondary" onClick={() => handleDeleteEmployee(emp)} title="Eliminar de la lista" aria-label={`Eliminar a ${emp.employeeName} de la lista`} style={{ color: '#c53030' }}><X size={15} /></button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -330,10 +377,10 @@ export default function AdministrativeStaff() {
                 </tr>
               </thead>
               <tbody>
-                {filasOrdenadas.length === 0 && (
-                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay personal que coincida con los filtros." onLimpiar={cf.limpiar} />
+                {filasVisibles.length === 0 && (
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay personal que coincida con la búsqueda o los filtros." onLimpiar={limpiarTodo} />
                 )}
-                {filasOrdenadas.map((emp) => (
+                {filasVisibles.map((emp) => (
                   <tr key={emp.cedula}>
                     <td style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>
                       <span className="truncate" title={emp.employeeName}>{emp.employeeName}</span>
