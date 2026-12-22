@@ -6,6 +6,7 @@ import { FacturaPdfService } from './factura-pdf.service';
 import { EmisoresService } from './emisores.service';
 import { CobroViajesService } from './cobro-viajes.service';
 import { empresaSugerida, pilarUnico } from './emisores.util';
+import { correosPruebaPermitidos } from '../custodias/custodias-documentos.util';
 import { diasDelMes, dondeFechaViaje, esMesValido, fechaDeViaje, diaEcuador, rangoDiasEcuador } from '../../common/utils/viaje-fechas.util';
 
 const IVA_PCT = 15;
@@ -253,12 +254,105 @@ export class FacturacionFase2Service {
       WHERE e."companyId" = ${companyId} AND e."facturaId" = ${facturaId} ORDER BY e."id" DESC`;
   }
 
+  /** En producción cualquier correo; fuera de producción solo las cuentas de prueba (CORREO_PRUEBA_PERMITIDOS). */
+  private correoPermitido(correo: string): boolean {
+    if (process.env.NODE_ENV === 'production') return true;
+    return correosPruebaPermitidos(process.env.CORREO_PRUEBA_PERMITIDOS).includes(correo.trim().toLowerCase());
+  }
+
+  // ───────────── Emitir y enviar en lote (2026-12-22) ─────────────
+
+  private idsDeLote(ids: unknown): number[] {
+    const lista = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+    if (!lista.length) throw new BadRequestException('Marca al menos una factura.');
+    if (lista.length > 100) throw new BadRequestException('Se procesan hasta 100 facturas por vez.');
+    return lista;
+  }
+
+  /**
+   * Emite varios borradores de una vez, en orden de fecha (así la numeración sigue el orden de las fechas). Cada factura pasa por el mismo
+   * procedimiento de siempre; si una falla (sin líneas, total en cero, fecha futura…) se cuenta como error y las demás siguen.
+   */
+  async emitirLote(companyId: number, userId: number, idsIn: unknown) {
+    const ids = this.idsDeLote(idsIn);
+    const orden = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "id" = ANY(${ids}::int[])
+      ORDER BY "fechaEmision" NULLS LAST, "id"`;
+    const ordenados = [...orden.map((o) => o.id), ...ids.filter((i) => !orden.some((o) => o.id === i))];
+    const resultados: { facturaId: number; estado: 'EMITIDA' | 'ERROR'; numero: string | null; cliente: string; total: number; mensaje: string }[] = [];
+    for (const id of ordenados) {
+      let cliente = '';
+      let total = 0;
+      try {
+        const antes = await this.facturas.detalle(companyId, id);
+        cliente = antes.clienteNombre;
+        total = antes.total;
+        const f = await this.facturas.emitir(companyId, userId, id);
+        resultados.push({ facturaId: id, estado: 'EMITIDA', numero: f.numero ?? null, cliente, total: f.total ?? total, mensaje: 'Emitida.' });
+      } catch (err) {
+        const conocido = err instanceof BadRequestException || (err as { status?: number })?.status === 404;
+        if (!conocido) this.logger.error(`No se pudo emitir la factura ${id} en lote: ${(err as Error).message}`);
+        resultados.push({
+          facturaId: id, estado: 'ERROR', numero: null, cliente, total,
+          mensaje: conocido ? (err as Error).message : 'No se pudo emitir. Inténtalo de nuevo.',
+        });
+      }
+    }
+    const emitidas = resultados.filter((r) => r.estado === 'EMITIDA');
+    return {
+      resultados, emitidas: emitidas.length, conError: resultados.length - emitidas.length,
+      totalEmitido: Math.round(emitidas.reduce((a, r) => a + r.total, 0) * 100) / 100,
+    };
+  }
+
+  /**
+   * Envía por correo varias facturas ya emitidas. No repite las que ya salieron (salvo que se pida), omite las que no tienen correo y,
+   * fuera de producción, las que no son de una cuenta de prueba. Cada intento queda registrado como siempre.
+   */
+  async enviarLote(companyId: number, userId: number, idsIn: unknown, reenviar = false) {
+    const ids = this.idsDeLote(idsIn);
+    const resultados: { facturaId: number; estado: 'ENVIADA' | 'YA_ENVIADA' | 'SIN_CORREO' | 'OMITIDA' | 'ERROR'; numero: string | null; cliente: string; destinatario: string; mensaje: string }[] = [];
+    for (const id of ids) {
+      let f;
+      try { f = await this.facturas.detalle(companyId, id); } catch {
+        resultados.push({ facturaId: id, estado: 'ERROR', numero: null, cliente: '', destinatario: '', mensaje: 'La factura no existe.' });
+        continue;
+      }
+      const base = { facturaId: id, numero: f.numero ?? null, cliente: f.clienteNombre, destinatario: (f.clienteEmail ?? '').trim() };
+      if (f.estado !== 'EMITIDA') { resultados.push({ ...base, estado: 'ERROR', mensaje: 'Solo se envían facturas emitidas.' }); continue; }
+      if (!base.destinatario || !esCorreo(base.destinatario)) { resultados.push({ ...base, estado: 'SIN_CORREO', mensaje: 'El cliente no tiene un correo válido.' }); continue; }
+      if (!this.correoPermitido(base.destinatario)) {
+        resultados.push({ ...base, estado: 'OMITIDA', mensaje: 'Entorno de pruebas: solo se envía a cuentas de prueba.' });
+        continue;
+      }
+      if (!reenviar) {
+        const [ya] = await this.prisma.$queryRaw<{ id: number }[]>`
+          SELECT "id" FROM "ContabFacturaEnvio" WHERE "companyId" = ${companyId} AND "facturaId" = ${id} AND "estado" = 'ENVIADO' LIMIT 1`;
+        if (ya) { resultados.push({ ...base, estado: 'YA_ENVIADA', mensaje: 'Ya se le envió antes.' }); continue; }
+      }
+      try {
+        await this.enviar(companyId, userId, id);
+        resultados.push({ ...base, estado: 'ENVIADA', mensaje: 'Enviada.' });
+      } catch (err) {
+        const conocido = err instanceof BadRequestException;
+        if (!conocido) this.logger.error(`No se pudo enviar la factura ${id} en lote: ${(err as Error).message}`);
+        resultados.push({ ...base, estado: 'ERROR', mensaje: conocido ? (err as Error).message : 'No se pudo enviar el correo.' });
+      }
+    }
+    const cuenta = (e: string) => resultados.filter((r) => r.estado === e).length;
+    return { resultados, enviadas: cuenta('ENVIADA'), yaEnviadas: cuenta('YA_ENVIADA'), sinCorreo: cuenta('SIN_CORREO'), omitidas: cuenta('OMITIDA'), conError: cuenta('ERROR') };
+  }
+
   /** Envía el PDF de una factura emitida. Cada intento queda registrado; si falla, se guarda un motivo corto y se avisa. */
   async enviar(companyId: number, userId: number, facturaId: number, destinatarioIn?: string) {
     const factura = await this.facturas.detalle(companyId, facturaId);
     if (factura.estado !== 'EMITIDA') throw new BadRequestException('Solo se envían facturas emitidas.');
     const para = (destinatarioIn ?? factura.clienteEmail ?? '').trim();
     if (!esCorreo(para)) throw new BadRequestException('Escribe un correo válido del cliente.');
+    // Seguridad (2026-12-22): fuera de producción solo se escribe a las cuentas de prueba; nunca a clientes reales.
+    if (!this.correoPermitido(para)) {
+      throw new BadRequestException('Estás en el entorno de pruebas: solo se envían correos a las cuentas de prueba, no a clientes reales.');
+    }
     const { empresa } = await this.facturas.datosParaPdf(companyId, facturaId);
     const pdf = await this.pdf.generar(factura, empresa);
     const registrar = (estado: string, error = '') => this.prisma.$executeRaw`

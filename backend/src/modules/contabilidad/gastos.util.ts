@@ -184,14 +184,14 @@ export interface FacturaXml {
   avisos: string[];
 }
 
-const desescapar = (s: string) =>
+export const desescapar = (s: string) =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-function etiqueta(xml: string, nombre: string): string {
+export function etiqueta(xml: string, nombre: string): string {
   const m = new RegExp(`<${nombre}(?:\\s[^>]*)?>([\\s\\S]*?)</${nombre}>`).exec(xml);
   return m ? desescapar(m[1].trim()) : '';
 }
-function bloques(xml: string, nombre: string): string[] {
+export function bloques(xml: string, nombre: string): string[] {
   return [...xml.matchAll(new RegExp(`<${nombre}(?:\\s[^>]*)?>([\\s\\S]*?)</${nombre}>`, 'g'))].map((m) => m[1]);
 }
 const numero_ = (s: string) => {

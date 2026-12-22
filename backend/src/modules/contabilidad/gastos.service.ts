@@ -11,8 +11,9 @@ import { GASTOS_DDL } from './gastos.schema';
 import {
   CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, MEDIOS_TRANSPORTE, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, TIPOS_ID_PROVEEDOR,
   TOLERANCIA_IVA, ivaCalculado, leerFacturaXml, normalizarNumero, problemaIdentificacionProveedor, totalesGasto,
-  type SubtotalesGasto,
+  type FacturaXml, type SubtotalesGasto,
 } from './gastos.util';
+import { GASTOS_A_MIRAR, sugerirDesdeHistorial, type GastoHistorial } from './gastos-historial.util';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { nombresEmisores } from './emisores-nombres.util';
@@ -605,6 +606,11 @@ export class GastosService implements OnModuleInit {
     } catch (err) {
       throw new BadRequestException((err as Error).message);
     }
+    return this.vistaPreviaDatos(companyId, datos, emisorId);
+  }
+
+  /** Vista previa de una factura ya leída (la usan el XML suelto y la carga en lote). Nada se guarda. */
+  async vistaPreviaDatos(companyId: number, datos: FacturaXml, emisorId?: number) {
     const avisos = [...datos.avisos];
     const [prov] = await this.prisma.$queryRaw<{ id: number; razonSocial: string; diasCredito: number | null; categoriaDefecto: string }[]>`
       SELECT "id", "razonSocial", "diasCredito", "categoriaDefecto" FROM "ContabProveedor"
@@ -632,17 +638,52 @@ export class GastosService implements OnModuleInit {
     }
     if (datos.fechaEmision > diaEcuador(new Date())) avisos.push('La fecha de emisión del XML es futura: revísala.');
     const dias = datos.plazoDias ?? prov?.diasCredito ?? null;
+    const sugerencia = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '');
+    const posiblesDuplicados = prov && !duplicado
+      ? await this.posiblesDuplicados(companyId, { proveedorId: prov.id, total: datos.importeTotal, fecha: datos.fechaEmision, numero: datos.numero })
+      : [];
     return {
       ...datos,
       avisos,
       proveedorExistente: prov ? { id: prov.id, razonSocial: prov.razonSocial } : null,
-      categoriaSugerida: prov?.categoriaDefecto || '',
+      categoriaSugerida: sugerencia.categoria,
+      sugerencia,
+      posiblesDuplicados,
       formaPagoSugerida: dias && dias > 0 ? 'CREDITO' : 'CONTADO',
       fechaVencimientoSugerida: dias && dias > 0 ? sumarDias(datos.fechaEmision, dias) : null,
       duplicado: duplicado ? { id: duplicado.id, fechaEmision: duplicado.fechaEmision } : null,
       /** Empresa cuyo RUC es el del comprador del XML (null si ninguna coincide). */
       emisorSugeridoId: delComprador?.id ?? null,
     };
+  }
+
+  // ───────────── Ayudas al registrar: sugerencia por historial y posible duplicado (2026-12-22) ─────────────
+
+  /** Categoría (y centro de costo y sustento, si coinciden) según los últimos gastos del proveedor, con el motivo. */
+  async sugerenciaProveedor(companyId: number, proveedorId: number) {
+    const [prov] = await this.prisma.$queryRaw<{ categoriaDefecto: string }[]>`
+      SELECT categoriaDefecto FROM ContabProveedor WHERE id = ${proveedorId} AND companyId = ${companyId}`;
+    if (!prov) throw new NotFoundException('No se encontró el proveedor.');
+    const recientes = await this.prisma.$queryRaw<GastoHistorial[]>`
+      SELECT categoria, centroCosto, sustento FROM ContabGasto
+      WHERE companyId = ${companyId} AND proveedorId = ${proveedorId} AND estado <> 'ANULADO'
+      ORDER BY fechaEmision DESC, id DESC LIMIT ${GASTOS_A_MIRAR}`;
+    return sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '');
+  }
+
+  /**
+   * Gastos del mismo proveedor con el mismo total y una fecha a menos de 3 días, pero con otro número de comprobante:
+   * pueden ser el mismo gasto registrado dos veces. Solo avisa; no bloquea (el duplicado exacto ya se bloquea aparte).
+   */
+  async posiblesDuplicados(companyId: number, p: { proveedorId: number; total: number; fecha: string; numero?: string; excepto?: number }) {
+    if (!(p.proveedorId > 0) || !fechaValida(p.fecha) || !Number.isFinite(p.total) || p.total <= 0) return [];
+    return this.prisma.$queryRaw<{ id: number; numero: string; fechaEmision: string; total: number }[]>`
+      SELECT id, numero, fechaEmision::text AS fechaEmision, total::float8 AS total FROM ContabGasto
+      WHERE companyId = ${companyId} AND proveedorId = ${p.proveedorId} AND estado <> 'ANULADO'
+        AND ABS(total - ${r2(p.total)}::numeric) < 0.005
+        AND fechaEmision BETWEEN (${p.fecha}::date - 3) AND (${p.fecha}::date + 3)
+        AND numero <> ${p.numero ?? ''} AND id <> ${p.excepto ?? 0}
+      ORDER BY fechaEmision DESC, id DESC LIMIT 5`;
   }
 
   // ───────────── Pagos (cuentas por pagar) ─────────────
