@@ -53,7 +53,7 @@ export default function GastoFormModal({
   const [autorizacion, setAutorizacion] = useState(gasto?.autorizacion ?? xml?.autorizacion ?? '');
   const [fecha, setFecha] = useState(gasto?.fechaEmision ?? xml?.fechaEmision ?? hoy);
   const [fechaInvalida, setFechaInvalida] = useState(false);
-  const [sustento, setSustento] = useState(gasto?.sustento ?? '02');
+  const [sustento, setSustento] = useState(gasto?.sustento ?? '');
   const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? '');
   const [centro, setCentro] = useState(gasto?.centroCosto ?? '');
   const [viajeRef, setViajeRef] = useState(gasto?.viajeRef ?? '');
@@ -125,6 +125,7 @@ export default function GastoFormModal({
     // Una fecha imposible (31/02) deja `fecha` vacía: se pide «Revisar», no «Falta», porque sí se escribió algo.
     if (fechaInvalida || fechaFutura) f.push({ id: 'gasto-fecha', etiqueta: 'Fecha de emisión', tipo: 'revisar' });
     else if (!fecha) f.push({ id: 'gasto-fecha', etiqueta: 'Fecha de emisión' });
+    if (!sustento) f.push({ id: 'gasto-sustento', etiqueta: 'Sustento' });
     if (!categoria) f.push({ id: 'gasto-categoria', etiqueta: 'Categoría' });
     if (montosMalos.length) f.push({ id: `gasto-${montosMalos[0]}`, etiqueta: 'Valores', tipo: 'revisar' });
     else if (subtotal <= 0) f.push({ id: 'gasto-subtotal15', etiqueta: 'Valores' });
@@ -257,7 +258,8 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
-            <SelectPropio id="gasto-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
+            <SelectPropio id="gasto-sustento" className={clase('gasto-sustento')} value={sustento} onChange={(e) => setSustento(e.target.value)}>
+              <option value="">Elegir...</option>
               {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
             </SelectPropio>
             <p className="gasto-ayuda">Código del SRI. Lo usual en un gasto de la empresa: 01 si da crédito tributario de IVA, 02 si no.</p>

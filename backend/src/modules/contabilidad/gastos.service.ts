@@ -377,8 +377,6 @@ export class GastosService implements OnModuleInit {
     if (fechaEmision > hoy) throw new BadRequestException('La fecha de emisión no puede ser futura.');
     if (fechaEmision < '2015-01-01') throw new BadRequestException('La fecha de emisión es demasiado antigua: revisa el año.');
 
-    const sustento = texto(dto.sustento, 4) || '02';
-    if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
     const categoria = texto(dto.categoria, 40) || 'OTROS';
     if (!CATEGORIAS_GASTO[categoria]) throw new BadRequestException('La categoría elegida no es válida.');
 
@@ -397,6 +395,9 @@ export class GastosService implements OnModuleInit {
         throw new BadRequestException(`El IVA ($${iva.toFixed(2)}) no cuadra con los subtotales: debería ser $${calculado.toFixed(2)}.`);
       }
     }
+    // Sin sustento (importación de XML o llamada directa): 01 si la compra lleva IVA y 02 si no; la pantalla obliga a elegirlo.
+    const sustento = texto(dto.sustento, 4) || (iva > 0 ? '01' : '02');
+    if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
     const tot = totalesGasto(montos, iva);
     if (tot.subtotal <= 0) throw new BadRequestException('Escribe al menos un subtotal mayor que cero.');
 

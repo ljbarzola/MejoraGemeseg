@@ -35,7 +35,7 @@ export default function CajaChicaMovimientoModal({
   const [tipo, setTipo] = useState('01');
   const [numero, setNumero] = useState('');
   const [autorizacion, setAutorizacion] = useState('');
-  const [sustento, setSustento] = useState('02');
+  const [sustento, setSustento] = useState('');
   const [base15, setBase15] = useState('');
   const [base0, setBase0] = useState('');
   const [monto, setMonto] = useState('');
@@ -74,6 +74,7 @@ export default function CajaChicaMovimientoModal({
     if (!descripcion.trim()) f.push({ id: 'cc-desc', etiqueta: 'Descripción' });
     if (con) {
       if (!proveedorId) f.push({ id: 'cc-proveedor', etiqueta: 'Proveedor' });
+      if (!sustento) f.push({ id: 'cc-sustento', etiqueta: 'Sustento' });
       if (!numero.trim()) f.push({ id: 'cc-numero', etiqueta: 'Número' });
       else if (!numeroOk) f.push({ id: 'cc-numero', etiqueta: 'Número', tipo: 'revisar' });
       if (pideAutorizacion && !autLimpia) f.push({ id: 'cc-aut', etiqueta: 'Autorización' });
@@ -178,7 +179,8 @@ export default function CajaChicaMovimientoModal({
               </div>
               <div className="form-group">
                 <label htmlFor="cc-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
-                <SelectPropio id="cc-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
+                <SelectPropio id="cc-sustento" className={marca('cc-sustento')} value={sustento} onChange={(e) => setSustento(e.target.value)}>
+                  <option value="">Elegir...</option>
                   {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
                 </SelectPropio>
               </div>
