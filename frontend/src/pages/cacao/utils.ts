@@ -15,7 +15,8 @@ export function formatMoney(n: number): string {
  * módulo: el espacio antes de «kg» es duro (no se parte en dos líneas). Los «NN kg» no se escriben a mano.
  */
 export function formatKg(n: number | null | undefined, decimales = 2): string {
-  return formatNum(n, decimales) + '\u00A0kg';
+  // Pesos con decimales fijos (ronda 9): «884.50 kg», no «884.5 kg», para que las sumas se vean cuadradas.
+  return formatNum(n, decimales, true) + '\u00A0kg';
 }
 
 /** Cifra con separador de miles; por defecto hasta 2 decimales sin ceros de relleno. */

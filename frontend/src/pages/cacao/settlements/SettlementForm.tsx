@@ -12,7 +12,7 @@ import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
 import { etiquetaTipoId } from '../identificacion';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
 import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
-import { useUnidadEscritura, desdeKg, aKg, precioEnAmbas, type UnidadPrecio } from '../precioUnidad';
+import { useUnidadEscritura, desdeKg, aKg, precioEnAmbas, precioPactadoPartes, type UnidadPrecio } from '../precioUnidad';
 import '../cacao-pagos.css';
 
 function round4(n: number) { return Math.round(n * 10000) / 10000; }
@@ -282,8 +282,9 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
     const impurityDiscount = round4(qty * (iPct / 100));
     const rPct = sl.ratingPct ?? propuesto.calificacion;
     const ratingDiscount = round4(qty * (rPct / 100));
-    const totalDiscount = round4(humidityDiscount + impurityDiscount + ratingDiscount);
-    const netWeightAfterDiscount = round4(qty - totalDiscount);
+    // Igual que el servidor (ronda 9): el pagable al centésimo y los descuentos = bruto − pagable, así cuadra a la vista.
+    const netWeightAfterDiscount = round2(qty - round4(humidityDiscount + impurityDiscount + ratingDiscount));
+    const totalDiscount = round4(qty - netWeightAfterDiscount);
     const avgCost = lot.averageCost || 0;
     const punishment = castigoKg(sl);
     const effectiveCost = Math.max(0, avgCost - punishment);
@@ -633,7 +634,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
                                 className={b.qualityPunishment > 0 ? 'cp-cambiado' : undefined}
                                 onChange={(e) => updateLot(i, 'punishmentText', e.target.value)} />
                             </div>
-                            <span className="cp-celda-pie" title={precioEnAmbas(b.effectiveCost, unidad)}>Precio {precioTxt(b.effectiveCost)}</span>
+                            <span className="cp-celda-pie" title={`${precioEnAmbas(b.effectiveCost, unidad)}`}>Precio {precioPactadoPartes(b.effectiveCost, unidad, b.avgCost).principal} <span className="cc-sub">{precioPactadoPartes(b.effectiveCost, unidad, b.avgCost).secundario}</span></span>
                           </td>
                           <td className="cc-num" data-etq="Descontado">
                             {kgTxt(b.totalDiscountKg)}

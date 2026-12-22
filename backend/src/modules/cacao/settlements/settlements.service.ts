@@ -39,8 +39,10 @@ export function calcularLoteLiquidacion(
   const impurityKg = round4(quantityKg * (impurityPct / 100));
   // Calificación %: un solo porcentaje por ticket que descuenta peso, además de humedad e impurezas.
   const ratingKg = round4(quantityKg * (ratingPct / 100));
-  const discountKg = round4(humidityKg + impurityKg + ratingKg);
-  const netKg = round4(quantityKg - discountKg);
+  // Peso pagable al centésimo de kg (ronda 9, 2026-12-22): es el que se ve, así neto + descuentos = bruto a la vista
+  // y «kg pagables ÷ 45.359237 × $/qq» hecho a mano da el mismo monto. Los descuentos son lo que queda (bruto − neto).
+  const netKg = round2(quantityKg - round4(humidityKg + impurityKg + ratingKg));
+  const discountKg = round4(quantityKg - netKg);
   const effectiveCost = Math.max(0, averageCost - qualityPunishment);
   const amount = round2(netKg * effectiveCost);
   return { discountKg, netKg, effectiveCost, amount };

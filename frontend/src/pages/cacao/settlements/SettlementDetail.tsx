@@ -6,7 +6,7 @@ import { Download } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import { formatDateEc, formatKg, estadoLiquidacion, estadoCuenta, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
 import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, useAvisoExito } from '../ui';
-import { useUnidadPrecio, desdeKg, precioEnAmbas } from '../precioUnidad';
+import { useUnidadPrecio, desdeKg, precioEnAmbas, precioPactadoPartes } from '../precioUnidad';
 import { useTablaCacao } from '../useTablaCacao';
 import '../cacao-pagos.css';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -77,12 +77,12 @@ export default function SettlementDetail() {
       },
       // Calificación y rebaja en una sola columna (ronda 7): a 1440 px la tabla ya no corta «Subtotal».
       {
-        key: 'calidad', ancho: 140, anchoExacto: true, derecha: true, label: 'Calidad', ayuda: 'Calificación: % del peso que no se paga por la calidad del grano. Rebaja: lo que se resta del precio pactado por cada quintal.',
+        key: 'calidad', ancho: 140, anchoExacto: true, derecha: true, label: 'Calif. y rebaja', ayuda: 'Calificación: % del peso que no se paga por la calidad del grano. Rebaja: lo que se resta del precio pactado por cada quintal.',
         orden: (sl) => sl.ratingPct ?? 0,
-        excel: { titulo: 'Calidad', valor: (sl) => [sl.ratingPct ? `Calif. ${sl.ratingPct}%` : '', sl.qualityPunishment ? `Rebaja ${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : ''].filter(Boolean).join(' · ') },
+        excel: { titulo: 'Calificación y rebaja', valor: (sl) => [sl.ratingPct ? `Calif. ${sl.ratingPct}%` : '', sl.qualityPunishment ? `Rebaja ${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : ''].filter(Boolean).join(' · ') },
         celda: (sl) => (
           <span title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>
-            {!sl.ratingPct && !sl.qualityPunishment && <span className="cc-vacio">—</span>}
+            {!sl.ratingPct && !sl.qualityPunishment && <span className="cc-vacio">Ninguna</span>}
             {sl.ratingPct ? <span style={{ display: 'block' }}>Calif. {sl.ratingPct}%</span> : null}
             {sl.qualityPunishment ? <span style={{ display: 'block' }}>Rebaja {precioNum(sl.qualityPunishment)}/{unidadAbrev}</span> : null}
           </span>
@@ -93,9 +93,11 @@ export default function SettlementDetail() {
         key: 'precioFinal', ancho: 130, anchoExacto: true, derecha: true, label: 'Precio final', ayuda: 'Precio pactado menos la rebaja de precio: es con el que se paga el lote.',
         orden: (sl) => precioFinal(sl), excel: { titulo: 'Precio final ($/kg)', valor: (sl) => precioFinal(sl) },
         celda: (sl) => (
+          // En la unidad en que se pactó (ronda 9): $4.40/kg si fue por kilo, con «≈ $/qq» debajo, y al revés.
           <span title={precioEnAmbas(precioFinal(sl), unidad)}>
-            <strong>{precioNum(precioFinal(sl))}</strong><span className="cc-sub">/{unidadAbrev}</span>
-            {sl.qualityPunishment > 0 && <span className="cp-celda-pie" title={precioEnAmbas(sl.unitCost, unidad)}>Pactado {precioNum(sl.unitCost)}</span>}
+            <strong>{precioPactadoPartes(precioFinal(sl), unidad, sl.unitCost).principal}</strong>
+            <span className="cp-celda-pie">{precioPactadoPartes(precioFinal(sl), unidad, sl.unitCost).secundario}</span>
+            {sl.qualityPunishment > 0 && <span className="cp-celda-pie" title={precioEnAmbas(sl.unitCost, unidad)}>Pactado {precioPactadoPartes(sl.unitCost, unidad).principal}</span>}
           </span>
         ),
       },
@@ -152,7 +154,8 @@ export default function SettlementDetail() {
   ];
   const derecha = [
     <Par key="peso" etiqueta="Peso neto">{formatKg(settlement.totalNetWeight)}</Par>,
-    <Par key="desc" etiqueta="Descuentos">{formatKg(settlement.totalDeductions)}</Par>,
+    // Descuentos = bruto − neto, ya redondeados: neto + descuentos = bruto se ve exacto (ronda 9).
+    <Par key="desc" etiqueta="Descuentos">{formatKg(Math.round(((settlement.lots ?? []).reduce((s: number, sl: any) => s + Math.round((sl.quantity || 0) * 100) / 100, 0) - Math.round((settlement.totalNetWeight || 0) * 100) / 100) * 100) / 100)}</Par>,
     <Par key="valor" etiqueta="Valor del cacao">{fmt(settlement.totalAmount)}</Par>,
     ...(settlement.advanceApplied > 0 ? [<Par key="ant" etiqueta="Anticipo descontado"><span className="cc-neg">−{fmt(settlement.advanceApplied)}</span></Par>] : []),
     <Par key="apagar" etiqueta="A pagar" total>{fmt(aPagar)}</Par>,

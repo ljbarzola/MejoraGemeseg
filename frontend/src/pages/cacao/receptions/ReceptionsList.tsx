@@ -412,7 +412,11 @@ export default function ReceptionsList() {
         extras.push({
           label: 'Anular recepción',
           danger: true,
-          hint: 'Para un error de registro: el lote queda en cero',
+          // Igual que «Corregir» (ronda 9): una recepción liquidada no se anula; sale apagada y dice por qué.
+          hint: (r.liquidadoKg || 0) > 0.001
+            ? 'Ya está liquidada: primero reabre la liquidación (recházala o anúlala)'
+            : 'Para un error de registro: el lote queda en cero',
+          disabled: (r.liquidadoKg || 0) > 0.001,
           onClick: () => setAnulando(r),
         });
       }

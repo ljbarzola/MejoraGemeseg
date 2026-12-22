@@ -87,6 +87,30 @@ export const aKg = (valor: number, unidad: UnidadPrecio) => Math.round((unidad =
 
 const dinero = (n: number, dec = 2) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
+/**
+ * Unidad en que se pactó un precio guardado por kg (ronda 9): si el $/kg es redondo al centavo se pactó por kilo
+ * ($4.40/kg); si lo redondo es el $/qq, por quintal ($200.00/qq). null si ninguna de las dos (se usa la de la vista).
+ */
+export function unidadPactada(porKg: number): UnidadPrecio | null {
+  if (!(porKg > 0)) return null;
+  const centavos = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+  if (centavos(porKg)) return 'KG';
+  if (centavos(porKg * KG_POR_QUINTAL)) return 'QQ';
+  return null;
+}
+
+/**
+ * Precio en la unidad en que se pactó, con el equivalente en la otra como dato secundario con «≈». Así nadie
+ * recalcula con un $/qq redondeado cuando se pactó por kilo (y al revés). `deRef` decide la unidad (el precio
+ * pactado) cuando lo que se muestra es otro precio derivado (pactado menos rebaja).
+ */
+export function precioPactadoPartes(porKg: number, unidadVista: UnidadPrecio, deRef?: number): { principal: string; secundario: string } {
+  const u = unidadPactada(deRef ?? porKg) ?? unidadVista;
+  const qq = `${dinero(porKg * KG_POR_QUINTAL)}/qq`;
+  const kg = `${dinero(porKg, u === 'KG' ? 2 : 4)}/kg`;
+  return u === 'KG' ? { principal: kg, secundario: `≈ ${qq}` } : { principal: qq, secundario: `≈ ${dinero(porKg, 4)}/kg` };
+}
+
 /** «$230.00/qq · $5.0706/kg»: el precio en las dos unidades, la elegida primero. */
 export function precioEnAmbas(porKg: number, unidad: UnidadPrecio): string {
   const qq = `${dinero(porKg * KG_POR_QUINTAL)}/qq`;

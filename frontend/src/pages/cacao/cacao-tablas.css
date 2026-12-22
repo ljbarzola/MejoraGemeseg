@@ -79,3 +79,12 @@
 }
 .cc-tarjeta-par dd { min-width: 0; }
 .cc-tarjeta-par dd :is(.cc-sub, .cc-num) { white-space: nowrap; }
+
+/* ── Anchos (2026-12-22): la tabla se ajusta a la pantalla en vez de crecer hasta desbordar ──
+   Con `table-layout: fixed` (el de `.resizable-table`) la suma de los anchos de columna manda: si pasa del ancho de la caja
+   la tabla se hace más ancha que ella y la columna fija de Acciones tapa la última columna de datos («A pagar», «Merma»).
+   Con `auto`, los anchos son lo que cada columna prefiere: si no caben, se estrechan todas a la vez, nunca por debajo de lo que
+   necesita su cabecera (que no se parte). Solo si ni así caben (muchas columnas elegidas) la caja se desplaza. */
+.tasks-table.cc-tabla.resizable-table { table-layout: auto; }
+.tasks-table.cc-tabla.resizable-table :is(th, td) { overflow: visible; text-overflow: clip; }
+.tasks-table.cc-tabla.resizable-table th { overflow: hidden; }
