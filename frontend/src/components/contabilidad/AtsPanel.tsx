@@ -149,7 +149,7 @@ export default function AtsPanel() {
           </div>
           <KpiFila>
             <Contador titulo="Compras" valor={c.documentos} color="#6b46c1" detalle={`IVA ${dinero(c.montoIva)} · base ${dinero(c.baseImpGrav + c.baseImponible + c.baseNoGraIva + c.baseImpExe)}`} />
-            <Contador titulo="Ventas" valor={dinero(datos.resumen.totalVentas)} color="#2b6cb0" detalle={`${v.documentos} ${v.documentos === 1 ? "documento" : "documentos"} a ${v.clientes} ${v.clientes === 1 ? "cliente" : "clientes"}`} />
+            <Contador titulo="Ventas (sin IVA)" valor={dinero(datos.resumen.totalVentas)} color="#2b6cb0" detalle={`${v.documentos} ${v.documentos === 1 ? "documento" : "documentos"} a ${v.clientes} ${v.clientes === 1 ? "cliente" : "clientes"}`} />
             <Contador titulo="Retenciones emitidas" valor={dinero(c.retenidoRenta + c.retenidoIva)} color="#d97706" detalle={`Renta ${dinero(c.retenidoRenta)} · IVA ${dinero(c.retenidoIva)}`} />
             <Contador titulo="Retenciones recibidas" valor={dinero(v.retenidoRenta + v.retenidoIva)} color="#0e7490" detalle={`Renta ${dinero(v.retenidoRenta)} · IVA ${dinero(v.retenidoIva)}`} />
           </KpiFila>

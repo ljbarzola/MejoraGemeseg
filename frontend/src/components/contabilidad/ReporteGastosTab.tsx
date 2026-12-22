@@ -91,11 +91,11 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
                 ? `${dinero(r.facturado)} en ${r.facturas} facturas menos ${dinero(r.notasCredito)} en notas de crédito`
                 : `${r.facturas} facturas emitidas`} />
             <Contador titulo="Gastos sin IVA" valor={dinero(r.gastos)} color="#6b46c1" detalle={`${r.cantidadGastos} comprobantes del mes`} />
-            <Contador titulo="Resultado" valor={`${r.resultado < 0 ? '−' : ''}${dinero(Math.abs(r.resultado))}`} color={r.resultado >= 0 ? '#2f855a' : '#c53030'}
+            <Contador titulo="Resultado de gestión" valor={`${r.resultado < 0 ? '−' : ''}${dinero(Math.abs(r.resultado))}`} color={r.resultado >= 0 ? '#2f855a' : '#c53030'}
               detalle={r.resultado >= 0 ? 'Facturado menos gastos: a favor' : 'Facturado menos gastos: los gastos fueron mayores'} />
           </KpiFila>
           <p className="gasto-ayuda" style={{ margin: 0 }}>
-            Es una cuenta rápida para gerencia, no el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
+            Es una cuenta rápida para gerencia (facturado menos gastos, sin IVA); no es lo mismo que «Cobrado menos pagado al personal» del Dashboard, que compara lo cobrado con lo pagado a los custodios. Tampoco es el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
           </p>
         </>
       )}

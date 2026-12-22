@@ -278,6 +278,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
     const saldo = await this.saldoSinRetencion(this.prisma, gastoId, g.total, g.formaPago);
     let motivo: string | null = null;
     if (g.estado === 'ANULADO') motivo = 'Este gasto está anulado.';
+    else if (g.tipoComprobante === '99') motivo = 'Un cargo del banco no lleva retención (no tiene comprobante).';
     else if (vigente) motivo = `Este gasto ya tiene la retención ${vigente.numero}.`;
     else if (g.formaPago !== 'CONTADO' && saldo <= TOLERANCIA) motivo = 'Este gasto ya está pagado por completo: no queda nada de lo que descontar.';
     const siguienteNumero = numeroRetencion(serie.establecimiento, serie.puntoEmision, serie.siguiente);
@@ -325,6 +326,7 @@ export class RetencionesEmitidasService implements OnModuleInit {
       const { id, avisos } = await this.prisma.$transaction(async (tx) => {
         const g = await this.cargarGasto(tx, companyId, gastoId, true);
         if (g.estado === 'ANULADO') throw new BadRequestException('Este gasto está anulado: no se le puede emitir una retención.');
+        if (g.tipoComprobante === '99') throw new BadRequestException('Un cargo del banco no lleva retención (no tiene comprobante).');
         const vigente = await this.retencionVigente(tx, companyId, gastoId);
         if (vigente) throw new BadRequestException(`Este gasto ya tiene la retención ${vigente.numero}. Anúlala si quieres emitir otra.`);
         if (fecha < g.fechaEmision) throw new BadRequestException(`La retención no puede ser anterior al comprobante (emitido el ${diaDDMMAAAA(g.fechaEmision)}).`);

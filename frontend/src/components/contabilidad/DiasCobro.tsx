@@ -5,7 +5,7 @@ import { plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const texto = (p: PromedioDias) => (p.dias === null ? '—' : `${String(p.dias).replace('.', ',')} días`);
-const detalle = (p: PromedioDias, unidad: string) => (p.cobros ? `${p.cobros} ${unidad}${p.cobros === 1 ? '' : 's'}` : 'Sin datos en el periodo');
+const detalle = (p: PromedioDias, unidad: string) => (p.cobros ? `${p.cobros} ${unidad}${p.cobros === 1 ? '' : 's'}` : 'Sin datos');
 
 function Celda({ titulo, p, color, unidad = 'cobro' }: { titulo: string; p: PromedioDias; color: string; unidad?: string }) {
   return (

@@ -7,7 +7,9 @@ import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import FormModal from '../common/FormModal';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import {
   enviarRecordatorios, getConfigRecordatorios, getFacturacionDashboard, getFacturasPorCobrar, getHistorialRecordatorios,
@@ -36,6 +38,17 @@ const badge = (texto: string, color: string) => <span className="status-badge" s
  * «Por cobrar»: facturas emitidas con saldo que ya vencieron o vencen pronto, con los días de atraso, y el botón
  * «Enviar recordatorio» (una o varias). El texto del correo sale de la plantilla de Configuración y se puede ajustar en cada envío.
  */
+const COLS_POR_COBRAR = [
+  { key: 'empresa', label: 'Empresa' }, { key: 'cliente', label: 'Cliente' }, { key: 'correo', label: 'Correo' }, { key: 'vence', label: 'Vence' },
+  { key: 'dias', label: 'Situación' }, { key: 'saldo', label: 'Saldo' }, { key: 'ultimo', label: 'Último recordatorio' },
+];
+const ANCHO_POR_COBRAR: Record<string, number> = { empresa: 100, cliente: 150, correo: 130, vence: 95, dias: 140, saldo: 100, ultimo: 120 };
+const COLS_ENVIADOS = [
+  { key: 'factura', label: 'Factura' }, { key: 'cliente', label: 'Cliente' }, { key: 'destino', label: 'Enviado a' }, { key: 'tipo', label: 'Tipo' },
+  { key: 'resultado', label: 'Resultado' }, { key: 'quien', label: 'Enviado por' },
+];
+const ANCHO_ENVIADOS: Record<string, number> = { factura: 170, cliente: 190, destino: 190, tipo: 110, resultado: 120, quien: 150 };
+
 export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscribir: boolean; version: number; onCambio: () => void }) {
   const [filas, setFilas] = useState<FacturaPorCobrar[]>([]);
   const [ventana, setVentana] = useState(15);
@@ -60,7 +73,10 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
   }, [ventana, claveEmpresas]);
   useEffect(cargar, [cargar, version]);
 
-  const tablaRef = useResizableColumns('contabilidad-por-cobrar', ['sel', 'factura', ...(variasMarcadas ? ['empresa'] : []), 'cliente', 'correo', 'vence', 'dias', 'saldo', 'ultimo', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-por-cobrar', ['empresa', 'cliente', 'correo', 'vence', 'dias', 'saldo', 'ultimo']);
+  const columnasDisp = variasMarcadas ? COLS_POR_COBRAR : COLS_POR_COBRAR.filter((c) => c.key !== 'empresa');
+  const colsVis = columnPrefs.visible.filter((k) => columnasDisp.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-por-cobrar', [...(puedeEscribir ? ['sel'] : []), 'factura', ...colsVis, ...(puedeEscribir ? ['acciones'] : [])]);
 
   const cf = useColumnFilters<FacturaPorCobrar>(filas, [
     { key: 'factura', etiqueta: 'Factura', tipo: 'texto', getValue: (f) => f.numero },
@@ -125,6 +141,8 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
           </SelectPropio>
         </div>
         <div className="filter-bar-actions">
+          <ColumnPickerMenu columns={columnasDisp} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Factura" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           {puedeEscribir && (
             <button className="auth-btn" disabled={marcadas.length === 0} onClick={() => setEnviando(marcadas)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -153,19 +171,17 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                     </th>
                   )}
                   <th style={{ width: 140 }}>Factura <ColumnFilter cf={cf} col="factura" orden={cf.ordenDe('factura')} /></th>
-                  {variasMarcadas && <th style={{ width: 100 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>}
-                  <th style={{ width: 150 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
-                  <th style={{ width: 130 }}>Correo <ColumnFilter cf={cf} col="correo" orden={cf.ordenDe('correo')} /></th>
-                  <th style={{ width: 95 }}>Vence <ColumnFilter cf={cf} col="vence" orden={cf.ordenDe('vence')} /></th>
-                  <th style={{ width: 140 }}>Situación <ColumnFilter cf={cf} col="dias" orden={cf.ordenDe('dias')} /></th>
-                  <th style={{ width: 100, textAlign: 'right' }}>Saldo <ColumnFilter cf={cf} col="saldo" orden={cf.ordenDe('saldo')} /></th>
-                  <th style={{ width: 120 }}>Último recordatorio <ColumnFilter cf={cf} col="ultimo" orden={cf.ordenDe('ultimo')} /></th>
+                  {colsVis.map((k) => (
+                    <th key={k} style={{ width: ANCHO_POR_COBRAR[k], textAlign: k === 'saldo' ? 'right' : undefined }}>
+                      {columnasDisp.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
                   {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {visibles.length === 0 && (
-                  <FilaSinResultados columnas={puedeEscribir ? 9 : 7} mensaje="No hay facturas que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                  <FilaSinResultados columnas={colsVis.length + 1 + (puedeEscribir ? 2 : 0)} mensaje="No hay facturas que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
                 {visibles.map((f) => (
                   <tr key={f.facturaId}>
@@ -173,13 +189,18 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                       <td><input type="checkbox" checked={elegidas.has(f.facturaId)} onChange={() => alternar(f.facturaId)} aria-label={`Elegir ${f.numero ?? 'factura'}`} /></td>
                     )}
                     <td style={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>{f.numero ?? '—'}</td>
-                    {variasMarcadas && <td><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>}
-                    <td><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>
-                    <td>{f.clienteEmail ? <span className="truncate" title={f.clienteEmail}>{f.clienteEmail}</span> : <span style={{ color: '#c05621', fontSize: 12.5 }}>Sin correo</span>}</td>
-                    <td>{textoDia(f.fechaVencimiento)}</td>
-                    <td>{badge(textoDias(f.diasAtraso), SITUACION_COLOR[f.situacion])}</td>
-                    <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(f.saldo)}</td>
-                    <td>{f.ultimoRecordatorio ? <span title={`${f.recordatorios} ${plural(f.recordatorios, 'enviado')}`}>{dia(f.ultimoRecordatorio)} <span style={{ color: '#718096', fontSize: 12 }}>({f.recordatorios})</span></span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>
+                    {colsVis.map((k) => {
+                      switch (k) {
+                        case 'empresa': return <td key={k}><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>;
+                        case 'cliente': return <td key={k}><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>;
+                        case 'correo': return <td key={k}>{f.clienteEmail ? <span className="truncate" title={f.clienteEmail}>{f.clienteEmail}</span> : <span style={{ color: '#c05621', fontSize: 12.5 }}>Sin correo</span>}</td>;
+                        case 'vence': return <td key={k}>{textoDia(f.fechaVencimiento)}</td>;
+                        case 'dias': return <td key={k}>{badge(textoDias(f.diasAtraso), SITUACION_COLOR[f.situacion])}</td>;
+                        case 'saldo': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(f.saldo)}</td>;
+                        case 'ultimo': return <td key={k}>{f.ultimoRecordatorio ? <span title={`${f.recordatorios} ${plural(f.recordatorios, 'enviado')}`}>{dia(f.ultimoRecordatorio)} <span style={{ color: '#718096', fontSize: 12 }}>({f.recordatorios})</span></span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
+                        default: return null;
+                      }
+                    })}
                     {puedeEscribir && (
                       <td className="col-acciones">
                         <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => setEnviando([f])}>
@@ -343,7 +364,9 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
       .finally(() => setLoading(false));
   }, [version, claveEmpresas]);
 
-  const tablaRef = useResizableColumns('contabilidad-recordatorios-enviados', ['fecha', 'factura', 'cliente', 'destino', 'tipo', 'resultado', 'quien']);
+  const columnPrefs = useColumnPreferences('contabilidad-recordatorios-enviados', ['factura', 'cliente', 'destino', 'tipo', 'resultado', 'quien']);
+  const colsVis = columnPrefs.visible.filter((k) => COLS_ENVIADOS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-recordatorios-enviados', ['fecha', ...colsVis]);
   const ESTADO: Record<RecordatorioHistorial['estado'], string> = { ENVIADO: 'Enviado', OMITIDO: 'No enviado', ERROR: 'Falló' };
   const ESTADO_COLOR: Record<RecordatorioHistorial['estado'], string> = { ENVIADO: '#2f855a', OMITIDO: '#b7791f', ERROR: '#c53030' };
   const cf = useColumnFilters<RecordatorioHistorial>(filas, [
@@ -373,7 +396,11 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
         </div>
-        <div className="filter-bar-actions"><ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} /></div>
+        <div className="filter-bar-actions">
+          <ColumnPickerMenu columns={COLS_ENVIADOS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+          <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
+        </div>
       </div>
       <ChipsFiltros cf={cf} />
       <div className="admin-section">
@@ -387,28 +414,34 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
               <thead>
                 <tr>
                   <th style={{ width: 150 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                  <th style={{ width: 170 }}>Factura <ColumnFilter cf={cf} col="factura" orden={cf.ordenDe('factura')} /></th>
-                  <th style={{ width: 190 }}>Cliente <ColumnFilter cf={cf} col="cliente" orden={cf.ordenDe('cliente')} /></th>
-                  <th style={{ width: 190 }}>Enviado a <ColumnFilter cf={cf} col="destino" orden={cf.ordenDe('destino')} /></th>
-                  <th style={{ width: 110 }}>Tipo <ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
-                  <th style={{ width: 120 }}>Resultado <ColumnFilter cf={cf} col="resultado" orden={cf.ordenDe('resultado')} /></th>
-                  <th style={{ width: 150 }}>Enviado por <ColumnFilter cf={cf} col="quien" orden={cf.ordenDe('quien')} /></th>
+                  {colsVis.map((k) => (
+                    <th key={k} style={{ width: ANCHO_ENVIADOS[k] }}>
+                      {COLS_ENVIADOS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {visibles.length === 0 && <FilaSinResultados columnas={7} mensaje="No hay recordatorios que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />}
+                {visibles.length === 0 && <FilaSinResultados columnas={colsVis.length + 1} mensaje="No hay recordatorios que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />}
                 {visibles.map((f) => (
                   <tr key={f.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{fechaHora(f.createdAt)}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    {colsVis.map((k) => {
+                      switch (k) {
+                        case 'factura': return (
+                          <td key={k} style={{ whiteSpace: 'nowrap' }}>
                       <span style={{ fontFamily: 'monospace' }}>{f.facturaNumero ?? '—'}</span>
                       {variasMarcadas && f.emisorNombre && <div style={{ fontSize: 11, color: '#718096' }}>{f.emisorNombre}</div>}
                     </td>
-                    <td><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>
-                    <td><span className="truncate" title={f.destinatario}>{f.destinatario || '—'}</span></td>
-                    <td>{f.tipo === 'AUTO' ? 'Automático' : 'Manual'}</td>
-                    <td title={f.error || undefined}>{badge(ESTADO[f.estado], ESTADO_COLOR[f.estado])}</td>
-                    <td><span className="truncate">{f.enviadoPor ?? 'Sistema'}</span></td>
+                        );
+                        case 'cliente': return <td key={k}><span className="truncate" title={f.clienteNombre}>{f.clienteNombre}</span></td>;
+                        case 'destino': return <td key={k}><span className="truncate" title={f.destinatario}>{f.destinatario || '—'}</span></td>;
+                        case 'tipo': return <td key={k}>{f.tipo === 'AUTO' ? 'Automático' : 'Manual'}</td>;
+                        case 'resultado': return <td key={k} title={f.error || undefined}>{badge(ESTADO[f.estado], ESTADO_COLOR[f.estado])}</td>;
+                        case 'quien': return <td key={k}><span className="truncate">{f.enviadoPor ?? 'Sistema'}</span></td>;
+                        default: return null;
+                      }
+                    })}
                   </tr>
                 ))}
               </tbody>

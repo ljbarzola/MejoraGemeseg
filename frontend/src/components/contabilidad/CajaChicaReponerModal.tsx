@@ -70,7 +70,7 @@ export default function CajaChicaReponerModal({
         <div><span>Total a reponer</span><strong>{dinero(total)}</strong></div>
         <div><span>Gastos que se crearán</span><strong>{con.length}</strong></div>
       </div>
-      {sin.length > 0 && <p className="gasto-ayuda">{sin.length === 1 ? 'El gasto sin comprobante se repone' : `Los ${sin.length} gastos sin comprobante se reponen`} en efectivo pero no se crea como gasto ni va al ATS.</p>}
+      {sin.length > 0 && <p className="gasto-ayuda">{sin.length === 1 ? 'El gasto sin comprobante se repone' : `Los ${sin.length} gastos sin comprobante se reponen`} en efectivo pero no se crea como gasto ni va al ATS (el reporte mensual de compras y ventas que se entrega al SRI).</p>}
 
       <div className="form-row">
         <div className="form-group">

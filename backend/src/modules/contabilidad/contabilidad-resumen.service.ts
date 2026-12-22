@@ -119,7 +119,7 @@ export class ContabilidadResumenService {
     const activo = [
       { clave: 'cartera', etiqueta: 'Cartera por cobrar', monto: r2(cartera.totales.total), nota: 'Lo que los clientes deben hoy por facturas emitidas.' },
       { clave: 'caja', etiqueta: 'Caja chica', monto: caja, nota: 'Efectivo que queda en las cajas chicas abiertas.' },
-      { clave: 'bancos', etiqueta: 'Bancos (movimientos conciliados)', monto: bancos, nota: 'Neto de los movimientos de extractos ya conciliados: no es el saldo del banco.' },
+      { clave: 'bancos', etiqueta: 'Bancos (lo conciliado hasta hoy)', monto: bancos, nota: 'Suma neta (entradas menos salidas) de todos los movimientos ya conciliados, de todos los estados de cuenta y sin importar el periodo elegido. No es el saldo del banco.' },
     ];
     const pasivo = [
       { clave: 'proveedores', etiqueta: 'Cuentas por pagar a proveedores', monto: r2(proveedores[0]?.saldo ?? 0), nota: 'Saldo de los comprobantes de gasto sin pagar.' },

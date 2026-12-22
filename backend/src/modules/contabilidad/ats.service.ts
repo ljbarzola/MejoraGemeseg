@@ -108,7 +108,7 @@ export class AtsService {
       // Proveedor
       if (g.proveedorTipoId === 'EXTERIOR') {
         proveedoresMalos.set(g.proveedorId, { nombre: g.proveedorNombre, id: g.proveedorIdentificacion, gastos: (proveedoresMalos.get(g.proveedorId)?.gastos ?? 0) + 1,
-          motivo: 'es un proveedor del exterior: los pagos al exterior no se incluyen en este ATS. Decláralos aparte en el DIMM.' });
+          motivo: 'es un proveedor del exterior: los pagos al exterior no se incluyen en este ATS. Decláralos aparte en el programa DIMM del SRI (donde se cargan los anexos antes de enviarlos).' });
         bien = false;
       } else {
         const prob = problemaIdentificacionProveedor(g.proveedorTipoId, g.proveedorIdentificacion);

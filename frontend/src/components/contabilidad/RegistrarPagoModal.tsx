@@ -90,7 +90,12 @@ export default function RegistrarPagoModal({
         </p>
       ) : (
         <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que paga"
-          ayuda="Todos los pagos de esta lista quedan a nombre de esta empresa." />
+          ayuda={lista.length === 1 ? 'Este pago queda a nombre de esta empresa.' : 'Todos los pagos de esta lista quedan a nombre de esta empresa.'} />
+      )}
+      {!editar && lista.length === 1 && (
+        <p style={{ margin: 0, fontSize: '0.9rem' }}>
+          Se le paga a <strong>{lista[0].persona}</strong>{lista[0].cedula ? ` · C.I. ${lista[0].cedula}` : ''} por el viaje <strong>{lista[0].numeroGuia}</strong>.
+        </p>
       )}
       {!editar && (
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: '10px 14px', background: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 10, fontSize: '0.85rem', color: '#22543d' }}>

@@ -362,7 +362,7 @@ export default function FacturaFormModal({
       </div>
 
       <div className="form-row" style={{ alignItems: 'flex-start' }}>
-        <div className="form-group" style={{ flex: 2 }}>
+        <div className="form-group fl-obs" style={{ flex: 2 }}>
           <label>Observaciones</label>
           <textarea className="form-textarea" style={{ width: "100%", boxSizing: "border-box" }} rows={4} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={600} />
         </div>

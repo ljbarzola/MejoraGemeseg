@@ -23,3 +23,8 @@
 .fac-fila > .form-group { flex: 1 1 200px; min-width: 0; }
 .fac-fila > .form-group input, .fac-fila > .form-group .sel-propio { width: 100%; box-sizing: border-box; }
 @media (max-width: 768px) { .fac-fila > .form-group { flex: 0 0 auto; align-self: stretch; width: 100%; } }
+
+/* Celular: las observaciones y el cuadro de totales ocupan todo el ancho (antes quedaban angostos y se cortaban). */
+@media (max-width: 768px) {
+  .fl-obs, .fl-resumen { align-self: stretch; width: 100%; flex: none; box-sizing: border-box; }
+}

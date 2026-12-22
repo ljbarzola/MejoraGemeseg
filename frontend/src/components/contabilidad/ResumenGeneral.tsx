@@ -109,7 +109,7 @@ export default function ResumenGeneral({
   return (
     <div className="dash-pila">
       <KpiFila className={KPIS_SIETE}>
-        <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} en el periodo`} onClick={() => onDetalle('facturacion')} />
+        <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} en el periodo · con IVA`} onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
@@ -205,6 +205,9 @@ export default function ResumenGeneral({
               Aparte, en el periodo se registraron gastos por {dinero(gastos.periodo)} (tarjeta «Gastos»): no se restan en esta cifra.
             </p>
           )}
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#718096' }}>
+            No es el «Resultado de gestión» de Reportes → Gastos: ese compara lo facturado sin IVA con los gastos del mes.
+          </p>
         </Tarjeta>
       </div>
 

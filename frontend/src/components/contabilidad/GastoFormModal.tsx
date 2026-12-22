@@ -260,7 +260,7 @@ export default function GastoFormModal({
 
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
-            <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
+            <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, pregunta a tu contador.</AyudaTermino></label>
             <SelectPropio id="gasto-sustento" className={`${clase('gasto-sustento') ?? ''} sel-propio--largo`.trim()} value={sustento} onChange={(e) => setSustento(e.target.value)}>
               <option value="">Elegir...</option>
               {cat ? opcionesSustento(cat.sustentos) : <option value={sustento}>{sustento}</option>}

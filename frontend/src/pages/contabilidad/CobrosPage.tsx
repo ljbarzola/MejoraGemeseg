@@ -327,7 +327,7 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
       onSubmit={continuar}
       submitLabel="Continuar"
       error={error}
-      tamano="sm"
+      tamano="md"
     >
       {lista === null ? (
         <div className="loading-state">Cargando facturas...</div>
@@ -339,7 +339,7 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
           <SelectPropio value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
             <option value="">Elegir...</option>
             {lista.map((f) => (
-              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre} · saldo ${dinero(f.saldo)}`}</option>
+              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre}${f.clienteIdentificacion ? ` (${f.clienteIdentificacion})` : ''} · saldo ${dinero(f.saldo)}`}</option>
             ))}
           </SelectPropio>
         </div>

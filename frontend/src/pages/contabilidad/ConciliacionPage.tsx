@@ -339,7 +339,7 @@ export default function ConciliacionPage() {
                           {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                         </th>
                       ))}
-                      {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
+                      {puedeEscribir && <th className="col-acciones col-acciones--ancha" style={{ width: 215 }}><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -394,7 +394,7 @@ export default function ConciliacionPage() {
                               <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} disabled={ocupado} onClick={() => pedirConfirmar([m])}>Confirmar</button>
                             )}
                             {m.estado === 'PENDIENTE' && !m.propuesta && (m.monto < 0 ? (
-                              <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setGastoDe(m)} title="Comisión u otro cargo del banco que no tiene factura">Registrar como gasto</button>
+                              <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => setGastoDe(m)} title="Comisión u otro cargo del banco que no tiene factura">Registrar como gasto</button>
                             ) : (
                               <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setManual(m)}>Asignar</button>
                             ))}

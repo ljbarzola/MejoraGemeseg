@@ -186,7 +186,7 @@ export default function CajaChicaMovimientoModal({
                 <p className={autMala ? 'gasto-ayuda gasto-ayuda--error' : 'gasto-ayuda'}>{autMala ? 'Son 10 dígitos (impreso) o 49 (electrónico), solo números.' : 'En la electrónica es la clave de acceso.'}</p>
               </div>
               <div className="form-group">
-                <label htmlFor="cc-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, deja el que viene propuesto o pregunta a tu contador.</AyudaTermino></label>
+                <label htmlFor="cc-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, pregunta a tu contador.</AyudaTermino></label>
                 <SelectPropio id="cc-sustento" className={`${marca('cc-sustento') ?? ''} sel-propio--largo`.trim()} value={sustento} onChange={(e) => setSustento(e.target.value)}>
                   <option value="">Elegir...</option>
                   {cat ? opcionesSustento(cat.sustentos) : <option value={sustento}>{sustento}</option>}
@@ -200,11 +200,11 @@ export default function CajaChicaMovimientoModal({
             <div className="gasto-seccion">Valores (sin IVA)</div>
             <div className="gasto-montos">
               <div className="form-group">
-                <label htmlFor="cc-base15">Base 15 %</label>
+                <label htmlFor="cc-base15">Base 15 % <AyudaTermino titulo="Base 15 %">Lo que cuesta sin IVA y lleva IVA del 15 %. Es lo más común en facturas de compra.</AyudaTermino></label>
                 <input id="cc-base15" className={marca('cc-base15', b15 === null)} value={base15} onChange={(e) => setBase15(e.target.value)} inputMode="decimal" placeholder="0.00" autoComplete="off" />
               </div>
               <div className="form-group">
-                <label htmlFor="cc-base0">Base 0 %</label>
+                <label htmlFor="cc-base0">Base 0 % <AyudaTermino titulo="Base 0 %">Lo que cuesta sin IVA y no lleva IVA: por ejemplo, alimentos básicos, medicinas o libros.</AyudaTermino></label>
                 <input id="cc-base0" className={b0 === null ? 'gasto-campo-error' : undefined} value={base0} onChange={(e) => setBase0(e.target.value)} inputMode="decimal" placeholder="0.00" autoComplete="off" />
               </div>
             </div>

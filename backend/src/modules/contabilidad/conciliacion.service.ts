@@ -338,7 +338,7 @@ export class ConciliacionService implements OnModuleInit {
     if (m.monto >= 0) throw new BadRequestException('Solo un débito (lo que salió del banco) se registra como gasto.');
     if (!m.emisorId) throw new BadRequestException('El estado de cuenta no tiene empresa: elige la empresa al importarlo.');
     const nombreBanco = (m.banco || '').trim().slice(0, 80) || 'Banco';
-    const clave = `BANCO-${nombreBanco.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'GENERAL'}`;
+    const clave = `BANCO-${nombreBanco.replace(/^banco\s+/i, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'GENERAL'}`;
     const [existente] = await this.prisma.$queryRaw<{ id: number }[]>`
       SELECT "id" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ${clave}`;
     let proveedorId = existente?.id;

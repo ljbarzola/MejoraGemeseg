@@ -116,9 +116,9 @@ export default function GastoDetalleModal({
                 {g.estadoPago === 'VENCIDO' && <div className="gasto-nota gasto-nota--error">{situacionVencimiento(g.diasParaVencer)}: quedan {dinero(g.saldo)} por pagar.</div>}
                 <dl className="gasto-ficha" style={{ margin: 0 }}>
                   {g.emisorNombre ? fila('Empresa', g.emisorNombre) : null}
-                  {fila('Proveedor', <>{g.proveedorNombre}<div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div></>)}
+                  {fila('Proveedor', <>{g.proveedorNombre}{g.tipoComprobante !== '99' && <div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div>}</>)}
                   {fila('Fecha de emisión', textoDia(g.fechaEmision))}
-                  {fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
+                  {g.tipoComprobante !== '99' && fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
                   {fila('Sustento tributario', g.sustento ? `${g.sustento} · ${cat?.sustentos[g.sustento] ?? ''}` : '')}
                   {fila('Categoría', cat?.categorias[g.categoria] ?? g.categoria)}
                   {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada (se elige en Plan de cuentas)</span>)}
@@ -131,7 +131,7 @@ export default function GastoDetalleModal({
                 <div className="gasto-seccion">Valores</div>
                 <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
                   <table className="tasks-table">
-                    <thead><tr><th>Base 15 %</th><th>Base 5 %</th><th>Base 0 %</th><th>No objeto</th><th>Exento</th><th>IVA</th><th>Total</th></tr></thead>
+                    <thead><tr><th title="Lo que cuesta sin IVA y lleva IVA del 15 %">Base 15 %</th><th title="Lo que cuesta sin IVA y lleva IVA del 5 %">Base 5 %</th><th title="Lo que cuesta sin IVA y no lleva IVA">Base 0 %</th><th title="Valores que la ley no considera una venta, por eso no llevan IVA">No objeto de IVA</th><th title="Valores que la ley libera del IVA aunque sí son una venta">Exento de IVA</th><th>IVA</th><th>Total</th></tr></thead>
                     <tbody><tr style={{ fontFamily: 'monospace' }}>
                       <td>{dinero(g.subtotal15)}</td><td>{dinero(g.subtotal5)}</td><td>{dinero(g.subtotal0)}</td><td>{dinero(g.subtotalNoObjeto)}</td>
                       <td>{dinero(g.subtotalExento)}</td><td>{dinero(g.iva)}</td><td style={{ fontWeight: 700 }}>{dinero(g.total)}</td>
@@ -198,7 +198,7 @@ export default function GastoDetalleModal({
               <button type="button" className="btn-secondary" onClick={() => setViendoRet({ id: g.retencion!.id })} title={`Retención ${g.retencion.numero}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <FileCheck2 size={15} /> Ver retención
               </button>
-            ) : g && puedeEscribir && vigente && (
+            ) : g && puedeEscribir && vigente && g.tipoComprobante !== '99' && (
               <button type="button" className="btn-secondary" onClick={() => setEmitiendo(true)} disabled={ocupado} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <FileCheck2 size={15} /> Emitir retención
               </button>
