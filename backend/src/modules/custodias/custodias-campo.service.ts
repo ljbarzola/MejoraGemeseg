@@ -1194,6 +1194,15 @@ export class CustodiasCampoService {
 
     const lista = sellosGuardados(guia);
     const previo = lista.find((s) => s.id === id);
+    // Cada sello va en un contenedor (2026-12-22): con uno solo se asigna solo; con varios hay que elegirlo, salvo en un sello
+    // viejo que ya estaba sin contenedor (no se frena la cola del celular por datos antiguos).
+    const nCont = (guia.contenedores ?? []).length;
+    if (contenedor === null && nCont === 1) contenedor = 0;
+    if (contenedor === null && nCont > 1 && (previo?.contenedor ?? null) !== null) {
+      // El sello ya tenía contenedor y se intenta dejarlo suelto.
+      throw new BadRequestException('Elige el contenedor del sello.');
+    }
+    if (contenedor === null && nCont > 1 && !previo) throw new BadRequestException('Elige el contenedor del sello.');
     // Sin `fotoUuid` en la operación se conserva la foto que ya tenía; con null se quita; con un uuid se cambia
     // (si esa foto no llegó al servidor, se conserva la anterior: la foto se envía antes que el sello, en orden).
     let fotoUuid = previo?.fotoUuid ?? null;

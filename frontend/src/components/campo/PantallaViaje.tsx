@@ -837,7 +837,7 @@ function PantallaViajeInterna({
         <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto), 'Observación enviada a la oficina.')} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'sello' && (
-        <HojaSello vista={vista} id={hoja.carga.id} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
+        <HojaSello vista={vista} id={hoja.carga.id} contenedorInicial={hoja.carga.contenedor} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'contenedor' && (
         <HojaContenedor vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />

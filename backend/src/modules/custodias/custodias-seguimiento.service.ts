@@ -839,14 +839,28 @@ export class CustodiasSeguimientoService {
       : [];
     const telefonoDe = new Map(
       fichas.map((f) => [
-        f.cedula.toUpperCase(),
+        f.cedula.toUpperCase().replace(/\s+/g, ''),
         (f.telefono ?? '').trim() || null,
       ]),
     );
+    // La lista de Guardias (la que edita RRHH/Custodias) guarda el teléfono en `OpGuardia`; la ficha de Drive puede no tenerlo.
+    // Lo que falta en la ficha se completa desde ahí, por cédula (así «Llamar» sirve para quien sí tiene teléfono en Guardias).
+    const sinTelefono = todas.map((c) => c.toUpperCase().replace(/\s+/g, '')).filter((c) => !telefonoDe.get(c));
+    if (sinTelefono.length) {
+      const filas = await this.prisma.$queryRaw<{ cedula: string; telefono: string | null }[]>`
+        SELECT upper(regexp_replace("cedula", '\s+', '', 'g')) AS "cedula", "telefono"
+        FROM "OpGuardia"
+        WHERE "companyId" = ${companyId} AND "cedula" IS NOT NULL
+          AND upper(regexp_replace("cedula", '\s+', '', 'g')) = ANY(${sinTelefono}::text[])`;
+      for (const f of filas) {
+        const t = (f.telefono ?? '').trim();
+        if (t && !telefonoDe.get(f.cedula)) telefonoDe.set(f.cedula, t);
+      }
+    }
     for (const [id, p] of personas) {
       const tel =
         claveDe(p)
-          .map((c) => telefonoDe.get(c.toUpperCase()) ?? null)
+          .map((c) => telefonoDe.get(c.toUpperCase().replace(/\s+/g, '')) ?? null)
           .find(Boolean) ?? null;
       resultado.set(id, { nombre: p.nombre, telefono: tel });
     }

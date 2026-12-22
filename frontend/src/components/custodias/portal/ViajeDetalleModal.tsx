@@ -225,12 +225,16 @@ function CargaBloque({ carga }: { carga: ViajePortalDetalle['carga'] }) {
             {c.choferNombre && <small>Chofer: {c.choferNombre}</small>}
             {c.guia && <small>Guía {c.guia}</small>}
             {c.lote && <small>Lote {c.lote}</small>}
+            {carga.sellos.filter((s) => s.contenedor === i).map((s, k) => (
+              <small key={`s${k}`}>Sello {s.tipo}{s.numero ? `: ${s.numero}` : ''}</small>
+            ))}
           </li>
         ))}
-        {carga.sellos.map((s, i) => (
+        {/* Sellos viejos que no se pueden ubicar en un contenedor (viaje con varios): no se pierden. */}
+        {carga.sellos.filter((s) => s.contenedor === null || s.contenedor >= carga.contenedores.length).map((s, i) => (
           <li key={`s${i}`}>
             <strong>Sello {s.tipo}{s.numero ? ':' : ''}</strong> {s.numero}
-            {s.contenedor !== null && carga.contenedores[s.contenedor] && <small>Contenedor {carga.contenedores[s.contenedor].numero || s.contenedor + 1}</small>}
+            <small>Sin contenedor asignado</small>
           </li>
         ))}
       </ul>

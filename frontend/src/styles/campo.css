@@ -381,3 +381,9 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); animation: cp-confirmacion-entra 0.18s ease-out;
 }
 @keyframes cp-confirmacion-entra { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* Cada contenedor lleva sus sellos debajo (2026-12-22). */
+.cp-contenedor-bloque { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 2px solid var(--cp-borde); border-radius: 16px; background: #f8fafc; }
+.cp-contenedor-bloque--aviso { border-color: #f59e0b; background: #fffbeb; }
+.cp-contenedor-sellos { padding: 2px 4px 4px 12px; border-left: 4px solid var(--cp-borde); }
+.cp-contenedor-sellos h4 { margin: 4px 0 0; font-size: 0.95rem; color: var(--cp-azul); }

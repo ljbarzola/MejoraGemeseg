@@ -155,6 +155,8 @@ function sellosParaFormulario(g: GuiaCustodia): {
     if (s.eliminado || typeof s.id !== 'string') continue;
     const fila: SelloFila = { id: s.id, tipo: String(s.tipo ?? ''), numero: String(s.numero ?? '') };
     if (typeof s.contenedor === 'number' && s.contenedor >= 0 && s.contenedor < nCont) (porContenedor[s.contenedor] ??= []).push(fila);
+    // Sello viejo sin contenedor: con un solo contenedor es de ese; con varios queda «sin asignar» hasta que la oficina elija.
+    else if (nCont === 1) (porContenedor[0] ??= []).push(fila);
     else delViaje.push(fila);
   }
   const etiquetas = g.etiquetas ?? {};
@@ -1186,6 +1188,34 @@ export default function CustodiaFormModal({
           tono="azul"
           ayuda={`Hasta ${MAX_CONTENEDORES}. Puedes dejarlos vacíos: el custodio los anota en campo y es obligatorio que haya al menos uno antes de llegar. Si registras uno, su número es obligatorio. El chofer del cabezal no es personal de Gemeseg: se escribe a mano.`}
         >
+          {(form.sellosViaje ?? []).length > 0 && form.contenedores.length > 1 && (
+            <div style={{ ...tarjeta, borderColor: '#fbd38d', background: '#fffaf0' }} role="status" data-testid="sellos-sin-contenedor">
+              <strong style={{ fontSize: '0.85rem', color: '#975a16' }}>Sellos sin contenedor asignado ({form.sellosViaje.length})</strong>
+              <p style={{ ...ayudaChica, margin: '2px 0 8px' }}>Estos sellos se anotaron antes de que cada sello fuera de un contenedor. No se pierde ninguno: elige a qué contenedor pertenece cada uno.</p>
+              {form.sellosViaje.map((s, k) => (
+                <div key={s.id} className="form-row" style={{ alignItems: 'flex-end', marginBottom: 6 }}>
+                  <div className="form-group" style={{ minWidth: 200 }}>
+                    <label htmlFor={ID(`sello-suelto-${k}`)}>{s.tipo}{s.numero ? ` · ${s.numero}` : ''}</label>
+                    <Selector
+                      id={ID(`sello-suelto-${k}`)} value=""
+                      onChange={(e) => {
+                        const j = Number(e.target.value);
+                        if (!Number.isInteger(j)) return;
+                        setForm((f) => ({
+                          ...f,
+                          sellosViaje: f.sellosViaje.filter((x) => x.id !== s.id),
+                          contenedores: f.contenedores.map((c, ci) => (ci === j ? { ...c, sellos: [...(c.sellos ?? []), s] } : c)),
+                        }));
+                      }}
+                    >
+                      <option value="">Elegir contenedor…</option>
+                      {form.contenedores.map((c, ci) => <option key={ci} value={String(ci)}>{ci + 1} · {c.numero.trim() || 'sin número'}</option>)}
+                    </Selector>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {form.contenedores.map((c, i) => (
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>

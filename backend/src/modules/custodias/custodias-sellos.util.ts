@@ -130,8 +130,10 @@ export function sellosGuardados(guia: GuiaCustodia | null | undefined): GuiaSell
 export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfectivo[] {
   const g = guia ?? {};
   const nContenedores = (g.contenedores ?? []).length;
+  // Un sello viejo sin contenedor (o con uno que ya no existe) de un viaje con UN solo contenedor es de ese contenedor: solo
+  // se asigna al leer, no se reescribe nada. Con varios contenedores queda «sin asignar» hasta que la oficina elija.
   const contenedorValido = (c: number | null | undefined): number | null =>
-    typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < nContenedores ? c : null;
+    typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < nContenedores ? c : nContenedores === 1 ? 0 : null;
 
   const guardados = sellosGuardados(g);
   const porId = new Map(guardados.map((s) => [s.id, s]));
@@ -172,6 +174,23 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
     });
   }
   return salida;
+}
+
+/**
+ * Los sellos agrupados por contenedor (2026-12-22): `porContenedor[i]` son los del contenedor `i`; `sinAsignar` los viejos que
+ * no se pueden ubicar (viaje con varios contenedores). Ningún sello se pierde.
+ */
+export function agruparSellosPorContenedor<T extends { contenedor: number | null }>(
+  sellos: T[],
+  nContenedores: number,
+): { porContenedor: T[][]; sinAsignar: T[] } {
+  const porContenedor: T[][] = Array.from({ length: nContenedores }, () => []);
+  const sinAsignar: T[] = [];
+  for (const s of sellos) {
+    if (typeof s.contenedor === 'number' && s.contenedor >= 0 && s.contenedor < nContenedores) porContenedor[s.contenedor].push(s);
+    else sinAsignar.push(s);
+  }
+  return { porContenedor, sinAsignar };
 }
 
 /**
@@ -220,6 +239,12 @@ export function normalizarSellosOficina(
     if (vistos.has(id)) throw new BadRequestException(`El sello ${i + 1} está repetido.`);
     vistos.add(id);
     const previo = previos.get(id);
+    // Cada sello va en un contenedor (2026-12-22). Con un solo contenedor se asigna solo; con varios se exige elegirlo, salvo en
+    // un sello viejo que ya estaba sin contenedor (se conserva «sin asignar» hasta que la oficina lo ubique).
+    if (contenedor === null && nContenedores === 1) contenedor = 0;
+    if (contenedor === null && nContenedores > 1 && !(previo && !previo.eliminado && (previo.contenedor ?? null) === null)) {
+      throw new BadRequestException(`Elige el contenedor del sello ${i + 1}.`);
+    }
     if (previo && !previo.eliminado) {
       const igual = previo.tipo === tipo && previo.numero === numero && previo.contenedor === contenedor;
       // Un sello que venía de un campo de la oficina pasa a ser un sello normal de la lista, ya revisado por el custodio.

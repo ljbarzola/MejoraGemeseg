@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { FileText, Mail, Receipt } from 'lucide-react';
 import { descargarOrdenCustodia, getCustodia } from '../../services/custodia.service';
 import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo } from '../../types/custodiaGuia';
-import type { ObservacionCustodio } from '../../types/custodiaCampo';
+import type { ObservacionCustodio, SelloRecorrido } from '../../types/custodiaCampo';
 import ErrorBanner from '../common/ErrorBanner';
 import EnviarGuiaModal from './EnviarGuiaModal';
 import ChipEstadoViaje from './ChipEstadoViaje';
-import RecorridoCampo from './RecorridoCampo';
+import RecorridoCampo, { SellosCards } from './RecorridoCampo';
 import CobroHechosSeccion from './CobroHechosSeccion';
 import TrazabilidadModal from './TrazabilidadModal';
 import { recursosDelViaje } from '../../utils/recursosViaje';
@@ -81,12 +81,15 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
   const [verTrazabilidad, setVerTrazabilidad] = useState(false);
   // Lo que el custodio avisó desde el celular sobre los datos del viaje (las lee RecorridoCampo).
   const [observaciones, setObservaciones] = useState<ObservacionCustodio[]>([]);
+  // Los sellos del viaje (los lee RecorridoCampo del celular): se muestran dentro de cada contenedor.
+  const [sellos, setSellos] = useState<SelloRecorrido[]>([]);
 
   // La fila del listado no trae la ruta con sus puntos, el cliente del Directorio ni el momento de firma efectivo.
   useEffect(() => {
     setCompleta(null);
     setNuevaNovedad(0);
     setObservaciones([]);
+    setSellos([]);
     if (!base?.id) return;
     let vigente = true;
     getCustodia(base.id).then((c) => { if (vigente) setCompleta(c); }).catch(() => { /* se muestra lo que trae la lista */ });
@@ -122,6 +125,12 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
 
   // M-090: arriba chofer, supervisor y vehículo; abajo los custodios y, debajo, el custodio de cabina (sin repetir nombres).
   const recursos = recursosDelViaje(custodia, guia);
+  // Los sellos de cada contenedor (los viejos sin contenedor van en «sin asignar»; con un solo contenedor el servidor ya los puso en él).
+  const nCont = (guia.contenedores ?? []).length;
+  const agrupados = {
+    porContenedor: Array.from({ length: nCont }, (_, i) => sellos.filter((s) => s.contenedor === i)),
+    sinAsignar: sellos.filter((s) => s.contenedor === null || s.contenedor === undefined || s.contenedor >= nCont),
+  };
 
   const quienACargo = (rol: string) => {
     if (rol === 'chofer') return custodia.choferName || 'Chofer';
@@ -305,9 +314,24 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
                       <Dato etiqueta="Placa del cabezal" valor={c.placaCabezal} mono />
                     </div>
                     <Campos lista={listarCampos(c.campos, etiquetas)} />
+                    {custodia.tipoCustodia === 'PUERTO' && (
+                      <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed #e2e8f0' }} data-testid={`sellos-contenedor-${i}`}>
+                        <div style={{ ...titulo, marginBottom: 4 }}>Sellos ({agrupados.porContenedor[i]?.length ?? 0})</div>
+                        {(agrupados.porContenedor[i]?.length ?? 0) > 0
+                          ? <SellosCards sellos={agrupados.porContenedor[i]} />
+                          : <div style={{ fontSize: '0.82rem', color: '#a0aec0' }}>Sin sellos registrados.</div>}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
+              {agrupados.sinAsignar.length > 0 && (
+                <div style={{ marginTop: 10, padding: 10, background: '#fffaf0', borderRadius: 8, border: '1px solid #fbd38d' }} data-testid="sellos-sin-contenedor">
+                  <div style={{ ...titulo, color: '#975a16' }}>Sellos sin contenedor asignado ({agrupados.sinAsignar.length})</div>
+                  <p style={{ fontSize: '0.76rem', color: '#718096', margin: '0 0 6px' }}>Se anotaron antes de que cada sello fuera de un contenedor. Asígnalos al editar el viaje.</p>
+                  <SellosCards sellos={agrupados.sinAsignar} />
+                </div>
+              )}
             </div>
           )}
 
@@ -378,7 +402,7 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
           {/* Fase 2: novedades para cobrar (sin montos), en cualquier estado del viaje. */}
           <CobroHechosSeccion custodiaId={custodia.id} puedeEditar={puedeEnviar && custodia.estado !== 'ANULADO'} abrirNueva={nuevaNovedad} />
 
-          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} conSellos={custodia.tipoCustodia === 'PUERTO'} contenedores={contenedores} onObservaciones={setObservaciones} sinFirmaMotivo={custodia.estado !== 'ANULADO' ? custodia.cierreSinFirmaMotivo : null} />
+          <RecorridoCampo custodiaId={custodia.id} estado={custodia.estado} esperaCampo={custodia.estado !== 'LLEGO'} onObservaciones={setObservaciones} onSellos={setSellos} sinFirmaMotivo={custodia.estado !== 'ANULADO' ? custodia.cierreSinFirmaMotivo : null} />
 
           <div style={{ fontSize: '0.72rem', color: '#718096', textAlign: 'right' }}>
             Registrado: {formatFecha(custodia.createdAt)}

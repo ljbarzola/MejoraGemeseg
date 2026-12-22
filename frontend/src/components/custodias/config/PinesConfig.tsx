@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { KeyRound, Shuffle, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Shuffle, Trash2 } from 'lucide-react';
 import { darPinCustodio, getPinesCustodia, quitarPinCustodio } from '../../../services/custodia.service';
 import type { PinCreado, PinCustodio } from '../../../types/custodiaCampo';
 import ConfirmDialog from '../../common/ConfirmDialog';
@@ -31,6 +31,31 @@ const ANCHO: Record<string, number> = { cedula: 140, creado: 160, actualizado: 1
 const SIN_CEDULA = 'Esta persona no tiene cédula registrada; agrégala en Personal antes de darle un PIN';
 
 /** Misma regla que el servidor: 4 números iguales o seguidos (1234, 4321, 7890) son fáciles de adivinar. */
+/** El enlace de la app del custodio (`/campo`), visible y copiable para pasárselo con su cédula y su PIN. */
+function EnlaceCelular() {
+  const enlace = `${window.location.origin}/campo`;
+  const [copiado, setCopiado] = useState(false);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(enlace);
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 2500);
+    } catch (err) {
+      console.error(err);
+      setCopiado(false);
+    }
+  };
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 12px', fontSize: '0.86rem' }} data-testid="enlace-app-custodio">
+      <span style={{ color: '#4a5568' }}>Enlace para el celular del custodio:</span>
+      <code style={{ padding: '4px 10px', background: '#fff', border: '1px solid #cbd5e0', borderRadius: 8, fontWeight: 700, color: '#1e3a5f', userSelect: 'all' }}>{enlace}</code>
+      <button type="button" className="btn-secondary" style={{ padding: '5px 12px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { void copiar(); }}>
+        <Copy size={14} aria-hidden="true" /> {copiado ? 'Copiado' : 'Copiar enlace'}
+      </button>
+    </div>
+  );
+}
+
 function motivoPinDebil(pin: string): string | null {
   if (!/^\d{4}$/.test(pin)) return 'El PIN debe tener exactamente 4 números.';
   const d = pin.split('').map(Number);
@@ -234,6 +259,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
   return (
     <BloqueConfig id="pines" titulo="Custodios con PIN" icono={KeyRound} descripcion="Quién puede entrar a su viaje desde cualquier celular: cada persona usa su cédula y un PIN de 4 dígitos, que se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.">
       <ErrorBanner mensaje={error} />
+      <EnlaceCelular />
       <div className="filter-bar">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar custodio…" />
@@ -256,7 +282,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
         {cargando && pines.length === 0 ? (
           <div className="loading-state">Cargando PIN...</div>
         ) : pines.length === 0 ? (
-          <div className="empty-state"><div>Todavía nadie tiene PIN.{!soloLectura ? ' Usa «Dar PIN» para crear el primero.' : ''}</div></div>
+          <div className="empty-state"><div>Todavía nadie tiene PIN.{!soloLectura ? ' Usa «Dar PIN» para crear el primero y pásale al custodio el enlace de arriba junto con su cédula y su PIN.' : ''}</div></div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>

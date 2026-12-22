@@ -223,23 +223,23 @@ const ESTADO_SELLO: Record<string, { texto: string; color: string; fondo: string
   CUSTODIO: { texto: 'Anotado en campo', color: '#1e3a5f', fondo: '#e0e7ff' },
 };
 
-/** Todos los sellos del viaje, los de la oficina y los que anotó el custodio, con su estado y la foto si la hay. */
-function Sellos({ sellos, contenedores }: { sellos: SelloRecorrido[]; contenedores: { numero?: string }[] }) {
-  if (!sellos.length) return <div style={{ fontSize: '0.84rem', color: '#a0aec0' }}>Todavía no hay sellos.</div>;
-  const donde = (n: number | null) => (n === null ? (contenedores.length ? 'Todo el viaje' : '') : `Contenedor ${n + 1}${contenedores[n]?.numero ? ` · ${contenedores[n].numero}` : ''}`);
+/**
+ * Tarjetas de sellos (los de la oficina y los que anotó el custodio, con su estado y la foto si la hay). Se usan DENTRO de
+ * cada contenedor del detalle del viaje (2026-12-22); ya no hay una sección «Sellos» aparte.
+ */
+export function SellosCards({ sellos }: { sellos: SelloRecorrido[] }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
       {sellos.map((s) => {
         const e = ESTADO_SELLO[s.estado] ?? ESTADO_SELLO.CUSTODIO;
         return (
-          <div key={s.id} style={{ display: 'flex', gap: 10, padding: 10, background: '#fff', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+          <div key={s.id} style={{ display: 'flex', gap: 10, padding: 8, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
             {s.fotoId !== null && (
-              <FotoAutenticada fotoId={s.fotoId} miniatura borrada={s.fotoBorrada} alt={`Foto del sello ${s.tipo} ${s.numero}`.trim()} style={{ width: 64, height: 64, borderRadius: 6, flex: 'none' }} />
+              <FotoAutenticada fotoId={s.fotoId} miniatura borrada={s.fotoBorrada} alt={`Foto del sello ${s.tipo} ${s.numero}`.trim()} style={{ width: 56, height: 56, borderRadius: 6, flex: 'none' }} />
             )}
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>{s.tipo}</div>
-              <div style={{ fontSize: '0.92rem', fontWeight: 700, overflowWrap: 'anywhere', ...(s.numero ? {} : { color: '#a0aec0', fontWeight: 500 }) }}>{s.numero || 'Sin número'}</div>
-              {donde(s.contenedor) && <div style={{ fontSize: '0.76rem', color: '#4a5568' }}>{donde(s.contenedor)}</div>}
+              <div style={{ fontSize: '0.9rem', fontWeight: 700, overflowWrap: 'anywhere', ...(s.numero ? {} : { color: '#a0aec0', fontWeight: 500 }) }}>{s.numero || 'Sin número'}</div>
               <span style={{ display: 'inline-block', marginTop: 3, padding: '0 7px', borderRadius: 999, background: e.fondo, color: e.color, fontSize: '0.68rem', fontWeight: 700 }}>{e.texto}</span>
             </div>
           </div>
@@ -301,17 +301,15 @@ function Firmas({ firmas, sinFirmaMotivo }: { firmas: CampoDeViaje['firmas']; si
  * Lo que el celular del viaje fue registrando (Fase 2): «Recorrido», «Fotos» y «Firmas». Mientras el viaje está
  * EN CAMINO se actualiza solo cada 30 s si la pestaña está a la vista.
  */
-export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSellos, contenedores = [], onObservaciones, sinFirmaMotivo }: {
+export default function RecorridoCampo({ custodiaId, estado, esperaCampo, onObservaciones, onSellos, sinFirmaMotivo }: {
+  /** Entrega los sellos cada vez que se leen: el detalle los muestra dentro de cada contenedor. */
+  onSellos?: (lista: SelloRecorrido[]) => void;
   /** Si el viaje se cerró sin la firma del cliente: su motivo (la sección «Firmas» lo dice en vez de quedar vacía). */
   sinFirmaMotivo?: string | null;
   custodiaId: number;
   estado: string;
   /** El viaje todavía no llegó: se muestra aunque el custodio no haya registrado nada. */
   esperaCampo: boolean;
-  /** Los sellos son de los contenedores: solo hay sección en viajes de Puerto (o si ya hay sellos guardados). */
-  conSellos: boolean;
-  /** Los contenedores del viaje, para decir a cuál va cada sello. */
-  contenedores?: { numero?: string }[];
   /** Entrega las observaciones del custodio cada vez que se leen (el detalle las muestra arriba). */
   onObservaciones?: (lista: ObservacionCustodio[]) => void;
 }) {
@@ -319,10 +317,12 @@ export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSel
   const [error, setError] = useState(false);
   const avisarObs = useRef(onObservaciones);
   avisarObs.current = onObservaciones;
+  const avisarSellos = useRef(onSellos);
+  avisarSellos.current = onSellos;
 
   const cargar = useCallback(() => {
     getCampoDeViaje(custodiaId)
-      .then((d) => { setDatos(d); setError(false); avisarObs.current?.(d.observaciones ?? []); })
+      .then((d) => { setDatos(d); setError(false); avisarObs.current?.(d.observaciones ?? []); avisarSellos.current?.(d.sellos ?? []); })
       .catch(() => setError(true));
   }, [custodiaId]);
 
@@ -355,12 +355,6 @@ export default function RecorridoCampo({ custodiaId, estado, esperaCampo, conSel
         <div style={titulo}>Fotos ({datos.fotos.length})</div>
         <Fotos fotos={datos.fotos} eventos={datos.eventos} />
       </div>
-      {((datos.sellos ?? []).length > 0 || (esperaCampo && conSellos)) && (
-        <div style={caja}>
-          <div style={titulo}>Sellos ({(datos.sellos ?? []).length})</div>
-          <Sellos sellos={datos.sellos ?? []} contenedores={contenedores} />
-        </div>
-      )}
       <div style={caja}>
         <div style={titulo}>Firmas</div>
         <Firmas firmas={datos.firmas} sinFirmaMotivo={sinFirmaMotivo} />
