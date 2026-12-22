@@ -109,3 +109,19 @@ body:has(.contab-pagina) .toast-pila { top: 70px !important; }
 @media (max-width: 768px) {
   body:has(.contab-pagina) .toast-pila { top: auto !important; bottom: 92px; left: 12px !important; right: 12px !important; max-width: none !important; }
 }
+
+/* Nota libre en un movimiento del banco (2026-12-22): ícono con el texto al pasar el mouse; en el celular se ve el texto en la tarjeta. */
+.conc-nota-icono {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 2px; border: 0; border-radius: 6px;
+  background: #fffaf0; color: #b7791f; cursor: pointer; line-height: 0;
+}
+.conc-nota-icono:hover, .conc-nota-icono:focus-visible { background: #feebc8; outline: none; box-shadow: 0 0 0 2px rgba(183, 121, 31, 0.35); }
+.conc-nota-texto { display: none; margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: #fffaf0; border: 1px solid #f6e0b4; color: #744210; font-size: 12.5px; line-height: 1.35; text-align: left; }
+@media (max-width: 768px) {
+  .conc-nota-icono { display: none; }
+  .contab-pagina .tabla-tarjetas .tasks-table td .conc-nota-texto { display: block; flex: 1 0 100%; }
+  .contab-pagina .tabla-tarjetas .tasks-table td:has(.conc-nota-texto) { flex-wrap: wrap; }
+}
+.conc-desc { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.conc-desc .truncate { min-width: 0; }
+.conc-desc .conc-nota-icono { flex: none; margin-left: 2px; }

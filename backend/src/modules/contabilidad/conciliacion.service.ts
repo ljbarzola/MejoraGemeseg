@@ -23,6 +23,7 @@ const sumarDias = (dia: string, n: number) => {
 interface MovFila {
   id: number; extractoId: number; fila: number; fecha: string; descripcion: string; referencia: string; monto: number;
   estado: 'PENDIENTE' | 'CONCILIADO' | 'SIN_PAREJA'; nota: string; conciliadoAt: string | null;
+  notaLibre: string | null; notaAutor: string | null; notaAt: string | null;
 }
 
 export const ETIQUETA_TIPO: Record<TipoPareja, string> = {
@@ -191,10 +192,12 @@ export class ConciliacionService implements OnModuleInit {
 
   private async movimientos(companyId: number, extractoId: number): Promise<MovFila[]> {
     return this.prisma.$queryRaw<MovFila[]>`
-      SELECT "id", "extractoId", "fila", "fecha"::text AS "fecha", "descripcion", "referencia", "monto"::float8 AS "monto",
-        "estado", "nota", "conciliadoAt"::text AS "conciliadoAt"
-      FROM "ContabExtractoMov" WHERE "companyId" = ${companyId} AND "extractoId" = ${extractoId}
-      ORDER BY "fecha", "id"`;
+      SELECT m."id", m."extractoId", m."fila", m."fecha"::text AS "fecha", m."descripcion", m."referencia", m."monto"::float8 AS "monto",
+        m."estado", m."nota", m."conciliadoAt"::text AS "conciliadoAt",
+        m."notaLibre", u."fullName" AS "notaAutor", m."notaAt"::text AS "notaAt"
+      FROM "ContabExtractoMov" m LEFT JOIN "User" u ON u."id" = m."notaPor"
+      WHERE m."companyId" = ${companyId} AND m."extractoId" = ${extractoId}
+      ORDER BY m."fecha", m."id"`;
   }
 
   /** Etiquetas de lo ya emparejado, para mostrarlo en la lista. */
@@ -447,6 +450,19 @@ export class ConciliacionService implements OnModuleInit {
       UPDATE "ContabExtractoMov" SET "estado" = 'SIN_PAREJA', "nota" = ${texto}, "conciliadoPor" = ${userId}, "conciliadoAt" = CURRENT_TIMESTAMP
       WHERE "id" = ${movId} AND "companyId" = ${companyId} AND "estado" = 'PENDIENTE'`;
     if (!r) throw new BadRequestException('Solo se marcan los movimientos pendientes.');
+    return { ok: true };
+  }
+
+  /**
+   * Nota libre del equipo en cualquier movimiento (pendiente, conciliado o sin pareja). Texto vacío = borrar la nota.
+   * Se guarda aparte de la nota del «sin pareja»: no se borra al conciliar ni al deshacer, y queda quién y cuándo la escribió.
+   */
+  async guardarNota(companyId: number, userId: number, movId: number, texto?: string) {
+    const t = (texto ?? '').trim().slice(0, 500);
+    const r = t
+      ? await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "notaLibre" = ${t}, "notaPor" = ${userId}, "notaAt" = CURRENT_TIMESTAMP WHERE "id" = ${movId} AND "companyId" = ${companyId}`
+      : await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "notaLibre" = NULL, "notaPor" = NULL, "notaAt" = NULL WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
+    if (!r) throw new NotFoundException('No se encontró el movimiento.');
     return { ok: true };
   }
 

@@ -3,7 +3,8 @@ import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import CargoBancoModal from '../../components/contabilidad/CargoBancoModal';
-import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban, Landmark } from 'lucide-react';
+import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban, Landmark, StickyNote, Pencil } from 'lucide-react';
+import FormModal from '../../components/common/FormModal';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -24,7 +25,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import {
-  confirmarPropuestas, deshacerConciliacion, eliminarExtracto, getExtracto, getExtractos, marcarSinPareja,
+  confirmarPropuestas, deshacerConciliacion, eliminarExtracto, getExtracto, getExtractos, guardarNotaMovimiento, marcarSinPareja,
   type ExtractoDetalle, type ExtractoResumen, type MovimientoExtracto, type PropuestaPareja,
 } from '../../services/contabilidad.service';
 import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
@@ -55,6 +56,11 @@ const ANCHO_COL: Record<string, number> = { descripcion: 230, referencia: 120, m
 const netoTxt = (n: number) => `${n < 0 ? '−' : ''}${dinero(Math.abs(n))}`;
 // El número grande es lo que entró menos lo que salió («neto»); abajo se ven las dos partes.
 const flujoTxt = (f: { entro: number; salio: number }) => `Neto: entró ${dinero(f.entro)} − salió ${dinero(f.salio)}`;
+/** «Nota de Ana · 22/12/2026 10:30»: quién y cuándo la escribió. */
+const autoriaNota = (m: MovimientoExtracto) => {
+  const cuando = m.notaAt ? new Date(m.notaAt).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return [m.notaAutor ? `Nota de ${m.notaAutor}` : 'Nota', cuando].filter(Boolean).join(' · ');
+};
 const textoPareja = (m: MovimientoExtracto) =>
   m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
 
@@ -84,6 +90,11 @@ export default function ConciliacionPage() {
   const [gastoDe, setGastoDe] = useState<MovimientoExtracto | null>(null);
   const [notaSinPareja, setNotaSinPareja] = useState('');
   const [borrando, setBorrando] = useState(false);
+  const [notaDe, setNotaDe] = useState<MovimientoExtracto | null>(null);
+  const [textoNota, setTextoNota] = useState('');
+  const [quitarNotaDe, setQuitarNotaDe] = useState<MovimientoExtracto | null>(null);
+  const [errorNota, setErrorNota] = useState('');
+  const [guardandoNota, setGuardandoNota] = useState(false);
   const [porConfirmar, setPorConfirmar] = useState<MovimientoExtracto[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -133,7 +144,7 @@ export default function ConciliacionPage() {
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     if (!q) return cf.filas;
-    return cf.filas.filter((m) => sinTildes(`${m.descripcion} ${m.referencia} ${textoPareja(m)}`).includes(q));
+    return cf.filas.filter((m) => sinTildes(`${m.descripcion} ${m.referencia} ${textoPareja(m)} ${m.notaLibre ?? ""}`).includes(q));
   }, [cf.filas, busqueda]);
 
   const confirmables = filas.filter((m) => m.estado === 'PENDIENTE' && m.propuesta);
@@ -190,6 +201,30 @@ export default function ConciliacionPage() {
     }
   }
 
+  function abrirNota(m: MovimientoExtracto) {
+    setTextoNota(m.notaLibre ?? '');
+    setErrorNota('');
+    setNotaDe(m);
+  }
+
+  async function guardarNota(m: MovimientoExtracto, texto: string) {
+    setGuardandoNota(true);
+    setErrorNota('');
+    try {
+      await guardarNotaMovimiento(m.id, texto);
+      showToast(texto.trim() ? 'Nota guardada' : 'Nota quitada', 'success');
+      setNotaDe(null);
+      setQuitarNotaDe(null);
+      await refrescar();
+    } catch (e) {
+      console.error(e);
+      const msg = mensajeDe(e, 'No se pudo guardar la nota. Inténtalo de nuevo.');
+      if (quitarNotaDe) { setQuitarNotaDe(null); setError(msg); } else setErrorNota(msg);
+    } finally {
+      setGuardandoNota(false);
+    }
+  }
+
   async function confirmarBorrar() {
     if (!detalle) return;
     const id = detalle.extracto.id;
@@ -207,6 +242,10 @@ export default function ConciliacionPage() {
 
   const accionesDe = (m: MovimientoExtracto): RowAction[] => {
     const a: RowAction[] = [];
+    if (puedeEscribir) {
+      a.push({ label: m.notaLibre ? 'Editar nota' : 'Agregar nota', icon: m.notaLibre ? <Pencil size={14} /> : <StickyNote size={14} />, onClick: () => abrirNota(m), hint: 'Un recordatorio para el equipo; se queda aunque se concilie o se deshaga' });
+      if (m.notaLibre) a.push({ label: 'Quitar nota', icon: <Trash2 size={14} />, danger: true, onClick: () => setQuitarNotaDe(m) });
+    }
     if (m.estado === 'PENDIENTE') {
       a.push({ label: 'Asignar a mano', icon: <HandCoins size={14} />, onClick: () => setManual(m), hint: m.propuesta ? 'Elegir otro cobro o pago distinto de la propuesta' : undefined });
       if (m.monto < 0 && puedeEscribir) a.push({ label: 'Registrar como gasto', icon: <Landmark size={14} />, onClick: () => setGastoDe(m), hint: 'Comisión u otro cargo del banco sin factura' });
@@ -355,7 +394,19 @@ export default function ConciliacionPage() {
                         {visibles.map((k) => {
                           switch (k) {
                             case 'descripcion': return (
-                              <td key="descripcion"><span className="truncate" title={m.descripcion}>{m.descripcion || '—'}</span></td>
+                              <td key="descripcion">
+                                <div className="conc-desc">
+                                <span className="truncate" title={m.descripcion}>{m.descripcion || '—'}</span>
+                                {m.notaLibre && (
+                                  <>
+                                    <button type="button" className="conc-nota-icono" title={`${m.notaLibre}\n— ${autoriaNota(m)}`} aria-label={`Nota del movimiento: ${m.notaLibre}`} onClick={() => (puedeEscribir ? abrirNota(m) : undefined)}>
+                                      <StickyNote size={14} />
+                                    </button>
+                                  </>
+                                )}
+                                </div>
+                                {m.notaLibre && <div className="conc-nota-texto"><strong>{autoriaNota(m)}:</strong> {m.notaLibre}</div>}
+                              </td>
                             );
                             case 'referencia': return (
                               <td key="referencia"><span className="truncate" title={m.referencia} style={{ fontFamily: 'monospace' }}>{m.referencia || '—'}</span></td>
@@ -403,7 +454,7 @@ export default function ConciliacionPage() {
                                 <Undo2 size={13} /> Deshacer
                               </button>
                             )}
-                            {m.estado === 'PENDIENTE' && <RowActionsMenu actions={accionesDe(m)} />}
+                            {accionesDe(m).length > 0 && <RowActionsMenu actions={accionesDe(m)} />}
                           </td>
                         )}
                       </tr>
@@ -427,6 +478,35 @@ export default function ConciliacionPage() {
           onHecho={() => { setGastoDe(null); showToast('Cargo del banco registrado y conciliado', 'success'); refrescar(); }} />
       )}
       {manual && <AsignarManualModal mov={manual} onClose={() => setManual(null)} onHecho={() => { setManual(null); showToast('Movimiento conciliado', 'success'); refrescar(); }} />}
+      {notaDe && (
+        <FormModal
+          title={notaDe.notaLibre ? 'Editar nota del movimiento' : 'Nota del movimiento'}
+          descripcion={`Movimiento del ${textoDia(notaDe.fecha)} por ${notaDe.monto > 0 ? '+' : '−'}${dinero(Math.abs(notaDe.monto))}. La nota se queda aunque se concilie o se deshaga; queda anotado quién y cuándo la escribió.`}
+          tamano="sm"
+          onClose={() => setNotaDe(null)}
+          onSubmit={() => guardarNota(notaDe, textoNota)}
+          submitLabel="Guardar nota"
+          saving={guardandoNota}
+          error={errorNota}
+          avisarAlDescartar={textoNota.trim() !== (notaDe.notaLibre ?? '')}
+        >
+          <div className="form-group">
+            <label htmlFor="conc-nota-texto">Nota</label>
+            <textarea id="conc-nota-texto" className="form-textarea" rows={4} value={textoNota} maxLength={500} autoFocus onChange={(e) => setTextoNota(e.target.value)} placeholder="Ej: el cliente dijo que lo transfirió desde la cuenta de su socio; esperar el comprobante" />
+            <small style={{ color: '#718096' }}>{textoNota.length}/500 · Si la dejas vacía, la nota se quita.</small>
+          </div>
+        </FormModal>
+      )}
+      {quitarNotaDe && (
+        <ConfirmDialog
+          title="Quitar la nota"
+          message={<p style={{ margin: 0 }}>Se borrará la nota de este movimiento: «{quitarNotaDe.notaLibre}». Esto no cambia su estado.</p>}
+          confirmLabel="Quitar nota"
+          danger
+          onConfirm={() => guardarNota(quitarNotaDe, '')}
+          onCancel={() => setQuitarNotaDe(null)}
+        />
+      )}
       {sinParejaDe && (
         <ConfirmDialog
           title="Marcar sin pareja"

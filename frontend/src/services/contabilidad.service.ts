@@ -766,6 +766,8 @@ export interface MovimientoExtracto {
   monto: number;
   estado: 'PENDIENTE' | 'CONCILIADO' | 'SIN_PAREJA';
   nota: string; conciliadoAt: string | null;
+  /** Nota libre del equipo (2026-12-22): sobrevive a conciliar y deshacer; guarda quién y cuándo. */
+  notaLibre: string | null; notaAutor: string | null; notaAt: string | null;
   parejas: { tipo: TipoPareja; etiqueta: string; ids: number[]; monto: number }[];
   propuesta: PropuestaPareja | null;
   otras: (PropuestaPareja | null)[];
@@ -811,6 +813,8 @@ export const getCandidatosPareja = (movId: number, q?: string): Promise<Candidat
 export const conciliarMovimiento = (movId: number, parejas: { tipo: TipoPareja; ids: number[] }[]) =>
   api.post(`/contabilidad/conciliacion/movimientos/${movId}/conciliar`, { parejas }).then((r) => r.data);
 export const deshacerConciliacion = (movId: number) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/deshacer`).then((r) => r.data);
+/** Guarda la nota libre de un movimiento; texto vacío la borra. */
+export const guardarNotaMovimiento = (movId: number, nota: string) => api.put(`/contabilidad/conciliacion/movimientos/${movId}/nota`, { nota }).then((r) => r.data);
 export const marcarSinPareja = (movId: number, nota?: string) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/sin-pareja`, { nota }).then((r) => r.data);
 /** Un cargo del banco sin comprobante (comisión, mantenimiento): crea el gasto y lo concilia con el movimiento. */
 export const registrarCargoBanco = (movId: number, descripcion?: string) =>
