@@ -110,8 +110,9 @@ export class CompaniesService {
       where: { domain: { equals: normalized, mode: 'insensitive' } },
       omit: { ruc: true, representanteLegal: true },
     });
-    if (!company) throw new NotFoundException('Empresa no encontrada');
-    return company;
+    // Sin empresa con ese dominio responde null (200): la pantalla de acceso pregunta con cualquier correo
+    // y un 404 ensuciaba la consola sin ser un error (2026-12-22).
+    return company ?? null;
   }
 
   async create(dto: CreateCompanyDto) {

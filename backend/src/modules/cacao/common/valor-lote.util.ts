@@ -16,8 +16,10 @@ export interface ValorLote {
   valorRecibido: number;
   /** Kg netos recibidos (suma de sus recepciones vigentes). */
   kgRecibidos: number;
-  /** Costo por kg recibido (valorRecibido / kgRecibidos). */
+  /** Costo por kg recibido (valorRecibido / kgRecibidos) con 4 decimales: el que se muestra. */
   costoKg: number;
+  /** El mismo costo sin redondear. En un lote liquidado se valora con este, para que valga lo pagado al centavo. */
+  costoKgExacto: number;
   /** Cuánto de ese valor viene de liquidaciones. */
   liquidado: number;
   estado: EstadoValor;
@@ -53,10 +55,10 @@ export function calcularValorLote(
   return {
     valorRecibido,
     kgRecibidos,
-    // Costo por kg con 4 decimales (2026-12-22, ronda 7): es el que se muestra, y todo valor es kg × este costo al
-    // centavo, así un contador comprueba a mano cualquier fila (kárdex, lote, embarque). El valor de un lote liquidado
-    // puede diferir de su liquidación en centavos por ese redondeo.
+    // Costo por kg con 4 decimales (ronda 7): es el que se muestra. Un lote liquidado se valora con el exacto
+    // (valorSaldo) para que valga lo pagado al centavo; la diferencia la absorbe la línea de saldo del kárdex.
     costoKg: kgRecibidos > 0 ? Math.round((valorRecibido / kgRecibidos) * 10000) / 10000 : 0,
+    costoKgExacto: kgRecibidos > 0 ? valorRecibido / kgRecibidos : 0,
     liquidado,
     estado,
   };
@@ -105,6 +107,19 @@ const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 
 /**
+ * Costo por kg con el que se valora (2026-12-22): un lote liquidado, con el exacto (vale lo pagado al centavo);
+ * los demás, con el de 4 decimales que se muestra (como en la ronda 7).
+ */
+export function costoKgValorar(v: ValorLote): number {
+  return v.estado === 'LIQUIDADO' ? v.costoKgExacto : v.costoKg;
+}
+
+/** Valor de unos kg del lote, al centavo, con la regla de arriba. */
+export function valorSaldo(v: ValorLote, kg: number): number {
+  return r2(kg * costoKgValorar(v));
+}
+
+/**
  * Kárdex valorado con LA MISMA regla que el lote (2026-12-21): cada movimiento vale sus kg × el costo por kg del lote
  * (lo liquidado según la liquidación, lo demás provisional sobre el peso pagable). Lo guardado en la tabla era
  * kg × precio sobre el peso físico y no cuadraba con el valor del lote; aquí solo se recalcula para mostrar.
@@ -112,14 +127,33 @@ const r4 = (n: number) => Math.round((n + Number.EPSILON) * 10000) / 10000;
 export function valorarKardex<
   T extends { lotId: number; quantity: number; balanceQty: number; unitCost: number; totalCost: number; balanceCost: number },
 >(filas: T[], valores: Map<number, ValorLote>): T[] {
+  // Última línea (la de saldo) de cada lote liquidado: absorbe los centavos de redondeo, como se cuadra un asiento.
+  // Su saldo es el valor exacto del lote y su movimiento es la diferencia con el saldo de la línea anterior, así
+  // saldo anterior ± movimiento = saldo en todas las filas y el saldo final es lo pagado menos lo que salió.
+  const tiempo = (f: T) => new Date((f as any).date ?? 0).getTime();
+  const porLote = new Map<number, T[]>();
+  for (const f of filas) porLote.set(f.lotId, [...(porLote.get(f.lotId) ?? []), f]);
+  const ultima = new Map<T, T | undefined>(); // última fila → la anterior
+  for (const lista of porLote.values()) {
+    const orden = [...lista].sort((a, b) => tiempo(a) - tiempo(b) || ((a as any).id ?? 0) - ((b as any).id ?? 0));
+    const ult = orden[orden.length - 1];
+    if (ult) ultima.set(ult, orden[orden.length - 2]);
+  }
   return filas.map((f) => {
     const v = valores.get(f.lotId);
     if (!v) return f;
-    return {
+    const fila = {
       ...f,
       unitCost: r4(v.costoKg),
       totalCost: r2(f.quantity * v.costoKg),
       balanceCost: r2(f.balanceQty * v.costoKg),
     };
+    if (v.estado === 'LIQUIDADO' && ultima.has(f)) {
+      const anterior = ultima.get(f);
+      const saldoAnterior = anterior ? r2(anterior.balanceQty * v.costoKg) : 0;
+      fila.balanceCost = valorSaldo(v, f.balanceQty);
+      fila.totalCost = r2(Math.abs(fila.balanceCost - saldoAnterior));
+    }
+    return fila;
   });
 }

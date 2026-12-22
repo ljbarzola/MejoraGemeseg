@@ -5,17 +5,17 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { idDeQuery } from '../common/query.util';
-import { valoresDeLotes, valorarKardex, type ValorLote } from '../common/valor-lote.util';
+import { valoresDeLotes, valorarKardex, valorSaldo, type ValorLote } from '../common/valor-lote.util';
 
 /** Valor del lote con la fuente única (liquidación si existe; si no, provisional) y su estado para rotularlo. */
 function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorLote | undefined) {
   if (!v) return lot;
   return {
     ...lot,
-    valorActual: round2(lot.netWeight * v.costoKg),
+    valorActual: valorSaldo(v, lot.netWeight), // liquidado: lo pagado al centavo
     valorRecibido: round2(v.valorRecibido),
     valorLiquidado: round2(v.liquidado),
-    costoKgReal: v.costoKg, // ya con 4 decimales (valor-lote.util): kg × costo real = Valor al centavo
+    costoKgReal: v.costoKg, // 4 decimales, para mostrar
     valorEstado: v.estado,
     sinPrecio: !(v.costoKg > 0),
   };

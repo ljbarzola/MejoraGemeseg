@@ -243,3 +243,9 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
   - Se bloquea si la recepción ya está liquidada (hay que rechazar o anular la liquidación), si el lote ya salió en un embarque o tiene una fijación, o si el ticket se pesó por tandas.
 - La liquidación pagada se rotula «Pago #N · Pagado», y el historial del pago muestra el anticipo descontado. Calidades muestra 0 % como «Sin descuento». «Saldo en bodega» es el peso actual del lote.
 - Los diálogos de motivo muestran «Falta: Motivo» y traen ejemplos. Las gráficas usan `formatoEje` (separador de miles). El formato de números es en-US, igual que en Contabilidad y Ventas.
+
+### Ajuste post ronda 7 (2026-12-22): lote liquidado = lo pagado al centavo
+- `ValorLote` lleva `costoKg` (4 decimales, para mostrar) y `costoKgExacto`. `costoKgValorar`/`valorSaldo` (valor-lote.util): un lote LIQUIDADO se valora con el exacto (lote, panel, embarques); los demás siguen con el de 4 decimales.
+- `valorarKardex`: en un lote liquidado, la última línea (la de saldo) absorbe los centavos: su saldo es el valor exacto y su movimiento la diferencia con el saldo anterior.
+- Comprobado por API: 10 lotes liquidados, valor = total de la liquidación (con salidas: pagado − salidas = saldo); Σ lotes = Σ kárdex = panel = 136,242.82.
+- `GET /companies/domain/:d` responde 200 con `null` si ninguna empresa usa el dominio (antes 404 en el login); `getCompanyByDomain` devuelve `Company | null`.

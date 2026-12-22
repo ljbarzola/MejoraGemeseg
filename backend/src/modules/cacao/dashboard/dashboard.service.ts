@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CacheService } from '../../cache/cache.service';
 import { castigoPorLote, liquidadoPorLote } from '../common/liquidado.util';
-import { valoresDeLotes } from '../common/valor-lote.util';
+import { valoresDeLotes, valorSaldo, costoKgValorar } from '../common/valor-lote.util';
 import { valorarEmbarques } from '../common/ganancia.util';
 import { calcularCompras, type RecepcionCompra } from './compras.util';
 import { medidoDeRecepciones } from '../settlements/settlements.service';
@@ -174,7 +174,7 @@ export class CacaoDashboardService {
       netWeight: r.netWeight,
       costoPorKg: costoNeto(r.lot?.averageCost ?? r.provisionalPrice, r.lotId),
       descuentoPct: descuentoMedidoPct([r]),
-      compraReal: r.lotId !== null && valores.has(r.lotId) ? r.netWeight * valores.get(r.lotId)!.costoKg : undefined,
+      compraReal: r.lotId !== null && valores.has(r.lotId) ? r.netWeight * costoKgValorar(valores.get(r.lotId)!) : undefined,
       liquidadoKg: r.lotId === null ? 0 : (liquidado.get(r.lotId) ?? 0),
       closedAt: r.closedAt,
       origin: r.origin,
@@ -269,7 +269,7 @@ export class CacaoDashboardService {
     const valoresInv = await valoresDeLotes(this.prisma, companyId, lots.map((l) => l.id));
     const inventoryValue = lots.reduce(
       // Cada lote redondeado al centavo y luego sumado: así da lo mismo que Lotes y Reportes (que suman valorActual).
-      (sum, l) => sum + Math.round(l.netWeight * (valoresInv.get(l.id)?.costoKg ?? 0) * 100) / 100,
+      (sum, l) => { const v = valoresInv.get(l.id); return sum + (v ? valorSaldo(v, l.netWeight) : 0); },
       0,
     );
     // Kilos que sí tienen valor y kilos que aún no tienen precio (valen $0): el tablero los dice aparte.

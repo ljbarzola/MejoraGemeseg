@@ -1,4 +1,4 @@
-import { valoresDeLotes } from '../common/valor-lote.util';
+import { valoresDeLotes, costoKgValorar } from '../common/valor-lote.util';
 import { gananciaSobreCosto, valorarEmbarques } from '../common/ganancia.util';
 import {
   Injectable,
@@ -96,6 +96,7 @@ export class CacaoShipmentsService {
 
     // Costo por kg de cada lote con la regla única (valor-lote.util), igual que el lote y el kárdex.
     const valoresAntes = await valoresDeLotes(this.prisma, companyId, lotIds);
+    const costoDe = (lot: { id: number }) => { const v = valoresAntes.get(lot.id); return v ? costoKgValorar(v) : undefined; };
 
     const shipment = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "CacaoLot" WHERE "id" IN (${Prisma.join(lotIds)}) FOR UPDATE`;
@@ -126,8 +127,8 @@ export class CacaoShipmentsService {
           lot,
           quantity: input.quantity,
           quantityKg,
-          unitCost: Math.round((valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost) * 1e6) / 1e6,
-          cost: round2(quantityKg * (Math.round((valoresAntes.get(lot.id)?.costoKg ?? lot.averageCost) * 1e6) / 1e6)),
+          unitCost: Math.round((costoDe(lot) ?? lot.averageCost) * 1e6) / 1e6,
+          cost: round2(quantityKg * (Math.round((costoDe(lot) ?? lot.averageCost) * 1e6) / 1e6)),
           sale: round2(quantityKg * dto.salePrice),
         };
       });

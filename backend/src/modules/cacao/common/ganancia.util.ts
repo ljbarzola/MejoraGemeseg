@@ -1,5 +1,5 @@
 import { PrismaService } from '../../../prisma/prisma.service';
-import { valoresDeLotes } from './valor-lote.util';
+import { valoresDeLotes, costoKgValorar } from './valor-lote.util';
 
 const round1 = (n: number) => Math.round((n + Number.EPSILON) * 10) / 10;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -30,7 +30,7 @@ export async function valorarEmbarques<
   return embarques.map((e) => {
     const lots = e.lots.map((l) => {
       const v = valores.get(l.lotId);
-      const unitCost = v ? round6(v.costoKg) : l.unitCost;
+      const unitCost = v ? round6(costoKgValorar(v)) : l.unitCost;
       return { ...l, unitCost, cost: round2(l.quantityKg * unitCost) };
     });
     const totalCost = round2(lots.reduce((s, l) => s + l.cost, 0));
