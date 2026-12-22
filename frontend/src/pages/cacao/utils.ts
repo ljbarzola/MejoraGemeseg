@@ -124,3 +124,8 @@ export function gananciaSobreCosto(venta: number, costo: number): number {
 
 /** Redondeo al centavo, el único que usan los montos de Cacao. */
 export const alCentavo = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** Costo o precio unitario por kg con 4 decimales (ronda 7): kg × unitario mostrado = total al centavo. */
+export function formatUnitario(n: number | null | undefined): string {
+  return '$' + (Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+}

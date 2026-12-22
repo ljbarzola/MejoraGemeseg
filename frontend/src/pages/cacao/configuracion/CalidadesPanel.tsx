@@ -124,7 +124,8 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
     <>
       <div className="config-intro">
         <p>
-          Cada calidad define cuánto se descuenta del peso por humedad e impurezas al liquidar a un proveedor.
+          Al liquidar se descuenta del peso lo que midió la báscula en cada entrega: con 8 % de humedad se restan 8 kg por cada 100 kg, porque la humedad es agua y no se paga como cacao.
+          El porcentaje de cada calidad es solo un respaldo, para las entregas que llegan sin medición.
           Estos porcentajes son los de tu empresa: el sistema no trae ninguno de fábrica.
         </p>
         {puedeEditar && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nueva calidad</button>}
@@ -135,7 +136,7 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
       {showForm && (
         <FormModal
           title={editingId ? 'Editar calidad' : 'Nueva calidad'}
-          descripcion="Cuánto se descuenta del peso por humedad e impurezas al liquidar este tipo de cacao."
+          descripcion="Qué se descuenta del peso cuando una entrega de este tipo de cacao llega sin medición de humedad o impurezas. Si la báscula midió, se usa lo medido."
           submitLabel={editingId ? 'Guardar cambios' : 'Crear calidad'}
           saving={saving}
           error={error}
@@ -155,10 +156,10 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
 
           <Seccion titulo="Descuentos al liquidar">
             <Rejilla>
-              <Campo etiqueta="Descuento por humedad (%)" htmlFor="cal-humedad" obligatorio ancho={6} ayuda="Porcentaje que se descuenta del peso por humedad.">
+              <Campo etiqueta="Descuento por humedad (%)" htmlFor="cal-humedad" obligatorio ancho={6} ayuda="Respaldo para entregas sin medición de humedad. Con 0 no se descuenta nada en ese caso.">
                 <input id="cal-humedad" type="number" inputMode="decimal" step="0.1" min="0" max="100" value={form.humidityDiscount} onChange={(e) => setForm({ ...form, humidityDiscount: e.target.value })} />
               </Campo>
-              <Campo etiqueta="Descuento por impurezas (%)" htmlFor="cal-impurezas" obligatorio ancho={6} ayuda="Porcentaje que se descuenta del peso por impurezas.">
+              <Campo etiqueta="Descuento por impurezas (%)" htmlFor="cal-impurezas" obligatorio ancho={6} ayuda="Respaldo para entregas sin medición de impurezas. Con 0 no se descuenta nada en ese caso.">
                 <input id="cal-impurezas" type="number" inputMode="decimal" step="0.1" min="0" max="100" value={form.impurityDiscount} onChange={(e) => setForm({ ...form, impurityDiscount: e.target.value })} />
               </Campo>
             </Rejilla>
@@ -204,8 +205,8 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
               <thead>
                 <tr>
                   <th style={{ minWidth: 200 }}>Nombre</th>
-                  <th className="cc-num">Descuento por humedad</th>
-                  <th className="cc-num">Descuento por impurezas</th>
+                  <th className="cc-num">Descuento por humedad<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición. Si la báscula midió la humedad, se descuenta exactamente ese porcentaje del peso." /></th>
+                  <th className="cc-num">Descuento por impurezas<Ayuda texto="Es un respaldo: solo se usa cuando la entrega no trae medición de impurezas." /></th>
                   {conDinero && <th>Tipo de precio<Ayuda texto="Fijo: siempre el mismo precio. Provisional: se compra con un precio de partida y el definitivo se acuerda después con el proveedor (fijación)." /></th>}
                   {conDinero && <th className="cc-num">Precio fijo</th>}
                   {conDinero && <th className="cc-num">Rango esperado</th>}
@@ -216,8 +217,8 @@ export default function CalidadesPanel({ puedeEditar }: { puedeEditar: boolean }
                 {qualities.map((q) => (
                   <tr key={q.id}>
                     <td className="tasks-table-title">{q.name}</td>
-                    <td className="cc-num">{formatNum(q.humidityDiscount, 2)} %</td>
-                    <td className="cc-num">{formatNum(q.impurityDiscount, 2)} %</td>
+                    <td className="cc-num">{q.humidityDiscount > 0 ? `${formatNum(q.humidityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuenta humedad">Sin descuento</span>}</td>
+                    <td className="cc-num">{q.impurityDiscount > 0 ? `${formatNum(q.impurityDiscount, 2)} %` : <span className="cc-vacio" title="Si la entrega no trae medición, no se descuentan impurezas">Sin descuento</span>}</td>
                     {conDinero && <td><Estado tono={q.isFixedPrice ? 'ok' : 'espera'} title={q.isFixedPrice ? 'El precio de esta calidad no cambia' : 'El precio definitivo se acuerda después con el proveedor (fijación)'}>{q.isFixedPrice ? 'Fijo' : 'Provisional'}</Estado></td>}
                     {conDinero && <td className="cc-num">{q.fixedPrice ? `${formatMoney(q.fixedPrice)} / kg` : <span className="cc-vacio">—</span>}</td>}
                     {conDinero && <td className="cc-num">{q.minPrice != null || q.maxPrice != null ? `${q.minPrice != null ? formatMoney(q.minPrice) : '—'} a ${q.maxPrice != null ? formatMoney(q.maxPrice) : '—'} / kg` : <span className="cc-vacio">—</span>}</td>}

@@ -68,8 +68,8 @@ export function PrecioConUnidad({ id, valor, onChange, unidad, onUnidad, placeho
       </div>
       <p className="cc-ayuda">
         {porKg !== null && porKg > 0
-          ? <>Equivale a <strong>{unidad === 'QQ' ? `${dinero(porKg, 4)}/kg` : `${dinero(porKg * KG_POR_QUINTAL)}/qq`}</strong> · 1 qq = 45.36 kg</>
-          : '1 qq = 45.36 kg. Se guarda por kilo.'}
+          ? <>Equivale a <strong>{unidad === 'QQ' ? `${dinero(porKg, 4)}/kg` : `${dinero(porKg * KG_POR_QUINTAL)}/qq`}</strong> · 1 qq = 45.3592 kg</>
+          : '1 qq = 45.3592 kg. Se guarda por kilo.'}
       </p>
     </>
   );

@@ -12,7 +12,7 @@ import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import { apiErrorMessage, estadoCuenta } from '../utils';
 import { usePerm } from '../../../contexts/PermissionsContext';
-import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, type Tono } from '../ui';
+import { Tarjeta, Ficha, Par, Estado, Codigo, NoEncontrado, esIdValido, Ayuda, type Tono } from '../ui';
 import { useUnidadPrecio, desdeKg } from '../precioUnidad';
 import '../cacao-ux-flujos.css';
 import SoloConPagos from '../SoloConPagos';
@@ -77,6 +77,9 @@ function ShipmentDetailContenido() {
   const lotes: any[] = shipment.lots || [];
   const totalKg = lotes.reduce((s, sl) => s + (sl.quantityKg || 0), 0);
   const totalVenta = lotes.reduce((s, sl) => s + (sl.saleAmount || 0), 0);
+  // Venta total y costo de cada línea: los mismos que calcula el servidor (common/ganancia.util).
+  const ventaTotal: number = typeof shipment.totalSale === 'number' ? shipment.totalSale : Math.round(totalVenta * 100) / 100;
+  const costoLinea = (sl: any): number => (typeof sl.cost === 'number' ? sl.cost : Math.round((sl.quantityKg || 0) * (sl.unitCost || 0) * 100) / 100);
   // Un lote sin precio (costo 0 al embarcar) o con recepciones sin proveedor identificado deja el costo, y la ganancia, sin valor real.
   const loteSinDatos = (sl: any) => !(sl.unitCost > 0) || (sl.lot?.receptions ?? []).some((r: any) => r.supplier?.esGenerico);
   const hayLotesSinDatos = !anulado && conDinero && lotes.some(loteSinDatos);
@@ -149,9 +152,13 @@ function ShipmentDetailContenido() {
             {formatNum(shipment.totalWeight)} {unitAbbr}
             {shipment.totalWeightKg != null && unitAbbr !== 'kg' && <span className="cc-sub">({formatKg(shipment.totalWeightKg)})</span>}
           </Par>
-          {conDinero && <Par etiqueta="Costo total">{formatMoney(shipment.totalCost)}</Par>}
           {conDinero && <Par etiqueta="Precio de venta">{precioTxt(shipment.salePrice)}</Par>}
-          {conDinero && <Par etiqueta="Ganancia sobre costo" ayuda="Cuánto se ganó sobre lo que costó el cacao: (venta ÷ costo − 1)."><span className={shipment.margin < 0 ? 'cc-neg' : undefined}>{formatNum(shipment.margin)}%</span></Par>}
+          {conDinero && <Par etiqueta="Venta total">{formatMoney(ventaTotal)}</Par>}
+          {conDinero && <Par etiqueta="Costo total" ayuda="Lo que costó el cacao vendido: kg de cada lote × su costo real (con humedad, impurezas y calidad ya descontadas).">{formatMoney(shipment.totalCost)}</Par>}
+          {conDinero && <Par etiqueta="Ganancia" ayuda="Venta total − costo total. El porcentaje es la ganancia sobre el costo: (venta ÷ costo − 1).">
+            <span className={ventaTotal - shipment.totalCost < 0 ? 'cc-neg' : 'cc-pos'}>{formatMoney(ventaTotal - shipment.totalCost)}</span>
+            <span className="cc-sub"> ({formatNum(shipment.margin)}% sobre el costo)</span>
+          </Par>}
         </Ficha>
       </Tarjeta>
 
@@ -164,32 +171,42 @@ function ShipmentDetailContenido() {
               <thead>
                 <tr>
                   <th>Lote</th>
-                  <th className="cc-texto">Calidad</th>
                   <th className="cc-num">Cantidad ({unitAbbr})</th>
                   {unitAbbr !== 'kg' && <th className="cc-num">Cantidad (kg)</th>}
-                  {conDinero && <th className="cc-num">Costo unitario ($/{abrevPrecio})</th>}
-                  {conDinero && <th className="cc-num">Monto de venta</th>}
+                  {conDinero && <th className="cc-num">Costo real ($/{abrevPrecio})<Ayuda texto="Lo que cuesta el cacao del lote con la humedad, las impurezas y la calidad ya descontadas. Debajo, el precio pactado con el proveedor (sobre el peso bruto)." /></th>}
+                  {conDinero && <th className="cc-num">Costo</th>}
+                  {conDinero && <th className="cc-num">Venta</th>}
+                  {conDinero && <th className="cc-num">Ganancia</th>}
                 </tr>
               </thead>
               <tbody>
                 {lotes.map((sl: any) => (
                   <tr key={sl.id}>
-                    <td>{sl.lot ? <Link className="cc-id" to={`/cacao/lots/${sl.lot.id}`} state={{ from: `/cacao/shipments/${shipment.id}` }} title="Abrir el lote">{sl.lot.code}</Link> : <Codigo>{null}</Codigo>}</td>
-                    <td className="cc-texto">{sl.lot?.quality?.name || '—'}</td>
+                    <td>
+                      {sl.lot ? <Link className="cc-id" to={`/cacao/lots/${sl.lot.id}`} state={{ from: `/cacao/shipments/${shipment.id}` }} title="Abrir el lote">{sl.lot.code}</Link> : <Codigo>{null}</Codigo>}
+                      {sl.lot?.quality?.name && <span className="cc-sub cc-sub--bloque">{sl.lot.quality.name}</span>}
+                    </td>
                     <td className="cc-num">{formatNum(sl.quantity)}</td>
                     {unitAbbr !== 'kg' && <td className="cc-num">{sl.quantityKg != null ? formatNum(sl.quantityKg) : '—'}</td>}
-                    {conDinero && <td className="cc-num">{formatMoney(desdeKg(sl.unitCost, unidadPrecio))}</td>}
+                    {conDinero && <td className="cc-num">
+                      {formatMoney(desdeKg(sl.unitCost, unidadPrecio))}
+                      {sl.lot?.averageCost > 0 && <span className="cc-sub cc-sub--bloque">pactado {formatMoney(desdeKg(sl.lot.averageCost, unidadPrecio))}</span>}
+                    </td>}
+                    {conDinero && <td className="cc-num">{formatMoney(costoLinea(sl))}</td>}
                     {conDinero && <td className="cc-num">{formatMoney(sl.saleAmount)}</td>}
+                    {conDinero && <td className={`cc-num ${sl.saleAmount - costoLinea(sl) < 0 ? 'cc-neg' : ''}`}>{formatMoney(sl.saleAmount - costoLinea(sl))}</td>}
                   </tr>
                 ))}
               </tbody>
               {lotes.length > 1 && (
                 <tfoot>
                   <tr>
-                    <td colSpan={unitAbbr !== 'kg' ? 3 : 2}>Total</td>
+                    <td colSpan={unitAbbr !== 'kg' ? 2 : 1}>Total</td>
                     <td className="cc-num">{formatNum(totalKg)}</td>
                     {conDinero && <td />}
+                    {conDinero && <td className="cc-num">{formatMoney(shipment.totalCost)}</td>}
                     {conDinero && <td className="cc-num">{formatMoney(totalVenta)}</td>}
+                    {conDinero && <td className="cc-num">{formatMoney(totalVenta - shipment.totalCost)}</td>}
                   </tr>
                 </tfoot>
               )}

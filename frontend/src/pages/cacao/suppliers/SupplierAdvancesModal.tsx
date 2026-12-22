@@ -204,6 +204,7 @@ export default function SupplierAdvancesModal({
         <MotivoDialog
           tipo="PAGO"
           title="Anular anticipo"
+          ejemplo="el monto se digitó mal"
           message={`Indica por qué se anula el anticipo de ${formatMoney(anulando.amount)}. Solo se puede si todavía no se descontó en una liquidación.`}
           confirmLabel="Anular anticipo"
           onCancel={() => setAnulando(null)}

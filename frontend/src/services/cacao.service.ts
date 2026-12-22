@@ -172,8 +172,12 @@ export interface CorreccionRecepcion {
   id: number; reason: string; createdAt: string; createdByName: string;
   tareBefore: number; tareAfter: number; netBefore: number; netAfter: number;
   humidityBefore: number; humidityAfter: number; impuritiesBefore: number; impuritiesAfter: number;
+  /** Solo si esa corrección cambió el peso bruto, la calidad o el proveedor. */
+  grossBefore?: number; grossAfter?: number;
+  qualityBefore?: string | null; qualityAfter?: string;
+  supplierBefore?: string; supplierAfter?: string;
 }
-export const correctReception = (id: number, data: { tare?: number; humidity?: number; impurities?: number; reason: string }) =>
+export const correctReception = (id: number, data: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string }) =>
   api.post(`/cacao/receptions/${id}/correct`, data).then(r => r.data);
 export const getReceptionCorrections = (id: number): Promise<CorreccionRecepcion[]> =>
   api.get(`/cacao/receptions/${id}/corrections`).then(r => r.data);

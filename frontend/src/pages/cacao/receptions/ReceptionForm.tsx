@@ -384,12 +384,15 @@ export function ReceptionFormModal({ onClose, onCreated }: { onClose: () => void
                 <Campo etiqueta="Humedad %" htmlFor="rec-humedad" ancho={2}>
                   <input id="rec-humedad" type="number" inputMode="decimal" step="0.01" min="0" max="30" placeholder="0" value={form.humidity} onChange={(e) => setField('humidity', e.target.value)} />
                 </Campo>
-                <Campo etiqueta="Impurezas %" htmlFor="rec-impurezas" ancho={2}>
+                <Campo etiqueta={<>Impurezas %<Ayuda texto="Restos que no son cacao (hojas, palos, tierra). Se descuenta del peso el mismo porcentaje que midas." /></>} htmlFor="rec-impurezas" ancho={2}>
                   <input id="rec-impurezas" type="number" inputMode="decimal" step="0.01" min="0" max="20" placeholder="0" value={form.impurities} onChange={(e) => setField('impurities', e.target.value)} />
                 </Campo>
                 <Campo etiqueta={<>Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></>} htmlFor="rec-calificacion" ancho={3}>
                   <input id="rec-calificacion" type="number" inputMode="decimal" step="0.01" min="0" max="99" placeholder="0" value={form.calificacionPct} onChange={(e) => setField('calificacionPct', e.target.value)} title="Opcional: un solo porcentaje que descuenta peso al liquidar, además de la humedad y las impurezas" />
                 </Campo>
+                <p className="cc-ayuda cc-c12" style={{ margin: 0 }}>
+                  La humedad se descuenta del peso al liquidar: con {formatNum(Number(form.humidity) || 8)} % se restan {formatNum(Number(form.humidity) || 8)} kg por cada 100 kg, porque es agua y no se paga como cacao. Si no mediste, déjala en 0.
+                </p>
                 {selectedQuality && (
                   <div className="cc-nota cc-c12">
                     {/* Es lo que se aplicará al liquidar: lo medido aquí (la liquidación usa la medición del ticket; el % de la calidad solo es respaldo cuando no hay medición, y una recepción nueva siempre la trae). */}

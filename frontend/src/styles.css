@@ -6614,3 +6614,11 @@ textarea.chat-input {
   .sidebar.sidebar-collapsed .sidebar-footer { display: block; }
   .sidebar.sidebar-collapsed .sidebar-footer .sidebar-logout { width: 100%; }
 }
+
+/* Menú lateral en pantallas de 740 px de alto (Cacao, ronda 7, 2026-12-22): con «Cacao» abierto sobraban ~28 px y
+   «Sistemas» quedaba cortado bajo el usuario. Enlaces un poco más compactos solo en esa altura. */
+@media (min-width: 769px) and (max-height: 760px) {
+  .sidebar-link { padding-top: 5px; padding-bottom: 5px; }
+  .sidebar-link-sub { padding-top: 3px; padding-bottom: 3px; }
+  .sidebar-sub-grupo { padding-top: 5px; }
+}

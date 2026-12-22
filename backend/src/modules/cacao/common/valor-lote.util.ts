@@ -53,7 +53,10 @@ export function calcularValorLote(
   return {
     valorRecibido,
     kgRecibidos,
-    costoKg: kgRecibidos > 0 ? valorRecibido / kgRecibidos : 0,
+    // Costo por kg con 4 decimales (2026-12-22, ronda 7): es el que se muestra, y todo valor es kg × este costo al
+    // centavo, así un contador comprueba a mano cualquier fila (kárdex, lote, embarque). El valor de un lote liquidado
+    // puede diferir de su liquidación en centavos por ese redondeo.
+    costoKg: kgRecibidos > 0 ? Math.round((valorRecibido / kgRecibidos) * 10000) / 10000 : 0,
     liquidado,
     estado,
   };

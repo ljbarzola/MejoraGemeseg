@@ -100,7 +100,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         orden: (s) => s.payable?.settlement?.id,
         celda: (s) => (s.payable?.settlement?.id ? <Codigo>{`LIQ-${String(s.payable.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'cuenta', ancho: 130, label: 'Pago pendiente', ocultaPorDefecto: true, excel: { valor: (s) => (s.payable?.id ? `#${s.payable.id}` : '') }, orden: (s) => s.payable?.id, celda: (s) => (s.payable?.id ? <Codigo>{`#${s.payable.id}`}</Codigo> : '—') },
+      { key: 'cuenta', ancho: 130, label: 'N.º de pago', ocultaPorDefecto: true, excel: { valor: (s) => (s.payable?.id ? `#${s.payable.id}` : '') }, orden: (s) => s.payable?.id, celda: (s) => (s.payable?.id ? <Codigo>{`#${s.payable.id}`}</Codigo> : '—') },
       { key: 'monto', excel: { tipo: 'moneda', titulo: 'Monto ($)' }, derecha: true, label: 'Monto', orden: (s) => s.amount, celda: (s) => <strong>{fmt(s.amount)}</strong> },
       { key: 'metodo', ancho: 130, label: 'Método', excel: { valor: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method }, orden: (s) => s.method, celda: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method },
       { key: 'referencia', ancho: 130, label: 'Referencia', ocultaPorDefecto: true, orden: (s) => s.reference, celda: (s) => s.reference || '—' },

@@ -204,7 +204,14 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 
 /* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
    página deja un espacio libre al final del alto de esos botones (2026-12-21). */
-.main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 110px; }
+/* Ronda 7: en escritorio el espacio libre al final ya lo da el relleno de la página (64 px, styles.css) más el marco: 76 px bajo la última
+   fila, más que el alto de los botones (64 px). El hueco extra de 110 px se quitó; en el celular se conserva. */
+@media (max-width: 768px) {
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 110px; }
+}
+/* La tabla de una lista, con su encabezado fijo, mide como máximo el alto de la pantalla (menos el marco y el espacio de los botones);
+   si hay más filas se desplaza por dentro, y la página se desplaza fuera de la tabla. */
+.tasks-table-wrapper.tabla-viva.cc-tabla-caja { max-height: calc(100vh - 110px); }
 
 /* ══════════ Ronda 3 (2026-12-21) ══════════ */
 
@@ -294,3 +301,7 @@ a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
 @media (max-width: 768px) {
   .cc-exito { left: 12px; right: 76px; bottom: 12px; max-width: none; width: auto; }
 }
+
+/* Ronda 7: la columna de acciones lleva su título y un margen a la derecha (los botones ya no tocan el borde de la tabla). */
+.tasks-table.cc-tabla :is(th, td).col-acciones { padding-right: 16px; }
+.tasks-table.cc-tabla th.col-acciones { white-space: nowrap; }

@@ -8,7 +8,7 @@ import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import PageHeader from '../../../components/common/PageHeader';
 import FormModal from '../../../components/common/FormModal';
-import { formatDateEc, formatMoney, formatNum, formatKg, apiErrorMessage, rotuloValorLote } from '../utils';
+import { formatDateEc, formatMoney, formatNum, formatKg, formatUnitario, apiErrorMessage, rotuloValorLote } from '../utils';
 import { useUnidadPrecio, precioEnAmbas } from '../precioUnidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useCompany } from '../../../contexts/ThemeContext';
@@ -144,7 +144,7 @@ export default function LotDetail() {
         <Ficha>
           <Par etiqueta="Estado"><Estado tono={estado.tono}>{estado.label}</Estado></Par>
           <Par etiqueta="Calidad">{lot.quality?.name}</Par>
-          <Par etiqueta="Peso neto actual">
+          <Par etiqueta="Saldo en bodega" ayuda="Lo que queda hoy del lote en la bodega. No es el peso neto del ticket de la recepción: baja cuando se embarca.">
             {formatKg(lot.netWeight)}
             {origWeight && <span className="cc-sub">({origWeight.value} {origWeight.abbr} recibidos)</span>}
           </Par>
@@ -272,16 +272,16 @@ export default function LotDetail() {
                       <td className="cc-texto">{referenceLabel}</td>
                       {/* Entradas */}
                       <td className="cc-num cc-grupo-ini">{isEntry ? formatNum(k.quantity) : ''}</td>
-                      {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{isEntry ? formatUnitario(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{isEntry ? formatMoney(k.totalCost) : ''}</td>}
                       {/* Salidas */}
                       <td className="cc-num cc-grupo-ini">{!isEntry ? formatNum(k.quantity) : ''}</td>
-                      {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.unitCost) : ''}</td>}
+                      {conDinero && <td className="cc-num">{!isEntry ? formatUnitario(k.unitCost) : ''}</td>}
                       {conDinero && <td className="cc-num">{!isEntry ? formatMoney(k.totalCost) : ''}</td>}
                       {/* Saldo */}
                       <td className="cc-num cc-saldo cc-grupo-ini">{formatNum(k.balanceQty)}</td>
                       {/* `balanceCost` es el valor total del saldo; el unitario sale de dividirlo entre los kilos. */}
-                      {conDinero && <td className="cc-num">{formatMoney(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0)}</td>}
+                      {conDinero && <td className="cc-num">{formatUnitario(k.balanceQty > 0 ? k.balanceCost / k.balanceQty : 0)}</td>}
                       {conDinero && <td className="cc-num cc-saldo">{formatMoney(k.balanceCost)}</td>}
                     </tr>
                   );

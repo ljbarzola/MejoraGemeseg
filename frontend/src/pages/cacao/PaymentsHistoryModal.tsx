@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import MotivoDialog from './MotivoDialog';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from './utils';
@@ -11,12 +11,14 @@ interface Props {
   noun: 'pago' | 'cobro';
   payments: any[];
   canVoid: boolean;
+  /** Línea informativa sobre la tabla (p. ej. el anticipo que ya se descontó de esta cuenta). */
+  nota?: ReactNode;
   onVoid: (paymentId: number, reason: string) => Promise<void>;
   onClose: () => void;
 }
 
 /** Movimientos de una cuenta por pagar o por cobrar, con la opción de anular uno registrado por error. */
-export default function PaymentsHistoryModal({ title, noun, payments, canVoid, onVoid, onClose }: Props) {
+export default function PaymentsHistoryModal({ title, noun, payments, canVoid, nota, onVoid, onClose }: Props) {
   const [voidingId, setVoidingId] = useState<number | null>(null);
   const [error, setError] = useState('');
 
@@ -41,6 +43,7 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, o
         </div>
         <div className="modal-body">
           <ErrorBanner mensaje={error} />
+          {nota && <p className="cc-nota" style={{ margin: 0 }}>{nota}</p>}
           {payments.length === 0 ? (
             <div className="empty-state">No hay movimientos registrados.</div>
           ) : (

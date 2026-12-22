@@ -29,6 +29,7 @@ function ClientsPageContenido() {
   const [formInicial, setFormInicial] = useState(JSON.stringify(FORM_VACIO));
   const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
   const [idTocado, setIdTocado] = useState(false);
+  const [correoTocado, setCorreoTocado] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
@@ -48,6 +49,7 @@ function ClientsPageContenido() {
     setFormInicial(JSON.stringify(FORM_VACIO));
     setConfirmandoDescartar(false);
     setIdTocado(false);
+    setCorreoTocado(false);
     setEditingId(null);
     setShowForm(false);
     setError('');
@@ -61,11 +63,13 @@ function ClientsPageContenido() {
   const errorId = errorIdentificacion(form.idType, form.idNumber, exterior);
   // El servidor no deja repetir el número: se avisa al salir del campo, con la lista que ya está cargada.
   const repetido = registroConIdentificacion(clients, form.idNumber, editingId);
+  // El correo se revisa al salir del campo (y al guardar): se marca en el propio campo, sin cambiar el alto del formulario.
+  const errorCorreo = form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim()) ? 'Escribe un correo válido, por ejemplo nombre@empresa.com.' : '';
   const avisoRepetido = repetido ? `Ya existe un cliente con este número: «${repetido.name}».` : '';
 
   async function handleSubmit() {
     if (!form.name.trim()) { setError('El nombre es requerido'); return; }
-    if (errorId || repetido) { setIdTocado(true); return; }
+    if (errorId || repetido || errorCorreo) { setIdTocado(true); setCorreoTocado(true); return; }
     setSaving(true);
     setError('');
     try {
@@ -93,6 +97,7 @@ function ClientsPageContenido() {
     setForm(datos);
     setFormInicial(JSON.stringify(datos));
     setIdTocado(false);
+    setCorreoTocado(false);
     setEditingId(c.id);
     setError('');
     setShowForm(true);
@@ -174,13 +179,14 @@ function ClientsPageContenido() {
           error={error}
           onClose={cerrarForm}
           onSubmit={handleSubmit}
-          onIrACampo={(id) => { if (id === 'cli-idnumero') setIdTocado(true); }}
+          onIrACampo={(id) => { if (id === 'cli-idnumero') setIdTocado(true); if (id === 'cli-email') setCorreoTocado(true); }}
           tamano="md"
           className="cc-modal"
           faltan={[
             ...(form.name.trim() ? [] : [{ id: 'cli-nombre', etiqueta: 'Nombre' }]),
             ...(errorId ? [{ id: 'cli-idnumero', etiqueta: 'RUC o cédula con 10 o 13 dígitos' }] : []),
             ...(!errorId && repetido ? [{ id: 'cli-idnumero', etiqueta: 'RUC o cédula repetido', tipo: 'revisar' as const }] : []),
+            ...(errorCorreo ? [{ id: 'cli-email', etiqueta: 'Correo no válido', tipo: 'revisar' as const }] : []),
           ]}
         >
           <Seccion titulo="Identificación">
@@ -200,7 +206,7 @@ function ClientsPageContenido() {
                 </select>
               </Campo>
               <Campo etiqueta="RUC o cédula" htmlFor="cli-idnumero" ancho={8} ayuda={exterior ? 'Cliente del exterior: puede llevar cualquier identificación.' : 'Cédula: 10 dígitos; RUC: 13.'} error={idTocado && (errorId || avisoRepetido)}>
-                <input id="cli-idnumero" type="text" maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
+                <input id="cli-idnumero" type="text" className={idTocado && (errorId || avisoRepetido) ? 'input-error' : undefined} aria-invalid={!!(idTocado && (errorId || avisoRepetido))} maxLength={20} autoComplete="off" spellCheck={false} placeholder="Ej.: 0991234567001" value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value.replace(/\s/g, '') })} onBlur={() => setIdTocado(true)} />
               </Campo>
             </Rejilla>
           </Seccion>
@@ -213,8 +219,8 @@ function ClientsPageContenido() {
               <Campo etiqueta="Teléfono" htmlFor="cli-telefono" ancho={6}>
                 <input id="cli-telefono" type="tel" inputMode="tel" maxLength={40} autoComplete="off" placeholder="Ej.: 0991234567" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
               </Campo>
-              <Campo etiqueta="Correo electrónico" htmlFor="cli-email" ancho={12}>
-                <input id="cli-email" type="email" maxLength={160} autoComplete="off" spellCheck={false} placeholder="nombre@empresa.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+              <Campo etiqueta="Correo electrónico" htmlFor="cli-email" ancho={12} ayuda="Opcional." error={correoTocado && errorCorreo}>
+                <input id="cli-email" type="email" className={correoTocado && errorCorreo ? 'input-error' : undefined} aria-invalid={!!(correoTocado && errorCorreo)} onBlur={() => setCorreoTocado(true)} maxLength={160} autoComplete="off" spellCheck={false} placeholder="nombre@empresa.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
               </Campo>
             </Rejilla>
           </Seccion>

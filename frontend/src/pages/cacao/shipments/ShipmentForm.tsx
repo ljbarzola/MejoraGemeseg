@@ -219,7 +219,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
       deshabilitada: !!motivo,
       motivo,
       label: guias.length > 0 ? `${l.code} · Guía ${guias.join(', ')}` : l.code,
-      detalle: `${proveedores.length > 0 ? `${proveedores.join(', ')} · ` : ''}${formatKg(l.netWeight)}${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
+      detalle: `${proveedores.length > 0 ? `${proveedores.join(', ')} · ` : ''}${formatKg(l.netWeight)}${recvAbbr ? `, recibido en ${recvAbbr}` : ''} · ${l.costoKgReal > 0 ? `costo real ${precioLote(l.costoKgReal)} (pactado ${precioLote(l.averageCost)})` : precioLote(l.averageCost)}${l.quality?.name ? ` · ${l.quality.name}` : ''}${l.quality?.isFixedPrice ? ' · precio fijo' : ''}`,
     };
   });
 
@@ -269,7 +269,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                     sinOpciones="No hay clientes: créalos en Clientes"
                   />
                 </Campo>
-                <Campo etiqueta="Referencia (contrato)" htmlFor="emb-referencia" obligatorio ancho={3}>
+                <Campo etiqueta="Referencia (contrato)" htmlFor="emb-referencia" obligatorio ancho={3} ayuda="El número del contrato de venta con este cliente.">
                   <input id="emb-referencia" type="text" autoComplete="off" placeholder="Ej.: CNT-2026-005" value={form.contractRef} onChange={(e) => setField('contractRef', e.target.value)} />
                 </Campo>
                 <Campo etiqueta="Fecha" obligatorio ancho={3}>
@@ -279,7 +279,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                   <select id="emb-unidad" className="select-flecha" value={form.unitOfMeasure} onChange={(e) => cambiarUnidadVenta(e.target.value)}>
                     <option value="KG">Kilogramos (kg)</option>
                     <option value="TON">Toneladas (T)</option>
-                    <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(2)} kg)</option>
+                    <option value="QQ">Quintales (100 lb = {KG_POR_QUINTAL.toFixed(4)} kg)</option>
                     {kgPorSaco
                       ? <option value="SACO">Sacos ({kgPorSaco} kg)</option>
                       : <option value="SACO" disabled>Sacos (configura el peso del saco)</option>}
@@ -332,7 +332,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
                       {exceeds && <p className="cc-lote-aviso cc-lote-aviso--error">Excede lo disponible del lote: {formatKg(lot.netWeight)}.</p>}
                       {!exceeds && isNotKg && Number(sl.quantity) > 0 && lot && (
                         <p className="cc-lote-aviso">
-                          {formatNum(Number(sl.quantity), 2)} {unitAbbr} × {formatKg(unitFactor)}/{unitAbbr} = {formatKg(quantityKg)}
+                          {formatNum(Number(sl.quantity), 2)} {unitAbbr} × {formatKg(unitFactor, 4)}/{unitAbbr} = {formatKg(quantityKg)}
                           {receptionUnit && receptionUnit !== form.unitOfMeasure && ` (lote recibido en ${UNIT_ABBR[receptionUnit] || receptionUnit})`}
                         </p>
                       )}
@@ -347,7 +347,7 @@ export function ShipmentFormModal({ onClose, onCreated }: { onClose: () => void;
               {totalWeightInUnit > 0 && (
                 <div className="cc-nota" style={{ marginTop: 12 }}>
                   <span>Total a enviar <strong>{formatNum(totalWeightInUnit, 2)} {unitAbbr}</strong></span>
-                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatKg(unitFactor)}</strong></span>}
+                  {isNotKg && <span>1 {unitAbbr} = <strong>{formatKg(unitFactor, 4)}</strong></span>}
                   {totalCost > 0 && <span>Costo total <strong>{formatMoney(totalCost)}</strong></span>}
                   {salePrice > 0 && totalCost > 0 && <span>Ganancia sobre costo <strong className={margen < 0 ? 'cc-neg' : undefined}>{margin}%</strong></span>}
                   <span>El kárdex registrará una salida de <strong>{formatKg(totalWeightKg)}</strong> de los lotes elegidos.</span>

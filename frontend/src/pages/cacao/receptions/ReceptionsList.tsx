@@ -2,10 +2,10 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { getReceptions, getSuppliers, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
+import { getReceptions, getSuppliers, getQualities, assignReceptionSupplier, setReceptionPrice, closeReception, reopenReception, voidReception, importarTickets, descargarPlantillaTickets, correctReception, getReceptionCorrections, type CorreccionRecepcion } from '../../../services/cacao.service';
 import { formatDateEc, apiErrorMessage, formatNum, formatKg } from '../utils';
 import { ReceptionFormModal } from './ReceptionForm';
-import { Estado, Codigo, Campo, Rejilla, useAvisoExito, type Tono } from '../ui';
+import { Estado, Codigo, Campo, Rejilla, Seccion, Calculado, ResumenItem, useAvisoExito, type Tono } from '../ui';
 import { PrecioConUnidad, useUnidadPrecio, aKg, desdeKg } from '../precioUnidad';
 import { useTablaCacao } from '../useTablaCacao';
 import { useCacaoUnidades, ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
@@ -25,8 +25,8 @@ const PERFIL_PESAJE: Record<string, string> = { BULTOS: 'Por bultos', BASCULA: '
 /** Cómo entró el ticket. Lo que no es manual está protegido: su peso no se edita, solo tara y descuentos con motivo. */
 const ORIGEN: Record<string, { label: string; ayuda: string }> = {
   MANUAL: { label: 'Manual', ayuda: 'Se digitó a mano en la pantalla' },
-  IMPORTED: { label: 'Importado', ayuda: 'Llegó de un archivo o de un equipo. Su peso está protegido: solo se corrigen la tara y los descuentos, con motivo' },
-  SCANNED: { label: 'Escaneado', ayuda: 'Se escaneó. Su peso está protegido: solo se corrigen la tara y los descuentos, con motivo' },
+  IMPORTED: { label: 'Importado', ayuda: 'Llegó de un archivo o de un equipo. Su peso bruto está protegido: se corrigen la tara y lo demás, con motivo' },
+  SCANNED: { label: 'Escaneado', ayuda: 'Se escaneó. Su peso bruto está protegido: se corrigen la tara y lo demás, con motivo' },
 };
 const redondear4 = (n: number) => Math.round(n * 10000) / 10000;
 /**
@@ -41,7 +41,10 @@ const enUnidadLegible = (kg: number, factor: number) => {
   return redondear4(kg / factor);
 };
 
-interface EstadoCorreccion { rec: any; tare: string; humidity: string; impurities: string; fase: 'form' | 'motivo'; error: string }
+interface EstadoCorreccion {
+  rec: any; gross: string; tare: string; humidity: string; impurities: string; qualityId: string; supplierId: string;
+  calidades: any[] | null; proveedores: any[] | null; fase: 'form' | 'motivo'; error: string;
+}
 
 /** Cuánto de la entrega ya se le liquidó al proveedor: lo liquidado (sin contar rechazos ni anulaciones) frente al peso neto recibido. */
 function estadoLiquidacionEntrega(r: { netWeight: number; liquidadoKg?: number; closedAt?: string | null; voidedAt?: string | null }): { orden: number; label: string; tono: Tono } {
@@ -139,16 +142,28 @@ export default function ReceptionsList() {
   };
 
   /** La tara y los descuentos actuales de la entrega, en la unidad en que se recibió. */
-  function abrirCorreccion(r: any) {
+  async function abrirCorreccion(r: any) {
     const f = factorUnidad(r.unitOfMeasure || 'KG');
     setCorrigiendo({
       rec: r,
+      gross: f ? String(enUnidadLegible(r.grossWeight, f)) : '',
       tare: f ? String(enUnidadLegible(r.tare, f)) : '',
       humidity: String(r.humidity),
       impurities: String(r.impurities),
+      qualityId: r.qualityId ? String(r.qualityId) : '',
+      supplierId: r.supplier?.esGenerico ? '' : String(r.supplier?.id ?? r.supplierId ?? ''),
+      calidades: null,
+      proveedores: null,
       fase: 'form',
       error: '',
     });
+    try {
+      const [calidades, proveedores] = await Promise.all([getQualities(), getSuppliers()]);
+      setCorrigiendo((c) => (c && c.rec.id === r.id ? { ...c, calidades, proveedores } : c));
+    } catch (err) {
+      console.error(err);
+      setCorrigiendo((c) => (c && c.rec.id === r.id ? { ...c, calidades: [], proveedores: [], error: apiErrorMessage(err, 'No se pudieron cargar las calidades y los proveedores. Cierra la ventana e inténtalo de nuevo.') } : c));
+    }
   }
 
   /** Paso 1: se revisan los valores; paso 2: el motivo (catálogo de la empresa). Solo se manda lo que cambió. */
@@ -203,25 +218,30 @@ export default function ReceptionsList() {
 
   function pedirMotivo() {
     if (!corrigiendo) return;
-    const { rec, tare, humidity, impurities } = corrigiendo;
+    const { rec, gross, tare, humidity, impurities, qualityId, supplierId } = corrigiendo;
     const f = factorUnidad(rec.unitOfMeasure || 'KG');
     const num = (t: string) => (t.trim() === '' ? NaN : Number(t));
     const falla = (error: string) => setCorrigiendo({ ...corrigiendo, error });
-    if (!f) return falla('Falta configurar el peso del saco para corregir la tara de este ticket');
-    if ([tare, humidity, impurities].some((t) => Number.isNaN(num(t)))) return falla('Escribe la tara, la humedad y las impurezas (usa 0 si no hay)');
+    if (!f) return falla('Falta configurar el peso del saco para corregir el peso de este ticket');
+    if ([gross, tare, humidity, impurities].some((t) => Number.isNaN(num(t)))) return falla('Escribe el peso bruto, la tara, la humedad y las impurezas (usa 0 si no hay)');
+    if (num(gross) <= 0) return falla('El peso bruto tiene que ser mayor a cero');
     if (num(tare) < 0) return falla('La tara no puede ser negativa');
     if (num(humidity) < 0 || num(humidity) > 100 || num(impurities) < 0 || num(impurities) > 100) return falla('La humedad y las impurezas van de 0 a 100');
-    if (redondear4(num(tare) * f) >= rec.grossWeight) return falla('Con esa tara el peso neto queda en cero o negativo');
-    const igual = Math.abs(redondear4(num(tare) * f) - rec.tare) < 0.0001 && num(humidity) === rec.humidity && num(impurities) === rec.impurities;
+    if (redondear4(num(tare) * f) >= redondear4(num(gross) * f)) return falla('Con ese peso el neto queda en cero o negativo: revisa el peso bruto y la tara');
+    const igual = Math.abs(redondear4(num(gross) * f) - rec.grossWeight) < 0.0001 && Math.abs(redondear4(num(tare) * f) - rec.tare) < 0.0001 && num(humidity) === rec.humidity && num(impurities) === rec.impurities
+      && (!qualityId || Number(qualityId) === rec.qualityId) && (!supplierId || Number(supplierId) === (rec.supplier?.id ?? rec.supplierId));
     if (igual) return falla('No cambiaste ningún valor');
     setCorrigiendo({ ...corrigiendo, error: '', fase: 'motivo' });
   }
 
   async function guardarCorreccion(reason: string) {
     if (!corrigiendo) return;
-    const { rec, tare, humidity, impurities } = corrigiendo;
+    const { rec, gross, tare, humidity, impurities, qualityId, supplierId } = corrigiendo;
     const f = factorUnidad(rec.unitOfMeasure || 'KG') || 1;
-    const datos: { tare?: number; humidity?: number; impurities?: number; reason: string } = { reason };
+    const datos: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string } = { reason };
+    if (!rec.protegida && Math.abs(redondear4(Number(gross) * f) - rec.grossWeight) >= 0.0001) datos.grossWeight = Number(gross);
+    if (qualityId && Number(qualityId) !== rec.qualityId) datos.qualityId = Number(qualityId);
+    if (supplierId && Number(supplierId) !== (rec.supplier?.id ?? rec.supplierId)) datos.supplierId = Number(supplierId);
     if (Math.abs(redondear4(Number(tare) * f) - rec.tare) >= 0.0001) datos.tare = Number(tare);
     if (Number(humidity) !== rec.humidity) datos.humidity = Number(humidity);
     if (Number(impurities) !== rec.impurities) datos.impurities = Number(impurities);
@@ -257,14 +277,14 @@ export default function ReceptionsList() {
     estiloFila: (r) => (r.voidedAt ? { opacity: 0.55 } : undefined),
     ordenInicial: 'fecha',
     direccionInicial: 'desc',
-    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 130, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
+    principal: { key: 'fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (r) => r.date }, excel: { tipo: 'fecha' }, ancho: 110, label: 'Fecha', orden: (r) => new Date(r.date).getTime() + r.id / 1000, celda: (r) => formatDateEc(r.date) },
     columnas: [
-      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 190, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
-      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 180, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
+      { key: 'proveedor', filtro: { tipo: 'valores', vacio: 'Sin proveedor', getValues: (r) => (r.supplier?.name ? { valor: String(r.supplier.id ?? r.supplier.name), etiqueta: r.supplier.name } : null) }, ancho: 235, label: 'Proveedor', orden: (r) => r.supplier?.name, celda: (r) => (r.supplier?.esGenerico ? <Estado tono="naranja" title="Falta asignarle el proveedor antes de liquidar">Sin proveedor</Estado> : (r.supplier?.name || '—')) },
+      { key: 'guia', filtro: { tipo: 'texto', getValue: (r) => r.guideNumber }, ancho: 150, label: 'Guía', orden: (r) => r.guideNumber, celda: (r) => <Codigo title={r.guideNumber}>{r.guideNumber}</Codigo> },
       { key: 'neto', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (r) => r.netWeight }, excel: { titulo: 'Peso Neto (kg)' }, ancho: 150, derecha: true, label: 'Peso neto', orden: (r) => r.netWeight, celda: (r) => pesoConUnidad(r.netWeight, r.unitOfMeasure, true) },
-      { key: 'precio', dinero: true, ancho: 140, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio Prov. ($/kg)' }, derecha: true, label: 'Precio', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
+      { key: 'precio', dinero: true, ancho: 140, anchoExacto: true, filtro: { tipo: 'numero', formato: (n) => `$${n.toFixed(2)}`, getValue: (r) => r.provisionalPrice }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, derecha: true, label: 'Precio pactado', ayuda: 'El precio acordado con el proveedor, sobre el peso bruto. El costo real del cacao (en Lotes) es menor porque descuenta la humedad, las impurezas y la calidad.', orden: (r) => r.provisionalPrice, celda: (r) => (r.provisionalPrice > 0 ? <span title={`$${r.provisionalPrice.toFixed(4)}/kg`}>{`$${formatNum(desdeKg(r.provisionalPrice, unidadPrecio), unidadPrecio === 'QQ' ? 2 : 4, true)}`}<span className="cc-sub">/{unidadPrecio === 'QQ' ? 'qq' : 'kg'}</span></span> : <span className="cc-vacio">Sin precio</span>) },
       {
-        key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 150,
+        key: 'liquidacion', filtro: { tipo: 'valores', getValues: (r) => estadoLiquidacionEntrega(r).label }, excel: { valor: (r) => estadoLiquidacionEntrega(r).label }, ancho: 160, anchoExacto: true,
         label: 'Liquidación',
         orden: (r) => estadoLiquidacionEntrega(r).orden,
         celda: (r) => {
@@ -365,12 +385,19 @@ export default function ReceptionsList() {
           onClick: () => setCerrando(r),
         });
       }
-      // Un ticket protegido no se edita: solo se corrigen la tara y los descuentos, con motivo.
-      if (esAdmin && r.protegida) {
+      // Corregir peso, descuentos, calidad o proveedor, con motivo y mientras no esté liquidada (un ticket
+      // importado o escaneado mantiene protegido el peso bruto). Ya liquidada: sale apagada y dice por qué.
+      if (esAdmin) {
+        const liquidada = (r.liquidadoKg || 0) > 0.001;
         extras.push({
-          label: 'Corregir tara y descuentos',
-          hint: 'Ticket protegido: el peso bruto no se cambia; queda registro con tu motivo',
-          onClick: () => abrirCorreccion(r),
+          label: 'Corregir',
+          hint: liquidada
+            ? 'Ya está liquidada: primero reabre la liquidación (recházala o anúlala)'
+            : r.protegida
+            ? 'Peso, descuentos, calidad o proveedor, con motivo. El peso bruto del ticket está protegido'
+            : 'Peso, descuentos, calidad o proveedor, con motivo. Queda registro en el historial',
+          disabled: liquidada,
+          onClick: () => { void abrirCorreccion(r); },
         });
       }
       if (r.correctionCount > 0) {
@@ -450,6 +477,7 @@ export default function ReceptionsList() {
         <MotivoDialog
           tipo="RECEPCION"
           title="No liquidar esta entrega"
+          ejemplo="cacao devuelto al proveedor"
           message={`Esta entrega (guía ${cerrando.guideNumber}) no se le pagará al proveedor; deja de ofrecerse al liquidar. Puedes revertirlo con Reabrir.`}
           confirmLabel="No liquidar"
           onCancel={() => setCerrando(null)}
@@ -477,6 +505,7 @@ export default function ReceptionsList() {
         <MotivoDialog
           tipo="ANULACION"
           title="Anular recepción"
+          ejemplo="la recepción se registró dos veces"
           message={`Vas a anular la entrega con guía ${anulando.guideNumber}: su lote (${anulando.lot?.code || 'sin lote'}) quedará en cero y anulado. Solo se puede si no se ha liquidado ni embarcado.`}
           confirmLabel="Anular recepción"
           onCancel={() => setAnulando(null)}
@@ -540,52 +569,76 @@ export default function ReceptionsList() {
           </Rejilla>
         </FormModal>
       )}
-      {corrigiendo?.fase === 'form' && (
-        <FormModal className="cc-modal" tamano="sm"
-          title="Corregir tara y descuentos"
-          descripcion={`Ticket ${corrigiendo.rec.ticketNumber || corrigiendo.rec.guideNumber} (${ORIGEN[corrigiendo.rec.origin]?.label ?? ''}): su peso bruto está protegido y no se puede cambiar. Solo puedes corregir la tara y los descuentos; en el siguiente paso indicas el motivo y queda registrado quién, cuándo y por qué.`}
-          submitLabel="Continuar"
-          error={corrigiendo.error}
-          onClose={() => setCorrigiendo(null)}
-          onSubmit={pedirMotivo}
-
-        >
-          {(() => {
-            const f = factorUnidad(corrigiendo.rec.unitOfMeasure || 'KG') || 1;
-            const ab = UNIT_ABBR[corrigiendo.rec.unitOfMeasure || 'KG'] || 'kg';
-            const tara = Number(corrigiendo.tare);
-            const neto = Number.isFinite(tara) ? redondear4(corrigiendo.rec.grossWeight - redondear4(tara * f)) : null;
-            return (
-              <>
-                <div style={{ fontSize: 13, color: '#4a5568' }}>
-                  Peso bruto (protegido): <strong>{formatKg(corrigiendo.rec.grossWeight)}</strong> · Peso neto hoy: <strong>{formatKg(corrigiendo.rec.netWeight)}</strong>
-                  {neto !== null && neto !== corrigiendo.rec.netWeight && <> · Quedaría en: <strong>{formatKg(neto)}</strong></>}
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="corr-tara">Tara ({ab})</label>
-                    <input id="corr-tara" type="number" step="0.0001" min="0" value={corrigiendo.tare} onChange={(e) => setCorrigiendo({ ...corrigiendo, tare: e.target.value, error: '' })} />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="corr-hum">Humedad (%)</label>
-                    <input id="corr-hum" type="number" step="0.01" min="0" max="100" value={corrigiendo.humidity} onChange={(e) => setCorrigiendo({ ...corrigiendo, humidity: e.target.value, error: '' })} />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="corr-imp">Impurezas (%)</label>
-                    <input id="corr-imp" type="number" step="0.01" min="0" max="100" value={corrigiendo.impurities} onChange={(e) => setCorrigiendo({ ...corrigiendo, impurities: e.target.value, error: '' })} />
-                  </div>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: '#718096' }}>Cambiar la tara solo se permite mientras el lote no se haya liquidado, embarcado ni fijado.</p>
-              </>
-            );
-          })()}
-        </FormModal>
-      )}
+      {corrigiendo?.fase === 'form' && (() => {
+        const c = corrigiendo;
+        const f = factorUnidad(c.rec.unitOfMeasure || 'KG') || 1;
+        const ab = UNIT_ABBR[c.rec.unitOfMeasure || 'KG'] || 'kg';
+        const porTandas = (c.rec.weighingCount || 0) > 1;
+        // Peso bruto: protegido en un ticket importado o escaneado; la tara y el bruto no se tocan si se pesó por tandas.
+        const brutoBloqueado = !!c.rec.protegida || porTandas;
+        const pesoBloqueado = porTandas;
+        const bruto = Number(c.gross);
+        const tara = Number(c.tare);
+        const neto = Number.isFinite(bruto) && Number.isFinite(tara) && c.gross.trim() !== '' && c.tare.trim() !== '' ? redondear4(redondear4(bruto * f) - redondear4(tara * f)) : null;
+        const cambia = neto !== null && Math.abs(neto - c.rec.netWeight) > 0.00005;
+        const cargando = c.calidades === null || c.proveedores === null;
+        return (
+          <FormModal className="cc-modal" tamano="md"
+            title="Corregir recepción"
+            descripcion={`Guía ${c.rec.guideNumber}${c.rec.ticketNumber ? ` · ticket ${c.rec.ticketNumber}` : ''} (${ORIGEN[c.rec.origin]?.label ?? 'Manual'}). Cambia lo que esté mal; en el siguiente paso indicas el motivo y queda en el historial quién, cuándo y por qué. Solo se puede mientras la entrega no esté liquidada.`}
+            submitLabel="Continuar"
+            error={c.error}
+            onClose={() => setCorrigiendo(null)}
+            onSubmit={pedirMotivo}
+            resumen={<><ResumenItem etiqueta="Neto hoy" valor={formatKg(c.rec.netWeight)} />{cambia && neto !== null && <ResumenItem etiqueta="Quedaría en" valor={formatKg(neto)} />}</>}
+          >
+            <Seccion titulo="Peso" nota={porTandas ? 'Este ticket se pesó por tandas: su peso no se corrige desde aquí' : c.rec.protegida ? 'El peso bruto de un ticket importado o escaneado está protegido' : 'Si cambias el peso, el lote y el kárdex se ajustan solos'}>
+              <Rejilla>
+                <Campo etiqueta={`Peso bruto (${ab})`} htmlFor="corr-bruto" ancho={4}>
+                  <input id="corr-bruto" type="number" inputMode="decimal" step="0.0001" min="0" disabled={brutoBloqueado} value={c.gross} onChange={(e) => setCorrigiendo({ ...c, gross: e.target.value, error: '' })} />
+                </Campo>
+                <Campo etiqueta={`Tara (${ab})`} htmlFor="corr-tara" ancho={4} ayuda="Peso del envase o del vehículo.">
+                  <input id="corr-tara" type="number" inputMode="decimal" step="0.0001" min="0" disabled={pesoBloqueado} value={c.tare} onChange={(e) => setCorrigiendo({ ...c, tare: e.target.value, error: '' })} />
+                </Campo>
+                <Calculado etiqueta="Peso neto" valor={neto !== null ? formatKg(neto) : '—'} sub={cambia ? `antes ${formatKg(c.rec.netWeight)}` : undefined} ancho={4} />
+              </Rejilla>
+            </Seccion>
+            <Seccion titulo="Descuentos" nota="Se restan del peso al liquidar">
+              <Rejilla>
+                <Campo etiqueta="Humedad (%)" htmlFor="corr-hum" ancho={4} ayuda="Se descuenta del peso el mismo porcentaje que midió la báscula. Ej.: 8 % quita 8 kg de cada 100 kg.">
+                  <input id="corr-hum" type="number" inputMode="decimal" step="0.01" min="0" max="100" value={c.humidity} onChange={(e) => setCorrigiendo({ ...c, humidity: e.target.value, error: '' })} />
+                </Campo>
+                <Campo etiqueta="Impurezas (%)" htmlFor="corr-imp" ancho={4} ayuda="Restos que no son cacao; también se descuentan del peso.">
+                  <input id="corr-imp" type="number" inputMode="decimal" step="0.01" min="0" max="100" value={c.impurities} onChange={(e) => setCorrigiendo({ ...c, impurities: e.target.value, error: '' })} />
+                </Campo>
+              </Rejilla>
+            </Seccion>
+            <Seccion titulo="Calidad y proveedor" nota="El precio de la entrega no cambia">
+              <Rejilla>
+                <Campo etiqueta="Calidad" htmlFor="corr-calidad" ancho={6}>
+                  <SelectorCacao id="corr-calidad" value={c.qualityId} disabled={cargando}
+                    options={(c.calidades ?? []).map((q) => ({ value: String(q.id), label: q.name }))}
+                    onChange={(v) => setCorrigiendo({ ...c, qualityId: String(v), error: '' })}
+                    placeholder={cargando ? 'Cargando…' : 'Elige la calidad'} sinOpciones="No hay calidades: créalas en Configuración" />
+                </Campo>
+                <Campo etiqueta="Proveedor" htmlFor="corr-proveedor" ancho={6} ayuda={c.rec.supplier?.esGenerico ? 'Hoy está «Sin proveedor»: aquí puedes asignarle el real.' : undefined}>
+                  <SelectorCacao id="corr-proveedor" value={c.supplierId} disabled={cargando}
+                    options={(c.proveedores ?? []).filter((p) => !p.esGenerico).map((p) => ({ value: String(p.id), label: p.name, detalle: p.idNumber ? `${p.idType || 'Identificación'} ${p.idNumber}` : 'Sin identificación' }))}
+                    onChange={(v) => setCorrigiendo({ ...c, supplierId: String(v), error: '' })}
+                    placeholder={cargando ? 'Cargando…' : 'Busca por nombre o RUC / cédula'} sinOpciones="No hay proveedores: créalos en Proveedores" />
+                </Campo>
+              </Rejilla>
+            </Seccion>
+            <p className="cc-ayuda" style={{ margin: 0 }}>Cambiar el peso o la calidad solo se permite mientras el lote no haya salido en un embarque ni tenga una fijación de precio.</p>
+          </FormModal>
+        );
+      })()}
       {corrigiendo?.fase === 'motivo' && (
         <MotivoDialog
           tipo="CORRECCION"
           title="Motivo de la corrección"
-          message={`Indica por qué corriges el ticket ${corrigiendo.rec.ticketNumber || corrigiendo.rec.guideNumber}. Quedará registrado con tu nombre y la fecha.`}
+          ejemplo="el peso se digitó mal"
+          message={`Indica por qué corriges la recepción ${corrigiendo.rec.guideNumber}. Quedará en el historial con tu nombre y la fecha.`}
           confirmLabel={guardandoCorreccion ? 'Guardando…' : 'Guardar corrección'}
           onCancel={() => setCorrigiendo({ ...corrigiendo, fase: 'form' })}
           onConfirm={(reason) => { if (!guardandoCorreccion) void guardarCorreccion(reason); }}
@@ -595,7 +648,7 @@ export default function ReceptionsList() {
         <div className="modal-overlay" onClick={() => setVerCorrecciones(null)}>
           <div className="modal" style={{ maxWidth: 620 }} role="dialog" aria-modal="true" aria-label="Correcciones" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Correcciones del ticket {verCorrecciones.rec.ticketNumber || verCorrecciones.rec.guideNumber}</h3>
+              <h3>Historial de correcciones · guía {verCorrecciones.rec.guideNumber}</h3>
               <button type="button" className="modal-close" onClick={() => setVerCorrecciones(null)} aria-label="Cerrar">✕</button>
             </div>
             <div className="modal-body">
@@ -603,16 +656,20 @@ export default function ReceptionsList() {
               {verCorrecciones.lista === null ? (
                 <div className="loading-state">Cargando…</div>
               ) : verCorrecciones.lista.length === 0 ? (
-                <div className="empty-state">Este ticket no tiene correcciones.</div>
+                <div className="empty-state">Esta recepción no tiene correcciones.</div>
               ) : (
                 verCorrecciones.lista.map((c) => (
                   <div key={c.id} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px', marginBottom: 10, fontSize: 13 }}>
                     <div style={{ fontWeight: 600, color: '#2d3748' }}>{c.createdByName} · {new Date(c.createdAt).toLocaleString('es-EC')}</div>
                     <div style={{ color: '#4a5568', marginTop: 4 }}>Motivo: {c.reason}</div>
                     <ul style={{ margin: '6px 0 0', paddingLeft: 18, color: '#4a5568' }}>
-                      {c.tareBefore !== c.tareAfter && <li>Tara: {formatKg(c.tareBefore)} → {formatKg(c.tareAfter)} (neto {formatNum(c.netBefore)} → {formatKg(c.netAfter)})</li>}
+                      {c.grossBefore !== undefined && c.grossAfter !== undefined && <li>Peso bruto: {formatKg(c.grossBefore)} → {formatKg(c.grossAfter)}</li>}
+                      {c.tareBefore !== c.tareAfter && <li>Tara: {formatKg(c.tareBefore)} → {formatKg(c.tareAfter)}</li>}
+                      {c.netBefore !== c.netAfter && <li>Peso neto: {formatKg(c.netBefore)} → {formatKg(c.netAfter)}</li>}
                       {c.humidityBefore !== c.humidityAfter && <li>Humedad: {c.humidityBefore}% → {c.humidityAfter}%</li>}
                       {c.impuritiesBefore !== c.impuritiesAfter && <li>Impurezas: {c.impuritiesBefore}% → {c.impuritiesAfter}%</li>}
+                      {c.qualityAfter !== undefined && <li>Calidad: {c.qualityBefore ?? 'sin calidad'} → {c.qualityAfter}</li>}
+                      {c.supplierAfter !== undefined && <li>Proveedor: {c.supplierBefore} → {c.supplierAfter}</li>}
                     </ul>
                   </div>
                 ))

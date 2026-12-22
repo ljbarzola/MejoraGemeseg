@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import '../../components/common/select-flecha.css';
 import { getCacaoMotivos, type TipoMotivo } from '../../services/cacao.service';
+import FaltaLista from '../../components/common/FaltaLista';
 import { Seccion, Rejilla, Campo } from './ui';
 
 interface MotivoDialogProps {
@@ -11,6 +12,8 @@ interface MotivoDialogProps {
   confirmLabel: string;
   onConfirm: (motivo: string) => void;
   onCancel: () => void;
+  /** Ejemplo de motivo que se ve de pista en la casilla, sin «Ej.:» (se lo pone el diálogo). */
+  ejemplo?: string;
 }
 
 /**
@@ -19,7 +22,7 @@ interface MotivoDialogProps {
  * se pudo cargar, se escribe a mano como siempre. El servidor guarda el motivo como texto, así que
  * lo registrado no cambia si el catálogo cambia después.
  */
-export default function MotivoDialog({ tipo, title, message, confirmLabel, onConfirm, onCancel }: MotivoDialogProps) {
+export default function MotivoDialog({ tipo, title, message, confirmLabel, onConfirm, onCancel, ejemplo }: MotivoDialogProps) {
   const [motivos, setMotivos] = useState<{ id: number; nombre: string }[] | null>(null);
   const [elegido, setElegido] = useState('');
   const [detalle, setDetalle] = useState('');
@@ -62,11 +65,12 @@ export default function MotivoDialog({ tipo, title, message, confirmLabel, onCon
             <Rejilla>
               <Campo etiqueta="Motivo" htmlFor="mot-libre" obligatorio ancho={12}>
                 <input id="mot-libre" type="text" autoFocus value={texto} onChange={(e) => setTexto(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') confirmarTexto(); }} placeholder="Ej.: error de digitación" />
+                  onKeyDown={(e) => { if (e.key === 'Enter') confirmarTexto(); }} placeholder={`Ej.: ${ejemplo ?? 'error de digitación'}`} />
               </Campo>
             </Rejilla>
           </div>
           <div className="modal-actions">
+            <FaltaLista faltan={texto.trim() ? [] : [{ id: 'mot-libre', etiqueta: 'Motivo' }]} />
             <button type="button" onClick={onCancel} className="btn-secondary">Cancelar</button>
             <button type="button" onClick={confirmarTexto} className="auth-btn" disabled={!texto.trim()}>{confirmLabel}</button>
           </div>
@@ -97,12 +101,13 @@ export default function MotivoDialog({ tipo, title, message, confirmLabel, onCon
               </Campo>
               <Campo etiqueta="Detalle (opcional)" htmlFor="mot-2" ancho={12}>
                 <input id="mot-2" type="text" maxLength={300} value={detalle} onChange={(e) => setDetalle(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') confirmar(); }} placeholder="Algo que quieras dejar anotado" />
+                  onKeyDown={(e) => { if (e.key === 'Enter') confirmar(); }} placeholder={ejemplo ? `Ej.: ${ejemplo}` : 'Algo que quieras dejar anotado'} />
               </Campo>
             </Rejilla>
           </Seccion>
         </div>
         <div className="modal-actions">
+          <FaltaLista faltan={elegido ? [] : [{ id: 'mot-1', etiqueta: 'Motivo' }]} />
           <button onClick={onCancel} className="btn-secondary">Cancelar</button>
           <button onClick={confirmar} className="auth-btn" disabled={!elegido}>{confirmLabel}</button>
         </div>

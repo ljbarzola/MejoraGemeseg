@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getKardex, getLots } from '../../../services/cacao.service';
-import { formatDateEc, formatMoney, formatKg, formatNum } from '../utils';
+import { formatDateEc, formatMoney, formatUnitario, formatKg, formatNum } from '../utils';
 import PageHeader from '../../../components/common/PageHeader';
 import { Tarjeta, Ficha, Par, Estado, Codigo } from '../ui';
 import '../cacao-ux-flujos.css';
@@ -79,7 +79,7 @@ export default function KardexList() {
       <td>{formatDateEc(e.date)}</td>
       <td className="cc-texto">{e.reference}</td>
       <td className="cc-num">{formatNum(e.quantity)}</td>
-      <td className="cc-num">{formatMoney(e.unitCost)}</td>
+      <td className="cc-num">{formatUnitario(e.unitCost)}</td>
       <td className="cc-num">{formatMoney(e.totalCost)}</td>
     </tr>
   ));
@@ -174,7 +174,7 @@ export default function KardexList() {
                 <Tarjeta titulo="Saldo">
                   <Ficha columnas={3}>
                     <Par etiqueta="Cantidad">{lastEntry ? formatKg(lastEntry.balanceQty) : formatKg(0)}</Par>
-                    <Par etiqueta="Vr. unitario">{formatMoney(lastEntry ? lastEntry.unitCost : 0)}</Par>
+                    <Par etiqueta="Vr. unitario">{formatUnitario(lastEntry ? lastEntry.unitCost : 0)}</Par>
                     <Par etiqueta="Vr. total">{lastEntry ? formatMoney(lastEntry.balanceCost) : formatMoney(0)}</Par>
                   </Ficha>
                 </Tarjeta>

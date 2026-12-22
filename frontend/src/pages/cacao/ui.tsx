@@ -160,15 +160,32 @@ export function Ayuda({ texto }: { texto: string }) {
     if (!b || !g) return;
     const margen = 8;
     const hueco = 6;
+    // Dentro de una ventana el globo se queda dentro de su cuadro (también en el celular); fuera, dentro de la pantalla.
+    const caja = bt?.closest('.modal')?.getBoundingClientRect();
+    const izq = Math.max(margen, caja ? caja.left + margen : 0);
+    const der = Math.min(window.innerWidth - margen, caja ? caja.right - margen : Infinity);
+    g.style.maxWidth = `${Math.min(280, der - izq)}px`;
     const ancho = g.offsetWidth;
     const alto = g.offsetHeight;
-    const left = Math.max(margen, Math.min(b.left + b.width / 2 - ancho / 2, window.innerWidth - ancho - margen));
+    const left = Math.max(izq, Math.min(b.left + b.width / 2 - ancho / 2, der - ancho));
     const pie = bt?.closest('.modal')?.querySelector('.modal-actions')?.getBoundingClientRect();
+    const cuerpo = bt?.closest('.modal-body')?.getBoundingClientRect();
     const limiteInferior = Math.min(window.innerHeight - margen, pie ? pie.top - 4 : Infinity);
+    const limiteSuperior = Math.max(margen, cuerpo ? cuerpo.top + 2 : 0);
     const abajo = b.bottom + hueco;
     const arriba = b.top - alto - hueco;
-    let top = abajo;
-    if (abajo + alto > limiteInferior) top = arriba >= margen ? arriba : Math.max(margen, limiteInferior - alto);
+    // En un formulario el icono va en la etiqueta y el campo queda justo debajo: el globo se prefiere ENCIMA (tapa la etiqueta y la fila
+    // anterior, no el campo que se está llenando). Fuera de un formulario (cabeceras de tabla) se prefiere debajo.
+    const enFormulario = !!bt?.closest('.cc-campo, .form-group, label');
+    let top: number;
+    if (enFormulario) {
+      if (arriba >= limiteSuperior) top = arriba;
+      else if (abajo + alto <= limiteInferior) top = abajo;
+      else top = Math.max(limiteSuperior, Math.min(arriba, limiteInferior - alto));
+    } else {
+      top = abajo;
+      if (abajo + alto > limiteInferior) top = arriba >= margen ? arriba : Math.max(margen, limiteInferior - alto);
+    }
     setPos({ top, left });
   }, [abierto, texto]);
 

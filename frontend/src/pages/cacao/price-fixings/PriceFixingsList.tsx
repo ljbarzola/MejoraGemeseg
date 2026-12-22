@@ -322,9 +322,16 @@ export default function PriceFixingsList() {
         description="Registro informativo del precio definitivo que acordaste con el proveedor para un lote comprado a precio provisional. No cambia lo que se paga."
         actions={
           <>
-            <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
-              <Plus size={16} aria-hidden /> Nueva fijación
-            </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+              <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => requiereAdmin('cree la fijación', () => { setError(''); setShowForm(true); })} disabled={provisionalLots.length === 0 || !iceConfigurado} title={!iceConfigurado ? 'Primero configura el precio ICE de referencia' : provisionalLots.length === 0 ? 'No hay lotes con precio provisional por fijar' : undefined}>
+                <Plus size={16} aria-hidden /> Nueva fijación
+              </button>
+              {(!iceConfigurado || provisionalLots.length === 0) && !loading && (
+                <span className="cc-ayuda cc-ayuda--aviso" role="status">
+                  {!iceConfigurado ? 'Primero escribe el precio ICE de referencia (más abajo).' : 'No hay lotes comprados a precio provisional por fijar.'}
+                </span>
+              )}
+            </div>
           </>
         }
       />
@@ -432,7 +439,7 @@ export default function PriceFixingsList() {
       <div className="admin-section">
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 12 }}>
           <h2 style={{ fontSize: '0.95rem', fontWeight: 700, margin: 0, color: 'var(--azul-oscuro)' }}>Exposición abierta<Ayuda texto="Cacao comprado a precio provisional que todavía no tiene precio definitivo: mientras no se fije, su valor puede variar." /></h2>
-          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao comprado a precio provisional, todavía sin precio definitivo</span>
+          <span className="cc-gris" style={{ fontSize: '0.78rem' }}>Cacao comprado a precio provisional que todavía no tiene precio definitivo: su valor puede subir o bajar hasta que lo fijes</span>
         </div>
         {loading ? (
           <div className="loading-state">Cargando fijaciones…</div>

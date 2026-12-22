@@ -32,7 +32,7 @@ const STEPS = [
       { label: 'Anular por error', desc: 'Si registraste mal una recepción, anúlala desde el menú «⋯» de su fila en Recepciones (solo administradores): el lote queda en cero. Solo se puede si no se ha liquidado, embarcado ni fijado su precio. Un embarque mal registrado se anula con «Anular embarque» en su detalle: los kilos vuelven a sus lotes y la cuenta por cobrar se anula (si ya tiene cobros, primero anúlalos).' },
       { label: 'Punto de acopio', desc: 'Si tu empresa recibe cacao en varias sucursales, créalas en Configuración → Puntos de acopio. Desde ese momento, cada recepción debe decir en cuál se recibió, y Recepciones muestra la columna «Punto de acopio». Sin puntos creados, no se pide.' },
       { label: 'Ticket de pesaje (opcional)', desc: 'Número de ticket (no se repite en tu empresa), perfil de pesaje (por bultos o en báscula), chofer y placa del vehículo. En Recepciones puedes mostrar u ocultar estas columnas con «Columnas».' },
-      { label: 'Conversión automática', desc: 'Si registras en Toneladas, Quintales o Sacos, el sistema convierte automáticamente a Kilogramos para el kárdex y el lote (un quintal son 100 libras, 45,36 kg; el saco pesa lo que configuró tu empresa). La unidad original queda registrada para consulta.' },
+      { label: 'Conversión automática', desc: 'Si registras en Toneladas, Quintales o Sacos, el sistema convierte automáticamente a Kilogramos para el kárdex y el lote (un quintal son 100 libras, 45,3592 kg; el saco pesa lo que configuró tu empresa). La unidad original queda registrada para consulta.' },
       { label: 'Varias pesadas en un ticket', desc: 'Si el mismo cacao se pesó por tandas, marca «Pesar por tandas» y anota cada pesada con su bruto y su tara (con «+ Agregar pesada»). El sistema suma todas: es una sola recepción, una sola calidad y un solo lote. En el detalle del lote ves cada pesada, y Recepciones puede mostrar la columna «Pesadas» con «Columnas».' },
       { label: 'Ticket sin proveedor', desc: 'Si el camión llegó a la báscula y todavía no sabes de quién es, marca «Sin proveedor todavía». El ticket entra a inventario a nombre de «Sin proveedor» y no se puede liquidar. En Recepciones aparece la etiqueta «Sin proveedor» y el botón «Asignar proveedor» en su fila (administrador o gerente): al asignarlo queda registrado quién y cuándo, y desde ese momento se liquida como cualquier otro ticket.' },
       { label: 'Calificación %', desc: 'Un solo porcentaje por ticket que descuenta peso al liquidar, además de la humedad y las impurezas (opcional; si queda vacío es 0). Al liquidar se propone la del ticket y puedes cambiarla por lote.' },
@@ -163,7 +163,7 @@ const GLOSARIO = [
   { term: 'Merma', def: 'Peso que pierde el cacao al secarse, medido contra lo recibido.' },
   { term: 'Cuenta por pagar', def: 'Deuda con un proveedor que se genera al aprobar una liquidación de compra.' },
   { term: 'Cuenta por cobrar', def: 'Lo que un cliente te debe por un embarque o exportación.' },
-  { term: 'Unidad de medida', def: 'TON (toneladas = 1000 kg), QQ (quintales = 100 libras = 45,36 kg), KG (kilogramos), SACO (sacos: el peso lo defines tú en Configuración → Unidades de medida).' },
+  { term: 'Unidad de medida', def: 'TON (toneladas = 1000 kg), QQ (quintales = 100 libras = 45,3592 kg), KG (kilogramos), SACO (sacos: el peso lo defines tú en Configuración → Unidades de medida).' },
   { term: 'Guía de remisión', def: 'Documento fiscal que acompaña al cacao al momento de la entrega. Número único por recepción.' },
 ];
 

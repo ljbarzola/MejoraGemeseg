@@ -198,14 +198,14 @@ export default function SettlementDetail() {
               <thead>
                 <tr>
                   <th>Lote</th>
-                  <th className="cc-num">Cantidad</th>
-                  <th className="cc-num">Humedad</th>
+                  <th className="cc-num">Peso bruto<Ayuda texto="Lo que pesó el lote al recibirlo, antes de descontar nada." /></th>
+                  <th className="cc-num">Humedad<Ayuda texto="Se descuenta completa del peso: con 8 %, 8 kg por cada 100 kg." /></th>
                   <th className="cc-num">Impurezas</th>
-                  <th className="cc-num">Calificación<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
-                  <th className="cc-num">Rebaja de precio<Ayuda texto="Rebaja por calidad: se resta del precio pactado de cada quintal." /></th>
-                  <th className="cc-num">Peso neto</th>
+                  {/* Calificación y rebaja en una sola columna (ronda 7): a 1440 px la tabla ya no corta «Subtotal». */}
+                  <th className="cc-num">Calidad<Ayuda texto="Calificación: % del peso que no se paga por la calidad del grano. Rebaja: lo que se resta del precio pactado por cada quintal." /></th>
+                  <th className="cc-num">Peso pagable<Ayuda texto="Peso bruto menos humedad, impurezas y calificación: es el que se paga." /></th>
                   <th className="cc-num">Precio final<Ayuda texto="Precio pactado menos la rebaja de precio: es con el que se paga el lote." /></th>
-                  <th className="cc-num">Subtotal<Ayuda texto="Peso neto por precio final." /></th>
+                  <th className="cc-num">Subtotal<Ayuda texto="Peso pagable por precio final." /></th>
                 </tr>
               </thead>
               <tbody>
@@ -221,8 +221,11 @@ export default function SettlementDetail() {
                       {sl.impurityPct != null ? `${sl.impurityPct}%` : '—'}
                       {sl.measured && <span className="cp-celda-pie" style={{ color: sl.impurityPct < sl.measured.impurityPct ? '#b7791f' : undefined }}>Medido {sl.measured.impurityPct}%</span>}
                     </td>
-                    <td className="cc-num">{sl.ratingPct ? `${sl.ratingPct}%` : <span className="cc-vacio">—</span>}</td>
-                    <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>{sl.qualityPunishment ? `${precioNum(sl.qualityPunishment)}/${unidadAbrev}` : <span className="cc-vacio">—</span>}</td>
+                    <td className="cc-num" title={sl.qualityPunishment ? precioEnAmbas(sl.qualityPunishment, unidad) : undefined}>
+                      {!sl.ratingPct && !sl.qualityPunishment && <span className="cc-vacio">—</span>}
+                      {sl.ratingPct ? <span style={{ display: 'block' }}>Calif. {sl.ratingPct}%</span> : null}
+                      {sl.qualityPunishment ? <span style={{ display: 'block' }}>Rebaja {precioNum(sl.qualityPunishment)}/{unidadAbrev}</span> : null}
+                    </td>
                     <td className="cc-num">{sl.netKg != null ? `${formatKg(sl.netKg)}` : '—'}</td>
                     <td className="cc-num" title={precioEnAmbas(precioFinal(sl), unidad)}>
                       <strong>{precioNum(precioFinal(sl))}</strong><span className="cc-sub">/{unidadAbrev}</span>
@@ -234,6 +237,9 @@ export default function SettlementDetail() {
               </tbody>
             </table>
           </div>
+        )}
+        {!!settlement.lots?.length && (
+          <p className="cc-nota" style={{ margin: '10px 0 0' }}>La humedad se descuenta por completo del peso (con 8 %, se restan 8 kg por cada 100 kg): es agua y no se paga como cacao. Se usó lo que midió la báscula en cada entrega; si no hubo medición, el porcentaje de la calidad.</p>
         )}
         {avisosFijacion.length > 0 && (
           <div role="note" className="cc-aviso no-print" style={{ display: 'block', marginTop: 14, marginBottom: 0 }}>
@@ -249,7 +255,7 @@ export default function SettlementDetail() {
       {settlement.payable && (() => {
         const cuenta = estadoCuenta(settlement.payable.status);
         return (
-          <Tarjeta titulo={`Pago pendiente #${settlement.payable.id}`}>
+          <Tarjeta titulo={`Pago #${settlement.payable.id} · ${({ PAID: 'Pagado', PARTIAL: 'Pago parcial', CANCELLED: 'Anulado' } as Record<string, string>)[settlement.payable.status] ?? 'Pendiente'}`}>
             <Ficha>
               <Par etiqueta="Vence">{formatDateEc(settlement.payable.dueDate)}</Par>
               <Par etiqueta={settlement.advanceApplied > 0 ? 'A pagar (descontado el anticipo)' : 'A pagar'}>{fmt(settlement.payable.totalAmount)}</Par>

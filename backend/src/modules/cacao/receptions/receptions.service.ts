@@ -657,11 +657,13 @@ export class CacaoReceptionsService {
   }
 
   /**
-   * Corrige una recepción PROTEGIDA (ticket importado, sincronizado o escaneado). Solo se pueden
-   * cambiar la tara y los descuentos (humedad, impurezas); el peso bruto no se toca. Va siempre con
-   * motivo y queda registrado quién, cuándo, lo que había y lo que quedó. Cambiar la tara cambia el
-   * peso neto, así que solo se permite mientras el lote no se haya usado (sin liquidaciones, embarques
-   * ni fijaciones vigentes) y deja en el kárdex la diferencia. `tare` va en la unidad de la recepción.
+   * Corrige una recepción que todavía no se liquidó: peso, descuentos (humedad, impurezas), calidad o
+   * proveedor. Va siempre con motivo y queda registrado quién, cuándo, lo que había y lo que quedó.
+   * Una recepción protegida (ticket importado, sincronizado o escaneado) no deja cambiar el peso bruto:
+   * solo la tara y lo demás. Cambiar el peso o la calidad solo se permite mientras el lote no se haya
+   * usado (sin embarques ni fijaciones vigentes); un cambio de peso deja en el kárdex la diferencia.
+   * Si la entrega ya tiene una liquidación vigente no se corrige nada: primero hay que rechazarla o
+   * anularla. `grossWeight` y `tare` van en la unidad de la recepción.
    */
   async corregir(
     id: number,
@@ -670,123 +672,200 @@ export class CacaoReceptionsService {
     dto: CorrectReceptionDto,
   ) {
     if (
+      dto.grossWeight === undefined &&
       dto.tare === undefined &&
       dto.humidity === undefined &&
-      dto.impurities === undefined
+      dto.impurities === undefined &&
+      dto.qualityId === undefined &&
+      dto.supplierId === undefined
     ) {
       throw new BadRequestException(
-        'Indica qué quieres corregir: la tara, la humedad o las impurezas',
+        'Indica qué quieres corregir: el peso, la humedad, las impurezas, la calidad o el proveedor',
       );
     }
     await this.prisma.$transaction(async (tx) => {
       const recepcion = await tx.cacaoReception.findFirst({
         where: { id, companyId },
+        include: { supplier: true },
       });
       if (!recepcion) throw new NotFoundException('Recepción no encontrada');
-      if (!esProtegida(recepcion.origin)) {
-        throw new BadRequestException(
-          'Esta recepción se digitó a mano: si hay un error, anúlala y regístrala de nuevo. Solo se corrigen así los tickets importados o escaneados',
-        );
-      }
       if (recepcion.voidedAt) {
         throw new BadRequestException('Esta recepción está anulada');
+      }
+
+      // Ya liquidada (aunque sea en parte): primero se rechaza o se anula la liquidación.
+      if (recepcion.lotId !== null) {
+        const liquidado =
+          (await liquidadoPorLote(tx, companyId, [recepcion.lotId])).get(
+            recepcion.lotId,
+          ) ?? 0;
+        if (liquidado > TOLERANCIA_KG) {
+          throw new BadRequestException(
+            'Ya está liquidada: primero reabre la liquidación (recházala o anúlala) y después corrige la recepción',
+          );
+        }
       }
 
       const factor = await this.unitConfig.getFactor(
         recepcion.unitOfMeasure,
         companyId,
       );
+      const brutoNuevo =
+        dto.grossWeight === undefined
+          ? recepcion.grossWeight
+          : round4(dto.grossWeight * factor);
       const tareNueva =
         dto.tare === undefined ? recepcion.tare : round4(dto.tare * factor);
       const humNueva = dto.humidity ?? recepcion.humidity;
       const impNueva = dto.impurities ?? recepcion.impurities;
+      const cambiaBruto = Math.abs(brutoNuevo - recepcion.grossWeight) > 0.00005;
       const cambiaTara = Math.abs(tareNueva - recepcion.tare) > 0.00005;
       const cambiaHum = Math.abs(humNueva - recepcion.humidity) > 0.00005;
       const cambiaImp = Math.abs(impNueva - recepcion.impurities) > 0.00005;
-      if (!cambiaTara && !cambiaHum && !cambiaImp) {
+      const cambiaPeso = cambiaBruto || cambiaTara;
+      const cambiaCalidad =
+        dto.qualityId !== undefined && dto.qualityId !== recepcion.qualityId;
+      const cambiaProveedor =
+        dto.supplierId !== undefined && dto.supplierId !== recepcion.supplierId;
+      if (
+        !cambiaPeso &&
+        !cambiaHum &&
+        !cambiaImp &&
+        !cambiaCalidad &&
+        !cambiaProveedor
+      ) {
         throw new BadRequestException('No cambiaste ningún valor');
       }
-      const netoNuevo = round4(recepcion.grossWeight - tareNueva);
-      if (netoNuevo <= 0) {
+      if (cambiaBruto && esProtegida(recepcion.origin)) {
         throw new BadRequestException(
-          'Con esa tara el peso neto queda en cero o negativo: revisa el valor',
+          'El peso bruto de un ticket importado, sincronizado o escaneado está protegido: solo se corrigen la tara y los descuentos',
         );
       }
-      if (cambiaTara) {
-        const pesadas = await tx.cacaoReceptionWeighing.count({
-          where: { receptionId: id, companyId },
+      const netoNuevo = round4(brutoNuevo - tareNueva);
+      if (netoNuevo <= 0) {
+        throw new BadRequestException(
+          'Con ese peso el neto queda en cero o negativo: revisa el peso bruto y la tara',
+        );
+      }
+
+      // Calidad y proveedor nuevos: tienen que ser de la empresa (y el proveedor, uno real).
+      let calidadNueva: { id: number; name: string } | null = null;
+      let calidadAntes: { id: number; name: string } | null = null;
+      if (cambiaCalidad) {
+        calidadNueva = await tx.cacaoQuality.findFirst({
+          where: { id: dto.qualityId, companyId },
+          select: { id: true, name: true },
         });
-        if (pesadas > 0) {
+        if (!calidadNueva) throw new BadRequestException('Calidad no encontrada');
+        calidadAntes =
+          recepcion.qualityId === null
+            ? null
+            : await tx.cacaoQuality.findFirst({
+                where: { id: recepcion.qualityId, companyId },
+                select: { id: true, name: true },
+              });
+      }
+      let proveedorNuevo: { id: number; name: string } | null = null;
+      if (cambiaProveedor) {
+        const p = await tx.cacaoSupplier.findFirst({
+          where: { id: dto.supplierId, companyId },
+        });
+        if (!p) throw new BadRequestException('Proveedor no encontrado');
+        if (p.esGenerico) {
           throw new BadRequestException(
-            'Este ticket tiene varias pesadas: su tara no se corrige desde aquí',
+            'Elige un proveedor real, no «Sin proveedor»',
           );
+        }
+        proveedorNuevo = { id: p.id, name: p.name };
+      }
+
+      // Peso y calidad tocan el lote: solo mientras no se haya usado (embarques, fijaciones, otros movimientos).
+      if (cambiaPeso || cambiaCalidad) {
+        if (cambiaPeso) {
+          const pesadas = await tx.cacaoReceptionWeighing.count({
+            where: { receptionId: id, companyId },
+          });
+          if (pesadas > 0) {
+            throw new BadRequestException(
+              'Este ticket tiene varias pesadas: su peso no se corrige desde aquí',
+            );
+          }
         }
         if (recepcion.lotId === null) {
           throw new BadRequestException('La recepción no tiene lote');
         }
         await tx.$queryRaw`SELECT "id" FROM "CacaoLot" WHERE "id" = ${recepcion.lotId} FOR UPDATE`;
-        const lote = await tx.cacaoLot.findFirst({
+        const l = await tx.cacaoLot.findFirst({
           where: { id: recepcion.lotId, companyId },
         });
-        if (!lote) throw new NotFoundException('Lote no encontrado');
-        const liquidado =
-          (await liquidadoPorLote(tx, companyId, [lote.id])).get(lote.id) ?? 0;
+        if (!l) throw new NotFoundException('Lote no encontrado');
         const embarques = await tx.cacaoShipmentLot.count({
-          where: { lotId: lote.id, shipment: { status: { not: 'CANCELLED' } } },
+          where: { lotId: l.id, shipment: { status: { not: 'CANCELLED' } } },
         });
         const fijaciones = await tx.cacaoPriceFixing.count({
-          where: { lotId: lote.id, status: { not: 'VOIDED' } },
+          where: { lotId: l.id, status: { not: 'VOIDED' } },
         });
         if (
-          liquidado > TOLERANCIA_KG ||
           embarques > 0 ||
           fijaciones > 0 ||
-          Math.abs(lote.netWeight - recepcion.netWeight) > TOLERANCIA_KG
+          Math.abs(l.netWeight - recepcion.netWeight) > TOLERANCIA_KG
         ) {
           throw new BadRequestException(
-            'El lote de este ticket ya se usó (liquidación, embarque o fijación): no se puede cambiar la tara. Anula primero lo que lo usa',
+            'El lote de esta recepción ya se usó (embarque o fijación de precio): no se puede cambiar el peso ni la calidad. Anula primero lo que lo usa',
           );
         }
-        const diferencia = round4(netoNuevo - recepcion.netWeight);
-        await tx.cacaoLot.update({
-          where: { id: lote.id },
-          data: { netWeight: netoNuevo },
-        });
-        const previo = await tx.cacaoKardex.findFirst({
-          where: { lotId: lote.id, companyId },
-          orderBy: { id: 'desc' },
-        });
-        const costo = round4(Math.abs(diferencia) * lote.averageCost);
-        const entra = diferencia > 0;
-        await tx.cacaoKardex.create({
-          data: {
-            lotId: lote.id,
-            type: entra ? 'ENTRY' : 'EXIT',
-            quantity: Math.abs(diferencia),
-            unitCost: lote.averageCost,
-            totalCost: costo,
-            balanceQty: round4((previo?.balanceQty ?? 0) + diferencia),
-            balanceCost: round4(
-              (previo?.balanceCost ?? 0) + (entra ? costo : -costo),
-            ),
-            date: new Date(),
-            reference: `Corrección de tara de la recepción ${recepcion.guideNumber}`,
-            referenceUnit: recepcion.unitOfMeasure,
-            companyId,
-          },
-        });
+        const loteData: Prisma.CacaoLotUpdateInput = {};
+        if (cambiaPeso) loteData.netWeight = netoNuevo;
+        if (calidadNueva) {
+          loteData.quality = { connect: { id: calidadNueva.id } };
+        }
+        await tx.cacaoLot.update({ where: { id: l.id }, data: loteData });
+        if (cambiaPeso) {
+          const diferencia = round4(netoNuevo - recepcion.netWeight);
+          const previo = await tx.cacaoKardex.findFirst({
+            where: { lotId: l.id, companyId },
+            orderBy: { id: 'desc' },
+          });
+          const costo = round4(Math.abs(diferencia) * l.averageCost);
+          const entra = diferencia > 0;
+          await tx.cacaoKardex.create({
+            data: {
+              lotId: l.id,
+              type: entra ? 'ENTRY' : 'EXIT',
+              quantity: Math.abs(diferencia),
+              unitCost: l.averageCost,
+              totalCost: costo,
+              balanceQty: round4((previo?.balanceQty ?? 0) + diferencia),
+              balanceCost: round4(
+                (previo?.balanceCost ?? 0) + (entra ? costo : -costo),
+              ),
+              date: new Date(),
+              reference: `Corrección de peso de la recepción ${recepcion.guideNumber}`,
+              referenceUnit: recepcion.unitOfMeasure,
+              companyId,
+            },
+          });
+        }
       }
 
-      await tx.cacaoReception.update({
-        where: { id },
-        data: {
-          tare: tareNueva,
-          netWeight: netoNuevo,
-          humidity: humNueva,
-          impurities: impNueva,
-        },
-      });
-      await tx.cacaoReceptionCorrection.create({
+      const datos: Prisma.CacaoReceptionUncheckedUpdateInput = {
+        grossWeight: brutoNuevo,
+        tare: tareNueva,
+        netWeight: netoNuevo,
+        humidity: humNueva,
+        impurities: impNueva,
+      };
+      if (calidadNueva) datos.qualityId = calidadNueva.id;
+      if (proveedorNuevo) {
+        datos.supplierId = proveedorNuevo.id;
+        // Si venía «Sin proveedor», esto también es asignarle el real: queda quién y cuándo.
+        if (recepcion.supplier.esGenerico) {
+          datos.proveedorAsignadoAt = new Date();
+          datos.proveedorAsignadoBy = userId;
+        }
+      }
+      await tx.cacaoReception.update({ where: { id }, data: datos });
+      const fila = await tx.cacaoReceptionCorrection.create({
         data: {
           companyId,
           receptionId: id,
@@ -802,6 +881,24 @@ export class CacaoReceptionsService {
           createdBy: userId,
         },
       });
+      // Lo que no cabe en las columnas fijas (peso bruto, calidad, proveedor) va en un JSON de texto.
+      const extra: Record<string, unknown> = {};
+      if (cambiaBruto) {
+        extra.grossBefore = recepcion.grossWeight;
+        extra.grossAfter = brutoNuevo;
+      }
+      if (calidadNueva) {
+        extra.qualityBefore = calidadAntes?.name ?? null;
+        extra.qualityAfter = calidadNueva.name;
+      }
+      if (proveedorNuevo) {
+        extra.supplierBefore = recepcion.supplier.name;
+        extra.supplierAfter = proveedorNuevo.name;
+      }
+      if (Object.keys(extra).length > 0) {
+        const json = JSON.stringify(extra);
+        await tx.$executeRaw`UPDATE "CacaoReceptionCorrection" SET "extra" = ${json} WHERE "id" = ${fila.id}`;
+      }
     });
     await this.invalidateCache(companyId);
     return this.prisma.cacaoReception.findFirst({
@@ -876,8 +973,21 @@ export class CacaoReceptionsService {
       select: { id: true, fullName: true },
     });
     const nombre = new Map(usuarios.map((u) => [u.id, u.fullName]));
+    // Peso bruto, calidad y proveedor (columna «extra», solo SQL). Si la columna aún no existe, no hay nada que mostrar.
+    const extras = new Map<number, Record<string, unknown>>();
+    try {
+      const crudas = await this.prisma.$queryRaw<
+        { id: number; extra: string | null }[]
+      >`SELECT "id", "extra" FROM "CacaoReceptionCorrection" WHERE "receptionId" = ${id} AND "companyId" = ${companyId}`;
+      for (const c of crudas) {
+        if (c.extra) extras.set(c.id, JSON.parse(c.extra));
+      }
+    } catch {
+      // sin la columna «extra»: el historial sigue mostrando tara y descuentos
+    }
     return filas.map((f) => ({
       ...f,
+      ...(extras.get(f.id) ?? {}),
       createdByName: nombre.get(f.createdBy) ?? 'Usuario eliminado',
     }));
   }

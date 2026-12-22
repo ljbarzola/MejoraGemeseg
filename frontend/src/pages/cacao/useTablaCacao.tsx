@@ -317,14 +317,14 @@ export function useTablaCacao<T>({
   ) : (
     <>
     <ChipsFiltros cf={cf} />
-    <div className="tasks-table-wrapper">
+    <div className="tasks-table-wrapper cc-tabla-caja">
       <table className="tasks-table resizable-table cc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
         <thead>
           <tr>
             {encabezado(principal)}
             {visibles.map(encabezado)}
             {acciones && (
-              <th className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}><span className="visually-hidden">Acciones</span></th>
+              <th className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}>Acciones</th>
             )}
           </tr>
         </thead>

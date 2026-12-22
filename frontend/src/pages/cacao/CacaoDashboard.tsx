@@ -225,9 +225,9 @@ function AcopioTab({ dias, setDias }: { dias: number; setDias: (d: number) => vo
             <Contador titulo="Recibido" valor={enKg ? fmtKg(t.pesoNetoKg) : `${numero(t.pesoNetoQq, 2)} qq`} color={NEUTRO} detalle={enKg ? periodo : `${fmtKg(t.pesoNetoKg)} · ${periodo}`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Entregas" valor={numero(t.entregas)} color={NEUTRO} detalle={`${t.liquidadas} ${t.liquidadas === 1 ? 'liquidada' : 'liquidadas'} · ${t.parciales} en parte`} onClick={() => navigate('/cacao/receptions')} />
             <Contador titulo="Sin liquidar" valor={numero(t.sinLiquidar)} color={t.sinLiquidar > 0 ? ALERTA : NEUTRO} detalle={t.cerradas > 0 ? `${t.sinLiquidarPct}% de las entregas · ${t.cerradas} ${t.cerradas === 1 ? 'marcada' : 'marcadas'} «No liquidar» (no se ${t.cerradas === 1 ? 'pagará' : 'pagarán'})` : `${t.sinLiquidarPct}% de las entregas`} onClick={() => navigate('/cacao/receptions')} />
-            <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} digitados a mano`} onClick={() => navigate('/cacao/receptions')} />
+            <Contador titulo="Ingresadas a mano" valor={`${numero(t.manualesPct, 1)}%`} color={NEUTRO} detalle={`${t.manuales} de ${t.entregas} entregas escritas a mano; el resto llegó importado o escaneado`} onClick={() => navigate('/cacao/receptions')} />
           </KpiFila>
-          <p className="cc-dash-nota">Liquidar = calcular y aprobar lo que se le paga al proveedor por una entrega.</p>
+          <p className="cc-dash-nota">Liquidar es calcular lo que se le debe pagar al proveedor por una entrega (el peso recibido menos los descuentos, por su precio) y aprobarlo. «Sin liquidar» son las entregas que todavía no tienen ese cálculo.</p>
 
           {t.entregas === 0 ? (
             <Tarjeta titulo="Sin entregas en este periodo" hint={`No hay recepciones en los ${periodo}.`}>
@@ -459,10 +459,19 @@ function DineroDetalle({ compras, data, periodo }: { compras: ComprasDinero; dat
               <p className="cc-por-fijar-cifra">{dinero(data.openFixingValue || 0)}</p>
               <p className="cc-por-fijar-sub">{fmtKg(sinFijarKg)} pendientes de fijar.</p>
             </div>
+          ) : (data.inventoryKgSinPrecio || 0) > 0 || (data.inventoryKgProvisional || 0) > 0 ? (
+            // Sin fijaciones pendientes no quiere decir que todo tenga precio: se dice lo que falta (ronda 7).
+            <div className="cc-por-fijar-cuerpo">
+              <p className="cc-por-fijar-sub" style={{ margin: 0 }}>Ninguna fijación pendiente. En bodega todavía hay:</p>
+              <ul className="cc-por-fijar-lista">
+                {(data.inventoryKgSinPrecio || 0) > 0 && <li><strong>{fmtKg(data.inventoryKgSinPrecio)}</strong> sin precio (ponlo en Recepciones)</li>}
+                {(data.inventoryKgProvisional || 0) > 0 && <li><strong>{fmtKg(data.inventoryKgProvisional)}</strong> con precio provisional, sin liquidar</li>}
+              </ul>
+            </div>
           ) : (
             <div className="cc-por-fijar-cuerpo cc-por-fijar-cuerpo--vacio">
               <CheckCircle2 size={18} aria-hidden />
-              <span>Todo el cacao tiene su precio definitivo.</span>
+              <span>Todo el cacao en bodega tiene su precio definitivo.</span>
             </div>
           )}
           <p className="cc-por-fijar-nota">Fijar el precio es registrar el acuerdo con el proveedor. Es informativo: no cambia lo que se paga.</p>

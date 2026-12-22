@@ -568,7 +568,7 @@ export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: 
             {hayCifras && (
               <Seccion titulo="Descuentos por lote" nota="Editables; el borde ámbar marca lo que cambiaste">
                 <p className="cc-nota" style={{ marginBottom: 10 }}>
-                  Solo se paga el cacao seco y limpio: del peso recibido se descuentan la humedad, las impurezas y la calificación.
+                  Solo se paga el cacao seco y limpio: del peso recibido se descuentan la humedad, las impurezas y la calificación. La humedad se descuenta por completo: con 8 % se restan 8 kg por cada 100 kg, porque es agua y no se paga como cacao. Se propone lo que midió la báscula en cada entrega; solo si no hubo medición se usa el porcentaje de la calidad.
                 </p>
                 <div className="cp-lotes-tabla-caja">
                   <table className="cp-lotes-tabla">

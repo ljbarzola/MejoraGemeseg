@@ -50,8 +50,8 @@ export default function LotsList() {
     columnas: [
       { key: 'calidad', filtro: { tipo: 'valores', vacio: 'Sin calidad', getValues: (l) => l.quality?.name }, ancho: 155, label: 'Calidad', orden: (l) => l.quality?.name, celda: (l) => l.quality?.name || '—' },
       {
-        key: 'peso', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (l) => l.netWeight }, excel: { titulo: 'Peso neto (kg)' }, ancho: 175, derecha: true,
-        label: 'Peso neto',
+        key: 'peso', filtro: { tipo: 'numero', formato: (n) => formatKg(n), getValue: (l) => l.netWeight }, excel: { titulo: 'Saldo en bodega (kg)' }, ancho: 175, derecha: true,
+        label: 'Saldo en bodega', ayuda: 'Lo que queda hoy del lote en la bodega. No es el peso neto del ticket de la recepción: baja cuando se embarca.',
         orden: (l) => l.netWeight,
         celda: (l) => {
           const orig = getOrigWeight(l.netWeight, unidadDe(l));
@@ -71,7 +71,7 @@ export default function LotsList() {
       },
       // Costo real por kg (pagable: sin humedad, impurezas ni calidad medidas), el mismo con el que se calcula el Valor:
       // Valor = Peso neto × Costo real. El precio pactado con el proveedor va aparte (columna oculta «Precio pactado»).
-      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) }, excel: { tipo: 'moneda', titulo: 'Costo real ($/kg)', valor: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) }, ancho: 168, derecha: true, label: 'Costo real', ayuda: 'Lo que cuesta cada kg que queda, con la humedad, las impurezas y la calidad ya descontadas. Valor = peso × costo real.', orden: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost), celda: (l) => ((typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) > 0 ? <>{formatMoney(desdeKg((typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost), unidadPrecio))}<span className="cc-sub"> {sufPrecio}</span></> : <span className="cc-vacio">Sin precio</span>) },
+      { key: 'costo', dinero: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) }, excel: { tipo: 'moneda', titulo: 'Costo real ($/kg)', valor: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) }, ancho: 168, derecha: true, label: 'Costo real', ayuda: 'Lo que cuesta cada kg que queda, con la humedad, las impurezas y la calidad ya descontadas. Valor = peso × costo real.', orden: (l) => (typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost), celda: (l) => ((typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost) > 0 ? <>{formatMoney(desdeKg((typeof l.costoKgReal === 'number' ? l.costoKgReal : l.averageCost), unidadPrecio))}<span className="cc-sub"> {sufPrecio}</span>{l.averageCost > 0 && <span className="cc-sub cc-sub--bloque">pactado {formatMoney(desdeKg(l.averageCost, unidadPrecio))}</span>}</> : <span className="cc-vacio">Sin precio</span>) },
       { key: 'pactado', dinero: true, ocultaPorDefecto: true, filtro: { tipo: 'numero', formato: (n) => formatMoney(n), getValue: (l) => l.averageCost }, excel: { tipo: 'moneda', titulo: 'Precio pactado ($/kg)' }, ancho: 160, derecha: true, label: 'Precio pactado', ayuda: 'El precio acordado con el proveedor, sobre el peso bruto. No es el costo: a ese peso todavía no se le descontó la humedad, las impurezas ni la calidad.', orden: (l) => l.averageCost, celda: (l) => (l.averageCost > 0 ? <>{formatMoney(desdeKg(l.averageCost, unidadPrecio))}<span className="cc-sub"> {sufPrecio}</span></> : <span className="cc-vacio">Sin precio</span>) },
       {
         // Fuente única: lo liquidado según la liquidación, lo demás provisional (igual que el tablero y Reportes).

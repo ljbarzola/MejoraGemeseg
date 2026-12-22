@@ -277,6 +277,12 @@ export class CacaoDashboardService {
       (sum, l) => sum + (valoresInv.get(l.id)?.costoKg ? 0 : l.netWeight),
       0,
     );
+    // Kilos en bodega con precio provisional (con precio pero sin liquidar del todo): el tablero no puede decir
+    // «todo tiene su precio definitivo» mientras haya de estos o sin precio (ronda 7).
+    const inventoryKgProvisional = lots.reduce((sum, l) => {
+      const v = valoresInv.get(l.id);
+      return sum + (v && v.costoKg > 0 && v.estado !== 'LIQUIDADO' ? l.netWeight : 0);
+    }, 0);
     const openFixingKg = fixings.reduce(
       (sum, f) => sum + (f.pendingWeight || 0),
       0,
@@ -297,6 +303,7 @@ export class CacaoDashboardService {
     return {
       inventoryValue: Math.round(inventoryValue * 100) / 100,
       inventoryKgSinPrecio: Math.round(inventoryKgSinPrecio * 10000) / 10000,
+      inventoryKgProvisional: Math.round(inventoryKgProvisional * 10000) / 10000,
       totalInventoryKg,
       openFixingValue,
       openFixingKg,
