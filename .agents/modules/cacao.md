@@ -278,3 +278,11 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Tablas:** si las columnas no caben, la caja se limita al alto visible (84 px libres para los flotantes) para que la barra horizontal se vea, con sombra en Acciones. Páginas de cacao con 124 px abajo en el celular.
 - Kárdex: kg con 2 decimales, unitario con 4; el total sale del costo exacto y la ayuda lo explica (kg × unitario visible puede diferir unos centavos).
 - Pendiente ajeno: ColumnPickerMenu (columna que vuelve se va al final) se corrige en la rama de RRHH; no se tocó aquí.
+
+### Ronda 11 (2026-12-22)
+- **Umbrales en un solo lugar:** `common/limites.ts` (backend) y `pages/cacao/limites.ts` (front), deben coincidir: peso habitual ≤ 50,000 kg, precio ≥ $50/qq, tope duro 1,000,000 kg. Fuera de lo habitual → 409 `VALOR_INUSUAL` salvo `confirmUnusual: true` (nueva, corregir, poner precio; no compara calidades de precio fijo). Aviso en `receptions/valorInusual.tsx`.
+- **Ir al primer error:** `pages/cacao/irAlPrimerError.ts` (`useIrAlPrimerError`) en los 9 formularios de cacao: al pulsar guardar apagado o Enter, centra y enfoca el primer campo inválido.
+- Ayuda única de «Precio pactado» en `pages/cacao/textos.ts`.
+- **Pagos:** fecha no anterior a la de la liquidación (`validarPagoNoAnterior` en `payment.dto.ts`, `payables/fechaMinimaPago.ts`). «Pagar» solo para ADMIN en la pantalla (el servidor ya lo exigía); el gerente solicita/autoriza.
+- **Embarque:** al cambiar la unidad convierte el precio (guarda el $/kg exacto, el total no cambia) y también las cantidades de los lotes, con aviso.
+- **Tablas:** sombra visible `data-hay-mas` mientras hay columnas a la derecha; cabeceras con ancho mínimo 92 px y el ⓘ pegado a la última palabra. Fijaciones `fijaciones-4` («Frente a lo liquidado» oculta por defecto); el total por fijar solo en «Por fijar» y «Todas».

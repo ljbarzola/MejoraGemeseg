@@ -131,7 +131,7 @@ export const closeReception = (id: number, reason: string) => api.post(`/cacao/r
 export const reopenReception = (id: number) => api.post(`/cacao/receptions/${id}/reopen`).then(r => r.data);
 // Ponerle precio ($/kg) a una entrega que entró sin precio (quien opera la báscula no ve dinero); solo CACAO_PAGOS
 export const assignReceptionSupplier = (id: number, supplierId: number, confirmDuplicateGuide?: boolean) => api.post(`/cacao/receptions/${id}/proveedor`, { supplierId, confirmDuplicateGuide: confirmDuplicateGuide || undefined }).then(r => r.data);
-export const setReceptionPrice = (id: number, price: number) => api.post(`/cacao/receptions/${id}/precio`, { price }).then(r => r.data);
+export const setReceptionPrice = (id: number, price: number, confirmUnusual?: boolean) => api.post(`/cacao/receptions/${id}/precio`, { price, confirmUnusual: confirmUnusual || undefined }).then(r => r.data);
 
 // Compras de un periodo para el dashboard: `desde` y `hasta` son días AAAA-MM-DD (ambos incluidos)
 export const getDashboardCompras = (desde: string, hasta: string) =>
@@ -177,7 +177,7 @@ export interface CorreccionRecepcion {
   qualityBefore?: string | null; qualityAfter?: string;
   supplierBefore?: string; supplierAfter?: string;
 }
-export const correctReception = (id: number, data: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string; confirmDuplicateGuide?: boolean }) =>
+export const correctReception = (id: number, data: { grossWeight?: number; tare?: number; humidity?: number; impurities?: number; qualityId?: number; supplierId?: number; reason: string; confirmDuplicateGuide?: boolean; confirmUnusual?: boolean }) =>
   api.post(`/cacao/receptions/${id}/correct`, data).then(r => r.data);
 export const getReceptionCorrections = (id: number): Promise<CorreccionRecepcion[]> =>
   api.get(`/cacao/receptions/${id}/corrections`).then(r => r.data);
