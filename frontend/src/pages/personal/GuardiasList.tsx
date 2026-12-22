@@ -365,7 +365,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       setSyncResult(result);
       load();
     } catch (err: any) {
-      setSyncError(mensajeDeError(err, 'No se pudo hacer la sincronización completa con Drive.'));
+      setSyncError(mensajeDeError(err, 'No se pudo actualizar desde Drive. Inténtalo de nuevo en unos minutos.'));
     } finally {
       setSyncing(false);
     }
@@ -766,9 +766,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       onClick: () => lectura.iniciar(true),
     },
     {
-      label: 'Actualizar entidades y documentos de cumplimiento (sincronización completa)',
+      label: 'Actualizar entidades y documentos de cumplimiento',
       icon: <FolderSync size={14} />,
-      hint: 'Esta acción sí revisa todos los documentos de cada carpeta',
+      hint: 'Revisa los documentos de cada carpeta y actualiza entidades y asignaciones. Tarda más que volver a leer las carpetas.',
       disabled: leyendo || syncing,
       onClick: handleSync,
     },
@@ -947,7 +947,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
 
       {syncResult && (
         <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: '8px', padding: '12px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>
-          <strong>Sincronización completa terminada.</strong> {syncResult.guardiasActualizados} guardia(s) · {syncResult.documentos} documento(s) · {syncResult.fichasPersonales} ficha(s) personal(es)
+          <strong>Actualización terminada.</strong> {syncResult.guardiasActualizados} guardia(s) · {syncResult.documentos} documento(s) · {syncResult.fichasPersonales} ficha(s) personal(es)
           {syncResult.entidadesCreadas.length > 0 && <> · {syncResult.entidadesCreadas.length} entidad(es) nueva(s): {syncResult.entidadesCreadas.join(', ')}</>}
           {syncResult.entidadesRenombradas.length > 0 && <> · {syncResult.entidadesRenombradas.length} entidad(es) renombrada(s): {syncResult.entidadesRenombradas.join(', ')}</>}
           {syncResult.asignacionesAbiertas > 0 && <> · {syncResult.asignacionesAbiertas} asignación(es) nueva(s)</>}
@@ -1348,7 +1348,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                   Abre la carpeta raíz en Drive y copia el enlace completo desde la barra de direcciones o con "Compartir → Copiar enlace".
                 </p>
                 <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#2b6cb0', fontWeight: 600 }}>
-                  La lectura solo lee nombres de carpetas y de archivos (nunca abre ni descarga su contenido y no puede escribir). Basta compartirla como Lector con la cuenta <code>drive-sync@agentes-504115.iam.gserviceaccount.com</code>. Mover o archivar carpetas desde la app sí requiere Editor.
+                  La lectura solo lee nombres de carpetas y de archivos (nunca abre ni descarga su contenido y no puede escribir). Basta compartirla como Lector con la cuenta de Drive de Gemeseg (Sistemas te indica cuál es). Mover o archivar carpetas desde la app sí requiere Editor.
                 </p>
               </div>
 

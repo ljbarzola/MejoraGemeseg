@@ -22,7 +22,7 @@ import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
 import AvisoCampo from '../../custodias/AvisoCampo';
-import { avisoCedula } from '../../../utils/validacionDatos';
+import { avisoCedula, avisoCorreo, avisoTelefono } from '../../../utils/validacionDatos';
 import './ficha-persona.css';
 
 /** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
@@ -226,6 +226,13 @@ export default function PersonaPadronModal({
   // El mensaje del campo sale al salir de él (o al pulsar «Revisar: Cédula»); escribir de nuevo lo oculta hasta la próxima salida.
   const [cedulaRevisada, setCedulaRevisada] = useState(false);
   const mostrarProblemaCedula = cedulaRevisada && !!problemaCedula;
+  // Correo y teléfono: igual que la cédula, el mensaje sale al salir del campo y queda marcado en el propio campo (nunca impide guardar).
+  const [camposRevisados, setCamposRevisados] = useState<Record<string, boolean>>({});
+  const revisar = (k: string, v: boolean) => setCamposRevisados((p) => (p[k] === v ? p : { ...p, [k]: v }));
+  const avisoDeCampo = (k: string, valor: string): string | null => {
+    if (!camposRevisados[k]) return null;
+    return k === 'email' ? avisoCorreo(valor) : k === 'telefono' ? avisoTelefono(valor) : null;
+  };
 
   // ¿Hay algo escrito que se perdería? Se compara con lo que había al terminar de cargar la ficha.
   const foto = () => JSON.stringify([esCustodio, apellidos, nombres, cedula, cargo, fechaIngreso, notas, sexo, estadoCivil, lugarResidencia, ultimoEntrenamiento, entrenamientoVence, nivelI, nivelII, bachiller, nivelIFecha, nivelIIFecha, campos]);
@@ -367,10 +374,14 @@ export default function PersonaPadronModal({
             type={f.type === 'NUMBER' ? 'number' : f.key === 'telefono' ? 'tel' : 'text'}
             value={campos[f.key] ?? ''}
             maxLength={f.key === 'telefono' ? 30 : undefined}
-            onChange={(e) => poner(f.key, e.target.value)}
+            onChange={(e) => { revisar(f.key, false); poner(f.key, e.target.value); }}
+            onBlur={() => revisar(f.key, true)}
+            aria-invalid={!!avisoDeCampo(f.key, campos[f.key] ?? '')}
+            aria-describedby={avisoDeCampo(f.key, campos[f.key] ?? '') ? `${id}-error` : undefined}
             autoComplete="off"
           />
         )}
+        {avisoDeCampo(f.key, campos[f.key] ?? '') && <span id={`${id}-error`} role="alert" className="ficha-error-campo">{avisoDeCampo(f.key, campos[f.key] ?? '')}</span>}
       </div>
     );
   };
@@ -501,7 +512,14 @@ export default function PersonaPadronModal({
           <label htmlFor="persona-ficha-email">
             Correo de contacto{correoRequerido && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}
           </label>
-          <input id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} onChange={(e) => poner('email', e.target.value)} autoComplete="off" />
+          <input
+            id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} autoComplete="off"
+            onChange={(e) => { revisar('email', false); poner('email', e.target.value); }}
+            onBlur={() => revisar('email', true)}
+            aria-invalid={!!avisoDeCampo('email', campos.email ?? '')}
+            aria-describedby={avisoDeCampo('email', campos.email ?? '') ? 'persona-ficha-email-error' : undefined}
+          />
+          {avisoDeCampo('email', campos.email ?? '') && <span id="persona-ficha-email-error" role="alert" className="ficha-error-campo">{avisoDeCampo('email', campos.email ?? '')}</span>}
         </div>
         <div className="form-group">
           <label htmlFor="persona-sexo">Sexo</label>

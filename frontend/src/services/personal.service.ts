@@ -120,6 +120,8 @@ export interface Training {
   dueDate: string | null;
   isAnnualPlan: boolean;
   driveFolderId?: string | null;
+  /** Solo al crear o editar: la capacitación se guardó pero Drive falló y su carpeta quedó por crear. */
+  carpetaPendiente?: boolean;
   completed: boolean;
   completedAt: string | null;
   completedBy: number | null;
@@ -148,6 +150,9 @@ export const createTraining = (data: { name: string; type?: string; description?
   api.post('/personal/trainings', data).then(r => r.data);
 export const updateTraining = (id: number, data: Partial<{ name: string; type: string; description: string; dueDate: string; isAnnualPlan: boolean }> & CarpetaDecision): Promise<Training> =>
   api.patch(`/personal/trainings/${id}`, data).then(r => r.data);
+/** Reintenta crear la carpeta de Drive de una capacitación que quedó sin ella. */
+export const crearCarpetaCapacitacion = (id: number): Promise<Training> =>
+  api.post(`/personal/trainings/${id}/crear-carpeta`).then(r => r.data);
 export const deleteTraining = (id: number) => api.delete(`/personal/trainings/${id}`);
 export const setTrainingCompleted = (id: number, completed: boolean): Promise<Training> =>
   api.patch(`/personal/trainings/${id}/completed`, { completed }).then(r => r.data);

@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { TrainingService } from './training.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
@@ -112,5 +112,40 @@ describe('TrainingService carpetas de Drive', () => {
 
     expect(drive.createSubfolder).not.toHaveBeenCalled();
     expect(prisma.training.create.mock.calls[0][0].data.driveFolderId).toBeNull();
+  });
+
+  it('si Drive falla igual guarda la capacitación y avisa que la carpeta quedó pendiente, sin mostrar el detalle técnico', async () => {
+    drive.getConfig.mockResolvedValue({ driveFolderId: 'raiz' });
+    drive.findChildFolderByName.mockRejectedValue(new Error('Google Drive no configurado. Coloca google-service-account.json'));
+
+    const r = await service.create({ name: 'Charla' }, 1, 2);
+
+    expect(prisma.training.create).toHaveBeenCalledTimes(1);
+    expect(prisma.training.create.mock.calls[0][0].data.driveFolderId).toBeNull();
+    expect(r.carpetaPendiente).toBe(true);
+  });
+
+  it('con Drive bien, carpetaPendiente es falso', async () => {
+    drive.getConfig.mockResolvedValue({ driveFolderId: 'raiz' });
+    drive.findChildFolderByName.mockResolvedValue(null);
+    drive.createSubfolder.mockResolvedValue('nueva');
+    expect((await service.create({ name: 'Charla' }, 1, 2)).carpetaPendiente).toBe(false);
+  });
+
+  it('crearCarpeta reintenta y guarda el id; si Drive sigue fallando dice un texto entendible', async () => {
+    prisma.training.findFirst.mockResolvedValue({ id: 5, name: 'Charla', isAnnualPlan: false, driveFolderId: null, attachments: [] });
+    prisma.training.update.mockImplementation(async ({ data }) => ({ id: 5, name: 'Charla', ...data, attachments: [] }));
+    drive.getConfig.mockResolvedValue({ driveFolderId: 'raiz' });
+    drive.findChildFolderByName.mockResolvedValue(null);
+    drive.createSubfolder.mockResolvedValue('carpeta-5');
+    const ok = await service.crearCarpeta(5, 1);
+    expect(ok.driveFolderId).toBe('carpeta-5');
+    expect(ok.carpetaPendiente).toBe(false);
+
+    drive.createSubfolder.mockRejectedValue(new Error('invalid_grant: secreto interno'));
+    const fallo = service.crearCarpeta(5, 1);
+    await expect(fallo).rejects.toBeInstanceOf(BadRequestException);
+    await expect(fallo).rejects.toThrow(/No se pudo crear la carpeta en Drive/);
+    await expect(fallo).rejects.not.toThrow(/secreto interno/);
   });
 });

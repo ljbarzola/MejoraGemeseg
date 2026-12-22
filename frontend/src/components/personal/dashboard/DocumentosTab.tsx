@@ -66,11 +66,11 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
       )}
 
       <KpiFila className="rd-kpis6">
-        <Contador titulo="Personal activo" valor={doc.activos} color="#2b6cb0" detalle="En servicio hoy; deberían tener carpeta" />
+        <Contador titulo="Personal en servicio" valor={doc.activos} color="#2b6cb0" detalle="Guardias y supervisores; deberían tener carpeta" />
         <Contador
           titulo="Avance documental" valor={pct === null ? '—' : `${num1(pct)}%`}
           color={pct === null ? '#718096' : pct >= 80 ? '#2f855a' : pct >= 50 ? '#b7791f' : '#c53030'}
-          detalle={pct === null ? 'Sin lectura de Drive aún' : 'Tienen carpeta en Drive'}
+          detalle={pct === null ? 'Sin lectura de Drive aún' : `${doc.conCarpeta} de ${doc.activos} en servicio con carpeta`}
         />
         <Contador titulo="Carpeta completa" valor={doc.leida ? completas : '—'} color={completas > 0 ? '#2f855a' : '#718096'} detalle="Cédula, contrato y certificados" />
         <Contador titulo="Con faltantes" valor={doc.leida ? conFaltantes : '—'} color={conFaltantes > 0 ? '#b7791f' : '#718096'} detalle="Les falta algún documento" />
@@ -84,12 +84,12 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
       </KpiFila>
 
       <div className="dash-grid dash-grid--3">
-        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Todo el personal activo según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Todo el personal activo según su carpeta en Drive.'}>
+        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Todo el personal de seguridad en servicio, según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Todo el personal de seguridad en servicio, según su carpeta en Drive.'}>
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : (
             <BarraApilada
-              vacio="Sin personal activo."
+              vacio="Sin personal en servicio."
               partes={[
                 { key: 'ok', etiqueta: 'Carpeta completa', valor: completas, color: '#2f855a' },
                 { key: 'falta', etiqueta: 'Carpeta con documentos faltantes', valor: conFaltantes, color: '#d97706' },
@@ -131,7 +131,14 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
           ) : venc.revisadas === 0 ? (
             <SinDatos texto="Ningún guardia tiene asignación a una entidad con requisitos, por eso no hay vencimientos que revisar." />
           ) : totalVenc === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer en los {venc.revisadas} guardias revisados.</p>
+            // Solo se dice «todo bien» en verde si se revisó a casi todos; si no, es una advertencia de cobertura, no un visto bueno.
+            venc.revisadas >= doc.activos * 0.8 ? (
+              <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer ({venc.revisadas} de {doc.activos} en servicio revisados).</p>
+            ) : (
+              <p style={{ margin: 0, fontSize: 13, color: '#975a16', lineHeight: 1.5 }}>
+                <strong>Todavía no se puede dar por bien.</strong> Solo se revisaron {venc.revisadas} de {doc.activos} en servicio (los demás no tienen asignación a una entidad con requisitos o no tienen carpeta). Entre esos {venc.revisadas} no hay documentos vencidos ni por vencer.
+              </p>
+            )
           ) : (
             <>
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#4a5568' }}>
@@ -146,7 +153,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
       </div>
 
       <div className="dash-grid dash-grid--2">
-        <Tarjeta titulo={`Sin carpeta (${doc.sinCarpeta})`} hint="Personal activo al que no se le encontró carpeta en Drive.">
+        <Tarjeta titulo={`Sin carpeta (${doc.sinCarpeta})`} hint="Personal en servicio al que no se le encontró carpeta en Drive.">
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : doc.personasSinCarpeta.length === 0 ? (

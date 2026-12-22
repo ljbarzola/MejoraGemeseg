@@ -255,6 +255,12 @@ export class PersonalController {
     return this.trainingService.create(body, req.user.companyId, req.user.userId);
   }
 
+  @Post('trainings/:id/crear-carpeta')
+  @Section('RRHH', 'write')
+  crearCarpetaCapacitacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.trainingService.crearCarpeta(id, req.user.companyId);
+  }
+
   @Patch('trainings/:id')
   @Section('RRHH', 'write')
   updateTraining(

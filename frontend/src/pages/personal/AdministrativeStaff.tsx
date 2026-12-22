@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { RefreshCw, Settings, FileCog, X, IdCard, UserPlus } from 'lucide-react';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -36,12 +38,31 @@ interface StaffRow {
   ficha?: AdministrativeStaffFicha;
 }
 
+const CLAVE_TABLA = 'personal-administrativo-v2';
+const COLUMNAS_ELEGIBLES = [
+  { key: 'puesto', label: 'Puesto' },
+  { key: 'departamento', label: 'Departamento' },
+  { key: 'ingreso', label: 'Fecha de ingreso' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'cumplimiento', label: 'Archivos' },
+];
+const COLUMNAS_POR_DEFECTO = ['puesto', 'ingreso', 'estado', 'cumplimiento'];
+// Ancho inicial (px) de cada columna: el justo para leer el nombre y la cabecera con su botón de filtro sin cortes.
+const ANCHO_NOMBRE = 300;
+const ANCHO_ACCIONES = 104;
+const ANCHO_COLUMNA: Record<string, number> = { puesto: 210, departamento: 170, ingreso: 150, estado: 120, cumplimiento: 140 };
+
 export default function AdministrativeStaff() {
   const { canWrite } = usePerm();
   const canEdit = canWrite('RRHH');
   const [showNuevo, setShowNuevo] = useState(false);
   const [nuevoOk, setNuevoOk] = useState('');
-  const tablaRef = useResizableColumns('personal-administrativo');
+  // Columnas a gusto de cada persona (se guardan en su cuenta): el nombre va siempre primero; el resto se muestra, oculta, reordena
+  // y se ensancha desde «Columnas» o arrastrando el borde. Por defecto se ve lo que casi siempre se llena (Departamento está vacío en
+  // la mayoría de las fichas y se activa desde «Columnas» si hace falta).
+  const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_ELEGIBLES.some((c) => c.key === k));
+  const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -106,7 +127,7 @@ export default function AdministrativeStaff() {
         setSyncError(result.errors.join(' '));
       }
     } catch (err: any) {
-      setSyncError(err.response?.data?.message || 'No se pudo sincronizar con Drive.');
+      setSyncError(err.response?.data?.message || 'No se pudo sincronizar con Drive. Inténtalo de nuevo en unos minutos.');
     } finally {
       setSyncing(false);
     }
@@ -140,7 +161,7 @@ export default function AdministrativeStaff() {
       const result = await testDriveConnection({ driveFolderId: cleanId, type: 'PERSONAL_ADMIN' });
       setConfigTestResult(result);
     } catch (err: any) {
-      setConfigTestResult({ success: false, message: err.response?.data?.message || 'Error al probar conexión.' });
+      setConfigTestResult({ success: false, message: err.response?.data?.message || 'No se pudo probar la conexión. Inténtalo de nuevo.' });
     } finally {
       setTestingConfig(false);
     }
@@ -157,7 +178,7 @@ export default function AdministrativeStaff() {
       setShowConfigModal(false);
       handleSync();
     } catch (err: any) {
-      setConfigError(err.response?.data?.message || 'Error al guardar.');
+      setConfigError(err.response?.data?.message || 'No se pudo guardar la configuración. Inténtalo de nuevo.');
     } finally {
       setSavingConfig(false);
     }
@@ -177,7 +198,7 @@ export default function AdministrativeStaff() {
       if (selectedEmployee?.cedula === emp.cedula) setSelectedEmployee(null);
       loadStaff();
     } catch (err: any) {
-      setDeleteError(err.response?.data?.message || 'Error al eliminar');
+      setDeleteError(err.response?.data?.message || 'No se pudo eliminar. Inténtalo de nuevo.');
     }
   };
 
@@ -212,7 +233,7 @@ export default function AdministrativeStaff() {
     <div className="page-container">
       <RrhhPageHeader
         title="Personal Administrativo"
-        description="Personal de oficina y administrativo, con sus datos y documentos traídos desde Google Drive."
+        description="Personal de oficina y administrativo, con sus datos y los documentos de su carpeta en Google Drive."
         actions={
           <>
             <button
@@ -251,7 +272,7 @@ export default function AdministrativeStaff() {
         </p>
       )}
       <p style={{ color: '#a0aec0', fontSize: '0.78rem', margin: '4px 0 0' }}>
-        La carpeta se nombra igual que en Guardias: "Apellidos Nombres". El puesto y la cédula se guardan dentro de datos.json, no en el nombre.
+        La carpeta se nombra igual que en Guardias: "Apellidos Nombres". El puesto y la cédula se guardan en la ficha de la persona, no en el nombre de la carpeta.
       </p>
 
       {deleteError && (
@@ -271,6 +292,14 @@ export default function AdministrativeStaff() {
           <div className="filter-bar" style={{ marginTop: '20px' }}>
             <div className="filter-bar-fields" />
             <div className="filter-bar-actions">
+              <ColumnPickerMenu
+                columns={COLUMNAS_ELEGIBLES}
+                visible={columnPrefs.visible}
+                pinned={columnPrefs.pinned}
+                maxPinned={columnPrefs.maxPinned}
+                fixedLabel="Nombre"
+                onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+              />
               <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
             </div>
           </div>
@@ -291,39 +320,52 @@ export default function AdministrativeStaff() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef}>
+            <table
+              className="tasks-table resizable-table"
+              ref={tablaRef}
+              data-fijas={columnPrefs.fijas}
+              style={{ minWidth: `${ANCHO_NOMBRE + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + ANCHO_ACCIONES}px` }}
+            >
               <thead>
                 <tr>
-                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
-                  <th {...thProps('puesto')}>Puesto <ColumnFilter cf={cf} col="puesto" orden={ordenDe('puesto')} /></th>
-                  <th {...thProps('departamento')}>Departamento <ColumnFilter cf={cf} col="departamento" orden={ordenDe('departamento')} /></th>
-                  <th {...thProps('ingreso')}>Fecha de ingreso <ColumnFilter cf={cf} col="ingreso" orden={ordenDe('ingreso')} /></th>
-                  <th {...thProps('estado')}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado', ['Activos primero', 'Inactivos primero'])} /></th>
-                  <th {...thProps('cumplimiento')}>Cumplimiento <ColumnFilter cf={cf} col="cumplimiento" orden={ordenDe('cumplimiento')} /></th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th {...thProps('nombre')} style={{ width: `${ANCHO_NOMBRE}px` }}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} {...thProps(k)} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
+                      {COLUMNAS_ELEGIBLES.find((c) => c.key === k)!.label}{' '}
+                      <ColumnFilter cf={cf} col={k} orden={k === 'estado' ? ordenDe('estado', ['Activos primero', 'Inactivos primero']) : ordenDe(k)} />
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: `${ANCHO_ACCIONES}px` }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filasOrdenadas.length === 0 && (
-                  <FilaSinResultados columnas={7} mensaje="No hay personal que coincida con los filtros." onLimpiar={cf.limpiar} />
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay personal que coincida con los filtros." onLimpiar={cf.limpiar} />
                 )}
                 {filasOrdenadas.map((emp) => (
                   <tr key={emp.cedula}>
                     <td style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>
                       <span className="truncate" title={emp.employeeName}>{emp.employeeName}</span>
                     </td>
-                    <td><span className="truncate" title={emp.puesto || undefined}>{emp.puesto || '—'}</span></td>
-                    <td><span className="truncate" title={emp.ficha?.departamento || undefined}>{emp.ficha?.departamento || '—'}</span></td>
-                    <td>{fechaDia(emp.ficha?.fechaIngreso)}</td>
-                    <td>
-                      <span className="status-badge" style={{
-                        background: (emp.ficha?.activo ?? true) ? '#c6f6d5' : '#fed7d7',
-                        color: (emp.ficha?.activo ?? true) ? '#276749' : '#c53030',
-                      }}>
-                        {(emp.ficha?.activo ?? true) ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                    <td>{emp.documentCount === 1 ? '1 archivo' : `${emp.documentCount} archivos`}</td>
+                    {visibles.map((k) => {
+                      switch (k) {
+                        case 'puesto': return <td key={k}><span className="truncate" title={emp.puesto || undefined}>{emp.puesto || '—'}</span></td>;
+                        case 'departamento': return <td key={k}><span className="truncate" title={emp.ficha?.departamento || undefined}>{emp.ficha?.departamento || '—'}</span></td>;
+                        case 'ingreso': return <td key={k}>{fechaDia(emp.ficha?.fechaIngreso)}</td>;
+                        case 'estado': return (
+                          <td key={k}>
+                            <span className="status-badge" style={{
+                              background: (emp.ficha?.activo ?? true) ? '#c6f6d5' : '#fed7d7',
+                              color: (emp.ficha?.activo ?? true) ? '#276749' : '#c53030',
+                            }}>
+                              {(emp.ficha?.activo ?? true) ? 'Activo' : 'Inactivo'}
+                            </span>
+                          </td>
+                        );
+                        case 'cumplimiento': return <td key={k}>{emp.documentCount === 1 ? '1 archivo' : `${emp.documentCount} archivos`}</td>;
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td style={{ textAlign: 'right' }}>
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
                         <button
@@ -393,8 +435,8 @@ export default function AdministrativeStaff() {
             <div className="modal-body">
               <div style={{ background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', padding: '16px' }}>
                 <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#2b6cb0' }}>
-                  Esta carpeta es <strong>independiente</strong> de la de Cumplimiento/Custodios — solo se usa para Personal Administrativo.
-                  Debe tener esta estructura exacta para que la sincronización funcione:
+                  Esta carpeta es <strong>independiente</strong> de la de Cumplimiento y Custodios: solo se usa para Personal Administrativo.
+                  Para que la sincronización funcione, debe tener esta estructura:
                 </p>
                 <pre style={{
                   margin: 0, padding: '12px', background: '#fff', border: '1px solid #bee3f8', borderRadius: '8px',
@@ -405,13 +447,13 @@ export default function AdministrativeStaff() {
         └── (sus documentos: cédula, contrato, etc.)`}
                 </pre>
                 <p style={{ margin: '10px 0 0', fontSize: '0.8rem', color: '#718096' }}>
-                  El nombre de la carpeta es solo <strong>apellidos y nombres</strong>, sin guion, sin cédula y sin puesto (ej. "Torres Vega María José"). La cédula y el puesto se guardan dentro de <code>datos.json</code>, en la misma carpeta. Las carpetas con el formato viejo se siguen leyendo: la sincronización solo te avisa cuáles conviene renombrar.
+                  El nombre de la carpeta es solo <strong>apellidos y nombres</strong>, sin guion, sin cédula y sin puesto (ej. "Torres Vega María José"). La cédula y el puesto se guardan en la ficha de la persona. Las carpetas con el formato anterior se siguen leyendo: la sincronización solo te avisa cuáles conviene renombrar.
                 </p>
                 <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#718096' }}>
                   Abre la carpeta raíz en Drive y copia el enlace completo desde la barra de direcciones o con "Compartir → Copiar enlace".
                 </p>
                 <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#c53030', fontWeight: 600 }}>
-                  IMPORTANTE: comparte esa carpeta (Lector) con <code>drive-sync@agentes-504115.iam.gserviceaccount.com</code>.
+                  Importante: comparte esa carpeta como Lector con la cuenta de Drive de Gemeseg (Sistemas te indica cuál es).
                 </p>
               </div>
 
@@ -477,7 +519,7 @@ export default function AdministrativeStaff() {
       {confirmandoEliminar && (
         <ConfirmDialog
           title="Eliminar empleado"
-          message={`¿Estás seguro de eliminar a ${confirmandoEliminar.employeeName}? Se borrará su registro de Drive y candidato.`}
+          message={`¿Estás seguro de eliminar a ${confirmandoEliminar.employeeName}? Se quita de este listado y se borra su registro de personal.`}
           confirmLabel="Sí, eliminar"
           danger
           onConfirm={confirmarEliminarEmployee}

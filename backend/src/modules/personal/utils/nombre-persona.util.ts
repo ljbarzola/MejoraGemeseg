@@ -55,7 +55,7 @@ export function validarNombrePersona(
     return {
       valido: false,
       motivo:
-        'incluye la cédula en el nombre (ahora va solo dentro de datos.json)',
+        'incluye la cédula en el nombre (la cédula va en la ficha, no en el nombre de la carpeta)',
     };
   }
   if (/\s-\s|^-|-$/.test(limpio) || limpio.includes('-')) {

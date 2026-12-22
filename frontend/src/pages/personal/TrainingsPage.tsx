@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
-import { Plus, X, CheckCircle2, RotateCcw, Paperclip, Trash2, FolderOpen } from 'lucide-react';
+import { Plus, X, CheckCircle2, RotateCcw, Paperclip, Trash2, FolderOpen, FolderPlus } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import DateInput from '../../components/common/DateInput';
+import BuscadorSelect from '../../components/common/BuscadorSelect';
 import {
   getTrainings,
   createTraining,
@@ -12,6 +13,7 @@ import {
   addTrainingAttachment,
   removeTrainingAttachment,
   uploadTrainingFile,
+  crearCarpetaCapacitacion,
   getDriveConfig,
   TRAINING_TYPES,
   type Training,
@@ -118,6 +120,11 @@ export default function TrainingsPage() {
   const [loadingConfig, setLoadingConfig] = useState(true);
 
   const [showModal, setShowModal] = useState(false);
+  // Aviso (verde o ámbar) tras guardar: «quedó guardada, pero no se pudo crear la carpeta en Drive».
+  const [aviso, setAviso] = useState<{ tipo: 'ok' | 'carpeta'; texto: string } | null>(null);
+  const [creandoCarpetaId, setCreandoCarpetaId] = useState<number | null>(null);
+  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  const formInicial = useRef('');
   const [editingTraining, setEditingTraining] = useState<Training | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [stagedDocs, setStagedDocs] = useState<StagedAttachment[]>([]);
@@ -239,6 +246,32 @@ export default function TrainingsPage() {
     setShowModal(false);
   };
 
+  // ¿Hay algo escrito que se perdería al cerrar? Compara el formulario con como se abrió y mira los adjuntos sin confirmar.
+  const hayCambiosSinGuardar = () =>
+    JSON.stringify(form) !== formInicial.current
+    || stagedDocs.length > 0
+    || !!docsAttachmentRef.current?.getPendingUrl()
+    || !!evidenciaAttachmentRef.current?.getPendingUrl();
+
+  const intentarCerrarModal = () => {
+    if (saving) return;
+    if (hayCambiosSinGuardar()) setConfirmandoDescartar(true);
+    else cerrarModal();
+  };
+
+  // Esc cierra la ventana de arriba: primero la pregunta «¿Descartar?», luego el formulario o el registro de cumplimiento.
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (conflictoCarpeta || confirmandoEliminar || confirmandoRevertir) return; // sus propios diálogos se cierran aparte
+      if (confirmandoDescartar) { setConfirmandoDescartar(false); return; }
+      if (showModal) intentarCerrarModal();
+      else if (completingTraining) setCompletingTraining(null);
+    };
+    window.addEventListener('keydown', alTeclear);
+    return () => window.removeEventListener('keydown', alTeclear);
+  });
+
   const subirArchivoCapacitacion = async (file: File) => {
     if (!driveConfig) {
       throw {
@@ -279,6 +312,7 @@ export default function TrainingsPage() {
     setStagedDocs([]);
     setSaveError('');
     setAttachmentError('');
+    formInicial.current = JSON.stringify(EMPTY_FORM);
     setShowModal(true);
   };
 
@@ -287,14 +321,16 @@ export default function TrainingsPage() {
     creadaRef.current = null;
     setEditingTraining(t);
     const knownType = TRAINING_TYPES.some((tt) => tt.value === t.type);
-    setForm({
+    const inicial = {
       name: t.name,
       type: knownType ? t.type : 'OTRO',
       customType: knownType ? '' : t.type,
       description: t.description || '',
       dueDate: diaDe(t.dueDate) ?? '',
       isAnnualPlan: t.isAnnualPlan,
-    });
+    };
+    setForm(inicial);
+    formInicial.current = JSON.stringify(inicial);
     setStagedDocs([]);
     setSaveError('');
     setAttachmentError('');
@@ -378,6 +414,9 @@ export default function TrainingsPage() {
       soltarArchivosLocales();
       creadaRef.current = null;
       setShowModal(false);
+      setAviso(guardada!.carpetaPendiente
+        ? { tipo: 'carpeta', texto: `La capacitación «${guardada!.name}» quedó guardada, pero no se pudo crear su carpeta en Drive. Pulsa «Crear carpeta» en su fila para reintentarlo.` }
+        : null);
       load();
     } catch (err: any) {
       if (err?.message !== 'cancelada' && !decisionRef.current) {
@@ -385,6 +424,20 @@ export default function TrainingsPage() {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCrearCarpeta = async (t: Training) => {
+    setCreandoCarpetaId(t.id);
+    setAviso(null);
+    try {
+      await crearCarpetaCapacitacion(t.id);
+      setAviso({ tipo: 'ok', texto: `La carpeta de «${t.name}» quedó creada en Drive.` });
+      load();
+    } catch (err: any) {
+      setAviso({ tipo: 'carpeta', texto: err.response?.data?.message || 'No se pudo crear la carpeta en Drive. Inténtalo de nuevo en unos minutos.' });
+    } finally {
+      setCreandoCarpetaId(null);
     }
   };
 
@@ -537,6 +590,18 @@ export default function TrainingsPage() {
         El cumplimiento es general (una vez registrado, ya está listo). Cada capacitación crea su propia carpeta en Drive: las del plan anual, dentro de la carpeta Anual; las puntuales, directo en Capacitaciones.
       </p>
 
+      {aviso && (
+        <div
+          role="status"
+          style={{
+            marginBottom: '16px', padding: '10px 14px', borderRadius: '8px', fontSize: '0.85rem',
+            background: aviso.tipo === 'ok' ? '#f0fff4' : '#fffaf0', border: `1px solid ${aviso.tipo === 'ok' ? '#c6f6d5' : '#fbd38d'}`,
+            color: aviso.tipo === 'ok' ? '#276749' : '#975a16',
+          }}
+        >
+          {aviso.texto}
+        </div>
+      )}
       {error && <div className="form-error" style={{ marginBottom: '16px' }}>{error}</div>}
       {deleteError && <div ref={deleteErrorRef} className="form-error" style={{ marginBottom: '16px' }}>{deleteError}</div>}
       {revertError && <div ref={revertErrorRef} className="form-error" style={{ marginBottom: '16px' }}>{revertError}</div>}
@@ -564,7 +629,7 @@ export default function TrainingsPage() {
                   <th>Tipo<ColumnFilter cf={cf} col="plan" segundo /><ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
                   <th>Fecha límite<ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
                   <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -604,14 +669,25 @@ export default function TrainingsPage() {
                         {t.completed ? 'Completada' : 'Pendiente'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
+                        {canEdit && driveConfig && !t.driveFolderId && (
+                          <button
+                            className="btn-secondary"
+                            style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}
+                            onClick={() => handleCrearCarpeta(t)}
+                            disabled={creandoCarpetaId === t.id}
+                            title="Esta capacitación todavía no tiene su carpeta en Drive"
+                          >
+                            <FolderPlus size={14} /> {creandoCarpetaId === t.id ? 'Creando…' : 'Crear carpeta'}
+                          </button>
+                        )}
                         {t.completed ? (
-                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => handleRevertCompleted(t)}>
-                            <RotateCcw size={14} /> Revertir cumplimiento
+                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => handleRevertCompleted(t)}>
+                            <RotateCcw size={14} /> Volver a pendiente
                           </button>
                         ) : (
-                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => openCompleteFlow(t)}>
+                          <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => openCompleteFlow(t)}>
                             <CheckCircle2 size={14} /> Registrar cumplimiento
                           </button>
                         )}
@@ -633,11 +709,11 @@ export default function TrainingsPage() {
 
       {/* MODAL: CREAR / EDITAR */}
       {showModal && (
-        <div className="modal-overlay" onClick={cerrarModal}>
-          <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-overlay" onClick={intentarCerrarModal}>
+          <div className="modal modal-lg" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3>{editingTraining ? 'Editar capacitación' : 'Nueva capacitación'}</h3>
-              <button className="modal-close" onClick={cerrarModal}><X size={16} /></button>
+              <button className="modal-close" onClick={intentarCerrarModal} aria-label="Cerrar"><X size={16} /></button>
             </div>
             <div className="modal-body">
               {saveError && <div ref={saveErrorRef} className="form-error" style={{ marginBottom: '12px' }}>{saveError}</div>}
@@ -648,11 +724,12 @@ export default function TrainingsPage() {
               </div>
               <div className="form-group">
                 <label>Tipo *</label>
-                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
-                  {TRAINING_TYPES.map((t) => (
-                    <option key={t.value} value={t.value}>{t.label}</option>
-                  ))}
-                </select>
+                <BuscadorSelect
+                  value={form.type}
+                  options={TRAINING_TYPES.map((t) => ({ value: t.value, label: t.label }))}
+                  onChange={(v) => setForm({ ...form, type: String(v) || 'INDUCCION' })}
+                  placeholder="Buscar tipo…"
+                />
                 {form.type === 'OTRO' && (
                   <input
                     type="text"
@@ -672,8 +749,11 @@ export default function TrainingsPage() {
                 <DateInput value={form.dueDate} onChange={(v) => setForm({ ...form, dueDate: v })} />
               </div>
               <div className="form-group">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <input type="checkbox" checked={form.isAnnualPlan} onChange={(e) => setForm({ ...form, isAnnualPlan: e.target.checked })} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
+                  <span className="cfg-switch">
+                    <input type="checkbox" checked={form.isAnnualPlan} onChange={(e) => setForm({ ...form, isAnnualPlan: e.target.checked })} />
+                    <span />
+                  </span>
                   Forma parte del plan anual
                 </label>
               </div>
@@ -719,7 +799,7 @@ export default function TrainingsPage() {
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn-secondary" onClick={cerrarModal}>Cancelar</button>
+              <button className="btn-secondary" onClick={intentarCerrarModal}>Cancelar</button>
               <button className="auth-btn" onClick={handleSave} disabled={saving || !form.name.trim() || (form.type === 'OTRO' && !form.customType.trim())}>
                 {saving ? 'Guardando...' : editingTraining ? 'Guardar' : 'Crear'}
               </button>
@@ -762,6 +842,18 @@ export default function TrainingsPage() {
         </div>
       )}
 
+      {confirmandoDescartar && (
+        <ConfirmDialog
+          title={editingTraining ? '¿Descartar los cambios?' : '¿Descartar lo escrito?'}
+          message={editingTraining ? 'Hiciste cambios en esta capacitación y todavía no los guardaste. Si cierras ahora, se pierden.' : 'Escribiste datos de esta capacitación y todavía no la creaste. Si cierras ahora, se pierden.'}
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmandoDescartar(false); cerrarModal(); }}
+          onCancel={() => setConfirmandoDescartar(false)}
+        />
+      )}
+
       {confirmandoEliminar && (
         <ConfirmDialog
           title="Eliminar capacitación"
@@ -775,8 +867,8 @@ export default function TrainingsPage() {
 
       {confirmandoRevertir && (
         <ConfirmDialog
-          title="Revertir cumplimiento"
-          message={`¿Marcar "${confirmandoRevertir.name}" nuevamente como pendiente?`}
+          title="Volver a pendiente"
+          message={`¿Marcar «${confirmandoRevertir.name}» otra vez como pendiente? Se conserva la evidencia que ya adjuntaste.`}
           confirmLabel="Sí, marcar como pendiente"
           onConfirm={confirmarRevertir}
           onCancel={() => setConfirmandoRevertir(null)}

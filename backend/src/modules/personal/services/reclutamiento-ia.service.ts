@@ -1,3 +1,4 @@
+import { motivoDriveAmable } from './drive-mensajes.util';
 import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -285,7 +286,7 @@ export class ReclutamientoIaService {
       return {
         success: false,
         reason: 'ERROR_DRIVE',
-        message: `No se pudo descargar el archivo desde Google Drive: ${err.message}`,
+        message: `No se pudo descargar el archivo desde Drive. ${motivoDriveAmable(err)}`,
         requisitos,
       };
     }
@@ -332,7 +333,7 @@ export class ReclutamientoIaService {
       return {
         success: false,
         reason: 'ERROR_IA',
-        message: `No se pudo completar el análisis con IA: ${err.message}. Revisa los documentos manualmente o inténtalo de nuevo.`,
+        message: 'No se pudo completar el análisis automático. Revisa los documentos a mano o inténtalo de nuevo.',
         archivo,
         totalPaginas,
         requisitos,

@@ -29,7 +29,7 @@ function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string;
 
 /**
  * Línea discreta sobre la tabla con el resultado de la última lectura de Drive («Última lectura: 10/12/2026 4:13 ·
- * 10 de 58 con carpeta · 48 sin carpeta») y, debajo, lo que está mal (solo lo mayor que 0) o «Todo en orden». Si la última terminó en error, un aviso ámbar con
+ * 10 de 58 en servicio con carpeta · 48 sin carpeta») y, debajo, lo que está mal (solo lo mayor que 0) o «Todo en orden». Si la última terminó en error, un aviso ámbar con
  * «Reintentar»; si nunca se leyó, invita a sincronizar.
  */
 export default function LecturaDriveAviso({
@@ -87,7 +87,7 @@ export default function LecturaDriveAviso({
     >
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span>
-          Última lectura: {fechaHoraCorta(ultima.terminadaEn ?? ultima.iniciadaEn)} · {ultima.conCarpeta} de {ultima.personasTotal} con carpeta · {ultima.sinCarpeta} sin carpeta
+          Última lectura: {fechaHoraCorta(ultima.terminadaEn ?? ultima.iniciadaEn)} · {ultima.conCarpeta} de {ultima.personasTotal} en servicio con carpeta · {ultima.sinCarpeta} sin carpeta
           {ultima.origen === 'SIMULADO' && <span className="status-badge" style={{ background: '#e9d8fd', color: '#6b46c1', marginLeft: '8px', fontSize: '0.68rem' }}>Lectura simulada de prueba</span>}
         </span>
         <button type="button" onClick={onVerDetalle} style={ESTILO_ENLACE}>Ver detalle</button>

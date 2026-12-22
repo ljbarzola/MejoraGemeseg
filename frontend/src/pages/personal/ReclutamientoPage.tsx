@@ -1281,7 +1281,7 @@ export default function ReclutamientoPage() {
                   {p.driveFileId ? (
                     <span style={{ color: '#a0aec0' }}>Al día</span>
                   ) : (
-                    <span style={{ color: '#c53030', fontWeight: 600 }} title="Pulsa «Sincronizar» para dejarla al día">⚠ Pendiente de sincronizar</span>
+                    <span style={{ color: '#c53030', fontWeight: 600 }} title="Esta vacante todavía no se ha actualizado con Drive. Pulsa «Sincronizar».">⚠ Falta actualizar</span>
                   )}
                   <span style={{ color: '#a0aec0' }}>{new Date(p.createdAt).toLocaleDateString('es-EC')}</span>
                 </div>
@@ -1675,7 +1675,7 @@ export default function ReclutamientoPage() {
                                   </span>
                                 ) : slot?.nombreEnJson ? (
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreEnJson}>
-                                    Indicado, sin archivo
+                                    No subió el archivo
                                   </span>
                                 ) : esObligatorio ? (
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#dc2626', fontWeight: 700, fontSize: '0.76rem' }}>

@@ -1,3 +1,4 @@
+import { motivoDriveAmable } from './drive-mensajes.util';
 import {
   Injectable,
   Logger,
@@ -111,9 +112,9 @@ export class DriveService {
       return this.driveKeyFile;
     }
 
-    throw new BadRequestException(
-      'Google Drive no configurado. Coloca google-service-account.json en la raíz del backend o define GOOGLE_SERVICE_ACCOUNT_JSON.',
-    );
+    // El detalle (qué archivo o variable falta) va solo al log; a la pantalla llega un texto entendible.
+    this.logger.warn('Google Drive sin credenciales: falta google-service-account.json o GOOGLE_SERVICE_ACCOUNT_JSON.');
+    throw new BadRequestException('No hay conexión con Google Drive en este momento. Inténtalo más tarde o avisa a Sistemas.');
   }
 
   private getDriveClient() {
@@ -210,18 +211,16 @@ export class DriveService {
         error.message?.includes('File not found') ||
         error.message?.includes('not found')
       ) {
-        hint =
-          ' La carpeta no fue encontrada. Verifica: (1) el ID es correcto, (2) la carpeta existe, (3) compartiste la carpeta con drive-sync@agentes-504115.iam.gserviceaccount.com.';
+        hint = ' Revisa que el enlace sea el correcto y que la carpeta exista y esté compartida con Gemeseg.';
       } else if (
         error.message?.includes('permission') ||
         error.message?.includes('403')
       ) {
-        hint =
-          ' El service account no tiene permisos. Comparte la carpeta con drive-sync@agentes-504115.iam.gserviceaccount.com.';
+        hint = ' Pide a Sistemas que comparta la carpeta con Gemeseg.';
       }
       return {
         success: false,
-        message: `No se pudo conectar a Google Drive: ${error.message}.${hint}`,
+        message: `No se pudo conectar con esa carpeta de Drive. ${motivoDriveAmable(error)}${hint}`,
       };
     }
   }
@@ -448,8 +447,9 @@ export class DriveService {
       });
       driveFolderName = folder.data.name || sanitizedId;
     } catch (err) {
+      this.logger.warn(`No se pudo leer la carpeta de Drive ${sanitizedId}: ${err.message}`);
       throw new BadRequestException(
-        `No se pudo leer la carpeta en Google Drive: ${err.message}. Verifica el ID y que esté compartida con drive-sync@agentes-504115.iam.gserviceaccount.com.`,
+        `No se pudo leer la carpeta en Google Drive. ${motivoDriveAmable(err)} Revisa el enlace y que la carpeta esté compartida con Gemeseg.`,
       );
     }
 
@@ -744,7 +744,7 @@ export class DriveService {
       this.logger.error(
         `Error en sincronización de Entidades: ${error.message}`,
       );
-      result.errors.push(error.message);
+      result.errors.push(`No se pudo sincronizar las entidades. ${motivoDriveAmable(error)}`);
     }
 
     return result;
@@ -2708,7 +2708,7 @@ export class DriveService {
       this.logger.warn(
         `No se pudo sincronizar puesto con Drive: ${err.message}`,
       );
-      driveWarning = `Puesto creado en BD. No se pudo sincronizar con Drive: ${err.message}`;
+      driveWarning = `El puesto quedó guardado, pero no se pudo crear su carpeta en Drive. ${motivoDriveAmable(err)}`;
     }
 
     return {
@@ -2846,7 +2846,7 @@ export class DriveService {
         this.logger.warn(
           `No se pudo renombrar la carpeta de Drive: ${err.message}`,
         );
-        driveWarning = `Puesto actualizado. No se pudo renombrar la carpeta en Drive: ${err.message}`;
+        driveWarning = `El puesto quedó actualizado, pero no se pudo renombrar su carpeta en Drive. ${motivoDriveAmable(err)}`;
       }
     }
 
@@ -2944,7 +2944,7 @@ export class DriveService {
       this.logger.warn(
         `No se pudo actualizar el archivo JSON en Drive: ${err.message}`,
       );
-      driveWarning = `Puesto actualizado en BD. No se pudo sincronizar con Drive: ${err.message}`;
+      driveWarning = `El puesto quedó actualizado, pero no se pudo sincronizar con Drive. ${motivoDriveAmable(err)}`;
     }
 
     return { ...updated, driveWarning };
@@ -3008,7 +3008,7 @@ export class DriveService {
         updated: 0,
         skipped: 0,
         puestos: [],
-        warning: `No se pudo acceder a RECLUTAMIENTO: ${err.message}`,
+        warning: `No se pudo acceder a la carpeta de Reclutamiento. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3023,7 +3023,7 @@ export class DriveService {
         updated: 0,
         skipped: 0,
         puestos: [],
-        warning: `Error listando carpetas de puestos: ${err.message}`,
+        warning: `No se pudieron leer las vacantes. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3217,7 +3217,7 @@ export class DriveService {
         puestosCount: 0,
         candidatosCount: 0,
         candidatos: [],
-        warning: `No se pudo acceder a la carpeta de Reclutamiento: ${err.message}`,
+        warning: `No se pudo acceder a la carpeta de Reclutamiento. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3745,8 +3745,9 @@ export class DriveService {
         });
       }
     } catch (err) {
+      this.logger.warn(`No se pudo guardar los datos del postulante en Drive (carpeta ${folderId}): ${err.message}`);
       throw new BadRequestException(
-        `No se pudo guardar candidato.json en Drive: ${err.message}`,
+        `No se pudieron guardar los datos del postulante en Drive. ${motivoDriveAmable(err)}`,
       );
     }
 
@@ -4299,7 +4300,7 @@ export class DriveService {
         }
       }
       throw new BadRequestException(
-        `No se pudo mover la carpeta a ${carpetaDestino}. La cuenta de Drive del sistema puede verla, pero Google no permite cambiar de lugar una carpeta que esa cuenta no creó. Hay que compartir la carpeta del postulante, con permiso de editor, con drive-sync@agentes-504115.iam.gserviceaccount.com.`,
+        `No se pudo mover la carpeta a ${carpetaDestino}. Gemeseg puede verla, pero Google no permite mover una carpeta que Gemeseg no creó. Pide a Sistemas que la comparta con permiso de editor.`,
       );
     }
   }

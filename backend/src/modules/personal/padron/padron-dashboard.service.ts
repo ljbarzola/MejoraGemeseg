@@ -180,8 +180,9 @@ export class PadronDashboardService {
         return [...new Set(c.map((x) => `${x.entidad} · ${x.contrato}`))];
       });
 
-      // Documentación digital: sobre el personal activo hoy.
-      const activosHoy = personas.filter((p) => p.activo);
+      // Documentación digital: sobre el personal de seguridad en servicio hoy (la misma base que la franja «con carpeta» de
+      // Guardias; el personal administrativo tiene su propia carpeta en Personal Administrativo).
+      const activosHoy = personas.filter((p) => p.activo && p.areaOrg !== 'ADMINISTRATIVO');
       const lectura = (
         await this.prisma.$queryRaw<{ terminadaEn: Date; conCarpeta: number; sinCarpeta: number; llamadasDrive: number; completa: boolean }[]>`
           SELECT "terminadaEn", "conCarpeta", "sinCarpeta", "llamadasDrive", "completa" FROM "RrhhDriveLectura"
