@@ -8,7 +8,7 @@ import { buscarClientesContab, type ClienteBusqueda } from '../../services/conta
 import {
   facturarViajesCobrados, guardarPreciosCobro, vincularClienteViajes, type FilaCobro,
 } from '../../services/contabilidad-cobro-viajes.service';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 
 const usd = (n: number | null) => (n === null ? '—' : `$ ${n.toFixed(2)}`);
@@ -193,7 +193,7 @@ export function FacturarViajesModal({ viajes, onClose, onCreada, onVinculado }: 
       });
       const elegido = resultados.find((c) => c.id === r.salesClientId);
       setVinculado({ id: r.salesClientId, nombre: elegido?.razonSocial || r.nombre, identificacion: elegido?.ruc ?? nuevo.identificacion.trim() });
-      const extra = r.viajes > viajes.length ? ` (y ${r.viajes - viajes.length} viaje(s) más con ese nombre)` : '';
+      const extra = r.viajes > viajes.length ? ` (y ${r.viajes - viajes.length} ${plural(r.viajes - viajes.length, 'viaje')} más con ese nombre)` : '';
       showToast(r.yaExistia ? `Ese RUC ya estaba en el Directorio como «${r.nombre}»: se usó ese cliente${extra}` : `Cliente vinculado${extra}`, 'success');
       onVinculado();
     } catch (e) {

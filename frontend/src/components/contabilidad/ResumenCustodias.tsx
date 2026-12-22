@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getContabilidadDashboard } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
-import { AreaGrafico, Dona } from '../ventas/dashboard/DashboardGraficos';
+import { Dona } from '../ventas/dashboard/DashboardGraficos';
+import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import { SelectFiltro, type Segmento } from './dashboardComun';
@@ -85,9 +86,11 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
 
       <div className="dash-grid">
         <Tarjeta titulo="Total a pagar por mes" hint="Lo que corresponde pagar por los viajes de cada mes (pagado o no), en dólares" className="dash-span2">
-          <AreaGrafico
-            puntos={data.por_mes.map((m: any) => ({ etiqueta: m.etiqueta, valor: Math.round(m.total_usd) }))}
+          <LineasGrafico
             aria="Total a pagar por mes en dólares"
+            etiquetas={data.por_mes.map((m: any) => m.etiqueta)}
+            series={[{ nombre: 'Total a pagar', color: '#2b6cb0', valores: data.por_mes.map((m: any) => Math.round(m.total_usd)) }]}
+            formato={dineroCorto} formatoLargo={dinero}
           />
         </Tarjeta>
 

@@ -34,6 +34,8 @@ export const eliminarTarifa = (id: number): Promise<TarifasRespuesta> =>
 
 /** Un pago es lo que cobra UNA persona por UN viaje que llegó a su destino. */
 export interface Pago {
+  /** El pago está conciliado con el banco (ver Conciliación bancaria). */
+  conciliado?: boolean;
   id: string;
   /** Fecha del viaje (salida o, sin hora de salida, registro). */
   fecha: string;
@@ -178,6 +180,7 @@ export interface FacturaLinea {
 }
 
 export interface FacturaCobro {
+  conciliado?: boolean;
   id: number;
   fecha: string;
   monto: number;
@@ -247,6 +250,7 @@ export interface CobroForm {
 }
 
 export interface Cobro {
+  conciliado?: boolean;
   id: number;
   emisorId?: number | null;
   emisorNombre?: string | null;

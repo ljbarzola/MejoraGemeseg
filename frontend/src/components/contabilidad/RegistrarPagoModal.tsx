@@ -3,6 +3,7 @@ import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { editarPagoRegistrado, registrarPagos, type Pago } from '../../services/contabilidad.service';
+import { plural } from '../../utils/facturacion';
 import CampoEmpresa from './CampoEmpresa';
 
 const hoyIso = () => {
@@ -93,9 +94,9 @@ export default function RegistrarPagoModal({
       )}
       {!editar && (
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: '10px 14px', background: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 10, fontSize: '0.85rem', color: '#22543d' }}>
-          <span><strong>{lista.length}</strong> pago(s)</span>
-          <span><strong>{personas}</strong> persona(s)</span>
-          <span><strong>{viajes}</strong> viaje(s)</span>
+          <span><strong>{lista.length}</strong> {plural(lista.length, 'pago')}</span>
+          <span><strong>{personas}</strong> {plural(personas, 'persona')}</span>
+          <span><strong>{viajes}</strong> {plural(viajes, 'viaje')}</span>
           <span style={{ marginLeft: 'auto' }}>Total: <strong>{dinero(total)}</strong></span>
         </div>
       )}

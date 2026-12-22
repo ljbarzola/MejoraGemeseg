@@ -49,3 +49,58 @@ body:has(.contab-pagina) .toast-pila { top: 70px !important; }
   .contab-pagina .tabla-viva .tasks-table td.col-acciones,
   .contab-pagina .tabla-viva .tasks-table th.col-acciones { position: static; box-shadow: none !important; }
 }
+
+/* ── Celular: la tabla se ve como tarjetas (una por fila); «Emitir», «Cobrar» y «…» quedan siempre a la vista ── */
+@media (max-width: 768px) {
+  .contab-pagina .tabla-tarjetas.tabla-viva { max-height: none; overflow: visible; cursor: default; }
+  .contab-pagina .tabla-tarjetas .tasks-table, .contab-pagina .tabla-tarjetas .tasks-table tbody { display: block; min-width: 0 !important; width: 100% !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table thead { display: none; }
+  .contab-pagina .tabla-tarjetas .tasks-table tbody tr:not(.cf-sin-filas) {
+    display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 10px;
+    background: #fff; border: 1px solid #e2e6ee; border-radius: 12px; box-shadow: 0 1px 3px rgba(16, 15, 49, 0.06);
+  }
+  .contab-pagina .tabla-tarjetas .tasks-table td {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100% !important;
+    padding: 2px 0 !important; border: 0 !important; background: transparent !important; position: static !important; box-shadow: none !important;
+    text-align: right !important; white-space: normal !important;
+  }
+  .contab-pagina .tabla-tarjetas .tasks-table td[data-label]:not(:first-child):not(.col-acciones)::before {
+    content: attr(data-label); flex: 0 0 auto; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; text-align: left;
+  }
+  .contab-pagina .tabla-tarjetas .tasks-table td:first-child { justify-content: flex-start; font-size: 15px; font-weight: 700; padding-bottom: 4px !important; text-align: left !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table td .truncate { max-width: 62vw; }
+  .contab-pagina .tabla-tarjetas .tasks-table td.col-acciones { justify-content: flex-end; padding-top: 8px !important; margin-top: 4px; border-top: 1px solid #eef0f5 !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table td.col-acciones > div { width: 100%; justify-content: flex-end; }
+}
+
+/* Encabezados que se leen completos: si el nombre no cabe, baja a una segunda línea (antes se cortaba con «…»). */
+.contab-pagina .resizable-table th { white-space: normal; text-overflow: clip; line-height: 1.25; vertical-align: middle; word-break: normal; overflow-wrap: normal; }
+
+/* Campos numéricos: sin las flechitas del navegador (tapaban el valor); se escribe el número completo. */
+.contab-pagina input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.contab-pagina input[type='number']::-webkit-outer-spin-button,
+.contab-pagina input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Franjas de cifras: si una fila queda con huecos (5 cifras en 6 columnas), el hueco es blanco, no gris; los separadores van en cada cifra. */
+.contab-pagina .dash-kpis { background: #fff; gap: 0; }
+.contab-pagina .dash-kpis > .dash-kpi { box-shadow: inset -1px 0 0 var(--v-linea, #e5e8ef), inset 0 -1px 0 var(--v-linea, #e5e8ef); }
+/* La frase de debajo de cada cifra se lee completa (antes se cortaba con «…»); pasa a otra línea si hace falta. */
+.contab-pagina .dash-kpi-d { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+
+/* Menú lateral en pantallas bajas (1530×740): se compacta mientras se está en Contabilidad y, si quedan opciones más abajo,
+   se ve un degradado al pie (desaparece al llegar al final). Solo afecta a estas pantallas; no cambia el menú de otros módulos. */
+@media (max-height: 860px) {
+  body:has(.contab-pagina) .sidebar-nav > .sidebar-link,
+  body:has(.contab-pagina) .sidebar-nav > div > .sidebar-link:not(.sidebar-link-sub) { padding-top: 7px; padding-bottom: 7px; }
+  body:has(.contab-pagina) .sidebar-nav .sidebar-link-sub { padding-top: 4px; padding-bottom: 4px; }
+  body:has(.contab-pagina) .sidebar-nav .sidebar-sub-grupo { padding-top: 6px; padding-bottom: 2px; }
+  body:has(.contab-pagina) .sidebar-nav { gap: 0; }
+}
+@supports (animation-timeline: scroll()) {
+  body:has(.contab-pagina) .sidebar-nav::after {
+    content: ''; position: sticky; bottom: -8px; flex: none; height: 38px; margin: -30px -8px -8px; opacity: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(16, 15, 49, 0), rgba(16, 15, 49, 0.95) 80%);
+    animation: contab-menu-mas linear both; animation-timeline: scroll(self block);
+  }
+  @keyframes contab-menu-mas { from { opacity: 1; } 92% { opacity: 1; } to { opacity: 0; } }
+}

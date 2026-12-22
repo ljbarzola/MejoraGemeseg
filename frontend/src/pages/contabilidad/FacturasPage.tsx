@@ -26,6 +26,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { filtroDeFecha, filtroDeValores } from '../../utils/columnFilters';
 import {
@@ -36,6 +37,7 @@ import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import {
   COBRO_COLOR, COBRO_LABEL, ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, TIPO_ID_LABEL,
   mensajeDe, textoDia,
+  plural,
 } from '../../utils/facturacion';
 
 type Pestana = 'facturas' | 'por-facturar' | 'contratos' | 'viajes';
@@ -154,6 +156,7 @@ export default function FacturasPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('cliente') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-facturas', ['numero', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Factura>(facturas, [
@@ -245,7 +248,14 @@ export default function FacturasPage() {
     const a: RowAction[] = [{ label: 'Ver', icon: <Eye size={14} />, onClick: () => setDetalleId(f.id) }];
     if (puedeEscribir && f.estado === 'EMITIDA' && f.saldo > 0) a.push({ label: 'Registrar cobro', icon: <Wallet size={14} />, onClick: () => setCobrando(f) });
     a.push({ label: 'Descargar PDF', icon: <Download size={14} />, onClick: () => descargar(f) });
-    if (puedeEscribir && f.estado === 'EMITIDA' && f.cobrado === 0) a.push({ label: 'Anular', icon: <Ban size={14} />, danger: true, onClick: () => { setAbrirPaso('anular'); setDetalleId(f.id); } });
+    if (puedeEscribir && f.estado === 'EMITIDA') {
+      const conCobros = f.cobrado > 0;
+      a.push({
+        label: 'Anular factura', icon: <Ban size={14} />, danger: true, disabled: conCobros,
+        hint: conCobros ? 'Tiene cobros: primero deshazlos' : 'Pide el motivo; no se puede anular si tiene notas de crédito',
+        onClick: () => { setAbrirPaso('anular'); setDetalleId(f.id); },
+      });
+    }
     if (puedeEscribir && f.estado === 'BORRADOR') a.push({ label: 'Eliminar borrador', icon: <Trash2 size={14} />, danger: true, onClick: () => setEliminando(f) });
     return a;
   };
@@ -316,7 +326,7 @@ export default function FacturasPage() {
             ) : facturas.length === 0 ? (
               <div className="empty-state"><div>Todavía no hay facturas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
@@ -358,7 +368,7 @@ export default function FacturasPage() {
                               return (
                                 <td key={k}>
                                   {f.estado === 'EMITIDA' && f.estadoCobro
-                                    ? <span title={f.estadoCobro === 'VENCIDA' && f.diasVencida != null ? `Vencida hace ${f.diasVencida} día(s)` : undefined}>{badge(COBRO_LABEL[f.estadoCobro], COBRO_COLOR[f.estadoCobro])}</span>
+                                    ? <span title={f.estadoCobro === 'VENCIDA' && f.diasVencida != null ? `Vencida hace ${f.diasVencida} ${plural(f.diasVencida, 'día')}` : undefined}>{badge(COBRO_LABEL[f.estadoCobro], COBRO_COLOR[f.estadoCobro])}</span>
                                     : '—'}
                                 </td>
                               );
@@ -423,7 +433,7 @@ const COLUMNAS_PF: { key: string; label: string }[] = [
   { key: 'ganada', label: 'Ganada el' },
   { key: 'cotizacion', label: 'Cotización' },
 ];
-const ANCHO_PF: Record<string, number> = { empresa: 140, cliente: 220, monto: 110, ganada: 110, cotizacion: 130 };
+const ANCHO_PF: Record<string, number> = { empresa: 130, cliente: 200, monto: 110, ganada: 115, cotizacion: 150 };
 const COLUMNAS_PF_EXPORTAR = [{ key: 'oportunidad', label: 'Oportunidad' }, ...COLUMNAS_PF];
 
 /** Pestaña Por facturar: oportunidades ganadas sin factura emitida. Se crea el borrador desde su cotización aceptada. */
@@ -538,7 +548,7 @@ function PorFacturarTabla({
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Oportunidad <ColumnFilter cf={cf} col="oportunidad" orden={cf.ordenDe('oportunidad')} /></th>
+                  <th style={{ width: 215 }}>Oportunidad <ColumnFilter cf={cf} col="oportunidad" orden={cf.ordenDe('oportunidad')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO_PF[k], textAlign: k === 'monto' ? 'right' : undefined }}>
                       {COLUMNAS_PF.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

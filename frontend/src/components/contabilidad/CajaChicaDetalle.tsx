@@ -12,7 +12,6 @@ import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
-import FiltroEmpresas from './FiltroEmpresas';
 import CajaChicaFormModal from './CajaChicaFormModal';
 import CajaChicaMovimientoModal from './CajaChicaMovimientoModal';
 import CajaChicaReponerModal from './CajaChicaReponerModal';
@@ -27,7 +26,7 @@ import {
   type CajaChicaDetalle as Detalle, type EstadoMovimiento, type IngresoCaja, type MovimientoCaja,
 } from '../../services/contabilidad-caja-chica.service';
 import { useCatalogosGastos } from '../../utils/gastos';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 import '../../pages/contabilidad/gastos.css';
 import '../../pages/contabilidad/cajachica.css';
@@ -190,8 +189,6 @@ export default function CajaChicaDetalle({
         description={caja ? `${caja.emisorNombre ? `Empresa: ${caja.emisorNombre} · ` : ''}Responsable: ${caja.responsableNombre}${abierta ? '' : ' · Caja cerrada'}` : undefined}
         actions={(
           <>
-            {/* Esta caja es de una sola empresa: el filtro no la cambia, pero queda a mano como en el resto de Contabilidad. */}
-            <FiltroEmpresas />
             {puedeEscribir && caja && (<>
             {masCaja.length > 0 && <RowActionsMenu actions={masCaja} boton={{ texto: 'Más acciones', className: 'btn-secondary' }} />}
             {abierta && (
@@ -223,7 +220,7 @@ export default function CajaChicaDetalle({
             <KpiFila>
               <Contador titulo="Fondo" valor={dinero(caja.montoFondo)} color="#2b6cb0" detalle={`Abierta el ${textoDia(caja.fechaApertura)}`} />
               {caja.ingresos > 0 && <Contador titulo="Ingresos" valor={dinero(caja.ingresos)} color="#0e7490" detalle="Entraron fuera de la reposición" />}
-              <Contador titulo="Gastado sin reponer" valor={dinero(caja.gastado)} color="#b7791f" detalle={`${caja.pendientes} gasto(s) pendientes`} />
+              <Contador titulo="Gastado sin reponer" valor={dinero(caja.gastado)} color="#b7791f" detalle={`${caja.pendientes} ${plural(caja.pendientes, 'gasto')} pendientes`} />
               <Contador titulo="Saldo en caja" valor={dinero(caja.saldo)} color={caja.saldo <= caja.montoFondo * 0.2 ? '#c53030' : '#2f855a'} detalle={caja.ingresos > 0 ? 'Fondo + ingresos − gastado' : 'Efectivo que queda'} />
               <Contador titulo="Reposiciones" valor={caja.reposiciones} color="#6b46c1" detalle={caja.ultimaReposicion ? `Última el ${textoDia(caja.ultimaReposicion)}` : 'Aún ninguna'} />
             </KpiFila>

@@ -24,7 +24,8 @@ export default function CajaChicaMovimientoModal({
   const cat = useCatalogosGastos();
   const hoy = hoyIso();
   const apertura = caja.fechaApertura.slice(0, 10);
-  const [con, setCon] = useState(true);
+  // Empieza como gasto simple (un taxi, un peaje): con factura pide proveedor, comprobante y valores, y casi nunca se tiene.
+  const [con, setCon] = useState(false);
   const [fecha, setFecha] = useState(hoy);
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [categoria, setCategoria] = useState('');
@@ -121,12 +122,18 @@ export default function CajaChicaMovimientoModal({
         onClose={onClose} onSubmit={guardar} submitLabel="Guardar gasto menor" saving={guardando} error={error}
         tamano="lg" alineado faltan={faltan} onIrACampo={() => setIntentado(true)}
       >
-        <label className="form-check" htmlFor="cc-con" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, cursor: 'pointer' }}>
-          <input id="cc-con" type="checkbox" checked={con} onChange={(e) => setCon(e.target.checked)} style={{ width: 'auto', margin: 0 }} />
-          Tiene factura o nota de venta
-        </label>
-        <p className="gasto-ayuda" style={{ marginTop: -6 }}>
-          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS.' : 'Un gasto sin comprobante (propina, peaje, parqueo). Quedará anotado en la reposición pero no va al ATS.'}
+        <div className="cc-tipo" role="group" aria-label="Tipo de gasto">
+          <button type="button" className={`cc-tipo-btn${!con ? ' activo' : ''}`} aria-pressed={!con} onClick={() => setCon(false)}>
+            <strong>Sin factura</strong>
+            <span>Peaje, taxi, propina, parqueo</span>
+          </button>
+          <button type="button" className={`cc-tipo-btn${con ? ' activo' : ''}`} aria-pressed={con} onClick={() => setCon(true)}>
+            <strong>Con factura</strong>
+            <span>Factura o nota de venta</span>
+          </button>
+        </div>
+        <p className="gasto-ayuda">
+          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS (el reporte de compras para el SRI).' : 'Solo se anota qué fue y cuánto. Queda en la reposición de la caja, pero no va al ATS.'}
         </p>
 
         <div className="form-row">

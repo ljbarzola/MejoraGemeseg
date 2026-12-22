@@ -5,7 +5,7 @@ import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero } from '
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import { getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
-import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
+import { COBRO_COLOR, COBRO_LABEL, plural } from '../../utils/facturacion';
 import { COLOR_SECTOR, SelectFiltro, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
 import { KPIS_SEIS, dineroCorto, dolaresLeyenda } from './graficos';
 import DiasCobro from './DiasCobro';
@@ -87,7 +87,7 @@ function Contenido({
   return (
     <>
       <KpiFila className={KPIS_SEIS}>
-        <Contador titulo="Facturado" valor={dinero(data.facturadoMes)} color="#2b6cb0" detalle={`${data.nFacturasMes} factura(s) emitida(s) en el periodo`} />
+        <Contador titulo="Facturado" valor={dinero(data.facturadoMes)} color="#2b6cb0" detalle={`${data.nFacturasMes} ${plural(data.nFacturasMes, 'factura')} ${plural(data.nFacturasMes, 'emitida')} en el periodo`} />
         <Contador titulo="Cobrado" valor={dinero(data.cobradoMes)} color="#2f855a" detalle="Abonos recibidos en el periodo" />
         <Contador titulo="Por cobrar" valor={dinero(data.porCobrar)} color="#d97706" detalle="Lo que se debe hoy, de todas las emitidas" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(data.vencido)} color="#c53030" detalle="Pasó su fecha de vencimiento" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
@@ -98,7 +98,7 @@ function Contenido({
       <div className="dash-grid">
         <Tarjeta titulo="Facturado y cobrado por mes" hint="Los 6 meses hasta el final del periodo" className="dash-span2">
           <LineasGrafico
-            aria="Facturado y cobrado por mes en dólares" etiquetas={etiquetas}
+            aria="Facturado y cobrado por mes en dólares" etiquetas={etiquetas} formato={dineroCorto} formatoLargo={dinero}
             series={[
               { nombre: 'Facturado', color: '#2b6cb0', valores: data.serie.map((s) => Math.round(s.facturado)) },
               { nombre: 'Cobrado', color: '#2f855a', valores: data.serie.map((s) => Math.round(s.cobrado)) },

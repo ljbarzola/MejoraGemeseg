@@ -26,7 +26,7 @@ import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerCobro, getCobros, getFacturas, type Cobro, type CobroForma, type Factura } from '../../services/contabilidad.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { FORMA_LABEL, hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
+import { AVISO_CONCILIADO, FORMA_LABEL, hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
 
 type Pestana = 'cobros' | 'por-cobrar' | 'enviados';
 const PESTANAS: PageTab<Pestana>[] = [
@@ -85,7 +85,7 @@ export default function CobrosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'mes', ...rangoDeAtajo('mes') });
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const { desde, hasta } = periodo;
   const [eligiendo, setEligiendo] = useState(false);
   const [cobrando, setCobrando] = useState<Factura | null>(null);
@@ -287,7 +287,7 @@ export default function CobrosPage() {
       {deshaciendo && (
         <ConfirmDialog
           title="Deshacer cobro"
-          message={`Se quitará el cobro de ${dinero(deshaciendo.monto)} de ${deshaciendo.clienteNombre} (factura ${deshaciendo.facturaNumero ?? 'sin número'}). El saldo de la factura volverá a subir.`}
+          message={`Se quitará el cobro de ${dinero(deshaciendo.monto)} de ${deshaciendo.clienteNombre} (factura ${deshaciendo.facturaNumero ?? 'sin número'}). El saldo de la factura volverá a subir.${deshaciendo.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer cobro"
           danger
           onConfirm={confirmarDeshacer}

@@ -10,7 +10,7 @@ import {
   generarFacturasMes, getPropuestaMes,
   type ClientePropuesta, type GenerarMesResultado, type PropuestaMes,
 } from '../../services/contabilidad.service';
-import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe } from '../../utils/facturacion';
+import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe, plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -131,7 +131,7 @@ export default function FacturarMesModal({
           <div className="modal-body">
             <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: resultado.creadas.length ? '#2f855a' : '#b7791f' }}>
               {resultado.creadas.length ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
-              {resultado.creadas.length} borrador(es) creado(s) por {dinero(r2(resultado.creadas.reduce((s, c) => s + c.total, 0)))} con IVA.
+              {resultado.creadas.length} {plural(resultado.creadas.length, 'borrador')} {plural(resultado.creadas.length, 'creado')} por {dinero(r2(resultado.creadas.reduce((s, c) => s + c.total, 0)))} con IVA.
             </p>
             <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>
               Quedan en «Facturas» como borrador. Revísalos y emítelos uno por uno cuando estén listos; no se envió nada al cliente ni al SRI.
@@ -160,7 +160,7 @@ export default function FacturarMesModal({
       descripcion="Propone una factura por cliente con sus contratos de servicio vigentes. Revisa, quita o ajusta los valores y confirma: se crean como borrador."
       onClose={onClose}
       onSubmit={crear}
-      submitLabel={`Crear ${aFacturar.length} borrador(es)`}
+      submitLabel={`Crear ${aFacturar.length} ${plural(aFacturar.length, 'borrador')}`}
       saving={creando}
       error={error}
       tamano="lg"
@@ -266,12 +266,12 @@ export default function FacturarMesModal({
             </div>
           )}
           <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
-            <strong>{aFacturar.length}</strong> borrador(es): subtotal <strong>{dinero(subtotal)}</strong> + IVA {dinero(iva)} = <strong>{dinero(total)}</strong>.
+            <strong>{aFacturar.length}</strong> {plural(aFacturar.length, 'borrador')}: subtotal <strong>{dinero(subtotal)}</strong> + IVA {dinero(iva)} = <strong>{dinero(total)}</strong>.
           </p>
           {propuesta.sinValor.length > 0 && (
             <div className="dash-aviso" role="status">
               <span>
-                <strong>{propuesta.sinValor.length} contrato(s) vigentes no entran porque no tienen valor mensual:</strong>{' '}
+                <strong>{propuesta.sinValor.length} {plural(propuesta.sinValor.length, 'contrato')} vigentes no entran porque no tienen valor mensual:</strong>{' '}
                 {propuesta.sinValor.map((s) => s.clienteNombre).join(', ')}. Complétalo en Ventas → Contratos y vuelve a abrir esta ventana.
               </span>
             </div>

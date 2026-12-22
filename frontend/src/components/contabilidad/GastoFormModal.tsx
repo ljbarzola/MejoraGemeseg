@@ -16,11 +16,11 @@ import '../../pages/contabilidad/gastos.css';
 
 const CENTROS_SUGERIDOS = ['Guayaquil', 'Loja', 'Machala', 'Administración', 'Operaciones'];
 const MONTOS = [
-  { k: 'subtotal15', label: 'Base 15 %', ayuda: 'Gravada con IVA 15 %' },
-  { k: 'subtotal5', label: 'Base 5 %', ayuda: 'Gravada con IVA 5 %' },
-  { k: 'subtotal0', label: 'Base 0 %', ayuda: 'Con tarifa 0 %' },
-  { k: 'subtotalNoObjeto', label: 'No objeto de IVA', ayuda: '' },
-  { k: 'subtotalExento', label: 'Exento de IVA', ayuda: '' },
+  { k: 'subtotal15', label: 'Base 15 %', ayuda: 'Lo que cuesta sin IVA y lleva IVA del 15 %. Es lo más común en facturas de compras.' },
+  { k: 'subtotal5', label: 'Base 5 %', ayuda: 'Lo que cuesta sin IVA y lleva IVA del 5 % (algunos materiales de construcción).' },
+  { k: 'subtotal0', label: 'Base 0 %', ayuda: 'Lo que está en la factura con IVA de 0 %: lleva tarifa pero no se cobra IVA (alimentos, medicinas, libros).' },
+  { k: 'subtotalNoObjeto', label: 'No objeto de IVA', ayuda: 'Valores que la ley no considera una venta, por eso no tienen IVA: por ejemplo, el reembolso de gastos o una propina.' },
+  { k: 'subtotalExento', label: 'Exento de IVA', ayuda: 'Valores que la ley libera del IVA aunque sí son una venta: por ejemplo, un servicio de salud o de educación.' },
 ] as const;
 type ClaveMonto = (typeof MONTOS)[number]['k'];
 const ACEPTA = '.pdf,.jpg,.jpeg,.png,.xml,application/pdf,image/jpeg,image/png,text/xml,application/xml';
@@ -30,12 +30,14 @@ const ACEPTA = '.pdf,.jpg,.jpeg,.png,.xml,application/pdf,image/jpeg,image/png,t
  * lo que falta antes de guardar. Con `xml` llega precargado desde una factura electrónica (vista previa antes de guardar).
  */
 export default function GastoFormModal({
-  gasto, xml, archivoXml, proveedorIdInicial, onClose, onGuardado,
+  gasto, xml, archivoXml, proveedorIdInicial, inicial, onClose, onGuardado,
 }: {
   gasto?: GastoDetalle | null;
   xml?: VistaPreviaXml | null;
   archivoXml?: File | null;
   proveedorIdInicial?: number;
+  /** Datos de arranque cuando el gasto sale de otra pantalla (p. ej. una comisión del banco en la Conciliación). */
+  inicial?: { fecha: string; descripcion: string; categoria: string; subtotal0: number; referencia?: string };
   onClose: () => void;
   onGuardado: (g: GastoDetalle, nuevo: boolean, aviso?: string) => void;
 }) {
@@ -51,17 +53,17 @@ export default function GastoFormModal({
   const [tipo, setTipo] = useState(gasto?.tipoComprobante ?? xml?.tipoComprobante ?? '01');
   const [numero, setNumero] = useState(gasto?.numero ?? xml?.numero ?? '');
   const [autorizacion, setAutorizacion] = useState(gasto?.autorizacion ?? xml?.autorizacion ?? '');
-  const [fecha, setFecha] = useState(gasto?.fechaEmision ?? xml?.fechaEmision ?? hoy);
+  const [fecha, setFecha] = useState(gasto?.fechaEmision ?? xml?.fechaEmision ?? inicial?.fecha ?? hoy);
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [sustento, setSustento] = useState(gasto?.sustento ?? '');
-  const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? '');
+  const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? inicial?.categoria ?? '');
   const [centro, setCentro] = useState(gasto?.centroCosto ?? '');
   const [viajeRef, setViajeRef] = useState(gasto?.viajeRef ?? '');
   const [medioTransp, setMedioTransp] = useState(gasto?.medioTransporte ?? '');
   const esViaje = categoria === 'ALIMENTACION_VIATICOS' || categoria === 'PASAJES';
-  const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? xml?.descripcion ?? '');
+  const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? xml?.descripcion ?? inicial?.descripcion ?? '');
   const inicialMonto = (k: ClaveMonto) => {
-    const v = gasto ? gasto[k] : xml ? xml.subtotales[k] : 0;
+    const v = gasto ? gasto[k] : xml ? xml.subtotales[k] : k === 'subtotal0' ? inicial?.subtotal0 ?? 0 : 0;
     return v ? String(v) : '';
   };
   const [montos, setMontos] = useState<Record<ClaveMonto, string>>(() => ({
@@ -74,9 +76,9 @@ export default function GastoFormModal({
   const [vence, setVence] = useState(gasto?.fechaVencimiento ?? xml?.fechaVencimientoSugerida ?? '');
   const [venceInvalido, setVenceInvalido] = useState(false);
   const [medio, setMedio] = useState(pagoAuto?.medio ?? 'TRANSFERENCIA');
-  const [fechaPago, setFechaPago] = useState(pagoAuto?.fecha ?? '');
+  const [fechaPago, setFechaPago] = useState(pagoAuto?.fecha ?? (inicial ? inicial.fecha : ''));
   const [fechaPagoInvalida, setFechaPagoInvalida] = useState(false);
-  const [referencia, setReferencia] = useState(pagoAuto?.referencia ?? '');
+  const [referencia, setReferencia] = useState(pagoAuto?.referencia ?? inicial?.referencia ?? '');
   const [archivo, setArchivo] = useState<File | null>(archivoXml ?? null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const [guardando, setGuardando] = useState(false);
@@ -306,7 +308,7 @@ export default function GastoFormModal({
         <div className="gasto-montos">
           {MONTOS.map((m) => (
             <div className="form-group" key={m.k}>
-              <label htmlFor={`gasto-${m.k}`}>{m.label}</label>
+              <label htmlFor={`gasto-${m.k}`}>{m.label} <AyudaTermino titulo={m.label}>{m.ayuda}</AyudaTermino></label>
               <input id={`gasto-${m.k}`} className={n(m.k) === null ? 'gasto-campo-error' : clase(`gasto-${m.k}`)} value={montos[m.k]}
                 onChange={(e) => setMontos((x) => ({ ...x, [m.k]: e.target.value }))} inputMode="decimal" placeholder="0.00" autoComplete="off" />
             </div>

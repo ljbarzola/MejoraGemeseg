@@ -132,11 +132,11 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
               <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
                 <thead>
                   <tr>
-                    <th style={{ width: 100 }}>Impuesto <ColumnFilter cf={cf} col="impuesto" orden={cf.ordenDe('impuesto')} /></th>
-                    <th style={{ width: 90 }}>Código <ColumnFilter cf={cf} col="codigo" orden={cf.ordenDe('codigo')} /></th>
-                    <th style={{ width: 640 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
-                    <th style={{ width: 110, textAlign: 'right' }}>Porcentaje <ColumnFilter cf={cf} col="porcentaje" orden={cf.ordenDe('porcentaje')} /></th>
-                    <th style={{ width: 100 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                    <th style={{ width: 125 }}>Impuesto <ColumnFilter cf={cf} col="impuesto" orden={cf.ordenDe('impuesto')} /></th>
+                    <th style={{ width: 105 }}>Código <ColumnFilter cf={cf} col="codigo" orden={cf.ordenDe('codigo')} /></th>
+                    <th style={{ width: 560 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
+                    <th style={{ width: 130, textAlign: 'right' }}>Porcentaje <ColumnFilter cf={cf} col="porcentaje" orden={cf.ordenDe('porcentaje')} /></th>
+                    <th style={{ width: 115 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                     <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                   </tr>
                 </thead>
@@ -146,7 +146,7 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
                     <tr key={c.id} style={c.activo ? undefined : { opacity: 0.6 }}>
                       <td>{IMPUESTO_LABEL[c.impuesto]}</td>
                       <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{c.codigo}</td>
-                      <td><span className="truncate" title={c.descripcion}>{c.descripcion}</span></td>
+                      <td style={{ whiteSpace: "normal", lineHeight: 1.3 }}>{c.descripcion}</td>
                       <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{Number(c.porcentaje)} %</td>
                       <td><span className="gasto-pastilla" style={{ background: c.activo ? '#2f855a' : '#718096' }}>{c.activo ? 'Activo' : 'Inactivo'}</span></td>
                       <td className="col-acciones">{acciones(c).length > 0 && <RowActionsMenu actions={acciones(c)} />}</td>

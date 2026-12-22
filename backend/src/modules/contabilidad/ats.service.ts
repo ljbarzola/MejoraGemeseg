@@ -282,7 +282,7 @@ export class AtsService {
       aviso('VENTAS', 'Retenciones recibidas', `${retencionesOtroMes} ${retencionesOtroMes === 1 ? 'retención recibida corresponde' : 'retenciones recibidas corresponden'} a facturas de otro mes: se declaran en una fila del cliente sin comprobantes del mes.`, '/contabilidad/cobros');
     }
     if (facturas.length) {
-      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (tipoEmision F). Las facturas electrónicas emitidas por fuera de esta app no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
+      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (no como facturas electrónicas). Las facturas electrónicas emitidas por fuera de esta app no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
     }
 
     // ───── Anulados (retenciones emitidas anuladas en el mes con autorización) ─────

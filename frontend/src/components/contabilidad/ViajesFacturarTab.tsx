@@ -18,7 +18,7 @@ import { descargarDetalleCobro, getViajesPorCobrar, TEXTO_AVISO, type FilaCobro 
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 import HojaCobroDetalleModal from './HojaCobroDetalleModal';
 import { FacturarViajesModal, PrecioCobroModal } from './HojaCobroModales';
@@ -102,7 +102,7 @@ export default function ViajesFacturarTab({
 }) {
   const { showToast } = useToast();
   const [params] = useSearchParams();
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'mes', ...rangoDeAtajo('mes') });
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [filas, setFilas] = useState<FilaCobro[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -292,7 +292,7 @@ export default function ViajesFacturarTab({
         <div className="filter-bar-fields">
           <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
             {elegidosLista.length > 0
-              ? `${elegidosLista.length} viaje(s) marcado(s) · total sin IVA ${usd(elegidosLista.reduce((s, f) => s + (f.total ?? 0), 0))}${variosClientes ? ' · ojo: son de varios clientes' : ''}`
+              ? `${elegidosLista.length} ${plural(elegidosLista.length, 'viaje')} ${plural(elegidosLista.length, 'marcado')} · total sin IVA ${usd(elegidosLista.reduce((s, f) => s + (f.total ?? 0), 0))}${variosClientes ? ' · ojo: son de varios clientes' : ''}`
               : 'Viajes que llegaron con sus novedades para cobrar. Marca los de un cliente para ponerles precio y facturarlos.'}
           </p>
         </div>

@@ -14,7 +14,7 @@ import {
   type ConfigRecordatorios, type EnvioRecordatoriosRespuesta, type FacturaPorCobrar, type RecordatorioHistorial,
 } from '../../services/contabilidad.service';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { diaEcuador } from '../../utils/rangoFechas';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -104,8 +104,8 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
       <div style={{ marginTop: 16 }}>
         <KpiFila>
           {totalDebido && <Contador titulo="Total por cobrar" valor={dinero(totalDebido.monto)} color="#2b6cb0" detalle={totalDebido.monto > resumen.montoVencido + resumen.montoPorVencer + 0.004 ? 'Incluye lo que vence más adelante' : 'Todo lo que se debe hoy'} />}
-          <Contador titulo="Vencidas" valor={dinero(resumen.montoVencido)} color="#c53030" detalle={`${resumen.vencidas} factura(s) con atraso`} />
-          <Contador titulo={`Por vencer (${ventana} días)`} valor={dinero(resumen.montoPorVencer)} color="#b7791f" detalle={`${resumen.porVencer} factura(s)`} />
+          <Contador titulo="Vencidas" valor={dinero(resumen.montoVencido)} color="#c53030" detalle={`${resumen.vencidas} ${plural(resumen.vencidas, 'factura')} con atraso`} />
+          <Contador titulo={`Por vencer (${ventana} días)`} valor={dinero(resumen.montoPorVencer)} color="#b7791f" detalle={`${resumen.porVencer} ${plural(resumen.porVencer, 'factura')}`} />
           <Contador titulo="Sin correo del cliente" valor={resumen.sinCorreo} color={resumen.sinCorreo ? '#c05621' : '#718096'} detalle="No se les puede enviar recordatorio" />
         </KpiFila>
       </div>
@@ -179,7 +179,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
                     <td>{textoDia(f.fechaVencimiento)}</td>
                     <td>{badge(textoDias(f.diasAtraso), SITUACION_COLOR[f.situacion])}</td>
                     <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(f.saldo)}</td>
-                    <td>{f.ultimoRecordatorio ? <span title={`${f.recordatorios} enviado(s)`}>{dia(f.ultimoRecordatorio)} <span style={{ color: '#718096', fontSize: 12 }}>({f.recordatorios})</span></span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>
+                    <td>{f.ultimoRecordatorio ? <span title={`${f.recordatorios} ${plural(f.recordatorios, 'enviado')}`}>{dia(f.ultimoRecordatorio)} <span style={{ color: '#718096', fontSize: 12 }}>({f.recordatorios})</span></span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>
                     {puedeEscribir && (
                       <td className="col-acciones">
                         <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => setEnviando([f])}>
@@ -251,7 +251,7 @@ function EnviarRecordatorioModal({ facturas, onClose, onHecho }: { facturas: Fac
           <div className="modal-header"><h3>Resultado del envío</h3></div>
           <div className="modal-body">
             <p style={{ margin: 0, fontWeight: 700 }}>
-              {resultado.enviados} enviado(s){resultado.omitidos ? `, ${resultado.omitidos} no enviado(s)` : ''}{resultado.errores ? `, ${resultado.errores} con error` : ''}.
+              {resultado.enviados} {plural(resultado.enviados, 'enviado')}{resultado.omitidos ? `, ${resultado.omitidos} no ${plural(resultado.omitidos, 'enviado')}` : ''}{resultado.errores ? `, ${resultado.errores} con error` : ''}.
             </p>
             <div className="tasks-table-wrapper" style={{ maxHeight: 280, overflow: 'auto' }}>
               <table className="tasks-table tabla-compacta">
@@ -280,7 +280,7 @@ function EnviarRecordatorioModal({ facturas, onClose, onHecho }: { facturas: Fac
       descripcion={facturas.length === 1 ? `Factura ${primera.numero ?? ''} de ${primera.clienteNombre}.` : `${facturas.length} facturas seleccionadas. Cada cliente recibe su propio correo con la factura adjunta.`}
       onClose={onClose}
       onSubmit={enviar}
-      submitLabel={`Enviar ${facturas.length - sinCorreo.length} correo(s)`}
+      submitLabel={`Enviar ${facturas.length - sinCorreo.length} ${plural(facturas.length - sinCorreo.length, 'correo')}`}
       saving={enviando}
       error={error}
       tamano="md"

@@ -38,6 +38,8 @@ export interface Catalogos {
 }
 
 export interface PagoGasto {
+  /** El pago está conciliado con un movimiento del banco: al deshacerlo, ese movimiento vuelve a pendiente. */
+  conciliado?: boolean;
   id: number;
   fecha: string;
   monto: number;

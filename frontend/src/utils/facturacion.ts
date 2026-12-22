@@ -64,3 +64,14 @@ export function calcularTotales(
   const base = r2(bruto - descuento);
   return { totales, bruto, descuento, base, iva, total: r2(base + iva) };
 }
+
+/** Aviso que se agrega al deshacer algo que ya está conciliado con el banco. */
+export const AVISO_CONCILIADO = ' Está conciliado con el banco: al deshacerlo, el movimiento del banco vuelve a «Pendiente» y deja de contar como conciliado.';
+
+/** «1 factura» / «2 facturas»: la palabra en singular o plural según la cantidad (en lugar de «factura(s)»). */
+export function plural(n: number, palabra: string): string {
+  if (n === 1) return palabra;
+  if (/ón$/.test(palabra)) return `${palabra.slice(0, -2)}ones`;
+  if (/[aeiouáéíóú]$/.test(palabra)) return `${palabra}s`;
+  return `${palabra}es`;
+}

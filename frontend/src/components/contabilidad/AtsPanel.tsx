@@ -14,7 +14,7 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getXmlAts, validarAts, type ProblemaAts, type SeccionAts, type ValidacionAts } from '../../services/contabilidad-ats.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob } from '../../utils/archivos';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import '../../pages/contabilidad/gastos.css';
 import '../../pages/contabilidad/cajachica.css';
 
@@ -125,7 +125,7 @@ export default function AtsPanel() {
         </button>
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
+        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo. <AyudaTermino titulo="DIMM">Es el programa gratuito del SRI (DIMM Formularios) donde se cargan los anexos antes de enviarlos: lo abres, importas el XML y él avisa si algo no cuadra.</AyudaTermino></span>
       </div>
       <ErrorBanner mensaje={error} />
 
@@ -164,7 +164,7 @@ export default function AtsPanel() {
               </tbody>
             </table>
           </div>
-          {datos.resumen.anulados > 0 && <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>{datos.resumen.anulados} retención(es) anulada(s) con autorización irán en la sección de anulados.</p>}
+          {datos.resumen.anulados > 0 && <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>{datos.resumen.anulados} {plural(datos.resumen.anulados, 'retención')} {plural(datos.resumen.anulados, 'anulada')} con autorización irán en la sección de anulados.</p>}
 
           <div className={errores ? 'gasto-nota gasto-nota--error' : avisos ? 'gasto-nota gasto-nota--aviso' : 'gasto-nota'} role="status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {errores === 0 && <CheckCircle2 size={16} />}
@@ -197,7 +197,7 @@ export default function AtsPanel() {
                       <th style={{ width: 110 }}>Sección <ColumnFilter cf={cf} col="seccion" orden={cf.ordenDe('seccion')} /></th>
                       <th style={{ width: 280 }}>Documento <ColumnFilter cf={cf} col="documento" orden={cf.ordenDe('documento')} /></th>
                       <th style={{ width: 460 }}>Qué hacer <ColumnFilter cf={cf} col="detalle" orden={cf.ordenDe('detalle')} /></th>
-                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Corregir</span></th>
+                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -209,7 +209,7 @@ export default function AtsPanel() {
                         <td style={{ whiteSpace: 'normal' }}>{p.documento}</td>
                         <td style={{ whiteSpace: 'normal' }}>{p.detalle}</td>
                         <td className="col-acciones col-acciones--ancha">
-                          {p.enlace ? <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate(p.enlace!)}>Corregir</button> : null}
+                          {p.enlace ? <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate(p.enlace!)}>{p.nivel === 'ERROR' ? 'Corregir' : 'Ver documento'}</button> : null}
                         </td>
                       </tr>
                     ))}

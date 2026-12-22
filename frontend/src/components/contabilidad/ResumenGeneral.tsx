@@ -4,7 +4,7 @@ import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero, formatoDia } from '../ventas/dashboard/DashboardBits';
 import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
-import { COBRO_COLOR, COBRO_LABEL } from '../../utils/facturacion';
+import { COBRO_COLOR, COBRO_LABEL, plural } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
 import { KPIS_SIETE, dineroCorto, dolaresLeyenda } from './graficos';
@@ -92,24 +92,24 @@ export default function ResumenGeneral({
   // Lo que se ve en el dashboard, en filas de texto para bajarlo a Excel o PDF (M-052): primero las cifras del periodo y luego mes a mes.
   const f2 = (n: number) => n.toFixed(2);
   const filasExport: { grupo: string; concepto: string; valor: string; detalle: string }[] = [
-    { grupo: `Periodo ${formatoDia(desde)} – ${formatoDia(hasta)}`, concepto: 'Facturado', valor: f2(fact.facturadoMes), detalle: `${fact.nFacturasMes} factura(s) emitidas` },
+    { grupo: `Periodo ${formatoDia(desde)} – ${formatoDia(hasta)}`, concepto: 'Facturado', valor: f2(fact.facturadoMes), detalle: `${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} emitidas` },
     { grupo: 'Periodo', concepto: 'Cobrado', valor: f2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
     { grupo: 'Hoy', concepto: 'Por cobrar', valor: f2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
     { grupo: 'Hoy', concepto: 'Vencido', valor: f2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
     { grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` },
     { grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' },
     { grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' },
-    ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: f2(gastos.periodo), detalle: `${gastos.cantidad} gasto(s) registrados, con IVA, sin anulados` }] : []),
-    ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} factura(s)` })),
-    ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} factura(s)` })),
-    ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} factura(s)` })),
+    ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: f2(gastos.periodo), detalle: `${gastos.cantidad} ${plural(gastos.cantidad, 'gasto')} registrados, con IVA, sin anulados` }] : []),
+    ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} ${plural(e.cantidad, 'factura')}` })),
+    ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} ${plural(s.cantidad, 'factura')}` })),
+    ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} ${plural(c.nFacturas, 'factura')}` })),
     ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: f2(s.facturado), detalle: `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` })),
   ];
 
   return (
     <div className="dash-pila">
       <KpiFila className={KPIS_SIETE}>
-        <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} factura(s) en el periodo`} onClick={() => onDetalle('facturacion')} />
+        <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} en el periodo`} onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
@@ -124,7 +124,7 @@ export default function ResumenGeneral({
         <Tarjeta titulo="Lo que entra y lo que sale por mes" hint="Los 6 meses hasta el final del periodo" className="dash-span2">
           <LineasGrafico
             aria="Facturado, cobrado, costo del personal, pagado al personal y gastos por mes en dólares"
-            etiquetas={fact.serie.map((s) => mesCorto(s.mes))}
+            etiquetas={fact.serie.map((s) => mesCorto(s.mes))} formato={dineroCorto} formatoLargo={dinero}
             series={[
               { nombre: 'Facturado', color: '#2b6cb0', valores: fact.serie.map((s) => Math.round(s.facturado)) },
               { nombre: 'Cobrado', color: '#2f855a', valores: fact.serie.map((s) => Math.round(s.cobrado)) },

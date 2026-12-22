@@ -8,7 +8,7 @@ import {
   importarExtracto, importarExtractoRevisado, leerExtractoConIA, vistaPreviaExtracto,
   type ImportarExtractoResultado, type MapeoExtracto, type ModoMonto, type VistaPreviaExtracto,
 } from '../../services/contabilidad.service';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 
 interface FilaIA { id: number; fecha: string; descripcion: string; referencia: string; tipo: 'CREDITO' | 'DEBITO'; monto: string }
 const esTabla = (f: File) => /\.(xlsx|csv)$/i.test(f.name);
@@ -128,11 +128,11 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
         <div className="modal modal-ventas-sm" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="modal-header"><h3>Estado de cuenta importado</h3></div>
           <div className="modal-body">
-            <p style={{ margin: 0, fontWeight: 700, color: '#2f855a' }}>{resultado.importados} movimiento(s) importado(s).</p>
+            <p style={{ margin: 0, fontWeight: 700, color: '#2f855a' }}>{resultado.importados} {plural(resultado.importados, 'movimiento')} {plural(resultado.importados, 'importado')}.</p>
             {resultado.yaExistian > 0 && <p style={{ margin: 0, fontSize: 13 }}>{resultado.yaExistian} ya estaban de una importación anterior y se omitieron.</p>}
             {resultado.ignoradas > 0 && (
               <p style={{ margin: 0, fontSize: 13, color: '#718096' }}>
-                {resultado.ignoradas} fila(s) no se tomaron (títulos, totales o filas sin monto), por ejemplo la fila {resultado.ejemplosIgnoradas.map((x) => x.fila).join(', ')}.
+                {resultado.ignoradas} {plural(resultado.ignoradas, 'fila')} no se tomaron (títulos, totales o filas sin monto), por ejemplo la fila {resultado.ejemplosIgnoradas.map((x) => x.fila).join(', ')}.
               </p>
             )}
             <p style={{ margin: 0, fontSize: 13, color: '#718096' }}>Ahora se proponen las coincidencias con tus cobros y pagos. Nada se confirma solo.</p>
@@ -149,14 +149,14 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
       descripcion="Sube el movimiento del banco: PDF o foto (la IA lo lee y tú lo revisas) o Excel/CSV (indicas qué columna es cada dato). Nada se guarda hasta que confirmes; no se cambia ningún cobro ni pago."
       onClose={onClose}
       onSubmit={importar}
-      submitLabel={filasIA ? `Importar ${filasIA.length} movimiento(s)` : 'Importar movimientos'}
+      submitLabel={filasIA ? `Importar ${filasIA.length} ${plural(filasIA.length, 'movimiento')}` : 'Importar movimientos'}
       saving={importando}
       error={error}
       tamano="lg"
       faltan={[
         ...(emisorId ? [] : [{ id: 'ex-empresa', etiqueta: 'Empresa' }]),
         ...(filasIA
-          ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} fila(s) sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
+          ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} ${plural(incompletas, 'fila')} sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
           : !previa ? [{ id: 'ex-archivo', etiqueta: 'Elegir el archivo' }] : []),
       ]}
     >
@@ -175,8 +175,8 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: '#f5f0ff', border: '1px solid #e1d5f7', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#4a3a7a' }}>
             <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              La IA leyó <strong>{filasIA.length} movimiento(s)</strong>. Compara las cifras con tu estado de cuenta: corrige lo que esté mal, quita lo que sobre o agrega lo que falte. Hasta que confirmes, no se guarda nada.
-              {descartadas > 0 && <> {descartadas} línea(s) no se pudieron usar y no aparecen.</>}
+              La IA leyó <strong>{filasIA.length} {plural(filasIA.length, 'movimiento')}</strong>. Compara las cifras con tu estado de cuenta: corrige lo que esté mal, quita lo que sobre o agrega lo que falte. Hasta que confirmes, no se guarda nada.
+              {descartadas > 0 && <> {descartadas} {plural(descartadas, 'línea')} no se pudieron usar y no aparecen.</>}
             </span>
           </div>
           <div className="tasks-table-wrapper" id="ex-ia-tabla" style={{ maxHeight: 'max(220px, calc(100vh - 430px))', overflow: 'auto' }}>

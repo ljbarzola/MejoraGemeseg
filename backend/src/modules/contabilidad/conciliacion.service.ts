@@ -178,7 +178,7 @@ export class ConciliacionService implements OnModuleInit {
       })),
       ...custodias.map<UnidadPareja>((c) => ({
         clave: `PAGO_CUSTODIA:${c.ids.join('+')}`, tipo: 'PAGO_CUSTODIA', ids: c.ids, monto: r2(c.monto), fecha: c.fecha, referencia: c.referencia,
-        etiqueta: `${c.persona} · ${c.viajes} viaje(s)`, nombres: [c.persona],
+        etiqueta: `${c.persona} · ${c.viajes} ${c.viajes === 1 ? 'viaje' : 'viajes'}`, nombres: [c.persona],
       })),
       ...reposiciones.map<UnidadPareja>((r) => ({
         clave: `REPOSICION_CAJA:${r.id}`, tipo: 'REPOSICION_CAJA', ids: [r.id], monto: r2(r.monto), fecha: r.fecha, referencia: r.referencia,

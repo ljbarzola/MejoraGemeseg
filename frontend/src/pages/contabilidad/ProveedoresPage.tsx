@@ -36,9 +36,10 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'contacto', label: 'Correo y teléfono' },
   { key: 'estado', label: 'Estado' },
 ];
-const POR_DEFECTO = ['identificacion', 'categoria', 'gastos', 'totalGastado', 'saldo', 'vencido', 'ultimoGasto'];
+// «Categoría habitual» sale vacía casi siempre: no entra por defecto (cada usuario la agrega desde «Columnas»).
+const POR_DEFECTO = ['identificacion', 'gastos', 'totalGastado', 'saldo', 'vencido', 'ultimoGasto'];
 const ANCHO: Record<string, number> = {
-  identificacion: 140, categoria: 170, gastos: 80, totalGastado: 120, saldo: 115, vencido: 105, ultimoGasto: 110, diasCredito: 100, contacto: 220, estado: 95,
+  identificacion: 150, categoria: 190, gastos: 105, totalGastado: 140, saldo: 125, vencido: 115, ultimoGasto: 125, diasCredito: 100, contacto: 220, estado: 95,
 };
 const NUM = new Set(['gastos', 'totalGastado', 'saldo', 'vencido', 'diasCredito']);
 
@@ -190,7 +191,7 @@ export default function ProveedoresPage() {
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Proveedor <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: 290 }}>Proveedor <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: NUM.has(k) ? 'right' : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

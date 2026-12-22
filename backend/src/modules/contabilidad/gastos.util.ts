@@ -58,6 +58,7 @@ export const CATEGORIAS_GASTO: Record<string, string> = {
   ALIMENTACION_VIATICOS: 'Alimentación y viáticos',
   PASAJES: 'Pasajes y transporte del personal',
   PUBLICIDAD: 'Publicidad',
+  COMISIONES_BANCARIAS: 'Comisiones y gastos bancarios',
   OTROS: 'Otros gastos',
 };
 

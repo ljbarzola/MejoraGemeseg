@@ -14,7 +14,7 @@ import {
 } from '../../services/contabilidad-gastos.service';
 import type { Retencion } from '../../services/contabilidad-retenciones.service';
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, FORMA_PAGO_LABEL, situacionVencimiento, useCatalogosGastos } from '../../utils/gastos';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { AVISO_CONCILIADO, mensajeDe, textoDia } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 import '../../pages/contabilidad/gastos.css';
 
@@ -251,7 +251,7 @@ export default function GastoDetalleModal({
       {deshaciendo && g && (
         <ConfirmDialog
           title="Deshacer pago"
-          message={`Se quitará el pago de ${dinero(deshaciendo.monto)} del ${textoDia(deshaciendo.fecha)}. El saldo del gasto volverá a subir.`}
+          message={`Se quitará el pago de ${dinero(deshaciendo.monto)} del ${textoDia(deshaciendo.fecha)}. El saldo del gasto volverá a subir.${deshaciendo.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer pago"
           danger
           onConfirm={() => { const p = deshaciendo; setDeshaciendo(null); void accion(() => deshacerPagoGasto(p.id), 'Pago deshecho', 'No se pudo deshacer el pago. Inténtalo de nuevo.'); }}

@@ -1040,11 +1040,11 @@ export class FacturacionService implements OnModuleInit {
       .slice(0, 8);
 
     const rangos = [
-      { rango: 'Al dia', test: (d: number | null) => d === null },
+      { rango: 'Al día', test: (d: number | null) => d === null },
       { rango: '1-30', test: (d: number | null) => d !== null && d >= 1 && d <= 30 },
       { rango: '31-60', test: (d: number | null) => d !== null && d >= 31 && d <= 60 },
       { rango: '61-90', test: (d: number | null) => d !== null && d >= 61 && d <= 90 },
-      { rango: 'Mas de 90', test: (d: number | null) => d !== null && d > 90 },
+      { rango: 'Más de 90', test: (d: number | null) => d !== null && d > 90 },
     ];
     const antiguedad = rangos.map((r) => {
       const grupo = conSaldo.filter((e) => r.test(e.diasVencida));

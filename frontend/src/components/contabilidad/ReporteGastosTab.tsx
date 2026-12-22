@@ -10,7 +10,7 @@ import {
   getReporteGastos, getReporteGastosExcel, getResultadoGestion, type ReporteGastos, type ResultadoGestion,
 } from '../../services/contabilidad-gastos.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -48,7 +48,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesActual());
   const [resultado, setResultado] = useState<ResultadoGestion | null>(null);
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'anio', ...rangoDeAtajo('anio') });
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [datos, setDatos] = useState<ReporteGastos | null>(null);
   const [error, setError] = useState('');
   const [bajando, setBajando] = useState(false);
@@ -143,7 +143,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
           <h4 style={{ margin: '4px 0 0' }}>Viáticos y pasajes por viaje</h4>
           <p className="gasto-ayuda" style={{ margin: 0 }}>
             Gastos de «Alimentación y viáticos» y «Pasajes y transporte del personal», sin IVA, agrupados por el viaje o guía que se anotó al registrarlos.
-            {datos.viaticosPasajes && datos.viaticosPasajes.sinViaje > 0 && ` ${datos.viaticosPasajes.sinViaje} comprobante(s) no tienen viaje indicado.`}
+            {datos.viaticosPasajes && datos.viaticosPasajes.sinViaje > 0 && ` ${datos.viaticosPasajes.sinViaje} ${plural(datos.viaticosPasajes.sinViaje, 'comprobante')} no tienen viaje indicado.`}
           </p>
           <Tabla vacio={!datos.viaticosPasajes || datos.viaticosPasajes.viajes.length === 0}
             cabeza={<tr><th>Viaje o guía</th><th style={num}>Comprobantes</th><th style={num}>Viáticos</th><th style={num}>Pasajes</th><th style={num}>Total</th></tr>}>

@@ -154,12 +154,12 @@ export default function EmpresasEmisorasPanel() {
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
               <thead>
                 <tr>
-                  <th style={{ width: 200 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>
-                  <th style={{ width: 130 }}>Línea de servicio <ColumnFilter cf={cf} col="pilar" orden={cf.ordenDe('pilar')} /></th>
-                  <th style={{ width: 130 }}>RUC <ColumnFilter cf={cf} col="ruc" orden={cf.ordenDe('ruc')} /></th>
-                  <th style={{ width: 170 }}>Próxima factura <ColumnFilter cf={cf} col="proxima" orden={cf.ordenDe('proxima')} /></th>
-                  <th style={{ width: 205 }}>Certificado <ColumnFilter cf={cf} col="certificado" orden={cf.ordenDe('certificado')} /></th>
-                  <th style={{ width: 115, textAlign: 'right' }}>Documentos <ColumnFilter cf={cf} col="docs" orden={cf.ordenDe('docs')} /></th>
+                  <th style={{ width: 235 }}>Empresa <ColumnFilter cf={cf} col="empresa" orden={cf.ordenDe('empresa')} /></th>
+                  <th style={{ width: 125 }}>Línea de servicio <ColumnFilter cf={cf} col="pilar" orden={cf.ordenDe('pilar')} /></th>
+                  <th style={{ width: 140 }}>RUC <ColumnFilter cf={cf} col="ruc" orden={cf.ordenDe('ruc')} /></th>
+                  <th style={{ width: 165 }}>Próxima factura <ColumnFilter cf={cf} col="proxima" orden={cf.ordenDe('proxima')} /></th>
+                  <th style={{ width: 185 }}>Certificado <ColumnFilter cf={cf} col="certificado" orden={cf.ordenDe('certificado')} /></th>
+                  <th style={{ width: 120, textAlign: 'right' }}>Documentos <ColumnFilter cf={cf} col="docs" orden={cf.ordenDe('docs')} /></th>
                   <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                   {puedeEscribir && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>

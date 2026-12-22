@@ -2,7 +2,8 @@ import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban } from 'lucide-react';
+import GastoFormModal from '../../components/contabilidad/GastoFormModal';
+import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban, Landmark } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -23,7 +24,7 @@ import {
   confirmarPropuestas, deshacerConciliacion, eliminarExtracto, getExtracto, getExtractos, marcarSinPareja,
   type ExtractoDetalle, type ExtractoResumen, type MovimientoExtracto, type PropuestaPareja,
 } from '../../services/contabilidad.service';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const badge = (texto: string, color: string) => <span className="status-badge" style={{ background: `${color}1f`, color }}>{texto}</span>;
@@ -40,7 +41,8 @@ const COLUMNAS_EXPORTAR = [
 ];
 /** Neto con su signo: «−$2.50» si salió más de lo que entró. */
 const netoTxt = (n: number) => `${n < 0 ? '−' : ''}${dinero(Math.abs(n))}`;
-const flujoTxt = (f: { entro: number; salio: number }) => `Entró ${dinero(f.entro)} · Salió ${dinero(f.salio)}`;
+// El número grande es lo que entró menos lo que salió («neto»); abajo se ven las dos partes.
+const flujoTxt = (f: { entro: number; salio: number }) => `Neto: entró ${dinero(f.entro)} − salió ${dinero(f.salio)}`;
 const textoPareja = (m: MovimientoExtracto) =>
   m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
 
@@ -67,6 +69,7 @@ export default function ConciliacionPage() {
   const [subiendo, setSubiendo] = useState(false);
   const [manual, setManual] = useState<MovimientoExtracto | null>(null);
   const [sinParejaDe, setSinParejaDe] = useState<MovimientoExtracto | null>(null);
+  const [gastoDe, setGastoDe] = useState<MovimientoExtracto | null>(null);
   const [notaSinPareja, setNotaSinPareja] = useState('');
   const [borrando, setBorrando] = useState(false);
   const [porConfirmar, setPorConfirmar] = useState<MovimientoExtracto[] | null>(null);
@@ -136,7 +139,7 @@ export default function ConciliacionPage() {
     setError('');
     try {
       const r = await confirmarPropuestas(detalle.extracto.id, lista.map((m) => ({ movId: m.id, clave: m.propuesta!.clave })));
-      showToast(`${r.confirmados} movimiento(s) conciliado(s)`, r.omitidos.length ? 'info' : 'success');
+      showToast(`${r.confirmados} ${plural(r.confirmados, 'movimiento')} ${plural(r.confirmados, 'conciliado')}`, r.omitidos.length ? 'info' : 'success');
       if (r.omitidos.length) setError(`${r.omitidos.length} no se pudieron conciliar: ${r.omitidos.slice(0, 3).map((o) => o.motivo).join(' ')}`);
       await refrescar();
     } catch (e) {
@@ -191,6 +194,7 @@ export default function ConciliacionPage() {
     const a: RowAction[] = [];
     if (m.estado === 'PENDIENTE') {
       a.push({ label: 'Asignar a mano', icon: <HandCoins size={14} />, onClick: () => setManual(m), hint: m.propuesta ? 'Elegir otro cobro o pago distinto de la propuesta' : undefined });
+      if (m.monto < 0 && puedeEscribir) a.push({ label: 'Registrar como gasto', icon: <Landmark size={14} />, onClick: () => setGastoDe(m), hint: 'Para comisiones y cargos del banco que no están registrados' });
       a.push({ label: 'Marcar sin pareja', icon: <Ban size={14} />, onClick: () => { setNotaSinPareja(''); setSinParejaDe(m); }, hint: 'No corresponde a ningún cobro ni pago registrado' });
     }
     return a;
@@ -236,7 +240,7 @@ export default function ConciliacionPage() {
       ) : (
         <>
           <div style={{ marginTop: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>
+            <div style={{ flex: '0 1 560px', minWidth: 0, maxWidth: '100%' }}>
               <SelectPropio
                 className="filter-select" style={{ width: '100%', minWidth: 'min(560px, 100%)' }}
                 value={extractoUrl ?? ''} onChange={(e) => { setBusqueda(''); setParams({ extracto: e.target.value }, { replace: true }); }}
@@ -257,9 +261,9 @@ export default function ConciliacionPage() {
           {r && (
             <div style={{ marginTop: 16 }}>
               <KpiFila>
-                <Contador titulo={`Conciliado, neto · ${r.conciliado.cantidad} de ${r.movimientos} (${pct}%)`} valor={netoTxt(r.conciliado.neto)} color="#2f855a" detalle={flujoTxt(r.conciliado)} />
-                <Contador titulo={`Pendiente, neto · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
-                <Contador titulo={`Sin pareja, neto · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
+                <Contador titulo={`Conciliado · ${r.conciliado.cantidad} de ${r.movimientos} (${pct}%)`} valor={netoTxt(r.conciliado.neto)} color="#2f855a" detalle={flujoTxt(r.conciliado)} />
+                <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
+                <Contador titulo={`Sin pareja · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
                 <Contador titulo="Entró al banco" valor={dinero(r.creditos)} color="#2b6cb0" detalle="Créditos del estado de cuenta" />
                 <Contador titulo="Salió del banco" valor={dinero(r.debitos)} color="#c53030" detalle="Débitos del estado de cuenta" />
               </KpiFila>
@@ -312,11 +316,11 @@ export default function ConciliacionPage() {
                         </th>
                       )}
                       <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                      <th style={{ width: 170 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
+                      <th style={{ width: 200 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
                       <th style={{ width: 110 }}>Referencia <ColumnFilter cf={cf} col="referencia" orden={cf.ordenDe('referencia')} /></th>
                       <th style={{ width: 115, textAlign: 'right' }}>Monto <ColumnFilter cf={cf} col="monto" orden={cf.ordenDe('monto')} /></th>
                       <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                      <th style={{ width: 260 }}>Coincidencia <ColumnFilter cf={cf} col="pareja" orden={cf.ordenDe('pareja')} /></th>
+                      <th style={{ width: 300 }}>Coincidencia <ColumnFilter cf={cf} col="pareja" orden={cf.ordenDe('pareja')} /></th>
                       {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
@@ -383,6 +387,13 @@ export default function ConciliacionPage() {
           onImportado={(id) => { setSubiendo(false); cargarLista(); setParams({ extracto: String(id) }, { replace: true }); }}
         />
       )}
+      {gastoDe && (
+        <GastoFormModal
+          inicial={{ fecha: gastoDe.fecha.slice(0, 10), descripcion: gastoDe.descripcion.slice(0, 200) || 'Comisión bancaria', categoria: 'COMISIONES_BANCARIAS', subtotal0: Math.abs(gastoDe.monto), referencia: gastoDe.referencia }}
+          onClose={() => setGastoDe(null)}
+          onGuardado={() => { setGastoDe(null); showToast('Gasto registrado: ya aparece como propuesta para este movimiento', 'success'); refrescar(); }}
+        />
+      )}
       {manual && <AsignarManualModal mov={manual} onClose={() => setManual(null)} onHecho={() => { setManual(null); showToast('Movimiento conciliado', 'success'); refrescar(); }} />}
       {sinParejaDe && (
         <ConfirmDialog
@@ -423,10 +434,10 @@ export default function ConciliacionPage() {
           title="Eliminar estado de cuenta"
           message={
             <div>
-              <p style={{ margin: '0 0 8px' }}>Vas a eliminar «{ext.nombre || 'Estado de cuenta'}» con sus <strong>{r?.movimientos ?? 0} movimiento(s)</strong>.</p>
+              <p style={{ margin: '0 0 8px' }}>Vas a eliminar «{ext.nombre || 'Estado de cuenta'}» con sus <strong>{r?.movimientos ?? 0} {plural(r?.movimientos ?? 0, 'movimiento')}</strong>.</p>
               <p style={{ margin: '0 0 8px' }}>Se pierde:{' '}
                 {r && r.conciliado.cantidad + r.sinPareja.cantidad > 0
-                  ? <>las <strong>{r.conciliado.cantidad} conciliación(es)</strong> y las <strong>{r.sinPareja.cantidad} marca(s) «sin pareja»</strong> que ya hiciste (los cobros y pagos quedan libres otra vez).</>
+                  ? <>las <strong>{r.conciliado.cantidad} {plural(r.conciliado.cantidad, 'conciliación')}</strong> y las <strong>{r.sinPareja.cantidad} {plural(r.sinPareja.cantidad, 'marca')} «sin pareja»</strong> que ya hiciste (los cobros y pagos quedan libres otra vez).</>
                   : 'el avance de esta conciliación (aún no confirmaste ninguna).'}
               </p>
               <p style={{ margin: 0 }}>Los cobros y pagos de Contabilidad no se tocan. Podrás volver a importar el archivo.</p>

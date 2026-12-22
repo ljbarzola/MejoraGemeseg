@@ -379,7 +379,7 @@ export default function FacturaFormModal({
               <input inputMode="decimal" className={descMalo ? 'gasto-campo-error' : undefined} value={descValor} onChange={(e) => { if (soloNumero(e.target.value)) setDescValor(e.target.value); }} aria-label="Valor del descuento" style={{ width: 100, textAlign: 'right' }} />
             )}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#c53030' }}><span>Descuento aplicado</span><span style={{ fontFamily: 'monospace' }}>{calc.descuento > 0 ? `−${dinero(calc.descuento)}` : dinero(0)}</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: calc.descuento > 0 ? '#c53030' : undefined }}><span>Descuento aplicado</span><span style={{ fontFamily: 'monospace' }}>{calc.descuento > 0 ? `−${dinero(calc.descuento)}` : dinero(0)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Base imponible</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.base)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>IVA</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.iva)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e2e8f0', paddingTop: 6, fontSize: 15 }}><strong>Total</strong><strong style={{ fontFamily: 'monospace' }}>{dinero(calc.total)}</strong></div>
