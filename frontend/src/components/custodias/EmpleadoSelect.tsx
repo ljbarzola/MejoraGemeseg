@@ -13,6 +13,8 @@ import { usePerm } from '../../contexts/PermissionsContext';
 interface Empleado {
   name: string;
   cedula: string;
+  /** Solo el padrón de RRHH: la cédula de verdad cuando `cedula` es la clave interna («ID-…»). */
+  cedulaReal?: string | null;
   status?: string;
   /** Aún no tiene cédula o documento cargado en RRHH (la cédula llega vacía). */
   sinCedula?: boolean;
@@ -41,6 +43,9 @@ function iniciales(nombre: string): string {
   const palabras = nombre.trim().split(/\s+/).filter(Boolean);
   return ((palabras[0]?.[0] ?? '') + (palabras[1]?.[0] ?? '')).toUpperCase();
 }
+
+/** Lo que se ve como cédula: la real si la hay (RRHH guarda a la persona con una clave interna) o, si no, el documento tal cual. */
+const documentoDe = (e: Empleado) => cedulaMostrable(e.cedulaReal) || cedulaMostrable(e.cedula);
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
 
@@ -179,8 +184,8 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
     const termClave = term.replace(/[^a-z0-9]/g, '');
     return (
       sinTildes(e.name).includes(term) ||
-      (cedulaMostrable(e.cedula) !== '' &&
-        (e.cedula.toLowerCase().includes(term) || (termClave.length >= 3 && e.cedula.toLowerCase().replace(/[^a-z0-9]/g, '').includes(termClave))))
+      (documentoDe(e) !== '' &&
+        (documentoDe(e).toLowerCase().includes(term) || (termClave.length >= 3 && documentoDe(e).toLowerCase().replace(/[^a-z0-9]/g, '').includes(termClave))))
     );
   });
 
@@ -364,7 +369,7 @@ export default function EmpleadoSelect({ label, value, onChange, excludeCedulas 
                 const encabezado = agrupar && (idx === 0 || !!filtered[idx - 1].esCustodio !== !!e.esCustodio)
                   ? (e.esCustodio ? `Custodios (${nCustodios})` : `Otro personal (${filtered.length - nCustodios})`)
                   : null;
-                const documento = cedulaMostrable(e.cedula);
+                const documento = documentoDe(e);
                 const elegido = !!value.nombre && value.nombre.trim().toLowerCase() === e.name.trim().toLowerCase();
                 const resaltada = idx === activo;
                 return (

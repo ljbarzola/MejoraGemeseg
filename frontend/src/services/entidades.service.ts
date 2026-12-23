@@ -197,6 +197,8 @@ export interface GuardiaPadron {
    */
   nombreSeparadoExacto: boolean;
   cedula: string;
+  /** Cédula de verdad: `cedula` es la clave interna con la que RRHH guarda su ficha (puede ser «ID-…») y no se muestra. */
+  cedulaReal?: string | null;
   lastSyncAt: string | null;
   /** true = la creó Operaciones desde un viaje y todavía no tiene carpeta en Drive. */
   sinCarpeta?: boolean;

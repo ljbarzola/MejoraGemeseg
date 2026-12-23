@@ -43,6 +43,17 @@ export function DuracionRequisitoField({
   onDuracionUnidadChange: (v: DuracionUnidad) => void;
 }) {
   const ayudaStyle: CSSProperties = { fontSize: '0.76rem', color: '#718096', lineHeight: 1.45 };
+  // Un número negativo (o con signos) no se guarda: se rechaza con un aviso en vez de quitarle el signo en silencio.
+  const [aviso, setAviso] = useState('');
+  const alEscribir = (texto: string) => {
+    if (/^\s*-/.test(texto)) {
+      setAviso('El tiempo de vencimiento no puede ser negativo. Escribe un número como 6.');
+      onDuracionValorChange('');
+      return;
+    }
+    setAviso(/[^\d]/.test(texto) ? 'Escribe solo números enteros (por ejemplo 6).' : '');
+    onDuracionValorChange(texto.replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
+  };
 
   return (
     <div className="form-group" style={{ margin: 0, maxWidth: '460px' }}>
@@ -56,7 +67,8 @@ export function DuracionRequisitoField({
           placeholder="Sin vencimiento"
           aria-label="Cada cuánto vence"
           value={duracionValor}
-          onChange={(e) => onDuracionValorChange(e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, ''))}
+          onChange={(e) => alEscribir(e.target.value)}
+          aria-invalid={!!aviso}
           style={{ width: '170px', flex: 'none' }}
         />
         <select value={duracionUnidad} onChange={(e) => onDuracionUnidadChange(e.target.value as DuracionUnidad)} style={{ flex: 1, minWidth: 0 }}>
@@ -65,6 +77,7 @@ export function DuracionRequisitoField({
           <option value="ANIOS">Años</option>
         </select>
       </div>
+      {aviso && <span role="alert" style={{ ...ayudaStyle, color: '#c53030', fontWeight: 600 }}>{aviso}</span>}
       <span style={ayudaStyle}>
         Escribe un número si el documento vence (ej. 6 meses). Déjalo vacío si no vence. Cuándo se avisa se configura en
         Configuración → Avisos de vencimientos.
@@ -350,7 +363,7 @@ export default function RequisitosGeneralesPanel() {
       {confirmandoQuitarRequisito != null && (
         <ConfirmDialog
           title="Quitar requisito"
-          message="¿Quitar este requisito?"
+          message={`¿Quitar el requisito «${requisitos.find((r) => r.id === confirmandoQuitarRequisito)?.nombre ?? 'seleccionado'}»?`}
           confirmLabel="Quitar"
           danger
           onConfirm={confirmarQuitarRequisito}

@@ -423,6 +423,14 @@ export default function PersonaPadronModal({
     SECCIONES.forEach((s) => { const el = document.getElementById(s.id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, [fichaLista]);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // En el celular las pestañas se deslizan: la activa se acerca sola (solo dentro de la barra, sin mover la ficha).
+    const nav = navRef.current;
+    const boton = nav?.querySelector<HTMLElement>('button.activa');
+    if (!nav || !boton || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: boton.offsetLeft - (nav.clientWidth - boton.offsetWidth) / 2, behavior: 'smooth' });
+  }, [seccionActiva]);
   const irA = (id: string) => { setSeccionActiva(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const carpeta = persona?.carpeta;
@@ -466,7 +474,7 @@ export default function PersonaPadronModal({
         )}
       </div>
 
-      <nav className="ficha-nav" aria-label="Secciones de la ficha">
+      <nav className="ficha-nav" ref={navRef} aria-label="Secciones de la ficha">
         {SECCIONES.map((s) => (
           <button key={s.id} type="button" className={seccionActiva === s.id ? 'activa' : ''} aria-current={seccionActiva === s.id ? 'true' : undefined} onClick={() => irA(s.id)}>{s.texto}</button>
         ))}

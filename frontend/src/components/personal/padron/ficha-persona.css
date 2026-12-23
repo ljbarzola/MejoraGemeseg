@@ -119,9 +119,10 @@
 @media (max-width: 760px) {
   .ficha-formacion, .ficha-reent, .ficha-docs ul { grid-template-columns: 1fr; }
   .ficha-alertas { display: none; }
-  /* Las pestañas de la ficha pasan a varias líneas en vez de cortarse: «Documentos» siempre se ve. */
-  .ficha-nav { flex-wrap: wrap; overflow: visible; gap: 2px 4px; }
-  .ficha-nav button { padding: 6px 12px; }
+  /* Las pestañas de la ficha van en UNA línea que se desliza de lado (ocupaban 4 líneas); la activa se mantiene a la vista. */
+  .ficha-nav { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .ficha-nav::-webkit-scrollbar { display: none; }
+  .ficha-nav button { padding: 6px 12px; flex: 0 0 auto; white-space: nowrap; }
   /* El nombre completo, en dos líneas si hace falta (antes terminaba en «ACEVEDO ZAMBRA…»). */
   .ficha-cabecera-datos h4 { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 }

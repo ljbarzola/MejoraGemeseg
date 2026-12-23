@@ -88,8 +88,15 @@ const AttachmentSection = forwardRef<AttachmentSectionHandle, {
           <div key={a.key} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 0' }}>
             <a href={a.url} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.85rem', flex: 1 }}>{a.name || a.url}</a>
             {canEdit && (
-              <button type="button" onClick={() => onRemove(a.key)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#cbd5e0' }}>
-                <Trash2 size={14} />
+              <button
+                type="button"
+                className="btn-secondary icon-btn"
+                onClick={() => onRemove(a.key)}
+                title="Quitar este adjunto"
+                aria-label={`Quitar el adjunto ${a.name || 'sin nombre'}`}
+                style={{ color: '#c53030', flex: 'none' }}
+              >
+                <Trash2 size={15} />
               </button>
             )}
           </div>
@@ -121,7 +128,7 @@ const COLUMNAS = [
   { key: 'estado', label: 'Estado' },
 ];
 const COLUMNAS_POR_DEFECTO = ['tipo', 'fecha', 'estado'];
-const ANCHO_COLUMNA: Record<string, number> = { tipo: 190, fecha: 140, estado: 130 };
+const ANCHO_COLUMNA: Record<string, number> = { tipo: 190, fecha: 170, estado: 130 };
 
 export default function TrainingsPage() {
   const { canWrite } = usePerm();
@@ -349,7 +356,8 @@ export default function TrainingsPage() {
         name: form.name.trim(),
         type: form.type === 'OTRO' ? form.customType.trim() : form.type,
         description: form.description,
-        dueDate: form.dueDate || undefined,
+        // Al editar, una fecha vacía se manda como null para BORRAR la que había (undefined la dejaría igual).
+        dueDate: form.dueDate || (editingTraining ? null : undefined),
         isAnnualPlan: form.isAnnualPlan,
       };
       const pendingDocUrl = docsAttachmentRef.current?.getPendingUrl() || '';
@@ -417,7 +425,7 @@ export default function TrainingsPage() {
       creadaRef.current = null;
       setShowModal(false);
       setAviso(guardada!.carpetaPendiente
-        ? { tipo: 'carpeta', texto: `La capacitación «${guardada!.name}» quedó guardada, pero no se pudo crear su carpeta en Drive. Puedes reintentarlo desde «⋯ → Crear carpeta en Drive» en su fila.` }
+        ? { tipo: 'carpeta', texto: `La capacitación «${guardada!.name}» quedó guardada, pero no se pudo crear su carpeta en Drive. Puedes reintentarlo desde el menú de tres puntos de su fila, con «Crear carpeta en Drive».` }
         : null);
       load();
     } catch (err: any) {

@@ -73,8 +73,9 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
   .modal-actions.cand-acciones button { padding: 7px 8px; font-size: 0.8rem; gap: 4px; }
   .modal-actions.cand-acciones .cand-contratar { order: 1; }
   .modal-actions.cand-acciones .cand-descartar { order: 2; }
-  .modal-actions.cand-acciones .cand-carpeta { order: 3; display: flex; gap: 6px; align-items: stretch; }
+  .modal-actions.cand-acciones .cand-carpeta { order: 3; display: flex; gap: 6px; align-items: stretch; flex: 1 1 100%; }
   .modal-actions.cand-acciones .cand-carpeta > .auth-btn { flex: 1 1 auto; }
+  .modal-actions.cand-acciones .cand-carpeta > button:not(.auth-btn) { flex: 0 0 auto; white-space: nowrap; }
   .modal-actions.cand-acciones > button.btn-secondary:not(.cand-contratar):not(.cand-descartar) { order: 4; }
   .vac-estado { width: 100%; flex: 1 1 100%; }
   .vac-dos > .form-group { flex: 1 1 100% !important; }

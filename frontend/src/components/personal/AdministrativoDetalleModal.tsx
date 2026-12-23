@@ -157,11 +157,12 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Building2 size={17} /> {employee.employeeName}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {/* El nombre completo, en varias líneas si hace falta (en el celular se cortaba). */}
+            <h3 style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
+              <Building2 size={17} style={{ flexShrink: 0, marginTop: 3 }} /> <span style={{ minWidth: 0 }}>{employee.employeeName}</span>
             </h3>
-            <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {employee.puesto || 'Sin puesto'}
               <span className="status-badge" style={{ background: activo ? '#c6f6d5' : '#fed7d7', color: activo ? '#276749' : '#c53030', fontSize: '0.68rem' }}>
                 Activo: {activo ? 'Sí' : 'No'}
@@ -188,7 +189,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
                 <SeccionCard
                   icon={<User size={14} />}
                   title="Datos generales"
-                  subtitle="La cédula queda vacía hasta que la escribas."
+                  subtitle={cedulaIngresada ? undefined : 'Esta persona aún no tiene cédula: queda vacía hasta que la escribas.'}
                   action={
                     <button type="button" className="btn-secondary" style={{ fontSize: '0.75rem', padding: '5px 10px', display: 'flex', alignItems: 'center', gap: '5px' }} onClick={() => setShowConfigModal(true)}>
                       <Settings2 size={13} /> Configurar campos

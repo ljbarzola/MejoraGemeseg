@@ -488,7 +488,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     if (modoOperaciones) {
       // En el modo Operaciones el padrón viejo ya dice si salió (no se piden las salidas de RRHH).
       return guardias.map((g) => {
-        const cedulaTexto = cedulaVisible(g.cedula);
+        const cedulaTexto = cedulaVisible(g.cedulaReal || g.cedula);
         return { ...g, cedulaTexto, sinCedula: cedulaTexto === 'Sin cédula', asignacion: null, entidad: null, ubic: null, fuera: !!g.fuera, sinCarpeta: !!g.sinCarpeta };
       });
     }
@@ -624,7 +624,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   ], { inicial: filtrosIniciales });
 
   const filtered = cf.filas.filter((r) =>
-    r.name.toLowerCase().includes(search.toLowerCase()) || (!r.sinCedula && r.cedula.includes(search)));
+    r.name.toLowerCase().includes(search.toLowerCase()) || (!r.sinCedula && r.cedulaTexto.includes(search.trim())));
   const hayFiltros = !!search || cf.hayFiltros;
   // La cifra «Reentrenamiento vencido o por vencer» es un atajo al filtro de esa columna.
   const filtroReent = cf.filtro('entrenamiento');

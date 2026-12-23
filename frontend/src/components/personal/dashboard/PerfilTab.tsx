@@ -40,6 +40,9 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
   const sinSexo = r.personas - conSexo;
   const sinEdad = r.personas - r.conEdad;
   const sinAntig = r.personas - r.conAntiguedad;
+  // Una cifra calculada con el dato de menos del 80 % de las personas sale en gris (no es una cifra firme); el detalle dice cuántas tienen dato.
+  const GRIS = '#718096';
+  const pocoDato = (conDato: number) => r.personas > 0 && conDato < r.personas * 0.8;
   const { mes: mesRot, previo, delta } = variacionRotacion(perfil.movimientos.meses);
 
   const tituloPersonas = estado === 'inactivos' ? 'Personas que salieron' : estado === 'todos' ? 'Personas' : 'Personal activo';
@@ -49,11 +52,11 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
       <KpiFila className="rd-kpis">
         <Contador titulo={tituloPersonas} valor={r.personas} color={AZUL}
           detalle={estado === 'activos' ? `${r.inactivos} ya salieron` : `${r.activos} activos · ${r.inactivos} inactivos`} onClick={() => abrirFiltradas('Todas las personas', base)} />
-        <Contador titulo="Mujeres" valor={conSexo > 0 ? pctDe(r.mujeres, conSexo) : '—'} color={MORADO}
+        <Contador titulo="Mujeres" valor={conSexo > 0 ? pctDe(r.mujeres, conSexo) : '—'} color={pocoDato(conSexo) ? GRIS : MORADO}
           detalle={`${r.mujeres} de ${conSexo} con dato${sinSexo > 0 ? ` · ${sinSexo} sin dato` : ''}`} onClick={() => abrirTarjeta('sexo', 'Femenino')} />
-        <Contador titulo="Edad promedio" valor={r.edadPromedio === null ? '—' : `${num1(r.edadPromedio)} años`} color={AZUL}
+        <Contador titulo="Edad promedio" valor={r.edadPromedio === null ? '—' : `${num1(r.edadPromedio)} años`} color={pocoDato(r.conEdad) ? GRIS : AZUL}
           detalle={sinEdad > 0 ? `${r.conEdad} con dato · ${sinEdad} sin dato` : 'Todas con dato'} onClick={sinEdad > 0 ? () => abrirTarjeta('edad', SIN_DATO) : undefined} />
-        <Contador titulo="Antigüedad promedio" valor={r.antiguedadPromedioMeses === null ? '—' : `${num1(r.antiguedadPromedioMeses / 12)} años`} color={AZUL}
+        <Contador titulo="Antigüedad promedio" valor={r.antiguedadPromedioMeses === null ? '—' : `${num1(r.antiguedadPromedioMeses / 12)} años`} color={pocoDato(r.conAntiguedad) ? GRIS : AZUL}
           detalle={sinAntig > 0 ? `${sinAntig} sin fecha de ingreso` : 'Desde el ingreso vigente'} onClick={sinAntig > 0 ? () => abrirTarjeta('antiguedad', SIN_DATO) : undefined} />
         <Contador titulo={mesRot ? `Rotación de ${mesLegible(mesRot.mes).split(' de ')[0]}${mesRot.mes === mesActual() ? ' (en curso)' : ''}` : 'Rotación del mes'}
           valor={<span className="rd-kpi-rot">{mesRot?.rotacionNeta === null || !mesRot ? '—' : `${num1(mesRot.rotacionNeta)}%`}{mesRot?.mes === mesActual() && previo && previo.rotacionNeta !== null
@@ -70,6 +73,7 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
       </div>
       {ayuda && (
         <div className="rd-ayuda">
+          <p><strong>Cifras en gris</strong>: Mujeres, Edad promedio y Antigüedad promedio salen en gris cuando se tiene el dato de menos del 80 % de las personas; el detalle de la tarjeta dice cuántas tienen dato.</p>
           <p><strong>Edad</strong> = años cumplidos hoy, desde la fecha de nacimiento de la ficha. Quien no la tiene sale en «Sin dato».</p>
           <p><strong>Antigüedad</strong> = tiempo desde la fecha de ingreso del <strong>periodo vigente</strong>. Si la persona salió y volvió, la antigüedad empieza en su reingreso (los periodos anteriores se ven en su ficha). Quien ya salió cuenta hasta su fecha de salida.</p>
           <p><strong>Provincia de trabajo, entidad y puesto</strong> = los de su puesto en un contrato activo de Operaciones (o, sin puesto, su asignación de RRHH). Quien trabaja en varios puestos cuenta en cada uno, así que entidad y puesto pueden sumar más que las personas.</p>

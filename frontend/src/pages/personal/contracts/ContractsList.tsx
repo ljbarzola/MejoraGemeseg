@@ -15,6 +15,11 @@ import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
+
+// La cédula que se ve: la del padrón cuando el documento se guardó con la clave interna de la persona (documentos antiguos).
+const cedulaDoc = (c: { cedula?: string | null; cedulaReal?: string | null }) => cedulaVisible(c.cedulaReal || c.cedula);
 
 // Cómo se llama cada estado de un documento generado (lo que se ve en la tabla y en el filtro).
 const ESTADO_DOCUMENTO: Record<string, string> = {
@@ -38,6 +43,7 @@ const ANCHO_COLUMNA: Record<string, number> = { cedula: 140, plantilla: 240, est
 
 export default function ContractsList() {
   const navigate = useNavigate();
+  const esCelular = useEsCelular();
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('RRHH');
   const [contracts, setContracts] = useState<any[]>([]);
@@ -80,7 +86,7 @@ export default function ContractsList() {
   // Los filtros viven en la cabecera de cada columna de «Documentos generados» (useColumnFilters).
   const cf = useColumnFilters<any>(contracts, [
     { key: 'guardia', etiqueta: 'Guardia', tipo: 'texto', getValue: (c) => c.nombreGuardia },
-    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
+    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaDoc(c) },
     { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'valores', vacio: 'Sin plantilla', getValues: (c) => c.template?.name },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_DOCUMENTO),
@@ -96,7 +102,7 @@ export default function ContractsList() {
   const [busqueda, setBusqueda] = useState('');
   const textoBusqueda = busqueda.trim().toLowerCase();
   const filas = textoBusqueda
-    ? cf.filas.filter((c) => `${c.nombreGuardia || ''} ${cedulaVisible(c.cedula)} ${c.template?.name || ''}`.toLowerCase().includes(textoBusqueda))
+    ? cf.filas.filter((c) => `${c.nombreGuardia || ''} ${cedulaDoc(c)} ${c.template?.name || ''}`.toLowerCase().includes(textoBusqueda))
     : cf.filas;
   const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
 
@@ -194,7 +200,7 @@ export default function ContractsList() {
         <h3 style={{ marginBottom: '12px' }}>Documentos Generados</h3>
         {!loading && contracts.length > 0 && (
           <>
-            <div className="filter-bar">
+            <div className="filter-bar filter-bar--lista">
               <div className="filter-bar-fields">
                 <input
                   type="text"
@@ -224,6 +230,44 @@ export default function ContractsList() {
           <div className="loading-state">Cargando...</div>
         ) : contracts.length === 0 ? (
           <div className="empty-state">No hay documentos generados todavía.</div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filas.length === 0 && <div className="empty-state">No hay documentos que coincidan con la búsqueda o los filtros.</div>}
+            {filas.map((c) => (
+              <article key={c.id} className="lista-tarjeta">
+                <div className="lista-tarjeta-cab">
+                  <div className="lista-tarjeta-titulo">
+                    <div className="lista-tarjeta-nombre">{c.nombreGuardia}</div>
+                    <div className="lista-tarjeta-sub">{c.template?.name}</div>
+                  </div>
+                  <span className="status-badge" style={{ backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5', color: c.status === 'DRAFT' ? '#975a16' : '#276749' }}>
+                    {ESTADO_DOCUMENTO[c.status as string] || c.status}
+                  </span>
+                </div>
+                <dl className="lista-tarjeta-datos">
+                  <div className="lista-tarjeta-par"><dt>Cédula</dt><dd style={{ fontFamily: 'monospace' }}>{cedulaDoc(c)}</dd></div>
+                  <div className="lista-tarjeta-par"><dt>Fecha</dt><dd>{fechaDia(c.createdAt)}</dd></div>
+                </dl>
+                <div className="lista-tarjeta-acciones">
+                  {c.generatedUrl && (
+                    <a href={resolveContractFileUrl(c.generatedUrl)} target="_blank" rel="noopener noreferrer" className="auth-btn" style={{ padding: '8px 16px', textDecoration: 'none' }}>Ver PDF</a>
+                  )}
+                  {puedeEscribir && (
+                    <button
+                      type="button"
+                      className="btn-secondary icon-btn"
+                      style={{ color: '#c53030' }}
+                      title="Eliminar documento"
+                      aria-label={`Eliminar documento de ${c.nombreGuardia}`}
+                      onClick={() => { setDeleteTemplateError(''); setConfirmandoEliminarDocumento({ id: c.id, nombre: c.nombreGuardia }); }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
             <table
@@ -252,7 +296,7 @@ export default function ContractsList() {
                     <td style={{ fontWeight: 600 }}>{c.nombreGuardia}</td>
                     {visibles.map((k) => {
                       switch (k) {
-                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace' }}>{cedulaVisible(c.cedula)}</td>;
+                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace' }}>{cedulaDoc(c)}</td>;
                         case 'plantilla': return <td key={k}>{c.template?.name}</td>;
                         case 'estado': return (
                           <td key={k}>

@@ -130,3 +130,11 @@ export function estadoEntrenamiento(vence?: string | null, hoy: string = hoyEcua
 
 /** Campos de la ficha que ya no se piden (2026-12-14): «Puesto formal» y «Horario» ahora salen del cargo y del turno del puesto. */
 export const CAMPOS_FICHA_RETIRADOS = ['puesto_formal', 'horario'];
+
+/** El contrato que Contratación Pública cargó como relleno se llama «POR COMPLETAR - <cliente>»: se lee como una frase y no como un código. */
+export function contratoLegible(contrato?: string | null): string {
+  const c = (contrato ?? '').trim();
+  const m = /^por completar\s*(?:-\s*(.*))?$/i.exec(c);
+  if (!m) return c;
+  return 'Por registrar';
+}

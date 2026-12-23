@@ -496,6 +496,33 @@ function aplicarRevisiones(
   };
 }
 
+/**
+ * La lista de documentos del expediente SIEMPRE sale de la vacante a la que postuló (la que está en la pestaña Vacantes), no de la
+ * copia que el candidato trae guardada de la última sincronización: si la vacante cambió después (o la copia es vieja), «faltan»,
+ * el porcentaje y «Listo para contratar» se calculaban sobre otros documentos. Si la vacante ya no existe se deja la copia.
+ * Los archivos que el candidato ya subió se conservan por nombre; las revisiones se aplican al abrir el expediente.
+ */
+function alinearConVacante(c: Candidate, vacantes: JobPosition[]): Candidate {
+  const vacante = vacantes.find((v) => v.puesto === c.puestoAplicado);
+  if (!vacante) return c;
+  const pedidos = vacante.archivosRequeridos || [];
+  const actuales = c.archivosRequeridos || [];
+  const igual = pedidos.length === actuales.length && pedidos.every((r, i) => r.nombre === actuales[i].nombre && (r.obligatorio !== false) === (actuales[i].obligatorio !== false));
+  if (igual) return c;
+  const base: Candidate = { ...c, archivosRequeridos: pedidos, camposRequeridos: c.camposRequeridos };
+  if (pedidos.length === 0) {
+    return { ...base, slots: [], archivosRequeridosCount: 0, archivosSubidosCount: 0, completitudPercent: 100, documentosRechazados: 0, documentosPendientesRevision: 0 };
+  }
+  const slots = pedidos.map((req) => {
+    const previo = (c.slots || []).find((s) => s.nombre === req.nombre);
+    const archivo = previo?.driveFileId
+      ? c.archivosSubidosList.find((f) => f.id === previo.driveFileId)
+      : c.archivosSubidosList.find((f) => f.name.toLowerCase().includes(req.nombre.toLowerCase()));
+    return { nombre: req.nombre, obligatorio: req.obligatorio !== false, driveFileId: archivo?.id ?? null, nombreDeclarado: previo?.nombreDeclarado ?? null };
+  });
+  return aplicarRevisiones({ ...base, slots }, []);
+}
+
 function documentosQueImpidenContratar(
   candidato: Candidate,
   reviews: { driveFileId?: string | null; status: string }[],
@@ -981,7 +1008,7 @@ export default function ReclutamientoPage() {
   // Postulantes ya sincronizados que apuntan a esta vacante, para avisar en el
   // diálogo. Solo cuenta lo que se trajo en la última sincronización.
   const contarCandidatosDe = (vacante: JobPosition) =>
-    candidatos.filter((c) => c.puestoAplicado === vacante.puesto).length;
+    candidatosAlineados.filter((c) => c.puestoAplicado === vacante.puesto).length;
 
   const openCandidateModal = (c: Candidate) => {
     setSelectedCandidate(c);
@@ -989,7 +1016,11 @@ export default function ReclutamientoPage() {
     setReviewError('');
     setLoadingReviews(true);
     getDocumentReviews(c.cedula)
-      .then((reviews: any[]) => setCandidateReviews(reviews || []))
+      .then((reviews: any[]) => {
+        setCandidateReviews(reviews || []);
+        // Con las revisiones ya conocidas, los números del expediente (faltan, % y «Listo») salen de la lista de la vacante.
+        setSelectedCandidate((prev) => (prev && prev.id === c.id ? aplicarRevisiones(prev, reviews || []) : prev));
+      })
       .catch(() => setCandidateReviews([]))
       .finally(() => setLoadingReviews(false));
     obtenerRevisionArchivos(c.id)
@@ -1023,7 +1054,7 @@ export default function ReclutamientoPage() {
       setRejectTarget(null);
       setCandidatos((prev) => {
         const next = prev.map((c) =>
-          c.id === selectedCandidate.id ? aplicarRevisiones(c, reviews || []) : c,
+          c.id === selectedCandidate.id ? aplicarRevisiones(alinearConVacante(c, puestos), reviews || []) : c,
         );
         guardarCandidatos(next);
         return next;
@@ -1046,7 +1077,7 @@ export default function ReclutamientoPage() {
         setCandidatos(candRes.candidatos);
         setUltimaSincronizacion(guardarCacheSincronizacion(candRes.candidatos));
         setSelectedCandidate((prev) =>
-          prev ? candRes.candidatos.find((c: Candidate) => c.id === prev.id) || prev : prev,
+          prev ? alinearConVacante(candRes.candidatos.find((c: Candidate) => c.id === prev.id) || prev, puestos) : prev,
         );
       }
     } catch {
@@ -1205,14 +1236,16 @@ export default function ReclutamientoPage() {
 
   // Los filtros viven en la cabecera de cada columna de «Candidatos postulados» (useColumnFilters);
   // el buscador general se suma después.
-  const candidatosActivos = useMemo(() => candidatos.filter((c) => !descartados[c.id]), [candidatos, descartados]);
-  const candidatosDescartados = useMemo(() => candidatos.filter((c) => !!descartados[c.id]), [candidatos, descartados]);
+  // Cada candidato se ve con los documentos que pide SU vacante de ahora (ver alinearConVacante).
+  const candidatosAlineados = useMemo(() => candidatos.map((c) => alinearConVacante(c, puestos)), [candidatos, puestos]);
+  const candidatosActivos = useMemo(() => candidatosAlineados.filter((c) => !descartados[c.id]), [candidatosAlineados, descartados]);
+  const candidatosDescartados = useMemo(() => candidatosAlineados.filter((c) => !!descartados[c.id]), [candidatosAlineados, descartados]);
   const candidatosVista = verDescartados ? candidatosDescartados : candidatosActivos;
   const cf = useColumnFilters<Candidate>(candidatosVista, [
     { key: 'candidato', etiqueta: 'Candidato', tipo: 'texto', getValue: (c) => c.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
     { key: 'puesto', etiqueta: 'Vacante', tipo: 'valores', vacio: 'Sin vacante', getValues: (c) => c.puestoAplicado },
-    { key: 'documentos', etiqueta: 'Documentos (% completo)', tipo: 'numero', getValue: (c) => c.completitudPercent, formato: (n) => `${n}%` },
+    { key: 'documentos', etiqueta: 'Documentos (% completo)', tipo: 'numero', getValue: (c) => (c.archivosRequeridosCount ? c.completitudPercent : 100), formato: (n) => `${n}%` },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['RECHAZADOS', 'POR_REVISAR', 'COMPLETO', 'SIN_ESTADO'],
       getValues: (c) => (
@@ -1533,7 +1566,7 @@ export default function ReclutamientoPage() {
                     <EstadoCandidato c={c} descartado={!!descartados[c.id]} />
                   </div>
                   <dl className="lista-tarjeta-datos">
-                    <div className="lista-tarjeta-par"><dt>Documentos</dt><dd>{c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Documentos</dt><dd>{c.archivosRequeridosCount ? `${c.archivosSubidosCount}/${c.archivosRequeridosCount}` : 'No requiere'}</dd></div>
                     <div className="lista-tarjeta-par"><dt>Qué sigue</dt><dd style={{ color: paso.color, fontWeight: 600 }}>{paso.texto}</dd></div>
                   </dl>
                   <div className="lista-tarjeta-acciones">
@@ -1591,14 +1624,14 @@ export default function ReclutamientoPage() {
                               <div style={{ flex: 1, background: '#e2e8f0', height: '8px', borderRadius: '4px', overflow: 'hidden', minWidth: '50px' }}>
                                 <div
                                   style={{
-                                    width: `${c.completitudPercent}%`,
-                                    background: c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
+                                    width: `${c.archivosRequeridosCount ? c.completitudPercent : 100}%`,
+                                    background: !c.archivosRequeridosCount || c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
                                     height: '100%',
                                   }}
                                 />
                               </div>
                               <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--azul-oscuro)', whiteSpace: 'nowrap' }}>
-                                {c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}
+                                {c.archivosRequeridosCount ? `${c.archivosSubidosCount}/${c.archivosRequeridosCount}` : 'No requiere'}
                               </span>
                             </div>
                           </td>
@@ -1848,7 +1881,7 @@ export default function ReclutamientoPage() {
                     <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Esta vacante no pide documentos.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
+                      <div style={{ display: esCelular ? 'none' : 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
                         <span>Archivo</span>
                         <span>Subido</span>
                         <span>Revisión</span>
@@ -1871,17 +1904,17 @@ export default function ReclutamientoPage() {
                         const esObligatorio = req.obligatorio !== false;
                         return (
                           <div key={req.nombre} style={{ padding: '10px 12px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', alignItems: 'center' }}>
-                              <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: esCelular ? 'auto 1fr' : '1fr 84px 120px', gap: '10px', alignItems: 'center' }}>
+                              <div style={{ minWidth: 0, ...(esCelular ? { gridColumn: '1 / -1' } : {}) }}>
                                 <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>
                                   {req.nombre}
                                   {esObligatorio && <span style={{ color: '#c53030', marginLeft: '3px' }}>*</span>}
                                   {!esObligatorio && <span style={{ color: '#a0aec0', fontWeight: 400, fontSize: '0.72rem', marginLeft: '4px' }}>(opcional)</span>}
                                 </div>
                                 {file ? (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: '#718096', marginTop: '2px', minWidth: 0 }} title={file.name}>
-                                    <FileText size={11} style={{ flexShrink: 0 }} />
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
+                                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px', fontSize: '0.72rem', color: '#718096', marginTop: '2px', minWidth: 0 }} title={file.name}>
+                                    <FileText size={11} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{file.name}</span>
                                   </div>
                                 ) : slot?.nombreDeclarado ? (
                                   <div style={{ fontSize: '0.72rem', color: '#975a16', marginTop: '2px' }} title={slot.nombreDeclarado}>
@@ -2053,7 +2086,7 @@ export default function ReclutamientoPage() {
                 >
                   <FolderOpen size={16} /> Ver carpeta en Drive
                 </button>
-                <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" />
+                <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" etiqueta="Copiar enlace" />
               </div>
             </div>
           </div>

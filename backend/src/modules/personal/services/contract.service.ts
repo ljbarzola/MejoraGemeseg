@@ -1342,11 +1342,15 @@ export class ContractService {
   }
 
   async getContracts(companyId: number) {
-    return this.prisma.contract.findMany({
+    const contratos = await this.prisma.contract.findMany({
       where: { companyId },
       include: { template: { select: { id: true, name: true, type: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    // Un documento antiguo se guardó con la clave interna de la persona («ID-…»): la cédula de verdad se lee del padrón
+    // al mostrarlo (el documento ya generado no se toca).
+    const datos = await datosPadronPorClave(this.prisma, companyId, contratos.map((c) => c.cedula));
+    return contratos.map((c) => ({ ...c, cedulaReal: datos.get(c.cedula)?.cedulaReal ?? null }));
   }
 
   async updateContract(id: number, data: any, companyId: number) {

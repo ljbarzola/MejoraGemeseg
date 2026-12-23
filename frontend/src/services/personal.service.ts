@@ -146,9 +146,9 @@ export const TRAINING_TYPES: { value: string; label: string }[] = [
 ];
 
 export const getTrainings = (): Promise<Training[]> => api.get('/personal/trainings').then(r => r.data);
-export const createTraining = (data: { name: string; type?: string; description?: string; dueDate?: string; isAnnualPlan?: boolean } & CarpetaDecision): Promise<Training> =>
+export const createTraining = (data: { name: string; type?: string; description?: string; dueDate?: string | null; isAnnualPlan?: boolean } & CarpetaDecision): Promise<Training> =>
   api.post('/personal/trainings', data).then(r => r.data);
-export const updateTraining = (id: number, data: Partial<{ name: string; type: string; description: string; dueDate: string; isAnnualPlan: boolean }> & CarpetaDecision): Promise<Training> =>
+export const updateTraining = (id: number, data: Partial<{ name: string; type: string; description: string; dueDate: string | null; isAnnualPlan: boolean }> & CarpetaDecision): Promise<Training> =>
   api.patch(`/personal/trainings/${id}`, data).then(r => r.data);
 /** Reintenta crear la carpeta de Drive de una capacitación que quedó sin ella. */
 export const crearCarpetaCapacitacion = (id: number): Promise<Training> =>

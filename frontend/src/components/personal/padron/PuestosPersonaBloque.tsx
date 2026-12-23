@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
 import DateInput from '../../common/DateInput';
-import { diaLegible, hoyEcuador } from './fechas';
+import { contratoLegible, diaLegible, hoyEcuador } from './fechas';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import { useEsCelular } from '../../../hooks/useEsCelular';
 import '../../../styles/lista-tarjetas.css';
@@ -163,7 +163,7 @@ export default function PuestosPersonaBloque({
                   </div>
                 </div>
                 <dl className="lista-tarjeta-datos">
-                  <div className="lista-tarjeta-par"><dt>Contrato</dt><dd>{p.contrato || '—'}</dd></div>
+                  <div className="lista-tarjeta-par"><dt>Contrato</dt><dd>{contratoLegible(p.contrato) || '—'}</dd></div>
                 </dl>
                 {puedeEditar && (
                   <div className="lista-tarjeta-acciones">
@@ -185,7 +185,7 @@ export default function PuestosPersonaBloque({
               {puestos.map((p) => (
                 <tr key={p.asignacionId}>
                   <td><span className="truncate" title={p.entidad}>{p.entidad}</span></td>
-                  <td><span className="truncate" title={p.contrato}>{p.contrato}</span></td>
+                  <td><span className="truncate" title={contratoLegible(p.contrato)}>{contratoLegible(p.contrato)}</span></td>
                   <td><span className="truncate" title={p.puesto}>{p.puesto}</span></td>
                   {puedeEditar && (
                     <td className="col-acciones">
@@ -221,7 +221,7 @@ export default function PuestosPersonaBloque({
                 <label htmlFor="asignar-contrato">Contrato</label>
                 <select id="asignar-contrato" value={contratoId} disabled={!entidadId} onChange={(e) => { setContratoId(e.target.value); setPuestoId(''); }}>
                   <option value="">{entidadId ? 'Elige el contrato…' : 'Primero la entidad'}</option>
-                  {contratos.map(([id, numero]) => <option key={id} value={id}>{numero}</option>)}
+                  {contratos.map(([id, numero]) => <option key={id} value={id}>{contratoLegible(numero)}</option>)}
                 </select>
               </div>
               <div className="form-group" style={{ margin: 0 }}>

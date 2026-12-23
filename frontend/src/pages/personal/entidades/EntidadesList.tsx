@@ -43,7 +43,7 @@ const COLUMNAS = [
   { key: 'requisitos', label: 'Requisitos específicos' },
 ];
 const COLUMNAS_POR_DEFECTO = ['catalogo', 'tipo', 'estado', 'requisitos'];
-const ANCHO_COLUMNA: Record<string, number> = { catalogo: 215, tipo: 120, estado: 125, requisitos: 250 };
+const ANCHO_COLUMNA: Record<string, number> = { catalogo: 185, tipo: 110, estado: 120, requisitos: 225 };
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
 const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
@@ -162,6 +162,9 @@ export default function EntidadesList() {
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
   const [busqueda, setBusqueda] = useState('');
   const textoBusqueda = busqueda.trim().toLowerCase();
+  // En el celular las 80 tarjetas hacían una página de ~19.000 px: se muestran de 15 en 15.
+  const [verHasta, setVerHasta] = useState(15);
+  useEffect(() => { setVerHasta(15); }, [busqueda]);
   const visibleEntidades = textoBusqueda ? cf.filas.filter((e) => e.nombre.toLowerCase().includes(textoBusqueda)) : cf.filas;
   const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
 
@@ -412,7 +415,7 @@ export default function EntidadesList() {
                 <button type="button" className="btn-secondary" onClick={limpiarTodo} style={{ marginTop: 8 }}>Limpiar</button>
               </div>
             )}
-            {visibleEntidades.map((e) => {
+            {visibleEntidades.slice(0, verHasta).map((e) => {
               const reqCount = requisitosPorEntidad.get(e.id)?.length || 0;
               return (
                 <article key={e.id} className="lista-tarjeta" style={{ opacity: e.activo ? 1 : 0.7 }}>
@@ -440,6 +443,11 @@ export default function EntidadesList() {
                 </article>
               );
             })}
+            {visibleEntidades.length > verHasta && (
+              <button type="button" className="btn-secondary" onClick={() => setVerHasta((n) => n + 15)} style={{ alignSelf: 'center' }}>
+                Ver más ({visibleEntidades.length - verHasta} restantes)
+              </button>
+            )}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
@@ -447,11 +455,11 @@ export default function EntidadesList() {
               className="tasks-table resizable-table"
               ref={tablaRef}
               data-fijas={columnPrefs.fijas}
-              style={{ minWidth: `${280 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 170}px` }}
+              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 170}px` }}
             >
               <thead>
                 <tr>
-                  <th style={{ width: '280px' }}>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: '240px' }}>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
                       {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -709,7 +717,7 @@ export default function EntidadesList() {
       {confirmandoQuitarRequisito != null && (
         <ConfirmDialog
           title="Quitar requisito"
-          message="¿Quitar este requisito?"
+          message={`¿Quitar el requisito «${requisitos.find((r) => r.id === confirmandoQuitarRequisito)?.nombre ?? 'seleccionado'}»?`}
           confirmLabel="Quitar"
           danger
           onConfirm={confirmarQuitarRequisito}

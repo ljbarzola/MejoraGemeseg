@@ -119,6 +119,15 @@ export class PadronPuestosFichaService {
     }
   }
 
+  /** ¿La persona tiene hoy ese puesto asignado? (una fila abierta del historial sin asignación quedó sin cerrar). */
+  private async tienePuestoAsignado(companyId: number, claves: string[], puestoId: number | null): Promise<boolean> {
+    if (puestoId == null) return false;
+    const filas = await this.prisma.$queryRaw<{ n: number }[]>`
+      SELECT 1 AS n FROM "CPPuestoGuardia" pg JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
+       WHERE pg."puestoId" = ${puestoId} AND ps."companyId" = ${companyId} AND pg."cedula" = ANY(${claves}::text[]) LIMIT 1`;
+    return filas.length > 0;
+  }
+
   /** Cambia el Desde/Hasta de una fila (RRHH y Operaciones con escritura). Corregir el «Desde» deja de marcarlo como aproximado. */
   async editarFila(actor: ActorFicha, personaId: number, filaId: number, b: { desde?: unknown; hasta?: unknown }): Promise<FilaHistorialPuesto[]> {
     try {
@@ -127,10 +136,13 @@ export class PadronPuestosFichaService {
       const fila = await obtenerFilaHistorial(this.prisma, { companyId: actor.companyId, personaId: p.id, claves, filaId });
       const desde = validarDiaHistorial(b.desde, 'Desde');
       let hasta: string | null = null;
-      if (fila.hasta === null) {
+      const sigueAsignado = fila.hasta === null && (await this.tienePuestoAsignado(actor.companyId, claves, fila.puestoId));
+      if (fila.hasta === null && sigueAsignado) {
         if (b.hasta !== null && b.hasta !== undefined && b.hasta !== '') {
           throw new BadRequestException('Todavía está en ese puesto: para cerrarlo usa «Quitar» en el bloque «Puestos».');
         }
+      } else if (fila.hasta === null && (b.hasta === null || b.hasta === undefined || b.hasta === '')) {
+        // La fila quedó abierta pero ya no tiene ese puesto: se puede dejar así o ponerle la fecha en que salió.
       } else {
         if (b.hasta === null || b.hasta === undefined || b.hasta === '') throw new BadRequestException('Un puesto que ya dejó necesita su fecha «Hasta».');
         hasta = validarDiaHistorial(b.hasta, 'Hasta');
