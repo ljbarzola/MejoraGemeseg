@@ -12,21 +12,16 @@ export default function TablaFiltrableColumnas<T>({ claveColumnas, fija, ...prop
   const elegibles = props.columnas.filter((c) => c.key !== fijaKey);
   const prefs = useColumnPreferences(claveColumnas, elegibles.map((c) => c.key));
   const visibles = [...(fijaKey ? [fijaKey] : []), ...prefs.visible.filter((k) => elegibles.some((c) => c.key === k))];
-  return (
-    <>
-      {elegibles.length > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}>
-          <ColumnPickerMenu
-            columns={elegibles.map((c) => ({ key: c.key, label: c.etiqueta }))}
-            visible={prefs.visible.filter((k) => elegibles.some((c) => c.key === k))}
-            pinned={prefs.pinned}
-            maxPinned={prefs.maxPinned}
-            fixedLabel={props.columnas.find((c) => c.key === fijaKey)?.etiqueta ?? 'Nombre'}
-            onApply={async (keys, fijas) => { await prefs.set(keys, fijas); }}
-          />
-        </div>
-      )}
-      <TablaFiltrable<T> {...(props as ComponentProps<typeof TablaFiltrable<T>>)} visibles={visibles} />
-    </>
-  );
+  const selector = elegibles.length > 1 ? (
+    <ColumnPickerMenu
+      columns={elegibles.map((c) => ({ key: c.key, label: c.etiqueta }))}
+      visible={prefs.visible.filter((k) => elegibles.some((c) => c.key === k))}
+      pinned={prefs.pinned}
+      maxPinned={prefs.maxPinned}
+      fixedLabel={props.columnas.find((c) => c.key === fijaKey)?.etiqueta ?? 'Nombre'}
+      onApply={async (keys, fijas) => { await prefs.set(keys, fijas); }}
+    />
+  ) : null;
+  // «Columnas» va dentro de la barra de la tabla, junto a «Limpiar filtros» (una sola línea).
+  return <TablaFiltrable<T> {...(props as ComponentProps<typeof TablaFiltrable<T>>)} visibles={visibles} acciones={selector} />;
 }

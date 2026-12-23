@@ -96,7 +96,7 @@ export default function MarketingPage() {
           <>
             <button
               type="button"
-              className="btn-secondary btn-icon-toolbar"
+              className="btn-secondary btn-icon-toolbar btn-como-funciona"
               onClick={() => setAyuda(true)}
               title="Cómo funciona Marketing"
               aria-label="Cómo funciona Marketing"

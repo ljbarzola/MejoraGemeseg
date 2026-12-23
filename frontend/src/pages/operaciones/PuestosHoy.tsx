@@ -31,11 +31,13 @@ import { normalizar } from '../../utils/columnFilters';
 import { mensajeError } from '../../utils/entregasCp';
 import SubirBitacoraModal from './bitacoras/SubirBitacoraModal';
 import NovedadGlobo, { type TonoNovedad } from './NovedadGlobo';
+import { useEsMovil } from '../../hooks/useEsMovil';
+import PuestosHoyMovil from './PuestosHoyMovil';
 import '../../styles/operaciones-hoy.css';
 
 /* ───────────────────────── Estado único de cada puesto ───────────────────────── */
 
-type Tono = 'rojo' | 'ambar' | 'verde' | 'gris';
+export type Tono = 'rojo' | 'ambar' | 'verde' | 'gris';
 
 interface EstadoPuesto {
   clave: string;
@@ -63,7 +65,7 @@ const ESTADOS: EstadoPuesto[] = [
 const ESTADO_POR_CLAVE = new Map(ESTADOS.map((e, i) => [e.clave, { estado: e, rango: i }]));
 const ESTADO_ORDEN = ESTADOS.map((e) => e.clave);
 
-interface FilaPuesto {
+export interface FilaPuesto {
   p: PuestoDelDia;
   app?: PuestoAppHoy;
   estado: EstadoPuesto;
@@ -265,12 +267,19 @@ function diasFaltantes(dias: string[]): string {
  * mirar (novedades, ronda atrasada, consignas sin leer, bitácoras que faltan) y gris si no hay nada nuevo. El detalle va
  * en el globo: última novedad (hora y texto), contadores y avisos.
  */
+function tonoDeNovedad(f: FilaPuesto): TonoNovedad {
+  const { app: a, p } = f;
+  const rojo = !!a && ((a.ultimo?.urgente ?? false) || a.alertasAbiertas > 0);
+  const ambar = p.bitacorasSinSubir.length > 0 || (!!a && (a.novedadesHoy > 0 || a.rondaAtrasada || a.consignasSinLeer > 0));
+  return rojo ? 'rojo' : ambar ? 'ambar' : 'gris';
+}
+
 function Novedad({ f }: { f: FilaPuesto }) {
   const { app: a, p } = f;
   const faltan = p.bitacorasSinSubir.length > 0;
-  const rojo = !!a && ((a.ultimo?.urgente ?? false) || a.alertasAbiertas > 0);
-  const ambar = faltan || (!!a && (a.novedadesHoy > 0 || a.rondaAtrasada || a.consignasSinLeer > 0));
-  const tono: TonoNovedad = rojo ? 'rojo' : ambar ? 'ambar' : 'gris';
+  const tono = tonoDeNovedad(f);
+  const rojo = tono === 'rojo';
+  const ambar = tono !== 'gris';
   const resumen = rojo
     ? a && a.alertasAbiertas > 0 ? `${a.alertasAbiertas} ${a.alertasAbiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : 'novedad urgente'
     : ambar ? (a && a.novedadesHoy > 0 ? `${a.novedadesHoy} ${a.novedadesHoy === 1 ? 'novedad' : 'novedades'}` : 'hay avisos') : a ? 'sin novedades' : 'no usa la app';
@@ -327,7 +336,7 @@ function horarioDelPuesto(p: PuestoDelDia): string[] {
   return turnos;
 }
 
-interface GrupoContrato {
+export interface GrupoContrato {
   contratoId: number;
   entidadNombre: string;
   contratoNumero: string;
@@ -347,6 +356,7 @@ interface GrupoContrato {
  */
 export default function PuestosHoy() {
   const navigate = useNavigate();
+  const movil = useEsMovil(768);
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('OPERACIONES');
   // «Columnas»: el puesto va siempre; el resto lo elige cada persona.
@@ -485,6 +495,126 @@ export default function PuestosHoy() {
     }
     return lista;
   };
+
+  const modales = (
+    <>
+      {falta && (
+        <NoLlegoModal
+          puestoId={falta.puesto.puestoId}
+          puestoNombre={falta.puesto.puestoNombre}
+          guardia={{ cedula: falta.guardia.cedula, nombre: falta.guardia.nombre }}
+          fecha={datos.resumen.fecha}
+          cubrirId={falta.cubrirId}
+          onClose={() => setFalta(null)}
+          onSaved={() => { setFalta(null); cargar(); }}
+        />
+      )}
+      {cubriendo && (
+        <CubrirFaltaModal
+          fecha={datos.resumen.fecha}
+          puestos={datos.puestos}
+          yaLlego={(g) => [...app.values()].some((a) => a.guardias.some((x) => x.cedula === g.cedula && !!x.llegadaHora))}
+          onBuscarReemplazo={(x) => { setCubriendo(false); setPanelLibres({ falta: { puestoId: x.puesto.puestoId, puestoNombre: x.puesto.puestoNombre, guardia: { cedula: x.guardia.cedula, nombre: x.guardia.nombre }, ausenciaId: x.guardia.ausencia?.id } }); }}
+          onCambiarReemplazo={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia, cubrirId: x.guardia.ausencia?.id }); }}
+          onRegistrar={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia }); }}
+          onClose={() => setCubriendo(false)}
+        />
+      )}
+      {panelLibres && (
+        <LibresPanel
+          fecha={datos.resumen.fecha}
+          esHoy={esHoy}
+          falta={panelLibres.falta}
+          onClose={() => setPanelLibres(null)}
+          onAsignado={() => { setPanelLibres(null); cargar(); }}
+        />
+      )}
+      {deshaciendo && (
+        <ConfirmDialog
+          title="Deshacer la falta"
+          message={`¿Quitar la falta de ${deshaciendo.nombre}? Úsalo si se registró por error.`}
+          confirmLabel="Quitar falta"
+          onConfirm={confirmarDeshacer}
+          onCancel={() => setDeshaciendo(null)}
+        />
+      )}
+
+      {bitacoraDe && (
+        <BitacoraDiaModal
+          puestoId={bitacoraDe.puestoId}
+          puestoNombre={bitacoraDe.puestoNombre}
+          entidadNombre={bitacoraDe.entidadNombre}
+          fecha={datos.resumen.fecha}
+          onClose={() => setBitacoraDe(null)}
+        />
+      )}
+
+      {subiendoPuesto !== null && (
+        <SubirBitacoraModal
+          puestoInicial={subiendoPuesto}
+          onClose={() => setSubiendoPuesto(null)}
+          onSubida={(id) => {
+            setSubiendoPuesto(null);
+            navigate(`/operaciones/bitacoras/${id}`);
+          }}
+        />
+      )}
+    </>
+  );
+
+  if (movil) {
+    return (
+      <div className="phm-raiz">
+        <PuestosHoyMovil
+          esHoy={esHoy}
+          fecha={fecha}
+          onFecha={setFecha}
+          cargando={cargando}
+          chips={CHIPS.map((c) => ({ clave: c.clave, texto: c.texto, tono: c.tono, n: c.clave === 'todos' ? base.length : base.filter(c.cumple).length }))}
+          chip={chip}
+          onChip={(c) => setChip(c as ChipClave)}
+          tipo={tipo}
+          onTipo={setTipo}
+          buscar={buscar}
+          onBuscar={setBuscar}
+          nLibres={nLibres}
+          onLibres={() => setPanelLibres({})}
+          selectorColumnas={
+            <ColumnPickerMenu
+              columns={columnasHoy}
+              visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
+              pinned={prefsHoy.pinned}
+              maxPinned={prefsHoy.maxPinned}
+              fixedLabel="Puesto"
+              onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+            />
+          }
+          limpiador={<ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />}
+          chipsFiltros={<ChipsFiltros cf={cf} />}
+          puedeFaltas={puedeFaltas}
+          onCubrir={() => setCubriendo(true)}
+          grupos={grupos}
+          verNovedad={ver('novedad')}
+          verQuien={ver('quien')}
+          verEstado={ver('estado')}
+          novedad={(f) => <Novedad f={f} />}
+          tonoNovedad={tonoDeNovedad}
+          acciones={accionesDe}
+          puedeEscribir={puedeEscribir}
+          onBitacora={setBitacoraDe}
+          onSubir={setSubiendoPuesto}
+          onHorarios={(id) => navigate(`/operaciones/horarios?contratoId=${id}`)}
+          onRegistrarFalta={(puesto, guardia) => setFalta({ puesto, guardia })}
+          onBuscarReemplazo={(p, g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } })}
+          onLimpiar={limpiarTodo}
+        />
+        {base.length === 0 && (
+          <div className="empty-state">{tipo && datos.puestos.length > 0 ? 'No hay puestos de ese tipo en esta fecha.' : <>{esHoy ? 'No hay contratos activos con puestos hoy.' : 'No hay contratos activos con puestos en esta fecha.'} Crea un contrato y sus puestos en Contratos.</>}</div>
+        )}
+        {modales}
+      </div>
+    );
+  }
 
   return (
     <div className="admin-section" style={{ marginBottom: 20 }}>
@@ -650,67 +780,7 @@ export default function PuestosHoy() {
         </div>
       )}
 
-      {falta && (
-        <NoLlegoModal
-          puestoId={falta.puesto.puestoId}
-          puestoNombre={falta.puesto.puestoNombre}
-          guardia={{ cedula: falta.guardia.cedula, nombre: falta.guardia.nombre }}
-          fecha={datos.resumen.fecha}
-          cubrirId={falta.cubrirId}
-          onClose={() => setFalta(null)}
-          onSaved={() => { setFalta(null); cargar(); }}
-        />
-      )}
-      {cubriendo && (
-        <CubrirFaltaModal
-          fecha={datos.resumen.fecha}
-          puestos={datos.puestos}
-          yaLlego={(g) => [...app.values()].some((a) => a.guardias.some((x) => x.cedula === g.cedula && !!x.llegadaHora))}
-          onBuscarReemplazo={(x) => { setCubriendo(false); setPanelLibres({ falta: { puestoId: x.puesto.puestoId, puestoNombre: x.puesto.puestoNombre, guardia: { cedula: x.guardia.cedula, nombre: x.guardia.nombre }, ausenciaId: x.guardia.ausencia?.id } }); }}
-          onCambiarReemplazo={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia, cubrirId: x.guardia.ausencia?.id }); }}
-          onRegistrar={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia }); }}
-          onClose={() => setCubriendo(false)}
-        />
-      )}
-      {panelLibres && (
-        <LibresPanel
-          fecha={datos.resumen.fecha}
-          esHoy={esHoy}
-          falta={panelLibres.falta}
-          onClose={() => setPanelLibres(null)}
-          onAsignado={() => { setPanelLibres(null); cargar(); }}
-        />
-      )}
-      {deshaciendo && (
-        <ConfirmDialog
-          title="Deshacer la falta"
-          message={`¿Quitar la falta de ${deshaciendo.nombre}? Úsalo si se registró por error.`}
-          confirmLabel="Quitar falta"
-          onConfirm={confirmarDeshacer}
-          onCancel={() => setDeshaciendo(null)}
-        />
-      )}
-
-      {bitacoraDe && (
-        <BitacoraDiaModal
-          puestoId={bitacoraDe.puestoId}
-          puestoNombre={bitacoraDe.puestoNombre}
-          entidadNombre={bitacoraDe.entidadNombre}
-          fecha={datos.resumen.fecha}
-          onClose={() => setBitacoraDe(null)}
-        />
-      )}
-
-      {subiendoPuesto !== null && (
-        <SubirBitacoraModal
-          puestoInicial={subiendoPuesto}
-          onClose={() => setSubiendoPuesto(null)}
-          onSubida={(id) => {
-            setSubiendoPuesto(null);
-            navigate(`/operaciones/bitacoras/${id}`);
-          }}
-        />
-      )}
+      {modales}
     </div>
   );
 }

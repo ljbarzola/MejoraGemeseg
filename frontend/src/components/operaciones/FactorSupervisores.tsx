@@ -241,11 +241,12 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
     const falta = Math.max(0, Math.ceil(todos.length / datos.umbral) - sup);
     const c = sin > 0 && s === 'VERDE' ? (sin / todos.length > 0.5 ? COLOR.ROJO : COLOR.AMARILLO) : COLOR[s];
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 16 }}>
-        <strong style={{ fontSize: '1.4rem', color: c.fg }}>{sup > 0 ? num(prom) : '—'}</strong>
+      <div className="fs-compacto" style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '10px 16px', borderRadius: 12, background: c.bg, border: `1px solid ${c.fg}33`, marginBottom: 16 }}>
+        <strong className="fs-cifra" style={{ fontSize: '1.4rem', color: c.fg }}>{sup > 0 ? num(prom) : '—'}</strong>
         <span style={{ fontSize: '0.85rem', color: '#4a5568', flex: '1 1 260px' }}>
-          {pPorSup(prom === 1 ? 1 : 2)} en promedio entre quienes ya tienen puestos. Hoy hay {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).
-          {sin > 0 ? ` ${plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}; con ese máximo harían falta ${plural(Math.ceil(todos.length / datos.umbral), 'supervisor', 'supervisores')} y hay ${sup}${falta > 0 ? ` (faltan ${falta})` : ''}.` : ''}
+          {pPorSup(prom === 1 ? 1 : 2)} en promedio entre quienes ya tienen puestos.
+          <span className="fs-largo"> Hoy hay {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).</span>
+          {sin > 0 ? <span className="fs-sin"> {plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}<span className="fs-largo">; con ese máximo harían falta {plural(Math.ceil(todos.length / datos.umbral), 'supervisor', 'supervisores')} y hay {sup}</span>{falta > 0 ? ` (faltan ${falta})` : ''}.</span> : null}
         </span>
         <Link to="/operaciones?vista=puestos" className="btn-secondary" style={{ textDecoration: 'none' }}>Ver detalle</Link>
       </div>

@@ -40,7 +40,7 @@ export interface FilaDetalle {
 const anchoInicial = (c: { key: string; etiqueta: string; ancho?: number }) => c.ancho ?? (c.key === 'entidad' ? 200 : Math.min(190, Math.max(72, Math.round(c.etiqueta.length * 7.6 + 52))));
 
 export default function TablaFiltrable<T>({
-  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho,
+  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho, acciones,
 }: {
   filas: T[];
   columnas: ColumnaTabla<T>[];
@@ -66,6 +66,8 @@ export default function TablaFiltrable<T>({
   altoMax?: string;
   /** Nombre con el que se recuerdan los anchos de columna de esta tabla (por defecto, el título). */
   claveAncho?: string;
+  /** Botones propios de la barra de la tabla («Columnas»…): van en la MISMA línea que «Limpiar filtros», a su izquierda. */
+  acciones?: ReactNode;
   /** Filtros con los que abre la tabla (enlaces del Dashboard). Solo cuentan en el primer render. */
   inicial?: FiltrosColumna;
 }) {
@@ -111,7 +113,8 @@ export default function TablaFiltrable<T>({
   }, [tablaEl]);
   return (
     <div className={`tabla-informe${margenFlotante ? ' tabla-informe--margen' : ''}`}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 6 }}>
+      <div className="barra-tabla" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 6 }}>
+        {acciones}
         {detalle && <button type="button" className="btn-secondary cp3-boton-ir" onClick={alternarTodas} title={`${todasCerradas ? 'Abrir' : 'Cerrar'} todos los ${nombreDetalle}`}>{todasCerradas ? 'Abrir todos' : 'Cerrar todos'}</button>}
         <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
       </div>

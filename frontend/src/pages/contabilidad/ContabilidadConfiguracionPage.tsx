@@ -42,7 +42,7 @@ export default function ContabilidadConfiguracionPage() {
         title="Configuración"
         description={conCustodias ? 'Las empresas que emiten (con su RUC, numeración y certificado), cuánto se paga por cada viaje, los recordatorios de cobro y desde qué correo se envían.' : 'Las empresas que emiten (con su RUC, numeración y certificado), los recordatorios de cobro y desde qué correo se envían.'}
       />
-      <div className="tabs-una-linea"><PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones de Configuración" /></div>
+      <PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones de Configuración" compacto style={{ display: 'flex', flexWrap: 'nowrap', width: 'fit-content' }} />
       {pestana === 'empresas' && <EmpresasEmisorasPanel />}
       {pestana === 'tarifas' && <TarifasPage embebida />}
       {pestana === 'retenciones' && <CodigosRetencionPanel puedeEscribir={canWrite('CONTABILIDAD')} />}

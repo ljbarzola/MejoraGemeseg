@@ -180,11 +180,12 @@ export default function ColumnPickerMenu({
   };
 
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
+    <div ref={ref} className="cpm-raiz" style={{ position: 'relative', display: 'inline-flex' }}>
       <button
         ref={btnRef}
         type="button"
-        className="btn-secondary"
+        className="btn-secondary cpm-boton"
+        aria-label="Columnas"
         onClick={() => (open ? setOpen(false) : abrir())}
         disabled={disabled}
         title={disabled ? disabledTitle : 'Elegir qué columnas ver en la tabla'}
@@ -192,7 +193,7 @@ export default function ColumnPickerMenu({
         aria-expanded={open}
         style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
       >
-        <Columns3 size={15} /> Columnas
+        <Columns3 size={15} /> <span className="cpm-etiqueta">Columnas</span>
       </button>
 
       {open && createPortal(

@@ -96,14 +96,14 @@ export default function ExportTableButton<T>({
     <>
       <button
         type="button"
-        className={etiqueta ? 'btn-secondary' : 'btn-secondary icon-btn'}
+        className={etiqueta ? 'btn-secondary btn-exportar' : 'btn-secondary icon-btn btn-exportar'}
         style={etiqueta ? { display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' } : undefined}
         onClick={() => setAbierto(true)}
         disabled={disabled || sinFilas}
         title={disabled ? disabledTitle ?? 'No se puede exportar ahora' : sinFilas ? 'No hay filas para exportar' : 'Exportar lo que se ve en la tabla (Excel, PDF o CSV)'}
         aria-label="Exportar"
       >
-        <ArrowDownToLine size={16} />{etiqueta && <span>{etiqueta}</span>}
+        <ArrowDownToLine size={16} />{etiqueta && <span className="btn-exportar-txt">{etiqueta}</span>}
       </button>
       {abierto && (
         <ExportTableModal

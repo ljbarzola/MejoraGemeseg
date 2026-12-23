@@ -179,7 +179,7 @@ export default function ProcedimientosPage() {
   };
 
   const botonAyuda = (
-    <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los procedimientos">
+    <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los procedimientos">
       <HelpCircle size={18} />
     </button>
   );

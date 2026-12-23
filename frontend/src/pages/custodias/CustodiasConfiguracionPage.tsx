@@ -3,7 +3,6 @@ import { useSearchParams } from 'react-router-dom';
 import { HardDrive, HelpCircle, KeyRound, Mail, MapPinned, Plus, Route, Send } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
-import TabsDeslizables from '../../components/custodias/config/TabsDeslizables';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import FirmasConfig from '../../components/custodias/config/FirmasConfig';
 import RutasConfig from '../../components/custodias/config/RutasConfig';
@@ -181,7 +180,7 @@ export default function CustodiasConfiguracion() {
   }, [pestana, seccion, config]);
 
   const botonAyuda = (
-    <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
+    <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
       <HelpCircle size={18} />
     </button>
   );
@@ -219,10 +218,7 @@ export default function CustodiasConfiguracion() {
         description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los custodios con PIN y el espacio de las fotos."
         actions={botonAyuda}
       />
-      {/* Una sola línea: en el celular se desplaza de lado en vez de montar el texto sobre el ícono. */}
-      <TabsDeslizables style={{ marginBottom: 12 }}>
-        <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
-      </TabsDeslizables>
+      <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" compacto style={{ marginBottom: 14 }} />
 
       {soloLectura && <p className="page-title-help" style={{ margin: '4px 0 8px' }}>Tienes acceso de solo lectura.</p>}
       <ErrorBanner mensaje={error} />

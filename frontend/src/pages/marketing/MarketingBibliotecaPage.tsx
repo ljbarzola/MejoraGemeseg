@@ -94,7 +94,7 @@ export default function MarketingBibliotecaPage() {
         actions={
           <button
             type="button"
-            className="btn-secondary btn-icon-toolbar"
+            className="btn-secondary btn-icon-toolbar btn-como-funciona"
             onClick={() => setAyuda(true)}
             title="Cómo funciona la Biblioteca"
             aria-label="Cómo funciona la Biblioteca"

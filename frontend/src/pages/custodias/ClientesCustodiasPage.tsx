@@ -260,7 +260,7 @@ export default function ClientesCustodiasPage() {
         description="Los clientes de custodias: los que agregas aquí, los que tienen viajes y los que llegan de Ventas al ganar una custodia."
         actions={(
           <>
-            <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los clientes de Custodias y su portal">
+            <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los clientes de Custodias y su portal">
               <HelpCircle size={18} />
             </button>
             {puedeEscribir && <button type="button" className="auth-btn" onClick={() => setAgregando(true)}><Plus size={16} /> Agregar cliente</button>}

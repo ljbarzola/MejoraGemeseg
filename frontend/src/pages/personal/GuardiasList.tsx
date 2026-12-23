@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet } from 'lucide-react';
+import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet, ArrowDownToLine } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
@@ -1028,8 +1028,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
               onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
             />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-            <button className="btn-secondary" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} style={{ whiteSpace: 'nowrap' }}>
-              📤 Exportar
+            <button className="btn-secondary btn-exportar" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} aria-label="Exportar" title="Exportar la lista" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <ArrowDownToLine size={16} aria-hidden /> <span className="btn-exportar-txt">Exportar</span>
             </button>
           </div>
         </div>

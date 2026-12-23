@@ -14,6 +14,7 @@ import AvisoExito from '../inventario/AvisoExito';
 import EliminarCodigoModal from './EliminarCodigoModal';
 import { duracionDeCodigo } from '../../../utils/codigosTurno';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
+import { useEsMovil } from '../../../hooks/useEsMovil';
 
 const COLOR_DEFAULT = '#3b82f6';
 // Colores para elegir con un clic (sin el selector de colores del navegador). Si el código ya tenía otro, se muestra también.
@@ -55,6 +56,7 @@ export default function CodigosTurnoConfig() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const movil = useEsMovil(768);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<CPCodigoTurno | null>(null);
   const [formCodigo, setFormCodigo] = useState('');
@@ -162,7 +164,8 @@ export default function CodigosTurnoConfig() {
         <p style={{ fontSize: '0.88rem', color: '#4a5568', margin: 0, maxWidth: 760 }}>
           Catálogo por empresa usado en la grilla del horario y en las bitácoras (ej. D = Día, N = Noche, L = Libre). El color se usa para pintar la celda correspondiente.
         </p>
-        {canEdit && (
+        {/* En el celular, con la tabla a la vista, «Nuevo código» va en la barra de la tabla (junto a Columnas y limpiar), no en una fila aparte. */}
+        {canEdit && !(movil && codigos.length > 0) && (
           <button className="auth-btn" onClick={openCreate}>
             <Plus size={16} /> Nuevo código
           </button>
@@ -187,17 +190,24 @@ export default function CodigosTurnoConfig() {
           <div className="empty-state">No hay códigos de turno configurados. Crea al menos uno (ej. "D" para Día) antes de generar un horario.</div>
         ) : (
           <>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
-              <ColumnPickerMenu
-                columns={elegibles}
-                visible={visiblesElegidas}
-                pinned={columnPrefs.pinned}
-                maxPinned={columnPrefs.maxPinned}
-                fixedLabel="Código"
-                onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
-              />
-            </div>
             <TablaFiltrable
+              acciones={(
+                <>
+                {movil && canEdit && (
+                  <button className="auth-btn" style={{ marginRight: 'auto' }} onClick={openCreate}>
+                    <Plus size={16} /> Nuevo código
+                  </button>
+                )}
+                <ColumnPickerMenu
+                  columns={elegibles}
+                  visible={visiblesElegidas}
+                  pinned={columnPrefs.pinned}
+                  maxPinned={columnPrefs.maxPinned}
+                  fixedLabel="Código"
+                  onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
+                />
+                </>
+              )}
               filas={codigos}
               columnas={columnas}
               visibles={visibles}

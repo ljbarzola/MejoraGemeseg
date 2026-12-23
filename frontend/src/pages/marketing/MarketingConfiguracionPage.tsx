@@ -162,7 +162,7 @@ export default function MarketingConfiguracionPage() {
           <>
             <button
               type="button"
-              className="btn-secondary btn-icon-toolbar"
+              className="btn-secondary btn-icon-toolbar btn-como-funciona"
               onClick={() => setAyuda(true)}
               title="Cómo funciona la configuración"
               aria-label="Cómo funciona la configuración"

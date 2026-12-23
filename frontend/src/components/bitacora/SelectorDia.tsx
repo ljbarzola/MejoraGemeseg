@@ -12,10 +12,13 @@ export default function SelectorDia({
   fecha,
   onChange,
   permitirFuturos = false,
+  compacto = false,
 }: {
   fecha: string;
   onChange: (fecha: string) => void;
   permitirFuturos?: boolean;
+  /** Sin el rótulo «Día» encima: ‹ fecha › Hoy en una sola línea (pantallas del celular). */
+  compacto?: boolean;
 }) {
   const hoy = hoyEcuador();
   return (
@@ -29,13 +32,16 @@ export default function SelectorDia({
       >
         <ChevronLeft size={16} />
       </button>
-      <FilterField label="Día">
-        {/* Misma clase que los demás filtros de fecha de la app (`filtro-fecha-dia`): sin ella el campo salía
-            como un input pelado, sin bordes redondeados ni la altura de los botones de al lado. */}
-        <div className="bit-fecha-dia">
-          <DateInput className="filtro-fecha-dia" value={fecha} max={permitirFuturos ? undefined : hoy} onChange={(v) => v && onChange(v)} />
-        </div>
-      </FilterField>
+      {/* Misma clase que los demás filtros de fecha de la app (`filtro-fecha-dia`): sin ella el campo salía
+          como un input pelado, sin bordes redondeados ni la altura de los botones de al lado. */}
+      {(() => {
+        const campo = (
+          <div className="bit-fecha-dia">
+            <DateInput className="filtro-fecha-dia" value={fecha} max={permitirFuturos ? undefined : hoy} onChange={(v) => v && onChange(v)} />
+          </div>
+        );
+        return compacto ? campo : <FilterField label="Día">{campo}</FilterField>;
+      })()}
       <button
         type="button"
         className="btn-secondary icon-btn"

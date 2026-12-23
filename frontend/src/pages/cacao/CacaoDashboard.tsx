@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { KG_POR_QUINTAL } from './useCacaoUnidades';
 import '../../components/common/select-flecha.css';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Boxes, CheckCircle2, Wallet } from 'lucide-react';
+import { Boxes, CheckCircle2, HelpCircle, Wallet } from 'lucide-react';
 import {
   getDashboard, getDashboardCompras, getDashboardDinero, getDashboardComprasDinero,
 } from '../../services/cacao.service';
@@ -129,7 +129,11 @@ export default function CacaoDashboard() {
 
 function CacaoGuiaBoton() {
   const navigate = useNavigate();
-  return <button className="btn-secondary" onClick={() => navigate('/cacao/guia')}>Cómo funciona</button>;
+  return (
+    <button className="btn-secondary btn-como-funciona" onClick={() => navigate('/cacao/guia')} title="Cómo funciona Cacao" aria-label="Cómo funciona Cacao">
+      <HelpCircle size={15} /> <span className="btn-como-funciona-txt">Cómo funciona</span>
+    </button>
+  );
 }
 
 /** Barra con el periodo de las cifras de la pestaña. Lo de «hoy» (bodega, por pagar…) no lo usa y lo dice. */

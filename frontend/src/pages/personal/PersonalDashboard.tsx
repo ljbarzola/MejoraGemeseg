@@ -140,8 +140,8 @@ export default function PersonalDashboard() {
         description="Cómo se mueve el personal (ingresos, salidas y rotación), quiénes son (sexo, edad, antigüedad), cómo se reparte, qué documentos digitales hay y cuáles vencen."
         actions={
           <>
-            <button type="button" className="btn-secondary" onClick={() => setShowHelp(true)} title="Cómo funciona Recursos Humanos">
-              <HelpCircle size={16} /> Ayuda
+            <button type="button" className="btn-secondary btn-como-funciona" onClick={() => setShowHelp(true)} title="Cómo funciona Recursos Humanos" aria-label="Ayuda: cómo funciona Recursos Humanos">
+              <HelpCircle size={16} /> <span className="btn-como-funciona-txt">Ayuda</span>
             </button>
             <button
                 type="button" className="btn-secondary" onClick={() => void exportar()} disabled={(esReporte ? !perfil : !data) || exportando}

@@ -296,7 +296,7 @@ export default function MarketingCampaniaPage() {
             <>
               <button
                 type="button"
-                className="btn-secondary btn-icon-toolbar"
+                className="btn-secondary btn-icon-toolbar btn-como-funciona"
                 onClick={() => setAyuda(true)}
                 title="Cómo funciona una campaña"
                 aria-label="Cómo funciona una campaña"

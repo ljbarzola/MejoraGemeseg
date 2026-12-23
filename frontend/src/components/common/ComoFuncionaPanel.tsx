@@ -131,12 +131,13 @@ export default function ComoFuncionaBoton({ contenido, actual, descripcion }: { 
     <>
       <button
         type="button"
-        className="btn-secondary"
+        className="btn-secondary btn-como-funciona"
         onClick={() => setAbierto(true)}
         title={descripcion}
+        aria-label="Cómo funciona"
         style={{ display: 'flex', alignItems: 'center', gap: 6 }}
       >
-        <HelpCircle size={15} /> Cómo funciona
+        <HelpCircle size={15} /> <span className="btn-como-funciona-txt">Cómo funciona</span>
       </button>
       {abierto && <Panel contenido={contenido} actual={actual} onClose={() => setAbierto(false)} />}
     </>

@@ -186,7 +186,7 @@ export default function MejoraContinuaPage() {
       title="Mejora continua"
       description="Cada lunes el agente propone qué automatizar y qué idea nueva probar; tú decides. Cada viernes cierra la semana."
       actions={
-        <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona">
+        <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona">
           <HelpCircle size={18} />
         </button>
       }

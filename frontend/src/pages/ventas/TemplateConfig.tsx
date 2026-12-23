@@ -294,7 +294,7 @@ export default function TemplateConfig() {
         title="Configuración de plantilla"
         onVolver={() => navigate('/ventas/documentacion')}
         ayuda={
-          <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setShowHelp(true)}
+          <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setShowHelp(true)}
             title="Cómo funciona Documentación" aria-label="Cómo funciona Documentación">
             <HelpCircle size={18} />
           </button>

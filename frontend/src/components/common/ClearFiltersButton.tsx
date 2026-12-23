@@ -24,7 +24,7 @@ export default function ClearFiltersButton({
   return (
     <button
       type="button"
-      className="btn-secondary icon-btn"
+      className="btn-secondary icon-btn btn-limpiar-filtros"
       onClick={onClear}
       disabled={disabled}
       title={disabled ? `${title} (no hay filtros aplicados)` : title}

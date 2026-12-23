@@ -5,6 +5,7 @@ import './styles.css';
 import './styles/vistas.css';
 import './styles/agentes.css';
 import './styles/general-ux.css';
+import './styles/movil-ux.css';
 import { installOverlayClickGuard } from './utils/overlayClickGuard';
 import { installTablasVivas } from './utils/tablasVivas';
 import { installCierreDeModales } from './utils/cierreDeModales';

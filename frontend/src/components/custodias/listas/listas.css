@@ -121,8 +121,3 @@
   .viajes-tabla .cus-2l, .viajes-tabla .truncate { white-space: normal; }
 }
 
-/* Pestañas que se desplazan de lado: un degradado con flecha avisa que hay más (2026-12-22). */
-.tabs-desliz { position: relative; max-width: 100%; }
-.tabs-desliz-borde { position: absolute; z-index: 5; top: 0; bottom: 0; width: 44px; display: flex; align-items: center; pointer-events: none; color: #12375f; }
-.tabs-desliz-borde--der { right: 0; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to right, rgba(248, 250, 252, 0), #f8fafc 60%); }
-.tabs-desliz-borde--izq { left: 0; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to left, rgba(248, 250, 252, 0), #f8fafc 60%); }
