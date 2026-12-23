@@ -19,6 +19,9 @@ function armar() {
   const prisma = {
     $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)),
     cacaoClient: { findFirst: jest.fn().mockResolvedValue({ id: 3 }) },
+    // Valor de los lotes antes de la transacción (valor-lote.util): sin datos, el costo sale del lote.
+    cacaoLot: { findMany: jest.fn().mockResolvedValue([]) },
+    cacaoSettlementLot: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const unitConfig = { getFactor: jest.fn().mockResolvedValue(1) };
   // La empresa configuró 75 días de plazo de cobro.
