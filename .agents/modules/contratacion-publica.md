@@ -310,3 +310,36 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 
 - **Ronda 9 (2026-12-21, Leidy):** una orden cerrada sin fechas reales se muestra «Finalizado · faltan fechas» (Contratos, ficha, entidad, tabla de órdenes), nunca solo «Finalizado»; sigue en el aviso «órdenes sin fechas» (su dinero no cae en ningún mes) y el aviso dice cuántas son finalizadas/dadas de baja. Inventario del Dashboard: «Por clase» primero y por defecto.
 - **Estado de un contrato (2026-12-21):** «Baja por mutuo acuerdo» sale de `CPContratoEconomia.baja` (Datos de la orden) y se muestra igual en Contratos, ficha, entidad y Dashboard. Sin fechas reales o dado de baja no ofrece «Renovar»; dado de baja tampoco «Reactivar». Ficha de entidad: la línea de Documentos va antes de los contratos.
+
+## Revisión UX 2026-12-22 (rama `claude/operaciones-revision-ux`, local, sin desplegar)
+- **Entidad nueva**: sigue naciendo «Inactiva» (el estado es calculado: sin orden vigente = inactiva). El formulario lo explica y, al guardar, un aviso verde dice dónde quedó y quita el filtro «Activa» y busca el nombre (`EntidadesPublicasList`, `avisoNueva`).
+- **RUC**: `CPEntidadesService.assertRuc` exige 13 números (acepta guiones/espacios y los limpia) y no permite repetir en la empresa (incluye archivadas). En edición solo se valida si el RUC cambió. El formulario avisa mientras se escribe. Los RUC ya cargados mal solo se marcan con un triángulo en la lista (`problemaRuc`), nada se corrige solo.
+- **Estado del contrato**: `frontend/src/utils/estadoContrato.ts` (`estadoDeContrato`) es la única fuente: Vigente, Por iniciar, Terminado, Sin fechas, Baja. Lo usan Contratos (columna, filtro y orden), la ficha del contrato, la ficha de la entidad y el Inventario («Por iniciar» en `PuestosTab`). «Activo / Finalizado» queda solo como dato de gestión.
+- **Inventario CP**: pestaña inicial «Armas por clase y tipo» (`TabInventario`, la misma del Dashboard) con una nota que explica qué entra en cada cifra (vigentes hoy, órdenes sin fechas, contratos terminados, sin clasificar).
+- **Contratos**: en celular la tabla se vuelve tarjetas con cada dato rotulado (`data-label` + `.contratos-tabla` en `styles.css`); «¿Descartar lo escrito?» al cerrar con datos (`hooks/useDescartarCambios.tsx`, en Contrato y Entidad).
+- **Cobros detenidos** (`ResumenInforme`, `TabCobros`): «N meses con monto · M por confirmar monto (CUR pendiente)»; se cuentan meses distintos (`contratoId|mes`).
+
+### Revisión UX, ronda 3 (2026-12-22, rama `claude/operaciones-revision-ux`)
+- **Cifras del Dashboard que no cuadraban** (se explicó o se unificó la fuente, sin tocar el diseño):
+  - Variación de diciembre: una sola cifra (▲16,8%, contra lo FACTURADO en noviembre). La fila «Total» de la tabla por región usa la misma; las filas por región siguen comparando contra las órdenes de noviembre (con globito que lo dice).
+  - «Las 3 primeras»: `fraseTop3` suma las filas redondeadas tal como se ven (52,6% del mes) y aclara el 53,5% del año (`informeComun.tsx`; también en el PDF).
+  - Armas: `armasPorOrden` (`cp-economista.service.ts`) usa la regla del Inventario (arma ASIGNADA, puesto por `puestoId` o por nombre) → 31 en los dos lados.
+  - Entidades: «de N registradas» no cuenta archivadas; el KPI dice cuántas son (`kpis.entidadesArchivadas`).
+  - «Órdenes con servicio» (24) vs «vigentes al 22/12» (21): una línea en la tarjeta lo explica.
+  - Nombre de contrato en Inventario: siempre la entidad (una sola fuente).
+- Dashboard de CP: solo se corrigieron esas cifras y los selectores nativos (por `SelectorPropio`). Propuestas (NO hechas, a revisar con calma por Leidy): 3 cifras clave arriba de cada pestaña; menos bloques por pestaña.
+- `CPPageHeader` ahora carga `operaciones-flotantes.css` (las pantallas de CP tenían la marca pero no la regla); los avisos `.cp3-avisos` dejan libre el borde derecho (84 px) para que «Completar» no quede bajo los botones flotantes.
+
+## Ronda 4 (2026-12-22)
+- Una sola variación para el «$ del mes» en «Órdenes y entidades» (sin región elegida usa la misma cuenta que Resumen y la tabla por región, contra lo facturado el mes anterior); con región, la de las órdenes de esa región.
+- `components/contratacion-publica/TablaFiltrableColumnas.tsx`: `TablaFiltrable` con «Columnas» (preferencias por cuenta, primera columna fija). Se usa en Facturación por entidad y mes, Órdenes del mes, Meses detenidos, Inventario por contrato y Órdenes por provincia.
+- «Cobros detenidos» explica en su `title` qué es el CUR. Fechas Emisión / Aceptación / Suscripción del contrato llevan ayuda `AyudaTermino`.
+
+## Ronda 5 de Operaciones/CP (2026-12-22)
+- Inventario de CP: los títulos de las columnas numéricas se parten en dos líneas (`envolverTitulo` en `TablaFiltrable`, ancho según la palabra más larga); «Contrato u orden» pasó a «Contrato». El informe usa selectores propios en De/a.
+- Tabla de puestos del contrato: columnas por defecto `turnos, guardiasDia, plantilla, asignados, armas` (clave `cp-contrato-puestos-v2`). Un puesto de 24 h cuenta 2 guardias por día (Día y Noche).
+
+## Ronda 6 de Operaciones/CP (2026-12-22)
+- Dashboard → Puestos y provincias: el bloque se llama «Por horas contratadas en la orden» y explica por qué difiere de «Por jornada del puesto» de Operaciones. Entregas: «Visitas de supervisión» es una cifra aparte (antes salía dentro de Faltas). Inventario: «Total» más ancho.
+- Documentos (`/contratacion-publica/documentos`): «Columnas» también en «Para mí» y «Por aprobar» (claves `documentos-por-entregar-v1`, `documentos-pedidos-v1`).
+- Entidades: «¿Archivar o eliminar?» explica las dos salidas; Archivar sigue siendo la recomendada. Campos de entidad (Configuración): Tipo con selector propio y casillas con el estilo de la app.

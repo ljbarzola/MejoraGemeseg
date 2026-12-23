@@ -133,7 +133,9 @@ export class CPDashboardService {
       };
     }
 
-    return armarDashboard({
+    // Las archivadas no cuentan en «registradas»; se anota cuántas son para que la lista de Entidades (que las muestra si se quita el filtro) cuadre.
+    const entidadesArchivadas = await this.prisma.cPEntidadPublica.count({ where: { companyId, archivada: true, ...(q.tipo ? { tipo: q.tipo } : {}) } });
+    const tablero = armarDashboard({
       hoy,
       entidades,
       contratos: contratos.map((c) => ({
@@ -157,5 +159,6 @@ export class CPDashboardService {
       })),
       operaciones,
     });
+    return { ...tablero, kpis: { ...tablero.kpis, entidadesArchivadas } };
   }
 }

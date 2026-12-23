@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { MapPin, Plus, Trash2, X } from 'lucide-react';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { PROVINCIAS } from '../../../utils/entidadClasificacion';
@@ -123,10 +124,7 @@ export default function SupervisorDetalleModal({
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                   <div className="form-group" style={{ flex: '1 1 170px' }}>
                     <label>Provincia</label>
-                    <select value={provincia} onChange={(e) => setProvincia(e.target.value)} disabled={!puedeEditar}>
-                      <option value="">— Sin zona —</option>
-                      {PROVINCIAS.map((p) => <option key={p} value={p}>{p}</option>)}
-                    </select>
+                    <SelectorPropio value={provincia} onChange={setProvincia} disabled={!puedeEditar} vacio="Sin zona" placeholder="Sin zona" options={PROVINCIAS.map((p) => ({ value: p, label: p }))} />
                   </div>
                   <div className="form-group" style={{ flex: '1 1 150px' }}>
                     <label>Ciudad</label>
@@ -135,10 +133,7 @@ export default function SupervisorDetalleModal({
                   <div className="form-group" style={{ flex: '2 1 280px' }}>
                     <label>Su usuario de la app</label>
                     {puedeEditar ? (
-                      <select value={userId} onChange={(e) => setUserId(e.target.value)}>
-                        <option value="">— Sin usuario (no registra visitas) —</option>
-                        {opcionesUsuario.map((u) => <option key={u.id} value={u.id}>{u.nombre} · {u.correo}</option>)}
-                      </select>
+                      <SelectorPropio value={userId} onChange={setUserId} vacio="Sin usuario (no registra visitas)" placeholder="Sin usuario (no registra visitas)" options={opcionesUsuario.map((u) => ({ value: String(u.id), label: u.nombre, detalle: u.correo }))} />
                     ) : (
                       <input type="text" disabled value={d.usuarioNombre ?? 'Sin usuario'} />
                     )}
@@ -335,18 +330,11 @@ function AgregarPuestosModal({
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <div className="form-group" style={{ flex: '1 1 130px', margin: 0 }}>
               <label>Como</label>
-              <select value={rol} onChange={(e) => { setRol(e.target.value as RolSupervisor); setMarcados(new Set()); }}>
-                <option value="TITULAR">Titular</option>
-                <option value="SUPLENTE">Suplente</option>
-              </select>
+              <SelectorPropio value={rol} onChange={(v) => { setRol(v as RolSupervisor); setMarcados(new Set()); }} options={[{ value: 'TITULAR', label: 'Titular' }, { value: 'SUPLENTE', label: 'Suplente' }]} />
             </div>
             <div className="form-group" style={{ flex: '1 1 130px', margin: 0 }}>
               <label>Tipo</label>
-              <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                <option value="">Públicos y privados</option>
-                <option value="PUBLICA">Públicos</option>
-                <option value="PRIVADA">Privados</option>
-              </select>
+              <SelectorPropio value={tipo} onChange={setTipo} vacio="Públicos y privados" placeholder="Públicos y privados" options={[{ value: 'PUBLICA', label: 'Públicos' }, { value: 'PRIVADA', label: 'Privados' }]} />
             </div>
             <div className="form-group" style={{ flex: '2 1 200px', margin: 0 }}>
               <label>Buscar</label>

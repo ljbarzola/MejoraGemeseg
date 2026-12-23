@@ -5,6 +5,8 @@ import { aprobarDocumento, enviarSolicitud, getRevisionesIA, recordarDocumento, 
 import { REVISION_IA_COLOR, REVISION_IA_ETIQUETA } from '../contratacion-publica/RevisionIA';
 import type { CPEstadoRevisionIA } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ConfirmDialog from '../common/ConfirmDialog';
 import ErrorBanner from '../common/ErrorBanner';
@@ -170,7 +172,12 @@ export default function PedidosTabla({
   const hayFiltros = !!search || cf.hayFiltros || foco !== null;
   const limpiarTodo = () => { setSearch(''); setFoco(null); cf.limpiar(); };
   const porRevisar = filas.filter((f) => f.estado === 'ENTREGADO' && f.puedeRevisar).length;
-  const columnas = 6;
+  // «Columnas» (ronda 6): el Documento siempre se ve; las demás se eligen y se guardan en la cuenta.
+  const OPCIONALES = [{ key: 'aplica', label: 'Aplica a' }, { key: 'debe', label: 'Lo debe' }, { key: 'fechaLimite', label: 'Fecha límite' }, { key: 'estado', label: 'Estado' }];
+  const columnPrefs = useColumnPreferences('documentos-pedidos-v1', OPCIONALES.map((c) => c.key));
+  const columnasVisibles = columnPrefs.visible.filter((k) => OPCIONALES.some((c) => c.key === k));
+  const ver = (k: string) => columnasVisibles.includes(k);
+  const columnas = columnasVisibles.length + 2;
   const kpi = (clave: Foco, titulo: string, valor: number, detalle: string, tono: '' | 'rojo' | 'azul') => {
     const activo = foco === clave;
     return (
@@ -205,6 +212,17 @@ export default function PedidosTabla({
           />
         </div>
         <div className="filter-bar-actions">
+          <ColumnPickerMenu
+            columns={OPCIONALES}
+            visible={columnPrefs.visible}
+            pinned={columnPrefs.pinned}
+            maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Documento"
+            onApply={async (keys, fijas) => {
+              const guardado = await columnPrefs.set(keys, fijas);
+              if (!guardado) setError('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
+            }}
+          />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Documentos pedidos" columns={COLS} defaultKeys={COLS.map((c) => c.key)} rows={ordenadas} getValue={textoExportar} />
         </div>
@@ -231,10 +249,10 @@ export default function PedidosTabla({
                 <thead>
                   <tr>
                     <th {...thProps('nombre')} style={{ width: '256px' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
-                    <th {...thProps('aplica')} style={{ width: '190px' }}>Aplica a <ColumnFilter cf={cf} col="cual" tambien="aplica" etiqueta="Aplica a" orden={ordenDe('aplica')} /></th>
-                    <th {...thProps('responsables')} style={{ width: '196px' }}>Lo debe <ColumnFilter cf={cf} col="responsables" orden={ordenDe('responsables')} /></th>
-                    <th {...thProps('fechaLimite')} style={{ width: '150px' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>
-                    <th {...thProps('prioridad')} style={{ width: '152px' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>
+                    {ver('aplica') && <th {...thProps('aplica')} style={{ width: '190px' }}>Aplica a <ColumnFilter cf={cf} col="cual" tambien="aplica" etiqueta="Aplica a" orden={ordenDe('aplica')} /></th>}
+                    {ver('debe') && <th {...thProps('responsables')} style={{ width: '196px' }}>Lo debe <ColumnFilter cf={cf} col="responsables" orden={ordenDe('responsables')} /></th>}
+                    {ver('fechaLimite') && <th {...thProps('fechaLimite')} style={{ width: '150px' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>}
+                    {ver('estado') && <th {...thProps('prioridad')} style={{ width: '152px' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>}
                     <th className="col-acciones doc-col-acciones"><span className="visually-hidden">Acciones</span></th>
                   </tr>
                 </thead>
@@ -258,22 +276,22 @@ export default function PedidosTabla({
                           )}
                           <div className="doc-subnombre">{sub && <span>{sub}</span>}<MarcaRepite cadaMeses={f.repiteCadaMeses} />{conPidio && f.pedidoPorNombre && f.pedidoPorNombre !== miNombre && <span>Pidió {f.pedidoPorNombre}</span>}</div>
                         </td>
-                        <td data-label="Aplica a"><AplicaCelda f={f} /></td>
-                        <td data-label="Lo debe">
+                        {ver('aplica') && <td data-label="Aplica a"><AplicaCelda f={f} /></td>}
+                        {ver('debe') && <td data-label="Lo debe">
                           <span className="doc-partir">{debe(f)}</span>
                           {seguimiento(f) && <span className="doc-sub truncate" title={seguimiento(f)}>{seguimiento(f)}</span>}
-                        </td>
-                        <td data-label="Fecha límite">
+                        </td>}
+                        {ver('fechaLimite') && <td data-label="Fecha límite">
                           {formatoFecha(f.fechaLimite)}
                           {aviso && <span className={`doc-sub doc-tono-${aviso.tono}`}>{aviso.texto}</span>}
-                        </td>
-                        <td data-label="Estado" className="doc-td-estado">
+                        </td>}
+                        {ver('estado') && <td data-label="Estado" className="doc-td-estado">
                           <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
                           {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub truncate" style={{ color: '#c53030' }} title={f.motivoRechazo}>{f.motivoRechazo}</span>}
                           {f.estado === 'ENTREGADO' && notasIA[f.id] && notasIA[f.id] !== 'NO_LEIDO' && (
                             <span className="doc-ia" title="Revisión automática: sugerencia del agente sobre firma, sello, vigencia y si se lee. Tú decides." style={{ background: REVISION_IA_COLOR[notasIA[f.id]].bg, color: REVISION_IA_COLOR[notasIA[f.id]].fg }}>{REVISION_IA_ETIQUETA[notasIA[f.id]]}</span>
                           )}
-                        </td>
+                        </td>}
                         <td className="col-acciones doc-col-acciones">
                           <AccionesPedido f={f} onVer={() => setViendoId(f.id)} onEnviar={() => setEnviando(f)} onRecordar={() => setRecordando(f)} />
                         </td>

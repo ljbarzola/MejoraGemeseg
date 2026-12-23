@@ -39,6 +39,10 @@ import { getOpcionesBitacora } from '../../../services/bitacoras.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import DateInput from '../../../components/common/DateInput';
+import AyudaTermino from '../../../components/common/AyudaTermino';
+import SelectorPropio from '../../../components/common/SelectorPropio';
+import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
+import BuscadorSelect, { type OpcionBuscador } from '../../../components/common/BuscadorSelect';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import { COLOR_MANTENIMIENTO, COLOR_RESULTADO, formatoFecha, hoyEcuador, mensajeError } from './inventarioUi';
 import Rastrillo from './Rastrillo';
@@ -117,12 +121,19 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
     }
   };
 
+  // Cancelar, la X, Esc y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
+  const { cerrar, dialogo } = useDescartarCambios(
+    { serie, clase, marca, modelo, calibre, permisoNumero, permisoVence, porteNumero, porteVence, origen, notas, categoria, municiones, ciudad, uso, inspeccionar, inspeccion },
+    onClose,
+  );
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <>
+    <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{arma ? 'Editar arma' : 'Nueva arma'}</h3>
-          <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <form onSubmit={guardar} noValidate>
           <div className="modal-body">
@@ -134,9 +145,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Clase</label>
-                <select value={clase} onChange={(e) => setClase(e.target.value as ClaseArma)}>
-                  {(Object.keys(CLASE_ARMA_LABEL) as ClaseArma[]).map((c) => <option key={c} value={c}>{CLASE_ARMA_LABEL[c]}</option>)}
-                </select>
+                <SelectorPropio value={clase} onChange={(v) => setClase(v as ClaseArma)} options={(Object.keys(CLASE_ARMA_LABEL) as ClaseArma[]).map((c) => ({ value: c, label: CLASE_ARMA_LABEL[c] }))} />
               </div>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
@@ -155,10 +164,12 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             </div>
             <div className="form-group">
               <label>¿De dónde viene?</label>
-              <input type="text" value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Compra, traspaso, donación…" list="origenes-arma" />
-              <datalist id="origenes-arma">
-                <option value="Compra" /><option value="Traspaso de otra empresa" /><option value="Donación" />
-              </datalist>
+              <input type="text" value={origen} onChange={(e) => setOrigen(e.target.value)} placeholder="Compra, traspaso, donación…" />
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                {['Compra', 'Traspaso de otra empresa', 'Donación'].map((o) => (
+                  <button key={o} type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: '0.78rem' }} onClick={() => setOrigen(o)}>{o}</button>
+                ))}
+              </div>
               <small style={{ color: '#718096' }}>
                 {arma
                   ? 'Opcional.'
@@ -167,7 +178,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>N.º de permiso de tenencia</label>
+                <label>N.º de permiso de tenencia<AyudaTermino termino="Tenencia" texto="El permiso que autoriza a la empresa a tener el arma. Es distinto del porte, que autoriza a llevarla encima. Con la tenencia vencida el arma no se puede entregar." /></label>
                 <input type="text" value={permisoNumero} onChange={(e) => setPermisoNumero(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
@@ -178,7 +189,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
-                <label>N.º de permiso de porte</label>
+                <label>N.º de permiso de porte<AyudaTermino termino="Porte" texto="El permiso que autoriza a llevar el arma consigo (al guardia en servicio). La tenencia, en cambio, autoriza a la empresa a tenerla." /></label>
                 <input type="text" value={porteNumero} onChange={(e) => setPorteNumero(e.target.value)} />
               </div>
               <div className="form-group" style={{ flex: '1 1 200px' }}>
@@ -190,10 +201,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Categoría</label>
-                <select value={categoria} onChange={(e) => setCategoria(e.target.value as CategoriaArma | '')}>
-                  <option value="">Sin categoría</option>
-                  {(Object.keys(CATEGORIA_ARMA_LABEL) as CategoriaArma[]).map((c) => <option key={c} value={c}>{CATEGORIA_ARMA_LABEL[c]}</option>)}
-                </select>
+                <SelectorPropio value={categoria} onChange={(v) => setCategoria(v as CategoriaArma | '')} vacio="Sin categoría" placeholder="Sin categoría" options={(Object.keys(CATEGORIA_ARMA_LABEL) as CategoriaArma[]).map((c) => ({ value: c, label: CATEGORIA_ARMA_LABEL[c] }))} />
               </div>
               <div className="form-group" style={{ flex: '1 1 140px' }}>
                 <label>Municiones asignadas</label>
@@ -205,8 +213,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
               </div>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Se usa para</label>
-                <input type="text" value={uso} onChange={(e) => setUso(e.target.value)} placeholder="Custodia" list="usos-arma" />
-                <datalist id="usos-arma"><option value="Custodia" /></datalist>
+                <input type="text" value={uso} onChange={(e) => setUso(e.target.value)} placeholder="Custodia" />
               </div>
             </div>
             <div className="form-group">
@@ -224,12 +231,14 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
             )}
           </div>
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando...' : arma ? 'Guardar cambios' : 'Registrar arma'}</button>
           </div>
         </form>
       </div>
     </div>
+    {dialogo}
+    </>
   );
 }
 
@@ -273,6 +282,10 @@ export function useGruposPuestos(plano: { id: number; texto: string }[]): GrupoP
   return plano.length > 0 ? [{ etiqueta: 'Puestos', puestos: plano }] : [];
 }
 
+/** Los puestos agrupados, como opciones del buscador: debajo de cada uno va su entidad y contrato. */
+export const opcionesDePuestos = (grupos: GrupoPuestos[]): OpcionBuscador[] =>
+  grupos.flatMap((g) => g.puestos.map((p) => ({ value: p.id, label: p.texto, detalle: g.etiqueta })));
+
 /** Asignar un arma disponible a un guardia, a un puesto o a ambos (un guardia en un puesto). */
 export function AsignarArmaModal({
   arma,
@@ -294,6 +307,8 @@ export function AsignarArmaModal({
   const [error, setError] = useState('');
   const errorRef = useScrollAlError(error);
   const grupos = useGruposPuestos(puestos);
+  // Cada opción lleva debajo su entidad y contrato; se busca por cualquiera de los tres.
+  const opcionesPuesto = useMemo(() => opcionesDePuestos(grupos), [grupos]);
   const noOperativa = arma.operativa === false;
   const eligio = !!guardia.cedula || !!puestoId;
 
@@ -353,14 +368,15 @@ export function AsignarArmaModal({
                 </div>
                 <div className="form-group" style={{ margin: 0 }}>
                   <label>Puesto</label>
-                  <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
-                    <option value="">-- Sin puesto --</option>
-                    {grupos.map((g) => (
-                      <optgroup key={g.etiqueta} label={g.etiqueta}>
-                        {g.puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-                      </optgroup>
-                    ))}
-                  </select>
+                  <BuscadorSelect
+                    id="arma-puesto"
+                    value={puestoId ? Number(puestoId) : ''}
+                    options={opcionesPuesto}
+                    onChange={(v) => setPuestoId(v === '' ? '' : String(v))}
+                    placeholder="Busca por puesto, entidad o contrato…"
+                    vacio="Sin puesto"
+                    sinOpciones="No hay puestos"
+                  />
                 </div>
                 {!eligio && <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#c05621' }}>Elige un guardia, un puesto o ambos.</div>}
                 <h4 style={{ margin: '6px 0 0', fontSize: '1rem', color: 'var(--azul-oscuro)' }}>Inspección antes de entregarla</h4>

@@ -326,12 +326,40 @@ export const updatePuesto = (
   }>,
 ): Promise<CPPuestoServicio> => api.patch(`${BASE}/puestos/${id}`, data).then((r) => r.data);
 
-export const deletePuesto = (id: number) => api.delete(`${BASE}/puestos/${id}`);
+/** Eliminar un puesto: hay que escribir su nombre (`confirmar`); sus armas y equipo vuelven al rastrillo. */
+export const deletePuesto = (id: number, confirmar: string) =>
+  api.delete(`${BASE}/puestos/${id}`, { params: { confirmar } }).then((r) => r.data);
+
+/** Qué se pierde al eliminar un puesto: guardias, días de horario, armas y equipo. */
+export interface ImpactoEliminacionPuesto {
+  id: number;
+  nombre: string;
+  /** Sin guardias, horario ni equipo: se elimina sin escribir el nombre. */
+  vacio: boolean;
+  contratoNumero: string;
+  entidad: string;
+  guardias: number;
+  diasHorario: number;
+  horarios: number;
+  armas: { serie: string; clase: string }[];
+  equipo: { articulo: string; variante: string; cantidad: number }[];
+}
+
+export const getImpactoEliminacionPuesto = (id: number): Promise<ImpactoEliminacionPuesto> =>
+  api.get(`${BASE}/puestos/${id}/impacto-eliminacion`).then((r) => r.data);
 
 export const asignarGuardiaPuesto = (
   id: number,
   data: { cedula: string; nombreGuardia: string },
 ): Promise<CPPuestoGuardia> => api.post(`${BASE}/puestos/${id}/guardias`, data).then((r) => r.data);
+
+/** En qué puestos está asignado cada guardia hoy (sin contar el puesto que se edita): para avisar «ya está en otro puesto». */
+export const getGuardiasAsignados = (excluirPuestoId?: number): Promise<{ cedula: string; puestoId: number; puesto: string; contrato: string }[]> =>
+  api.get(`${BASE}/puestos/guardias-asignados`, { params: excluirPuestoId ? { excluirPuestoId } : undefined }).then((r) => r.data);
+
+/** ¿Los horarios ya armados cruzan a este guardia entre este puesto y otro? (aviso de «Editar puesto»). */
+export const getCoincidenciasGuardia = (puestoId: number, cedula: string): Promise<{ coincidencias: { fecha: string; puesto: string }[] }> =>
+  api.get(`${BASE}/puestos/guardias-coincidencias`, { params: { puestoId, cedula } }).then((r) => r.data);
 
 export const removeGuardiaPuesto = (id: number, guardiaId: number) =>
   api.delete(`${BASE}/puestos/${id}/guardias/${guardiaId}`);
@@ -386,7 +414,11 @@ export const updateCodigoTurno = (
   }>,
 ): Promise<CPCodigoTurno> => api.patch(`${BASE}/codigos-turno/${id}`, data).then((r) => r.data);
 
-export const deleteCodigoTurno = (id: number) => api.delete(`${BASE}/codigos-turno/${id}`);
+export interface UsoCodigoTurno { id: number; codigo: string; nombre: string; celdas: number; horarios: number; puestos: number; patrones: number }
+export const getUsoCodigoTurno = (id: number): Promise<UsoCodigoTurno> => api.get(`${BASE}/codigos-turno/${id}/uso`).then((r) => r.data);
+/** `reemplazarPor`: id del código al que pasan los horarios que usan el que se borra. */
+export const deleteCodigoTurno = (id: number, reemplazarPor?: number | null) =>
+  api.delete(`${BASE}/codigos-turno/${id}`, { params: reemplazarPor ? { reemplazarPor } : undefined });
 
 // ==================== HORARIOS MENSUALES ====================
 
@@ -453,8 +485,12 @@ export const generarPatronHorario = (
 
 export const cambiarEstadoHorario = (
   id: number,
-  data: { estado: string; motivoRechazo?: string },
+  data: { estado: string; motivoRechazo?: string; motivo?: string },
 ): Promise<CPHorarioMensual> => api.patch(`${BASE}/horarios/${id}/estado`, data).then((r) => r.data);
+
+/** Guardias que aparecen en dos puestos el mismo día dentro de un horario (solo aviso). */
+export interface ChoqueGuardia { cedula: string; nombre: string; dias: number; fechas: string[]; puestos: string[]; detalle?: { fecha: string; puestos: string[] }[] }
+export const getChoquesHorario = (id: number): Promise<ChoqueGuardia[]> => api.get(`${BASE}/horarios/${id}/choques`).then((r) => r.data);
 
 export const getHorarioPdfBlob = (id: number): Promise<Blob> =>
   api.get(`${BASE}/horarios/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data);
@@ -753,7 +789,7 @@ export interface ResumenTurnos {
 export interface DashboardCP {
   hoy: string;
   kpis: {
-    entidades: number; publicas: number; privadas: number; conContratoVigente: number; contratosVigentes: number; contratosPorCompletar: number;
+    entidades: number; entidadesArchivadas?: number; publicas: number; privadas: number; conContratoVigente: number; contratosVigentes: number; contratosPorCompletar: number;
     porVencer30: number; porVencer60: number; porVencer90: number; valorVigente: number; vigentesSinValor: number;
   };
   datosPorCompletar: { entidadId: number; nombre: string; tipo: string; contratoId: number | null; faltan: string[] }[];
@@ -784,7 +820,7 @@ export interface DashboardCP {
 }
 
 /** Puestos y guardias requeridos de contratos activos por tipo de turno (8, 12 y 24 h): Resumen de Operaciones. */
-export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number }> =>
+export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number; puestosPorIniciar?: number }> =>
   api.get(`${BASE}/puestos/por-turno`).then((r) => r.data);
 
 /** Tabla dinámica de contratos (solo ADMIN y MANAGER). Misma forma que la de Ventas. */

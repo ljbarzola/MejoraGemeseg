@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, Upload } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ExportTableButton from '../common/ExportTableButton';
 import EntregarModal from '../contratacion-publica/EntregarModal';
@@ -106,6 +108,11 @@ export default function PorEntregarTabla({
   const textoExportar = (f: CPDocumentoBandeja, k: string): string =>
     k === 'nombre' ? f.nombre : k === 'aplica' ? textoAplica(f) : k === 'pidio' ? pidio(f) : k === 'fechaLimite' ? f.fechaLimite : k === 'estado' ? estadoParaMi(f).texto : '';
   const COLS = [{ key: 'nombre', label: 'Documento' }, { key: 'aplica', label: 'Aplica a' }, { key: 'pidio', label: 'Lo pidió' }, { key: 'fechaLimite', label: 'Fecha límite' }, { key: 'estado', label: 'Estado' }];
+  // «Columnas» (ronda 6): el Documento siempre se ve; las demás se eligen y se guardan en la cuenta.
+  const COLUMNAS_OPCIONALES = COLS.filter((c) => c.key !== 'nombre');
+  const columnPrefs = useColumnPreferences('documentos-por-entregar-v1', COLUMNAS_OPCIONALES.map((c) => c.key));
+  const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS_OPCIONALES.some((c) => c.key === k));
+  const ver = (k: string) => columnasVisibles.includes(k);
 
   return (
     <>
@@ -135,6 +142,17 @@ export default function PorEntregarTabla({
           />
         </div>
         <div className="filter-bar-actions">
+          <ColumnPickerMenu
+            columns={COLUMNAS_OPCIONALES}
+            visible={columnPrefs.visible}
+            pinned={columnPrefs.pinned}
+            maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Documento"
+            onApply={async (keys, fijas) => {
+              const guardado = await columnPrefs.set(keys, fijas);
+              if (!guardado) setAviso('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
+            }}
+          />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Documentos para mí" columns={COLS} defaultKeys={COLS.map((c) => c.key)} rows={ordenadas} getValue={textoExportar} />
         </div>
@@ -158,16 +176,16 @@ export default function PorEntregarTabla({
               <thead>
                 <tr>
                   <th {...thProps('nombre')} style={{ width: '280px' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
-                  <th {...thProps('aplica')} style={{ width: '196px' }}>Aplica a <ColumnFilter cf={cf} col="cual" tambien="aplica" etiqueta="Aplica a" orden={ordenDe('aplica')} /></th>
-                  <th {...thProps('pidio')} style={{ width: '160px' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>
-                  <th {...thProps('fechaLimite')} style={{ width: '150px' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>
-                  <th {...thProps('prioridad')} style={{ width: '140px' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>
+                  {ver('aplica') && <th {...thProps('aplica')} style={{ width: '196px' }}>Aplica a <ColumnFilter cf={cf} col="cual" tambien="aplica" etiqueta="Aplica a" orden={ordenDe('aplica')} /></th>}
+                  {ver('pidio') && <th {...thProps('pidio')} style={{ width: '160px' }}>Lo pidió <ColumnFilter cf={cf} col="pidio" orden={ordenDe('pidio')} /></th>}
+                  {ver('fechaLimite') && <th {...thProps('fechaLimite')} style={{ width: '150px' }}>Fecha límite <ColumnFilter cf={cf} col="fechaLimite" orden={ordenDe('fechaLimite')} /></th>}
+                  {ver('estado') && <th {...thProps('prioridad')} style={{ width: '140px' }}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('prioridad')} /></th>}
                   <th className="col-acciones doc-col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {ordenadas.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                  <FilaSinResultados columnas={columnasVisibles.length + 2} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                 )}
                 {ordenadas.map((f) => {
                   const est = estadoParaMi(f);
@@ -180,20 +198,20 @@ export default function PorEntregarTabla({
                         {esNuevo(f) && <span className="doc-nuevo-marca">Nuevo</span>}
                         <div className="doc-subnombre">{sub && <span>{sub}</span>}<MarcaRepite cadaMeses={f.repiteCadaMeses} /></div>
                       </td>
-                      <td data-label="Aplica a"><AplicaCelda f={f} /></td>
-                      <td data-label="Lo pidió">
+                      {ver('aplica') && <td data-label="Aplica a"><AplicaCelda f={f} /></td>}
+                      {ver('pidio') && <td data-label="Lo pidió">
                         <span className="truncate" title={pidio(f)}>{pidio(f)}</span>
                         {areaPidio(f) && <span className="doc-sub truncate">{areaPidio(f)}</span>}
-                      </td>
-                      <td data-label="Fecha límite">
+                      </td>}
+                      {ver('fechaLimite') && <td data-label="Fecha límite">
                         {formatoFecha(f.fechaLimite)}
                         {!verEntregados && aviso && <span className={`doc-sub doc-tono-${aviso.tono}`}>{aviso.texto}</span>}
-                      </td>
-                      <td data-label="Estado" className="doc-td-estado">
+                      </td>}
+                      {ver('estado') && <td data-label="Estado" className="doc-td-estado">
                         <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
                         {verEntregados && f.entregadoPorNombre && <span className="doc-sub doc-partir">Lo entregó {f.entregadoPorNombre}{f.revisadoPorNombre && f.estado === 'APROBADO' ? ` · aprobó ${f.revisadoPorNombre}` : ''}</span>}
                         {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub doc-partir" style={{ color: '#c53030' }}>{f.motivoRechazo}</span>}
-                      </td>
+                      </td>}
                       <td className="col-acciones doc-col-acciones">
                         <div className="doc-acciones">
                           {verEntregados ? (

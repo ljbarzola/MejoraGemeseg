@@ -1,6 +1,7 @@
 import { AlertCircle } from 'lucide-react';
 import { SinDatos, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
-import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import type { InformeEconomista } from '../../../services/contratacion-publica.service';
 import { BotonIr, diaMes, plural, queFiltros, type NavCP } from './informeComun';
 
@@ -74,7 +75,8 @@ export function TabProvincias({ inf, nav }: { inf: InformeEconomista; nav: NavCP
         {filas.length === 0 ? (
           <SinDatos texto={hayFiltros ? 'No hay órdenes vigentes con estos filtros.' : 'Todavía no hay órdenes vigentes.'} />
         ) : (
-          <TablaFiltrable
+          <TablaFiltrableColumnas
+            claveColumnas="cp-informe-provincias"
             filas={filas}
             columnas={columnas}
             clave={(f) => f.provincia}

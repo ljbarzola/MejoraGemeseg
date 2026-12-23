@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import EnlaceEntidad from '../../components/contratacion-publica/EnlaceEntidad';
 import {
   Plus, Pencil, Building2, FolderOpen, RefreshCw,
-  ArchiveRestore, Trash2, ChevronRight, ChevronDown,
+  ArchiveRestore, Trash2, ChevronRight, ChevronDown, AlertTriangle,
 } from 'lucide-react';
 import {
   getEntidadesPublicas,
@@ -136,6 +136,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [sincronizando, setSincronizando] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [avisoDrive, setAvisoDrive] = useState('');
+  // Entidad recién creada que nace «Inactiva» (aún sin contrato vigente): se dice por qué y se deja a la vista (2026-12-22).
+  const [avisoNueva, setAvisoNueva] = useState('');
   // Los avisos de carpetas de Drive ocupan mucho: van plegados en una sola línea hasta que se abren.
   const [avisosSyncAbiertos, setAvisosSyncAbiertos] = useState(false);
 
@@ -235,6 +237,15 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     .map((key) => columnasElegibles.find((c) => c.key === key))
     .filter((c): c is { key: string; label: string } => !!c);
 
+  // RUC mal cargado: solo se marca con un aviso (nada se corrige solo). Largo distinto de 13 números o repetido en otra entidad.
+  const problemaRuc = (e: CPEntidadPublica): string | null => {
+    const r = (e.ruc ?? '').trim().replace(/[\s\-.]/g, '');
+    if (!r) return null;
+    if (!/^\d{13}$/.test(r)) return `El RUC tiene ${r.length} caracteres y debe tener 13 números. Corrígelo en «Editar».`;
+    const otras = entidades.filter((x) => x.id !== e.id && (x.ruc ?? '').trim().replace(/[\s\-.]/g, '') === r);
+    return otras.length ? `Este RUC también lo tiene ${otras.map((x) => `«${x.nombre}»`).join(', ')}. Revisa cuál es la correcta.` : null;
+  };
+
   const valorDeColumna = (e: CPEntidadPublica, key: string): string => {
     if (key === COL_SECTOR) return e.sector || '';
     if (key === COL_PROVINCIA) return e.provincia || '';
@@ -293,6 +304,25 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     return e.nombre.toLowerCase().includes(q) || (e.ruc || '').toLowerCase().includes(q);
   });
 
+  // Al abrir solo se ven las activas: si lo buscado existe pero está oculto por un filtro (p. ej. una entidad inactiva), se dice y se ofrece verla.
+  const ocultasPorFiltro = (() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const visibles = new Set(cf.filas.map((x) => x.id));
+    return entidades.filter((x) => !visibles.has(x.id) && (x.nombre.toLowerCase().includes(q) || (x.ruc || '').toLowerCase().includes(q)));
+  })();
+  const textoOcultas = (() => {
+    const inactivas = ocultasPorFiltro.filter((x) => !x.archivada && x.estadoCalculado !== 'ACTIVA').length;
+    const archivadas = ocultasPorFiltro.filter((x) => x.archivada).length;
+    const otras = ocultasPorFiltro.length - inactivas - archivadas;
+    const partes = [
+      inactivas > 0 ? `${inactivas} ${inactivas === 1 ? 'inactiva' : 'inactivas'}` : '',
+      archivadas > 0 ? `${archivadas} ${archivadas === 1 ? 'archivada' : 'archivadas'}` : '',
+      otras > 0 ? `${otras} ${otras === 1 ? 'oculta por otro filtro' : 'ocultas por otro filtro'}` : '',
+    ].filter(Boolean);
+    return partes.join(' y ');
+  })();
+
   const hayFiltros = !!search || cf.hayFiltros || !!delDashboard;
   const limpiarTodo = () => { setSearch(''); cf.limpiar(); if (delDashboard) quitarDelDashboard(); };
 
@@ -323,7 +353,15 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   // Tras guardar: aviso de Drive si la carpeta no se pudo crear o renombrar, y se recarga la lista.
   const guardada = (g: CPEntidadGuardada) => {
     setAvisoDrive(g.advertenciaDrive || '');
+    const eraNueva = modal?.entidad == null;
     setModal(null);
+    if (eraNueva) {
+      if (g.estadoCalculado !== 'ACTIVA') {
+        setAvisoNueva(`«${g.nombre}» se creó y queda Inactiva: hoy no tiene ninguna orden ni contrato vigente. Pasa a Activa sola cuando tenga uno. Mientras, la ves en la lista: quité el filtro «Activa» y la busqué por ti.`);
+        cf.limpiar();
+        setSearch(g.nombre);
+      } else setAvisoNueva('');
+    }
     load();
     if (canEdit) sincronizar(false);
   };
@@ -401,6 +439,13 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
 
       {syncError && (
         <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{syncError}</div>
+      )}
+
+      {avisoNueva && (
+        <div role="status" data-testid="aviso-entidad-nueva" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#22543d', borderRadius: 8, padding: '10px 14px', marginBottom: 14, fontSize: '0.88rem' }}>
+          {avisoNueva}{' '}
+          <button className="btn-secondary" style={{ padding: '2px 10px', fontSize: '0.78rem' }} onClick={() => setAvisoNueva('')}>Entendido</button>
+        </div>
       )}
 
       {avisoDrive && (
@@ -546,6 +591,13 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
 
       <ChipsFiltros cf={cf} visibles={filtered.length} extra={delDashboard ? [{ id: 'dashboard', etiqueta: 'Del Dashboard', texto: delDashboard.que, onQuitar: quitarDelDashboard }] : []} />
 
+      {ocultasPorFiltro.length > 0 && (
+        <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#7b341e', borderRadius: 10, padding: '8px 14px', margin: '0 0 12px', fontSize: '0.85rem', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span>Con esa búsqueda hay además <strong>{textoOcultas}</strong>: los filtros de la tabla la{ocultasPorFiltro.length === 1 ? '' : 's'} esconden.</span>
+          <button type="button" className="btn-secondary" style={{ padding: '4px 12px' }} onClick={() => cf.limpiar()}>Ver también</button>
+        </div>
+      )}
+
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando entidades...</div>
@@ -605,7 +657,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                             </span>
                           </td>
                       ) : (
-                        <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>
+                        <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{problemaRuc(e) && <span title={problemaRuc(e)!} aria-label={problemaRuc(e)!} data-testid="ruc-con-problema" style={{ color: '#b7791f', marginRight: 5, verticalAlign: 'middle', display: 'inline-flex' }}><AlertTriangle size={14} /></span>}{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>
                       )
                     ))}
                     {(!enOperaciones || puedeEscribir) && <td className="col-acciones col-acciones--iconos" onClick={(ev) => ev.stopPropagation()}>

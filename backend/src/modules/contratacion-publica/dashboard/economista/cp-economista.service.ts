@@ -5,6 +5,7 @@ import { hoyEcuador } from '../../../bitacora/bitacora-fecha.util';
 import { CPDashboardService } from '../cp-dashboard.service';
 import { CPConfigDashboardService } from './cp-config-dashboard.service';
 import { CPCobrosService } from '../../cobros/cp-cobros.service';
+import { indicePuestosPorNombre, puestoDeRegistro } from '../../../operaciones-inventario/inventario-puestos.util';
 import { ciudadDeLugar, regionDeProvincia } from './cp-region.util';
 import {
   type ContratoEco,
@@ -132,13 +133,28 @@ export class CPEconomistaService {
     const mapa = new Map<number, { tipos: Set<string>; conteo: NonNullable<ContratoEco['armasPorTipo']> }>();
     const CATEGORIA: Record<string, string> = { LETAL: 'LETAL', LETAL_MOVIL: 'MOVIL', FOGUEO: 'FOGUEO', TRAUMATICA: 'TRAUMATICO' };
     try {
-      const filas = await this.prisma.$queryRawUnsafe<any[]>(
-        `SELECT p."contratoId", a.clase, a.categoria, COUNT(*)::int AS n
-           FROM "InvArma" a JOIN "CPPuestoServicio" p ON p.id = a."puestoId"
-          WHERE a."companyId" = $1 AND p."companyId" = $1 AND a.estado <> 'BAJA'
-          GROUP BY p."contratoId", a.clase, a.categoria`,
-        companyId,
-      );
+      // Misma regla que el Inventario: arma ASIGNADA, y su puesto es el de su `puestoId` o, si solo trae el nombre del puesto (cargada de
+      // un Excel), el puesto que se llama igual. Antes solo valía el `puestoId` y el Inventario decía 31 armas donde el Dashboard contaba 30.
+      const [armas, puestos] = await Promise.all([
+        this.prisma.$queryRawUnsafe<any[]>(
+          `SELECT a.clase, a.categoria, a."puestoId", a."puestoNombre" FROM "InvArma" a WHERE a."companyId" = $1 AND a.estado = 'ASIGNADA'`,
+          companyId,
+        ),
+        this.prisma.cPPuestoServicio.findMany({ where: { companyId }, select: { id: true, nombre: true, contratoId: true } }),
+      ]);
+      const indice = indicePuestosPorNombre(puestos);
+      const contratoDe = new Map(puestos.map((p) => [p.id, p.contratoId]));
+      const agrupadas = new Map<string, { contratoId: number; clase: string; categoria: string | null; n: number }>();
+      for (const a of armas) {
+        const pid = puestoDeRegistro(indice, a.puestoId, a.puestoNombre);
+        const contratoId = pid != null ? contratoDe.get(pid) : undefined;
+        if (contratoId == null) continue;
+        const k = `${contratoId}|${a.clase}|${a.categoria ?? ''}`;
+        const g = agrupadas.get(k) ?? { contratoId, clase: a.clase, categoria: a.categoria ?? null, n: 0 };
+        g.n++;
+        agrupadas.set(k, g);
+      }
+      const filas = [...agrupadas.values()];
       for (const f of filas) {
         const x = mapa.get(f.contratoId) ?? { tipos: new Set<string>(), conteo: { letal: 0, movil: 0, fogueo: 0, traumatica: 0, sinArma: null, decomiso: null } };
         const n = Number(f.n) || 0;

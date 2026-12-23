@@ -4,6 +4,7 @@
 /* Barra única de filtros (Mes + Tipo) con la frase de la pestaña */
 .cp3-barra { display: flex; align-items: flex-end; gap: 14px; flex-wrap: wrap; }
 .cp3-barra .filter-select { min-width: 190px; }
+.cp3-selector { min-width: 200px; }
 .cp3-barra-frase { margin-left: auto; align-self: center; text-align: right; display: flex; flex-direction: column; gap: 2px; }
 .cp3-barra-frase strong { font-size: 0.92rem; color: var(--v-tinta); }
 .cp3-barra-frase span { font-size: 0.76rem; color: var(--v-suave); }

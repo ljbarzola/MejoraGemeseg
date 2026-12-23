@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { horasEnPuesto } from '../shared/horas-turno.util';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
@@ -197,6 +198,7 @@ export class LlegadasService {
             select: {
               id: true,
               nombre: true,
+              turnos: true,
               contrato: { select: { id: true, numero: true, entidad: { select: { nombre: true } } } },
             },
           },
@@ -226,8 +228,9 @@ export class LlegadasService {
         nombre: c.nombreGuardia,
         codigo: c.codigoTurno,
         codigoNombre: info?.nombre ?? null,
-        horaInicio: info?.horaInicio ?? null,
-        horaFin: info?.horaFin ?? null,
+        // La hora de entrada es del puesto (un puesto de 8 a 8 da día 08–20); sin horas en el puesto, la del código.
+        horaInicio: horasEnPuesto(info, c.puesto.turnos).horaInicio,
+        horaFin: horasEnPuesto(info, c.puesto.turnos).horaFin,
       });
     }
     return out.sort((a, b) => a.fecha.localeCompare(b.fecha) || (a.horaInicio ?? '').localeCompare(b.horaInicio ?? '') || a.puestoNombre.localeCompare(b.puestoNombre, 'es'));

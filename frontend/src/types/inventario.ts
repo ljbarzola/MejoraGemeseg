@@ -36,7 +36,7 @@ export const ESTADO_ARMA_LABEL: Record<EstadoArma, string> = {
 export const ESTADO_PERMISO_LABEL: Record<EstadoPermiso, string> = {
   SIN_PERMISO: 'Sin permiso registrado',
   VIGENTE: 'Vigente',
-  POR_VENCER: 'Por vencer',
+  POR_VENCER: 'Vigente, por vencer',
   VENCIDO: 'Vencido',
 };
 export const ESTADO_MANTENIMIENTO_LABEL: Record<EstadoMantenimiento, string> = {
@@ -476,6 +476,8 @@ export interface PuestoInventario {
   contratoEstado: string | null;
   contratoFechaFin: string | null;
   contratoTerminado: boolean;
+  /** Contrato activo que todavía no empieza (su fecha de inicio es futura). */
+  contratoPorIniciar?: boolean;
   /** Orden sin fechas reales («POR COMPLETAR…»): no está terminada, sus fechas son de relleno. */
   contratoSinFechas?: boolean;
   entidad: string;
@@ -560,6 +562,8 @@ export interface InventarioCPContrato {
   tipoEntidad: string | null;
   region: string;
   terminado: boolean;
+  /** Contrato activo que todavía no empieza: sus armas no cuentan en «órdenes vigentes» del Dashboard. */
+  porIniciar?: boolean;
   sinFechas: boolean;
   total: number;
   /** Armas de cada clase (REVOLVER, PISTOLA, ESCOPETA, OTRA). */

@@ -1,3 +1,4 @@
+import { estadoDeContrato } from '../../../utils/estadoContrato';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArchiveRestore, ExternalLink, FolderOpen, Pencil, Trash2 } from 'lucide-react';
@@ -19,27 +20,14 @@ import { mensajeError } from '../../../utils/entregasCp';
 // vigencia, monto y estado, los documentos que faltan por resolver y lo último que pasó. Las solicitudes por mes
 // (donde se piden y revisan los documentos) están en la otra pestaña.
 
-const hoyLocal = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-const diasEntre = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000);
-
 /** Orden cargada sin fechas reales (número «POR COMPLETAR…» u objeto con «fechas provisionales»): sus fechas no se muestran. */
 const esSinFechas = (c: { numero: string; objeto?: string | null }) =>
   /^POR COMPLETAR/i.test(c.numero.trim()) || /fechas provisionales/i.test(c.objeto ?? '');
 
-/** El estado de un contrato en palabras de pantalla (igual que «Contratos por estado» del Dashboard). */
+/** El estado de un contrato en palabras de pantalla: la misma regla que Contratos, Inventario y el Dashboard (utils/estadoContrato.ts). */
 function estadoContrato(c: { estado: string; fechaInicio: string; fechaFin: string; numero: string; objeto?: string | null; baja?: boolean }) {
-  const hoy = hoyLocal();
-  if (c.baja) return { texto: 'Baja por mutuo acuerdo', bg: '#fff5f5', fg: '#c53030' };
-  if (c.estado !== 'ACTIVO') return esSinFechas(c) ? { texto: 'Finalizado · faltan fechas', bg: '#fffbeb', fg: '#92400e' } : { texto: 'Finalizado', bg: '#edf2f7', fg: '#4a5568' };
-  if (esSinFechas(c)) return { texto: 'Por completar', bg: '#fffbeb', fg: '#92400e' };
-  if (c.fechaFin < hoy) return { texto: 'Vencido sin cerrar', bg: '#fff5f5', fg: '#c53030' };
-  if (c.fechaInicio > hoy) return { texto: 'Por iniciar', bg: '#ebf8ff', fg: '#2c5282' };
-  const d = diasEntre(hoy, c.fechaFin);
-  if (d <= 90) return { texto: d === 0 ? 'Vence hoy' : `Vence en ${d} días`, bg: '#fffaf0', fg: '#9c4221' };
-  return { texto: 'Vigente', bg: '#f0fff4', fg: '#276749' };
+  const e = estadoDeContrato(c);
+  return { texto: e.texto, bg: e.bg, fg: e.fg };
 }
 
 const ACCION_HISTORIAL: Record<string, string> = { ENTREGADO: 'entregó', APROBADO: 'aprobó', RECHAZADO: 'rechazó' };
@@ -89,7 +77,8 @@ export default function EntidadResumen({
   if (!datos) return <div className="loading-state">Cargando resumen...</div>;
 
   const { entidad, contratos, historial } = datos;
-  const activos = contratos.filter((c) => c.estado === 'ACTIVO');
+  // «Vigentes» = en servicio hoy (la misma regla del Dashboard): no cuenta los que empiezan después ni los terminados o sin fechas.
+  const activos = contratos.filter((c) => estadoDeContrato(c).clave === 'VIGENTE');
   const valorVigente = activos.reduce((s, c) => s + (c.valorTotal ?? 0), 0);
   const extras = campos
     .filter((c) => c.activo)
@@ -167,7 +156,7 @@ export default function EntidadResumen({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <h3 style={{ margin: 0 }}>
             Contratos <span style={{ fontWeight: 400, fontSize: '0.82rem', color: '#718096' }}>
-              {activos.length === 1 ? '1 activo' : `${activos.length} activos`}{valorVigente > 0 ? ` · ${dinero(valorVigente)}` : ''}
+              {activos.length === 1 ? '1 vigente' : `${activos.length} vigentes`}{valorVigente > 0 ? ` · ${dinero(valorVigente)}` : ''}
             </span>
           </h3>
           <button type="button" className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/contratacion-publica/contratos')}>Ver todos los contratos →</button>

@@ -2,9 +2,12 @@ import { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { createContrato, updateContrato, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPContrato, CPEntidadPublica } from '../../../types/contratacion-publica';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import DateInput from '../../../components/common/DateInput';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
+import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 
 /**
  * Crear o editar un contrato de seguridad, en ventana. Antes era una página aparte
@@ -112,12 +115,19 @@ export default function ContratoFormModal({
     }
   };
 
+  // Cancelar, la X y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
+  const { cerrar, dialogo } = useDescartarCambios(
+    { entidadId, numero, objeto, referenciaProceso, fechaInicio, fechaFin, valorTotal, tipoCompra, diaCorte, fechaEmision, fechaAceptacion, fechaSuscripcion, plazoDias, administradorNombre, administradorCargo },
+    onClose,
+  );
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <>
+    <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>{contrato ? 'Editar contrato' : 'Nuevo contrato'}</h3>
-          <button className="modal-close" onClick={onClose} aria-label="Cerrar">
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar">
             <X size={16} />
           </button>
         </div>
@@ -129,12 +139,16 @@ export default function ContratoFormModal({
             <div className="form-group">
               <label>Entidad *</label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', flexWrap: 'wrap' }}>
-                <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required style={{ flex: '1 1 220px', minWidth: 0 }}>
-                  <option value="">-- Seleccionar entidad --</option>
-                  {entidades.map((e) => (
-                    <option key={e.id} value={e.id}>{e.nombre}</option>
-                  ))}
-                </select>
+                <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                  <BuscadorSelect
+                    id="contrato-entidad"
+                    value={entidadId ? Number(entidadId) : ''}
+                    options={entidades.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' }))}
+                    onChange={(v) => setEntidadId(v === '' ? '' : String(v))}
+                    placeholder="Busca por nombre o RUC…"
+                    sinOpciones="Todavía no hay entidades: crea una con «+ Nueva entidad»"
+                  />
+                </div>
                 {puedeCrearEntidad && (
                   <button type="button" className="btn-secondary" onClick={() => setCreandoEntidad(true)} style={{ whiteSpace: 'nowrap' }} data-testid="nueva-entidad-btn">
                     + Nueva entidad
@@ -199,15 +213,15 @@ export default function ContratoFormModal({
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Emisión de la orden</label>
+                <label>Emisión de la orden<AyudaTermino termino="Emisión" texto="El día en que la entidad emitió la orden de compra o el contrato." /></label>
                 <DateInput value={fechaEmision} onChange={setFechaEmision} />
               </div>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Aceptación</label>
+                <label>Aceptación<AyudaTermino termino="Aceptación" texto="El día en que Gemeseg aceptó la orden (por ejemplo, en el portal de compras públicas)." /></label>
                 <DateInput value={fechaAceptacion} onChange={setFechaAceptacion} />
               </div>
               <div className="form-group" style={{ flex: '1 1 150px' }}>
-                <label>Suscripción</label>
+                <label>Suscripción<AyudaTermino termino="Suscripción" texto="El día en que se firmó el contrato." /></label>
                 <DateInput value={fechaSuscripcion} onChange={setFechaSuscripcion} />
               </div>
               <div className="form-group" style={{ flex: '1 1 120px' }}>
@@ -228,7 +242,7 @@ export default function ContratoFormModal({
           </div>
 
           <div className="modal-actions">
-            <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
             <button type="submit" className="auth-btn" disabled={saving}>
               {saving ? 'Guardando...' : contrato ? 'Guardar cambios' : 'Crear contrato'}
             </button>
@@ -249,5 +263,7 @@ export default function ContratoFormModal({
         />
       )}
     </div>
+    {dialogo}
+    </>
   );
 }

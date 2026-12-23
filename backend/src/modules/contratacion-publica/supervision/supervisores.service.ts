@@ -82,6 +82,8 @@ export class SupervisoresService {
           JOIN "CPEntidadPublica" e ON e."id" = ct."entidadId"
           LEFT JOIN "CPSupervisionPuestoUbicacion" ub ON ub."puestoId" = ps."id"
          WHERE ps."companyId" = ${companyId} AND ct."estado" = 'ACTIVO' AND e."archivada" = false
+           -- Solo contratos vigentes hoy (la misma regla de «Hoy» y del Dashboard): los que empiezan en 2027 no cuentan todavía.
+           AND (NOW() AT TIME ZONE 'America/Guayaquil')::date BETWEEN ct."fechaInicio" AND ct."fechaFin"
          ORDER BY e."nombre", ct."numero", ps."nombre"`,
       this.prisma.$queryRaw<{ puestoId: number; opGuardiaId: number; rol: string }[]>`
         SELECT "puestoId", "opGuardiaId", "rol" FROM "CPSupervisorPuesto" WHERE "companyId" = ${companyId} ORDER BY "rol" ASC, "id" ASC`,

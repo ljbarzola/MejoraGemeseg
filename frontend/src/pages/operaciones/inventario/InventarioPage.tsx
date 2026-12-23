@@ -128,7 +128,7 @@ function ResumenTab({
   // vecina ni deja un hueco en blanco. Con una sola tarjeta, ancho completo.
   const claseRejilla = nTarjetas === 1 ? 'inv-tarjetas inv-tarjetas--una' : 'inv-tarjetas';
   const alDia: { clave: string; titulo: string; texto?: string; id?: string }[] = [];
-  if (r.total > 0 && !verNoOperativas) alDia.push({ clave: 'armas', titulo: 'Armas', texto: 'todas operativas' });
+  if (r.total > 0 && !verNoOperativas) alDia.push({ clave: 'armas', titulo: 'Armas', texto: 'ninguna en mantenimiento, con permiso vencido ni marcada «no apta» (la inspección se cuenta aparte)' });
   if (r.total > 0 && !verInspecciones) alDia.push({ clave: 'insp', titulo: 'Inspecciones', texto: `todas hechas en los últimos ${insp.plazoMeses} meses` });
   if (r.total > 0 && !verPermisos) alDia.push({ clave: 'permisos', id: 'resumen-permisos', titulo: 'Permisos', texto: `ninguno vence en 30 días${r.sinPermiso > 0 ? ` (${r.sinPermiso} ${r.sinPermiso === 1 ? 'arma sin permiso registrado' : 'armas sin permiso registrado'})` : ''}` });
   if (!verReponer) alDia.push({ clave: 'reponer', titulo: 'Dotación', texto: 'todo sobre su mínimo' });
@@ -159,7 +159,7 @@ function ResumenTab({
               de={r.total}
               tono={faltanOperativas === 0 ? 'ok' : 'rojo'}
               soloDetalle
-              detalle={faltanOperativas === 0 ? 'Todas se pueden entregar' : `${faltanOperativas} ${faltanOperativas === 1 ? 'necesita' : 'necesitan'} atención`}
+              detalle={faltanOperativas === 0 ? 'Sin mantenimiento, permiso vencido ni «no apta». Cuenta las del rastrillo y las entregadas' : `${faltanOperativas} ${faltanOperativas === 1 ? 'necesita' : 'necesitan'} atención`}
               onClick={() => onIr('armas', { filtro: 'noOperativas' })}
             />
           </GrupoCifras>
@@ -219,7 +219,7 @@ function ResumenTab({
             <ul style={lista} data-testid="tarjeta-contratos-terminados">
               {datos.contratosTerminados.slice(0, 5).map((c, i) => (
                 <li key={i} style={filaLista}>
-                  <span><strong style={{ fontWeight: 600 }}>{c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}</span></span>
+                  <span><strong style={{ fontWeight: 600 }}>{c.entidad || c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}{c.entidad && c.puesto && c.puesto !== c.entidad ? ` · puesto ${c.puesto}` : ''}</span></span>
                   <span style={{ color: ROJO, whiteSpace: 'nowrap' }}>
                     {[c.armas > 0 && `${c.armas} ${c.armas === 1 ? 'arma' : 'armas'}`, c.equipo > 0 && `${c.equipo} de dotación`].filter(Boolean).join(' y ')}
                   </span>
@@ -456,7 +456,7 @@ export default function InventarioPage() {
       <OperacionesPageHeader
         pantalla="inventario"
         title="Inventario"
-        description="Armas y dotación: el rastrillo, los puestos y lo que toca revisar."
+        description="Armas y dotación: el rastrillo (la armería de Gemeseg, donde están las armas que no están en un puesto), los puestos y lo que toca revisar."
         actions={acciones}
       />
       <RastrilloFranja

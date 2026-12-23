@@ -317,7 +317,7 @@ export default function EmpleadoSelect({ label, cargoNuevo, onTexto, value, onCh
           aria-expanded={open}
           aria-autocomplete="list"
           autoComplete="off"
-          placeholder={loading ? 'Cargando guardias...' : permitirCrear || soloElegir ? 'Escribe el nombre o la cédula' : `-- Seleccionar ${label.toLowerCase()} --`}
+          placeholder={loading ? 'Cargando guardias...' : permitirCrear || soloElegir ? 'Escribe el nombre o la cédula' : `Seleccionar${label ? ` ${label.toLowerCase()}` : ''}…`}
           style={{
             width: '100%',
             padding: '10px 32px 10px 12px',

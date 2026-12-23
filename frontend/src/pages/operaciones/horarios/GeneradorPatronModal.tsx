@@ -1,3 +1,4 @@
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2, Wand2, X } from 'lucide-react';
 import {
@@ -125,6 +126,11 @@ export default function GeneradorPatronModal({
   useEffect(() => {
     if (loadingInicial) return;
     setPreviewError('');
+    // Mientras falte elegir el turno de alguna fila (o no haya guardias) no se calcula nada: así no sale un error antes de tocar algo.
+    if (tramos.some((t) => !t.codigoTurno) || ordenGuardias.length === 0) {
+      setPreviewResult(null);
+      return;
+    }
     const handle = setTimeout(() => {
       setLoadingPreview(true);
       previewPatronRotacion(puestoId, {
@@ -250,31 +256,29 @@ export default function GeneradorPatronModal({
               <div style={{ marginBottom: '14px' }}>
                 <label style={{ fontWeight: 600, fontSize: '0.85rem' }}>1. Secuencia que se repite</label>
                 <div style={{ fontSize: '0.76rem', color: '#718096', marginBottom: '6px' }}>
-                  Cada fila es un turno y cuántos días seguidos dura.
+                  Cada fila es un turno y cuántos días seguidos se trabaja. Al terminar la última fila, la secuencia vuelve a empezar.
                 </div>
                 {tramos.map((t, i) => (
                   <div key={i} style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px' }}>
-                    <select value={t.codigoTurno} onChange={(e) => updateTramo(i, { codigoTurno: e.target.value })} style={{ flex: 1 }}>
-                      <option value="">-- Código --</option>
-                      {codigosActivos.map((c) => (
-                        <option key={c.codigo} value={c.codigo}>{c.codigo} — {c.nombre}</option>
-                      ))}
-                    </select>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <SelectorPropio value={t.codigoTurno} onChange={(v) => updateTramo(i, { codigoTurno: v })} placeholder="Elige el turno…" options={codigosActivos.map((c) => ({ value: c.codigo, label: `${c.codigo} — ${c.nombre}` }))} />
+                    </div>
                     <input
                       type="number"
                       min={1}
                       value={t.dias}
                       onChange={(e) => updateTramo(i, { dias: Math.max(1, Number(e.target.value)) })}
                       style={{ width: '70px' }}
-                      title="Días"
+                      title="Días seguidos con este turno"
+                      aria-label="Días seguidos con este turno"
                     />
-                    <button type="button" className="btn-secondary icon-btn" title="Subir tramo" aria-label="Subir tramo" onClick={() => moveTramo(i, -1)} disabled={i === 0}><ChevronUp size={16} /></button>
-                    <button type="button" className="btn-secondary icon-btn" title="Bajar tramo" aria-label="Bajar tramo" onClick={() => moveTramo(i, 1)} disabled={i === tramos.length - 1}><ChevronDown size={16} /></button>
-                    <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar tramo" aria-label="Quitar tramo" onClick={() => removeTramo(i)} disabled={tramos.length === 1}><Trash2 size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" title="Subir este turno" aria-label="Subir este turno" onClick={() => moveTramo(i, -1)} disabled={i === 0}><ChevronUp size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" title="Bajar este turno" aria-label="Bajar este turno" onClick={() => moveTramo(i, 1)} disabled={i === tramos.length - 1}><ChevronDown size={16} /></button>
+                    <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar este turno" aria-label="Quitar este turno" onClick={() => removeTramo(i)} disabled={tramos.length === 1}><Trash2 size={16} /></button>
                   </div>
                 ))}
                 <button type="button" className="btn-secondary" onClick={addTramo} style={{ fontSize: '0.78rem' }}>
-                  <Plus size={13} /> Agregar tramo
+                  <Plus size={13} /> Agregar otro turno
                 </button>
               </div>
 
@@ -301,12 +305,7 @@ export default function GeneradorPatronModal({
                   </label>
                   <label>
                     <span>El último día termina con</span>
-                    <select value={turnoFinal} onChange={(e) => setUltimoTurno(e.target.value)} disabled={turnosDeTrabajo.length < 2}>
-                      <option value="">Todos los turnos del día</option>
-                      {turnosDeTrabajo.map((cod) => (
-                        <option key={cod} value={cod}>{textoTurno(cod)}</option>
-                      ))}
-                    </select>
+                    <SelectorPropio value={turnoFinal} onChange={setUltimoTurno} disabled={turnosDeTrabajo.length < 2} vacio="Todos los turnos del día" placeholder="Todos los turnos del día" options={turnosDeTrabajo.map((cod) => ({ value: cod, label: textoTurno(cod) }))} />
                   </label>
                 </div>
                 <div style={{ fontSize: '0.72rem', color: '#718096', marginTop: 6, lineHeight: 1.45 }}>
@@ -340,7 +339,7 @@ export default function GeneradorPatronModal({
               {previewResult && (
                 <div style={{ marginBottom: '10px' }}>
                   <div style={{ fontSize: '0.78rem', color: '#4a5568', marginBottom: '8px' }}>
-                    Ciclo de <strong>{previewResult.cicloLongitud}</strong> días en <strong>{previewResult.numGrupos}</strong> grupo(s) de <strong>{coberturaSimultanea}</strong> guardia(s), desfase de <strong>{previewResult.desfaseDias}</strong> días entre grupos.
+                    La secuencia completa dura <strong>{previewResult.cicloLongitud}</strong> días y se reparte en <strong>{previewResult.numGrupos}</strong> grupo(s) de <strong>{coberturaSimultanea}</strong> guardia(s); cada grupo empieza <strong>{previewResult.desfaseDias}</strong> días después del anterior.
                   </div>
                   <div style={{ overflowX: 'auto' }}>
                     <table style={{ borderCollapse: 'collapse', fontSize: '0.72rem' }}>
@@ -383,12 +382,17 @@ export default function GeneradorPatronModal({
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '10px' }}>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', marginTop: '10px' }}>
+                {!previewResult && !loadingPreview && !generando && (
+                  <span role="note" style={{ fontSize: '0.8rem', color: '#975a16', marginRight: 'auto' }}>Para poder generar, completa la secuencia y el primer día: se arma la vista previa y se habilita el botón.</span>
+                )}
+                {loadingPreview && <span style={{ fontSize: '0.8rem', color: '#718096', marginRight: 'auto' }}>Armando la vista previa…</span>}
                 <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
                 <button
                   type="button"
                   className="auth-btn"
                   disabled={!previewResult || loadingPreview || generando}
+                  title={!previewResult ? 'Se habilita cuando la vista previa está lista' : undefined}
                   onClick={handleGenerarClick}
                 >
                   {generando ? 'Generando...' : 'Generar y aplicar'}

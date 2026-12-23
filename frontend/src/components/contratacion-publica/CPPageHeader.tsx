@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import PageHeader from '../common/PageHeader';
 import CPComoFunciona, { type PantallaCP } from './CPComoFunciona';
+import '../operaciones/operaciones-flotantes.css';
 
 /**
  * Encabezado de TODA pantalla de Contratación Pública (2026-10-30): el <PageHeader> estándar con
@@ -22,6 +23,8 @@ export default function CPPageHeader({
   pantalla?: PantallaCP;
 }) {
   return (
+    // `display: contents`: solo marca la página para la regla de los botones flotantes (components/operaciones/operaciones-flotantes.css).
+    <div data-op-pagina="" style={{ display: 'contents' }}>
     <PageHeader
       eyebrow="Contratación Pública"
       title={title}
@@ -35,5 +38,6 @@ export default function CPPageHeader({
         ) : undefined
       }
     />
+    </div>
   );
 }

@@ -1,0 +1,13 @@
+/* Puestos de un contrato (2026-12-22): tabla en pantallas anchas, una tarjeta por puesto en el celular. */
+.puestos-tarjetas { display: none; }
+@media (max-width: 760px) {
+  .tabla-puestos-escritorio { display: none; }
+  .puestos-tarjetas { display: flex; flex-direction: column; gap: 10px; }
+  .puesto-tarjeta { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+  .puesto-tarjeta-titulo { font-weight: 700; color: #1a365d; margin-bottom: 8px; overflow-wrap: anywhere; }
+  .puesto-tarjeta dl { margin: 0; display: grid; gap: 6px; }
+  .puesto-tarjeta-fila { display: flex; justify-content: space-between; gap: 12px; font-size: 0.86rem; }
+  .puesto-tarjeta-fila dt { color: #718096; flex: 0 0 auto; }
+  .puesto-tarjeta-fila dd { margin: 0; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .puesto-tarjeta-acciones { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #edf2f7; }
+}

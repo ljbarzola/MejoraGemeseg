@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
 import { api } from '../../../services/auth.service';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { createEntidadPublica, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPEntidadPublica } from '../../../types/contratacion-publica';
 import DateInput from '../../../components/common/DateInput';
@@ -270,9 +271,9 @@ export default function ImportarContratoModal({
                 {analisis && analisis.hojas.length > 1 && (
                   <label style={{ fontSize: '0.85rem', display: 'flex', gap: 6, alignItems: 'center' }}>
                     Hoja
-                    <select value={analisis.hoja} disabled={leyendo} onChange={(e) => archivo && analizar(archivo, e.target.value)}>
-                      {analisis.hojas.map((h) => <option key={h.nombre} value={h.nombre}>{h.nombre} ({h.puestos} puestos)</option>)}
-                    </select>
+                    <div style={{ minWidth: 220 }}>
+                      <SelectorPropio value={analisis.hoja} disabled={leyendo} onChange={(v) => archivo && analizar(archivo, v)} options={analisis.hojas.map((h) => ({ value: h.nombre, label: `${h.nombre} (${h.puestos} puestos)` }))} />
+                    </div>
                   </label>
                 )}
               </div>
@@ -300,15 +301,14 @@ export default function ImportarContratoModal({
                             <td>{b.personas.length}{b.sinCedula > 0 && <small style={{ color: '#718096' }}> ({b.sinCedula} sin cédula: se asignan por nombre)</small>}</td>
                             <td style={{ fontSize: '0.78rem' }}>{b.codigos.join(', ') || '—'}</td>
                             <td>
-                              <select
-                                disabled={!marcados[b.indice]}
-                                value={marcados[b.indice] ?? b.tipoTurnoSugerido}
-                                onChange={(e) => setMarcados((m) => ({ ...m, [b.indice]: e.target.value as TipoTurno }))}
-                              >
-                                <option value="8H">8 horas</option>
-                                <option value="12H">12 horas</option>
-                                <option value="24H">24 horas</option>
-                              </select>
+                              <div style={{ minWidth: 120 }}>
+                                <SelectorPropio
+                                  disabled={!marcados[b.indice]}
+                                  value={marcados[b.indice] ?? b.tipoTurnoSugerido}
+                                  onChange={(v) => setMarcados((m) => ({ ...m, [b.indice]: v as TipoTurno }))}
+                                  options={[{ value: '8H', label: '8 horas' }, { value: '12H', label: '12 horas' }, { value: '24H', label: '24 horas' }]}
+                                />
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -320,10 +320,7 @@ export default function ImportarContratoModal({
                   <h4 style={{ margin: '4px 0 6px', fontSize: '0.9rem' }}>2. Datos del contrato</h4>
                   <div className="form-group">
                     <label>Entidad pública *</label>
-                    <select value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required>
-                      <option value="">-- Elegir entidad --</option>
-                      {entidades.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-                    </select>
+                    <SelectorPropio value={entidadId} onChange={setEntidadId} vacio="Elegir entidad" placeholder="Elegir entidad" options={entidades.map((e) => ({ value: String(e.id), label: e.nombre }))} />
                     {errorEntidades && (
                       <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span>No se pudieron cargar las entidades. Reintenta.</span>
@@ -338,10 +335,9 @@ export default function ImportarContratoModal({
                       </button>
                     ) : (
                       <div style={{ display: 'flex', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                        <select value={nuevaTipo} onChange={(e) => setNuevaTipo(e.target.value as 'PUBLICA' | 'PRIVADA')} aria-label="Tipo de entidad">
-                          <option value="PUBLICA">Pública</option>
-                          <option value="PRIVADA">Privada</option>
-                        </select>
+                        <div style={{ minWidth: 130 }}>
+                          <SelectorPropio value={nuevaTipo} onChange={(v) => setNuevaTipo(v as 'PUBLICA' | 'PRIVADA')} options={[{ value: 'PUBLICA', label: 'Pública' }, { value: 'PRIVADA', label: 'Privada' }]} />
+                        </div>
                         <input type="text" placeholder="Nombre de la nueva entidad" value={nuevaEntidad} onChange={(e) => setNuevaEntidad(e.target.value)} style={{ flex: '1 1 240px' }} autoFocus />
                         <button type="button" className="auth-btn" disabled={guardandoEntidad || !nuevaEntidad.trim()} onClick={crearEntidad}>{guardandoEntidad ? 'Creando...' : 'Crear entidad'}</button>
                         <button type="button" className="btn-secondary" disabled={guardandoEntidad} onClick={() => { setCreandoEntidad(false); setNuevaEntidad(''); }}>Cancelar</button>

@@ -1,15 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
 import ContratoEconomiaModal from './ContratoEconomiaModal';
 import EliminarContratoModal from './EliminarContratoModal';
+import EliminarPuestoModal from './EliminarPuestoModal';
+import '../../../components/operaciones/puestos-tarjetas.css';
+import AyudaTermino from '../../../components/common/AyudaTermino';
+import AvisoExito from '../inventario/AvisoExito';
 import CambiarEstadoContratoModal from './CambiarEstadoContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
-import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw } from 'lucide-react';
+import { estadoDeContrato } from '../../../utils/estadoContrato';
+import { ArrowLeft, CalendarPlus, ClipboardList, Package, Pencil, Plus, Trash2, Upload, Download, RefreshCw, FileSignature, CheckCircle2, RotateCcw, UserPlus } from 'lucide-react';
 import {
   getContrato,
   getPuestosByContrato,
-  deletePuesto,
   addAdendaContrato,
   removeAdendaContrato,
   addAdjuntoContrato,
@@ -18,6 +22,7 @@ import {
   renovarContrato,
   getHorariosByContrato,
   getInformesByContrato,
+  getCobrosDeOrden,
 } from '../../../services/contratacion-publica.service';
 import type {
   CPContrato,
@@ -27,6 +32,11 @@ import type {
 } from '../../../types/contratacion-publica';
 import { ESTADO_HORARIO_LABEL } from '../../../types/contratacion-publica';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
+import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
+import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import DateInput from '../../../components/common/DateInput';
@@ -83,12 +93,38 @@ const sePuedeReintentar = (err: any) => {
   return !estado || estado >= 500;
 };
 
+// Ancho inicial de cada columna de la tabla de puestos (el título completo debe verse; cada persona puede cambiarlo arrastrando el borde).
+// Un puesto de 24 h se cubre con Día y Noche: pide al menos 2 guardias a la vez (igual que el horario y «Hoy»).
+const guardiasPorDia = (p: { tipoTurno?: string; guardiasSimultaneosRequeridos: number }) => (p.tipoTurno === '24H' ? Math.max(p.guardiasSimultaneosRequeridos, 2) : p.guardiasSimultaneosRequeridos);
+
+const ANCHO_COL_PUESTO: Record<string, number> = { puesto: 170, jornada: 130, turnos: 185, guardiasDia: 136, plantilla: 140, asignados: 146, ultimaVisita: 130, armas: 150 };
+
+const TITULOS_COL_PUESTO: Record<string, string> = {
+  guardiasDia: 'Guardias que deben estar trabajando cada día (la suma de los guardias de cada turno)',
+  asignados: 'Guardias que hoy están asignados a este puesto',
+  ultimaVisita: 'Día de la última visita de supervisión a este puesto',
+};
+
 export default function ContratoDetail() {
   const navigate = useNavigate();
   const { id } = useParams();
   const contratoId = Number(id);
   // En Contratación Pública no se ven los horarios (son de Operaciones): ni la pestaña ni su consulta.
   const { enCP, base, modulo, puedeEditar } = useModuloContratos();
+  // Tabla de puestos: cada persona elige qué columnas ve y en qué orden con «Columnas». «Puesto» va siempre primera.
+  const columnasPuestos = [
+    { key: 'jornada', label: 'Jornada' },
+    { key: 'turnos', label: 'Turnos' },
+    { key: 'guardiasDia', label: 'Guardias por día' },
+    { key: 'plantilla', label: 'Plantilla' },
+    { key: 'asignados', label: 'Asignados' },
+    ...(!enCP ? [{ key: 'ultimaVisita', label: 'Última visita' }, { key: 'armas', label: 'Armas y equipo' }] : []),
+  ];
+  const prefsPuestos = useColumnPreferences(enCP ? 'cp-contrato-puestos-v2' : 'op-contrato-puestos-v2', ['turnos', 'guardiasDia', 'plantilla', 'asignados', 'armas']);
+  const colsPuestosVisibles = prefsPuestos.visible
+    .map((k) => columnasPuestos.find((c) => c.key === k))
+    .filter((c): c is { key: string; label: string } => !!c);
+  const tablaPuestosRef = useResizableColumns(enCP ? 'cp-contrato-puestos-v2' : 'op-contrato-puestos-v2', ['puesto', ...colsPuestosVisibles.map((c) => c.key), 'acciones']);
   // Informes: son de Contratación Pública aunque se abran desde el contrato en Operaciones.
   const { canView, canWrite } = usePerm();
   const puedeCrearInforme = canWrite('CONTRATACION_PUBLICA');
@@ -98,10 +134,32 @@ export default function ContratoDetail() {
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [puestos, setPuestos] = useState<CPPuestoServicio[]>([]);
+  // Filtro y orden en la cabecera de cada columna de la tabla de puestos (como las demás tablas de la app).
   // Armas y equipo de cada puesto (solo en Operaciones; si no se puede leer, se avisa en su pestaña).
   const [inventarioPuestos, setInventarioPuestos] = useState<InventarioDePuesto[]>([]);
   const [cargandoInventario, setCargandoInventario] = useState(false);
   const [sinInventario, setSinInventario] = useState(false);
+  const cfPuestos = useColumnFilters<CPPuestoServicio>(puestos, [
+    { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.nombre },
+    { key: 'jornada', etiqueta: 'Jornada', tipo: 'valores', getValues: (p) => (p.tipoTurno ? { valor: p.tipoTurno, etiqueta: p.tipoTurno } : null) },
+    { key: 'turnos', etiqueta: 'Turnos', tipo: 'texto', getValue: (p) => textoTurnos(p.turnos) },
+    { key: 'guardiasDia', etiqueta: 'Guardias por día', tipo: 'numero', getValue: (p) => guardiasPorDia(p) },
+    { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'numero', getValue: (p) => p.cantidadGuardias },
+    { key: 'asignados', etiqueta: 'Asignados', tipo: 'numero', getValue: (p) => p.guardias?.length ?? 0 },
+    { key: 'ultimaVisita', etiqueta: 'Última visita', tipo: 'fecha', soloDia: true, getValue: (p) => (p.ultimaVisita ? String(p.ultimaVisita).slice(0, 10) : null) },
+    // Cuántas armas tiene el puesto (el texto de la celda también cuenta chalecos y otro equipo).
+    { key: 'armas', etiqueta: 'Armas y equipo', tipo: 'numero', getValue: (p) => inventarioPuestos.find((x) => x.puestoId === p.id)?.totalArmas ?? 0 },
+  ]);
+  // Meses de cobro de la orden, solo para el número de la pestaña «Cobros» (si no se pueden leer, la pestaña va sin número).
+  const [mesesCobro, setMesesCobro] = useState<number | null>(null);
+  useEffect(() => {
+    if (!puedeVerInforme) return;
+    let vivo = true;
+    getCobrosDeOrden(contratoId)
+      .then((d) => { if (vivo) setMesesCobro(d.meses?.length ?? 0); })
+      .catch((err) => { console.error(err); if (vivo) setMesesCobro(null); });
+    return () => { vivo = false; };
+  }, [contratoId, puedeVerInforme]);
   const [enfocarPuesto, setEnfocarPuesto] = useState<number | null>(null);
   const [horarios, setHorarios] = useState<CPHorarioMensual[]>([]);
   const [informes, setInformes] = useState<CPInformeMensual[]>([]);
@@ -148,10 +206,10 @@ export default function ContratoDetail() {
   const [showPuestoModal, setShowPuestoModal] = useState(false);
   const [editingPuesto, setEditingPuesto] = useState<CPPuestoServicio | null>(null);
   const [confirmandoEliminarPuesto, setConfirmandoEliminarPuesto] = useState<CPPuestoServicio | null>(null);
+  const [avisoPuesto, setAvisoPuesto] = useState('');
   const [dotacionDe, setDotacionDe] = useState<CPPuestoServicio | null>(null);
-  // Puesto recién creado: al cerrar el formulario se ofrece cargar su Dotación (la lista del relevo del guardia).
-  const idsAntesDeCrear = useRef<Set<number> | null>(null);
-  const [puestoNuevo, setPuestoNuevo] = useState<CPPuestoServicio | null>(null);
+  // Puesto recién creado: al guardarlo se cierra la ventana, sale el aviso verde y se ofrece cargar su Dotación (la lista del relevo del guardia).
+  const [enfocarGuardias, setEnfocarGuardias] = useState(false);
   const [ofrecerDotacion, setOfrecerDotacion] = useState<CPPuestoServicio | null>(null);
 
   const [showAdendaForm, setShowAdendaForm] = useState(false);
@@ -176,14 +234,6 @@ export default function ContratoDetail() {
   useEffect(() => {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [error]);
-
-  // Detecta el puesto que se acaba de crear desde el formulario (aparece en la lista al recargar).
-  useEffect(() => {
-    const antes = idsAntesDeCrear.current;
-    if (!antes || !showPuestoModal || editingPuesto) return;
-    const nuevo = puestos.find((x) => !antes.has(x.id));
-    if (nuevo) setPuestoNuevo(nuevo);
-  }, [puestos, showPuestoModal, editingPuesto]);
 
   const yaCargado = useRef(false);
   const load = () => {
@@ -316,18 +366,6 @@ export default function ContratoDetail() {
     }
   };
 
-  const confirmarEliminarPuesto = async () => {
-    const p = confirmandoEliminarPuesto;
-    setConfirmandoEliminarPuesto(null);
-    if (!p) return;
-    try {
-      await deletePuesto(p.id);
-      load();
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'No se pudo eliminar el puesto.');
-    }
-  };
-
   const handleSubmitRenovar = async (ev: React.FormEvent) => {
     ev.preventDefault();
     if (!renovarNumero.trim() || !renovarFechaInicio || !renovarFechaFin) {
@@ -365,6 +403,50 @@ export default function ContratoDetail() {
       </div>
     );
   }
+  // Mismo estado que en la lista y en el Dashboard (vigente, por iniciar, terminado, sin fechas).
+  const estadoVisible = estadoDeContrato(contrato);
+
+  // Contenido de cada celda de la tabla de puestos; las tarjetas del celular usan el mismo, así no se desfasan.
+  const valorPuesto = (p: CPPuestoServicio, key: string): ReactNode => {
+    switch (key) {
+                            case 'jornada': return p.tipoTurno;
+                            case 'turnos': return <span style={{ fontSize: '0.82rem' }}>{textoTurnos(p.turnos) || (
+                puedeEditar
+                  ? <button type="button" className="enlace-tabla" title="Este puesto no tiene turnos: sin ellos no se calcula la cobertura. Pulsa para definirlos." style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', color: '#c05621' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); }}>Sin turnos: definir</button>
+                  : <span style={{ color: '#c05621' }}>Sin turnos definidos</span>
+              )}</span>;
+                            case 'guardiasDia': return guardiasPorDia(p);
+                            case 'plantilla': return p.cantidadGuardias;
+                            case 'asignados': return (
+                              <>
+                                {puedeEditar ? (
+                                  <button type="button" className="enlace-tabla" title="Ver y asignar los guardias de este puesto" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                                    {p.guardias?.length || 0}
+                                  </button>
+                                ) : (p.guardias?.length || 0)}
+                              </>
+                            );
+                            case 'ultimaVisita': return <span style={{ fontSize: '0.82rem', whiteSpace: 'nowrap' }}>{p.ultimaVisita ? formatFecha(p.ultimaVisita) : <span style={{ color: '#a0aec0' }}>Sin visitas</span>}</span>;
+                            case 'armas': return (
+                              <>
+                                {(() => {
+                                  const inv = inventarioPuestos.find((x) => x.puestoId === p.id);
+                                  if (!inv || (inv.totalArmas === 0 && inv.totalEquipo === 0)) return <span style={{ color: '#a0aec0' }}>—</span>;
+                                  return (
+                                    <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }} onClick={() => { setEnfocarPuesto(p.id); setTab('INVENTARIO'); }}>
+                                      {[
+                                        inv.totalArmas > 0 ? `${inv.totalArmas} ${inv.totalArmas === 1 ? 'arma' : 'armas'}` : null,
+                                        inv.chalecos > 0 ? `${inv.chalecos} ${inv.chalecos === 1 ? 'chaleco' : 'chalecos'}` : null,
+                                        inv.municion + inv.otroEquipo > 0 ? `${inv.municion + inv.otroEquipo} de otro equipo y munición` : null,
+                                      ].filter(Boolean).join(' · ')}
+                                    </button>
+                                  );
+                                })()}
+                              </>
+                            );
+      default: return null;
+    }
+  };
 
   return (
     <div className="page-container">
@@ -374,7 +456,7 @@ export default function ContratoDetail() {
         </button>
         <OperacionesPageHeader
           eyebrow={modulo}
-          title={`Contrato ${contrato.numero}`}
+          title={`Contrato\u00a0${contrato.numero.replace(/-/g, '-\u2060')}`}
           description={<>Contrato con {contrato.entidad?.nombre ? <EnlaceEntidad enLinea entidadId={contrato.entidadId} nombre={contrato.entidad.nombre} /> : 'la entidad'}: sus puestos con sus turnos y guardias{enCP ? '' : ', las armas y el equipo que tiene'}, adendas, adjuntos{enCP ? '' : ', horarios'} e informes.</>}
           actions={
             <>
@@ -420,6 +502,8 @@ export default function ContratoDetail() {
         />
       </div>
 
+      {avisoPuesto && <AvisoExito texto={avisoPuesto} onCerrar={() => setAvisoPuesto('')} />}
+
       {error && (
         <div ref={errorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{error}</div>
       )}
@@ -448,7 +532,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ESTADO</div>
-            <div><span className="status-badge">{contrato.baja ? 'Baja por mutuo acuerdo' : contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
+            <div><span className="status-badge" style={{ background: estadoVisible.bg, color: estadoVisible.fg }} title={estadoVisible.ayuda}>{estadoVisible.texto}</span></div>
           </div>
         </div>
       </div>
@@ -459,6 +543,7 @@ export default function ContratoDetail() {
             <button
               key={t}
               onClick={() => setTab(t)}
+              title={t === 'COBROS' ? 'El número es de meses de cobro a seguir en esta orden. No se crean a mano: salen solos de las fechas del contrato (desde el mes anterior).' : undefined}
               style={{
                 padding: '10px 16px',
                 border: 'none',
@@ -472,6 +557,7 @@ export default function ContratoDetail() {
             >
               {TAB_LABEL[t]}
               {t === 'PUESTOS' && ` (${puestos.length})`}
+              {t === 'COBROS' && mesesCobro !== null && ` (${mesesCobro})`}
               {t === 'INVENTARIO' && !cargandoInventario && !sinInventario && ` (${inventarioPuestos.reduce((s, p) => s + p.totalArmas, 0)} ${inventarioPuestos.reduce((s, p) => s + p.totalArmas, 0) === 1 ? 'arma' : 'armas'})`}
               {t === 'ADENDAS' && ` (${contrato.adendas?.length || 0})`}
               {t === 'ADJUNTOS' && ` (${contrato.adjuntos?.length || 0})`}
@@ -483,14 +569,24 @@ export default function ContratoDetail() {
 
         {tab === 'PUESTOS' && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: '14px' }}>
+              {puestos.length > 0 && (
+                <ColumnPickerMenu
+                  columns={columnasPuestos}
+                  visible={prefsPuestos.visible}
+                  pinned={prefsPuestos.pinned}
+                  maxPinned={prefsPuestos.maxPinned}
+                  fixedLabel="Puesto"
+                  onApply={async (keys, fijas) => { await prefsPuestos.set(keys, fijas); }}
+                />
+              )}
               {puestos.length > 0 && !enCP && puedeEditar && (
                 <button className="btn-secondary" style={{ marginRight: 10 }} onClick={() => navigate(`/operaciones/horarios?contratoId=${contratoId}&nuevo=1`)}>
                   <CalendarPlus size={16} /> Crear horario
                 </button>
               )}
               {puedeEditar && (
-                <button className="auth-btn" onClick={() => { setEditingPuesto(null); idsAntesDeCrear.current = new Set(puestos.map((x) => x.id)); setPuestoNuevo(null); setShowPuestoModal(true); }}>
+                <button className="auth-btn" onClick={() => { setEditingPuesto(null); setEnfocarGuardias(false); setShowPuestoModal(true); }}>
                   <Plus size={16} /> Nuevo Puesto
                 </button>
               )}
@@ -498,61 +594,82 @@ export default function ContratoDetail() {
             {puestos.length === 0 ? (
               <div className="empty-state">No hay puestos de servicio creados para este contrato.</div>
             ) : (
-              <div className="tasks-table-wrapper">
-                <table className="tasks-table">
+              <>
+              <ChipsFiltros cf={cfPuestos} />
+              <div className="tasks-table-wrapper tabla-puestos-escritorio">
+                <table className="tasks-table resizable-table" ref={tablaPuestosRef} data-fijas={prefsPuestos.fijas}>
                   <thead>
                     <tr>
-                      <th>Puesto</th>
-                      <th>Jornada</th>
-                      <th>Turnos</th>
-                      <th>Mínimo por día</th>
-                      <th>Cant. guardias</th>
-                      <th>Guardias asignados</th>
-                      {!enCP && <th>Armas y equipo</th>}
-                      {puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}
+                      <th style={{ width: ANCHO_COL_PUESTO.puesto }}>Puesto <ColumnFilter cf={cfPuestos} col="puesto" orden={cfPuestos.ordenDe('puesto')} /></th>
+                      {colsPuestosVisibles.map((c) => (
+                        <th key={c.key} title={TITULOS_COL_PUESTO[c.key]} style={{ whiteSpace: 'normal', lineHeight: 1.25, width: ANCHO_COL_PUESTO[c.key] }}>
+                          {c.label}
+                          <ColumnFilter cf={cfPuestos} col={c.key} orden={cfPuestos.ordenDe(c.key)} />
+                          {c.key === 'plantilla' && <AyudaTermino termino="Plantilla" texto="Las personas que forman el equipo de este puesto: las que se turnan entre trabajar y descansar. Un puesto con 2 guardias por día (uno de día y otro de noche) suele necesitar una plantilla de 4 o más, para cubrir los descansos." />}
+                        </th>
+                      ))}
+                      {puedeEditar && <th className="col-acciones" style={{ width: 150 }}><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {puestos.map((p) => (
+                    {cfPuestos.filas.length === 0 && <FilaSinResultados columnas={colsPuestosVisibles.length + 1 + (puedeEditar ? 1 : 0)} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={cfPuestos.limpiar} />}
+                    {cfPuestos.filas.map((p) => (
                       <tr key={p.id}>
                         <td style={{ fontWeight: 600 }}>{p.nombre}</td>
-                        <td>{p.tipoTurno}</td>
-                        <td style={{ fontSize: '0.82rem' }}>{textoTurnos(p.turnos) || <span style={{ color: '#a0aec0' }}>Sin definir</span>}</td>
-                        <td>{p.guardiasSimultaneosRequeridos}</td>
-                        <td>{p.cantidadGuardias}</td>
-                        <td>{p.guardias?.length || 0}</td>
-                        {!enCP && (
-                          <td>
-                            {(() => {
-                              const inv = inventarioPuestos.find((x) => x.puestoId === p.id);
-                              if (!inv || (inv.totalArmas === 0 && inv.totalEquipo === 0)) return <span style={{ color: '#a0aec0' }}>—</span>;
-                              return (
-                                <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', font: 'inherit' }} onClick={() => { setEnfocarPuesto(p.id); setTab('INVENTARIO'); }}>
-                                  {[
-                                    inv.totalArmas > 0 ? `${inv.totalArmas} ${inv.totalArmas === 1 ? 'arma' : 'armas'}` : null,
-                                    inv.chalecos > 0 ? `${inv.chalecos} ${inv.chalecos === 1 ? 'chaleco' : 'chalecos'}` : null,
-                                    inv.municion + inv.otroEquipo > 0 ? `${inv.municion + inv.otroEquipo} de otro equipo y munición` : null,
-                                  ].filter(Boolean).join(' · ')}
-                                </button>
-                              );
-                            })()}
-                          </td>
-                        )}
+                        {colsPuestosVisibles.map((c) => <td key={c.key}>{valorPuesto(p, c.key)}</td>)}
                         {puedeEditar && <td className="col-acciones">
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+                          <button type="button" className="btn-secondary" style={{ padding: '6px 10px', fontSize: '0.8rem', whiteSpace: 'nowrap' }} title="Asignar guardias a este puesto" aria-label={`Asignar guardias a ${p.nombre}`} onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                            <UserPlus size={14} /> Asignar
+                          </button>
                           <RowActionsMenu
                             label={`Acciones de ${p.nombre}`}
                             actions={[
                               ...(!enCP ? [{ label: 'Dotación del puesto', icon: <ClipboardList size={15} />, hint: 'Lo que entrega Gemeseg y lo del cliente', onClick: () => setDotacionDe(p) }] : []),
-                              { label: 'Editar / asignar guardias', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setShowPuestoModal(true); } },
+                              { label: 'Editar puesto', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); } },
                               { label: 'Eliminar puesto', icon: <Trash2 size={15} />, danger: true, onClick: () => setConfirmandoEliminarPuesto(p) },
                             ]}
                           />
+                          </div>
                         </td>}
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
+              {/* Celular: una tarjeta por puesto (la tabla de 8 columnas no cabe). */}
+              <div className="puestos-tarjetas">
+                {cfPuestos.filas.length === 0 && <div className="empty-state">No hay puestos que coincidan con los filtros.</div>}
+                {cfPuestos.filas.map((p) => (
+                  <div className="puesto-tarjeta" key={p.id}>
+                    <div className="puesto-tarjeta-titulo">{p.nombre}</div>
+                    <dl>
+                      {colsPuestosVisibles.map((c) => (
+                        <div className="puesto-tarjeta-fila" key={c.key}>
+                          <dt>{c.label}</dt>
+                          <dd>{valorPuesto(p, c.key)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {puedeEditar && (
+                      <div className="puesto-tarjeta-acciones">
+                        <button type="button" className="btn-secondary" onClick={() => { setEditingPuesto(p); setEnfocarGuardias(true); setShowPuestoModal(true); }}>
+                          <UserPlus size={14} /> Asignar guardias
+                        </button>
+                        <RowActionsMenu
+                          label={`Acciones de ${p.nombre}`}
+                          actions={[
+                            ...(!enCP ? [{ label: 'Dotación del puesto', icon: <ClipboardList size={15} />, hint: 'Lo que entrega Gemeseg y lo del cliente', onClick: () => setDotacionDe(p) }] : []),
+                            { label: 'Editar puesto', icon: <Pencil size={15} />, onClick: () => { setEditingPuesto(p); setEnfocarGuardias(false); setShowPuestoModal(true); } },
+                            { label: 'Eliminar puesto', icon: <Trash2 size={15} />, danger: true, onClick: () => setConfirmandoEliminarPuesto(p) },
+                          ]}
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              </>
             )}
           </div>
         )}
@@ -785,13 +902,15 @@ export default function ContratoDetail() {
         <PuestoFormModal
           contratoId={contratoId}
           puesto={editingPuesto}
-          onClose={() => {
-            setShowPuestoModal(false);
-            if (puestoNuevo && !enCP) setOfrecerDotacion(puestoNuevo);
-            setPuestoNuevo(null);
-            idsAntesDeCrear.current = null;
-          }}
+          enfocarGuardias={enfocarGuardias}
+          onClose={() => setShowPuestoModal(false)}
           onSaved={load}
+          onGuardado={(p, nuevo) => {
+            setShowPuestoModal(false);
+            load();
+            setAvisoPuesto(nuevo ? `Puesto «${p.nombre}» creado.` : `Cambios del puesto «${p.nombre}» guardados.`);
+            if (nuevo && !enCP) setOfrecerDotacion(p);
+          }}
         />
       )}
 
@@ -842,13 +961,10 @@ export default function ContratoDetail() {
       {dotacionDe && <DotacionPuestoModal puestoId={dotacionDe.id} puestoNombre={dotacionDe.nombre} onClose={() => setDotacionDe(null)} />}
 
       {confirmandoEliminarPuesto && (
-        <ConfirmDialog
-          title="Eliminar puesto"
-          message={`¿Eliminar el puesto "${confirmandoEliminarPuesto.nombre}"?`}
-          confirmLabel="Eliminar"
-          danger
-          onConfirm={confirmarEliminarPuesto}
-          onCancel={() => setConfirmandoEliminarPuesto(null)}
+        <EliminarPuestoModal
+          puestoId={confirmandoEliminarPuesto.id}
+          onClose={() => setConfirmandoEliminarPuesto(null)}
+          onDone={(resumen) => { setConfirmandoEliminarPuesto(null); setAvisoPuesto(resumen); load(); }}
         />
       )}
 

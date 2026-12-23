@@ -244,15 +244,24 @@ describe('CPHorariosService', () => {
       );
     });
 
-    it('rejects any transition out of APROBADO (terminal)', async () => {
+    it('un horario aprobado solo se puede reabrir (a Borrador) y pidiendo el motivo', async () => {
       prisma.cPHorarioMensual.findFirst.mockResolvedValue(
         makeHorario({ estado: 'APROBADO' }),
       );
 
       await expect(
-        service.cambiarEstado(1, { estado: 'BORRADOR' }, 1),
+        service.cambiarEstado(1, { estado: 'ENVIADO' }, 1),
       ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        service.cambiarEstado(1, { estado: 'BORRADOR' }, 1),
+      ).rejects.toThrow(/motivo/);
       expect(prisma.cPHorarioMensual.update).not.toHaveBeenCalled();
+
+      prisma.cPHorarioMensual.update.mockResolvedValue({});
+      await service.cambiarEstado(1, { estado: 'BORRADOR', motivo: 'Cambió el guardia del 15' }, 1);
+      expect(prisma.cPHorarioMensual.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ estado: 'BORRADOR', aprobadoAt: null }) }),
+      );
     });
 
     it('throws NotFoundException when the horario does not belong to the company', async () => {
@@ -549,5 +558,29 @@ describe('CPHorariosService', () => {
       );
       expect(prisma.cPHorarioMensual.delete).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('resumenHuecos (una línea por puesto, todos los días)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { resumenHuecos } = require('./horarios.service');
+  it('agrupa por cuántos guardias faltan y dice cuántos', () => {
+    const t = resumenHuecos('Garita', 2, [{ fecha: '2026-12-05', trabajando: 1 }, { fecha: '2026-12-06', trabajando: 1 }, { fecha: '2026-12-09', trabajando: 0 }]);
+    expect(t).toBe('Garita: faltan guardias 3 días: faltan 2 guardias el 9; falta 1 guardia los días 5 y 6 de diciembre. Se piden 2 por día.');
+  });
+  it('un solo día y sin nadie', () => {
+    const t = resumenHuecos('Puerta', 1, [{ fecha: '2026-12-22', trabajando: 0 }]);
+    expect(t).toContain('1 día: falta 1 guardia el 22 de diciembre');
+    expect(t).toContain('no hay nadie');
+  });
+  it('muestra todos los días, juntando los seguidos', () => {
+    const muchos = Array.from({ length: 10 }, (_, i) => ({ fecha: `2026-12-${String(i + 1).padStart(2, '0')}`, trabajando: 1 }));
+    const t = resumenHuecos('Bodega', 2, muchos);
+    expect(t).toContain('falta 1 guardia del 1 al 10');
+    expect(t).not.toContain('más');
+  });
+  it('días separados se listan todos', () => {
+    const t = resumenHuecos('Bodega', 2, [1, 3, 5, 7, 9, 11, 13, 15].map((d) => ({ fecha: `2026-12-${String(d).padStart(2, '0')}`, trabajando: 1 })));
+    expect(t).toContain('1, 3, 5, 7, 9, 11, 13 y 15');
   });
 });

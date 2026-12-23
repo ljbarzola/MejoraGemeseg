@@ -49,6 +49,21 @@ export class CPPuestosController {
     return this.service.resumenPorTurno(req.user.companyId);
   }
 
+  /** Dónde está asignado cada guardia hoy (para avisar «ya está en otro puesto» al elegirlo). Va antes de «:id». */
+  @Get('guardias-asignados')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'view')
+  guardiasAsignados(@Query('excluirPuestoId') excluir: string | undefined, @Req() req: any) {
+    const id = Number(excluir);
+    return this.service.guardiasAsignados(req.user.companyId, Number.isInteger(id) && id > 0 ? id : undefined);
+  }
+
+  /** ¿Se cruzan los horarios ya armados de este guardia entre este puesto y otro? Va antes de «:id». */
+  @Get('guardias-coincidencias')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  guardiasCoincidencias(@Query('puestoId', ParseIntPipe) puestoId: number, @Query('cedula') cedula: string, @Req() req: any) {
+    return this.service.coincidenciasGuardia(req.user.companyId, puestoId, String(cedula ?? '').trim());
+  }
+
   @Get(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
@@ -71,10 +86,17 @@ export class CPPuestosController {
     return this.service.update(id, dto, req.user.companyId);
   }
 
+  /** Qué se pierde al eliminar el puesto (guardias, horario, armas y equipo): lo muestra el diálogo antes de pedir el nombre. */
+  @Get(':id/impacto-eliminacion')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  impactoEliminacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.impactoEliminacion(id, req.user.companyId);
+  }
+
   @Delete(':id')
   @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.service.remove(id, req.user.companyId, req.user.userId);
+  remove(@Param('id', ParseIntPipe) id: number, @Query('confirmar') confirmar: string | undefined, @Req() req: any) {
+    return this.service.remove(id, req.user.companyId, req.user.userId, confirmar);
   }
 
   // RRHH también puede asignar y quitar guardias (2026-12-14), solo estas dos rutas: NO crear ni editar puestos.

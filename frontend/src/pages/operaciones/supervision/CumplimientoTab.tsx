@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin, Settings } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { filtroDeValores, VACIO, type FiltrosColumna } from '../../../utils/columnFilters';
@@ -130,11 +131,11 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
       <div className="dash-barra">
         <label className="sv-campo">
           Periodo
-          <select className="sv-select" value={dias} onChange={(e) => setDias(Number(e.target.value))}>
-            {PERIODOS.map((p) => <option key={p.dias} value={p.dias}>{p.texto}</option>)}
-          </select>
+          <div style={{ minWidth: 190 }}>
+            <SelectorPropio value={String(dias)} onChange={(v) => setDias(Number(v))} options={PERIODOS.map((p) => ({ value: String(p.dias), label: p.texto }))} />
+          </div>
         </label>
-        {c && <p className="sv-barra-nota">Del {fechaLarga(c.desde)} al {fechaLarga(c.hasta)}. Pulsa una cifra para ver el detalle.</p>}
+        {c && <p className="sv-barra-nota">Del {fechaLarga(c.desde)} al {fechaLarga(c.hasta)} (incluye hoy{c.pendientesHoy ? `; ${plural(c.pendientesHoy, 'visita de hoy aún por hacer no cuenta', 'visitas de hoy aún por hacer no cuentan')} hasta que termine el día` : ''}). Pulsa una cifra para ver el detalle.</p>}
         {puedeEditar && (
           <button type="button" className="btn-secondary" style={{ marginLeft: c ? 0 : 'auto' }} onClick={() => setAjustes(true)}><Settings size={15} /> Ajustes</button>
         )}

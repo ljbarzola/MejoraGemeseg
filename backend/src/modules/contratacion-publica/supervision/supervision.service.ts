@@ -442,10 +442,21 @@ export class SupervisionService {
     const puntos = crons.flatMap((c) => c.puntos.map((p) => ({ c, p })));
     const enCronograma = new Set(puntos.map(({ p }) => p.puestoId));
     const fijos = gid ? (await this.supervisores.puestos(actor.companyId)).filter((p) => p.asignados.some((a) => a.guardiaId === gid) && !enCronograma.has(p.puestoId)) : [];
-    if (!puntos.length && !fijos.length) return { fecha: hoy, supervisor: mio, puntos: [] };
+    // Visitas que esta persona registró hoy en puestos que no son suyos (de otro supervisor o sin cronograma): también deben verse aquí
+    // (2026-12-22); si no, «registré una visita y no aparece».
+    const yaListados = new Set([...enCronograma, ...fijos.map((f) => f.puestoId)]);
+    const propiasHoy = await this.prisma.cPSupervisionVisita.findMany({
+      where: { companyId: actor.companyId, supervisorUserId: actor.userId, fecha: aFecha(hoy) },
+      select: { puestoId: true },
+    });
+    const otrosIds = [...new Set(propiasHoy.map((v) => v.puestoId))].filter((id) => !yaListados.has(id));
+    const otrosPuestos = otrosIds.length
+      ? await this.prisma.cPPuestoServicio.findMany({ where: { id: { in: otrosIds }, companyId: actor.companyId }, select: { id: true, nombre: true, contratoId: true } })
+      : [];
+    if (!puntos.length && !fijos.length && !otrosPuestos.length) return { fecha: hoy, supervisor: mio, puntos: [] };
 
-    const contratos = await this.contratosPorId(actor.companyId, crons.map((c) => c.contratoId));
-    const puestoIds = [...puntos.map(({ p }) => p.puestoId), ...fijos.map((f) => f.puestoId)];
+    const contratos = await this.contratosPorId(actor.companyId, [...crons.map((c) => c.contratoId), ...otrosPuestos.map((o) => o.contratoId)]);
+    const puestoIds = [...puntos.map(({ p }) => p.puestoId), ...fijos.map((f) => f.puestoId), ...otrosPuestos.map((o) => o.id)];
     const desde = aIso(new Date(aFecha(hoy).getTime() - 3 * 86_400_000));
     const visitas = await this.prisma.cPSupervisionVisita.findMany({
       where: { companyId: actor.companyId, puestoId: { in: puestoIds }, fecha: { gte: aFecha(desde), lte: aFecha(hoy) } },
@@ -500,6 +511,21 @@ export class SupervisionService {
           fijo: true,
           planificadaHoy: false,
           visitasHoy: visitasHoy(f.puestoId),
+          diasSinVisita: [] as string[],
+        })),
+        // Visitas de hoy en puestos que no estaban en su lista.
+        ...otrosPuestos.map((o) => ({
+          puntoId: null as number | null,
+          cronogramaId: null as number | null,
+          puestoId: o.id,
+          puestoNombre: o.nombre,
+          contratoId: o.contratoId,
+          contratoNumero: contratos.get(o.contratoId)?.numero ?? `#${o.contratoId}`,
+          entidadNombre: contratos.get(o.contratoId)?.entidad ?? '',
+          jornada: '',
+          fijo: false,
+          planificadaHoy: false,
+          visitasHoy: visitasHoy(o.id),
           diasSinVisita: [] as string[],
         })),
       ],

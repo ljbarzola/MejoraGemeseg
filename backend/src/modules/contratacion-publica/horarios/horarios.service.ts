@@ -23,18 +23,53 @@ import {
   listaFechasEnRango,
   parseFechaUTC,
 } from '../shared/fecha-rango.util';
+import { guardiasRequeridosPuesto, horasEnPuesto } from '../shared/horas-turno.util';
 
 /**
  * Flujo Borrador → Enviado → Aprobado/Rechazado. Solo se valida aquí (no a
  * nivel de constraint de BD, ver plan). Rechazado puede volver a Borrador
- * para corregir y reenviar; Aprobado es terminal.
+ * para corregir y reenviar. Aprobado se puede reabrir a Borrador SOLO con un motivo (2026-12-22): sirve para corregir un horario ya
+ * aprobado sin crear otro; al reabrirlo vuelve a pedir aprobación.
  */
 const TRANSICIONES: Record<string, string[]> = {
   BORRADOR: ['ENVIADO'],
   ENVIADO: ['APROBADO', 'RECHAZADO'],
   RECHAZADO: ['BORRADOR'],
-  APROBADO: [],
+  APROBADO: ['BORRADOR'],
 };
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «Garita: faltan guardias 3 días (5, 6 y 9 de diciembre). Se piden 2 por día.» Con muchos días, nombra los primeros. */
+export function resumenHuecos(puesto: string, requerido: number, huecos: { fecha: string; trabajando: number }[]): string {
+  // Todos los días, sin cortar en «y N más» (ronda 6): agrupados por cuántos guardias faltan y los días seguidos juntos («del 5 al 9»).
+  const info = huecos.map((h) => { const [, m, d] = h.fecha.split('-'); return { d: Number(d), m: Number(m), faltan: Math.max(1, requerido - h.trabajando) }; });
+  const meses = [...new Set(info.map((x) => x.m))];
+  const etiqueta = (x: { d: number; m: number }) => (meses.length > 1 ? `${x.d} de ${MESES[x.m - 1]}` : String(x.d));
+  const juntar = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}` : xs[0]);
+  const rango = (xs: typeof info) => {
+    const out: string[] = [];
+    let i = 0;
+    while (i < xs.length) {
+      let j = i;
+      while (j + 1 < xs.length && xs[j + 1].m === xs[j].m && xs[j + 1].d === xs[j].d + 1) j++;
+      if (j - i >= 2) out.push(`del ${etiqueta(xs[i])} al ${etiqueta(xs[j])}`);
+      else xs.slice(i, j + 1).forEach((x) => out.push(etiqueta(x)));
+      i = j + 1;
+    }
+    return out;
+  };
+  const faltas = [...new Set(info.map((x) => x.faltan))].sort((p, q) => q - p);
+  const grupos = faltas.map((n) => {
+    const dias = info.filter((x) => x.faltan === n);
+    const partes = rango(dias);
+    const cuando = dias.length === 1 ? `el ${partes[0]}` : partes.length === 1 && partes[0].startsWith('del ') ? partes[0] : `los días ${juntar(partes)}`;
+    return `${n === 1 ? 'falta 1 guardia' : `faltan ${n} guardias`} ${cuando}`;
+  });
+  const mes = meses.length === 1 ? ` de ${MESES[meses[0] - 1]}` : '';
+  const nadie = huecos.every((h) => h.trabajando === 0);
+  return `${puesto}: faltan guardias ${info.length} ${info.length === 1 ? 'día' : 'días'}: ${grupos.join('; ')}${mes}. Se piden ${requerido} por día${nadie ? ' y esos días no hay nadie' : ''}.`;
+}
 
 @Injectable()
 export class CPHorariosService implements OnModuleInit {
@@ -56,7 +91,7 @@ export class CPHorariosService implements OnModuleInit {
   async onModuleInit() {
     try {
       await this.prisma.$executeRawUnsafe(
-        'ALTER TABLE "CPHorarioMensual" ADD COLUMN IF NOT EXISTS "enviadoPorId" INTEGER, ADD COLUMN IF NOT EXISTS "aprobadoPorId" INTEGER',
+        'ALTER TABLE "CPHorarioMensual" ADD COLUMN IF NOT EXISTS "enviadoPorId" INTEGER, ADD COLUMN IF NOT EXISTS "aprobadoPorId" INTEGER, ADD COLUMN IF NOT EXISTS "motivoReapertura" TEXT',
       );
     } catch (err) {
       this.logger.warn(`No se pudieron preparar las columnas de «aprobado por»: ${(err as Error).message}`);
@@ -64,19 +99,19 @@ export class CPHorariosService implements OnModuleInit {
   }
 
   /** Agrega `enviadoPor` / `aprobadoPor` ({ id, nombre } o null) a cada horario. Nunca rompe la lectura. */
-  private async anexarActores<T extends { id: number }>(horarios: T[]): Promise<Array<T & { enviadoPor: { id: number; nombre: string } | null; aprobadoPor: { id: number; nombre: string } | null }>> {
-    const vacio = horarios.map((h) => ({ ...h, enviadoPor: null, aprobadoPor: null }));
+  private async anexarActores<T extends { id: number }>(horarios: T[]): Promise<Array<T & { enviadoPor: { id: number; nombre: string } | null; aprobadoPor: { id: number; nombre: string } | null; motivoReapertura: string | null }>> {
+    const vacio = horarios.map((h) => ({ ...h, enviadoPor: null, aprobadoPor: null, motivoReapertura: null as string | null }));
     if (horarios.length === 0) return vacio;
     try {
-      const filas = await this.prisma.$queryRaw<Array<{ id: number; enviadoPorId: number | null; aprobadoPorId: number | null }>>`
-        SELECT "id", "enviadoPorId", "aprobadoPorId" FROM "CPHorarioMensual" WHERE "id" = ANY(${horarios.map((h) => h.id)}::int[])`;
+      const filas = await this.prisma.$queryRaw<Array<{ id: number; enviadoPorId: number | null; aprobadoPorId: number | null; motivoReapertura: string | null }>>`
+        SELECT "id", "enviadoPorId", "aprobadoPorId", "motivoReapertura" FROM "CPHorarioMensual" WHERE "id" = ANY(${horarios.map((h) => h.id)}::int[])`;
       const userIds = [...new Set(filas.flatMap((f) => [f.enviadoPorId, f.aprobadoPorId]).filter((x): x is number => x != null))];
-      if (userIds.length === 0) return vacio;
+      if (userIds.length === 0) return horarios.map((h) => ({ ...h, enviadoPor: null, aprobadoPor: null, motivoReapertura: filas.find((f) => f.id === h.id)?.motivoReapertura ?? null }));
       const users = await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } });
       const nombre = new Map(users.map((u) => [u.id, u.fullName]));
       const porId = new Map(filas.map((f) => [f.id, f]));
       const quien = (uid: number | null | undefined) => (uid != null && nombre.has(uid) ? { id: uid, nombre: nombre.get(uid)! } : null);
-      return horarios.map((h) => ({ ...h, enviadoPor: quien(porId.get(h.id)?.enviadoPorId), aprobadoPor: quien(porId.get(h.id)?.aprobadoPorId) }));
+      return horarios.map((h) => ({ ...h, enviadoPor: quien(porId.get(h.id)?.enviadoPorId), aprobadoPor: quien(porId.get(h.id)?.aprobadoPorId), motivoReapertura: porId.get(h.id)?.motivoReapertura ?? null }));
     } catch (err) {
       this.logger.warn(`No se pudo leer quién envió o aprobó el horario: ${(err as Error).message}`);
       return vacio;
@@ -411,11 +446,17 @@ export class CPHorariosService implements OnModuleInit {
       );
     }
 
+    const reabre = horario.estado === 'APROBADO' && dto.estado === 'BORRADOR';
+    const motivoReapertura = (dto.motivo ?? '').trim();
+    if (reabre && motivoReapertura.length < 3) {
+      throw new BadRequestException('Para reabrir un horario aprobado escribe el motivo (por ejemplo: «cambió el guardia del 15 al 20»).');
+    }
+
     if (dto.estado === 'ENVIADO') {
       const errores = await this.validarCoberturaHorario(id, companyId);
       if (errores.length > 0) {
         throw new BadRequestException(
-          `No se puede pedir la aprobación: hay días sin la cobertura mínima requerida:\n${errores.join('\n')}`,
+          `No se puede pedir la aprobación: faltan guardias en estos puestos (corrígelo en la tabla y vuelve a pedirla):\n${errores.join('\n')}`,
         );
       }
     }
@@ -434,9 +475,20 @@ export class CPHorariosService implements OnModuleInit {
 
     const actualizado = await this.prisma.cPHorarioMensual.update({ where: { id }, data });
     await this.guardarActor(id, dto.estado, actorId);
+    await this.guardarMotivoReapertura(id, reabre ? motivoReapertura : null, dto.estado);
     // «Pedir aprobación» (2026-11-16): avisa por la campana a quien puede escribir en Operaciones.
     if (dto.estado === 'ENVIADO') await this.avisarPedidoAprobacion(id, companyId, actorId);
     return actualizado;
+  }
+
+  /** Motivo de la última reapertura de un horario aprobado. Se borra al volver a enviarlo. Si falla, el cambio de estado ya quedó. */
+  private async guardarMotivoReapertura(id: number, motivo: string | null, estado: string) {
+    try {
+      if (motivo) await this.prisma.$executeRaw`UPDATE "CPHorarioMensual" SET "motivoReapertura" = ${motivo} WHERE "id" = ${id}`;
+      else if (estado === 'ENVIADO') await this.prisma.$executeRaw`UPDATE "CPHorarioMensual" SET "motivoReapertura" = NULL WHERE "id" = ${id}`;
+    } catch (err) {
+      this.logger.warn(`No se pudo guardar el motivo de reapertura del horario ${id}: ${(err as Error).message}`);
+    }
   }
 
   /** Guarda quién envió / aprobó (y borra el dato al volver a Borrador). Si falla, el cambio de estado ya quedó. */
@@ -452,6 +504,52 @@ export class CPHorariosService implements OnModuleInit {
     } catch (err) {
       this.logger.warn(`No se pudo guardar quién cambió el horario ${id} a ${estado}: ${(err as Error).message}`);
     }
+  }
+
+  /**
+   * Guardias que en este horario aparecen en DOS puestos el mismo día (2026-12-22). Solo avisa, nunca bloquea: puede ser un doble turno real.
+   * Si los dos códigos tienen horas y no se pisan (día en un puesto, noche en otro) no cuenta; sin horas se avisa igual («posible»).
+   */
+  async choques(id: number, companyId: number) {
+    await this.assertHorario(id, companyId);
+    const filas = await this.prisma.$queryRaw<
+      { cedula: string; nombre: string; fecha: string; puestoA: string; puestoB: string; ini1: string | null; fin1: string | null; ini2: string | null; fin2: string | null; turnosA: unknown; turnosB: unknown }[]
+    >`
+      SELECT a."cedula", a."nombreGuardia" AS "nombre", to_char(a."fecha", 'YYYY-MM-DD') AS "fecha", pa."nombre" AS "puestoA", pb."nombre" AS "puestoB",
+             ta."horaInicio" AS "ini1", ta."horaFin" AS "fin1", tb."horaInicio" AS "ini2", tb."horaFin" AS "fin2", pa."turnos" AS "turnosA", pb."turnos" AS "turnosB"
+        FROM "CPHorarioCelda" a
+        JOIN "CPHorarioMensual" ha ON ha."id" = a."horarioId" AND ha."companyId" = ${companyId}
+        JOIN "CPHorarioCelda" b ON b."cedula" = a."cedula" AND b."fecha" = a."fecha" AND b."puestoId" <> a."puestoId"
+        JOIN "CPHorarioMensual" hb ON hb."id" = b."horarioId" AND hb."companyId" = ${companyId}
+        JOIN "CPPuestoServicio" pa ON pa."id" = a."puestoId"
+        JOIN "CPPuestoServicio" pb ON pb."id" = b."puestoId"
+        JOIN "CPCodigoTurno" ta ON ta."companyId" = ${companyId} AND ta."codigo" = a."codigoTurno" AND ta."esDescanso" = false
+        JOIN "CPCodigoTurno" tb ON tb."companyId" = ${companyId} AND tb."codigo" = b."codigoTurno" AND tb."esDescanso" = false
+       WHERE a."horarioId" = ${id}
+       ORDER BY a."nombreGuardia", a."fecha"`;
+    const min = (h: string) => { const [x, y] = h.split(':').map(Number); return x * 60 + y; };
+    const tramo = (i: string, f: string) => { const a = min(i); let b = min(f); if (b <= a) b += 1440; return [a, b] as const; };
+    const seCruzan = (f: (typeof filas)[number]) => {
+      // Con las horas de cada puesto (un puesto de 8 a 8 da D 08–20), no las del código.
+      const h1 = horasEnPuesto({ horaInicio: f.ini1, horaFin: f.fin1 }, f.turnosA);
+      const h2 = horasEnPuesto({ horaInicio: f.ini2, horaFin: f.fin2 }, f.turnosB);
+      if (!h1.horaInicio || !h1.horaFin || !h2.horaInicio || !h2.horaFin) return true;
+      const [a1, b1] = tramo(h1.horaInicio, h1.horaFin);
+      const [a2, b2] = tramo(h2.horaInicio, h2.horaFin);
+      return a1 < b2 && a2 < b1;
+    };
+    const porGuardia = new Map<string, { cedula: string; nombre: string; dias: Set<string>; puestos: Set<string>; detalle: Map<string, { fecha: string; puestos: string[] }> }>();
+    for (const f of filas.filter(seCruzan)) {
+      const g = porGuardia.get(f.cedula) ?? { cedula: f.cedula, nombre: f.nombre, dias: new Set<string>(), puestos: new Set<string>(), detalle: new Map() };
+      g.dias.add(f.fecha);
+      g.puestos.add(f.puestoA);
+      g.puestos.add(f.puestoB);
+      // Qué día y entre qué puestos (cada choque sale dos veces, A–B y B–A: se junta por día y pareja).
+      const par = [f.puestoA, f.puestoB].sort((x, y) => x.localeCompare(y, 'es'));
+      g.detalle.set(`${f.fecha}|${par.join('|')}`, { fecha: f.fecha, puestos: par });
+      porGuardia.set(f.cedula, g);
+    }
+    return [...porGuardia.values()].map((g) => ({ cedula: g.cedula, nombre: g.nombre, dias: g.dias.size, fechas: [...g.dias].sort().slice(0, 6), puestos: [...g.puestos], detalle: [...g.detalle.values()].sort((x, y) => x.fecha.localeCompare(y.fecha)).slice(0, 6) }));
   }
 
   /** Aviso de que un horario espera aprobación. Si falla, el cambio de estado ya quedó: solo se registra. */
@@ -502,20 +600,18 @@ export class CPHorariosService implements OnModuleInit {
     const errores: string[] = [];
 
     for (const puesto of puestos) {
-      const requerido = puesto.guardiasSimultaneosRequeridos;
+      const requerido = guardiasRequeridosPuesto(puesto);
+      const sinCobertura: { fecha: string; trabajando: number }[] = [];
       const celdasPuesto = celdas.filter((c) => c.puestoId === puesto.id);
       for (const fecha of fechas) {
         const trabajando = celdasPuesto.filter((c) => {
           if (formatFechaISO(parseFechaUTC(c.fecha)) !== fecha) return false;
           return !esDescanso.get(c.codigoTurno);
         }).length;
-        if (trabajando < requerido) {
-          const [anio, mes, dia] = fecha.split('-');
-          errores.push(
-            `${dia}/${mes}/${anio} - ${puesto.nombre}: ${trabajando} guardia(s) trabajando, se requieren ${requerido}.`,
-          );
-        }
+        if (trabajando < requerido) sinCobertura.push({ fecha, trabajando });
       }
+      // Una línea por puesto («Garita: faltan guardias 3 días (5, 6 y 9 de diciembre)»), no una por día.
+      if (sinCobertura.length > 0) errores.push(resumenHuecos(puesto.nombre, requerido, sinCobertura));
     }
     return errores;
   }

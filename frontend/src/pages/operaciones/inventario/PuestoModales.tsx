@@ -6,7 +6,8 @@ import { CLASE_ARMA_LABEL, ITEMS_INSPECCION } from '../../../types/inventario';
 import ColumnFilter, { FilaSinResultados } from '../../../components/common/ColumnFilter';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
-import { useGruposPuestos, useScrollAlError } from './ArmaModales';
+import { opcionesDePuestos, useGruposPuestos, useScrollAlError } from './ArmaModales';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
 import InspeccionEstado from './InspeccionEstado';
 import { InspeccionArmaModal } from './InspeccionArmaForm';
 import Rastrillo from './Rastrillo';
@@ -203,14 +204,15 @@ export function MoverArmaModal({ arma, onClose, onSaved, asignar = false }: { ar
             </div>
             <div className="form-group" style={{ margin: 0 }}>
               <label>Puesto</label>
-              <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
-                <option value="">-- Sin puesto --</option>
-                {grupos.map((g) => (
-                  <optgroup key={g.etiqueta} label={g.etiqueta}>
-                    {g.puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <BuscadorSelect
+                id="mover-puesto"
+                value={puestoId ? Number(puestoId) : ''}
+                options={opcionesDePuestos(grupos)}
+                onChange={(v) => setPuestoId(v === '' ? '' : String(v))}
+                placeholder="Busca por puesto, entidad o contrato…"
+                vacio="Sin puesto"
+                sinOpciones="No hay puestos"
+              />
             </div>
             <div className="form-group" style={{ margin: 0 }}>
               <label>Motivo (opcional)</label>

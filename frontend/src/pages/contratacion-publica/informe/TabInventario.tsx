@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { SinDatos, Tarjeta } from '../../../components/ventas/dashboard/DashboardBits';
-import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import { SeccionCP } from '../../../components/contratacion-publica/GraficosCP';
 import { getInventarioCP } from '../../../services/inventario.service';
 import type { InventarioCP, InventarioCPContrato } from '../../../types/inventario';
@@ -14,7 +15,10 @@ import { BotonIr, ETQ_REGION, plural, type NavCP } from './informeComun';
 
 type Vista = 'tipo' | 'clase';
 const tonoDe = (vista: Vista, k: string): TonoArma => (vista === 'tipo' ? TONO_TIPO : TONO_CLASE)[k] ?? TONO_TIPO.OTRA;
-const sufijo = (c: InventarioCPContrato) => (c.terminado ? <span className="status-badge cp3-etiqueta-gris" title="El contrato ya terminó y aún tiene armas por retirar">Terminado</span> : null);
+const sufijo = (c: InventarioCPContrato) => (c.terminado
+  ? <span className="status-badge cp3-etiqueta-gris" title="El contrato ya terminó y aún tiene armas por retirar">Terminado</span>
+  : c.porIniciar ? <span className="status-badge" style={{ background: '#ebf8ff', color: '#2c5282' }} title="Su fecha de inicio todavía no llega">Por iniciar</span>
+  : c.sinFechas ? <span className="status-badge" style={{ background: '#fffbeb', color: '#92400e' }} title="Orden sin fechas reales, por completar">Sin fechas</span> : null);
 
 export function TabInventario({ nav }: { nav: NavCP }) {
   const [datos, setDatos] = useState<InventarioCP | null>(null);
@@ -46,6 +50,17 @@ export function TabInventario({ nav }: { nav: NavCP }) {
 
   const hayFiltros = !!(nav.tipo || nav.region);
   const t = datos.totales;
+  // Una sola regla explicada: «Entregadas» son TODAS las armas que hay en puestos de cualquier contrato; el Dashboard solo cuenta las de
+  // órdenes vigentes hoy. La diferencia son las de contratos terminados, por iniciar o sin fechas (2026-12-22).
+  const armasDe = (f: (c: InventarioCPContrato) => boolean) => datos.contratos.filter(f).reduce((n, c) => n + c.total, 0);
+  const enVigentes = armasDe((c) => !c.terminado && !c.porIniciar && !c.sinFechas);
+  const enTerminados = armasDe((c) => c.terminado);
+  const enPorIniciar = armasDe((c) => !c.terminado && !!c.porIniciar);
+  const enSinFechas = armasDe((c) => !c.terminado && !c.porIniciar && c.sinFechas);
+  const sinClaseVigentes = datos.contratos.filter((c) => !c.terminado && !c.porIniciar && !c.sinFechas).reduce((n, c) => n + (c.porCategoria?.SIN_CLASE ?? 0), 0);
+  const reglaCifras = `«Entregadas» (${t.entregadas}) son todas las armas que están en puestos de contratos: ${enVigentes} en contratos vigentes hoy${sinClaseVigentes ? ` (el Dashboard cuenta ${enVigentes - sinClaseVigentes}: no incluye ${sinClaseVigentes} sin clasificar)` : ""}`
+    + `${enPorIniciar ? `, ${enPorIniciar} en contratos por iniciar` : ''}${enSinFechas ? `, ${enSinFechas} en órdenes sin fechas` : ''}${enTerminados ? ` y ${enTerminados} en contratos ya terminados (por retirar)` : ''}. `
+    + 'El Dashboard solo cuenta las armas de los contratos vigentes hoy.';
   const claves = vista === 'tipo' ? ORDEN_TIPOS : ORDEN_CLASES;
   const fichas = claves
     .map((k) => {
@@ -58,19 +73,22 @@ export function TabInventario({ nav }: { nav: NavCP }) {
   const numCol = (k: string): ColumnaTabla<InventarioCPContrato> => {
     const g = (c: InventarioCPContrato) => (vista === 'tipo' ? c.porClase[k] : c.porCategoria?.[k]) ?? 0;
     return {
-      key: `${vista}-${k.toLowerCase()}`, etiqueta: tonoDe(vista, k).plural, derecha: true, ancho: 110,
+      key: `${vista}-${k.toLowerCase()}`, etiqueta: tonoDe(vista, k).plural, derecha: true,
+      // El ancho sigue al título (en mayúsculas más el ícono del filtro) para que no se corte: «Letales móviles» pide más que «De fogueo».
+      envolverTitulo: true,
+      ancho: Math.max(100, Math.ceil(Math.max(...tonoDe(vista, k).plural.split(' ').map((w) => w.length)) * 8 + 50)),
       filtro: { tipo: 'numero', getValue: g },
       celda: (c) => (g(c) > 0 ? g(c) : <span style={{ color: '#a0aec0' }}>—</span>),
     };
   };
   const columnas: ColumnaTabla<InventarioCPContrato>[] = [
     {
-      key: 'entidad', etiqueta: 'Entidad', ancho: 150,
+      key: 'entidad', etiqueta: 'Entidad', ancho: 130,
       filtro: { tipo: 'valores', getValues: (c) => ({ valor: c.entidad, etiqueta: c.entidad }) },
       celda: (c) => c.entidad,
     },
     {
-      key: 'orden', etiqueta: 'Contrato u orden', ancho: 168,
+      key: 'orden', etiqueta: 'Contrato', ancho: 135,
       filtro: { tipo: 'texto', getValue: (c) => c.numero ?? '' },
       celda: (c) => (
         <>
@@ -85,7 +103,7 @@ export function TabInventario({ nav }: { nav: NavCP }) {
     },
     ...fichas.map((x) => numCol(x.k)),
     {
-      key: 'total', etiqueta: 'Total', derecha: true, total: true, ancho: 84,
+      key: 'total', etiqueta: 'Total', derecha: true, total: true, ancho: 100,
       filtro: { tipo: 'numero', getValue: (c) => c.total },
       celda: (c) => c.total,
     },
@@ -104,6 +122,7 @@ export function TabInventario({ nav }: { nav: NavCP }) {
           <Ficha titulo="Todas" total entregadas={t.entregadas} libres={t.libres} fuera={t.fuera ?? 0} sinPuesto={t.sinPuesto} />
           {fichas.map((x) => <Ficha key={x.k} titulo={tonoDe(vista, x.k).plural} tono={tonoDe(vista, x.k)} entregadas={x.entregadas} libres={x.libres} fuera={x.fuera} sinPuesto={x.sinPuesto} />)}
         </div>
+        <p className="cp3-pie" data-testid="inventario-regla-cifras">{reglaCifras}</p>
         {hayFiltros && <p className="cp3-pie">Con los filtros de arriba, «Entregadas» cuenta solo lo de esos contratos; las libres no cambian.</p>}
       </SeccionCP>
 
@@ -117,7 +136,8 @@ export function TabInventario({ nav }: { nav: NavCP }) {
           {datos.contratos.length === 0 ? (
             <SinDatos texto={hayFiltros ? 'No hay armas entregadas en contratos con estos filtros.' : 'Todavía no hay armas entregadas en contratos.'} />
           ) : (
-            <TablaFiltrable
+            <TablaFiltrableColumnas
+              claveColumnas="cp-informe-inventario"
               filas={datos.contratos}
               columnas={columnas}
               clave={(c) => c.contratoId}

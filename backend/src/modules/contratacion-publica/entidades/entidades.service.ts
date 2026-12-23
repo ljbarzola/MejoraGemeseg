@@ -88,7 +88,26 @@ export class CPEntidadesService {
     return { ...entidad, estadoCalculado: vigentes.has(id) ? 'ACTIVA' : 'INACTIVA' };
   }
 
+  /** Un RUC escrito tiene que ser de 13 números (se aceptan espacios y guiones). Vacío = sin RUC. Revisión 2026-12-22: «123» se aceptaba. */
+  private async assertRuc(ruc: string | null | undefined, companyId: number, exceptoId?: number) {
+    const limpio = (ruc ?? '').trim().replace(/[\s\-.]/g, '');
+    if (!limpio) return;
+    if (!/^\d{13}$/.test(limpio)) {
+      throw new BadRequestException('El RUC debe tener 13 números, sin letras. Revísalo o déjalo en blanco.');
+    }
+    // Sin duplicados en la empresa (incluye archivadas: se reactivan, no se vuelven a crear).
+    const repetida = await this.prisma.cPEntidadPublica.findFirst({
+      where: { companyId, ruc: limpio, ...(exceptoId ? { id: { not: exceptoId } } : {}) },
+      select: { nombre: true, archivada: true },
+    });
+    if (repetida) {
+      throw new BadRequestException(`Ya existe la entidad «${repetida.nombre}»${repetida.archivada ? ' (archivada)' : ''} con ese RUC. Búscala en la lista en lugar de crearla otra vez.`);
+    }
+  }
+
   async create(dto: CreateEntidadDto, companyId: number) {
+    await this.assertRuc(dto.ruc, companyId);
+    if (dto.ruc !== undefined && dto.ruc !== null) dto.ruc = dto.ruc.trim().replace(/[\s\-.]/g, '');
     await this.assertNombreLibre(dto.nombre, companyId);
     const { camposExtra, sector, provincia, canton, ...resto } = dto;
     const clasificacion = this.clasificacion({ sector, provincia, canton }, dto.tipo ?? 'PUBLICA');
@@ -103,6 +122,11 @@ export class CPEntidadesService {
 
   async update(id: number, dto: UpdateEntidadDto, companyId: number) {
     const antes = await this.findOne(id, companyId);
+    // Solo se revisa si el RUC cambió: una entidad antigua con un RUC raro se puede seguir editando sin tocarlo.
+    if (dto.ruc !== undefined && (dto.ruc ?? '').trim() !== (antes.ruc ?? '').trim()) {
+      await this.assertRuc(dto.ruc, companyId, id);
+      if (dto.ruc) dto.ruc = dto.ruc.trim().replace(/[\s\-.]/g, '');
+    }
     if (dto.nombre !== undefined) {
       await this.assertNombreLibre(dto.nombre, companyId, id);
     }
