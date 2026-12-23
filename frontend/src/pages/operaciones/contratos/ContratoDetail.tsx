@@ -39,11 +39,13 @@ import { textoTurnos } from '../puestos/turnosPuesto';
 import { getInventarioPorContrato } from '../../../services/inventario.service';
 import type { InventarioDePuesto } from '../../../types/inventario';
 import ArmasYEquipoContrato from '../inventario/ArmasYEquipoContrato';
+import CobrosOrdenTab from '../../../components/contratacion-publica/cobros/CobrosOrdenTab';
 
-const TABS = ['PUESTOS', 'INVENTARIO', 'ADENDAS', 'ADJUNTOS', 'HORARIOS', 'INFORMES'] as const;
+const TABS = ['PUESTOS', 'COBROS', 'INVENTARIO', 'ADENDAS', 'ADJUNTOS', 'HORARIOS', 'INFORMES'] as const;
 type Tab = (typeof TABS)[number];
 const TAB_LABEL: Record<Tab, string> = {
   PUESTOS: 'Puestos',
+  COBROS: 'Cobros',
   INVENTARIO: 'Armas y equipo',
   ADENDAS: 'Adendas',
   ADJUNTOS: 'Adjuntos',
@@ -91,7 +93,8 @@ export default function ContratoDetail() {
   const { canView, canWrite } = usePerm();
   const puedeCrearInforme = canWrite('CONTRATACION_PUBLICA');
   const puedeVerInforme = canView('CONTRATACION_PUBLICA');
-  const tabs = TABS.filter((t) => !(enCP && (t === 'HORARIOS' || t === 'INVENTARIO')));
+  // «Cobros» es de Contratación Pública (factura, CUR y pago de cada mes): solo la ve quien tiene esa sección.
+  const tabs = TABS.filter((t) => !(enCP && (t === 'HORARIOS' || t === 'INVENTARIO')) && !(t === 'COBROS' && !puedeVerInforme));
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [puestos, setPuestos] = useState<CPPuestoServicio[]>([]);
@@ -116,7 +119,7 @@ export default function ContratoDetail() {
   // «?tab=HORARIOS» abre esa pestaña: así volver desde un horario o un informe cae donde estaba la persona.
   const [tab, setTab] = useState<Tab>(() => {
     const pedida = searchParams.get('tab');
-    return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) ? (pedida as Tab) : 'PUESTOS';
+    return (TABS as readonly string[]).includes(pedida ?? '') && !(enCP && (pedida === 'HORARIOS' || pedida === 'INVENTARIO')) && !(pedida === 'COBROS' && !puedeVerInforme) ? (pedida as Tab) : 'PUESTOS';
   });
   // «?datosOrden=1» abre «Datos de la orden» (enlace de los avisos de datos pendientes).
   const [editandoEconomia, setEditandoEconomia] = useState(searchParams.get('datosOrden') === '1');
@@ -388,10 +391,14 @@ export default function ContratoDetail() {
                   <button className="btn-secondary" onClick={() => setEditandoEconomia(true)} title="Lugar, región, puestos contratados, horas y CUR para el informe mensual">
                     <ClipboardList size={16} /> Datos de la orden
                   </button>
-                  <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
-                    <RefreshCw size={16} /> Renovar
-                  </button>
-                  {contrato.estado === 'FINALIZADO' && (
+                  {/* Solo la acción que tiene sentido (2026-12-21): sin fechas reales o dado de baja no se renueva; dado de baja
+                      tampoco se reactiva (se corrige en «Datos de la orden»). */}
+                  {!contrato.sinFechas && !contrato.baja && (
+                    <button className="btn-secondary" onClick={() => setShowRenovarForm(true)}>
+                      <RefreshCw size={16} /> Renovar
+                    </button>
+                  )}
+                  {contrato.estado === 'FINALIZADO' && !contrato.baja && (
                     <button className="btn-secondary" onClick={() => setCambiandoEstado('reactivar')}>
                       <RotateCcw size={16} /> Reactivar contrato
                     </button>
@@ -433,7 +440,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>VIGENCIA</div>
-            <div style={{ fontSize: '0.9rem' }}>{formatFecha(contrato.fechaInicio)} — {formatFecha(contrato.fechaFin)}</div>
+            <div style={{ fontSize: '0.9rem' }}>{contrato.sinFechas ? <span className="status-badge" style={{ background: '#fffbeb', color: '#92400e', whiteSpace: 'normal' }}>Sin fechas, por completar</span> : <>{formatFecha(contrato.fechaInicio)} — {formatFecha(contrato.fechaFin)}</>}</div>
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>VALOR TOTAL</div>
@@ -441,7 +448,7 @@ export default function ContratoDetail() {
           </div>
           <div>
             <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>ESTADO</div>
-            <div><span className="status-badge">{contrato.estado === 'ACTIVO' ? 'Activo' : 'Finalizado'}</span></div>
+            <div><span className="status-badge">{contrato.baja ? 'Baja por mutuo acuerdo' : contrato.estado === 'ACTIVO' ? 'Activo' : contrato.sinFechas ? 'Finalizado · faltan fechas' : 'Finalizado'}</span></div>
           </div>
         </div>
       </div>
@@ -549,6 +556,8 @@ export default function ContratoDetail() {
             )}
           </div>
         )}
+
+        {tab === 'COBROS' && <CobrosOrdenTab contratoId={contratoId} puedeEscribir={puedeCrearInforme} />}
 
         {tab === 'INVENTARIO' && (
           sinInventario ? (

@@ -55,6 +55,13 @@ export const CP_ECONOMISTA_DDL: string[] = [
     CONSTRAINT "CPFotoMensual_pkey" PRIMARY KEY ("id")
   )`,
   'CREATE UNIQUE INDEX IF NOT EXISTS "CPFotoMensual_companyId_mes_tipo_key" ON "CPFotoMensual"("companyId", "mes", "tipo")',
+  // Ajustes del Dashboard (2026-12-17): desde cuántos contratos en una provincia conviene un asesor comercial. Una fila por empresa.
+  `CREATE TABLE IF NOT EXISTS "CPConfigDashboard" (
+    "companyId" INTEGER NOT NULL,
+    "umbralContratosProvincia" INTEGER NOT NULL DEFAULT 10,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CPConfigDashboard_pkey" PRIMARY KEY ("companyId")
+  )`,
 ];
 
 /** Armamento de la orden según el texto de su descripción («… con arma de fuego letal»). */

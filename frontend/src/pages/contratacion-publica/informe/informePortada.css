@@ -66,10 +66,9 @@
 .cp3-rank button { cursor: pointer; }
 .cp3-rank button:hover { background: #f1f5f9; }
 .cp3-rank-n { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--v-fondo-suave); font-size: 0.7rem; font-weight: 700; color: var(--v-suave); }
-.cp3-rank li:first-child .cp3-rank-n { background: var(--v-tinta); color: #fff; }
 .cp3-rank-cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .cp3-rank-fila { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.cp3-rank-et { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.82rem; }
+.cp3-rank-et { flex: 1; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; line-height: 1.3; font-size: 0.82rem; }
 .cp3-rank-et small { margin-left: 6px; color: var(--v-suave); }
 .cp3-rank-fila b { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cp3-rank-p { min-width: 42px; text-align: right; font-size: 0.74rem; color: var(--v-suave); font-variant-numeric: tabular-nums; }
@@ -165,3 +164,64 @@
 .cp3-calculo { display: block; white-space: nowrap; font-size: 12.5px; color: #2d3748; cursor: help; }
 .cp3-calculo small { display: block; font-size: 11.5px; color: #718096; }
 .cp3-nota-proy { display: block; margin-top: 2px; color: #975a16; font-size: 11.5px; font-weight: 600; }
+
+/* Aviso informativo (azul): asesor comercial por provincia (2026-12-17) */
+.cp3-aviso--azul { background: #fbf3e4; border-color: #f0dcae; color: #6b4a0a; }
+.cp3-etiqueta-azul { margin-left: 8px; background: #fbf3e4; color: #8a5a00; text-transform: none; letter-spacing: 0; white-space: nowrap; cursor: help; }
+
+/* Pestaña Inventario (2026-12-18): una ficha por tipo o clase de arma. Cada una trae su tono (utils/coloresArmas.ts): fondo suave,
+   la parte «entregadas» de la barra en el tono fuerte y «libres» en el suave con borde del mismo tono. */
+.cp3-fichas { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); }
+.cp3-ficha { --ficha-fuerte: #1a2340; --ficha-suave: #eef0f5; --ficha-borde: #d6dae4; background: var(--ficha-suave); border: 1px solid var(--ficha-borde); border-radius: 12px; padding: 14px 16px 12px; }
+.cp3-ficha--total { background: #fff; border-color: #c3cad4; }
+.cp3-ficha-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cp3-ficha h3 { margin: 0; font-size: 0.92rem; font-weight: 700; color: var(--v-tinta); }
+.cp3-ficha-num { font-size: 2rem; font-weight: 800; line-height: 1; color: var(--ficha-fuerte); font-variant-numeric: tabular-nums; }
+.cp3-ficha-barra { display: flex; height: 10px; margin: 12px 0 10px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.7); box-shadow: inset 0 0 0 1px var(--ficha-borde); }
+.cp3-ficha-seg { display: block; height: 100%; min-width: 3px; }
+.cp3-ficha-seg--ent { background: var(--ficha-fuerte); }
+.cp3-ficha-seg--lib { background: var(--ficha-borde); }
+.cp3-ficha-seg--fue { background: repeating-linear-gradient(135deg, #a0aec0 0 3px, #e2e8f0 3px 6px); }
+.cp3-ficha-seg--sin { background: #cbd5e0; }
+.cp3-ficha-leyenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.78rem; color: #4a5568; }
+.cp3-ficha-leyenda li { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.cp3-ficha-leyenda strong { color: var(--v-tinta); font-variant-numeric: tabular-nums; }
+.cp3-ficha-punto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.cp3-ficha-punto.cp3-ficha-seg--lib { box-shadow: inset 0 0 0 1px var(--ficha-fuerte); background: transparent; }
+.cp3-seg { display: inline-flex; border: 1px solid #cfd6df; border-radius: 10px; overflow: hidden; background: #fff; }
+.cp3-seg button { border: 0; background: transparent; padding: 6px 14px; font: inherit; font-size: 0.84rem; font-weight: 600; color: #4a5568; cursor: pointer; }
+.cp3-seg button + button { border-left: 1px solid #cfd6df; }
+.cp3-seg button[aria-pressed="true"] { background: var(--azul-oscuro, #100F31); color: #fff; }
+.cp3-seg button:focus-visible { outline: 2px solid var(--naranja, #EE3B1B); outline-offset: -2px; }
+.cp3-etiqueta-gris { margin-left: 4px; background: #edf2f7; color: #4a5568; text-transform: none; letter-spacing: 0; }
+
+/* Selectores de la barra del Dashboard de CP (2026-12-17): mismo borde y esquinas que los filtros de la app, con su propia flecha
+   en vez del botón por defecto del navegador. */
+.cp3-barra .filter-select, .cp3-rango select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 34px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234a5568' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center;
+}
+.cp3-barra .filter-select:hover, .cp3-rango select:hover { border-color: #a0aec0; }
+.cp3-barra .filter-select:focus-visible, .cp3-rango select:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.cp3-rango select { padding-right: 26px; background-position: right 8px center; }
+
+/* Ronda 5 (2026-12-17): los botones flotantes (campana, chat, llave) no tapan cifras y los números van en el color del texto. */
+.cp3-margen-flotante { margin-right: 80px; }
+.cp3-sin-numero { color: #8a93a2; font-weight: 600; }
+.cp3-nowrap { white-space: nowrap; }
+
+/* Cifra que filtra la tabla de al lado (2026-12-18): la elegida queda marcada. */
+.cp3-kpis button.dash-kpi { cursor: pointer; }
+.cp3-kpis button.dash-kpi--activo { outline: 2px solid var(--v-tinta, #1a2340); outline-offset: -2px; background: #f7f9fc; }
+
+/* Ronda 8 (2026-12-18): las cifras de «CUR y cobros» se ven pulsables y la elegida queda marcada. */
+.cp3-kpis button.dash-kpi { transition: background 0.12s, box-shadow 0.12s; }
+.cp3-kpis button.dash-kpi:hover { background: #f7f9fc; box-shadow: 0 2px 8px rgba(26, 35, 64, 0.1); }
+.cp3-kpis button.dash-kpi:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: -2px; }
+.cp3-kpis .cp3-ver { display: block; margin-top: 4px; font-size: 0.72rem; font-weight: 600; color: #2b6cb0; }
+.cp3-kpis button.dash-kpi:hover .cp3-ver { text-decoration: underline; }
+.cp3-kpis button.dash-kpi--activo .cp3-ver { color: var(--v-tinta, #1a2340); }
+.cp3-kpis button.dash-kpi--activo { box-shadow: 0 2px 8px rgba(26, 35, 64, 0.14); }

@@ -21,6 +21,7 @@ import { VentasModule } from './modules/ventas/ventas.module';
 import { WhatsappBotModule } from './modules/whatsapp-bot/whatsapp-bot.module';
 import { SistemasModule } from './modules/sistemas/sistemas.module';
 import { ContratacionPublicaModule } from './modules/contratacion-publica/contratacion-publica.module';
+import { DocumentosModule } from './modules/documentos/documentos.module';
 import { OperacionesInventarioModule } from './modules/operaciones-inventario/operaciones-inventario.module';
 import { OperacionesResumenModule } from './modules/operaciones-resumen/operaciones-resumen.module';
 import { DatosPendientesModule } from './modules/datos-pendientes/datos-pendientes.module';
@@ -55,6 +56,7 @@ import { EvolucionModule } from './modules/evolucion/evolucion.module';
     WhatsappBotModule,
     SistemasModule,
     ContratacionPublicaModule,
+    DocumentosModule,
     OperacionesInventarioModule,
     OperacionesResumenModule,
     DatosPendientesModule,

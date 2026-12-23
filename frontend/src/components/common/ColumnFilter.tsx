@@ -413,7 +413,9 @@ function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; et
   const elegirAtajo = (atajo: Exclude<AtajoFecha, '' | 'personalizado'>) =>
     // Pulsar el atajo elegido otra vez lo quita.
     valor.atajo === atajo ? cf.fijar(col, null) : poner({ atajo, ...rangoDeAtajo(atajo) });
-  const cambiarDia = (campo: 'desde' | 'hasta', v: string) => poner({ ...valor, atajo: 'personalizado', [campo]: v });
+  const cambiarDia = (campo: 'desde' | 'hasta', v: string) => poner({ ...valor, sinFecha: false, atajo: 'personalizado', [campo]: v });
+  // Opción «Sin fechas» (solo si la columna la declara): muestra solo las filas sin fecha. Pulsarla otra vez la quita.
+  const sinFecha = cf.sinFecha?.(col);
 
   return (
     <div className="cf-cuerpo">
@@ -429,6 +431,16 @@ function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; et
             {a.label}
           </button>
         ))}
+        {sinFecha && (
+          <button
+            type="button"
+            className={`cf-atajo${valor.sinFecha ? ' cf-atajo--activo' : ''}`}
+            aria-pressed={!!valor.sinFecha}
+            onClick={() => (valor.sinFecha ? cf.fijar(col, null) : poner({ atajo: '', desde: '', hasta: '', sinFecha: true }))}
+          >
+            {sinFecha}
+          </button>
+        )}
       </div>
       <div className={`cf-rango${valor.atajo === 'personalizado' ? ' cf-rango--activo' : ''}`}>
         <span className="cf-subtitulo">Rango personalizado</span>

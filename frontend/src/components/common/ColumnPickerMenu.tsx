@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import './columnPicker.css';
 import { Columns3, Menu, Pin } from 'lucide-react';
 
 export interface PickableColumn {
@@ -218,16 +219,16 @@ export default function ColumnPickerMenu({
           <div style={{ padding: '10px 12px 6px', fontSize: 12, fontWeight: 700, color: '#2d3748' }}>
             Columnas de la tabla
             <div style={{ fontWeight: 400, fontSize: 11, color: '#718096', marginTop: 2 }}>
-              Arrastra ☰ para ordenar.{puedeFijar ? ' Usa 📌 para fijar una columna al desplazar.' : ''} Se guarda en tu cuenta.
+              Arrastra el asa para ordenar.{puedeFijar ? ' Usa la chincheta para fijar una columna al desplazar.' : ''} Se guarda en tu cuenta.
             </div>
           </div>
 
-          <div style={{ overflowY: 'auto', padding: '0 6px' }}>
+          <div className="cpm-lista">
             <Fila>
               <span style={{ width: 14 }} />
-              <input type="checkbox" checked disabled />
+              <input type="checkbox" className="cpm-check" checked disabled aria-label={`${fixedLabel}: siempre visible`} />
               <span style={{ flex: 1, fontSize: 12.5, color: '#a0aec0' }}>{fixedLabel}</span>
-              <Pin size={12} color="#a0aec0" fill="#a0aec0" aria-label="siempre visible y fija" />
+              <Pin size={16} color="#6b7280" aria-label="siempre visible y fija" />
             </Fila>
 
             {draft.map((key) => {
@@ -278,7 +279,7 @@ export default function ColumnPickerMenu({
                     >
                       <Menu size={14} />
                     </span>
-                    <input type="checkbox" checked onChange={() => toggle(key)} id={`col-${key}`} />
+                    <input type="checkbox" className="cpm-check" checked onChange={() => toggle(key)} id={`col-${key}`} />
                     <label htmlFor={`col-${key}`} style={{ flex: 1, fontSize: 12.5, color: '#2d3748', cursor: 'pointer' }}>{col.label}</label>
                     {puedeFijar && (
                       <button
@@ -294,14 +295,10 @@ export default function ColumnPickerMenu({
                               ? 'Ya hay el máximo de columnas fijas (2 con la principal). Suelta otra primero.'
                               : 'Fijar: se queda a la izquierda al desplazar la tabla.'
                         }
-                        style={{
-                          display: 'flex', padding: 2, border: 'none', background: 'transparent', borderRadius: 4,
-                          cursor: !draftPinned.includes(key) && draftPinned.length >= maxPinned ? 'not-allowed' : 'pointer',
-                          opacity: !draftPinned.includes(key) && draftPinned.length >= maxPinned ? 0.3 : 1,
-                          color: draftPinned.includes(key) ? 'var(--azul-claro, #12375f)' : '#a0aec0',
-                        }}
+                        className="cpm-pin"
+                        style={!draftPinned.includes(key) && draftPinned.length >= maxPinned ? { cursor: 'not-allowed', opacity: 0.35 } : undefined}
                       >
-                        <Pin size={13} fill={draftPinned.includes(key) ? 'currentColor' : 'none'} />
+                        <Pin size={16} fill={draftPinned.includes(key) ? 'currentColor' : 'none'} />
                       </button>
                     )}
                   </Fila>
@@ -324,16 +321,17 @@ export default function ColumnPickerMenu({
 
             {ocultas.length > 0 && (
               <>
-                <div style={{ fontSize: 11, color: '#a0aec0', padding: '6px 8px 2px' }}>Ocultas — márcalas para agregarlas</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#2d3748', padding: '8px 8px 2px' }}>Columnas ocultas</div>
                 {ocultas.map((col) => (
                   <Fila key={col.key}>
                     <span style={{ width: 14 }} />
-                    <input type="checkbox" checked={false} onChange={() => toggle(col.key)} id={`col-${col.key}`} />
+                    <input type="checkbox" className="cpm-check" checked={false} onChange={() => toggle(col.key)} id={`col-${col.key}`} />
                     <label htmlFor={`col-${col.key}`} style={{ flex: 1, fontSize: 12.5, color: '#4a5568', cursor: 'pointer' }}>{col.label}</label>
                   </Fila>
                 ))}
               </>
             )}
+            <div className="cpm-degradado" aria-hidden="true" />
           </div>
 
           <div style={{ padding: '10px 12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end' }}>

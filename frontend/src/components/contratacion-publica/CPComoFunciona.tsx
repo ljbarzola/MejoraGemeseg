@@ -14,7 +14,7 @@ const AYUDA: AyudaContenido = {
       claves: ['entidades'],
       pantalla: 'Entidades',
       menu: 'Contratación Pública → Entidades',
-      accion: 'Con «Nueva Entidad» registras al cliente, público o privado.',
+      accion: 'Con «Nueva Entidad» registras al cliente, público o privado. Los campos de la entidad y la carpeta de Drive se configuran en Contratación Pública → Configuración.',
       resultado: 'La entidad queda con su resumen y su carpeta en Drive.',
     },
     {

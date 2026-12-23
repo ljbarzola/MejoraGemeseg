@@ -1,0 +1,14 @@
+/* Lista de Entidades (2026-12-17, ronda 5). Pastillas neutras: el color solo significa algo (verde = activa, gris = inactiva o neutro). */
+.ent-pastilla { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
+.ent-pastilla--publica { background: #eef1f6; color: #1a2340; }
+.ent-pastilla--privada { background: #f3f4f6; color: #4a5568; }
+.ent-pastilla--activa { background: #dcf3e4; color: #1f6b3b; }
+.ent-pastilla--inactiva { background: #eef0f3; color: #4a5568; }
+.ent-celda-nowrap { white-space: nowrap; }
+.ent-celda-ruc { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Papelera en gris; roja solo al pasar el ratón. */
+.btn-secondary.icon-btn.icon-btn--eliminar { color: #6b7280; }
+.btn-secondary.icon-btn.icon-btn--eliminar:hover:not(:disabled) { color: #c53030; background: #fff5f5; }
+.ent-sync { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.ent-sync small { font-size: 0.7rem; color: #6b7280; white-space: nowrap; }
+.ent-aviso-drive { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

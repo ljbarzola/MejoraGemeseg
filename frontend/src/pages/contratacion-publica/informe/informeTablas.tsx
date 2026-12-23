@@ -1,6 +1,6 @@
 import type { ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
-import type { CurAtrasadoEco, FilaActivaEco, OrdenEco } from '../../../services/contratacion-publica.service';
-import { ETQ_ARMA, ETQ_ESTADO, ETQ_REGION, Estado, dia, dinCelda, horasTxt } from './informeComun';
+import type { FilaActivaEco, OrdenEco } from '../../../services/contratacion-publica.service';
+import { ETQ_ARMA, ETQ_TIPO_ARMA, ETQ_ESTADO, ETQ_REGION, Estado, estadoVisible, dia, dinCelda, horasTxt } from './informeComun';
 import { dinero } from '../../../components/ventas/dashboard/DashboardBits';
 
 // Columnas de las tablas del informe (formato de las demás tablas: filtro y orden en la cabecera de cada columna).
@@ -8,8 +8,8 @@ import { dinero } from '../../../components/ventas/dashboard/DashboardBits';
 export const COLUMNAS_ORDENES = [
   { key: 'entidad', label: 'Entidad' }, { key: 'numero', label: 'Orden' }, { key: 'region', label: 'Región' }, { key: 'lugar', label: 'Lugar' },
   { key: 'puestos', label: 'Puestos' }, { key: 'horas', label: 'Servicio' }, { key: 'armamento', label: 'Armamento' },
-  { key: 'armaLetal', label: 'Arma letal' }, { key: 'armaMovil', label: 'Arma móvil' }, { key: 'armaFogueo', label: 'Arma de fogueo' },
-  { key: 'armaTraumatica', label: 'Arma traumática' }, { key: 'sinArma', label: 'Sin arma' }, { key: 'decomiso', label: 'Decomiso' },
+  { key: 'tiposArma', label: 'Tipo de arma' }, { key: 'armaLetal', label: 'Arma letal' }, { key: 'armaMovil', label: 'Arma móvil' }, { key: 'armaFogueo', label: 'Arma de fogueo' },
+  { key: 'armaTraumatica', label: 'Arma traumática' },
   { key: 'valorTotal', label: 'Monto total sin IVA' }, { key: 'valorMensual', label: 'Valor mensual' }, { key: 'facturaMensualArea', label: 'Factura mensual registrada' },
   { key: 'inicio', label: 'Inicio' }, { key: 'fin', label: 'Fin' }, { key: 'duracion', label: 'Duración (meses)' },
   { key: 'cur', label: 'CUR devengados / pendientes' }, { key: 'variacionEmision', label: 'Variación emisión CUR' }, { key: 'variacionDesembolso', label: 'Variación desembolso' },
@@ -19,7 +19,7 @@ export const ORDENES_VISIBLES = ['numero', 'region', 'puestos', 'horas', 'valorM
 
 const filtroRegion = { tipo: 'valores' as const, getValues: (f: { region: string | null }) => { const r = f.region ?? 'SIN_REGION'; return { valor: r, etiqueta: ETQ_REGION[r] ?? r }; }, orden: ['COSTA', 'SIERRA', 'AMAZONIA', 'INSULAR', 'SIN_REGION'] };
 const filtroHoras = { tipo: 'valores' as const, getValues: (f: { horas: number | null }) => ({ valor: String(f.horas ?? 'OTRO'), etiqueta: f.horas ? `${f.horas} horas` : 'Sin dato' }) };
-const filtroEstado = { tipo: 'valores' as const, getValues: (f: { estado: string }) => ({ valor: f.estado, etiqueta: ETQ_ESTADO[f.estado] ?? f.estado }), orden: Object.keys(ETQ_ESTADO) };
+const filtroEstado = { tipo: 'valores' as const, getValues: (f: { estado: string; fin: string | null }) => { const e = estadoVisible(f); return { valor: e, etiqueta: ETQ_ESTADO[e] ?? e }; }, orden: Object.keys(ETQ_ESTADO) };
 const num = (n: number | null | undefined) => (n == null ? '—' : n);
 
 export const COLS_ACTIVAS: ColumnaTabla<FilaActivaEco>[] = [
@@ -35,29 +35,6 @@ export const COLS_ACTIVAS: ColumnaTabla<FilaActivaEco>[] = [
   { key: 'pct', etiqueta: '% del mes', filtro: { tipo: 'numero', getValue: (f) => f.pct, formato: (n) => `${n}%` }, celda: (f) => `${f.pct}%`, derecha: true },
 ];
 
-/** Cómo sale la cifra de una orden con CUR atrasados (la misma explicación que en el PDF y la hoja de cálculo). */
-export const calculoCur = (f: CurAtrasadoEco) =>
-  `${f.mesesCumplidos} ${f.mesesCumplidos === 1 ? 'mes cumplido' : 'meses cumplidos'} (del ${dia(f.inicio)} al ${dia(f.hasta)}) − ${f.curDevengado} CUR registrados = ${f.atrasados} × ${dinero(f.mensual)}`;
-/** Por qué aparece la orden (al pasar el ratón). */
-export const motivoCur = (f: CurAtrasadoEco) =>
-  f.motivo === 'FINALIZADA'
-    ? 'La orden ya terminó: se cuenta toda su duración y cualquier CUR que falte queda atrasado.'
-    : f.motivo === 'DOS_O_MAS'
-      ? 'Orden vigente con 2 o más meses sin CUR (un mes de diferencia es normal: el CUR de un mes se emite al mes siguiente).'
-      : 'Orden vigente con 1 mes sin CUR que la observación marca como pendiente.';
-
-export const COLS_CUR: ColumnaTabla<CurAtrasadoEco>[] = [
-  { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => <span className="truncate" title={f.entidad}>{f.entidad}</span>, ancho: 150 },
-  { key: 'numero', etiqueta: 'Orden', filtro: { tipo: 'texto', getValue: (f) => f.numero }, celda: (f) => <span style={{ whiteSpace: 'nowrap' }}>{f.numero}</span> },
-  { key: 'estado', etiqueta: 'Estado', filtro: filtroEstado, celda: (f) => <Estado e={f.estado} /> },
-  { key: 'cumplidos', etiqueta: 'Meses cumplidos', filtro: { tipo: 'numero', getValue: (f) => f.mesesCumplidos }, celda: (f) => f.mesesCumplidos, derecha: true },
-  { key: 'devengados', etiqueta: 'CUR devengados', filtro: { tipo: 'numero', getValue: (f) => f.curDevengado }, celda: (f) => f.curDevengado, derecha: true },
-  { key: 'atrasados', etiqueta: 'Meses sin CUR', filtro: { tipo: 'numero', getValue: (f) => f.atrasados }, celda: (f) => <strong>{f.atrasados}</strong>, derecha: true },
-  { key: 'calculo', etiqueta: 'Cómo se calcula', filtro: { tipo: 'texto', getValue: (f) => calculoCur(f) }, celda: (f) => <span className="cp3-calculo" title={`${calculoCur(f)}. ${motivoCur(f)}`}>{f.mesesCumplidos} {f.mesesCumplidos === 1 ? 'cumplido' : 'cumplidos'} − {f.curDevengado} CUR = <strong>{f.atrasados}</strong> × {dinero(f.mensual)}<small>del {dia(f.inicio)} al {dia(f.hasta)}</small></span>, ancho: 210 },
-  { key: 'valor', etiqueta: 'Valor por cobrar', filtro: { tipo: 'numero', getValue: (f) => f.valor }, celda: (f) => <strong>{dinero(f.valor)}</strong>, derecha: true },
-  { key: 'observacion', etiqueta: 'Observación', filtro: { tipo: 'texto', getValue: (f) => f.observacion }, celda: (f) => <span className="truncate" title={f.observacion ?? ''}>{f.observacion ?? '—'}</span>, ancho: 170 },
-];
-
 const filtroNumOpc = (get: (f: OrdenEco) => number | null | undefined) => ({ tipo: 'numero' as const, getValue: (f: OrdenEco) => get(f) ?? null });
 
 export const COLS_ORDENES: ColumnaTabla<OrdenEco>[] = [
@@ -68,12 +45,11 @@ export const COLS_ORDENES: ColumnaTabla<OrdenEco>[] = [
   { key: 'puestos', etiqueta: 'Puestos', filtro: { tipo: 'numero', getValue: (f) => f.puestos }, celda: (f) => f.puestos, derecha: true },
   { key: 'horas', etiqueta: 'Servicio', filtro: filtroHoras, celda: (f) => horasTxt(f.horas) },
   { key: 'armamento', etiqueta: 'Armamento', filtro: { tipo: 'valores', getValues: (f) => ({ valor: f.armamento ?? 'OTRO', etiqueta: ETQ_ARMA[f.armamento ?? ''] ?? 'Sin dato' }) }, celda: (f) => ETQ_ARMA[f.armamento ?? ''] ?? '—' },
+  { key: 'tiposArma', etiqueta: 'Tipo de arma', filtro: { tipo: 'valores', getValues: (f) => ((f.tiposArma ?? []).length ? f.tiposArma.map((k) => ({ valor: k, etiqueta: ETQ_TIPO_ARMA[k] ?? k })) : null), vacio: 'Sin dato' }, celda: (f) => <span className="truncate" title={(f.tiposArma ?? []).map((k) => ETQ_TIPO_ARMA[k] ?? k).join(', ')}>{(f.tiposArma ?? []).map((k) => ETQ_TIPO_ARMA[k] ?? k).join(', ') || 'Sin dato'}</span>, ancho: 120 },
   { key: 'armaLetal', etiqueta: 'Arma letal', filtro: filtroNumOpc((f) => f.armasPorTipo?.letal), celda: (f) => num(f.armasPorTipo?.letal), derecha: true },
   { key: 'armaMovil', etiqueta: 'Arma móvil', filtro: filtroNumOpc((f) => f.armasPorTipo?.movil), celda: (f) => num(f.armasPorTipo?.movil), derecha: true },
   { key: 'armaFogueo', etiqueta: 'Arma de fogueo', filtro: filtroNumOpc((f) => f.armasPorTipo?.fogueo), celda: (f) => num(f.armasPorTipo?.fogueo), derecha: true },
   { key: 'armaTraumatica', etiqueta: 'Arma traumática', filtro: filtroNumOpc((f) => f.armasPorTipo?.traumatica), celda: (f) => num(f.armasPorTipo?.traumatica), derecha: true },
-  { key: 'sinArma', etiqueta: 'Sin arma', filtro: filtroNumOpc((f) => f.armasPorTipo?.sinArma), celda: (f) => num(f.armasPorTipo?.sinArma), derecha: true },
-  { key: 'decomiso', etiqueta: 'Decomiso', filtro: filtroNumOpc((f) => f.armasPorTipo?.decomiso), celda: (f) => num(f.armasPorTipo?.decomiso), derecha: true },
   { key: 'valorTotal', etiqueta: 'Monto total sin IVA', filtro: { tipo: 'numero', getValue: (f) => f.valorTotal }, celda: (f) => dinCelda(f.valorTotal), derecha: true },
   { key: 'valorMensual', etiqueta: 'Valor mensual', filtro: { tipo: 'numero', getValue: (f) => f.valorMensual }, celda: (f) => dinCelda(f.valorMensual), derecha: true },
   { key: 'facturaMensualArea', etiqueta: 'Factura mensual registrada', filtro: filtroNumOpc((f) => f.facturaMensualArea), celda: (f) => dinCelda(f.facturaMensualArea), derecha: true },
@@ -83,7 +59,7 @@ export const COLS_ORDENES: ColumnaTabla<OrdenEco>[] = [
   { key: 'cur', etiqueta: 'CUR devengados / pendientes', filtro: { tipo: 'numero', getValue: (f) => f.curDevengado }, celda: (f) => (f.curDevengado == null ? '—' : `${f.curDevengado} / ${f.curPendiente ?? '—'}`) },
   { key: 'variacionEmision', etiqueta: 'Variación emisión CUR', filtro: filtroNumOpc((f) => f.variacionEmisionCur), celda: (f) => num(f.variacionEmisionCur), derecha: true },
   { key: 'variacionDesembolso', etiqueta: 'Variación desembolso', filtro: filtroNumOpc((f) => f.variacionDesembolso), celda: (f) => num(f.variacionDesembolso), derecha: true },
-  { key: 'estado', etiqueta: 'Estado', filtro: filtroEstado, celda: (f) => <Estado e={f.estado} /> },
+  { key: 'estado', etiqueta: 'Estado', filtro: filtroEstado, celda: (f) => <Estado e={estadoVisible(f)} /> },
   { key: 'estadoArea', etiqueta: 'Estado anotado', filtro: { tipo: 'valores', getValues: (f) => (f.estadoArea ? { valor: f.estadoArea, etiqueta: f.estadoArea } : null), vacio: 'Sin dato' }, celda: (f) => <span className="truncate" title={f.estadoArea ?? ''}>{f.estadoArea ?? '—'}</span> },
   { key: 'supervisor', etiqueta: 'Supervisor', filtro: { tipo: 'valores', getValues: (f) => (f.supervisor ? { valor: f.supervisor, etiqueta: f.supervisor } : null), vacio: 'Sin supervisor' }, celda: (f) => f.supervisor ?? '—' },
   { key: 'observacion', etiqueta: 'Observación', filtro: { tipo: 'texto', getValue: (f) => f.observacion }, celda: (f) => <span className="truncate" title={f.observacion ?? ''}>{f.observacion ?? '—'}</span>, ancho: 200 },

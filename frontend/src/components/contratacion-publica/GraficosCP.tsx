@@ -271,7 +271,7 @@ export function RankingCP({ filas, limite = 6, color = '#2b6cb0', onClick, vacio
                 <span className="cp3-rank-fila">
                   <span className="cp3-rank-et" title={f.etiqueta}>{f.etiqueta}{f.nota && <small>{f.nota}</small>}</span>
                   <b>{f.texto ?? f.valor}</b>
-                  {f.pct != null && <span className="cp3-rank-p">{f.pct}%</span>}
+                  {f.pct != null && <span className="cp3-rank-p">{Number(f.pct).toFixed(1)}%</span>}
                 </span>
                 <span className="cp3-rank-pista"><span style={{ width: `${Math.max(1.5, (f.valor / max) * 100)}%`, background: f.color ?? color }} /></span>
               </span>

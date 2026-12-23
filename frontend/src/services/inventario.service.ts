@@ -1,7 +1,10 @@
 import { api } from './auth.service';
 import type {
   Arma,
+  ArmaRastrillo,
+  ArmaSinPuesto,
   ConfigInventario,
+  InventarioCP,
   InventarioPuestos,
   Articulo,
   DatosArma,
@@ -89,6 +92,8 @@ export const inspeccionarArmasLote = (armaIds: number[], inspeccion: DatosInspec
 
 /** Los puestos con lo que tienen hoy (armas y material). */
 export const getInventarioPuestos = (): Promise<InventarioPuestos> => api.get(`${BASE}/puestos`).then((r) => r.data);
+/** Armas entregadas sin puesto, con su observación (solo lectura; lo ven Operaciones y Contratación Pública). */
+export const getArmasSinPuesto = (): Promise<ArmaSinPuesto[]> => api.get(`${BASE}/sin-puesto`).then((r) => r.data);
 export const enviarAPuesto = (
   puestoId: number,
   d: { armas: number[]; material: { articuloId: number; cantidad: number; lote?: string | null }[]; guardiaCedula?: string | null; guardiaNombre?: string | null; motivo?: string | null; inspeccion?: DatosInspeccion },
@@ -127,3 +132,8 @@ export const registrarInspeccionArma = (id: number, d: DatosInspeccion): Promise
 
 /** Lotes con caducidad (chalecos…) y plan de reposición. */
 export const getCaducidad = (): Promise<PlanCaducidad> => api.get(`${BASE}/caducidad`).then((r) => r.data);
+/** Armas por tipo y por contrato (Dashboard de Contratación Pública, solo lectura). Mismos filtros de tipo de entidad y región. */
+export const getInventarioCP = (p: { tipo?: string; region?: string } = {}): Promise<InventarioCP> =>
+  api.get(`${BASE}/por-contrato-cp`, { params: { tipo: p.tipo || undefined, region: p.region || undefined } }).then((r) => r.data);
+/** Armas libres en el rastrillo (solo lectura; lo ven Operaciones y Contratación Pública). */
+export const getRastrilloCP = (): Promise<ArmaRastrillo[]> => api.get(`${BASE}/rastrillo`).then((r) => r.data);

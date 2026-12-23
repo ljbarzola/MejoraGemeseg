@@ -32,7 +32,8 @@ export interface ContratoFila {
 }
 
 export interface EntregaFila {
-  entidadId: number;
+  /** null = pedido a nombre de una entidad sin registrar: cuenta solo en «Otras (sin registrar)». */
+  entidadId: number | null;
   estado: string;
   fechaLimite: string;
   /** Día de Ecuador en que se entregó (null si no se entregó). */
@@ -251,7 +252,13 @@ export function armarDashboard(d: EntradaDashboard) {
 
   // ---------------------------------------------------------------- entregas
   const cajas = new Map<number, { total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number }>();
+  const otras = { total: 0, aTiempo: 0, atrasadas: 0, rechazadas: 0, pendientes: 0 };
   for (const e of d.entregas) {
+    if (e.entidadId === null) {
+      otras.total++;
+      otras[cajaDeEntrega(e, hoy)]++;
+      continue;
+    }
     if (!entidadDe.has(e.entidadId)) continue;
     const c = cajas.get(e.entidadId) ?? { total: 0, aTiempo: 0, atrasadas: 0, rechazadas: 0, pendientes: 0 };
     c.total++;
@@ -261,10 +268,12 @@ export function armarDashboard(d: EntradaDashboard) {
   const entregasPorEntidad = [...cajas.entries()]
     .map(([entidadId, c]) => ({ entidadId, nombre: entidadDe.get(entidadId)!.nombre, ...c }))
     .sort((a, b) => b.atrasadas - a.atrasadas || b.total - a.total);
-  const suma = (k: 'total' | 'aTiempo' | 'atrasadas' | 'rechazadas' | 'pendientes') => entregasPorEntidad.reduce((s, x) => s + x[k], 0);
+  const suma = (k: 'total' | 'aTiempo' | 'atrasadas' | 'rechazadas' | 'pendientes') => entregasPorEntidad.reduce((s, x) => s + x[k], 0) + otras[k];
   const entregas = {
     total: suma('total'), aTiempo: suma('aTiempo'), atrasadas: suma('atrasadas'), rechazadas: suma('rechazadas'), pendientes: suma('pendientes'),
     porEntidad: entregasPorEntidad,
+    // Pedidos a nombre de entidades sin registrar, agrupados aparte: suman en los totales de Entregas y en nada más.
+    otras: otras.total > 0 ? otras : null,
     // Cumplimiento: de lo que ya tiene resultado (a tiempo, atrasado o rechazado), cuánto llegó a tiempo. Los
     // pendientes que aún no vencen no cuentan. Sin resultados, null (no se inventa un porcentaje).
     cumplimientoPct: (() => {

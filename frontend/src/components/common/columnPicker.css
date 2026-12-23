@@ -1,0 +1,19 @@
+/* Selector «Columnas» (2026-12-17): casilla propia de 18 px (relleno azul marino y check blanco), chincheta de ícono y degradado al pie
+   de la lista para que se note que hay más. Un solo estilo para todas las tablas. */
+.cpm-check {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+  width: 18px; height: 18px; border: 1.5px solid #94a3b8; border-radius: 5px; background: #fff; cursor: pointer;
+  display: inline-grid; place-content: center; transition: background 0.12s, border-color 0.12s;
+}
+.cpm-check:checked {
+  background-color: #1a2340; border-color: #1a2340;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  background-size: 14px 14px; background-position: center; background-repeat: no-repeat;
+}
+.cpm-check:disabled { opacity: 0.45; cursor: not-allowed; }
+.cpm-check:focus-visible { outline: 2px solid #1a2340; outline-offset: 2px; }
+.cpm-pin { display: flex; padding: 3px; border: 0; background: transparent; border-radius: 6px; cursor: pointer; color: #6b7280; }
+.cpm-pin:hover:not(:disabled) { background: #eef1f6; }
+.cpm-pin[aria-pressed='true'] { color: #1a2340; }
+.cpm-lista { overflow-y: auto; padding: 0 6px; position: relative; }
+.cpm-degradado { position: sticky; bottom: 0; height: 22px; margin-top: -22px; pointer-events: none; background: linear-gradient(to bottom, rgba(255,255,255,0), #fff); }

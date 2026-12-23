@@ -145,6 +145,9 @@ export interface Factura {
   opportunityId: number | null;
   agreementId?: number | null;
   periodo?: string | null;
+  /** Orden de Contratación Pública y mes que cubre la factura (por ids). */
+  cpContratoId?: number | null;
+  cpMes?: string | null;
   /** Resultado del último envío por correo: ENVIADO, ERROR o null si nunca se envió. */
   ultimoEnvio?: 'ENVIADO' | 'ERROR' | null;
   quoteId: number | null;
@@ -238,6 +241,9 @@ export interface FacturaForm {
   descuentoTipo: DescuentoTipo;
   descuentoValor: number;
   lineas: { codigo?: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[];
+  /** Orden de Contratación Pública y mes que cubre (opcional). `null` = sin orden. */
+  cpContratoId?: number | null;
+  cpMes?: string | null;
 }
 
 export interface CobroForm {
@@ -315,6 +321,20 @@ export const crearFactura = (data: FacturaForm): Promise<FacturaDetalle> =>
   api.post('/contabilidad/facturas', data).then((r) => r.data);
 export const actualizarFactura = (id: number, data: FacturaForm): Promise<FacturaDetalle> =>
   api.patch(`/contabilidad/facturas/${id}`, data).then((r) => r.data);
+export interface SugerenciaOrdenCP {
+  contratoId: number;
+  numero: string;
+  entidad: string;
+  estado: string;
+  /** Primer mes sin factura ni CUR (el que se propone). */
+  sugerido: string | null;
+  meses: { mes: string; etiqueta: string; cerrado: boolean; enCurso: boolean; facturaNumero: string | null; conCur: boolean }[];
+}
+export const getSugerenciasOrdenCP = (p: { salesClientId?: number | null; identificacion?: string; nombre?: string; facturaId?: number | null }): Promise<{ ordenes: SugerenciaOrdenCP[] }> =>
+  api.get('/contabilidad/facturas-orden-cp/sugerencias', { params: Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && v !== '')) }).then((r) => r.data);
+export const ligarFacturaOrdenCP = (id: number, data: { contratoId: number | null; mes: string | null }): Promise<{ ok: boolean }> =>
+  api.put(`/contabilidad/facturas/${id}/orden-cp`, data).then((r) => r.data);
+
 export const eliminarFactura = (id: number) =>
   api.delete(`/contabilidad/facturas/${id}`).then((r) => r.data);
 export const emitirFactura = (id: number): Promise<FacturaDetalle> =>

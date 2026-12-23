@@ -27,13 +27,21 @@ export interface ContratoEco {
   puestos: number;
   horas: number | null; // 8 | 10 | 12 | 24
   armamento: string | null; // LETAL | FOGUEO | TRAUMATICO | SIN_ARMA | MOVIL
+  /** Ciudad del servicio (de «lugar del servicio»); null si solo trae la provincia o no hay dato: sale como «Sin ciudad». */
+  ciudad?: string | null;
+  /**
+   * Tipos de arma de la orden (para el filtro «Tipo de arma», 2026-12-17): lo que dicen los «Datos de la orden» (armas letal, móvil,
+   * fogueo, traumática, sin arma) más las armas del inventario asignadas a sus puestos (categoría y clase: revólver, pistola,
+   * escopeta). Si no hay nada de eso, el armamento que dice la descripción de la orden. Vacío = sin dato.
+   */
+  tiposArma?: string[];
   duracionMeses: number | null;
   curDevengado: number | null;
   observacion: string | null;
   supervisor: string | null;
   baja: boolean;
-  // Columnas del Excel del área (v2): armas por tipo, factura mensual, variaciones y estado tal como los anotó el área.
-  armasPorTipo?: { letal: number | null; movil: number | null; fogueo: number | null; traumatica: number | null; sinArma: number | null; decomiso: number | null };
+  // Armas de la orden: salen del inventario de Operaciones (asignadas a sus puestos); null = ninguna asignada. Las columnas del Excel ya no se usan.
+  armasPorTipo?: { letal: number | null; movil: number | null; fogueo: number | null; traumatica: number | null; sinArma: number | null; decomiso: number | null } | null;
   facturaMensualArea?: number | null;
   variacionEmisionCur?: number | null;
   variacionDesembolso?: number | null;
@@ -48,7 +56,37 @@ export interface FiltroEco {
   tipo?: string; // PUBLICA | PRIVADA
   region?: string;
   horas?: string; // '24' | '12' | '10' | '8' | 'OTRO'
+  /** LETAL | MOVIL | FOGUEO | TRAUMATICO | SIN_ARMA | REVOLVER | PISTOLA | ESCOPETA | SIN_DATO (OTRO = SIN_DATO, clave vieja). */
   armamento?: string;
+}
+
+/** Claves y etiquetas del filtro «Tipo de arma» (el mismo orden en la pantalla). */
+export const TIPOS_ARMA: [string, string][] = [
+  ['LETAL', 'Arma letal'], ['MOVIL', 'Arma móvil'], ['FOGUEO', 'Arma de fogueo'], ['TRAUMATICO', 'Arma traumática'], ['SIN_ARMA', 'Sin arma'],
+  ['REVOLVER', 'Revólver'], ['PISTOLA', 'Pistola'], ['ESCOPETA', 'Escopeta'],
+];
+const CATEGORIAS_ARMA = ['LETAL', 'MOVIL', 'FOGUEO', 'TRAUMATICO', 'SIN_ARMA'];
+
+/**
+ * Une las fuentes de «tipo de arma» de una orden. `columnas` = armas por tipo de los Datos de la orden; `inventario` = categoría/clase
+ * de las armas asignadas a sus puestos (ya normalizadas a las claves de TIPOS_ARMA); `descripcion` = armamento de la descripción.
+ */
+export function tiposArmaDe(
+  columnas: { letal?: number | null; movil?: number | null; fogueo?: number | null; traumatica?: number | null; sinArma?: number | null } | null | undefined,
+  inventario: Iterable<string> | null | undefined,
+  descripcion: string | null | undefined,
+): string[] {
+  const s = new Set<string>();
+  const c = columnas ?? {};
+  if ((c.letal ?? 0) > 0) s.add('LETAL');
+  if ((c.movil ?? 0) > 0) s.add('MOVIL');
+  if ((c.fogueo ?? 0) > 0) s.add('FOGUEO');
+  if ((c.traumatica ?? 0) > 0) s.add('TRAUMATICO');
+  if ((c.sinArma ?? 0) > 0) s.add('SIN_ARMA');
+  for (const k of inventario ?? []) s.add(k);
+  // Sin ninguna categoría por datos ni por inventario: lo que dice la descripción de la orden (nunca se inventa).
+  if (!CATEGORIAS_ARMA.some((k) => s.has(k)) && descripcion && CATEGORIAS_ARMA.includes(descripcion)) s.add(descripcion);
+  return TIPOS_ARMA.map(([k]) => k).filter((k) => s.has(k));
 }
 
 const MS_DIA = 86_400_000;
@@ -106,7 +144,12 @@ export function pasaFiltro(c: ContratoEco, f: FiltroEco): boolean {
     const h = c.horas && [8, 10, 12, 24].includes(c.horas) ? String(c.horas) : 'OTRO';
     if (h !== f.horas) return false;
   }
-  if (f.armamento && (c.armamento ?? 'OTRO') !== f.armamento) return false;
+  if (f.armamento) {
+    const t = c.tiposArma ?? [];
+    if (f.armamento === 'SIN_DATO' || f.armamento === 'OTRO') {
+      if (t.length > 0) return false;
+    } else if (!t.includes(f.armamento)) return false;
+  }
   return true;
 }
 
@@ -392,7 +435,7 @@ export function servicioAl(contratos: ContratoEco[], mes: string, corte: string,
   }).filter((x) => x.ordenes > 0 || x.prorrateado > 0);
   const porHoras = HORAS_ORDEN.map((h) => {
     const g = vig.filter((c) => claveHoras(c.horas) === h);
-    return { horas: h, etiqueta: HORAS_ETIQUETA[h], ordenes: g.length, puestos: g.reduce((s, c) => s + c.puestos, 0), ids: g.map((c) => c.id) };
+    return { horas: h, etiqueta: HORAS_ETIQUETA[h], ordenes: g.length, puestos: g.reduce((s, c) => s + c.puestos, 0), mensual: r2(g.reduce((s, c) => s + (valorMensual(c) ?? 0), 0)), ids: g.map((c) => c.id) };
   }).filter((x) => x.ordenes > 0);
   const prov = new Map<string, { provincia: string; ordenes: number; puestos: number; ids: number[] }>();
   for (const c of vig) {
@@ -403,8 +446,29 @@ export function servicioAl(contratos: ContratoEco[], mes: string, corte: string,
     p.ids.push(c.id);
     prov.set(k, p);
   }
+  // Provincia → ciudades (órdenes vigentes al corte). Sin ciudad = la orden no trae una ciudad del servicio (nada inventado).
+  const provCiu = new Map<string, { provincia: string; ordenes: number; puestos: number; mensual: number; ids: number[]; ciudades: Map<string, { ciudad: string; ordenes: number; puestos: number; mensual: number; ids: number[] }> }>();
+  for (const c of vig) {
+    const kp = c.provincia ?? 'Sin provincia';
+    const kc = c.ciudad ?? 'Sin ciudad';
+    const vm = valorMensual(c) ?? 0;
+    const p = provCiu.get(kp) ?? { provincia: kp, ordenes: 0, puestos: 0, mensual: 0, ids: [] as number[], ciudades: new Map() };
+    const ci = p.ciudades.get(kc) ?? { ciudad: kc, ordenes: 0, puestos: 0, mensual: 0, ids: [] as number[] };
+    for (const x of [p, ci]) { x.ordenes++; x.puestos += c.puestos; x.mensual += vm; x.ids.push(c.id); }
+    p.ciudades.set(kc, ci);
+    provCiu.set(kp, p);
+  }
+  const ultimo = (a: string, vacio: string) => (a === vacio ? 1 : 0);
+  const porProvinciaCiudad = [...provCiu.values()]
+    .map((p) => ({
+      provincia: p.provincia, ordenes: p.ordenes, puestos: p.puestos, mensual: r2(p.mensual), ids: p.ids,
+      ciudades: [...p.ciudades.values()].map((x) => ({ ...x, mensual: r2(x.mensual) }))
+        .sort((a, b) => ultimo(a.ciudad, 'Sin ciudad') - ultimo(b.ciudad, 'Sin ciudad') || b.puestos - a.puestos || a.ciudad.localeCompare(b.ciudad, 'es')),
+    }))
+    .sort((a, b) => ultimo(a.provincia, 'Sin provincia') - ultimo(b.provincia, 'Sin provincia') || b.puestos - a.puestos || a.provincia.localeCompare(b.provincia, 'es'));
   const porProvincia = [...prov.values()].sort((a, b) => (a.provincia === 'Sin provincia' ? 1 : 0) - (b.provincia === 'Sin provincia' ? 1 : 0) || b.puestos - a.puestos);
-  const tipos: [string, string][] = [['letal', 'Arma letal'], ['movil', 'Arma móvil'], ['fogueo', 'Arma de fogueo'], ['traumatica', 'Arma traumática'], ['sinArma', 'Puestos sin arma'], ['decomiso', 'Decomiso']];
+  // Solo lo que sale del inventario de Operaciones (armas asignadas a los puestos de la orden); «sin arma» y «decomiso» ya no se llevan a mano.
+  const tipos: [string, string][] = [['letal', 'Arma letal'], ['movil', 'Arma móvil'], ['fogueo', 'Arma de fogueo'], ['traumatica', 'Arma traumática']];
   const armas = tipos.map(([k, etiqueta]) => {
     const con = vig.filter((c) => ((c.armasPorTipo as any)?.[k] ?? 0) > 0);
     return { clave: k, etiqueta, total: con.reduce((s, c) => s + ((c.armasPorTipo as any)[k] as number), 0), ordenes: con.length };
@@ -416,7 +480,7 @@ export function servicioAl(contratos: ContratoEco[], mes: string, corte: string,
     mensual: r2(vig.reduce((s, c) => s + (valorMensual(c) ?? 0), 0)),
     prorrateadoMes: r.prorrateado,
     fueraDelCorte: r.activos.filter((a) => a.estado !== 'VIGENTE').length,
-    porRegion, porHoras, porProvincia, armas,
+    porRegion, porHoras, porProvincia, porProvinciaCiudad, armas,
   };
 }
 

@@ -19,7 +19,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
-import { Section } from '../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../common/decorators/section.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ActorInventario, InventarioService } from './inventario.service';
 import { InventarioImportService } from './inventario-import.service';
@@ -169,10 +169,35 @@ export class InventarioController {
   }
 
   // ── Puestos: lo que tiene cada uno, enviarle armas y material, retirarle todo ──
+  /** También lo ve Contratación Pública (solo lectura): cada módulo manda con su propio permiso (cabecera X-Modulo). */
   @Get('puestos')
-  @Section(SECCION, 'view')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
   puestos(@Req() req: AuthedRequest) {
     return this.service.inventarioPorPuestos(req.user.companyId);
+  }
+
+  /** Armas entregadas que no están en un puesto de la aplicación, con su observación (vista de Contratación Pública y de Operaciones). */
+  @Get('sin-puesto')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  armasSinPuesto(@Req() req: AuthedRequest) {
+    return this.service.armasSinPuesto(req.user.companyId);
+  }
+
+  /** Armas por tipo y por contrato (pestaña Inventario del Dashboard de Contratación Pública). Mismos filtros que el Dashboard. */
+  @Get('por-contrato-cp')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  armasPorContratoCP(@Req() req: AuthedRequest, @Query('tipo') tipo?: string, @Query('region') region?: string) {
+    return this.service.armasPorContratoCP(req.user.companyId, {
+      tipo: tipo === 'PUBLICA' || tipo === 'PRIVADA' ? tipo : undefined,
+      region: ['COSTA', 'SIERRA', 'AMAZONIA', 'INSULAR', 'SIN_REGION'].includes(region ?? '') ? region : undefined,
+    });
+  }
+
+  /** Armas libres en el rastrillo (armería de Gemeseg), para la pestaña Rastrillo de Inventario en Contratación Pública. Solo lectura y pocos datos. */
+  @Get('rastrillo')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  rastrilloCP(@Req() req: AuthedRequest) {
+    return this.service.rastrilloCP(req.user.companyId);
   }
 
   @Post('puestos/retirar')

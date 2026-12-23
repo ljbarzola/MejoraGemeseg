@@ -10,7 +10,11 @@ import PageTabs from '../../components/common/PageTabs';
 import DashboardPivot, { type ConfigPivot } from '../../components/ventas/dashboard/DashboardPivot';
 import ResumenInforme from './informe/ResumenInforme';
 import { TabCartera, TabCur, TabEntidades, TabEntregas, TabFacturacion, TabPuestos } from './informe/PestanasInforme';
-import { OPCIONES_MES, REGIONES, diaMes, mesActual, nombreMes, useInformeEco, type NavCP, type PestanaCP } from './informe/informeComun';
+import { TabProvincias, AvisosAsesorComercial } from './informe/TabProvincias';
+import { TabInventario } from './informe/TabInventario';
+import DocumentosTarjeta from '../../components/documentos/biblioteca/DocumentosTarjeta';
+import { SeccionCP } from '../../components/contratacion-publica/GraficosCP';
+import { HORAS_SERVICIO, OPCIONES_MES, REGIONES, TIPOS_ARMA_CATEGORIA, TIPOS_ARMA_CLASE, diaMes, mesActual, nombreMes, useInformeEco, type NavCP, type PestanaCP } from './informe/informeComun';
 import { rutaContratosCP, rutaEntidadesCP } from '../../utils/enlacesDashboardCP';
 import './informe/informePortada.css';
 import { descargarInformeEconomista, getDashboardCP, getTablaDinamicaCP, type DashboardCP, type FiltrosEconomista } from '../../services/contratacion-publica.service';
@@ -64,19 +68,24 @@ const CONFIG_PIVOT_CP: ConfigPivot = {
 // a otra pestaña con los filtros ya puestos y el enlace se puede compartir. Frase de cada pestaña: 8 palabras o menos.
 const PESTANAS: { key: PestanaCP; label: string; frase: string; soloGerencia?: boolean }[] = [
   { key: 'resumen', label: 'Resumen', frase: 'Lo esencial del mes, al día.' },
-  { key: 'facturacion', label: 'Facturación', frase: 'Cuánto se factura cada mes y a quién.' },
-  { key: 'ordenes', label: 'Cartera y órdenes', frase: 'Órdenes vigentes, vencimientos y lo que viene.' },
-  { key: 'cur', label: 'CUR y cobros', frase: 'Comprobantes pendientes para poder cobrar.' },
-  { key: 'puestos', label: 'Puestos y regiones', frase: 'Dónde y cuántos puestos tenemos.' },
-  { key: 'entidades', label: 'Entidades', frase: 'Qué clientes tuvieron servicio en el mes.' },
+  { key: 'facturacion', label: 'Facturación y cobros', frase: 'Cuánto se factura, a quién y qué falta cobrar.' },
+  { key: 'ordenes', label: 'Órdenes y entidades', frase: 'Órdenes vigentes, vencimientos y clientes del mes.' },
+  { key: 'puestos', label: 'Puestos y provincias', frase: 'Dónde y cuántos puestos tenemos.' },
+  { key: 'inventario', label: 'Inventario', frase: 'Qué armas tiene cada contrato y cuáles están libres.' },
   { key: 'entregas', label: 'Entregas', frase: 'Documentos, bitácoras y faltas del mes.' },
   { key: 'tabla', label: 'Tabla dinámica', frase: 'Cruza los contratos como necesites.', soloGerencia: true },
 ];
-// Claves viejas de la versión anterior (pueden estar en un enlace guardado de prueba).
-const ALIAS: Record<string, PestanaCP> = { ventas: 'facturacion', regiones: 'puestos' };
-const CON_INFORME: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
-const CON_TABLERO: PestanaCP[] = ['entidades', 'entregas'];
-const CON_REGION: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'cur', 'puestos', 'entidades'];
+// Claves viejas (de 9 pestañas, 2026-12-17): un enlace guardado o una notificación que las traiga cae en la pestaña que las absorbió
+// y baja hasta la sección que antes era la pestaña.
+const ALIAS: Record<string, PestanaCP> = { ventas: 'facturacion', regiones: 'puestos', cur: 'facturacion', provincias: 'puestos', entidades: 'ordenes' };
+const ALIAS_ANCLA: Record<string, string> = { cur: 'sec-cur', provincias: 'sec-provincias', entidades: 'sec-entidades' };
+const CON_INFORME: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'puestos'];
+const CON_TABLERO: PestanaCP[] = ['ordenes', 'entregas'];
+const CON_REGION: PestanaCP[] = ['resumen', 'facturacion', 'ordenes', 'puestos', 'inventario'];
+// Horas del servicio contratado y tipo de arma (2026-12-17): solo donde se habla de puestos y órdenes.
+const CON_HORAS_ARMA: PestanaCP[] = ['ordenes', 'puestos'];
+const HORAS_VALIDAS: string[] = HORAS_SERVICIO.map(([k]) => k);
+const ARMAS_VALIDAS: string[] = [...TIPOS_ARMA_CATEGORIA, ...TIPOS_ARMA_CLASE].map(([k]) => k as string).concat('SIN_DATO');
 const REGIONES_VALIDAS = REGIONES.map(([k]) => k as string);
 const ultimoDiaMes = (m: string) => `${m}-${String(new Date(+m.slice(0, 4), +m.slice(5, 7), 0).getDate()).padStart(2, '0')}`;
 
@@ -98,8 +107,14 @@ export default function DashboardCPPage() {
   const regionUrl = params.get('region') ?? '';
   const region = REGIONES_VALIDAS.includes(regionUrl) ? regionUrl : '';
   const regionEfectiva = CON_REGION.includes(pestana) ? region : '';
+  const horasUrl = params.get('horas') ?? '';
+  const horas = HORAS_VALIDAS.includes(horasUrl) ? horasUrl : '';
+  const armaUrl = params.get('arma') ?? '';
+  const arma = ARMAS_VALIDAS.includes(armaUrl) ? armaUrl : '';
+  const horasEfectiva = CON_HORAS_ARMA.includes(pestana) ? horas : '';
+  const armaEfectiva = CON_HORAS_ARMA.includes(pestana) ? arma : '';
 
-  const [ancla, setAncla] = useState<string | null>(null);
+  const [ancla, setAncla] = useState<string | null>(ALIAS_ANCLA[pedidaCruda] ?? null);
   const fijar = (cambios: Record<string, string | null>) => setParams((prev) => {
     const n = new URLSearchParams(prev);
     for (const [k, v] of Object.entries(cambios)) {
@@ -110,7 +125,7 @@ export default function DashboardCPPage() {
     return n;
   }, { replace: false });
 
-  const informeEco = useInformeEco({ mes, tipo, region: regionEfectiva }, CON_INFORME.includes(pestana));
+  const informeEco = useInformeEco({ mes, tipo, region: regionEfectiva, horas: horasEfectiva, armamento: armaEfectiva }, CON_INFORME.includes(pestana));
   const inf = informeEco.informe;
   const [bajando, setBajando] = useState(false);
 
@@ -139,8 +154,15 @@ export default function DashboardCPPage() {
     }
   }, [ancla, inf, data, pestana]);
 
+  // Órdenes sin fechas reales (también las dadas de baja), con los filtros de arriba: aviso ámbar en todas las pestañas del informe.
+  const sinFechas = inf?.datosFaltantes.sinFechas ?? [];
+  const bajas = sinFechas.filter((o) => o.baja).length;
+  // Las cerradas sin fechas siguen en el aviso (su dinero no cae en ningún mes), pero se dicen aparte (2026-12-21).
+  const finalizadas = sinFechas.filter((o) => o.finalizada).length;
+  const detalleSinFechas = [finalizadas > 0 ? `${finalizadas} ${finalizadas === 1 ? 'finalizada' : 'finalizadas'}` : '', bajas > 0 ? `${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja` : ''].filter(Boolean).join(', ');
+
   const nav: NavCP = {
-    mes, tipo, region: regionEfectiva,
+    mes, tipo, region: regionEfectiva, horas: horasEfectiva, arma: armaEfectiva,
     tab: (tab, c) => {
       setAncla(c?.ancla ?? null);
       fijar({ tab, ...(c?.mes !== undefined ? { mes: c.mes } : {}), ...(c?.region !== undefined ? { region: c.region } : {}) });
@@ -156,7 +178,7 @@ export default function DashboardCPPage() {
   const descargar = async (formato: 'excel' | 'pdf') => {
     setBajando(true);
     try {
-      const f: FiltrosEconomista = { mes, tipo, region: regionEfectiva || undefined };
+      const f: FiltrosEconomista = { mes, tipo, region: regionEfectiva || undefined, horas: horasEfectiva || undefined, armamento: armaEfectiva || undefined };
       descargarBlob(await descargarInformeEconomista(formato, f), `informe-contratacion-publica-${mes}.${formato === 'excel' ? 'xlsx' : 'pdf'}`);
     } catch {
       showToast('No se pudo generar el informe. Inténtalo de nuevo en un momento.', 'error');
@@ -198,11 +220,13 @@ export default function DashboardCPPage() {
       ) : (
         <>
           <div className="dash-barra cp3-barra">
+            {pestana !== 'inventario' && (
             <FilterField label="Mes">
               <select className="filter-select" value={mes} onChange={(e) => fijar({ mes: e.target.value })} aria-label="Mes">
                 {OPCIONES_MES.map((m) => <option key={m} value={m}>{nombreMes(m)}{m === mesActual() ? ' (en curso)' : ''}</option>)}
               </select>
             </FilterField>
+            )}
             <FilterField label="Tipo de entidad">
               <select className="filter-select" value={tipo} onChange={(e) => fijar({ tipo: e.target.value })} aria-label="Tipo de entidad">
                 <option value="">Públicas y privadas</option>
@@ -218,12 +242,36 @@ export default function DashboardCPPage() {
                 </select>
               </FilterField>
             )}
-            {(tipo || regionEfectiva || !enCurso) && (
-              <button type="button" className="btn-secondary cp3-boton-ir" style={{ alignSelf: 'flex-end', marginBottom: 2 }} onClick={() => fijar({ mes: null, tipo: null, region: null })}>Quitar filtros</button>
+            {CON_HORAS_ARMA.includes(pestana) && (
+              <>
+                <FilterField label="Horas del servicio contratado">
+                  <select className="filter-select" value={horas} onChange={(e) => fijar({ horas: e.target.value })} aria-label="Horas del servicio contratado">
+                    <option value="">Todas</option>
+                    {HORAS_SERVICIO.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
+                  </select>
+                </FilterField>
+                <FilterField label="Tipo de arma">
+                  <select className="filter-select" value={arma} onChange={(e) => fijar({ arma: e.target.value })} aria-label="Tipo de arma">
+                    <option value="">Todos</option>
+                    <optgroup label="Por categoría">
+                      {TIPOS_ARMA_CATEGORIA.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
+                    </optgroup>
+                    <optgroup label="Por clase de arma">
+                      {TIPOS_ARMA_CLASE.map(([k, et]) => <option key={k} value={k}>{et}</option>)}
+                    </optgroup>
+                    <option value="SIN_DATO">Sin dato</option>
+                  </select>
+                </FilterField>
+              </>
+            )}
+            {(tipo || regionEfectiva || horasEfectiva || armaEfectiva || !enCurso) && (
+              <button type="button" className="btn-secondary cp3-boton-ir" style={{ alignSelf: 'flex-end', marginBottom: 2 }} onClick={() => fijar({ mes: null, tipo: null, region: null, horas: null, arma: null })}>Quitar filtros</button>
             )}
             <div className="cp3-barra-frase">
               <strong>{def.frase}</strong>
-              {enCurso
+              {pestana === 'inventario'
+                ? <span>Lo que hay hoy: no depende del mes</span>
+                : enCurso
                 ? <span className="cp3-estimado">Mes en curso: cifras al {inf ? diaMes(inf.corte) : new Date().toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit' })}</span>
                 : <span>Mes cerrado</span>}
             </div>
@@ -235,7 +283,21 @@ export default function DashboardCPPage() {
             <Cargando error={error} onReintentar={() => void cargar()} />
           ) : (
             <>
-              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && (
+              {inf && CON_INFORME.includes(pestana) && sinFechas.length > 0 && (
+                <ul className="cp3-avisos" aria-label="Órdenes sin fechas" style={{ marginBottom: 14 }}>
+                  <li className="cp3-aviso--ambar">
+                    <AlertTriangle size={16} aria-hidden />
+                    <span>
+                      {sinFechas.length === 1
+                        ? <><strong>1 orden sin fechas</strong>: {sinFechas[0].entidad} ({sinFechas[0].numero}){sinFechas[0].baja ? ', dada de baja' : sinFechas[0].finalizada ? ', finalizada' : ''}. </>
+                        : <><strong>{sinFechas.length} órdenes sin fechas</strong>{detalleSinFechas ? ` (${detalleSinFechas})` : ''}. </>}
+                      No cuentan en ningún mes hasta tener sus fechas.
+                    </span>
+                    <button type="button" onClick={() => (sinFechas.length === 1 ? navigate(`/contratacion-publica/contratos/${sinFechas[0].id}`) : navigate(rutaContratosCP({ inicio: 'sin' })))}>Completar</button>
+                  </li>
+                </ul>
+              )}
+              {inf && pestana !== 'resumen' && CON_INFORME.includes(pestana) && inf.resumenMes.contratos === 0 && inf.datosFaltantes.porCompletar > 0 && sinFechas.length === 0 && (
                 <ul className="cp3-avisos" aria-label="Aviso" style={{ marginBottom: 14 }}>
                   <li className="cp3-aviso--ambar">
                     <AlertTriangle size={16} aria-hidden />
@@ -244,12 +306,29 @@ export default function DashboardCPPage() {
                   </li>
                 </ul>
               )}
+              {pestana === 'resumen' && inf && <AvisosAsesorComercial inf={inf} nav={nav} />}
               {pestana === 'resumen' && inf && <ResumenInforme inf={inf} nav={nav} />}
-              {pestana === 'facturacion' && inf && <TabFacturacion inf={inf} nav={nav} />}
-              {pestana === 'ordenes' && inf && <TabCartera inf={inf} nav={nav} />}
-              {pestana === 'cur' && inf && <TabCur inf={inf} nav={nav} />}
-              {pestana === 'puestos' && inf && <TabPuestos inf={inf} nav={nav} />}
-              {pestana === 'entidades' && inf && <TabEntidades inf={inf} data={data} nav={nav} />}
+              {/* Documentos de la empresa (2026-12-18, antes Permisos): tarjeta discreta al final del Resumen; no mueve las cifras de arriba. */}
+              {pestana === 'resumen' && inf && <div style={{ marginTop: 16 }}><DocumentosTarjeta /></div>}
+              {pestana === 'facturacion' && inf && (
+                <div className="dash-pila">
+                  <SeccionCP titulo="Facturación" texto="Cuánto se factura cada mes y a quién."><TabFacturacion inf={inf} nav={nav} /></SeccionCP>
+                  <div id="sec-cur"><SeccionCP titulo="CUR y cobros" texto="Meses de cada orden que aún no se cobran, y a qué área le toca."><TabCur nav={nav} /></SeccionCP></div>
+                </div>
+              )}
+              {pestana === 'ordenes' && inf && (
+                <div className="dash-pila">
+                  <SeccionCP titulo="Cartera y órdenes" texto="Órdenes vigentes, vencimientos y lo que viene."><TabCartera inf={inf} nav={nav} /></SeccionCP>
+                  <div id="sec-entidades"><SeccionCP titulo="Entidades" texto="Qué clientes tuvieron servicio en el mes."><TabEntidades inf={inf} data={data} nav={nav} /></SeccionCP></div>
+                </div>
+              )}
+              {pestana === 'puestos' && inf && (
+                <div className="dash-pila">
+                  <TabPuestos inf={inf} nav={nav} />
+                  <div id="sec-provincias"><SeccionCP titulo="Provincias y ciudades" texto="Órdenes, puestos y valor por provincia y ciudad."><TabProvincias inf={inf} nav={nav} /></SeccionCP></div>
+                </div>
+              )}
+              {pestana === 'inventario' && <TabInventario nav={nav} />}
               {pestana === 'entregas' && data && <TabEntregas data={data} nav={nav} />}
             </>
           )}

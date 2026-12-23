@@ -23,11 +23,13 @@ import type { TurnoPuesto,
   GuardiaOrdenPatron,
   PreviewPatronResultado,
   CPSolicitudesDeEntidad,
+  CPSolicitudResumen,
   CPSolicitudMensual,
   CPCarpetaEntregas,
   CPHistorialEntrega,
   CPRevisionIA,
   CPDocumentoBandeja,
+  CPTipoPedido,
   CPImportHorarioResultado,
   CPHorarioEjecutado,
 } from '../types/contratacion-publica';
@@ -65,6 +67,8 @@ export interface CPEntidadImpacto {
   conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
   /** Armas y equipo entregados en esos puestos: solo se informa; siguen en Inventario sin puesto. */
   inventario: { armas: number; equipo: number };
+  /** Documentos (permisos, pólizas…) que aplican a esta entidad: no se borran, quedan sin entidad. */
+  documentosDeEmpresa?: number;
 }
 export const getImpactoEliminacionEntidad = (id: number): Promise<CPEntidadImpacto> =>
   api.get(`${BASE}/entidades/${id}/impacto-eliminacion`).then((r) => r.data);
@@ -573,6 +577,57 @@ export const createSolicitud = (
 ): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/entidades/${entidadId}/solicitudes`, data).then((r) => r.data);
 
+/** Un pedido a nombre de una entidad que no está registrada (resumen para la lista). */
+export interface CPSolicitudSinRegistrarResumen extends CPSolicitudResumen {
+  entidadNombre: string;
+  tipoPedido?: CPTipoPedido;
+}
+
+export const getSolicitudesSinRegistrar = (): Promise<CPSolicitudSinRegistrarResumen[]> =>
+  api.get(`${ENTREGAS}/solicitudes-sin-registrar`).then((r) => r.data);
+
+/**
+ * Pedir un documento (cualquier área). `entidadNombre` (proceso por participar) solo lo respeta el personal de CP; sin
+ * nombre el pedido es general. El mes sale de la fecha límite. No crea entidad ni carpeta.
+ */
+export const createPedido = (data: {
+  nombre: string;
+  descripcion?: string;
+  departmentId?: number;
+  fechaLimite: string;
+  responsableIds: number[];
+  entidadNombre?: string;
+  /** Tipo de documento (de «Documentos»); en una renovación basta `documentoId`. */
+  tipoId?: number;
+  /** Renovación: el documento de «Documentos» que se renueva. */
+  documentoId?: number;
+  /** «Adjuntar el vigente»: el pedido nace entregado con esa versión del documento. */
+  adjuntarVersionId?: number;
+  /** Nuevo unificado: a qué aplica y su dato, y si se repite (cada N meses, el día X). */
+  alcance?: string;
+  provincia?: string;
+  entidadId?: number;
+  armaId?: number;
+  repetirCadaMeses?: number;
+  repetirDia?: number;
+  /** «Guardar como borrador» (solo entidad): no avisa a nadie hasta «Enviar». */
+  borrador?: boolean;
+  /** «+ Agregar otro documento»: más documentos en el mismo pedido. */
+  otros?: { nombre: string; tipoId?: number; responsableIds: number[]; fechaLimite?: string; descripcion?: string }[];
+}): Promise<{ id: number; ids?: number[]; solicitudId: number; enviada: boolean; entidadId: number | null }> => api.post(`${ENTREGAS}/pedidos`, data).then((r) => r.data);
+
+/** Lo pedido para una entidad (bloque «Documentos de esta entidad» de su ficha). */
+export const getPedidosDeEntidad = (entidadId: number): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/entidades/${entidadId}/pedidos`).then((r) => r.data);
+
+/** Los documentos que pedí yo (de cualquier área). */
+export const getPedidosMios = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos/mios`).then((r) => r.data);
+
+/** Todos los pedidos en curso de Contratación Pública (solo su personal). */
+export const getPedidosCP = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos`).then((r) => r.data);
+
+export const vincularSolicitud = (id: number, entidadId: number): Promise<CPSolicitudMensual> =>
+  api.post(`${ENTREGAS}/solicitudes/${id}/vincular`, { entidadId }).then((r) => r.data);
+
 export const getSolicitud = (id: number): Promise<CPSolicitudMensual> =>
   api.get(`${ENTREGAS}/solicitudes/${id}`).then((r) => r.data);
 
@@ -587,6 +642,8 @@ export interface EntregaPayload {
   departmentId?: number | null;
   fechaLimite: string;
   responsableIds: number[];
+  tipoId?: number;
+  adjuntarVersionId?: number;
 }
 
 export const addDocumentoSolicitud = (
@@ -614,19 +671,26 @@ export const subirArchivoEntrega = (id: number, file: File): Promise<{ url: stri
 export const entregarDocumento = (
   id: number,
   data: {
-    origen: 'ARCHIVO' | 'ENLACE';
-    url: string;
+    origen: 'ARCHIVO' | 'ENLACE' | 'NOTA';
+    /** Obligatoria con archivo o enlace; en una nota no se manda. */
+    url?: string;
+    /** Entrega sin archivo (solo si el tipo de documento no exige archivo). */
+    nota?: string;
+    /** «Usar el vigente»: la versión del documento vigente de la empresa que se entrega. */
+    usarVersionId?: number;
     /** Solo si ya había un archivo en Drive: true lo borra, false lo conserva junto al nuevo. */
     reemplazarAnterior?: boolean;
   },
 ): Promise<CPSolicitudMensual> => api.post(`${ENTREGAS}/documentos/${id}/entregar`, data).then((r) => r.data);
 
 /** Vuelve a avisar (campana y correo) a los responsables de un documento pendiente o rechazado. */
-export const recordarDocumento = (id: number): Promise<{ avisados: number }> =>
+export const recordarDocumento = (id: number): Promise<{ avisados: number; recordadoAt?: string }> =>
   api.post(`${ENTREGAS}/documentos/${id}/recordar`).then((r) => r.data);
 
-export const aprobarDocumento =(id: number): Promise<CPSolicitudMensual> =>
-  api.post(`${ENTREGAS}/documentos/${id}/aprobar`).then((r) => r.data);
+// En un pedido de otra área responden solo `{ ok: true }` (la solicitud es de Contratación Pública): se vuelve a cargar la lista.
+/** Aprueba. En una renovación (pedido ligado a un documento) se mandan los datos del documento nuevo: al menos «Vence». */
+export const aprobarDocumento = (id: number, datos?: { numero?: string; emitidoEl?: string; venceEl?: string }): Promise<CPSolicitudMensual> =>
+  api.post(`${ENTREGAS}/documentos/${id}/aprobar`, datos ?? {}).then((r) => r.data);
 
 export const rechazarDocumento = (id: number, motivo: string): Promise<CPSolicitudMensual> =>
   api.post(`${ENTREGAS}/documentos/${id}/rechazar`, { motivo }).then((r) => r.data);
@@ -667,6 +731,10 @@ export const fetchArchivoEntrega = (documentoId: number, original = false, comoP
     .then((r) => r.data);
 
 /** Lo que le asignaron a quien entrega, de todas las entidades. */
+/** «Para mí» → Entregados: lo ya entregado, por revisar o aprobado (60 días). */
+export const getMisEntregados = (): Promise<CPDocumentoBandeja[]> =>
+  api.get(`${ENTREGAS}/mis-entregados`).then((r) => r.data);
+
 export const getMisDocumentos = (): Promise<CPDocumentoBandeja[]> =>
   api.get(`${ENTREGAS}/mis-documentos`).then((r) => r.data);
 
@@ -701,6 +769,8 @@ export interface DashboardCP {
     /** % entregado a tiempo sobre lo que ya tiene resultado; null si todavía no hay ninguno. */
     cumplimientoPct: number | null;
     porEntidad: { entidadId: number; nombre: string; total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number }[];
+    /** Pedidos a nombre de entidades sin registrar (ya sumados en los totales); null si no hay. */
+    otras: { total: number; aTiempo: number; atrasadas: number; rechazadas: number; pendientes: number } | null;
   };
   /** Por sector de la entidad: cuántas entidades, contratos vigentes y su valor (2026-12-09). */
   porSector: { sector: string; entidades: number; contratosVigentes: number; valor: number }[];
@@ -778,26 +848,25 @@ export interface FilaActivaEco {
 }
 export interface RegionEco { region: string; etiqueta: string; contratos: number; entidades: number; puestos: number; mensual: number; prorrateado: number; pct: number; ids: number[] }
 export interface HorasEco { horas: string; etiqueta: string; contratos: number; puestos: number; mensual: number; prorrateado: number }
-export interface CurAtrasadoEco {
-  id: number; entidad: string; numero: string; estado: string; region: string | null; puestos: number; mensual: number;
-  mesesCumplidos: number; curDevengado: number; atrasados: number; valor: number; observacion: string | null;
-  /** Para explicar la cifra: meses contados del `inicio` al `hasta` (fin de la orden o corte) y por qué aparece la orden. */
-  inicio: string; fin: string; hasta: string; duracion: number | null; motivo: 'FINALIZADA' | 'PENDIENTE_ANOTADO' | 'DOS_O_MAS';
-}
 export interface OrdenEco {
   id: number; entidadId: number; entidad: string; numero: string; region: string | null; lugar: string | null; puestos: number;
-  horas: number | null; armamento: string | null; valorTotal: number | null; valorMensual: number | null; duracionMeses: number | null;
+  horas: number | null; armamento: string | null; tiposArma: string[]; ciudad: string | null; valorTotal: number | null; valorMensual: number | null; duracionMeses: number | null;
   inicio: string | null; fin: string | null; curDevengado: number | null; curPendiente: number | null; estado: string;
   observacion: string | null; supervisor: string | null; alerta: string | null; provincia: string | null;
-  armasPorTipo: { letal: number | null; movil: number | null; fogueo: number | null; traumatica: number | null; sinArma: number | null; decomiso: number | null };
+  armasPorTipo: { letal: number | null; movil: number | null; fogueo: number | null; traumatica: number | null; sinArma: number | null; decomiso: number | null } | null;
   facturaMensualArea: number | null; variacionEmisionCur: number | null; variacionDesembolso: number | null; estadoArea: string | null;
 }
 /** Órdenes y puestos VIGENTES al día de corte: la única cuenta de puestos del Dashboard (v3, 2026-12-15). */
 export interface ServicioEco {
   corte: string; ordenes: number; puestos: number; mensual: number; prorrateadoMes: number; fueraDelCorte: number;
   porRegion: { region: string; etiqueta: string; ordenes: number; puestos: number; mensual: number; prorrateado: number; pct: number; ids: number[] }[];
-  porHoras: { horas: string; etiqueta: string; ordenes: number; puestos: number; ids: number[] }[];
+  porHoras: { horas: string; etiqueta: string; ordenes: number; puestos: number; mensual: number; ids: number[] }[];
   porProvincia: { provincia: string; ordenes: number; puestos: number; ids: number[] }[];
+  /** Provincia → ciudades, con órdenes y puestos vigentes y valor mensual. «Sin ciudad» / «Sin provincia» cuando la orden no trae el dato. */
+  porProvinciaCiudad: {
+    provincia: string; ordenes: number; puestos: number; mensual: number; ids: number[];
+    ciudades: { ciudad: string; ordenes: number; puestos: number; mensual: number; ids: number[] }[];
+  }[];
   armas: { clave: string; etiqueta: string; total: number; ordenes: number }[];
 }
 
@@ -823,9 +892,10 @@ export interface InformeEconomista {
       vencenEn30: { ordenes: number; mensual: number; ids: number[] };
       finalizadas: number;
     };
-    curAtrasados: { casos: number; valor: number };
+    /** Meses detenidos en factura, CUR o pago (el mismo cálculo del Dashboard «CUR y cobros»; situación de hoy). */
+    cobrosDetenidos: { casos: number; valor: number; porPaso: Record<PasoCobro, TotalPasoCobro> };
   };
-  /** Casos y valor de CUR atrasados mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
+  /** Casos y valor de cobros detenidos mes a mes, de las fotos guardadas (crece sola desde 2026-12). */
   curHistorial: { mes: string; casos: number; valor: number }[];
   resumenMes: { contratos: number; entidades: number; puestos: number; prorrateado: number; porRegion: RegionEco[]; porHoras: HorasEco[]; activos: FilaActivaEco[]; regionLider: { etiqueta: string; pct: number; prorrateado: number } | null; sinMonto: number };
   /** El mes anterior con los mismos filtros (para comparar). */
@@ -846,12 +916,20 @@ export interface InformeEconomista {
   entidadesMes: { entidadId: number; entidad: string; ordenes: number; prorrateado: number; pct: number }[];
   concentracion: { meses: number; desde: string | null; hasta: string | null; total: number; top3Pct: number; publicas: number; privadas: number; filas: { entidadId: number; entidad: string; tipo: string; valor: number; pct: number; acumulado: number }[] };
   serieVigentes: { mes: string; etiqueta: string; ordenes: number; puestos: number }[];
-  cur: CurAtrasadoEco[];
+  /** Los meses detenidos, uno por fila (los mismos del PDF y la hoja de cálculo). */
+  cobros: ItemCobro[];
   matriz: { meses: string[]; filas: { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean }>; total: number }[] };
   ordenes: OrdenEco[];
-  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[] };
+  datosFaltantes: { sinMonto: number; sinRegion: number; sinHoras: number; porCompletar: number; porCompletarIds: number[]; sinFechas?: { id: number; numero: string; entidad: string; baja: boolean; finalizada?: boolean }[] };
   armas: { total: number; porCategoria: { categoria: string; total: number; enBodega: number }[] } | null;
+  /** Avisos del Dashboard: provincias con tantos contratos vigentes o más como dice la Configuración (sin filtros de pantalla). */
+  alertas: { umbralProvincia: number; provincias: { provincia: string; contratos: number; puestos: number; ids: number[] }[] };
 }
+
+export interface ConfigDashboardCP { umbralContratosProvincia: number; porDefecto: number }
+export const getConfigDashboardCP = (): Promise<ConfigDashboardCP> => api.get(`${BASE}/dashboard-config`).then((r) => r.data);
+export const guardarConfigDashboardCP = (umbralContratosProvincia: number): Promise<ConfigDashboardCP> =>
+  api.put(`${BASE}/dashboard-config`, { umbralContratosProvincia }).then((r) => r.data);
 
 const limpiarFiltros = (p: FiltrosEconomista) => Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v != null));
 export const getInformeEconomista = (p: FiltrosEconomista): Promise<InformeEconomista> =>
@@ -884,6 +962,119 @@ export interface EconomiaContrato {
   variacionEmisionCur: number | null;
   variacionDesembolso: number | null;
   estadoArea: string | null;
+  /** Solo lectura: armas del inventario de Operaciones asignadas a los puestos de la orden. */
+  armasAsignadas?: ArmasAsignadas;
+}
+export interface ArmasAsignadas {
+  puestos: number;
+  puestosConArma: number;
+  total: number;
+  porTipo: Record<string, number>;
+  porClase: Record<string, number>;
 }
 export const getEconomiaContrato = (id: number): Promise<EconomiaContrato> => api.get(`${BASE}/contratos/${id}/economia`).then((r) => r.data);
 export const guardarEconomiaContrato = (id: number, datos: Partial<EconomiaContrato>): Promise<EconomiaContrato> => api.put(`${BASE}/contratos/${id}/economia`, datos).then((r) => r.data);
+
+// ---------------------------------------------------------------- Cobros mes a mes de cada orden (2026-12-17)
+// Factura (Contabilidad) → CUR (Contratación Pública) → Pago (sale del cobro de Contabilidad). El servidor decide el paso de cada mes.
+
+export type PasoDinero = 'SIN_FACTURA' | 'SIN_CUR' | 'SIN_PAGO';
+/** Los tres pasos del dinero más el aviso aparte de un CUR por confirmar (falta su número o su fecha; lo completa Contratación Pública). */
+export type PasoCobro = PasoDinero | 'CUR_POR_CONFIRMAR';
+export type EstadoMesCobro = PasoDinero | 'PAGADO' | 'EN_CURSO' | 'FACTURA_SIN_LIGAR';
+
+export interface ConfigCobros {
+  diasSinFactura: number;
+  diasSinCur: number;
+  diasSinPago: number;
+  /** AAAA-MM: los meses anteriores no se cuentan como detenidos. */
+  contarDesde: string;
+  ultimaRevision: string | null;
+}
+
+export interface MesCobro {
+  mes: string;
+  etiqueta: string;
+  desde: string;
+  hasta: string;
+  cerrado: boolean;
+  enCurso: boolean;
+  estado: EstadoMesCobro;
+  dias: number | null;
+  detenido: boolean;
+  anteriorAlSeguimiento: boolean;
+  valorEsperado: number | null;
+  factura: { ids: number[]; numeros: string[]; total: number; saldo: number; fechaEmision: string | null; emitidas: number; borradores: number } | null;
+  cur: { numero: string | null; fecha: string | null; porConfirmar: boolean } | null;
+  pago: { fecha: string | null; monto: number; completo: boolean } | null;
+}
+
+export interface ExplicacionPaso { paso: PasoCobro; etiqueta: string; texto: string; area?: string }
+
+export interface CobrosDeOrden {
+  contratoId: number;
+  numero: string;
+  entidad: string;
+  valorMensual: number | null;
+  hoy: string;
+  config: ConfigCobros;
+  aviso: string | null;
+  meses: MesCobro[];
+  explicacion: ExplicacionPaso[];
+}
+
+export interface ItemCobro {
+  contratoId: number;
+  numero: string;
+  entidadId: number;
+  entidad: string;
+  tipoEntidad: string;
+  region: string | null;
+  mes: string;
+  etiquetaMes: string;
+  paso: PasoCobro;
+  etiquetaPaso: string;
+  area: string;
+  dias: number | null;
+  plazo: number;
+  detenido: boolean;
+  valor: number;
+  facturas: string[];
+  curNumero: string | null;
+}
+
+export interface TotalPasoCobro { meses: number; valor: number; detenidos: number; valorDetenido: number; ordenes: number }
+
+export interface CobrosPendientes {
+  hoy: string;
+  config: ConfigCobros;
+  totales: Record<PasoCobro, TotalPasoCobro>;
+  items: ItemCobro[];
+  explicacion: ExplicacionPaso[];
+}
+
+export type PorCobrarEntidades = Omit<CobrosPendientes, 'items' | 'totales'> & {
+  totales: Record<PasoDinero, TotalPasoCobro>;
+  entidades: {
+    entidadId: number;
+    entidad: string;
+    ordenes: number;
+    sinFactura: { meses: number; valor: number; detenidos: number };
+    sinCur: { meses: number; valor: number; detenidos: number };
+    sinPago: { meses: number; valor: number; detenidos: number };
+    total: number;
+    detenidos: number;
+    items: ItemCobro[];
+  }[];
+};
+
+export const getCobrosDeOrden = (contratoId: number): Promise<CobrosDeOrden> => api.get(`${BASE}/contratos/${contratoId}/cobros`).then((r) => r.data);
+export const guardarCurMes = (contratoId: number, mes: string, data: { numero: string; fecha?: string }): Promise<CobrosDeOrden> =>
+  api.put(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`, data).then((r) => r.data);
+export const quitarCurMes = (contratoId: number, mes: string): Promise<CobrosDeOrden> => api.delete(`${BASE}/contratos/${contratoId}/cobros/${mes}/cur`).then((r) => r.data);
+export const getCobrosDetenidos = (p: { tipo?: string; region?: string }): Promise<CobrosPendientes> =>
+  api.get(`${BASE}/cobros/detenidos`, { params: limpiarFiltros(p as FiltrosEconomista) }).then((r) => r.data);
+export const getConfigCobros = (): Promise<ConfigCobros> => api.get(`${BASE}/cobros/config`).then((r) => r.data);
+export const guardarConfigCobros = (data: Partial<ConfigCobros>): Promise<ConfigCobros> => api.put(`${BASE}/cobros/config`, data).then((r) => r.data);
+export const revisarAvisosCobros = (): Promise<{ avisos: { paso: PasoCobro; area: string; nuevos: number; personas: number }[] }> => api.post(`${BASE}/cobros/avisos/revisar`).then((r) => r.data);
+export const getPorCobrarEntidades = (): Promise<PorCobrarEntidades> => api.get('/contabilidad/por-cobrar-entidades').then((r) => r.data);

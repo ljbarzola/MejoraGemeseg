@@ -84,6 +84,8 @@ Cada modulo tiene sus reglas, decisiones y trampas en su archivo de `.agents/mod
 | Contabilidad | `contabilidad.md` |
 | Contratacion Publica | `contratacion-publica.md` |
 | Operaciones (contratos, horarios, bitacoras de guardiania, inventario, faltas) | `operaciones.md` |
+| Documentos (permisos y papeles con vigencia de la empresa, pedidos y entregas entre areas) | `documentos.md` |
+| Permisos de la empresa (nota: ahora viven en Documentos) | `permisos.md` |
 | Bitacora del equipo | `bitacora.md` |
 | Gerencia → Dashboard (evolución mes a mes, gráficos históricos) | `evolucion.md` |
 | Reglas de pantalla (tablas, cabeceras, modales, filtros) | `frontend-ui.md` |

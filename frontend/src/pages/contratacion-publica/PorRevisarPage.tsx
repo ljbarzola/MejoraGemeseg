@@ -18,6 +18,7 @@ import { usePerm } from '../../contexts/PermissionsContext';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import TipoPedidoTag from '../../components/contratacion-publica/TipoPedidoTag';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { formatoFecha, mensajeError, tituloMes } from '../../utils/entregasCp';
 
@@ -32,6 +33,8 @@ const aRevisable = (f: CPDocumentoBandeja): DocumentoRevisable => ({
   vencida: f.vencida,
   origen: f.origen ?? null,
   url: f.url ?? null,
+  nota: f.notaEntrega ?? null,
+  renovacion: !!f.renovacion,
   motivoRechazo: f.motivoRechazo,
   entregadoPorNombre: f.entregadoPorNombre ?? null,
   entregadoAt: f.entregadoAt ?? null,
@@ -75,7 +78,7 @@ export default function PorRevisarPage() {
   // Filtros en la cabecera de cada columna.
   const cf = useColumnFilters<CPDocumentoBandeja>(filas, [
     { key: 'nombre', etiqueta: 'Documento', tipo: 'texto', getValue: (f) => f.nombre },
-    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: String(f.entidadId), etiqueta: f.entidadNombre }) },
+    { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (f) => ({ valor: f.entidadId === null ? `sin-registrar:${f.entidadNombre}` : String(f.entidadId), etiqueta: f.entidadNombre }) },
     { key: 'mes', etiqueta: 'Mes', tipo: 'fecha', soloDia: true, getValue: (f) => `${f.anio}-${String(f.mes).padStart(2, '0')}-01` },
     { key: 'entregadoPor', etiqueta: 'Entregó', tipo: 'valores', vacio: 'Sin dato', getValues: (f) => f.entregadoPorNombre },
     { key: 'entregadoAt', etiqueta: 'Entregado', tipo: 'fecha', getValue: (f) => f.entregadoAt },
@@ -205,7 +208,7 @@ export default function PorRevisarPage() {
                         </span>
                       )}
                     </td>
-                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span></td>
+                    <td><span className="truncate" title={f.entidadNombre}>{f.entidadNombre}</span><TipoPedidoTag tipo={f.tipoPedido} /></td>
                     <td><span className="truncate">{tituloMes(f.anio, f.mes, f.periodoCiclo)}</span></td>
                     <td>
                       <span className="truncate">{f.entregadoPorNombre ?? '—'}</span>
@@ -236,7 +239,7 @@ export default function PorRevisarPage() {
           inicioId={panel.inicioId}
           puedeRevisar
           onClose={cerrarPanel}
-          onAprobar={async (id) => { await aprobarDocumento(id); }}
+          onAprobar={async (id, datos) => { await aprobarDocumento(id, datos); }}
           onRechazar={async (id, motivo) => { await rechazarDocumento(id, motivo); }}
         />
       )}

@@ -118,6 +118,27 @@ describe('armarDashboard', () => {
     expect(entregas).toMatchObject({ total: 2, aTiempo: 1, atrasadas: 1, pendientes: 0, rechazadas: 0 });
   });
 
+  it('entregas: los pedidos de entidades sin registrar suman en «Otras» y en los totales, y en nada más', () => {
+    const sin = armarDashboard(base);
+    expect(sin.entregas.otras).toBeNull();
+    const con = armarDashboard({
+      ...base,
+      entregas: [
+        ...base.entregas,
+        { entidadId: null, estado: 'PENDIENTE', fechaLimite: '2026-11-01', entregadoDia: null }, // atrasada
+        { entidadId: null, estado: 'PENDIENTE', fechaLimite: '2026-12-30', entregadoDia: null },
+      ],
+    });
+    expect(con.entregas.otras).toMatchObject({ total: 2, atrasadas: 1, pendientes: 1 });
+    expect(con.entregas.total).toBe(sin.entregas.total + 2);
+    expect(con.entregas.atrasadas).toBe(sin.entregas.atrasadas + 1);
+    // Lista por entidad, KPIs, mapa y sectores quedan igual que sin esos pedidos.
+    expect(con.entregas.porEntidad).toEqual(sin.entregas.porEntidad);
+    expect(con.kpis).toEqual(sin.kpis);
+    expect(con.mapa).toEqual(sin.mapa);
+    expect(con.porSector).toEqual(sin.porSector);
+  });
+
   it('mapa: cuenta entidades y puestos de contratos activos por provincia, y aparte las que no tienen provincia', () => {
     const { mapa } = armarDashboard(base);
     expect(mapa.sinProvincia).toBe(1);

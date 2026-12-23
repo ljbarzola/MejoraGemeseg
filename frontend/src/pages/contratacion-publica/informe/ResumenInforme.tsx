@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import { ColumnasMes, RankingCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
-import type { InformeEconomista, RegionEco } from '../../../services/contratacion-publica.service';
+import { getCobrosDetenidos, type CobrosPendientes, type InformeEconomista, type RegionEco } from '../../../services/contratacion-publica.service';
 import { BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
 import './informePortada.css';
 
@@ -28,6 +29,15 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
   const va = k.ventasAnio;
   const corte = diaMes(inf.corte);
   const mesTxt = soloMes(inf.mes).toLowerCase();
+  // Meses detenidos (factura, CUR o pago): del seguimiento de cada orden, de hoy.
+  const [cobros, setCobros] = useState<CobrosPendientes | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    getCobrosDetenidos({ tipo: nav.tipo || undefined, region: nav.region || undefined }).then((d) => { if (vivo) setCobros(d); }).catch(() => { if (vivo) setCobros(null); });
+    return () => { vivo = false; };
+  }, [nav.tipo, nav.region]);
+  const detenidos = cobros ? cobros.items.filter((i) => i.detenido) : null;
+  const valorDetenido = detenidos ? detenidos.reduce((s, i) => s + i.valor, 0) : 0;
   const previo = mesAbrev(sumarMes(inf.mes, -1));
   const top = inf.entidadesMes.slice(0, 5);
   const otros = inf.entidadesMes.slice(5);
@@ -62,10 +72,10 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
           <span className="dash-kpi-d">{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {k.vigencia.vigentes.ordenes} vigentes al {diaMes(k.vigencia.corte)}</span>
           <span className="cp3-ir">Ver en Contratos</span>
         </button>
-        <button type="button" className={`dash-kpi${k.curAtrasados.casos > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('cur')}>
-          <span className="dash-kpi-t">CUR atrasados por cobrar</span>
-          <span className="dash-kpi-v">{dinero(k.curAtrasados.valor)}</span>
-          <span className="dash-kpi-d">{k.curAtrasados.casos === 0 ? 'Todo al día' : `${plural(k.curAtrasados.casos, 'orden', 'órdenes')} sin CUR al día`}</span>
+        <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })}>
+          <span className="dash-kpi-t">Cobros detenidos</span>
+          <span className="dash-kpi-v">{detenidos ? dinero(valorDetenido) : '—'}</span>
+          <span className="dash-kpi-d">{!detenidos ? 'Cargando…' : detenidos.length === 0 ? 'Todo al día' : `${plural(detenidos.length, 'mes', 'meses')} sin factura, CUR o pago`}</span>
           <span className="cp3-ir">Ver CUR y cobros</span>
         </button>
       </KpiFila>
@@ -78,7 +88,8 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
             <button type="button" onClick={() => nav.contratos(vence.en90.ids, queFiltros(nav, `Vencen en 90 días desde el ${corte}`))}>Ver cuáles</button>
           </li>
         )}
-        {df.porCompletar > 0 && (
+        {/* Con la lista de órdenes sin fechas (2026-12-17) el aviso va arriba, en todas las pestañas: aquí no se repite. */}
+        {df.porCompletar > 0 && !df.sinFechas && (
           <li className="cp3-aviso--ambar">
             <AlertTriangle size={16} aria-hidden />
             <span><strong>{df.porCompletar}</strong> contratos por completar (sin fechas reales)</span>
@@ -119,7 +130,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <Tarjeta
           titulo={`Principales entidades de ${mesTxt}`}
           hint={inf.concentracion.filas.length >= 3 ? `Las 3 primeras del año suman el ${inf.concentracion.top3Pct}%.` : 'Clic en una entidad para ver sus órdenes.'}
-          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver entidades</BotonIr>}
+          accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
         >
           <RankingCP
             filas={top.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
@@ -132,11 +143,11 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <Tarjeta
           titulo={`Dónde se factura · ${mesTxt}`}
           hint="Reparto calculado con las órdenes por días de servicio. Clic en una región para ver su actividad."
-          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver por región</BotonIr>}
+          accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver por región</BotonIr>}
         >
           <TablaRegiones filas={r.porRegion} total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
             anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades
-            onRegion={nav.region ? undefined : (reg) => nav.tab('entidades', { region: reg })} />
+            onRegion={nav.region ? undefined : (reg) => nav.tab('ordenes', { region: reg, ancla: 'sec-entidades' })} />
         </Tarjeta>
       </div>
     </div>

@@ -1,0 +1,200 @@
+/* Documentos (2026-12-18): lista con semáforo, ventanas y «Por provincia». Usa las variables del dashboard (--v-suave, --v-linea). */
+.doc-nombre-texto { font-weight: 700; color: var(--azul-oscuro); overflow-wrap: anywhere; }
+.doc-nombre small { display: block; margin-top: 2px; font-size: 0.76rem; font-weight: 400; color: var(--v-suave); }
+.doc-nombre small:empty { display: none; }
+.doc-acciones { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
+.doc-ayuda { margin: 0 0 14px; font-size: 0.88rem; color: var(--v-suave); line-height: 1.5; }
+.doc-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #ebf8ff; color: #2a4365; white-space: nowrap; }
+.doc-umbral { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; font-size: 0.9rem; }
+.doc-umbral input { width: 110px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 10px; font: inherit; }
+.doc-umbral small { color: var(--v-suave); }
+.doc-parecidos { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid #fbd38d; font-size: 0.82rem; color: #744210; }
+.doc-parecidos button { margin: 4px 6px 0 0; }
+.doc-renovar-desde { font-size: 0.8rem; color: var(--v-suave); margin-top: 4px; }
+.doc-renovar-desde b { color: var(--azul-oscuro); }
+.doc-dias-aviso { display: flex; flex-wrap: wrap; gap: 6px; }
+.doc-dias-aviso label { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; font-size: 0.85rem; }
+.doc-bloque-vigente { border: 1px solid #c6f6d5; background: #f0fff4; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; }
+.doc-bloque-vigente label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; cursor: pointer; padding: 4px 0; }
+/* Encabezados de las tablas de Documentos: una línea (como el resto de la app); los anchos de cada columna dejan sitio al botón de filtro. */
+.doc-tabla th { white-space: nowrap; }
+
+/* «Por provincia» (ronda 2): una sola línea de contexto y, a la derecha, limpiar filtros. */
+.doc-prov-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+.doc-prov-linea { margin: 0; font-size: 0.88rem; color: var(--v-suave); }
+.doc-prov-limite { margin-left: 12px; font-size: 0.82rem; color: #4a5568; }
+.doc-enlace-boton { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #2b6cb0; cursor: pointer; text-decoration: underline; }
+.doc-enlace-boton:hover { color: var(--azul-oscuro); }
+.doc-enlace-boton:focus-visible { outline: 2px solid var(--azul-claro, #4299e1); outline-offset: 2px; border-radius: 3px; }
+
+/* Selector propio (flecha de la app) para los desplegables de las ventanas de Documentos: mismo borde y esquinas que el resto,
+   en vez del botón por defecto del navegador. */
+.form-group select.sel-propio, select.sel-propio {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 38px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234a5568' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 14px center;
+}
+.form-group select.sel-propio:hover, select.sel-propio:hover { border-color: #a0aec0; }
+.form-group select.sel-propio:focus-visible, select.sel-propio:focus-visible { border-color: var(--azul-oscuro); outline: 2px solid var(--azul-claro, #4299e1); outline-offset: 2px; }
+.doc-parecidos-botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* Opción redonda propia (mismo azul marino que la casilla de «Columnas») para «Adjuntar el vigente». */
+.doc-radio {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 3px 0 0; width: 18px; height: 18px;
+  border: 1.5px solid #94a3b8; border-radius: 50%; background: #fff; cursor: pointer; transition: border-color 0.12s, box-shadow 0.12s;
+}
+.doc-radio:checked { border-color: #1a2340; box-shadow: inset 0 0 0 4px #fff, inset 0 0 0 9px #1a2340; }
+.doc-radio:focus-visible { outline: 2px solid #1a2340; outline-offset: 2px; }
+
+/* Dentro de un formulario `.form-group input[type=checkbox]` fija width:auto y deja la casilla propia en 2 px: se devuelve el tamaño. */
+.form-group input.cpm-check, .form-group input.doc-radio, .doc-bloque-vigente input.doc-radio { width: 18px; height: 18px; accent-color: initial; }
+
+/* ---- Rediseño v2 (2026-12-18): mismo lenguaje que Entidades, Facturas y el Dashboard de CP ---- */
+/* Cifras que filtran (sistema .dash-kpis de styles/vistas.css). Color solo con significado: rojo vencido/falta,
+   ámbar por renovar, azul «por aprobar». La pulsada queda marcada con el borde azul marino de la marca. */
+.doc-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); border-radius: 14px; margin: 0 0 16px; }
+.doc-kpis .dash-kpi { position: relative; padding: 12px 18px 11px; }
+.doc-kpis .dash-kpi-v { font-size: 1.45rem; }
+.doc-kpis .dash-kpi-d { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-kpis .doc-kpi--rojo { --kpi: #c53030; }
+.doc-kpis .doc-kpi--ambar { --kpi: #b7791f; }
+.doc-kpis .doc-kpi--azul { --kpi: #2b6cb0; }
+.doc-kpis .dash-kpi-t::before { background: var(--kpi, #cbd5e0); }
+.doc-kpis .dash-kpi-v { color: var(--kpi, var(--v-tinta)); }
+.doc-kpis button.dash-kpi:focus-visible { outline: 2px solid var(--azul-claro, #4299e1); outline-offset: -2px; }
+.doc-kpis button.dash-kpi.doc-kpi--activo { background: #f4f7fb; box-shadow: inset 0 -3px 0 var(--azul-oscuro, #100F31); }
+.doc-kpis button.dash-kpi.doc-kpi--activo .dash-kpi-t { color: var(--v-tinta); }
+
+/* Columna de acciones: un botón (el siguiente paso) + «⋯», siempre en la misma posición en todas las filas. */
+.resizable-table th.doc-col-acciones, .resizable-table td.doc-col-acciones { width: 186px; }
+.doc-accion { min-width: 90px; justify-content: center; }
+.doc-accion-hueco { display: inline-block; width: 34px; flex: none; }
+.doc-acciones .icon-btn, .doc-acciones > div > button.btn-secondary { flex: none; }
+
+/* Texto secundario dentro de una celda y vacíos en gris discreto. */
+.doc-sub { display: block; margin-top: 4px; font-size: 0.74rem; color: var(--v-suave); white-space: nowrap; }
+.doc-vacio { color: #a0aec0; white-space: nowrap; }
+/* Botón de filtro más pegado al borde (igual que la tabla de Inventario): 8 px más para el nombre de cada columna. */
+.doc-tabla.tasks-table th:has(> .cf-btn) { padding-right: 32px; }
+.doc-tabla.tasks-table th > .cf-btn { right: 6px; }
+
+/* Ronda 2: «Editar» siempre a la vista (botón de icono del mismo alto que «⋯») y el nombre que abre el documento. */
+.doc-acciones .doc-icono { width: 34px; height: 34px; padding: 0; flex: none; display: inline-grid; place-items: center; }
+.doc-nombre-boton {
+  display: inline; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; text-align: left; cursor: pointer;
+  color: var(--azul-claro, #2b6cb0); overflow-wrap: anywhere;
+}
+.doc-nombre-boton:hover { color: var(--azul-oscuro); }
+.doc-nombre-boton:focus-visible { outline: 2px solid var(--azul-claro, #4299e1); outline-offset: 2px; border-radius: 3px; }
+
+/* ── Documentos unificado (2026-12-18, maqueta v4) ── */
+.doc-clase { display: block; font-size: 0.72rem; font-weight: 700; color: #718096; }
+.doc-repite { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 10px; background: #edf2f7; color: #4a5568; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.doc-subnombre { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 3px; font-size: 0.75rem; color: #718096; }
+.doc-subnombre:empty { display: none; }
+.doc-tono-rojo { color: #c53030; font-weight: 700; }
+.doc-tono-ambar { color: #975a16; font-weight: 700; }
+.doc-vista { display: inline-flex; border: 1px solid #cfd6df; border-radius: 10px; overflow: hidden; background: #fff; flex: none; }
+.doc-vista button { padding: 9px 14px; border: 0; background: transparent; font: inherit; font-size: 0.84rem; font-weight: 600; color: #4a5568; cursor: pointer; }
+.doc-vista button + button { border-left: 1px solid #cfd6df; }
+.doc-vista button[aria-pressed="true"] { background: var(--azul-oscuro, #100F31); color: #fff; }
+.doc-vista button:focus-visible { outline: 2px solid var(--azul-claro, #2b6cb0); outline-offset: -2px; }
+/* «Pedir documento» / «Subir documento» */
+.doc-nuevo .modal-header { display: flex; justify-content: space-between; align-items: flex-start; }
+.doc-paso { display: block; font-size: 0.78rem; color: #718096; margin-top: 2px; }
+.doc-link-label { margin-left: 8px; padding: 0; border: 0; background: none; font: inherit; font-size: 0.78rem; font-weight: 600; color: var(--azul-claro, #2b6cb0); cursor: pointer; }
+.doc-link-label:hover { text-decoration: underline; }
+.doc-nuevo .modal-body { padding: 16px 24px 8px; }
+.doc-pregunta { margin: 4px 0 10px; font-weight: 700; color: var(--azul-oscuro, #100F31); }
+.doc-opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.doc-opcion { display: flex; gap: 10px; align-items: flex-start; padding: 16px; border: 2px solid #e2e8f0; border-radius: 12px; background: #fff; cursor: pointer; text-align: left; font: inherit; }
+.doc-opcion b { display: flex; align-items: center; gap: 6px; color: var(--azul-oscuro, #100F31); font-size: 0.92rem; }
+.doc-opcion small { display: block; margin-top: 4px; color: #718096; font-size: 0.8rem; line-height: 1.4; }
+.doc-opcion--sel { border-color: var(--azul-oscuro, #100F31); background: #f7f9fc; }
+.doc-opcion:focus-visible { outline: 2px solid var(--azul-claro, #2b6cb0); outline-offset: 2px; }
+.doc-punto { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 50%; border: 2px solid #cbd5e0; background: #fff; }
+.doc-punto--sel { border: 5px solid var(--azul-oscuro, #100F31); }
+.doc-nota-paso { margin: 0 0 8px; font-size: 0.82rem; color: #718096; }
+.doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.doc-grid .form-group { margin-bottom: 0; min-width: 0; }
+.doc-grid .form-group > label, .doc-etiqueta { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; font-size: 0.85rem; color: #2d3748; margin-bottom: 5px; }
+.doc-ancho { grid-column: 1 / -1; }
+.doc-tres { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+.doc-seg { display: flex; border: 1px solid #cfd6df; border-radius: 10px; overflow: hidden; background: #fff; }
+.doc-seg button { flex: 1; padding: 9px 6px; border: 0; background: transparent; font: inherit; font-size: 0.84rem; font-weight: 600; color: #4a5568; cursor: pointer; }
+.doc-seg button + button { border-left: 1px solid #cfd6df; }
+.doc-seg button[aria-pressed="true"] { background: var(--azul-oscuro, #100F31); color: #fff; }
+.doc-seg button:disabled { color: #a0aec0; cursor: not-allowed; }
+.doc-seg button:focus-visible { outline: 2px solid var(--azul-claro, #2b6cb0); outline-offset: -2px; }
+.doc-nota-campo { display: block; margin-top: 4px; font-size: 0.76rem; color: #718096; line-height: 1.35; }
+.doc-repite-nota { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #f7f9fc; border: 1px solid #e2e8f0; font-size: 0.84rem; color: #2d3748; margin-top: -4px; }
+.doc-repite-nota svg { color: var(--azul-oscuro, #100F31); flex: none; }
+.doc-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border: 2px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.doc-persona { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 8px; background: #edf2f7; font-size: 0.8rem; font-weight: 600; color: #2d3748; white-space: nowrap; }
+.doc-persona button { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 6px; background: transparent; color: #4a5568; cursor: pointer; }
+.doc-persona button:hover { background: #e2e8f0; }
+.doc-chips-buscar { flex: 1 1 220px; min-width: 200px; }
+.doc-solo-entidad { display: flex; align-items: center; gap: 4px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #ebf8ff; color: #2a4365; font-size: 0.85rem; }
+/* Ficha de entidad: «Documentos de esta entidad» */
+.doc-bloque-cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+.doc-bloque-cab h2 { margin: 0; font-size: 1.05rem; color: var(--azul-oscuro, #100F31); }
+.doc-bloque-cab p { margin: 2px 0 0; font-size: 0.82rem; color: #718096; }
+.doc-cuenta { display: flex; align-items: center; gap: 8px; flex: none; }
+.doc-cuenta-i { padding: 4px 10px; border-radius: 8px; background: #edf2f7; color: #4a5568; font-size: 0.8rem; white-space: nowrap; }
+.doc-cuenta--rojo { background: #fed7d7; color: #c53030; }
+.doc-cuenta--azul { background: #bee3f8; color: #2a4365; }
+.doc-ver-todo { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 0; border: 0; background: none; font: inherit; font-weight: 600; font-size: 0.86rem; color: var(--azul-claro, #2b6cb0); cursor: pointer; }
+.doc-ver-todo:hover { text-decoration: underline; }
+/* Ficha de entidad: una sola línea (2026-12-18) */
+.doc-linea-entidad { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px; font-size: 0.9rem; color: #2d3748; }
+.doc-linea-cuentas { display: inline-flex; flex-wrap: wrap; gap: 6px; color: #4a5568; }
+.doc-linea-sep { margin-right: 6px; color: #a0aec0; }
+.doc-tono-azul { color: #2a4365; font-weight: 700; }
+.doc-linea-acciones { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
+.doc-ia { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* «+ Agregar otro documento» (2026-12-21) */
+.doc-otro { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px 4px; background: #f8fafc; min-width: 0; }
+.doc-otro-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; color: #2d3748; }
+.doc-otro-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 0 12px; }
+@media (max-width: 720px) { .doc-otro-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Borradores sin enviar, arriba de «Por aprobar» (2026-12-21) */
+.doc-borradores { border-left: 4px solid #d69e2e; background: #fffdf5; padding: 12px 16px; margin-bottom: 14px; }
+.doc-borradores-titulo { margin: 0 0 8px; color: #744210; font-size: 0.9rem; }
+.doc-borradores ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.doc-borradores li { display: flex; align-items: center; gap: 10px; color: #975a16; }
+.doc-borradores-que { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; color: #2d3748; }
+.doc-borradores-que b, .doc-borradores-que small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-borradores-que small { color: #718096; }
+
+/* Texto que se parte en líneas en vez de cortarse (2026-12-21) */
+.doc-partir { display: block; white-space: normal; overflow-wrap: anywhere; }
+/* Celular (390 px): la barra «A qué aplica» no corta «Entidad» ni «Arma» (2026-12-21). */
+@media (max-width: 520px) {
+  .doc-seg { flex-wrap: wrap; }
+  .doc-seg button { flex: 1 1 45%; min-width: 0; padding: 8px 4px; font-size: 0.8rem; white-space: nowrap; }
+  .doc-seg button:nth-child(3) { border-left: 0; }
+  .doc-seg button:nth-child(n + 3) { border-top: 1px solid #cfd6df; }
+}
+@media (max-width: 520px) { .doc-nuevo .doc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ronda 12: vista «Por entregar | Entregados», marca «Nuevo» y tarjetas en el celular (estado y botón sin desplazar). */
+.doc-seg--vista { display: inline-flex; margin-bottom: 12px; }
+.doc-seg--vista button { flex: 0 0 auto; padding: 9px 16px; }
+.doc-nota-vista { margin: 0 0 12px; font-size: 0.84rem; color: #4a5568; line-height: 1.5; }
+.doc-nuevo-marca { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #fefcbf; color: #744210; font-size: 0.68rem; font-weight: 700; vertical-align: middle; }
+@media (max-width: 600px) {
+  .doc-tabla, .doc-tabla tbody { display: block; width: 100% !important; min-width: 0 !important; }
+  .doc-tabla colgroup, .doc-tabla thead { display: none; }
+  .doc-tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 12px 4px; border-bottom: 1px solid #e2e8f0; }
+  .doc-tabla td { display: block; width: auto !important; max-width: none !important; padding: 0 !important; border: 0 !important; white-space: normal; }
+  .doc-tabla td.doc-nombre { grid-column: 1 / -1; }
+  .doc-tabla td[data-label]:not(.doc-nombre):not(.doc-td-estado)::before { content: attr(data-label) ": "; color: #718096; font-size: 0.75rem; }
+  .doc-tabla td[data-label]:not(.doc-nombre):not(.doc-td-estado) { grid-column: 1 / -1; font-size: 0.84rem; }
+  .doc-tabla td.doc-td-estado { grid-column: 1; align-self: center; }
+  .doc-tabla td.doc-col-acciones { grid-column: 2; grid-row: auto; align-self: center; justify-self: end; }
+  .doc-tabla td .truncate { white-space: normal; }
+  .doc-tabla tr:has(td[colspan]) { display: block; }
+}

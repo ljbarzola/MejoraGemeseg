@@ -49,6 +49,8 @@ export interface ColumnaFiltro<T> {
    * empiece. Sin fin (`null`) el tramo sigue abierto.
    */
   getFin?: (fila: T) => string | null | undefined;
+  /** 'fecha': ofrece la opción de ver solo las filas sin fecha, con este nombre («Sin fechas»). */
+  sinFecha?: string;
   /** 'numero': cómo se escribe un monto en el chip. Por defecto, el número con separador de miles. */
   formato?: (n: number) => string;
 }
@@ -113,6 +115,7 @@ export function valoresDeFila<T>(col: ColumnaFiltro<T>, fila: T): { valor: strin
 /** ¿Un tramo [inicio, fin] (días 'YYYY-MM-DD', sin hora; fin vacío = sigue abierto) se solapa con el filtro de fecha? */
 export function tramoEnRango(inicio: string | null, fin: string | null, f: FiltroFechaValor): boolean {
   if (!hayFiltroFecha(f)) return true;
+  if (f.sinFecha) return !inicio;
   if (!inicio) return false;
   const ini = inicio.slice(0, 10);
   const fi = fin ? fin.slice(0, 10) : null;
@@ -259,7 +262,7 @@ export function describirFiltro<T>(
       return nombres.length <= 3 ? nombres.join(', ') : `${nombres.length} valores`;
     }
     case 'fecha':
-      return textoFecha(f.fecha, anio);
+      return f.fecha.sinFecha ? col.sinFecha ?? 'Sin fecha' : textoFecha(f.fecha, anio);
     case 'numero': {
       const fmt = col.formato ?? montoPorDefecto;
       const min = numeroDeTexto(f.min);
