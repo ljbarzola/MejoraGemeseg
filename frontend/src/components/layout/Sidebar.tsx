@@ -54,7 +54,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
-  const { canView, canWrite, tieneModulo, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
+  const { canView, tieneModulo, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
   const user = getUser();
   const { collapsed: collapsedPref, setCollapsed } = useSidebar();
   // Colapsar a iconos es una preferencia de escritorio (se guarda en

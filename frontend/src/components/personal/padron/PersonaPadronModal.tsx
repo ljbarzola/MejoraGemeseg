@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Briefcase, ExternalLink, FileText, FolderOpen, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
-import ConfirmDialog from '../../common/ConfirmDialog';
 import DateInput from '../../common/DateInput';
 import Selector from '../../common/Selector';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
@@ -240,18 +239,8 @@ export default function PersonaPadronModal({
   const fotoInicial = useRef<string | null>(null);
   useEffect(() => { if (fichaLista) fotoInicial.current = foto(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fichaLista]);
-  const [confirmandoDescartar, setConfirmandoDescartar] = useState(false);
+  // Cierra (✕, Cancelar, Esc o clic afuera) con la pregunta «¿Descartar lo escrito?» de FormModal (`conCambios`).
   const hayCambios = fotoInicial.current !== null && foto() !== fotoInicial.current;
-  // Esc, la X y «Cancelar» pasan por aquí: con datos sin guardar preguntan antes de cerrar (con el diálogo propio de la app).
-  const intentarCerrar = () => { if (hayCambios && !saving) setConfirmandoDescartar(true); else onClose(); };
-  useEffect(() => {
-    if (!confirmandoDescartar) return;
-    // Esc dentro de la pregunta solo la cierra (no debe llegar a la ficha, que volvería a preguntar).
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setConfirmandoDescartar(false); } };
-    window.addEventListener('keydown', alTeclear, true);
-    return () => window.removeEventListener('keydown', alTeclear, true);
-  }, [confirmandoDescartar]);
-
   const faltan: FaltaFormulario[] = [];
   if (problemaCedula) faltan.push({ id: 'persona-cedula', etiqueta: 'Cédula o documento', tipo: 'revisar' });
   if (!apellidos.trim()) faltan.push({ id: 'persona-apellidos', etiqueta: 'Apellidos' });
@@ -435,23 +424,11 @@ export default function PersonaPadronModal({
   const irA = (id: string) => { setSeccionActiva(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const carpeta = persona?.carpeta;
-  // ¿Hay algo escrito que se perdería al cerrar? (2026-12-22: antes se cerraba sin preguntar). Se compara con lo que traía la ficha.
-  const hayCambios = apellidos.trim() !== (persona?.apellidos ?? inicial?.apellidos ?? '').trim()
-    || nombres.trim() !== (persona?.nombres ?? inicial?.nombres ?? '').trim()
-    || cedula.trim() !== (persona ? '' : (inicial?.cedula ?? '')).trim()
-    || cargo !== (persona?.cargo ?? inicial?.cargo ?? '')
-    || fechaIngreso !== (persona?.fechaIngreso?.slice(0, 10) ?? inicial?.fechaIngreso ?? '')
-    || notas.trim() !== (persona?.notas ?? '').trim()
-    || sexo !== (persona?.sexo ?? inicial?.sexo ?? '')
-    || estadoCivil !== (persona?.estadoCivil ?? '')
-    || lugarResidencia.trim() !== (persona?.lugarResidencia ?? inicial?.lugarResidencia ?? '').trim()
-    || (!persona && Object.entries(campos).some(([k, v]) => (v ?? '').trim() !== ((k === 'telefono' ? inicial?.telefono : k === 'email' ? inicial?.correo : '') ?? '').trim()));
-
   return (
     <>
     <FormModal
       title={edicion ? 'Ficha de la persona' : 'Nueva persona'}
-      onClose={intentarCerrar}
+      onClose={onClose}
       onIrACampo={(id) => { if (id === 'persona-cedula') setCedulaRevisada(true); }}
       onSubmit={guardar}
       submitLabel={edicion ? 'Guardar cambios' : 'Agregar al listado'}
@@ -730,17 +707,6 @@ export default function PersonaPadronModal({
       </FichaSeccion>
       </fieldset>
     </FormModal>
-    {confirmandoDescartar && (
-      <ConfirmDialog
-        title={edicion ? '¿Descartar los cambios?' : '¿Descartar lo escrito?'}
-        message={edicion ? 'Cambiaste datos de esta ficha y todavía no los guardaste. Si cierras ahora, se pierden.' : 'Escribiste datos de esta persona y todavía no la agregaste al listado. Si cierras ahora, se pierden.'}
-        confirmLabel="Descartar"
-        cancelLabel="Seguir editando"
-        danger
-        onConfirm={() => { setConfirmandoDescartar(false); onClose(); }}
-        onCancel={() => setConfirmandoDescartar(false)}
-      />
-    )}
     </>
   );
 }

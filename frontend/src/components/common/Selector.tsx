@@ -71,7 +71,10 @@ export type SelectorProps = SelectorConHijos | SelectorConLista;
 const ALTO_MAX = 280;
 const MARGEN = 8;
 
-export default function Selector(props: SelectorProps) {
+// Sobrecargas: así TypeScript sabe, según uses `options` o `<option>`, qué recibe `onChange`.
+function Selector(props: SelectorConHijos): ReactElement;
+function Selector(props: SelectorConLista): ReactElement;
+function Selector(props: SelectorProps): ReactElement {
   const { value, id, name = '', disabled, className, style, title, onBlur, placeholder, options, children, onChange, ...aria } = props;
   const opciones = useMemo<Opcion[]>(
     () => (options ? options.map((o) => ({ value: o.value, label: o.label, disabled: false, detalle: o.detalle })) : leerOpciones(children)),
@@ -227,3 +230,5 @@ export default function Selector(props: SelectorProps) {
     </>
   );
 }
+
+export default Selector;
