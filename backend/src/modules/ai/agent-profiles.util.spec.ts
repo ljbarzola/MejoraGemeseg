@@ -128,9 +128,9 @@ describe('contrato entre perfiles, intenciones y permisos', () => {
     }
   });
 
-  it('toda intención de Cacao existe en INTENT_SECTION y la gobierna la sección CACAO', () => {
+  it('toda intención de Cacao existe en INTENT_SECTION y la gobierna CACAO o, si muestra dinero, CACAO_PAGOS', () => {
     for (const intent of INTENCIONES_CACAO) {
-      expect(INTENT_SECTION[intent]).toBe('CACAO');
+      expect(['CACAO', 'CACAO_PAGOS']).toContain(INTENT_SECTION[intent]);
     }
   });
 

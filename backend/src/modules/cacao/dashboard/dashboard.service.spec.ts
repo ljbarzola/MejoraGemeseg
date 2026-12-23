@@ -6,7 +6,9 @@ import { CacaoDashboardService } from './dashboard.service';
 function armar(recepciones: unknown[] = [], liquidado: unknown[] = []) {
   const prisma = {
     cacaoReception: { findMany: jest.fn().mockResolvedValue(recepciones) },
-    cacaoSettlementLot: { groupBy: jest.fn().mockResolvedValue(liquidado) },
+    // groupBy: kg liquidados por lote; findMany: castigos y liquidaciones vigentes (valor-lote.util), ninguna.
+    cacaoSettlementLot: { groupBy: jest.fn().mockResolvedValue(liquidado), findMany: jest.fn().mockResolvedValue([]) },
+    cacaoLot: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new CacaoDashboardService(
     prisma as unknown as PrismaService,
