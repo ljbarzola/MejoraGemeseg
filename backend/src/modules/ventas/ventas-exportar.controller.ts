@@ -1,42 +1,15 @@
 import { Body, Controller, Post, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { AuthGuard } from '@nestjs/passport';
-import {
-  ArrayMaxSize,
-  ArrayNotEmpty,
-  IsArray,
-  IsIn,
-  IsString,
-  MaxLength,
-} from 'class-validator';
+import { ArrayMaxSize, IsArray } from 'class-validator';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section } from '../../common/decorators/section.decorator';
 import { VentasHistorialExportService } from './ventas-historial-export.service';
-import {
-  exportarTablaExcel,
-  exportarTablaPdf,
-} from '../../common/utils/tabla-export.util';
+import { enviarTablaExportada } from '../../common/utils/tabla-export.util';
+import { ExportarTablaDto } from '../exportar-tabla/exportar-tabla.dto';
 
-export class ExportarTablaDto {
-  @IsIn(['pdf', 'xlsx'])
-  formato: 'pdf' | 'xlsx';
-
-  @IsString()
-  @MaxLength(80)
-  titulo: string;
-
-  // Columnas en el orden que eligió la persona.
-  @IsArray()
-  @ArrayNotEmpty()
-  @ArrayMaxSize(60)
-  columns: { key: string; label: string }[];
-
-  // Filas ya filtradas y ordenadas en la pantalla, con los valores en texto.
-  // No se valida la forma interna: las claves dependen de cada tabla.
-  @IsArray()
-  @ArrayMaxSize(20000)
-  rows: Record<string, unknown>[];
-}
+// Sigue saliendo de aquí para quien ya lo importaba desde este archivo.
+export { ExportarTablaDto };
 
 export class HistorialExportarDto {
   // Una entrada por fila de la tabla: dice de qué oportunidad, posible cliente o
@@ -51,9 +24,9 @@ export class HistorialExportarDto {
   }[];
 }
 
-// Exportar a PDF o Excel lo que se ve en cualquier tabla de Ventas y CRM. Los
-// datos ya los tiene la pantalla (con sus filtros), así que el servidor solo
-// les da formato; el CSV se arma en el navegador.
+// Lo de Ventas y CRM para exportar. Lo que se exporta (la tabla) ya lo tiene la pantalla; el
+// historial sí se lee de la base, por eso exige VENTAS. El formato en sí (Excel/PDF) lo da
+// ahora la ruta común `POST /exportar-tabla`, que sirve a todos los módulos sin pedir Ventas.
 @Controller('ventas/exportar-tabla')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
 export class VentasExportarController {
@@ -74,20 +47,10 @@ export class VentasExportarController {
     );
   }
 
+  // Alias antiguo de `POST /exportar-tabla`: lo siguen llamando las pantallas que aún no se
+  // recargaron tras el despliegue. Solo da formato (no lee datos), así que pide sesión pero ya no VENTAS.
   @Post()
-  @Section('VENTAS', 'view')
-  async exportar(@Body() dto: ExportarTablaDto, @Res() res: Response) {
-    const esExcel = dto.formato === 'xlsx';
-    const archivo = esExcel
-      ? await exportarTablaExcel(dto.titulo, dto.columns, dto.rows)
-      : await exportarTablaPdf(dto.titulo, dto.columns, dto.rows);
-    res.setHeader(
-      'Content-Type',
-      esExcel
-        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        : 'application/pdf',
-    );
-    res.setHeader('Content-Length', archivo.length.toString());
-    res.end(archivo);
+  exportar(@Body() dto: ExportarTablaDto, @Res() res: Response) {
+    return enviarTablaExportada(res, dto);
   }
 }

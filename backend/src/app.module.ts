@@ -18,6 +18,7 @@ import { PermissionsModule } from './modules/permissions/permissions.module';
 import { CustodiasModule } from './modules/custodias/custodias.module';
 import { PersonalModule } from './modules/personal/personal.module';
 import { VentasModule } from './modules/ventas/ventas.module';
+import { ExportarTablaModule } from './modules/exportar-tabla/exportar-tabla.module';
 import { WhatsappBotModule } from './modules/whatsapp-bot/whatsapp-bot.module';
 import { SistemasModule } from './modules/sistemas/sistemas.module';
 import { ContratacionPublicaModule } from './modules/contratacion-publica/contratacion-publica.module';
@@ -53,6 +54,7 @@ import { EvolucionModule } from './modules/evolucion/evolucion.module';
     CustodiasModule,
     PersonalModule,
     VentasModule,
+    ExportarTablaModule,
     WhatsappBotModule,
     SistemasModule,
     ContratacionPublicaModule,

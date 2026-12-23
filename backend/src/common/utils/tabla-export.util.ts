@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import type { Response } from 'express';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const htmlPdfNode = require('html-pdf-node');
 
@@ -104,4 +105,27 @@ export async function exportarTablaExcel(
   hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: columns.length } };
 
   return Buffer.from(await libro.xlsx.writeBuffer());
+}
+
+/**
+ * Arma el archivo pedido (Excel o PDF) y lo responde con su tipo y tamaño. Lo
+ * comparten la ruta común `POST /exportar-tabla` y la antigua de Ventas, para
+ * que el formato sea siempre el mismo.
+ */
+export async function enviarTablaExportada(
+  res: Response,
+  dto: { formato: 'pdf' | 'xlsx'; titulo: string; columns: ExportColumn[]; rows: ExportRow[] },
+): Promise<void> {
+  const esExcel = dto.formato === 'xlsx';
+  const archivo = esExcel
+    ? await exportarTablaExcel(dto.titulo, dto.columns, dto.rows)
+    : await exportarTablaPdf(dto.titulo, dto.columns, dto.rows);
+  res.setHeader(
+    'Content-Type',
+    esExcel
+      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : 'application/pdf',
+  );
+  res.setHeader('Content-Length', archivo.length.toString());
+  res.end(archivo);
 }
