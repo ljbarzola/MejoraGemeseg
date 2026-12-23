@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { avisoCorreo } from '../../utils/validacionDatos';
+import './padron/ficha-persona.css';
+
 interface Valores {
   apellidos: string;
   nombres: string;
@@ -20,6 +24,8 @@ export default function CamposIdentidad({
   correoRequerido,
   onChange,
 }: Props) {
+  // El mensaje sale al salir del campo y queda marcado en el propio campo; escribir de nuevo lo oculta hasta la próxima salida.
+  const [correoRevisado, setCorreoRevisado] = useState(false);
   return (
     <>
       <div className="form-group">
@@ -50,11 +56,16 @@ export default function CamposIdentidad({
           {correoRequerido && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}
         </label>
         <input
+          id="identidad-correo"
           type="email"
           inputMode="email"
           value={correo}
-          onChange={(e) => onChange({ correo: e.target.value })}
+          onChange={(e) => { setCorreoRevisado(false); onChange({ correo: e.target.value }); }}
+          onBlur={() => setCorreoRevisado(true)}
+          aria-invalid={correoRevisado && !!avisoCorreo(correo)}
+          aria-describedby={correoRevisado && avisoCorreo(correo) ? 'identidad-correo-error' : undefined}
         />
+        {correoRevisado && avisoCorreo(correo) && <span id="identidad-correo-error" role="alert" className="ficha-error-campo">{avisoCorreo(correo)}</span>}
       </div>
     </>
   );

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import FormModal from '../common/FormModal';
+import DateInput from '../common/DateInput';
 import { mensajeDeError } from '../custodias/ClienteSelect';
 import { setFechaIngresoGuardia } from '../../services/entidades.service';
 
@@ -59,7 +60,7 @@ export default function GuardiaFechaIngresoModal({
     >
       <div className="form-group">
         <label htmlFor="guardia-fecha-ingreso">Fecha de ingreso *</label>
-        <input id="guardia-fecha-ingreso" type="date" value={fecha} max="2100-12-31" min="1950-01-01" onChange={(e) => setFecha(e.target.value)} />
+        <DateInput id="guardia-fecha-ingreso" value={fecha} max="2100-12-31" min="1950-01-01" onChange={setFecha} />
       </div>
       <div className="form-group">
         <label>Estado</label>

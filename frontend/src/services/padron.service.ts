@@ -492,6 +492,8 @@ export interface FilaHistorialPuesto {
   origen: string;
   /** null = puesto pasado anotado a mano que ya no existe en el catálogo. */
   puestoId: number | null;
+  /** false = la fila quedó abierta (sin «Hasta») pero hoy ya no tiene ese puesto asignado. */
+  vigente?: boolean;
 }
 export interface FilaHistorialManual {
   /** Del catálogo; sin él, entidad y puesto van como texto libre. */

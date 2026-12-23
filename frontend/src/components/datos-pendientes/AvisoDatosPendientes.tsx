@@ -277,7 +277,7 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
             </div>
             <div className="modal-body">
               <p style={{ margin: 0, fontSize: '0.82rem', color: '#718096' }}>
-                Datos incompletos o inconsistentes que solo tu área puede confirmar. Cada aviso desaparece solo cuando el dato queda corregido en la plataforma; también puedes marcarlo como resuelto.
+                Datos que faltan o no cuadran y que solo tu área puede completar. Cada aviso desaparece solo cuando el dato queda corregido en la plataforma; también puedes marcarlo como resuelto.
               </p>
               {items.length > MIN_PARA_BUSCAR && (
                 <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre, cédula o dato" aria-label="Buscar avisos" />

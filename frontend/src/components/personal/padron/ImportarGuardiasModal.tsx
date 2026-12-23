@@ -282,8 +282,8 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
               <p className="imp-ia" role="status">
                 <Sparkles size={13} aria-hidden />
                 {analisis.ia === 'usada' ? 'La IA identificó las columnas. Revisa y corrige lo que haga falta.'
-                  : analisis.ia === 'fallo' ? 'La IA no respondió: las columnas se emparejaron por su nombre. Revisa y corrige lo que haga falta.'
-                    : 'Sin IA en este servidor: las columnas se emparejaron por su nombre y por la forma de los datos. Revisa y corrige lo que haga falta.'}
+                  : analisis.ia === 'fallo' ? 'La IA no respondió en este momento: las columnas se emparejaron por su nombre. Revisa y corrige lo que haga falta.'
+                    : 'Las columnas se emparejaron por su nombre y por el tipo de dato, sin ayuda de la IA. Revisa y corrige lo que haga falta.'}
               </p>
               {hojas.length > 1 && (
                 <div className="imp-hojas" role="tablist" aria-label="Hojas del archivo">

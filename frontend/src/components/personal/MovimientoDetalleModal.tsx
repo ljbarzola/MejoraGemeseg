@@ -4,6 +4,7 @@ import { getMovimiento, toggleMovimientoItem, deleteMovimiento, type MovimientoP
 import { archivarCarpetaGuardia } from '../../services/personal.service';
 import ConfirmDialog from '../common/ConfirmDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
+import { cedulaVisible } from '../../utils/postulacionValidacion';
 
 interface Props {
   /** null cierra el modal. */
@@ -147,7 +148,7 @@ export default function MovimientoDetalleModal({ movimientoId, onClose, onChange
             <h3>{movimiento ? `${TIPO_LABEL[movimiento.tipo]} — ${movimiento.nombreGuardia}` : 'Detalle del movimiento'}</h3>
             {movimiento && (
               <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>
-                Cédula: <strong>{movimiento.cedula}</strong> · Estado:{' '}
+                Cédula: <strong>{cedulaVisible(movimiento.cedulaReal ?? movimiento.cedula)}</strong> · Estado:{' '}
                 <span className="status-badge" style={{
                   background: movimiento.estado === 'COMPLETADO' ? '#c6f6d5' : '#fefcbf',
                   color: movimiento.estado === 'COMPLETADO' ? '#276749' : '#975a16',

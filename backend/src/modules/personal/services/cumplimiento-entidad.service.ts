@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
 import { MovimientoPersonalService } from './movimiento-personal.service';
+import { datosPadronPorClave } from './padron-por-clave.util';
 
 export type RequisitoEstado =
   'CUMPLIDO' | 'FALTANTE' | 'VENCIDO' | 'POR_VENCER';
@@ -172,7 +173,11 @@ export class CumplimientoEntidadService {
     // aunque el sync de Drive todavía no haya cerrado su AsignacionGuardia
     // (ej. su carpeta sigue en Drive pero ya no trabaja para la empresa).
     const fueraSet = new Set(cedulasFuera);
-    return asignacionesActivas.filter((a) => !fueraSet.has(a.cedula));
+    // Misma regla que Guardias: quien el padrón da de baja tampoco cuenta, aunque su asignación siga abierta.
+    const padron = await datosPadronPorClave(this.prisma, companyId, asignacionesActivas.map((a) => a.cedula));
+    return asignacionesActivas
+      .filter((a) => !fueraSet.has(a.cedula) && padron.get(a.cedula)?.activo !== false)
+      .map((a) => ({ ...a, cedulaReal: padron.get(a.cedula)?.cedulaReal ?? null }));
   }
 
   /** Empresas que tienen al menos un guardia con asignación vigente (las que vigila el vigilante). */

@@ -78,7 +78,7 @@ export class ReassignReclutamientoFileDto {
 }
 
 // RRHH guarda/edita los datos del postulante (uno por cada camposRequerido
-// del puesto) en el candidato.json de su carpeta de Drive. Ver
+// del puesto) en la postulación guardada en su carpeta de Drive. Ver
 // DriveService.saveCandidatoDatos.
 export class SaveCandidatoDatosDto {
   @IsObject()

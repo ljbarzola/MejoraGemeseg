@@ -47,7 +47,7 @@ export default function DocumentReviewHistory({ entries, loading }: Props) {
                     return (
                       <tr key={e.id} style={{ borderBottom: '1px solid #edf2f7' }}>
                         <td style={{ padding: '8px 6px', color: '#718096', whiteSpace: 'nowrap' }}>
-                          {new Date(e.createdAt).toLocaleString('es-EC')}
+                          {new Date(e.createdAt).toLocaleString('es-EC', { hour12: false, timeZone: 'America/Guayaquil' })}
                         </td>
                         <td style={{ padding: '8px 6px', color: 'var(--azul-oscuro)' }}>{e.documentTypeName}</td>
                         <td style={{ padding: '8px 6px', whiteSpace: 'nowrap' }}>

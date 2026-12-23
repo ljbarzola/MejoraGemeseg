@@ -6,6 +6,7 @@ import {
   preservarStashPostulacion,
 } from '../utils/form-data.util';
 import { formatNombrePersona } from '../utils/nombre-persona.util';
+import { separarNombre } from '../utils/separar-nombre.util';
 import {
   cedulaMostrable,
   reasignarCedulaPersona,
@@ -87,7 +88,7 @@ export class AdministrativeStaffFichaService {
       this.personalFieldDefinitionService.findAll(companyId, 'PERSONAL_ADMIN'),
       this.prisma.employeeDriveFolder.findUnique({
         where: { companyId_cedula: { companyId, cedula } },
-        select: { puesto: true },
+        select: { puesto: true, employeeName: true },
       }),
     ]);
     const campos = backfillLegacyColumns(
@@ -102,6 +103,13 @@ export class AdministrativeStaffFichaService {
     // ni como "campo por completar" cuando en realidad sí lo tiene.
     if (!String(campos.puesto ?? '').trim() && carpeta?.puesto?.trim()) {
       campos.puesto = carpeta.puesto.trim();
+    }
+    // Apellidos y Nombres: si la ficha aún no los tiene guardados, salen del nombre de la carpeta (como en la lista), para que
+    // la ficha no abra con el nombre en blanco. Se pueden corregir y se guardan al pulsar «Guardar».
+    if (!String(campos.apellidos ?? '').trim() && !String(campos.nombres ?? '').trim() && carpeta?.employeeName?.trim()) {
+      const sep = separarNombre(carpeta.employeeName, campos);
+      campos.apellidos = sep.apellidos;
+      campos.nombres = sep.nombres;
     }
     const cedulaVisible = cedulaMostrable(cedula);
     if (ficha) return { ...ficha, camposPersonalizados: campos, cedulaVisible };

@@ -1,0 +1,93 @@
+/* Pantallas de Recursos Humanos (2026-12-22). Los botones flotantes (llave y chat) NO se mueven ni se esconden.
+   Regla de alto (pedido de Leidy): la tabla, con su encabezado, mide como MÁXIMO el alto de la ventana; con más filas se desliza
+   por dentro con la cabecera fija, y fuera de la tabla se desliza la página. Debajo solo queda el margen justo para que los
+   flotantes no tapen la última fila (sin huecos grandes). Solo RRHH (la marca la pone RrhhPageHeader). */
+.page-container:has(.rrhh-marca) { padding-bottom: 76px; }
+.page-container:has(.rrhh-marca) .tasks-table-wrapper[style*="--tabla-alto"] { max-height: max(320px, calc(100vh - 24px)); }
+
+/* Listado de Guardias: cabecera compacta para que se vean más filas (avisos y cifras más bajos). */
+.guardias-compacto .page-title-row { margin-bottom: 8px; }
+.guardias-compacto .page-title-help { margin-top: 2px; }
+.guardias-compacto .franja-guardias { margin-bottom: 8px; }
+.guardias-compacto .franja-guardias-item { padding: 6px 16px; }
+.guardias-compacto .dp-aviso { margin: 0 0 8px; }
+.guardias-compacto .dp-aviso-fila { padding: 5px 12px; }
+.guardias-compacto .admin-section { padding-top: 14px; padding-bottom: 14px; }
+.guardias-compacto .filter-bar { margin-bottom: 10px !important; }
+
+/* Las cabeceras de esta tabla bajan a dos líneas en vez de cortarse («FECHA DE IN…»); las filas son más bajas para ver más personas. */
+.guardias-compacto .resizable-table th { white-space: normal; line-height: 1.2; }
+.guardias-compacto .tasks-table td { padding-top: 8px; padding-bottom: 8px; }
+/* «Acciones» siempre a la vista aunque la tabla sea más ancha que la pantalla. */
+.guardias-compacto .tasks-table :is(th, td).col-acc-fija { position: sticky; right: 0; z-index: 2; background: #fff; }
+.guardias-compacto .tasks-table th.col-acc-fija { background: var(--gris-claro, #f7f8fa); z-index: 4; }
+
+@media (max-width: 640px) {
+  .guardias-compacto .lectura-compacta .lectura-chips { display: none !important; }
+  .guardias-compacto .franja-guardias .franja-guardias-item { flex: 1 1 33%; padding: 6px 8px; border-left: 0; border-right: 0; border-top: 1px solid var(--v-linea, #e2e8f0); }
+  .guardias-compacto .franja-guardias .franja-guardias-item:nth-child(-n+3) { border-top: 0; }
+  .guardias-compacto .franja-guardias .franja-guardias-item { flex-direction: column; align-items: flex-start; gap: 0; white-space: normal; }
+  .guardias-compacto .franja-guardias .franja-guardias-item::before { display: none; }
+  .guardias-compacto .franja-guardias-t { font-size: 0.74rem; line-height: 1.15; }
+  .guardias-compacto .dp-aviso-niveles, .guardias-compacto .dp-aviso-acciones .dp-desplegar { display: none; }
+  .guardias-compacto .lista-tarjeta-nombre .nombre-ficha-enlace { white-space: normal; overflow: visible; text-overflow: clip; }
+}
+
+/* Casillas y listas con el dibujo de la app en toda la pantalla de RRHH y sus ventanas (2026-12-22): antes salían con el aspecto
+   del navegador (casilla azul del sistema, flecha de la lista según el navegador). Los interruptores (.cfg-switch) conservan el suyo. */
+body:has(.rrhh-marca) input[type="checkbox"]:not(.cfg-switch input) {
+  appearance: none; -webkit-appearance: none; flex: none; box-sizing: border-box;
+  width: 18px !important; height: 18px !important; min-width: 18px; padding: 0 !important; margin: 0; vertical-align: middle; cursor: pointer;
+  border: 2px solid #a0aec0; border-radius: 5px; background: #fff center / 12px no-repeat;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+body:has(.rrhh-marca) input[type="checkbox"]:not(.cfg-switch input):hover:not(:disabled) { border-color: var(--azul-claro, #2b6cb0); }
+body:has(.rrhh-marca) input[type="checkbox"]:not(.cfg-switch input):checked {
+  background-color: var(--azul-oscuro, #100f31); border-color: var(--azul-oscuro, #100f31);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 6.3l2.6 2.6 5-5.4' fill='none' stroke='white' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body:has(.rrhh-marca) input[type="checkbox"]:not(.cfg-switch input):focus-visible { outline: 2px solid var(--azul-claro, #2b6cb0); outline-offset: 2px; }
+body:has(.rrhh-marca) input[type="checkbox"]:not(.cfg-switch input):disabled { opacity: 0.5; cursor: not-allowed; }
+
+body:has(.rrhh-marca) :is(.modal-body, .form-group, .admin-section, .page-container) select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-right: 34px; background-color: #fff; background-repeat: no-repeat; background-position: right 12px center; background-size: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 6l4.5 4.5L12.5 6' fill='none' stroke='%23718096' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Reclutamiento (2026-12-22): ventana de la vacante y expediente del candidato, también en el celular. */
+.page-container .candidate-modal-grid { grid-template-columns: minmax(230px, 270px) 1fr; }
+@media (max-width: 640px) { .page-container .candidate-modal-grid { grid-template-columns: 1fr; } }
+.vig-fila { display: grid; grid-template-columns: minmax(170px, 230px) minmax(0, 1fr); gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid #edf2f7; }
+@media (max-width: 640px) { .vig-fila { grid-template-columns: minmax(0, 1fr); } }
+.cand-btn-chico { padding: 7px 14px; font-size: 0.82rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.cand-carpeta { display: contents; }
+.vac-dos { display: flex; gap: 12px; flex-wrap: wrap; }
+.vac-estado { width: 160px; }
+.vac-fila { display: grid; grid-template-columns: 18px 1fr 165px 96px 28px; align-items: center; gap: 10px; padding: 9px 12px; font-size: 0.85rem; }
+@media (max-width: 640px) {
+  /* Acciones del expediente en el celular: botones compactos de dos en dos, para que no ocupen media pantalla. */
+  .modal-actions.cand-acciones { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 6px; }
+  .modal-actions.cand-acciones > * { margin: 0 !important; justify-content: center; flex: 1 1 calc(50% - 6px); min-width: 0; }
+  .modal-actions.cand-acciones button { padding: 7px 8px; font-size: 0.8rem; gap: 4px; }
+  .modal-actions.cand-acciones .cand-contratar { order: 1; }
+  .modal-actions.cand-acciones .cand-descartar { order: 2; }
+  .modal-actions.cand-acciones .cand-carpeta { order: 3; display: flex; gap: 6px; align-items: stretch; flex: 1 1 100%; }
+  .modal-actions.cand-acciones .cand-carpeta > .auth-btn { flex: 1 1 auto; }
+  .modal-actions.cand-acciones .cand-carpeta > button:not(.auth-btn) { flex: 0 0 auto; white-space: nowrap; }
+  .modal-actions.cand-acciones > button.btn-secondary:not(.cand-contratar):not(.cand-descartar) { order: 4; }
+  .vac-estado { width: 100%; flex: 1 1 100%; }
+  .vac-dos > .form-group { flex: 1 1 100% !important; }
+  .vac-fila { grid-template-columns: 18px 1fr 28px; grid-template-areas: "asa nom quitar" ". tipo tipo" ". obl obl"; row-gap: 8px; }
+  .vac-fila .vf-asa { grid-area: asa; }
+  .vac-fila .vf-nom { grid-area: nom; }
+  .vac-fila .vf-tipo { grid-area: tipo; }
+  .vac-fila .vf-obl { grid-area: obl; }
+  .vac-fila .vf-quitar { grid-area: quitar; }
+}
+
+/* Ronda 5 (2026-12-22): el botón flotante (llave y chat) no tapa lo último de la pantalla. */
+.page-container:has(.rrhh-marca) { padding-bottom: 96px; }
+.page-container:has(.rrhh-marca) .tasks-table td button { white-space: nowrap; }
+.page-container:has(.rrhh-marca) .cand-tabla .status-badge { white-space: normal; line-height: 1.25; }

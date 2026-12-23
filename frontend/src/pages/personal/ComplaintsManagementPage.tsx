@@ -14,6 +14,7 @@ import {
   type ComplaintFieldDefinition,
   type ComplaintStage,
 } from '../../services/personal.service';
+import RowActionsMenu from '../../components/common/RowActionsMenu';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import { usePerm } from '../../contexts/PermissionsContext';
@@ -220,18 +221,15 @@ export default function ComplaintsManagementPage() {
         title="Gestionar quejas y sugerencias"
         description="Da seguimiento a las quejas y sugerencias del personal: arrastra una tarjeta entre columnas para avanzar su etapa, o haz click para ver el detalle y el historial."
         actions={
-          <>
-            {/* Tres ajustes de la pantalla, cada uno con su nombre a la vista (antes eran tres íconos sin texto). */}
-            <button type="button" className="btn-secondary" onClick={() => setShowPublicConfig(true)} title="Enlace y código QR del formulario que llena el personal externo">
-              <QrCode size={16} /> Formulario público (QR)
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setShowStagesConfig(true)} title="Las columnas del tablero">
-              <ListOrdered size={16} /> Etapas
-            </button>
-            <button type="button" className="btn-secondary" onClick={() => setShowFieldsConfig(true)} title="Los datos extra que se piden al enviar una queja">
-              <Settings2 size={16} /> Campos del formulario
-            </button>
-          </>
+          <RowActionsMenu
+            label="Configurar"
+            boton={{ texto: 'Configurar', title: 'Formulario público, etapas del tablero y campos del formulario' }}
+            actions={[
+              { label: 'Formulario público (QR)', icon: <QrCode size={14} />, hint: 'El enlace y el código QR para que el personal envíe su queja', onClick: () => setShowPublicConfig(true) },
+              { label: 'Etapas del tablero', icon: <ListOrdered size={14} />, onClick: () => setShowStagesConfig(true) },
+              { label: 'Campos del formulario', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
+            ]}
+          />
         }
       />
 

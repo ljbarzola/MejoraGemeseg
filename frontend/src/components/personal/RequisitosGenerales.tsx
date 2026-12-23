@@ -43,18 +43,32 @@ export function DuracionRequisitoField({
   onDuracionUnidadChange: (v: DuracionUnidad) => void;
 }) {
   const ayudaStyle: CSSProperties = { fontSize: '0.76rem', color: '#718096', lineHeight: 1.45 };
+  // Un número negativo (o con signos) no se guarda: se rechaza con un aviso en vez de quitarle el signo en silencio.
+  const [aviso, setAviso] = useState('');
+  const alEscribir = (texto: string) => {
+    if (/^\s*-/.test(texto)) {
+      setAviso('El tiempo de vencimiento no puede ser negativo. Escribe un número como 6.');
+      onDuracionValorChange('');
+      return;
+    }
+    setAviso(/[^\d]/.test(texto) ? 'Escribe solo números enteros (por ejemplo 6).' : '');
+    onDuracionValorChange(texto.replace(/\D/g, '').replace(/^0+(?=\d)/, ''));
+  };
 
   return (
     <div className="form-group" style={{ margin: 0, maxWidth: '460px' }}>
       <label>¿Cada cuánto vence?</label>
       <div style={{ display: 'flex', gap: '8px' }}>
+        {/* Campo propio (solo dígitos): el de número del navegador deja escribir negativos y muestra sus avisos en inglés. */}
         <input
-          type="number"
-          min={0}
+          type="text"
+          inputMode="numeric"
+          maxLength={3}
           placeholder="Sin vencimiento"
           aria-label="Cada cuánto vence"
           value={duracionValor}
-          onChange={(e) => onDuracionValorChange(e.target.value)}
+          onChange={(e) => alEscribir(e.target.value)}
+          aria-invalid={!!aviso}
           style={{ width: '170px', flex: 'none' }}
         />
         <select value={duracionUnidad} onChange={(e) => onDuracionUnidadChange(e.target.value as DuracionUnidad)} style={{ flex: 1, minWidth: 0 }}>
@@ -63,6 +77,7 @@ export function DuracionRequisitoField({
           <option value="ANIOS">Años</option>
         </select>
       </div>
+      {aviso && <span role="alert" style={{ ...ayudaStyle, color: '#c53030', fontWeight: 600 }}>{aviso}</span>}
       <span style={ayudaStyle}>
         Escribe un número si el documento vence (ej. 6 meses). Déjalo vacío si no vence. Cuándo se avisa se configura en
         Configuración → Avisos de vencimientos.
@@ -104,10 +119,10 @@ export function RequisitoRow({
       </div>
       {canEdit && (
         <div style={{ display: 'flex', gap: '4px', flexShrink: 0 }}>
-          <button type="button" onClick={onEdit} style={{ border: 'none', background: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Editar">
+          <button type="button" onClick={onEdit} style={{ border: 'none', background: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Editar" aria-label={`Editar ${requisito.nombre}`}>
             <Pencil size={14} />
           </button>
-          <button type="button" onClick={onRemove} style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Quitar">
+          <button type="button" onClick={onRemove} style={{ border: 'none', background: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '6px', borderRadius: '8px' }} title="Quitar" aria-label={`Quitar ${requisito.nombre}`}>
             <Trash2 size={14} />
           </button>
         </div>
@@ -348,7 +363,7 @@ export default function RequisitosGeneralesPanel() {
       {confirmandoQuitarRequisito != null && (
         <ConfirmDialog
           title="Quitar requisito"
-          message="¿Quitar este requisito?"
+          message={`¿Quitar el requisito «${requisitos.find((r) => r.id === confirmandoQuitarRequisito)?.nombre ?? 'seleccionado'}»?`}
           confirmLabel="Quitar"
           danger
           onConfirm={confirmarQuitarRequisito}

@@ -13,6 +13,8 @@ export interface RowAction {
   disabled?: boolean;
   /** Línea fina antes de esta acción: separa las acciones que se deshacen de las que no (Eliminar / Anular). */
   separadorAntes?: boolean;
+  /** Título pequeño que abre un bloque del menú (ej. «Configuración»). Se pone en la primera acción de cada bloque. */
+  grupo?: string;
 }
 
 /**
@@ -142,9 +144,20 @@ export default function RowActionsMenu({
             visibility: coords ? 'visible' : 'hidden',
           }}
         >
-          {actions.map((a) => (
+          {actions.map((a, i) => (
             <Fragment key={a.label}>
             {a.separadorAntes && <div role="separator" style={{ height: 1, background: '#e2e8f0', margin: '4px 6px' }} />}
+            {a.grupo && (
+              <div
+                role="presentation"
+                style={{
+                  padding: '8px 10px 4px', fontSize: '0.68rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#8a96a8',
+                  ...(i > 0 && !a.separadorAntes ? { marginTop: 4, borderTop: '1px solid #edf2f7' } : {}),
+                }}
+              >
+                {a.grupo}
+              </div>
+            )}
             <button
               type="button"
               role="menuitem"

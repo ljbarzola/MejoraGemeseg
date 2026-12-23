@@ -43,6 +43,7 @@ import {
   deleteStoredFile,
 } from '../../../common/utils/stored-file.util';
 import { leerDatosSriEmpresa } from '../../../common/utils/datos-legales-empresa.util';
+import { datosPadronPorClave } from './padron-por-clave.util';
 
 const execFileAsync = promisify(execFile);
 
@@ -900,6 +901,9 @@ export class ContractService {
     const salario = ficha?.salarioAcordado ?? null;
     // PUESTO y HORARIO ya no se escriben en la ficha: salen del cargo y del turno del puesto asignado (el texto viejo es respaldo).
     const puestoHorario = await this.puestoYHorarioAutomaticos(companyId, cedulaLimpia, ficha);
+    const cedulaReal = cedulaLimpia
+      ? ((await datosPadronPorClave(this.prisma, companyId, [cedulaLimpia])).get(cedulaLimpia)?.cedulaReal ?? '')
+      : '';
     const personalizados = await this.valoresCamposPersonalizados(
       companyId,
       ficha?.camposPersonalizados,
@@ -944,7 +948,8 @@ export class ContractService {
       // identificador interno, nunca debe imprimirse en un documento legal
       // como si fuera la cédula. Mismo criterio que `cedulaVisible` usa en
       // el listado de Guardias (frontend/src/utils/postulacionValidacion.ts).
-      CEDULA: esCedulaSintetica(cedulaLimpia) ? 'Sin cédula' : cedulaLimpia,
+      // Si el padrón sí tiene la cédula real de esa persona, se usa; si no, queda vacía y obligatoria (nunca el texto «Sin cédula»).
+      CEDULA: esCedulaSintetica(cedulaLimpia) ? cedulaReal : cedulaLimpia,
       PUESTO: puestoHorario.puesto,
       ENTIDAD: asignacion?.entidad?.nombre || '',
       HORARIO: puestoHorario.horario,
@@ -1337,11 +1342,15 @@ export class ContractService {
   }
 
   async getContracts(companyId: number) {
-    return this.prisma.contract.findMany({
+    const contratos = await this.prisma.contract.findMany({
       where: { companyId },
       include: { template: { select: { id: true, name: true, type: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    // Un documento antiguo se guardó con la clave interna de la persona («ID-…»): la cédula de verdad se lee del padrón
+    // al mostrarlo (el documento ya generado no se toca).
+    const datos = await datosPadronPorClave(this.prisma, companyId, contratos.map((c) => c.cedula));
+    return contratos.map((c) => ({ ...c, cedulaReal: datos.get(c.cedula)?.cedulaReal ?? null }));
   }
 
   async updateContract(id: number, data: any, companyId: number) {

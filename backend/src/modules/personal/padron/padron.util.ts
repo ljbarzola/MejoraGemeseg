@@ -2,6 +2,7 @@
  * Funciones puras del padrón único de personal: sin base de datos ni Drive, para poder probarlas solas.
  */
 import { esCedulaSintetica } from '../utils/postulacion-validacion.util';
+import { esArchivoNoDocumento } from '../constants/employee-document-exclusions';
 
 export type AreaOrg = 'SEGURIDAD' | 'ADMINISTRATIVO';
 export const AREAS_ORG: readonly AreaOrg[] = ['SEGURIDAD', 'ADMINISTRATIVO'];
@@ -188,11 +189,8 @@ export const TIPO_DOCUMENTO_ETIQUETA: Record<TipoDocumento, string> = {
 /** Documentos que el Dashboard cuenta como «clave» al decir cuáles faltan. */
 export const DOCUMENTOS_CLAVE: TipoDocumento[] = ['CEDULA', 'CONTRATO', 'CERTIFICADO'];
 
-/** Archivos internos del sistema que nunca son un documento de la persona (misma lista que la sincronización de RRHH). */
-const ARCHIVOS_INTERNOS = new Set(
-  ['datos.json', 'datos_personales.json', 'candidato.json', 'analisis-ia.json', 'analisis-ia-pendiente.json', 'revision-archivos-ia.json', 'no-mostrar-en-lista.txt'],
-);
-export const esArchivoInterno = (nombre: string): boolean => ARCHIVOS_INTERNOS.has((nombre ?? '').trim().toLowerCase());
+/** Archivos internos del sistema que nunca son un documento de la persona (misma regla que la sincronización de RRHH). */
+export const esArchivoInterno = (nombre: string): boolean => esArchivoNoDocumento(nombre);
 
 /** Clasifica un archivo SOLO por su nombre. Lo que no se reconoce queda como «Otros». */
 export function clasificarDocumento(nombreArchivo: string, mimeType?: string | null): TipoDocumento {
@@ -628,4 +626,30 @@ export function analizarLectura(personas: PersonaAnalisis[], carpetas: CarpetaAn
     duplicadas,
     sinAcceso,
   };
+}
+
+/** Un periodo laboral de una persona (ingreso y, si cerró, salida). Las fechas son «AAAA-MM-DD». */
+export interface PeriodoLaboralFila {
+  personaId: number;
+  fechaIngreso: string | null;
+  fechaSalida: string | null;
+  motivoSalidaId: number | null;
+}
+
+/**
+ * Convierte cada PERIODO laboral en una fila como la de su persona, con las fechas y el motivo de ESE periodo. Así quien salió y
+ * volvió cuenta su salida pasada en el mes en que ocurrió y su reingreso como alta nueva: es la misma regla de «Altas y salidas»
+ * (Perfil del personal), y el Resumen del mes y el Perfil dan la misma rotación. Quien no tiene periodos queda tal cual.
+ * Una persona dada de baja SIN fecha de salida queda sin ubicar en el tiempo (no está en servicio en ningún mes).
+ */
+export function periodosComoPersonas<T extends { id: number; fechaIngreso: string | null; fechaSalida: string | null; motivoSalidaId: number | null; activo: boolean }>(
+  personas: T[], periodos: PeriodoLaboralFila[],
+): T[] {
+  const porPersona = new Map<number, PeriodoLaboralFila[]>();
+  for (const x of periodos) porPersona.set(x.personaId, [...(porPersona.get(x.personaId) ?? []), x]);
+  return personas.flatMap((p) => {
+    const lista = [...(porPersona.get(p.id) ?? [])].sort((a, b) => (a.fechaIngreso ?? '').localeCompare(b.fechaIngreso ?? ''));
+    if (!lista.length) return [p];
+    return lista.map((x) => ({ ...p, fechaIngreso: x.fechaIngreso, fechaSalida: x.fechaSalida, motivoSalidaId: x.motivoSalidaId, activo: p.activo && x.fechaSalida === null }));
+  });
 }

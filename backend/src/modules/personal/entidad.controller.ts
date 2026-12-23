@@ -291,8 +291,7 @@ export class EntidadController {
   }
 
   // FICHA PERSONAL (datos editables desde la app — teléfono, dirección,
-  // contacto de emergencia, etc. — fuente de la verdad del .json que se
-  // crea/actualiza en la carpeta del guardia al sincronizar Drive).
+  // contacto de emergencia, etc. — la base de datos es la fuente de la verdad).
 
   @Get('guardia-ficha')
   @Section('RRHH', 'view')

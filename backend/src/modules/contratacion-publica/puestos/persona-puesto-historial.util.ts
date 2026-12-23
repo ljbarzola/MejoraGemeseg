@@ -24,6 +24,11 @@ export interface FilaHistorialPuesto {
   origen: string;
   /** Id del puesto del catálogo; null en los puestos pasados anotados a mano que ya no existen. */
   puestoId: number | null;
+  /**
+   * Solo importa si `hasta` es null: false = la fila quedó abierta pero la persona YA NO tiene ese puesto asignado hoy (se quitó
+   * sin cerrar la fila, o se cargó así). La pantalla no debe decir «Sigue en el puesto» en ese caso.
+   */
+  vigente?: boolean;
 }
 
 /** Abre una fila (entidad, contrato y puesto de hoy) por cada clave que aún no tenga una abierta en ese puesto. */
@@ -92,11 +97,13 @@ export async function listarHistorialPuestos(
 ): Promise<FilaHistorialPuesto[]> {
   const claves = [...new Set(p.claves.map((c) => c.trim()).filter(Boolean))];
   return db.$queryRaw<FilaHistorialPuesto[]>`
-    SELECT "id", "entidad", "contrato", "puesto", to_char("desde", 'YYYY-MM-DD') AS "desde", to_char("hasta", 'YYYY-MM-DD') AS "hasta",
-           "desdeAproximado", "origen", "puestoId"
-      FROM "PersonaPuestoHistorial"
-     WHERE "companyId" = ${p.companyId} AND ("opGuardiaId" = ${p.personaId} OR "clave" = ANY(${claves}::text[]))
-     ORDER BY ("hasta" IS NULL) DESC, COALESCE("hasta", "desde") DESC, "desde" DESC, "id" DESC`;
+    SELECT h."id", h."entidad", h."contrato", h."puesto", to_char(h."desde", 'YYYY-MM-DD') AS "desde", to_char(h."hasta", 'YYYY-MM-DD') AS "hasta",
+           h."desdeAproximado", h."origen", h."puestoId",
+           (h."hasta" IS NOT NULL OR EXISTS (
+              SELECT 1 FROM "CPPuestoGuardia" pg WHERE pg."puestoId" = h."puestoId" AND pg."cedula" = ANY(${claves}::text[]))) AS "vigente"
+      FROM "PersonaPuestoHistorial" h
+     WHERE h."companyId" = ${p.companyId} AND (h."opGuardiaId" = ${p.personaId} OR h."clave" = ANY(${claves}::text[]))
+     ORDER BY (h."hasta" IS NULL) DESC, COALESCE(h."hasta", h."desde") DESC, h."desde" DESC, h."id" DESC`;
 }
 
 // ───────────────────── Fechas del pasado: validaciones y cambios a mano (2026-12-14) ─────────────────────

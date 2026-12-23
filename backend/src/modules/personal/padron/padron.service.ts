@@ -385,6 +385,8 @@ export class PadronService implements OnModuleInit {
           nombres: p.nombres,
           nombreSeparadoExacto: p.nombreSeparadoExacto,
           cedula: p.clave,
+          // Cédula de verdad (la clave de arriba puede ser interna «ID-…»): es la que se muestra y por la que se busca.
+          cedulaReal: p.cedula,
           lastSyncAt: p.carpeta.leidaEn ?? edf?.lastSyncAt ?? null,
           sinCarpeta: !(edf?.folderId || p.carpeta.folderId),
           fechaIngreso: p.fechaIngreso,

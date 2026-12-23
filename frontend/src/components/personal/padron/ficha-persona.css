@@ -119,6 +119,15 @@
 @media (max-width: 760px) {
   .ficha-formacion, .ficha-reent, .ficha-docs ul { grid-template-columns: 1fr; }
   .ficha-alertas { display: none; }
-  .ficha-nav { overflow-x: auto; }
+  /* Las pestañas de la ficha van en UNA línea que se desliza de lado (ocupaban 4 líneas); la activa se mantiene a la vista. */
+  .ficha-nav { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; gap: 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .ficha-nav::-webkit-scrollbar { display: none; }
+  .ficha-nav button { padding: 6px 12px; flex: 0 0 auto; white-space: nowrap; }
+  /* El nombre completo, en dos líneas si hace falta (antes terminaba en «ACEVEDO ZAMBRA…»). */
+  .ficha-cabecera-datos h4 { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 }
 .ficha-bloque-n { font-weight: 400; margin-top: 2px; line-height: 1.3; }
+
+/* Dato escrito que el servidor rechazaría (p. ej. cédula con el dígito verificador mal): borde rojo y el motivo debajo, al salir del campo. */
+.form-group input[aria-invalid="true"] { border-color: #c53030; background: #fff8f8; }
+.ficha-error-campo { font-size: 0.75rem; color: #c53030; font-weight: 600; line-height: 1.3; }

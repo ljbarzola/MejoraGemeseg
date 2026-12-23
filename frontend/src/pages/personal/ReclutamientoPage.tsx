@@ -1,10 +1,16 @@
-import { useState, useEffect, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
 import { buildDriveFolderLink } from '../../utils/driveLink';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { getUser } from '../../services/auth.service';
 import CopyLinkButton from '../../components/common/CopyLinkButton';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PromptDialog from '../../components/common/PromptDialog';
+import DateInput from '../../components/common/DateInput';
+import PageTabs from '../../components/common/PageTabs';
+import { fechaDia } from '../../components/personal/padron/fechas';
+import { useEsCelular } from '../../hooks/useEsCelular';
+import '../../styles/lista-tarjetas.css';
 import {
   
   RefreshCw,
@@ -18,6 +24,8 @@ import {
   FileText,
   AlertTriangle,
   UserCheck,
+  UserX,
+  RotateCcw,
   Sparkles,
   Lock,
   Trash2,
@@ -31,6 +39,11 @@ import {
   updateJobPosition,
   duplicateJobPosition,
   syncReclutamientoCandidates,
+  getCandidatosGuardados,
+  getCandidatosDescartados,
+  descartarCandidato,
+  reactivarCandidato,
+  type CandidatoDescartadoInfo,
   syncJobPositionsFromDrive,
   getDriveConfig,
   getDocumentReviews,
@@ -42,6 +55,7 @@ import {
   type RevisionArchivos,
 } from '../../services/personal.service';
 import { usePerm } from '../../contexts/PermissionsContext';
+import { plural } from '../../components/personal/dashboard/util';
 import DocumentReviewModal from '../../components/personal/DocumentReviewModal';
 // Lazy a propósito: este modal arrastra pdfjs-dist (~370 kB) y solo se abre
 // para los postulantes que entregaron todo en un archivo. Importado de forma
@@ -56,6 +70,9 @@ import { REVIEW_COLORS } from '../../components/personal/reviewStatus';
 import { cedulaVisible, validarDatosPostulacion, valorCampoPostulacion } from '../../utils/postulacionValidacion';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 
 interface CampoRequerido {
@@ -84,7 +101,20 @@ const CAMPO_TIPOS: { value: string; label: string }[] = [
 const campoTipoLabel = (tipo?: string) => CAMPO_TIPOS.find((t) => t.value === tipo)?.label || 'Texto';
 
 const ARCHIVO_EXTENSIONES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
-const FORMATOS_POR_DEFECTO_PORTAL = '.pdf, .doc, .docx, .xls, .xlsx, .jpg, .jpeg, .png';
+// Tabla de candidatos: el nombre va siempre primero y «Acciones» al final; el resto cada persona lo muestra, oculta, ordena y ensancha desde «Columnas».
+const CLAVE_TABLA_CANDIDATOS = 'reclutamiento-candidatos';
+const COLUMNAS_CANDIDATOS = [
+  { key: 'cedula', label: 'Cédula' },
+  { key: 'puesto', label: 'Vacante' },
+  { key: 'documentos', label: 'Documentos' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'siguiente', label: 'Qué sigue' },
+];
+// Por defecto se ve lo que decide el siguiente paso; «Documentos» (la barra de avance) se activa desde «Columnas».
+const COLUMNAS_CANDIDATOS_POR_DEFECTO = ['cedula', 'puesto', 'estado', 'siguiente'];
+const ANCHO_COLUMNA_CANDIDATOS: Record<string, number> = { cedula: 120, puesto: 220, documentos: 160, estado: 180, siguiente: 240 };
+
+const FORMATOS_POR_DEFECTO = 'PDF, Word, Excel, JPG y PNG';
 
 // Apellidos va primero porque es el orden en que se arma el nombre de la
 // carpeta ("Apellidos Nombres", ver nombre-persona.util en el backend).
@@ -104,7 +134,7 @@ const DEFAULT_CAMPOS: CampoRequerido[] = [
 //
 // La Cédula ya NO está bloqueada: es un campo normal como Celular o Email.
 // Sigue siendo la llave que une postulación ↔ ficha ↔ cumplimiento, pero
-// viaja dentro de candidato.json, no en el nombre de la carpeta.
+// viaja en la postulación, no en el nombre de la carpeta.
 const NOMBRES_KEY = 'nombres';
 const APELLIDOS_KEY = 'apellidos';
 
@@ -227,7 +257,7 @@ interface Candidate {
   email?: string;
   documentosRechazados: number;
   documentosPendientesRevision: number;
-  slots?: { nombre: string; obligatorio: boolean; driveFileId: string | null; nombreEnJson?: string | null }[];
+  slots?: { nombre: string; obligatorio: boolean; driveFileId: string | null; nombreDeclarado?: string | null }[];
   alertaCedula?: string | null;
 }
 
@@ -370,6 +400,44 @@ function leerUltimaSincronizacion(): string | null {
   }
 }
 
+/** Siguiente paso de un candidato, en una frase corta. */
+function siguientePaso(c: Candidate): { texto: string; color: string } {
+  const pedidos = c.archivosRequeridos || [];
+  if (pedidos.length === 0) return { texto: 'No se piden documentos: ya se puede contratar', color: '#276749' };
+  if (c.documentosRechazados > 0) return { texto: `Pedirle de nuevo ${plural(c.documentosRechazados, 'documento', 'documentos')}`, color: '#c53030' };
+  const slots = c.slots || [];
+  const faltan = slots.length
+    ? slots.filter((s) => s.obligatorio && !s.driveFileId).length
+    : Math.max(0, pedidos.filter((r) => r.obligatorio !== false).length - c.archivosSubidosCount);
+  if (faltan > 0) return { texto: `Esperar sus documentos (faltan ${faltan})`, color: '#975a16' };
+  if (c.documentosPendientesRevision > 0) return { texto: `Revisar ${plural(c.documentosPendientesRevision, 'documento subido', 'documentos subidos')}`, color: '#2b6cb0' };
+  if (c.completitudPercent === 100) return { texto: 'Listo para contratar', color: '#276749' };
+  return { texto: 'Revisar el expediente', color: '#4a5568' };
+}
+
+function EstadoCandidato({ c, descartado }: { c: Candidate; descartado?: boolean }) {
+  if (descartado) return <span className="status-badge" style={{ background: '#e2e8f0', color: '#4a5568' }}>Descartado</span>;
+  // Documentos obligatorios que todavía no ha subido.
+  const faltan = (c.slots || []).filter((s) => s.obligatorio && !s.driveFileId).length;
+  if (c.documentosRechazados > 0) {
+    return (
+      <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+        <AlertTriangle size={12} /> {c.documentosRechazados} rechazado{c.documentosRechazados > 1 ? 's' : ''}
+      </span>
+    );
+  }
+  if (c.documentosPendientesRevision > 0) {
+    return <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>Revisar {c.documentosPendientesRevision}{faltan > 0 ? ` · faltan ${faltan}` : ''}</span>;
+  }
+  if ((c.archivosRequeridos || []).length === 0) {
+    return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>No requiere documentos</span>;
+  }
+  if (c.completitudPercent === 100) {
+    return <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Completo</span>;
+  }
+  return <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Faltan documentos</span>;
+}
+
 function guardarCandidatos(lista: Candidate[]) {
   try {
     localStorage.setItem(cacheKey('candidatos'), JSON.stringify(lista));
@@ -391,7 +459,6 @@ function aplicarRevisiones(
     : reqs.map((req) => {
         const file = candidato.archivosSubidosList.find(
           (f) =>
-            !f.name.toLowerCase().endsWith('.json') &&
             f.name.toLowerCase().includes(req.nombre.toLowerCase()),
         );
         return {
@@ -400,7 +467,8 @@ function aplicarRevisiones(
           driveFileId: file?.id ?? null,
         };
       });
-  if (slots.length === 0) return candidato;
+  // Sin documentos pedidos no hay nada que contar: el número siempre sale de la lista real, no de un total guardado.
+  if (slots.length === 0) return { ...candidato, archivosRequeridosCount: 0 };
   let rechazados = 0;
   let pendientes = 0;
   let aprobadosObligatorios = 0;
@@ -428,6 +496,33 @@ function aplicarRevisiones(
   };
 }
 
+/**
+ * La lista de documentos del expediente SIEMPRE sale de la vacante a la que postuló (la que está en la pestaña Vacantes), no de la
+ * copia que el candidato trae guardada de la última sincronización: si la vacante cambió después (o la copia es vieja), «faltan»,
+ * el porcentaje y «Listo para contratar» se calculaban sobre otros documentos. Si la vacante ya no existe se deja la copia.
+ * Los archivos que el candidato ya subió se conservan por nombre; las revisiones se aplican al abrir el expediente.
+ */
+function alinearConVacante(c: Candidate, vacantes: JobPosition[]): Candidate {
+  const vacante = vacantes.find((v) => v.puesto === c.puestoAplicado);
+  if (!vacante) return c;
+  const pedidos = vacante.archivosRequeridos || [];
+  const actuales = c.archivosRequeridos || [];
+  const igual = pedidos.length === actuales.length && pedidos.every((r, i) => r.nombre === actuales[i].nombre && (r.obligatorio !== false) === (actuales[i].obligatorio !== false));
+  if (igual) return c;
+  const base: Candidate = { ...c, archivosRequeridos: pedidos, camposRequeridos: c.camposRequeridos };
+  if (pedidos.length === 0) {
+    return { ...base, slots: [], archivosRequeridosCount: 0, archivosSubidosCount: 0, completitudPercent: 100, documentosRechazados: 0, documentosPendientesRevision: 0 };
+  }
+  const slots = pedidos.map((req) => {
+    const previo = (c.slots || []).find((s) => s.nombre === req.nombre);
+    const archivo = previo?.driveFileId
+      ? c.archivosSubidosList.find((f) => f.id === previo.driveFileId)
+      : c.archivosSubidosList.find((f) => f.name.toLowerCase().includes(req.nombre.toLowerCase()));
+    return { nombre: req.nombre, obligatorio: req.obligatorio !== false, driveFileId: archivo?.id ?? null, nombreDeclarado: previo?.nombreDeclarado ?? null };
+  });
+  return aplicarRevisiones({ ...base, slots }, []);
+}
+
 function documentosQueImpidenContratar(
   candidato: Candidate,
   reviews: { driveFileId?: string | null; status: string }[],
@@ -440,7 +535,6 @@ function documentosQueImpidenContratar(
       ? candidato.archivosSubidosList.find((f) => f.id === slot.driveFileId)
       : candidato.archivosSubidosList.find(
           (f) =>
-            !f.name.toLowerCase().endsWith('.json') &&
             f.name.toLowerCase().includes(req.nombre.toLowerCase()),
         );
     if (!file) {
@@ -480,6 +574,18 @@ export default function ReclutamientoPage() {
   const [hasSynced, setHasSynced] = useState(() => leerUltimaSincronizacion() !== null);
   const [search, setSearch] = useState('');
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
+  // Candidatos descartados por RRHH (por id de carpeta): solo una marca con su motivo; no toca Drive ni envía correos.
+  const [descartados, setDescartados] = useState<Record<string, CandidatoDescartadoInfo>>({});
+  const [verDescartados, setVerDescartados] = useState(false);
+  const [pidiendoMotivoDescarte, setPidiendoMotivoDescarte] = useState(false);
+  const [guardandoDescarte, setGuardandoDescarte] = useState(false);
+  const [errorDescarte, setErrorDescarte] = useState('');
+  const [confirmandoEstadoVacante, setConfirmandoEstadoVacante] = useState<JobPosition | null>(null);
+  // Pestaña activa: los candidatos son el trabajo diario, así que van primero.
+  const [vista, setVista] = useState<'candidatos' | 'vacantes'>('candidatos');
+  const esCelular = useEsCelular();
+  const [confirmandoDescartarPuesto, setConfirmandoDescartarPuesto] = useState(false);
+  const [confirmandoDescartarDatos, setConfirmandoDescartarDatos] = useState<'cerrar' | 'cancelar' | null>(null);
 
   const [showPuestoModal, setShowPuestoModal] = useState(false);
   const [editingPosition, setEditingPosition] = useState<JobPosition | null>(null);
@@ -492,7 +598,7 @@ export default function ReclutamientoPage() {
   const [rejectTarget, setRejectTarget] = useState<{ driveFileId: string; label: string; fileName?: string } | null>(null);
   const [reviewError, setReviewError] = useState('');
 
-  // Formulario de datos del postulante (candidato.json), editado desde el
+  // Formulario de datos del postulante, editado desde el
   // "Expediente del Candidato".
   const [editingDatos, setEditingDatos] = useState(false);
   const [datosForm, setDatosForm] = useState<Record<string, string>>({});
@@ -503,6 +609,9 @@ export default function ReclutamientoPage() {
   // Asignar) y ya no vuelve a aparecer en esta lista. Ver DriveService.contratarCandidato.
   const [contratando, setContratando] = useState(false);
   const [contratarError, setContratarError] = useState('');
+  // Documentos obligatorios que faltan, en lista corta (en vez de un párrafo rojo que ocupaba toda la pantalla).
+  const [contratarMotivos, setContratarMotivos] = useState<string[]>([]);
+  const [verTodosMotivos, setVerTodosMotivos] = useState(false);
   const [confirmandoContratar, setConfirmandoContratar] = useState(false);
   const contratarErrorRef = useRef<HTMLDivElement>(null);
 
@@ -511,10 +620,10 @@ export default function ReclutamientoPage() {
   // un error que se pinta arriba del todo queda fuera de vista. Se hace
   // scrollIntoView cada vez que aparece un error nuevo.
   useEffect(() => {
-    if (contratarError) {
+    if (contratarError || contratarMotivos.length > 0) {
       contratarErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [contratarError]);
+  }, [contratarError, contratarMotivos]);
 
   // Revisión con IA de un PDF del postulante. No está limitado al caso
   // modoSubida='archivo_unico' (ese es solo el aviso destacado, el caso más
@@ -596,7 +705,7 @@ export default function ReclutamientoPage() {
       // No se borra la lista actual: es la última que sí se sincronizó con
       // éxito (de esta visita o de una anterior, vía caché) — un fallo
       // pasajero de Drive no debería dejar la pantalla vacía de golpe.
-      setSyncError(err.response?.data?.message || 'No se pudo sincronizar con Google Drive.');
+      setSyncError(err.response?.data?.message || 'No se pudo actualizar la lista. Inténtalo de nuevo en unos minutos.');
     } finally {
       setSyncing(false);
       setHasSynced(true);
@@ -608,6 +717,23 @@ export default function ReclutamientoPage() {
   // no gastar cuota de la API de Drive en cada visita a la página.
   useEffect(() => {
     loadPositions();
+    // La última lista sincronizada vive también en el servidor: así no se pierde al recargar, al cambiar de navegador o si la caché
+    // del navegador se llena. Se usa solo si es más reciente que la que ya hay en pantalla (la lista se reemplaza entera: no duplica).
+    getCandidatosGuardados()
+      .then((g) => {
+        if (!g || !Array.isArray(g.candidatos)) return;
+        const local = leerUltimaSincronizacion();
+        if (local && new Date(local).getTime() >= new Date(g.sincronizadoEn).getTime()) return;
+        setCandidatos(g.candidatos as Candidate[]);
+        setUltimaSincronizacion(g.sincronizadoEn);
+        setHasSynced(true);
+        guardarCandidatos(g.candidatos as Candidate[]);
+        try { localStorage.setItem(cacheKey('ultima_sincronizacion'), g.sincronizadoEn); } catch { /* sin caché local: la sesión sigue */ }
+      })
+      .catch(() => {});
+    getCandidatosDescartados()
+      .then((lista) => setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d]))))
+      .catch(() => {});
     getDriveConfig('RECLUTAMIENTO')
       .then((data) => {
         if (data?.driveFolderId) {
@@ -621,7 +747,7 @@ export default function ReclutamientoPage() {
     e.preventDefault();
     setPuestoError('');
     if (!nuevoPuesto.trim()) {
-      setPuestoError('El nombre del puesto es obligatorio.');
+      setPuestoError('El nombre de la vacante es obligatorio.');
       return;
     }
 
@@ -639,7 +765,7 @@ export default function ReclutamientoPage() {
       resetForm();
       loadPositions();
     } catch (err: any) {
-      setPuestoError(err.response?.data?.message || 'Error al guardar el puesto.');
+      setPuestoError(err.response?.data?.message || 'No se pudo guardar la vacante. Inténtalo de nuevo.');
     } finally {
       setSavingPuesto(false);
     }
@@ -650,7 +776,7 @@ export default function ReclutamientoPage() {
     setPuestoError('');
     if (!editingPosition) return;
     if (!nuevoPuesto.trim()) {
-      setPuestoError('El nombre del puesto es obligatorio.');
+      setPuestoError('El nombre de la vacante es obligatorio.');
       return;
     }
 
@@ -670,10 +796,24 @@ export default function ReclutamientoPage() {
       loadPositions();
       if (result?.driveWarning) setSyncError(result.driveWarning);
     } catch (err: any) {
-      setPuestoError(err.response?.data?.message || 'Error al actualizar el puesto.');
+      setPuestoError(err.response?.data?.message || 'No se pudo actualizar la vacante. Inténtalo de nuevo.');
     } finally {
       setSavingPuesto(false);
     }
+  };
+
+  // ¿Hay algo escrito en la ventana de la vacante que todavía no se guardó? Se compara con cómo estaba al abrirla.
+  const fotoFormulario = (v: { puesto: string; descripcion: string; campos: CampoRequerido[]; archivos: ArchivoRequerido[]; estado: string; tipo: string }) => JSON.stringify(v);
+  const puestoSucio = showPuestoModal && fotoFormulario({
+    puesto: nuevoPuesto.trim(), descripcion: nuevaDescripcion.trim(), campos: camposList, archivos: archivosList, estado: nuevoEstado, tipo: nuevoTipoContratacion,
+  }) + nuevoCampoNombre.trim() + nuevoArchivoNombre.trim() !== fotoFormulario(editingPosition
+    ? { puesto: editingPosition.puesto.trim(), descripcion: (editingPosition.descripcion || '').trim(), campos: editingPosition.camposRequeridos || [], archivos: editingPosition.archivosRequeridos || [], estado: editingPosition.estado || 'ABIERTA', tipo: editingPosition.tipoContratacion || 'GUARDIA' }
+    : { puesto: '', descripcion: '', campos: DEFAULT_CAMPOS, archivos: DEFAULT_ARCHIVOS, estado: 'ABIERTA', tipo: 'GUARDIA' });
+  const cerrarPuesto = () => { setConfirmandoDescartarPuesto(false); setShowPuestoModal(false); setEditingPosition(null); resetForm(); };
+  const intentarCerrarPuesto = () => {
+    if (savingPuesto) return;
+    if (puestoSucio) setConfirmandoDescartarPuesto(true);
+    else cerrarPuesto();
   };
 
   const openEditModal = (p: JobPosition) => {
@@ -804,6 +944,8 @@ export default function ReclutamientoPage() {
     setNuevoArchivoExts((prev) => (prev.includes(ext) ? prev.filter((e) => e !== ext) : [...prev, ext]));
   };
 
+  const pedirCambioEstadoVacante = (p: JobPosition) => setConfirmandoEstadoVacante(p);
+
   const handleToggleEstado = async (p: JobPosition) => {
     const nuevo = p.estado === 'CERRADA' ? 'ABIERTA' : 'CERRADA';
     setEstadoVacanteError('');
@@ -866,7 +1008,7 @@ export default function ReclutamientoPage() {
   // Postulantes ya sincronizados que apuntan a esta vacante, para avisar en el
   // diálogo. Solo cuenta lo que se trajo en la última sincronización.
   const contarCandidatosDe = (vacante: JobPosition) =>
-    candidatos.filter((c) => c.puestoAplicado === vacante.puesto).length;
+    candidatosAlineados.filter((c) => c.puestoAplicado === vacante.puesto).length;
 
   const openCandidateModal = (c: Candidate) => {
     setSelectedCandidate(c);
@@ -874,7 +1016,11 @@ export default function ReclutamientoPage() {
     setReviewError('');
     setLoadingReviews(true);
     getDocumentReviews(c.cedula)
-      .then((reviews: any[]) => setCandidateReviews(reviews || []))
+      .then((reviews: any[]) => {
+        setCandidateReviews(reviews || []);
+        // Con las revisiones ya conocidas, los números del expediente (faltan, % y «Listo») salen de la lista de la vacante.
+        setSelectedCandidate((prev) => (prev && prev.id === c.id ? aplicarRevisiones(prev, reviews || []) : prev));
+      })
       .catch(() => setCandidateReviews([]))
       .finally(() => setLoadingReviews(false));
     obtenerRevisionArchivos(c.id)
@@ -889,6 +1035,8 @@ export default function ReclutamientoPage() {
     setEditingDatos(false);
     setDatosError('');
     setContratarError('');
+    setContratarMotivos([]);
+    setVerTodosMotivos(false);
     setShowAnalisisModal(false);
     setAnalisisDriveFileId(undefined);
     setShowRevisionModal(false);
@@ -906,7 +1054,7 @@ export default function ReclutamientoPage() {
       setRejectTarget(null);
       setCandidatos((prev) => {
         const next = prev.map((c) =>
-          c.id === selectedCandidate.id ? aplicarRevisiones(c, reviews || []) : c,
+          c.id === selectedCandidate.id ? aplicarRevisiones(alinearConVacante(c, puestos), reviews || []) : c,
         );
         guardarCandidatos(next);
         return next;
@@ -929,7 +1077,7 @@ export default function ReclutamientoPage() {
         setCandidatos(candRes.candidatos);
         setUltimaSincronizacion(guardarCacheSincronizacion(candRes.candidatos));
         setSelectedCandidate((prev) =>
-          prev ? candRes.candidatos.find((c: Candidate) => c.id === prev.id) || prev : prev,
+          prev ? alinearConVacante(candRes.candidatos.find((c: Candidate) => c.id === prev.id) || prev, puestos) : prev,
         );
       }
     } catch {
@@ -938,22 +1086,60 @@ export default function ReclutamientoPage() {
     }
   };
 
+  const pasoDe = (c: Candidate) => {
+    const d = descartados[c.id];
+    return d ? { texto: `Descartado: ${d.motivo}`, color: '#718096' } : siguientePaso(c);
+  };
+
+  // «Descartar» solo anota el motivo: no toca la carpeta de Drive ni envía correos.
+  const descartar = async (c: Candidate, motivo: string) => {
+    setGuardandoDescarte(true);
+    setErrorDescarte('');
+    try {
+      const lista = await descartarCandidato(c.id, motivo);
+      setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d])));
+      setPidiendoMotivoDescarte(false);
+      setContratarError('');
+      setContratarMotivos([]);
+    } catch (err: any) {
+      setPidiendoMotivoDescarte(false);
+      setErrorDescarte(err.response?.data?.message || 'No se pudo descartar al candidato. Inténtalo de nuevo.');
+    } finally {
+      setGuardandoDescarte(false);
+    }
+  };
+
+  const reactivar = async (c: Candidate) => {
+    setGuardandoDescarte(true);
+    setErrorDescarte('');
+    try {
+      const lista = await reactivarCandidato(c.id);
+      setDescartados(Object.fromEntries(lista.map((d) => [d.candidatoId, d])));
+    } catch (err: any) {
+      setErrorDescarte(err.response?.data?.message || 'No se pudo reactivar al candidato. Inténtalo de nuevo.');
+    } finally {
+      setGuardandoDescarte(false);
+    }
+  };
+
   // Mueve la carpeta del postulante a Guardias (Sin Asignar) y sincroniza de
   // inmediato — al terminar, ya no aparece en esta lista.
   const handleContratar = () => {
     if (!selectedCandidate) return;
     if (loadingReviews) {
+      setContratarMotivos([]);
       setContratarError('Espera a que carguen las revisiones de los documentos.');
       return;
     }
     const motivos = documentosQueImpidenContratar(selectedCandidate, candidateReviews);
     if (motivos.length > 0) {
-      setContratarError(
-        `No se puede contratar mientras haya documentos obligatorios pendientes o rechazados: ${motivos.join('; ')}.`,
-      );
+      setContratarError('');
+      setVerTodosMotivos(false);
+      setContratarMotivos(motivos);
       return;
     }
     setContratarError('');
+    setContratarMotivos([]);
     setConfirmandoContratar(true);
   };
 
@@ -963,6 +1149,7 @@ export default function ReclutamientoPage() {
     setConfirmandoContratar(false);
     setContratando(true);
     setContratarError('');
+    setContratarMotivos([]);
     try {
       await contratarCandidato(contratadoId);
       closeCandidateModal();
@@ -989,7 +1176,7 @@ export default function ReclutamientoPage() {
   };
 
   // Valor a mostrar/precargar para un campoRequerido: primero lo ya guardado
-  // en datosFormulario (candidato.json); si aún no existe, se apoya en los
+  // en datosFormulario; si aún no existe, se apoya en los
   // datos ya inferidos del candidato (nombre/cédula/teléfono/email) para no
   // hacer retipear a RRHH lo que ya se conoce.
   const getCampoValor = (candidate: Candidate, campo: CampoRequerido): string => {
@@ -1001,6 +1188,19 @@ export default function ReclutamientoPage() {
     if (key.includes('teléfono') || key.includes('telefono') || key.includes('celular')) return candidate.telefono || '';
     if (key.includes('correo') || key.includes('email')) return candidate.email || '';
     return '';
+  };
+
+  // ¿Se cambió algo en «Editar» datos del postulante sin guardar?
+  const datosSucios = editingDatos && !!selectedCandidate
+    && (selectedCandidate.camposRequeridos || []).some((campo) => (datosForm[campo.nombre] || '') !== getCampoValor(selectedCandidate, campo));
+  const intentarCerrarCandidato = () => {
+    if (savingDatos || contratando) return;
+    if (datosSucios) setConfirmandoDescartarDatos('cerrar');
+    else closeCandidateModal();
+  };
+  const intentarCancelarEdicion = () => {
+    if (datosSucios) setConfirmandoDescartarDatos('cancelar');
+    else setEditingDatos(false);
   };
 
   const openDatosEditor = () => {
@@ -1036,18 +1236,23 @@ export default function ReclutamientoPage() {
 
   // Los filtros viven en la cabecera de cada columna de «Candidatos postulados» (useColumnFilters);
   // el buscador general se suma después.
-  const cf = useColumnFilters<Candidate>(candidatos, [
+  // Cada candidato se ve con los documentos que pide SU vacante de ahora (ver alinearConVacante).
+  const candidatosAlineados = useMemo(() => candidatos.map((c) => alinearConVacante(c, puestos)), [candidatos, puestos]);
+  const candidatosActivos = useMemo(() => candidatosAlineados.filter((c) => !descartados[c.id]), [candidatosAlineados, descartados]);
+  const candidatosDescartados = useMemo(() => candidatosAlineados.filter((c) => !!descartados[c.id]), [candidatosAlineados, descartados]);
+  const candidatosVista = verDescartados ? candidatosDescartados : candidatosActivos;
+  const cf = useColumnFilters<Candidate>(candidatosVista, [
     { key: 'candidato', etiqueta: 'Candidato', tipo: 'texto', getValue: (c) => c.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
-    { key: 'puesto', etiqueta: 'Puesto aplicado', tipo: 'valores', vacio: 'Sin puesto', getValues: (c) => c.puestoAplicado },
-    { key: 'documentos', etiqueta: 'Documentos (% completo)', tipo: 'numero', getValue: (c) => c.completitudPercent, formato: (n) => `${n}%` },
+    { key: 'puesto', etiqueta: 'Vacante', tipo: 'valores', vacio: 'Sin vacante', getValues: (c) => c.puestoAplicado },
+    { key: 'documentos', etiqueta: 'Documentos (% completo)', tipo: 'numero', getValue: (c) => (c.archivosRequeridosCount ? c.completitudPercent : 100), formato: (n) => `${n}%` },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['RECHAZADOS', 'POR_REVISAR', 'COMPLETO', 'SIN_ESTADO'],
       getValues: (c) => (
         c.documentosRechazados > 0 ? { valor: 'RECHAZADOS', etiqueta: 'Con rechazados' }
           : c.documentosPendientesRevision > 0 ? { valor: 'POR_REVISAR', etiqueta: 'Por revisar' }
             : c.completitudPercent === 100 ? { valor: 'COMPLETO', etiqueta: 'Completo' }
-              : { valor: 'SIN_ESTADO', etiqueta: 'Sin novedad (—)' }
+              : { valor: 'SIN_ESTADO', etiqueta: 'Faltan documentos' }
       ),
     },
   ]);
@@ -1058,6 +1263,9 @@ export default function ReclutamientoPage() {
       c.puestoAplicado.toLowerCase().includes(search.toLowerCase())
   );
   const hayFiltrosCandidatos = search.trim() !== '' || cf.hayFiltros;
+  const columnPrefsCand = useColumnPreferences(CLAVE_TABLA_CANDIDATOS, COLUMNAS_CANDIDATOS_POR_DEFECTO);
+  const columnasCand = columnPrefsCand.visible.filter((k) => COLUMNAS_CANDIDATOS.some((c) => c.key === k));
+  const tablaCandRef = useResizableColumns(CLAVE_TABLA_CANDIDATOS, ['candidato', ...columnasCand, 'acciones']);
   const limpiarCandidatos = () => { setSearch(''); cf.limpiar(); };
 
   const vacantesAbiertas = puestos.filter((p) => p.estado !== 'CERRADA');
@@ -1107,11 +1315,22 @@ export default function ReclutamientoPage() {
         <div ref={estadoVacanteErrorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{estadoVacanteError}</div>
       )}
 
+      <PageTabs
+        label="Candidatos y vacantes"
+        value={vista}
+        onChange={setVista}
+        tabs={[
+          { key: 'candidatos', label: `Candidatos (${candidatosActivos.length})`, icon: Users },
+          { key: 'vacantes', label: `Vacantes (${vacantesAbiertas.length})`, icon: Pin, title: 'Vacantes abiertas' },
+        ]}
+      />
+
       {/* SECTION 1: VACANTES / PUESTOS DE TRABAJO */}
+      {vista === 'vacantes' && (
       <div className="admin-section" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
-            <Pin size={16} /> Vacantes Creadas ({visiblePuestos.length})
+            <Pin size={16} /> {mostrarCerradas ? 'Todas las vacantes' : 'Vacantes abiertas'} ({visiblePuestos.length})
           </h2>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             {vacantesCerradas.length > 0 && (
@@ -1128,7 +1347,7 @@ export default function ReclutamientoPage() {
               style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }}
               onClick={() => { resetForm(); setEditingPosition(null); setShowPuestoModal(true); }}
             >
-              <Plus size={15} /> Nueva Vacante
+              <Plus size={15} /> Nueva vacante
             </button>
           </div>
         </div>
@@ -1142,7 +1361,7 @@ export default function ReclutamientoPage() {
         ) : visiblePuestos.length === 0 ? (
           <div className="empty-state">
             {puestos.length === 0 ? (
-              <>No hay puestos creados. Haz clic en <strong>"+ Nueva Vacante"</strong> para publicar uno.</>
+              <>Todavía no hay vacantes. Haz clic en <strong>«Nueva vacante»</strong> para crear la primera.</>
             ) : (
               'No hay vacantes abiertas. Activa "Mostrar cerradas" para ver las anteriores.'
             )}
@@ -1168,8 +1387,8 @@ export default function ReclutamientoPage() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div style={{ fontWeight: 800, fontSize: '1rem', color: 'var(--azul-oscuro)' }}>{p.puesto}</div>
                       <button
-                        onClick={() => handleToggleEstado(p)}
-                        title="Clic para cambiar el estado"
+                        onClick={() => pedirCambioEstadoVacante(p)}
+                        title={p.estado === 'CERRADA' ? 'Reabrir la vacante' : 'Cerrar la vacante'}
                         className="status-badge"
                         style={{
                           border: 'none', cursor: 'pointer', fontFamily: 'inherit',
@@ -1213,34 +1432,53 @@ export default function ReclutamientoPage() {
                       </button>
                     </div>
                   </div>
-                  {p.descripcion && <p style={{ fontSize: '0.82rem', color: '#4a5568', marginBottom: '10px' }}>{p.descripcion}</p>}
+                  {p.descripcion && (
+                    <p
+                      title={p.descripcion}
+                      style={{ fontSize: '0.82rem', color: '#4a5568', margin: '0 0 10px', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', overflowWrap: 'anywhere' }}
+                    >
+                      {p.descripcion}
+                    </p>
+                  )}
 
-                  <div style={{ fontSize: '0.78rem', color: '#718096', marginBottom: '6px' }}>
-                    <strong>Formulario ({p.camposRequeridos?.length || 0}):</strong>{' '}
-                    {p.camposRequeridos?.length
-                      ? p.camposRequeridos.map((c) => `${c.nombre} (${campoTipoLabel(c.tipo)})${c.obligatorio === false ? ' [opcional]' : ''}`).join(', ')
-                      : 'Ninguno'}
-                  </div>
+                  {/* Resumen en una línea; el detalle (campos y archivos) se abre solo si hace falta. */}
                   <div style={{ fontSize: '0.78rem', color: '#718096' }}>
-                    <strong>Archivos Requeridos ({p.archivosRequeridos?.length || 0}):</strong>{' '}
-                    {p.archivosRequeridos?.length
-                      ? p.archivosRequeridos
-                          .map((a) => {
-                            const base = a.extensiones?.length ? `${a.nombre} (${a.extensiones.map((e) => '.' + e).join(', ')})` : a.nombre;
-                            return a.obligatorio === false ? `${base} [opcional]` : base;
-                          })
-                          .join(', ')
-                      : 'Ninguno'}
+                    {plural(contarCandidatosDe(p), 'candidato', 'candidatos')} · {plural(p.camposRequeridos?.length || 0, 'dato del formulario', 'datos del formulario')} · {plural(p.archivosRequeridos?.length || 0, 'documento requerido', 'documentos requeridos')}
+                    {(p.archivosRequeridos?.filter((a) => a.obligatorio !== false).length ?? 0) > 0 && (
+                      <> ({p.archivosRequeridos.filter((a) => a.obligatorio !== false).length} obligatorios)</>
+                    )}
                   </div>
+                  {((p.camposRequeridos?.length || 0) > 0 || (p.archivosRequeridos?.length || 0) > 0) && (
+                    <details style={{ marginTop: '6px', fontSize: '0.78rem', color: '#718096' }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--azul-claro)', fontWeight: 600 }}>Ver detalle</summary>
+                      {p.camposRequeridos?.length > 0 && (
+                        <div style={{ marginTop: '6px', overflowWrap: 'anywhere' }}>
+                          <strong>Formulario:</strong>{' '}
+                          {p.camposRequeridos.map((c) => `${c.nombre} (${campoTipoLabel(c.tipo)})${c.obligatorio === false ? ' [opcional]' : ''}`).join(', ')}
+                        </div>
+                      )}
+                      {p.archivosRequeridos?.length > 0 && (
+                        <div style={{ marginTop: '6px', overflowWrap: 'anywhere' }}>
+                          <strong>Documentos:</strong>{' '}
+                          {p.archivosRequeridos
+                            .map((a) => {
+                              const base = a.extensiones?.length ? `${a.nombre} (${a.extensiones.map((e) => '.' + e).join(', ')})` : a.nombre;
+                              return a.obligatorio === false ? `${base} [opcional]` : base;
+                            })
+                            .join(', ')}
+                        </div>
+                      )}
+                    </details>
+                  )}
                 </div>
 
                 <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', fontSize: '0.7rem', display: 'flex', justifyContent: 'space-between' }}>
                   {p.driveFileId ? (
-                    <span style={{ color: '#a0aec0' }}>Sincronizado con Drive JSON</span>
+                    <span style={{ color: '#718096' }}>Ya está en Drive</span>
                   ) : (
-                    <span style={{ color: '#c53030', fontWeight: 600 }}>⚠ No sincronizado con Drive</span>
+                    <span style={{ color: '#c53030', fontWeight: 600 }}>⚠ Aún no está en Drive: pulsa Sincronizar</span>
                   )}
-                  <span style={{ color: '#a0aec0' }}>{new Date(p.createdAt).toLocaleDateString('es-EC')}</span>
+                  <span style={{ color: '#a0aec0' }}>{fechaDia(p.createdAt)}</span>
                 </div>
               </div>
             ))}
@@ -1248,55 +1486,119 @@ export default function ReclutamientoPage() {
         )}
       </div>
 
+      )}
+
       {/* SECTION 2: CANDIDATOS POSTULADOS */}
+      {vista === 'candidatos' && (
       <div className="admin-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
-            <Users size={16} /> Candidatos Postulados ({hayFiltrosCandidatos ? `${filteredCandidates.length} de ${candidatos.length}` : candidatos.length})
+            <Users size={16} /> {verDescartados ? 'Candidatos descartados' : 'Candidatos postulados'} ({hayFiltrosCandidatos ? `${filteredCandidates.length} de ${candidatosVista.length}` : candidatosVista.length})
           </h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
               type="text"
-              placeholder="Buscar por nombre, cédula o puesto..."
+              placeholder="Buscar por nombre, cédula o vacante..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{ padding: '8px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.85rem', width: '280px' }}
             />
+            {!esCelular && (
+              <ColumnPickerMenu
+                columns={COLUMNAS_CANDIDATOS}
+                visible={columnPrefsCand.visible}
+                pinned={columnPrefsCand.pinned}
+                maxPinned={columnPrefsCand.maxPinned}
+                fixedLabel="Candidato"
+                onApply={(keys, fijas) => columnPrefsCand.set(keys, fijas)}
+              />
+            )}
             <ClearFiltersButton onClear={limpiarCandidatos} disabled={!hayFiltrosCandidatos} />
           </div>
         </div>
 
+        {(candidatosDescartados.length > 0 || verDescartados) && (
+          <div role="group" aria-label="Ver candidatos" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <button type="button" className={verDescartados ? 'btn-secondary cand-btn-chico' : 'auth-btn cand-btn-chico'} aria-pressed={!verDescartados} onClick={() => setVerDescartados(false)}>
+              Activos ({candidatosActivos.length})
+            </button>
+            <button type="button" className={verDescartados ? 'auth-btn cand-btn-chico' : 'btn-secondary cand-btn-chico'} aria-pressed={verDescartados} onClick={() => setVerDescartados(true)}>
+              Descartados ({candidatosDescartados.length})
+            </button>
+          </div>
+        )}
+
         <ChipsFiltros cf={cf} />
 
         {syncing ? (
-          <div className="loading-state">Sincronizando carpetas de candidatos desde Google Drive Reclutamiento...</div>
+          <div className="loading-state">Actualizando la lista de candidatos...</div>
         ) : !hasSynced ? (
           <div className="empty-state" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-            <span>Pulsa "Sincronizar" para traer los candidatos postulados desde Google Drive.</span>
+            <span>Todavía no se han cargado los candidatos. Pulsa «Sincronizar» para traerlos.</span>
             <button className="btn-secondary" onClick={handleSyncAll} disabled={syncing}>
               <RefreshCw size={16} /> Sincronizar ahora
             </button>
           </div>
-        ) : candidatos.length === 0 ? (
+        ) : candidatosVista.length === 0 ? (
           <div className="empty-state">
-            No hay candidatos postulados en la carpeta Reclutamiento de Google Drive.
+            {verDescartados ? 'No hay candidatos descartados.' : 'Todavía no hay candidatos postulados.'}
+          </div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filteredCandidates.length === 0 && (
+              <div className="empty-state">
+                Ningún candidato coincide con la búsqueda.
+                {hayFiltrosCandidatos && <> <button type="button" className="btn-secondary" onClick={limpiarCandidatos} style={{ marginTop: 8 }}>Limpiar</button></>}
+              </div>
+            )}
+            {filteredCandidates.map((c) => {
+              const paso = pasoDe(c);
+              return (
+                <article key={c.id || c.cedula} className="lista-tarjeta">
+                  <div className="lista-tarjeta-cab">
+                    <div className="lista-tarjeta-titulo">
+                      <div className="lista-tarjeta-nombre">{c.nombre}</div>
+                      <div className="lista-tarjeta-sub">
+                        <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</span> · {c.puestoAplicado}
+                      </div>
+                      {c.alertaCedula && <div style={{ fontSize: '0.75rem', color: '#c53030', marginTop: '2px' }}>{c.alertaCedula}</div>}
+                    </div>
+                    <EstadoCandidato c={c} descartado={!!descartados[c.id]} />
+                  </div>
+                  <dl className="lista-tarjeta-datos">
+                    <div className="lista-tarjeta-par"><dt>Documentos</dt><dd>{c.archivosRequeridosCount ? `${c.archivosSubidosCount}/${c.archivosRequeridosCount}` : 'No requiere'}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Qué sigue</dt><dd style={{ color: paso.color, fontWeight: 600 }}>{paso.texto}</dd></div>
+                  </dl>
+                  <div className="lista-tarjeta-acciones">
+                    <button type="button" className="auth-btn" onClick={() => openCandidateModal(c)} style={{ padding: '8px 16px' }}>Ver expediente</button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table
+              className="tasks-table resizable-table cand-tabla"
+              ref={tablaCandRef}
+              data-fijas={columnPrefsCand.fijas}
+              style={{ minWidth: `${220 + columnasCand.reduce((t, k) => t + (ANCHO_COLUMNA_CANDIDATOS[k] ?? 140), 0) + 110}px` }}
+            >
               <thead>
                 <tr>
-                  <th>Candidato<ColumnFilter cf={cf} col="candidato" orden={cf.ordenDe('candidato')} /></th>
-                  <th>Cédula<ColumnFilter cf={cf} col="cedula" orden={cf.ordenDe('cedula')} /></th>
-                  <th>Puesto Aplicado<ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
-                  <th style={{ minWidth: '150px' }}>Documentos<ColumnFilter cf={cf} col="documentos" orden={cf.ordenDe('documentos')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th style={{ width: '220px' }}>Candidato<ColumnFilter cf={cf} col="candidato" orden={cf.ordenDe('candidato')} /></th>
+                  {columnasCand.map((k) => (
+                    <th key={k} style={{ width: `${ANCHO_COLUMNA_CANDIDATOS[k] ?? 140}px` }}>
+                      {COLUMNAS_CANDIDATOS.find((c) => c.key === k)!.label}
+                      {k !== 'siguiente' && <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />}
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '110px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredCandidates.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
+                  <FilaSinResultados columnas={columnasCand.length + 2} mensaje="Ningún candidato coincide con la búsqueda o los filtros." onLimpiar={hayFiltrosCandidatos ? limpiarCandidatos : undefined} />
                 )}
                 {filteredCandidates.map((c) => (
                   <tr key={c.id || c.cedula}>
@@ -1306,45 +1608,39 @@ export default function ReclutamientoPage() {
                         <div style={{ fontSize: '0.72rem', color: '#c53030', marginTop: '2px' }}>{c.alertaCedula}</div>
                       )}
                     </td>
-                    <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>
-                    <td>
-                      <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700 }}>
-                        {c.puestoAplicado}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ flex: 1, background: '#e2e8f0', height: '8px', borderRadius: '4px', overflow: 'hidden', minWidth: '50px' }}>
-                          <div
-                            style={{
-                              width: `${c.completitudPercent}%`,
-                              background: c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
-                              height: '100%',
-                            }}
-                          />
-                        </div>
-                        <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--azul-oscuro)', whiteSpace: 'nowrap' }}>
-                          {c.archivosSubidosCount}/{c.archivosRequeridosCount || '—'}
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      {c.documentosRechazados > 0 ? (
-                        <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <AlertTriangle size={12} /> {c.documentosRechazados} rechazado{c.documentosRechazados > 1 ? 's' : ''}
-                        </span>
-                      ) : c.documentosPendientesRevision > 0 ? (
-                        <span className="status-badge" style={{ background: '#fefcbf', color: '#975a16' }}>
-                          {c.documentosPendientesRevision} por revisar
-                        </span>
-                      ) : c.completitudPercent === 100 ? (
-                        <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>
-                          Completo
-                        </span>
-                      ) : (
-                        <span style={{ color: '#a0aec0', fontSize: '0.78rem' }}>—</span>
-                      )}
-                    </td>
+                    {columnasCand.map((k) => {
+                      switch (k) {
+                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{cedulaVisible(c.cedula)}</td>;
+                        case 'puesto': return (
+                          <td key={k}>
+                            <span style={{ padding: '3px 10px', borderRadius: '6px', border: '1px solid #bfdbfe', color: '#1d4ed8', fontSize: '0.78rem', fontWeight: 700, display: 'inline-block', maxWidth: '100%', overflowWrap: 'anywhere', lineHeight: 1.3, verticalAlign: 'middle' }} title={c.puestoAplicado}>
+                              {c.puestoAplicado}
+                            </span>
+                          </td>
+                        );
+                        case 'documentos': return (
+                          <td key={k}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div style={{ flex: 1, background: '#e2e8f0', height: '8px', borderRadius: '4px', overflow: 'hidden', minWidth: '50px' }}>
+                                <div
+                                  style={{
+                                    width: `${c.archivosRequeridosCount ? c.completitudPercent : 100}%`,
+                                    background: !c.archivosRequeridosCount || c.completitudPercent === 100 ? '#22c55e' : c.completitudPercent >= 50 ? '#3b82f6' : '#d97706',
+                                    height: '100%',
+                                  }}
+                                />
+                              </div>
+                              <span style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--azul-oscuro)', whiteSpace: 'nowrap' }}>
+                                {c.archivosRequeridosCount ? `${c.archivosSubidosCount}/${c.archivosRequeridosCount}` : 'No requiere'}
+                              </span>
+                            </div>
+                          </td>
+                        );
+                        case 'estado': return <td key={k}><EstadoCandidato c={c} descartado={!!descartados[c.id]} /></td>;
+                        case 'siguiente': return <td key={k} style={{ fontSize: '0.8rem', fontWeight: 600, color: pasoDe(c).color }}>{pasoDe(c).texto}</td>;
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td style={{ textAlign: 'right' }}>
                       <button
                         onClick={() => openCandidateModal(c)}
@@ -1370,23 +1666,54 @@ export default function ReclutamientoPage() {
         )}
       </div>
 
+      )}
+
       {/* MODAL DETALLE CANDIDATO */}
       {selectedCandidate && (
-        <div className="modal-overlay" onClick={closeCandidateModal}>
+        <div className="modal-overlay" onClick={intentarCerrarCandidato}>
           <div className="modal" style={{ maxWidth: '720px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
-                <h3>Expediente del Candidato</h3>
-                <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>Puesto: <strong>{selectedCandidate.puestoAplicado}</strong></p>
+                <h3>Expediente de {selectedCandidate.nombre}</h3>
+                <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem' }}>Vacante: <strong>{selectedCandidate.puestoAplicado}</strong></p>
               </div>
-              <button className="modal-close" onClick={closeCandidateModal}>
+              <button type="button" className="modal-close" onClick={intentarCerrarCandidato}>
                 <X size={16} />
               </button>
             </div>
 
             <div className="modal-body">
-              {contratarError && (
-                <div className="auth-error-banner" ref={contratarErrorRef}>{contratarError}</div>
+              {descartados[selectedCandidate.id] && (
+                <div role="status" style={{ padding: '10px 14px', marginBottom: '12px', borderRadius: '8px', background: '#edf2f7', border: '1px solid #cbd5e0', color: '#2d3748', fontSize: '0.85rem' }}>
+                  <strong>Candidato descartado</strong> el {fechaDia(descartados[selectedCandidate.id].descartadoEn)}
+                  {descartados[selectedCandidate.id].descartadoPorNombre ? ` por ${descartados[selectedCandidate.id].descartadoPorNombre}` : ''}.
+                  <div style={{ marginTop: '2px' }}>Motivo: {descartados[selectedCandidate.id].motivo}</div>
+                  <div style={{ marginTop: '2px', color: '#718096', fontSize: '0.78rem' }}>No se movió su carpeta de Drive ni se le envió ningún aviso. Puedes reactivarlo cuando quieras.</div>
+                </div>
+              )}
+              {errorDescarte && !pidiendoMotivoDescarte && <div className="auth-error-banner">{errorDescarte}</div>}
+              {(contratarError || contratarMotivos.length > 0) && (
+                <div className="auth-error-banner" ref={contratarErrorRef}>
+                  {contratarMotivos.length > 0 ? (
+                    <>
+                      <strong>Todavía no se puede contratar: {contratarMotivos.length === 1 ? 'falta 1 documento obligatorio' : `faltan ${contratarMotivos.length} documentos obligatorios`}.</strong>
+                      <ul style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '0.82rem', fontWeight: 400 }}>
+                        {(verTodosMotivos ? contratarMotivos : contratarMotivos.slice(0, 4)).map((m) => (
+                          <li key={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</li>
+                        ))}
+                      </ul>
+                      {contratarMotivos.length > 4 && (
+                        <button
+                          type="button"
+                          onClick={() => setVerTodosMotivos((v) => !v)}
+                          style={{ background: 'none', border: 'none', padding: 0, marginTop: '4px', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
+                        >
+                          {verTodosMotivos ? 'Ver menos' : `Ver los ${contratarMotivos.length - 4} restantes`}
+                        </button>
+                      )}
+                    </>
+                  ) : contratarError}
+                </div>
               )}
 
               {/* El postulante entregó TODO en un solo archivo (lo eligió él en
@@ -1428,16 +1755,12 @@ export default function ReclutamientoPage() {
 
               <div className="candidate-modal-grid">
                 {/* FICHA DE IDENTIDAD + COMPLETITUD */}
-                <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content' }}>
+                <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content', minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                     <div style={{ fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>Datos del Postulante</div>
                     {canWrite('RRHH') && !editingDatos && selectedCandidate.camposRequeridos?.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={openDatosEditor}
-                        style={{ display: 'flex', alignItems: 'center', gap: '3px', border: 'none', background: 'none', color: 'var(--azul-claro)', cursor: 'pointer', fontSize: '0.72rem', textDecoration: 'underline', padding: 0 }}
-                      >
-                        <Pencil size={11} /> Editar
+                      <button type="button" onClick={openDatosEditor} className="btn-secondary cand-btn-chico">
+                        <Pencil size={12} /> Editar
                       </button>
                     )}
                   </div>
@@ -1448,30 +1771,28 @@ export default function ReclutamientoPage() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {selectedCandidate.camposRequeridos.map((campo) => (
                         <label key={campo.nombre} style={{ fontSize: '0.72rem', color: '#718096', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          {campo.nombre}{campo.obligatorio !== false && <span style={{ color: '#c53030' }}> *</span>}
-                          <input
-                            type={campo.tipo === 'TELEFONO' ? 'tel' : campo.tipo === 'FECHA' ? 'date' : 'text'}
-                            inputMode={campo.tipo === 'CORREO' ? 'email' : undefined}
-                            value={datosForm[campo.nombre] || ''}
-                            onChange={(e) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: e.target.value }))}
-                            style={{ fontSize: '0.82rem', padding: '5px 7px', border: '1px solid #e2e8f0', borderRadius: '6px' }}
-                          />
+                          <span>{campo.nombre}{campo.obligatorio !== false && <span style={{ color: '#c53030' }}> *</span>}</span>
+                          {campo.tipo === 'FECHA' ? (
+                            <DateInput
+                              value={datosForm[campo.nombre] || ''}
+                              onChange={(v) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: v }))}
+                            />
+                          ) : (
+                            <input
+                              type={campo.tipo === 'TELEFONO' ? 'tel' : 'text'}
+                              inputMode={campo.tipo === 'CORREO' ? 'email' : undefined}
+                              value={datosForm[campo.nombre] || ''}
+                              onChange={(e) => setDatosForm((prev) => ({ ...prev, [campo.nombre]: e.target.value }))}
+                              style={{ fontSize: '0.85rem', padding: '7px 9px', border: '1px solid #e2e8f0', borderRadius: '8px', minWidth: 0 }}
+                            />
+                          )}
                         </label>
                       ))}
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '4px' }}>
-                        <button
-                          type="button"
-                          disabled={savingDatos}
-                          onClick={handleSaveDatos}
-                          style={{ flex: 1, padding: '6px 10px', fontSize: '0.78rem', border: 'none', borderRadius: '6px', background: '#276749', color: 'white', cursor: savingDatos ? 'default' : 'pointer', opacity: savingDatos ? 0.6 : 1 }}
-                        >
-                          {savingDatos ? 'Guardando...' : 'Guardar'}
+                      <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
+                        <button type="button" className="auth-btn cand-btn-chico" disabled={savingDatos} onClick={handleSaveDatos} style={{ flex: 1 }}>
+                          {savingDatos ? 'Guardando...' : 'Guardar cambios'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingDatos(false)}
-                          style={{ padding: '6px 10px', fontSize: '0.78rem', border: '1px solid #e2e8f0', borderRadius: '6px', background: '#fff', color: '#4a5568', cursor: 'pointer' }}
-                        >
+                        <button type="button" className="btn-secondary cand-btn-chico" disabled={savingDatos} onClick={intentarCancelarEdicion}>
                           Cancelar
                         </button>
                       </div>
@@ -1486,7 +1807,7 @@ export default function ReclutamientoPage() {
                             {campo.nombre.toUpperCase()}
                             {esObligatorio && <span style={{ color: '#c53030' }}> *</span>}
                           </div>
-                          <div style={{ fontSize: '0.9rem', fontWeight: 700, color: valor ? 'var(--azul-oscuro)' : esObligatorio ? '#e53e3e' : '#a0aec0' }}>
+                          <div style={{ fontSize: '0.9rem', fontWeight: 700, overflowWrap: 'anywhere', color: valor ? 'var(--azul-oscuro)' : esObligatorio ? '#e53e3e' : '#a0aec0' }}>
                             {valor || (esObligatorio ? 'Falta' : 'Sin dato')}
                           </div>
                         </div>
@@ -1510,7 +1831,7 @@ export default function ReclutamientoPage() {
 
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                      <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700 }}>COMPLETITUD</div>
+                      <div style={{ fontSize: '0.7rem', color: '#718096', fontWeight: 700 }}>AVANCE</div>
                       <span style={{ fontSize: '0.85rem', fontWeight: 800, color: selectedCandidate.completitudPercent === 100 ? '#22c55e' : '#3b82f6' }}>
                         {selectedCandidate.completitudPercent}%
                       </span>
@@ -1530,7 +1851,7 @@ export default function ReclutamientoPage() {
                 {/* LISTA DE ARCHIVOS SOLICITADOS: SUBIDO + VALIDADO POR RRHH */}
                 <div>
                   <h4 style={{ margin: '0 0 10px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--azul-oscuro)', flexWrap: 'wrap' }}>
-                    <FolderOpen size={15} /> Archivos Requeridos para el Puesto ({selectedCandidate.archivosRequeridosCount})
+                    <FolderOpen size={15} /> {(selectedCandidate.archivosRequeridos?.length ?? 0) > 0 ? `Documentos que pide la vacante (${selectedCandidate.archivosRequeridos.length})` : 'Documentos que pide la vacante'}
                     {loadingReviews && <span style={{ fontWeight: 400, fontSize: '0.75rem', color: '#a0aec0' }}>cargando validaciones...</span>}
                     {canWrite('RRHH') && (
                       ((selectedCandidate.slots || []).some((s) => s.driveFileId) ||
@@ -1556,11 +1877,11 @@ export default function ReclutamientoPage() {
                     <div style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '8px 12px', marginBottom: '10px', fontSize: '0.8rem' }}>{reviewError}</div>
                   )}
 
-                  {selectedCandidate.archivosRequeridos?.length === 0 ? (
-                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>No hay requerimientos específicos creados para este puesto.</p>
+                  {!selectedCandidate.archivosRequeridos?.length ? (
+                    <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Esta vacante no pide documentos.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
+                      <div style={{ display: esCelular ? 'none' : 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
                         <span>Archivo</span>
                         <span>Subido</span>
                         <span>Revisión</span>
@@ -1570,7 +1891,7 @@ export default function ReclutamientoPage() {
                         const file = slot
                           ? selectedCandidate.archivosSubidosList.find((f) => f.id === slot.driveFileId)
                           : selectedCandidate.archivosSubidosList.find(
-                              (f) => !f.name.toLowerCase().endsWith('.json') && f.name.toLowerCase().includes(req.nombre.toLowerCase()),
+                              (f) => f.name.toLowerCase().includes(req.nombre.toLowerCase()),
                             );
                         const review = file ? candidateReviews.find((r) => r.driveFileId === file.id) : null;
                         const revisionReq = file
@@ -1583,21 +1904,21 @@ export default function ReclutamientoPage() {
                         const esObligatorio = req.obligatorio !== false;
                         return (
                           <div key={req.nombre} style={{ padding: '10px 12px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', alignItems: 'center' }}>
-                              <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: esCelular ? 'auto 1fr' : '1fr 84px 120px', gap: '10px', alignItems: 'center' }}>
+                              <div style={{ minWidth: 0, ...(esCelular ? { gridColumn: '1 / -1' } : {}) }}>
                                 <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>
                                   {req.nombre}
                                   {esObligatorio && <span style={{ color: '#c53030', marginLeft: '3px' }}>*</span>}
                                   {!esObligatorio && <span style={{ color: '#a0aec0', fontWeight: 400, fontSize: '0.72rem', marginLeft: '4px' }}>(opcional)</span>}
                                 </div>
                                 {file ? (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.72rem', color: '#718096', marginTop: '2px', minWidth: 0 }} title={file.name}>
-                                    <FileText size={11} style={{ flexShrink: 0 }} />
-                                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name}</span>
+                                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '4px', fontSize: '0.72rem', color: '#718096', marginTop: '2px', minWidth: 0 }} title={file.name}>
+                                    <FileText size={11} style={{ flexShrink: 0, marginTop: 2 }} />
+                                    <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{file.name}</span>
                                   </div>
-                                ) : slot?.nombreEnJson ? (
-                                  <div style={{ fontSize: '0.72rem', color: '#975a16', marginTop: '2px' }} title={slot.nombreEnJson}>
-                                    {slot.nombreEnJson}
+                                ) : slot?.nombreDeclarado ? (
+                                  <div style={{ fontSize: '0.72rem', color: '#975a16', marginTop: '2px' }} title={slot.nombreDeclarado}>
+                                    {slot.nombreDeclarado}
                                   </div>
                                 ) : req.extensiones?.length ? (
                                   <div style={{ fontSize: '0.72rem', color: '#a0aec0', marginTop: '2px' }}>
@@ -1610,9 +1931,9 @@ export default function ReclutamientoPage() {
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#16a34a', fontWeight: 700, fontSize: '0.76rem' }}>
                                     <Check size={13} /> Subido
                                   </span>
-                                ) : slot?.nombreEnJson ? (
-                                  <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreEnJson}>
-                                    En el JSON
+                                ) : slot?.nombreDeclarado ? (
+                                  <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#975a16', fontWeight: 700, fontSize: '0.76rem' }} title={slot.nombreDeclarado}>
+                                    No subió el archivo
                                   </span>
                                 ) : esObligatorio ? (
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#dc2626', fontWeight: 700, fontSize: '0.76rem' }}>
@@ -1733,31 +2054,67 @@ export default function ReclutamientoPage() {
               </div>
             </div>
 
-            <div className="modal-actions">
-              {canWrite('RRHH') && (
+            <div className="modal-actions cand-acciones">
+              {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
                 <button
                   onClick={handleContratar}
                   disabled={contratando}
-                  className="btn-secondary"
+                  className="btn-secondary cand-contratar"
                   style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}
                 >
                   <UserCheck size={16} /> {contratando ? 'Contratando...' : 'Marcar como Contratado'}
                 </button>
               )}
-              <button onClick={closeCandidateModal} className="btn-secondary">
+              {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
+                <button type="button" className="btn-secondary cand-descartar" onClick={() => { setErrorDescarte(''); setPidiendoMotivoDescarte(true); }} style={{ color: '#c53030' }}>
+                  <UserX size={16} /> Descartar candidato
+                </button>
+              )}
+              {canWrite('RRHH') && descartados[selectedCandidate.id] && (
+                <button type="button" className="btn-secondary cand-contratar" onClick={() => void reactivar(selectedCandidate)} disabled={guardandoDescarte} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}>
+                  <RotateCcw size={16} /> {guardandoDescarte ? 'Reactivando...' : 'Reactivar candidato'}
+                </button>
+              )}
+              <button onClick={intentarCerrarCandidato} className="btn-secondary">
                 Cerrar
               </button>
-              <button
-                onClick={() => window.open(selectedCandidate.folderUrl, '_blank')}
-                className="auth-btn"
-                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-              >
-                <FolderOpen size={16} /> Ver Carpeta en Drive
-              </button>
-              <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" />
+              <div className="cand-carpeta">
+                <button
+                  onClick={() => window.open(selectedCandidate.folderUrl, '_blank')}
+                  className="auth-btn"
+                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+                >
+                  <FolderOpen size={16} /> Ver carpeta en Drive
+                </button>
+                <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" etiqueta="Copiar enlace" />
+              </div>
             </div>
           </div>
         </div>
+      )}
+
+      {pidiendoMotivoDescarte && selectedCandidate && (
+        <PromptDialog
+          title="Descartar candidato"
+          message={`¿Por qué se descarta a ${selectedCandidate.nombre}? Queda anotado en su expediente. No se mueve su carpeta de Drive ni se le envía ningún aviso; puedes reactivarlo después.`}
+          placeholder="Ej: No cumple la experiencia pedida"
+          confirmLabel={guardandoDescarte ? 'Descartando…' : 'Descartar'}
+          required
+          onConfirm={(motivo) => { if (!guardandoDescarte) void descartar(selectedCandidate, motivo); }}
+          onCancel={() => { if (!guardandoDescarte) setPidiendoMotivoDescarte(false); }}
+        />
+      )}
+
+      {confirmandoEstadoVacante && (
+        <ConfirmDialog
+          title={confirmandoEstadoVacante.estado === 'CERRADA' ? '¿Reabrir la vacante?' : '¿Cerrar la vacante?'}
+          message={confirmandoEstadoVacante.estado === 'CERRADA'
+            ? `«${confirmandoEstadoVacante.puesto}» volverá a estar abierta para recibir postulaciones.`
+            : `«${confirmandoEstadoVacante.puesto}» dejará de estar abierta. Sus candidatos no se pierden; puedes reabrirla cuando quieras.`}
+          confirmLabel={confirmandoEstadoVacante.estado === 'CERRADA' ? 'Sí, reabrir' : 'Sí, cerrar'}
+          onConfirm={() => { const p = confirmandoEstadoVacante; setConfirmandoEstadoVacante(null); void handleToggleEstado(p); }}
+          onCancel={() => setConfirmandoEstadoVacante(null)}
+        />
       )}
 
       {confirmandoContratar && selectedCandidate && (
@@ -1766,11 +2123,40 @@ export default function ReclutamientoPage() {
           message={
             selectedCandidate.tipoContratacion === 'ADMINISTRATIVO'
               ? `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Personal Administrativo, renombrándola a "${selectedCandidate.nombre}" (solo apellidos y nombres; el puesto queda guardado en su ficha), y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
-              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (carpeta "Sin Asignar", todavía sin entidad) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
+              : `Se moverá la carpeta de Drive de "${selectedCandidate.nombre}" a Guardias (todavía sin lugar de trabajo asignado) y dejará de aparecer en Candidatos Postulados. ¿Continuar?`
           }
           confirmLabel="Sí, marcar como contratado"
           onConfirm={confirmarContratar}
           onCancel={() => setConfirmandoContratar(false)}
+        />
+      )}
+
+      {confirmandoDescartarPuesto && (
+        <ConfirmDialog
+          title={editingPosition ? '¿Descartar los cambios?' : '¿Descartar lo escrito?'}
+          message={editingPosition ? 'Hiciste cambios en esta vacante y todavía no los guardaste. Si cierras ahora, se pierden.' : 'Escribiste datos de esta vacante y todavía no la creaste. Si cierras ahora, se pierden.'}
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={cerrarPuesto}
+          onCancel={() => setConfirmandoDescartarPuesto(false)}
+        />
+      )}
+
+      {confirmandoDescartarDatos && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Cambiaste los datos del postulante y todavía no los guardaste. Si sales ahora, se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => {
+            const accion = confirmandoDescartarDatos;
+            setConfirmandoDescartarDatos(null);
+            if (accion === 'cerrar') closeCandidateModal();
+            else setEditingDatos(false);
+          }}
+          onCancel={() => setConfirmandoDescartarDatos(null)}
         />
       )}
 
@@ -1840,11 +2226,11 @@ export default function ReclutamientoPage() {
 
       {/* MODAL CREAR / EDITAR PUESTO / VACANTE */}
       {showPuestoModal && (
-        <div className="modal-overlay" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+        <div className="modal-overlay" onClick={intentarCerrarPuesto}>
           <div className="modal modal-lg" style={{ maxWidth: '700px' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{editingPosition ? 'Editar Puesto / Vacante' : 'Crear Puesto / Vacante'}</h3>
-              <button className="modal-close" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+              <h3>{editingPosition ? 'Editar vacante' : 'Nueva vacante'}</h3>
+              <button type="button" className="modal-close" onClick={intentarCerrarPuesto}>
                 <X size={16} />
               </button>
             </div>
@@ -1855,12 +2241,12 @@ export default function ReclutamientoPage() {
 
                 <SectionLabel>Datos de la vacante</SectionLabel>
 
-                <div style={{ display: 'flex', gap: '12px' }}>
+                <div className="vac-dos">
                   <div className="form-group" style={{ flex: 1 }}>
-                    <label>Nombre del puesto *</label>
-                    <input type="text" value={nuevoPuesto} onChange={(e) => setNuevoPuesto(e.target.value)} placeholder="Ej: Guardia de Seguridad" aria-label="Nombre del puesto" />
+                    <label>Nombre de la vacante *</label>
+                    <input type="text" value={nuevoPuesto} onChange={(e) => setNuevoPuesto(e.target.value)} placeholder="Ej: Guardia de Seguridad" aria-label="Nombre de la vacante" />
                   </div>
-                  <div className="form-group" style={{ width: '160px' }}>
+                  <div className="form-group vac-estado">
                     <label>Estado</label>
                     <select value={nuevoEstado} onChange={(e) => setNuevoEstado(e.target.value)}>
                       <option value="ABIERTA">Abierta</option>
@@ -1877,14 +2263,14 @@ export default function ReclutamientoPage() {
                   </select>
                   <small style={{ color: '#718096', fontSize: '0.78rem', lineHeight: 1.5, display: 'block', marginTop: '4px' }}>
                     {nuevoTipoContratacion === 'ADMINISTRATIVO'
-                      ? 'Su carpeta irá a Personal Administrativo, renombrada a "Apellidos Nombres". El puesto queda guardado en su ficha, no en el nombre de la carpeta.'
-                      : 'Su carpeta irá a Guardias, en "Sin Asignar", hasta que le asignes una entidad.'}
+                      ? 'Pasa a Personal Administrativo.'
+                      : 'Pasa al listado de Guardias.'}
                   </small>
                 </div>
 
                 <div className="form-group">
                   <label>Descripción</label>
-                  <textarea value={nuevaDescripcion} onChange={(e) => setNuevaDescripcion(e.target.value)} rows={2} placeholder="Ej: Puesto para custodia en rutas de transporte..." />
+                  <textarea value={nuevaDescripcion} onChange={(e) => setNuevaDescripcion(e.target.value)} rows={2} placeholder="Ej: Custodia en rutas de transporte..." />
                 </div>
 
                 <SectionLabel>Lo que debe entregar el candidato</SectionLabel>
@@ -1893,7 +2279,7 @@ export default function ReclutamientoPage() {
                 <div className="form-group">
                   <label>Datos que debe llenar</label>
                   <small style={{ display: 'block', color: 'var(--azul-claro)', opacity: 0.75, margin: '-2px 0 8px' }}>
-Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación en Drive, que siempre queda como "Apellidos Nombres" —sin guion, sin cédula y sin puesto—. Por eso esos dos campos no se pueden quitar ni volver opcionales. Todos los demás, incluida la Cédula, son campos normales que puedes agregar, quitar, dejar opcionales o editar en la misma fila (nombre y tipo). Arrastra el asa ⋮⋮ de la izquierda para cambiar el orden en que el postulante los ve. Si cambias el nombre de un dato, las respuestas que ya enviaron los postulantes con el nombre anterior no se pasan solas al nuevo.
+Apellidos y Nombres siempre se piden. Los demás puedes agregarlos, quitarlos o dejarlos opcionales, y arrastrar ⠿ para cambiar el orden.
                   </small>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input
@@ -1931,23 +2317,24 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                           <div
                             key={i}
                             {...arrastreCampos.filaProps(i)}
+                            className="vac-fila"
                             style={{
-                              display: 'grid', gridTemplateColumns: '18px 1fr 165px 96px 28px', alignItems: 'center', gap: '10px',
-                              padding: '9px 12px', borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none', fontSize: '0.85rem',
+                              borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none',
                               ...arrastreCampos.filaEstilo(i),
                             }}
                           >
-                            <span {...arrastreCampos.asaProps(c.nombre)}>
+                            <span className="vf-asa" {...arrastreCampos.asaProps(c.nombre)}>
                               <GripVertical size={14} />
                             </span>
                             {locked ? (
-                              <span style={{ fontWeight: 600, color: 'var(--azul-oscuro)' }} title={lockedCampoReason()}>{c.nombre}</span>
+                              <span className="vf-nom" style={{ fontWeight: 600, color: 'var(--azul-oscuro)' }} title={lockedCampoReason()}>{c.nombre}</span>
                             ) : (
                               <input
+                                className="vf-nom"
                                 type="text"
                                 value={c.nombre}
                                 aria-label={`Nombre del dato ${c.nombre}`}
-                                title="Haz clic para cambiar el nombre"
+                                title="Haz clic para cambiar el nombre. Las respuestas ya enviadas con el nombre anterior no se pasan solas."
                                 onFocus={(e) => { e.currentTarget.dataset.anterior = c.nombre; }}
                                 onChange={(e) => updateCampo(i, { nombre: e.target.value })}
                                 onBlur={(e) => confirmarNombreCampo(i, e.currentTarget.dataset.anterior ?? c.nombre)}
@@ -1956,9 +2343,10 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                               />
                             )}
                             {locked ? (
-                              <span style={{ color: 'var(--azul-claro)', fontSize: '0.78rem' }}>{campoTipoLabel(c.tipo)}</span>
+                              <span className="vf-tipo" style={{ color: 'var(--azul-claro)', fontSize: '0.78rem' }}>{campoTipoLabel(c.tipo)}</span>
                             ) : (
                               <select
+                                className="vf-tipo"
                                 value={c.tipo}
                                 aria-label={`Tipo del dato ${c.nombre}`}
                                 onChange={(e) => updateCampo(i, { tipo: e.target.value })}
@@ -1969,15 +2357,16 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                                 ))}
                               </select>
                             )}
-                            <Switch
+                            <span className="vf-obl"><Switch
                               checked={obligatorio}
                               onChange={() => toggleCampoObligatorio(i)}
                               label={obligatorio ? 'Obligatorio' : 'Opcional'}
                               disabled={locked}
                               title={locked ? lockedCampoReason() : undefined}
-                            />
+                            /></span>
                             {locked ? (
                               <span
+                                className="vf-quitar"
                                 title={lockedCampoReason()}
                                 style={{ color: 'var(--azul-claro)', opacity: 0.55, display: 'flex', justifySelf: 'end' }}
                               >
@@ -1986,6 +2375,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             ) : (
                               <button
                                 type="button"
+                                className="vf-quitar"
                                 onClick={() => setCamposList((prev) => prev.filter((_, idx) => idx !== i))}
                                 title="Quitar"
                                 style={{ border: 'none', background: 'none', color: 'var(--azul-claro)', opacity: 0.55, cursor: 'pointer', display: 'flex', justifySelf: 'end' }}
@@ -2006,7 +2396,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                 <div className="form-group">
                   <label>Documentos que debe subir</label>
                   <small style={{ display: 'block', color: 'var(--azul-claro)', opacity: 0.75, margin: '-2px 0 8px' }}>
-                    Si no marcas ninguno, el portal no acepta cualquier archivo: usa pdf, doc, docx, xls, xlsx, jpg, jpeg y png. Marca formatos solo cuando quieras una lista más corta. En cada documento ya agregado puedes cambiar el nombre, pulsar sus formatos para cambiarlos y arrastrar el asa ⋮⋮ para ordenarlos.
+                    Si no marcas ningún formato, se aceptan PDF, Word, Excel, JPG y PNG. Toca los formatos de un documento para limitarlos.
                   </small>
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
                     <input
@@ -2039,16 +2429,17 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                           <div
                             key={i}
                             {...arrastreArchivos.filaProps(i)}
+                            className="vac-fila"
                             style={{
-                              display: 'grid', gridTemplateColumns: '18px 1fr 165px 96px 28px', alignItems: 'center', gap: '10px',
-                              padding: '9px 12px', borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none', fontSize: '0.85rem',
+                              borderTop: i > 0 ? '1px solid var(--gris-claro)' : 'none',
                               ...arrastreArchivos.filaEstilo(i),
                             }}
                           >
-                            <span {...arrastreArchivos.asaProps(a.nombre)}>
+                            <span className="vf-asa" {...arrastreArchivos.asaProps(a.nombre)}>
                               <GripVertical size={14} />
                             </span>
                             <input
+                              className="vf-nom"
                               type="text"
                               value={a.nombre}
                               aria-label={`Nombre del documento ${a.nombre}`}
@@ -2061,6 +2452,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             />
                             <button
                               type="button"
+                              className="vf-tipo"
                               onClick={() => setArchivoFormatosAbierto((abierto) => (abierto === i ? null : i))}
                               aria-expanded={archivoFormatosAbierto === i}
                               aria-label={`Formatos de ${a.nombre}`}
@@ -2072,13 +2464,14 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                               }}
                             >
                               <span className="truncate" style={{ flex: 1 }}>
-                                {a.extensiones?.length ? a.extensiones.map((e) => '.' + e).join(', ') : 'Por defecto'}
+                                {a.extensiones?.length ? a.extensiones.map((e) => '.' + e).join(', ') : 'Todos los comunes'}
                               </span>
                               <Pencil size={12} style={{ flexShrink: 0, opacity: 0.6 }} />
                             </button>
-                            <Switch checked={obligatorio} onChange={() => toggleArchivoObligatorio(i)} label={obligatorio ? 'Obligatorio' : 'Opcional'} />
+                            <span className="vf-obl"><Switch checked={obligatorio} onChange={() => toggleArchivoObligatorio(i)} label={obligatorio ? 'Obligatorio' : 'Opcional'} /></span>
                             <button
                               type="button"
+                              className="vf-quitar"
                               onClick={() => { setArchivoFormatosAbierto(null); setArchivosList((prev) => prev.filter((_, idx) => idx !== i)); }}
                               title="Quitar"
                               style={{ border: 'none', background: 'none', color: 'var(--azul-claro)', opacity: 0.55, cursor: 'pointer', display: 'flex', justifySelf: 'end' }}
@@ -2088,7 +2481,7 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
                             {archivoFormatosAbierto === i && (
                               <div style={{ gridColumn: '2 / -1', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: '0.75rem', color: 'var(--azul-claro)', opacity: 0.7 }}>
-                                  {a.extensiones?.length ? 'Formatos que acepta:' : `Por defecto acepta ${FORMATOS_POR_DEFECTO_PORTAL}. Marca para acotar:`}
+                                  {a.extensiones?.length ? 'Formatos que acepta:' : `Acepta ${FORMATOS_POR_DEFECTO}. Marca para limitarlos:`}
                                 </span>
                                 {ARCHIVO_EXTENSIONES.map((ext) => (
                                   <FormatoChip key={ext} ext={ext} activo={!!a.extensiones?.includes(ext)} onToggle={() => toggleArchivoExt(i, ext)} />
@@ -2106,11 +2499,11 @@ Con "Apellidos" y "Nombres" se arma el nombre de la carpeta de la postulación e
               </div>
 
               <div className="modal-actions">
-                <button type="button" className="btn-secondary" onClick={() => { setShowPuestoModal(false); setEditingPosition(null); resetForm(); }}>
+                <button type="button" className="btn-secondary" onClick={intentarCerrarPuesto}>
                   Cancelar
                 </button>
                 <button type="submit" className="auth-btn" disabled={savingPuesto}>
-                  {savingPuesto ? 'Guardando...' : editingPosition ? 'Guardar cambios' : 'Crear puesto'}
+                  {savingPuesto ? 'Guardando...' : editingPosition ? 'Guardar cambios' : 'Crear vacante'}
                 </button>
               </div>
             </form>

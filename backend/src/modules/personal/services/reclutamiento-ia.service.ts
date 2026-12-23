@@ -1,3 +1,4 @@
+import { motivoDriveAmable } from './drive-mensajes.util';
 import { Injectable, Logger, BadRequestException, Optional } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -9,11 +10,8 @@ import {
   vertexLocation,
   vertexUrl,
 } from '../../../common/utils/vertex-endpoint.util';
-import {
-  ANALISIS_IA_FILENAME,
-  ANALISIS_IA_PENDIENTE_FILENAME,
-  REVISION_ARCHIVOS_IA_FILENAME,
-} from '../constants/employee-document-exclusions';
+import { ReclutamientoIaGuardadoService } from './reclutamiento-ia-guardado.service';
+import { esArchivoNoDocumento } from '../constants/employee-document-exclusions';
 
 // Modelo de Vertex AI: nivel 'fuerte' (ver common/utils/vertex-endpoint.util.ts),
 // a propósito y no el ligero: el caso real de este módulo son PDFs ESCANEADOS
@@ -149,7 +147,7 @@ export interface AsignacionConfirmada {
 
 // Análisis asistido del "archivo único" de Reclutamiento: cuando un postulante
 // entrega TODA su documentación en un solo PDF (modoSubida='archivo_unico' en
-// candidato.json, que decide el portal público de postulación — otro proyecto,
+// la postulación, que decide el portal público de postulación — otro proyecto,
 // ver .agents/modules/reclutamiento.md), este servicio propone qué documento
 // requerido está en qué páginas, y luego parte el PDF una vez que RRHH confirma.
 //
@@ -160,18 +158,14 @@ export interface AsignacionConfirmada {
 // 2. Cuando algo falla, falla de forma visible y con un mensaje accionable en
 //    vez de adivinar — el postulante siempre se puede trabajar a mano.
 //
-// El resultado se guarda en `analisis-ia.json`, un archivo APARTE, nunca dentro
-// de candidato.json: el portal de postulación reescribe candidato.json desde
-// cero con un juego fijo de claves cada vez que alguien vuelve a postular, así
-// que cualquier cosa que guardáramos ahí se perdería en silencio.
+// Lo que la IA propone y lo que se aplicó se guarda en la base de datos
+// (ReclutamientoIaGuardadoService), nunca en la carpeta del postulante en Drive.
 //
-// `analisis-ia-pendiente.json` guarda la ÚLTIMA propuesta de la IA (antes de
-// que RRHH confirme), para que cerrar el modal para revisar otra cosa y volver
-// no obligue a repetir la llamada a Vertex AI. Se sobreescribe en cada análisis
-// nuevo y se borra en `aplicar()` una vez que la propuesta ya se usó — deja de
-// tener sentido ofrecerla como "guardada" cuando ya se aplicó.
-const PENDIENTE_FILENAME = ANALISIS_IA_PENDIENTE_FILENAME;
-const REVISION_FILENAME = REVISION_ARCHIVOS_IA_FILENAME;
+// La ÚLTIMA propuesta (antes de que RRHH confirme) queda guardada para que cerrar
+// el modal para revisar otra cosa y volver no obligue a repetir la llamada a
+// Vertex AI. Se sobreescribe en cada análisis nuevo y se borra en `aplicar()`
+// una vez que la propuesta ya se usó — deja de tener sentido ofrecerla como
+// "guardada" cuando ya se aplicó.
 @Injectable()
 export class ReclutamientoIaService {
   private readonly logger = new Logger(ReclutamientoIaService.name);
@@ -180,6 +174,7 @@ export class ReclutamientoIaService {
     private readonly prisma: PrismaService,
     private readonly driveService: DriveService,
     private readonly googleAuth: GoogleAuthService,
+    private readonly guardado: ReclutamientoIaGuardadoService,
     // Anota cada llamada en la Oficina de agentes (opcional: el registro nunca frena el análisis).
     @Optional() private readonly ia?: IaLlamadasService,
   ) {}
@@ -285,7 +280,7 @@ export class ReclutamientoIaService {
       return {
         success: false,
         reason: 'ERROR_DRIVE',
-        message: `No se pudo descargar el archivo desde Google Drive: ${err.message}`,
+        message: `No se pudo descargar el archivo desde Drive. ${motivoDriveAmable(err)}`,
         requisitos,
       };
     }
@@ -332,7 +327,7 @@ export class ReclutamientoIaService {
       return {
         success: false,
         reason: 'ERROR_IA',
-        message: `No se pudo completar el análisis con IA: ${err.message}. Revisa los documentos manualmente o inténtalo de nuevo.`,
+        message: 'No se pudo completar el análisis automático. Revisa los documentos a mano o inténtalo de nuevo.',
         archivo,
         totalPaginas,
         requisitos,
@@ -405,19 +400,13 @@ export class ReclutamientoIaService {
 
     // Se guarda como propuesta pendiente ANTES de devolver: si RRHH cierra el
     // modal para revisar otra cosa y vuelve, la encuentra tal cual sin gastar
-    // otra llamada a Vertex AI. Best-effort — si Drive falla acá, el análisis
+    // otra llamada a Vertex AI. Best-effort — si guardar falla acá, el análisis
     // ya calculado se devuelve igual (solo se pierde la posibilidad de
     // recuperarlo después sin repetir la llamada).
-    try {
-      await this.driveService.upsertJsonFile(folderId, PENDIENTE_FILENAME, {
-        ...resultado,
-        guardadoEn: new Date().toISOString(),
-      });
-    } catch (err: any) {
-      this.logger.warn(
-        `No se pudo guardar la propuesta pendiente en ${folderId}: ${err.message}`,
-      );
-    }
+    await this.guardado.guardar(companyId, folderId, 'propuesta', {
+      ...resultado,
+      guardadoEn: new Date().toISOString(),
+    });
 
     return resultado;
   }
@@ -435,9 +424,7 @@ export class ReclutamientoIaService {
     if (!companyId)
       throw new BadRequestException('Usuario sin empresa asociada');
 
-    const guardado = await this.driveService
-      .readJsonFile(folderId, PENDIENTE_FILENAME)
-      .catch(() => null);
+    const guardado = await this.guardado.obtener(companyId, folderId, 'propuesta');
 
     if (!guardado || !guardado.success) {
       return { success: false, reason: 'SIN_PROPUESTA_GUARDADA' };
@@ -457,9 +444,7 @@ export class ReclutamientoIaService {
   ): Promise<RevisionArchivosResult> {
     if (!companyId)
       throw new BadRequestException('Usuario sin empresa asociada');
-    const guardado = await this.driveService
-      .readJsonFile(folderId, REVISION_FILENAME)
-      .catch(() => null);
+    const guardado = await this.guardado.obtener(companyId, folderId, 'revision');
     if (!guardado?.success) {
       return { success: false, reason: 'SIN_REVISION' };
     }
@@ -515,13 +500,7 @@ export class ReclutamientoIaService {
       adicionales: filasAdicionales,
       guardadoEn: new Date().toISOString(),
     };
-    try {
-      await this.driveService.upsertJsonFile(folderId, REVISION_FILENAME, resultado);
-    } catch (err: any) {
-      this.logger.warn(
-        `No se pudo guardar la revisión de archivos en ${folderId}: ${err.message}`,
-      );
-    }
+    await this.guardado.guardar(companyId, folderId, 'revision', resultado);
     return resultado;
   }
 
@@ -1030,7 +1009,7 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
 
     const files = await this.driveService.listFilesInFolder(folderId);
     const archivosPostulante = files.filter(
-      (f: any) => !String(f.name || '').toLowerCase().endsWith('.json'),
+      (f: any) => !esArchivoNoDocumento(f.name),
     );
 
     return requisitos.map((requisito) => {
@@ -1133,7 +1112,7 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
     // cliente, no una decisión silenciosa que el backend deba tomar por RRHH.
     const filesActuales = await this.driveService.listFilesInFolder(folderId);
     const archivosPostulanteActuales = filesActuales.filter(
-      (f: any) => !String(f.name || '').toLowerCase().endsWith('.json'),
+      (f: any) => !esArchivoNoDocumento(f.name),
     );
     const conflictos = new Map<
       string,
@@ -1214,7 +1193,7 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
       creados.push({ requisito: asig.requisito, fileName, driveFileId: subido });
     }
 
-    await this.guardarTraza(folderId, {
+    await this.guardado.guardar(companyId, folderId, 'huella', {
       archivoOriginal: { id: archivo.id, name: archivo.name },
       totalPaginas,
       aplicadoEn: new Date().toISOString(),
@@ -1226,32 +1205,8 @@ Responde ÚNICAMENTE con un objeto JSON, sin texto antes ni después y sin bloqu
     // La propuesta pendiente ya se usó — se borra para que no quede ofrecida
     // como "guardada" para un archivo que ya se separó. Best-effort: si esto
     // falla, los documentos ya separados siguen siendo válidos igual.
-    await this.driveService
-      .deleteFileByName(folderId, PENDIENTE_FILENAME)
-      .catch((err: any) =>
-        this.logger.warn(
-          `No se pudo borrar la propuesta pendiente en ${folderId}: ${err.message}`,
-        ),
-      );
+    await this.guardado.borrar(companyId, folderId, 'propuesta');
 
     return { creados, mantenidos, archivoOriginalConservado: archivo.name };
-  }
-
-  // Traza en analisis-ia.json — archivo aparte, NO candidato.json (ver el
-  // comentario de cabecera de esta clase).
-  private async guardarTraza(folderId: string, contenido: any) {
-    try {
-      await this.driveService.upsertJsonFile(
-        folderId,
-        ANALISIS_IA_FILENAME,
-        contenido,
-      );
-    } catch (err: any) {
-      // La traza es informativa: si falla, los documentos ya separados siguen
-      // siendo válidos y no tiene sentido revertir el trabajo por esto.
-      this.logger.warn(
-        `No se pudo guardar analisis-ia.json en ${folderId}: ${err.message}`,
-      );
-    }
   }
 }

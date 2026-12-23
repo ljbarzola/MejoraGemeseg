@@ -1,5 +1,5 @@
 // Utilidades compartidas para conciliar los datos que llena un candidato en
-// el portal de postulación (candidato.json → datosFormulario) con los
+// el portal de postulación (datosFormulario) con los
 // PersonalFieldDefinition configurables de la Ficha Personal. Antes vivían
 // como métodos privados de DriveService; se extraen para que
 // AdministrativeStaffFichaService y GuardiaFichaPersonalService también
@@ -11,7 +11,7 @@ function removeAccents(s: string): string {
 }
 
 /**
- * Busca en un datosFormulario (candidato.json) un valor cuya clave coincida
+ * Busca en un datosFormulario un valor cuya clave coincida
  * con alguno de los sinónimos dados, ignorando acentos, mayúsculas y
  * espacios (así "Nombre Completo" y "nombreCompleto" matchean el mismo
  * sinónimo "nombre completo").
@@ -41,7 +41,7 @@ export function buscarDatoFormulario(
 // El portal guarda los campos fijos con un nombre canónico ("Teléfono",
 // "Email", "Cédula") aunque la vacante los haya llamado distinto ("Celular",
 // "Correo"). Sin este puente, el expediente muestra "Falta" en un dato que
-// sí está en candidato.json.
+// sí está en lo que llenó al postular.
 const GRUPOS_CAMPO: string[][] = [
   ['cedula', 'cédula'],
   ['email', 'correo', 'correo electronico', 'correo electrónico'],

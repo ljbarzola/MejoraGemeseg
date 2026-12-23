@@ -11,7 +11,7 @@ import TendenciaMeses from './TendenciaMeses';
 import { resumenCapacitacion } from './capacitacion';
 import { armarLoImportante } from './decisiones';
 import { useHistorialMeses } from './useHistorialMeses';
-import { botonPeq, conSigno, mesCorto, mesLegible, num1, plural, porcentaje } from './util';
+import { botonPeq, conSigno, mesActual, mesCorto, mesLegible, num1, plural, porcentaje } from './util';
 import './rrhh-dashboard.css';
 
 // Colores con significado, los mismos del Dashboard de Contratación pública: azul = dato neutro, verde = bueno,
@@ -57,37 +57,44 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
   const mesAnt = anterior ? mesCorto(anterior.mes) : '';
   const cap = resumenCapacitacion(data);
   const porCompletar = c.sinFechaIngreso + c.bajasSinFechaSalida + c.salidasSinMotivo + c.sinCargo;
+  const enCurso = data.mes === mesActual();
+  // Un mes en curso no se compara con uno cerrado: «la rotación bajó de 18,8% a 0%» sería falso (el mes aún no termina).
   const imp = armarLoImportante({
-    data, anterior: ant,
+    data, anterior: enCurso ? null : ant,
     mes: mes.split(' de ')[0], mesAnt: anterior ? mesLegible(anterior.mes).split(' de ')[0] : '',
     vencidas: cap.vencidos ? cap.vencidos.si : null,
   });
   const colorRot = r.rotacionNeta === null || !ant || ant.rotacionNeta === null || r.rotacionNeta === ant.rotacionNeta
     ? GRIS : r.rotacionNeta > ant.rotacionNeta ? ROJO : VERDE;
   const pctDoc = doc.leida ? doc.porcentajeConCarpeta : null;
+  // Mes en curso: sus cifras llegan hasta hoy y no se pueden restar a las de un mes cerrado (daría «−75 ingresos» sin ser cierto).
+  const contraAnterior = (actual: number | null, previo: number | null | undefined, unidad = '') =>
+    enCurso
+      ? (previo === null || previo === undefined ? '' : `${mesAnt} completo: ${num1(previo)}${unidad}`)
+      : vs(actual, previo, mesAnt, unidad);
 
   return (
     <div className="dash-pila rd">
-      <KpiFila>
-        <Contador titulo="Activos" valor={r.activosCierre} color={AZUL} detalle={`Al inicio del mes eran ${r.activosInicio}`} />
-        <Contador titulo="Ingresos" valor={r.ingresos} color={r.ingresos > 0 ? VERDE : GRIS} detalle={vs(r.ingresos, ant?.ingresos, mesAnt) || 'Personas que entraron'} />
-        <Contador titulo="Salidas" valor={r.salidas} color={r.salidas > 0 ? ROJO : GRIS} detalle={unir(`${r.salidasQueCuentan} cuentan`, vs(r.salidas, ant?.salidas, mesAnt))} />
+      <KpiFila className="rd-kpis6">
+        <Contador titulo={enCurso ? 'Activos hoy' : 'Activos al cierre'} valor={r.activosCierre} color={AZUL} detalle={unir(`Al inicio del mes eran ${r.activosInicio}`, enCurso && doc.activos > 0 && doc.activos < r.activosCierre ? `${doc.activos} guardias y ${r.activosCierre - doc.activos} administrativos` : '')} />
+        <Contador titulo="Ingresos" valor={r.ingresos} color={r.ingresos > 0 ? VERDE : GRIS} detalle={unir(enCurso ? 'Hasta hoy' : '', contraAnterior(r.ingresos, ant?.ingresos)) || 'Personas que entraron'} />
+        <Contador titulo="Salidas" valor={r.salidas} color={r.salidas > 0 ? ROJO : GRIS} detalle={unir(`${r.salidasQueCuentan} cuentan`, contraAnterior(r.salidas, ant?.salidas))} />
         <Contador titulo="Balance" valor={conSigno(r.balance)} color={r.balance > 0 ? VERDE : r.balance < 0 ? ROJO : GRIS} detalle="Ingresos menos salidas" />
         <Contador
           titulo="Rotación neta" valor={porcentaje(r.rotacionNeta)} color={colorRot}
-          detalle={r.rotacionNeta === null ? 'Sin activos para calcular' : unir(`Rotación bruta ${porcentaje(r.rotacionBruta)}`, vs(r.rotacionNeta, ant?.rotacionNeta, mesAnt, ' pts'))}
+          detalle={r.rotacionNeta === null ? 'Sin activos para calcular' : unir(`Bruta ${porcentaje(r.rotacionBruta)}`, enCurso ? (ant?.rotacionNeta === null || ant?.rotacionNeta === undefined ? '' : `${mesAnt} cerró en ${porcentaje(ant.rotacionNeta)}`) : vs(r.rotacionNeta, ant?.rotacionNeta, mesAnt, ' pts'))}
         />
         <Contador
           titulo="Documental" valor={pctDoc === null ? '—' : `${num1(pctDoc)}%`}
           color={pctDoc === null ? GRIS : pctDoc >= 80 ? VERDE : pctDoc >= 50 ? AMBAR : ROJO}
-          detalle={pctDoc === null ? 'Sin lectura de Drive aún' : `${doc.conCarpeta} de ${doc.activos} con carpeta (hoy)`}
+          detalle={pctDoc === null ? 'Sin lectura de Drive aún' : `${doc.conCarpeta} de ${doc.activos} en servicio con carpeta`}
           onClick={() => navigate('/rrhh?tab=documentos')}
         />
       </KpiFila>
 
       <Tarjeta
         titulo="Lo importante del mes"
-        hint={`Sale de las cifras de ${mes}${anterior ? `, comparadas con ${mesLegible(anterior.mes)}` : ''}.`}
+        hint={`Sale de las cifras de ${mes}${enCurso ? ' (mes en curso, hasta hoy)' : ''}${anterior ? `, comparadas con ${mesLegible(anterior.mes)}${enCurso ? ', que ya cerró' : ''}` : ''}.`}
         accion={porCompletar > 0 ? (
           <button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/guardias')}
             title={[
@@ -128,7 +135,7 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
           )}
           <TendenciaMeses puntos={puntos} cargando={cargando} />
         </Tarjeta>
-        <CapacitacionCard cap={cap} planVencidas={planVencidas} />
+        <CapacitacionCard cap={cap} planVencidas={planVencidas} enServicio={doc.activos} />
       </div>
 
       <TablaMovimientos tipo="ingresos" plegable filas={data.detalle.ingresos} titulo="Ingresos del mes" hint={`Personas cuya fecha de ingreso cae en ${mes}. Pulsa un nombre para editar su ficha.`} vacio="Sin ingresos este mes." onCambio={onCambio} />

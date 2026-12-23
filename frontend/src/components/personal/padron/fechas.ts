@@ -9,6 +9,24 @@ export const diaLegible = (iso?: string | null) => {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '—';
 };
 
+/**
+ * Campo de «solo día» (fecha límite, vencimiento, ingreso…) → «AAAA-MM-DD». El servidor lo guarda a medianoche UTC
+ * («2026-12-31T00:00:00.000Z»): pasarlo por `new Date(...).toLocaleDateString()` en Ecuador (UTC-5) lo muestra un día antes
+ * (30/12). Aquí se toma el día tal cual viene, sin zonas horarias.
+ */
+export const diaDe = (valor?: string | Date | null): string | null => {
+  if (!valor) return null;
+  if (typeof valor === 'string') {
+    const m = /^(\d{4}-\d{2}-\d{2})/.exec(valor.trim());
+    if (m) return m[1];
+  }
+  const d = new Date(valor);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+};
+
+/** Campo de «solo día» → «31/12/2026» (siempre con ceros). Vacío o ilegible: «—». */
+export const fechaDia = (valor?: string | Date | null): string => diaLegible(diaDe(valor));
+
 /** Instante → «10/12/2026 4:13» (hora local, sin ceros a la izquierda en la hora). */
 export function fechaHoraCorta(iso?: string | null): string {
   if (!iso) return '';
@@ -112,3 +130,11 @@ export function estadoEntrenamiento(vence?: string | null, hoy: string = hoyEcua
 
 /** Campos de la ficha que ya no se piden (2026-12-14): «Puesto formal» y «Horario» ahora salen del cargo y del turno del puesto. */
 export const CAMPOS_FICHA_RETIRADOS = ['puesto_formal', 'horario'];
+
+/** El contrato que Contratación Pública cargó como relleno se llama «POR COMPLETAR - <cliente>»: se lee como una frase y no como un código. */
+export function contratoLegible(contrato?: string | null): string {
+  const c = (contrato ?? '').trim();
+  const m = /^por completar\s*(?:-\s*(.*))?$/i.exec(c);
+  if (!m) return c;
+  return 'Por registrar';
+}

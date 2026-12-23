@@ -140,8 +140,8 @@ export default function PersonalDashboard() {
         description="Cómo se mueve el personal (ingresos, salidas y rotación), quiénes son (sexo, edad, antigüedad), cómo se reparte, qué documentos digitales hay y cuáles vencen."
         actions={
           <>
-            <button type="button" className="btn-icon-toolbar" onClick={() => setShowHelp(true)} title="Cómo funciona Recursos Humanos" aria-label="Ayuda">
-              <HelpCircle size={18} />
+            <button type="button" className="btn-secondary" onClick={() => setShowHelp(true)} title="Cómo funciona Recursos Humanos">
+              <HelpCircle size={16} /> Ayuda
             </button>
             <button
                 type="button" className="btn-secondary" onClick={() => void exportar()} disabled={(esReporte ? !perfil : !data) || exportando}
@@ -182,7 +182,7 @@ export default function PersonalDashboard() {
       )}
       {pestana === 'documentos' && (
         <p style={{ margin: '0 0 16px', fontSize: '0.82rem', color: '#718096' }}>
-          La documentación muestra cómo está hoy según la última lectura de Drive y los vencimientos de Cumplimiento; no cambia con el mes.
+          La documentación es la de hoy y no cambia con el mes.
         </p>
       )}
 

@@ -6,9 +6,9 @@ export interface SlotExpediente {
   nombre: string;
   obligatorio: boolean;
   driveFileId: string | null;
-  // Nombre con el que el portal lo declaró en candidato.json, aunque el
+  // Nombre con el que el portal lo declaró al postular, aunque el
   // archivo de Drive no haya coincidido todavía con el rótulo de la vacante.
-  nombreEnJson?: string | null;
+  nombreDeclarado?: string | null;
 }
 
 export interface ResumenExpediente {

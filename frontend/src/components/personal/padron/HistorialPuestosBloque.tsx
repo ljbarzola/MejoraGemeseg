@@ -8,7 +8,9 @@ import {
   agregarFilaHistorialPuestos, borrarFilaHistorialPuestos, editarFilaHistorialPuestos, getHistorialPuestos, getPuestosAsignables,
   type FilaHistorialPuesto, type PuestoAsignable,
 } from '../../../services/padron.service';
-import { diaLegible, duracionLegible } from './fechas';
+import { contratoLegible, diaLegible, duracionLegible } from './fechas';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
 
 /**
  * «Historial de puestos» de la ficha (2026-12-14): todos los puestos en que estuvo la persona, con entidad, contrato, puesto, desde,
@@ -19,6 +21,14 @@ import { diaLegible, duracionLegible } from './fechas';
  * Por ahora las fechas son libres (pasadas o futuras, entre 1950 y 2100; antes del ingreso solo avisa); «Hasta» no puede ser anterior a «Desde» y los períodos de un mismo puesto no se superponen (lo valida el servidor).
  */
 const celda = { padding: '10px 8px' } as const;
+
+/** «Hasta» de una fila sin fecha de salida: «Sigue» solo si hoy tiene ese puesto; si no, se dice que falta la fecha (no se contradice con «Puestos»). */
+function HastaAbierto({ fila, largo = false }: { fila: FilaHistorialPuesto; largo?: boolean }) {
+  if (fila.vigente === false) {
+    return <span style={{ color: '#b7791f', fontWeight: 600 }} title="Ya no tiene este puesto asignado, pero no se anotó cuándo salió. Corrige las fechas para ponerla.">{largo ? 'Sin fecha de salida' : 'Sin fecha'}</span>;
+  }
+  return <span style={{ color: '#2f855a', fontWeight: 600 }}>{largo ? 'Sigue en el puesto' : 'Sigue'}</span>;
+}
 const botonIcono = { padding: '6px 8px', minWidth: 0 } as const;
 
 export default function HistorialPuestosBloque({
@@ -31,6 +41,7 @@ export default function HistorialPuestosBloque({
   /** Ingreso a la empresa: «Desde» no puede ser anterior. */
   fechaIngreso?: string | null;
 }) {
+  const esCelular = useEsCelular();
   const [filas, setFilas] = useState<FilaHistorialPuesto[] | null>(null);
   const [error, setError] = useState('');
   const [editando, setEditando] = useState<FilaHistorialPuesto | null>(null);
@@ -79,6 +90,36 @@ export default function HistorialPuestosBloque({
         <div className="loading-state">Cargando historial...</div>
       ) : filas.length === 0 ? (
         !error && <p className="ficha-asignacion-vacia" style={{ margin: 0 }}>Todavía no estuvo en ningún puesto. Cada puesto que se le asigne o quite quedará aquí{puedeEditar ? '; también puedes anotar los que tuvo antes.' : '.'}</p>
+      ) : esCelular ? (
+        <div className="lista-tarjetas">
+          {filas.map((f) => (
+            <article key={f.id} className="lista-tarjeta">
+              <div className="lista-tarjeta-cab">
+                <div className="lista-tarjeta-titulo">
+                  <div className="lista-tarjeta-nombre">{f.puesto}</div>
+                  <div className="lista-tarjeta-sub">{f.entidad}{f.contrato ? ` · ${contratoLegible(f.contrato)}` : ''}</div>
+                </div>
+              </div>
+              <dl className="lista-tarjeta-datos">
+                <div className="lista-tarjeta-par"><dt>Desde</dt><dd>{diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> (fecha aproximada)</span>}</dd></div>
+                <div className="lista-tarjeta-par"><dt>Hasta</dt><dd>{f.hasta ? diaLegible(f.hasta) : <HastaAbierto fila={f} largo />}</dd></div>
+                <div className="lista-tarjeta-par"><dt>Tiempo</dt><dd>{duracionLegible(f.desde, f.hasta)}</dd></div>
+              </dl>
+              {puedeEditar && (
+                <div className="lista-tarjeta-acciones">
+                  <button type="button" className="btn-secondary" onClick={() => setEditando(f)} aria-label={`Corregir las fechas de ${f.puesto}`}>
+                    <Pencil size={14} /> Corregir fechas
+                  </button>
+                  {f.origen === 'MANUAL' && (
+                    <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => { setErrorBorrar(''); setBorrando(f); }} aria-label={`Borrar ${f.puesto} del historial`}>
+                      <Trash2 size={14} /> Borrar
+                    </button>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
       ) : (
         <div className="tasks-table-wrapper">
           {/* Columnas fijas y celdas compactas: dentro de la ficha (≈880 px) deben caber las 7 sin barra horizontal. */}
@@ -98,13 +139,13 @@ export default function HistorialPuestosBloque({
               {filas.map((f) => (
                 <tr key={f.id}>
                   <td style={celda}><span className="truncate" title={f.entidad}>{f.entidad}</span></td>
-                  <td style={celda}><span className="truncate" title={f.contrato}>{f.contrato || '—'}</span></td>
+                  <td style={celda}><span className="truncate" title={contratoLegible(f.contrato)}>{contratoLegible(f.contrato) || '—'}</span></td>
                   <td style={celda}><span className="truncate" title={f.puesto}>{f.puesto}</span></td>
                   <td style={celda} title={f.desdeAproximado ? 'Fecha aproximada: se dedujo de sus horarios' : undefined}>
-                    {diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> aprox.</span>}
+                    {diaLegible(f.desde)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> estimada</span>}
                   </td>
-                  <td style={celda}>{f.hasta ? diaLegible(f.hasta) : <span style={{ color: '#2f855a', fontWeight: 600 }}>Sigue</span>}</td>
-                  <td style={celda}>{duracionLegible(f.desde, f.hasta)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> aprox.</span>}</td>
+                  <td style={celda}>{f.hasta ? diaLegible(f.hasta) : <HastaAbierto fila={f} />}</td>
+                  <td style={celda}>{duracionLegible(f.desde, f.hasta)}{f.desdeAproximado && <span style={{ color: '#718096', fontSize: '0.72rem' }}> estimada</span>}</td>
                   {puedeEditar && (
                     <td className="col-acciones" style={{ ...celda, whiteSpace: 'nowrap' }}>
                       <button type="button" className="btn-secondary" style={botonIcono} onClick={() => setEditando(f)} aria-label={`Corregir las fechas de ${f.puesto}`} title="Corregir las fechas">
@@ -203,16 +244,17 @@ function EditarFechas({ fila, ingreso, onClose, onGuardar }: {
   const [hasta, setHasta] = useState(fila.hasta ?? '');
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
-  const sigue = fila.hasta === null;
+  // Una fila abierta cuya persona ya no tiene el puesto deja poner la fecha de salida; si de verdad sigue en él, se cierra con «Quitar».
+  const sigue = fila.hasta === null && fila.vigente !== false;
 
   const guardar = async () => {
     if (!desde) { setError('Elige la fecha «Desde».'); return; }
-    if (!sigue && !hasta) { setError('Un puesto que ya dejó necesita su fecha «Hasta».'); return; }
-    if (!sigue && hasta < desde) { setError(`La fecha «Hasta» (${diaLegible(hasta)}) no puede ser anterior a la fecha «Desde» (${diaLegible(desde)}).`); return; }
+    if (!sigue && fila.hasta !== null && !hasta) { setError('Un puesto que ya dejó necesita su fecha «Hasta».'); return; }
+    if (!sigue && hasta && hasta < desde) { setError(`La fecha «Hasta» (${diaLegible(hasta)}) no puede ser anterior a la fecha «Desde» (${diaLegible(desde)}).`); return; }
     setGuardando(true);
     setError('');
     try {
-      await onGuardar(desde, sigue ? null : hasta);
+      await onGuardar(desde, sigue ? null : hasta || null);
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudieron guardar las fechas. Inténtalo de nuevo.'));
       setGuardando(false);
@@ -220,7 +262,7 @@ function EditarFechas({ fila, ingreso, onClose, onGuardar }: {
   };
 
   return (
-    <Dialogo titulo="Corregir fechas del puesto" descripcion={`${fila.puesto} · ${fila.entidad}${fila.contrato ? ` · ${fila.contrato}` : ''}`} onClose={onClose} onGuardar={() => void guardar()} guardando={guardando}>
+    <Dialogo titulo="Corregir fechas del puesto" descripcion={`${fila.puesto} · ${fila.entidad}${fila.contrato ? ` · ${contratoLegible(fila.contrato)}` : ''}`} onClose={onClose} onGuardar={() => void guardar()} guardando={guardando}>
       <ErrorBanner mensaje={error} />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <div className="form-group" style={{ margin: 0 }}>
@@ -236,6 +278,7 @@ function EditarFechas({ fila, ingreso, onClose, onGuardar }: {
         </div>
       </div>
       {sigue && <p style={{ fontSize: '0.78rem', color: '#718096', margin: '10px 0 0' }}>Todavía está en este puesto: para cerrarlo usa «Quitar» en el bloque «Puestos».</p>}
+      {fila.hasta === null && fila.vigente === false && <p style={{ fontSize: '0.78rem', color: '#b7791f', margin: '10px 0 0' }}>Hoy ya no tiene este puesto asignado, pero no se anotó cuándo salió. Pon la fecha «Hasta» para cerrarlo.</p>}
       {fila.desdeAproximado && <p style={{ fontSize: '0.78rem', color: '#718096', margin: '10px 0 0' }}>La fecha «Desde» era aproximada (se dedujo de sus horarios). Al guardar queda como fecha confirmada.</p>}
     </Dialogo>
   );
@@ -284,7 +327,7 @@ function AgregarPuestoPasado({ ingreso, onClose, onGuardar }: {
         <label htmlFor="hist-catalogo">Puesto</label>
         <select id="hist-catalogo" value={eleccion} onChange={(e) => setEleccion(e.target.value)} disabled={catalogo === null}>
           <option value={OTRO}>{catalogo === null ? 'Cargando…' : 'Otro: ya no existe en el sistema (lo escribo)'}</option>
-          {opciones.map((o) => <option key={o.puestoId} value={o.puestoId}>{o.entidad} · {o.contrato} · {o.puesto}</option>)}
+          {opciones.map((o) => <option key={o.puestoId} value={o.puestoId}>{o.entidad} · {contratoLegible(o.contrato)} · {o.puesto}</option>)}
         </select>
       </div>
       {eleccion === OTRO && (

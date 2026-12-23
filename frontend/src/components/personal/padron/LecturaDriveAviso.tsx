@@ -10,7 +10,7 @@ const ETIQUETA = { padding: '2px 9px', borderRadius: '999px', fontSize: '0.72rem
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 /** Lo que está mal en la última lectura, solo lo que sea mayor que 0 (rojo = lo más urgente de corregir). */
-function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string; rojo?: boolean }[] {
+function chipsProblemas(r: ResumenLecturaDrive, conCarpeta: number): { clave: string; texto: string; rojo?: boolean }[] {
   const lista: { clave: string; n: number | undefined; texto: (n: number) => string; rojo?: boolean }[] = [
     { clave: 'entidadDistinta', n: r.entidadDistinta, texto: (n) => plural(n, 'en otra entidad', 'en otra entidad'), rojo: true },
     { clave: 'sinAsignacion', n: r.sinAsignacion, texto: (n) => plural(n, 'sin entidad en el listado', 'sin entidad en el listado') },
@@ -18,7 +18,8 @@ function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string;
     { clave: 'cedulaDistinta', n: r.cedulaDistinta, texto: (n) => plural(n, 'cédula distinta', 'cédulas distintas'), rojo: true },
     { clave: 'cedulaMalEscrita', n: r.cedulaMalEscrita, texto: (n) => plural(n, 'cédula mal escrita', 'cédulas mal escritas') },
     { clave: 'vacias', n: r.vacias, texto: (n) => plural(n, 'vacía', 'vacías') },
-    { clave: 'faltanDocumentos', n: r.faltanDocumentos, texto: (n) => plural(n, 'con documentos faltantes', 'con documentos faltantes') },
+    // Sin ninguna carpeta leída no puede haber «documentos faltantes»: no se muestra una cifra que contradiga el «0 con carpeta».
+    { clave: 'faltanDocumentos', n: conCarpeta > 0 ? Math.min(r.faltanDocumentos ?? 0, conCarpeta) : 0, texto: (n) => plural(n, 'con documentos faltantes', 'con documentos faltantes') },
     { clave: 'sinAcceso', n: r.sinAcceso, texto: (n) => plural(n, 'sin acceso', 'sin acceso'), rojo: true },
     { clave: 'duplicadas', n: r.duplicadas, texto: (n) => plural(n, 'duplicada', 'duplicadas'), rojo: true },
     { clave: 'huerfanas', n: r.huerfanas, texto: (n) => plural(n, 'sin persona', 'sin persona') },
@@ -29,12 +30,14 @@ function chipsProblemas(r: ResumenLecturaDrive): { clave: string; texto: string;
 
 /**
  * Línea discreta sobre la tabla con el resultado de la última lectura de Drive («Última lectura: 10/12/2026 4:13 ·
- * 10 de 58 con carpeta · 48 sin carpeta») y, debajo, lo que está mal (solo lo mayor que 0) o «Todo en orden». Si la última terminó en error, un aviso ámbar con
+ * 10 de 58 en servicio con carpeta · 48 sin carpeta») y, debajo, lo que está mal (solo lo mayor que 0) o «Todo en orden». Si la última terminó en error, un aviso ámbar con
  * «Reintentar»; si nunca se leyó, invita a sincronizar.
  */
 export default function LecturaDriveAviso({
-  estado, puedeLeer, leyendo, onVerDetalle, onReintentar,
+  estado, puedeLeer, leyendo, onVerDetalle, onReintentar, compacto = false,
 }: {
+  /** Todo en una sola franja baja (la fecha, el enlace y las etiquetas en la misma línea); en el celular las etiquetas se ocultan. */
+  compacto?: boolean;
   estado: { actual: EstadoLecturaDrive | null; ultimaLista: EstadoLecturaDrive | null } | null;
   puedeLeer: boolean;
   leyendo: boolean;
@@ -74,21 +77,24 @@ export default function LecturaDriveAviso({
   }
 
   const r = ultima.resumen;
-  const problemas = r ? chipsProblemas(r) : [];
+  const problemas = r ? chipsProblemas(r, ultima.conCarpeta) : [];
   const conDetalle = r?.todoBien !== undefined;
   const sinLeer = ultima.carpetasConError ?? 0;
   const reintentos = ultima.reintentos ?? 0;
   return (
-    <div style={{ ...estiloAviso, background: '#f7fafc', border: '1px solid #e2e8f0', color: '#4a5568', flexDirection: 'column', alignItems: 'stretch', gap: '6px' }}>
+    <div
+      className={compacto ? 'lectura-compacta' : undefined}
+      style={{ ...estiloAviso, background: '#f7fafc', border: '1px solid #e2e8f0', color: '#4a5568', ...(compacto ? { margin: '0 0 8px', padding: '6px 12px', gap: '4px 12px' } : { flexDirection: 'column', alignItems: 'stretch', gap: '6px' }) }}
+    >
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
         <span>
-          Última lectura: {fechaHoraCorta(ultima.terminadaEn ?? ultima.iniciadaEn)} · {ultima.conCarpeta} de {ultima.personasTotal} con carpeta · {ultima.sinCarpeta} sin carpeta
+          Última lectura: {fechaHoraCorta(ultima.terminadaEn ?? ultima.iniciadaEn)} · {ultima.conCarpeta} de {ultima.personasTotal} en servicio con carpeta · {ultima.sinCarpeta} sin carpeta
           {ultima.origen === 'SIMULADO' && <span className="status-badge" style={{ background: '#e9d8fd', color: '#6b46c1', marginLeft: '8px', fontSize: '0.68rem' }}>Lectura simulada de prueba</span>}
         </span>
         <button type="button" onClick={onVerDetalle} style={ESTILO_ENLACE}>Ver detalle</button>
       </div>
       {conDetalle ? (
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="lectura-chips" style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
           {problemas.length === 0 ? (
             <span style={{ ...ETIQUETA, background: '#c6f6d5', color: '#276749' }}>Todo en orden</span>
           ) : problemas.map((p) => (

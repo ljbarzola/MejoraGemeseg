@@ -105,7 +105,7 @@ function IndividualResponseCard({ response, questions }: { response: SurveyIndiv
           <span style={{ color: '#718096', fontSize: '0.78rem' }}>{response.respondentEmail}</span>
         )}
         <span style={{ color: '#a0aec0', fontSize: '0.75rem', marginLeft: 'auto' }}>
-          {new Date(response.submittedAt).toLocaleString('es-EC')}
+          {new Date(response.submittedAt).toLocaleString('es-EC', { hour12: false, timeZone: 'America/Guayaquil' })}
         </span>
       </div>
       {(

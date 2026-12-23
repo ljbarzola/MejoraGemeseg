@@ -301,7 +301,14 @@ export class DriveLecturaService implements OnModuleInit {
         const viejo = Date.now() - new Date(actual.actualizadaEn as Date).getTime() > SIN_LATIDO_MS;
         if (viejo || !actual.trabajador) void this.ejecutar(Number(actual.id), companyId);
       }
-      return { actual: actual ? this.mapa(actual) : null, ultimaLista: lista[0] ? this.mapa(lista[0]) : null };
+      // Las cifras de carpetas se cuentan hoy sobre el personal de seguridad en servicio (la misma base y la misma regla que el
+      // Dashboard), no con la foto del momento en que se leyó Drive: así la franja de Guardias y el Dashboard dicen lo mismo.
+      const hoy = await this.prisma.$queryRaw<{ total: number; con: number }[]>`
+        SELECT count(*)::int AS total, count(*) FILTER (WHERE "driveCarpetaId" IS NOT NULL)::int AS con
+          FROM "OpGuardia" WHERE "companyId" = ${companyId} AND "activo" = true AND COALESCE("areaOrg", 'SEGURIDAD') <> 'ADMINISTRATIVO'`;
+      const vivo = (e: EstadoLectura | null): EstadoLectura | null =>
+        e && e.estado === 'LISTA' && hoy[0] ? { ...e, personasTotal: hoy[0].total, conCarpeta: hoy[0].con, sinCarpeta: hoy[0].total - hoy[0].con } : e;
+      return { actual: vivo(actual ? this.mapa(actual) : null), ultimaLista: vivo(lista[0] ? this.mapa(lista[0]) : null) };
     } catch (err) {
       this.logger.error(`estado de la lectura: ${(err as Error).message}`);
       throw new InternalServerErrorException('No se pudo ver el estado de la lectura de Drive. Inténtalo de nuevo.');

@@ -49,6 +49,8 @@ export interface RequisitoDocumento {
 export interface AsignacionGuardia {
   id: number;
   cedula: string;
+  /** Cédula real según el padrón (la misma que ve Guardias); `cedula` es la clave interna. */
+  cedulaReal?: string | null;
   nombreGuardia: string;
   entidadId: number;
   entidad?: Entidad;
@@ -195,6 +197,8 @@ export interface GuardiaPadron {
    */
   nombreSeparadoExacto: boolean;
   cedula: string;
+  /** Cédula de verdad: `cedula` es la clave interna con la que RRHH guarda su ficha (puede ser «ID-…») y no se muestra. */
+  cedulaReal?: string | null;
   lastSyncAt: string | null;
   /** true = la creó Operaciones desde un viaje y todavía no tiene carpeta en Drive. */
   sinCarpeta?: boolean;
@@ -299,8 +303,7 @@ export const setGuardiaContacto = (cedula: string, email: string): Promise<Guard
   api.patch(`/personal/guardia-contacto/${cedula}`, { email }).then((r) => r.data);
 
 // FICHA PERSONAL (datos editables desde la app — nunca desde Drive. Es la
-// fuente de la verdad del .json "Datos_Personales" que se crea/actualiza en
-// la carpeta del guardia al sincronizar Drive.)
+// fuente de la verdad de la ficha.)
 
 export interface GuardiaFichaPersonal {
   cedula: string;

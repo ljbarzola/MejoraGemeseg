@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PadronService } from '../padron/padron.service';
+import { datosPadronPorClave } from './padron-por-clave.util';
 import { MovimientoPersonalService } from './movimiento-personal.service';
 import {
   CreateAsignacionGuardiaDto,
@@ -27,7 +28,7 @@ export class AsignacionGuardiaService {
     companyId: number,
     filters?: { cedula?: string; entidadId?: number; activasOnly?: boolean },
   ) {
-    return this.prisma.asignacionGuardia.findMany({
+    const filas = await this.prisma.asignacionGuardia.findMany({
       where: {
         companyId,
         ...(filters?.cedula ? { cedula: filters.cedula } : {}),
@@ -39,6 +40,9 @@ export class AsignacionGuardiaService {
       include: { entidad: true },
       orderBy: { fechaInicio: 'desc' },
     });
+    // La cédula real sale del padrón (la misma que ve Guardias); la clave interna sigue en `cedula`.
+    const padron = await datosPadronPorClave(this.prisma, companyId, filas.map((f) => f.cedula));
+    return filas.map((f) => ({ ...f, cedulaReal: padron.get(f.cedula)?.cedulaReal ?? null }));
   }
 
   async findOne(id: number, companyId: number) {
@@ -88,11 +92,7 @@ export class AsignacionGuardiaService {
   }
 
   async getHistorial(cedula: string, companyId: number) {
-    return this.prisma.asignacionGuardia.findMany({
-      where: { cedula, companyId },
-      include: { entidad: true },
-      orderBy: { fechaInicio: 'desc' },
-    });
+    return this.findAll(companyId, { cedula });
   }
 
   // Cierra la asignación (fechaFin = fecha dada o ahora). Esta es la forma
