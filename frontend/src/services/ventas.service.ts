@@ -1730,15 +1730,17 @@ export interface HistorialFilaPedido {
 export const getHistorialesParaExportar = (filas: HistorialFilaPedido[]): Promise<Record<string, string>> =>
   api.post('/ventas/exportar-tabla/historial', { filas }).then((r) => r.data);
 
-// Exportar a PDF o Excel lo que muestra una tabla de Ventas (el CSV se arma en el navegador).
+// Exportar a PDF o Excel lo que muestra una tabla de cualquier módulo (el CSV se arma en el navegador).
+// La ruta común solo da formato y no pide permiso de Ventas; `ruta` permite usar otra (la Central tiene la suya).
 export const exportarTablaVentas = (
   formato: 'pdf' | 'xlsx',
   titulo: string,
   columns: { key: string; label: string }[],
   rows: Record<string, string | number>[],
+  ruta = '/exportar-tabla',
 ): Promise<Blob> =>
   api
-    .post('/ventas/exportar-tabla', { formato, titulo, columns, rows }, { responseType: 'blob' })
+    .post(ruta, { formato, titulo, columns, rows }, { responseType: 'blob' })
     .then((r) => r.data);
 
 // ==================== CLICS DE WHATSAPP (landings) ====================
